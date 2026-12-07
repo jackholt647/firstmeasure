@@ -7,6 +7,10 @@
  * What each person sees comes from their permissions and the organization's app flags only (ACTIONS below). Every
  * control names the action it needs; one that is not allowed is not drawn.
  *
+ * The tab shows five places (TABS): Pay runs, Timesheets, Reports, My pay and Settings. Pay runs has the sections
+ * Upcoming (with Approvals and Review above the runs, only when they hold something), By person (Earnings) and Past
+ * (History). Each view below is also its own widget (platform-widgets/payroll-widgets.js) for dashboards and agents.
+ *
  *   Pay runs    upcoming pay dates, what each will pay and to whom; draft, approve, copy out, mark paid. Payees
  *               paid through payables are the pay run's Bills: billed when it is entered, paid when payables pays
  *               them (payroll/payables.ts). Copy out makes files from export templates (payroll/export-templates.ts):
@@ -202,6 +206,22 @@
     ['settings', 'Settings', 'view.settings', 'Pay schedules, when people are paid, pay plans and pay rules.']
   ];
   const viewNeeds = Object.fromEntries(VIEWS.map(([id, , needs]) => [id, needs]));
+  /*
+   * The Payroll tab's own tabs. Every view above is still its own widget (dashboards, agents), but the tab shows five
+   * places: Pay runs holds upcoming runs, what to look at before paying (Review), runs waiting for your approval
+   * (Approvals), each person's earnings (Earnings) and past runs (History). A route naming one of those opens Pay runs
+   * at it.
+   */
+  const TABS = [
+    ['upcoming', 'Pay runs', 'Upcoming and past pay runs, what to look at before paying and what each person earns.'],
+    ['timesheets', 'Timesheets', 'Clocked hours: correct, approve or reject them.'],
+    ['exports', 'Reports', 'Reports for a date range, and files prepared before.'],
+    ['mine', 'My pay', 'What you have earned, been paid and can expect.'],
+    ['settings', 'Settings', 'Pay schedules, when people are paid, pay plans and pay rules.']
+  ];
+  const RUN_SECTIONS = ['upcoming', 'payees', 'history', 'review', 'approvals'];
+  const tabOf = (view) => RUN_SECTIONS.includes(clean(view)) ? 'upcoming' : clean(view);
+  const tabAllowed = (id, context) => id === 'upcoming' ? allows('view.runs', context) || allows('view.approvals', context) : allows(viewNeeds[id], context);
 
   // ---- Styles ----------------------------------------------------------------------------------------------
 
@@ -278,6 +298,11 @@
       .fmp-table tr.fmp-selected td{background:var(--pp-soft);box-shadow:inset 0 -1px 0 var(--pp-line)}
       .fmp-table tr.fmp-selected td:first-child{box-shadow:inset 3px 0 0 var(--pp-accent)}
       .fmp-state{padding:48px 16px;text-align:center;color:var(--pp-muted)}
+      .fmp-group{display:grid;gap:10px;min-width:0}
+      .fmp-group-title{display:flex;align-items:center;gap:8px;margin:4px 0 0;font-size:13px;font-weight:700;color:var(--pp-text)}
+      .fmp-group-title .fmp-count{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--pp-warn-soft,#fef0c7);color:var(--pp-warn,#b54708);font-size:11.5px;font-weight:700}
+      .fmp-sections .pp-seg{max-width:100%;overflow-x:auto}
+      .fmp-sections .pp-seg button{white-space:nowrap}
       .fmp-state>strong{display:block;margin-bottom:6px;color:var(--pp-strong);font-size:14px}
       .fmp-busy{opacity:.6;pointer-events:none}
       .fmp a.pp-btn,.pp-modal a.pp-btn{text-decoration:none}
@@ -444,6 +469,9 @@
       range:{ from:clean(context.params?.from) || today, through:clean(context.params?.through) || addDays(today, 62) }
     };
     const can = (id) => allows(id, context);
+    // Inside the Payroll tab (not a widget on a dashboard): Pay runs' sections and what needs a person are drawn here.
+    const workspace = context.payrollWorkspace === true;
+    let focusSection = clean(context.payrollFocus);
     const branchArgs = () => (state.branch ? { branch_ids:state.branch } : {});
     let settingsHandle = null;
     // A Timesheets view another library added (FirstMatePayrollTimesheets.extend): its host is kept across redraws.
@@ -488,6 +516,12 @@
       // Bills (payees paid through payables) and the export templates are shown with the pay runs they belong to.
       if ((view === 'upcoming' || view === 'history') && can('bills.view')) tasks.bills = () => api.published.read(state.orgId, 'bills', { status:'all', ...branchArgs() });
       if ((view === 'upcoming' || view === 'history') && can('runs.export')) tasks.templates = () => api.published.read(state.orgId, 'export_templates');
+      if (view === 'upcoming' && workspace) {
+        if (can('view.approvals')) tasks.approvals = () => api.approvals.mine(state.orgId);
+        if (can('view.review')) { tasks.finalized = () => api.finalizedWork(state.orgId, branchArgs()); tasks.reimbursements = () => api.ledger.list(state.orgId, { kind:'reimbursement', state:'accrued', open_only:true, limit:500, ...branchArgs() }); tasks.rules = () => api.pay.rules(state.orgId); }
+        // Shifts waiting for approval in Timesheets' own dates, so the count here is the one Timesheets opens on.
+        if (can('timesheets.all') && api.timesheets?.list) tasks.timesheets = () => api.timesheets.list(state.orgId, { ...twoWeeks(today), limit:1000, ...branchArgs() });
+      }
       if (view === 'upcoming' || view === 'payees') {
         tasks.dashboard = () => api.dashboard(state.orgId, { from:state.range.from, through:state.range.through, include_projected:true, history_limit:1, ...branchArgs() });
         if (view === 'upcoming' && can('view.review')) { tasks.review = () => api.pay.review(state.orgId); tasks.unresolved = () => api.pay.unresolved(state.orgId); tasks.offCycle = () => api.offCycle.list(state.orgId, branchArgs()); }
@@ -525,7 +559,7 @@
       const results = await Promise.all(entries.map(([, read]) => guarded(read)));
       if (token !== state.token || state.destroyed) return;
       entries.forEach(([key], index) => { state.data[key] = results[index].value; state.errors[key] = results[index].error || ''; });
-      if (view === 'approvals') { approvalsSeen.set(state.orgId, num(state.data.approvals?.count)); }
+      if (tasks.approvals && !state.errors.approvals) { approvalsSeen.set(state.orgId, num(state.data.approvals?.count)); }
       state.loading = false;
       render();
       rerenderModal();
@@ -585,7 +619,7 @@
       const list = arr(state.data.dashboard?.upcoming);
       return list.filter((occurrence) => occurrence.batch || arr(occurrence.employees).length || arr(occurrence.subcontractors).length);
     }
-    function upcomingView(){
+    function upcomingView(between = ''){
       const dashboard = obj(state.data.dashboard);
       const runs = occurrenceRows();
       const currency = clean(dashboard.schedules?.[0]?.currency || 'USD');
@@ -599,7 +633,7 @@
         ${stat({ label:t('next_pay_date', 'Next pay date'), value:next ? dateLabel(next.pay_date, { weekday:true }) : t('none', 'None'), sub:next ? `${clean(next.schedule?.name)} \u00b7 ${money(next.accrued_total_cents, currency)}` : t('nothing_due', 'Nothing is due'), tooltip:t('next_pay_date_tip', 'The next pay run that is not paid yet, and what it pays from earnings so far.') })}
         ${stat({ label:t('due_30', 'Due in the next 30 days'), value:money(due30, currency), sub:t('earned_so_far', 'From earnings so far'), tooltip:t('due_30_tip', 'What the pay runs in the next 30 days pay from what has been earned so far, after anything already paid outside a pay run and any clawbacks.') })}
         ${stat({ label:t('projected_more', 'Projected on top'), value:money(projected, currency), sub:t('not_earned_yet', 'Not earned yet'), tooltip:t('projected_more_tip', 'Forecast earnings posted to the ledger that are not earned yet. They are not paid until they are.') })}
-        ${can('view.review') ? stat({ label:t('needs_review', 'Needs review'), value:String(attention), sub:attention ? t('before_paying', 'Look at these before paying') : t('all_clear', 'All clear'), tone:attention ? 'warn' : '', open:'review', tooltip:t('needs_review_tip', 'Earnings that could not be worked out, corrections held for review and back pay asked to be paid off-cycle.') }) : ''}
+        ${can('view.review') && !workspace ? stat({ label:t('needs_review', 'Needs review'), value:String(attention), sub:attention ? t('before_paying', 'Look at these before paying') : t('all_clear', 'All clear'), tone:attention ? 'warn' : '', open:'review', tooltip:t('needs_review_tip', 'Earnings that could not be worked out, corrections held for review and back pay asked to be paid off-cycle.') }) : ''}
       </div>`;
       const rows = runs.map((occurrence) => {
         const status = runStatus(occurrence, occurrence.batch);
@@ -626,7 +660,7 @@
         button('earnings.refresh', context, { label:t('refresh_earnings', 'Refresh earnings'), icon:'fa-rotate', attrs:'data-act="refresh-earnings"', tooltip:t('refresh_tip', 'Work out everyone\u2019s earnings from their pay rules now. Drafting a pay run does this too.') }),
         button('offcycle.record', context, { label:t('record_payment_short', 'Record a payment'), icon:'fa-hand-holding-dollar', attrs:'data-act="record-offcycle"', tooltip:t('record_payment_tip', 'You paid someone outside the normal pay run. Record it here and their next pay run takes it off, so nobody is paid twice.') })
       ].join('');
-      return `${stats}
+      return `${stats}${between}
         ${card({ id:'runs', title:t('upcoming_pay_runs', 'Upcoming pay runs'), tooltip:t('upcoming_tip', 'Each pay date of each pay schedule in the next two months that has someone to pay. Open one to see who is in it, approve it, copy it out to your payroll software and mark it paid.'), count:runs.length, actions,
           body:`${table([{ label:t('pay_date', 'Pay date') }, { label:t('period', 'Period'), cls:'hide-sm' }, { label:t('people', 'People'), cls:'num hide-sm' }, { label:t('employees', 'Employees'), cls:'num hide-sm' }, { label:t('contractors', 'Contractors'), cls:'num hide-sm', tooltip:t('contractors_col_tip', 'Contractors paid with payroll.') }, { label:t('bills', 'Bills'), cls:'num hide-sm', tooltip:t('bills_col_tip', 'Payees paid through payables, as bills due on their payment terms.') }, { label:t('to_pay', 'To pay'), cls:'num', tooltip:t('to_pay_tip', 'After payments already made outside a pay run and clawbacks.') }, { label:t('status', 'Status') }], rows, { empty:t('no_runs', 'No pay run in the next two months has anyone to pay.'), label:t('upcoming_pay_runs', 'Upcoming pay runs') })}
           ${quiet > 0 ? `<div class="fmp-note">${esc(t('quiet_dates', '{count} more pay dates have nothing to pay yet.', { count:quiet }))}</div>` : ''}
@@ -1079,7 +1113,8 @@
     }
 
     // -- Review --
-    function reviewView(){
+    /* Review's cards, each with how many items it holds: all of them on their own, the ones with something in them on Pay runs. */
+    function reviewCards(){
       const review = obj(state.data.review);
       const currency = 'USD';
       const unresolved = arr(state.data.unresolved);
@@ -1093,22 +1128,24 @@
       const whyButton = (payee) => can('earnings.why') ? `<button type="button" class="fmp-link" data-why="${esc(payeeKey(payee))}" data-why-name="${esc(payeeName(payee))}">${esc(payeeName(payee))}</button>` : esc(payeeName(payee));
       const errorNote = (key) => state.errors[key] ? `<div class="fmp-note fmp-reason">${esc(state.errors[key])}</div>` : '';
       const waitingWork = finalized.filter((row) => row.pay_state !== 'in_pay_run');
-      return `
-        ${card({ id:'unresolved', title:t('could_not_work_out', 'Could not be worked out'), tooltip:t('unresolved_tip', 'Earnings a pay rule could not work out at the last refresh. They are not paid as zero: whatever was posted before stays until each is fixed and earnings are refreshed.'), count:unresolved.length,
+      return [
+        { id:'unresolved', count:unresolved.length, html:card({ id:'unresolved', title:t('could_not_work_out', 'Could not be worked out'), tooltip:t('unresolved_tip', 'Earnings a pay rule could not work out at the last refresh. They are not paid as zero: whatever was posted before stays until each is fixed and earnings are refreshed.'), count:unresolved.length,
           actions:button('earnings.refresh', context, { label:t('try_again', 'Refresh earnings'), icon:'fa-rotate', attrs:'data-act="refresh-earnings"' }),
-          body:table([{ label:t('person', 'Person') }, { label:t('rule', 'Rule') }, { label:t('why', 'Why') }], unresolved.map((item) => `<tr>${td(whyButton({ ...item.payee, name:item.payee_name }), t('person', 'Person'), 'lead')}${td(nameCell(ruleName(item.rule_id), item.whole_rule ? t('whole_rule', 'The whole rule') : dateLabel(item.earned_at)), t('rule', 'Rule'))}${td(`<span class="fmp-reason">${esc(item.reason)}</span>`, t('why', 'Why'))}</tr>`), { empty:t('all_worked_out', 'Every earning was worked out.') }) + errorNote('unresolved') })}
-        ${card({ id:'held', title:t('held_corrections', 'Corrections held for review'), tooltip:t('held_tip', 'A rule now works out a different amount for something already in a pay run. Accept to count it in the next pay run, or decline to leave what was paid as it is; a declined correction is not raised again.'), count:held.length,
-          body:table([{ label:t('person', 'Person') }, { label:t('what', 'What') }, { label:t('before_now', 'Before \u2192 now'), cls:'num' }, { label:t('difference', 'Difference'), cls:'num' }, { label:'', cls:'act' }], held.map((entry) => { const correction = obj(entry.metadata?.correction); return `<tr>${td(whyButton(entry.payee), t('person', 'Person'), 'lead')}${td(nameCell(clean(entry.description) || kindLabel(entry.kind), ruleName(entry.metadata?.pay_rule?.rule_id)), t('what', 'What'))}${td(esc(`${money(correction.posted_cents, entry.currency)} \u2192 ${money(correction.target_cents, entry.currency)}`), t('before_now', 'Before \u2192 now'), 'num')}${td(esc(num(entry.amount_cents) < 0 ? minus(entry.amount_cents, entry.currency) : `+${money(entry.amount_cents, entry.currency)}`), t('difference', 'Difference'), `num${num(entry.amount_cents) < 0 ? ' neg' : ''}`)}${td(`${button('review.accept', context, { label:t('accept', 'Accept'), attrs:`data-accept="${esc(entry.id)}"` })}${button('review.decline', context, { label:t('decline', 'Decline'), tone:'quiet', attrs:`data-decline="${esc(entry.id)}"` })}`, '', 'act')}</tr>`; }), { empty:t('none_held', 'No corrections are waiting for review.') }) })}
-        ${card({ id:'back-pay', title:t('back_pay_offcycle', 'Back pay asked to be paid off-cycle'), tooltip:t('back_pay_tip', 'Corrections for periods already paid whose pay schedule asks for them to be paid outside the normal run. If you pay one outside a pay run, record it: the next pay run then takes it off. Otherwise it is paid on the next pay run.'), count:offCycle.length,
-          body:table([{ label:t('person', 'Person') }, { label:t('what', 'What') }, { label:t('amount', 'Amount'), cls:'num' }, { label:'', cls:'act' }], offCycle.map((entry) => `<tr>${td(whyButton(entry.payee), t('person', 'Person'), 'lead')}${td(nameCell(clean(entry.description) || kindLabel(entry.kind), dateLabel(entry.eligible_at)), t('what', 'What'))}${td(esc(money(entry.remaining_cents, entry.currency)), t('amount', 'Amount'), 'num')}${td(button('offcycle.record', context, { label:t('record_paid', 'Record as paid'), attrs:`data-record-for="${esc(payeeKey(entry.payee))}" data-record-kind="${esc(entry.kind)}" data-record-cents="${esc(num(entry.remaining_cents))}"` }), '', 'act')}</tr>`), { empty:t('no_back_pay', 'No back pay is waiting for an off-cycle payment.') }) })}
-        ${card({ id:'offcycle', title:t('paid_outside', 'Paid outside a pay run'), tooltip:t('offcycle_tip', 'Payments made outside the normal pay run, recorded against the person and the kind of earning. The next pay run on that kind\u2019s schedule takes each off what it pays them, in full up to what it pays; the rest waits for the run after. Nothing already posted is changed.'), count:payments.length,
+          body:table([{ label:t('person', 'Person') }, { label:t('rule', 'Rule') }, { label:t('why', 'Why') }], unresolved.map((item) => `<tr>${td(whyButton({ ...item.payee, name:item.payee_name }), t('person', 'Person'), 'lead')}${td(nameCell(ruleName(item.rule_id), item.whole_rule ? t('whole_rule', 'The whole rule') : dateLabel(item.earned_at)), t('rule', 'Rule'))}${td(`<span class="fmp-reason">${esc(item.reason)}</span>`, t('why', 'Why'))}</tr>`), { empty:t('all_worked_out', 'Every earning was worked out.') }) + errorNote('unresolved') }) },
+        { id:'held', count:held.length, html:card({ id:'held', title:t('held_corrections', 'Corrections held for review'), tooltip:t('held_tip', 'A rule now works out a different amount for something already in a pay run. Accept to count it in the next pay run, or decline to leave what was paid as it is; a declined correction is not raised again.'), count:held.length,
+          body:table([{ label:t('person', 'Person') }, { label:t('what', 'What') }, { label:t('before_now', 'Before \u2192 now'), cls:'num' }, { label:t('difference', 'Difference'), cls:'num' }, { label:'', cls:'act' }], held.map((entry) => { const correction = obj(entry.metadata?.correction); return `<tr>${td(whyButton(entry.payee), t('person', 'Person'), 'lead')}${td(nameCell(clean(entry.description) || kindLabel(entry.kind), ruleName(entry.metadata?.pay_rule?.rule_id)), t('what', 'What'))}${td(esc(`${money(correction.posted_cents, entry.currency)} \u2192 ${money(correction.target_cents, entry.currency)}`), t('before_now', 'Before \u2192 now'), 'num')}${td(esc(num(entry.amount_cents) < 0 ? minus(entry.amount_cents, entry.currency) : `+${money(entry.amount_cents, entry.currency)}`), t('difference', 'Difference'), `num${num(entry.amount_cents) < 0 ? ' neg' : ''}`)}${td(`${button('review.accept', context, { label:t('accept', 'Accept'), attrs:`data-accept="${esc(entry.id)}"` })}${button('review.decline', context, { label:t('decline', 'Decline'), tone:'quiet', attrs:`data-decline="${esc(entry.id)}"` })}`, '', 'act')}</tr>`; }), { empty:t('none_held', 'No corrections are waiting for review.') }) }) },
+        { id:'back-pay', count:offCycle.length, html:card({ id:'back-pay', title:t('back_pay_offcycle', 'Back pay asked to be paid off-cycle'), tooltip:t('back_pay_tip', 'Corrections for periods already paid whose pay schedule asks for them to be paid outside the normal run. If you pay one outside a pay run, record it: the next pay run then takes it off. Otherwise it is paid on the next pay run.'), count:offCycle.length,
+          body:table([{ label:t('person', 'Person') }, { label:t('what', 'What') }, { label:t('amount', 'Amount'), cls:'num' }, { label:'', cls:'act' }], offCycle.map((entry) => `<tr>${td(whyButton(entry.payee), t('person', 'Person'), 'lead')}${td(nameCell(clean(entry.description) || kindLabel(entry.kind), dateLabel(entry.eligible_at)), t('what', 'What'))}${td(esc(money(entry.remaining_cents, entry.currency)), t('amount', 'Amount'), 'num')}${td(button('offcycle.record', context, { label:t('record_paid', 'Record as paid'), attrs:`data-record-for="${esc(payeeKey(entry.payee))}" data-record-kind="${esc(entry.kind)}" data-record-cents="${esc(num(entry.remaining_cents))}"` }), '', 'act')}</tr>`), { empty:t('no_back_pay', 'No back pay is waiting for an off-cycle payment.') }) }) },
+        { id:'offcycle', count:payments.length, html:card({ id:'offcycle', title:t('paid_outside', 'Paid outside a pay run'), tooltip:t('offcycle_tip', 'Payments made outside the normal pay run, recorded against the person and the kind of earning. The next pay run on that kind\u2019s schedule takes each off what it pays them, in full up to what it pays; the rest waits for the run after. Nothing already posted is changed.'), count:payments.length,
           actions:button('offcycle.record', context, { label:t('record_payment_short', 'Record a payment'), icon:'fa-plus', attrs:'data-act="record-offcycle"' }),
-          body:table([{ label:t('person', 'Person') }, { label:t('paid_on', 'Paid on') }, { label:t('reference', 'Reference') }, { label:t('amount', 'Amount'), cls:'num' }, { label:t('taken_off', 'Taken off'), cls:'num', tooltip:t('taken_off_tip', 'How much pay runs have taken off so far.') }, { label:t('still_to_take_off', 'Still to take off'), cls:'num' }, { label:'', cls:'act' }], payments.map((row) => `<tr>${td(nameCell(payeeName(row.payee), kindLabel(row.kind)), t('person', 'Person'), 'lead')}${td(esc(dateLabel(row.paid_on)), t('paid_on', 'Paid on'))}${td(esc(clean(row.reference) || '\u2014') + (row.note ? ` <span class="fmp-muted"${tip(row.note)}><i class="fas fa-note-sticky"></i></span>` : ''), t('reference', 'Reference'))}${td(esc(money(row.amount_cents, row.currency)), t('amount', 'Amount'), 'num')}${td(esc(money(row.subtracted_cents, row.currency)), t('taken_off', 'Taken off'), 'num')}${td(esc(money(row.waiting_cents, row.currency)), t('still_to_take_off', 'Still to take off'), 'num')}${td(row.status === 'waiting' ? button('offcycle.remove', context, { label:t('remove', 'Remove'), tone:'quiet', attrs:`data-remove-offcycle="${esc(row.id)}"`, tooltip:t('remove_tip', 'Remove a payment recorded by mistake. Only possible before a pay run takes it off.') }) : pill(row.status === 'subtracted' ? t('taken_off_all', 'Taken off') : t('partly', 'Partly taken off'), row.status === 'subtracted' ? 'ok' : 'warn'), '', 'act')}</tr>`), { empty:t('none_outside', 'Nothing has been paid outside a pay run.') }) + errorNote('offCycle') })}
-        ${card({ id:'finalized', title:t('work_to_pay', 'Work orders finalized to be paid'), tooltip:t('work_to_pay_tip', 'Labor lists confirmed as done and marked to be paid at closeout, with the earnings they produced. Not earned yet means earnings have not been refreshed since, or the assignee is not paid by a rule that reads committed labor.'), count:waitingWork.length,
-          body:table([{ label:t('work_order', 'Work order') }, { label:t('assignee', 'Assignee') }, { label:t('finalized', 'Finalized') }, { label:t('amount', 'Amount'), cls:'num' }, { label:t('earnings', 'Earnings') }], waitingWork.map((row) => `<tr>${td(nameCell(clean(row.list_title) || t('labor', 'Labor'), clean(row.project_title)), t('work_order', 'Work order'), 'lead')}${td(esc(payeeName(row.assignee)), t('assignee', 'Assignee'))}${td(esc(dateLabel(row.finalized_at)), t('finalized', 'Finalized'))}${td(esc(money(row.total_cents)), t('amount', 'Amount'), 'num')}${td(row.pay_state === 'not_earned' ? pill(t('not_earned', 'Not earned yet'), 'warn') : `${pill(t('earned_waiting', 'Earned, waiting for a pay run'), 'ok')} <span class="fmp-muted">${esc(row.earnings.map((entry) => `${payeeName(entry.payee)} ${money(entry.amount_cents)}`).join(', '))}</span>`, t('earnings', 'Earnings'))}</tr>`), { empty:t('no_work_waiting', 'Every finalized work order is in a pay run.') }) + (finalized.length > waitingWork.length ? `<div class="fmp-note">${esc(t('work_in_runs', '{count} more are already in a pay run.', { count:finalized.length - waitingWork.length }))}</div>` : '') + errorNote('finalized') })}
-        ${card({ id:'reimbursements', title:t('reimbursements_waiting', 'Reimbursements waiting to be paid'), tooltip:t('reimbursements_waiting_tip', 'Approved receipt reimbursements set to be paid with payroll and not in a pay run yet. One with no pay schedule is in no pay run until the company\u2019s schedule is chosen.'), count:reimbursements.length,
-          body:table([{ label:t('person', 'Person') }, { label:t('for', 'For') }, { label:t('pay_schedule', 'Pay schedule') }, { label:t('amount', 'Amount'), cls:'num' }], reimbursements.map((entry) => `<tr>${td(esc(payeeName(entry.payee)), t('person', 'Person'), 'lead')}${td(nameCell(clean(entry.description) || t('reimbursement', 'Reimbursement'), clean(entry.project_title)), t('for', 'For'))}${td(entry.schedule_id ? esc(scheduleName(entry.schedule_id)) : pill(t('no_schedule', 'No schedule'), 'warn'), t('pay_schedule', 'Pay schedule'))}${td(esc(money(entry.remaining_cents, entry.currency || currency)), t('amount', 'Amount'), 'num')}</tr>`), { empty:t('no_reimbursements_waiting', 'No approved reimbursement is waiting to be paid.') }) + errorNote('reimbursements') })}`;
+          body:table([{ label:t('person', 'Person') }, { label:t('paid_on', 'Paid on') }, { label:t('reference', 'Reference') }, { label:t('amount', 'Amount'), cls:'num' }, { label:t('taken_off', 'Taken off'), cls:'num', tooltip:t('taken_off_tip', 'How much pay runs have taken off so far.') }, { label:t('still_to_take_off', 'Still to take off'), cls:'num' }, { label:'', cls:'act' }], payments.map((row) => `<tr>${td(nameCell(payeeName(row.payee), kindLabel(row.kind)), t('person', 'Person'), 'lead')}${td(esc(dateLabel(row.paid_on)), t('paid_on', 'Paid on'))}${td(esc(clean(row.reference) || '\u2014') + (row.note ? ` <span class="fmp-muted"${tip(row.note)}><i class="fas fa-note-sticky"></i></span>` : ''), t('reference', 'Reference'))}${td(esc(money(row.amount_cents, row.currency)), t('amount', 'Amount'), 'num')}${td(esc(money(row.subtracted_cents, row.currency)), t('taken_off', 'Taken off'), 'num')}${td(esc(money(row.waiting_cents, row.currency)), t('still_to_take_off', 'Still to take off'), 'num')}${td(row.status === 'waiting' ? button('offcycle.remove', context, { label:t('remove', 'Remove'), tone:'quiet', attrs:`data-remove-offcycle="${esc(row.id)}"`, tooltip:t('remove_tip', 'Remove a payment recorded by mistake. Only possible before a pay run takes it off.') }) : pill(row.status === 'subtracted' ? t('taken_off_all', 'Taken off') : t('partly', 'Partly taken off'), row.status === 'subtracted' ? 'ok' : 'warn'), '', 'act')}</tr>`), { empty:t('none_outside', 'Nothing has been paid outside a pay run.') }) + errorNote('offCycle') }) },
+        { id:'finalized', count:waitingWork.length, html:card({ id:'finalized', title:t('work_to_pay', 'Work orders finalized to be paid'), tooltip:t('work_to_pay_tip', 'Labor lists confirmed as done and marked to be paid at closeout, with the earnings they produced. Not earned yet means earnings have not been refreshed since, or the assignee is not paid by a rule that reads committed labor.'), count:waitingWork.length,
+          body:table([{ label:t('work_order', 'Work order') }, { label:t('assignee', 'Assignee') }, { label:t('finalized', 'Finalized') }, { label:t('amount', 'Amount'), cls:'num' }, { label:t('earnings', 'Earnings') }], waitingWork.map((row) => `<tr>${td(nameCell(clean(row.list_title) || t('labor', 'Labor'), clean(row.project_title)), t('work_order', 'Work order'), 'lead')}${td(esc(payeeName(row.assignee)), t('assignee', 'Assignee'))}${td(esc(dateLabel(row.finalized_at)), t('finalized', 'Finalized'))}${td(esc(money(row.total_cents)), t('amount', 'Amount'), 'num')}${td(row.pay_state === 'not_earned' ? pill(t('not_earned', 'Not earned yet'), 'warn') : `${pill(t('earned_waiting', 'Earned, waiting for a pay run'), 'ok')} <span class="fmp-muted">${esc(row.earnings.map((entry) => `${payeeName(entry.payee)} ${money(entry.amount_cents)}`).join(', '))}</span>`, t('earnings', 'Earnings'))}</tr>`), { empty:t('no_work_waiting', 'Every finalized work order is in a pay run.') }) + (finalized.length > waitingWork.length ? `<div class="fmp-note">${esc(t('work_in_runs', '{count} more are already in a pay run.', { count:finalized.length - waitingWork.length }))}</div>` : '') + errorNote('finalized') }) },
+        { id:'reimbursements', count:reimbursements.length, html:card({ id:'reimbursements', title:t('reimbursements_waiting', 'Reimbursements waiting to be paid'), tooltip:t('reimbursements_waiting_tip', 'Approved receipt reimbursements set to be paid with payroll and not in a pay run yet. One with no pay schedule is in no pay run until the company\u2019s schedule is chosen.'), count:reimbursements.length,
+          body:table([{ label:t('person', 'Person') }, { label:t('for', 'For') }, { label:t('pay_schedule', 'Pay schedule') }, { label:t('amount', 'Amount'), cls:'num' }], reimbursements.map((entry) => `<tr>${td(esc(payeeName(entry.payee)), t('person', 'Person'), 'lead')}${td(nameCell(clean(entry.description) || t('reimbursement', 'Reimbursement'), clean(entry.project_title)), t('for', 'For'))}${td(entry.schedule_id ? esc(scheduleName(entry.schedule_id)) : pill(t('no_schedule', 'No schedule'), 'warn'), t('pay_schedule', 'Pay schedule'))}${td(esc(money(entry.remaining_cents, entry.currency || currency)), t('amount', 'Amount'), 'num')}</tr>`), { empty:t('no_reimbursements_waiting', 'No approved reimbursement is waiting to be paid.') }) + errorNote('reimbursements') }) }
+      ];
     }
+    function reviewView(){ return reviewCards().map((entry) => entry.html).join(''); }
     function scheduleName(id){ return clean(arr(state.data.dashboard?.schedules).find((schedule) => schedule.id === id)?.name) || t('pay_schedule', 'Pay schedule'); }
 
     // -- Timesheets --
@@ -1117,7 +1154,18 @@
      * approved hours are worth, above the shifts themselves. The same view is Payroll's Timesheets tab and the
      * Timesheets app; which parts show follows the organization's switches (ACTIONS), never which app it is in.
      */
-    const statusOfShift = (shift) => clean(shift.status) === 'active' ? 'active' : clean(shift.approval_status || 'pending');
+    /*
+     * Every shift waiting on a decision is "Needs approval", whatever its approval state is called: plain pending, or a
+     * state another part of the time clock adds (a clock-out someone claimed after forgetting to clock out). Such a
+     * state shows its reason beside the pill (`approval_reason`, else the state's own words), so one filter is the one
+     * place anything waiting for a manager is found.
+     */
+    const SETTLED_APPROVAL = new Set(['approved', 'rejected']);
+    const approvalOf = (shift) => clean(shift.approval_status) || 'pending';
+    // Plain states: pending, and `active`, which some writers store while the shift is still open.
+    const awaitsOther = (shift) => !SETTLED_APPROVAL.has(approvalOf(shift)) && !['pending', 'active'].includes(approvalOf(shift));
+    const statusOfShift = (shift) => awaitsOther(shift) ? 'pending' : clean(shift.status) === 'active' ? 'active' : approvalOf(shift);
+    const approvalReason = (shift) => awaitsOther(shift) ? clean(shift.approval_reason) || approvalOf(shift).replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) : '';
     function shiftsInScope(){
       const search = state.ts.search.toLowerCase();
       return arr(state.data.timesheets?.timesheets).filter((shift) => !search || `${clean(shift.user?.name)} ${clean(shift.project?.title)}`.toLowerCase().includes(search));
@@ -1248,9 +1296,10 @@
       const shown = rows.filter((shift) => state.ts.status === 'all' || statusOfShift(shift) === state.ts.status);
       const counts = rows.reduce((total, shift) => { total[statusOfShift(shift)] = (total[statusOfShift(shift)] || 0) + 1; return total; }, {});
       const segments = [['pending', t('needs_approval', 'Needs approval')], ['approved', t('approved', 'Approved')], ['rejected', t('rejected', 'Rejected')], ['active', t('on_the_clock', 'On the clock')], ['all', t('all', 'All')]];
-      const statusPill = (shift) => ({ active:pill(t('on_the_clock', 'On the clock'), 'role'), pending:pill(t('needs_approval', 'Needs approval'), 'warn'), approved:pill(t('approved', 'Approved'), 'ok'), rejected:pill(t('rejected', 'Rejected'), 'danger') })[statusOfShift(shift)] || '';
+      const statusPill = (shift) => ({ active:pill(t('on_the_clock', 'On the clock'), 'role'), pending:pill(t('needs_approval', 'Needs approval'), 'warn') + (approvalReason(shift) ? ` <small class="fmp-muted" data-ts-approval-reason>${esc(approvalReason(shift))}</small>` : ''), approved:pill(t('approved', 'Approved'), 'ok'), rejected:pill(t('rejected', 'Rejected'), 'danger') })[statusOfShift(shift)] || '';
       const where = (shift) => { const location = obj(shift.clock_in_location); if (location.status !== 'captured') return `<span class="fmp-muted"${tip(t('no_location_tip', 'No location was recorded when they clocked in.'))}><i class="fas fa-location-crosshairs"></i></span>`; const meters = num(location.distance_to_project_meters); return location.distance_to_project_meters === undefined || location.distance_to_project_meters === null ? '' : `<span class="${meters > 300 ? 'fmp-reason' : 'fmp-muted'}"${tip(meters > 300 ? t('ts_far_tip', 'They clocked in this far from the project. Check the shift before approving it.') : t('distance_tip', 'How far from the project they clocked in.'))}>${meters > 300 ? '<i class="fas fa-triangle-exclamation" aria-hidden="true"></i> ' : ''}${meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${Math.round(meters)} m`}</span>`; };
-      const pendingClosed = shown.filter((shift) => statusOfShift(shift) === 'pending' && clean(shift.status) === 'closed');
+      // Approving all shown approves plain pending shifts only; a shift waiting on something else (a claimed clock-out) is decided on its own.
+      const pendingClosed = shown.filter((shift) => statusOfShift(shift) === 'pending' && !awaitsOther(shift) && clean(shift.status) === 'closed');
       const personColumn = all && !state.ts.person;
       const extActions = (shift) => shiftExtensionActions(shift, all).map((action) => `<button type="button" class="pp-btn quiet" data-ts-ext-action="${esc(action.id)}" data-ts-ext-shift="${esc(shift.id)}"${action.tooltip ? tip(clean(action.tooltip)) : ''}>${action.icon ? `<i class="fas ${esc(action.icon)}" aria-hidden="true"></i>` : ''}${esc(action.label)}</button>`).join('');
       const actionsColumn = all || shown.some((shift) => shiftExtensionActions(shift, all).length);
@@ -1339,7 +1388,7 @@
       const outside = arr(state.data.offCycle);
       return `<div class="fmp-bar">${branchControl()}</div>
         ${card({ id:'history', title:t('pay_runs', 'Pay runs'), tooltip:t('history_tip', 'Every pay run, newest first. Open one to see who was paid what, download its files again or see who approved it.'), count:batches.length, body:table([{ label:t('pay_date', 'Pay date') }, { label:t('period', 'Period'), cls:'hide-sm' }, { label:t('people', 'People'), cls:'num' }, { label:t('total', 'Total'), cls:'num' }, { label:t('status', 'Status') }, { label:t('paid_on', 'Paid on') }], rows, { empty:t('no_history', 'No pay run has been drafted yet.') }) })}
-        ${card({ id:'outside', title:t('paid_outside', 'Paid outside a pay run'), tooltip:t('paid_outside_tip', 'Payments made outside a pay run. The next pay run takes each off, so nothing is paid twice.'), count:outside.length, body:table([{ label:t('person', 'Person') }, { label:t('paid_on', 'Paid on') }, { label:t('reference', 'Reference') }, { label:t('amount', 'Amount'), cls:'num' }], outside.map((row) => `<tr>${td(nameCell(payeeName(row.payee), kindLabel(row.kind)), t('person', 'Person'), 'lead')}${td(esc(dateLabel(row.paid_on)), t('paid_on', 'Paid on'))}${td(esc(clean(row.reference) || '\u2014'), t('reference', 'Reference'))}${td(esc(money(row.amount_cents, row.currency)), t('amount', 'Amount'), 'num')}</tr>`), { empty:t('none_outside', 'Nothing has been paid outside a pay run.') }) })}`;
+        ${workspace ? reviewCards().find((entry) => entry.id === 'offcycle').html : card({ id:'outside', title:t('paid_outside', 'Paid outside a pay run'), tooltip:t('paid_outside_tip', 'Payments made outside a pay run. The next pay run takes each off, so nothing is paid twice.'), count:outside.length, body:table([{ label:t('person', 'Person') }, { label:t('paid_on', 'Paid on') }, { label:t('reference', 'Reference') }, { label:t('amount', 'Amount'), cls:'num' }], outside.map((row) => `<tr>${td(nameCell(payeeName(row.payee), kindLabel(row.kind)), t('person', 'Person'), 'lead')}${td(esc(dateLabel(row.paid_on)), t('paid_on', 'Paid on'))}${td(esc(clean(row.reference) || '\u2014'), t('reference', 'Reference'))}${td(esc(money(row.amount_cents, row.currency)), t('amount', 'Amount'), 'num')}</tr>`), { empty:t('none_outside', 'Nothing has been paid outside a pay run.') }) })}`;
     }
     function scheduleNameOf(batch){ return clean([...arr(state.data.schedules), ...arr(state.data.dashboard?.schedules)].find((schedule) => schedule.id === batch.schedule_id)?.name) || clean(batch.schedule_name) || t('pay_run', 'Pay run'); }
 
@@ -1572,8 +1621,8 @@
     }
 
     // -- Approvals --
-    function approvalsView(){
-      const approvals = arr(state.data.approvals?.approvals);
+    function approvalsView(only = null){
+      const approvals = only || arr(state.data.approvals?.approvals);
       if (state.errors.approvals) return `<div class="fmp-state"><strong>${esc(t('unavailable', 'This could not be loaded.'))}</strong>${esc(state.errors.approvals)}</div>`;
       if (!approvals.length) return card({ id:'approvals', title:t('waiting_for_you', 'Waiting for your approval'), tooltip:t('approvals_tip', 'Pay runs someone asked you to approve.'), count:0, body:`<div class="fmp-empty">${esc(t('nothing_to_approve', 'Nothing is waiting for your approval.'))}</div>` });
       return approvals.map((run) => {
@@ -1584,6 +1633,56 @@
         return card({ id:`approval-${run.id}`, title:`${dateLabel(run.pay_date, { weekday:true })} \u00b7 ${clean(run.schedule_name) || t('pay_run', 'Pay run')}`, tooltip:t('approval_card_tip', 'Asked by {name}. {period}', { name:clean(obj(run.approval?.submitted_by).name) || t('someone', 'Someone'), period:`${dateLabel(run.period_start)} \u2013 ${dateLabel(run.period_end)}` }), count:money(run.total_cents, run.currency), actions,
           body:table([{ label:t('person', 'Person') }, { label:t('earned', 'Earned'), cls:'num' }, { label:t('reimbursements', 'Reimbursements'), cls:'num' }, { label:t('taken_off', 'Taken off'), cls:'num' }, { label:t('to_pay', 'To pay'), cls:'num' }], rows) });
       }).join('');
+    }
+
+    // -- Pay runs, in the Payroll tab --
+    /* Upcoming, By person and Past: one strip of the sections this person may open; none when there is only one. */
+    function sectionsBar(){
+      if (!workspace || !RUN_SECTIONS.includes(state.view)) return '';
+      const current = ['payees', 'history'].includes(state.view) ? state.view : state.view === 'approvals' && !can('view.runs') ? '' : 'upcoming';
+      const sections = [['upcoming', t('runs_upcoming', 'Upcoming'), 'fa-calendar-day'], ['payees', t('runs_by_person', 'By person'), 'fa-users'], ['history', t('runs_past', 'Past'), 'fa-clock-rotate-left']].filter(([id]) => can(viewNeeds[id]));
+      if (sections.length < 2) return '';
+      return `<div class="fmp-bar fmp-sections"><div class="pp-seg" role="group" aria-label="${esc(t('runs_sections', 'Pay runs'))}">${sections.map(([id, label, icon]) => `<button type="button" data-go="${esc(id)}" aria-pressed="${current === id}"><i class="fas ${esc(icon)}" aria-hidden="true"></i> ${esc(label)}</button>`).join('')}</div></div>`;
+    }
+    /* Pay runs someone named you to approve and you have not decided yet: above everything else, only when there are some. */
+    function approvalsWaiting(){
+      if (!can('view.approvals')) return '';
+      const waiting = arr(state.data.approvals?.approvals).filter((run) => !clean(run.my_decision));
+      if (!waiting.length) return '';
+      return `<section class="fmp-group" data-runs-section="approvals"><h2 class="fmp-group-title">${esc(t('runs_waiting_for_you', 'Waiting for your approval'))} <span class="fmp-count">${waiting.length}</span></h2>${approvalsView(waiting)}</section>`;
+    }
+    /*
+     * Before you pay: Review's cards that hold something (earnings not worked out, held corrections, back pay, work
+     * orders finalized to be paid, reimbursements) and shifts still waiting for approval. Each kind of pay appears only
+     * once there is some: finalized work orders are how piece rate and subcontractor pay arrive, hours come from
+     * Timesheets. Nothing to look at, no section.
+     */
+    function beforePayCards(){
+      const cards = can('view.review') ? reviewCards().filter((entry) => entry.id !== 'offcycle' && entry.count > 0) : [];
+      const shifts = arr(state.data.timesheets?.timesheets).filter((shift) => statusOfShift(shift) === 'pending');
+      if (shifts.length) {
+        const people = new Set(shifts.map((shift) => clean(shift.user_id || shift.user?.id))).size;
+        const worked = shifts.reduce((sum, shift) => sum + (clean(shift.status) === 'closed' ? num(shift.worked_seconds) : 0), 0);
+        cards.unshift({ id:'shifts', count:shifts.length, html:card({ id:'shifts-waiting', title:t('runs_shifts_waiting', 'Shifts waiting for approval'), tooltip:t('runs_shifts_waiting_tip', 'Clocked shifts from last week and this week that nobody has approved yet. Hours are paid once they are approved.'), count:shifts.length,
+          actions:`<button type="button" class="pp-btn" data-open-timesheets><i class="fas fa-business-time" aria-hidden="true"></i>${esc(t('runs_review_shifts', 'Review in Timesheets'))}</button>`,
+          body:`<div class="fmp-empty">${esc(t('runs_shifts_waiting_body', '{count} shifts from {people} people, {hours} worked.', { count:shifts.length, people, hours:hours(worked) }))}</div>` }) });
+      }
+      return cards;
+    }
+    function beforePay(){
+      const cards = beforePayCards();
+      if (!cards.length) return '';
+      return `<section class="fmp-group" data-runs-section="before-pay"><h2 class="fmp-group-title">${esc(t('runs_before_pay', 'Before you pay'))} <span class="fmp-count">${cards.reduce((sum, entry) => sum + entry.count, 0)}</span></h2>${cards.map((entry) => entry.html).join('')}</section>`;
+    }
+    function runsView(){
+      if (state.view === 'approvals' && !can('view.runs')) return `${sectionsBar()}${approvalsView()}`;
+      if (state.view === 'payees') return `${sectionsBar()}${payeesView()}`;
+      if (state.view === 'history') return `${sectionsBar()}${historyView()}`;
+      return `${sectionsBar()}${upcomingView(`${approvalsWaiting()}${beforePay()}`)}`;
+    }
+    function openTimesheets(){
+      const own = hasTimesheetsApp();
+      window.Portal?.navigation?.navigate?.(own ? { tab:'timesheets' } : { tab:'payroll', payrollView:'timesheets' }, { source:'payroll-runs', ...(own ? {} : { ownedKeys:['payrollView'] }) });
     }
 
     // -- Settings: the one Payroll settings component, mounted here --
@@ -1620,10 +1719,12 @@
       }
       if (!kit() || state.unavailable) { root.innerHTML = `<div class="fmp-state"><strong>${esc(t('not_loaded', 'Payroll could not be loaded.'))}</strong></div>`; return; }
       const loaded = Object.keys(state.data).length > 0;
-      const draw = { upcoming:upcomingView, review:reviewView, timesheets:timesheetsView, payees:payeesView, history:historyView, exports:reportsView, approvals:approvalsView }[view];
+      const draw = workspace && RUN_SECTIONS.includes(view) ? runsView : { upcoming:upcomingView, review:reviewView, timesheets:timesheetsView, payees:payeesView, history:historyView, exports:reportsView, approvals:approvalsView }[view];
       const focus = document.activeElement && root.contains(document.activeElement) ? (document.activeElement.matches('input[type="search"]') ? document.activeElement.dataset : null) : null;
       root.innerHTML = `<div class="pp fmp" data-payroll-view="${esc(view)}"><div class="fmp-wrap">${state.loading && !loaded ? `<div class="fmp-state" role="status">${esc(t('loading', 'Loading\u2026'))}</div>` : draw()}</div></div>`;
       placeExtensionView();
+      // Opened at one of Pay runs' sections (a route to Review or Approvals): bring it into view once it is drawn.
+      if (focusSection && loaded && !state.loading) { const target = root.querySelector(`[data-runs-section="${CSS.escape(focusSection)}"]`); focusSection = ''; target?.scrollIntoView?.({ block:'start' }); }
       if (focus) { const input = root.querySelector(Object.keys(focus).map((key) => `[data-${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}]`).join('')); if (input) { input.focus(); input.setSelectionRange?.(input.value.length, input.value.length); } }
     }
 
@@ -1660,6 +1761,7 @@
       if (values) { toast(t('recorded', 'Payment recorded'), t('recorded_note', 'The next pay run takes it off what they are paid.')); await load({ silent:true }); }
     }
     async function onClick(event){
+      if (event.target.closest('[data-open-timesheets]')) { openTimesheets(); return; }
       const go = event.target.closest('[data-go]');
       if (go) { navigate(go.dataset.go); return; }
       const act = event.target.closest('[data-act]');
@@ -1806,7 +1908,7 @@
       }
     }
     const shiftOf = (id) => arr(state.data.timesheets?.timesheets).find((shift) => shift.id === id);
-    const pendingShifts = () => shiftsInScope().filter((shift) => clean(shift.status) === 'closed' && clean(shift.approval_status || 'pending') === 'pending');
+    const pendingShifts = () => shiftsInScope().filter((shift) => clean(shift.status) === 'closed' && approvalOf(shift) === 'pending');
     async function approveShifts(shifts){
       if (!shifts.length) return;
       await perform(t('approved_shifts', 'Shifts approved'), async () => {
@@ -1950,43 +2052,64 @@
     return `payroll.${view}`;
   }
 
-  // The Payroll tab: one header with the views this person may open, and the view below it.
+  // The Payroll tab: one header with its tabs (TABS) this person may open, and the view below it. `view` is the leaf
+  // view shown; the strip marks the tab it belongs to (Pay runs for its sections).
   function createTab(context = {}){
     const root = context.roots?.main || context.root;
     if (!root) return { destroy(){} };
     const orgId = orgOf(context);
-    let alive = true, widget = null;
-    let view = context.params?.standalone || window.AppChrome.resolve('payroll', window.Portal?.navigation?.read?.().payrollView, context);
+    let alive = true, widget = null, focus = '';
+    /* A requested view (a route, a tab, a pin) to the view shown: a Pay runs section stays itself when this person may open it. */
+    function pick(requested){
+      const raw = clean(requested);
+      const tab = context.params?.standalone ? clean(context.params.standalone) : window.AppChrome.resolve('payroll', tabOf(raw), context);
+      focus = '';
+      if (tab !== 'upcoming') return tab;
+      const manages = allows('view.runs', context);
+      // Review and Approvals are sections of Upcoming for whoever has it; someone who only approves sees their approvals.
+      if (raw === 'review' || (raw === 'approvals' && manages)) { focus = raw === 'review' ? 'before-pay' : 'approvals'; return 'upcoming'; }
+      if (['payees', 'history'].includes(raw) && allows(viewNeeds[raw], context)) return raw;
+      return manages ? 'upcoming' : 'approvals';
+    }
+    let lastRequested = clean(window.Portal?.navigation?.read?.().payrollView);
+    let view = pick(context.params?.standalone || lastRequested);
     function render(){
       if (!alive) return;
       widget?.destroy?.();
       widget = null;
-      const tabs = context.params?.standalone ? '' : window.AppChrome.tabs('payroll', view, 'data-payroll-view', context);
+      const tabs = context.params?.standalone ? '' : window.AppChrome.tabs('payroll', tabOf(view), 'data-payroll-view', context);
       root.innerHTML = `<div style="height:100%;display:flex;flex-direction:column;min-height:0">${context.params?.standalone ? '' : window.AppChrome.header({ title:t('payroll', 'Payroll'), icon:'fa-money-check-dollar', tabs })}<div data-payroll-host style="flex:1;min-height:0;overflow:auto"></div></div>`;
       const host = root.querySelector('[data-payroll-host]');
       if (!view) { host.innerHTML = `<div class="fmp-state" style="padding:48px;text-align:center;color:#667085">${esc(t('not_available', 'Nothing in Payroll is available to you here.'))}</div>`; return; }
-      if (window.FirstMateWidgets?.mount) widget = window.FirstMateWidgets.mount(host, { id:widgetFor(view, context), version:'1', target:{ scope:'organization', organizationId:orgId } }, { ...context, surface:'dashboard' });
-      else widget = createApp({ ...context, root:host, roots:{ main:host }, params:{ ...context.params, standalone:view } });
+      const inside = { ...context, payrollWorkspace:true, payrollFocus:focus };
+      if (window.FirstMateWidgets?.mount) widget = window.FirstMateWidgets.mount(host, { id:widgetFor(view, context), version:'1', target:{ scope:'organization', organizationId:orgId } }, { ...inside, surface:'dashboard' });
+      else widget = createApp({ ...inside, root:host, roots:{ main:host }, params:{ ...context.params, standalone:view } });
     }
     const click = (event) => {
       const button = event.target.closest('[data-payroll-view]');
       if (!button || !root.contains(button) || button.closest('[data-payroll-host]')) return;
-      view = button.dataset.payrollView;
+      view = pick(button.dataset.payrollView);
+      lastRequested = view;
       render();
       window.Portal?.navigation?.navigate?.({ tab:'payroll', payrollView:view }, { source:'payroll-tab', ownedKeys:['payrollView'] });
     };
     const unregister = window.Portal?.navigation?.registerHandler?.(`payroll-tab:${context.instanceId || 'main'}`, { priority:400, apply:(route) => {
       if (context.params?.standalone || route.tab !== 'payroll') return;
-      const next = window.AppChrome.resolve('payroll', route.payrollView, context);
-      if (next !== view) { view = next; render(); }
+      // A route to Review or Approvals scrolls to its section once, when it is asked for, not on every later route change.
+      const requested = clean(route.payrollView);
+      if (requested === lastRequested) return;
+      lastRequested = requested;
+      const before = view;
+      const next = pick(requested);
+      if (next !== before || focus) { view = next; render(); }
     } });
-    const layout = () => { if (context.params?.standalone) return; view = window.AppChrome.resolve('payroll', window.Portal?.navigation?.read?.().payrollView, context); render(); };
+    const layout = () => { if (context.params?.standalone) return; view = pick(window.Portal?.navigation?.read?.().payrollView); render(); };
     root.addEventListener('click', click);
     window.addEventListener('fm:app-placements:updated', layout);
     // GP-474: a view pinned to the left column on its own leaves the strip, and stands alone when opened from its pin.
     window.addEventListener('fm:app-subviews:updated', layout);
     render();
-    // Someone without payroll management sees Approvals only while a pay run is waiting for them.
+    // Someone without payroll management has Pay runs only while a pay run is waiting for them.
     if (!allows('view.runs', context) && feature('apps.payroll') && window.PayrollAPI?.approvals?.mine && orgId) {
       window.PayrollAPI.approvals.mine(orgId).then((result) => {
         const before = approvalsSeen.get(orgId);
@@ -2002,7 +2125,7 @@
     };
   }
 
-  window.FirstMatePayroll = { mountView:createApp, ACTIONS, allows, VIEWS:VIEWS.map(([id, title, needs]) => ({ id, title, needs })) };
+  window.FirstMatePayroll = { mountView:createApp, ACTIONS, allows, VIEWS:VIEWS.map(([id, title, needs]) => ({ id, title, needs })), TABS:TABS.map(([id, title]) => ({ id, title, sections:id === 'upcoming' ? RUN_SECTIONS.slice() : [id] })) };
 
   runtime.registerApp({
     id:'portal.payroll',
@@ -2061,6 +2184,6 @@
   });
 
   window.AppChrome.registerGroup({ id:'payroll', parent:'portal.payroll', routeParam:'payrollView', title:t('payroll', 'Payroll'), icon:'fa-money-check-dollar', default:'upcoming',
-    members:VIEWS.map(([id, title, needs, description]) => ({ id, title:t(`view_${id}`, title), description, available:(context) => allows(needs, context) && !(id === 'timesheets' && hasTimesheetsApp()) })),
+    members:TABS.map(([id, title, description]) => ({ id, title:t(`view_${id}`, title), description, available:(context) => tabAllowed(id, context) && !(id === 'timesheets' && hasTimesheetsApp()) })),
     mount:(view, context) => createTab({ ...context, params:{ ...context.params, standalone:view } }) });
 })();
