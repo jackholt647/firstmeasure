@@ -383,7 +383,7 @@
   .jm-settings .jm-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .jm-settings .jm-actions{display:flex;justify-content:flex-end;gap:8px}
   .jm-settings .jm-actions button{height:32px;border-radius:8px;padding:0 12px;font:inherit;font-weight:800;cursor:pointer;border:1px solid #d0d5dd;background:#fff;color:#344054}
-  .jm-settings .jm-actions button[type=submit]{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:#fff}
+  .jm-settings .jm-actions button[type=submit]{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}
   .jm-settings .jm-error{color:#b42318;font-weight:700}
   .jm-row-side{color:#475467;font-weight:700;white-space:nowrap;margin-left:6px}
   .jm-row.minor .jm-row-text{font-weight:550;color:#475467}
