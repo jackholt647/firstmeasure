@@ -88,7 +88,6 @@
   let openListMenu = '';
   const LIST_WIDTH_KEY = 'fm_pricebook_list_width';
   const LIST_WIDTH_MIN = 260;
-  const LIST_WIDTH_DEFAULT = 380;
   // Organization switches for the price book (served by /pricebook/settings). Until the route answers, these defaults
   // stand, and a change is kept in this browser so the toggles still work.
   const DEFAULT_PRICEBOOK_SETTINGS = Object.freeze({
@@ -201,7 +200,7 @@
     .pb-title{display:flex;flex-direction:column;gap:4px}
     .pb-title strong{font-size:16px;color:#101828}
     .pb-title span{font-size:12px;font-weight:800;color:#667085}
-    .pb-body{flex:1;min-height:0;display:grid;grid-template-columns:var(--pb-list-w,minmax(360px,30%)) minmax(0,1fr)}
+    .pb-body{flex:1;min-height:0;display:grid;grid-template-columns:var(--pb-list-w,clamp(300px,36%,440px)) minmax(0,1fr)}
     .pb-side{background:#fff;border-right:1px solid rgba(15,23,42,.08);padding:16px 0 16px 16px;display:flex;flex-direction:column;gap:10px;min-height:0;overflow:hidden}
     .pb-side-tools{display:flex;flex-direction:column;gap:10px;padding-right:16px;flex-shrink:0}
     .pb-search{width:100%;padding:12px 14px;border-radius:14px;border:1px solid rgba(15,23,42,.12);font-size:13px;font-weight:900;outline:none}
@@ -310,10 +309,10 @@
       .pb-embed>.pb-win{width:100%;height:auto;min-height:760px;border-radius:0}
     }
     .pb-win{container:pbwin/inline-size}
-    @container pbwin (max-width: 960px){
+    @container pbwin (max-width: 680px){
       .pb-body{grid-template-columns:1fr}
       .pb-resizer{display:none}
-      .pb-side{border-right:0;border-bottom:1px solid rgba(15,23,42,.08);max-height:38vh}
+      .pb-side{border-right:0;border-bottom:1px solid rgba(15,23,42,.08);max-height:45vh}
       .pb-fields{grid-template-columns:1fr}
       .pb-option-row{grid-template-columns:1fr}
       .pb-value-list{grid-template-columns:repeat(2,minmax(0,1fr))}.pb-value-row[open]{grid-column:1/-1}
@@ -351,7 +350,7 @@
     .pb-menu-option.active{color:#101828;font-weight:600}
     .pb-menu-option.active i{color:var(--primary,#d93025)}
     .pb-filter-row{gap:4px;flex-wrap:wrap}
-    .pb-filter-pill{display:inline-flex;align-items:center;gap:2px;height:20px;padding:0 7px;border:1px solid transparent;border-radius:999px;background:#f2f4f7;color:#475467;font-size:10px;font-weight:600;line-height:1;white-space:nowrap;cursor:pointer;transition:background .15s ease,color .15s ease,border-color .15s ease}
+    .pb-filter-pill{display:inline-flex;align-items:center;gap:2px;height:20px;padding:0 6px;border:1px solid transparent;border-radius:999px;background:#f2f4f7;color:#475467;font-size:10px;font-weight:600;line-height:1;white-space:nowrap;cursor:pointer;transition:background .15s ease,color .15s ease,border-color .15s ease}
     .pb-filter-pill:hover{background:#e9ecf1;color:#101828}
     .pb-filter-pill.active{border-color:rgba(var(--primary-rgb,217,48,37),.3);background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary,#d93025)}
     .pb-filter-pill b{color:#f59e0b;font-weight:700}
@@ -360,14 +359,15 @@
     .pb-item strong{font-size:12.5px;font-weight:600}
     .pb-item span{font-size:11px;font-weight:500;color:#667085}
     .pb-item-price{font-size:11.5px;font-weight:600;color:#101828}
-    .pb-stage{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:16px;container:pbstage/inline-size}
-    .pb-stage.has-dock{grid-template-columns:minmax(0,1fr) clamp(300px,36%,440px)}
+    .pb-stage{display:flex;flex-direction:column;container:pbstage/inline-size}
+    .pb-stage-grid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:16px}
+    .pb-stage.has-dock .pb-stage-grid{grid-template-columns:minmax(320px,1fr) clamp(280px,36%,440px)}
     .pb-main-card{min-width:0;min-height:0;height:100%}
     .pb-main-card>.pb-card{height:auto}
     .pb-dock{min-width:0;min-height:0;display:flex;flex-direction:column;overflow:auto;padding:14px;background:#fff;border:1px solid rgba(15,23,42,.08);border-radius:20px;box-sizing:border-box}
     .pb-dock[hidden]{display:none}
-    @container pbstage (max-width: 820px){
-      .pb-stage.has-dock{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(300px,42%)}
+    @container pbstage (max-width: 680px){
+      .pb-stage.has-dock .pb-stage-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(280px,42%)}
     }
     .pb-main-card{container:pbcard/inline-size}
     .pb-editor-header{min-height:46px}
@@ -387,6 +387,11 @@
     .pb-row-identity{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr)}
     .pb-row-money{grid-template-columns:repeat(var(--pb-cols,3),minmax(0,1fr))}
     .pb-row-text{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .pb-editor-scroll>.pb-details{flex:1 0 auto}
+    .pb-section-grow{flex:1 0 auto}
+    .pb-section-grow .pb-row-text{flex:1 0 auto;grid-auto-rows:minmax(0,1fr)}
+    .pb-section-grow .pb-row-text .pb-field{display:flex;flex-direction:column;min-height:0}
+    .pb-section-grow .pb-row-text textarea{flex:1 1 auto;min-height:110px;resize:none}
     .pb-row-money-4{grid-template-columns:minmax(0,.8fr) minmax(0,.8fr) minmax(0,1.25fr) minmax(0,1.15fr)}
     .pb-global-block{display:flex;flex-direction:column;gap:12px}
     .pb-field{gap:4px;min-width:0}
@@ -411,6 +416,11 @@
     .pb-switch-row{position:relative;display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:12px;padding:11px 14px;background:#fff;cursor:pointer}
     .pb-switch-row+.pb-switch-row{border-top:1px solid #eaecf0}
     .pb-switch-row:hover{background:#fcfcfd}
+    .pb-switch-row.is-soon{cursor:default}
+    .pb-switch-row.is-soon:hover{background:#fff}
+    .pb-switch-row.is-soon .pb-switch-icon,.pb-switch-row.is-soon .pb-waste-pill{opacity:.5}
+    .pb-switch-copy strong{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .pb-soon-badge{padding:2px 7px;border-radius:999px;background:#f2f4f7;color:#475467;font-size:10px;font-weight:600;letter-spacing:.02em}
     .pb-switch-row input{position:absolute;opacity:0;pointer-events:none}
     .pb-switch-row input:checked+.pb-waste-pill{background:var(--primary,#d93025)}
     .pb-switch-row input:checked+.pb-waste-pill::after{transform:translateX(16px)}
@@ -422,6 +432,32 @@
     .pb-tab-intro{margin:0;font-size:12px;font-weight:500;color:#667085;line-height:1.45}
     .pb-dimension-simple{padding-top:0!important;border-top:0!important}
     .pb-dimension-simple-head{display:flex;justify-content:flex-end}
+    .pb-color-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+    .pb-color-card{position:relative;display:grid;grid-template-columns:32px minmax(0,1fr) 32px;grid-template-rows:32px;align-items:center;gap:8px;padding:8px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;transition:border-color .15s ease,box-shadow .15s ease}
+    .pb-color-card.has-price{grid-template-rows:32px 30px}
+    .pb-color-card:hover,.pb-color-card:focus-within{border-color:#d0d5dd;box-shadow:0 1px 3px rgba(16,24,40,.06)}
+    .pb-color-swatch{position:relative;width:32px;height:32px;border-radius:9px;background:var(--swatch);box-shadow:inset 0 0 0 1px rgba(15,23,42,.14);overflow:hidden;cursor:pointer;transition:box-shadow .15s ease}
+    .pb-color-swatch:hover{box-shadow:inset 0 0 0 1px rgba(15,23,42,.14),0 0 0 3px rgba(var(--primary-rgb,217,48,37),.15)}
+    .pb-color-swatch input{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;opacity:0;cursor:pointer}
+    .pb-color-name{min-width:0;height:32px;padding:0 8px;border:1px solid transparent;border-radius:8px;background:transparent;font-size:12.5px;font-weight:600;color:#101828;outline:none;text-overflow:ellipsis}
+    .pb-color-name:hover{border-color:#e4e7ec;background:#f9fafb}
+    .pb-color-name:focus{border-color:rgba(var(--primary-rgb,217,48,37),.55);background:#fff;box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.12)}
+    .pb-color-image .pb-image-picker{width:32px;height:32px}
+    .pb-color-image .pb-image-crop-button{right:-5px;top:-5px;width:16px;height:16px;font-size:8px}
+    .pb-color-remove{position:absolute;top:-7px;right:-7px;z-index:4;width:20px;height:20px;display:grid;place-items:center;padding:0;border:1px solid #e4e7ec;border-radius:999px;background:#fff;color:#667085;font-size:9px;cursor:pointer;opacity:0;transition:opacity .15s ease,color .15s ease}
+    .pb-color-card:hover .pb-color-remove,.pb-color-card:focus-within .pb-color-remove{opacity:1}
+    .pb-color-remove:hover{color:#b42318;border-color:#fda29b}
+    .pb-color-remove:disabled{display:none}
+    @media (hover:none){.pb-color-remove{opacity:1}}
+    .pb-color-price{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
+    .pb-color-price select,.pb-color-price input{width:100%;min-width:0;height:30px;padding:0 8px;border:1px solid #d8dde5;border-radius:8px;background:#fff;font-size:11.5px;font-weight:500;color:#101828;outline:none}
+    .pb-color-price .pb-affix{height:30px;border-radius:8px}
+    .pb-color-price .pb-affix input{height:28px;border:0;padding-left:4px}
+    .pb-color-price select:focus,.pb-color-price>input:focus{border-color:rgba(var(--primary-rgb,217,48,37),.55);box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.12)}
+    .pb-image-picker{display:grid;place-items:center;width:32px;height:32px;cursor:pointer;transition:border-color .15s ease,background .15s ease,color .15s ease}
+    .pb-image-picker:hover{border-style:solid;background:rgba(var(--primary-rgb,217,48,37),.05)}
+    .pb-image-picker input{pointer-events:none}
+    .pb-override-image .pb-image-picker{width:48px;height:48px}
     .pb-empty-state{display:flex;flex-direction:column;align-items:center;gap:8px;padding:36px 16px;text-align:center}
     .pb-empty-state strong{font-size:13.5px;font-weight:650;color:#101828}
     .pb-empty-state p{max-width:340px;margin:0 0 6px;font-size:12px;font-weight:500;color:#667085;line-height:1.45}
@@ -432,7 +468,7 @@
       .pb-row-text{grid-template-columns:1fr}
       .pb-value-list{grid-template-columns:repeat(2,minmax(0,1fr))}
     }
-    @container pbcard (max-width: 420px){
+    @container pbcard (max-width: 360px){
       .pb-row-identity,.pb-row-money,.pb-row-money-4{grid-template-columns:1fr}
       .pb-value-list{grid-template-columns:1fr}
     }
@@ -538,7 +574,8 @@
       color_variants: flag(raw, 'color_variants', defaults.color_variants),
       price_variants: flag(raw, 'price_variants', defaults.price_variants),
       custom_variants: flag(raw, 'custom_variants', defaults.custom_variants),
-      global_catalog: flag(raw, 'global_catalog', defaults.global_catalog),
+      // The FirstMate global catalog is not available yet ("Coming soon"): always off, whatever is stored.
+      global_catalog: false,
     };
   }
 
@@ -604,18 +641,36 @@
   }
 
   async function savePricebookSettings(patch){
+    if (patch && 'global_catalog' in patch) {
+      const { global_catalog: ignored, ...rest } = patch;
+      patch = rest;
+      if (!Object.keys(patch).length) return;
+    }
     const next = normalizePricebookSettings({
       ...pricebookSettings,
       ...patch,
       list_money: { ...pricebookSettings.list_money, ...objectValue(patch?.list_money) },
     });
+    const previous = pricebookSettings;
     pricebookSettings = next;
     render();
     try {
       const data = await pricebookSettingsRequest({ method: 'PUT', body: patch });
       if (data?.settings || data?.list_money) pricebookSettings = normalizePricebookSettings(data.settings || data);
       try { root.localStorage?.removeItem?.(pricebookSettingsCacheKey()); } catch (error) {}
+      // Lists elsewhere read these switches through the app flags.
+      try { void root.Portal?.appFlags?.load?.({ refresh: true }); } catch (error) {}
     } catch (error) {
+      if (Number(error?.status || 0) === 403) {
+        pricebookSettings = previous;
+        root.Portal?.ui?.showToast?.(
+          (globalThis.PlatformLanguage?.text("pricebook","pb_settings_forbidden_title","Setting not changed") ?? "Setting not changed"),
+          (globalThis.PlatformLanguage?.text("pricebook","pb_settings_forbidden_body","Only people who manage company settings can change the price book settings.") ?? "Only people who manage company settings can change the price book settings."),
+          false
+        );
+        render();
+        return;
+      }
       try { root.localStorage?.setItem?.(pricebookSettingsCacheKey(), JSON.stringify(next)); } catch (storeError) {}
       root.Portal?.ui?.showToast?.(
         (globalThis.PlatformLanguage?.text("pricebook","pb_settings_save_failed_title","Setting not saved") ?? "Setting not saved"),
@@ -1897,8 +1952,10 @@
             <div class="pb-resizer" id="pbResizer" role="separator" aria-orientation="vertical" aria-label="${(globalThis.PlatformLanguage?.htmlText("pricebook","pb_resize_list","Resize the item list") ?? "Resize the item list")}" tabindex="0"></div>
           </div>
           <div class="pb-main pb-stage" id="pbStage">
-            <div class="pb-main-card" id="pbMain"></div>
-            <aside class="pb-dock" id="pbDock" hidden></aside>
+            <div class="pb-stage-grid">
+              <div class="pb-main-card" id="pbMain"></div>
+              <aside class="pb-dock" id="pbDock" hidden></aside>
+            </div>
           </div>
         </div>
       </div>
@@ -2862,7 +2919,7 @@
           </div>
           <div class="pb-row pb-row-money${moneyRow.length > 3 ? ' pb-row-money-4' : ''}" style="--pb-cols:${Math.max(3, moneyRow.length)}">${moneyRow.join('')}</div>
         </section>
-        <section class="pb-section">
+        <section class="pb-section pb-section-grow">
           <div class="pb-section-head"><i class="fas fa-align-left"></i><div><h3>${T('pb_section_descriptions','Descriptions')}</h3></div></div>
           <div class="pb-row pb-row-text">
             <div class="pb-field"><label for="pbExternalDescription"><i class="fas fa-user"></i>${T('m_5e135f60489e3d','Customer description')}</label><textarea id="pbExternalDescription" placeholder="${T('pb_field_customer_description_placeholder','Shown on proposals and invoices')}">${String(escapeHtml(item.externalDescription || ''))}</textarea></div>
@@ -2908,7 +2965,7 @@
         { path: ['color_variants'], icon: 'fa-palette', title: ['pb_setting_color_variants','Color variants'], body: ['pb_setting_color_variants_body','Offer an item in several colors.'] },
         { path: ['price_variants'], icon: 'fa-clock', title: ['pb_setting_price_variants','Price behaviors'], body: ['pb_setting_price_variants_body','Decide how long a quoted price holds, or let it follow cost.'] },
         { path: ['custom_variants'], icon: 'fa-layer-group', title: ['pb_setting_custom_variants','Custom variants'], body: ['pb_setting_custom_variants_body','Add your own options, such as size or thickness, each with its own price.'] },
-        { path: ['global_catalog'], icon: 'fa-globe', title: ['pb_setting_global_catalog','FirstMate global catalog'], body: ['pb_setting_global_catalog_body','Link items to the FirstMate market catalog and follow its updates.'] },
+        { path: ['global_catalog'], icon: 'fa-globe', title: ['pb_setting_global_catalog','FirstMate global catalog'], body: ['pb_setting_global_catalog_soon_body','Not available yet. Linking items to the FirstMate market catalog is on the way.'], comingSoon: true },
       ],
     },
   ];
@@ -2930,10 +2987,10 @@
             <div class="pb-section-head"><i class="fas ${section.icon}"></i><div><h3>${T(section.title)}</h3><p>${T(section.note)}</p></div></div>
             <div class="pb-switch-list">
               ${section.toggles.map((toggle) => `
-                <label class="pb-switch-row">
+                <label class="pb-switch-row${toggle.comingSoon ? ' is-soon' : ''}"${toggle.comingSoon ? ' aria-disabled="true"' : ''}>
                   <span class="pb-switch-icon"><i class="fas ${toggle.icon}"></i></span>
-                  <span class="pb-switch-copy"><strong>${T(toggle.title)}</strong><small>${T(toggle.body)}</small></span>
-                  <input type="checkbox" data-pb-setting="${toggle.path.join('.')}"${settingValue(toggle.path) ? ' checked' : ''}>
+                  <span class="pb-switch-copy"><strong>${T(toggle.title)}${toggle.comingSoon ? `<span class="pb-soon-badge">${T(['pb_setting_coming_soon','Coming soon'])}</span>` : ''}</strong><small>${T(toggle.body)}</small></span>
+                  <input type="checkbox"${toggle.comingSoon ? ' disabled' : ` data-pb-setting="${toggle.path.join('.')}"`}${!toggle.comingSoon && settingValue(toggle.path) ? ' checked' : ''}>
                   <span class="pb-waste-pill"></span>
                 </label>`).join('')}
             </div>
@@ -2973,10 +3030,48 @@
         <button type="button" class="pb-primary-button" data-pb-add-color-dimension><i class="fas fa-plus"></i> ${T('pb_colors_add','Add colors')}</button>
       </div>`;
     }
-    const intro = kind === 'color'
-      ? T('pb_colors_intro','The colors this item comes in. Open a color to change its swatch, photo or price.')
-      : T('pb_behaviors_intro','How long a quoted price holds. Pick one when the item goes on a proposal.');
-    return `<p class="pb-tab-intro">${intro}</p>${renderDimensionEditor(item, dimensions[index], index, { simple: true })}`;
+    if (kind === 'color') return renderColorCards(item, dimensions[index], index);
+    return `<p class="pb-tab-intro">${T('pb_behaviors_intro','How long a quoted price holds. Pick one when the item goes on a proposal.')}</p>${renderDimensionEditor(item, dimensions[index], index, { simple: true })}`;
+  }
+
+  // Colors tab: one compact card per color, edited in place (no expand/collapse). The controls carry the same data
+  // attributes as the dimension editor, so bindVariantEditor saves them.
+  function renderColorCards(item, dimension, dimensionIndex){
+    const T = (key, fallback) => (globalThis.PlatformLanguage?.htmlText("pricebook", key, fallback) ?? fallback);
+    const prices = showsPrices();
+    const operations = [
+      ['none', T('pb_color_price_same','Same price')],
+      ['add', T('pb_color_price_add','Add')],
+      ['multiply', T('pb_color_price_multiply','Multiply')],
+      ['divide', T('pb_color_price_divide','Divide')],
+      ['formula', T('pb_color_price_formula','Formula')],
+    ];
+    const skuToggle = pricebookSettings.skus
+      ? `<div class="pb-dimension-simple-head"><button type="button" class="pb-sku-state${dimension.affects_sku ? ' active' : ''}" data-pb-toggle-dimension-sku="${dimensionIndex}"><i class="fas fa-barcode"></i> ${dimension.affects_sku ? T('pb_sku_each_value','Own SKU for each') : T('pb_sku_shared','Shared SKU')}</button></div>`
+      : '';
+    const cards = dimension.values.map((value, valueIndex) => {
+      const adjustment = normalizeVariantAdjustment(value.adjustment);
+      const operation = adjustment.operation || 'none';
+      // Divide and formula are offered only where a color already uses them, so a stored rule is never lost.
+      const choices = operations.filter(([id]) => !['divide','formula'].includes(id) || id === operation);
+      const prefix = operation === 'add' ? '$' : operation === 'multiply' ? '×' : operation === 'divide' ? '÷' : '';
+      const amount = operation === 'none' ? ''
+        : operation === 'formula'
+          ? `<input class="pb-color-amount" data-pb-value-field="adjustment_value" type="text" value="${escapeHtml(adjustment.formula || '')}" placeholder="base * 1.2" aria-label="${T('m_f10e6b2e02d839','Formula')}">`
+          : `<label class="pb-color-amount pb-affix"><span>${prefix}</span><input data-pb-value-field="adjustment_value" type="number" step="0.01" value="${Number(adjustment.value || 0)}" aria-label="${T('m_2b8c3448fa87a1','Amount')}"></label>`;
+      return `<div class="pb-color-card${prices ? ' has-price' : ''}" data-pb-dimension-value="${valueIndex}">
+        <label class="pb-color-swatch" style="--swatch:${escapeHtml(value.hex || '#64748b')}" title="${T('m_d453ffba808085','Choose color')}"><input type="color" data-pb-value-field="hex" value="${escapeHtml(value.hex || '#64748b')}" aria-label="${T('m_d453ffba808085','Choose color')}"></label>
+        <input class="pb-color-name" data-pb-value-field="label" value="${escapeHtml(value.label)}" aria-label="${T('pb_color_name','Color name')}">
+        <div class="pb-color-image">${renderImageUpload(value.image, value.image_crop, 'data-pb-image-scope="value"')}</div>
+        <button type="button" class="pb-color-remove" data-pb-remove-value="${valueIndex}"${dimension.values.length <= 1 ? ' disabled' : ''} title="${T('m_f643f568915438','Remove')}" aria-label="${((v0) => globalThis.PlatformLanguage?.htmlText("pricebook","m_ac692197f53f04",`Remove ${v0}`,{v0}) ?? `Remove ${v0}`)(escapeHtml(value.label))}"><i class="fas fa-xmark"></i></button>
+        ${prices ? `<div class="pb-color-price"><select data-pb-value-field="operation" aria-label="${T('m_2b4c8581905cea','Price adjustment')}">${choices.map(([id, label]) => `<option value="${id}"${id === operation ? ' selected' : ''}>${label}</option>`).join('')}</select>${amount}</div>` : ''}
+      </div>`;
+    }).join('');
+    return `<section class="pb-dimension pb-dimension-active pb-dimension-simple pb-color-editor" data-pb-dimension="${dimensionIndex}">
+      ${skuToggle}
+      <div class="pb-color-grid">${cards}</div>
+      <div class="pb-dimension-actions"><button type="button" class="pb-secondary-button" data-pb-add-value="${dimensionIndex}"><i class="fas fa-plus"></i> ${T('pb_colors_add_one','Add color')}</button></div>
+    </section>`;
   }
 
   function activeItemSummary(){
