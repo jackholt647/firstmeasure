@@ -39,6 +39,14 @@ name) beside the pill, and *Approve all shown* leaves it out: it is decided
 shift by shift. Payroll's Pay runs counts the same shifts under *Before you
 pay* and links here.
 
+Clock-out claims are their own file (`apps/payroll/time-claims.js`). For
+whoever manages everyone's shifts, the view draws them at the top of *Needs
+approval* by calling `FirstMatePayrollTimeClaims.mount(host, { orgId, from,
+through, branchIds, refresh })`, which returns `{ update(data), destroy() }`.
+Until that file is loaded nothing is drawn; after it loads,
+`FirstMatePayrollTimesheets.refresh()` draws it. The host is kept across
+redraws and removed under the other filters.
+
 ## Gates
 
 Operations that only manage shifts or read pay accept either switch. The

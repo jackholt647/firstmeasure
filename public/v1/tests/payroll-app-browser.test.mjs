@@ -292,6 +292,15 @@ test('payroll app: a payroll manager runs payroll, reviews, fixes timesheets and
       await show(page, 'timesheets');
       assert.equal(await page.locator('[data-section="timesheets"] tbody tr').count(), 2, 'needs approval first');
       assert.match(await page.locator('[data-section="timesheets"]').innerText(), /1\.3 km/);
+      // Clock-out claims (their own file) mount at the top of Needs approval once loaded, and keep their host across redraws.
+      await page.evaluate(() => { window.claimMounts = 0; window.FirstMatePayrollTimeClaims = { mount(host, data){ window.claimMounts += 1; host.textContent = `Claims ${data.from}`; return { update(next){ host.dataset.updated = next.through; }, destroy(){ window.claimsDestroyed = true; } }; } }; window.FirstMatePayrollTimesheets.refresh(); });
+      await page.locator('.fmp-ts-claims').getByText(/^Claims \d{4}-/).waitFor();
+      assert.ok(await page.evaluate(() => document.querySelector('.fmp-ts-claims').compareDocumentPosition(document.querySelector('[data-section="timesheet-people"]')) & Node.DOCUMENT_POSITION_FOLLOWING), 'claims above the people');
+      await page.locator('[data-ts-status="approved"]').click();
+      assert.equal(await page.locator('.fmp-ts-claims').count(), 0, 'only under Needs approval');
+      await page.locator('[data-ts-status="pending"]').click();
+      await page.locator('.fmp-ts-claims').waitFor();
+      assert.equal(await page.evaluate(() => window.claimMounts), 2);
       await shoot(page, `timesheets-${suffix}`, phone);
       await page.locator('[data-ts-edit="s1"]').click();
       await page.locator('.pp-form [name="break"]').fill('45');
