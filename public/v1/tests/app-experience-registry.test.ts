@@ -73,3 +73,20 @@ test("device types are data with one fallback, and every app names known device 
     for (const option of entry.options) assert.ok(option.key && option.param, `${entry.id} option ${option.key} names its parameter`);
   }
 });
+
+test("a project's Earnings tab is shown to sales and field roles by app experience, never to managers or the office by default", async () => {
+  const { appDefinition } = await import("../platform/app-experience/registry.js");
+  const { factoryPersonaDefinitions } = await import("../workforce/access.js");
+  const app = appDefinition("project.crew_payouts")!;
+  assert.equal(app.surface, "project_modal");
+  assert.equal(app.default_visible, false, "nobody sees it unless their role, group, department or own setting says so");
+  assert.deepEqual(app.capabilities, ["payroll.self_service_earnings"], "an organization switch, not a permission, gates the app");
+  assert.ok(app.devices.includes("desktop") && app.devices.includes("mobile"), JSON.stringify(app.devices));
+  const shown = (persona: any) => Object.values(persona.app_defaults?.["project.crew_payouts"]?.visible || {}).some((value) => value === true);
+  const personas = new Map(factoryPersonaDefinitions().map((persona: any) => [persona.id, persona]));
+  for (const id of ["salesperson", "crew_member", "crew_foreman"]) assert.ok(personas.has(id) && shown(personas.get(id)), `${id} sees the project Earnings tab`);
+  for (const id of ["viewer", "manager", "admin", "super_admin"]) if (personas.has(id)) assert.ok(!shown(personas.get(id)), `${id} does not see it by default`);
+  // The roofing company's own sales roles have it too (development/roofing-people.ts).
+  const roofing = readFileSync(path.resolve(here, "../development/roofing-people.ts"), "utf8");
+  assert.match(roofing.match(/const SALES_APPS = \[[^\]]*\]/)![0], /'project\.crew_payouts'/);
+});
