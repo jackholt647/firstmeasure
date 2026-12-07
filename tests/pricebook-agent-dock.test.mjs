@@ -13,7 +13,7 @@ const ASSISTANT = read('platform-assistant/platform-assistant.js');
 
 test('the price book dock is the global assistant\'s host, in the docked and the tray placement', () => {
   assert.match(AGENT, /PlatformAssistant\?\.dock\?\.host\?\.\(dock, \{\s*tray:true,/);
-  assert.match(AGENT, /toggle:\(\) => \{ handle\?\.dock\?\.setOpen\?\.\(!handle\.dock\.isOpen\(\)\); \}/);
+  assert.match(AGENT, /toggle:\(\) => \{ if \(handle\?\.dock\?\.setOpen\) handle\.dock\.setOpen\(!handle\.dock\.isOpen\(\)\);/);
   assert.match(AGENT, /releaseHost\?\.\(\)/);
   assert.match(ASSISTANT, /const trayHost = !dockEnabled\(\) && dockPage\(\) \? dockHostFor\(\) : null;\s*if \(trayHost\?\.tray\) \{ trayHost\.toggle\?\.\(\); return; \}/);
 });
@@ -35,4 +35,11 @@ test('the fold button floats borderless over the dock, which has a drag bar and 
 
 test('the item list is thinner by default', () => {
   assert.match(PRICEBOOK, /grid-template-columns:var\(--pb-list-w,clamp\(260px,26%,360px\)\) minmax\(0,1fr\)/);
+});
+
+test('opened over the item card on a narrow stage, the dock is above the card\'s header; each mount keeps its own options', () => {
+  assert.match(PRICEBOOK, /\.pb-stage\.dock-overlay \.pb-dock\{position:absolute;[^}]*z-index:20;/);
+  assert.match(PRICEBOOK, /\.pb-editor-header\{position:relative;z-index:8;/);
+  assert.match(PRICEBOOK, /container\.__pbOptions = options;/);
+  assert.match(PRICEBOOK, /const options = optionsFor\(rootEl\);\s*const element = options\?\.dock;/);
 });
