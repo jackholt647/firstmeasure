@@ -321,7 +321,7 @@
       variants: [
         { id:'original', label:'Original' },
         { id:'a', label:'A', bundles:[...moneyTabLibBundles, versionedBundle('money/project-a.js', '20261207-gp607')] },
-        { id:'b', label:'B', bundles:[...moneyTabLibBundles, versionedBundle('money/project-b.js', '20261207-gp607')] },
+        { id:'b', label:'B', bundles:[...moneyTabLibBundles, versionedBundle('money/project-b.js', '20261207-gp609')] },
         { id:'c', label:'C', bundles:[...moneyTabLibBundles, versionedBundle('money/project-c.js', '20261207-gp607')] }
       ]
     },
