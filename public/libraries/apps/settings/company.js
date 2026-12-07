@@ -1577,6 +1577,7 @@
       .cs-wrap.automations-wide{max-width:none;width:100%;height:100%;min-height:0;margin:0;display:flex;flex-direction:column}
       .cs-wrap.automations-wide .cs-layout,.cs-wrap.automations-wide .cs-main,.cs-wrap.automations-wide .cs-card{flex:1;min-height:0;max-height:100%;overflow:hidden;box-sizing:border-box}
       .cs-wrap.automations-wide .cs-main>.cs-card{padding:0;border:0;background:transparent;box-shadow:none}
+      @media(max-width:1440px){.cs-wrap.automations-wide .cs-layout{grid-template-columns:196px minmax(0,1fr);column-gap:16px}}
       .cs-wrap.automations-wide #csPaneAutomationsApp.active{height:100%;min-height:560px;display:flex;flex-direction:column}
       #csPaneAutomationsApp>.fmau-shell{flex:1 1 auto;min-height:0}
       .cs-wrap.materials-wide .cs-main>.cs-card{padding:0;border:0;background:transparent;box-shadow:none}

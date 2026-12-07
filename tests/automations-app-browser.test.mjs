@@ -225,6 +225,28 @@ test('a ref in the address opens that automation; a stage asked for is marked', 
   }, { focus: { ref: 'A-6TJX', template_id: 'tpl_sales', stage_id: 'appointment' } });
 });
 
+test('in Settings beside its nav: the conversation narrows first, and a wrapped title keeps its switch beside it', async () => {
+  // Settings › Automations at 1280 and 1600: the app gets what the portal nav and the settings nav leave (about 750 and 1080).
+  for (const [viewport, width] of [[{ width: 1280, height: 800 }, 750], [{ width: 1600, height: 1000 }, 1080]]) {
+    await withApp(viewport, async (page) => {
+      await page.evaluate((w) => {
+        const host = document.getElementById('host');
+        host.style.cssText += `;width:${w}px;margin-left:${innerWidth - w}px;height:${innerHeight}px`;
+        const title = document.querySelector('.fmau-row[data-ref="A-7K3Q"] .fmau-title');
+        title.textContent = 'Text new leads within five minutes of arriving, so the first company to answer is us';
+      }, width);
+      await page.waitForTimeout(350);
+      const chat = await box(page, '.fma-ws-chat'), list = await box(page, '.fmau');
+      if (width < 1100) assert.ok(chat.width <= 291, `the conversation narrows first (${chat.width})`);
+      assert.ok(list.width >= width - 320, `the list keeps its room (${list.width} of ${width})`);
+      const title = await box(page, '.fmau-row[data-ref="A-7K3Q"] .fmau-title'), toggle = await box(page, '.fmau-row[data-ref="A-7K3Q"] .fmau-switch');
+      if (width < 900) assert.ok(title.height > 24, 'the long title wraps');
+      assert.ok(toggle.y < title.y + 12 && toggle.x > title.x, 'the switch stays on the title line, after it');
+      await shot(page, `settings-${viewport.width}`);
+    });
+  }
+});
+
 test('the CRM scope lists only its own groups', async () => {
   await withApp({ width: 1280, height: 800 }, async (page) => {
     assert.deepEqual(await page.$$eval('.fmau-group', (groups) => groups.map((g) => g.dataset.group)), ['new_leads', 'pipeline:tpl_sales', 'pipeline:tpl_install', 'contacts']);

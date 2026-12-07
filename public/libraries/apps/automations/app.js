@@ -155,7 +155,7 @@
 .fmau-row.open{background:var(--fm-surface-2,#f8fafc);box-shadow:inset 3px 0 0 var(--primary,#d93025)}
 .fmau-row.off .fmau-row-main{opacity:.62}
 .fmau-row-main{flex:1 1 auto;min-width:0;display:grid;gap:4px}
-.fmau-row-top{display:flex;align-items:center;gap:9px;min-width:0;flex-wrap:wrap}
+.fmau-row-top{display:flex;align-items:flex-start;gap:9px;min-width:0}.fmau-row-top>.fmau-ref,.fmau-row-top>.fmau-switch,.fmau-row-top>.fmau-state{flex:0 0 auto}.fmau-row-top>.fmau-title{flex:0 1 auto;min-width:0;padding-top:1px}
 .fmau-ref{flex:0 0 auto;display:inline-flex;align-items:center;height:21px;padding:0 7px;border-radius:6px;background:var(--fm-surface-3,#f2f4f7);color:var(--fm-text-2,#344054);font:700 11px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.02em}
 .fmau-title{min-width:0;font-weight:700;font-size:13.5px;color:var(--fmau-text);overflow-wrap:anywhere}
 .fmau-title.none{font-weight:600;color:var(--fmau-faint);font-style:italic}
@@ -226,7 +226,9 @@
 .fmau-chip i{font-size:10px;opacity:.7}
 .fmau-pane-switch{display:none}
 .fmau-ws{flex:1 1 auto;min-height:0}
-.fmau-shell{display:flex;flex-direction:column;height:100%;min-height:0}
+.fmau-shell{container:fmau-shell/inline-size;display:flex;flex-direction:column;height:100%;min-height:0}
+/* A narrow shell (Settings at 1280, beside its nav): the conversation narrows first so the list keeps its room. */
+@container fmau-shell (max-width:1100px){.fma-ws.fmau-ws{--fma-ws-chat-col:clamp(240px,var(--fma-ws-chat),290px);--fma-ws-gap:14px}}
 @container fmau (max-width:760px){
   .fmau-body.has-detail{grid-template-columns:minmax(0,1fr)}
   .fmau-body.has-detail .fmau-list{display:none}
