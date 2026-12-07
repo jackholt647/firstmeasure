@@ -545,3 +545,75 @@ test("feedback channels follow the organization: text, email and portal only whe
   const { applyFeedbackSetup } = await import("../feedback/setup.js");
   await assert.rejects(applyFeedbackSetup(orgId, "default", { timing: "manual", channels: ["sms"], reviews: "never" }, ""), /cannot send feedback requests by sms/);
 });
+
+test("a feedback timing is an automation rule: described, limited to kinds of work by a condition, carried to another timing (Jack, 2026-12-07)", async () => {
+  const owner = createSessionClient();
+  const { orgId, userId } = await registerOwner(owner);
+  const { saveCapabilityValues } = await import("../platform/capabilities.js");
+  await saveCapabilityValues(orgId, { "apps.feedback": true, "feedback.review_requests": true });
+  const { backgroundAuthContext } = await import("../platform/auth.js");
+  const ctx = await backgroundAuthContext(orgId, userId);
+  const { feedbackTools } = await import("../feedback/assistant.js");
+  const tool = (name: string) => feedbackTools.find((entry) => entry.name === name)!;
+  const run = (): any => ({ agentId: "assistant", orgId, branchId: "default", userId, ctx, subjectId: "main", input: {}, scratch: {}, settings: {}, actions: [], changeLog: [], renders: [], trace: [] });
+  const settingsUrl = `/v1/feedback/organizations/${orgId}/branches/default/settings`;
+
+  // The settings carry each timing's rule and the company's kinds of work (its scope templates, not sales or intake).
+  const initial = await owner.request("GET", settingsUrl);
+  assert.equal(initial.timing_rules.timings.project_completed.rule_id, "platform_feedback_after_completion");
+  assert.equal(initial.timing_rules.timings.project_completed.applies_to, "all");
+  assert.equal(initial.timing_rules.timings.final_payment.event, "payment.received");
+  const kinds = initial.timing_rules.kinds_of_work;
+  assert.ok(Array.isArray(kinds.templates) && kinds.templates.length > 0, "the company has kinds of work");
+  const template = kinds.templates[0];
+
+  // Nothing automatic yet: limiting asks for a timing first.
+  const early: any = await tool("feedback_rule_limit_set").execute(run(), { template_ids: [template.id] });
+  assert.equal(early.ok, false);
+  await tool("feedback_timing_set").execute(run(), { timing: "final_payment" });
+
+  // Unknown kinds of work are refused; a known one becomes a condition on the rule (the one condition contract).
+  const wrong: any = await tool("feedback_rule_limit_set").execute(run(), { template_ids: ["no_such_scope"] });
+  assert.equal(wrong.ok, false);
+  const limited: any = await tool("feedback_rule_limit_set").execute(run(), { template_ids: [template.id] });
+  assert.equal(limited.ok, true, JSON.stringify(limited));
+  assert.equal(limited.automation_rule.applies_to, "limited");
+  const { readAutomationRules } = await import("../work/rules.js");
+  const { validateConditions, evaluateConditions } = await import("../work/conditions.js");
+  const ruleOf = async (id: string) => (await readAutomationRules(orgId)).rules.find((rule) => rule.id === id)!;
+  const finalRule = await ruleOf("platform_feedback_after_final_payment");
+  assert.deepEqual(validateConditions(finalRule.conditions), []);
+  const finalOn = (templateIds: string[], kind = "final") => evaluateConditions(finalRule.conditions, { payload: { payment_kind: kind }, project: { work_projection: { template_ids: templateIds, category_ids: [] } } });
+  assert.equal(finalOn([template.id]), true, "a final payment on that kind of work asks");
+  assert.equal(finalOn(["other_scope"]), false, "other work does not");
+  assert.equal(finalOn([template.id], "progress"), false, "the final-payment condition still holds");
+
+  // End to end: a final payment on a project of another kind of work asks for nothing; on that kind it asks once.
+  const { upsertDocument } = await import("../platform/storage.js");
+  const { saveProjectContacts } = await import("../contacts/records.js");
+  const { emitWorkEvent } = await import("../work/engine.js");
+  const { feedbackRequestSummary } = await import("../feedback/service.js");
+  for (const [projectId, templateIds] of [["proj_limit_other", ["other_scope"]], ["proj_limit_match", [template.id]]] as const) {
+    await upsertDocument(orgId, "projects", { id: projectId, data: { id: projectId, title: "Limit test", branch_id: "default", status: "open", work_projection: { template_ids: templateIds, category_ids: [] } } });
+    await saveProjectContacts(orgId, projectId, [{ name: "Robin Park", phone: "+12065551234", email: "robin.park@example.test", primary: true }]);
+    await emitWorkEvent({ organization_id: orgId, branch_id: "default", project_id: projectId, type: "payment.received", idempotency_key: `payment.received:${projectId}`, payload: { payment_kind: "final" } }, { process: "inline" });
+  }
+  const asked = async (projectId: string) => (((await feedbackRequestSummary(orgId, { project_id: projectId })) as any).requests || []).length;
+  assert.equal(await asked("proj_limit_other"), 0);
+  assert.equal(await asked("proj_limit_match"), 1);
+
+  // The agent reads the rule and its limit; switching timing carries the limit to the finished-work rule, read from the scope that finished.
+  const read: any = await tool("feedback_read").execute(run(), {});
+  assert.equal(read.when.automation_rule.rule_id, "platform_feedback_after_final_payment");
+  assert.deepEqual(read.when.automation_rule.limit.template_ids, [template.id]);
+  await tool("feedback_timing_set").execute(run(), { timing: "project_completed" });
+  const doneRule = await ruleOf("platform_feedback_after_completion");
+  assert.equal(doneRule.enabled, true);
+  assert.equal(evaluateConditions(doneRule.conditions, { plan: { template_id: template.id } }), true);
+  assert.equal(evaluateConditions(doneRule.conditions, { plan: { template_id: "other_scope" } }), false);
+
+  // Every project again: the rule's conditions are as they were.
+  const cleared: any = await tool("feedback_rule_limit_set").execute(run(), { all: true });
+  assert.equal(cleared.automation_rule.applies_to, "all");
+  assert.deepEqual((await ruleOf("platform_feedback_after_completion")).conditions, {});
+});

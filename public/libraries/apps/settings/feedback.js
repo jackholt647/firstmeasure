@@ -98,10 +98,47 @@
       .fb-pill{appearance:none;display:inline-flex;align-items:center;gap:8px;border:1.5px solid #e4e7ec;border-radius:11px;background:#fff;padding:10px 14px;color:#475467;font:850 12px/1 inherit;cursor:pointer;transition:border-color .13s ease,box-shadow .13s ease}
       .fb-pill i{font-size:12px}
       .fb-pill.on{border-color:var(--primary-readable,var(--primary,#d93025));color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.05);box-shadow:0 0 0 2px rgba(var(--primary-rgb,217,48,37),.08)}
-      .fb-choice-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:14px}.fb-choice{appearance:none;display:flex;align-items:center;gap:10px;border:1.5px solid #e4e7ec;border-radius:12px;background:#fff;padding:12px;text-align:left;color:#475467;cursor:pointer;transition:.14s ease}.fb-choice:hover{border-color:#cbd3dd;transform:translateY(-1px)}.fb-choice.on{border-color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.045);box-shadow:0 0 0 2px rgba(var(--primary-rgb,217,48,37),.07)}.fb-choice .choice-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:#f2f4f7;color:#667085;flex:0 0 auto}.fb-choice.on .choice-icon{background:var(--primary-readable,var(--primary,#d93025));color:#fff}.fb-choice b{display:block;font-size:12px;color:#101828}.fb-choice .check{margin-left:auto;color:var(--primary-readable,var(--primary,#d93025));font-size:12px}.fb-choice[aria-disabled=true]{cursor:not-allowed;background:#f9fafb;border-color:#eaecf0;color:#98a2b3}.fb-choice[aria-disabled=true]:hover{transform:none;border-color:#eaecf0}.fb-choice[aria-disabled=true] b{color:#98a2b3}.fb-choice[aria-disabled=true] .check{color:#98a2b3}
-      .fb-trigger-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}.fb-trigger{appearance:none;display:flex;align-items:center;gap:10px;border:1px solid #e4e7ec;border-radius:11px;background:#fff;padding:12px;text-align:left;cursor:pointer;color:#475467}.fb-trigger:hover{border-color:#cbd3dd}.fb-trigger.on{border-color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.045);box-shadow:0 0 0 2px rgba(var(--primary-rgb,217,48,37),.07)}.fb-trigger i{width:20px;text-align:center;color:#98a2b3}.fb-trigger.on i{color:var(--primary-readable,var(--primary,#d93025))}.fb-trigger b{display:block;color:#101828;font-size:12px}
-      .fb-message-list{display:grid;gap:12px}.fb-message-card{border:1px solid #e4e7ec;border-radius:14px;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.04);padding:17px;transition:opacity .16s ease,background .16s ease}.fb-message-card.off{background:#f5f6f8;border-color:#e7eaee;box-shadow:none;opacity:.62}.fb-message-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.fb-message-title{display:flex;align-items:center;gap:9px}.fb-message-title .icon{display:grid;place-items:center;width:31px;height:31px;border-radius:9px;background:#f2f4f7;color:#475467;font-size:11px}.fb-message-title b{font-size:12.5px;color:#101828}.fb-channel-state{display:inline-flex;align-items:center;gap:5px;border-radius:999px;background:#ecfdf3;color:#067647;padding:4px 8px;font-size:8.5px;font-weight:950;text-transform:uppercase;letter-spacing:.04em}.fb-channel-state.off{background:#e9edf2;color:#667085}.fb-message-card.off input,.fb-message-card.off textarea,.fb-message-card.off button{cursor:not-allowed}
-      .fb-message-tabs{margin:0 0 16px}.fb-message-card.off .fb-message-tabs button{cursor:pointer}
+      /* Delivery: when it is sent (one automation rule per preset) and what each message says. */
+      .fb-rule-list{display:grid;gap:8px;margin-top:14px}
+      .fb-rule{border:1px solid var(--fm-border,#e4e7ec);border-radius:11px;background:var(--fm-surface,#fff);transition:border-color .14s ease,background .14s ease}
+      .fb-rule:hover{border-color:var(--fm-border-strong,#cbd3dd)}
+      .fb-rule.on{border-color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.035);box-shadow:0 0 0 2px rgba(var(--primary-rgb,217,48,37),.07)}
+      .fb-rule-pick{appearance:none;display:flex;align-items:center;gap:10px;width:100%;min-height:44px;border:0;background:none;padding:11px 12px;text-align:left;cursor:pointer;color:var(--fm-text-2,#475467);font:inherit;border-radius:11px}
+      .fb-rule-pick:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:-2px}
+      .fb-rule-dot{flex:none;width:16px;height:16px;box-sizing:border-box;border-radius:50%;border:1.5px solid var(--fm-border-strong,#d0d5dd);background:var(--fm-surface,#fff);transition:border .14s ease}
+      .fb-rule.on .fb-rule-dot{border:5px solid var(--primary-readable,var(--primary,#d93025))}
+      .fb-rule-pick i{width:18px;text-align:center;color:var(--fm-text-4,#98a2b3)}
+      .fb-rule.on .fb-rule-pick i{color:var(--primary-readable,var(--primary,#d93025))}
+      .fb-rule-pick b{font-size:12.5px;color:var(--fm-text,#101828)}
+      .fb-rule-body{padding:0 12px 12px 38px}
+      .fb-rule-text{margin:0;color:var(--fm-text-2,#475467);font-size:12.5px;font-weight:600;line-height:1.55}
+      [data-fb-rule-text].typing::after{content:'';display:inline-block;width:2px;height:1.05em;margin-left:1px;vertical-align:-2px;background:var(--primary-readable,var(--primary,#d93025));animation:fb-caret .7s steps(1) infinite}
+      @keyframes fb-caret{50%{opacity:0}}
+      .fb-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+      .fb-rule-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}
+      .fb-rule-more{appearance:none;display:inline-flex;align-items:center;gap:6px;border:0;background:none;padding:6px 0;color:var(--primary-readable,var(--primary,#d93025));font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+      .fb-rule-more i{font-size:10px}
+      .fb-rule-edit{min-height:32px;padding:0 12px}.fb-rule-edit i{font-size:11px}
+      .fb-rule-details{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:7px 14px;margin:10px 0 0;padding:12px;border-radius:10px;background:var(--fm-surface-2,#f8fafc);font-size:12px}
+      .fb-rule-details>div{display:contents}
+      .fb-rule-details dt{color:var(--fm-text-3,#667085);font-weight:700}
+      .fb-rule-details dd{margin:0;color:var(--fm-text,#101828);font-weight:700;min-width:0;overflow-wrap:anywhere}
+      .fb-rule-details dd.mono{font:600 11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--fm-text-2,#475467)}
+      .fb-message-tabs{margin:14px 0 4px}
+      .fb-message-tabs>button.locked{color:var(--fm-text-4,#98a2b3)}
+      .fb-tab-dot{width:7px;height:7px;border-radius:50%;background:var(--fm-success,#12b76a);flex:none}
+      .fb-message-tabs>button.is-off .fb-tab-dot{background:var(--fm-border-strong,#d0d5dd)}
+      .fb-channel-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px}
+      .fb-channel-row b{font-size:12.5px;color:var(--fm-text,#101828)}
+      .fb-onoff{min-height:32px}.fb-onoff>button{padding:0 14px}
+      .fb-channel-locked{display:flex;align-items:center;gap:9px;margin-top:14px;padding:12px;border-radius:10px;background:var(--fm-surface-2,#f8fafc);color:var(--fm-text-3,#667085);font-size:12.5px;font-weight:600}
+      .fb-channel-locked i{font-size:11px}
+      /* A thin settings column (beside the docked assistant, a phone): the rule's words sit under its name, details stack. */
+      @container fbcol (max-width:440px){
+        .fb-rule-body{padding:0 12px 12px}
+        .fb-rule-details{grid-template-columns:minmax(0,1fr);gap:2px}.fb-rule-details dd{margin-bottom:6px}
+        .fb-message-tabs>button{padding:0 6px;gap:6px}
+      }
       .fb-mode{margin-top:12px}
       .fb-threshold{display:flex;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap}
       .fb-threshold-stars{display:inline-flex;gap:3px}
@@ -309,23 +346,13 @@
       }
       /* A thin settings column: cards tighten, channels become tiles, fields and switches stack. */
       @container fbcol (max-width:440px){
-        .fb-card,.fb-message-card{padding:14px;border-radius:12px}
+        .fb-card{padding:14px;border-radius:12px}
         .fb-card-head{flex-wrap:wrap}
-        .fb-trigger-grid{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px}
-        .fb-trigger{padding:11px 10px;align-items:center}
-        .fb-message-tabs{margin:0 0 14px}
         .fb-segmented>button{padding:0 10px}
         .fb-dest-fields{grid-template-columns:1fr}
         .fb-mode{display:flex}.fb-mode>button{flex:1 1 0;padding:0 6px;white-space:normal}
         .fb-threshold{gap:6px 10px}
       }
-      /* Channels as tiles (icon over label) once three in a row no longer fit side by side. */
-      @container fbcol (max-width:520px){
-        .fb-choice-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
-        .fb-choice{position:relative;flex-direction:column;justify-content:center;gap:7px;padding:12px 6px;text-align:center}
-        .fb-choice .check{position:absolute;top:6px;right:6px;margin:0}
-      }
-      @container fbcol (max-width:300px){.fb-trigger-grid{grid-template-columns:1fr}}
       /* A slim preview beside a thin page: the rating page's stars fit the phone. */
       @container fbpv (max-width:280px){.fb-pv-stars{gap:2px}.fb-pv-star{font-size:19px}.fb-screen{padding:16px 10px 20px}.fb-pv-restart{width:32px;padding:0;justify-content:center}.fb-pv-restart>span{display:none}.fb-pv-nav{gap:8px}}
     `;
@@ -355,6 +382,9 @@
       previewTab:'sms',      // the channel previewed: 'sms' | 'email' | 'portal'
       previewStep:initialTab === 'workflow' ? 'rating' : 'message', // a previewSteps id: Delivery opens on the message, Workflow on the rating page
       previewRating:0,       // the rating the follow-up and closing steps show
+      timingRules:null,      // each timing's automation rule and the company's kinds of work (the settings API's timing_rules)
+      ruleDetails:false,     // the chosen timing's More details open
+      typeRule:false,        // type the chosen timing's words in (it was just picked)
       saving:false
     };
     const headerHost = options.headerHost || null;
@@ -385,7 +415,10 @@
         if (!state.settings) return { subtab:state.tab };
         const on = (key) => key === 'portal' ? object(state.settings.channels)[key] === true : object(state.settings.channels)[key] !== false;
         const rev = object(state.settings.review);
-        return { subtab:state.tab, timing:text(object(state.settings.delivery).trigger), channels:['sms','email','portal'].filter(on).join(','),
+        const timing = text(object(state.settings.delivery).trigger);
+        const timingRule = timing === 'schedule' ? 'feedback_scheduled_requests' : text(object(object(object(state.timingRules).timings)[timing]).rule_id);
+        return { subtab:state.tab, timing, ...(timingRule ? { timing_automation_rule:timingRule, timing_rule_applies_to:text(object(object(object(state.timingRules).timings)[timing]).applies_to, 'all') } : {}),
+          channels:['sms','email','portal'].filter(on).join(','),
           review_mode:text(rev.mode), review_threshold:rev.threshold ?? '', rating_scale:object(state.settings.survey).scale ?? '',
           review_pages:array(rev.destinations).filter((entry) => object(entry).enabled !== false).length,
           responses:array(state.requests).length, rated:state.totals?.rated ?? '', average_rating:state.totals?.average_rating ?? '',
@@ -447,6 +480,7 @@
         ]);
         state.settings = object(settingsResult?.settings);
         state.available = { sms:true, email:true, portal:true, ...object(settingsResult?.available_channels) };
+        state.timingRules = object(settingsResult?.timing_rules);
         state.revision = Number(settingsResult?.revision || 0);
         state.saved = JSON.stringify(state.settings);
         state.totals = object(requestsResult?.totals);
@@ -580,7 +614,6 @@
     function deliveryView(){
       return `
         ${String(deliveryTimingCard())}
-        ${String(channelChooserCard())}
         ${String(channelMessagesCard())}
       `;
     }
@@ -592,68 +625,201 @@
       `;
     }
 
+    // When a request goes out is an organization automation rule (feedback/setup.ts): each preset is a default rule,
+    // and choosing one switches it on when saved. The chosen preset says in plain words what its rule does (typed in
+    // when picked: written here from the rule, not by a model), More details lists its parts, and Edit hands it to the
+    // in-page assistant, which is how a rule is changed (which kinds of work it runs for, when it runs).
+    const TIMING_PRESETS = () => [
+      { key:'manual', icon:'fas fa-hand-pointer', label:t('m_5832abd7cf0637', 'Manually only') },
+      { key:'project_completed', icon:'fas fa-flag-checkered', label:t('m_db872e4acca3f4', 'When work is completed') },
+      { key:'final_payment', icon:'fas fa-circle-dollar-to-slot', label:t('m_db9237afcc561c', 'After final payment') }
+    ];
+    // Timings no longer offered, shown only while they are the organization's (a crew closeout rule, a schedule, a
+    // scope's own automation), so a company on one still sees what it has.
+    const TIMING_KEPT = () => ({
+      crew_completed:{ key:'crew_completed', icon:'fas fa-clipboard-check', label:t('m_7e8f49260656d9', 'After crew closeout') },
+      schedule:{ key:'schedule', icon:'fas fa-calendar-days', label:t('feedback_timing_schedule', 'On a schedule') },
+      workflow:{ key:'workflow', icon:'fas fa-route', label:t('feedback_timing_workflow', "When a project's workflow asks") }
+    });
+    const timingRules = () => object(state.timingRules);
+    const ruleOf = (key) => object(object(timingRules().timings)[key]);
+    function listWords(items, max = 5){
+      const names = items.filter(Boolean);
+      const shown = names.length > max ? [...names.slice(0, max - 1), t('feedback_rule_more', '{n} more').replace('{n}', String(names.length - (max - 1)))] : names;
+      try { return new Intl.ListFormat(globalThis.PlatformLanguage?.locale?.() || undefined, { style:'long', type:'conjunction' }).format(shown); }
+      catch { return shown.join(', '); }
+    }
+    // The kinds of work a rule runs for: every project (naming the company's kinds of work), or the ones it is limited to.
+    function ruleScope(key){
+      const kinds = object(timingRules().kinds_of_work);
+      const templates = array(kinds.templates).map(object), categories = array(kinds.categories).map(object);
+      const limit = object(ruleOf(key).limit);
+      const named = [
+        ...array(limit.category_ids).map((id) => text(categories.find((entry) => entry.id === id)?.label, id)),
+        ...array(limit.template_ids).map((id) => text(templates.find((entry) => entry.id === id)?.name, id))
+      ];
+      if (named.length) return { all:false, words:t('feedback_rule_runs_for_some', 'Runs only for {kinds} projects.').replace('{kinds}', listWords(named)), list:listWords(named, 12) };
+      const every = templates.map((entry) => text(entry.name));
+      return { all:true, words:every.length ? t('feedback_rule_runs_for_every_kinds', 'Runs for every project: {kinds}.').replace('{kinds}', listWords(every)) : t('feedback_rule_runs_for_every', 'Runs for every project.'),
+        list:every.length ? t('feedback_rule_every_kinds', 'Every project ({kinds})').replace('{kinds}', listWords(every, 12)) : t('feedback_rule_every', 'Every project') };
+    }
+    // What the chosen timing's rule does, in plain words (deterministic, from the rule as stored).
+    function ruleWords(key){
+      if (key === 'manual') return t('feedback_rule_manual', "Nothing goes out by itself. Someone sends the request from a project's Overview with Ask for a review.");
+      if (key === 'workflow') return t('feedback_rule_workflow', "No company-wide automation: a request goes out when a project's own workflow asks for one.");
+      if (key === 'schedule') {
+        const words = text(object(timingRules().schedule).description);
+        return words ? t('feedback_rule_schedule', 'Asks on a schedule: {when}.').replace('{when}', words.replace(/\.$/, '')) : t('feedback_rule_schedule_plain', 'Asks on a schedule the assistant set up.');
+      }
+      const event = key === 'project_completed'
+        ? t('feedback_rule_completed', "Sends one feedback request when a project's work is completed: every stage of its scope is done.")
+        : key === 'final_payment'
+          ? t('feedback_rule_final_payment', "Sends one feedback request when a project's final payment comes in.")
+          : t('feedback_rule_crew', 'Sends one feedback request when the crew completes its closeout checklist.');
+      return `${event} ${ruleScope(key).words}`;
+    }
+    function ruleDetails(key){
+      const rule = ruleOf(key);
+      const on = CHANNELS.filter(channelOn).map(channelLabel);
+      const row = (label, value, mono) => `<div><dt>${esc(label)}</dt><dd${mono ? ' class="mono"' : ''}>${esc(value)}</dd></div>`;
+      const trigger = key === 'project_completed' ? t('feedback_rule_trigger_completed', 'A scope finishes (every stage done)')
+        : key === 'final_payment' ? t('feedback_rule_trigger_payment', 'A payment is received')
+        : t('feedback_rule_trigger_crew', 'A closeout checklist is completed');
+      return `<dl class="fb-rule-details">
+        ${row(t('feedback_rule_detail_trigger', 'Trigger'), trigger)}
+        ${row(t('feedback_rule_detail_condition', 'Condition'), key === 'final_payment' ? t('feedback_rule_condition_final', 'It is the final payment') : t('feedback_rule_condition_none', 'None'))}
+        ${row(t('feedback_rule_detail_projects', 'Projects'), ruleScope(key).list)}
+        ${row(t('feedback_rule_detail_channels', 'Sends by'), on.length ? listWords(on) : t('feedback_rule_no_channels', 'No channel is on'))}
+        ${row(t('feedback_rule_detail_once', 'Repeats'), t('feedback_rule_once', 'Never: one request per project'))}
+        ${rule.rule_id ? row(t('feedback_rule_detail_rule', 'Automation rule'), rule.rule_id, true) : ''}
+      </dl>`;
+    }
+    const ruleIdOf = (key) => key === 'schedule' ? 'feedback_scheduled_requests' : text(ruleOf(key).rule_id);
+
     function deliveryTimingCard(){
       const selected = text(delivery().trigger, 'workflow');
-      // TODO(feedback-scope-timing): replace these provisional global events
-      // with trigger choices derived from the active scope sets and automations.
-      const options = [
-        { key:'project_completed', icon:'fas fa-flag-checkered', label:(globalThis.PlatformLanguage?.text("settings","m_db872e4acca3f4","When work is completed") ?? "When work is completed") },
-        { key:'final_payment', icon:'fas fa-circle-dollar-to-slot', label:(globalThis.PlatformLanguage?.text("settings","m_db9237afcc561c","After final payment") ?? "After final payment") },
-        { key:'crew_completed', icon:'fas fa-clipboard-check', label:(globalThis.PlatformLanguage?.text("settings","m_7e8f49260656d9","After crew closeout") ?? "After crew closeout") },
-        { key:'manual', icon:'fas fa-hand-pointer', label:(globalThis.PlatformLanguage?.text("settings","m_5832abd7cf0637","Manually only") ?? "Manually only") }
-      ];
+      const presets = TIMING_PRESETS();
+      const kept = TIMING_KEPT()[selected];
+      const options = kept ? [...presets, kept] : presets;
+      const words = ruleWords(selected);
+      const automatic = !!ruleIdOf(selected);
+      const option = (entry) => {
+        const on = entry.key === selected;
+        return `<div class="fb-rule ${on ? 'on' : ''}">
+          <button type="button" class="fb-rule-pick" data-fb-trigger="${esc(entry.key)}" role="radio" aria-checked="${on}"><span class="fb-rule-dot" aria-hidden="true"></span><i class="${esc(entry.icon)}" aria-hidden="true"></i><b>${esc(entry.label)}</b></button>
+          ${on ? `<div class="fb-rule-body">
+            <p class="fb-rule-text"><span class="fb-sr">${esc(words)}</span><span data-fb-rule-text aria-hidden="true">${esc(words)}</span></p>
+            ${automatic ? `<div class="fb-rule-actions">
+              <button type="button" class="fb-rule-more" data-fb-rule-more aria-expanded="${!!state.ruleDetails}"><i class="fas fa-chevron-${state.ruleDetails ? 'up' : 'down'}" aria-hidden="true"></i>${esc(state.ruleDetails ? t('feedback_rule_less', 'Fewer details') : t('feedback_rule_more_details', 'More details'))}</button>
+              <button type="button" class="fb-btn fb-rule-edit" data-fb-rule-edit="${esc(entry.key)}"><i class="fas fa-pen" aria-hidden="true"></i>${esc(t('feedback_rule_edit', 'Edit'))}</button>
+            </div>
+            ${state.ruleDetails && entry.key !== 'schedule' ? ruleDetails(entry.key) : ''}` : ''}
+          </div>` : ''}
+        </div>`;
+      };
       return `<div class="fb-card wide">
-        <div class="fb-card-head fb-tip-host"><strong><i class="fas fa-clock"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_4dcdaed478d0bf"," When should this be sent?") ?? " When should this be sent?")}${hint((globalThis.PlatformLanguage?.htmlText("settings","m_456f88328e8a58","Choose the event that makes the feedback request available. Each project receives one request, so repeat events will not send duplicates.") ?? "Choose the event that makes the feedback request available. Each project receives one request, so repeat events will not send duplicates."))}</strong><span data-feedback-timing-insight></span></div>
-        <div class="fb-trigger-grid">${String(options.map((option) => `<button type="button" class="fb-trigger ${selected === option.key ? 'on' : ''}" data-fb-trigger="${option.key}"><i class="${option.icon}"></i><span><b>${option.label}</b></span></button>`).join(''))}</div>
+        <div class="fb-card-head fb-tip-host"><strong><i class="fas fa-clock"></i>${th('m_4dcdaed478d0bf', ' When should this be sent?')}</strong><span data-feedback-timing-insight></span></div>
+        <div class="fb-rule-list" role="radiogroup">${options.map(option).join('')}</div>
       </div>`;
     }
 
-    // Text, Email and Customer portal, each only when the organization has it (comms.sms, comms.email,
-    // platform.customer_portal; the settings API's available_channels). One it does not have stays in place, greyed and
-    // locked, with the platform tooltip saying why; the server refuses switching it on.
-    function channelChooserCard(){
+    // Opens the in-page assistant (the portal's own dock or tray, as its button does) with the rule named in the
+    // message box, for the person to say what to change; the page context names the rule too.
+    function editRule(key){
+      const assistant = root.PlatformAssistant;
+      if (!assistant?.open) { toast(t('feedback_rule_no_agent', 'The assistant is not available'), t('feedback_rule_no_agent_detail', 'Open it from the top bar to change this automation.'), false); return; }
+      const label = text((TIMING_PRESETS().find((entry) => entry.key === key) || TIMING_KEPT()[key] || {}).label, key);
+      assistant.open();
+      assistant.setDraft?.(t('feedback_rule_edit_draft', 'I want to make some small changes to this automation: "{name}" (automation rule {id}). ')
+        .replace('{name}', label).replace('{id}', ruleIdOf(key)));
+    }
+
+    // Types the chosen preset's words in, once, when it was just picked. Screen readers get the whole sentence at once.
+    let typing = 0;
+    function typeRuleText(){
+      const target = rootEl.querySelector('[data-fb-rule-text]');
+      const token = ++typing;
+      if (!target || !state.typeRule) return;
+      state.typeRule = false;
+      if (root.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
+      const full = target.textContent;
+      const started = performance.now(), duration = Math.min(1100, Math.max(350, full.length * 9));
+      target.textContent = '';
+      target.classList.add('typing');
+      const step = (now) => {
+        if (token !== typing || destroyed || !target.isConnected) return;
+        const shown = Math.min(full.length, Math.ceil(full.length * (now - started) / duration));
+        target.textContent = full.slice(0, shown);
+        if (shown < full.length) requestAnimationFrame(step); else target.classList.remove('typing');
+      };
+      requestAnimationFrame(step);
+    }
+
+    // What each message says, one channel at a time: Text, Email and Portal as the platform segmented control, each
+    // with its own on/off and, while on, its message. A channel the organization does not have (comms.sms, comms.email,
+    // platform.customer_portal; the settings API's available_channels) stays as a tab, locked, saying why; the server
+    // refuses switching it on. The tab is the channel the shared preview shows.
+    function channelMessagesCard(){
+      const messageState = messages();
       const unavailable = {
         sms:t('feedback_channel_sms_unavailable', 'Text messages are off for your company.'),
         email:t('feedback_channel_email_unavailable', 'Email is off for your company.'),
         portal:t('feedback_channel_portal_unavailable', 'The customer portal is off for your company.')
       };
-      const choice = (key, icon, label) => {
-        if (!channelAvailable(key)) return `<button class="fb-choice" type="button" data-fb-channel="${key}" aria-disabled="true" aria-pressed="false" aria-label="${esc(`${label}: ${unavailable[key]}`)}" data-fm-tooltip="${esc(unavailable[key])}" title="${esc(unavailable[key])}"><span class="choice-icon"><i class="${icon}"></i></span><span><b>${esc(label)}</b></span><i class="fas fa-lock check" aria-hidden="true"></i></button>`;
-        const on = channelOn(key);
-        return `<button class="fb-choice ${on ? 'on' : ''}" type="button" data-fb-channel="${key}" aria-pressed="${on}"><span class="choice-icon"><i class="${icon}"></i></span><span><b>${esc(label)}</b></span>${on ? '<i class="fas fa-circle-check check"></i>' : ''}</button>`;
+      const icons = { sms:'fa-message', email:'fa-envelope', portal:'fa-window-maximize' };
+      const active = CHANNELS.includes(state.previewTab) ? state.previewTab : 'sms';
+      const tags = (target) => `<div class="fb-tags">${MERGE_TAGS.map((entry) => `<button class="fb-tag" type="button" data-fb-tag="${esc(entry.tag)}" data-fb-tag-target="${target}">${esc(entry.label)}</button>`).join('')}</div>`;
+      const tab = (key) => {
+        const locked = !channelAvailable(key), on = channelOn(key);
+        return `<button type="button" data-fb-message-tab="${key}" aria-pressed="${key === active}" class="${locked ? 'locked' : on ? 'is-on' : 'is-off'}"${locked ? ` data-fm-tooltip="${esc(unavailable[key])}" title="${esc(unavailable[key])}"` : ''}><i class="fas ${locked ? 'fa-lock' : icons[key]}" aria-hidden="true"></i><span>${esc(channelLabel(key))}</span>${locked ? '' : `<span class="fb-tab-dot" aria-label="${esc(on ? t('feedback_channel_on', 'On') : t('feedback_channel_off', 'Off'))}"></span>`}</button>`;
       };
-      return `<div class="fb-card wide">
-        <div class="fb-card-head fb-tip-host"><strong><i class="fas fa-share-nodes"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_9a5412305bd598"," How do you want to send the message?") ?? " How do you want to send the message?")}${hint((globalThis.PlatformLanguage?.htmlText("settings","m_0f43e2feaab957","Use any combination. A channel is only used when the customer has the required contact information or portal access.") ?? "Use any combination. A channel is only used when the customer has the required contact information or portal access."))}</strong></div>
-        <div class="fb-choice-grid">
-          ${String(choice('sms', 'fas fa-message', t('feedback_choice_text', 'Text message')))}
-          ${String(choice('email', 'fas fa-envelope', t('feedback_choice_email', 'Email')))}
-          ${String(choice('portal', 'fas fa-window-maximize', t('feedback_choice_portal', 'Customer portal')))}
-        </div>
+      const sendBy = { sms:t('feedback_send_by_text', 'Send it by text'), email:t('feedback_send_by_email', 'Send it by email'), portal:t('feedback_send_by_portal', 'Show it in the customer portal') };
+      let body = '';
+      if (!channelAvailable(active)) {
+        body = `<div class="fb-channel-locked"><i class="fas fa-lock" aria-hidden="true"></i><span>${esc(unavailable[active])}</span></div>`;
+      } else {
+        const on = channelOn(active);
+        const toggle = segmented('data-fb-channel-set', on ? 'on' : 'off', [{ id:'off', label:t('feedback_channel_off', 'Off') }, { id:'on', label:t('feedback_channel_on', 'On') }], 'fb-onoff');
+        let editor = '';
+        if (on && active === 'email') {
+          editor = `<div class="fb-field"><label>${th('m_bfb9f300f17496', 'Subject')}</label><input type="text" data-fb-set="messages.email_subject" data-fb-input="email_subject" value="${esc(messageState.email_subject)}"></div>
+            <div class="fb-field"><label>${th('m_63ea7578d93f41', 'Email body')}</label><textarea rows="7" data-fb-set="messages.email_body" data-fb-input="email_body">${esc(messageState.email_body)}</textarea>${tags('email_body')}</div>`;
+        } else if (on && active === 'portal') {
+          editor = `<div class="fb-grid2"><div class="fb-field"><label>${th('m_f2b1764fc05842', 'Headline')}</label><input type="text" data-fb-set="messages.portal_title" data-fb-input="portal_title" value="${esc(text(messageState.portal_title, 'How did we do?'))}">${tags('portal_title')}</div><div class="fb-field"><label>${th('m_f709f2734ba4ad', 'Button label')}</label><input type="text" data-fb-set="messages.portal_cta" value="${esc(text(messageState.portal_cta, 'Leave feedback'))}"></div></div>
+            <div class="fb-field"><label>${th('m_dd88bd427da29a', 'Supporting message')}</label><textarea rows="3" data-fb-set="messages.portal_body" data-fb-input="portal_body">${esc(text(messageState.portal_body, 'Tell us how everything went — it only takes a few seconds.'))}</textarea>${tags('portal_body')}</div>`;
+        } else if (on) {
+          editor = `<div class="fb-field"><label>${th('m_a16cfd85cfd122', 'Message')}</label><textarea rows="6" data-fb-set="messages.sms_text" data-fb-input="sms">${esc(messageState.sms_text)}</textarea>${tags('sms')}</div>`;
+        }
+        body = `<div class="fb-channel-row"><b>${esc(sendBy[active])}</b>${toggle}</div>${editor}`;
+      }
+      return `<div class="fb-card wide fb-messages">
+        <div class="fb-card-head"><strong><i class="fas fa-message"></i>${esc(t('feedback_messages_question', 'What should each message say?'))}</strong></div>
+        <div class="fb-segmented fill fb-message-tabs" role="group">${CHANNELS.map(tab).join('')}</div>
+        ${body}
       </div>`;
     }
 
-    function channelMessagesCard(){
-      const messageState = messages();
-      const enabled = channelOn;
-      const status = (key) => `<span class="fb-channel-state ${enabled(key) ? '' : 'off'}"><i class="fas ${enabled(key) ? 'fa-circle-check' : 'fa-circle-pause'}"></i> ${enabled(key) ? 'On' : 'Off'}</span>`;
-      const tags = (target, off) => `<div class="fb-tags">${MERGE_TAGS.map((entry) => `<button class="fb-tag" type="button" data-fb-tag="${esc(entry.tag)}" data-fb-tag-target="${target}" ${off ? 'disabled' : ''}>${esc(entry.label)}</button>`).join('')}</div>`;
-      const active = CHANNELS.includes(state.previewTab) ? state.previewTab : 'sms';
-      const off = !enabled(active);
-      const tabs = segmented('data-fb-message-tab', active, CHANNELS.map((key) => ({ id:key, label:channelLabel(key) })), 'fill fb-message-tabs');
-      let editor = '';
-      if (active === 'email') {
-        editor = `<div class="fb-message-head fb-tip-host"><div class="fb-message-title"><span class="icon"><i class="fas fa-envelope"></i></span><b>${(globalThis.PlatformLanguage?.htmlText("settings","m_dd8addd86a5eb5","Email message") ?? "Email message")}</b>${hint((globalThis.PlatformLanguage?.htmlText("settings","m_1c1074d948b624","The subject and full message customers receive in their inbox.") ?? "The subject and full message customers receive in their inbox."))}</div>${String(status('email'))}</div>
-          <div class="fb-field"><label>${(globalThis.PlatformLanguage?.htmlText("settings","m_bfb9f300f17496","Subject") ?? "Subject")}</label><input type="text" data-fb-set="messages.email_subject" data-fb-input="email_subject" value="${String(esc(messageState.email_subject))}" ${String(off ? 'disabled' : '')}></div>
-          <div class="fb-field"><label>${(globalThis.PlatformLanguage?.htmlText("settings","m_63ea7578d93f41","Email body") ?? "Email body")}</label><textarea rows="7" data-fb-set="messages.email_body" data-fb-input="email_body" ${String(off ? 'disabled' : '')}>${String(esc(messageState.email_body))}</textarea>${String(tags('email_body', off))}</div>`;
-      } else if (active === 'portal') {
-        editor = `<div class="fb-message-head fb-tip-host"><div class="fb-message-title"><span class="icon"><i class="fas fa-window-maximize"></i></span><b>${(globalThis.PlatformLanguage?.htmlText("settings","m_8f4e084f019658","Customer portal message") ?? "Customer portal message")}</b>${hint((globalThis.PlatformLanguage?.htmlText("settings","m_fd3cea1c6a9d1b","The feedback card displayed on the customer's project overview.") ?? "The feedback card displayed on the customer's project overview."))}</div>${String(status('portal'))}</div>
-          <div class="fb-grid2"><div class="fb-field"><label>${(globalThis.PlatformLanguage?.htmlText("settings","m_f2b1764fc05842","Headline") ?? "Headline")}</label><input type="text" data-fb-set="messages.portal_title" data-fb-input="portal_title" value="${String(esc(text(messageState.portal_title, 'How did we do?')))}" ${String(off ? 'disabled' : '')}>${String(tags('portal_title', off))}</div><div class="fb-field"><label>${(globalThis.PlatformLanguage?.htmlText("settings","m_f709f2734ba4ad","Button label") ?? "Button label")}</label><input type="text" data-fb-set="messages.portal_cta" value="${String(esc(text(messageState.portal_cta, 'Leave feedback')))}" ${String(off ? 'disabled' : '')}></div></div>
-          <div class="fb-field"><label>${(globalThis.PlatformLanguage?.htmlText("settings","m_dd88bd427da29a","Supporting message") ?? "Supporting message")}</label><textarea rows="3" data-fb-set="messages.portal_body" data-fb-input="portal_body" ${String(off ? 'disabled' : '')}>${String(esc(text(messageState.portal_body, 'Tell us how everything went — it only takes a few seconds.')))}</textarea>${String(tags('portal_body', off))}</div>`;
-      } else {
-        editor = `<div class="fb-message-head fb-tip-host"><div class="fb-message-title"><span class="icon"><i class="fas fa-message"></i></span><b>${(globalThis.PlatformLanguage?.htmlText("settings","m_def279b4381c15","Text message") ?? "Text message")}</b>${hint((globalThis.PlatformLanguage?.htmlText("settings","m_8dee195d1a2ca6","Keep it personal and concise. The feedback link is inserted automatically with the link tag.") ?? "Keep it personal and concise. The feedback link is inserted automatically with the link tag."))}</div>${String(status('sms'))}</div>
-          <div class="fb-field"><label>${(globalThis.PlatformLanguage?.htmlText("settings","m_a16cfd85cfd122","Message") ?? "Message")}</label><textarea rows="6" data-fb-set="messages.sms_text" data-fb-input="sms" ${String(off ? 'disabled' : '')}>${String(esc(messageState.sms_text))}</textarea>${String(tags('sms', off))}</div>`;
-      }
-      return `<div class="fb-message-card ${off ? 'off' : ''}">${tabs}${editor}</div>`;
+    function bindDelivery(){
+      rootEl.querySelectorAll('[data-fb-message-tab]').forEach((button) => button.addEventListener('click', () => {
+        state.previewTab = button.dataset.fbMessageTab;
+        state.previewStep = 'message';
+        render();
+      }));
+      rootEl.querySelectorAll('[data-fb-channel-set]').forEach((button) => button.addEventListener('click', () => {
+        const key = state.previewTab;
+        if (!channelAvailable(key) || channelOn(key) === (button.dataset.fbChannelSet === 'on')) return;
+        setDeep('channels', key, button.dataset.fbChannelSet === 'on');
+        render();
+      }));
+      rootEl.querySelectorAll('[data-fb-trigger]').forEach((button) => button.addEventListener('click', () => {
+        if (text(delivery().trigger, 'workflow') === button.dataset.fbTrigger) return;
+        setDeep('delivery', 'trigger', button.dataset.fbTrigger);
+        state.typeRule = true;
+        render();
+      }));
+      rootEl.querySelector('[data-fb-rule-more]')?.addEventListener('click', () => { state.ruleDetails = !state.ruleDetails; render(); });
+      rootEl.querySelector('[data-fb-rule-edit]')?.addEventListener('click', (event) => editRule(event.currentTarget.dataset.fbRuleEdit));
+      typeRuleText();
     }
 
     // Workflow is the rating page and what follows it, asked as three questions (2026-12-07, Jack): what we say to ask
@@ -1148,24 +1314,7 @@
         showPreview({ step:button.dataset.fbShowStep, channel:button.dataset.fbShowChannel });
       }));
 
-      rootEl.querySelectorAll('[data-fb-message-tab]').forEach((button) => button.addEventListener('click', () => {
-        state.previewTab = button.dataset.fbMessageTab;
-        state.previewStep = 'message';
-        render();
-      }));
-
-      rootEl.querySelectorAll('[data-fb-channel]').forEach((button) => button.addEventListener('click', () => {
-        const key = button.dataset.fbChannel;
-        if (!channelAvailable(key)) return;
-        const current = channels()[key];
-        setDeep('channels', key, key === 'portal' ? current !== true : current === false);
-        render();
-      }));
-
-      rootEl.querySelectorAll('[data-fb-trigger]').forEach((button) => button.addEventListener('click', () => {
-        setDeep('delivery', 'trigger', button.dataset.fbTrigger);
-        render();
-      }));
+      if (state.tab === 'delivery') bindDelivery();
 
       rootEl.querySelectorAll('[data-fb-set]').forEach((input) => input.addEventListener('input', () => {
         const [section, key] = String(input.dataset.fbSet).split('.');
@@ -1256,6 +1405,7 @@
         const result = await api(settingsPath, { method:'PUT', body:{ ...state.settings, expected_revision: state.revision || undefined } });
         state.settings = object(result?.settings);
         if (result?.available_channels) state.available = { sms:true, email:true, portal:true, ...object(result.available_channels) };
+        if (result?.timing_rules) state.timingRules = object(result.timing_rules);
         state.revision = Number(result?.revision || 0);
         state.saved = JSON.stringify(state.settings);
         toast((globalThis.PlatformLanguage?.text("settings","m_4bb4688766e904","Saved") ?? "Saved"), (globalThis.PlatformLanguage?.text("settings","m_bbc21684980ea4","Your feedback system is up to date.") ?? "Your feedback system is up to date."), true);
