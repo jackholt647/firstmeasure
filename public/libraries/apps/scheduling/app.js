@@ -5073,9 +5073,14 @@
     return laneIds.has(currentId) ? range : stripAssignment();
   }
   // The groups and companies doing a work item, primary first, as
-  // { kind, id, name, unit_id? } (a job with several lists them all).
+  // { kind, id, name, unit_id? } (a job with several lists them all). A ref
+  // saved without its name takes the assignee's own; the id is the last
+  // resort (GP-601).
   function eventCrewRefs(event = {}){
-    return (window.PlatformScheduling?.eventWorkAssignees?.(event || {})?.crews || []).map((ref) => ({ ...ref, name:clean(ref.name) || ref.id }));
+    return (window.PlatformScheduling?.eventWorkAssignees?.(event || {})?.crews || []).map((ref) => {
+      const name = clean(ref.name) !== clean(ref.id) ? clean(ref.name) : '';
+      return { ...ref, name:name || clean(workforceResources.find((resource) => clean(resource.id) === clean(ref.id))?.name) || ref.id };
+    });
   }
   function closeScheduleSettingsModal(){
     document.querySelector('.dash-modal-backdrop[data-schedule-settings-modal]')?.remove();
