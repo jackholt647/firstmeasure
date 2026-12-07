@@ -463,6 +463,23 @@ async function runSetupSteps(workflow: JsonObject, orgId: string, instanceId: st
   }
 }
 
+/**
+ * What a new organization of this workflow is given, flat, as `createTestInstance` computes it: every switch (the
+ * new-organization defaults, the workflow's flag base, its own flags), its settings by dot path and its literal scope
+ * flags. The Signup Suite keeps this for a master demo company and gives a copy what changed since (signup-suite
+ * service `applyConfigChanges`), so a configuration edit reaches the next copy without a rebuild.
+ */
+export async function workflowConfigState(workflowId: string) {
+  const runContext = await resolveWorkflowRunContext(workflowId);
+  const workflowDefaults = normalizeEffects(runContext.workflow.defaults);
+  const { flattenGroupedValues } = await import("../platform/capabilities.js");
+  const flags = { ...flattenGroupedValues((await newOrganizationAppFlagDefaults()) as JsonObject), ...appFlagBaseOverrides(runContext.workflow.app_flags_base) } as JsonObject;
+  for (const [key, value] of Object.entries(asObject(workflowDefaults.app_flags))) if (value !== USER_CHOICE) flags[key] = value;
+  const settings = Object.fromEntries(Object.entries(asObject(workflowDefaults.settings)).filter(([, value]) => value !== USER_CHOICE));
+  const scope_flags = Object.fromEntries(Object.entries(asObject(workflowDefaults.scope_flags)).filter(([, value]) => typeof value === "boolean"));
+  return { app_flags: flags, settings, scope_flags } as { app_flags: JsonObject; settings: JsonObject; scope_flags: JsonObject };
+}
+
 export async function createTestInstance(workflowId: string, input: JsonObject = {}) {
   const password = gatedAccounts() ? randomBytes(24).toString("base64url") : SANDBOX_TEST_PASSWORD;
   const runContext = await resolveWorkflowRunContext(workflowId);

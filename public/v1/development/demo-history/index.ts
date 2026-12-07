@@ -6,7 +6,8 @@
  * records that it started, and returns. The worker records progress and per-project
  * checkpoints in the organization (`demoHistoryStatus`). If the worker dies (crash, node
  * restart), starting again resumes: the same launch time, and each project picks up at its
- * next unfinished phase.
+ * next unfinished phase. On dev web nodes the demo builder (`builder.ts`) forks it instead, outside the web
+ * service, so a release does not stop it.
  */
 import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -76,7 +77,16 @@ export async function startDemoHistory(ctx: PlatformAuthContext, input: StartInp
   // The lease is recorded before the worker starts, so the worker never finds an older run in it.
   const lease = { status: 'running' as const, run_id, host: hostname(), heartbeat_at: new Date().toISOString(), done: resume ? prior.done : 0, total: prior.total || 0, started_at, now, profile: input.profile || '', trades: (input.trades || {}) as never, checkpoints: resume ? prior.checkpoints || {} : {}, id_scheme: resume ? prior.id_scheme || 'demo' : 'project', ...(repair ? { repairing: true, result: prior.result } : {}), ...(claimed ? { auto_resumed_at_done: prior.auto_resumed_at_done, auto_resumed_at: prior.auto_resumed_at, auto_resumes: prior.auto_resumes } : {}), ...(input.company || prior.company ? { company: (input.company || prior.company)! } : {}) };
   await saveStatus(ctx.orgId, lease);
-  const child = fork(fileURLToPath(new URL(`./worker${ext}`, import.meta.url)), [JSON.stringify({ run_id, orgId: ctx.orgId, userId: ctx.userId, profile: input.profile, trades: input.trades, now, concurrency: input.concurrency ?? 6, limit: input.limit, repair })], {
+  const args = { run_id, orgId: ctx.orgId, userId: ctx.userId, profile: input.profile, trades: input.trades as JsonObject | undefined, now, concurrency: input.concurrency ?? 6, limit: input.limit, repair };
+  // Where a demo builder runs (builder.ts), it starts the worker outside the web service, so a release does not stop it.
+  if (!input.wait) {
+    const { builderAlive, queueWorker } = await import('./builder-queue.js');
+    if (await builderAlive().catch(() => false)) {
+      await queueWorker(args);
+      return { status: 'running' as const, done: 0, total: 0, started_at, features, resumed: resume, repair, builder: true };
+    }
+  }
+  const child = fork(fileURLToPath(new URL(`./worker${ext}`, import.meta.url)), [JSON.stringify(args)], {
     execArgv: workerExecArgv(), stdio: ['ignore', 'inherit', 'inherit', 'ipc']
   });
   const exited = new Promise<number>((resolve) => {
