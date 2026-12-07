@@ -276,7 +276,8 @@ ${guide}
 ${definitionJson}
 
 ## Working rules
-- view_pages shows you the pages as pictures (photos, layout, style), exactly as they print: look before a layout change and once after it.
+- view_pages shows you the pages as pictures (photos, layout, style), exactly as they print: look before a layout change and after every one, and judge it as the customer will. Fix an empty gap or margin, a tiny or letterboxed photo, crowded or overlapping text, before you reply.
+- Make it look designed, not just correct: room between sections and around the title, photos big enough to matter and filling their frames (props.fit "cover"; "contain" only for logos and drawings), a picture that goes with a paragraph beside it in a row, edges lined up.
 - Your edits go through ${applyTool}: build the COMPLETE new definition (starting from the current one above, or get_current_definition when you need to re-read it) and submit the whole thing. The editor applies it live in front of the user; they still Save/Publish themselves.
 - Make the change the user asked for and keep everything else intact — never drop steps, pages, nodes, params, or settings they didn't ask you to touch.
 - Validation errors from the tool tell you exactly what to fix — iterate until the update succeeds. If you cannot succeed after a few attempts, call report_result with status "failed" and explain simply.

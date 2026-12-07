@@ -97,6 +97,7 @@ function describeNode(node: JsonObject, working: JsonObject | null) {
   } else if (type === "image") {
     const media = asObject(props.media);
     out.photo = cleanText(media.media_id) ? cleanText(media.media_id) : node.bind ? "from data (the company logo)" : cleanText(media.url) ? "a picture from a link" : "empty";
+    if (cleanText(props.fit) && cleanText(props.fit) !== "cover") out.fit = cleanText(props.fit);
     if (cleanText(props.alt)) out.alt = cleanText(props.alt);
   } else if (type === "widget") {
     out.widget = cleanText(props.widget);
@@ -207,6 +208,21 @@ async function photoPicture(orgId: string, mediaId: string) {
   return "";
 }
 
+/** A stored photo's shape (width / height), read from its smallest picture; 0 when it cannot be read. */
+async function photoAspect(orgId: string, mediaId: string) {
+  for (const variant of ["thumb_640", "thumb", "original"]) {
+    const file = await readMediaFile(orgId, mediaId, variant).catch(() => null) as unknown as JsonObject | null;
+    const bytes = file?.bytes as Buffer | undefined;
+    if (!bytes || !bytes.length) continue;
+    const sharp = (await import("sharp")).default;
+    const meta = await sharp(bytes, { failOn: "none", pages: 1 }).metadata().catch(() => null);
+    const portrait = Number(meta?.orientation) >= 5; // EXIF rotation swaps width and height
+    const w = Number(portrait ? meta?.height : meta?.width), h = Number(portrait ? meta?.width : meta?.height);
+    if (w > 0 && h > 0) return w / h;
+  }
+  return 0;
+}
+
 /**
  * The document's pages as pictures, rendered as its PDF is. `definition`: draw this definition instead (the editor's
  * unsaved one, the Document Designer's view_pages), with the document's data, as already edited (no overrides on top).
@@ -227,6 +243,8 @@ export async function documentPageImages(orgId: string, document: JsonObject, pa
 // ---- Layout: changes become override ops ---------------------------------------------------------------------------
 
 type Placement = { parent_id?: string; page_id?: string; index: number };
+/** What a layout change needs to size photos: each photo's shape (width / height) when it could be read. */
+type LayoutContext = { aspects: Map<string, number> };
 type Found = { node: JsonObject; parent: JsonObject | null; page: JsonObject | null; index: number };
 const find = (doc: JsonObject, id: string) => (id ? FMDocModel.findNode(doc, id) as Found | null : null);
 
@@ -265,6 +283,29 @@ function paginatingAncestor(doc: JsonObject, nodeId: string) {
   }
   return null;
 }
+/** The width a flow container lays its children out in: its own width less padding, else its parent's, else the page's. */
+function innerWidth(doc: JsonObject, nodeId: string) {
+  const paper = FMDocModel.paperDimensions(doc);
+  let current = nodeId ? find(doc, nodeId) : null, width = 0;
+  const padding: number[] = [];
+  while (current && !width) {
+    const flow = asObject(asObject(current.node.props).flow), pad = asArray(flow.padding).map(Number);
+    padding.push((pad[1] || 0) + (pad[3] || 0));
+    const w = Number(asObject(current.node.frame).w);
+    if (w > 0) width = w;
+    current = current.parent ? find(doc, cleanText(current.parent.id)) : null;
+  }
+  if (!width) width = paper.w_pt - 96;
+  return Math.max(120, width - padding.reduce((sum, value) => sum + value, 0));
+}
+/** A photo's height for a width, from its shape; `fallback` when its shape is unknown. */
+const photoHeight = (context: LayoutContext, mediaId: string, width: number, fallback: number) => {
+  const aspect = context.aspects.get(mediaId) || 0;
+  return Math.round(Math.max(80, Math.min(420, aspect > 0 ? width / aspect : fallback)));
+};
+const mediaOf = (node: JsonObject | null | undefined) => cleanText(asObject(asObject(node?.props).media).media_id);
+// The frame keys the renderer reads; anything else set on a frame is ignored where it is drawn.
+const FRAME_KEYS = ["x", "y", "w", "h", "rotation", "z", "layout", "grow", "constraints", "position"];
 const flowFrame = (h: number | "auto" = "auto") => ({ x: 0, y: 0, w: 0, h, rotation: 0, z: 0, layout: "flow", constraints: { h: "left", v: "top" } });
 const paragraphBlocks = (text: string, like: JsonObject | null) => {
   const first = asObject(asArray(asObject(like?.props).blocks)[0]);
@@ -293,7 +334,7 @@ function imageNode(mediaId: string, height: number, inFlow: boolean, fit = "cove
 }
 
 /** One layout change → override ops, applied to `doc` as they are made so later changes see earlier ones. */
-function layoutOps(doc: JsonObject, change: JsonObject, created: string[]): JsonObject[] {
+function layoutOps(doc: JsonObject, change: JsonObject, created: string[], context: LayoutContext = { aspects: new Map() }): JsonObject[] {
   const op = cleanText(change.op);
   const apply = (ops: JsonObject[]) => {
     const result = FMDocModel.applyOverrides(doc, ops);
@@ -316,8 +357,10 @@ function layoutOps(doc: JsonObject, change: JsonObject, created: string[]): Json
     const ids = asArray(change.media_ids).map(cleanText).filter(Boolean).slice(0, 12);
     if (!ids.length) throw new Error("insert_photos needs media_ids (from document_photos).");
     const placement = placementOf(doc, change), inFlow = Boolean(flowContainer(doc, placement));
-    const height = Math.max(60, Math.min(600, Number(change.height) || (ids.length === 1 ? 260 : 170)));
     const columns = Math.max(1, Math.min(4, Number(change.columns) || Math.min(ids.length, 2)));
+    // No height asked for: as tall as the photos' own shape at the width they get (the widest when they differ).
+    const cell = ((inFlow ? innerWidth(doc, cleanText(placement.parent_id)) : 516) - 8 * (Math.min(columns, ids.length) - 1)) / Math.min(columns, ids.length);
+    const height = Number(change.height) > 0 ? Math.max(60, Math.min(600, Number(change.height))) : Math.min(...ids.map((id) => photoHeight(context, id, cell, ids.length === 1 ? 260 : 170)));
     if (ids.length === 1) return insert(imageNode(ids[0]!, height, inFlow, cleanText(change.fit) || "cover"), placement);
     // Rows of photos side by side; each photo stays its own image node, so it can be replaced alone.
     const rows: JsonObject[] = [];
@@ -329,6 +372,33 @@ function layoutOps(doc: JsonObject, change: JsonObject, created: string[]): Json
       rows.push(row);
     }
     return rows.flatMap((row, index) => insert(row, { ...placement, index: placement.index + index }));
+  }
+  if (op === "side_by_side") {
+    // Nodes next to each other in one row where the first one was: a photo beside its text, two columns of text.
+    const ids = [...new Set(asArray(change.node_ids).map(cleanText).filter(Boolean))];
+    if (ids.length < 2 || ids.length > 3) throw new Error("side_by_side needs 2 or 3 node_ids.");
+    const nodes = ids.map((id) => find(doc, id)?.node);
+    ids.forEach((id, index) => { if (!nodes[index]) throw new Error(`There is no node ${id}.`); });
+    const shares = ids.map((_, index) => Number(asArray(change.widths)[index]) > 0 ? Number(asArray(change.widths)[index]) : 1);
+    const gap = Number(change.gap) >= 0 && change.gap !== undefined ? Math.min(72, Number(change.gap)) : 24;
+    const placement = placementOf(doc, { before: ids[0] }), inFlow = Boolean(flowContainer(doc, placement));
+    const first = asObject(nodes[0]!.frame), paper = FMDocModel.paperDimensions(doc);
+    const x = Number(first.x) > 0 ? Number(first.x) : 48, width = inFlow ? innerWidth(doc, cleanText(placement.parent_id)) : Math.max(120, paper.w_pt - 2 * x);
+    const columnWidth = (index: number) => (width - gap * (ids.length - 1)) * shares[index]! / shares.reduce((sum, share) => sum + share, 0);
+    const heights = nodes.map((node, index) => cleanText(node!.type) === "image" ? (Number(change.height) > 0 ? Math.max(60, Math.min(600, Number(change.height))) : photoHeight(context, mediaOf(node), columnWidth(index), Number(asObject(node!.frame).h) || 220)) : 0);
+    const row = FMDocModel.createNode("frame", { name: "Side by side", props: { background: null, clip: false, flow: { direction: "row", gap, padding: [0, 0, 0, 0], align: "center", wrap: false }, overflow: "visible" } });
+    row.frame = inFlow ? flowFrame() : { x, y: Number(first.y) || 80, w: width, h: Math.max(80, ...heights), rotation: 0, z: 0, layout: "flow" };
+    if (inFlow) row.anchor = "flow";
+    row.children = [];
+    const ops = insert(row, placement);
+    ids.forEach((id, index) => {
+      const node = nodes[index]!, image = cleanText(node.type) === "image";
+      // Each shares the row's width by its part (frame.grow); a photo is as tall as its shape at that width and fills it.
+      const frame = { ...flowFrame(image ? heights[index]! : "auto"), grow: shares[index] };
+      ops.push(...apply([{ op: "node.move", node_id: id, parent_id: cleanText(row.id), index }, { op: "node.set", node_id: id, prop: "frame", value: frame }, { op: "node.set", node_id: id, prop: "anchor", value: "flow" }]));
+      if (image && mediaOf(node) && !node.bind) ops.push(...apply([{ op: "node.set", node_id: id, prop: "props.fit", value: cleanText(change.fit) || "cover" }]));
+    });
+    return ops;
   }
   if (op === "page_break") {
     const before = cleanText(change.before);
@@ -415,6 +485,8 @@ function layoutOps(doc: JsonObject, change: JsonObject, created: string[]): Json
     // Full control: one property of a node or page, as the editor sets it (props.*, style.*, frame.*, visible, bind).
     const prop = cleanText(change.prop);
     if (!/^(props|style|frame)(\.[A-Za-z0-9_]+)+$|^(visible|bind|name|anchor)$/.test(prop)) throw new Error("prop must be props.*, style.*, frame.*, visible, bind, name or anchor.");
+    // A made-up frame key is saved and never drawn (GP-615: frame.flow, frame.height): say which ones exist.
+    if (prop.startsWith("frame.") && !FRAME_KEYS.includes(prop.split(".")[1]!)) throw new Error(`frame has no ${prop.slice(6)}: its keys are ${FRAME_KEYS.join(", ")}. A container's flow is props.flow (direction, gap, align); to put nodes next to each other use side_by_side.`);
     if (cleanText(change.page_id)) return apply([{ op: "page.set", page_id: cleanText(change.page_id), prop, value: change.value ?? null }]);
     return apply([{ op: "node.set", node_id: cleanText(change.node_id), prop, value: change.value ?? null }]);
   }
@@ -639,18 +711,21 @@ export const documentEditingTools: AgentTool[] = [
   }),
   tool("document_layout", `Change the document's layout. Changes apply in order; node ids come from document_read (new nodes' ids are returned). Ops:
 - insert_text {before|after|inside, text, like?: a text node to copy the look of (do this to match the document's style), size_pt?, weight?, color?, family?}
-- insert_photos {before|after|inside, media_ids (document_photos), columns? (1-4), height? (points), fit? cover|contain}: one photo, or rows of photos side by side
+- insert_photos {before|after|inside, media_ids (document_photos), columns? (1-4), height? (points; default: the photo's own shape at its width), fit?}: one photo, or rows of photos side by side
+- side_by_side {node_ids (2-3, in order left to right), widths? (parts, e.g. [1,1] or [2,3]), gap? (points, default 24), height?}: puts them next to each other in one row where the first one was (a photo beside its text). Photos fill their column.
 - page_break {before}: what starts at that node goes to the next page (in a body that flows onto next pages)
 - add_page {after_page?, copy_from?, name?}: a new page with the document's header/footer and an empty body; returns the body's id to insert into
 - move {node_id, before|after|inside}; remove {node_id}; remove_page {page_id}
 - replace_photo {node_id, media_id}
 - style {node_id, size_pt?, weight?, color?, family?, italic?, align?, fill?, visible?, height?}
 - set {node_id|page_id, prop (props.*, style.*, frame.*, visible, bind, name), value}: any property, for what the others do not cover.
+fit: cover (the default) fills the frame and crops the edges; contain shows the whole picture with empty bands beside it, only for logos and drawings that must not be cropped.
 Colors and fonts: prefer the theme's tokens (var(--fm-primary), var(--fm-text), var(--fm-display-font), var(--fm-body-font)).`, {
     document_id: documentId,
     changes: { type: "array", items: { type: "object", properties: {
-      op: { type: "string", enum: ["insert_text", "insert_photos", "page_break", "add_page", "move", "remove", "remove_page", "replace_photo", "style", "set"] },
+      op: { type: "string", enum: ["insert_text", "insert_photos", "side_by_side", "page_break", "add_page", "move", "remove", "remove_page", "replace_photo", "style", "set"] },
       ...where, node_id: { type: "string" }, page_id: { type: "string" }, after_page: { type: "string" }, copy_from: { type: "string" }, name: { type: "string" },
+      node_ids: { type: "array", items: { type: "string" } }, widths: { type: "array", items: { type: "number" } }, gap: { type: "number" },
       text: { type: "string" }, like: { type: "string" }, media_ids: { type: "array", items: { type: "string" } }, media_id: { type: "string" }, columns: { type: "integer" }, height: { type: "number" }, fit: { type: "string" },
       size_pt: { type: "number" }, weight: { type: "integer" }, color: { type: "string" }, family: { type: "string" }, italic: { type: "boolean" }, align: { type: "string", enum: ["left", "center", "right", "justify"] }, fill: { type: "string" }, visible: { type: "boolean" },
       prop: { type: "string" }, value: {}
@@ -661,8 +736,11 @@ Colors and fonts: prefer the theme's tokens (var(--fm-primary), var(--fm-text), 
     const ops: JsonObject[] = [], created: string[] = [];
     const changes = asArray(args.changes).map(asObject).slice(0, 40);
     if (!changes.length) return toolError("Say what to change.");
+    // Photos are sized from their own shape: read it once for every photo a change places.
+    const mediaIds = new Set(changes.flatMap((change) => [...asArray(change.media_ids).map(cleanText), ...asArray(change.node_ids).map((nodeId) => mediaOf(find(doc, cleanText(nodeId))?.node))]).filter(Boolean).slice(0, 16));
+    const context: LayoutContext = { aspects: new Map(await Promise.all([...mediaIds].map(async (mediaId) => [mediaId, await photoAspect(ctx.orgId, mediaId).catch(() => 0)] as [string, number]))) };
     for (const [index, change] of changes.entries()) {
-      try { ops.push(...layoutOps(doc, change, created)); }
+      try { ops.push(...layoutOps(doc, change, created, context)); }
       catch (error) { return toolError(`Change ${index + 1} (${cleanText(change.op)}): ${errorMessage(error)} Nothing was saved.`); }
     }
     const validation = FMDocModel.validateDocument(doc);
@@ -672,7 +750,7 @@ Colors and fonts: prefer the theme's tokens (var(--fm-primary), var(--fm-text), 
     const kept = asArray(document.overrides).map(asObject).filter((op) => !(cleanText(op.op) === "node.set" && setsBlocks.has(cleanText(op.node_id)) && cleanText(op.prop).startsWith("props.blocks")));
     const touched = [...new Set([...created, ...ops.map((op) => cleanText(op.node_id)).filter(Boolean)])];
     const written = await agentDocumentWrite(run, id, () => patchDocumentInstance(ctx.orgId, id, { overrides: [...kept, ...ops.map((op) => ({ ...op, source: "agent" }))], expected_revision: Number(document.revision || 0) || undefined }, ctx), { nodes: touched });
-    return { ...saved(run, written, "Changed the document's layout."), ...(created.length ? { new_ids: created } : {}) };
+    return { ...saved(run, written, "Changed the document's layout."), ...(created.length ? { new_ids: created } : {}), look: "Now look at the pages you changed with document_view and fix anything that looks off before you reply." };
   }),
   tool("document_photos", "The project's photos (media_id, caption, description, date) and the photos the document shows. look: up to 4 media ids to see the photos themselves (to choose which to put where).", {
     document_id: documentId,
@@ -735,7 +813,9 @@ Colors and fonts: prefer the theme's tokens (var(--fm-primary), var(--fm-text), 
 
 export const documentEditingInstructions = `## Editing documents
 You can see and change any document the person can: document_read (its pages, nodes, values, lines, styles, template), document_view (its pages as pictures, exactly as sent: look before and after a visual change), document_set_values (values: line quantities, prices, names, measurements), document_edit_text (its own text), document_layout (insert text and photos, page breaks, new pages, move, remove, replace a photo, style), document_photos (the project's photos; look at them before choosing), document_style (colors and fonts) and document_templates (other layouts for this kind of document).
-- Work fast: read once, make the changes in as few calls as possible (document_layout takes many changes at once), then look with document_view once.
+- Work fast: read once, make the changes in as few calls as possible (document_layout takes many changes at once).
+- Make it look designed, not just correct: room between sections and around the title, a photo big enough to matter (a satellite map or the main photo about half the page wide or more), photos filling their frames, edges lined up. A picture that goes with a paragraph sits beside it (side_by_side), not small above a title.
+- After every layout change, look at the pages you changed with document_view and judge them as the customer will: an empty gap or margin, a photo that is tiny, letterboxed or cut off badly, crowded or overlapping text, a page that spills over. Fix what you see and look again before you reply; never call it done from a tool's answer alone.
 - For a bigger job (a redesign, a two-page layout), say in one short line what you are about to do before you start, and keep the person posted in short lines as you go.
 - Match the document: new text copies the look of similar text (insert_text like), colors and fonts use the theme's tokens.
 - When what they want is unclear (which photos, what the text should say), make a sensible first version and ask one short question about it, rather than many questions first.

@@ -225,3 +225,26 @@ test("an assistant turn is one revision, each save is told to the person's page,
   assert.equal(undo.ok, true, JSON.stringify(undo));
   assert.deepEqual((await store.readDocumentInstance(ctx.orgId, id)).overrides, before.overrides);
 });
+
+test("side_by_side puts a photo beside its text in one row, the photo filling its column; made-up frame keys are refused (GP-615)", async () => {
+  const { call, ctx, service, store, id } = await organization();
+  const read = await call("document_read", {});
+  const intro = nodeWithText(read.pages, /tear.off/)!;
+  const placed = await call("document_layout", { changes: [{ op: "insert_photos", before: intro.id, media_ids: ["media_front"], fit: "contain" }] });
+  assert.equal(placed.ok, true, JSON.stringify(placed));
+  assert.match(placed.look, /document_view/, "the answer asks for a look at the pages");
+  const photo = placed.new_ids[0];
+  const row = await call("document_layout", { changes: [{ op: "side_by_side", node_ids: [photo, intro.id], widths: [1, 1] }] });
+  assert.equal(row.ok, true, JSON.stringify(row));
+  const resolved = await service.resolveDocumentInstance(ctx.orgId, await store.readDocumentInstance(ctx.orgId, id));
+  const frame = FMDocModel.findNode(resolved.resolved_definition, row.new_ids[0])!.node as Line;
+  assert.equal(frame.props.flow.direction, "row");
+  assert.deepEqual(frame.children.map((child: Line) => child.id), [photo, intro.id], "photo then text, in one row");
+  const [image, text] = frame.children as [Line, Line];
+  assert.equal(image.props.fit, "cover", "the photo fills its column");
+  assert.equal(image.frame.grow, 1);
+  assert.equal(text.frame.grow, 1);
+  assert.equal(text.frame.h, "auto");
+  const refused = await call("document_layout", { changes: [{ op: "set", node_id: row.new_ids[0], prop: "frame.flow", value: "row" }] });
+  assert.match(String(refused.errors?.[0]), /frame has no flow/);
+});
