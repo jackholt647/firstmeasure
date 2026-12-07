@@ -273,10 +273,26 @@
   function shiftSummaryModal(result = {}){
     const summary = clockState(result);
     const reminders = responseRows(result, 'reminders', 'incomplete_items', 'pending_items');
-    const worked = Number(summary.worked_seconds || summary.active_seconds || activeShiftSeconds(summary));
-    const length = Number(summary.shift_seconds || summary.duration_seconds || worked + Number(summary.break_seconds || 0));
-    return modal(`<div class="crew-shift-hero"><i class="fas fa-check"></i><h2>${(globalThis.PlatformLanguage?.htmlText("crew","m_2c6d91b557af39","You have clocked out") ?? "You have clocked out")}</h2><strong>${String(esc(durationText(worked)))}</strong><span class="crew-sub">${(globalThis.PlatformLanguage?.htmlText("crew","m_2a5410f131a4ba","Nice work today.") ?? "Nice work today.")}</span></div>
-      <div class="crew-summary-grid"><div class="crew-summary"><span>${(globalThis.PlatformLanguage?.htmlText("crew","m_d53ec0c2edba2d","Shift length") ?? "Shift length")}</span><strong>${String(esc(durationText(length)))}</strong></div><div class="crew-summary"><span>${(globalThis.PlatformLanguage?.htmlText("crew","m_410d93bf32f6bb","Clocked in") ?? "Clocked in")}</span><strong>${String(esc(timeText(first(summary.clock_in_at, summary.clocked_in_at, summary.started_at), '-')))}</strong></div><div class="crew-summary"><span>${(globalThis.PlatformLanguage?.htmlText("crew","m_f6e32dfe019e40","Clocked out") ?? "Clocked out")}</span><strong>${String(esc(timeText(first(summary.clock_out_at, summary.clocked_out_at, summary.ended_at), '-')))}</strong></div></div>
+    let worked = Number(summary.worked_seconds || summary.active_seconds || activeShiftSeconds(summary));
+    let length = Number(summary.shift_seconds || summary.duration_seconds || worked + Number(summary.break_seconds || 0));
+    let outAt = first(summary.clock_out_at, summary.clocked_out_at, summary.ended_at);
+    let sub = (globalThis.PlatformLanguage?.htmlText("crew","m_2a5410f131a4ba","Nice work today.") ?? "Nice work today.");
+    // Clocked out with the time they really stopped (docs/architecture/time-clock-edge-cases.md): show that time, and
+    // say whether it was taken or waits for a manager, never the tapped time as if it were the shift.
+    const review = obj(result.clock_out_review || obj(result.shift).clock_out_review);
+    const claimed = clean(review.claimed_out_at), inAt = dateValue(first(summary.clock_in_at, summary.clocked_in_at, summary.started_at));
+    if (clean(review.status) === 'open' && claimed && inAt && dateValue(claimed)) {
+      length = Math.max(0, Math.round((dateValue(claimed).getTime() - inAt.getTime()) / 1000));
+      worked = Math.max(0, length - Number(summary.break_seconds || 0));
+      outAt = claimed;
+      const words = `You said you stopped at ${timeText(claimed)}. Your manager confirms it.`;
+      sub = esc(globalThis.PlatformLanguage?.text?.('crew', 'cst_summary_claimed', words, { time:timeText(claimed) }) ?? words);
+    } else if (clean(review.status) === 'accepted') {
+      const words = `Your end time was set to ${timeText(outAt)}.`;
+      sub = esc(globalThis.PlatformLanguage?.text?.('crew', 'cst_summary_accepted', words, { time:timeText(outAt) }) ?? words);
+    }
+    return modal(`<div class="crew-shift-hero"><i class="fas fa-check"></i><h2>${(globalThis.PlatformLanguage?.htmlText("crew","m_2c6d91b557af39","You have clocked out") ?? "You have clocked out")}</h2><strong>${String(esc(durationText(worked)))}</strong><span class="crew-sub">${sub}</span></div>
+      <div class="crew-summary-grid"><div class="crew-summary"><span>${(globalThis.PlatformLanguage?.htmlText("crew","m_d53ec0c2edba2d","Shift length") ?? "Shift length")}</span><strong>${String(esc(durationText(length)))}</strong></div><div class="crew-summary"><span>${(globalThis.PlatformLanguage?.htmlText("crew","m_410d93bf32f6bb","Clocked in") ?? "Clocked in")}</span><strong>${String(esc(timeText(first(summary.clock_in_at, summary.clocked_in_at, summary.started_at), '-')))}</strong></div><div class="crew-summary"><span>${(globalThis.PlatformLanguage?.htmlText("crew","m_f6e32dfe019e40","Clocked out") ?? "Clocked out")}</span><strong>${String(esc(timeText(outAt, '-')))}</strong></div></div>
       ${String(reminders.length ? `<div><div class="crew-card-title"><h3>${(globalThis.PlatformLanguage?.htmlText("crew","m_007c1319e7f391","Before you finish") ?? "Before you finish")}</h3></div><div class="crew-reminders">${reminders.map((item) => `<div class="crew-reminder"><i class="fas fa-circle-exclamation"></i><span>${esc(item.title || item.label || item)}</span></div>`).join('')}</div></div>` : '')}`);
   }
 

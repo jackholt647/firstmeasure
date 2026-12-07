@@ -2240,7 +2240,15 @@
       "message": "You said you stopped at {time}. Waiting for approval.",
       "format": "icu"
     },
-    "cts_wrong_out": "Wrong clock-out time?"
+    "cts_wrong_out": "Wrong clock-out time?",
+    "cst_summary_claimed": {
+      "message": "You said you stopped at {time}. Your manager confirms it.",
+      "format": "icu"
+    },
+    "cst_summary_accepted": {
+      "message": "Your end time was set to {time}.",
+      "format": "icu"
+    }
   },
   "customer-portal": {
     "m_fc865c9558abcb": "Preview unavailable",
