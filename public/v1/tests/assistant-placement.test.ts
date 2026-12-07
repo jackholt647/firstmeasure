@@ -72,3 +72,12 @@ test("Scheduling's desktop header row is the app header, with the calendar and r
   assert.match(app, /<div class="dash-toolbar" data-app-header>/);
   assert.match(app, /<div class="dash-shell">\$\{toolbarHtml\(\)\}<div class="dash-body /);
 });
+
+// GP-607: a dialog an app opens over its own tab (role=dialog, aria-modal) is above the docked column: the column steps
+// out of its way while it is open (a Financials entry's details opened under the project agent).
+test("the docked column steps aside while the open app shows a modal dialog", async () => {
+  const source = await readFile(new URL("../../libraries/platform-assistant/platform-assistant.js", import.meta.url), "utf8");
+  assert.match(source, /function dialogOver\(panel\)\{\n\s+for \(const element of panel\.querySelectorAll\('\[role="dialog"\]\[aria-modal="true"\]'\)\)/);
+  assert.match(source, /const covered = show && dialogOver\(panel\);/);
+  assert.match(source, /\[data-fma-dock-covered\]\{opacity:0;visibility:hidden;pointer-events:none;/);
+});
