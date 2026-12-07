@@ -191,7 +191,11 @@ test('a script change that cannot be swapped in place never reloads: it refetche
   const before = 'function draw(){ return 1; }\n';
   const after = 'function draw(){ return 2; }\n';
   const fetched = [];
-  globalThis.fetch = async (url, { cache } = {}) => { fetched.push(cache); return { ok: true, text: async () => (cache === 'force-cache' ? before : after) }; };
+  // The pill asks once whether the organization is in demo mode (/v1/platform/me): not here.
+  globalThis.fetch = async (url, { cache } = {}) => {
+    if (String(url) === '/v1/platform/me') return { ok: true, json: async () => ({ organization: { metadata: {} } }) };
+    fetched.push(cache); return { ok: true, text: async () => (cache === 'force-cache' ? before : after) };
+  };
   const url = 'https://dev.1m8.ai/libraries/apps/x/app.js?v=1';
   const appended = [];
   const el = () => ({ style: {}, setAttribute() {}, append(...kids) { this.kids = kids; this.firstChild = kids[0]; }, addEventListener() {}, remove() {} });
@@ -207,12 +211,38 @@ test('a script change that cannot be swapped in place never reloads: it refetche
     assert.ok(fetched.includes('reload'), 'the new copy is refetched past the cache so the person\'s refresh runs it');
     assert.equal(live.pendingRefresh().frames, 1);
     assert.deepEqual(live.pendingRefresh().names, ['app.js']);
+    await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(appended.length, 1, 'one pill');
     assert.equal(appended[0].title, 'Update ready: app.js', 'what is waiting is the tooltip, not visible text');
   } finally {
     globalThis.fetch = realFetch;
     if (realWindow === undefined) delete globalThis.window; else globalThis.window = realWindow;
     if (realLocation === undefined) delete globalThis.location; else globalThis.location = realLocation;
+  }
+});
+
+test('an organization in demo mode gets no Refresh pill; what is waiting still waits', async () => {
+  // A fresh copy of the module, so its demo mode answer is its own.
+  const live = await import('../public/libraries/live-assets/live-assets.js?demo-mode');
+  const realFetch = globalThis.fetch, realWindow = globalThis.window;
+  const asked = [];
+  globalThis.fetch = async (url) => { asked.push(String(url)); return { ok: true, json: async () => ({ organization: { metadata: { demo_mode: true } } }) }; };
+  const appended = [];
+  const el = () => ({ style: {}, setAttribute() {}, append(...kids) { this.kids = kids; this.firstChild = kids[0]; }, addEventListener() {}, remove() {} });
+  const doc = { getElementById: () => null, createElement: el, body: { append: (node) => appended.push(node) } };
+  const win = { document: doc }; win.top = win; win.parent = win;
+  globalThis.window = win;
+  try {
+    live.offerRefresh({ release: 'r2' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    live.offerRefresh({ release: 'r3' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(appended.length, 0, 'no pill');
+    assert.equal(live.pendingRefresh().release, 'r3', 'the release still waits for a refresh of their own');
+    assert.deepEqual(asked, ['/v1/platform/me'], 'asked once');
+  } finally {
+    globalThis.fetch = realFetch;
+    if (realWindow === undefined) delete globalThis.window; else globalThis.window = realWindow;
   }
 });
 

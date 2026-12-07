@@ -124,7 +124,8 @@ export function resolveLaunchDefault(candidateIds: string[], defaults: { organiz
 
 /**
  * A launch point as a caller sees it: the flow candidates, the defaults and which one launches among `offered` (the
- * caller's candidate ids, in its order, then the flow candidates). `selector`: show the dev-only selector.
+ * caller's candidate ids, in its order, then the flow candidates). `selector`: show the dev-only selector. `demo`: the
+ * organization is in demo mode (guidedDevAccess): the browser launches an agentic candidate when one is offered.
  */
 export async function readLaunchPoint(auth: PlatformAuthContext, pointId: string, offered: string[] = []) {
   const point = launchPoint(pointId);
@@ -139,7 +140,7 @@ export async function readLaunchPoint(auth: PlatformAuthContext, pointId: string
     organization_default: organization ? { candidate_id: organization, set_by_user_id: text(own?.set_by_user_id), set_at: text(own?.set_at) } : null,
     platform_default: platform || null,
     revision: stored.revision,
-    selector: (await guidedDevAccess(auth)).editor,
+    ...await guidedDevAccess(auth).then((access) => ({ selector: access.editor, ...("demo" in access && access.demo ? { demo: true } : {}) })),
     can_set_default: hasPermission(auth, "manage_company_settings")
   };
 }

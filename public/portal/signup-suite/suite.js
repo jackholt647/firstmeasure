@@ -1902,12 +1902,204 @@ if(p.setup&&p.setup.copy){go();return;}location.replace("/portal/");}).catch(fun
         if (suite.layer === 'configured') fact('Demo history', demoHistoryNode(instance.id));
         head.appendChild(facts);
         main.appendChild(head);
+        if (!suite.master && !(suite.copy && objectOf(suite.setup).status !== 'complete')) main.appendChild(controlsSection(instance));
         if (!suite.master) main.appendChild(peopleSection(instance));
 
         const entry = state.views[id];
         if (!entry || entry.loading) { if (!entry) loadView(id); main.appendChild(el('div', 'ss-hint', 'Loading the journey…')); return; }
         if (entry.error) { main.appendChild(el('div', 'ss-error', entry.error)); return; }
         main.appendChild(timeline(entry.view, instance));
+    }
+
+    // ---- Controls: demo mode and leads, for running a demo from a window that is not shared ----------------------
+
+    const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16)));
+    const CUSTOM_FIELDS = [['name', 'Name', 'Jordan Rivera'], ['phone', 'Phone', '(555) 010-0123'], ['email', 'Email', 'jordan@example.com'], ['address', 'Address', '123 Main St, Springfield, IL 62704'], ['note', 'Note', 'Wants a roof inspection after the storm']];
+
+    function controlsSection(instance) {
+        const id = instance.id;
+        state.controls = state.controls || {};
+        const entry = state.controls[id] || (state.controls[id] = { form: { count: 1, source_id: '', fields: null, custom: {}, specific: false }, results: [] });
+        const root = el('section', 'ss-panel ss-controls');
+        const head = el('div', 'ss-panel-head');
+        head.appendChild(icon('fa-sliders'));
+        head.appendChild(el('h3', '', 'Controls'));
+        head.appendChild(el('span', 'ss-muted ss-controls-sub', 'Run a demo from here: nothing below signs this window in.'));
+        root.appendChild(head);
+        const body = el('div', 'ss-panel-body ss-controls-body');
+        root.appendChild(body);
+        const draw = () => {
+            body.replaceChildren();
+            if (entry.error) { body.appendChild(el('div', 'ss-error', entry.error)); body.appendChild(button('Try again', '', () => { entry.error = ''; entry.options = null; load(); })); return; }
+            if (!entry.options) { body.appendChild(el('div', 'ss-hint', 'Loading…')); return; }
+            body.appendChild(modeRow());
+            body.appendChild(leadsBlock());
+        };
+        const load = () => {
+            if (entry.loading) return;
+            entry.loading = true; draw();
+            api(`/instances/${encodeURIComponent(id)}/controls`).then((answer) => {
+                entry.options = answer.leads; entry.demo = answer.demo_mode === true;
+                if (!entry.form.fields) entry.form.fields = Object.fromEntries((answer.leads.fields || []).map((f) => [f.id, !!f.default]));
+            }, (error) => { entry.error = String(error && error.message || error); }).then(() => { entry.loading = false; draw(); });
+        };
+
+        function modeRow() {
+            const row = el('div', 'ss-ctl-row');
+            const text = el('div', 'ss-ctl-text');
+            text.appendChild(el('div', 'ss-ctl-title', 'Mode'));
+            text.appendChild(el('div', 'ss-hint', entry.demo
+                ? 'Demo: no dev tray, no flow chooser (agentic flows open), no Refresh pill or dev notices. Pages already open pick it up when they next load.'
+                : 'Dev: everything for development shows (dev tray, flow chooser, Refresh pill).'));
+            row.appendChild(text);
+            const seg = el('div', 'ss-seg');
+            seg.setAttribute('role', 'radiogroup');
+            seg.setAttribute('aria-label', 'Mode');
+            for (const [value, label, iconName] of [[false, 'Dev', 'fa-code'], [true, 'Demo', 'fa-display']]) {
+                const btn = el('button', `ss-seg-btn${entry.demo === value ? ' active' : ''}`);
+                btn.type = 'button';
+                btn.setAttribute('role', 'radio');
+                btn.setAttribute('aria-checked', String(entry.demo === value));
+                btn.appendChild(icon(iconName)); btn.appendChild(el('span', '', ` ${label}`));
+                btn.disabled = !!entry.saving;
+                btn.addEventListener('click', () => {
+                    if (entry.demo === value || entry.saving) return;
+                    entry.saving = true; draw();
+                    guarded(async () => {
+                        try {
+                            const answer = await api(`/instances/${encodeURIComponent(id)}/demo-mode`, { method: 'POST', body: { demo: value } });
+                            entry.demo = answer.demo_mode === true;
+                            toast(entry.demo ? `${instance.org_name || 'The company'} is in demo mode` : `${instance.org_name || 'The company'} is in dev mode`);
+                        } finally { entry.saving = false; draw(); }
+                    });
+                });
+                seg.appendChild(btn);
+            }
+            row.appendChild(seg);
+            return row;
+        }
+
+        function leadsBlock() {
+            const options = entry.options, form = entry.form;
+            const block = el('div', 'ss-ctl-leads');
+            block.appendChild(el('div', 'ss-ctl-title', 'Issue leads'));
+            block.appendChild(el('div', 'ss-hint', 'Each arrives as a real lead does: intake routing and the company\'s new-lead rules run. Made-up phones are 555-01xx and emails @example.com.'));
+            const grid = el('div', 'ss-ctl-grid');
+            const sourceSelect = el('select', 'ss-select');
+            sourceSelect.setAttribute('aria-label', 'Lead source');
+            sourceSelect.appendChild(new Option('Random source', ''));
+            for (const source of options.sources || []) sourceSelect.appendChild(new Option(source.label, source.id));
+            sourceSelect.value = form.source_id;
+            sourceSelect.addEventListener('change', () => { form.source_id = sourceSelect.value; form.request = null; });
+            const sourceField = field('Source', sourceSelect);
+            grid.appendChild(sourceField);
+            const count = input(String(form.count), { type: 'number', ariaLabel: 'How many leads' });
+            count.min = '1'; count.max = String(options.max || 25); count.inputMode = 'numeric';
+            count.addEventListener('input', () => { form.count = Math.round(Number(count.value)); form.request = null; sync(); });
+            grid.appendChild(field('How many', count));
+            block.appendChild(grid);
+
+            const checks = el('div', 'ss-multi');
+            for (const f of options.fields || []) {
+                const lab = el('label', 'ss-check');
+                const box = el('input'); box.type = 'checkbox'; box.checked = !!form.fields[f.id];
+                box.addEventListener('change', () => { form.fields[f.id] = box.checked; form.request = null; sync(); });
+                lab.appendChild(box); lab.appendChild(icon(f.icon)); lab.appendChild(el('span', '', f.label));
+                checks.appendChild(lab);
+            }
+            block.appendChild(checks);
+
+            const specific = el('details', 'ss-ctl-specific');
+            specific.open = !!form.specific;
+            specific.addEventListener('toggle', () => { form.specific = specific.open; form.request = null; sync(); });
+            const summary = el('summary', '', 'Specific lead: type its details');
+            specific.appendChild(summary);
+            const customGrid = el('div', 'ss-ctl-grid');
+            for (const [key, label, placeholder] of CUSTOM_FIELDS) {
+                const box = input(form.custom[key] || '', { placeholder, ariaLabel: label, tag: key === 'note' ? 'textarea' : 'input' });
+                if (key === 'phone') box.inputMode = 'tel';
+                if (key === 'email') { box.type = 'email'; box.inputMode = 'email'; }
+                box.addEventListener('input', () => { form.custom[key] = box.value; form.request = null; });
+                const wrap = field(label, box);
+                if (key === 'address' || key === 'note') wrap.classList.add('ss-ctl-wide');
+                customGrid.appendChild(wrap);
+            }
+            specific.appendChild(customGrid);
+            specific.appendChild(el('div', 'ss-hint', 'Blank fields are made up. A real phone or email you type can be called, texted or emailed by the company\'s rules.'));
+            block.appendChild(specific);
+
+            const actions = el('div', 'ss-ctl-actions');
+            const issue = button('Issue lead', 'sbx-btn-primary', () => issueLeads(), 'fa-user-plus');
+            actions.appendChild(issue);
+            for (const n of [1, 3, 5]) actions.appendChild(button(`${n} random`, '', () => issueLeads({ count: n, random: true }), 'fa-shuffle'));
+            block.appendChild(actions);
+            const report = el('div', 'ss-ctl-results');
+            report.setAttribute('role', 'status');
+            report.setAttribute('aria-live', 'polite');
+            block.appendChild(report);
+            drawResults(report);
+
+            function sync() {
+                const n = form.count, max = Number(options.max) || 25;
+                const anything = ['name', 'phone', 'email', 'address', 'note'].some((key) => form.fields[key]);
+                issue.querySelector('span').textContent = n > 1 ? `Issue ${n} leads` : 'Issue lead';
+                issue.disabled = !!entry.busy || !(n >= 1 && n <= max) || !anything;
+                sourceField.hidden = !form.fields.source;
+                actions.querySelectorAll('button').forEach((btn) => { if (btn !== issue) btn.disabled = !!entry.busy; });
+            }
+            sync();
+            entry.sync = sync;
+            return block;
+        }
+
+        function drawResults(report) {
+            report.replaceChildren();
+            if (entry.busy) report.appendChild(el('div', 'ss-hint', 'Issuing…'));
+            if (entry.leadError) report.appendChild(el('div', 'ss-error', entry.leadError));
+            for (const batch of entry.results.slice(0, 6)) {
+                const group = el('div', 'ss-ctl-batch');
+                const top = el('div', 'ss-ctl-batch-top');
+                top.appendChild(el('strong', '', batch.created === 1 ? '1 lead issued' : `${batch.created} leads issued`));
+                top.appendChild(timeNode(batch.at));
+                group.appendChild(top);
+                for (const lead of batch.leads) {
+                    const line = el('div', 'ss-ctl-lead');
+                    line.appendChild(el('span', 'ss-ctl-lead-name', lead.name || lead.title || lead.project_id));
+                    line.appendChild(el('span', 'ss-muted', [lead.source && `Source: ${lead.source}`, lead.routed ? `Routed to ${lead.routed}` : lead.new_lead && 'New lead, no scope yet', lead.matched && 'matched an existing contact'].filter(Boolean).join(' · ')));
+                    group.appendChild(line);
+                }
+                report.appendChild(group);
+            }
+        }
+
+        // `random`: the quick buttons, made-up leads from a random source whatever the form says.
+        async function issueLeads(quick) {
+            if (entry.busy) return;
+            const form = entry.form;
+            const custom = {};
+            if (!quick && form.specific) for (const [key] of CUSTOM_FIELDS) { const value = String(form.custom[key] || '').trim(); if (value) custom[key] = value; }
+            const fields = { ...form.fields };
+            for (const key of Object.keys(custom)) fields[key] = true;
+            if (quick) fields.source = true;
+            const payload = { count: quick ? quick.count : form.count, fields, source_id: quick || !fields.source ? '' : form.source_id, custom };
+            // A retry of the same form (after an error) makes only the leads still missing; quick buttons are always new.
+            const requestId = quick ? uuid() : (form.request ||= uuid());
+            entry.busy = true; entry.leadError = '';
+            draw();
+            try {
+                const answer = await api(`/instances/${encodeURIComponent(id)}/leads`, { method: 'POST', body: { ...payload, request_id: requestId } });
+                if (!quick) form.request = null;
+                entry.results.unshift({ at: new Date().toISOString(), created: answer.created, leads: answer.leads || [] });
+            } catch (error) {
+                entry.leadError = `${String(error && error.message || error)}${quick ? '' : ' You can retry safely.'}`;
+            } finally {
+                entry.busy = false;
+                draw();
+            }
+        }
+
+        if (entry.options || entry.error) draw(); else load();
+        return root;
     }
 
     // Everyone in the company who can sign in, each with Sign in as (to see it as a crew member, a salesperson…).

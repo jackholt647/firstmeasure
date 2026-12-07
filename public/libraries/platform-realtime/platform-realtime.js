@@ -496,7 +496,7 @@
     // The live layer finds what a page loaded in its resource timing; the default 250 entries fill on a busy page.
     try{root.performance?.setResourceTimingBufferSize?.(5000);}catch(_){}
     liveStop=orgId?watchChannel(orgId,'live-assets',{onEvent(event,data){
-      import('/libraries/live-assets/live-assets.js?v=20261201-gp443').then(module=>module.receive(event,data)).catch(error=>console.warn('[PlatformRealtime] live assets',error));
+      import('/libraries/live-assets/live-assets.js?v=20261207-demo').then(module=>module.receive(event,data)).catch(error=>console.warn('[PlatformRealtime] live assets',error));
     }}):null;
   }
   const api = { configure, subscribe, watchChannel, diagnostics, watchPresence, startPresence, recordActivity };

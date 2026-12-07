@@ -28,8 +28,17 @@ const inputSchema = z.object({
   fields: fields.default({}),
   /** A source from the organization's catalog; empty picks one at random. */
   source_id: z.string().trim().max(64).default(""),
+  /** Exact values (the Signup Suite's "specific lead"): each one given replaces the made-up value, on every lead. */
+  custom: z.object({
+    name: z.string().trim().max(120).optional(),
+    phone: z.string().trim().max(40).optional(),
+    email: z.string().trim().max(160).optional(),
+    address: z.string().trim().max(240).optional(),
+    note: z.string().trim().max(2000).optional()
+  }).strict().default({}),
   request_id: z.string().uuid().optional()
 }).strict();
+export type LeadCustom = z.infer<typeof inputSchema>["custom"];
 
 const FIRST = ["Avery", "Jordan", "Taylor", "Morgan", "Riley", "Casey", "Jamie", "Quinn", "Drew", "Skyler", "Parker", "Reese", "Rowan", "Emerson", "Hayden", "Logan", "Sam", "Alex", "Dana", "Kendall"];
 const LAST = ["Morgan", "Rivera", "Chen", "Patel", "Nguyen", "Johnson", "Garcia", "Williams", "Brooks", "Foster", "Hughes", "Kim", "Lopez", "Murphy", "Bennett", "Coleman", "Reyes", "Sullivan", "Ward", "Price"];
@@ -48,6 +57,10 @@ const BUILT_IN_SOURCES: JsonObject[] = [
 ];
 const KIND_BY_CHANNEL: Record<string, string> = { web: "web_form", paid: "web_form", phone: "phone_call", referral: "referral", canvass: "canvassing", event: "event", aggregator: "aggregator", email: "email", walk_in: "walk_in" };
 
+/** The built-in sources offered by id when an organization has no source catalog. */
+const builtInId = (index: number) => `builtin:${index}`;
+const BUILT_IN_LABELS = ["Web form (Google ad)", "Facebook lead ad", "Referral", "Angi", "Phone", "Email"];
+
 const pick = <T>(list: readonly T[]): T => list[randomInt(list.length)]!;
 const digits = (n: number) => String(randomInt(10 ** n)).padStart(n, "0");
 
@@ -57,26 +70,32 @@ export async function syntheticLeadOptions(ctx: PlatformAuthContext) {
   const { readSourceCatalog, withPaths } = await import("../crm/sources.js");
   const sources = withPaths((await readSourceCatalog(ctx.orgId)).sources).filter(s => s.active)
     .map(s => ({ id: s.id, label: s.path_label || s.label, channel: s.channel }));
-  return { fields: LEAD_FIELDS, max: MAX_LEADS, sources };
+  // Without a catalog the made-up sources can be picked too.
+  const builtIn = sources.length ? [] : BUILT_IN_SOURCES.map((_, index) => ({ id: builtInId(index), label: BUILT_IN_LABELS[index] || `Source ${index + 1}`, channel: "" }));
+  return { fields: LEAD_FIELDS, max: MAX_LEADS, sources: [...sources, ...builtIn] };
 }
 
 /**
  * One made-up lead. Phones are 555-01xx (reserved for fiction) and emails @example.com, so nothing reaches a real
- * person even if a rule on lead.received calls, texts or emails it.
+ * person even if a rule on lead.received calls, texts or emails it. `custom` values (typed in the Signup Suite) are used
+ * as given: whoever types a real phone or email is choosing to let those rules reach it.
  */
-export function syntheticLead(chosen: Record<string, boolean>, sources: { id: string; label: string; channel: string }[], sourceId = "") {
-  const first = pick(FIRST), last = pick(LAST);
+export function syntheticLead(chosen: Record<string, boolean>, sources: { id: string; label: string; channel: string }[], sourceId = "", custom: LeadCustom = {}) {
+  const typedName = custom.name?.split(/\s+/).filter(Boolean) ?? [];
+  const first = typedName.length ? typedName[0]! : pick(FIRST), last = typedName.length ? typedName.slice(1).join(" ") : pick(LAST);
   const contact: JsonObject = {};
-  if (chosen.name) Object.assign(contact, { name: `${first} ${last}`, first_name: first, last_name: last });
-  if (chosen.phone) contact.phone = `(${pick(AREA_CODES)}) 555-01${digits(2)}`;
-  if (chosen.email) contact.email = `${first}.${last}.${digits(4)}@example.com`.toLowerCase();
-  const address = chosen.address ? `${100 + randomInt(9800)} ${pick(STREETS)}, ${pick(PLACES)}` : "";
+  if (chosen.name) Object.assign(contact, { name: custom.name || `${first} ${last}`, first_name: first, last_name: last });
+  if (chosen.phone) contact.phone = custom.phone || `(${pick(AREA_CODES)}) 555-01${digits(2)}`;
+  if (chosen.email) contact.email = custom.email || `${first}.${last || "lead"}.${digits(4)}@example.com`.toLowerCase().replace(/\s+/g, "");
+  const address = chosen.address ? custom.address || `${100 + randomInt(9800)} ${pick(STREETS)}, ${pick(PLACES)}` : "";
   let source: JsonObject = { kind: "manual_lead" };
   if (chosen.source) {
-    const catalog = sourceId ? sources.find(s => s.id === sourceId) : sources.length ? pick(sources) : undefined;
-    source = catalog ? { kind: KIND_BY_CHANNEL[catalog.channel] || "manual_lead", provider: catalog.label, source_id: catalog.id } : { ...pick(BUILT_IN_SOURCES) };
+    const builtIn = sourceId.startsWith("builtin:") ? BUILT_IN_SOURCES[Number(sourceId.slice(8))] : undefined;
+    const catalogOnly = sources.filter(s => !s.id.startsWith("builtin:"));
+    const catalog = builtIn ? undefined : sourceId ? catalogOnly.find(s => s.id === sourceId) : catalogOnly.length ? pick(catalogOnly) : undefined;
+    source = builtIn ? { ...builtIn, provider: BUILT_IN_LABELS[Number(sourceId.slice(8))] || builtIn.provider } : catalog ? { kind: KIND_BY_CHANNEL[catalog.channel] || "manual_lead", provider: catalog.label, source_id: catalog.id } : { ...pick(BUILT_IN_SOURCES) };
   }
-  return { contact, address, summary: chosen.note ? pick(NOTES) : "", source: { ...source, synthetic: true } };
+  return { contact, address, summary: chosen.note ? custom.note || pick(NOTES) : "", source: { ...source, synthetic: true } };
 }
 
 export async function generateSyntheticLeads(ctx: PlatformAuthContext, raw: unknown) {
@@ -98,7 +117,7 @@ export async function generateSyntheticLeads(ctx: PlatformAuthContext, raw: unkn
     // A retry of the same request (request_id) names the same projects, so leads already made are not made twice.
     const projectId = parsed.data.request_id ? `project_synthetic_${createHash("sha256").update(`${ctx.orgId}:${parsed.data.request_id}:${index}`).digest("hex").slice(0, 32)}` : "";
     if (projectId && await readDocument(ctx.orgId, "projects", projectId).then(() => true, () => false)) { skipped++; continue; }
-    const lead = syntheticLead(chosen, sources, parsed.data.source_id);
+    const lead = syntheticLead(chosen, sources, parsed.data.source_id, parsed.data.custom);
     const contacts = Object.keys(lead.contact).length ? [lead.contact] : [];
     const result = await receiveLead(ctx.orgId, {
       branch_id: branchId,

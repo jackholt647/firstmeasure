@@ -120,6 +120,12 @@
     if (!list.length) return null;
     const defaultId = list.some((candidate) => candidate.id === clean(answer?.default_id)) ? clean(answer.default_id) : list[0].id;
     const candidates = withDefault(list, defaultId);
+    // An organization in demo mode (set from the Signup Suite) never sees the selector and launches an agentic flow
+    // when one is offered, whatever the default.
+    if (answer?.demo) {
+      const agentic = candidates.find((candidate) => clean(candidate.kind) === 'agentic' || candidate.attributes?.agentic === true);
+      if (agentic) return agentic;
+    }
     if (!answer?.selector) return candidates.find((candidate) => candidate.is_default) || candidates[0];
     return selector({ point, orgId, answer, candidates, context: options.context || {} });
   }

@@ -295,6 +295,25 @@ The Suite's routes are development-only and guarded like the sandbox's
 `tests/signup-suite.test.ts` for changes here, and
 `tests/signup-suite-master-postgres.test.ts` for masters and copies.
 
+### Controls (running a demo)
+
+A launched company's view in the Suite has a **Controls** panel, for running a demo
+from a window that is not screen shared. Every route acts as the company's owner
+(as Resume does) and sets no cookie, so the Suite window stays signed out of it:
+
+- **Mode** (`POST /v1/signup-suite/instances/:id/demo-mode`, `{ demo }`): Dev or Demo,
+  stored as `organization.metadata.demo_mode`. Demo hides the development tools in the
+  company ([dev console](dev-console.md), "Demo mode"). It is development data, not a
+  capability: it ships nowhere and no customer sees it.
+- **Issue leads** (`POST /v1/signup-suite/instances/:id/leads`): the dev console's Leads
+  generator (`development/synthetic-leads.ts`, through `receiveLead`, so routing and
+  the company's `lead.received` rules run): how many, which fields, a source from the
+  company's catalog (or, with none, the built-in made-up ones by `builtin:<n>`) or
+  random, and a **specific lead** whose typed name, phone, email, address and note are
+  used as given (`custom`). Quick buttons issue 1, 3 or 5 random leads. A retry of the
+  same form (`request_id`) makes only the leads still missing.
+- `GET /v1/signup-suite/instances/:id/controls` answers the mode and the lead options.
+
 ## Copying an organization
 
 `platform/org-copy/` copies an organization's data exactly into a new

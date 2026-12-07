@@ -740,7 +740,7 @@
     if (root.FirstMateFlowLaunch?.chooseFlow) return Promise.resolve(root.FirstMateFlowLaunch);
     if (!launchLoading) launchLoading = new Promise((resolve) => {
       const tag = doc.createElement('script');
-      try { tag.src = new URL('../flows/launch.js?v=20261129-gp324', SCRIPT_SRC || `${root.location.origin}/libraries/app-runtime/app-slots.js`).href; } catch (_) { tag.src = '/libraries/flows/launch.js?v=20261129-gp324'; }
+      try { tag.src = new URL('../flows/launch.js?v=20261207-demo', SCRIPT_SRC || `${root.location.origin}/libraries/app-runtime/app-slots.js`).href; } catch (_) { tag.src = '/libraries/flows/launch.js?v=20261207-demo'; }
       tag.async = true;
       tag.onload = () => resolve(root.FirstMateFlowLaunch?.chooseFlow ? root.FirstMateFlowLaunch : null);
       tag.onerror = () => { launchLoading = null; resolve(null); };

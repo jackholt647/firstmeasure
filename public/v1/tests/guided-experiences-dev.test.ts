@@ -31,6 +31,15 @@ test("development tools: who may use them, copy in the library for everyone, his
   assert.deepEqual(await dev.guidedDevAccess(sandboxOwner), { editor: true, admin: false }, "the development tools audience");
   assert.deepEqual(await dev.guidedDevAccess(admin), { editor: true, admin: true }, "a platform administrator");
   assert.deepEqual(await dev.guidedDevAccess(plainOwner), { editor: false, admin: false }, "an ordinary organization owner is not");
+  // Demo mode (set from the Signup Suite): nobody in the organization gets the tools, a platform administrator included;
+  // config library writes (evenInDemo) are not shown on the page and stay open.
+  await s.patchOrganization(SANDBOX, { metadata: { demo_mode: true } });
+  assert.deepEqual(await dev.guidedDevAccess(sandboxOwner), { editor: false, admin: false, demo: true }, "demo mode hides the tools");
+  assert.deepEqual(await dev.guidedDevAccess({ ...admin, orgId: SANDBOX }), { editor: false, admin: true, demo: true }, "even from an administrator");
+  assert.deepEqual(await dev.guidedDevAccess(sandboxOwner, { evenInDemo: true }), { editor: true, admin: false });
+  assert.equal(await dev.organizationDemoMode({ ...sandboxOwner, organization: { id: SANDBOX, metadata: { demo_mode: true } } }), true, "read from the session's organization");
+  await s.patchOrganization(SANDBOX, { metadata: { demo_mode: false } });
+  assert.deepEqual(await dev.guidedDevAccess(sandboxOwner), { editor: true, admin: false }, "dev mode again");
   await assert.rejects(() => dev.saveCopy(plainOwner, { key: "gx_mps_makers_title", text: "Nope" }), /development/i);
   assert.equal((await service.availableExperiences(plainOwner, {})).dev, undefined);
   assert.ok((await service.availableExperiences(admin, {})).dev?.experiences.some((entry: any) => entry.id === "materials.tab_tutorial"));
