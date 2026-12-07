@@ -1096,6 +1096,31 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     return !!String(item.context?.lead_source || '').trim();
   }
 
+  // What a notification is about, shown as its icon so people learn at a glance which ones matter to them (GP-582).
+  // The server stores `category` (a rule's Kind); older lead notices were stored as tasks and are told by their context.
+  const NOTIFICATION_ICONS = {
+    leads: 'fa-user-plus',
+    messages: 'fa-comment',
+    mentions: 'fa-at',
+    tasks: 'fa-clipboard-check',
+    scheduling: 'fa-calendar',
+    payments: 'fa-dollar-sign',
+    celebrations: 'fa-trophy',
+    measurements: 'fa-ruler-combined',
+    system: 'fa-gear'
+  };
+  function notificationCategory(item = {}){
+    if (isLeadNotification(item)) return 'leads';
+    if (String(item.kind || '').toLowerCase() === 'celebration') return 'celebrations';
+    const category = String(item.category || '').trim().toLowerCase();
+    return Object.hasOwn(NOTIFICATION_ICONS, category) ? category : 'system';
+  }
+
+  function notificationIconHtml(item = {}){
+    const category = notificationCategory(item);
+    return `<span class="ptb-note-icon cat-${category}" aria-hidden="true"><i class="fas ${NOTIFICATION_ICONS[category]}"></i></span>`;
+  }
+
   function leadTitle(item = {}){
     return item.title || (globalThis.PlatformLanguage?.text("platform","m_8afbfeae955a57","Notification") ?? "Notification");
   }
@@ -1714,7 +1739,8 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
 
   function activeNotificationHtml(item){
     return `
-      <div class="ptb-note ${item.user_state?.seen_at ? 'seen' : 'unread'} ${isLeadNotification(item) ? 'lead-note' : ''}" data-note-id="${escapeHtml(item.id)}">
+      <div class="ptb-note ${item.user_state?.seen_at ? 'seen' : 'unread'} ${notificationCategory(item) === 'leads' ? 'lead-note' : ''}" data-note-id="${escapeHtml(item.id)}">
+        ${notificationIconHtml(item)}
         <div class="ptb-note-main">
           <strong>${escapeHtml(leadTitle(item))}</strong>
           <span>${escapeHtml(item.body || '')}</span>
@@ -1727,6 +1753,7 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
   function dismissedNotificationHtml(item){
     return `
       <div class="ptb-note ptb-note-dismissed seen" data-dismissed-note-id="${String(escapeHtml(item.id))}">
+        ${notificationIconHtml(item)}
         <div class="ptb-note-main">
           <strong>${String(escapeHtml(leadTitle(item)))}</strong>
           <span>${String(escapeHtml(item.body || ''))}</span>

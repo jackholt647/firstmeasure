@@ -44,6 +44,12 @@
       && Object.keys(celebration).length > 0;
   }
 
+  const CELEBRATION_FRESH_MS = 30 * 60 * 1000;
+  function isRecent(value, ms){
+    const time = new Date(value || '').getTime();
+    return !Number.isFinite(time) || Date.now() - time <= ms;
+  }
+
   function wasAutoCompletedByCelebrationBug(item){
     if (isCelebrationNotification(item) || !item?.user_state?.completed_at) return false;
     const createdAt = new Date(item.created_at || '').getTime();
@@ -69,8 +75,13 @@
           if (delivery?.state !== 'available') return false;
           return (await PlatformAPI.notifications.acknowledge(orgId, delivery.id).catch(() => null))?.claimed === true;
         };
-        if (item.presentation?.celebration && await claim('celebration')) root.PlatformCelebrations?.fromNotification?.({...item, presentation:{...item.presentation,sound:false}});
-        if (item.presentation?.sound && options.silent !== true && await claim('audio')) playNotificationIndicator();
+        // A celebration for another device (celebration.devices) is left for that device to claim; a stale one is
+        // claimed without playing. One that plays brings its own sound instead of the arrival sound.
+        let celebrated = false;
+        if (item.presentation?.celebration && root.PlatformCelebrations?.playsHere?.(item) !== false && await claim('celebration')) {
+          celebrated = isRecent(item.created_at, CELEBRATION_FRESH_MS) && root.PlatformCelebrations?.fromNotification?.({...item, presentation:{...item.presentation,sound:false}})?.ok === true;
+        }
+        if (item.presentation?.sound && options.silent !== true && await claim('audio') && !celebrated) playNotificationIndicator(item);
         if (item.presentation?.toast && await claim('toast')) {
           const toast=document.createElement('div');toast.setAttribute('role','status');toast.textContent=[item.title,item.body].filter(Boolean).join(' — ');
           Object.assign(toast.style,{position:'fixed',right:'20px',bottom:'24px',maxWidth:'min(380px,90vw)',padding:'14px 18px',background:'#172033',color:'white',borderRadius:'12px',zIndex:'100000',boxShadow:'0 8px 30px #0003'});
@@ -125,7 +136,12 @@
     return state;
   }
 
-  function playNotificationIndicator(){
+  // A notification may name its sound (`sound: "ding"` on new leads, set by the rule that made it).
+  function playNotificationIndicator(item){
+    if (item?.sound && root.PlatformCelebrations?.sound) {
+      root.PlatformCelebrations.sound(item.sound);
+      return;
+    }
     if (root.PlatformCelebrations?.indicator) {
       root.PlatformCelebrations.indicator();
       return;

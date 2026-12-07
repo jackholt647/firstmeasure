@@ -331,7 +331,8 @@
 
 .ss-timeline { display: flex; flex-direction: column; gap: 10px; }
 
-.ss-tl-section { background: var(--sbx-card); border: 1px solid var(--sbx-border); border-radius: 12px; }
+/* fonts.css sets Montserrat on divs only: a section outside the timeline's div (People) would get the body font. */
+.ss-tl-section { background: var(--sbx-card); border: 1px solid var(--sbx-border); border-radius: 12px; font-family: 'Montserrat-Regular', sans-serif; }
 .ss-tl-summary {
     list-style: none;
     display: flex;
@@ -599,10 +600,9 @@
 .ss-person-detail { color: var(--sbx-muted, #6b7280); font-size: 12.5px; margin-top: 2px; }
 
 /* Controls (a launched company's demo mode and lead issuing) */
-.ss-controls { margin-top: 14px; }
-.ss-controls .ss-panel-head { flex-wrap: wrap; }
+.ss-controls { margin: 0 0 14px; }
 .ss-controls-sub { font-size: 12px; font-weight: 400; }
-.ss-controls-body { display: flex; flex-direction: column; gap: 16px; }
+.ss-controls-body { display: flex; flex-direction: column; gap: 16px; padding-top: 12px; }
 .ss-ctl-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .ss-ctl-text { min-width: 0; flex: 1 1 260px; }
 .ss-ctl-title { font-weight: 700; font-size: 13.5px; margin-bottom: 2px; }

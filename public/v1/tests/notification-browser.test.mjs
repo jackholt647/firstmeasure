@@ -52,3 +52,29 @@ test('recipient surface claims deduplicate tabs and grouped actions apply to all
  await window.PlatformNotifications.load('org');assert.equal(sounds,2);assert.equal(celebrations,2);
  await window.PlatformNotifications.dismiss('org','a');assert.deepEqual(changed,['a','b']);
 });
+
+// GP-582: a lead's ding, a desktop-only celebration left for the desktop, and a celebration replacing the arrival sound.
+const celebrationsSource = readFileSync(new URL('../../libraries/platform-celebrations/platform-celebrations.js', import.meta.url), 'utf8');
+test('named sounds, desktop-only celebrations and celebration sounds', async () => {
+ const claims=[],played=[];
+ const delivery=(id,extra={})=>({id,title:id,delivery_version:2,created_at:new Date().toISOString(),presentation:{bell:true,sound:true,celebration:!!extra.celebration},deliveries:{methods:{audio:{id:id+'-audio',state:'available'},celebration:{id:id+'-celebration',state:'available'}}},...extra});
+ const response={notifications:[delivery('lead',{sound:'ding',category:'leads'}),delivery('sold',{kind:'celebration',celebration:{size:'large',text:'Job sold',devices:['desktop']}})]};
+ const run=(type)=>{
+  const window={innerWidth:type==='mobile'?400:1400,FirstMateEmbeddableApps:{device:()=>({type})},
+   PlatformAPI:{notifications:{list:async()=>response,acknowledge:async(_org,id)=>{claims.push(id);return {claimed:true};},setUserState:async()=>({})}}};
+  runInNewContext(celebrationsSource,{window,setTimeout});
+  window.PlatformCelebrations.sound=(name)=>{played.push(type+':sound:'+name);return {ok:true};};
+  window.PlatformCelebrations.indicator=()=>played.push(type+':indicator');
+  window.PlatformCelebrations.fromNotification=(note)=>{played.push(type+':'+note.celebration.size);return {ok:true};};
+  runInNewContext(source,{window,setTimeout});
+  return window.PlatformNotifications.load('org');
+ };
+ const phone=await run('mobile');
+ assert.equal(phone.notifications.length,2,'both stay in the bell');
+ assert.deepEqual(played,['mobile:sound:ding','mobile:indicator']);
+ assert.ok(!claims.includes('sold-celebration'),'the phone leaves a desktop celebration for the desktop');
+ played.length=0;claims.length=0;
+ await run('desktop');
+ assert.deepEqual(played,['desktop:sound:ding','desktop:large'],'a celebration that plays brings its own sound');
+ assert.ok(claims.includes('sold-celebration')&&claims.includes('sold-audio'));
+});

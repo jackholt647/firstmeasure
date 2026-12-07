@@ -34,6 +34,11 @@ SSH to a dev host to stage or activate, never push canonical or a lane branch, n
 5. **Live** (exit 0): the release id and the stage timings are printed; the work is on dev and in canonical (GitHub
    gets it by a background mirror). Check it on dev.1m8.ai. Tell the user it is live, with the release id.
 
+**Side sessions ship themselves.** A session started by a coordinating session submits its own work and reports the
+release id to the coordinator; the coordinator never re-runs a child's tests or submits for it (dev lanes, "Every
+session submits its own work"). Wait for another session's commits to be live before submitting a branch stacked on
+them, unless the coordinator says to ship them together.
+
 Other commands: `submit.mjs status [--mine] [--lane L]`, `submit.mjs wait [<slug>]`, `submit.mjs withdraw [<slug>]`.
 Status for anyone: https://dev.1m8.ai/__dev-push/status.json. A lane `paused` with a note means the router needs a
 person: tell the user the note, do not work around it.

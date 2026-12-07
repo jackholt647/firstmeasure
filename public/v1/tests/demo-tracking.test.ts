@@ -67,7 +67,7 @@ test("the demo writes breadcrumbs for the time clock's shifts, once, and the man
     for (const p of recent) await core.upsertDocument(ORG, "projects", { id: demoProjectId(ORG, p.key), data: { name: p.address.address, lat: p.address.lat, lng: p.address.lng } });
     const failures: Record<string, string> = {};
     const step = async <T>(name: string, run: () => Promise<T>) => { try { return await run(); } catch (error: any) { failures[name] ||= String(error?.message || error); return undefined; } };
-    const company = { ownerId: ctx.userId, officeManagerId: "u_morgan", crews: [{ memberIds: PEOPLE.slice(0, 3) }, { memberIds: PEOPLE.slice(3) }] };
+    const company = { ownerId: ctx.userId, officeManagerId: "u_morgan", crews: [{ memberIds: PEOPLE.slice(0, 4) }, { memberIds: PEOPLE.slice(4) }] };
     await writeDemoTimesheets({ ctx, now: NOW, zone: ZONE, plans, company, projectId: (key: string) => demoProjectId(ORG, key), step });
     // Pay is not set up here; the clock is what the breadcrumbs follow.
     for (const name of Object.keys(failures)) if (name.startsWith("timesheets.pay")) delete failures[name];

@@ -113,6 +113,16 @@ the current placement until the tray is closed.
 An omitted `onClose` hides the window. Applications can await asynchronous cleanup
 inside `onClose`; the X is disabled until it settles.
 
+## Newest on top: one modal stack per document
+
+`Portal.modals` (public/portal/scripts/core.js) is the one stack of what is open over a page; a project
+window's frame has its own. Whatever registers last is on top. The stack sets each entry's z-index from
+the order, never lower than the entry's own CSS, and an overlay registered while a native modal dialog is
+open joins the browser's top layer after it (a transparent host `<dialog class="fm-modal-layer">`), going
+back where it was when it unregisters. Register every overlay, sheet and picker when it opens and
+unregister it when it goes; never raise a z-index to beat another overlay (GP-580). Run
+`tests/modal-stack-topmost-browser.test.mjs` for changes here.
+
 ## Modal backdrops
 
 The window library owns one backdrop policy across modal windows, `Portal.modals`

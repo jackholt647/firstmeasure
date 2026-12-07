@@ -1,12 +1,33 @@
 import { contentHash } from "../platform/publication/validation.js";
 import { db, list, save } from "./storage.js";
 import { object, type Obj } from "./contracts.js";
-/** Called at authoring boundaries, never on publication reads. References are declarations, not guessed code behavior. */
+/**
+ * Called at authoring boundaries, never on publication reads. References are declarations, not guessed code behavior.
+ * `unindexed`: the caller knows no index row can exist for this owner (it was just created, or its previous content,
+ * indexed by the same call on every write, declared no connection), so with nothing found there is nothing to delete
+ * and the round trip is skipped. Starting a scope saves dozens of nodes, and this delete was one per save.
+ */
 export async function indexConnectionUses(
   org: string,
   owner: string,
   value: Obj,
+  options: { unindexed?: boolean } = {},
 ) {
+  const found = connectionUsesIn(owner, value);
+  // A single owner record makes removals and republishing atomic.
+  if (found.length) await save(org, "usage-owner", owner, { uses: found });
+  else if (!options.unindexed)
+    await db()
+      .prepare(
+        "DELETE FROM integration_objects WHERE organization_id=? AND kind=? AND id=?",
+      )
+      .run(org, "usage-owner", owner);
+}
+/** Whether a value declares any connection use (what indexConnectionUses would store for it). */
+export function declaresConnectionUses(value: Obj) {
+  return connectionUsesIn("", value).length > 0;
+}
+function connectionUsesIn(owner: string, value: Obj) {
   const found: Obj[] = [];
   function visit(node: any, path: string, depth: number, inherited: Obj = {}) {
     if (depth > 30 || !node || typeof node !== "object") return;
@@ -62,14 +83,7 @@ export async function indexConnectionUses(
       if (key !== "bindings") visit(child, `${path}/${key}`, depth + 1, meta);
   }
   visit(value, "", 0);
-  // A single owner record makes removals and republishing atomic.
-  if (found.length) await save(org, "usage-owner", owner, { uses: found });
-  else
-    await db()
-      .prepare(
-        "DELETE FROM integration_objects WHERE organization_id=? AND kind=? AND id=?",
-      )
-      .run(org, "usage-owner", owner);
+  return found;
 }
 export async function connectionUses(org: string, key: string) {
   return (await list(org, "usage-owner"))

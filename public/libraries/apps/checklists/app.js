@@ -126,7 +126,7 @@
 
   const css = `
     .fmcl-panel{height:100%;min-height:0;overflow:hidden}
-    .fmcl-shell{height:100%;min-height:0;overflow:hidden;background:#f5f7fa;color:#101828;font-family:inherit}
+    .fmcl-shell{--fmcl-control:36px;height:100%;min-height:0;overflow:hidden;background:#f5f7fa;color:#101828;font-family:inherit}
     .fmcl-page{width:100%;height:100%;min-height:0;box-sizing:border-box;display:flex;flex-direction:column}
     .fmcl-head{display:flex;align-items:center;justify-content:space-between;gap:14px;flex:none;flex-wrap:wrap;padding:14px 18px;background:transparent}.fmcl-head-title{min-width:0;display:flex;align-items:center;gap:11px}.fmcl-head-title>i{width:36px;height:36px;border-radius:10px;background:var(--primary,#d93025);color:var(--on-primary,#fff);display:grid;place-items:center;font-size:15px}.fmcl-head-title strong{font-size:18px;line-height:1.15;font-weight:1000}.fmcl-head-actions{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
     .fmcl-content{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;display:grid;gap:16px;align-content:start;padding:14px 18px 18px}
@@ -143,7 +143,7 @@
     .fmcl-masonry-column{min-width:0;display:flex;flex-direction:column;gap:14px}
     .fmcl-card{position:relative;width:100%;display:block;min-width:0;border:1px solid rgba(15,23,42,.085);border-radius:18px;background:#fff;box-shadow:0 10px 26px rgba(15,23,42,.05);padding:15px;box-sizing:border-box}.fmcl-card.menu-open{z-index:30}
     .fmcl-cl-head{display:flex;align-items:center;gap:11px}
-    .fmcl-cl-icon{width:38px;height:38px;border:0;border-radius:12px;background:rgba(var(--primary-rgb,217,48,37),.09);color:var(--primary-readable,var(--primary,#d93025));display:grid;place-items:center;font-size:13px;flex:none;padding:0;cursor:pointer;transition:background .15s,transform .15s}.fmcl-cl-icon:hover{background:rgba(var(--primary-rgb,217,48,37),.15)}
+    .fmcl-cl-icon{width:var(--fmcl-control,36px);height:var(--fmcl-control,36px);border:0;border-radius:12px;background:rgba(var(--primary-rgb,217,48,37),.09);color:var(--primary-readable,var(--primary,#d93025));display:grid;place-items:center;font-size:13px;flex:none;padding:0;cursor:pointer;transition:background .15s,transform .15s}.fmcl-cl-icon:hover{background:rgba(var(--primary-rgb,217,48,37),.15)}
     .fmcl-cl-copy{min-width:0;flex:1}
     .fmcl-list-title{display:block;width:100%;height:30px;margin:0 -7px;box-sizing:border-box;border:1px solid transparent;border-radius:8px;background:transparent;color:#101828;padding:0 6px;font:inherit;font-size:14px;font-weight:1000;outline:none;cursor:text;text-overflow:ellipsis;transition:border-color .15s,background .15s,box-shadow .15s}.fmcl-list-title:hover{border-color:#d0d5dd;background:#fff}.fmcl-list-title:focus{border-color:var(--primary,#d93025);background:#fff;box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.08)}.fmcl-list-title.untitled{border-color:#d0d5dd;color:#98a2b3;font-style:italic}.fmcl-list-title::placeholder{color:#98a2b3;opacity:1}
     .fmcl-cl-copy span{display:block;margin-top:2px;color:#667085;font-size:10px;font-weight:850}
@@ -163,7 +163,10 @@
     .fmcl-config-btn:hover,.fmcl-config-btn.open{color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.05)}
     .fmcl-config-btn.customer.on{color:#067647}
     .fmcl-config-btn i:last-child{font-size:8px;color:#98a2b3}
-    .fmcl-cl-tools{margin-left:auto;display:flex;align-items:center;gap:7px;flex:none}.fmcl-icon-btn.voice-update{width:42px;height:42px;border-radius:12px;border-color:rgba(var(--primary-rgb,217,48,37),.24);background:rgba(var(--primary-rgb,217,48,37),.08);color:var(--primary-readable,var(--primary,#d93025));font-size:16px}@media(hover:hover){.fmcl-icon-btn.voice-update:hover{border-color:var(--primary,#d93025);color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.13)}}
+    .fmcl-cl-tools{margin-left:auto;display:flex;align-items:center;gap:7px;flex:none}
+    /* GP-581: the checklist's buttons (head tools, delete) and its add row (input, Task/Rating, plus) are one height,
+       --fmcl-control (36px, 40px on a phone). */
+    .fmcl-cl-tools .fmcl-icon-btn{width:var(--fmcl-control,36px);height:var(--fmcl-control,36px);border-radius:10px;font-size:14px}.fmcl-icon-btn.voice-update{border-color:rgba(var(--primary-rgb,217,48,37),.24);background:rgba(var(--primary-rgb,217,48,37),.08);color:var(--primary-readable,var(--primary,#d93025));font-size:16px}@media(hover:hover){.fmcl-icon-btn.voice-update:hover{border-color:var(--primary,#d93025);color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.13)}}
     .fmcl-assignment{display:none;position:absolute;z-index:40;top:calc(100% + 5px);left:0;width:min(450px,calc(100vw - 54px));border:1px solid #e4e7ec;border-radius:11px;background:#fff;padding:8px;gap:7px;box-shadow:0 14px 32px rgba(15,23,42,.16)}
     .fmcl-assignment.open{display:grid}
     .fmcl-assignment-top{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px 18px;margin-bottom:2px}.fmcl-assignment-stack{display:grid;gap:11px}.fmcl-assignment-field{display:grid;gap:5px;min-width:0}
@@ -240,9 +243,10 @@
     .fmcl-card-body{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:1fr;opacity:1;transition:grid-template-rows .26s cubic-bezier(.22,1,.36,1),opacity .18s ease}.fmcl-card-body-inner{min-height:0;overflow:visible}.fmcl-card.collapsed .fmcl-card-body{grid-template-rows:0fr;opacity:0}.fmcl-card.collapsed .fmcl-card-body-inner{overflow:hidden}
     .fmcl-card.deleted{background:#f8fafc;border-style:dashed;box-shadow:none}.fmcl-card.deleted .voice-update,.fmcl-card.deleted .fmcl-menu-wrap,.fmcl-card.deleted [data-fmcl-cl-delete],.fmcl-card.deleted .fmcl-add,.fmcl-card.deleted .fmcl-item-action,.fmcl-card.deleted .fmcl-title-edit-trigger{display:none}.fmcl-card.deleted .fmcl-check,.fmcl-card.deleted .fmcl-rate{pointer-events:none;opacity:.65}.fmcl-card.deleted .fmcl-list-title{cursor:default;color:#667085}.fmcl-cl-copy .fmcl-deleted-tag{display:inline-flex;align-items:center;gap:5px;margin:2px 0 0 0;color:#b42318;font-size:9px;font-weight:950}
     .fmcl-add{margin-top:8px;display:flex;gap:6px;align-items:center}
-    .fmcl-add input{flex:1;min-width:0;height:36px;box-sizing:border-box;border:1px solid #d0d5dd;border-radius:10px;padding:0 11px;font:inherit;font-size:12px;font-weight:850;outline:none}
+    .fmcl-add input{flex:1;min-width:0;height:var(--fmcl-control,36px);box-sizing:border-box;border:1px solid #d0d5dd;border-radius:10px;padding:0 11px;font:inherit;font-size:12px;font-weight:850;outline:none}
+    .fmcl-add .fmcl-btn{width:var(--fmcl-control,36px);height:var(--fmcl-control,36px);min-height:0;border-radius:10px;padding:0;flex:none}
     .fmcl-add input:focus{border-color:var(--primary,#d93025);box-shadow:0 0 0 4px rgba(var(--primary-rgb,217,48,37),.08)}
-    .fmcl-item-type-toggle{height:32px;display:inline-flex;align-items:center;border:1px solid #d0d5dd;border-radius:9px;background:#f2f4f7;padding:2px;box-sizing:border-box}.fmcl-item-type-toggle button{height:26px;border:0;border-radius:7px;background:transparent;color:#667085;padding:0 8px;font:inherit;font-size:9px;font-weight:950;cursor:pointer}.fmcl-item-type-toggle button.on{background:#fff;color:#101828;box-shadow:0 1px 3px rgba(16,24,40,.13)}
+    .fmcl-item-type-toggle{height:var(--fmcl-control,36px);flex:none;display:inline-flex;align-items:center;border:1px solid #d0d5dd;border-radius:10px;background:#f2f4f7;padding:2px;box-sizing:border-box}.fmcl-item-type-toggle button{height:100%;border:0;border-radius:7px;background:transparent;color:#667085;padding:0 8px;font:inherit;font-size:9px;font-weight:950;cursor:pointer}.fmcl-item-type-toggle button.on{background:#fff;color:#101828;box-shadow:0 1px 3px rgba(16,24,40,.13)}
     .fmcl-tabs{display:flex;align-items:center;gap:6px;overflow-x:auto;flex:none;margin:12px 18px 0;padding:1px 0 3px;scrollbar-width:thin}
     .fmcl-tab{height:34px;max-width:210px;flex:none;border:1px solid #d0d5dd;border-radius:10px;background:#fff;color:#667085;padding:0 11px;display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:10px;font-weight:950;white-space:nowrap;cursor:pointer}
     .fmcl-tab span{overflow:hidden;text-overflow:ellipsis}.fmcl-tab.active{border-color:#101828;background:#101828;color:#fff}
@@ -285,7 +289,6 @@
     .fmcl-def-item-title{flex:1;min-width:0;height:28px;border:1px solid transparent;border-radius:7px;background:transparent;color:#101828;padding:0 6px;font:inherit;font-size:12px;font-weight:850;outline:none}.fmcl-def-item-title:hover{border-color:#e4e7ec}.fmcl-def-item-title:focus{border-color:var(--primary,#d93025);background:#fff;box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.08)}
     .fmcl-def-type{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border-radius:999px;background:#fffaeb;color:#b54708;font-size:9px;font-weight:950;flex:none}
     .fmcl-def-item .fmcl-item-action:disabled{opacity:.3;cursor:default}
-    .fmcl-def-add{width:38px;padding:0;flex:none}
     .fmcl-def-card>.fmcl-set-hint{margin-top:8px}
     .fmcl-def-none{background:#fff}
     .fmcl-def-advanced{white-space:nowrap}
@@ -301,10 +304,16 @@
     .fmcl-item-tools.fmcl-menu-wrap{position:relative;flex:none;opacity:1}.fmcl-item-more{position:relative;color:#667085}.fmcl-item-more.has-note{color:#175cd3}.fmcl-item-more.has-files{color:#067647}.fmcl-item-more.open{background:#f2f4f7;color:#101828}.fmcl-item-more .fmcl-evidence-dot{position:absolute;top:3px;right:3px}
     .fmcl-item-menu.up{top:auto;bottom:calc(100% + 6px)}.fmcl-item-menu-count{margin-left:auto;padding-left:14px;color:#667085;font-size:12px;font-weight:900;font-variant-numeric:tabular-nums}.fmcl-item.menu-open{position:relative;z-index:2}
     @media(min-width:761px){.fmcl-item-menu{min-width:170px}.fmcl-item-menu button{min-height:34px;font-size:12px}}
+    /* Every checklist (GP-431, GP-452; desktop too since GP-581): full-width rows split by thin lines instead of a
+       bordered card each, the check and the actions button on the card's edges. The settings item editor keeps its rows. */
+    .fmcl-items:not(.fmcl-def-items){gap:0 22px;margin-top:6px}
+    .fmcl-item:not(.fmcl-def-item){border:0;border-bottom:1px solid #eaecf0;border-radius:0;background:transparent}.fmcl-item:not(.fmcl-def-item):last-child{border-bottom:0}
+    .fmcl-item:not(.fmcl-def-item) .fmcl-drawer-inner{padding:2px 0 12px}.fmcl-item:not(.fmcl-def-item) .fmcl-evidence-drawer{margin-bottom:8px;border:0;border-radius:10px}
+    @media(min-width:761px){.fmcl-item:not(.fmcl-def-item) .fmcl-note-line{margin:0 0 8px}.fmcl-item:not(.fmcl-def-item)>.fmcl-item-main{min-height:34px;padding:5px 0}.fmcl-card.detail .fmcl-item:not(.fmcl-def-item):nth-child(odd):nth-last-child(2){border-bottom:0}}
     /* Phone (GP-276): one header row, a three-button checklist head (dictate, More, options), the who-completes and
        customer-access row behind the options button, and larger type and touch targets. */
     @media(max-width:760px){
-      .fmcl-head{flex-wrap:nowrap;gap:8px;padding:10px 12px}.fmcl-head-title>i{width:32px;height:32px;font-size:14px}.fmcl-head-title strong{font-size:16px;white-space:nowrap}.fmcl-head:not(.has-list):has(>:where(.fmcl-head-actions,app-slot)>[data-fmcl-department]) .fmcl-head-title{display:none}
+      .fmcl-shell{--fmcl-control:40px}.fmcl-head{flex-wrap:nowrap;gap:8px;padding:10px 12px}.fmcl-head-title>i{width:32px;height:32px;font-size:14px}.fmcl-head-title strong{font-size:16px;white-space:nowrap}.fmcl-head:not(.has-list):has(>:where(.fmcl-head-actions,app-slot)>[data-fmcl-department]) .fmcl-head-title{display:none}
       .fmcl-head-actions{flex:1;min-width:0;flex-wrap:nowrap;justify-content:flex-end;gap:7px}.fmcl-head-actions .fmcl-btn{min-height:40px}.fmcl-head-actions .fmcl-settings-btn,.fmcl-head-actions .new-checklist,.fmcl-head-actions .new-audio{width:40px;flex:none}.fmcl-head-actions .new-audio{font-size:15px}
       /* Checklist settings (GP-436): the title and subtitle shrink with an ellipsis and See Advanced Controls is its
          icon, so the header never runs under the button. */
@@ -314,12 +323,12 @@
       .fmcl-tabs{margin:2px 12px 0;scrollbar-width:none}.fmcl-tabs::-webkit-scrollbar{display:none}.fmcl-tab{height:38px;padding:0 13px;border-radius:11px;font-size:13px}
       .fmcl-content{gap:12px;padding:12px 12px 18px}.fmcl-masonry-column{gap:12px}
       .fmcl-card{padding:14px;border-radius:16px}
-      .fmcl-cl-head{align-items:flex-start;gap:9px}.fmcl-cl-icon{width:36px;height:36px;border-radius:11px}
+      .fmcl-cl-head{align-items:flex-start;gap:9px}.fmcl-cl-icon{border-radius:12px}
       .fmcl-cl-copy{display:flex;flex-wrap:wrap;align-items:center;gap:1px 7px}.fmcl-cl-copy .fmcl-cl-tags{gap:3px 7px;margin:0}.fmcl-list-title{flex:1 0 100%;height:36px;margin:0 0 0 -6px;font-size:17px}
       .fmcl-cl-copy .fmcl-default-tag[data-fmcl-default]{gap:0;margin:0;padding:0 1px;background:none;font-size:0}.fmcl-cl-copy .fmcl-default-tag[data-fmcl-default] i{font-size:12px;color:#98a2b3}
       .fmcl-cl-copy .fmcl-progress{display:inline-block;margin:0;color:#475467;font-size:13px;font-weight:850;font-variant-numeric:tabular-nums}
       .fmcl-cl-head .fmcl-cl-tools{gap:6px}.fmcl-cl-head .fmcl-cl-tools [data-fmcl-document],.fmcl-cl-head .fmcl-cl-tools [data-fmcl-send-crew]{display:none}
-      .fmcl-cl-head .fmcl-icon-btn,.fmcl-icon-btn.voice-update{width:40px;height:40px;border-radius:12px;font-size:15px}.fmcl-menu-wrap.fmcl-phone-tool{display:inline-flex}.fmcl-icon-btn.fmcl-phone-tool{display:grid}
+      .fmcl-cl-head .fmcl-icon-btn{border-radius:12px;font-size:15px}.fmcl-menu-wrap.fmcl-phone-tool{display:inline-flex}.fmcl-icon-btn.fmcl-phone-tool{display:grid}
       .fmcl-icon-btn.open{border-color:var(--primary,#d93025);background:rgba(var(--primary-rgb,217,48,37),.08);color:var(--primary-readable,var(--primary,#d93025))}
       .fmcl-card-actions .fmcl-count,.fmcl-card-actions [data-fmcl-cl-delete]{display:none}.fmcl-card:not(.options-open) .fmcl-card-actions .fmcl-menu-wrap{display:none}.fmcl-card:not(.options-open) .fmcl-card-actions{display:none}
       .fmcl-card.options-open .fmcl-card-actions{display:grid;gap:7px;margin-top:10px;padding-top:10px}.fmcl-card-actions .fmcl-cl-tools{display:none}
@@ -332,7 +341,7 @@
       .fmcl-item-tools{opacity:.75}.fmcl-item-action{width:36px;height:36px;font-size:14px}.fmcl-title-edit-trigger{width:28px;height:28px;font-size:12px}
       .fmcl-rate{gap:6px}.fmcl-rate button{width:26px;height:26px;font-size:11px}
       .fmcl-note-line{font-size:13px}.fmcl-evidence-chip{min-height:36px;font-size:12px}.fmcl-note-editor textarea{font-size:15px}
-      .fmcl-card-body{grid-template-columns:minmax(0,1fr)}.fmcl-add{margin-top:12px;gap:7px}.fmcl-add input{width:0;height:44px;font-size:16px}.fmcl-item-type-toggle{height:44px}.fmcl-item-type-toggle button{height:38px;padding:0 10px;font-size:12px}.fmcl-add .fmcl-btn{width:44px;min-height:44px;padding:0;flex:none}
+      .fmcl-card-body{grid-template-columns:minmax(0,1fr)}.fmcl-add{margin-top:12px;gap:7px}.fmcl-add input{width:0;font-size:16px}.fmcl-add input,.fmcl-add .fmcl-btn,.fmcl-item-type-toggle{border-radius:12px}.fmcl-item-type-toggle button{border-radius:9px;padding:0 10px;font-size:12px}
       .fmcl-shop-qty{font-size:13px}.fmcl-shop-group{font-size:12px}.fmcl-shop-group span{font-size:11px}
     }
     /* Phone (GP-418): nothing may be wider than the screen. Every grid that holds a card's rows sizes its one column
@@ -344,11 +353,7 @@
       .fmcl-content{overflow-x:hidden;scrollbar-gutter:auto;scroll-padding-top:12px}
       .fmcl-tabs{padding-right:24px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
       .fmcl-shop-group{align-items:flex-start;margin:8px 2px 2px}.fmcl-shop-group i{margin-top:3px}.fmcl-shop-group span{white-space:normal;line-height:1.35}
-      /* Every checklist (GP-431, GP-452): full-width rows split by thin lines instead of a bordered card each, the
-         check and the actions button on the card's edges. The settings item editor keeps its rows. */
-      .fmcl-items:not(.fmcl-def-items){gap:0;margin-top:6px}
-      .fmcl-item:not(.fmcl-def-item){border:0;border-bottom:1px solid #eaecf0;border-radius:0;background:transparent}.fmcl-item:not(.fmcl-def-item):last-child{border-bottom:0}
-      .fmcl-item.is-todo:not(.fmcl-def-item)>.fmcl-item-main{padding:8px 0}.fmcl-item:not(.fmcl-def-item) .fmcl-drawer-inner{padding:2px 0 12px}.fmcl-item:not(.fmcl-def-item) .fmcl-evidence-drawer{margin-bottom:10px;border:0;border-radius:12px}
+      .fmcl-item.is-todo:not(.fmcl-def-item)>.fmcl-item-main{padding:8px 0}.fmcl-item:not(.fmcl-def-item) .fmcl-evidence-drawer{margin-bottom:10px;border-radius:12px}
       /* Shopping lists (GP-431): a small picture, the amount as one plain line under the name (the material's details
          stay off the phone) and the item's actions button (GP-435). */
       .fmcl-shop-item .fmcl-item-main{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;grid-template-areas:"check thumb copy tools" "check thumb qty tools";column-gap:0;row-gap:1px;min-height:0;padding:8px 0}
