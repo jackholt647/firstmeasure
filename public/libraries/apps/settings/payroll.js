@@ -1349,6 +1349,9 @@
     // Inside the Payroll app its own header names the page, so this one is left out.
     const embedded = options.embedded === true;
     const routeTab = text(options.routeTab, 'company_settings');
+    // In a window over an app (Payroll's gear, AppChrome.settingsModal) the page's route stays the app's: choosing a
+    // schedule changes nothing in it, and options.scheduleId names the one to open with.
+    const routed = options.routed !== false;
     const routeHandlerId = text(options.routeHandlerId, `payroll-settings-view:${routeTab}:${++mountSequence}`);
     const client = payrollClient(orgId);
     let destroyed = false;
@@ -1366,7 +1369,7 @@
       notice:'',
       noticeTone:'',
       addingSchedule:false,
-      selectedScheduleId:text(initialRoute.settingsEntity),
+      selectedScheduleId:routed ? text(initialRoute.settingsEntity) : text(options.scheduleId),
       section:'schedules',
       pay:{ loaded:false, loading:false, error:'', rules:[], plans:[], splits:[] },
       payOpen:new Set(),
@@ -1766,7 +1769,7 @@
     }
 
     function syncSelectedRoute(history = 'replace'){
-      if (root.Portal?.navigation?.applying) return;
+      if (!routed || root.Portal?.navigation?.applying) return;
       root.Portal?.navigation?.[history]?.(routePatch(state.selectedScheduleId), { source:'payroll-schedule-selection', ownedKeys:['settingsEntity'] });
     }
 
@@ -1983,7 +1986,7 @@
       }
     }
 
-    unregisterRoute = root.Portal?.navigation?.registerHandler?.(routeHandlerId, {
+    if (routed) unregisterRoute = root.Portal?.navigation?.registerHandler?.(routeHandlerId, {
       priority:450,
       apply:(route) => {
         const active = routeTab === 'company_settings'
