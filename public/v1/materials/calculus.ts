@@ -121,6 +121,31 @@ export async function projectScopeSets(org: string, project: string) {
     pending: !set.applied_evaluation && !set.lines.length && !(set.work || []).length && set.origin.type === "document"
   }));
 }
+/**
+ * The ledger's material sets as the office Materials column lists them (calculus-native.js `projects.list`), in the
+ * legacy list shape the crew app draws, with their orders and deliveries. Read-only: `read_only` marks that crew
+ * additions go to a project list, never into a set (GP-594). Reads only.
+ */
+export async function projectMaterialSetLists(org: string, project: string) {
+  const ledger = await rawLedger(org, project);
+  const documented = ledger.sets.some(set => set.origin.type === "document");
+  const ordered = (set: SetRecord) => ledger.orders.some(order => order.lines.some(a => a.set_id === set.id));
+  const shown = (set: SetRecord) => set.origin.type !== "defaults" || !documented || ordered(set);
+  return ledger.sets.filter(set => (set.lines.length || !(set.work || []).length && set.definition.key !== "manual_scope") && shown(set)).map(set => {
+    const orders = ledger.orders.filter(order => order.lines.some(a => a.set_id === set.id)).map(order => {
+      const lines = order.lines.filter(a => a.set_id === set.id);
+      const deliveries = ledger.deliveries.filter(d => d.allocations.some(id => lines.some(a => a.id === id)));
+      const done = lines.every(a => a.received >= a.quantity - a.cancelled), some = lines.some(a => a.received > 0);
+      const status = done ? "delivered" : some ? "partially_delivered" : "ordered";
+      const window = (date: string) => date ? { start_at: date, all_day: true } : {};
+      return { id: order.id, title: order.reference || "Material order", vendor: { name: order.supplier }, delivery_status: status,
+        scheduled_window: window(deliveries[0]?.date || ""), deliveries: deliveries.map(d => ({ id: d.id, title: d.title, status, estimated_window: window(d.date) })) };
+    });
+    return { id: set.id, project_id: project, title: set.title, resource_type: "material", read_only: true, revision: set.revision,
+      status: set.lines.length && set.lines.every(line => lineBalance(ledger, set, line).outstanding === 0) ? "ordered" : "planning",
+      current_items: set.lines.map(line => ({ id: line.id, name: line.name, description: line.name, quantity: line.quantity, unit: line.unit })), orders };
+  });
+}
 function assertScopeWork(work: ScopeWork[]) {
   const seen = new Set<string>();
   for (const entry of work) {
