@@ -307,7 +307,8 @@ There are two ways to make something a flow (GP-195):
   and each counted as "the form is the work" and kept the tray for the rest of that window (GP-293, found one at a
   time). The form is the work only when nothing takes the tray's place (`detailsTrayWorkflow`).
   `tests/project-details-tray-browser.test.mjs` covers both kinds of project; run it for any change to the tray.
-  Operations (`project.materials`) is the tab that declares it today, because it shows the measurements itself.
+  Operations (`project.materials`) declares it, because it shows the measurements itself, and Financials
+  (`project.money`, every split-test version; GP-607), which needs the width.
 - **Part of a tab** calls the host's `holdDetailsTray('<name>')` at its start and the release at its end:
   `documents.new` is a new document from the Docs tab's New, once a kind is picked (its opening screen) until the
   person leaves the document (its back arrow, or Send's Done for a document a host started); leaving the tab ends that

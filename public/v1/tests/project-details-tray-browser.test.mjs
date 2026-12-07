@@ -472,6 +472,9 @@ test('the window tells the tray about every tab change and app mount, and Operat
   const manifest=(await readFile(new URL('../../libraries/apps/firstmate-apps-manifest.js',import.meta.url),'utf8')).replace(/\r\n/g,'\n');
   const ops=manifest.slice(manifest.indexOf("id: 'project.materials'"),manifest.indexOf("id: 'project.money'"));
   assert.match(ops,/presentation: \{ projectModal: \{ detailsTray: 'aside' \} \}/);
+  // Financials steps the tray aside too, in every split-test version (GP-607).
+  const money=manifest.slice(manifest.indexOf("id: 'project.money'"),manifest.indexOf("id: 'project.request'"));
+  assert.match(money,/presentation: \{ projectModal: \{ detailsTray: 'aside' \} \}/);
 });
 
 // GP-279: an organization with measurements off has no Measurements section in the tray: its measurements app is off,

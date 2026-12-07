@@ -316,6 +316,9 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
+      // Financials needs the window's width: the project details tray steps aside while it shows and comes back on
+      // leaving, if it closed it (GP-607; every version, since the manifest's presentation reaches them all).
+      presentation: { projectModal: { detailsTray: 'aside' } },
       dependencies: ['project.proposal', 'project.materials'],
       bundles: [...moneyTabLibBundles, versionedBundle('money/project.js', '20261205-gp531')],
       // Split-test versions (GP-607): the dev audience picks one in More apps; everyone else gets the first.
