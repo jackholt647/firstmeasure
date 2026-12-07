@@ -87,6 +87,8 @@
   let listSort = 'default';
   let openListMenu = '';
   const LIST_WIDTH_KEY = 'fm_pricebook_list_width';
+  // Whether the dock (options.dock) is folded to a slim rail, per browser.
+  const DOCK_COLLAPSED_KEY = 'fm_pricebook_dock_collapsed';
   const LIST_WIDTH_MIN = 260;
   // Organization switches for the price book (served by /pricebook/settings). Until the route answers, these defaults
   // stand, and a change is kept in this browser so the toggles still work.
@@ -361,13 +363,27 @@
     .pb-item-price{font-size:11.5px;font-weight:600;color:#101828}
     .pb-stage{display:flex;flex-direction:column;container:pbstage/inline-size}
     .pb-stage-grid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:16px}
-    .pb-stage.has-dock .pb-stage-grid{grid-template-columns:minmax(320px,1fr) clamp(280px,36%,440px)}
+    .pb-stage.has-dock .pb-stage-grid{grid-template-columns:minmax(300px,1fr) clamp(240px,38%,440px)}
+    .pb-stage.has-dock.dock-collapsed .pb-stage-grid{grid-template-columns:minmax(0,1fr) 44px}
     .pb-main-card{min-width:0;min-height:0;height:100%}
     .pb-main-card>.pb-card{height:auto}
-    .pb-dock{min-width:0;min-height:0;display:flex;flex-direction:column;overflow:auto;padding:14px;background:#fff;border:1px solid rgba(15,23,42,.08);border-radius:20px;box-sizing:border-box}
+    .pb-dock{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:auto;padding:14px;background:#fff;border:1px solid rgba(15,23,42,.08);border-radius:20px;box-sizing:border-box}
     .pb-dock[hidden]{display:none}
-    @container pbstage (max-width: 680px){
-      .pb-stage.has-dock .pb-stage-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(280px,42%)}
+    .pb-dock-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+    .pb-dock-toggle{position:absolute;top:10px;right:10px;z-index:2;width:28px;height:28px;display:grid;place-items:center;padding:0;border:1px solid #e4e7ec;border-radius:8px;background:#fff;color:#667085;font-size:11px;cursor:pointer}
+    .pb-dock-toggle:hover{border-color:rgba(var(--primary-rgb,217,48,37),.35);background:rgba(var(--primary-rgb,217,48,37),.06);color:var(--primary,#d93025)}
+    .pb-dock.collapsed{padding:8px 0;align-items:center;overflow:hidden}
+    .pb-dock.collapsed .pb-dock-body{display:none}
+    .pb-dock.collapsed .pb-dock-toggle{position:static}
+    /* Below the item card only on a phone-sized stage. */
+    @container pbstage (max-width: 560px){
+      .pb-stage.has-dock .pb-stage-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(240px,40%)}
+      .pb-stage.has-dock.dock-collapsed .pb-stage-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 44px}
+      .pb-dock.collapsed{padding:0 8px;flex-direction:row;justify-content:flex-end}
+    }
+    /* With a dock, a narrow window gives the list less room first, so the item card keeps a usable width. */
+    @container pbwin (max-width: 1100px){
+      .pb-win.has-dock .pb-body{grid-template-columns:var(--pb-list-w,clamp(260px,30%,440px)) minmax(0,1fr)}
     }
     .pb-main-card{container:pbcard/inline-size}
     .pb-editor-header{min-height:46px}
@@ -1959,7 +1975,7 @@
           <div class="pb-main pb-stage" id="pbStage">
             <div class="pb-stage-grid">
               <div class="pb-main-card" id="pbMain"></div>
-              <aside class="pb-dock" id="pbDock" hidden></aside>
+              <aside class="pb-dock" id="pbDock" hidden><button type="button" class="pb-dock-toggle" id="pbDockToggle" aria-controls="pbDockBody"></button><div class="pb-dock-body" id="pbDockBody"></div></aside>
             </div>
           </div>
         </div>
@@ -1970,6 +1986,11 @@
   function bindShell(rootEl){
     rootEl.querySelector('#pbSearch')?.addEventListener('input', render);
     bindListResizer(rootEl);
+    rootEl.querySelector('#pbDockToggle')?.addEventListener('click', () => {
+      const collapsed = !dockCollapsed();
+      try { root.localStorage?.setItem?.(DOCK_COLLAPSED_KEY, collapsed ? '1' : '0'); } catch (error) {}
+      applyDock(rootEl);
+    });
     if (!rootEl.__pbMenuCloser) {
       rootEl.__pbMenuCloser = (event) => {
         if (!openListMenu || event.target.closest?.('.pb-toolbar')) return;
@@ -3096,19 +3117,47 @@
     try { activeOptions?.onActiveItemChange?.(summary ? { ...summary } : null); } catch (error) { console.warn('Price book onActiveItemChange failed', error); }
   }
 
+  function dockCollapsed(){
+    try { return root.localStorage?.getItem?.(DOCK_COLLAPSED_KEY) === '1'; } catch (error) { return false; }
+  }
+
+  // The host's dock card beside the item card. It folds to a slim rail (the toggle at its top right) so a narrow stage
+  // keeps the item card usable; the host's element stays mounted either way.
   function applyDock(rootEl){
     const stage = rootEl?.querySelector?.('#pbStage');
     const dock = rootEl?.querySelector?.('#pbDock');
-    if (!stage || !dock) return;
+    const body = rootEl?.querySelector?.('#pbDockBody');
+    const toggle = rootEl?.querySelector?.('#pbDockToggle');
+    if (!stage || !dock || !body) return;
     const element = activeOptions?.dock;
+    const win = rootEl.querySelector('.pb-win');
     if (element instanceof Element) {
-      if (element.parentElement !== dock) dock.replaceChildren(element);
+      if (element.parentElement !== body) body.replaceChildren(element);
+      const collapsed = dockCollapsed();
       dock.hidden = false;
+      dock.classList.toggle('collapsed', collapsed);
       stage.classList.add('has-dock');
+      stage.classList.toggle('dock-collapsed', collapsed);
+      win?.classList.add('has-dock');
+      if (toggle) {
+        const label = collapsed
+          ? (activeOptions?.dockShowLabel || (globalThis.PlatformLanguage?.text("pricebook","pb_dock_show","Show panel") ?? "Show panel"))
+          : (activeOptions?.dockHideLabel || (globalThis.PlatformLanguage?.text("pricebook","pb_dock_hide","Hide panel") ?? "Hide panel"));
+        const icon = collapsed ? (activeOptions?.dockIcon || 'fa-table-columns') : 'fa-angles-right';
+        if (toggle.dataset.state !== (collapsed ? 'collapsed' : 'open') || toggle.title !== label) {
+          toggle.dataset.state = collapsed ? 'collapsed' : 'open';
+          toggle.title = label;
+          toggle.setAttribute('aria-label', label);
+          toggle.setAttribute('aria-expanded', String(!collapsed));
+          toggle.innerHTML = `<i class="fas ${escapeHtml(icon)}"></i>`;
+        }
+      }
     } else {
-      if (dock.childElementCount) dock.replaceChildren();
+      if (body.childElementCount) body.replaceChildren();
       dock.hidden = true;
-      stage.classList.remove('has-dock');
+      dock.classList.remove('collapsed');
+      stage.classList.remove('has-dock', 'dock-collapsed');
+      win?.classList.remove('has-dock');
     }
   }
 
