@@ -880,7 +880,8 @@ async function allAssignedProjects(orgId: string, actor: CrewActor) {
     const project = projectData(document);
     // Production-scope actors see every scheduled work event (worked on by
     // anybody); everyone else sees only their own or their group's work.
-    const events = production ? projectWorkEvents(project) : assignedWorkEvents(project, actor);
+    // A salesperson's own sales appointments count as their work, as they do for a single project (assignedProject).
+    const events = production ? projectWorkEvents(project) : [...assignedWorkEvents(project, actor), ...assignedSalesAppointmentEvents(project, { userId: actor.ctx.userId })];
     return { project, events, shared: shared.has(cleanText(document.id)) };
   }).filter((entry) => entry.events.length > 0 || entry.shared);
 }

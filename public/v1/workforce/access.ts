@@ -525,17 +525,24 @@ export function factoryPersonaDefinitions(): FactoryPersonaDefinition[] {
     {
       id: DEFAULT_ACCESS_ROLE_IDS.salesperson,
       name: "Salesperson",
-      description: "Phone-first sales: today's appointments, follow-ups, commission earnings, and proposal status.",
+      description: "Phone-first sales: today's appointments, the visit, proposals, deposits and commission earnings.",
+      // The salesperson uses the one field app (Home, Schedule, Earnings, the job view) loaded with a sales visit
+      // layout (docs/architecture/sales-app.md). Nothing for materials, receipts, timesheets or office work.
       permissions: {
+        [CREW_PERMISSION_KEYS.dashboard_view]: true,
+        [CREW_PERMISSION_KEYS.schedule_view]: true,
+        // The sales facade's reads (/sales/me/...): appointments, follow-ups, proposal and payment status, own numbers.
         [SALES_PERMISSION_KEYS.dashboard_view]: true,
         [SALES_PERMISSION_KEYS.schedule_view]: true,
         [SALES_PERMISSION_KEYS.followups_manage]: true,
+        // A lead of their own, through lead intake (POST /leads); never another way to make a project.
+        [SALES_PERMISSION_KEYS.leads_create]: true,
         [SALES_PERMISSION_KEYS.earnings_view]: true,
         [SALES_PERMISSION_KEYS.documents_view_status]: true,
         [SALES_PERMISSION_KEYS.money_view_status]: true,
         [SALES_PERMISSION_KEYS.stats_view_own]: true,
-        // Shared project views: salespeople can collect on-the-spot payments
-        // and complete sales-facing checklists on their assigned projects.
+        // On their own appointments: present and sign proposals, build the proposal workflow, take the deposit and
+        // complete the inspection checklist.
         [CREW_PERMISSION_KEYS.projects_view]: true,
         [CREW_PERMISSION_KEYS.signatures_present]: true,
         [CREW_PERMISSION_KEYS.workflows_add]: true,
@@ -544,21 +551,28 @@ export function factoryPersonaDefinitions(): FactoryPersonaDefinition[] {
         [CREW_PERMISSION_KEYS.checklists_view]: true,
         [CREW_PERMISSION_KEYS.checklists_complete]: true
       },
-      app_defaults: onlyApps({
-        "portal.sales_overview": true,
-        "portal.sales_schedule": true,
-        "portal.sales_earnings": true,
-        "project.sales_overview": true,
-        "project.field_customer": true,
-        "project.crew_signatures": { params: { mode: "present" } },
-        "project.crew_payments": true,
-        "project.crew_checklists": { params: { mode: "complete" } },
-        // Their own commission and time on the job; the server returns only the viewer's own earnings.
-        "project.crew_payouts": true
-      }),
+      app_defaults: {
+        ...onlyApps({
+          "portal.crew_overview": { options: { time_clock: false } },
+          "portal.crew_schedule": true,
+          "portal.crew_payouts": { params: { presentation: "commissions" } },
+          "project.crew_overview": true,
+          "project.field_customer": true,
+          "project.photos": true,
+          "project.crew_signatures": { params: { mode: "present" } },
+          "project.crew_payments": true,
+          "project.crew_checklists": { params: { mode: "complete" } },
+          // Their own commission and time on the job; the server returns only the viewer's own earnings.
+          "project.crew_payouts": true
+        }),
+        [EXPERIENCE_SETTINGS_ID]: {
+          visible: {}, params: {}, layout: {},
+          options: { arrange_apps: false, [projectWindowButtonOption("todo")]: false, [projectWindowButtonOption("activity")]: false }
+        }
+      },
       level: 20,
       metadata: { field_mode: "sales" },
-      capability_requirements: ["apps.sales", "platform.scheduling"]
+      capability_requirements: ["apps.crew", "platform.scheduling"]
     }
   ];
   // Every seeded role may see its own projected earnings; a company that does not want them shown denies the permission.
@@ -599,7 +613,7 @@ export async function initializeAccessSchema(orgIdValue?: string) {
   return { schema_version: ACCESS_SCHEMA_VERSION, initialized: true };
 }
 
-const ACCESS_ROLE_PRESET_REVISION = 11;
+const ACCESS_ROLE_PRESET_REVISION = 12;
 
 /**
  * A system role's app settings after a preset upgrade: the preset's, keeping the option values the organization (or
@@ -635,7 +649,7 @@ async function seedDefaultAccessRoles(orgId: string) {
     (organization_id, id, application_id, application_ids_json, name, description, status, is_system, system_key,
      permissions_json, app_defaults_json, metadata_json, revision, created_at, updated_at)
     VALUES (?, ?, '', '[]', ?, ?, 'active', 1, ?, ?, ?, ?, 1, ?, ?) ON CONFLICT DO NOTHING`);
-  const readExisting = db.prepare(`SELECT metadata_json, app_defaults_json, revision FROM workforce_access_roles
+  const readExisting = db.prepare(`SELECT metadata_json, permissions_json, app_defaults_json, revision FROM workforce_access_roles
     WHERE organization_id=? AND id=? AND is_system=1`);
   const upgrade = db.prepare(`UPDATE workforce_access_roles
     SET description=?, permissions_json=?, app_defaults_json=?, metadata_json=?, revision=revision+1, updated_at=?
@@ -659,10 +673,14 @@ async function seedDefaultAccessRoles(orgId: string) {
     const metadata = asObject(parseJson(existing.metadata_json));
     const presetRevision = Number(metadata.preset_revision || 1);
     if (metadata.system_default === true && presetRevision < ACCESS_ROLE_PRESET_REVISION) {
+      // A role the organization customized keeps every permission and app it set; the preset only adds what it lacks.
+      const customized = !!cleanText(metadata.customized_at);
+      const storedPermissions = asObject(parseJson(existing.permissions_json)) as PermissionMap;
+      const storedApps = asObject(parseJson(existing.app_defaults_json)) as Record<string, AppSetting>;
       (await upgrade.run(
         seed.description,
-        json(seed.permissions),
-        json(upgradedAppDefaults(seed.app_defaults, parseJson(existing.app_defaults_json))),
+        json(customized ? { ...seed.permissions, ...storedPermissions } : seed.permissions),
+        json(customized ? { ...seed.app_defaults, ...storedApps } : upgradedAppDefaults(seed.app_defaults, storedApps)),
         json({ ...metadata, preset_revision: ACCESS_ROLE_PRESET_REVISION, level: seed.level, ...asObject(seed.metadata) }),
         now,
         orgId,
@@ -800,8 +818,14 @@ export async function patchAccessRole(orgIdValue: string, roleIdValue: string, i
   const appDefaults = Object.prototype.hasOwnProperty.call(input, "app_defaults") || Object.prototype.hasOwnProperty.call(input, "apps")
     ? normalizeAppDefaults(input.app_defaults ?? input.apps)
     : current.app_defaults;
-  const metadata = Object.prototype.hasOwnProperty.call(input, "metadata") ? asObject(input.metadata) : current.metadata;
   const now = nowIso();
+  // An organization that changes a system role's permissions or apps has customized it: a later preset revision only
+  // adds to it (seedDefaultAccessRoles), never takes back what the organization chose.
+  const touchesAccess = ["permissions", "permission_defaults", "app_defaults", "apps"].some((key) => Object.prototype.hasOwnProperty.call(input, key));
+  const metadataInput = Object.prototype.hasOwnProperty.call(input, "metadata") ? asObject(input.metadata) : current.metadata;
+  const metadata = asObject(current.metadata).system_default === true && touchesAccess
+    ? { ...metadataInput, system_default: true, customized_at: cleanText(asObject(current.metadata).customized_at) || now }
+    : metadataInput;
   const result = (await getWorkforceDatabase().prepare(`UPDATE workforce_access_roles SET
     name=?, description=?, status=?, permissions_json=?, app_defaults_json=?, metadata_json=?,
     revision=revision+1, updated_at=?, archived_at=?

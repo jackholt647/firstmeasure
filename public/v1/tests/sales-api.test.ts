@@ -172,11 +172,11 @@ test("sales facade scopes appointments and follow-ups to the salesperson", async
     const session = await seller.client.request("GET", "/v1/platform/auth/session");
     assert.deepEqual(session.membership.access_role_ids, ["salesperson"]);
     // Every app the salesperson role shows, among those the organization has on (docs/architecture/app-experience.md).
-    const roleApps = ["portal.sales_overview", "portal.sales_schedule", "portal.sales_earnings", "project.sales_overview",
-      "project.field_customer", "project.crew_signatures", "project.crew_payments", "project.crew_checklists"];
+    // The salesperson uses the field app (Home, Schedule, Earnings, the job view) with a sales visit layout.
+    const roleApps = ["portal.crew_overview", "portal.crew_schedule", "portal.crew_payouts", "project.crew_overview", "project.photos",
+      "project.field_customer", "project.crew_signatures", "project.crew_payments", "project.crew_checklists", "project.crew_payouts"];
     const offered = new Set((session.access_profile.app_entitlements as Json[]).map((entry) => entry.id));
     assert.deepEqual([...session.access_profile.allowed_app_ids].sort(), roleApps.filter((id) => offered.has(id)).sort());
-    for (const id of ["portal.sales_overview", "portal.sales_schedule", "project.sales_overview"]) assert.ok(offered.has(id), id);
   });
 
   await seedAppointmentProject(orgId, "sales_today", "Maple Street Roof", [
@@ -223,6 +223,25 @@ test("sales facade scopes appointments and follow-ups to the salesperson", async
     const denied = await seller.client.raw("GET", `${salesBase}/me/projects/sales_other`);
     assert.equal(denied.statusCode, 403);
     assert.equal(denied.data?.error, "sales_project_forbidden");
+  });
+
+  await t.test("the field app's Home and Schedule list the salesperson's own appointments", async () => {
+    const crewBase = `/v1/workforce/organizations/${orgId}/crew`;
+    const home = await seller.client.request("GET", `${crewBase}/me/dashboard`);
+    assert.deepEqual(home.today.map((tile: Json) => tile.project_id || tile.id), ["sales_today"]);
+    assert.deepEqual(home.upcoming.map((tile: Json) => tile.project_id || tile.id), ["sales_upcoming"]);
+    const schedule = await seller.client.request("GET", `${crewBase}/me/projects`);
+    assert.deepEqual(schedule.projects.map((entry: Json) => entry.project_id || entry.id).sort(), ["sales_past", "sales_today", "sales_upcoming"]);
+  });
+
+  await t.test("a salesperson enters their own lead through lead intake (sales.leads.create)", async () => {
+    const created = await seller.client.request("POST", `/v1/platform/organizations/${orgId}/leads`, {
+      address: "12 Birch Lane", title: "Birch Lane roof", source_kind: "web_form", customer: { name: "Pat Birch", phone: "555-0199" }
+    });
+    const source = (created.project?.data?.lead_source || created.project?.lead_source || {}) as Json;
+    assert.ok(created.project?.id, "a project started through receiveLead");
+    assert.equal(source.kind, "manual_lead", "a field lead is a manual lead whatever the body says");
+    assert.equal(source.entered_by_user_id, seller.userId);
   });
 
   await t.test("follow-ups: create self-assigned, claim role-assigned, resolve outcomes", async () => {

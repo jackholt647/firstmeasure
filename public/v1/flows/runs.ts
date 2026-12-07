@@ -779,9 +779,13 @@ export async function flowAutomationsForEvent(event: JsonObject): Promise<Array<
   if (type !== "flow.step.completed" && type !== "flow.run.completed") return [];
   const run = await readRun(org, text(payload.run_id));
   if (!run || run.flow_id !== text(payload.flow_id)) return [];
-  const version = await readVersion(org, run.flow_id, run.flow_version);
-  if (!version) return [];
-  const definition = (await service()).parseFlow(version.definition);
+  // A run of a library flow the organization has not copied (version 0) plays the template it pinned; its effects are
+  // that template's. One changed since the run started is not run on the new definition.
+  const definition = run.flow_version === 0 ? await pinnedTemplate(run).catch(() => null) : await (async () => {
+    const version = await readVersion(org, run.flow_id, run.flow_version);
+    return version ? (await service()).parseFlow(version.definition) : null;
+  })();
+  if (!definition) return [];
   const context = { answers: run.answers, run: { id: run.id, kind: definition.kind, call_id: run.call_id, started_by: run.started_by }, user: { id: run.started_by } };
   if (type === "flow.step.completed") {
     const step = definition.steps.find((entry) => entry.id === text(payload.step_id));

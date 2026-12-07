@@ -30,6 +30,7 @@ export const SALES_PERMISSION_KEYS = Object.freeze({
   dashboard_view: "sales.dashboard.view",
   schedule_view: "sales.schedule.view",
   followups_manage: "sales.followups.manage",
+  leads_create: "sales.leads.create",
   earnings_view: "sales.earnings.view",
   documents_view_status: "sales.documents.view_status",
   money_view_status: "sales.money.view_status",

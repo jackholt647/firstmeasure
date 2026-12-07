@@ -1,0 +1,567 @@
+{
+  "kind": "flow_template",
+  "id": "sales_disposition",
+  "revision": 1,
+  "sha256": "340b2158b09e41885397a014eaa99a24b389e7d522a45eeac7a761fe5a78e3e9",
+  "title": "Finish the appointment",
+  "updated_at": "2026-12-07T17:06:15.142Z",
+  "updated_by": "key:ck_7897b5259beb4fa3 agents:jack-pc",
+  "data": {
+    "name": "Finish the appointment",
+    "description": "The sales appointment's disposition: how it went (tactics, what the customer liked, objections) and where the sale goes, read from the project: sold, a proposal out, or none yet. Answers stay on the run.",
+    "category": "Workflows",
+    "sort_order": 300,
+    "plays": true,
+    "definition": {
+      "schema_version": 2,
+      "name": "Finish the appointment",
+      "description": "After a sales appointment: how it went, then where the sale goes. It reads the project: sold, a proposal out, or no proposal yet.",
+      "icon": "fa-handshake",
+      "color": "#16a34a",
+      "kind": "workflow",
+      "audience": "staff",
+      "style": {
+        "id": "rail",
+        "params": {
+          "preset": "wizard"
+        }
+      },
+      "start": "how_it_went",
+      "steps": [
+        {
+          "id": "how_it_went",
+          "title": "How it went",
+          "blocks": [
+            {
+              "id": "tactics",
+              "label": "What did you use?",
+              "kind": "ask",
+              "key": "tactics",
+              "input": "multi",
+              "options": [
+                {
+                  "id": "good_better_best",
+                  "label": "Good / Better / Best options"
+                },
+                {
+                  "id": "roof_photos",
+                  "label": "Photos of their roof"
+                },
+                {
+                  "id": "damage_found",
+                  "label": "Damage we found"
+                },
+                {
+                  "id": "financing",
+                  "label": "Financing"
+                },
+                {
+                  "id": "same_day",
+                  "label": "Same-day signing offer"
+                },
+                {
+                  "id": "warranty",
+                  "label": "Warranty walk-through"
+                },
+                {
+                  "id": "reviews",
+                  "label": "Reviews and references"
+                },
+                {
+                  "id": "insurance_help",
+                  "label": "Help with the insurance claim"
+                },
+                {
+                  "id": "samples",
+                  "label": "Material samples"
+                }
+              ],
+              "required": false,
+              "placeholder": ""
+            },
+            {
+              "id": "selling_points",
+              "label": "What did the customer like?",
+              "kind": "ask",
+              "key": "selling_points",
+              "input": "multi",
+              "options": [
+                {
+                  "id": "price",
+                  "label": "Price"
+                },
+                {
+                  "id": "warranty",
+                  "label": "Warranty"
+                },
+                {
+                  "id": "materials",
+                  "label": "Materials and colors"
+                },
+                {
+                  "id": "speed",
+                  "label": "How soon we can start"
+                },
+                {
+                  "id": "reputation",
+                  "label": "Our reputation"
+                },
+                {
+                  "id": "financing",
+                  "label": "Financing"
+                },
+                {
+                  "id": "crew",
+                  "label": "Crew and cleanup"
+                },
+                {
+                  "id": "insurance",
+                  "label": "Insurance help"
+                },
+                {
+                  "id": "rep",
+                  "label": "You"
+                }
+              ],
+              "required": false,
+              "placeholder": ""
+            },
+            {
+              "id": "objections",
+              "label": "What held them back?",
+              "kind": "ask",
+              "key": "objections",
+              "input": "multi",
+              "options": [
+                {
+                  "id": "price",
+                  "label": "Price"
+                },
+                {
+                  "id": "other_quotes",
+                  "label": "Wants other quotes"
+                },
+                {
+                  "id": "decision_maker",
+                  "label": "A decision maker wasn't there"
+                },
+                {
+                  "id": "timing",
+                  "label": "Timing"
+                },
+                {
+                  "id": "financing",
+                  "label": "Financing"
+                },
+                {
+                  "id": "trust",
+                  "label": "Trust"
+                },
+                {
+                  "id": "insurance",
+                  "label": "Waiting on insurance"
+                },
+                {
+                  "id": "none",
+                  "label": "Nothing"
+                }
+              ],
+              "required": false,
+              "placeholder": ""
+            },
+            {
+              "id": "notes",
+              "label": "Anything else?",
+              "kind": "ask",
+              "key": "notes",
+              "input": "paragraph",
+              "options": [],
+              "required": false,
+              "placeholder": ""
+            }
+          ],
+          "next": {
+            "branches": [
+              {
+                "when": {
+                  "match": "all",
+                  "rules": [
+                    {
+                      "field": "project.lifecycle.sold_at",
+                      "operator": "is_present"
+                    }
+                  ]
+                },
+                "to": "sold"
+              },
+              {
+                "when": {
+                  "match": "all",
+                  "rules": [
+                    {
+                      "field": "project.signature_requirements.document_count",
+                      "operator": "greater_than",
+                      "value": 0
+                    }
+                  ]
+                },
+                "to": "proposal_out"
+              }
+            ],
+            "otherwise": "no_proposal"
+          }
+        },
+        {
+          "id": "sold",
+          "title": "Sold",
+          "blocks": [
+            {
+              "id": "sold_note",
+              "label": "",
+              "kind": "note",
+              "text": "The proposal is signed, so the sale is already won and on its way to production."
+            },
+            {
+              "id": "end_sold",
+              "label": "",
+              "kind": "outcome",
+              "outcome": "sold"
+            }
+          ],
+          "next": null
+        },
+        {
+          "id": "proposal_out",
+          "title": "Where's the sale?",
+          "blocks": [
+            {
+              "id": "decision_proposal",
+              "label": "Move it to closed, or does it need more?",
+              "kind": "choice",
+              "key": "decision_proposal",
+              "options": [
+                {
+                  "id": "closed",
+                  "label": "Closed: they agreed",
+                  "outcome": "closed"
+                },
+                {
+                  "id": "follow_up_appointment",
+                  "label": "Needs a follow-up appointment",
+                  "to": "followup"
+                },
+                {
+                  "id": "deciding",
+                  "label": "Still deciding",
+                  "to": "deciding"
+                },
+                {
+                  "id": "lost",
+                  "label": "Lost it",
+                  "to": "lost"
+                }
+              ],
+              "required": true
+            }
+          ],
+          "next": null
+        },
+        {
+          "id": "no_proposal",
+          "title": "No proposal yet",
+          "blocks": [
+            {
+              "id": "decision_no_proposal",
+              "label": "Will you send one, or did you lose it?",
+              "kind": "choice",
+              "key": "decision_no_proposal",
+              "options": [
+                {
+                  "id": "send",
+                  "label": "I'll send a proposal",
+                  "to": "send"
+                },
+                {
+                  "id": "follow_up_appointment",
+                  "label": "Needs another appointment first",
+                  "to": "followup"
+                },
+                {
+                  "id": "lost",
+                  "label": "Lost it",
+                  "to": "lost"
+                }
+              ],
+              "required": true
+            }
+          ],
+          "next": null
+        },
+        {
+          "id": "send",
+          "title": "Send the proposal",
+          "blocks": [
+            {
+              "id": "send_by",
+              "label": "When did you promise it by?",
+              "kind": "ask",
+              "key": "send_by",
+              "input": "date",
+              "options": [],
+              "required": true,
+              "placeholder": ""
+            },
+            {
+              "id": "end_send",
+              "label": "",
+              "kind": "outcome",
+              "outcome": "send_proposal"
+            }
+          ],
+          "next": null
+        },
+        {
+          "id": "followup",
+          "title": "Follow-up appointment",
+          "blocks": [
+            {
+              "id": "followup_date",
+              "label": "When does the customer want it?",
+              "kind": "ask",
+              "key": "followup_date",
+              "input": "date",
+              "options": [],
+              "required": false,
+              "placeholder": ""
+            },
+            {
+              "id": "followup_reason",
+              "label": "What's it for?",
+              "kind": "ask",
+              "key": "followup_reason",
+              "input": "select",
+              "options": [
+                {
+                  "id": "decision_makers",
+                  "label": "Meet every decision maker"
+                },
+                {
+                  "id": "financing",
+                  "label": "Go over financing"
+                },
+                {
+                  "id": "options",
+                  "label": "Compare options again"
+                },
+                {
+                  "id": "adjuster",
+                  "label": "Meet the insurance adjuster"
+                },
+                {
+                  "id": "measure",
+                  "label": "Measure or inspect again"
+                },
+                {
+                  "id": "other",
+                  "label": "Something else"
+                }
+              ],
+              "required": true,
+              "placeholder": ""
+            },
+            {
+              "id": "end_followup",
+              "label": "",
+              "kind": "outcome",
+              "outcome": "follow_up_appointment"
+            }
+          ],
+          "next": null
+        },
+        {
+          "id": "deciding",
+          "title": "Still deciding",
+          "blocks": [
+            {
+              "id": "call_back_on",
+              "label": "When will you talk again?",
+              "kind": "ask",
+              "key": "call_back_on",
+              "input": "date",
+              "options": [],
+              "required": true,
+              "placeholder": ""
+            },
+            {
+              "id": "end_deciding",
+              "label": "",
+              "kind": "outcome",
+              "outcome": "follow_up"
+            }
+          ],
+          "next": null
+        },
+        {
+          "id": "lost",
+          "title": "Lost",
+          "blocks": [
+            {
+              "id": "lost_reason",
+              "label": "Why?",
+              "kind": "ask",
+              "key": "lost_reason",
+              "input": "select",
+              "options": [
+                {
+                  "id": "price",
+                  "label": "Price"
+                },
+                {
+                  "id": "competitor",
+                  "label": "Went with someone else"
+                },
+                {
+                  "id": "not_ready",
+                  "label": "Not ready / put it off"
+                },
+                {
+                  "id": "insurance_denied",
+                  "label": "Insurance denied the claim"
+                },
+                {
+                  "id": "no_decision",
+                  "label": "Couldn't get a decision"
+                },
+                {
+                  "id": "diy",
+                  "label": "Doing it themselves"
+                },
+                {
+                  "id": "other",
+                  "label": "Something else"
+                }
+              ],
+              "required": true,
+              "placeholder": ""
+            },
+            {
+              "id": "end_lost",
+              "label": "",
+              "kind": "outcome",
+              "outcome": "lost"
+            }
+          ],
+          "next": null
+        }
+      ],
+      "outcomes": [
+        {
+          "id": "sold",
+          "label": "Sold",
+          "color": "#16a34a",
+          "effects": []
+        },
+        {
+          "id": "closed",
+          "label": "Closed at the appointment",
+          "color": "#16a34a",
+          "effects": [
+            {
+              "automation": "sales.markWon.v1",
+              "input": {
+                "reason": "Closed at the appointment"
+              },
+              "explainer": "Marks the sale won. The board's own bindings move it to production."
+            }
+          ]
+        },
+        {
+          "id": "send_proposal",
+          "label": "Proposal to send",
+          "color": "#2563eb",
+          "effects": [
+            {
+              "automation": "work.createTodo.v1",
+              "input": {
+                "title": "Send the proposal",
+                "message": "Promised to the customer by {{answers.send_by}}.",
+                "assigned_user_ids": [
+                  "{{run.started_by}}"
+                ],
+                "due_offset_minutes": 1440,
+                "key": "send_proposal"
+              },
+              "explainer": "A to-do for you to send the proposal."
+            }
+          ]
+        },
+        {
+          "id": "follow_up_appointment",
+          "label": "Follow-up appointment",
+          "color": "#f59e0b",
+          "effects": [
+            {
+              "automation": "scheduling.createRequirement.v1",
+              "input": {
+                "event_type_default_id": "sales_appointment",
+                "title": "Follow-up appointment ({{answers.followup_reason}})"
+              },
+              "explainer": "Adds a sales appointment to schedule on this project."
+            },
+            {
+              "automation": "work.createTodo.v1",
+              "input": {
+                "title": "Book the follow-up appointment",
+                "message": "The customer asked for {{answers.followup_date}}. {{answers.followup_reason}}",
+                "assigned_user_ids": [
+                  "{{run.started_by}}"
+                ],
+                "due_offset_minutes": 1440,
+                "key": "book_follow_up"
+              },
+              "explainer": "A to-do for you to book it."
+            }
+          ]
+        },
+        {
+          "id": "follow_up",
+          "label": "Still deciding",
+          "color": "#f59e0b",
+          "effects": [
+            {
+              "automation": "work.createTodo.v1",
+              "input": {
+                "title": "Follow up with the customer",
+                "message": "Agreed to talk again on {{answers.call_back_on}}.",
+                "assigned_user_ids": [
+                  "{{run.started_by}}"
+                ],
+                "due_offset_minutes": 2880,
+                "key": "follow_up_decision"
+              },
+              "explainer": "A to-do for you to follow up."
+            }
+          ]
+        },
+        {
+          "id": "lost",
+          "label": "Lost",
+          "color": "#dc2626",
+          "effects": [
+            {
+              "automation": "sales.markLost.v1",
+              "input": {
+                "reason": "{{answers.lost_reason}}"
+              },
+              "explainer": "Marks the sale lost and stops its sales board."
+            }
+          ]
+        }
+      ],
+      "entry": {},
+      "metadata": {
+        "created_from": "sales_app"
+      }
+    }
+  }
+}

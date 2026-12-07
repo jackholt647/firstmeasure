@@ -132,3 +132,11 @@ tools or the prompt index.
   under `custom_fields` is dropped silently. Both are pinned as `GAP` assertions
   in the test, so closing either gap fails the test and prompts an update to the
   entry.
+
+## `set_up_sales_visits`
+
+"Set up how your sales visits work" ([the salesperson's app](sales-app.md)). The disposition flow is a library flow
+that `flows_get` returns until the organization saves its own; `flows_save_draft` with its id makes that copy in test
+mode. Its outcomes run existing automations, so changing what an answer does is changing an outcome's effect, never
+code. Layouts by kind of visit and the visit stages are marked `planned` until the job view work lands, and so is
+changing a role's apps, for which the assistant has no tool.
