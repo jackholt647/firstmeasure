@@ -31,6 +31,14 @@ Both portal tabs mount the same view from `public/libraries/apps/payroll/app.js`
 `portal.timesheets`, and loads the payroll bundles lazily from the apps
 manifest.
 
+Every shift waiting on a decision is in *Needs approval*, the view's default
+filter, whatever its `approval_status` is called: `pending`, or any state
+other than `approved` and `rejected` that another part of the time clock adds
+(a claimed clock-out). Such a state shows `approval_reason` (else the state's
+name) beside the pill, and *Approve all shown* leaves it out: it is decided
+shift by shift. Payroll's Pay runs counts the same shifts under *Before you
+pay* and links here.
+
 ## Gates
 
 Operations that only manage shifts or read pay accept either switch. The
