@@ -646,7 +646,10 @@ Step.agent = { say: [], instructions?, widgets?: WidgetId[],     // what the age
   prices. `libraries/pricebook/pricebook-agent.js` (`FirstMatePricebookAgent.prepare({ orgId })`) makes the dock
   element and the mount options (`FirstMatePricebook.mount`'s `dock`, its own rounded card to the right of the item
   card, and `onActiveItemChange`), then `attach(handle)` opens the player in it headless (`header: false`) with no
-  widgets, so the conversation fills the card; a one-line head names the item it sees. The open item goes to the model
+  widgets, so the conversation fills the card edge to edge, with no head of its own (GP-596). It is the page's
+  assistant, not a second one: the dock registers as the global assistant's dock host (`PlatformAssistant.dock.host`,
+  `tray: true`), so the top bar button opens and folds it, and folded it leaves no rail (`dockRail: false`). A drag bar
+  on the dock's left edge sets its width (`fm_pricebook_dock_width`, per browser). The open item goes to the model
   as plain ui_context values (`pricebook_view`, `pricebook_item_id`, `pricebook_item_name`, `pricebook_item_category`:
   ui_context takes scalars beside its known keys, and an object there drops the whole context); after each reply the
   price book reads its state again (`loadState(true)`, `refresh()`). Only with the assistant (`apps.assistant`) and
