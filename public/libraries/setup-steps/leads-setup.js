@@ -53,7 +53,7 @@ const css = `
 .gxl-try{border:1px dashed #d0d5dd;border-radius:14px;padding:14px}
 .gxl-menu{display:grid;grid-template-columns:minmax(0,1fr) 210px;gap:16px;align-items:start}
 .gxl-mock{border-radius:14px;background:#f8fafc;border:1px solid #e4e7ec;padding:12px;display:flex;flex-direction:column;gap:8px}
-.gxl-mock-btn{display:flex;align-items:center;gap:8px;justify-content:center;height:38px;border-radius:10px;background:var(--primary,#d93025);color:#fff;font-weight:850}
+.gxl-mock-btn{display:flex;align-items:center;gap:8px;justify-content:center;height:38px;border-radius:10px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-weight:850}
 .gxl-mock-pop{background:#fff;border:1px solid #e4e7ec;border-radius:12px;box-shadow:0 8px 24px rgba(16,24,40,.1);padding:6px;display:flex;flex-direction:column}
 .gxl-mock-pop div{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:8px;font-weight:700;color:#344054}
 .gxl-mock-pop div:first-child{background:#f2f4f7}
