@@ -58,7 +58,7 @@
       .fms-template.own i.ico{background:var(--fm-brand-soft,rgba(217,48,37,.1));color:var(--primary-readable,var(--primary,#d93025))}.fms-template.own .fms-tag{background:var(--fm-hover,rgba(16,24,40,.05));color:var(--fm-text-2,#344054)}
       .fms-start{margin-top:22px}.fms-start h4{margin:0 0 10px;font-size:13px;font-weight:850;color:var(--fm-text-muted,#475467)}
       .fm-settings-fullscreen{position:relative}.fm-settings-fullscreen>:not(.fms-fs-layer){visibility:hidden}
-      .fms-fs-layer{position:absolute;inset:0;z-index:30;display:flex;padding:10px;background:var(--fm-surface-muted,#eef0f3);box-sizing:border-box;animation:fms-fs-in .2s ease both}.fms-fs-layer.is-fixed{position:fixed}
+      .fms-fs-layer{position:absolute;inset:0;z-index:30;display:flex;padding:10px;background:var(--fm-surface-muted,var(--fm-bg,#eef0f3));box-sizing:border-box;animation:fms-fs-in .2s ease both}.fms-fs-layer.is-fixed{position:fixed}
       @keyframes fms-fs-in{from{opacity:0;transform:scale(.99)}to{opacity:1;transform:none}}
       .fms-fs{flex:1;min-width:0;min-height:0;height:auto;display:flex;flex-direction:column;background:var(--fm-surface,#fff);border:1px solid var(--fm-border,#e4e7ec);border-radius:16px;box-shadow:0 10px 28px rgba(15,23,42,.06);overflow:hidden}
       .fms-fs-bar{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--fm-border,#eef0f3);flex:none;min-width:0}
@@ -71,7 +71,11 @@
       .fms-w>.fms-pane{min-height:0;overflow-y:auto}.fms-w>.fms-side{min-height:0;min-width:0;display:flex;flex-direction:column}.fms-w>.fms-side>*{flex:1;min-height:0}
       .fms-w.solo>[data-submissions]{min-height:0;overflow-y:auto}
       .fms-nochat{height:100%;padding:14px}.fms-nochat>.fms-w[hidden]{display:none}
-      .fms-agent-btn.on{background:var(--fm-surface-muted,#f2f4f7)}
+      .fms-fs-shell,.fms-fs-agent{flex:1;min-width:0;min-height:0;display:flex}.fms-fs-shell>*,.fms-fs-agent>*{flex:1;min-width:0}
+      .fms-formbar{display:flex;align-items:center;gap:10px;flex:1;min-width:0}.fms-formbar .fms-name{flex:0 1 300px;min-width:110px;height:34px;font-size:15px;color:var(--fm-text,#101828)}
+      .fms-formbar .fms-save{overflow:hidden;text-overflow:ellipsis}
+      .fms-fs-agent .fmaf-cardhead .fmaf-chips{flex:none}
+      @media(max-width:1600px){.fms-fs-agent .fms-formbar .fms-save.ok{display:none}}
       @media(max-width:1100px){.fms-w{grid-template-columns:minmax(0,1fr)}.fms-w>.fms-side{display:none}.fms-w.solo>.fms-side{display:flex}}
       .fms-group-title{margin:18px 0 8px;font-size:11px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;color:#667085;text-align:left}
       .fms-dialog{border:0;border-radius:18px;padding:0;width:min(880px,calc(100vw - 32px));max-height:calc(100vh - 48px);box-shadow:0 30px 80px rgba(16,24,40,.3)}.fms-dialog::backdrop{background:rgba(16,24,40,.45)}
@@ -283,7 +287,7 @@
       state.save = status; state.saveError = message;
       const el = $e('[data-save]');
       if (!el) return;
-      el.className = `fms-save ${status === 'error' ? 'err' : ''}`;
+      el.className = `fms-save ${status === 'error' ? 'err' : status === 'saved' ? 'ok' : ''}`;
       el.textContent = status === 'saving' ? 'Saving\u2026' : status === 'dirty' ? 'Unsaved changes' : status === 'error' ? `Not saved: ${message}` : 'All changes saved';
       const publish = $e('[data-act=publish]');
       if (publish) { const label = publishLabel(); publish.textContent = label[0]; publish.disabled = label[1]; }
@@ -336,20 +340,32 @@
       el.innerHTML = `<span class="fms-pill ${tone}">${label}</span>`;
     }
 
-    // --- Editor: the builder (GP-584) -----------------------------------------
-    // Full screen over the Settings app, the agentic flow `form_build` about the form: the conversation, and the form's
-    // widgets beside it. Each widget is drawn once (`widgetEls`) and kept; the one preview moves into the widget shown.
+    // --- Editor: the builder (GP-584, GP-599) ------------------------------------
+    // Full screen over the Settings app, the agentic flow `form_build` about the form on the page's assistant: the agent
+    // on the left with the way back and the flow's pill over it, and the form's widgets in a card on the right, tabbed,
+    // with the form's name, its save state and Publish beside the tabs (FirstMateAgenticFlow's card). The top bar's
+    // assistant button opens and closes this conversation (PlatformAssistant.dock.host, `tray`), so there is one agent
+    // here, not a second one beside the page's. Each widget is drawn once (`widgetEls`) and kept; the one preview moves
+    // into the widget shown. Without the agent the same widgets are tabs in a card of their own.
     const WIDGETS = [['preview', 'Preview', 'fa-eye'], ['build', 'Build', 'fa-layer-group'], ['style', 'Style', 'fa-palette'], ['pricing', 'Pricing', 'fa-calculator'], ['settings', 'Settings', 'fa-sliders'], ['submissions', 'Submissions', 'fa-inbox']];
     const BUILDER_FLOW = 'form_build';
     const widgetEls = new Map();
     let screen = null;
     let flowHandle = null;
+    let releaseDock = null;
     let previewEl = null;
     let builderToken = 0;
     /** Ask the builder first: what it shows lives in the full-screen layer, the library in the settings page. */
     const $e = (selector) => (editorEl()?.querySelector(selector)) || rootEl.querySelector(selector);
     const editorEl = () => screen?.body || null;
     const paneEl = (id = state.tab) => widgetEls.get(id)?.querySelector('[data-pane]') || null;
+    /** The tabs offered: Pricing only where the company prices forms, or this one already has a price. */
+    const offeredWidgets = () => WIDGETS.filter(([id]) => id !== 'pricing' || state.context.capabilities.instant_estimate || state.draft.calculation);
+    const widgetLabel = (id) => {
+      const [, label] = WIDGETS.find(([key]) => key === id) || [id, id];
+      const count = state.form?.submissions?.count;
+      return id === 'submissions' && count ? `${label} (${count})` : label;
+    };
 
     /** The agentic flow player and the builder flow, when the assistant is on here; null otherwise (tabs without chat). */
     async function builderPlayer(){
@@ -384,24 +400,18 @@
       closeBuilder();
       const token = ++builderToken;
       screen = root.FirstMateSettingsFullScreen.open(host);
-      screen.body.className = 'fms-root fms-fs';
-      screen.body.innerHTML = `<div class="fms-fs-bar">
-          <button type="button" class="fms-btn small" data-act="back"><i aria-hidden="true" class="fas fa-arrow-left"></i> Forms</button>
-          <input class="fms-name" data-name value="${esc(state.name)}" aria-label="Form name" maxlength="120">
-          <span class="fms-save" data-save>All changes saved</span>
-          <span data-status></span>
-          <nav class="fms-wtabs" role="tablist" data-tabs></nav>
-          <button type="button" class="fms-btn small fms-agent-btn on" data-act="agent" hidden><i aria-hidden="true" class="fas fa-wand-magic-sparkles"></i> Agent</button>
-          <button type="button" class="fms-btn primary" data-act="publish">Publish</button>
-        </div>
-        <div class="fms-fs-work" data-work><div class="fms-loading">Opening…</div></div>`;
+      screen.body.className = 'fms-root fms-fs-shell';
+      screen.body.innerHTML = '<div class="fms-loading">Opening…</div>';
       for (const type of ['click', 'keydown', 'input', 'change', 'focusin']) screen.body.addEventListener(type, LISTENERS[type]);
-      refreshStatus();
-      setSave('saved');
+      // The form's name, its save state and Publish: beside the tabs, in the agent's card or the bar without it.
+      const formBar = document.createElement('div');
+      formBar.className = 'fms-formbar';
+      formBar.innerHTML = `<input class="fms-name" data-name value="${esc(state.name)}" aria-label="Form name" maxlength="120"><span class="fms-save" data-save>All changes saved</span><span data-status></span>`;
+      const publishButton = document.createElement('button');
+      publishButton.type = 'button'; publishButton.className = 'fms-btn primary'; publishButton.dataset.act = 'publish'; publishButton.textContent = 'Publish';
       // The company brand is part of what gets published, so store it even if nothing else is edited, before the agent
       // reads the draft.
       if (JSON.stringify(effectiveDraft()) !== JSON.stringify(form.definition)) touch();
-      renderTabs();
       // The same preview widget the assistant shows in a conversation, driven here by the open draft; moved into the
       // widget shown.
       previewEl = document.createElement('div');
@@ -412,30 +422,53 @@
         const player = await builderPlayer();
         await flush();
         if (token !== builderToken || destroyed) return;
-        const work = editorEl().querySelector('[data-work]');
-        work.innerHTML = '';
-        if (!player) return openWithoutAgent(work);
-        try {
-          flowHandle = player.open(work, {
-            orgId, flowId: BUILDER_FLOW, subject: { form_id: form.id }, header: false, open: 'preview', style: { chat_side: 'left' },
-            widgets: Object.fromEntries(WIDGETS.map(([id]) => [id, { mount: (el) => mountWidget(id, el) }])),
-            onTurn: (phase) => { if (phase === 'sent') void flush(); },
-            // After every reply: what the agent saved, and the widget it showed.
-            onReply: () => { followFlow(); void syncFromServer(); },
-            onClose: () => { if (flowHandle && token === builderToken) void act({ dataset: { act: 'back' } }); }
-          });
-          editorEl().querySelector('[data-act=agent]').hidden = false;
-          followFlow();
-        } catch (error) {
-          console.warn('[forms] the builder agent could not open; tabs without it', error);
-          flowHandle = null;
-          openWithoutAgent(work);
+        if (player) {
+          try { return openWithAgent(player, form, formBar, publishButton, token); }
+          catch (error) { console.warn('[forms] the builder agent could not open; tabs without it', error); closeFlow(); }
         }
+        openWithoutAgent(formBar, publishButton);
       })();
     }
-    /** No agent here: the same widgets as tabs. */
-    function openWithoutAgent(work){
-      work.innerHTML = '<div class="fms-nochat" data-nochat></div>';
+    /** The agent on the left and the widgets in the flow's card on the right (FirstMateAgenticFlow, `card`). */
+    function openWithAgent(player, form, formBar, publishButton, token){
+      screen.body.className = 'fms-root fms-fs-agent';
+      screen.body.replaceChildren();
+      flowHandle = player.open(screen.body, {
+        orgId, flowId: BUILDER_FLOW, subject: { form_id: form.id }, open: 'preview', card: true, style: { chat_side: 'left', chat_width: 30 },
+        back: { label: 'Forms', run: () => void act({ dataset: { act: 'back' } }) },
+        bar: { before: formBar, after: publishButton },
+        tabs: () => offeredWidgets().map(([id]) => id),
+        widgets: Object.fromEntries(WIDGETS.map(([id]) => [id, { mount: (el) => mountWidget(id, el), label: () => widgetLabel(id) }])),
+        // A tab, the agent or the builder showed a widget.
+        onShow: (id) => widgetShown(id),
+        onTurn: (phase) => { if (phase === 'sent') void flush(); },
+        // After every reply: what the agent saved.
+        onReply: () => { void syncFromServer(); },
+        onClose: () => { if (flowHandle && token === builderToken) void act({ dataset: { act: 'back' } }); }
+      });
+      // The top bar's assistant button is this conversation while the builder is open, docked or not.
+      const handle = flowHandle;
+      releaseDock = root.PlatformAssistant?.dock?.host?.(handle.element, {
+        tray: true,
+        isOpen: () => !handle.chatHidden,
+        toggle: () => handle.setChatHidden(!handle.chatHidden)
+      }) || null;
+      refreshStatus();
+      setSave(state.save, state.saveError);
+    }
+    /** No agent here: the same widgets as tabs, with the way back, the form's bar and Publish above them. */
+    function openWithoutAgent(formBar, publishButton){
+      screen.body.className = 'fms-root fms-fs';
+      screen.body.innerHTML = `<div class="fms-fs-bar">
+          <button type="button" class="fms-btn small" data-act="back"><i aria-hidden="true" class="fas fa-arrow-left"></i> Forms</button>
+          <nav class="fms-wtabs" role="tablist" data-tabs></nav>
+        </div>
+        <div class="fms-fs-work"><div class="fms-nochat" data-nochat></div></div>`;
+      const bar = screen.body.querySelector('.fms-fs-bar');
+      bar.firstElementChild.after(formBar);
+      bar.append(publishButton);
+      refreshStatus();
+      setSave(state.save, state.saveError);
       showWidget(state.tab);
     }
     /** A widget's own element: the panel beside the preview, the preview alone, or the submissions. */
@@ -449,45 +482,43 @@
       el.append(widget);
       widgetEls.set(id, widget);
       if (id === 'submissions' && root.FirstMateFormsWidgets) submissions = root.FirstMateFormsWidgets.mountSubmissions(widget.firstElementChild, { orgId, formId: state.form.id, heading: false, openProject: ctx.openProject });
-      else if (id !== 'preview') renderTab(false, id);
-      // Drawn because the agent or a tab showed it: it is the one shown now.
-      state.tab = id;
-      renderTabs();
-      placePreview();
+      // Its panel is drawn as it is shown (widgetShown).
       return { refresh(){ if (id !== 'preview' && id !== 'submissions') renderTab(false, id); }, destroy(){ widgetEls.delete(id); if (id === 'submissions') { submissions?.destroy(); submissions = null; } } };
     }
     /** The one preview goes to the widget shown, beside its panel. */
     function placePreview(){
-      const slot = widgetEls.get(state.tab)?.querySelector('[data-preview-slot]');
-      if (slot && previewEl && previewEl.parentElement !== slot) slot.append(previewEl);
+      if (!previewEl) return;
+      const slotOf = (id) => widgetEls.get(id)?.querySelector('[data-preview-slot]');
+      let slot = slotOf(state.tab);
+      // Beside a panel only where both fit; else it stays in its own widget (a phone shows that in the conversation).
+      if (slot && state.tab !== 'preview' && (!slot.isConnected || getComputedStyle(slot).display === 'none')) slot = slotOf('preview') || null;
+      if (slot && previewEl.parentElement !== slot) slot.append(previewEl);
     }
-    /** Shows a widget: through the flow when the agent is here, else as a tab. */
-    function showWidget(id, entering = true){
+    /** Shows a widget: through the flow when the agent is here (it calls widgetShown), else as a tab. */
+    function showWidget(id){
+      if (flowHandle) { if (!flowHandle.show(id)) widgetShown(id); return; }
+      const holder = editorEl()?.querySelector('[data-nochat]');
+      if (holder && !widgetEls.has(id)) mountWidget(id, holder);
+      for (const [key, widget] of widgetEls) widget.hidden = key !== id;
+      widgetShown(id);
+    }
+    /** A widget is the one shown now: its panel drawn, the tabs marked, the preview beside it. */
+    function widgetShown(id){
       state.tab = id;
       state.palette = '';
-      if (flowHandle) flowHandle.show(id);
-      else {
-        const holder = editorEl()?.querySelector('[data-nochat]');
-        if (holder && !widgetEls.has(id)) mountWidget(id, holder);
-        for (const [key, widget] of widgetEls) widget.hidden = key !== id;
-      }
-      state.tab = id;
       renderTabs();
-      if (id !== 'preview' && id !== 'submissions') renderTab(entering, id);
+      if (id !== 'preview' && id !== 'submissions') renderTab(true, id);
       placePreview();
     }
-    /** The widget the flow shows now (the agent may have opened one). */
-    function followFlow(){
-      const current = clean(flowHandle?.current);
-      if (current && current !== state.tab && widgetEls.has(current)) { state.tab = current; renderTabs(); renderTab(false, current); }
-      placePreview();
-      const agent = editorEl()?.querySelector('[data-act=agent]');
-      if (agent) agent.classList.toggle('on', !flowHandle?.chatHidden);
+    function closeFlow(){
+      const handle = flowHandle; flowHandle = null;
+      releaseDock?.(); releaseDock = null;
+      try { handle?.close(); } catch (_) {}
+      root.PlatformAssistant?.dock?.syncButton?.();
     }
     function closeBuilder(){
       builderToken += 1;
-      const handle = flowHandle; flowHandle = null;
-      try { handle?.close(); } catch (_) {}
+      closeFlow();
       preview?.destroy(); preview = null;
       submissions?.destroy(); submissions = null;
       widgetEls.clear();
@@ -495,11 +526,11 @@
       screen?.close(); screen = null;
     }
     function renderTabs(){
+      if (!state.form) return;
+      if (flowHandle) { flowHandle.refreshTabs?.(); return; }
       const tabsEl = editorEl()?.querySelector('[data-tabs]');
-      if (!tabsEl || !state.form) return;
-      const count = state.form.submissions?.count;
-      const tabs = WIDGETS.filter(([id]) => id !== 'pricing' || state.context.capabilities.instant_estimate || state.draft.calculation);
-      tabsEl.innerHTML = tabs.map(([id, label, icon]) => `<button type="button" role="tab" aria-selected="${state.tab === id}" class="fms-wtab ${state.tab === id ? 'active' : ''}" data-fms-tab="${id}"><i aria-hidden="true" class="fas ${icon}"></i> ${esc(id === 'submissions' && count ? `${label} (${count})` : label)}</button>`).join('');
+      if (!tabsEl) return;
+      tabsEl.innerHTML = offeredWidgets().map(([id, , icon]) => `<button type="button" role="tab" aria-selected="${state.tab === id}" class="fms-wtab ${state.tab === id ? 'active' : ''}" data-fms-tab="${id}"><i aria-hidden="true" class="fas ${icon}"></i> ${esc(widgetLabel(id))}</button>`).join('');
     }
     function renderTab(entering = false, id = state.tab){
       const pane = paneEl(id);
@@ -839,7 +870,6 @@
         case 'create': { target.disabled = true; await createFrom(target.dataset.template); target.disabled = false; return; }
         case 'open': return openEditor(state.forms.find((form) => form.id === target.dataset.id));
         case 'back': await flush(); ctx.onNavigate?.(''); return load();
-        case 'agent': flowHandle?.setChatHidden(!flowHandle.chatHidden); return followFlow();
         case 'publish': return publish();
         case 'duplicate': {
           await flush();
