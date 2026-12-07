@@ -283,20 +283,27 @@ function paginatingAncestor(doc: JsonObject, nodeId: string) {
   }
   return null;
 }
-/** The width a flow container lays its children out in: its own width less padding, else its parent's, else the page's. */
-function innerWidth(doc: JsonObject, nodeId: string) {
-  const paper = FMDocModel.paperDimensions(doc);
-  let current = nodeId ? find(doc, nodeId) : null, width = 0;
-  const padding: number[] = [];
-  while (current && !width) {
-    const flow = asObject(asObject(current.node.props).flow), pad = asArray(flow.padding).map(Number);
-    padding.push((pad[1] || 0) + (pad[3] || 0));
-    const w = Number(asObject(current.node.frame).w);
-    if (w > 0) width = w;
-    current = current.parent ? find(doc, cleanText(current.parent.id)) : null;
-  }
-  if (!width) width = paper.w_pt - 96;
-  return Math.max(120, width - padding.reduce((sum, value) => sum + value, 0));
+/** A node's drawn width: its own frame width, else its share of a row (frame.grow), else its column's full width. */
+function nodeWidth(doc: JsonObject, nodeId: string, depth = 0): number {
+  const found = find(doc, nodeId);
+  if (!found || depth > 24) return FMDocModel.paperDimensions(doc).w_pt - 96;
+  const frame = asObject(found.node.frame), grow = Number(frame.grow) > 0 ? Number(frame.grow) : 0;
+  if (!grow && Number(frame.w) > 0) return Number(frame.w);
+  if (!found.parent) return FMDocModel.paperDimensions(doc).w_pt - 96;
+  const inner = innerWidth(doc, cleanText(found.parent.id), depth + 1), flow = asObject(asObject(found.parent.props).flow);
+  if (cleanText(flow.direction) !== "row") return inner;
+  // In a row: what the fixed-width siblings and the gaps leave, shared by frame.grow.
+  const siblings = asArray(found.parent.children).map(asObject).filter((child) => child.visible !== false);
+  const fixed = siblings.reduce((sum, child) => sum + (Number(asObject(child.frame).grow) > 0 ? 0 : Math.max(0, Number(asObject(child.frame).w) || 0)), 0);
+  const grows = siblings.reduce((sum, child) => sum + Math.max(0, Number(asObject(child.frame).grow) || 0), 0);
+  const left = Math.max(60, inner - fixed - (Number(flow.gap) || 0) * Math.max(0, siblings.length - 1));
+  return grow && grows ? left * grow / grows : left / Math.max(1, siblings.length);
+}
+/** The width a container lays its children out in: its width less its padding. */
+function innerWidth(doc: JsonObject, nodeId: string, depth = 0): number {
+  if (!nodeId) return FMDocModel.paperDimensions(doc).w_pt - 96;
+  const pad = asArray(asObject(asObject(find(doc, nodeId)?.node.props).flow).padding).map(Number);
+  return Math.max(60, nodeWidth(doc, nodeId, depth) - (pad[1] || 0) - (pad[3] || 0));
 }
 /** A photo's height for a width, from its shape; `fallback` when its shape is unknown. */
 const photoHeight = (context: LayoutContext, mediaId: string, width: number, fallback: number) => {
