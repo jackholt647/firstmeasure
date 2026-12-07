@@ -1,7 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { requirePlatformAuth } from "../platform/auth.js";
+import { badRequest } from "../platform/errors.js";
 import { recordPublicLinkAccess } from "../public-links/service.js";
-import { SHOPPING_LINK_KIND, checkPublicShoppingListItem, createShoppingList, previewPurchaseOrder, publicShoppingList, purchaseOrderWorkflow, readShoppingList, renderMaterialListPdf, renderShownMaterialListPdf, renderPurchaseOrderPdf, renderShoppingListPdf, renderWorkOrderPdf, savePurchaseOrder, sendSupplierOrderEmail, sendWorkOrderEmail, shareShoppingList } from "./ordering.js";
+import { PUBLIC_SHOPPING_PHOTO_MAX_BYTES, SHOPPING_LINK_KIND, addPublicShoppingListPhoto, checkPublicShoppingListItem, createShoppingList, previewPurchaseOrder, publicShoppingList, purchaseOrderWorkflow, readShoppingList, renderMaterialListPdf, renderShownMaterialListPdf, renderPurchaseOrderPdf, renderShoppingListPdf, renderWorkOrderPdf, savePurchaseOrder, sendSupplierOrderEmail, sendWorkOrderEmail, shareShoppingList } from "./ordering.js";
 import { shoppingListAppHtml } from "./shopping-list-page.js";
 
 function getParam(params: unknown, key: string) {
@@ -131,5 +132,18 @@ export function registerMaterialOrderingApi(app: FastifyInstance) {
 
   app.post("/public/shopping-lists/:token/items/:itemId", async (request) => {
     return { ok: true, item: await checkPublicShoppingListItem(getParam(request.params, "token"), getParam(request.params, "itemId"), request.body ?? {}) };
+  });
+
+  // GP-578: an item that asks for a photo is ticked off by sending one (multipart, one image), with only the link.
+  app.post("/public/shopping-lists/:token/items/:itemId/photo", async (request) => {
+    const parts = (request as unknown as { parts?: (options?: unknown) => AsyncIterable<{ type: "file" | "field"; filename?: string; mimetype?: string; toBuffer?: () => Promise<Buffer> }> })
+      .parts?.({ limits: { fileSize: PUBLIC_SHOPPING_PHOTO_MAX_BYTES + 1, files: 1, fields: 4 } });
+    if (!parts) throw badRequest("multipart_required", "Send the photo as multipart/form-data.");
+    let file: { bytes: Buffer; fileName: string; contentType: string } | null = null;
+    for await (const part of parts) {
+      if (part.type === "file" && !file) file = { bytes: await part.toBuffer?.() ?? Buffer.alloc(0), fileName: String(part.filename || ""), contentType: String(part.mimetype || "") };
+    }
+    if (!file) throw badRequest("shopping_list_photo_missing", "Take or choose a photo.");
+    return { ok: true, item: await addPublicShoppingListPhoto(getParam(request.params, "token"), getParam(request.params, "itemId"), file) };
   });
 }
