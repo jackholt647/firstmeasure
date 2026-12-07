@@ -367,7 +367,7 @@
     .pb-item-price{font-size:11.5px;font-weight:600;color:#101828}
     .pb-stage{display:flex;flex-direction:column;container:pbstage/inline-size}
     .pb-stage-grid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:16px}
-    .pb-stage.has-dock .pb-stage-grid{grid-template-columns:minmax(300px,1fr) clamp(240px,38%,440px)}
+    .pb-stage.has-dock .pb-stage-grid{grid-template-columns:minmax(360px,1fr) clamp(280px,38%,440px)}
     .pb-stage.has-dock.dock-collapsed .pb-stage-grid{grid-template-columns:minmax(0,1fr) 44px}
     .pb-main-card{min-width:0;min-height:0;height:100%}
     .pb-main-card>.pb-card{height:auto}
@@ -383,10 +383,6 @@
     .pb-stage-grid{position:relative}
     .pb-stage.has-dock.dock-overlay .pb-stage-grid{grid-template-columns:minmax(0,1fr) 44px}
     .pb-stage.dock-overlay .pb-dock{position:absolute;top:0;right:0;bottom:0;width:min(400px,calc(100% - 24px));z-index:6;box-shadow:0 18px 48px rgba(15,23,42,.18)}
-    /* With a dock, a narrow window gives the list less room first, so the item card keeps a usable width. */
-    @container pbwin (max-width: 1100px){
-      .pb-win.has-dock .pb-body{grid-template-columns:var(--pb-list-w,clamp(260px,30%,440px)) minmax(0,1fr)}
-    }
     .pb-main-card{container:pbcard/inline-size}
     .pb-editor-header{min-height:46px}
     .pb-item-tabs{gap:16px;overflow-x:auto;scrollbar-width:none}
@@ -3132,8 +3128,8 @@
     try { activeOptions?.onActiveItemChange?.(summary ? { ...summary } : null); } catch (error) { console.warn('Price book onActiveItemChange failed', error); }
   }
 
-  // The stage width under which the item card and the dock do not both fit (card 380 + dock 260 + gap).
-  const DOCK_NARROW_STAGE = 660;
+  // The stage width under which the item card and the dock do not both fit (card 360 + dock 280 + gap).
+  const DOCK_NARROW_STAGE = 656;
   let dockNarrowOpen = false;
 
   function dockCollapsed(){
