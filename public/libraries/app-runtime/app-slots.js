@@ -394,6 +394,8 @@
         element.dataset.slotItem = item.id;
         let options = item.options || [];
         if (Array.isArray(state.order)) {
+          // Options in the person's order of the app's views: dragged sideways to reorder (left-column-pins.js, GP-589).
+          if (!this.editing() && item.options?.some((option) => option.subview)) element.setAttribute('data-app-subview-order', '');
           const rank = new Map(state.order.map((id, index) => [id, index]));
           options = options.map((option, index) => [option, index]).sort((a, b) => (rank.get(a[0].id) ?? 1e3 + a[1]) - (rank.get(b[0].id) ?? 1e3 + b[1])).map(([option]) => option);
         }
