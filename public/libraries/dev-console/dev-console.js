@@ -14,7 +14,7 @@
  */
 import { dock, windowWidth } from './dock.js?v=20261112-tray3';
 
-const VERSION = '20261205-shell-access';
+const VERSION = '20261207-sounds';
 const NS = 'dev-console';
 const STORE = 'fm-dev-console';
 // The page keeps at least APP_MIN px beside the console.
@@ -82,6 +82,7 @@ const SECTIONS = [
   { id: 'users', icon: 'fa-users', label: ['dc_section_users', 'Test users'], when: () => !!window.PlatformAPI?.users?.list, load: () => import(`./sections/test-users.js?v=${VERSION}`) },
   { id: 'layers', icon: 'fa-layer-group', label: ['dc_section_layers', 'Software layers'], when: (s) => s.software_layers, load: () => import(`./sections/software-layers.js?v=${VERSION}`) },
   { id: 'brand-colorize', icon: 'fa-palette', label: ['dc_section_brand_colorize', 'Brand colour'], when: () => !!window.FirstMateBrandColorize, load: () => import(`./sections/brand-colorize.js?v=${VERSION}`) },
+  { id: 'sounds', icon: 'fa-volume-high', label: ['dc_section_sounds', 'Sounds'], load: () => import(`./sections/sounds.js?v=${VERSION}`) },
   { id: 'comms', icon: 'fa-phone', label: ['dc_section_comms', 'Phone and messages'], when: () => !!window.Portal?.CustomerPhone, load: () => import(`./sections/comms.js?v=${VERSION}`) },
   { id: 'live', icon: 'fa-bolt', label: ['dc_section_live', 'Live layer'], when: (s) => s.live, load: () => import(`./sections/live-layer.js?v=${VERSION}`) },
   { id: 'push', icon: 'fa-code-merge', label: ['dc_section_push', 'Dev push queue'], load: () => import(`./sections/push-queue.js?v=${VERSION}`) }
@@ -125,6 +126,9 @@ export async function mount() {
   state.width = Math.max(MIN_WIDTH, Number(saved.width) || DEFAULT_WIDTH);
   state.expanded = saved.expanded === true;
   state.section = String(saved.section || '');
+  // A link can open a section: ?dev-console=<section id> (GP-606: /portal/?dev-console=sounds).
+  const linked = new URLSearchParams(location.search).get('dev-console');
+  if (linked) { state.open = true; state.section = linked; }
   const css = document.createElement('link'); css.rel = 'stylesheet'; css.setAttribute('data-fm-dc', ''); css.href = `/libraries/dev-console/dev-console.css?v=${VERSION}`; document.head.append(css);
   // Docking needs the console's stylesheet; a page that cannot load it still gets the console.
   await new Promise((resolve) => { css.onload = css.onerror = resolve; setTimeout(resolve, 4000); });
