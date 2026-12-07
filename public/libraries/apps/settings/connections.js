@@ -73,7 +73,7 @@
     .ls{--ls-line:var(--fm-border,#e4e7ec);--ls-muted:var(--fm-text-muted,#667085);--ls-text:var(--fm-text,#101828);color:var(--ls-text);font-size:14px;line-height:1.45}
     .ls *{box-sizing:border-box}
     .ls h2,.ls h3,.ls p{font-family:inherit;margin:0}
-    .ls .ls-head{margin:0 0 18px}.ls .ls-head h2{font-size:20px;font-weight:650;letter-spacing:-.3px;line-height:1.25}.ls .ls-head p{margin-top:4px;color:var(--ls-muted);font-size:13px}
+    .ls .ls-head{margin:0 0 6px}.ls .ls-head p{color:var(--ls-muted);font-size:13px}
     .ls .ls-section{padding:16px 0 4px}.ls .ls-section+.ls-section,.ls [data-ls-home]+.ls-section,.ls [data-ls-open]+.ls-section{border-top:1px solid var(--ls-line)}
     .ls .ls-section-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
     .ls .ls-label{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;color:var(--ls-muted);margin:0 0 10px}.ls .ls-section-head .ls-label{margin:0}
@@ -81,7 +81,7 @@
     .ls .ls-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-bottom:12px}
     .ls button.ls-tile{all:unset;box-sizing:border-box;display:grid;grid-template-columns:40px minmax(0,1fr);grid-template-rows:auto auto;gap:6px 12px;padding:14px;border:1px solid var(--ls-line);border-radius:12px;background:var(--fm-surface,#fff);cursor:pointer;min-width:0;transition:border-color .15s,box-shadow .15s}
     .ls button.ls-tile:hover{border-color:var(--fm-border-strong,#c4cad3);box-shadow:0 2px 8px rgba(16,24,40,.06)}.ls button.ls-tile:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
-    .ls .ls-tile .ls-mark{grid-row:1/3}.ls .ls-tile-text{display:flex;flex-direction:column;gap:2px;min-width:0}.ls .ls-tile-text strong{font-size:14px;font-weight:650;color:var(--ls-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ls .ls-tile-text span{font-size:12.5px;color:var(--ls-muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+    .ls .ls-tile .ls-mark{grid-row:1/3}.ls .ls-tile-text{display:flex;flex-direction:column;gap:2px;min-width:0}.ls .ls-tile-text strong{font-size:14px;font-weight:650;line-height:1.3;color:var(--ls-text);overflow-wrap:anywhere}.ls .ls-tile-text span{font-size:12.5px;color:var(--ls-muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
     .ls .ls-tile .ls-badge{grid-column:2;justify-self:start}.ls .ls-tile[data-status=off]{background:var(--fm-surface-muted,#f9fafb)}.ls .ls-tile[data-status=off] .ls-mark{filter:grayscale(.6);opacity:.75}
     .ls .ls-mark{--ls-brand:var(--primary,#d93025);width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:color-mix(in srgb,var(--ls-brand) 12%,var(--fm-surface,#fff));color:var(--ls-brand);font-size:18px;flex:none}
     .ls .ls-badge{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap;background:var(--fm-surface-muted,#f2f4f7);color:#475467}
@@ -569,7 +569,7 @@
   const ITEM_LABEL={active:"Importing",paused:"Paused",attention:"Needs attention",setup:"Finish setup"};
   const badge=(tone,label)=>`<span class="ls-badge" data-tone="${esc(tone)}">${esc(label)}</span>`;
   const mark=s=>`<span class="ls-mark"${s.color?` style="--ls-brand:${esc(s.color)}"`:""} aria-hidden="true"><i class="${esc(s.icon||"fa-solid fa-inbox")}"></i></span>`;
-  const sourceBadge=s=>badge(s.status,s.status==="connected"&&s.items.length>1?`${s.items.length} connected`:STATUS_LABEL[s.status]||s.status);
+  const sourceBadge=s=>s.status==="available"?"":badge(s.status,s.status==="off"?`Needs ${s.requires.filter(r=>!r.on).map(r=>r.label).join(" and ")}`:s.status==="connected"&&s.items.length>1?`${s.items.length} connected`:STATUS_LABEL[s.status]||s.status);
   const offNote=s=>`Needs ${s.requires.filter(r=>!r.on).map(r=>r.label).join(" and ")}, which ${s.requires.filter(r=>!r.on).length>1?"are":"is"} off for your company.`;
   const ago=v=>{if(!v)return"never";const m=Math.round((Date.now()-Date.parse(v))/60000);return m<1?"just now":m<60?`${m} min ago`:new Date(v).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});};
   /** Turns organization switches on where the source is (capabilities write, as the person), then reads flags again. */
@@ -715,8 +715,8 @@
     inboxElement?.remove();
     const connectAllowed=!!window.PlatformAPI?.appFlags?.has?.('platform','connections');
     const withAssistant=connectAllowed&&!!window.PlatformAssistant?.mountSurface;
-    root.innerHTML=`${withAssistant?'<nav class="il-mobile-nav" aria-label="Lead import workspace"><button type="button" data-view="sources" aria-selected="true">Sources & deliveries</button><button type="button" data-view="assistant" aria-selected="false">Assistant</button></nav>':""}<div class="il-home${withAssistant?"":" ls-solo"}" data-lead-home><div class="il-main"><header class="ls-head"><h2>Lead import</h2><p>Where your new leads come from. Each source sends leads straight into your pipeline.</p></header><div data-ls-home><section class="ls-section" data-ls-group="mine" hidden><h3 class="ls-label">Your sources</h3><div class="ls-grid" data-ls-grid="mine"></div></section><section class="ls-section"><h3 class="ls-label" data-ls-add-label>Add a source</h3><div class="ls-grid" data-ls-grid="add"><p class="ls-meta">Loading sources…</p></div></section></div><div data-ls-open hidden></div><section class="ls-section"><div class="ls-section-head"><h3 class="ls-label">Recent deliveries <span class="fm-ui-help" tabindex="0" role="button" aria-label="About lead deliveries" data-fm-tooltip="Every lead a source sends, and what happened to it. Review uncertain outcomes before retrying an import.">i</span></h3><button type="button" class="ls-btn" data-history-refresh aria-label="Refresh deliveries">Refresh</button></div><div data-lead-history aria-live="polite"></div></section></div>${withAssistant?'<aside class="ic-chat" data-chat aria-label="Lead import assistant"><div class="il-chat-note">Loading assistant…</div></aside>':""}</div><section class="il-detail" data-lead-detail hidden><div class="il-detail-toolbar"><button type="button" class="ls-back" data-back-leads>← Lead import</button></div><div class="il-detail-host" data-detail-host></div></section>`;
-    let next="",items=[],generation=0,disposed=false,assistant=null,detailController=null,openController=null,sources=[];
+    root.innerHTML=`${withAssistant?'<nav class="il-mobile-nav" aria-label="Lead import workspace"><button type="button" data-view="sources" aria-selected="true">Sources & deliveries</button><button type="button" data-view="assistant" aria-selected="false">Assistant</button></nav>':""}<div class="il-home${withAssistant?"":" ls-solo"}" data-lead-home><div class="il-main"><header class="ls-head"><p>Where your new leads come from. Each source sends leads straight into your pipeline.</p></header><div data-ls-home><section class="ls-section" data-ls-group="mine" hidden><h3 class="ls-label">Your sources</h3><div class="ls-grid" data-ls-grid="mine"></div></section><section class="ls-section"><h3 class="ls-label" data-ls-add-label>Add a source</h3><div class="ls-grid" data-ls-grid="add"><p class="ls-meta">Loading sources…</p></div></section></div><div data-ls-open hidden></div><section class="ls-section"><div class="ls-section-head"><h3 class="ls-label">Recent deliveries <span class="fm-ui-help" tabindex="0" role="button" aria-label="About lead deliveries" data-fm-tooltip="Every lead a source sends, and what happened to it. Review uncertain outcomes before retrying an import.">i</span></h3><button type="button" class="ls-btn" data-history-refresh aria-label="Refresh deliveries">Refresh</button></div><div data-lead-history aria-live="polite"></div></section></div>${withAssistant?'<aside class="ic-chat" data-chat aria-label="Lead import assistant"><div class="il-chat-note">Loading assistant…</div></aside>':""}</div><section class="il-detail" data-lead-detail hidden><div class="il-detail-toolbar"><button type="button" class="ls-back" data-back-leads>← Lead import</button></div><div class="il-detail-host" data-detail-host></div></section>`;
+    let next="",items=[],generation=0,disposed=false,assistant=null,detailController=null,openController=null,sources=[],openId="";
     const switchView=view=>{root.dataset.mobileView=view;root.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.view===view)));};
     root.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>switchView(b.dataset.view));
     const chat=root.querySelector('[data-chat]');
@@ -737,9 +737,9 @@
       if(disposed)detailController.destroy();
     }
     root.querySelector('[data-back-leads]').onclick=()=>{detailController?.destroy();detailController=null;root.querySelector('[data-detail-host]').replaceChildren();root.querySelector('[data-lead-home]').hidden=false;root.querySelector('[data-lead-detail]').hidden=true;const nav=root.querySelector('.il-mobile-nav');if(nav)nav.hidden=false;loadSources();refresh();};
-    const closeSource=()=>{openController?.destroy();openController=null;openHost.replaceChildren();openHost.hidden=true;home.hidden=false;loadSources();};
+    const closeSource=()=>{openController?.destroy();openController=null;openId="";openHost.replaceChildren();openHost.hidden=true;home.hidden=false;loadSources();paintDeliveries();};
     async function openSource(id){
-      openController?.destroy();home.hidden=true;openHost.hidden=false;openHost.replaceChildren();
+      openController?.destroy();home.hidden=true;openHost.hidden=false;openHost.replaceChildren();openId=id;paintDeliveries();
       const host=document.createElement('div');openHost.append(host);
       openController=await mountLeadSource(host,{orgId,branchId,source:id,sources,onBack:closeSource,
         onChanged:({enabled}={})=>{refresh();if(enabled&&!assistant&&window.PlatformAPI?.appFlags?.has?.('platform','connections'))remount(id);},
@@ -750,7 +750,7 @@
     let remounted=null;
     function remount(id){if(disposed)return;disposed=true;openController?.destroy();assistant?.destroy();window.removeEventListener('fm:connection-updated',onConnectionUpdated);
       remounted=mountLeadSources(root,{orgId,branchId}).then(c=>{c.open?.(id);return c;});}
-    const tile=s=>`<button type="button" class="ls-tile" data-ls-source="${esc(s.id)}" data-status="${esc(s.status)}">${mark(s)}<span class="ls-tile-text"><strong>${esc(s.title)}</strong><span>${esc(s.status==="connected"||s.status==="attention"?s.items.map(i=>i.name).join(", "):s.description)}</span></span>${sourceBadge(s)}</button>`;
+    const tile=s=>`<button type="button" class="ls-tile" data-ls-source="${esc(s.id)}" data-status="${esc(s.status)}">${mark(s)}<span class="ls-tile-text"><strong>${esc(s.title)}</strong><span>${esc(s.status==="connected"||s.status==="attention"?s.items.map(i=>i.name===s.title?i.detail:i.name).join(", "):s.description)}</span></span>${sourceBadge(s)}</button>`;
     async function loadSources(){
       const mine=root.querySelector('[data-ls-grid="mine"]'),add=root.querySelector('[data-ls-grid="add"]');
       try{
@@ -771,9 +771,12 @@
       if(kind==='publication')return 'Imported by an app';
       return String(id||'');};
     const STATE_TONE={imported:'connected',failed:'attention',uncertain:'attention',rejected:'off',dismissed:'off'};
+    // With a source open, its own deliveries only.
+    const fromOpen=r=>{const s=openId&&sources.find(x=>x.id===openId);if(!s)return true;const [kind,key]=String(r.source_id||'').split(':');
+      return s.setup==='google_lsa'?kind==='google-lsa':s.setup==='email_inbox'?kind==='email':kind==='connection'&&s.items.some(i=>i.id===key);};
     function paintDeliveries(){
       const area=root.querySelector('[data-lead-history]');
-      area.innerHTML=items.map(r=>`<div class="ic-row ls-delivery"><div class="ls-delivery-main"><div class="ls-item-title">${badge(STATE_TONE[r.state]||'muted',r.state)}<strong>${esc(sourceName(r.source_id))}</strong></div><p class="ls-meta" title="${esc(r.source_id)} · ${esc(r.external_id)}">Lead ${esc(r.external_id)} · ${esc(ago(r.updated_at))}${Number(r.attempts)>1?` · ${esc(r.attempts)} attempts`:''}</p>${r.reason?`<p class="ls-meta">${esc(r.reason)}</p>`:''}</div><div class="ls-item-actions">${r.project_id?`<button type="button" class="ls-btn" data-project="${esc(r.project_id)}">Open project</button>`:''}${r.state==='uncertain'?`<button type="button" class="ls-btn" data-review="${esc(r.id)}">Review</button>`:''}</div></div>`).join('')||'<p class="ls-meta ls-empty">No deliveries yet. Leads appear here as soon as a source sends one.</p>';
+      area.innerHTML=items.filter(fromOpen).map(r=>`<div class="ic-row ls-delivery"><div class="ls-delivery-main"><div class="ls-item-title">${badge(STATE_TONE[r.state]||'muted',r.state)}<strong>${esc(sourceName(r.source_id))}</strong></div><p class="ls-meta" title="${esc(r.source_id)} · ${esc(r.external_id)}">Lead ${esc(r.external_id)} · ${esc(ago(r.updated_at))}${Number(r.attempts)>1?` · ${esc(r.attempts)} attempts`:''}</p>${r.reason?`<p class="ls-meta">${esc(r.reason)}</p>`:''}</div><div class="ls-item-actions">${r.project_id?`<button type="button" class="ls-btn" data-project="${esc(r.project_id)}">Open project</button>`:''}${r.state==='uncertain'?`<button type="button" class="ls-btn" data-review="${esc(r.id)}">Review</button>`:''}</div></div>`).join('')||`<p class="ls-meta ls-empty">${openId?'No deliveries from this source yet.':'No deliveries yet. Leads appear here as soon as a source sends one.'}</p>`;
       if(next)area.insertAdjacentHTML('beforeend','<button type="button" class="ls-btn" data-more>Load more</button>');
       area.querySelector('[data-more]')?.addEventListener('click',()=>refresh(true));
       area.querySelectorAll('[data-project]').forEach(b=>b.onclick=()=>window.FirstMateProjectWindows?.open({id:b.dataset.project}));
