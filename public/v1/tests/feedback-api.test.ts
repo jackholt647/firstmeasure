@@ -448,7 +448,9 @@ test("asking one customer for a review before feedback is set up runs the quick 
   const { feedbackTools, FEEDBACK_AUTOMATION_STEP } = await import("../feedback/assistant.js");
   const { agenticSubflow } = await import("../flows/agentic.js");
   const tool = (name: string) => feedbackTools.find((entry) => entry.name === name)!;
-  const run = (): any => ({ agentId: "assistant", orgId, branchId: "default", userId, ctx, subjectId: "project:proj_review_now", input: {}, scratch: {}, settings: {}, actions: [], changeLog: [], renders: [], trace: [] });
+  let last: any = null;
+  const asReplies = (_: unknown) => last.renders.find((render: any) => render.type === "reply_options")?.suggested_replies;
+  const run = (): any => (last = { agentId: "assistant", orgId, branchId: "default", userId, ctx, subjectId: "project:proj_review_now", input: {}, scratch: {}, settings: {}, actions: [], changeLog: [], renders: [], trace: [] });
   await createProject(orgId, "proj_review_now", "Robin Castellano");
   const { feedbackRequestSummary } = await import("../feedback/service.js");
   const requests = async () => ((await feedbackRequestSummary(orgId, { project_id: "proj_review_now" })) as any).requests || [];
@@ -473,6 +475,7 @@ test("asking one customer for a review before feedback is set up runs the quick 
   assert.equal(sent.ok, true, JSON.stringify(sent));
   assert.ok(sent.sent.length > 0, JSON.stringify(sent));
   assert.match(sent.automation_offer, /automation/);
+  assert.deepEqual(asReplies(sent), ["Set that up", "Not now"]);
   assert.equal((await requests()).length, 1);
   // Feedback counts as set up now: the quick setup is not offered again, and a second ask says it was sent already.
   assert.equal(await agenticSubflow(run(), "feedback", { project_id: "proj_review_now" }), null);
