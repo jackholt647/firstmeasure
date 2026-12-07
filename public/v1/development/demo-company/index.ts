@@ -32,6 +32,7 @@ export { DEMO_STAGES, DEMO_BOARD_ID, DEMO_LOST_COLUMN, DEMO_PRODUCTION_BOARDS, t
 export { DEMO_PROFILES, DEMO_TRADES, DEFAULT_DEMO_PROFILE, demoProfileTimezone, demoTrades, type DemoTrade, type DemoTrades, type DemoProfileId } from './profile.js';
 
 export type DemoCompanyInput = { profile?: DemoProfileId | string; trades?: Partial<Record<DemoTrade, boolean>> | null; yard_address?: JsonObject; /** IANA zone; default the profile's (America/New_York). */ time_zone?: string };
+export type DemoSub = { id: string; name: string };
 export type DemoCompany = {
   profile: DemoProfileId;
   trades: DemoTrades;
@@ -47,7 +48,8 @@ export type DemoCompany = {
   productionManager: string;
   serviceTech: string;
   crews: { id: string; key: string; name: string; leadId: string; memberIds: string[] }[];
-  subs: { gutters: string[]; siding: string[] };
+  /** The subcontractors of each trade, with the names their schedule refs carry (GP-601). */
+  subs: { gutters: DemoSub[]; siding: DemoSub[] };
   equipment: { yardId: string; units: Record<string, string> };
   /** The Sales board: every new lead and project starts on it. */
   boardId: string;
@@ -94,7 +96,7 @@ export async function demoCompany(ctx: PlatformAuthContext, input: DemoCompanyIn
     people: Object.fromEntries(ids.people),
     gmId: person('gm'), officeManagerId: person('morgan'), salesReps: ['derek', 'sam', 'jasmine'].map(person).filter(Boolean),
     productionManager: person('alex'), serviceTech: person('frank'),
-    crews, subs: { gutters: subs.gutters.map((entry) => entry.id), siding: subs.siding.map((entry) => entry.id) },
+    crews, subs,
     equipment: { yardId: equipment.yardId, units: equipment.units },
     boardId: board.boardId, productionBoards: board.productionBoards, boardRootId: board.boardRootId, lostColumnId: board.lostColumnId, stages: board.stages,
     templates: documents.templates, pricebook: pricebook.ids, paymentSchedule: documents.paymentSchedule, paySheets, dashboards

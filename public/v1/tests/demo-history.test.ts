@@ -120,6 +120,8 @@ test('a sample of the demo history is written through the writers with backdated
     const d = p.data as any;
     assert.ok(d.created_at < '2025-12-01' && d.lead_source?.received_at === d.created_at, 'the lead arrived when the plan says');
     assert.ok(d.lead_source?.kind);
+    // Every assignee on the calendar is shown by its name: a ref saved without one showed the id (GP-601).
+    for (const e of d.events || []) for (const r of e.resource_refs || []) if (r.role === 'crew' || r.role === 'assignee') assert.ok(r.name && r.name !== r.id, `${e.title}: ${r.kind} ${r.id} has no name`);
   }
   // Every job that went to production has a note pinned for the crew, by someone who manages projects.
   const pins = await (await import('../channels/storage.js')).getChannelsDatabase().prepare("SELECT text, pinned_by, metadata_json FROM messages WHERE organization_id = ? AND pinned_at IS NOT NULL").all(ctx.orgId) as any[];
