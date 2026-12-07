@@ -302,3 +302,16 @@ test("a stored layout that still names the retired Instructions tile draws its o
   assert.deepEqual(resolved.layout.tiles.map((tile) => tile.tile), ["job_header", "photos"]);
   assert.ok(!("notes" in CREW_JOB_TILE_KINDS));
 });
+
+test("the platform's visit workflows (config library visit_workflow) give every visit exactly what the coded fallback gave", async () => {
+  const { platformVisitWorkflow } = await import("../platform/overview/visit-workflow.js");
+  const { beforeDefaultVisitWorkflow } = await import("./fixtures/visit-workflow-before.js");
+  const folder = path.resolve(here, "../config-library/snapshot/visit_workflow");
+  const entries = ["production", "sales"].map((id) => ({ id, data: JSON.parse(readFileSync(path.join(folder, `${id}.json`), "utf8")).data }));
+  const types = ["", "sales_appointment", "Estimate", "consultation", "roof_work", "repair", "inspection", "project_work"];
+  const texts = [undefined, { on_my_way: false }, { on_my_way: true }];
+  for (const type of types) for (const customer_texts of texts) for (const field of ["event_type_default_id", "type_id", "kind"]) {
+    const event = { [field]: type, department_ids: ["dept_sales"], appointment_configuration: customer_texts ? { customer_texts } : {} };
+    assert.deepEqual(platformVisitWorkflow(event, entries, ["roof_replacement"]), beforeDefaultVisitWorkflow(event), `${field}=${type} ${JSON.stringify(customer_texts)}`);
+  }
+});
