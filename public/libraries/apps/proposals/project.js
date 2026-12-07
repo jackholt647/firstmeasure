@@ -8064,7 +8064,7 @@
       .r-builder-scope-heading-copy{min-width:0;display:grid;gap:2px}
       .r-builder-scope-heading-copy strong{font-size:12px;font-weight:1000;color:#111827}
       .r-builder-scope-heading-copy span{font-size:10px;font-weight:850;color:#667085}
-      .r-builder-scope-build{min-width:0;height:38px;border:1px solid var(--primary,#d93025);border-radius:9px;background:var(--primary,#d93025);color:#fff;padding:0 13px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:11px;font-weight:1000;white-space:nowrap;cursor:pointer;box-shadow:0 7px 16px rgba(var(--primary-rgb,217,48,37),.18)}
+      .r-builder-scope-build{min-width:0;height:38px;border:1px solid var(--primary,#d93025);border-radius:9px;background:var(--primary,#d93025);color:var(--on-primary,#fff);padding:0 13px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:11px;font-weight:1000;white-space:nowrap;cursor:pointer;box-shadow:0 7px 16px rgba(var(--primary-rgb,217,48,37),.18)}
       .r-builder-scope-build:hover:not(:disabled){filter:brightness(.96);transform:translateY(-1px)}
       .r-builder-scope-build:disabled{border-color:#d0d5dd;background:#eaecf0;color:#98a2b3;box-shadow:none;cursor:not-allowed}
       .r-builder-scope-empty{display:grid;gap:5px;justify-items:center}
@@ -8102,7 +8102,7 @@
       .r-builder-scope-total.compact strong{font-size:12px;line-height:1.15;color:#101828}
       .r-builder-main-actions{position:sticky;bottom:0;margin-top:auto;padding:12px 0 0;background:linear-gradient(to bottom,rgba(243,246,249,0),#f3f6f9 12px);display:flex;align-items:center;justify-content:space-between;gap:12px;z-index:3}
       .r-builder-main-actions .r-proposal-template-action{width:auto;min-width:120px}
-      .r-builder-main-actions .r-proposal-template-action.primary{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:#fff}
+      .r-builder-main-actions .r-proposal-template-action.primary{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}
       .r-builder-sidebar-section{border-bottom:1px solid rgba(15,23,42,.08);background:#fff}
       .r-builder-sidebar-section-head{width:100%;border:0;background:#fff;padding:9px 0 9px 8px;text-align:left;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;cursor:pointer;border-left:4px solid var(--scope-color,var(--primary,#d93025))}
       .r-builder-sidebar-section-head strong{font-size:11px;font-weight:1000;color:#111827;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -8221,7 +8221,7 @@
         #rProposalPreview .r-builder-mobile-step:first-child::before{display:none}
         #rProposalPreview .r-builder-mobile-step.complete::before,#rProposalPreview .r-builder-mobile-step.active::before{background:var(--primary,#d93025)}
         #rProposalPreview .r-builder-mobile-step span{position:relative;z-index:1;width:24px;height:24px;border:2px solid #d0d5dd;border-radius:999px;background:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:1000;line-height:1}
-        #rProposalPreview .r-builder-mobile-step.complete span{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:#fff}
+        #rProposalPreview .r-builder-mobile-step.complete span{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}
         #rProposalPreview .r-builder-mobile-step.active span{border-color:var(--primary,#d93025);color:var(--primary-readable,var(--primary,#d93025));box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.10)}
         #rProposalPreview .r-builder-mobile-footer .r-builder-main-actions{position:static;margin:0;padding:0;background:transparent;display:grid;grid-template-columns:1fr 1.35fr;gap:8px}
         #rProposalPreview .r-builder-mobile-footer .r-builder-main-actions .r-proposal-template-action{width:100%;min-width:0;min-height:42px}
@@ -9066,7 +9066,7 @@
         <div class="r-proposal-workspace-head"><button type="button" class="r-proposal-back" data-builder-cancel-to-list aria-label="${(globalThis.PlatformLanguage?.htmlText("proposals","m_121372231b5699","Back") ?? "Back")}"><i class="fas fa-arrow-left"></i></button><div><strong>${(globalThis.PlatformLanguage?.htmlText("proposals","m_6a4cec49d93dbd","Project Scope") ?? "Project Scope")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("proposals","m_ae5c3544315a73","Choose how to scope this proposal.") ?? "Choose how to scope this proposal.")}</span></div></div>
         <div style="display:flex;flex-direction:column;gap:8px">
           <button type="button" style="width:100%;border:1px solid rgba(var(--primary-rgb,217,48,37),.38);background:rgba(var(--primary-rgb,217,48,37),.07);border-radius:14px;padding:10px;text-align:left;display:grid;grid-template-columns:26px 1fr;gap:9px;align-items:center">
-            <span style="width:26px;height:26px;border-radius:999px;background:var(--primary,#d93025);color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:1000">1</span>
+            <span style="width:26px;height:26px;border-radius:999px;background:var(--primary,#d93025);color:var(--on-primary,#fff);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:1000">1</span>
             <span style="display:flex;flex-direction:column;gap:2px"><strong style="font-size:11px;font-weight:1000;color:#111827">${(globalThis.PlatformLanguage?.htmlText("proposals","m_6a4cec49d93dbd","Project Scope") ?? "Project Scope")}</strong><span style="font-size:10px;font-weight:800;color:#667085;letter-spacing:0">${(globalThis.PlatformLanguage?.htmlText("proposals","m_e17f9eaa3f43a2","Current") ?? "Current")}</span></span>
           </button>
         </div>
