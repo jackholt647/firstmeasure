@@ -528,9 +528,24 @@
     };
   }
 
-  function registerApp(definition = {}){
+  function registerApp(registered = {}){
+    const appId = cleanText(registered.id);
+    // A version of an app with split-test versions (below) is kept aside; the picked one is the app. A version is
+    // the control's app (who has it, when it is on, its name and place) with its own code.
+    const variant = cleanText(registered.variant) || (declaredVariants(appId).length ? controlVariantId(appId) : '');
+    const control = variant && variant !== controlVariantId(appId) ? variantDefs.get(appId)?.get(controlVariantId(appId)) : null;
+    const definition = control
+      ? { ...Object.fromEntries(VARIANT_INHERITED.filter((key) => control[key] !== undefined).map((key) => [key, control[key]])), ...registered }
+      : registered;
     const app = normalizeApp(definition);
-    const previous = apps.get(app.id) || {};
+    if (variant) {
+      if (!variantDefs.has(app.id)) variantDefs.set(app.id, new Map());
+      variantDefs.get(app.id).set(variant, registered);
+      app.variant = variant;
+      if (apps.has(app.id) && variant !== pickedVariant(app.id)) return apps.get(app.id);
+    }
+    const installed = apps.get(app.id);
+    const previous = (installed && (!variant || installed.variant === variant) ? installed : null) || {};
     const manifest = manifests.get(app.id) || {};
     const merged = {
       ...manifest,
@@ -983,8 +998,188 @@
       await ensureBundles(manifest);
       app = apps.get(id) || app;
     }
+    if (cleanText(app?.variant) && app.variant !== pickedVariant(id)) app = await installVariant(id) || app;
     return app;
   }
+
+  // ---- Split-test versions (GP-607, docs/architecture/dev-console.md "App versions") ----------------------------
+  // A manifest entry may list `variants: [{ id, label, bundles }]`, the first being the control (what the entry's own
+  // bundles load); a version's file registers the app with `variant: '<id>'`. Which one opens is the person's pick,
+  // `app_variants` in their preferences, followed only for the development tools audience (the dev console's: never
+  // in demo mode or production). Everyone else always gets the control.
+  const variantDefs = new Map();
+  const variantPicks = new Map();
+  const VARIANT_INHERITED = ['enabled', 'visible', 'order', 'title', 'label', 'terminologyKey', 'icon', 'access', 'capability', 'surfaces', 'regions', 'requiresContext'];
+  function declaredVariants(id){
+    const list = manifests.get(cleanText(id))?.variants;
+    return Array.isArray(list) ? list.filter((entry) => cleanText(entry?.id)) : [];
+  }
+  function controlVariantId(id){ return cleanText(declaredVariants(id)[0]?.id) || 'control'; }
+  function frameWindows(){
+    const list = [root];
+    try { if (root.top && root.top !== root) list.push(root.top); } catch (_) {}
+    return list;
+  }
+  function variantsOn(){
+    return frameWindows().some((win) => { try { return !!win.FirstMateDevConsole; } catch (_) { return false; } });
+  }
+  function storedVariantPick(id){
+    for (const win of frameWindows()) {
+      try {
+        const picks = win.Portal?.currentUser?.identity?.preferences?.app_variants;
+        if (picks && typeof picks === 'object' && cleanText(picks[id])) return cleanText(picks[id]);
+      } catch (_) {}
+    }
+    return '';
+  }
+  function pickedVariant(appId){
+    const id = cleanText(appId);
+    const list = declaredVariants(id);
+    if (list.length < 2 || !variantsOn()) return controlVariantId(id);
+    const pick = variantPicks.has(id) ? variantPicks.get(id) : storedVariantPick(id);
+    return list.some((entry) => cleanText(entry.id) === pick) ? pick : controlVariantId(id);
+  }
+  /** Loads the picked version's files if needed and makes it the app. Resolves with the app, or null. */
+  async function installVariant(appId){
+    const id = cleanText(appId);
+    const pick = pickedVariant(id);
+    if (!variantDefs.get(id)?.has(pick)) {
+      const declared = declaredVariants(id).find((entry) => cleanText(entry.id) === pick);
+      const bundles = normalizeBundleList(declared || {});
+      await ensureBundles(bundles.length ? { bundles } : (manifests.get(id) || {}));
+    }
+    const definition = variantDefs.get(id)?.get(pick);
+    if (!definition || pickedVariant(id) !== pick) return null;
+    return apps.get(id)?.variant === pick ? apps.get(id) : registerApp({ ...definition, variant:pick });
+  }
+  /** Puts every app whose installed version is not the picked one right, and tells the hosts to open it again. */
+  async function reconcileVariants(){
+    for (const id of [...variantDefs.keys()]) {
+      const installed = cleanText(apps.get(id)?.variant);
+      if (!installed || installed === pickedVariant(id)) continue;
+      const app = await installVariant(id).catch((error) => { console.warn(`App version failed to load: ${id}`, error); return null; });
+      if (app) dispatch('fm:embeddable-apps:variant-changed', { appId:id, variant:app.variant });
+    }
+  }
+  const variants = {
+    /** [{ id, label, control, active }] for an app with more than one version, for the dev audience; else []. */
+    list(appId){
+      const id = cleanText(appId);
+      const list = declaredVariants(id);
+      if (list.length < 2 || !variantsOn()) return [];
+      const picked = pickedVariant(id);
+      return list.map((entry, index) => ({ id:cleanText(entry.id), label:cleanText(entry.label || entry.id), control:index === 0, active:cleanText(entry.id) === picked }));
+    },
+    picked: pickedVariant,
+    enabled: variantsOn,
+    /** Picks the version this person opens: shown at once here, saved to their preferences for every page. */
+    async pick(appId, variantId){
+      const id = cleanText(appId);
+      const next = cleanText(variantId);
+      if (!variantsOn() || !declaredVariants(id).some((entry) => cleanText(entry.id) === next)) return false;
+      variantPicks.set(id, next);
+      await reconcileVariants();
+      const app = await installVariant(id);
+      try { variantChannel?.postMessage({ appId:id, variant:next }); } catch (_) {}
+      const prefs = root.PlatformAPI?.preferences;
+      if (typeof prefs?.patch === 'function') {
+        const control = next === controlVariantId(id);
+        const result = await prefs.patch({ app_variants:{ [id]:control ? null : next } }).catch((error) => { console.warn('App version pick was not saved', error); return null; });
+        const saved = result?.preferences?.app_variants;
+        const identity = root.Portal?.currentUser?.identity;
+        if (identity && saved && typeof saved === 'object') identity.preferences = { ...(identity.preferences || {}), app_variants:saved };
+      }
+      return !!app;
+    },
+    /**
+     * The development marker for a tile in More apps (the portal's and a window's Edit view): the open version's name,
+     * a tap opens the list of versions. '' for an app with one version and for anyone outside the dev audience.
+     */
+    marker(appId){
+      const list = variants.list(appId);
+      if (!list.length) return '';
+      const active = list.find((entry) => entry.active) || list[0];
+      const words = `Version: ${active.label}. Pick a version`;
+      return `<button type="button" class="fm-app-variant-marker" data-fm-app-variant="${escapeHtml(appId)}" aria-haspopup="menu" aria-label="${escapeHtml(words)}" data-fm-tooltip="${escapeHtml(words)}"><i class="fas fa-code-branch" aria-hidden="true"></i>${escapeHtml(active.label)}</button>`;
+    },
+    /** Wires the markers inside `container`: picking a version saves it and calls `onPicked(appId, variantId)`. */
+    bind(container, { onPicked, signal } = {}){
+      if (!container?.querySelectorAll) return;
+      variantStyles(container.ownerDocument || document);
+      container.querySelectorAll('[data-fm-app-variant]').forEach((button) => {
+        const open = (event) => { event.preventDefault(); event.stopPropagation(); openVariantMenu(button, onPicked); };
+        button.addEventListener('click', open, signal ? { signal } : undefined);
+        // A tile that is dragged or that opens its app on pointerdown must not see the marker's press.
+        button.addEventListener('pointerdown', (event) => event.stopPropagation(), signal ? { signal } : undefined);
+      });
+    }
+  };
+  function variantStyles(doc){
+    if (doc.getElementById('fmAppVariantCss')) return;
+    const style = doc.createElement('style');
+    style.id = 'fmAppVariantCss';
+    style.textContent = `
+.fm-app-variant-marker{position:absolute;z-index:3;right:7px;bottom:7px;display:inline-flex;align-items:center;gap:4px;max-width:calc(100% - 14px);height:18px;padding:0 6px;border:1px dashed #7a5af8;border-radius:99px;background:#f4f3ff;color:#5925dc;font-family:inherit;font-size:9px;font-weight:800;line-height:1;letter-spacing:.02em;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fm-app-variant-marker i{font-size:8px}.fm-app-variant-marker:hover,.fm-app-variant-marker:focus-visible,.fm-app-variant-marker[aria-expanded=true]{background:#7a5af8;color:#fff;border-style:solid;outline:none}
+.fm-app-variant-menu{position:fixed;z-index:2147483600;min-width:150px;padding:4px;border:1px solid var(--fm-border,#e4e7ec);border-radius:10px;background:var(--fm-surface,#fff);box-shadow:0 12px 32px rgba(16,24,40,.22);font-family:inherit;font-size:12px;font-weight:600;line-height:1.3;color:var(--fm-text,#1d2939)}
+.fm-app-variant-menu header{padding:6px 8px 4px;color:#7a5af8;font-size:9px;font-weight:900;letter-spacing:.08em;text-transform:uppercase}
+.fm-app-variant-menu button{display:flex;align-items:center;gap:8px;width:100%;padding:7px 8px;border:0;border-radius:7px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.fm-app-variant-menu button:hover,.fm-app-variant-menu button:focus-visible{background:var(--fm-surface-hover,#f2f4f7);outline:none}
+.fm-app-variant-menu button i{width:12px;color:#7a5af8;font-size:10px}.fm-app-variant-menu small{margin-left:auto;color:var(--fm-text-muted,#98a2b3);font-size:10px;font-weight:700}`;
+    (doc.head || doc.documentElement).append(style);
+  }
+  let variantMenu = null;
+  function closeVariantMenu(){
+    if (!variantMenu) return;
+    variantMenu.dispose();
+    variantMenu = null;
+  }
+  function openVariantMenu(button, onPicked){
+    const reopen = variantMenu?.button === button;
+    closeVariantMenu();
+    if (reopen) return;
+    const appId = cleanText(button.dataset.fmAppVariant);
+    const list = variants.list(appId);
+    if (!list.length) return;
+    const doc = button.ownerDocument;
+    const menu = doc.createElement('div');
+    menu.className = 'fm-app-variant-menu';
+    menu.setAttribute('role', 'menu');
+    menu.innerHTML = `<header>Dev · versions</header>${list.map((entry) => `<button type="button" role="menuitemradio" aria-checked="${entry.active ? 'true' : 'false'}" data-variant="${escapeHtml(entry.id)}"><i class="fas ${entry.active ? 'fa-check' : ''}" aria-hidden="true"></i>${escapeHtml(entry.label)}${entry.control ? '<small>control</small>' : ''}</button>`).join('')}`;
+    (doc.body || doc.documentElement).append(menu);
+    const rect = button.getBoundingClientRect();
+    const view = doc.defaultView || root;
+    const width = menu.offsetWidth, height = menu.offsetHeight;
+    menu.style.left = `${Math.max(8, Math.min(rect.left, view.innerWidth - width - 8))}px`;
+    menu.style.top = `${rect.bottom + 6 + height > view.innerHeight - 8 ? Math.max(8, rect.top - height - 6) : rect.bottom + 6}px`;
+    button.setAttribute('aria-expanded', 'true');
+    const outside = (event) => { if (!menu.contains(event.target) && event.target !== button && !button.contains(event.target)) closeVariantMenu(); };
+    const keys = (event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeVariantMenu(); button.focus?.({ preventScroll:true }); } };
+    doc.addEventListener('pointerdown', outside, true);
+    doc.addEventListener('keydown', keys, true);
+    variantMenu = { button, dispose(){ menu.remove(); button.setAttribute('aria-expanded', 'false'); doc.removeEventListener('pointerdown', outside, true); doc.removeEventListener('keydown', keys, true); } };
+    menu.querySelectorAll('[data-variant]').forEach((option) => option.addEventListener('click', async (event) => {
+      event.stopPropagation();
+      const variantId = option.dataset.variant;
+      closeVariantMenu();
+      await variants.pick(appId, variantId);
+      onPicked?.(appId, variantId);
+    }));
+    menu.querySelector('[aria-checked=true]')?.focus?.({ preventScroll:true });
+  }
+  // A pick made in one frame (the portal or a project window) reaches every other one on this device.
+  const variantChannel = (() => { try { return new BroadcastChannel('fm-app-variants'); } catch (_) { return null; } })();
+  if (variantChannel) variantChannel.onmessage = (event) => {
+    const id = cleanText(event.data?.appId);
+    if (!id) return;
+    variantPicks.set(id, cleanText(event.data?.variant));
+    void reconcileVariants();
+  };
+  // The dev console answers who is in the audience after the page starts: picks made earlier take effect then.
+  for (const win of frameWindows()) {
+    try { win.addEventListener('fm:dev-console:ready', () => { void reconcileVariants(); }); } catch (_) {}
+  }
+  root.addEventListener?.('fm:user-preferences:updated', () => { void reconcileVariants(); });
 
   function prepareApp(appId){
     if (!preparingApps.has(appId)) {
@@ -1222,6 +1417,7 @@
     createAppInstance,
     evaluateAccess,
     appVisibleHere,
+    variants,
     diagnostics,
     escapeHtml,
     clone

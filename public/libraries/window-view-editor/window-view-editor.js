@@ -227,6 +227,9 @@
     (doc.head || doc.documentElement).append(style);
   }
 
+  // An app with split-test versions carries the dev marker for picking one (development tools audience only).
+  function variantMarker(appId){ try { return root.FirstMateEmbeddableApps?.variants?.marker?.(appId) || ''; } catch (_) { return ''; } }
+
   // ---- The editor ---------------------------------------------------------------------------------------------
   /**
    * create({ kind, strip, cover, apps, header, onOpenApp, onChange, onToggle, title })
@@ -345,6 +348,7 @@
           <button type="button" class="fm-wve-open" data-wve-open="${esc(app.appId)}" aria-label="${esc(`Open ${app.label}`)}"></button>
           <button type="button" class="fm-wve-pin${app.pinned ? ' is-pinned' : ''}${pop === app.appId ? ' is-pop' : ''}" data-wve-tile-pin="${esc(app.appId)}" aria-pressed="${app.pinned ? 'true' : 'false'}" aria-label="${esc(pinWords)}" title="${esc(pinWords)}"><i class="fas fa-thumbtack" aria-hidden="true"></i></button>
           ${pill}<span class="fm-wve-icon"><i class="fas ${esc(app.icon || 'fa-circle')}" aria-hidden="true"></i></span><span class="fm-wve-label">${esc(app.label)}</span>
+          ${variantMarker(app.appId)}
         </article>`;
       };
       const items = header();
@@ -380,6 +384,13 @@
         options.onOpenApp?.(app);
       }));
       bindReorder();
+      // Picking a split-test version (development only, GP-607) opens the app in it.
+      root.FirstMateEmbeddableApps?.variants?.bind?.(overlay, { onPicked:(appId) => {
+        const app = apps().find((entry) => entry.appId === appId);
+        if (!app) return;
+        close({ restoreFocus:false });
+        options.onOpenApp?.(app);
+      } });
       overlay.querySelectorAll('[data-wve-header-toggle]').forEach((button) => button.addEventListener('click', (event) => { event.stopPropagation(); toggleHeader(button.dataset.wveHeaderToggle); }));
       if (focusSelector) overlay.querySelector(focusSelector)?.focus({ preventScroll:true });
     }

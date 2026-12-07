@@ -2641,6 +2641,18 @@
     });
   }
 
+  // A split-test version picked in More apps (development only, GP-607): a portal tab of that app opens again in it,
+  // now if it is showing, else the next time it is opened.
+  window.addEventListener('fm:embeddable-apps:variant-changed', (event) => {
+    const appId = cleanText(event.detail?.appId);
+    for (const tab of [...TabRegistry.tabs.values()].filter((entry) => appId && entry.appId === appId && TabRegistry.mounted.has(entry.id))) {
+      try { TabRegistry.handles.get(tab.id)?.destroy?.(); } catch (error) { console.warn('App version remount failed', error); }
+      TabRegistry.handles.delete(tab.id);
+      TabRegistry.mounted.delete(tab.id);
+      if (TabRegistry.activeId === tab.id) activateTab(tab.id, false, { source:'app-variant' });
+    }
+  });
+
   function removePortalTabEntry(id, options = {}){
     if (!id || !TabRegistry.tabs.has(id)) return;
     const wasActive = TabRegistry.activeId === id;
@@ -3714,6 +3726,11 @@
     return !!(!entry?.offered && setup && setup.launchable && setup.mode === 'required' && setup.status !== 'complete');
   }
 
+  // An app with split-test versions carries a dev marker for picking one (development tools audience only, GP-607).
+  function launcherVariantMarker(entry){
+    try { return window.FirstMateEmbeddableApps?.variants?.marker?.(entry?.appId) || ''; } catch (_) { return ''; }
+  }
+
   function openLauncherEntry(entry){
     if (!entry) return;
     closeAdvancedAppMenu({ restoreFocus:false });
@@ -3774,6 +3791,7 @@
         </div>
         <button type="button" class="fm-advanced-app-open" data-advanced-app-open="${escapeHtml(entry.key)}" aria-label="${setupRequired ? 'Set up' : 'Open'} ${escapeHtml(entry.label)}"><strong>${entry.pinned && entry.appId === homeAppId ? `<i class="fas fa-house fm-advanced-app-home" data-advanced-app-home title="${(globalThis.PlatformLanguage?.htmlText("platform","m_ca7b8b550c1acc","Home: the app that opens first") ?? "Home: the app that opens first")}" aria-hidden="true"></i>` : ''}${escapeHtml(entry.label)}</strong></button>
         ${subviewExtras.html}
+        ${launcherVariantMarker(entry)}
       </article>`;
     };
 
@@ -3867,6 +3885,11 @@
     }, { signal }));
     overlay.querySelector('[data-advanced-apps-edit]')?.addEventListener('click', () => setEditing(!advancedAppMenuEditing), { signal });
     window.FirstMateLeftColumnPins?.bindOverlay?.(overlay, { signal });
+    // A split-test version picked from a tile's dev marker (GP-607) opens that app in it.
+    window.FirstMateEmbeddableApps?.variants?.bind?.(overlay, { signal, onPicked:(appId) => {
+      const entry = appLauncherEntries().find((item) => item.appId === appId);
+      if (entry) openLauncherEntry(entry);
+    } });
     overlay.querySelectorAll('[data-advanced-app-open]').forEach((button) => button.addEventListener('click', () => {
       const entry = entries.find((item) => item.key === button.dataset.advancedAppOpen);
       if (advancedAppMenuEditing && entry?.pinnable) toggleAppPin(entry.appId);

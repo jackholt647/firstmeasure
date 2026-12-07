@@ -335,6 +335,20 @@ function assistantOpen(current: unknown, patch?: unknown): Record<string, boolea
   }
   return Object.fromEntries(Object.entries(out).slice(-ASSISTANT_OPEN_LIMIT));
 }
+// Which split-test version of an app this person opens (GP-607): app id -> version id, picked from More apps by the
+// development tools audience; the browser follows it only for that audience (docs/architecture/dev-console.md, "App
+// versions"). null in a patch goes back to the app's control.
+const APP_VARIANT_APP_PATTERN = /^[a-z0-9][a-z0-9._-]{0,59}$/;
+const APP_VARIANT_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,39}$/;
+const APP_VARIANT_LIMIT = 40;
+function appVariants(current: unknown, patch?: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries({ ...asObject(current), ...asObject(patch) })) {
+    if (APP_VARIANT_APP_PATTERN.test(key) && typeof value === "string" && APP_VARIANT_ID_PATTERN.test(value)) out[key] = value;
+    else delete out[key];
+  }
+  return Object.fromEntries(Object.entries(out).slice(-APP_VARIANT_LIMIT));
+}
 // The Feed's Shown presets as this person changed them (GP-519, Customize): preset id -> the kinds of activity it
 // shows, over the library's feed_view_preset defaults. Ids only; null in a patch takes a preset back to its default.
 const FEED_PRESET_ID_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
@@ -419,6 +433,8 @@ const userPreferencesSchema = z.object({
     .refine((value) => Object.keys(value).length <= FEED_PRESET_LIMIT, "Too many presets.").optional(),
   projects_map_collapsed: projectsMapCollapsedSchema.optional(),
   resizable_left_column: z.boolean().optional(),
+  app_variants: z.record(z.string().trim().toLowerCase().regex(APP_VARIANT_APP_PATTERN), z.string().trim().toLowerCase().regex(APP_VARIANT_ID_PATTERN).nullable())
+    .refine((value) => Object.keys(value).length <= APP_VARIANT_LIMIT, "Too many apps.").optional(),
   // System (follow the device), Light or Dark: libraries/color-scheme, docs/architecture/color-scheme.md.
   color_scheme: z.enum(["system", "light", "dark"]).optional()
 }).strict();
@@ -1196,6 +1212,7 @@ app.get("/auth/google/config", async () => ({
         feed_presets: feedPresets(preferences.feed_presets),
         projects_map_collapsed: projectsMapCollapsed(preferences.projects_map_collapsed),
         resizable_left_column: preferences.resizable_left_column !== false,
+        app_variants: appVariants(preferences.app_variants),
         color_scheme: colorSchemePreference(preferences.color_scheme)
       }
     };
@@ -1235,6 +1252,7 @@ app.get("/auth/google/config", async () => ({
       feed_presets: feedPresets(current.feed_presets, patch.feed_presets),
       projects_map_collapsed: projectsMapCollapsed(current.projects_map_collapsed, patch.projects_map_collapsed),
       resizable_left_column: patch.resizable_left_column ?? (current.resizable_left_column !== false),
+      app_variants: appVariants(current.app_variants, patch.app_variants),
       color_scheme: colorSchemePreference(patch.color_scheme ?? current.color_scheme)
     };
     await patchIdentity(ctx.identityId, { preferences });
