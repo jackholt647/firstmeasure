@@ -15839,7 +15839,11 @@
     "m_8967ff0c473433": "Start importing",
     "m_a977aff8b9b14b": "Disconnect this Google account? Leads already imported stay, with their recordings.",
     "m_05757b152eec3a": "Disconnect Google LSA",
-    "m_bb1df9ddd39908": "Disconnect this Google account?"
+    "m_bb1df9ddd39908": "Disconnect this Google account?",
+    "m_0ce14becb3e688": "Forms and Workflows",
+    "m_c0fdf0bcb06edc": "Website forms and workflows that capture leads and book work.",
+    "m_6e6f9d1c57bf50": "Lead Import",
+    "m_ea949dd8138fa3": "The lead inbox and lead services that bring in new leads."
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Add Work",

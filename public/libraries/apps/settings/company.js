@@ -143,7 +143,6 @@
   let state = null;
   const viewState = {
     activeTab: '',
-    activeLeadPane: '',
     usersSubtab: 'people'
   };
   let msState = {
@@ -1364,7 +1363,8 @@
     const canReportDefaults = canReports && appFlag('platform', 'materials');
     const canBilling = hasPerm('manage_billing') && appFlag('apps', 'billing');
     const leadFlags = leadImportFlagState();
-    const canForms = canCompany && (leadFlags.forms || leadFlags.email);
+    const canForms = canCompany && leadFlags.forms;
+    const canLeadImport = canCompany && appFlag('platform', 'lead_import') && !!window.EmailAPI?.leadImport;
     const canPricebook = canCompany && appFlag('platform', 'pricebook');
     // Settings › Material calculations: the Operations settings that have no Settings page of their own (GP-73:
     // materials/settings.js, mountInline: Calculations and Resource categories), each by its own capability and
@@ -1421,7 +1421,9 @@
       { id:'app_flags', allowed:canAppFlags, icon:'fas fa-code', term:'settings.developer_settings_tab', title:(globalThis.PlatformLanguage?.text("settings","developer_settings_title","Developer Settings") ?? "Developer Settings"), subtitle:(globalThis.PlatformLanguage?.text("settings","developer_settings_subtitle","Developer tools, feature flags, and app configuration.") ?? "Developer tools, feature flags, and app configuration."), tabId:'csTabAppFlags', paneId:'csPaneAppFlags' },
       { id:'pricebook', allowed:canPricebook, icon:'fas fa-book', term:'pricebook.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_f574625863d5b7","Pricebook") ?? "Pricebook"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_c23b3b22698ba1","Manage the organization price book, global references, variants, and artifact pricing rules.") ?? "Manage the organization price book, global references, variants, and artifact pricing rules."), tabId:'csTabPricebook', paneId:'csPanePricebook' },
       { id:'materials', allowed:canMaterials, icon:'fas fa-boxes-stacked', title:(globalThis.PlatformLanguage?.text("settings","material_calculations_section","Material calculations") ?? "Material calculations"), subtitle:(globalThis.PlatformLanguage?.text("settings","material_calculations_section_subtitle","How materials and labor are worked out from a measurement report, and the columns on the Materials tab.") ?? "How materials and labor are worked out from a measurement report, and the columns on the Materials tab."), tabId:'csTabMaterials', paneId:'csPaneMaterials' },
-      { id:'forms', allowed:canForms, icon:'fas fa-clipboard-list', term:'leads.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_1399dd735044f0","Forms and Leads") ?? "Forms and Leads"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_3f2edc28d5ce68","Configure lead capture forms and inbound lead sources.") ?? "Configure lead capture forms and inbound lead sources."), tabId:'csTabForms', paneId:'csPaneForms' },
+      { id:'forms', allowed:canForms, icon:'fas fa-clipboard-list', term:'leads.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_0ce14becb3e688","Forms and Workflows") ?? "Forms and Workflows"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_c0fdf0bcb06edc","Website forms and workflows that capture leads and book work.") ?? "Website forms and workflows that capture leads and book work."), tabId:'csTabForms', paneId:'csPaneForms' },
+      // Lead Import (GP-588): the branch lead inbox and lead services, a category of its own beside Forms and Workflows.
+      { id:'lead_import', allowed:canLeadImport, icon:'fas fa-envelope', term:'leads.lead_import_view', title:(globalThis.PlatformLanguage?.text("settings","m_6e6f9d1c57bf50","Lead Import") ?? "Lead Import"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_ea949dd8138fa3","The lead inbox and lead services that bring in new leads.") ?? "The lead inbox and lead services that bring in new leads."), tabId:'csTabLeadImport', paneId:'csPaneLeadImport' },
       { id:'billing', allowed:canBilling || canPlatformBilling, icon:'fas fa-credit-card', term:'billing.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_831d8d28763333","Billing") ?? "Billing"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_15b15ae2348691","Manage plan billing, balance, and automatic top-ups.") ?? "Manage plan billing, balance, and automatic top-ups."), tabId:'csTabBilling', paneId:'csPaneBilling' },
       { id:'app_download', allowed:appFlag('mobile','app_download'), icon:'fas fa-mobile-alt', title:(globalThis.PlatformLanguage?.text("settings","m_547bfda0c7f70d","App download") ?? "App download"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_18f3026e47ac02","FirstMeasure on your phone.") ?? "FirstMeasure on your phone."), tabId:'csTabAppDownload', paneId:'csPaneAppDownload' },
       // Offline (docs/architecture/offline.md): this device's saved data. Shown where the offline worker is in use; the page is drawn by platform-offline/offline-ui.js.
@@ -1433,7 +1435,6 @@
     const navSection = (section) => (section?.parent && sectionFor(section.parent)) || section;
     const navSelected = (id, which) => id === which || sectionFor(which)?.parent === id;
     const defaultActiveTab = sectionFor('my_settings')?.id || availableSettingsSections[0]?.id || 'my_settings';
-    if (viewState.activeTab === 'lead_import') viewState.activeTab = 'forms';
     if (viewState.activeTab === 'platform_billing') viewState.activeTab = 'billing';
     if (viewState.activeTab === 'storage') { viewState.activeTab = 'billing'; viewState.billingView = 'storage'; }
     if (viewState.activeTab === 'crm' || viewState.activeTab === 'custom_fields' || viewState.activeTab === 'terminology') viewState.activeTab = 'configuration';
@@ -1446,6 +1447,8 @@
       if (normalized.sub === 'platform_billing') normalized.sub = 'billing';
       if (normalized.sub === 'storage') { normalized.sub = 'billing'; normalized.settingsView = 'storage'; }
       if (normalized.sub === 'call_workflows') { normalized.sub = 'calls'; normalized.settingsView = ''; }
+      // Lead Import was a sub-page of Forms and Leads until GP-588; its old links open its own category.
+      if (normalized.sub === 'forms' && normalized.settingsView === 'email') { normalized.sub = 'lead_import'; normalized.settingsView = ''; normalized.settingsEntity = ''; }
       if (normalized.sub === 'crm') {
         if (normalized.settingsView === 'calls') { normalized.sub = 'calls'; normalized.settingsView = ''; }
         else { normalized.sub = 'configuration'; normalized.settingsView = normalized.settingsView === 'misc' ? 'celebrations' : 'projects'; }
@@ -1518,7 +1521,6 @@
     };
     const initialRoute = readSettingsRoute();
     if (initialRoute.sub === 'feedback') Promise.resolve().then(() => openFeedbackAppFor(initialRoute));
-    if (initialRoute.sub === 'lead_import') initialRoute.sub = 'forms';
     if (initialRoute.sub === 'proposals') initialRoute.sub = 'documents';
     // Payments used to be a broad Settings category. Preserve old links while
     // keeping Money as the one canonical category going forward.
@@ -3779,7 +3781,7 @@
     // on the tab itself, so page-wide rules (connections.js, billing) key on it rather than searching the whole page.
     const markActivePane = () => { panel.dataset.csTab = $('.cs-main>.cs-card>.cs-pane.active', panel)?.dataset.settingsPane || ''; };
     markActivePane();
-    panel.classList.remove('cs-credit-fit', 'cs-lead-email');
+    panel.classList.remove('cs-credit-fit');
     window.FirstMateSettingsPages?.installAutosave?.(panel, { source:'company-settings', inputDelay:350 });
     // Grab references
     const paneMySettings = $('#csPaneMySettings', panel);
@@ -3819,6 +3821,7 @@
     const paneAppFlags = $('#csPaneAppFlags', panel);
     const panePricebook = $('#csPanePricebook', panel);
     const paneForms = $('#csPaneForms', panel);
+    const paneLeadImport = $('#csPaneLeadImport', panel);
     // Billing has two views: Overview (credits, subscriptions, statement) and Storage (what is stored and what it costs).
     const billingRoot = $('#csPaneBilling', panel);
     let billingPane = billingRoot;
@@ -9892,7 +9895,7 @@
     async function renderConnectionsSettings(){
       const host=panel.querySelector('#csPaneConnections');if(!host||host.dataset.connectionsMounted)return;
       host.dataset.connectionsMounted='1';host.textContent='Loading connections…';
-      try {if(!window.FirstMateConnections)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/libraries/apps/settings/connections.js?v=20261204-lsa';script.onload=resolve;script.onerror=reject;document.head.append(script);});
+      try {if(!window.FirstMateConnections)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/libraries/apps/settings/connections.js?v=20261207-gp588';script.onload=resolve;script.onerror=reject;document.head.append(script);});
         await window.FirstMateConnections.mount(host,{orgId:currentOrgId()});
       }catch(error){host.textContent=error.message||'Could not load connections.';delete host.dataset.connectionsMounted;}
     }
@@ -9947,6 +9950,7 @@
       if (which === 'pricebook' && canPricebook) renderPricebook();
       if (which === 'materials' && canMaterials) renderMaterialsSettings();
       if (which === 'forms' && canForms) renderForms();
+      if (which === 'lead_import' && canLeadImport) renderLeadImport();
       if (which === 'billing' && canBilling) renderBilling();
       if (which === 'billing') showBillingView(readSettingsRoute().settingsView === 'storage' ? 'storage' : (options.settingsView === 'storage' ? 'storage' : 'overview'));
       if (which === 'billing') renderPlatformBilling();
@@ -10946,70 +10950,57 @@
       });
     }
 
-    // Forms and Leads: the forms library (libraries/apps/settings/forms.js) and the
-    // email lead inbox. Forms own their own editor; this only hosts the two panes.
+    // Forms and Workflows: the forms library (libraries/apps/settings/forms.js), which owns its own editor; this only
+    // hosts it. Lead Import is its own category since GP-588 (renderLeadImport).
     async function renderForms(){
-      const leadPane = paneForms;
+      if (!paneForms) return;
+      const orgId = String(window.__APP?.userOrgId || '').trim();
+      const branchId = String(window.Portal?.branchModules?.currentBranchId?.() || window.__APP?.userBranchId || 'default').trim() || 'default';
+      if (!orgId || !window.FirstMateFormsSettings?.mount) {
+        paneForms.innerHTML = `<div class="li-muted">${(globalThis.PlatformLanguage?.htmlText("settings","m_6e1995178397cb","Forms are unavailable in this session.") ?? "Forms are unavailable in this session.")}</div>`;
+        return;
+      }
+      const routed = readSettingsRoute();
+      paneForms.innerHTML = '<div class="li-panel active" id="liPanelForms"></div>';
+      const panelForms = $('#liPanelForms', paneForms);
+      const writeRoute = (formId = '') => {
+        if (window.Portal?.navigation?.applying) return;
+        writeSettingsRoute({ sub:'forms', settingsView:'', settingsEntity:formId ? `form:${formId}` : '' }, { history:'push', source:'forms-settings' });
+      };
+      const accessRoles = (() => {
+        try { return workforceActiveAccessRoles().map((role) => ({ id:String(role.key || role.id || ''), label:String(role.label || role.name || role.key || '') })).filter((role) => role.id); }
+        catch { return []; }
+      })();
+      const logo = state.logo ? (() => { try { return new URL(portalAssetUrl(state.logo), location.href).href; } catch { return ''; } })() : '';
+      window.FirstMateFormsSettings.mount(panelForms, {
+        orgId,
+        branchId,
+        initialFormId: routed.settingsEntity.replace(/^form:/, ''),
+        branding: { primary: clampHex(getComputedStyle(document.documentElement).getPropertyValue('--primary-readable').trim() || getComputedStyle(document.documentElement).getPropertyValue('--primary').trim(), DEFAULT_PRIMARY), logo, font: String(state.font_family || '').trim() },
+        roles: accessRoles,
+        showToast,
+        confirm: (message, options) => window.PlatformUI?.confirm ? window.PlatformUI.confirm(message, options) : Promise.resolve(window.confirm(message)),
+        openProject: window.FirstMateProjectWindows?.open ? (projectId) => window.FirstMateProjectWindows.open(projectId) : null,
+        onNavigate: (formId) => writeRoute(formId)
+      });
+    }
+
+    // Lead Import (GP-588): the branch's lead inbox and the lead services (connections.js mountLeadSources). Its layout
+    // rules in connections.js key on data-cs-tab=lead_import and #liPanelEmail.
+    async function renderLeadImport(){
+      const leadPane = paneLeadImport;
       if (!leadPane) return;
-      panel.classList.remove('cs-lead-email');
       leadPane._leadSourcesController?.destroy();
       const orgId = String(window.__APP?.userOrgId || '').trim();
       const branchId = String(window.Portal?.branchModules?.currentBranchId?.() || window.__APP?.userBranchId || 'default').trim() || 'default';
       const flags = leadImportFlagState();
-      const showForms = !!flags.forms && !!window.FirstMateFormsSettings?.mount;
-      const showEmail = !!appFlag('platform','lead_import') && !!window.EmailAPI?.leadImport;
-      if (!orgId || (!showForms && !showEmail)) {
+      if (!orgId || !window.EmailAPI?.leadImport) {
         leadPane.innerHTML = `<div class="li-muted">${(globalThis.PlatformLanguage?.htmlText("settings","m_7bd18b4fc6179c","Lead import settings are unavailable.") ?? "Lead import settings are unavailable.")}</div>`;
         return;
       }
-      const routed = readSettingsRoute();
-      let activeLeadPane = showEmail && (!showForms || routed.settingsView === 'email' || (routed.settingsView !== 'forms' && viewState.activeLeadPane === 'email')) ? 'email' : 'forms';
       let leadSettings = null;
-      leadPane.innerHTML = `
-        ${showForms && showEmail ? `<div class="li-subtabs">
-          <button class="li-subtab" data-li-pane="forms" type="button"><i class="fas fa-clipboard-list"></i> ${escapeHtml(terminologyLabel('leads.forms', 'Forms'))}</button>
-          <button class="li-subtab" data-li-pane="email" type="button"><i class="fas fa-envelope"></i> ${escapeHtml(terminologyLabel('leads.lead_import_view', 'Lead Import'))}</button>
-        </div>` : ''}
-        ${showForms ? '<div class="li-panel" id="liPanelForms"></div>' : ''}
-        ${showEmail ? '<div class="li-panel" id="liPanelEmail"></div>' : ''}
-      `;
-      const panelForms = $('#liPanelForms', leadPane);
+      leadPane.innerHTML = '<div class="li-panel active" id="liPanelEmail"></div>';
       const panelEmail = $('#liPanelEmail', leadPane);
-      const writeRoute = (formId = '') => {
-        if (window.Portal?.navigation?.applying) return;
-        writeSettingsRoute({ sub:'forms', settingsView:activeLeadPane, settingsEntity:formId ? `form:${formId}` : '' }, { history:'push', source:'forms-settings' });
-      };
-      const setLeadPane = (pane, options = {}) => {
-        activeLeadPane = pane;
-        viewState.activeLeadPane = pane;
-        leadPane.querySelectorAll('[data-li-pane]').forEach((button) => button.classList.toggle('active', button.dataset.liPane === pane));
-        if (panelForms) panelForms.classList.toggle('active', pane === 'forms');
-        if (panelEmail) panelEmail.classList.toggle('active', pane === 'email');
-        panel.classList.toggle('cs-lead-email', !!panelEmail && pane === 'email');
-        if (options.updateRoute !== false) writeRoute();
-      };
-      leadPane.querySelectorAll('[data-li-pane]').forEach((button) => button.addEventListener('click', () => setLeadPane(button.dataset.liPane || 'forms')));
-      setLeadPane(activeLeadPane, { updateRoute:false });
-
-      if (panelForms) {
-        const accessRoles = (() => {
-          try { return workforceActiveAccessRoles().map((role) => ({ id:String(role.key || role.id || ''), label:String(role.label || role.name || role.key || '') })).filter((role) => role.id); }
-          catch { return []; }
-        })();
-        const logo = state.logo ? (() => { try { return new URL(portalAssetUrl(state.logo), location.href).href; } catch { return ''; } })() : '';
-        window.FirstMateFormsSettings.mount(panelForms, {
-          orgId,
-          branchId,
-          initialFormId: routed.settingsEntity.replace(/^form:/, ''),
-          branding: { primary: clampHex(getComputedStyle(document.documentElement).getPropertyValue('--primary-readable').trim() || getComputedStyle(document.documentElement).getPropertyValue('--primary').trim(), DEFAULT_PRIMARY), logo, font: String(state.font_family || '').trim() },
-          roles: accessRoles,
-          showToast,
-          confirm: (message, options) => window.PlatformUI?.confirm ? window.PlatformUI.confirm(message, options) : Promise.resolve(window.confirm(message)),
-          openProject: window.FirstMateProjectWindows?.open ? (projectId) => window.FirstMateProjectWindows.open(projectId) : null,
-          onNavigate: (formId) => writeRoute(formId)
-        });
-      }
-      if (!panelEmail) return;
 
       const loadLeadSettings = async () => {
         if(!flags.email){leadSettings={enabled:false};return leadSettings;}
@@ -11054,7 +11045,7 @@
           <div data-lead-sources-panel></div>
         `;
         const sourceHost=panelEmail.querySelector('[data-lead-sources-panel]');
-        (async()=>{if(!window.FirstMateConnections)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/libraries/apps/settings/connections.js?v=20261204-lsa';script.onload=resolve;script.onerror=reject;document.head.append(script);});if(sourceHost.isConnected){leadSourcesController=await window.FirstMateConnections.mountLeadSources(sourceHost,{orgId,branchId,inboxElement:panelEmail.querySelector('.cs-row')});if(!sourceHost.isConnected)leadSourcesController.destroy();else leadPane._leadSourcesController=leadSourcesController;}})().catch(error=>{sourceHost.textContent=error.message;});
+        (async()=>{if(!window.FirstMateConnections)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/libraries/apps/settings/connections.js?v=20261207-gp588';script.onload=resolve;script.onerror=reject;document.head.append(script);});if(sourceHost.isConnected){leadSourcesController=await window.FirstMateConnections.mountLeadSources(sourceHost,{orgId,branchId,inboxElement:panelEmail.querySelector('.cs-row')});if(!sourceHost.isConnected)leadSourcesController.destroy();else leadPane._leadSourcesController=leadSourcesController;}})().catch(error=>{sourceHost.textContent=error.message;});
         $('#liCopyEmail', panelEmail)?.addEventListener('click', async () => {
           const button = $('#liCopyEmail', panelEmail);
           try {
@@ -13336,6 +13327,7 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
       if (canPricebook && activeTab === 'pricebook') renderPricebook();
       if (canMaterials && activeTab === 'materials') renderMaterialsSettings();
       if (canForms && activeTab === 'forms') renderForms();
+      if (canLeadImport && activeTab === 'lead_import') renderLeadImport();
       if (canBilling) renderBilling();
       if (activeTab === 'billing') renderPlatformBilling();
       if (activeTab === 'billing') showBillingView(readSettingsRoute().settingsView === 'storage' || viewState.billingView === 'storage' ? 'storage' : 'overview');
