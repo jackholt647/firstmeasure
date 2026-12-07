@@ -292,6 +292,17 @@
         state.tab = next;
         state.previewTab = next === 'delivery' ? 'sms' : 'page';
         render();
+      },
+      // What the in-page assistant is told about this page (apps/feedback/app.js, Portal.assistantContext): short values only.
+      context(){
+        if (!state.settings) return { subtab:state.tab };
+        const on = (key) => key === 'portal' ? object(state.settings.channels)[key] === true : object(state.settings.channels)[key] !== false;
+        const rev = object(state.settings.review);
+        return { subtab:state.tab, timing:text(object(state.settings.delivery).trigger), channels:['sms','email','portal'].filter(on).join(','),
+          review_mode:text(rev.mode), review_threshold:rev.threshold ?? '', rating_scale:object(state.settings.survey).scale ?? '',
+          review_pages:array(rev.destinations).filter((entry) => object(entry).enabled !== false).length,
+          responses:array(state.requests).length, rated:state.totals?.rated ?? '', average_rating:state.totals?.average_rating ?? '',
+          unsaved_changes:!!state.saved && JSON.stringify(state.settings) !== state.saved };
       }
     });
 
@@ -961,5 +972,5 @@
     load();
   }
 
-  root.FirstMateFeedbackSettings = { mount, setView:(host, view) => controllers.get(host)?.setView(view), destroy:(host) => controllers.get(host)?.destroy() };
+  root.FirstMateFeedbackSettings = { mount, setView:(host, view) => controllers.get(host)?.setView(view), context:(host) => controllers.get(host)?.context() || null, destroy:(host) => controllers.get(host)?.destroy() };
 })(window);

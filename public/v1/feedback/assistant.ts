@@ -14,6 +14,8 @@ import { invokeAction } from "../platform/publication/actions.js";
 import { userPublicationContext } from "../platform/publication/context.js";
 import { agenticSubflow, agenticSubflowNotice, parseAgenticSubject, pushWidgetRender, registerAgenticContext, registerAgenticSubflow, replyOptions, type AgenticSubflow } from "../flows/agentic.js";
 import { feedbackMessagePreview, feedbackRequestSummary } from "./service.js";
+import { readDocument } from "../platform/storage.js";
+import { eventAssignees } from "../scheduling/event-model.js";
 import { asArray, readFeedbackSettings, writeFeedbackSettings } from "./storage.js";
 import { FEEDBACK_TIMING_RULES, feedbackScheduleSchema, markFeedbackSetupDone, readFeedbackOverview, saveFeedbackSchedule, saveFeedbackTiming, saveReviewDestination } from "./setup.js";
 import { companyIdentity, findReviewProfiles, rememberReviewSearch } from "./review-search.js";
@@ -83,6 +85,17 @@ async function overview(run: AgentRun) {
 const MESSAGE_KEYS = ["sms_text", "email_subject", "email_body", "portal_title", "portal_body", "portal_cta"] as const;
 const SURVEY_KEYS = ["question", "comment_prompt", "low_comment_prompt", "thank_you"] as const;
 const REVIEW_TEXT_KEYS = ["prompt", "low_note"] as const;
+
+/** Who did each project's work: the names of the assignees on its scheduled events (not equipment, not sales appointments). */
+async function projectAssignees(orgId: string, projectIds: string[]) {
+  const out = new Map<string, string[]>();
+  for (const projectId of projectIds) {
+    const project = await readDocument(orgId, "projects", projectId).then((document) => asObject(document?.data)).catch(() => ({} as JsonObject));
+    const names = asArray(project.events).flatMap((event) => eventAssignees(event).filter((ref) => ref.role === "crew").map((ref) => cleanText(ref.name)).filter(Boolean));
+    out.set(projectId, [...new Set(names)]);
+  }
+  return out;
+}
 
 export const feedbackTools: AgentTool[] = [
   tool("feedback_read", "Everything in Feedback settings: whether it is on, when requests go out (in words, and a schedule when there is one), the channels, every message, the survey and who is offered a public review and where. Read it before changing anything you have not read in this conversation.", {}, [], "read", async (run) => ({ ok: true, ...(await overview(run)) })),
@@ -224,21 +237,44 @@ export const feedbackTools: AgentTool[] = [
     return { ok: true, sent, ...offer };
   }, "manage_projects"),
 
-  tool("feedback_results", "The feedback requests sent and what came back: per request the project, status, rating and comment, and in all how many were sent, opened and rated, and the average rating. project_id narrows it to one project.", {
-    project_id: str
+  tool("feedback_results", "The feedback requests sent and what came back, newest first: per request the project, the customer, status, rating, comment, when they rated and who did the work (the project's scheduled assignees); in all how many were sent, opened and rated, the average rating, and each assignee's rated jobs and average. Narrow it with project_id, since and until (dates, YYYY-MM-DD: when they rated, or when it was sent while unrated), max_rating (low ratings to follow up on) or min_rating. Answer from it: who needs a follow-up call (low ratings, with what they said), what customers complained about, which assignee gets the best ratings.", {
+    project_id: str, since: str, until: str,
+    max_rating: { type: "integer", minimum: 1, maximum: 10 }, min_rating: { type: "integer", minimum: 1, maximum: 10 }
   }, [], "read", async (run, args) => {
     const ctx = auth(run);
     const summary = asObject(await feedbackRequestSummary(ctx.orgId, { project_id: cleanText(args.project_id) }));
-    const requests = asArray(summary.requests).map(asObject);
+    const day = (value: unknown) => /^\d{4}-\d{2}-\d{2}/.test(cleanText(value)) ? cleanText(value).slice(0, 10) : "";
+    const since = day(args.since), until = day(args.until);
+    const maxRating = Number(args.max_rating) || 0, minRating = Number(args.min_rating) || 0;
+    const when = (entry: JsonObject) => cleanText(entry.rated_at) || cleanText(entry.last_sent_at) || cleanText(entry.created_at);
+    const requests = asArray(summary.requests).map(asObject).filter((entry) => {
+      const date = when(entry).slice(0, 10), rating = Number(entry.rating) || 0;
+      if (since && (!date || date < since)) return false;
+      if (until && (!date || date > until)) return false;
+      if ((maxRating || minRating) && !rating) return false;
+      return !(maxRating && rating > maxRating) && !(minRating && rating < minRating);
+    }).sort((a, b) => when(b).localeCompare(when(a)));
     const rated = requests.filter((entry) => Number(entry.rating) > 0);
+    const shown = requests.slice(0, 60);
+    const assignees = await projectAssignees(ctx.orgId, [...new Set([...rated, ...shown].map((entry) => cleanText(entry.project_id)).filter(Boolean))].slice(0, 200));
+    const byAssignee = new Map<string, { name: string; ratings: number[] }>();
+    for (const entry of rated) for (const name of assignees.get(cleanText(entry.project_id)) || []) {
+      const row = byAssignee.get(name) || { name, ratings: [] };
+      row.ratings.push(Number(entry.rating));
+      byAssignee.set(name, row);
+    }
+    const average = (values: number[]) => values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length * 10) / 10 : null;
     return { ok: true, sent: requests.length, opened: requests.filter((entry) => cleanText(entry.opened_at)).length, rated: rated.length,
-      average_rating: rated.length ? Math.round(rated.reduce((sum, entry) => sum + Number(entry.rating), 0) / rated.length * 10) / 10 : null,
-      requests: requests.slice(0, 40).map((entry) => ({ project: cleanText(entry.project_title) || cleanText(entry.project_id), project_id: cleanText(entry.project_id), status: cleanText(entry.status), rating: Number(entry.rating) || null, out_of: Number(entry.rating_scale) || null, comment: cleanText(entry.comment).slice(0, 400), sent_at: cleanText(entry.last_sent_at) })) };
+      average_rating: average(rated.map((entry) => Number(entry.rating))),
+      ...(requests.length > shown.length ? { showing: shown.length } : {}),
+      by_assignee: [...byAssignee.values()].map((row) => ({ assignee: row.name, rated_jobs: row.ratings.length, average_rating: average(row.ratings) })).sort((a, b) => (b.average_rating || 0) - (a.average_rating || 0) || b.rated_jobs - a.rated_jobs),
+      requests: shown.map((entry) => ({ project: cleanText(entry.project_title) || cleanText(entry.project_id), project_id: cleanText(entry.project_id), customer: cleanText(asObject(entry.contact).name), status: cleanText(entry.status), rating: Number(entry.rating) || null, out_of: Number(entry.rating_scale) || null, comment: cleanText(entry.comment).slice(0, 400), rated_at: cleanText(entry.rated_at), sent_at: cleanText(entry.last_sent_at), assignees: assignees.get(cleanText(entry.project_id)) || [] })) };
   }, "view_projects")
 ];
 
 export const feedbackInstructions = `## Customer feedback
 Feedback asks each customer once how the job went (a text, an email or a card in their portal); they rate it privately, and customers who rate high can be sent on to the company's public review pages. feedback_read shows every setting; feedback_timing_set chooses when requests go out (a timing, or a schedule in the person's own words when none fits); feedback_settings_save changes channels, messages, the survey and who is offered a public review; feedback_review_pages_find searches for the company's Google profile and other review pages, and feedback_review_page_add adds one; feedback_request_send asks one project's customer now; feedback_results reads what came back. Talk about it in plain words, never rule ids or JSON.
+In the Feedback app (ui_context app portal.feedback) its sub-tab says what the person is looking at: Delivery (when requests go out, the channels and the message wording) and Workflow (the survey, who is offered a public review and where) are the settings, so read feedback_read and change them with the tools above; Responses is what came back, so answer from feedback_results (narrow by date or rating; it says who did each job). A change to a message keeps {{link}}; say what you changed in one line.
 Asking a customer for a review (the project Overview's Ask for a review, or the person's words): call feedback_request_send for the project at once. When feedback is not set up it sends nothing and hands you the quick feedback setup in \`needs\`: run it in this conversation, one short question at a time (how the request looks, then who is sent on to a public review and where), saving each answer as you go; do not ask when requests go out, because this is one request, not an automation. Then call feedback_request_send again with setup_done true and say it is sent ("All right, I sent that."); when its answer carries automation_offer, offer the automation as it says.`;
 
 /**
