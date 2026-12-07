@@ -152,8 +152,8 @@ const APP_SOURCE: AppSource[] = [
   tab("portal.web_editor", "Web Editor", "fa-globe", 74, { terminology_key: "web_editor.tab", description: "Edit the company website.", capabilities: ["apps.web_editor"], devices: DESKTOP_ONLY }),
   tab("portal.receipts", "Receipts", "fa-receipt", 76, { terminology_key: "receipts.portal_tab", description: "Upload job receipts.", capabilities: ["crew.receipts"], default_visible: false }),
   tab("portal.company_settings", "Settings", "fa-gear", 80, { terminology_key: "settings.portal_tab", description: "Company configuration, people and integrations.", launcher: false }),
-  tab("portal.crew_overview", "Today", "fa-house", 10, {
-    terminology_key: "crew.today_portal_tab", description: "Today's assigned work, overdue work, and shift controls.", capabilities: ["apps.crew"], default_visible: false, default_home: true,
+  tab("portal.crew_overview", "Home", "fa-house", 10, {
+    terminology_key: "crew.home_portal_tab", description: "Today's assigned work, overdue work, and shift controls.", capabilities: ["apps.crew"], default_visible: false, default_home: true,
     default_params: { mode: "crew", variant: "crew" },
     options: [
       { key: "time_clock", label: "Time clock", description: "Clock in and out from Today. For people paid by the hour.", default: false, param: "time_clock_enabled" },

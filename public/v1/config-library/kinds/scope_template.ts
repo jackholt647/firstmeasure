@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { visitWorkflowSchema as boardVisitWorkflowSchema } from "./visit_workflow.js";
 
 import { actionCatalogEntry } from "../../work/automations/catalog.js";
 import { workEventDefinition } from "../../work/events.js";
@@ -22,35 +23,8 @@ const text = (value: unknown) => String(value ?? "").trim();
 const id = z.string().trim().min(1).max(180);
 
 const label = z.string().trim().min(1).max(300);
-const visitAction = z.object({
-  id: id.optional(),
-  label,
-  transition: id,
-  icon: z.string().trim().max(120).optional(),
-  tone: z.enum(["success", "warning", "neutral", "danger"]).optional(),
-  notify: z.object({ channel: z.enum(["sms", "email"]), message: z.string().trim().min(1).max(2000) }).strict().optional(),
-  effect: z.object({ kind: z.enum(["send_workflow_to_portal"]), scope_template_id: id }).strict().optional()
-}).strict();
-/** The guided field visit on appointments of these event types (workforce/crew_api.ts). */
-const visitWorkflowSchema = z.object({
-  enabled: z.boolean(),
-  id,
-  title: label,
-  event_types: z.array(id).min(1).max(20),
-  steps: z.array(z.object({
-    id,
-    title: label,
-    navigation_title: label,
-    kind: z.enum(["notification", "status", "workflow_prepare", "outcome", "workflow", "notes_followup", "follow_up", "summary", "complete", "checklist", "payment"]),
-    description: z.string().trim().max(2000),
-    action: visitAction.optional(),
-    actions: z.array(visitAction).max(10).optional(),
-    scope_template_id: id.optional(),
-    target_tab: id.optional(),
-    requires: z.enum(["workflow_complete"]).optional(),
-    when: z.object({ step_id: id, action_ids: z.array(id).min(1) }).strict().optional()
-  }).strict()).min(1).max(30)
-}).strict();
+/** The guided field visit on appointments of these event types (kinds/visit_workflow.ts, workforce/crew_api.ts). */
+const visitWorkflowSchema = boardVisitWorkflowSchema;
 
 const metadataSchema = z.object({
   /** A library default. An organization's copy keeps `preset: true` until someone edits it. */

@@ -1698,6 +1698,8 @@
     "m_f87546db2da642": "Crop profile photo"
   },
   "crew": {
+    "slot_job_actions": "Job view buttons",
+    "slot_ctx_project": "The job's project",
     "cts_none_yet": "No shifts yet.",
     "crr_attention_total": "FirstMate couldn’t read the total. The office will check it.",
     "crr_choose_files": "Upload files",
@@ -17773,6 +17775,7 @@
     "customer_portal.updates": "Updates",
     "customer_portal.shared_document": "Shared Document",
     "customer_portal.shared_photo": "Shared Photo",
+    "crew.home_portal_tab": "Home",
     "crew.today_portal_tab": "Today",
     "crew.crew_member": "Crew Member",
     "crew.crew_members": "Crew Members",
@@ -25324,6 +25327,8 @@
     "list_batch_clear": "Show all invoices"
   },
   "project-overview": {
+    "slot_actions": "Overview buttons",
+    "slot_ctx_project": "The project",
     "m_48e068bcfcdee1": "&nbsp;"
   }
 }

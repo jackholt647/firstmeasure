@@ -38,6 +38,7 @@ import { slotOverlayKind } from "./slot_overlay.js";
 import { listActionKind } from "./list_action.js";
 import { projectOverviewLayoutKind } from "./project_overview_layout.js";
 import { crewJobLayoutKind } from "./crew_job_layout.js";
+import { visitWorkflowKind } from "./visit_workflow.js";
 import { aiModelPriceKind } from "./ai_model_price.js";
 
 /**
@@ -87,5 +88,6 @@ export function registerAllLibraryKinds() {
   registerLibraryKind(listActionKind);
   registerLibraryKind(projectOverviewLayoutKind);
   registerLibraryKind(crewJobLayoutKind);
+  registerLibraryKind(visitWorkflowKind);
   registerLibraryKind(aiModelPriceKind);
 }

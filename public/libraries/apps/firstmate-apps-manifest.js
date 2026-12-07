@@ -741,8 +741,8 @@
     {
       id: 'portal.crew_overview',
       package: 'crew',
-      title: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","m_23929ba4ba84dd","Today") ?? "Today"),
-      terminologyKey: 'crew.today_portal_tab',
+      title: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","crew_tab_home","Home") ?? "Home"),
+      terminologyKey: 'crew.home_portal_tab',
       icon: 'fa-house',
       kind: 'portal_tab',
       surfaces: ['portal_tab'],

@@ -806,6 +806,35 @@
     }
   }
 
+  /**
+   * A slot action outside a slot (the job view's and Overview's button tiles, a visit stage's button): the same `flow`
+   * and `action` contract as an item (SlotAction, docs/architecture/slots.md), with the caller's context and run source.
+   * `options`: { context (what `input` templates read: { project: { id } }), label, source (added to the run's source;
+   * kind defaults to slot), onDone (a flow's run ended: the player's view), confirmed (a confirm already shown) }.
+   * Resolves to what the action answered (action) or the flow's window (flow); other types are refused.
+   */
+  async function performAction(action, options = {}){
+    action = action || {};
+    const context = options.context || {};
+    if (action.type === 'flow') {
+      if (!root.FirstMateFlows?.open) await root.FirstMateEmbeddableApps?.need?.('FirstMateFlows')?.catch?.(() => null);
+      if (!root.FirstMateFlows?.open) throw new Error('The flow library is not on this page.');
+      const source = { kind: 'slot', ...(context.project?.id ? { project_id: String(context.project.id) } : {}), ...(options.source || {}) };
+      return root.FirstMateFlows.open(action.flow_id, { source, label: text(options.label), surface: action.surface || 'modal', input: template(action.input, context),
+        ...(source.project_id ? { projectId: source.project_id } : {}), ...(options.onDone ? { onDone: options.onDone } : {}) });
+    }
+    if (action.type === 'action') {
+      if (!options.confirmed && !(await confirmText(text(action.confirm)))) return null;
+      const org = orgId();
+      const target = context.project?.id ? { scope: 'project', organizationId: org, projectId: String(context.project.id) } : { scope: 'organization', organizationId: org };
+      const key = options.idempotencyKey || `action_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+      return root.PlatformAPI.request(new URL(`/v1/publication/organizations/${encodeURIComponent(org)}/actions/invoke`, root.location.origin).href, {
+        method: 'POST', body: { action: action.action_id, target, input: template(action.input, context), idempotencyKey: key }
+      });
+    }
+    throw new Error(`A ${text(action.type) || 'missing'} action cannot run here.`);
+  }
+
   /** An item with `busy: true` shows aria-busy while its action's promise runs. */
   async function busy(instance, item, pending){
     if (!item.busy || !pending || typeof pending.then !== 'function') return pending;
@@ -1274,7 +1303,7 @@
 
   /** The ids this page registered (tests check them against public/v1/platform/slots/handlers.ts). */
   const registered = () => ({ handlers: [...handlers.keys()].sort(), controls: [...controls.keys()].sort(), sources: [...sources.keys()].sort() });
-  root.AppSlots = { handler, control, source, invalidate, restyle, adopt, legacy, mount, header, items, has, load, reload, receive, ready, text, registered, isTest, testDraft,
+  root.AppSlots = { handler, control, source, invalidate, restyle, adopt, legacy, mount, header, items, has, load, reload, receive, ready, text, registered, isTest, testDraft, performAction,
     chrome: Object.freeze({ headerHtml, tabStripHtml, fitStrip: (strip) => fitStrip(strip, true) }), declaration: (id) => data.declarations.get(id) || null, get version(){ return data.version; } };
   root.addEventListener?.('fm:platform-session:updated', () => { if (orgId() && orgId() !== data.org) { loading = null; void load(); } });
   void load();

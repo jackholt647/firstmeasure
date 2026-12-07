@@ -200,6 +200,29 @@ export const SLOT_DECLARATIONS: readonly SlotDeclaration[] = Object.freeze(<Slot
     overlay: "organization",
     overflow: "none",
     legacy: { container_class: "fmdv-rail-actions", group_wrappers: { host: { tag: "section", class: "fmdv-group" }, document: { tag: "section", class: "fmdv-group", attributes: { "data-fmdv-document-actions": "" } } } }
+  },
+  // ---- The job view and the Overview (docs/architecture/project-overview.md "Buttons") ------------------------------
+  {
+    // The field app's job view (apps/crew/job-layout.js): drawn where the layout's `buttons` tile is. No buttons until an
+    // organization adds them (edit mode, slots.saveOverlay, the assistant's slot tools): start a flow, run a published
+    // action, or show a finished flow (handler flows.run_view). Who sees one is its `when` (role, group, department).
+    id: "crew_job.actions",
+    style: "detail_actions",
+    app: "project.crew_overview",
+    label: { key: "crew.slot_job_actions", fallback: "Job view buttons" },
+    context: ["project"],
+    context_fields: { "project.id": { type: "string", label: { key: "crew.slot_ctx_project", fallback: "The job's project" } } },
+    overlay: "organization"
+  },
+  {
+    // The project window's Overview (apps/project-overview/app.js): drawn where its layout's `buttons` tile is.
+    id: "project.overview.actions",
+    style: "detail_actions",
+    app: "project.overview",
+    label: { key: "project-overview.slot_actions", fallback: "Overview buttons" },
+    context: ["project"],
+    context_fields: { "project.id": { type: "string", label: { key: "project-overview.slot_ctx_project", fallback: "The project" } } },
+    overlay: "organization"
   }
 ]);
 
