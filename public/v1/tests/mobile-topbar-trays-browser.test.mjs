@@ -101,7 +101,7 @@ const openFromMore = async (page, item) => {
   await page.locator(item).click();
 };
 
-test('phone: the More menu opens at the top right with separate primary-colored actions and Close', async () => {
+test('phone: the More menu opens at the top right as one flat list of primary-colored actions and Close', async () => {
   const browser = await launch();
   try {
     for (const viewport of [{ width: 390, height: 844 }, { width: 360, height: 740 }]) {
@@ -120,7 +120,8 @@ test('phone: the More menu opens at the top right with separate primary-colored 
       assert.equal(await top.page.locator('#mobilePlatformMoreMenu .ptb-sheet-close').count(), 0);
       assert.equal(await top.page.locator('#mobilePlatformMoreBtn').getAttribute('aria-label'), 'Close');
       assert.ok(dropdown.width <= 228);
-      assert.equal(await top.page.evaluate(() => document.getElementById('mobilePlatformMoreMessages').parentElement !== document.getElementById('mobilePlatformMoreNotifications').parentElement), true);
+      // GP-602: every entry sits in the one list, no cards inside the dropdown.
+      assert.equal(await top.page.evaluate(() => new Set([...document.querySelectorAll('#mobilePlatformMoreMenu .ptb-more-item')].map((item) => item.parentElement)).size), 1);
       const colors = await top.page.locator('#mobilePlatformMoreMenu .ptb-more-item:visible > i').evaluateAll(items => items.map(item => getComputedStyle(item).backgroundColor));
       assert.ok(colors.every(color => color === 'rgb(15, 118, 110)'), JSON.stringify(colors));
       await top.page.locator('#mobilePlatformMoreBtn').click();

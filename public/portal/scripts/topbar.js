@@ -185,10 +185,11 @@
   // notifications, development tools) collapses into one button whose top
   // sheet proxies to the real controls. Each item is shown exactly when its
   // desktop control is, so phone and desktop offer the same entries.
+  // The sheet is one flat list with a divider between entries (GP-602): the
+  // page's `.ptb-sheet-group` cards are merged into one when it is installed.
   // Scripts that add an item prepend a `.ptb-more-item` to the menu; it is
-  // filed into the group named by its `data-more-group` (default "tools").
+  // filed into that list, after the desktop top bar's own entries.
 
-  const MORE_GROUPS = { mobilePlatformMoreAssistant:'work', mobilePlatformMoreTodos:'work', mobilePlatformMoreMessages:'messages', mobilePlatformMoreNotifications:'notifications', mobilePlatformMorePhone:'inbox' };
   const MORE_ORDER = ['mobilePlatformMoreAssistant', 'mobilePlatformMoreTodos', 'mobilePlatformMoreMessages', 'mobilePlatformMoreNotifications', 'mobilePlatformMorePhone'];
   let moreReturnFocus = null;
 
@@ -199,10 +200,9 @@
       label.textContent = label.parentElement.id === 'mobilePlatformMoreGuides'
         ? phrase('ptb_more_setups', 'Setups') : phrase('ptb_more_development', 'Development');
     });
+    const group = menu.querySelector('.ptb-sheet-group');
+    if (!group) return;
     menu.querySelectorAll(':scope > .ptb-more-item, :scope > .ptb-sheet > .ptb-more-item').forEach((item) => {
-      const group = menu.querySelector(`[data-more-group="${item.dataset.moreGroup || MORE_GROUPS[item.id] || 'tools'}"]`)
-        || menu.querySelector('[data-more-group="tools"]');
-      if (!group) return;
       const rank = MORE_ORDER.indexOf(item.id);
       const before = rank < 0 ? null : [...group.children].find((other) => MORE_ORDER.indexOf(other.id) > rank || MORE_ORDER.indexOf(other.id) < 0);
       group.insertBefore(item, before || null);
@@ -253,13 +253,9 @@
     menu.classList.add('ptb-menu--sheet');
     const sheet = menu.querySelector('.ptb-sheet');
     if (sheet) {
-      // Each inbox action has its own card, just like the assistant.
-      for (const [id, groupId] of [['mobilePlatformMoreMessages','messages'], ['mobilePlatformMoreNotifications','notifications']]) {
-        const item = menu.querySelector('#' + id);
-        if (!item) continue;
-        const group = document.createElement('div'); group.className = 'ptb-sheet-group'; group.dataset.moreGroup = groupId;
-        const previous = item.parentElement; previous.before(group); group.append(item);
-      }
+      // One list, no cards inside the sheet: every group's items move into the first.
+      const [list, ...rest] = sheet.querySelectorAll(':scope > .ptb-sheet-group');
+      rest.forEach((group) => { list.append(...group.children); group.remove(); });
     }
     if (!document.getElementById('ptb-more-style')) {
       const style = document.createElement('style'); style.id = 'ptb-more-style';
@@ -267,8 +263,8 @@
         .mobile-topbar #mobilePlatformMoreMenu{pointer-events:none}
         .mobile-topbar #mobilePlatformMoreMenu .ptb-sheet,.mobile-topbar #mobilePlatformMoreMenu .ptb-sheet-scrim{pointer-events:auto}
         .mobile-topbar #mobilePlatformMoreMenu .ptb-sheet-scrim{top:var(--ptb-more-top,56px)}
-        .mobile-topbar #mobilePlatformMoreMenu .ptb-sheet{width:min(228px,calc(100vw - 20px));gap:4px;padding:5px;border-radius:14px}
-        .mobile-topbar #mobilePlatformMoreMenu .ptb-sheet-group{border-radius:9px}
+        .mobile-topbar #mobilePlatformMoreMenu .ptb-sheet{width:min(228px,calc(100vw - 20px));gap:0;padding:0;border-radius:14px;background:#fff}
+        .mobile-topbar #mobilePlatformMoreMenu .ptb-sheet-group{flex:none;border-radius:0;box-shadow:none}
         .mobile-topbar #mobilePlatformMoreMenu .ptb-more-item{min-height:44px;padding:6px 10px;gap:10px;font-size:14px}
         .mobile-topbar #mobilePlatformMoreMenu .ptb-more-item > i{width:28px;height:28px;border-radius:8px;font-size:13px;background:var(--primary,#d93025);color:var(--on-primary,#fff)}
         .mobile-topbar #mobilePlatformMoreMenu .ptb-more-item::before{left:48px}
