@@ -1,0 +1,87 @@
+name: iPhone app to TestFlight
+# Archives native/firstmate/ios on GitHub's Mac runner, signs it with Apple's cloud-managed
+# distribution certificate and uploads it to App Store Connect, where it appears in TestFlight.
+# Runs when a branch named testflight/dev (Development) or testflight/prod (Production) is pushed,
+# or by hand from the Actions tab once this file is on the default branch.
+# Development = ai.firstmeasure.mobile.dev (dev.1m8.ai); Production = ai.firstmeasure.mobile (app.1m8.ai).
+#
+# Needs these repository secrets (Settings > Secrets and variables > Actions):
+#   ASC_KEY_ID      App Store Connect API key ID (Users and Access > Integrations > App Store Connect API)
+#   ASC_ISSUER_ID   the Issuer ID shown on that page
+#   ASC_KEY_P8      the full text of the downloaded AuthKey_<id>.p8 file
+#   APPLE_TEAM_ID   the 10-character Team ID (developer.apple.com > Account > Membership details)
+# The key needs the Admin role: automatic signing creates the distribution certificate and
+# provisioning profile in the cloud, which App Manager keys cannot do.
+on:
+  push:
+    branches: ['testflight/dev', 'testflight/prod']
+  workflow_dispatch:
+    inputs:
+      configuration:
+        description: Which app to build
+        type: choice
+        options: [Development, Production]
+        default: Development
+
+jobs:
+  testflight:
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      CONFIGURATION: ${{ inputs.configuration || (github.ref_name == 'testflight/prod' && 'Production') || 'Development' }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the secrets are set
+        run: |
+          for name in ASC_KEY_ID ASC_ISSUER_ID APPLE_TEAM_ID; do
+            [ -n "${!name}" ] || { echo "Missing repository secret $name"; exit 1; }
+          done
+      - run: brew install xcodegen
+      - name: Write the App Store Connect key
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          [ -n "$ASC_KEY_P8" ] || { echo "Missing repository secret ASC_KEY_P8"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/asc"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc/AuthKey_$ASC_KEY_ID.p8"
+          chmod 600 "$RUNNER_TEMP/asc/AuthKey_$ASC_KEY_ID.p8"
+      - name: Archive
+        working-directory: native/firstmate/ios
+        run: |
+          xcodegen generate
+          # Every upload needs a new build number; the run number only grows.
+          BUILD_NUMBER=$((100 + GITHUB_RUN_NUMBER))
+          echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
+          xcodebuild archive -project FirstMate.xcodeproj -scheme FirstMate \
+            -configuration "$CONFIGURATION" -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/FirstMate.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey_$ASC_KEY_ID.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+      - name: Upload to App Store Connect
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/FirstMate.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey_$ASC_KEY_ID.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          echo "Uploaded $CONFIGURATION build $BUILD_NUMBER. It shows in App Store Connect > TestFlight after Apple processes it (5-30 minutes)."
+      - name: Remove the key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/asc"

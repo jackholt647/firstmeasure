@@ -46,6 +46,8 @@ targets:
         NSMicrophoneUsageDescription: Use the microphone for calls and audio notes you start.
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UIFileSharingEnabled: false
+        # HTTPS only: exempt from US export filing, so App Store Connect stops asking on every upload.
+        ITSAppUsesNonExemptEncryption: false
     settings:
       base:
         GENERATE_INFOPLIST_FILE: false
