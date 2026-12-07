@@ -23,7 +23,8 @@ export interface HistoryCompany {
   productionManager: string;
   serviceTech: string;
   crews: { id: string; key?: string; name: string; leadId: string; memberIds: string[] }[];
-  subs: { gutters: string[]; siding: string[] };
+  /** Each trade's subcontractors; the name goes on every ref to one, or the calendar shows the id (GP-601). */
+  subs: { gutters: { id: string; name: string }[]; siding: { id: string; name: string }[] };
   /** The board every lead starts on (Sales). */
   boardId: string;
   /** Each trade's production board, started when the sale is signed. Without them the one board runs the whole job. */

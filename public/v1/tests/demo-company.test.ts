@@ -77,8 +77,10 @@ test("a fully set up roofing company: two departments, a Sales board and a board
   assert.equal(company.subs.gutters.length, 2);
   assert.equal(company.subs.siding.length, 2);
   const base = await import("../assignees/base.js");
-  for (const id of company.subs.gutters) assert.deepEqual(await base.assigneeTypeIds(org, { type: "organization_connection", id }), ["gutter_subcontractor"]);
-  for (const id of company.subs.siding) assert.deepEqual(await base.assigneeTypeIds(org, { type: "organization_connection", id }), ["siding_subcontractor"]);
+  for (const { id } of company.subs.gutters) assert.deepEqual(await base.assigneeTypeIds(org, { type: "organization_connection", id }), ["gutter_subcontractor"]);
+  for (const { id } of company.subs.siding) assert.deepEqual(await base.assigneeTypeIds(org, { type: "organization_connection", id }), ["siding_subcontractor"]);
+  // Each sub carries its name, which every schedule ref to it repeats (GP-601: the calendar showed the id).
+  assert.deepEqual([...company.subs.gutters, ...company.subs.siding].map((sub) => sub.name), ["Valley Seamless Gutters", "Keystone Gutter Co.", "Northeast Siding Pros", "Heritage Exteriors"]);
 
   // ---- Sales and a production board per trade on, nothing else; new leads start on Sales, and its Signed stage starts
   // each trade's board the job has (bindings with a condition on the project's tags: data the owner can rewire).

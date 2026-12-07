@@ -590,9 +590,9 @@ class HistoryRun {
       return crew ? { resource_refs: [{ kind: 'resource_group', id: crew.id, name: crew.name, role: 'crew' }], assigned_user_ids: crew.memberIds } : {};
     }
     if (a.kind === 'sub') {
-      const ids = this.company.subs[a.trade];
-      const id = ids[a.index % Math.max(1, ids.length)];
-      return id ? { resource_refs: [{ kind: 'organization_connection', id, role: 'crew' }] } : {};
+      const subs = this.company.subs[a.trade];
+      const sub = subs[a.index % Math.max(1, subs.length)];
+      return sub ? { resource_refs: [{ kind: 'organization_connection', id: sub.id, name: sub.name, role: 'crew' }] } : {};
     }
     const tech = this.company.serviceTech;
     return tech ? { resource_refs: [{ kind: 'user', id: tech, role: 'assignee' }], assigned_user_ids: [tech] } : {};
@@ -923,9 +923,9 @@ Thank you. Your signed proposal is attached for your records.`, rep);
       return crew ? { kind: 'resource_group', id: crew.id, name: crew.name } : null;
     }
     if (a.kind === 'sub') {
-      const ids = this.company.subs[a.trade];
-      const id = ids[a.index % Math.max(1, ids.length)];
-      return id ? { kind: 'organization_connection', id } : null;
+      const subs = this.company.subs[a.trade];
+      const sub = subs[a.index % Math.max(1, subs.length)];
+      return sub ? { kind: 'organization_connection', id: sub.id, name: sub.name } : null;
     }
     return null;
   }
