@@ -20,6 +20,7 @@ import {
   createPlanRecord,
   getWorkDatabase,
   listDependenciesForNode,
+  listDependenciesForNodes,
   listNodeRecords,
   listPlanRecords,
   nodeStatusCounts,
@@ -251,8 +252,8 @@ export async function startWorkPlan(orgId: string, planId: string) {
   return (await workPlanTree(orgId, planId));
 }
 
-async function dependenciesSatisfied(node: JsonObject) {
-  const dependencies = (await listDependenciesForNode(cleanText(node.id)));
+async function dependenciesSatisfied(node: JsonObject, known?: Map<string, JsonObject[]>) {
+  const dependencies = known ? (known.get(cleanText(node.id)) || []) : (await listDependenciesForNode(cleanText(node.id)));
   return dependencies.every((dependency) => {
     const condition = cleanText(dependency.condition || "completed");
     const status = cleanText(dependency.depends_on_status);
@@ -450,6 +451,12 @@ export async function recalculateWorkPlan(orgId: string, planId: string) {
       if (!children.has(parentId)) children.set(parentId, []);
       children.get(parentId)?.push(node);
     }
+    // Every waiting node's dependencies in one read, read again after any status transition in this pass (it can finish
+    // a prerequisite, and its events can run bindings that change other nodes), so each check sees the statuses it
+    // always did. Marking a node blocked is a plain write that satisfies no dependency condition, so it reads nothing.
+    let dependencies: Map<string, JsonObject[]> | null = null;
+    const waitingIds = nodes.filter((node) => ["pending", "blocked"].includes(cleanText(node.status))).map((node) => cleanText(node.id));
+    const known = async () => (dependencies ||= await listDependenciesForNodes(waitingIds));
     for (const node of nodes) {
       const status = cleanText(node.status);
       const nodeChildren = children.get(cleanText(node.id)) || [];
@@ -457,8 +464,9 @@ export async function recalculateWorkPlan(orgId: string, planId: string) {
         const parent = cleanText(node.parent_id) ? byId.get(cleanText(node.parent_id)) : null;
         const parentActive = parentOpenFor(node, parent);
         const ownWork = nodeChildren.filter((child) => !backgroundNode(child));
-        if (parentActive && (await dependenciesSatisfied(node))) {
+        if (parentActive && (await dependenciesSatisfied(node, await known()))) {
           await setNodeStatus(orgId, node, ownWork.length ? "active" : "ready", { reason: "dependencies_satisfied" });
+          dependencies = null;
           changed = true;
           continue;
         }
@@ -474,6 +482,7 @@ export async function recalculateWorkPlan(orgId: string, planId: string) {
         const anyCompleted = countedChildren.some((child) => ["completed", "skipped"].includes(cleanText(child.status)));
         if ((mode === "all_children" && allTerminal) || (mode === "any_child" && anyCompleted)) {
           await setNodeStatus(orgId, node, "completed", { reason: "child_rollup" });
+          dependencies = null;
           changed = true;
           continue;
         }
@@ -482,6 +491,7 @@ export async function recalculateWorkPlan(orgId: string, planId: string) {
         for (const child of nodeChildren) {
           if (!backgroundNode(child) || !["ready", "active"].includes(cleanText(child.status))) continue;
           await setNodeStatus(orgId, child, "skipped", { reason: "parent_finished" });
+          dependencies = null;
           changed = true;
         }
       }

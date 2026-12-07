@@ -400,7 +400,7 @@ export async function createPlanRecord(input: JsonObject) {
     throw new Error(`Work plan id '${id}' is already in use by another organization.`);
   }
   const plan=await readPlanRecord(cleanText(input.organization_id),id);
-  if(plan)await (await import('../integrations/usage.js')).indexConnectionUses(cleanText(input.organization_id),`work-plan:${id}`,plan);
+  if(plan)await (await import('../integrations/usage.js')).indexConnectionUses(cleanText(input.organization_id),`work-plan:${id}`,plan,{unindexed:true});
   return {plan,created:true};
 
   }, cleanText(input.organization_id)));
@@ -437,7 +437,7 @@ export async function updatePlanRecord(orgId: string, planId: string, patch: Jso
       cleanText(next.updated_at), orgId, planId
     ));
   const plan=await readPlanRecord(orgId,planId);
-  if(plan)await (await import('../integrations/usage.js')).indexConnectionUses(orgId,`work-plan:${planId}`,plan);
+  if(plan){const usage=await import('../integrations/usage.js');await usage.indexConnectionUses(orgId,`work-plan:${planId}`,plan,{unindexed:!usage.declaresConnectionUses(current)});}
   return plan;
 
   }, orgId));
@@ -465,7 +465,7 @@ export async function createNodeRecord(input: JsonObject) {
       json(input.external_triggers || []), json(input.notes || []), json({ ...asObject(input.metadata), ...(Array.isArray(input.department_ids) ? { department_ids: input.department_ids } : {}) }), cleanText(input.due_at) || null, now, now
     ));
   const node=await readNodeRecord(cleanText(input.organization_id),id);
-  if(node)await (await import('../integrations/usage.js')).indexConnectionUses(cleanText(input.organization_id),`work-node:${id}`,node);
+  if(node)await (await import('../integrations/usage.js')).indexConnectionUses(cleanText(input.organization_id),`work-node:${id}`,node,{unindexed:true});
   return node;
 
   }, cleanText(input.organization_id)));
@@ -516,7 +516,7 @@ export async function updateNodeRecord(orgId: string, nodeId: string, patch: Jso
       cleanText(next.canceled_at) || null, cleanText(next.updated_at), orgId, nodeId
     ));
   const node=await readNodeRecord(orgId,nodeId);
-  if(node)await (await import('../integrations/usage.js')).indexConnectionUses(orgId,`work-node:${nodeId}`,node);
+  if(node){const usage=await import('../integrations/usage.js');await usage.indexConnectionUses(orgId,`work-node:${nodeId}`,node,{unindexed:!usage.declaresConnectionUses(current)});}
   return node;
 
   }, orgId));
@@ -538,6 +538,19 @@ export async function replaceDependencyRecords(nodeId: string, dependencies: Arr
       (await createDependencyRecord(nodeId, cleanText(dependency.node_id), cleanText(dependency.condition || "completed") || "completed"));
     }
   }, `@node:${nodeId}`));
+}
+
+/** The dependencies of many nodes in one read, by node id (each with its prerequisite's status, as listDependenciesForNode). */
+export async function listDependenciesForNodes(nodeIds: string[]) {
+  const byNode = new Map<string, JsonObject[]>();
+  const ids = [...new Set(nodeIds.map(cleanText).filter(Boolean))];
+  for (let at = 0; at < ids.length; at += 500) {
+    const chunk = ids.slice(at, at + 500);
+    const rows = (await getWorkDatabase().prepare(`SELECT d.*, n.status AS depends_on_status FROM work_dependencies d
+      JOIN work_nodes n ON n.id = d.depends_on_node_id WHERE d.node_id IN (${chunk.map(() => "?").join(", ")})`).all(...chunk)).map(rowObject);
+    for (const row of rows) { const key = cleanText(row.node_id); if (!byNode.has(key)) byNode.set(key, []); byNode.get(key)!.push(row); }
+  }
+  return byNode;
 }
 
 export async function listDependenciesForNode(nodeId: string) {
