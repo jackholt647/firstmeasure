@@ -49,7 +49,7 @@
       .fms-empty{border:1px dashed #d0d5dd;border-radius:16px;padding:28px;text-align:center;background:#fcfcfd}.fms-empty h4{margin:0 0 6px;font-size:16px}.fms-empty p{margin:0 0 18px;color:#667085;font-size:13px}
       .fms-templates{display:grid;grid-template-columns:repeat(auto-fill,minmax(164px,1fr));gap:10px;text-align:left}
       .fms-template{--tone:#475467;appearance:none;border:1px solid color-mix(in srgb,var(--tone) 22%,var(--fm-border,#e4e7ec));border-radius:14px;background:color-mix(in srgb,var(--tone) 7%,var(--fm-surface,#fff));padding:12px;text-align:left;cursor:pointer;font:inherit;color:inherit;display:flex;flex-direction:column;gap:9px;min-height:112px}
-      .fms-template:hover:not([disabled]){border-color:var(--tone);box-shadow:0 4px 14px rgba(16,24,40,.08)}.fms-template[disabled]{opacity:.55;cursor:not-allowed}
+      .fms-template:hover{border-color:var(--tone);box-shadow:0 4px 14px rgba(16,24,40,.08)}
       .fms-template i.ico{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--tone);color:#fff;font-size:15px;flex:none}
       .fms-template b{font-size:13.5px;line-height:1.25;color:var(--fm-text,#101828)}
       .fms-tags{display:flex;gap:4px;flex-wrap:wrap;margin-top:auto}
@@ -238,10 +238,11 @@
       const own = `<button type="button" class="fms-template own" data-act="create" data-template="blank">
           <i aria-hidden="true" class="ico fas fa-wand-magic-sparkles"></i><b>Create your own</b><span class="fms-tags">${tag('fa-code', 'Embed')}${tag('fa-pen', 'Any form')}</span>
         </button>`;
-      const cards = state.context.templates.filter((template) => template.id !== 'blank').map((template) => `
-        <button type="button" class="fms-template" style="--tone:${TONES[template.category] || '#475467'}" data-act="create" data-template="${esc(template.id)}" ${template.available ? '' : 'disabled title="Not enabled for this organization"'}>
+      // GP-597: a template the organization cannot use is not offered at all.
+      const cards = state.context.templates.filter((template) => template.id !== 'blank' && template.available).map((template) => `
+        <button type="button" class="fms-template" style="--tone:${TONES[template.category] || '#475467'}" data-act="create" data-template="${esc(template.id)}">
           <i aria-hidden="true" class="ico fas ${esc(template.icon)}"></i><b>${esc(template.name)}</b>
-          <span class="fms-tags">${template.available ? templateTags(template) : tag('fa-lock', 'Not enabled')}</span>
+          <span class="fms-tags">${templateTags(template)}</span>
         </button>`).join('');
       return `<div class="fms-templates">${own}${cards}</div>`;
     }
