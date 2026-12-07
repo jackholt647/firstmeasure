@@ -49,7 +49,7 @@ test("the demo time clock plan: six weeks of one group, every review state, pay 
     for (const step of s.steps) assert.ok(step.at > times.at(-1)! && step.at < NOW, `${s.key} reviewed after it ended, before launch`);
   }
   const tagged = (tag: string) => shifts.filter((s) => s.tags.includes(tag));
-  for (const tag of ["storm", "saturday", "short", "far", "forgot_out", "long", "no_break", "corrected", "corrected_after_pay", "offline", "no_location", "open", "on_the_clock"]) assert.ok(tagged(tag).length, `a ${tag} shift`);
+  for (const tag of ["storm", "saturday", "short", "far", "forgot_out", "long", "no_break", "corrected", "corrected_after_pay", "offline", "no_location", "long_lunch", "auto_closed", "claim_open", "claim_location", "claim_kept", "claim_approved_edited", "on_the_clock"]) assert.ok(tagged(tag).length, `a ${tag} shift`);
   // Hours: most weeks a little over forty, the storm week well over, Thanksgiving week under.
   const hours = (s: (typeof shifts)[number]) => {
     const p = s.punches; const brk = p.find((x) => x.action === "break_start") && p.find((x) => x.action === "break_end") ? p.find((x) => x.action === "break_end")!.at - p.find((x) => x.action === "break_start")!.at : 0;
@@ -62,10 +62,15 @@ test("the demo time clock plan: six weeks of one group, every review state, pay 
   // Every state: approved, sent back, waiting, still on the clock.
   const state = (review: string) => shifts.filter((s) => s.review === review);
   assert.equal(state("rejected").length, 1);
-  assert.match(state("rejected")[0]!.steps[0]!.note!, /clock-out/i);
+  assert.match(state("rejected")[0]!.steps[0]!.note!, /lunch/i);
+  // Forgotten clock-outs: one claim waits for an approver, one shift closed by the clock waits for the person.
+  assert.deepEqual(state("clock_out_review").map((s) => s.tags.find((t) => t === "claim_open" || t === "auto_closed")).sort(), ["auto_closed", "claim_open"]);
+  assert.deepEqual(tagged("claim_kept")[0]!.steps.map((s) => s.decision || s.action), ["claim", "reject", "approved"]);
+  assert.deepEqual(tagged("claim_approved_edited")[0]!.steps.map((s) => s.decision || s.action), ["claim", "approve", "approved"]);
+  assert.ok(tagged("claim_location")[0]!.track!.length > 50, "the tracker's day backs the claim");
   assert.ok(state("pending").length >= 7, "the current week and one held shift wait for approval");
   assert.ok(state("pending").some((s) => s.tags.includes("far")), "the far clock-in is held");
-  assert.equal(state("active").length, 2, "one never clocked out, the lead is on the clock today");
+  assert.equal(state("active").length, 1, "the lead is on the clock today");
   assert.ok(shifts.filter((s) => s.week !== "2026-11-30" && s.review !== "active").every((s) => s.review !== "pending" || s.tags.includes("far")), "completed weeks are reviewed");
   const corrected = tagged("corrected_after_pay")[0]!;
   assert.deepEqual(corrected.steps.map((s) => s.action), ["approved", "corrected", "approved"]);
@@ -76,8 +81,9 @@ test("the demo time clock plan: six weeks of one group, every review state, pay 
   const paidAt = runs.find((r) => r.pay_date === "2026-11-27")!.steps.at(-1)!.at;
   assert.ok(corrected.week === "2026-11-16" && corrected.steps[1]!.at > paidAt, "corrected after its week was paid");
   assert.ok(corrected.steps[2]!.at < runs.at(-1)!.steps[0]!.at, "and before the waiting run was drafted");
-  // Launched at night: only the forgotten clock-out is open.
-  assert.equal(planDemoTimesheets({ now: Date.parse("2026-12-04T08:00:00Z"), zone: ZONE, plans, people, payDates }).shifts.filter((s) => s.review === "active").length, 1);
+  // Launched at night: nobody is on the clock. With no automatic clock-out, the forgotten one is still open.
+  assert.equal(planDemoTimesheets({ now: Date.parse("2026-12-04T08:00:00Z"), zone: ZONE, plans, people, payDates }).shifts.filter((s) => s.review === "active").length, 0);
+  assert.ok(planDemoTimesheets({ now: Date.parse("2026-12-04T08:00:00Z"), zone: ZONE, plans, people, payDates, autoCloseHours: 0 }).shifts.some((s) => s.review === "active" && s.tags.includes("open")));
   // A Saturday launch: last week was paid yesterday, so no run waits.
   assert.ok(planDemoTimesheets({ now: Date.parse("2026-12-05T15:00:00Z"), zone: ZONE, plans, people, payDates }).runs.every((r) => r.status === "paid"));
   // No jobs written yet (a test that writes a few projects): no shifts on jobs that do not exist.
@@ -103,7 +109,8 @@ test("the demo time clock is written through the clock, review and pay run write
   const ORG = ctx.orgId;
   try {
     // Payroll with pay runs, as the MVP runs it.
-    await saveCapabilityValues(ORG, { "apps.crew": true, "crew.time_clock": true, "apps.payroll": true, "payroll.pay_runs": true });
+    await saveCapabilityValues(ORG, { "apps.crew": true, "crew.time_clock": true, "apps.payroll": true, "payroll.pay_runs": true, "crew.location_tracking": true,
+      "crew.auto_clock_out_hours": 16, "crew.clock_out_claim_auto_accept": "location", "crew.clock_out_claim_tolerance_minutes": 15 });
     for (const id of ["u_morgan", ...PEOPLE]) await core.upsertDocument(ORG, "users", { id, data: { name: id, status: "active", worker_classification: "employee" } });
     const plans = planDemoHistory({ now: NOW, addresses });
     // The jobs the group worked on over the last two months, as the history writes them (with their map point).
@@ -130,14 +137,24 @@ test("the demo time clock is written through the clock, review and pay run write
     assert.ok(!shifts.some((s) => ["u_mateo", "u_ryan", "u_kevin"].includes(s.user_id)), "the other group has no hours");
     assert.ok(shifts.every((s) => s.clocked_in_at < new Date(NOW).toISOString() && s.created_at < new Date(NOW).toISOString()), "every punch is dated in the past, by the writers themselves");
     const status = (state: string) => shifts.filter((s) => s.approval_status === state);
-    assert.equal(status("active").length, 2);
+    assert.equal(status("active").length, 1);
     assert.equal(status("rejected").length, 1);
     assert.equal(status("rejected")[0].rejected_by_user_id, "u_morgan");
-    assert.match(status("rejected")[0].manager_note, /clock-out/i);
+    assert.match(status("rejected")[0].manager_note, /lunch/i);
+    // Forgotten clock-outs, as the time clock's own writers leave them (time-clock-edge-cases.md).
+    const reviews = shifts.filter((s) => s.clock_out_review?.status).map((s) => `${s.clock_out_review.reason} ${s.clock_out_review.status} ${s.clock_out_review.evidence?.result || ""}`.trim()).sort();
+    assert.deepEqual(reviews, ["auto_closed open", "claimed accepted supports", "claimed approved no_data", "claimed open no_data", "claimed rejected no_data"], reviews.join(", "));
+    assert.equal(status("clock_out_review").length, 2, "a claim and an automatic clock-out wait");
+    const auto = shifts.find((s) => s.clock_out_review?.reason === "auto_closed");
+    assert.ok(auto.events.some((e: any) => e.action === "clock_out" && e.data?.automatic && e.data?.reason === "auto_clock_out"));
+    const kept = shifts.find((s) => s.clock_out_review?.status === "rejected");
+    assert.ok(kept.audit.some((a: any) => a.action === "clock_out_kept" && /6:20/.test(a.note)) && kept.approval_status === "approved");
+    const edited = shifts.find((s) => s.clock_out_review?.status === "approved");
+    assert.ok(edited.clock_out_review.decided_out_at !== edited.clock_out_review.claimed_out_at && edited.approval_status === "approved", "approved at another time than claimed");
     assert.ok(status("pending").length >= 7);
     assert.ok(status("approved").length > 60);
     const audited = shifts.filter((s) => (s.audit || []).some((a: any) => a.action === "corrected"));
-    assert.equal(audited.length, 3, "three shifts corrected by the office");
+    assert.equal(audited.length, 4, "three corrected by the office, one stop time taken on location");
     assert.ok(audited.every((s) => s.approval_status === "approved"));
     const offline = shifts.find((s) => s.events.some((e: any) => e.data?.time_source === "device"));
     assert.ok(offline, "a clock-out recorded at the phone's time");

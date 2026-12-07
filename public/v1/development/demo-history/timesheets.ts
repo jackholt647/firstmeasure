@@ -14,12 +14,16 @@
  * - each completed week reviewed by the office the Monday after, paid by the group's pay schedule in a pay run that was
  *   drafted, approved by the owner, made final and paid; the latest completed week approved and in a pay run drafted
  *   and waiting for the owner's approval (Payroll › Approvals); the current week's shifts waiting for approval;
- * - edge cases, each on its own person and day: a clock-out forgotten until the next morning (sent back with a note);
- *   a clock-out forgotten until the evening, corrected by the office and approved; a lunch never punched, sent back,
- *   then corrected and approved; a late clock-in corrected after it was paid (back pay in the waiting run); a day with
- *   no break at all; a clock-in several kilometres from the job, held for a question; a clock-out tapped without a
- *   signal and recorded when the phone reconnected; a clock-out with no location; and one person who never clocked out
- *   on the last working day, still on the clock. When the launch is during the working day, the lead is on the clock.
+ * - edge cases, each on its own person and day: a lunch of an hour and forty minutes (sent back with a note); a lunch
+ *   never punched (sent back, corrected, approved); a late clock-in corrected after it was paid (back pay in the waiting
+ *   run); a day with no break at all; a clock-in several kilometres from the job, held for a question; a clock-out
+ *   tapped without a signal and recorded when the phone reconnected; a clock-out with no location;
+ * - forgotten clock-outs, as the time clock settles them (docs/architecture/time-clock-edge-cases.md): in paid weeks a
+ *   stop time an approver took at another time ("edit and approve") and one rejected to keep the recorded time, with a
+ *   note; in the latest week a claim the location tracker backed (accepted without an approver) and a claim with no
+ *   location support waiting for an approver; and the last working day before launch, a shift never clocked out that
+ *   the automatic clock-out closed, waiting for the person to say when they stopped (still open when launched before
+ *   the automatic clock-out's hours have passed). When the launch is during the working day, the lead is on the clock.
  *
  * `planDemoTimesheets` is pure and deterministic (the plan, the launch time, the people and the pay dates).
  * `writeDemoTimesheets` writes it through the time clock's, the timesheet review's and the pay run's own writers, each
@@ -54,8 +58,17 @@ export type PlannedPunch = {
   /** Tapped without a signal: the device's time is `at`, and the server heard about it at `synced_at`. */
   synced_at?: number;
 };
-/** What the office did to a shift, in order: corrected it, approved it, sent it back. */
-export type ReviewStep = { action: 'approved' | 'rejected' | 'corrected'; at: number; note?: string; patch?: { clocked_in_at?: number; clocked_out_at?: number; break_seconds?: number } };
+/**
+ * What happened to a shift after it closed, in order: the office corrected, approved or sent it back; the person said
+ * when they really stopped (`claim`, time-clock-edge-cases.md); the clock closed it on its own (`auto_close`); an
+ * approver settled the stop time (`decide`: approve, optionally at another time, or reject to keep the recorded time).
+ */
+export type ReviewStep = {
+  action: 'approved' | 'rejected' | 'corrected' | 'claim' | 'auto_close' | 'decide'; at: number; note?: string;
+  patch?: { clocked_in_at?: number; clocked_out_at?: number; break_seconds?: number };
+  stopped_at?: number; decision?: 'approve' | 'reject'; clocked_out_at?: number;
+};
+export type TrackPoint = { t: number; lat: number; lng: number; acc: number; moving: boolean };
 export type PlannedShift = {
   key: string;
   userId: string;
@@ -67,8 +80,11 @@ export type PlannedShift = {
   projectKey: string;
   punches: PlannedPunch[];
   steps: ReviewStep[];
-  /** Where it ends up: approved, rejected (sent back), pending (waiting for approval) or active (still on the clock). */
-  review: 'approved' | 'rejected' | 'pending' | 'active';
+  /** Where it ends up: approved, rejected (sent back), pending (waiting for approval), clock_out_review (a stop time to
+   * decide) or active (still on the clock). */
+  review: 'approved' | 'rejected' | 'pending' | 'clock_out_review' | 'active';
+  /** The phone's location tracker during the shift, written before a claim it backs. */
+  track?: TrackPoint[];
   /** What makes it worth looking at (storm, short, far, forgot_out, corrected, …). */
   tags: string[];
   /** Kept for older callers: clocked in far from the job. */
@@ -88,6 +104,8 @@ export type TimesheetPlanInput = {
   exists?: (key: string) => boolean;
   /** The group's pay dates around the span (the schedule's occurrences). None: no pay runs. */
   payDates?: PayDate[];
+  /** The organization's automatic clock-out (`crew.auto_clock_out_hours`; 0 never closes a shift). Default 16. */
+  autoCloseHours?: number;
 };
 
 const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10);
@@ -107,6 +125,8 @@ function holiday(date: string) {
   return (m === 1 && d === 1) || (m === 5 && weekday === 1 && last) || (m === 7 && d === 4) || (m === 9 && weekday === 1 && nth === 1)
     || (m === 11 && weekday === 4 && nth === 4) || (m === 11 && weekday === 5 && d >= 23 && d <= 29) || (m === 12 && (d === 24 || d === 25));
 }
+
+const pointNear = (point: { latitude: number; longitude: number }) => ({ lat: point.latitude, lng: point.longitude });
 
 /** A point `meters` from `from` toward `bearing` degrees. */
 function offset(from: { latitude: number; longitude: number }, meters: number, bearing: number) {
@@ -150,7 +170,10 @@ export function planDemoTimesheets(input: TimesheetPlanInput): TimesheetPlan {
   const mark = (index: number, date: string | undefined, tag: string) => { if (date && !special.has(`${person(index).userId}:${date}`)) special.set(`${person(index).userId}:${date}`, tag); };
   // Three people (a lead and two members) carry them all; a fourth, when there is one, takes two of them.
   const fourth = (otherwise: number) => people.length > 3 ? 3 : otherwise;
-  mark(1, pick(latest, 2), 'forgot_out_overnight');
+  mark(1, pick(latest, 2), 'long_lunch');
+  mark(1, pick(latest, 0), 'claim_open');
+  mark(0, pick(latest, 0), 'claim_location');
+  mark(2, pick(storm, 2), 'claim_kept');
   mark(fourth(0), pick(latest, 1), 'far');
   mark(2, pick(latest, 3), 'no_break');
   mark(fourth(1), pick(rainWeek, 3), 'forgot_out_evening');
@@ -207,20 +230,39 @@ export function planDemoTimesheets(input: TimesheetPlanInput): TimesheetPlan {
         shift.tags.push('storm', 'saturday');
       } else shift.punches = withBreak(end);
       if (stormWeek && !shift.tags.includes('storm')) shift.tags.push('storm');
+      const home = () => ({ ...offset(site, 14_200 + draw(`${key}:home`, 900), 20 + draw(`${key}:homeb`, 40)), accuracy: 14, location: 'captured' as const });
       if (open) {
+        // Never clocked out. The clock closes it on its own after the organization's hours, if that time has come.
         shift.punches = [{ action: 'clock_in', at: start, ...near('in') }];
-        shift.review = 'active';
-        shift.tags.push('open', 'forgot_out');
-      } else if (tag === 'forgot_out_overnight') {
-        // Never clocked out; did it the next morning at the yard, 24 hours later.
-        const next = zonedTime(addDays(date, 1), 6, 41, zone) + draw(`${key}:next`, 8) * MIN;
-        shift.punches[3] = { action: 'clock_out', at: next, ...offset(YARD, 30, 120), accuracy: 11, location: 'captured' };
-        shift.tags.push('forgot_out', 'long');
-      } else if (tag === 'forgot_out_evening') {
-        // Clocked out from home that evening.
-        const home = offset(site, 14_200 + draw(`${key}:home`, 900), 20 + draw(`${key}:homeb`, 40));
-        shift.punches[3] = { action: 'clock_out', at: at(19, 12), ...home, accuracy: 14, location: 'captured' };
-        shift.tags.push('forgot_out', 'corrected');
+        const hours = input.autoCloseHours ?? 16;
+        if (hours > 0 && start + hours * HOUR < now - 5 * MIN) {
+          shift.steps.push({ action: 'auto_close', at: start + hours * HOUR });
+          shift.review = 'clock_out_review';
+          shift.tags.push('auto_closed', 'forgot_out');
+        } else {
+          shift.review = 'active';
+          shift.tags.push('open', 'forgot_out');
+        }
+      } else if (tag === 'long_lunch') {
+        // A lunch of an hour and forty minutes: sent back to be checked.
+        shift.punches[2] = { ...shift.punches[2]!, at: lunch + 100 * MIN };
+        shift.tags.push('long_lunch', 'sent_back');
+      } else if (tag === 'forgot_out_evening' || tag === 'claim_open' || tag === 'claim_location') {
+        // Forgot to clock out; tapped it at home that evening, then said when the work really stopped.
+        shift.punches[3] = { action: 'clock_out', at: tag === 'forgot_out_evening' ? at(19, 12) : tag === 'claim_open' ? at(19, 55) : at(18, 47), ...home() };
+        shift.tags.push('forgot_out', tag === 'forgot_out_evening' ? 'claim_approved_edited' : tag);
+        if (tag === 'claim_location') {
+          // The location tracker: on the job until the stop time, then driving away.
+          const stop = at(16, 5);
+          const track: TrackPoint[] = [];
+          for (let t = start + 2 * MIN; t < stop; t += 3 * MIN) track.push({ t, ...pointNear(offset(site, 6 + draw(`${key}:${t}:m`, 25), draw(`${key}:${t}:b`, 360))), acc: 6 + draw(`${key}:${t}:a`, 8), moving: false });
+          for (let i = 1; i <= 15; i++) track.push({ t: stop + i * 2 * MIN, ...pointNear(offset(site, 300 * i, 60)), acc: 8, moving: true });
+          shift.track = track;
+        }
+      } else if (tag === 'claim_kept') {
+        // Clocked out on the job at 6:20 but says the work stopped at 5:05.
+        shift.punches[3] = { action: 'clock_out', at: at(18, 20), ...near('out') };
+        shift.tags.push('forgot_out', 'claim_kept');
       } else if (tag === 'far') {
         Object.assign(shift.punches[0]!, offset(site, 6_400 + draw(`${key}:far`, 2_500), 200 + draw(`${key}:farb`, 60)), { accuracy: 12 });
         shift.tags.push('far'); shift.far = true;
@@ -252,21 +294,37 @@ export function planDemoTimesheets(input: TimesheetPlanInput): TimesheetPlan {
   const squeeze = (at: number) => { const limit = now - 3 * HOUR; return at <= limit ? at : limit + Math.round(160 * MIN * (1 - Math.exp(-(at - limit) / (6 * HOUR)))); };
   const reviewer = (shift: PlannedShift, h = 8, m = 20) => zonedTime(addDays(shift.week, 7), h, m, zone) + (people.findIndex((p) => p.userId === shift.userId) * 3 + draw(`${shift.key}:review`, 3)) * MIN + (weekdayOf(shift.date) + 6) % 7 * 20_000;
   for (const shift of shifts) {
-    if (shift.review === 'active') continue;
+    if (shift.review === 'active' || shift.tags.includes('auto_closed')) continue;
     const tag = special.get(shift.key) || '';
     const out = shift.punches.at(-1)!.at;
     // The current week is reviewed next Monday: its shifts are waiting for approval.
     if (shift.week === thisWeek || out >= now) { shift.review = 'pending'; continue; }
     const at = squeeze(reviewer(shift));
     if (tag === 'far') { shift.review = 'pending'; continue; }
-    if (tag === 'forgot_out_overnight') {
-      shift.steps.push({ action: 'rejected', at, note: 'You were on the clock for 24 hours: the clock-out is from the next morning. Fix the clock-out time and send it again.' });
+    if (tag === 'long_lunch') {
+      shift.steps.push({ action: 'rejected', at, note: 'Lunch shows an hour and forty minutes. Fix the break if that is wrong and send it again.' });
       shift.review = 'rejected';
       continue;
     }
+    // Forgotten clock-outs (time-clock-edge-cases.md): the person says when they stopped, the next morning.
+    const nextMorning = zonedTime(addDays(shift.date, 1), 6, 30, zone) + draw(`${shift.key}:claim`, 20) * MIN;
+    if (tag === 'claim_open') {
+      shift.steps.push({ action: 'claim', at: nextMorning, stopped_at: zonedTime(shift.date, 16, 20, zone), note: 'Forgot to clock out. Stopped at 4:20.' });
+      shift.review = 'clock_out_review';
+      continue;
+    }
+    if (tag === 'claim_location') {
+      shift.steps.push({ action: 'claim', at: zonedTime(shift.date, 21, 5, zone), stopped_at: zonedTime(shift.date, 16, 5, zone), note: 'Left the job at 4:05 and forgot to clock out.' }, { action: 'approved', at });
+      continue;
+    }
     if (tag === 'forgot_out_evening') {
-      const fixed = zonedTime(shift.date, 16, 30, zone);
-      shift.steps.push({ action: 'corrected', at, note: 'Clocked out from home at 7:12 PM. The foreman confirmed the crew left the job at 4:30.', patch: { clocked_out_at: fixed } }, { action: 'approved', at: at + 2 * MIN });
+      shift.steps.push({ action: 'claim', at: nextMorning, stopped_at: zonedTime(shift.date, 16, 45, zone), note: 'Forgot to clock out. Left the job at 4:45.' },
+        { action: 'decide', at, decision: 'approve', clocked_out_at: zonedTime(shift.date, 16, 30, zone), note: 'The foreman says the crew left the job at 4:30.' }, { action: 'approved', at: at + 2 * MIN });
+      continue;
+    }
+    if (tag === 'claim_kept') {
+      shift.steps.push({ action: 'claim', at: nextMorning, stopped_at: zonedTime(shift.date, 17, 5, zone), note: 'Stopped at 5:05, forgot to clock out.' },
+        { action: 'decide', at, decision: 'reject', note: 'The foreman had the crew on the roof until 6:15 for the storm tarps. Keeping the 6:20 clock-out.' }, { action: 'approved', at: at + 2 * MIN });
       continue;
     }
     if (tag === 'no_lunch_punched') {
@@ -364,7 +422,12 @@ export async function writeDemoTimesheets(input: TimesheetWriteInput) {
   const schedule = resolved?.schedule as JsonObject | undefined;
   const span = { from: localDate(now - (WEEKS + 1) * 7 * DAY, zone), through: localDate(now + 21 * DAY, zone) };
   const payDates = payRuns && schedule ? payrollOccurrences(schedule, span.from, span.through).map((o) => ({ pay_date: o.pay_date, cutoff_at: o.cutoff_at })) : [];
-  const plan = planDemoTimesheets({ now, zone, plans: input.plans, people, exists: (key) => written.has(key), payDates });
+  // Forgotten clock-outs are settled by the time clock's own writers (workforce/clock-out-review.ts), with the
+  // organization's rules; the location tracker's store only where Location Tracking is on.
+  const outs = await import('../../workforce/clock-out-review.js');
+  const autoCloseHours = (await outs.clockRules(org)).auto_clock_out_hours;
+  const tracking = await isCapabilityEnabled(org, 'crew.location_tracking').catch(() => false) ? await import('../../assignee-tracking/store.js') : null;
+  const plan = planDemoTimesheets({ now, zone, plans: input.plans, people, exists: (key) => written.has(key), payDates, autoCloseHours });
   const { shifts, runs } = plan;
   if (!shifts.length) return { shifts: 0, written: 0, reviewed: 0, refreshed: 0, runs: 0 };
   const office = input.company.officeManagerId || input.company.gmId || input.company.ownerId;
@@ -402,13 +465,46 @@ export async function writeDemoTimesheets(input: TimesheetWriteInput) {
         });
       }
     }
-    // The office's reviews, continuing from what the shift's audit already has.
-    for (const [index, review] of shift.steps.entries()) {
+    // What happened after the shift closed, each step only if it has not happened yet: the office's own steps
+    // continue from what the shift's audit already has of them, the clock-out review's from its state.
+    const managerSteps = shift.steps.filter((entry) => ['approved', 'rejected', 'corrected'].includes(entry.action));
+    for (const review of shift.steps) {
       add(review.at, async () => {
         const id = ids.get(shift.key);
         if (!id) return;
         const current = await clock.readCrewTimeShift(org, id).catch(() => null) as JsonObject | null;
-        if (!current || text(current.status) !== 'closed' || (Array.isArray(current.audit) ? current.audit.length : 0) > index) return;
+        if (!current) return;
+        const outReview = object(current.clock_out_review);
+        if (review.action === 'auto_close') {
+          if (text(current.status) !== 'active') return;
+          await step('timesheets.auto_close', () => atTime(review.at, () => outs.autoCloseShift(org, id, autoCloseHours, review.at)));
+          reviewed++;
+          return;
+        }
+        if (text(current.status) !== 'closed') return;
+        if (review.action === 'claim') {
+          if (text(outReview.claimed_out_at)) return;
+          // The tracker's points first, as the phone would have sent them during the day.
+          if (shift.track?.length && tracking) {
+            const rows = shift.track.map((p) => ({ ...p, spd: p.moving ? 13 : 0, src: p.moving ? 'gps' : 'fused', mock: false, device_id: `demo-${shift.userId}`.slice(0, 120), shift_id: id, battery: null, charging: null, alt: null, hdg: null }));
+            await step('timesheets.claim_track', () => tracking.insertPoints(org, shift.userId, rows as never, new Date(review.at).toISOString()));
+          }
+          await step('timesheets.claim', () => atTime(review.at, () => outs.claimStop(org, shift.userId, id, { stopped_at: new Date(review.stopped_at!).toISOString(), note: review.note || '' })));
+          reviewed++;
+          return;
+        }
+        if (review.action === 'decide') {
+          if (text(outReview.status) !== 'open') return;
+          await step('timesheets.decide', () => atTime(review.at, () => outs.decideClockOutReview(org, id, {
+            decision: review.decision, note: review.note || '', expected_revision: Number(current.revision || 0),
+            ...(review.clocked_out_at ? { clocked_out_at: new Date(review.clocked_out_at).toISOString() } : {})
+          }, office)));
+          reviewed++;
+          return;
+        }
+        const index = managerSteps.indexOf(review);
+        const done = (Array.isArray(current.audit) ? current.audit as JsonObject[] : []).filter((entry) => ['approved', 'rejected', 'pending'].includes(text(entry.action)) || (text(entry.action) === 'corrected' && text(entry.reason) !== 'forgot_clock_out')).length;
+        if (done > index || text(outReview.status) === 'open') return;
         const expected_revision = Number(current.revision || 0);
         if (review.action === 'corrected') {
           const patch = review.patch || {};
@@ -487,7 +583,7 @@ export async function writeDemoTimesheets(input: TimesheetWriteInput) {
   return {
     shifts: shifts.length, written: made, reviewed, refreshed, runs: runCount,
     far: tagged('far'), active: shifts.filter((shift) => shift.review === 'active').map((shift) => shift.key),
-    states: Object.fromEntries(['approved', 'pending', 'rejected', 'active'].map((state) => [state, shifts.filter((shift) => shift.review === state).length])),
+    states: Object.fromEntries(['approved', 'pending', 'rejected', 'clock_out_review', 'active'].map((state) => [state, shifts.filter((shift) => shift.review === state).length])),
     pay_runs: runs.map((run) => `${run.pay_date} ${run.status}`)
   };
 }
