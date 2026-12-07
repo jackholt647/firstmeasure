@@ -25,7 +25,7 @@ const css = `
 .gxk-pick:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px;border-radius:6px}
 .gxk-box{flex:none;width:22px;height:22px;border-radius:7px;border:1.5px solid #d0d5dd;display:grid;place-items:center;transition:background .15s,border-color .15s}
 .gxk-box svg{width:12px;height:12px;stroke:#fff;fill:none;stroke-width:3;opacity:0}
-[data-on=true] .gxk-box{background:var(--primary,#d93025);border-color:var(--primary,#d93025)}
+[data-on=true] .gxk-box{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
 [data-on=true] .gxk-box svg{opacity:1}
 .gxk-pills{display:inline-flex;flex:none;gap:4px;padding:2px;border-radius:999px;background:#f2f4f7}
 .gxk-pill{height:26px;padding:0 10px;border:0;border-radius:999px;background:transparent;font:inherit;font-size:12px;font-weight:650;color:#667085;cursor:pointer;white-space:nowrap;transition:background .15s,color .15s,box-shadow .15s}
