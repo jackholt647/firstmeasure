@@ -34,7 +34,7 @@
     .v-lrow>.v-sel{z-index:1;left:6px;top:50%;margin-top:-11px;width:22px;height:22px;border-radius:7px;background:#fff;border-color:#98a2b3;color:#fff}
     @media(hover:hover){.v-tile:hover>.v-sel,.v-lrow:hover>.v-sel{opacity:1}}
     .v-selecting .v-sel,.is-selected>.v-sel{opacity:1}
-    .is-selected>.v-sel,.v-lrow.is-selected>.v-sel{background:var(--primary,#d93025);border-color:var(--primary,#d93025)}
+    .is-selected>.v-sel,.v-lrow.is-selected>.v-sel{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
     .is-selected>.v-sel i{opacity:1}
     .v-tile.is-selected{border-color:var(--primary,#d93025);box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.18)}
     .v-lrow.is-selected,.v-lrow.is-selected:hover{background:rgba(var(--primary-rgb,217,48,37),.08);box-shadow:inset 0 0 0 1px rgba(var(--primary-rgb,217,48,37),.35)}
