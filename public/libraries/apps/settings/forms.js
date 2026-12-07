@@ -269,7 +269,8 @@
     }
     async function createFrom(templateId){
       try {
-        const form = await api.create(orgId, { template: templateId });
+        // "Create your own" is the blank template, named for what it is until the agent names it.
+        const form = await api.create(orgId, { template: templateId, ...(templateId === 'blank' ? { name: 'New form' } : {}) });
         state.forms.unshift(form);
         openEditor(form);
       } catch (error) { toast('Could not create form', error.message, false); }
