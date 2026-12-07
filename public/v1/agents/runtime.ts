@@ -1,7 +1,7 @@
 import { assertAgentWakeupLease } from "./wakeups.js";
 import { invokeAgentAction, agentRuntimeTools } from "../platform/publication/agent-actions.js";
 import { platformAgentTools, platformAgentInstructions } from "./platform_tools.js";
-import { SUGGEST_REPLIES_TOOL, suggestRepliesInstructions } from "./reply-options.js";
+import { SUGGEST_REPLIES_TOOL, distinctReplies, suggestRepliesInstructions } from "./reply-options.js";
 import { validateJson } from "../platform/publication/validation.js";
 // The shared agent runtime: ONE implementation of the OpenAI Responses tool
 // loop (history replay, function-call parsing, per-tool permission gates,
@@ -239,7 +239,7 @@ async function executeLoop(
       } catch {}
       if (name === "report_result") {
         const reportedStatus = cleanText(args.status);
-        const replies = asArray(args.suggested_replies).map((reply) => cleanText(reply).slice(0, 80)).filter(Boolean).slice(0, 3);
+        const replies = distinctReplies(asArray(args.suggested_replies).map((reply) => cleanText(reply).slice(0, 80))).slice(0, 3);
         outcome.reported = { status: ["failed", "needs_input"].includes(reportedStatus) ? reportedStatus : "success", summary: cleanText(args.summary), ...(replies.length ? { suggested_replies: replies } : {}) };
       }
       outcome.toolCalls += 1;

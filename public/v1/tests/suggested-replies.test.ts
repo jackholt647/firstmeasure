@@ -73,4 +73,9 @@ test("suggest_replies draws the shared reply_options render, keeping a document'
   assert.deepEqual(run.renders, [{ type: "reply_options", suggested_replies: ["A", "B", "C", "Undo"] }]);
 
   assert.deepEqual(await SUGGEST_REPLIES_TOOL.execute({ renders: [], scratch: {} } as any, { suggested_replies: [] }), { ok: false, errors: ["Give at least one reply."] });
+
+  // GP-590: the same answer twice (any case or spacing) is one chip.
+  const twice: any = { renders: [], scratch: {} };
+  await SUGGEST_REPLIES_TOOL.execute(twice, { suggested_replies: ["Sales team", "Project owner", " sales TEAM ", "Leave it unassigned"] });
+  assert.deepEqual(twice.renders[0].suggested_replies, ["Sales team", "Project owner", "Leave it unassigned"]);
 });

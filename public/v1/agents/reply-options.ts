@@ -7,13 +7,24 @@
 import type { AgentRun, AgentTool } from "./types.js";
 import { cleanText } from "./util.js";
 
+/** Each reply once, whatever its case or spacing (GP-590: a model offering "Sales team" twice). */
+export function distinctReplies(replies: string[]) {
+  const seen = new Set<string>();
+  return replies.filter((entry) => {
+    const key = cleanText(entry).toLowerCase();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /** The reply's suggested replies and the composer's placeholder (the `reply_options` render, GP-310). */
 export function replyOptions(run: AgentRun, replies: string[], placeholder: string, options: { onRight?: boolean; title?: string; prompt?: string } = {}) {
   const earlier = run.renders.findIndex((render) => render.type === "reply_options");
   if (earlier >= 0) run.renders.splice(earlier, 1);
   // Replies a tool keeps under this reply (a changed document's Undo, documents/agent-turn.ts) stay last, within the four.
   const extra = (Array.isArray(run.scratch.extraReplies) ? run.scratch.extraReplies : []).map((entry) => cleanText(entry)).filter(Boolean);
-  const suggested = [...replies.map((entry) => entry.slice(0, 60)).filter((entry) => entry && !extra.includes(entry)).slice(0, options.onRight ? 4 : 4 - extra.length), ...(options.onRight ? [] : extra)].slice(0, 4);
+  const suggested = distinctReplies([...distinctReplies(replies.map((entry) => entry.slice(0, 60))).filter((entry) => !extra.includes(entry)).slice(0, options.onRight ? 4 : 4 - extra.length), ...(options.onRight ? [] : extra)]).slice(0, 4);
   // `onRight`: the workspace shows them as options on the widget side instead of chips (GP-317); a tap still says them.
   run.renders.push({ type: "reply_options", ...(placeholder ? { composer_placeholder: placeholder.slice(0, 80) } : {}), ...(suggested.length ? { suggested_replies: suggested } : {}),
     ...(options.onRight && suggested.length ? { display: "widget", ...(options.title ? { title: options.title.slice(0, 40) } : {}), ...(options.prompt ? { prompt: options.prompt.slice(0, 200) } : {}) } : {}) });
