@@ -344,6 +344,13 @@
          doc-agent-live) goes under them, not behind them (GP-612). */
       .fmaf:not(.is-phone)[data-layout=expanded] .fmaf-ws:not([data-side=right]) .fmaf-pane{--fm-dal-top:calc(var(--fmaf-head-h,62px) + 6px)}
       .fmaf:not(.is-phone)[data-layout=expanded] .fmaf-ws[data-side=right] .fmaf-pane{padding-top:12px}
+      /* A page in a frame (the payments setup, Forward's application) has a top bar of its own: it starts under the
+         header's floating buttons, not behind them (GP-614). */
+      .fmaf:not(.is-phone)[data-layout=expanded] .fmaf-ws:not([data-side=right]) .fmaf-pane>.fmafw-pay>.fmafw-pay-frame{top:var(--fmaf-head-h,62px)}
+      /* Widgets that pad themselves inside a padded pane (GP-614): the pane's room only, so they start at its top and
+         keep their width (the proposal's measurements, line items, styles and present; a setup step's page). */
+      .fmaf:not(.is-phone) .fmaf-pane>.fmdx-pb-pane:not(.flush){padding:8px 0 24px}
+      .fmaf:not(.is-phone) .fmaf-pane>.fmafw:not(.is-wide,.fmafw-pay){padding:8px 0 20px}
       .fmaf:not(.is-phone)[data-layout=expanded] .fmaf-head :is(.fmaf-chips,.fmaf-tool:not(.fmaf-back)){height:36px;box-sizing:border-box;border-radius:12px;background:rgba(22,29,43,.86);color:#d6deec;box-shadow:0 8px 22px rgba(0,0,0,.25);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
       .fmaf:not(.is-phone)[data-layout=expanded] .fmaf-head .fmaf-tool:hover{background:rgba(22,29,43,.96);color:#fff}
       .fmaf:not(.is-phone)[data-layout=expanded] .fmaf-head .fmaf-close{width:36px}
