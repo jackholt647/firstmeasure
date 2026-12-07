@@ -403,11 +403,12 @@
     .pb-dock-resizer::after{content:'';position:absolute;top:12px;bottom:12px;left:4px;width:2px;border-radius:2px;background:transparent;transition:background .15s ease}
     .pb-dock-resizer:hover::after,.pb-dock-resizer:focus-visible::after,.pb-dock-resizer.dragging::after{background:rgba(var(--primary-rgb,217,48,37),.45)}
     .pb-dock.collapsed .pb-dock-resizer,.pb-stage.dock-overlay .pb-dock-resizer{display:none}
-    /* A stage too narrow for both cards keeps the rail; opened, the dock is a drawer over the item card. */
+    /* A stage too narrow for both cards keeps the rail; opened, the dock is a drawer over the item card, above its header
+       (z-index 8) so the drawer's own fold button is the one a click reaches (GP-596). */
     .pb-stage-grid{position:relative}
     .pb-stage.has-dock.dock-overlay .pb-stage-grid{grid-template-columns:minmax(0,1fr) 44px}
     .pb-stage.has-dock.dock-overlay.dock-no-rail .pb-stage-grid{grid-template-columns:minmax(0,1fr)}
-    .pb-stage.dock-overlay .pb-dock{position:absolute;top:0;right:0;bottom:0;width:min(400px,calc(100% - 24px));z-index:6;box-shadow:0 18px 48px rgba(15,23,42,.18)}
+    .pb-stage.dock-overlay .pb-dock{position:absolute;top:0;right:0;bottom:0;width:min(400px,calc(100% - 24px));z-index:20;box-shadow:0 18px 48px rgba(15,23,42,.18)}
     .pb-main-card{container:pbcard/inline-size}
     .pb-editor-header{min-height:46px}
     .pb-item-tabs{gap:16px;overflow-x:auto;scrollbar-width:none}
@@ -3276,6 +3277,10 @@
   }
 
   // Whether the dock is open: on a narrow stage the drawer (closed each time), otherwise the folded state kept per browser.
+  // A mount's own options (mount() keeps them on its container), so a second mount elsewhere (Settings › Pricebook beside
+  // the Pricebook page) never moves its dock into this one or answers for its toggle (GP-596). The overlay (open()) has none.
+  const optionsFor = (rootEl) => rootEl?.__pbOptions || activeOptions;
+
   function dockOpen(rootEl){
     const stage = rootEl?.querySelector?.('#pbStage');
     if (!stage?.classList.contains('has-dock')) return false;
@@ -3288,7 +3293,7 @@
     if (stage.classList.contains('dock-narrow')) dockNarrowOpen = !!open;
     else { try { root.localStorage?.setItem?.(DOCK_COLLAPSED_KEY, open ? '0' : '1'); } catch (error) {} }
     applyDock(rootEl);
-    try { activeOptions?.onDockChange?.(dockOpen(rootEl)); } catch (error) { console.warn('Price book onDockChange failed', error); }
+    try { optionsFor(rootEl)?.onDockChange?.(dockOpen(rootEl)); } catch (error) { console.warn('Price book onDockChange failed', error); }
     return dockOpen(rootEl);
   }
 
@@ -3300,7 +3305,8 @@
     const body = rootEl?.querySelector?.('#pbDockBody');
     const toggle = rootEl?.querySelector?.('#pbDockToggle');
     if (!stage || !dock || !body) return;
-    const element = activeOptions?.dock;
+    const options = optionsFor(rootEl);
+    const element = options?.dock;
     const win = rootEl.querySelector('.pb-win');
     if (element instanceof Element) {
       if (element.parentElement !== body) body.replaceChildren(element);
@@ -3314,13 +3320,13 @@
       stage.classList.toggle('dock-narrow', narrow);
       stage.classList.toggle('dock-collapsed', collapsed);
       stage.classList.toggle('dock-overlay', narrow && !collapsed);
-      stage.classList.toggle('dock-no-rail', activeOptions?.dockRail === false);
+      stage.classList.toggle('dock-no-rail', options?.dockRail === false);
       win?.classList.add('has-dock');
       if (toggle) {
         const label = collapsed
-          ? (activeOptions?.dockShowLabel || (globalThis.PlatformLanguage?.text("pricebook","pb_dock_show","Show panel") ?? "Show panel"))
-          : (activeOptions?.dockHideLabel || (globalThis.PlatformLanguage?.text("pricebook","pb_dock_hide","Hide panel") ?? "Hide panel"));
-        const icon = collapsed ? (activeOptions?.dockIcon || 'fa-table-columns') : 'fa-angles-right';
+          ? (options?.dockShowLabel || (globalThis.PlatformLanguage?.text("pricebook","pb_dock_show","Show panel") ?? "Show panel"))
+          : (options?.dockHideLabel || (globalThis.PlatformLanguage?.text("pricebook","pb_dock_hide","Hide panel") ?? "Hide panel"));
+        const icon = collapsed ? (options?.dockIcon || 'fa-table-columns') : 'fa-angles-right';
         if (toggle.dataset.state !== (collapsed ? 'collapsed' : 'open') || toggle.dataset.label !== label) {
           toggle.dataset.label = label;
           toggle.dataset.state = collapsed ? 'collapsed' : 'open';
@@ -3549,6 +3555,7 @@
     if (!container) return null;
     injectCSS('pricebook', css);
     activeOptions = options;
+    container.__pbOptions = options;
     lastActiveSignature = '';
     expandedCategories = resolveExpandedCategories(options);
     container.classList.add('pb-embed');
