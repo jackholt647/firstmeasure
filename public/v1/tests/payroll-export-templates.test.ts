@@ -149,6 +149,10 @@ test('templates are stored per organization, previewed, used for files, gated by
       const catalog = (await readPublishedData(userPublicationContext(manager), { provider: 'payroll', export: 'export_templates', target }) as any).value;
       // Commissions are off in this organization, so the Commission report is not offered.
       assert.deepEqual(catalog.templates.map((row: any) => [row.id, row.built_in, row.scope]), [['pay_run_summary', true, 'pay_run'], ['gusto_employees', true, 'pay_run'], ['gusto_contractors', true, 'pay_run'], ['quickbooks_payroll', true, 'pay_run'], ['quickbooks_bills', true, 'pay_run'], ['contractor_payments', true, 'date_range'], ['earnings_ledger', true, 'date_range'], ['timesheets', true, 'date_range'], ['reimbursements', true, 'date_range']]);
+      // Reports lists the same reports, so every one it lists has a template to duplicate (GP-593).
+      const reports = (await (await import('../payroll/exports.js')).payrollExportCatalog(org)).filter((entry: any) => entry.group !== 'pay_run_file' && entry.scope !== 'payroll_run');
+      assert.deepEqual(reports.map((entry: any) => entry.type), ['contractor_payments', 'earnings_ledger', 'timesheets', 'reimbursements']);
+      assert.ok(reports.every((entry: any) => catalog.templates.some((template: any) => template.id === entry.type)));
       assert.deepEqual(catalog.sources.find((source: any) => source.id === 'entry.amount').rows, ['earning']);
       assert.ok(catalog.sources.some((source: any) => source.id === 'person.field' && source.needs === 'field'));
       assert.deepEqual(catalog.date_formats, ['YYYY-MM-DD', 'MM/DD/YYYY', 'M/D/YYYY', 'DD/MM/YYYY', 'YYYYMMDD']);

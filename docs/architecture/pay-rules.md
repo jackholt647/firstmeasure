@@ -946,7 +946,10 @@ kind (`contractor_payments`, `earnings_ledger`, `commissions`, `timesheets`,
 `reimbursements`), so every one can be duplicated and changed, and each makes
 exactly the CSV file the report made before
 (`tests/fixtures/payroll-date-range-reports.json`). Contractor payments asked
-for one pay run (`batch_id`) is still the pay run register of its contractors. A template's `scope`
+for one pay run (`batch_id`) is still the pay run register of its contractors.
+A built-in template that is not offered (the Commission report while
+commissions are off) is left out of the reports list (`export_catalog`) too, so
+every report listed has its options menu. A template's `scope`
 (`pay_run` or `date_range`, from its rows) says which it is. Every template,
 built in or a company's own, prints: its PDF is made from the same table as its
 CSV, with a total row when the template has one. A report for dates is limited

@@ -18,7 +18,7 @@ import {
   payrollScheduleInputSchema,
   payrollSchedulePatchSchema,
 } from "./schemas.js";
-import { generatePayrollArtifact, PAYROLL_EXPORT_CATALOG } from "./exports.js";
+import { generatePayrollArtifact, payrollExportCatalog } from "./exports.js";
 import {
   createPayrollRun, updatePayrollRunItem, actOnPayrollRun, payrollDashboard, upcomingWithRoutes, assertRunCreatable, assertRunItemManageable, assertRunManageable,
   assertShiftManageable, decideOnPayRun, myPayRunApprovals
@@ -439,7 +439,7 @@ export const registerPayrollApi: FastifyPluginAsync = async (app) => {
   app.get("/organizations/:orgId/exports/catalog", async (request) => {
     const orgId = getParam(request.params, "orgId");
     await requirePayrollRead(request, orgId);
-    return { ok: true, exports: PAYROLL_EXPORT_CATALOG };
+    return { ok: true, exports: await payrollExportCatalog(orgId) };
   });
 
   app.get("/organizations/:orgId/artifacts", async (request) => {

@@ -642,6 +642,15 @@ export async function archiveExportTemplate(orgId: string, id: string, expectedR
   return storedView(await savePayrollExportTemplate(orgId, { id, name: row.name, based_on: row.based_on, status: "archived", definition: row.definition, expected_revision: expectedRevision }, actorUserId));
 }
 
+/** A built-in template every kind of which is switched off (the Commission report while commissions are off). */
+const builtInOff = (template: ExportTemplate, off: string[]) => isBuiltInTemplate(template.id) && !!template.definition?.kinds?.length && template.definition.kinds.every((kind) => off.includes(kind) || (kind === "clawback" && off.includes("commission")));
+/** The built-in templates not offered to the organization, so Reports leaves out the same reports (payroll/exports.ts). */
+export async function builtInTemplatesOff(orgId: string) {
+  const { offeredPayKinds, SWITCHED_PAY_KINDS } = await import("./pay-kinds.js");
+  const offered = new Set(await offeredPayKinds(orgId));
+  const off = Object.keys(SWITCHED_PAY_KINDS).filter((kind) => !offered.has(kind));
+  return new Set(BUILT_IN_TEMPLATES.filter((template) => builtInOff(template, off)).map((template) => template.id));
+}
 /** What the screens offer: the templates, every source a column can use, and the formats. */
 export async function exportTemplateCatalog(orgId: string) {
   // Commission and piece rate are offered only while their switches are on (payroll/pay-kinds.ts): their amount
@@ -654,9 +663,8 @@ export async function exportTemplateCatalog(orgId: string) {
   const own = all.filter((template) => !isBuiltInTemplate(template.id));
   const usedSources = new Set(own.flatMap((template) => (template.definition?.columns || []).map((column) => column.source)));
   const offSource = (id: string) => off.some((kind) => id === `pay.${kind}`) && !usedSources.has(id);
-  const offTemplate = (template: (typeof all)[number]) => isBuiltInTemplate(template.id) && !!template.definition?.kinds?.length && template.definition.kinds.every((kind) => off.includes(kind) || (kind === "clawback" && off.includes("commission")));
   return {
-    templates: all.filter((template) => !offTemplate(template)),
+    templates: all.filter((template) => !builtInOff(template, off)),
     sources: EXPORT_SOURCES.filter((source) => !offSource(source.id)).map((source) => ({ ...source })),
     date_formats: [...DATE_FORMATS],
     pay_item_labels: PAY_ITEM_LABELS,
