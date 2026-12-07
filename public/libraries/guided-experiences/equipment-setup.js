@@ -53,7 +53,7 @@ const css = `
 .gxe-tile[aria-pressed=true]{border-color:var(--primary,#d93025);background:rgba(var(--primary-rgb,217,48,37),.05);box-shadow:0 0 0 1px var(--primary,#d93025)}
 .gxe-tick{position:absolute;top:calc(50% - 11px);right:10px;width:22px;height:22px;border-radius:50%;border:1.5px solid #d0d5dd;display:grid;place-items:center;box-sizing:border-box;transition:background .15s,border-color .15s}
 .gxe-tick svg{display:block;width:12px;height:12px;stroke:#fff;fill:none;stroke-width:3;opacity:0;transition:opacity .15s}
-[aria-pressed=true]>.gxe-tick{background:var(--primary,#d93025);border-color:var(--primary,#d93025)}
+[aria-pressed=true]>.gxe-tick{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
 [aria-pressed=true]>.gxe-tick svg{opacity:1}
 .gxe-icon{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:rgba(var(--primary-rgb,217,48,37),.08);color:var(--primary,#d93025);font-size:17px}
 /* The person's own kinds: the icon opens the editor, and a pen over the tile does too, shown on hover. */
@@ -106,7 +106,7 @@ const css = `
 .gxe-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px}
 .gxe-spacer{flex:1 1 auto}
 .gxe-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:42px;padding:0 18px;border:1px solid #d0d5dd;border-radius:12px;background:#fff;font:inherit;font-size:14px;font-weight:650;color:#344054;cursor:pointer}
-.gxe-btn.primary{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:#fff}
+.gxe-btn.primary{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}
 .gxe-btn:disabled{opacity:.55;cursor:default}
 .gxe-btn:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
 .gxe-busy{display:flex;align-items:center;gap:10px;min-height:120px;justify-content:center;color:#475467}
