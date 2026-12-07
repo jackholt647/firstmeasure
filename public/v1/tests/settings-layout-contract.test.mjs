@@ -14,7 +14,7 @@ const expectedSections = [
   'my_settings', 'notifications', 'company', 'money', 'calls', 'contacts', 'feedback', 'equipment',
   'live_chat', 'comms', 'assistant', 'channels', 'people', 'payroll', 'reports', 'documents',
   'configuration', 'scheduling', 'project_scopes', 'storage', 'sms',
-  'domains', 'app_flags', 'pricebook', 'proposals', 'forms', 'billing', 'app_download', 'offline'
+  'domains', 'app_flags', 'pricebook', 'proposals', 'forms', 'lead_import', 'billing', 'app_download', 'offline'
 ];
 
 test('settings categories are declared once and rendered by the shared shell', () => {
@@ -108,6 +108,20 @@ test('Project Scopes owns scope selection, availability, and per-scope automatio
   assert.match(company, /backOrClose\?\.\(\['settingsView'\]/);
   assert.match(company, /\['automations','Automations','fa-bolt'\]/);
   assert.match(company, /FirstMateAutomationsSettings\?\.mount/);
+});
+
+test('Forms and Workflows has no sub-tabs and Lead Import is its own category (GP-588)', () => {
+  const catalog = company.match(/const settingsSections = \[([\s\S]*?)\r?\n    \];/)?.[1] || '';
+  assert.match(catalog, /\{ id:'forms', allowed:canForms, [^\n]*"Forms and Workflows"/);
+  assert.match(catalog, /\{ id:'lead_import', allowed:canLeadImport, icon:'fas fa-envelope', term:'leads\.lead_import_view',[^\n]*paneId:'csPaneLeadImport' \}/);
+  assert.match(company, /const canLeadImport = canCompany && appFlag\('platform', 'lead_import'\) && !!window\.EmailAPI\?\.leadImport;/);
+  const forms = company.match(/async function renderForms\(\)\{([\s\S]*?)\n    \}\r?\n/)?.[1] || '';
+  assert.match(forms, /FirstMateFormsSettings\.mount\(panelForms/);
+  assert.doesNotMatch(forms, /li-subtab|liPanelEmail|EmailAPI/);
+  assert.match(company, /async function renderLeadImport\(\)\{/);
+  assert.doesNotMatch(company, /=== 'lead_import'\) (viewState\.activeTab|initialRoute\.sub) = 'forms'/);
+  // Old Forms and Leads › Lead Import links open the new category.
+  assert.match(company, /normalized\.sub === 'forms' && normalized\.settingsView === 'email'\) \{ normalized\.sub = 'lead_import';/);
 });
 
 test('nested settings views have one reusable bubble-tab primitive', () => {

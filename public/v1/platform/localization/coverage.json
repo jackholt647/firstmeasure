@@ -951,7 +951,7 @@
     {
       "file": "public/libraries/apps/settings/company.js",
       "namespace": "settings",
-      "references": 1224,
+      "references": 1227,
       "candidates": 59,
       "edits": 29
     },
