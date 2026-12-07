@@ -1409,7 +1409,8 @@
     return api;
   }
 
-  root.FirstMateAgenticFlow = { version:VERSION, open, registerSource };
+  // `styles` (GP-604): the workspace's look for a frame drawn elsewhere (the assistant's large view uses `.fmaf`).
+  root.FirstMateAgenticFlow = { version:VERSION, open, registerSource, styles:injectStyles };
   for (const [name, definition] of Array.isArray(root.__fmAgenticSources) ? root.__fmAgenticSources : []) {
     try { registerSource(name, definition); } catch (error) { console.warn('[agentic-flow] widget source refused', name, error); }
   }
