@@ -276,6 +276,10 @@ a.crm-btn{text-decoration:none}
 
 /* Reports and settings */
 .crm-page{padding:16px 20px 32px;max-width:1280px}
+/* CRM settings in the shared settings window (GP-617, AppChrome.settingsModal): a .crm layer of its own in the window's
+   body, so the CRM's styles, popovers and tips work there; the window gives the padding. */
+.crm.crm-settings-window{display:block;height:auto;min-height:100%;overflow:visible;background:none}
+.crm-settings-window .crm-page{padding:0;max-width:none}
 .crm-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px}
 .crm-report{border:1px solid var(--crm-line);border-radius:12px;overflow:auto}
 .crm-report table{width:100%;border-collapse:separate;border-spacing:0}
