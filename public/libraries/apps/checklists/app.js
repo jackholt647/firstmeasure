@@ -40,6 +40,11 @@
     button.setAttribute('aria-pressed', String(on));
     return on;
   };
+  // A photo or video requirement on an item (its "Require media" switch), and the one "Require photos" gives every item.
+  const isMediaRequirement = (entry) => clean(entry?.kind) === 'media'
+    || ['photo','video'].includes(clean(entry?.kind))
+    || arr(entry?.allowed_kinds).some((kind) => ['photo','video'].includes(clean(kind)));
+  const PHOTO_REQUIREMENT = Object.freeze({ id:'required_media', kind:'media', allowed_kinds:Object.freeze(['photo']), min_count:1 });
   const statusError = (error, fallback) => clean(error?.data?.message || error?.message || fallback || 'Something went wrong.');
   const shortDate = (value) => {
     const date = new Date(clean(value));
@@ -299,7 +304,7 @@
     .fmcl-more-menu,.fmcl-item-menu{display:none;position:absolute;z-index:40;top:calc(100% + 6px);right:0;min-width:210px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;padding:5px;box-shadow:0 14px 32px rgba(15,23,42,.16)}:is(.fmcl-more-menu,.fmcl-item-menu).open{display:grid;gap:2px}:is(.fmcl-more-menu,.fmcl-item-menu) button{min-height:44px;border:0;border-radius:9px;background:transparent;color:#344054;padding:0 12px;display:flex;align-items:center;gap:11px;text-align:left;font:inherit;font-size:14px;font-weight:850;white-space:nowrap;cursor:pointer}:is(.fmcl-more-menu,.fmcl-item-menu) button i{width:16px;color:#667085;text-align:center}:is(.fmcl-more-menu,.fmcl-item-menu) button:hover,:is(.fmcl-more-menu,.fmcl-item-menu) button:active{background:#f2f4f7}:is(.fmcl-more-menu,.fmcl-item-menu) button.danger,:is(.fmcl-more-menu,.fmcl-item-menu) button.danger i{color:#b42318}.fmcl-card.menu-open{z-index:30}
     /* Item actions (GP-435): one three-dots button per item, its menu the same as the checklist's More menu. */
     .fmcl-item-tools.fmcl-menu-wrap{position:relative;flex:none;opacity:1}.fmcl-item-more{position:relative;color:#667085}.fmcl-item-more.has-note{color:#175cd3}.fmcl-item-more.has-files{color:#067647}.fmcl-item-more.open{background:#f2f4f7;color:#101828}.fmcl-item-more .fmcl-evidence-dot{position:absolute;top:3px;right:3px}
-    .fmcl-item-menu.up{top:auto;bottom:calc(100% + 6px)}.fmcl-item-menu-count{margin-left:auto;padding-left:14px;color:#667085;font-size:12px;font-weight:900;font-variant-numeric:tabular-nums}.fmcl-item.menu-open{position:relative;z-index:2}
+    .fmcl-item-menu.up{top:auto;bottom:calc(100% + 6px)}.fmcl-more-menu button i.fmcl-more-state{margin-left:auto;padding-left:14px;width:auto;color:var(--primary-readable,#2563eb)}.fmcl-item-menu-count{margin-left:auto;padding-left:14px;color:#667085;font-size:12px;font-weight:900;font-variant-numeric:tabular-nums}.fmcl-item.menu-open{position:relative;z-index:2}
     @media(min-width:761px){.fmcl-item-menu{min-width:170px}.fmcl-item-menu button{min-height:34px;font-size:12px}}
     /* Phone (GP-276): one header row, a three-button checklist head (dictate, More, options), the who-completes and
        customer-access row behind the options button, and larger type and touch targets. */
@@ -662,6 +667,22 @@
       Object.keys(patch).forEach((field) => { base[field] = before[field]; });
       return itemWriter().set(itemId, patch, { base, context:checklistId });
     };
+    // "Require photos" (GP-579: a switch beside "Require signature", and an entry in the phone's More): the list asks for a photo on every item. On, each open item without a photo or
+    // video requirement gets the entry its own "Require media" switch writes (an item already done is not asked after
+    // the fact); off, every item's photo or video requirement goes. Each item's switch still changes its own afterwards,
+    // and the server gives items added while it is on the requirement (`photos_required`, crew_storage).
+    const setPhotosRequired = (checklist, on) => {
+      saveChecklistSwitch(checklist, { photos_required:on });
+      arr(checklist.items).forEach((item) => {
+        const metadata = obj(item.metadata);
+        const requirements = arr(metadata.required_attachments);
+        const hasMedia = requirements.some(isMediaRequirement);
+        if (on ? hasMedia || item.completed : !hasMedia) return;
+        const next = on ? [...requirements, { ...PHOTO_REQUIREMENT, allowed_kinds:[...PHOTO_REQUIREMENT.allowed_kinds] }] : requirements.filter((entry) => !isMediaRequirement(entry));
+        void saveItemNow(checklist.id, item.id, { metadata:{ ...metadata, required_attachments:next } });
+      });
+      render();
+    };
 
     // One button per item (GP-435): its menu holds Camera (phones only, as in the Operations rail: photos go straight
     // onto the item as evidence), Attachment (the evidence drawer), Comment (the note editor) and Remove. A note,
@@ -1012,7 +1033,7 @@
 
     // On a phone (GP-276, GP-459) the list on screen heads the tab: its title and "x of y done", the options filter (who
     // completes, customer access), which opens the row that is always shown on a desktop, and dictate. New, Send and
-    // Download follow in the header's actions, then More (checklist settings, delete) at the far right (GP-460).
+    // Download follow in the header's actions, then More (require photos, checklist settings, delete) at the far right (GP-460).
     const progressText = (done, total) => ((v0, v1) => globalThis.PlatformLanguage?.htmlText("checklists","m_0d10302ea8e7d7",`${v0} of ${v1} done`,{v0,v1}) ?? `${v0} of ${v1} done`)(done, total);
     const listCopyHtml = (checklist, deleted = false) => {
       const items = arr(checklist.items);
@@ -1024,6 +1045,7 @@
     const phoneMoreHtml = (checklist) => {
       const ui = checklistUi(checklist.id);
       const entries = [
+        `<button type="button" role="menuitemcheckbox" aria-checked="${String(!!checklist.photos_required)}" data-fmcl-more-run="photos-required" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_9726ad34d5f556","Every item needs a photo before it can be checked off. Each item can still change its own requirement.") ?? "Every item needs a photo before it can be checked off. Each item can still change its own requirement.")}"><i class="fas fa-camera" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("checklists","m_d180aa12bc3cf5","Require photos") ?? "Require photos")}${checklist.photos_required ? '<i class="fas fa-check fmcl-more-state" aria-hidden="true"></i>' : ''}</button>`,
         canManageDefaults() ? `<button type="button" data-fmcl-more-run="settings"><i class="fas fa-gear" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("checklists","m_5d1f0c6c509647","Checklist settings") ?? "Checklist settings")}</button>` : '',
         `<button type="button" class="danger" data-fmcl-more-run="cl-delete"><i class="fas fa-trash" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("checklists","m_0b91b01a0b286a","Delete checklist") ?? "Delete checklist")}</button>`
       ].join('');
@@ -1096,7 +1118,7 @@
         <div class="fmcl-card-body"><div class="fmcl-card-body-inner">
           <div class="fmcl-card-actions">
             <span class="fmcl-menu-wrap"><button class="fmcl-config-btn ${String(assignmentUi.open ? 'open' : '')}" type="button" data-fmcl-assign><i class="fas fa-user-group"></i>${((v16) => globalThis.PlatformLanguage?.htmlText("checklists","m_467cf3556084e7",` Completes: ${v16} `,{v16}) ?? ` Completes: ${v16} `)(esc(assignmentLabel))}<i class="fas fa-chevron-down"></i></button><div class="fmcl-assignment ${String(assignmentUi.open ? 'open' : '')}" data-fmcl-assignment>
-              <div class="fmcl-assignment-top"><div class="fmcl-field-editing"><span>${(globalThis.PlatformLanguage?.htmlText("checklists","m_b983a2145eb15f","Allow field editing") ?? "Allow field editing")}</span><button class="fmcl-switch ${String(checklist.crew_editable ? 'on' : '')}" type="button" data-fmcl-editable-v2 aria-pressed="${String(!!checklist.crew_editable)}"></button></div><div class="fmcl-field-editing" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_85a2e67110feec","Whoever completes this checklist signs it once every item is done, here or in the crew app. Printed copies get a signature line.") ?? "Whoever completes this checklist signs it once every item is done, here or in the crew app. Printed copies get a signature line.")}"><span>${(globalThis.PlatformLanguage?.htmlText("checklists","m_bd11b7eff758d3","Require signature") ?? "Require signature")}</span><button class="fmcl-switch ${String(checklist.signature_required ? 'on' : '')}" type="button" data-fmcl-signature-required aria-pressed="${String(!!checklist.signature_required)}"></button></div></div>
+              <div class="fmcl-assignment-top"><div class="fmcl-field-editing"><span>${(globalThis.PlatformLanguage?.htmlText("checklists","m_b983a2145eb15f","Allow field editing") ?? "Allow field editing")}</span><button class="fmcl-switch ${String(checklist.crew_editable ? 'on' : '')}" type="button" data-fmcl-editable-v2 aria-pressed="${String(!!checklist.crew_editable)}"></button></div><div class="fmcl-field-editing" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_85a2e67110feec","Whoever completes this checklist signs it once every item is done, here or in the crew app. Printed copies get a signature line.") ?? "Whoever completes this checklist signs it once every item is done, here or in the crew app. Printed copies get a signature line.")}"><span>${(globalThis.PlatformLanguage?.htmlText("checklists","m_bd11b7eff758d3","Require signature") ?? "Require signature")}</span><button class="fmcl-switch ${String(checklist.signature_required ? 'on' : '')}" type="button" data-fmcl-signature-required aria-pressed="${String(!!checklist.signature_required)}"></button></div><div class="fmcl-field-editing" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_9726ad34d5f556","Every item needs a photo before it can be checked off. Each item can still change its own requirement.") ?? "Every item needs a photo before it can be checked off. Each item can still change its own requirement.")}"><span>${(globalThis.PlatformLanguage?.htmlText("checklists","m_d180aa12bc3cf5","Require photos") ?? "Require photos")}</span><button class="fmcl-switch ${String(checklist.photos_required ? 'on' : '')}" type="button" data-fmcl-photos-required aria-pressed="${String(!!checklist.photos_required)}"></button></div></div>
               <div class="fmcl-assignment-stack">
                 <div class="fmcl-assignment-field"><span class="fmcl-compact-label">${(globalThis.PlatformLanguage?.htmlText("checklists","m_a3b601c625c54a","Eligible type") ?? "Eligible type")}</span><div class="fmcl-eligibility">${String(eligibilityChips || `<span class="fmcl-type-chip" data-fmcl-everyone>${(globalThis.PlatformLanguage?.htmlText("checklists","m_ba4c0181dbbab5","Everyone") ?? "Everyone")}</span>`)}${String(eligibility.customRules.length ? `<span class="fmcl-type-chip" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_ef04a14ddff020","Additional filters are inherited from the scope definition.") ?? "Additional filters are inherited from the scope definition.")}">${(globalThis.PlatformLanguage?.htmlText("checklists","m_14b5d0674601b3","Scope filters") ?? "Scope filters")}</span>` : '')}<div class="fmcl-expand-picker ${String(assignmentUi.eligibilityPickerOpen ? 'open' : '')}" data-fmcl-picker="eligibility"><button class="fmcl-expand-trigger" type="button" data-fmcl-picker-toggle="eligibility" aria-expanded="${String(assignmentUi.eligibilityPickerOpen)}"><i class="fas fa-plus"></i><span>${(globalThis.PlatformLanguage?.htmlText("checklists","m_7ce48edf7d0424","Add eligible type") ?? "Add eligible type")}</span></button><div class="fmcl-picker-options">${String(assignmentUi.loading ? `<span class="fmcl-picker-empty">${(globalThis.PlatformLanguage?.htmlText("checklists","m_60869a53c82d79","Loading types…") ?? "Loading types…")}</span>` : `<button type="button" data-fmcl-eligibility-option="everyone">${(globalThis.PlatformLanguage?.htmlText("checklists","m_ba4c0181dbbab5","Everyone") ?? "Everyone")}</button>${eligibilityOptions.map((option) => `<button type="button" data-fmcl-eligibility-option="${esc(option.token)}">${esc(option.label)}</button>`).join('')}`)}</div></div></div></div>
                 <div class="fmcl-assignment-field"><span class="fmcl-compact-label">${(globalThis.PlatformLanguage?.htmlText("checklists","m_6167d42c586703","Assign person") ?? "Assign person")}</span><div class="fmcl-eligibility">${String(assigneeChips || '')}<div class="fmcl-expand-picker ${String(assignmentUi.personPickerOpen ? 'open' : '')}" data-fmcl-picker="person"><button class="fmcl-expand-trigger" type="button" data-fmcl-picker-toggle="person" aria-expanded="${String(assignmentUi.personPickerOpen)}"><i class="fas fa-plus"></i><span>${(globalThis.PlatformLanguage?.htmlText("checklists","m_6167d42c586703","Assign person") ?? "Assign person")}</span></button><div class="fmcl-picker-options">${String(assignmentUi.loading ? `<span class="fmcl-picker-empty">${(globalThis.PlatformLanguage?.htmlText("checklists","m_e35d44ebe92c7e","Loading people…") ?? "Loading people…")}</span>` : subjectChoices.length ? subjectChoices.map((subject) => `<button type="button" data-fmcl-person-option="${esc(subject.value)}">${esc(subject.label)}</button>`).join('') : `<span class="fmcl-picker-empty">${(globalThis.PlatformLanguage?.htmlText("checklists","m_0559904744409b","No eligible people found") ?? "No eligible people found")}</span>`)}</div></div></div></div>
@@ -1790,6 +1812,9 @@
         section.querySelector('[data-fmcl-signature-required]')?.addEventListener('click', (event) => {
           saveChecklistSwitch(checklist, { signature_required: flipSwitch(event.currentTarget) });
         });
+        section.querySelector('[data-fmcl-photos-required]')?.addEventListener('click', (event) => {
+          setPhotosRequired(checklist, flipSwitch(event.currentTarget));
+        });
         head.querySelector('[data-fmcl-sign-open]')?.addEventListener('click', (event) => {
           event.stopPropagation();
           const ui = signUi(checklistId);
@@ -2007,9 +2032,6 @@
           if (waiting) row.querySelector('.fmcl-item-main')?.insertBefore(waiting, row.querySelector('.fmcl-item-tools'));
           const itemMetadata = obj(item.metadata);
           const itemRequirements = arr(itemMetadata.required_attachments);
-          const isMediaRequirement = (entry) => clean(entry.kind) === 'media'
-            || ['photo','video'].includes(clean(entry.kind))
-            || arr(entry.allowed_kinds).some((kind) => ['photo','video'].includes(clean(kind)));
           // Switches show at once and save like a tick: one save at a time, the newest choice wins (GP-249).
           const saveRequirements = (next) => {
             const saving = saveItemNow(checklistId, itemId, { metadata:{ ...itemMetadata, required_attachments:next } });

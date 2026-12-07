@@ -505,7 +505,9 @@
     "m_4944e59816b60a": "Download PDF",
     "m_8cf67173c2dbd0": "Share",
     "m_53c8eaf4c128ad": "The PDF is ready",
-    "m_430c500be8ce19": "Tap Send, then Share again to share it."
+    "m_430c500be8ce19": "Tap Send, then Share again to share it.",
+    "m_d180aa12bc3cf5": "Require photos",
+    "m_9726ad34d5f556": "Every item needs a photo before it can be checked off. Each item can still change its own requirement."
   },
   "comms": {
     "m_3ec5c7fbb09941": "Call from this device",

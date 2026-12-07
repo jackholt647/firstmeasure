@@ -77,17 +77,24 @@
   const newId = (prefix) => prefix + '_' + crypto.randomUUID();
   const itemTitle = (input) => text(input.title || input.label || input.name);
 
-  function madeItem(ctx, checklistId, input) {
+  // A list that asks for photos (`photos_required`) gives a new open item a photo requirement, as the server does.
+  const isMediaRequirement = (entry) => isObject(entry) && (['media', 'photo', 'video'].includes(text(entry.kind).toLowerCase()) || texts(entry.allowed_kinds).some((kind) => ['photo', 'video'].includes(kind.toLowerCase())));
+  function withPhotoRequirement(metadata) {
+    if (list(metadata.required_attachments).some(isMediaRequirement)) return metadata;
+    return Object.assign({}, metadata, { required_attachments: list(metadata.required_attachments).concat([{ id: 'required_media', kind: 'media', allowed_kinds: ['photo'], min_count: 1 }]) });
+  }
+  function madeItem(ctx, checklistId, input, photosRequired = false) {
     const at = iso(ctx);
     const type = ['todo', 'rating'].includes(text(input.item_type || input.type).toLowerCase()) ? text(input.item_type || input.type).toLowerCase() : 'todo';
     const rating = type === 'rating' && RATINGS.includes(text(input.rating).toLowerCase()) ? text(input.rating).toLowerCase() : '';
     const completed = type === 'rating' ? !!rating : input.completed === true || text(input.status) === 'completed';
+    const metadata = isObject(input.metadata) ? input.metadata : {};
     return {
       schema_version: 1, id: text(input.id), organization_id: ctx.org, project_id: ctx.params.project, checklist_id: checklistId,
       title: itemTitle(input), description: text(input.description), item_type: type, rating, note: text(input.note || input.notes),
       status: completed ? 'completed' : 'pending', completed, sort_order: Math.round(Number(input.sort_order || 0)),
       created_by_user_id: ctx.user, completed_by_user_id: completed ? ctx.user : '', completed_at: completed ? at : '',
-      metadata: isObject(input.metadata) ? input.metadata : {}, revision: 1, created_at: at, updated_at: at
+      metadata: photosRequired && !completed ? withPhotoRequirement(metadata) : metadata, revision: 1, created_at: at, updated_at: at
     };
   }
 
@@ -155,7 +162,7 @@
       department_ids: departments, assignment_policy: isObject(body.assignment_policy) ? body.assignment_policy : {},
       assigned_user_ids: texts(body.assigned_user_ids), assigned_role_ids: texts(body.assigned_role_ids), assigned_resource_group_ids: texts(body.assigned_resource_group_ids),
       customer_access: customerAccess(body.customer_access)
-    }, body.signature_required !== undefined ? { signature_required: body.signature_required === true } : {});
+    }, body.signature_required !== undefined ? { signature_required: body.signature_required === true } : {}, body.photos_required !== undefined ? { photos_required: body.photos_required === true } : {});
     return {
       schema_version: 1, id: text(body.id), organization_id: ctx.org, project_id: ctx.params.project,
       title: text(body.title || body.name), description: text(body.description), kind: text(body.kind) === 'quality' ? 'quality' : 'todo',
@@ -163,12 +170,12 @@
       source: 'manual', source_key: '', icon: text(body.icon), sort_order: Math.round(Number(body.sort_order || 0)), created_by_user_id: ctx.user,
       department_ids: departments, assignment_policy: metadata.assignment_policy,
       assigned_user_ids: metadata.assigned_user_ids, assigned_role_ids: metadata.assigned_role_ids, assigned_resource_group_ids: metadata.assigned_resource_group_ids,
-      customer_access: customerAccess(metadata.customer_access), signature_required: metadata.signature_required === true, crew_signature: null,
+      customer_access: customerAccess(metadata.customer_access), signature_required: metadata.signature_required === true, photos_required: metadata.photos_required === true, crew_signature: null,
       metadata, revision: 1, created_at: at, updated_at: at, deleted_at: ''
     };
   }
   /** The items a new checklist is made with, as the route numbers them. */
-  const madeItems = (ctx) => list(ctx.body.items).filter(isObject).map((input, index) => (itemTitle(input) ? madeItem(ctx, text(ctx.body.id), Object.assign({}, input, { sort_order: Number(input.sort_order == null ? (index + 1) * 10 : input.sort_order) })) : null)).filter(Boolean);
+  const madeItems = (ctx) => list(ctx.body.items).filter(isObject).map((input, index) => (itemTitle(input) ? madeItem(ctx, text(ctx.body.id), Object.assign({}, input, { sort_order: Number(input.sort_order == null ? (index + 1) * 10 : input.sort_order) }), ctx.body.photos_required === true) : null)).filter(Boolean);
   /** The names the checklists answer already has for people and groups, so a new list shows them. */
   function namesFrom(payload, field, ids) {
     const names = {};
@@ -248,7 +255,7 @@
         scope: (ctx) => scopeOf(ctx, ctx.params.checklist),
         records: (ctx) => [text(ctx.body.id)],
         label: (ctx) => FMOffline.label('sync_checklist_item_new', 'New checklist item', itemTitle(ctx.body)),
-        respond: (ctx) => ({ ok: true, item: madeItem(ctx, ctx.params.checklist, ctx.body) }),
+        respond: async (ctx) => ({ ok: true, item: madeItem(ctx, ctx.params.checklist, ctx.body, (checklistIn(await known(ctx), ctx.params.checklist) || {}).photos_required === true) }),
         duplicate: (ctx, answer) => answer.status === 409 && answer.code === 'checklist_item_exists',
         effects: (ctx) => [{ match: 'GET ' + LISTS, when: (m) => m.project === ctx.params.project, apply: (json) => (itemIn(checklistIn(json, ctx.params.checklist), ctx.response.item.id) ? json : withItem(json, ctx.params.checklist, ctx.response.item.id, () => Object.assign({}, ctx.response.item, { completed_by_name: '' }))) }]
       },

@@ -443,6 +443,7 @@ export type ProjectChecklistDefinition = {
   assigned_resource_group_ids?: string[];
   customer_access?: Record<string, unknown>;
   signature_required?: boolean;
+  photos_required?: boolean;
 };
 
 // No blessed checklists: every checklist is data — instantiated from scope
@@ -506,6 +507,27 @@ export function checklistSignatureSummary(metadata: Record<string, unknown>) {
   };
 }
 
+/**
+ * "Require photos" on a checklist (`metadata.photos_required`, GP-579): each of its items asks for a photo before it
+ * can be completed. The requirement is the same entry an item's own "Require media" switch writes, so an item can
+ * still drop it or allow video on its own. The checklists app adds and removes it on the items already there; an item
+ * created while the list asks for photos gets it here.
+ */
+export const CHECKLIST_PHOTO_REQUIREMENT = Object.freeze({ id: "required_media", kind: "media", allowed_kinds: ["photo"], min_count: 1 });
+
+function isMediaRequirement(value: unknown) {
+  const requirement = asObject(value);
+  const kind = cleanText(requirement.kind).toLowerCase();
+  return kind === "media" || kind === "photo" || kind === "video"
+    || asArray(requirement.allowed_kinds).some((entry) => ["photo", "video"].includes(cleanText(entry).toLowerCase()));
+}
+
+function withPhotoRequirement(metadata: Record<string, unknown>) {
+  const requirements = asArray(metadata.required_attachments);
+  if (requirements.some(isMediaRequirement)) return metadata;
+  return { ...metadata, required_attachments: [...requirements, { ...CHECKLIST_PHOTO_REQUIREMENT, allowed_kinds: [...CHECKLIST_PHOTO_REQUIREMENT.allowed_kinds] }] };
+}
+
 function checklistView(rowValue: unknown) {
   const row = asObject(rowValue);
   const metadata = asObject(parseJson(row.metadata_json));
@@ -531,6 +553,7 @@ function checklistView(rowValue: unknown) {
     assigned_resource_group_ids: asArray(metadata.assigned_resource_group_ids).map(cleanText).filter(Boolean),
     customer_access: normalizeChecklistCustomerAccess(metadata.customer_access, isPunchList({ metadata })),
     signature_required: metadata.signature_required === true,
+    photos_required: metadata.photos_required === true,
     crew_signature: checklistSignatureSummary(metadata),
     metadata,
     revision: Number(row.revision || 1),
@@ -595,7 +618,8 @@ async function insertChecklist(
     ...(definition.assigned_role_ids ? { assigned_role_ids: definition.assigned_role_ids.map(cleanText).filter(Boolean) } : {}),
     ...(definition.assigned_resource_group_ids ? { assigned_resource_group_ids: definition.assigned_resource_group_ids.map(cleanText).filter(Boolean) } : {}),
     ...(definition.customer_access ? { customer_access: normalizeChecklistCustomerAccess(definition.customer_access) } : {}),
-    ...(definition.signature_required !== undefined ? { signature_required: definition.signature_required === true } : {})
+    ...(definition.signature_required !== undefined ? { signature_required: definition.signature_required === true } : {}),
+    ...(definition.photos_required !== undefined ? { photos_required: definition.photos_required === true } : {})
   };
   (await getWorkforceDatabase().prepare(`INSERT INTO crew_checklists
     (id, organization_id, project_id, title, description, kind, audience, crew_editable, source, source_key,
@@ -831,7 +855,8 @@ export async function createProjectChecklist(orgId: string, projectId: string, i
     assigned_role_ids: asArray(input.assigned_role_ids).map(cleanText).filter(Boolean),
     assigned_resource_group_ids: asArray(input.assigned_resource_group_ids).map(cleanText).filter(Boolean),
     customer_access: asObject(input.customer_access),
-    ...(input.signature_required !== undefined ? { signature_required: input.signature_required === true } : {})
+    ...(input.signature_required !== undefined ? { signature_required: input.signature_required === true } : {}),
+    ...(input.photos_required !== undefined ? { photos_required: input.photos_required === true } : {})
   }, actorUserId));
 
   }, orgId));
@@ -889,7 +914,8 @@ export async function patchProjectChecklist(orgId: string, projectId: string, ch
     ...(has("assigned_role_ids") ? { assigned_role_ids: asArray(input.assigned_role_ids).map(cleanText).filter(Boolean) } : {}),
     ...(has("assigned_resource_group_ids") ? { assigned_resource_group_ids: asArray(input.assigned_resource_group_ids).map(cleanText).filter(Boolean) } : {}),
     ...(has("customer_access") ? { customer_access: normalizeChecklistCustomerAccess(input.customer_access) } : {}),
-    ...(has("signature_required") ? { signature_required: input.signature_required === true } : {})
+    ...(has("signature_required") ? { signature_required: input.signature_required === true } : {}),
+    ...(has("photos_required") ? { photos_required: input.photos_required === true } : {})
   };
   // The sign-off is not editable through a patch: only signProjectChecklist writes it, and it is cleared when the
   // list stops asking for one or an item is reopened (patchProjectChecklistItem).
@@ -957,6 +983,11 @@ export async function createProjectChecklistItem(
   if (cleanText(input.id) && (await getWorkforceDatabase().prepare("SELECT id FROM crew_checklist_items WHERE id=?").get(id))) {
     throw conflict("checklist_item_exists", "This checklist item already exists.", { item_id: id });
   }
+  // A list that asks for photos asks it of new work too (an item made already done is not asked after the fact).
+  const listRow = asObject(await getWorkforceDatabase().prepare(`SELECT metadata_json FROM crew_checklists
+    WHERE id=? AND organization_id=? AND project_id=?`).get(cleanText(checklistId), orgId, projectId));
+  const photosRequired = !completed && asObject(parseJson(listRow.metadata_json)).photos_required === true;
+  const itemMetadata = photosRequired ? withPhotoRequirement(asObject(input.metadata)) : asObject(input.metadata);
   (await getWorkforceDatabase().prepare(`INSERT INTO crew_checklist_items
     (id, organization_id, project_id, checklist_id, title, description, status, item_type, rating, note,
       sort_order, created_by_user_id, completed_by_user_id, completed_at, metadata_json, revision, created_at, updated_at)
@@ -976,7 +1007,7 @@ export async function createProjectChecklistItem(
       cleanText(actorUserId),
       completed ? cleanText(actorUserId) : null,
       completed ? now : null,
-      json(asObject(input.metadata)),
+      json(itemMetadata),
       now,
       now
     ));

@@ -653,6 +653,54 @@ test("A checklist can require one sign-off, given in the crew app once every ite
   assert.equal(refused.data.error, "checklist_signature_not_required");
 });
 
+test("A checklist that requires photos gives every new open item a photo requirement (GP-579)", async () => {
+  const owner = createSessionClient();
+  const { orgId } = await registerOwner(owner);
+  const projectId = "checklist_photos_project";
+  await seedProject(orgId, projectId, []);
+  const base = `/v1/workforce/organizations/${orgId}/crew/projects/${projectId}/checklists`;
+  const photo = { id: "required_media", kind: "media", allowed_kinds: ["photo"], min_count: 1 };
+  const requirementsOf = async (checklistId: string) => Object.fromEntries((await owner.request("GET", base)).checklists
+    .find((entry: Json) => entry.id === checklistId).items
+    .map((item: Json) => [item.title, item.metadata.required_attachments || []]));
+
+  // Made with it on: its items (but not one made already done) ask for a photo; an item's own media requirement stays.
+  const created = await owner.request("POST", base, {
+    title: "Material check",
+    photos_required: true,
+    items: [
+      { title: "Shingles" },
+      { title: "Already loaded", completed: true },
+      { title: "Video walk", metadata: { required_attachments: [{ id: "own", kind: "media", allowed_kinds: ["video"], min_count: 1 }] } },
+      { title: "Voice note", metadata: { required_attachments: [{ id: "voice", kind: "audio", min_count: 1 }] } }
+    ]
+  });
+  assert.equal(created.checklist.photos_required, true);
+  const checklistId = created.checklist.id;
+  let requirements = await requirementsOf(checklistId);
+  assert.deepEqual(requirements["Shingles"], [photo]);
+  assert.deepEqual(requirements["Already loaded"], []);
+  assert.deepEqual(requirements["Video walk"], [{ id: "own", kind: "media", allowed_kinds: ["video"], min_count: 1 }]);
+  assert.deepEqual(requirements["Voice note"], [{ id: "voice", kind: "audio", min_count: 1 }, photo]);
+
+  // An item added later gets it too, and cannot be checked off without a photo.
+  const added = await owner.request("POST", `${base}/${checklistId}/items`, { title: "Drip edge" });
+  assert.deepEqual(added.item.metadata.required_attachments, [photo]);
+  const blocked = await owner.raw("PATCH", `${base}/${checklistId}/items/${added.item.id}`, { completed: true });
+  assert.equal(blocked.statusCode, 400);
+  assert.equal(blocked.data.error, "checklist_attachments_required");
+
+  // Turned off, new items are not asked; a list made without it never asks.
+  const off = await owner.request("PATCH", `${base}/${checklistId}`, { photos_required: false });
+  assert.equal(off.checklist.photos_required, false);
+  const later = await owner.request("POST", `${base}/${checklistId}/items`, { title: "Nails" });
+  assert.equal(later.item.metadata.required_attachments, undefined);
+  const plain = await owner.request("POST", base, { title: "Plain", items: [{ title: "Tarps" }] });
+  assert.equal(plain.checklist.photos_required, false);
+  requirements = await requirementsOf(plain.checklist.id);
+  assert.equal(requirements["Tarps"].length, 0);
+});
+
 test("A checklist is written out as a printable document in the project's Documents, with a signature line when it asks for one", async () => {
   const owner = createSessionClient();
   const { orgId, suffix } = await registerOwner(owner);
