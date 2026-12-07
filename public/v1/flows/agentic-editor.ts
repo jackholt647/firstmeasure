@@ -144,7 +144,7 @@ export async function saveEditedFlow(ctx: PlatformAuthContext, flowId: string, i
 
 // ── The beginning conditions ─────────────────────────────────────────────────
 
-type Subject = { document_id?: string; project_id?: string; contact_id?: string };
+type Subject = { document_id?: string; project_id?: string; contact_id?: string; form_id?: string };
 /** What a conversation of the flow starts from, for this person and record (the open workspace's, if any). */
 export async function agenticBeginning(ctx: PlatformAuthContext, flowId: string, subject: Subject) {
   await requireAgenticEditor(ctx);

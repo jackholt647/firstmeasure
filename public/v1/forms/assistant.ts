@@ -16,6 +16,8 @@ import { forbidden } from "../platform/errors.js";
 import { compileFormModule } from "./compile.js";
 import { formDefinitionSchema } from "./contracts.js";
 import { createForm, formInsights, formsContext, getForm, listForms, priceDraft, publishForm, updateForm } from "./service.js";
+// The form builder (GP-584): the agentic workspace about one form, with the form's widgets beside the conversation.
+import { FORM_BUILD_SUBJECT } from "./form-flow.js";
 
 const PERMISSION = "manage_company_settings";
 const SUBJECT = "form:";
@@ -66,10 +68,12 @@ function auth(run: AgentRun): PlatformAuthContext {
 }
 
 const inEditor = (run: AgentRun) => cleanText(run.scratch.threadSubjectId || run.subjectId).startsWith(SUBJECT);
+/** The form builder's conversation (GP-584): its own preview and submissions widgets are beside it. */
+const inBuilder = (run: AgentRun) => cleanText(run.scratch.threadSubjectId || run.subjectId).startsWith(FORM_BUILD_SUBJECT);
 
 /** Puts a form widget beside the conversation. The editor already shows the preview, so it is skipped there. */
 async function present(run: AgentRun, formId: string, title: string, view: "preview" | "submissions") {
-  if (inEditor(run) && view === "preview") return false;
+  if ((inEditor(run) && view === "preview") || inBuilder(run)) return false;
   const key = `form-${view}-${formId}`;
   if (run.renders.some((render) => asObject(render).key === key)) return true;
   const widget = await authorizePanelWidget(run, { id: view === "preview" ? "forms.preview" : "forms.submissions", version: "1", target: { scope: "organization", organizationId: run.orgId }, config: { form_id: formId } });
@@ -146,6 +150,7 @@ export const formsTools: AgentTool[] = [
   tool("forms_show", "Show a form beside the conversation: its live, clickable preview, or its submissions and performance view.", { form_id: string, view: { type: "string", enum: ["preview", "submissions"] } }, ["form_id"], false, async (run, args) => {
     const form = await getForm(auth(run), cleanText(args.form_id));
     const shown = await present(run, form.id, form.name, cleanText(args.view) === "submissions" ? "submissions" : "preview");
+    if (!shown && inBuilder(run)) return { ok: true, status: "already_visible", note: `The form's widgets are beside this conversation: show it with agentic_flow_show "${cleanText(args.view) === "submissions" ? "submissions" : "preview"}".` };
     return shown ? { ok: true, status: "presentation_requested" } : { ok: true, status: "already_visible", note: "The preview is already on screen beside this conversation." };
   })
 ];

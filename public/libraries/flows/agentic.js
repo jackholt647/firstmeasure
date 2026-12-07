@@ -6,7 +6,7 @@
  * Agent toggle on phones and a close X. There is no step count: the steps are the agent's checklist, on the server.
  *
  *   FirstMateAgenticFlow.open(container, {
- *     orgId, flowId, subject: { document_id?, project_id? },
+ *     orgId, flowId, subject: { document_id?, project_id?, form_id? },
  *     widgets: { <id>: { mount(el, ctx) -> { refresh?(), destroy?() }, card?(render) -> html } },   // the host's widgets
  *       (by the ref's id, else by the ref's `widget`: one host widget draws every ref that names it, each with its own
  *       `config`, GP-374: the Ops configuration's material groups)
@@ -356,7 +356,8 @@
     if (!orgId) throw new Error('An organization is required.');
     if (!flowId) throw new Error('A flow is required.');
     // `contact_id` (GP-342): a flow that ensures a project, opened from a contact, asks about that contact's projects.
-    const subjectOf = (value) => Object.fromEntries(['document_id', 'project_id', 'contact_id'].map((key) => [key, text(value?.[key])]).filter(([, entry]) => entry));
+    // `form_id` (GP-584): the form builder's conversation is about one website form.
+    const subjectOf = (value) => Object.fromEntries(['document_id', 'project_id', 'contact_id', 'form_id'].map((key) => [key, text(value?.[key])]).filter(([, entry]) => entry));
     let subject = subjectOf(options.subject);
     const baseWidgets = options.widgets && typeof options.widgets === 'object' ? options.widgets : {};
     let hostWidgets = baseWidgets;
@@ -1094,7 +1095,7 @@
 
     // ---- Dev mode (flows.md "Dev mode"): the dev console's Agentic flows section learns the open workspace from these
     // events, asks with fm:agentic-flow:query when it loads late, and after a save hands back the definition to reload.
-    const keyOf = () => `${flowId}:${subject.document_id || subject.project_id || ''}:${Math.random().toString(36).slice(2, 8)}`;
+    const keyOf = () => `${flowId}:${subject.document_id || subject.project_id || subject.form_id || ''}:${Math.random().toString(36).slice(2, 8)}`;
     let key = keyOf();
     const announce = () => {
       if (state.closed || !state.flow) return;

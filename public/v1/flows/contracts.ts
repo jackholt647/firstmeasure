@@ -220,8 +220,11 @@ export const agentSchema = z.object({
    * Generate Proposal) and its opening plays on. The documents setup chains into Generate Proposal this way.
    */
   next: z.object({ flow: z.string().trim().min(1).max(80).regex(/^[a-z0-9][a-z0-9_.-]*$/i), label: z.string().trim().max(120).optional() }).strict().optional(),
-  /** The conversation is one per person per subject (`document`: one per document, `project`, or `none`: one only). */
-  subject: z.enum(["document", "project", "none"]).default("none")
+  /**
+   * The conversation is one per person per subject (`document`: one per document, `project`, `form`: one per website
+   * form, GP-584's form builder, or `none`: one only).
+   */
+  subject: z.enum(["document", "project", "form", "none"]).default("none")
 }).strict();
 export type AgenticFlowAgent = z.infer<typeof agentSchema>;
 /** A flow cannot chain into itself (`agent.next`); the definition has no id of its own, so its save checks this. */

@@ -670,3 +670,31 @@ test("Staff entry is offered by role: no roles means everyone who may create pro
   assert.equal(staffFormOfferedTo(person("member", ["installer"]), definition({ role_ids: ["inside_sales"] })), false);
   assert.equal(staffFormOfferedTo(person("admin"), definition({ role_ids: ["inside_sales"] })), true, "administrators are offered every staff form");
 });
+
+test("The form builder (GP-584): an agentic conversation per form, opening on what the form is, the form in the prompt", async () => {
+  const client = createSessionClient();
+  const { orgId } = await register(client);
+  await enableExpandedPlatformFixture(orgId, { "apps.assistant": true });
+  const own = (await client.request("POST", `/v1/forms/organizations/${orgId}/forms`, { template: "blank", name: "Our own form" })).form;
+  const contact = (await client.request("POST", `/v1/forms/organizations/${orgId}/forms`, { template: "contact", name: "Homepage contact" })).form;
+  await client.request("PUT", `/v1/flows/organizations/${orgId}/flows/form_build`, { publish: true, definition: { schema_version: 2, name: "Form builder", kind: "agentic", start: "build", steps: [{ id: "build", title: "Build it", blocks: [] }],
+    agent: { title: "Form builder", instructions: "Build the form.", open: "preview", subject: "form", opening: [{ content: "What should this form do?" }], widgets: [{ id: "preview", label: "Preview", source: "host" }, { id: "build", label: "Build", source: "host" }] } } });
+
+  // One conversation per form, about that form; an empty form asks what it is for, a started one says what it does.
+  const first = await client.request("POST", `/v1/flows/organizations/${orgId}/agentic/form_build/conversation`, { form_id: own.id });
+  const second = await client.request("POST", `/v1/flows/organizations/${orgId}/agentic/form_build/conversation`, { form_id: contact.id });
+  assert.equal(first.thread.subject_id, `agentic-flow:form_build:${own.id}`);
+  assert.equal(second.thread.subject_id, `agentic-flow:form_build:${contact.id}`);
+  const flow = await import("../forms/form-flow.js");
+  const owner = { orgId, userId: "owner", role: "owner", permissions: { "*": true }, branchId: "default" } as any;
+  const forms = await import("../forms/service.js");
+  assert.match(flow.formOpening(await forms.getForm(owner, own.id)).content, /What should this form do\?/);
+  assert.match(flow.formOpening(await forms.getForm(owner, contact.id)).content, /This is your Homepage contact: it captures a lead/);
+  const prompt = await flow.formContext(owner, contact.id);
+  assert.match(prompt, new RegExp(`The open form: "Homepage contact" \\(form_id ${contact.id}\\), a draft`));
+  assert.match(prompt, /never call forms_show here/);
+
+  // A form flow needs a form, and one of this organization.
+  await assert.rejects(client.request("POST", `/v1/flows/organizations/${orgId}/agentic/form_build/conversation`, {}));
+  await assert.rejects(client.request("POST", `/v1/flows/organizations/${orgId}/agentic/form_build/conversation`, { form_id: "form_not_here" }));
+});
