@@ -1942,28 +1942,27 @@
     if (!handle || !side) return;
     applyListWidth(rootEl, storedListWidth());
     let start = null;
-    const move = (event) => {
-      if (!start) return;
-      applyListWidth(rootEl, start.width + (event.clientX - start.x));
-    };
-    const end = () => {
-      if (!start) return;
-      start = null;
-      handle.classList.remove('dragging');
-      rootEl.classList.remove('pb-resizing');
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', end);
-      try { root.localStorage?.setItem?.(LIST_WIDTH_KEY, String(Math.round(side.getBoundingClientRect().width))); } catch (error) {}
-    };
     handle.addEventListener('pointerdown', (event) => {
       if (event.button !== 0) return;
       event.preventDefault();
-      start = { x: event.clientX, width: side.getBoundingClientRect().width };
+      start = { pointerId: event.pointerId, x: event.clientX, width: side.getBoundingClientRect().width };
+      try { handle.setPointerCapture(event.pointerId); } catch (error) {}
       handle.classList.add('dragging');
       rootEl.classList.add('pb-resizing');
-      window.addEventListener('pointermove', move);
-      window.addEventListener('pointerup', end);
     });
+    handle.addEventListener('pointermove', (event) => {
+      if (!start || event.pointerId !== start.pointerId) return;
+      applyListWidth(rootEl, start.width + (event.clientX - start.x));
+    });
+    const end = (event) => {
+      if (!start || event.pointerId !== start.pointerId) return;
+      start = null;
+      handle.classList.remove('dragging');
+      rootEl.classList.remove('pb-resizing');
+      try { root.localStorage?.setItem?.(LIST_WIDTH_KEY, String(Math.round(side.getBoundingClientRect().width))); } catch (error) {}
+    };
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
     handle.addEventListener('dblclick', () => {
       applyListWidth(rootEl, 0);
       try { root.localStorage?.removeItem?.(LIST_WIDTH_KEY); } catch (error) {}
