@@ -32,7 +32,11 @@ the phone agent bar.
   `PlatformAssistant.dock.host(element, { isOpen, toggle, setSide })`. While it is open the
   top bar button opens and closes that conversation and the column stays out of the way.
   Stats does this: under a docked setting it has no toggle of its own, its conversation goes
-  on the docked side, and it opens with Stats until the person closes it.
+  on the docked side, and it opens with Stats until the person closes it. A host that is the
+  page's only assistant whatever the setting passes `tray: true`: the top bar button is then
+  its toggle with the assistant in its window too. The price book's dock does this (GP-596,
+  `libraries/pricebook/pricebook-agent.js`): the button opens and folds the conversation on the
+  price book's right, and never opens a second assistant beside it.
 - The top bar button (`portal/scripts/topbar.js`, `placeAssistantButton`): docked left it
   sits just right of the app's title, and the other icons stay on the right.
 
