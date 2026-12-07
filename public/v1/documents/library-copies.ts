@@ -313,7 +313,7 @@ export async function ensureDefaultDocumentAssets(orgId: string, ctx: PlatformAu
     for (const entry of libraryEntries<DocumentWorkflowEntry>(DOCUMENT_WORKFLOW_KIND)) {
       if (entry.data.seeding === "every_organization") await ensureCopy("workflow", orgId, entry, ctx);
     }
-    let services: Promise<Set<string> | null> | null = null;
+    let services: Promise<Set<string>> | null = null;
     for (const entry of libraryEntries<DocumentTemplateEntry>(DOCUMENT_TEMPLATE_KIND)) {
       if (entry.data.seeding !== "every_organization") continue;
       if (!(await offeredForServices(entry, () => services ||= companyServices(orgId)))) continue;
@@ -334,18 +334,22 @@ export async function ensureDefaultDocumentAssets(orgId: string, ctx: PlatformAu
   }
 }
 
-/** The company's services, or null while it has not said which it does. */
-async function companyServices(orgId: string): Promise<Set<string> | null> {
+/** The services the company said it does (none while it has not said). */
+async function companyServices(orgId: string): Promise<Set<string>> {
   const { readCompanyProfile } = await import("../company-profile/profile.js");
   const profile = await readCompanyProfile(orgId).catch(() => null);
-  return profile?.answered.services ? new Set(profile.services.map((service) => service.id)) : null;
+  return new Set((profile?.services ?? []).map((service) => service.id));
 }
-/** Whether a template meant for some services (`requires_company_services`, GP-616) is for this company. */
-async function offeredForServices(entry: LibraryEntry<DocumentTemplateEntry>, read: () => Promise<Set<string> | null>) {
+/**
+ * Whether a template meant for some services (`requires_company_services`, GP-616) is for this company: only once it
+ * said it does one of them. A new organization's documents are made at signup, before it says what it does; they are
+ * read again later (ENSURE_TTL_MS), so its answer brings them then.
+ */
+async function offeredForServices(entry: LibraryEntry<DocumentTemplateEntry>, read: () => Promise<Set<string>>) {
   const wanted = entry.data.requires_company_services ?? [];
   if (!wanted.length) return true;
   const does = await read();
-  return !does || wanted.some((id) => does.has(id));
+  return wanted.some((id) => does.has(id));
 }
 
 /**
