@@ -1504,7 +1504,9 @@ export async function visitProgressForProject(orgId: string, projectId: string, 
     const results = asObject(state.step_results);
     visits.push({
       event_id: cleanText(event.id), title: cleanText(event.title), start_at: cleanText(event.start_at), event_type: cleanText(event.event_type_default_id),
-      workflow_id: cleanText(workflow.id), workflow_title: cleanText(workflow.title), status: cleanText(state.status), current_step_id: cleanText(state.current_step_id),
+      workflow_id: cleanText(workflow.id), workflow_title: cleanText(workflow.title), status: cleanText(state.status),
+      // A finished visit is on no step (the writer leaves its last one stored).
+      current_step_id: cleanText(state.status) === "completed" ? "" : currentVisitStepId(asArray(workflow.steps).map(asObject).map((step) => ({ id: step.id, completed: done.has(cleanText(step.id)) })), state.current_step_id),
       stages: asArray(workflow.steps).map(asObject).map((step) => {
         const result = asObject(results[cleanText(step.id)]);
         return { id: cleanText(step.id), title: cleanText(step.navigation_title || step.title), done: done.has(cleanText(step.id)),
@@ -1572,6 +1574,12 @@ function visitStepCompleted(stepValue: JsonObject, state: JsonObject, integratio
     return !!node && ["completed", "canceled", "skipped"].includes(cleanText(node.status));
   }
   return false;
+}
+
+/** The step a visit is on: the stored one while it is still open, else the first open one; none once every step is done. */
+export function currentVisitStepId(steps: Array<{ id?: unknown; completed?: unknown }>, storedId: unknown): string {
+  const open = steps.filter((step) => step.completed !== true);
+  return cleanText((open.find((step) => cleanText(step.id) === cleanText(storedId)) || open[0])?.id);
 }
 
 function visitStepVisible(stepValue: JsonObject, state: JsonObject, integrations: JsonObject) {
@@ -1655,15 +1663,12 @@ async function crewVisitView(orgId: string, projectId: string, assigned: Awaited
     title: cleanText(step.title || `Step ${index + 1}`),
     completed: visitStepCompleted(step, state, integrations)
   }));
-  const firstIncompleteIndex = Math.max(0, steps.findIndex((step) => step.completed !== true));
-  const storedIndex = steps.findIndex((step) => cleanText(step.id) === cleanText(state.current_step_id) && step.completed !== true);
-  const currentIndex = storedIndex >= 0 ? storedIndex : firstIncompleteIndex;
   return {
     configured: true,
     project: detail.project,
     event,
     workflow: { ...workflow, steps },
-    state: { ...state, current_step_id: cleanText(steps[currentIndex]?.id) },
+    state: { ...state, current_step_id: currentVisitStepId(steps, state.current_step_id) },
     // How the appointment type times this visit: manual, location or both (assignee-tracking/visit-timers.ts).
     visit_timing: ["location", "both"].includes(cleanText(asObject(event.appointment_configuration).visit_timing)) ? cleanText(asObject(event.appointment_configuration).visit_timing) : "manual",
     integrations
