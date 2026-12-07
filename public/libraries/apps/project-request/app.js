@@ -13421,7 +13421,7 @@ window.PlatformCommerce.onReady(async function(){
     else pane.prepend(notice);
   }
 
-  async function restoreRouteState(){
+  async function restoreRouteState(context = {}){
     // The parent owns the initial read. Child route events during that read
     // must not start a second hydration that overwrites restored order state.
     if (projectWindowBridge && projectRecordPending) return;
@@ -13429,7 +13429,9 @@ window.PlatformCommerce.onReady(async function(){
     if (projectContentPane) return;
     if (!projectWindowBridge && window.FirstMateProjectWindows && document.querySelector('main.main, .main')) {
       const route=window.Portal?.routeState?.get?.() || {};
-      if (route.project && route.photoScope !== 'feed') return window.FirstMateProjectWindows.open(window.Portal.ProjectStore?.get?.(route.project) || {id:route.project}, {fromRoute:true,tab:route.projectTab,photo:route.photo,projectFullscreen:route.projectFullscreen});
+      // routeNamed: this navigation asked for the project (a link to it), not just a route that still names it (GP-592).
+      const routeNamed=Array.isArray(context?.named) && context.named.includes('project');
+      if (route.project && route.photoScope !== 'feed') return window.FirstMateProjectWindows.open(window.Portal.ProjectStore?.get?.(route.project) || {id:route.project}, {fromRoute:true,routeNamed,tab:route.projectTab,photo:route.photo,projectFullscreen:route.projectFullscreen});
       return;
     }
     const route = window.Portal?.routeState?.get?.() || {};
@@ -13837,7 +13839,7 @@ window.PlatformCommerce.onReady(async function(){
   window.Portal?.navigation?.registerHandler?.('project-modal', {
     priority:200,
     immediate:true,
-    apply: () => restoreRouteState()
+    apply: (route, context) => restoreRouteState(context)
   });
   window.Portal?.navigation?.registerHandler?.('project-note-target', {
     priority:700,
