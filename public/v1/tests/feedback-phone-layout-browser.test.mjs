@@ -113,13 +113,9 @@ test('the Feedback tab: shared header, no intros or notes, channels by organizat
     await page.locator('.fb-message-tabs [data-fb-message-tab="email"]').click();
     assert.equal(await page.locator('[data-fb-preview] [data-fb-pv-screen]').getAttribute('data-fb-pv-screen'), 'email');
     await page.locator('.fb-message-tabs [data-fb-message-tab="sms"]').click();
-    const tipHost = async () => { await mounted(page, undefined, 'workflow'); return page.locator('.fb-card-head [data-fb-tip]').first(); };
-    const tip = await tipHost();
-    assert.equal(await tip.locator('.fb-hint-tip').isVisible(), false);
-    await tip.click();
-    assert.equal(await tip.locator('.fb-hint-tip').isVisible(), true, 'a tap opens a tip');
-    await page.locator('.fb-card-head strong').nth(1).click();
-    assert.equal(await tip.locator('.fb-hint-tip').isVisible(), false, 'a tap elsewhere closes it');
+    // Workflow asks its questions with no tips either.
+    await mounted(page, undefined, 'workflow');
+    assert.equal(await page.locator('.fb-root [data-fb-tip]').count(), 0, 'Workflow has no tips');
     await mounted(page, undefined, 'delivery');
     assert.equal(await page.locator('.fb-savebar').isVisible(), false, 'the hidden save bar takes no room');
 
