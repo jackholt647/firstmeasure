@@ -12,6 +12,8 @@
   const orgId = () => String(window.__APP?.userOrgId || window.__APP?.orgId || '').trim();
   let host = null;
   let handle = null;
+  // The price book agent (libraries/pricebook/pricebook-agent.js): docked beside the open item with the assistant on.
+  let agent = null;
 
   // The renderer draws into one place at a time, so the page mounts it again
   // each time it is shown (Settings may have drawn it since).
@@ -19,15 +21,19 @@
     const pricebook = window.FirstMatePricebook || window.Portal?.modules?.pricebook;
     if (!host) return;
     try { handle?.destroy?.(); } catch (error) {}
-    handle = null;
+    try { agent?.destroy(); } catch (error) {}
+    handle = null; agent = null;
     if (!pricebook?.mount) {
       host.innerHTML = `<div style="padding:24px;color:#667085;font-weight:700">${(globalThis.PlatformLanguage?.htmlText("pricebook","portal_pricebook_unavailable","The price book could not be loaded.") ?? "The price book could not be loaded.")}</div>`;
       return;
     }
     pricebook.configure?.({ currentOrganizationId:orgId });
+    agent = window.FirstMatePricebookAgent?.prepare?.({ orgId }) || null;
     handle = pricebook.mount(host, {
+      ...(agent?.options || {}),
       title:(globalThis.PlatformLanguage?.text("pricebook","m_5bdcd2418294b6","Organization Price Book") ?? "Organization Price Book")
     });
+    agent?.attach(handle);
   }
 
   function mount(context = {}){
@@ -41,7 +47,8 @@
     return {
       destroy(){
         try { handle?.destroy?.(); } catch (error) {}
-        handle = null;
+        try { agent?.destroy(); } catch (error) {}
+        handle = null; agent = null;
         host?.remove();
         host = null;
       }

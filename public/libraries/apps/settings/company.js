@@ -4151,6 +4151,7 @@
     });
     function formatPhoneUS(raw){ return smsRegistration().formatPhoneUS(raw); }
     function renderSmsSettings(){ return smsRegistration().renderSmsSettings(); }
+    let pricebookAgent = null;
     function renderPricebook(){
       if (!panePricebook) return;
       const pricebook = window.FirstMatePricebook || window.Portal?.modules?.pricebook;
@@ -4159,7 +4160,11 @@
         return;
       }
       pricebook.configure?.({ currentOrganizationId:currentOrgId });
-      pricebook.mount(panePricebook, { title:(globalThis.PlatformLanguage?.text("settings","m_5bdcd2418294b6","Organization Price Book") ?? "Organization Price Book"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_4648c0ba4fc09e","Company pricing linked to the global market book. Artifact lines snapshot by default.") ?? "Company pricing linked to the global market book. Artifact lines snapshot by default.") });
+      // The price book agent (pricebook-agent.js): docked beside the open item when the organization has the assistant.
+      try { pricebookAgent?.destroy(); } catch (error) {}
+      pricebookAgent = window.FirstMatePricebookAgent?.prepare?.({ orgId:currentOrgId }) || null;
+      const pricebookHandle = pricebook.mount(panePricebook, { ...(pricebookAgent?.options || {}), title:(globalThis.PlatformLanguage?.text("settings","m_5bdcd2418294b6","Organization Price Book") ?? "Organization Price Book"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_4648c0ba4fc09e","Company pricing linked to the global market book. Artifact lines snapshot by default.") ?? "Company pricing linked to the global market book. Artifact lines snapshot by default.") });
+      pricebookAgent?.attach(pricebookHandle);
       panePricebook.insertAdjacentHTML('afterbegin', `
         <div class="cs-pb-tabs">
           <button type="button" class="cs-pb-tab active" data-pb-view="editor"><i class="fas fa-list"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_2e3cdf6cfab114"," Organization Price Book") ?? " Organization Price Book")}</button>

@@ -29,6 +29,7 @@ import { registerMaterialsCalculusPublication } from '../../materials/calculus-p
 import { registerMaterialOrderingPublication } from '../../materials/ordering-publication.js';
 import { registerMaterialsGeneratePublication } from '../../materials/generate-publication.js';
 import { registerPricebookSetupPublication } from '../../pricebook/setups/index.js';
+import { registerPricebookItemCalculationPublication } from '../../pricebook/item-calculation-publication.js';
 import { registerOperationsDocumentPublication } from '../../operations/documents.js';
 import { registerMeasurementOperationsPublication } from '../../operations/measurement-operations.js';
 import { registerSupplierPricesPublication } from '../../materials/supplier-prices-publication.js';
@@ -107,6 +108,7 @@ export function initializePublication() {
   registerVisitWorkflowPublication();
   registerMaterialsGeneratePublication();
   registerPricebookSetupPublication();
+  registerPricebookItemCalculationPublication();
   registerOperationsDocumentPublication();
   registerSupplierPricesPublication();
   registerSupplierSetupPublication();
