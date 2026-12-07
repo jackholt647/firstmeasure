@@ -123,3 +123,15 @@ test("matching counts words of the request in the name twice", async () => {
   assert.ok(lookup.templateScore(choice, "Can I build out a contingency agreement?") >= 4);
   assert.equal(lookup.templateScore(choice, "bill of lading"), 0);
 });
+
+test("a library template the documents setup made the organization's own from is not offered beside it", async () => {
+  const { org, call } = await setup();
+  const { ctx } = await org(null);
+  const { userPublicationContext } = await import("../platform/publication/context.js"), { invokeAction } = await import("../platform/publication/actions.js");
+  const themes = (await import("../documents/setup.js")).documentSetupThemeIds();
+  await invokeAction(userPublicationContext(ctx as any, { mode: "command" }), { action: "documents.setup.apply", target: { scope: "organization", organizationId: ctx.orgId } }, { document_kind: "invoice", theme_id: themes[0] }, { idempotencyKey: "gp616-setup-invoice" });
+  const found = await call(ctx, "document_templates_find", { query: "invoice" });
+  const ids = found.all.map((choice: Line) => choice.id);
+  assert.ok(ids.includes("tpl_setup_invoice"));
+  assert.ok(!ids.includes("tpl_invoice_default"), ids.join(", "));
+});
