@@ -132,6 +132,22 @@ branchId, scope, focus })`; `scope` narrows it (`{ template_id }` from the CRM).
 - **Widgets**: the list and the detail are platform widgets
   (`automations.inventory`, `automations.detail`) so agentic flows can show them.
 
+What the browser sends and expects (built 2026-12-07, `tests/automations-app-browser.test.mjs`
+against `public/libraries/apps/automations/fixture.json`):
+
+- **Conversation**: `POST /v1/automations/organizations/:orgId/conversation { branch_id,
+  template_id? }` returns `{ thread }`, the person's automations conversation. Until it exists
+  (404) the app uses the person's own assistant conversation.
+- **Every turn's `ui_context`**: `{ surface: 'automations', branch_id, scope?, selected_refs,
+  open_ref?, filters }`. "This one" is `open_ref`, "these" are `selected_refs`.
+- **On and off** is `PATCH .../inventory/:ref { enabled, revision }`, beside the description
+  fields; the response is `{ entry }`.
+- The app is `libraries/apps/automations/app.js`, a waiting file
+  (`app-runtime/lazy-files.json`); Settings and the widgets reach it with
+  `FirstMateEmbeddableApps.need('FirstMateAutomations')`, and the widget renderers
+  (`platform-widgets/automations-widgets.js`) load at start. The widgets' source is the
+  publication export `automations.inventory`.
+
 Settings › Automations is a top-level section for `manage_company_settings`. The
 scope template editor's own Automations section stays (one template's
 machinery).

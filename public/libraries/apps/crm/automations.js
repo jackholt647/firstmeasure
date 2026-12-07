@@ -7,6 +7,10 @@
  * Scopes uses (the scope template, intake routing) and the organization rules route.
  *
  *   FirstMateCrmAutomations.mount(host, { orgId, branchId, target, toast, conditionEditor, openGeneral })
+ *   FirstMateCrmAutomations.mount(host, { ..., editor: { where, stage_id, automation_id, rule_id }, onClose, upgradeControls })
+ *     editor only: opens one automation (or a new one) and calls onClose({ saved }) instead of drawing the list. The
+ *     Automations app (apps/automations/app.js, docs/architecture/automations-app.md) is where automations are listed;
+ *     it opens this editor for the kinds the CRM makes.
  *   FirstMateCrmAutomations.open({ template_id, stage_id })      // set by the CRM app: goes to this screen
  *   FirstMateCrmAutomations.model                                // the pure functions, for tests
  *
@@ -367,6 +371,7 @@
 
     function render(){
       if (state.editing) return renderEditor();
+      if (context.editor) { const saved = state.saved === true; state.saved = false; host.innerHTML = ''; context.onClose?.({ saved }); return; }
       const template = current();
       if (!template) { host.innerHTML = `${newLeadsHtml()}<div class="crm-empty"><h3>${esc(L('auto_no_pipeline', 'No {pipeline} with {stages} yet', { pipeline: words.pipeline(), stages: words.stages() }))}</h3></div>`; return; }
       const view = pipelineView(template.definition, state.catalog);
@@ -471,6 +476,7 @@
           <div class="crm-toolbar"><button type="button" class="crm-btn" data-am-cancel>${esc(L('cancel', 'Cancel'))}</button><span style="flex:1"></span><button type="button" class="crm-btn primary" data-am-save>${esc(L('save', 'Save'))}</button></div>
         </div>
       </section>`;
+      context.upgradeControls?.(host);
     }
     function problems(form, newLeads){
       if (!text(form.title)) return L('auto_need_name', 'Give it a name.');
@@ -490,7 +496,7 @@
       const ok = newLeads
         ? await saving(() => saveRules((rules) => { const id = `${NEW_LEAD_PREFIX}${form.id}`, index = rules.findIndex((r) => r.id === id), rule = buildLeadRule(form, index >= 0 ? rules[index] : null); if (index >= 0) rules[index] = rule; else rules.push(rule); return rules; }), L('auto_saved_new_leads', 'Saved. It applies to {leads} that arrive from now on.', { leads: words.leads() }))
         : await saving(() => saveTemplate(withAutomation(current().definition, form, edit.stage_id), { push: edit.push }), (result) => savedText(result, edit.push));
-      if (ok) { state.focusStage = form.all_stages ? '' : edit.stage_id; state.editing = null; render(); loadTotals(); }
+      if (ok) { state.focusStage = form.all_stages ? '' : edit.stage_id; state.editing = null; state.saved = true; render(); if (!context.editor) loadTotals(); }
     }
 
     const formOf = (row) => {
@@ -572,7 +578,22 @@
       else if (t.dataset.amField?.endsWith('.type')) { const [i, j] = t.dataset.amField.split('.'); const previous = form.steps[Number(i)].actions[Number(j)]; form.steps[Number(i)].actions[Number(j)] = { ...blankAction(), text: previous.text || '', type: t.value }; render(); }
     };
 
-    const ready = load().then(() => { render(); return loadTotals(); }).catch((error) => { host.innerHTML = `<div class="crm-empty"><h3>${esc(L('auto_load_failed', 'Automations could not be loaded'))}</h3><p>${esc(error?.message || '')}</p></div>`; });
+    /** Editor only: the automation asked for, or a new one. */
+    function openAsked(){
+      const asked = obj(context.editor);
+      if (text(asked.rule_id)) { const rule = state.rules.find((r) => r.id === text(asked.rule_id)); if (rule) return startEditor('new_leads', '', readLeadRule(rule)); }
+      if (text(asked.automation_id) && current()) {
+        for (const stage of stagesOf(current().definition)) for (const child of arr(stage.children)) {
+          if (text(obj(obj(child.metadata).crm_automation).id) !== text(asked.automation_id) || (text(asked.stage_id) && text(stage.id) !== text(asked.stage_id) && !obj(obj(child.metadata).crm_automation).all_stages)) continue;
+          const form = readAutomation(child);
+          return startEditor(form.all_stages ? 'all' : 'stage', form.all_stages ? '' : text(stage.id), form);
+        }
+      }
+      const where = ['new_leads', 'all', 'stage'].includes(text(asked.where)) ? text(asked.where) : 'stage';
+      const first = current() ? text(stagesOf(current().definition)[0]?.id) : '';
+      return startEditor(where, where === 'stage' ? (text(asked.stage_id) || state.focusStage || first) : '');
+    }
+    const ready = load().then(() => { if (context.editor) return openAsked(); render(); return loadTotals(); }).catch((error) => { host.innerHTML = `<div class="crm-empty"><h3>${esc(L('auto_load_failed', 'Automations could not be loaded'))}</h3><p>${esc(error?.message || '')}</p></div>`; });
     return { ready, show(target){ state.templateId = text(target?.template_id) || state.templateId; state.focusStage = text(target?.stage_id); state.editing = null; if (!current()) state.templateId = ''; render(); loadTotals(); } };
   }
 

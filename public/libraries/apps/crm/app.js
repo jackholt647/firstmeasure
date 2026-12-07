@@ -390,6 +390,7 @@
       if (state.panel !== 'view') return;
       renderHeader();
       const content = host.querySelector('.crm-content'); if (!content) return;
+      content.classList.remove('crm-fill');
       content.querySelector('.crm-loading')?.remove();
       if (state.error) { content.innerHTML = `<div class="crm-empty"><h3>${esc(L('query_failed_title', 'This view could not be loaded'))}</h3><p>${esc(state.error)}</p><button type="button" class="crm-btn" data-requery>${esc(L('try_again', 'Try again'))}</button></div>`; return; }
       const result = state.result; if (!result) { content.innerHTML = '<div class="crm-loading"></div>'; return; }
@@ -1300,6 +1301,7 @@
       fieldScope = null;
       host.querySelector('.crm-filterbar').hidden = true; host.querySelector('.crm-savebar').hidden = true; host.querySelector('.crm-bulkbar').hidden = true;
       const content = host.querySelector('.crm-content');
+      content.classList.remove('crm-fill');
       content.innerHTML = '<div class="crm-loading"></div>';
       if (state.panel === 'reports') return renderReports(content);
       if (state.panel === 'duplicates') return renderDuplicates(content);
@@ -1494,6 +1496,8 @@
       const tab = ['flows', 'automations'].includes(state.settingsTab) ? state.settingsTab : 'general';
       content.innerHTML = `<div class="crm-subtabs" role="tablist" aria-label="${esc(L('crm_settings', 'CRM settings'))}">${[['general', 'fa-sliders', L('settings_general', 'General')], ['automations', 'fa-bolt', L('settings_automations', 'Automations')], ['flows', 'fa-diagram-project', L('settings_flows', 'Flows')]].map(([id, icon, label]) => `<button type="button" role="tab" data-settings-tab="${id}" aria-selected="${tab === id}"><i class="fas ${icon}" aria-hidden="true"></i>${esc(label)}</button>`).join('')}</div><div data-settings-body><div class="crm-loading"></div></div>`;
       content.onclick = content.oninput = content.onchange = null;
+      // The Automations app fills the panel and scrolls inside itself.
+      content.classList.toggle('crm-fill', tab === 'automations');
       content.querySelector('.crm-subtabs').addEventListener('click', (event) => {
         const button = event.target.closest('[data-settings-tab]'); if (!button || button.dataset.settingsTab === tab) return;
         state.settingsTab = button.dataset.settingsTab;
@@ -1511,11 +1515,12 @@
      */
     let automationLibraryPending = null;
     function automationLibrary(){
-      if (window.FirstMateCrmAutomationActivity && window.FirstMateCrmAutomations?.mount) return Promise.resolve();
+      if (window.FirstMateCrmAutomationActivity && window.FirstMateCrmAutomations?.mount && window.FirstMateAutomations?.mount) return Promise.resolve();
       if (!automationLibraryPending) {
         const from = (file) => SCRIPT_SRC ? SCRIPT_SRC.replace(/app\.js(\?.*)?$/, `${file}$1`) : `../libraries/apps/crm/${file}`;
         const load = (file) => new Promise((resolve, reject) => { const tag = document.createElement('script'); tag.src = from(file); tag.onload = resolve; tag.onerror = () => reject(new Error(L('automations_missing', 'Automations could not be loaded.'))); document.head.appendChild(tag); });
-        automationLibraryPending = Promise.all([window.FirstMateCrmAutomationActivity ? null : load('automation-activity.js'), window.FirstMateCrmAutomations?.mount ? null : load('automations.js')]).catch((error) => { automationLibraryPending = null; throw error; });
+        // CRM settings › Automations is the Automations app (apps/automations, docs/architecture/automations-app.md) on the CRM's own groups.
+        automationLibraryPending = Promise.all([window.FirstMateCrmAutomationActivity ? null : load('automation-activity.js'), window.FirstMateCrmAutomations?.mount ? null : load('automations.js'), window.FirstMateAutomations?.mount ? null : load('../automations/app.js')]).catch((error) => { automationLibraryPending = null; throw error; });
       }
       return automationLibraryPending;
     }
@@ -1527,10 +1532,14 @@
     async function renderAutomations(body){
       try { await automationLibrary(); } catch (error) { body.innerHTML = `<div class="crm-empty"><h3>${esc(error?.message || '')}</h3></div>`; return; }
       const target = automationTarget; automationTarget = null;
-      window.FirstMateCrmAutomations.mount(body, {
-        orgId, branchId: 'default', target, toast,
+      body.classList.add('crm-automations-app');
+      window.FirstMateAutomations.mount(body, {
+        orgId, branchId: 'default', toast,
+        // The CRM's part of the organization's automations: new leads, its pipelines, contacts.
+        scope: { groups: ['new_leads', 'pipeline', 'contacts'] },
+        focus: target ? { template_id: target.template_id, stage_id: target.stage_id } : {},
         conditionEditor: (anchor, options) => { fieldScope = options.fields; openFilterEditor(anchor, -1, { filter: options.filter, title: options.title, onApply: options.onApply }); },
-        openGeneral: () => { state.settingsTab = 'general'; renderPanel(); }
+        openEditor: (entry) => { if (entry?.edit?.where !== 'lead_routing' && entry?.edit?.where !== 'contact_automations') return false; state.settingsTab = 'general'; renderPanel(); return true; }
       });
     }
     function mountAutomationActivity(record){
