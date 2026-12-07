@@ -1119,7 +1119,8 @@
     const style = doc.createElement('style');
     style.id = 'fmAppVariantCss';
     style.textContent = `
-.fm-app-variant-marker{position:absolute;z-index:3;right:7px;bottom:7px;display:inline-flex;align-items:center;gap:4px;max-width:calc(100% - 14px);height:18px;padding:0 6px;border:1px dashed #7a5af8;border-radius:99px;background:#f4f3ff;color:#5925dc;font-family:inherit;font-size:9px;font-weight:800;line-height:1;letter-spacing:.02em;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fm-app-variant-marker{position:absolute;z-index:3;top:8px;right:8px;display:inline-flex;align-items:center;gap:4px;max-width:calc(100% - 44px);height:18px;padding:0 6px;border:1px dashed #7a5af8;border-radius:99px;background:#f4f3ff;color:#5925dc;font-family:inherit;font-size:9px;font-weight:800;line-height:1;letter-spacing:.02em;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:is(.fm-wve-pill,.fm-advanced-app-status-pills)~.fm-app-variant-marker{top:30px}
 .fm-app-variant-marker i{font-size:8px}.fm-app-variant-marker:hover,.fm-app-variant-marker:focus-visible,.fm-app-variant-marker[aria-expanded=true]{background:#7a5af8;color:#fff;border-style:solid;outline:none}
 .fm-app-variant-menu{position:fixed;z-index:2147483600;min-width:150px;padding:4px;border:1px solid var(--fm-border,#e4e7ec);border-radius:10px;background:var(--fm-surface,#fff);box-shadow:0 12px 32px rgba(16,24,40,.22);font-family:inherit;font-size:12px;font-weight:600;line-height:1.3;color:var(--fm-text,#1d2939)}
 .fm-app-variant-menu header{padding:6px 8px 4px;color:#7a5af8;font-size:9px;font-weight:900;letter-spacing:.08em;text-transform:uppercase}
