@@ -24,20 +24,21 @@ const phoneBlock = () => {
   return css.slice(open, css.indexOf('\n}\n', open));
 };
 
-test('the views and Settings are one shared tab strip', () => {
-  // Call Center: its three views and Settings, in its header when it stands alone, otherwise in the slot under
-  // Communications' header; Settings only when it stands alone, since Communications' own strip ends with Settings.
+test('the views are one shared tab strip, and Settings is the header\'s gear', () => {
+  // Call Center: its three views, in its header when it stands alone, otherwise in the slot under Communications'
+  // header. GP-623: Settings is not a tab in either strip; the gear at the right end of every header opens it in the
+  // shared settings window.
   assert.match(workspace, /const subtabs='<div class="fmcm-subtabs" data-subtabs hidden><\/div>',centerAlone=options\.standalone==='center'&&!options\.projectId;/);
   assert.match(workspace, /\$\{options\.projectId\?'':header\(\)\}\$\{centerAlone\?'':subtabs\}/);
-  assert.match(workspace, /if\(centerAlone\)\{state\.centerTabs='';if\(state\.view==='center'\)render\(\);\}/, 'a new header gets its strip again');
-  assert.match(workspace, /chrome\.tabStrip\(\{label:'Call Center view',attribute:'data-center-mode',selected:state\.centerMode,items:\[/);
+  assert.match(workspace, /if\(centerAlone\)\{const before=state\.centerMode;pinnedCenterMode\(state\);state\.centerTabs='';/, 'a new header gets its strip again');
+  assert.match(workspace, /chrome\.tabStrip\(\{label:'Call Center view',attribute:'data-center-mode',selected:state\.centerMode,items:shown\}\)/);
   assert.match(workspace, /\{id:'call',title:'Call center',short:'Calls',icon:'fa-headset'\}/);
-  assert.match(workspace, /\.\.\.\(options\.standalone==='center'\?\[settingsTab\]:\[\]\)/);
-  assert.match(workspace, /const settingsTab=\{id:'setup',title:'Settings',icon:'fa-gear',attribute:'data-view'\};/);
+  assert.doesNotMatch(workspace, /settingsTab\b/);
   assert.match(workspace, /root\.querySelector\('\[data-subtabs\]'\)\.hidden=view!=='center';/);
-  // Communications: the group's members and Settings as the header's strip, no gear among the header tools.
-  assert.match(workspace, /strip:centerAlone\?subtabs:options\.standalone\?'':chrome\.tabs\('communications',state\.view,'data-view',\{\},\{strip:true,extra:\[settingsTab\]\}\)/);
-  assert.match(workspace, /actions:options\.standalone && options\.standalone!=='center'\?/);
+  // Communications: the group's members as the header's strip, the gear among the header tools.
+  assert.match(workspace, /strip:centerAlone\?subtabs:options\.standalone\?'':chrome\.tabs\('communications',state\.view,'data-view',\{\},\{strip:true\}\)/);
+  assert.match(workspace, /actions:`<button type="button" class="fmcm-settings-btn" data-comms-settings aria-label="\$\{esc\(settingsLabel\)\}" title="\$\{esc\(settingsLabel\)\}">\$\{icon\('gear'\)\}<\/button>`/);
+  assert.match(workspace, /chrome\.settingsModal\(\{id:'communications-settings',title:settingsLabel,/);
   assert.ok(!/fmcc-switch|fmcc-modebar|fmcc-settings/.test(workspace + css), 'the old Call Center switch is gone');
   assert.match(workspace, /return picker\?`<div class="fmcc-top">\$\{picker\}<\/div>`:'';/, 'only a department picker sits above a view');
   assert.match(workspace, /<label class="fmcc-department"><span>\$\{esc\(context\.department_label/);
