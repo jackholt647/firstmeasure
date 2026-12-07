@@ -343,7 +343,11 @@ function publicFeedbackAppHtml(token: string) {
     var button = document.getElementById('submit');
     if (button) { button.disabled = true; button.textContent = 'Sending…'; }
     api('/rating', { rating: selected, comment: String((document.getElementById('comment') || {}).value || '') })
-      .then(function(result){ renderResult(result); })
+      .then(function(result){
+        renderResult(result);
+        // Shown inside the customer portal (a frame), tell the portal so its card and Next Steps update. No details.
+        try { if (window.parent && window.parent !== window) window.parent.postMessage({ type: 'firstmate:feedback-rated' }, '*'); } catch (_) {}
+      })
       .catch(function(error){
         submitting = false;
         if (button) { button.disabled = false; button.textContent = 'Send feedback'; }

@@ -1212,3 +1212,15 @@ whole read.
 **The empty-draft rule hides nothing.** A listed project always has a title ("New Project" when it has no other), so
 `isDraftPlatformProject` is never true and `hide_drafts` removes no platform project. Kept as it is (the server key
 copies the rule); deciding what a draft is belongs to the projects app.
+
+## The customer portal reads every feedback request for its card
+
+**Today.** `portalFeedbackRequest` in `feedback/service.ts`, which the customer portal payload calls once per portal
+view to show the feedback card only after a request was sent there, lists the organization's whole `feedback_requests`
+collection (`listFeedbackRequestRecords`) and keeps the rows of one project.
+
+**Where the change goes.** Read the collection by `project_id` (a list key or an indexed column), or keep the
+project's portal request id on a per-project record when the portal send is recorded.
+
+**Why it can wait.** An organization asks for feedback at most once per project, so the collection grows with
+finished projects (hundreds), and the read runs once per portal view, not on a timer.

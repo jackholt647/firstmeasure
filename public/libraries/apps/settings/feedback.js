@@ -307,8 +307,14 @@
       .fb-email-bar{display:flex;align-items:center;gap:5px;background:#f2f4f7;border-bottom:1px solid #e4e7ec;padding:9px 11px}.fb-email-bar i{font-size:7px;color:#98a2b3}
       .fb-email-head{padding:12px 13px;border-bottom:1px solid #eef1f4}.fb-email-head b{display:block;color:#101828;font-size:11px;line-height:1.35}.fb-email-head span{display:block;color:#98a2b3;font-size:8.5px;font-weight:750;margin-top:5px}
       .fb-email-body{padding:15px 13px 18px;color:#344054;font:650 10.5px/1.6 inherit;white-space:pre-wrap;word-break:break-word}.fb-email-link{color:#1570cd;text-decoration:underline;word-break:break-all}
-      .fb-portal-shell{background:#f4f6f8;border:1px solid #dfe4ea;border-radius:13px;overflow:hidden;min-height:330px}.fb-portal-head{display:flex;align-items:center;gap:8px;background:#fff;border-bottom:1px solid #e4e7ec;padding:12px}.fb-portal-head img{max-width:72px;max-height:22px}.fb-portal-head b{font-size:10px;color:#101828}.fb-portal-nav{display:flex;gap:12px;background:#fff;border-bottom:1px solid #e4e7ec;padding:0 12px 9px;color:#667085;font-size:8px;font-weight:850}.fb-portal-nav span:first-child{color:var(--fb-pv-brand,var(--primary,#d93025))}
-      .fb-portal-content{padding:20px 12px}.fb-portal-project{margin:0 0 10px;color:#667085;font-size:8.5px;font-weight:850;text-transform:uppercase;letter-spacing:.05em}.fb-portal-card{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #e4e7ec;border-radius:12px;padding:13px;box-shadow:0 4px 14px rgba(16,24,40,.05)}.fb-portal-stars{color:#f6b83c;font-size:11px;letter-spacing:1px;white-space:nowrap}.fb-portal-copy{flex:1}.fb-portal-copy b{display:block;font-size:10px;color:#101828}.fb-portal-copy span{display:block;margin-top:3px;font-size:8.5px;color:#667085;line-height:1.4}.fb-portal-btn{border:0;font-family:inherit;cursor:pointer;border-radius:8px;background:var(--fb-pv-brand,var(--primary,#d93025));padding:8px;color:#fff;font-size:8px;font-weight:900;white-space:nowrap}
+      .fb-portal-shell{background:#f4f6f8;border:1px solid #dfe4ea;border-radius:13px;overflow:hidden;min-height:330px}.fb-portal-head{display:flex;align-items:center;gap:8px;background:#fff;border-bottom:1px solid #e4e7ec;padding:12px}.fb-portal-head img{max-width:72px;max-height:22px}.fb-portal-head b{font-size:10px;color:#101828}
+      .fb-portal-content{padding:14px 10px;display:grid;gap:10px}.fb-portal-project{margin:0;color:#101828;font-size:12px;font-weight:900}
+      .fb-portal-card{display:flex;flex-direction:column;align-items:flex-start;gap:8px;border:1px solid rgba(var(--fb-pv-brand-rgb,var(--primary-rgb,217,48,37)),.22);border-radius:12px;background:linear-gradient(120deg,rgba(var(--fb-pv-brand-rgb,var(--primary-rgb,217,48,37)),.07),rgba(var(--fb-pv-brand-rgb,var(--primary-rgb,217,48,37)),.02));padding:12px}
+      .fb-portal-stars{color:#f6b83c;font-size:12px;letter-spacing:1.5px}.fb-portal-copy b{display:block;font-size:10.5px;color:#101828}.fb-portal-copy span{display:block;margin-top:3px;font-size:9px;color:#667085;font-weight:600;line-height:1.45}
+      .fb-portal-btn{align-self:stretch;border:0;font-family:inherit;cursor:pointer;border-radius:9px;background:var(--fb-pv-brand,var(--primary,#d93025));color:var(--fb-pv-on-brand,#fff);padding:9px;font-size:9.5px;font-weight:800;box-shadow:0 6px 14px rgba(var(--fb-pv-brand-rgb,var(--primary-rgb,217,48,37)),.22)}
+      .fb-portal-steps{background:#fff;border:1px solid #e4e7ec;border-radius:10px;padding:10px;display:grid;gap:8px}.fb-portal-steps-head{display:flex;justify-content:space-between;align-items:baseline}.fb-portal-steps-head b{font-size:10.5px;color:#101828}.fb-portal-steps-head span{font-size:9px;color:#667085;font-weight:700}
+      .fb-portal-step{appearance:none;display:grid;grid-template-columns:16px minmax(0,1fr);gap:8px;align-items:flex-start;text-align:left;border:1px solid rgba(var(--fb-pv-brand-rgb,var(--primary-rgb,217,48,37)),.42);box-shadow:0 0 0 3px rgba(var(--fb-pv-brand-rgb,var(--primary-rgb,217,48,37)),.1);border-radius:8px;background:#fff;padding:9px;font-family:inherit;cursor:pointer}
+      .fb-portal-step i{width:14px;height:14px;margin-top:1px;border-radius:50%;border:2px solid var(--fb-pv-brand,var(--primary,#d93025));box-sizing:border-box}.fb-portal-step b{display:block;font-size:9.5px;color:#101828}.fb-portal-step small{display:block;margin-top:2px;font-size:8.5px;color:#667085;line-height:1.4}
       /* Save bar */
       .fb-savebar{position:sticky;bottom:10px;grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid #e4e7ec;border-radius:13px;background:#fff;box-shadow:0 12px 30px rgba(16,24,40,.14);padding:11px 14px;opacity:0;pointer-events:none;transform:translateY(6px);transition:opacity .16s ease,transform .16s ease;z-index:5}
       .fb-savebar.show{opacity:1;pointer-events:auto;transform:none}
@@ -1121,12 +1127,23 @@
           <div class="fb-email-head"><b>${esc(mergeSample(text(messages().email_subject)))}</b><span>${((v1) => globalThis.PlatformLanguage?.htmlText("settings","m_685b5b9075b04a",`${v1} &lt;notifications@firstmatemail.com&gt; &nbsp; to Sarah`,{v1}) ?? `${v1} &lt;notifications@firstmatemail.com&gt; &nbsp; to Sarah`)(esc(theme.name))}</span></div>
           <button type="button" class="fb-pv-open fb-email-body" data-fb-pv-open>${previewMessageHtml(text(messages().email_body), 'fb-email-link')}</button>
         </div>`;
+        // The customer portal as the customer sees it on a phone (customer_portal.js feedbackCard and Next Steps): the
+        // project, the feedback card at the top of its summary, and the request as a Next Steps item. The button opens
+        // the rating page in a window over the portal; here it steps to the rating page.
         else if (state.previewTab === 'portal') screen = `<div class="fb-portal-shell">
           <div class="fb-portal-head">${theme.logo ? `<img src="${esc(theme.logo)}" alt="">` : ''}<b>${esc(theme.name)}</b></div>
-          <div class="fb-portal-nav"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_b69161f38dacdf","Overview") ?? "Overview")}</span><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_fc05a804bd034c","Schedule") ?? "Schedule")}</span><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_5d7c7ad6033624","Documents") ?? "Documents")}</span></div>
-          <div class="fb-portal-content"><p class="fb-portal-project">${(globalThis.PlatformLanguage?.htmlText("settings","m_e582e6c2daa378","Roof replacement") ?? "Roof replacement")}</p><div class="fb-portal-card">
-            <div class="fb-portal-stars">★★★★★</div><div class="fb-portal-copy"><b>${esc(mergeSample(text(messages().portal_title, 'How did we do?')))}</b><span>${esc(mergeSample(text(messages().portal_body, 'Tell us how everything went — it only takes a few seconds.')))}</span></div><button type="button" class="fb-portal-btn" data-fb-pv-open>${esc(text(messages().portal_cta, 'Leave feedback'))}</button>
-          </div></div>
+          <div class="fb-portal-content">
+            <p class="fb-portal-project">${th('feedback_pv_portal_project', 'Roof replacement')}</p>
+            <div class="fb-portal-card">
+              <div class="fb-portal-stars" aria-hidden="true">★★★★★</div>
+              <div class="fb-portal-copy"><b>${esc(mergeSample(text(messages().portal_title, 'How did we do?')))}</b><span>${esc(mergeSample(text(messages().portal_body, 'Tell us how everything went — it only takes a few seconds.')))}</span></div>
+              <button type="button" class="fb-portal-btn" data-fb-pv-open>${esc(text(messages().portal_cta, 'Leave feedback'))}</button>
+            </div>
+            <div class="fb-portal-steps">
+              <div class="fb-portal-steps-head"><b>${th('feedback_pv_portal_next_steps', 'Next Steps')}</b><span>0/1</span></div>
+              <button type="button" class="fb-portal-step" data-fb-pv-open><i aria-hidden="true"></i><span><b>${th('feedback_pv_portal_step', 'Tell us how we did')}</b><small>${th('feedback_pv_portal_step_detail', 'Rate your project. It takes a few seconds.')}</small></span></button>
+            </div>
+          </div>
         </div>`;
         else screen = `<div class="fb-sms-thread">
           <div class="fb-sms-from">${((v0) => globalThis.PlatformLanguage?.htmlText("settings","m_12629ab4bb91ce",`${v0} &middot; TEXT MESSAGE`,{v0}) ?? `${v0} &middot; TEXT MESSAGE`)(esc(theme.name.toUpperCase()))}</div>
@@ -1184,6 +1201,10 @@
       const phone = wrap.querySelector('.fb-phone');
       phone.style.setProperty('--fb-pv-brand', theme.primary);
       if (rgb) phone.style.setProperty('--fb-pv-brand-rgb', rgb);
+      if (rgb) {
+        const lum = rgb.split(',').map((part) => Number(part) / 255).map((c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+        phone.style.setProperty('--fb-pv-on-brand', 0.2126 * lum[0] + 0.7152 * lum[1] + 0.0722 * lum[2] > 0.40 ? '#111111' : '#ffffff');
+      }
       wrap.querySelectorAll('[data-fb-pv-tab]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.fbPvTab === state.previewTab)));
       const index = steps.findIndex((entry) => entry.id === step);
       const list = wrap.querySelector('[data-fb-pv-steps]');

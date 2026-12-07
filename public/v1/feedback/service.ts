@@ -17,6 +17,7 @@ import {
   type JsonObject
 } from "../platform/storage.js";
 import { createPublicLink, publicLinkUrl } from "../public-links/service.js";
+import { env } from "../src/config/env.js";
 import { emitWorkEvent } from "../work/engine.js";
 import {
   asArray,
@@ -111,6 +112,13 @@ export function feedbackPublicUrl(token: string, baseUrl = "") {
   return publicLinkUrl(token, baseUrl);
 }
 
+/** The rating page itself, for a page that shows it in a frame (the customer portal): `/l/` answers with a redirect
+ * that only the public link host serves, and the rating page checks the same token. */
+export function feedbackAppUrl(token: string) {
+  const base = cleanText(env.publicBaseUrl).replace(/\/+$/, "");
+  return `${base}/v1/feedback/public/${encodeURIComponent(cleanText(token))}/app`;
+}
+
 function firstName(value: string) {
   return cleanText(value).split(/\s+/)[0] || "";
 }
@@ -170,6 +178,22 @@ export type SendFeedbackRequestOptions = {
   source?: JsonObject;
   resend?: boolean;
 };
+
+/**
+ * The feedback request a customer portal shows for a project: the newest one that was delivered to the portal
+ * (`sends` has a `portal` entry), so the portal asks only when the organization's timing rule, an automation or a
+ * person actually sent the request. Opening the portal never creates or sends one. Null when nothing was sent there.
+ */
+export async function portalFeedbackRequest(orgId: string, projectId: string) {
+  const id = cleanText(projectId);
+  if (!id) return null;
+  const records = await listFeedbackRequestRecords(orgId, { project_id: id });
+  const sentToPortal = records
+    .map((document) => asObject(document.data))
+    .filter((data) => asArray(data.sends).map(asObject).some((send) => cleanText(send.channel) === "portal") && cleanText(data.public_token))
+    .sort((a, b) => cleanText(b.last_sent_at).localeCompare(cleanText(a.last_sent_at)));
+  return sentToPortal[0] || null;
+}
 
 export async function sendFeedbackRequest(orgId: string, requestId: string, options: SendFeedbackRequestOptions = {}) {
   const document = await readFeedbackRequestRecord(orgId, requestId);

@@ -358,8 +358,10 @@ test("feedback delivery timing: organization rules send once on the matching eve
 
   await createProject(orgId, "proj_feedback_timing", "Jamie Rivera");
   const { emitWorkEvent } = await import("../work/engine.js");
-  const { feedbackRequestSummary } = await import("../feedback/service.js");
+  const { feedbackRequestSummary, portalFeedbackRequest } = await import("../feedback/service.js");
   const requests = async () => ((await feedbackRequestSummary(orgId, { project_id: "proj_feedback_timing" })) as any).requests || [];
+  // The customer portal shows the card only for a request that was sent to it; opening the portal never makes one.
+  assert.equal(await portalFeedbackRequest(orgId, "proj_feedback_timing"), null, "nothing for the portal before a send");
   const payment = (id: string, kind: string) => emitWorkEvent({ organization_id: orgId, branch_id: "default", project_id: "proj_feedback_timing",
     type: "payment.received", idempotency_key: `payment.received:${id}`, payload: { payment_kind: kind } }, { process: "inline" });
   await payment("progress", "progress");
@@ -367,10 +369,13 @@ test("feedback delivery timing: organization rules send once on the matching eve
   // Work finishing does not ask either: that timing is off.
   await emitWorkEvent({ organization_id: orgId, branch_id: "default", project_id: "proj_feedback_timing", type: "work.plan.completed", idempotency_key: "work.plan.completed:timing" }, { process: "inline" });
   assert.equal((await requests()).length, 0, "work finishing asks for nothing while its timing is off");
+  assert.equal(await portalFeedbackRequest(orgId, "proj_feedback_timing"), null, "the portal shows nothing while the timing has not sent");
 
   await payment("final", "final");
   const sent = await requests();
   assert.equal(sent.length, 1, "the final payment asks once");
+  const portalRequest: any = await portalFeedbackRequest(orgId, "proj_feedback_timing");
+  assert.ok(portalRequest?.public_token, "the portal shows the request once it was sent there");
   // A second final payment does not ask again (one request per project).
   await payment("final-again", "final");
   assert.equal((await requests()).length, 1);
