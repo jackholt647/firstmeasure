@@ -200,14 +200,44 @@
         .fb-row-timeline time{grid-column:2;font-size:11px}
       }
       /* The preview: one component on Delivery and Workflow. A sticky column the height of the page's visible area (set
-         from the scroller, sizePreview), the phone filling it, the Text / Email / Portal switch under it. */
-      .fb-preview{position:sticky;top:var(--fb-sticky-top,24px);height:var(--fb-preview-h,720px);min-height:420px;display:flex;flex-direction:column;align-items:center;gap:12px;min-width:0;container:fbpv/inline-size}
+         from the scroller, sizePreview): the Text / Email / Portal switch on top, the phone filling the middle, the steps
+         and Restart under it. */
+      .fb-preview{position:sticky;top:0;height:var(--fb-preview-h,720px);min-height:420px;display:flex;flex-direction:column;align-items:center;gap:12px;min-width:0;container:fbpv/inline-size}
       .fb-phone{width:100%;flex:1 1 auto;min-height:0;max-height:820px;border:8px solid #17212b;border-radius:36px;background:#f7f8fa;overflow:hidden;box-shadow:0 18px 44px rgba(16,24,40,.18);display:flex;flex-direction:column}
       .fb-phone-notch{height:20px;background:#17212b;border-radius:0 0 12px 12px;width:46%;margin:0 auto;flex:0 0 auto}
       .fb-screen{flex:1;min-height:0;padding:18px 14px 22px;overflow:auto}
-      .fb-pv-back{appearance:none;display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;padding:0 0 8px;color:#667085;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
       .fb-pv-open{appearance:none;border:0;background:transparent;padding:0;font:inherit;text-align:inherit;cursor:pointer}
       .fb-preview>.fb-segmented{flex:none}
+      .fb-screen{position:relative;scrollbar-width:thin}
+      .fb-pv-stage{min-height:100%}
+      .fb-pv-stage.fwd{animation:fbPvFwd .28s cubic-bezier(.2,.8,.2,1)}
+      .fb-pv-stage.back{animation:fbPvBack .28s cubic-bezier(.2,.8,.2,1)}
+      @keyframes fbPvFwd{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
+      @keyframes fbPvBack{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:none}}
+      /* The steps: numbered dots on a track that fills up to the current one; each names its step in its tooltip. */
+      .fb-pv-nav{flex:none;display:flex;align-items:center;gap:10px;width:100%}
+      .fb-pv-steps{--fb-pv-progress:0;position:relative;flex:1 1 auto;min-width:0;display:flex;align-items:center;justify-content:space-between;margin:0;padding:0;list-style:none}
+      .fb-pv-steps::before,.fb-pv-steps::after{content:'';position:absolute;left:13px;top:50%;height:2px;margin-top:-1px;border-radius:2px;background:#e4e7ec;right:13px}
+      .fb-pv-steps::after{right:auto;width:calc((100% - 26px) * var(--fb-pv-progress));background:var(--primary-readable,var(--primary,#d93025));transition:width .28s cubic-bezier(.2,.8,.2,1)}
+      .fb-pv-steps>li{position:relative;z-index:1;display:flex}
+      .fb-pv-step{appearance:none;display:grid;place-items:center;width:26px;height:26px;padding:0;border:1.5px solid #d0d5dd;border-radius:50%;background:#fff;color:#667085;font:inherit;font-size:11px;font-weight:800;line-height:1;cursor:pointer;transition:background-color .2s ease,border-color .2s ease,color .2s ease,transform .2s ease,box-shadow .2s ease}
+      .fb-pv-step:hover{border-color:var(--primary-readable,var(--primary,#d93025));color:var(--primary-readable,var(--primary,#d93025))}
+      .fb-pv-step.done{border-color:var(--primary-readable,var(--primary,#d93025));color:var(--primary-readable,var(--primary,#d93025))}
+      .fb-pv-step[aria-current=step]{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff);transform:scale(1.1);box-shadow:0 0 0 4px rgba(var(--primary-rgb,217,48,37),.14)}
+      .fb-pv-step:focus-visible,.fb-pv-restart:focus-visible,.fb-eye:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
+      .fb-pv-restart{appearance:none;flex:none;display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 10px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#475467;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+      .fb-pv-restart:hover{background:#f8fafc;color:#101828}
+      .fb-pv-stars.small{margin:10px 0 2px;gap:2px}.fb-pv-stars.small .fb-pv-star{font-size:14px}
+      /* Workflow's sections: a question as the heading, the eye on the right shows that step in the preview. */
+      .fb-wf-title{font-size:14.5px!important;line-height:1.35}
+      .fb-wf-title>span{min-width:0}
+      .fb-root .fb-wf-section>.fb-card-head{flex-wrap:nowrap;align-items:flex-start;margin-bottom:0}
+      .fb-wf-section>.fb-card-head>.fb-wf-title{min-width:0;align-items:flex-start;padding-top:6px}
+      .fb-wf-section>.fb-card-head>.fb-wf-title>i{margin-top:3px}
+      .fb-eye{appearance:none;flex:none;display:grid;place-items:center;width:32px;height:32px;padding:0;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#667085;font-size:13px;cursor:pointer;transition:color .15s ease,border-color .15s ease,background-color .15s ease}
+      .fb-eye:hover{border-color:var(--primary-readable,var(--primary,#d93025));color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.05)}
+      .fb-wf-section .fb-mode{margin-top:14px}
+      @media(prefers-reduced-motion:reduce){.fb-pv-stage.fwd,.fb-pv-stage.back{animation:none}.fb-pv-steps::after,.fb-pv-step{transition:none}}
       .fb-pv-brand{display:flex;flex-direction:column;align-items:center;gap:8px;padding:6px 0 14px}
       .fb-pv-brand img{max-height:34px;max-width:150px;object-fit:contain}
       .fb-pv-brand .nm{font-size:11px;font-weight:900;color:#17212b}
@@ -227,7 +257,6 @@
       .fb-pv-dest .go{color:var(--fb-pv-brand,var(--primary,#d93025));font-size:11px}
       .fb-pv-note{margin-top:12px;color:#667085;font-size:9.5px;line-height:1.55;font-weight:650}
       .fb-pv-warn{margin-top:12px;border:1px dashed #f0c674;background:#fffaeb;border-radius:9px;padding:9px;color:#7a5200;font-size:9.5px;line-height:1.5;font-weight:750;text-align:left}
-      .fb-pv-reset{appearance:none;border:0;background:transparent;color:#98a2b3;font:800 9.5px/1 inherit;margin-top:14px;cursor:pointer;text-decoration:underline}
       /* SMS preview */
       .fb-sms-thread{padding:10px 4px}
       .fb-sms-from{text-align:center;color:#98a2b3;font-size:9px;font-weight:900;letter-spacing:.04em;margin-bottom:10px}
@@ -298,7 +327,7 @@
       }
       @container fbcol (max-width:300px){.fb-trigger-grid{grid-template-columns:1fr}}
       /* A slim preview beside a thin page: the rating page's stars fit the phone. */
-      @container fbpv (max-width:280px){.fb-pv-stars{gap:2px}.fb-pv-star{font-size:19px}.fb-screen{padding:16px 10px 20px}}
+      @container fbpv (max-width:280px){.fb-pv-stars{gap:2px}.fb-pv-star{font-size:19px}.fb-screen{padding:16px 10px 20px}.fb-pv-restart{width:32px;padding:0;justify-content:center}.fb-pv-restart>span{display:none}.fb-pv-nav{gap:8px}}
     `;
     document.head.appendChild(style);
   }
@@ -324,9 +353,8 @@
       filter:'all',          // 'all' | 'attention' | 'awaiting' | '1'..'10'
       available:{ sms:true, email:true, portal:true }, // the channels this organization has (the settings API's available_channels)
       previewTab:'sms',      // the channel previewed: 'sms' | 'email' | 'portal'
-      previewScreen:initialTab === 'workflow' ? 'page' : 'message', // its message, or the rating page its link opens
-      previewStep:'ask',     // 'ask' | 'comment' | 'done'
-      previewRating:0,
+      previewStep:initialTab === 'workflow' ? 'rating' : 'message', // a previewSteps id: Delivery opens on the message, Workflow on the rating page
+      previewRating:0,       // the rating the follow-up and closing steps show
       saving:false
     };
     const headerHost = options.headerHost || null;
@@ -343,10 +371,13 @@
         controllers.delete(host);
         delete host.dataset.feedbackMounted;
       },
+      // Show a step of the preview, on a channel (the preview API; showPreview).
+      preview(request){ if (state.settings && rootEl.querySelector('[data-fb-preview]')) showPreview(request || {}); },
+      previewSteps(){ return state.settings ? previewSteps() : []; },
       setView(next){
         if (!['delivery','workflow','responses'].includes(next) || state.tab === next) return;
         state.tab = next;
-        state.previewScreen = next === 'workflow' ? 'page' : 'message';
+        state.previewStep = next === 'workflow' ? 'rating' : 'message';
         render();
       },
       // What the in-page assistant is told about this page (apps/feedback/app.js, Portal.assistantContext): short values only.
@@ -625,79 +656,70 @@
       return `<div class="fb-message-card ${off ? 'off' : ''}">${tabs}${editor}</div>`;
     }
 
+    // Workflow is the rating page and what follows it, asked as three questions (2026-12-07, Jack): what we say to ask
+    // for a rating, which ratings are asked for a review, and how that ask reads and where it sends them. Each section's
+    // eye shows its step in the preview. The third goes when reviews are never asked for.
+    function workflowSection(icon, title, step, body, extra = ''){
+      return `<section class="fb-card fb-wf-section" ${extra}>
+        <div class="fb-card-head"><strong class="fb-wf-title"><i class="fas ${icon}" aria-hidden="true"></i><span>${title}</span></strong>${previewEye(step)}</div>
+        ${body}
+      </section>`;
+    }
+
     function surveyCard(){
       const surveyState = survey();
-      return `<div class="fb-card">
-        <div class="fb-card-head fb-tip-host"><strong><i class="fas fa-star-half-stroke"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_417595701f5efd"," Rating page") ?? " Rating page")}${hint((globalThis.PlatformLanguage?.htmlText("settings","m_aded7846960631","The branded page your customer lands on — your colors and logo, automatically.") ?? "The branded page your customer lands on — your colors and logo, automatically."))}</strong></div>
-        <div class="fb-field">
-          <label>${(globalThis.PlatformLanguage?.htmlText("settings","m_bc5c2002760d4b","Question") ?? "Question")}</label>
-          <input type="text" data-fb-set="survey.question" value="${String(esc(surveyState.question))}">
-        </div>
+      return workflowSection('fa-star', th('feedback_wf_ask_title', 'What should we say to ask for a rating?'), 'rating', `
+        <div class="fb-field"><label>${th('feedback_wf_question', 'Rating question')}</label><input type="text" data-fb-set="survey.question" value="${esc(surveyState.question)}"></div>
         <div class="fb-grid2">
-          <div class="fb-field">
-            <label>${(globalThis.PlatformLanguage?.htmlText("settings","m_693b3024ec2d2a","Comment prompt") ?? "Comment prompt")}</label>
-            <input type="text" data-fb-set="survey.comment_prompt" value="${String(esc(surveyState.comment_prompt))}">
-          </div>
-          <div class="fb-field">
-            <label>${(globalThis.PlatformLanguage?.htmlText("settings","m_f26e99eeec4727","Low-rating prompt") ?? "Low-rating prompt")}</label>
-            <input type="text" data-fb-set="survey.low_comment_prompt" value="${String(esc(surveyState.low_comment_prompt))}">
-          </div>
-        </div>
-      </div>`;
+          <div class="fb-field"><label>${th('feedback_wf_followup', 'Follow-up question')}</label><input type="text" data-fb-set="survey.comment_prompt" value="${esc(surveyState.comment_prompt)}"></div>
+          <div class="fb-field"><label>${th('feedback_wf_followup_low', 'Follow-up after a low rating')}</label><input type="text" data-fb-set="survey.low_comment_prompt" value="${esc(surveyState.low_comment_prompt)}"></div>
+        </div>`, 'data-fb-wf="ask"');
     }
 
     function reviewCard(scale){
       const reviewState = review();
-      const mode = text(reviewState.mode, 'threshold');
+      const mode = reviewMode();
       const threshold = Math.min(scale, Number(reviewState.threshold) || 4);
       const destinations = array(reviewState.destinations);
+      const thresholdNote = threshold < scale
+        ? ((v0) => globalThis.PlatformLanguage?.htmlText("settings","feedback_wf_threshold_up",`${v0} stars or more`,{v0}) ?? `${v0} stars or more`)(threshold)
+        : ((v0) => globalThis.PlatformLanguage?.htmlText("settings","feedback_wf_threshold_only",`${v0} stars only`,{v0}) ?? `${v0} stars only`)(threshold);
+      const when = workflowSection('fa-code-branch', th('feedback_wf_when_title', 'When should we ask them to leave a review?'), mode === 'always' ? 'review' : 'private', `
+        ${segmented('data-fb-mode-value', mode, [
+          { id:'threshold', label:t('feedback_wf_mode_threshold', 'High ratings') },
+          { id:'always', label:t('feedback_wf_mode_always', 'Every rating') },
+          { id:'never', label:t('feedback_wf_mode_never', 'Never') }
+        ], 'fill fb-mode')}
+        ${mode === 'threshold' ? `<div class="fb-threshold">
+          <span class="fb-threshold-stars" data-fb-threshold>${starRow(scale, threshold, 'fb-tstar', 'data-fb-tstar')}</span>
+          <span class="fb-threshold-note">${thresholdNote}</span>
+        </div>` : ''}
+        <div class="${mode === 'never' ? 'fb-grid2' : ''}">
+          ${mode === 'never' ? `<div class="fb-field"><label>${th('feedback_wf_thank_you', 'Thank-you message')}</label><input type="text" data-fb-set="survey.thank_you" value="${esc(survey().thank_you)}"></div>` : ''}
+          ${mode !== 'always' ? `<div class="fb-field"><label>${th('feedback_wf_low_note', 'What lower ratings see')}</label><input type="text" data-fb-set="review.low_note" value="${esc(reviewState.low_note)}"></div>` : ''}
+        </div>`, 'data-fb-wf="when"');
+      if (mode === 'never') return when;
       const destRow = (destination, index) => {
-        const preset = DESTINATION_PRESETS.find((entry) => entry.id === text(object(destination).id).replace(/_\d+$/, '')) || null;
-        return `<div class="fb-dest" data-fb-dest="${String(index)}">
-          <span class="fb-dest-icon"><i class="${String(esc(text(destination.icon, 'fas fa-star')))}"></i></span>
+        const preset = DESTINATION_PRESETS.find((entry) => entry.id === text(destination.id).replace(/_\d+$/, '')) || null;
+        return `<div class="fb-dest" data-fb-dest="${index}">
+          <span class="fb-dest-icon"><i class="${esc(text(destination.icon, 'fas fa-star'))}"></i></span>
           <div class="fb-dest-fields">
-            <input type="text" data-fb-dest-label="${String(index)}" value="${String(esc(destination.label))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_9fd79f4276d659","Label") ?? "Label")}">
-            <input type="url" data-fb-dest-url="${String(index)}" value="${String(esc(destination.url))}" placeholder="${String(esc(preset?.hint || 'https://…'))}">
+            <input type="text" data-fb-dest-label="${index}" value="${esc(destination.label)}" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_9fd79f4276d659","Label") ?? "Label")}">
+            <input type="url" data-fb-dest-url="${index}" value="${esc(destination.url)}" placeholder="${esc(preset?.hint || 'https://…')}">
           </div>
-          <button class="fb-dest-remove" type="button" data-fb-dest-remove="${String(index)}" title="${(globalThis.PlatformLanguage?.htmlText("settings","m_f643f568915438","Remove") ?? "Remove")}"><i class="fas fa-xmark"></i></button>
+          <button class="fb-dest-remove" type="button" data-fb-dest-remove="${index}" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_f643f568915438","Remove") ?? "Remove")}" data-fm-tooltip="${(globalThis.PlatformLanguage?.htmlText("settings","m_f643f568915438","Remove") ?? "Remove")}"><i class="fas fa-xmark"></i></button>
         </div>`;
       };
-      return `<div class="fb-card wide">
-        <div class="fb-card-head fb-tip-host"><strong><i class="fas fa-arrow-up-right-from-square"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_586f8486ebf025"," Review invitations") ?? " Review invitations")}${hint((globalThis.PlatformLanguage?.htmlText("settings","m_876704370a30a6","After a customer rates you, invite them to post it publicly. Choose who sees the invitation and where it sends them.") ?? "After a customer rates you, invite them to post it publicly. Choose who sees the invitation and where it sends them."))}</strong></div>
-        ${segmented('data-fb-mode-value', mode, [
-          { id:'threshold', label:globalThis.PlatformLanguage?.text("settings","m_ee49d54fa637c1","At a rating") ?? "At a rating" },
-          { id:'always', label:globalThis.PlatformLanguage?.text("settings","m_ba4c0181dbbab5","Everyone") ?? "Everyone" },
-          { id:'never', label:globalThis.PlatformLanguage?.text("settings","m_273e689aeb0785","Off") ?? "Off" }
-        ], 'fb-mode')}
-        ${String(mode === 'threshold' ? `<div class="fb-threshold">
-          <span class="fb-threshold-stars" data-fb-threshold>${starRow(scale, threshold, 'fb-tstar', 'data-fb-tstar')}</span>
-          <span class="fb-threshold-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_d37d1ea8014ce9","Invite customers who rate ") ?? "Invite customers who rate ")}<b>${threshold}${threshold < scale ? '+' : ''}</b>${(globalThis.PlatformLanguage?.htmlText("settings","m_6389d8e47068f3"," stars &middot; everyone else lands on the private thank-you") ?? " stars &middot; everyone else lands on the private thank-you")}</span>
-        </div>` : '')}
-        <div class="fb-field" style="margin-top:18px">
-          <label>${(globalThis.PlatformLanguage?.htmlText("settings","m_2f7b6ce949eb0e","Closing message &mdash; the customer only ever sees one of these") ?? "Closing message &mdash; the customer only ever sees one of these")}</label>
-        </div>
-        <div class="fb-grid2" style="margin-top:-6px">
-          ${String(mode !== 'never' ? `<div class="fb-field" style="margin-top:8px">
-            <label style="color:#3538cd">${(globalThis.PlatformLanguage?.htmlText("settings","m_3a0286aa106f2b","With review invitation") ?? "With review invitation")}</label>
-            <input type="text" data-fb-set="review.prompt" value="${esc(reviewState.prompt)}">
-          </div>` : '')}
-          <div class="fb-field" style="margin-top:8px">
-            <label style="color:#b42318">${(globalThis.PlatformLanguage?.htmlText("settings","m_fa780a47499428","Low rating (kept private)") ?? "Low rating (kept private)")}</label>
-            <input type="text" data-fb-set="review.low_note" value="${String(esc(reviewState.low_note))}">
-          </div>
-          <div class="fb-field" style="margin-top:8px">
-            <label>${(globalThis.PlatformLanguage?.htmlText("settings","m_b7ef67005d0484","Default thank-you") ?? "Default thank-you")}</label>
-            <input type="text" data-fb-set="survey.thank_you" value="${String(esc(object(state.settings.survey).thank_you))}">
-          </div>
-        </div>
-        ${String(mode !== 'never' ? `<div class="fb-field">
-          <label>${(globalThis.PlatformLanguage?.htmlText("settings","m_52830c4072ae13","Destinations") ?? "Destinations")}</label>
+      const how = workflowSection('fa-arrow-up-right-from-square', th('feedback_wf_how_title', 'How should we ask for the review?'), 'review', `
+        <div class="fb-field"><label>${th('feedback_wf_review_prompt', 'Review ask')}</label><input type="text" data-fb-set="review.prompt" value="${esc(reviewState.prompt)}"></div>
+        <div class="fb-field">
+          <label>${th('feedback_wf_review_links', 'Where they leave the review')}</label>
           ${destinations.map((destination, index) => destRow(object(destination), index)).join('') || `<div class="fb-empty">${(globalThis.PlatformLanguage?.htmlText("settings","m_1dad4c0b509712","No destinations yet — add where great reviews should go.") ?? "No destinations yet — add where great reviews should go.")}</div>`}
           <div class="fb-dest-add">
             ${DESTINATION_PRESETS.map((preset) => `<button type="button" data-fb-dest-add="${preset.id}"><i class="${preset.icon}"></i> ${preset.label}</button>`).join('')}
           </div>
-        </div>` : '')}
-      </div>`;
+        </div>`, 'data-fb-wf="how"');
+      return when + how;
     }
 
     // ---------------- responses tab ----------------
@@ -827,115 +849,214 @@
     }
 
     // ---------------- the preview ----------------
-    // One component on Delivery and Workflow, the same in both: what the customer gets by text, email or in the portal
-    // (the switch under the phone), and the rating page its link opens (tap the link, or the portal card's button).
-    // Delivery opens on the message, Workflow on the rating page; editing a field shows what it changes.
+    // One component on Delivery and Workflow: the channel switch (Text / Email / Portal) on top, the phone, and under it
+    // the steps the customer goes through (numbered, each named in its tooltip; a tap jumps there) with Restart. The
+    // customer's own taps work too: the link opens the rating page, a star the follow-up, Send the closing screen.
+    //
+    // Steps (previewSteps): message (by the channel switched to), rating, comment (the follow-up for the rating chosen),
+    // then the closing screens the review mode can reach: review (the review ask), private (a lower rating) and thanks
+    // (a high rating when reviews are never asked for). The closing screen is chosen as the live page does
+    // (service.ts reviewOutcome), so a step always shows exactly what that rating gets.
+    //
+    // The API (Delivery and Workflow both use it): showPreview({ channel, step, rating }) inside this file, or
+    // FirstMateFeedbackSettings.preview(host, { channel, step, rating }) from outside; previewEye(step, channel) draws a
+    // section's eye button, and any [data-fb-show-step] (optional data-fb-show-channel) in the page is bound to it.
+    const STEP_IDS = ['message', 'rating', 'comment', 'review', 'private', 'thanks'];
+    const reviewMode = () => ['threshold', 'always', 'never'].includes(text(review().mode)) ? text(review().mode) : 'threshold';
+    function previewSteps(){
+      const mode = reviewMode();
+      const label = {
+        message:state.previewTab === 'email' ? t('feedback_preview_back_email', 'Email') : state.previewTab === 'portal' ? t('feedback_preview_back_portal', 'Customer portal') : t('feedback_preview_back_text', 'Text message'),
+        rating:t('feedback_pv_step_rating', 'Rating page'),
+        comment:t('feedback_pv_step_comment', 'Follow-up'),
+        review:t('feedback_pv_step_review', 'Review ask'),
+        private:t('feedback_pv_step_private', 'Lower rating'),
+        thanks:t('feedback_pv_step_thanks', 'Thank you')
+      };
+      const ids = ['message', 'rating', 'comment', ...(mode === 'always' ? ['review'] : mode === 'never' ? ['thanks', 'private'] : ['review', 'private'])];
+      return ids.map((id) => ({ id, label:label[id] }));
+    }
+    // The rating a step shows when it is jumped to: the one chosen in the phone if it leads there, else a typical one.
+    function ratingFor(step, current){
+      const scale = Number(survey().scale) || 5;
+      const threshold = Math.min(scale, Number(review().threshold) || 4);
+      if (step === 'comment') return current || scale;
+      if (step === 'private') return current && closingStep(current) === 'private' ? current : Math.max(1, Math.min(threshold - 1, 2));
+      if (step === 'review' || step === 'thanks') return current && closingStep(current) === step ? current : scale;
+      return 0;
+    }
+    function closingStep(rating){
+      const scale = Number(survey().scale) || 5;
+      const threshold = Math.min(scale, Number(review().threshold) || 4);
+      const mode = reviewMode();
+      if (mode === 'always' || (mode === 'threshold' && rating >= threshold)) return 'review';
+      return rating < threshold ? 'private' : 'thanks';
+    }
+    function showPreview({ channel, step, rating } = {}){
+      if (CHANNELS.includes(channel)) state.previewTab = channel;
+      if (STEP_IDS.includes(step)) {
+        state.previewStep = step;
+        state.previewRating = Number(rating) > 0 ? Number(rating) : ratingFor(step, state.previewRating);
+      }
+      renderPreview();
+      // Under the settings (a phone), bring the preview into view.
+      const wrap = rootEl.querySelector('[data-fb-preview]');
+      const scroller = scrollerOf(rootEl);
+      if (wrap && scroller && getComputedStyle(wrap).position !== 'sticky') {
+        const box = wrap.getBoundingClientRect(), view = scroller.getBoundingClientRect();
+        if (box.top < view.top || box.top > view.bottom - 120) wrap.scrollIntoView({ block:'start', behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      }
+    }
+    function previewEye(step, channel = ''){
+      const label = th('feedback_show_step', 'Show in preview');
+      return `<button type="button" class="fb-eye" data-fb-show-step="${esc(step)}"${channel ? ` data-fb-show-channel="${esc(channel)}"` : ''} aria-label="${label}" data-fm-tooltip="${label}"><i class="fas fa-eye" aria-hidden="true"></i></button>`;
+    }
+
+    let shownStep = '';
     function renderPreview(){
       const wrap = rootEl.querySelector('[data-fb-preview]');
       if (!wrap) return;
       if (!CHANNELS.includes(state.previewTab)) state.previewTab = 'sms';
+      const steps = previewSteps();
+      if (!steps.some((step) => step.id === state.previewStep)) {
+        state.previewStep = STEP_IDS.includes(state.previewStep) && state.previewRating ? closingStep(state.previewRating) : 'rating';
+        if (!steps.some((step) => step.id === state.previewStep)) state.previewStep = 'rating';
+      }
+      if (state.previewStep !== 'message' && state.previewStep !== 'rating' && !state.previewRating) state.previewRating = ratingFor(state.previewStep, 0);
       const theme = brandTheme();
       const rgb = hexToRgb(theme.primary);
       const surveyState = survey();
       const reviewState = review();
       const scale = Number(surveyState.scale) || 5;
-      const mode = text(reviewState.mode, 'threshold');
       const threshold = Math.min(scale, Number(reviewState.threshold) || 4);
       const rating = state.previewRating;
-      const qualifies = rating > 0 && mode !== 'never' && (mode === 'always' || rating >= threshold);
-      const destinations = array(reviewState.destinations).filter((destination) => object(destination).enabled !== false);
-      const linkedDestinations = destinations.filter((destination) => text(object(destination).url));
-
       const brand = `<div class="fb-pv-brand">${theme.logo ? `<img src="${esc(theme.logo)}" alt="">` : ''}<span class="nm">${esc(theme.name)}</span></div>`;
+      const step = state.previewStep;
       let screen = '';
-
-      if (state.previewStep === 'ask' || !rating) {
-        screen = (String(brand) + "<div class=\"fb-pv-card\">\n          <h4>" + String(esc(surveyState.question)) + "</h4>\n          <p class=\"fb-pv-sub\">" + (globalThis.PlatformLanguage?.text("settings","m_e93cc15d94a857","Thanks for choosing us, Sarah — it only takes a few seconds.") ?? "Thanks for choosing us, Sarah — it only takes a few seconds.") + "</p>\n          <div class=\"fb-pv-stars\">" + String(starRow(scale, 0, 'fb-pv-star', 'data-fb-pv-star')) + "</div>\n          <div class=\"fb-pv-hint\">" + (globalThis.PlatformLanguage?.text("settings","m_bd15ef72c20228","Tap a star") ?? "Tap a star") + "</div>\n        </div>");
-      } else if (state.previewStep === 'comment') {
-        const below = rating < threshold;
-        screen = (String(brand) + "<div class=\"fb-pv-card\">\n          <h4>" + String(esc(surveyState.question)) + "</h4>\n          <div class=\"fb-pv-stars\">" + String(starRow(scale, rating, 'fb-pv-star', 'data-fb-pv-star')) + "</div>\n          <div class=\"fb-pv-hint\">" + String(rating) + "/" + String(scale) + "</div>\n          <div class=\"fb-pv-textarea\">" + String(esc(below ? surveyState.low_comment_prompt : surveyState.comment_prompt)) + "</div>\n          <button class=\"fb-pv-cta\" type=\"button\" data-fb-pv-send>" + (globalThis.PlatformLanguage?.text("settings","m_6653b9d85e7598","Send feedback") ?? "Send feedback") + "</button>\n          <button class=\"fb-pv-reset\" type=\"button\" data-fb-pv-reset>" + (globalThis.PlatformLanguage?.text("settings","m_146bf782a5decb","Start over") ?? "Start over") + "</button>\n        </div>");
+      if (step === 'message') {
+        if (state.previewTab === 'email') screen = `<div class="fb-email">
+          <div class="fb-email-bar"><i class="fas fa-circle"></i><i class="fas fa-circle"></i><i class="fas fa-circle"></i></div>
+          <div class="fb-email-head"><b>${esc(mergeSample(text(messages().email_subject)))}</b><span>${((v1) => globalThis.PlatformLanguage?.htmlText("settings","m_685b5b9075b04a",`${v1} &lt;notifications@firstmatemail.com&gt; &nbsp; to Sarah`,{v1}) ?? `${v1} &lt;notifications@firstmatemail.com&gt; &nbsp; to Sarah`)(esc(theme.name))}</span></div>
+          <button type="button" class="fb-pv-open fb-email-body" data-fb-pv-open>${previewMessageHtml(text(messages().email_body), 'fb-email-link')}</button>
+        </div>`;
+        else if (state.previewTab === 'portal') screen = `<div class="fb-portal-shell">
+          <div class="fb-portal-head">${theme.logo ? `<img src="${esc(theme.logo)}" alt="">` : ''}<b>${esc(theme.name)}</b></div>
+          <div class="fb-portal-nav"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_b69161f38dacdf","Overview") ?? "Overview")}</span><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_fc05a804bd034c","Schedule") ?? "Schedule")}</span><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_5d7c7ad6033624","Documents") ?? "Documents")}</span></div>
+          <div class="fb-portal-content"><p class="fb-portal-project">${(globalThis.PlatformLanguage?.htmlText("settings","m_e582e6c2daa378","Roof replacement") ?? "Roof replacement")}</p><div class="fb-portal-card">
+            <div class="fb-portal-stars">★★★★★</div><div class="fb-portal-copy"><b>${esc(mergeSample(text(messages().portal_title, 'How did we do?')))}</b><span>${esc(mergeSample(text(messages().portal_body, 'Tell us how everything went — it only takes a few seconds.')))}</span></div><button type="button" class="fb-portal-btn" data-fb-pv-open>${esc(text(messages().portal_cta, 'Leave feedback'))}</button>
+          </div></div>
+        </div>`;
+        else screen = `<div class="fb-sms-thread">
+          <div class="fb-sms-from">${((v0) => globalThis.PlatformLanguage?.htmlText("settings","m_12629ab4bb91ce",`${v0} &middot; TEXT MESSAGE`,{v0}) ?? `${v0} &middot; TEXT MESSAGE`)(esc(theme.name.toUpperCase()))}</div>
+          <button type="button" class="fb-pv-open fb-sms-bubble" data-fb-pv-open>${previewMessageHtml(text(messages().sms_text), 'fb-sms-link')}</button>
+          <div class="fb-sms-time">${(globalThis.PlatformLanguage?.htmlText("settings","m_08395ff7aa8e3a","Delivered") ?? "Delivered")}</div>
+        </div>`;
+      } else if (step === 'rating') {
+        screen = `${brand}<div class="fb-pv-card">
+          <h4>${esc(surveyState.question)}</h4>
+          <p class="fb-pv-sub">${esc(globalThis.PlatformLanguage?.text("settings","m_e93cc15d94a857","Thanks for choosing us, Sarah — it only takes a few seconds.") ?? "Thanks for choosing us, Sarah — it only takes a few seconds.")}</p>
+          <div class="fb-pv-stars">${starRow(scale, 0, 'fb-pv-star', 'data-fb-pv-star')}</div>
+          <div class="fb-pv-hint">${esc(globalThis.PlatformLanguage?.text("settings","m_bd15ef72c20228","Tap a star") ?? "Tap a star")}</div>
+        </div>`;
+      } else if (step === 'comment') {
+        screen = `${brand}<div class="fb-pv-card">
+          <h4>${esc(surveyState.question)}</h4>
+          <div class="fb-pv-stars">${starRow(scale, rating, 'fb-pv-star', 'data-fb-pv-star')}</div>
+          <div class="fb-pv-hint">${rating}/${scale}</div>
+          <div class="fb-pv-textarea">${esc(rating < threshold ? surveyState.low_comment_prompt : surveyState.comment_prompt)}</div>
+          <button class="fb-pv-cta" type="button" data-fb-pv-send>${esc(globalThis.PlatformLanguage?.text("settings","m_6653b9d85e7598","Send feedback") ?? "Send feedback")}</button>
+        </div>`;
       } else {
-        // Exactly one closing message, mirroring the live page: invitation
-        // (with buttons), private low-rating note, or default thank-you.
-        const showsInvite = qualifies && linkedDestinations.length > 0;
-        const message = showsInvite
-          ? text(reviewState.prompt)
-          : rating < threshold
-            ? text(reviewState.low_note)
-            : text(surveyState.thank_you);
-        const buttons = showsInvite
-          ? linkedDestinations.map((destination) => `<div class="fb-pv-dest"><span><i class="brand ${String(esc(text(object(destination).icon, 'fas fa-star')))}"></i>${((v1) => globalThis.PlatformLanguage?.htmlText("settings","m_0d5439f565ef39",`&nbsp; ${v1}`,{v1}) ?? `&nbsp; ${v1}`)(esc(object(destination).label))}</span><span class="go">${(globalThis.PlatformLanguage?.htmlText("settings","m_dcba86d629271a","&rarr;") ?? "&rarr;")}</span></div>`).join('')
-          : '';
-        const warn = qualifies && !linkedDestinations.length
-          ? `<div class="fb-pv-warn"><i class="fas fa-circle-info"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_e1a4221377482a"," This rating qualifies for a review invitation, but no destination has a link yet — customers see the default thank-you until you add one.") ?? " This rating qualifies for a review invitation, but no destination has a link yet — customers see the default thank-you until you add one.")}</div>`
-          : '';
-        screen = (String(brand) + "<div class=\"fb-pv-card\">\n          <div class=\"fb-pv-check\"><i class=\"fas fa-check\"></i></div>\n          <h4>" + (globalThis.PlatformLanguage?.text("settings","m_1d9048d24b091e","Thank you!") ?? "Thank you!") + "</h4>\n          <p class=\"fb-pv-sub\">" + String(esc(message)) + "</p>\n          " + String(buttons) + "\n          " + String(warn) + "\n          <button class=\"fb-pv-reset\" type=\"button\" data-fb-pv-reset>" + (globalThis.PlatformLanguage?.text("settings","m_5dcd8b0803f48a","Preview a different rating") ?? "Preview a different rating") + "</button>\n        </div>");
+        // Exactly one closing message, as the live page (service.ts reviewOutcome): the review ask with its buttons,
+        // the private note for a lower rating, or the thank-you.
+        const mode = reviewMode();
+        const qualifies = mode === 'always' || (mode === 'threshold' && rating >= threshold);
+        const linked = array(reviewState.destinations).map(object).filter((destination) => destination.enabled !== false && text(destination.url));
+        const showsInvite = qualifies && linked.length > 0;
+        const message = showsInvite ? text(reviewState.prompt) : rating < threshold ? text(reviewState.low_note) : text(surveyState.thank_you);
+        const buttons = showsInvite ? linked.map((destination) => `<div class="fb-pv-dest"><span><i class="brand ${esc(text(destination.icon, 'fas fa-star'))}"></i>${((v1) => globalThis.PlatformLanguage?.htmlText("settings","m_0d5439f565ef39",`&nbsp; ${v1}`,{v1}) ?? `&nbsp; ${v1}`)(esc(destination.label))}</span><span class="go">${(globalThis.PlatformLanguage?.htmlText("settings","m_dcba86d629271a","&rarr;") ?? "&rarr;")}</span></div>`).join('') : '';
+        const warn = qualifies && !linked.length ? `<div class="fb-pv-warn"><i class="fas fa-circle-info"></i>${th('feedback_pv_no_links', ' Add a review link to show the review ask.')}</div>` : '';
+        screen = `${brand}<div class="fb-pv-card">
+          <div class="fb-pv-check"><i class="fas fa-check"></i></div>
+          <h4>${esc(globalThis.PlatformLanguage?.text("settings","m_1d9048d24b091e","Thank you!") ?? "Thank you!")}</h4>
+          <div class="fb-pv-stars small" aria-label="${rating}/${scale}">${starRow(scale, rating, 'fb-pv-star', 'data-fb-pv-star')}</div>
+          <p class="fb-pv-sub">${esc(message)}</p>
+          ${buttons}${warn}
+        </div>`;
       }
 
-      const smsScreen = `<div class="fb-sms-thread">
-        <div class="fb-sms-from">${((v0) => globalThis.PlatformLanguage?.htmlText("settings","m_12629ab4bb91ce",`${v0} &middot; TEXT MESSAGE`,{v0}) ?? `${v0} &middot; TEXT MESSAGE`)(esc(theme.name.toUpperCase()))}</div>
-        <button type="button" class="fb-pv-open fb-sms-bubble" data-fb-pv-open>${String(previewMessageHtml(text(messages().sms_text), 'fb-sms-link'))}</button>
-        <div class="fb-sms-time">${(globalThis.PlatformLanguage?.htmlText("settings","m_08395ff7aa8e3a","Delivered") ?? "Delivered")}</div>
-      </div>`;
-
-      const emailScreen = `<div class="fb-email">
-        <div class="fb-email-bar"><i class="fas fa-circle"></i><i class="fas fa-circle"></i><i class="fas fa-circle"></i></div>
-        <div class="fb-email-head"><b>${String(esc(mergeSample(text(messages().email_subject))))}</b><span>${((v1) => globalThis.PlatformLanguage?.htmlText("settings","m_685b5b9075b04a",`${v1} &lt;notifications@firstmatemail.com&gt; &nbsp; to Sarah`,{v1}) ?? `${v1} &lt;notifications@firstmatemail.com&gt; &nbsp; to Sarah`)(esc(theme.name))}</span></div>
-        <button type="button" class="fb-pv-open fb-email-body" data-fb-pv-open>${String(previewMessageHtml(text(messages().email_body), 'fb-email-link'))}</button>
-      </div>`;
-
-      const portalScreen = `<div class="fb-portal-shell">
-        <div class="fb-portal-head">${String(theme.logo ? `<img src="${esc(theme.logo)}" alt="">` : '')}<b>${String(esc(theme.name))}</b></div>
-        <div class="fb-portal-nav"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_b69161f38dacdf","Overview") ?? "Overview")}</span><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_fc05a804bd034c","Schedule") ?? "Schedule")}</span><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_5d7c7ad6033624","Documents") ?? "Documents")}</span></div>
-        <div class="fb-portal-content"><p class="fb-portal-project">${(globalThis.PlatformLanguage?.htmlText("settings","m_e582e6c2daa378","Roof replacement") ?? "Roof replacement")}</p><div class="fb-portal-card">
-          <div class="fb-portal-stars">★★★★★</div><div class="fb-portal-copy"><b>${String(esc(mergeSample(text(messages().portal_title, 'How did we do?'))))}</b><span>${String(esc(mergeSample(text(messages().portal_body, 'Tell us how everything went — it only takes a few seconds.'))))}</span></div><button type="button" class="fb-portal-btn" data-fb-pv-open>${String(esc(text(messages().portal_cta, 'Leave feedback')))}</button>
-        </div></div>
-      </div>`;
-
-      const messageScreens = { sms: smsScreen, email: emailScreen, portal: portalScreen };
-      const onPage = state.previewScreen === 'page';
-      const back = `<button type="button" class="fb-pv-back" data-fb-pv-back><i class="fas fa-chevron-left" aria-hidden="true"></i>${state.previewTab === 'sms' ? th('feedback_preview_back_text', 'Text message') : state.previewTab === 'email' ? th('feedback_preview_back_email', 'Email') : th('feedback_preview_back_portal', 'Customer portal')}</button>`;
-
-      wrap.innerHTML = `
-        <div class="fb-phone" style="--fb-pv-brand:${esc(theme.primary)};${rgb ? `--fb-pv-brand-rgb:${rgb};` : ''}">
-          <div class="fb-phone-notch"></div>
-          <div class="fb-screen" data-fb-pv-screen="${onPage ? 'page' : state.previewTab}">${onPage ? back + screen : messageScreens[state.previewTab]}</div>
-        </div>
-        ${segmented('data-fb-pv-tab', state.previewTab, CHANNELS.map((key) => ({ id:key, label:channelLabel(key) })), 'fill')}`;
-
-      wrap.querySelectorAll('[data-fb-pv-tab]').forEach((button) => button.addEventListener('click', () => {
-        state.previewTab = button.dataset.fbPvTab;
-        state.previewScreen = 'message';
-        // The message card on Delivery follows the channel previewed.
-        if (rootEl.querySelector('[data-fb-message-tab]')) render(); else renderPreview();
-      }));
-      wrap.querySelectorAll('[data-fb-pv-open]').forEach((button) => button.addEventListener('click', () => {
-        state.previewScreen = 'page';
-        renderPreview();
-      }));
-      wrap.querySelector('[data-fb-pv-back]')?.addEventListener('click', () => {
-        state.previewScreen = 'message';
-        renderPreview();
-      });
-      wrap.querySelectorAll('[data-fb-pv-star]').forEach((button) => button.addEventListener('click', () => {
-        state.previewRating = Number(button.dataset.fbPvStar);
-        state.previewStep = 'comment';
-        renderPreview();
-      }));
-      wrap.querySelector('[data-fb-pv-send]')?.addEventListener('click', () => {
-        state.previewStep = 'done';
-        renderPreview();
-      });
-      wrap.querySelector('[data-fb-pv-reset]')?.addEventListener('click', () => {
-        state.previewRating = 0;
-        state.previewStep = 'ask';
-        renderPreview();
-      });
+      // The frame is drawn once; later calls swap the screen, the switch and the steps in place, so a step change can
+      // slide and typing never flickers.
+      if (!wrap.querySelector('[data-fb-pv-stage]')) {
+        wrap.innerHTML = `
+          ${segmented('data-fb-pv-tab', state.previewTab, CHANNELS.map((key) => ({ id:key, label:channelLabel(key) })), 'fill fb-pv-channels')}
+          <div class="fb-phone">
+            <div class="fb-phone-notch"></div>
+            <div class="fb-screen" data-fb-pv-screen><div class="fb-pv-stage" data-fb-pv-stage></div></div>
+          </div>
+          <div class="fb-pv-nav">
+            <ol class="fb-pv-steps" data-fb-pv-steps></ol>
+            <button type="button" class="fb-pv-restart" data-fb-pv-restart aria-label="${th('feedback_pv_restart', 'Restart')}" data-fm-tooltip="${th('feedback_pv_restart', 'Restart')}"><i class="fas fa-rotate-left" aria-hidden="true"></i><span>${th('feedback_pv_restart', 'Restart')}</span></button>
+          </div>`;
+        bindPreview(wrap);
+      }
+      const phone = wrap.querySelector('.fb-phone');
+      phone.style.setProperty('--fb-pv-brand', theme.primary);
+      if (rgb) phone.style.setProperty('--fb-pv-brand-rgb', rgb);
+      wrap.querySelectorAll('[data-fb-pv-tab]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.fbPvTab === state.previewTab)));
+      const index = steps.findIndex((entry) => entry.id === step);
+      const list = wrap.querySelector('[data-fb-pv-steps]');
+      list.style.setProperty('--fb-pv-progress', steps.length > 1 ? String(index / (steps.length - 1)) : '0');
+      const stepsHtml = steps.map((entry, position) => {
+        const name = `${position + 1}. ${entry.label}`;
+        return `<li><button type="button" class="fb-pv-step${position < index ? ' done' : ''}" data-fb-pv-step="${entry.id}" aria-label="${esc(name)}" data-fm-tooltip="${esc(entry.label)}"${position === index ? ' aria-current="step"' : ''}>${position + 1}</button></li>`;
+      }).join('');
+      if (list.innerHTML !== stepsHtml) list.innerHTML = stepsHtml;
+      const screenEl = wrap.querySelector('[data-fb-pv-screen]');
+      const key = `${step}:${state.previewTab}:${step === 'message' || step === 'rating' ? 0 : rating}`;
+      const stage = wrap.querySelector('[data-fb-pv-stage]');
+      screenEl.dataset.fbPvScreen = step === 'message' ? state.previewTab : step;
+      stage.innerHTML = screen;
+      if (shownStep && key !== shownStep) {
+        const before = STEP_IDS.indexOf(shownStep.split(':')[0]);
+        stage.classList.remove('fwd', 'back');
+        void stage.offsetWidth;
+        stage.classList.add(STEP_IDS.indexOf(step) < before ? 'back' : 'fwd');
+        screenEl.scrollTop = 0;
+      }
+      shownStep = key;
       sizePreview();
     }
 
-    // The preview column is as tall as the page's visible area and sticks at the scroller's own top inset, so it never
-    // drifts as the page scrolls. The scroller is the portal tab's host, Settings' card, or the window.
+    // The frame's controls are bound once, by delegation; what they act on is redrawn.
+    function bindPreview(wrap){
+      wrap.addEventListener('click', (event) => {
+        const target = event.target.closest('button');
+        if (!target || !wrap.contains(target)) return;
+        if (target.dataset.fbPvTab) {
+          state.previewTab = target.dataset.fbPvTab;
+          state.previewStep = 'message';
+          // The message card on Delivery follows the channel previewed.
+          if (rootEl.querySelector('[data-fb-message-tab]')) render(); else renderPreview();
+        } else if (target.dataset.fbPvStep) {
+          showPreview({ step:target.dataset.fbPvStep });
+        } else if (target.hasAttribute('data-fb-pv-restart')) {
+          state.previewRating = 0;
+          showPreview({ step:'message' });
+        } else if (target.hasAttribute('data-fb-pv-open')) {
+          showPreview({ step:'rating' });
+        } else if (target.dataset.fbPvStar) {
+          showPreview({ step:'comment', rating:Number(target.dataset.fbPvStar) });
+        } else if (target.hasAttribute('data-fb-pv-send')) {
+          showPreview({ step:closingStep(state.previewRating), rating:state.previewRating });
+        }
+      });
+    }
+
+    // The preview column is as tall as the page's visible area and sticks to the scroller's top. Chrome already measures
+    // a sticky `top` inside the scroller's padding, so the offset is 0: adding the padding again let a gap open above
+    // the preview whenever the page was scrolled up (2026-12-07). The scroller is the portal tab's host, Settings' card
+    // or the window.
     let previewSizer = null, sizedScroller = null;
     function scrollerOf(element){
       for (let node = element; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
@@ -951,7 +1072,6 @@
       const top = style ? parseFloat(style.paddingTop) || 0 : 16;
       const bottom = style ? parseFloat(style.paddingBottom) || 0 : 16;
       const visible = scroller ? scroller.clientHeight : root.innerHeight;
-      rootEl.style.setProperty('--fb-sticky-top', `${Math.round(top)}px`);
       rootEl.style.setProperty('--fb-preview-h', `${Math.max(420, Math.round(visible - top - bottom))}px`);
       if (scroller !== sizedScroller && typeof ResizeObserver === 'function') {
         previewSizer?.disconnect();
@@ -970,7 +1090,7 @@
         if (leavingEditor && isDirty() && !root.confirm((globalThis.PlatformLanguage?.text("settings","m_a821f72dd01473","Leave without saving your feedback changes?") ?? "Leave without saving your feedback changes?"))) return;
         if (leavingEditor && isDirty()) state.settings = JSON.parse(state.saved);
         state.tab = button.dataset.fbTab;
-        state.previewScreen = state.tab === 'workflow' ? 'page' : 'message';
+        state.previewStep = state.tab === 'workflow' ? 'rating' : 'message';
         options.onViewChange?.(state.tab);
         render();
         const scroller = host.closest('.cs-card') || scrollerOf(rootEl);
@@ -1023,9 +1143,14 @@
         });
       }
 
+      // A section's eye (previewEye): show its step, on its channel if it names one.
+      rootEl.querySelectorAll('[data-fb-show-step]').forEach((button) => button.addEventListener('click', () => {
+        showPreview({ step:button.dataset.fbShowStep, channel:button.dataset.fbShowChannel });
+      }));
+
       rootEl.querySelectorAll('[data-fb-message-tab]').forEach((button) => button.addEventListener('click', () => {
         state.previewTab = button.dataset.fbMessageTab;
-        state.previewScreen = 'message';
+        state.previewStep = 'message';
         render();
       }));
 
@@ -1045,20 +1170,25 @@
       rootEl.querySelectorAll('[data-fb-set]').forEach((input) => input.addEventListener('input', () => {
         const [section, key] = String(input.dataset.fbSet).split('.');
         setDeep(section, key, input.value);
-        // Show what the field changes: a channel's message, or the rating page.
-        state.previewScreen = section === 'messages' ? 'message' : 'page';
-        renderPreview();
+        // Show what the field changes: the step it is on (a low-rating field with a low rating).
+        const low = key === 'low_comment_prompt' || key === 'low_note';
+        const step = section === 'messages' ? 'message' : key === 'question' ? 'rating' : /comment_prompt$/.test(key) ? 'comment'
+          : key === 'thank_you' ? 'thanks' : key === 'low_note' ? 'private' : key === 'prompt' ? 'review' : '';
+        showPreview({ step, rating:step === 'comment' ? (low ? 1 : Number(survey().scale) || 5) : low ? 1 : 0 });
       }));
 
       rootEl.querySelectorAll('[data-fb-mode-value]').forEach((button) => button.addEventListener('click', () => {
         setDeep('review', 'mode', button.dataset.fbModeValue);
         state.previewRating = 0;
-        state.previewStep = 'ask';
+        state.previewStep = button.dataset.fbModeValue === 'always' ? 'review' : 'private';
         render();
       }));
 
       rootEl.querySelectorAll('[data-fb-tstar]').forEach((button) => button.addEventListener('click', () => {
         setDeep('review', 'threshold', Number(button.dataset.fbTstar));
+        // The lowest rating that is asked for a review.
+        state.previewStep = 'review';
+        state.previewRating = Number(button.dataset.fbTstar);
         render();
       }));
 
@@ -1089,7 +1219,7 @@
           position === index ? { ...object(destination), [key]: input.value } : destination
         ));
         setDeep('review', 'destinations', destinations);
-        renderPreview();
+        showPreview({ step:'review' });
       }));
       bindDestField('data-fb-dest-label', 'label');
       bindDestField('data-fb-dest-url', 'url');
@@ -1112,7 +1242,7 @@
       rootEl.querySelector('[data-fb-discard]')?.addEventListener('click', () => {
         state.settings = JSON.parse(state.saved);
         state.previewRating = 0;
-        state.previewStep = 'ask';
+        state.previewStep = state.tab === 'workflow' ? 'rating' : 'message';
         render();
       });
     }
@@ -1141,5 +1271,6 @@
     load();
   }
 
-  root.FirstMateFeedbackSettings = { mount, setView:(host, view) => controllers.get(host)?.setView(view), context:(host) => controllers.get(host)?.context() || null, destroy:(host) => controllers.get(host)?.destroy() };
+  root.FirstMateFeedbackSettings = { mount, setView:(host, view) => controllers.get(host)?.setView(view),
+    preview:(host, request) => controllers.get(host)?.preview(request), previewSteps:(host) => controllers.get(host)?.previewSteps() || [], context:(host) => controllers.get(host)?.context() || null, destroy:(host) => controllers.get(host)?.destroy() };
 })(window);
