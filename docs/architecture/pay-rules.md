@@ -939,11 +939,14 @@ templates** and make exactly the files they made before templates existed
 duplicates one and changes it; it never edits a built-in.
 
 **Reports for dates** are templates too, with one row per `earning` (a ledger
-entry whose earned day is in the dates) or per `reimbursement` (a request asked
-for in the dates). The All earnings, Commission and Reimbursement reports are
-built-in templates of that kind (`earnings_ledger`, `commissions`,
-`reimbursements`) and make exactly the CSV files the reports made before
-(`tests/fixtures/payroll-date-range-reports.json`). A template's `scope`
+entry whose earned day is in the dates), per `reimbursement` (a request asked
+for in the dates) or per `shift` (a time clock shift clocked in during the
+dates, the first 1,000). Every report in Reports is a built-in template of that
+kind (`contractor_payments`, `earnings_ledger`, `commissions`, `timesheets`,
+`reimbursements`), so every one can be duplicated and changed, and each makes
+exactly the CSV file the report made before
+(`tests/fixtures/payroll-date-range-reports.json`). Contractor payments asked
+for one pay run (`batch_id`) is still the pay run register of its contractors. A template's `scope`
 (`pay_run` or `date_range`, from its rows) says which it is. Every template,
 built in or a company's own, prints: its PDF is made from the same table as its
 CSV, with a total row when the template has one. A report for dates is limited
@@ -955,7 +958,7 @@ A template's `definition`:
 |---|---|
 | `name`, `description` | What the file is called. |
 | `people` | Any of `employees`, `contractors` (paid with payroll) and `bills` (paid through payables). |
-| `rows` | `person`, or `pay_item` (one row per person and pay item), for a pay run; `earning` or `reimbursement`, for dates. |
+| `rows` | `person`, or `pay_item` (one row per person and pay item), for a pay run; `earning`, `reimbursement` or `shift`, for dates. |
 | `kinds`, `include_projected` | Earning rows: only these kinds of earning (every kind when left out), and forecasts and held corrections too. |
 | `pay_items` | For pay item rows: `by_kind` (each kind of earning, then what was taken off, as negatives) or `work_and_reimbursement` (two lines, as bills are). Lines of zero are left out. |
 | `pay_item_labels` | Names for pay items by key (`hourly`, ..., `work`, `reimbursements`). |
@@ -978,7 +981,7 @@ outside a run, clawbacks, earnings, earnings and reimbursements, taken off,
 to pay without reimbursements, amount to pay); pay item (name, amount, code,
 description); the pay run (pay date, period, schedule, regular or off-cycle,
 status, currency, memo, memo with what was taken off); the payment (status,
-reference, paid on); the bill (number, date, due date); the earning (earned on, kind and its code, project, description, status, amount, already in a pay run, still owed, currency, ID); the reimbursement (project, amount, currency, status, requested, approved and paid on, how it is paid, note); the report's dates; and fixed text. Each source lists the kinds of `rows` it can fill. A
+reference, paid on); the bill (number, date, due date); the earning (earned on, kind and its code, project, description, status, amount, commission amount, already in a pay run, still owed, currency, ID); the reimbursement (project, amount, currency, status, requested, approved and paid on, how it is paid, note); the shift (worker, their email and ID, project and its ID, day, clocked in and out, hours worked, break hours, open or closed, approval status, manager note, ID); the report's dates; and fixed text. Each source lists the kinds of `rows` it can fill. A
 template reads only what its columns need: branches and departments from the
 organization structure, hours from the time clock, a custom field only when
 the viewer may read it (a private field is left blank, with a warning).

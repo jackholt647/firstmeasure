@@ -73,10 +73,11 @@ export type TemplateContext = {
   hours?: Map<string, number>;
   fields?: Map<string, Record<string, string>>;
   warnings?: string[];
-  /** Date-range reports: the dates, the ledger entries (earning rows) and the reimbursement requests (reimbursement rows). */
+  /** Date-range reports: the dates, the ledger entries (earning rows), the reimbursement requests (reimbursement rows) and the time clock shifts (shift rows). */
   range?: { from: string; through: string };
   entries?: JsonObject[];
   reimbursements?: JsonObject[];
+  shifts?: JsonObject[];
 };
 
 function peopleOf(ctx: TemplateContext): Person[] {
@@ -105,8 +106,8 @@ function linesOf(person: Person, definition: TemplateDefinition): Line[] {
 // ---- The source catalog -----------------------------------------------------------------------------------------
 
 type Kind = "text" | "money" | "date" | "number";
-/** What a template makes one row of: a person or a person and pay item of a pay run, or, for a date range, an earning of the ledger or a reimbursement. */
-export const TEMPLATE_ROWS = ["person", "pay_item", "earning", "reimbursement"] as const;
+/** What a template makes one row of: a person or a person and pay item of a pay run, or, for a date range, an earning of the ledger, a reimbursement or a time clock shift. */
+export const TEMPLATE_ROWS = ["person", "pay_item", "earning", "reimbursement", "shift"] as const;
 export type TemplateRows = typeof TEMPLATE_ROWS[number];
 const PAY_RUN_ROWS: readonly TemplateRows[] = ["person", "pay_item"];
 /** Which kinds of row a source can fill, by what it is about. */
@@ -115,7 +116,8 @@ function rowsOf(id: string): TemplateRows[] {
   if (id.startsWith("line.")) return ["pay_item"];
   if (id.startsWith("entry.")) return ["earning"];
   if (id.startsWith("reimbursement.")) return ["reimbursement"];
-  if (id.startsWith("range.")) return ["earning", "reimbursement"];
+  if (id.startsWith("shift.")) return ["shift"];
+  if (id.startsWith("range.")) return ["earning", "reimbursement", "shift"];
   if (id.startsWith("person.")) return ["person", "pay_item", "earning"];
   return ["person", "pay_item"];
 }
@@ -178,6 +180,7 @@ export const EXPORT_SOURCES: SourceDef[] = [
   { id: "entry.project_id", group: "Earning", kind: "text", label: "Project ID", description: "The project's ID." },
   { id: "entry.description", group: "Earning", kind: "text", label: "Earning description", description: "What the earning is for." },
   { id: "entry.amount", group: "Earning", kind: "money", label: "Earning amount", description: "The earning's amount; what is taken back is negative." },
+  { id: "entry.commission", group: "Earning", kind: "money", label: "Commission amount", description: "The earning's amount when it is a commission; zero for every other kind." },
   { id: "entry.applied", group: "Earning", kind: "money", label: "Already in a pay run", description: "How much of the earning pay runs have included." },
   { id: "entry.remaining", group: "Earning", kind: "money", label: "Still owed", description: "How much of the earning no pay run has included yet." },
   { id: "entry.currency", group: "Earning", kind: "text", label: "Earning currency", description: "The earning's currency code." },
@@ -193,6 +196,20 @@ export const EXPORT_SOURCES: SourceDef[] = [
   { id: "reimbursement.paid_at", group: "Reimbursement", kind: "text", label: "Paid on", description: "The moment it was paid, as stored." },
   { id: "reimbursement.timing", group: "Reimbursement", kind: "text", label: "Paid how", description: "With the next payroll, or off cycle." },
   { id: "reimbursement.note", group: "Reimbursement", kind: "text", label: "Reimbursement note", description: "The note given with the request." },
+  { id: "shift.worker", group: "Shift", kind: "text", label: "Worker", description: "Who clocked in." },
+  { id: "shift.worker_email", group: "Shift", kind: "text", label: "Worker email", description: "The email of who clocked in." },
+  { id: "shift.worker_id", group: "Shift", kind: "text", label: "Worker platform ID", description: "The ID this platform keeps for who clocked in. It never changes." },
+  { id: "shift.project", group: "Shift", kind: "text", label: "Shift project", description: "The project the shift was clocked in to, when it was clocked in to one." },
+  { id: "shift.project_id", group: "Shift", kind: "text", label: "Shift project ID", description: "The project's ID." },
+  { id: "shift.date", group: "Shift", kind: "date", label: "Shift date", description: "The day the shift was clocked in, in UTC." },
+  { id: "shift.clocked_in_at", group: "Shift", kind: "text", label: "Clocked in", description: "The moment of clocking in, as stored." },
+  { id: "shift.clocked_out_at", group: "Shift", kind: "text", label: "Clocked out", description: "The moment of clocking out, as stored; blank while the shift is open." },
+  { id: "shift.hours", group: "Shift", kind: "number", label: "Hours worked", description: "Hours worked on the shift, net of breaks." },
+  { id: "shift.break_hours", group: "Shift", kind: "number", label: "Break hours", description: "Hours on break during the shift." },
+  { id: "shift.status", group: "Shift", kind: "text", label: "Open or closed", description: "Active while clocked in, Closed after." },
+  { id: "shift.approval_status", group: "Shift", kind: "text", label: "Approval status", description: "Pending, Approved or Rejected." },
+  { id: "shift.note", group: "Shift", kind: "text", label: "Manager note", description: "The note a manager left on the shift." },
+  { id: "shift.id", group: "Shift", kind: "text", label: "Shift ID", description: "The shift's ID. It never changes." },
   { id: "range.from", group: "Dates", kind: "date", label: "From", description: "The first day of the report's dates." },
   { id: "range.through", group: "Dates", kind: "date", label: "Through", description: "The last day of the report's dates." },
   { id: "fixed", group: "Other", kind: "text", needs: "value", label: "Fixed text", description: "The same text on every row, such as a company code or an account name." }
@@ -224,7 +241,7 @@ const columnSchema = z.object({
 export const templateDefinitionSchema = z.object({
   name: z.string().trim().min(1).max(120),
   description: z.string().trim().max(500).optional(),
-  /** person and pay_item make a file from one pay run; earning and reimbursement make a report for a date range. */
+  /** person and pay_item make a file from one pay run; earning, reimbursement and shift make a report for a date range. */
   rows: z.enum(TEMPLATE_ROWS),
   /** Earning rows: only these kinds of earning (all when left out), and forecasts and held corrections too when true. */
   kinds: z.array(z.enum(["hourly", "salary", "piece_rate", "commission", "reimbursement", "adjustment", "clawback"])).max(7).optional(),
@@ -242,7 +259,7 @@ export const templateDefinitionSchema = z.object({
   file: z.object({ type: z.literal("csv"), delimiter: z.enum(["comma", "semicolon", "tab"]).optional(), bom: z.boolean().optional(), header_row: z.boolean().optional() }).strict().optional(),
   columns: z.array(columnSchema).min(1).max(60)
 }).strict().superRefine((definition, issues) => {
-  const rowWords: Record<TemplateRows, string> = { person: "one row per person of a pay run", pay_item: "one row per pay item", earning: "one row per earning", reimbursement: "one row per reimbursement" };
+  const rowWords: Record<TemplateRows, string> = { person: "one row per person of a pay run", pay_item: "one row per pay item", earning: "one row per earning", reimbursement: "one row per reimbursement", shift: "one row per shift" };
   definition.columns.forEach((column, index) => {
     const allowed = rowsOf(column.source);
     if (!allowed.includes(definition.rows)) issues.addIssue({ code: z.ZodIssueCode.custom, path: ["columns", index, "source"], message: `${sourceOf(column.source).label} needs ${allowed.map((rows) => rowWords[rows]).join(" or ")}.` });
@@ -253,7 +270,7 @@ export const templateDefinitionSchema = z.object({
 });
 export type TemplateDefinition = z.infer<typeof templateDefinitionSchema>;
 export type ExportTemplate = { id: string; name: string; built_in: boolean; based_on: string; revision: number; formats: string[]; scope: "pay_run" | "date_range"; definition: TemplateDefinition; updated_at?: string; updated_by?: string };
-/** A pay run file (person or pay item rows), or a report for a date range (earning or reimbursement rows). */
+/** A pay run file (person or pay item rows), or a report for a date range (earning, reimbursement or shift rows). */
 export const templateScope = (definition: Pick<TemplateDefinition, "rows">): ExportTemplate["scope"] => PAY_RUN_ROWS.includes(definition.rows) ? "pay_run" : "date_range";
 
 const money = (header: string, source: string, key: string) => ({ header, source, key });
@@ -285,9 +302,14 @@ export const BUILT_IN_TEMPLATES: ExportTemplate[] = ([
     columns: [{ header: "Employee", source: "person.name", key: "employee" }, { header: "Email", source: "person.email", key: "email" }, { header: "Pay Item", source: "line.label", key: "pay_item" }, { header: "Amount", source: "line.amount", key: "amount_cents" }, ...period, { header: "Memo", source: "run.memo", key: "memo" }] } },
   { id: "quickbooks_bills", formats: ["csv"], definition: { name: "QuickBooks: contractor bills", description: "Payees paid through payables as bills to vendors, one line per vendor and category, due on their payment terms.", rows: "pay_item", pay_items: "work_and_reimbursement", people: ["bills"], sort: "name", group: "section", totals: "none",
     columns: [{ header: "Vendor", source: "person.name", key: "vendor" }, { header: "Bill No", source: "bill.number", key: "bill_no" }, { header: "Bill Date", source: "bill.date", key: "bill_date" }, { header: "Due Date", source: "bill.due_date", key: "due_date" }, { header: "Category", source: "line.label", key: "category" }, { header: "Description", source: "line.description", key: "description" }, { header: "Amount", source: "line.amount", key: "amount_cents" }, { header: "Memo", source: "run.memo", key: "memo" }] } },
-  // Reports for a date range, as templates (tests/fixtures/payroll-date-range-reports.json holds the files they always made).
+  // Reports for a date range, as templates (tests/fixtures/payroll-date-range-reports.json holds the files they always made),
+  // in the order Reports lists them (PAYROLL_EXPORT_CATALOG).
+  { id: "contractor_payments", formats: ["csv", "pdf"], definition: { name: "Contractor payments", description: "Earnings of independent contractors and subcontractor companies for the dates, one row per earning.", rows: "earning", people: ["contractors"], sort: "none", group: "none", totals: "none",
+    columns: [{ header: "Pay date", source: "entry.earned_on", key: "pay_date" }, { header: "Worker or company", source: "person.name", key: "payee_name" }, { header: "Paid as", source: "person.classification", key: "worker_classification" }, { header: "Gross amount", source: "entry.amount", key: "gross_cents" }, { header: "Commission", source: "entry.commission", key: "commission_cents" }, { header: "Deductions", source: "fixed", value: "0.00", key: "deduction_cents" }, { header: "Amount to pay", source: "entry.amount", key: "net_cents" }, { header: "Payment status", source: "entry.state", key: "item_status" }, { header: "Payment reference", source: "fixed", value: "", key: "payment_reference" }, { header: "Paid on", source: "fixed", value: "", key: "paid_at" }] } },
   { id: "earnings_ledger", formats: ["csv", "pdf"], definition: { name: "All earnings", description: "Every earning recorded for the dates, employees and contractors, with what pay runs have included and what is still owed.", rows: "earning", people: ["employees", "contractors"], sort: "none", group: "none", totals: "none", columns: ledgerColumns } },
   { id: "commissions", formats: ["csv", "pdf"], definition: { name: "Commission report", description: "Commission earnings for the dates, with what pay runs have included and what is still owed.", rows: "earning", kinds: ["commission"], people: ["employees", "contractors"], sort: "none", group: "none", totals: "none", columns: ledgerColumns } },
+  { id: "timesheets", formats: ["csv", "pdf"], definition: { name: "Timesheet report", description: "Time clock shifts clocked in during the dates, with worked and break hours, the project and whether each was approved.", rows: "shift", people: ["employees", "contractors"], sort: "none", group: "none", totals: "none",
+    columns: [{ header: "Worker", source: "shift.worker", key: "worker_name" }, { header: "Project", source: "shift.project", key: "project_title" }, { header: "Clocked in", source: "shift.clocked_in_at", key: "clocked_in_at" }, { header: "Clocked out", source: "shift.clocked_out_at", key: "clocked_out_at" }, { header: "Hours worked", source: "shift.hours", key: "worked_hours" }, { header: "Break hours", source: "shift.break_hours", key: "break_hours" }, { header: "Approval status", source: "shift.approval_status", key: "approval_status" }, { header: "Manager note", source: "shift.note", key: "manager_note" }] } },
   { id: "reimbursements", formats: ["csv", "pdf"], definition: { name: "Reimbursement report", description: "Reimbursements asked for in the dates, with their status.", rows: "reimbursement", people: ["employees", "contractors"], sort: "none", group: "none", totals: "none",
     columns: [{ header: "Employee", source: "reimbursement.requested_by", key: "requested_by_name" }, { header: "Project", source: "reimbursement.project_id", key: "project_id" }, { header: "Amount", source: "reimbursement.amount", key: "amount_cents" }, { header: "Currency", source: "reimbursement.currency", key: "currency" }, { header: "Status", source: "reimbursement.status", key: "status" }, { header: "Requested on", source: "reimbursement.requested_at", key: "requested_at" }, { header: "Approved on", source: "reimbursement.approved_at", key: "approved_at" }, { header: "Paid on", source: "reimbursement.paid_at", key: "paid_at" }, { header: "Note", source: "reimbursement.note", key: "note" }] } }
 ] as Array<{ id: string; formats: string[]; definition: unknown }>).map((entry) => { const definition = templateDefinitionSchema.parse(entry.definition); return { id: entry.id, name: definition.name, built_in: true, based_on: "", revision: 0, formats: entry.formats, scope: templateScope(definition), definition }; });
@@ -311,6 +333,7 @@ function valueOf(source: string, column: TemplateDefinition["columns"][number], 
     if (source === "entry.kind_key") return text(entry.kind);
     if (source === "entry.state") return text(humanize(entry.state));
     if (source === "entry.amount") return cents(Number(entry.amount_cents || 0));
+    if (source === "entry.commission") return cents(cleanText(entry.kind) === "commission" ? Number(entry.amount_cents || 0) : 0);
     if (source === "entry.applied") return cents(Number(entry.applied_cents || 0));
     if (source === "entry.remaining") return cents(Number(entry.remaining_cents || 0));
     if (source === "entry.currency") return text(entry.currency || "USD");
@@ -325,6 +348,19 @@ function valueOf(source: string, column: TemplateDefinition["columns"][number], 
     if (source === "reimbursement.requested_on") return date(request.requested_at);
     if (source === "reimbursement.timing") return text(humanize(request.payment_timing));
     return text(request[source.slice("reimbursement.".length).replace(/^requested_at$/, "requested_at")]);
+  }
+  if (source.startsWith("shift.")) {
+    const shift = asObject(person?.item), user = asObject(shift.user);
+    if (source === "shift.worker") return text(user.name);
+    if (source === "shift.worker_email") return text(user.email);
+    if (source === "shift.worker_id") return text(shift.user_id);
+    if (source === "shift.project") return text(asObject(shift.project).title);
+    if (source === "shift.date") return date(shift.clocked_in_at);
+    if (source === "shift.hours") return { kind: "number", value: Number(shift.worked_seconds || 0) / 3600 };
+    if (source === "shift.break_hours") return { kind: "number", value: Number(shift.break_seconds || 0) / 3600 };
+    if (source === "shift.status" || source === "shift.approval_status") return text(humanize(shift[source.slice("shift.".length)]));
+    if (source === "shift.note") return text(shift.manager_note);
+    return text(shift[source.slice("shift.".length)]);
   }
   if (source.startsWith("run.") || source === "fixed") {
     if (source === "fixed") return text(column.value);
@@ -433,6 +469,14 @@ function recordsOfReimbursements(ctx: TemplateContext): Person[] {
   });
 }
 
+function recordsOfShifts(ctx: TemplateContext): Person[] {
+  return asArray(ctx.shifts).map(asObject).map((shift) => {
+    const user = asObject(shift.user), name = cleanText(user.name);
+    const payee = { type: "organization_user", id: cleanText(shift.user_id), name };
+    return { item: shift, payee, lines: payeeLines({}), section: "employees", ...nameParts(name), name, email: cleanText(user.email), net: 0, deductions: 0, due_date: "" } as Person;
+  });
+}
+
 /** The file's table: headers and display strings, one row per person (and total), or per person and pay item. */
 export function renderTemplate(definitionValue: TemplateDefinition, ctx: TemplateContext): RenderedTable {
   const definition = templateDefinitionSchema.parse(definitionValue);
@@ -441,8 +485,8 @@ export function renderTemplate(definitionValue: TemplateDefinition, ctx: Templat
   const wanted = new Set(definition.people);
   const cellOf = (person: Person | null, line: Line | null, total: null | { section: PayRunSection | "all"; people: Person[] }) => columns.map((column) => formatValue(valueOf(column.source, column, person, line, ctx, total), column, definition));
   if (!PAY_RUN_ROWS.includes(definition.rows)) {
-    // A report for dates: one row per ledger entry or reimbursement request, in the order they were read unless sorted by name.
-    const subjects = definition.rows === "earning" ? recordsOfEntries(ctx, definition).filter((row) => wanted.has(row.section)) : recordsOfReimbursements(ctx);
+    // A report for dates: one row per ledger entry, reimbursement request or shift, in the order they were read unless sorted by name.
+    const subjects = definition.rows === "earning" ? recordsOfEntries(ctx, definition).filter((row) => wanted.has(row.section)) : definition.rows === "shift" ? recordsOfShifts(ctx) : recordsOfReimbursements(ctx);
     if (definition.sort === "name" || definition.sort === "last_name") subjects.sort(definition.sort === "last_name" ? (a, b) => a.last.localeCompare(b.last) || a.first.localeCompare(b.first) : (a, b) => a.name.localeCompare(b.name));
     const rows = subjects.map((subject) => cellOf(subject, null, null));
     if (definition.totals === "grand") rows.push(columns.map((column, index) => {
@@ -510,6 +554,13 @@ export async function templateContext(orgId: string, batch: JsonObject, definiti
     ctx.reimbursements = receipts.map((doc) => asObject(asObject(doc.data).reimbursement_request)).filter((request) => cleanText(request.id)
       && cleanText(request.requested_at).slice(0, 10) >= range.from && cleanText(request.requested_at).slice(0, 10) <= range.through
       && (!range.scope || range.scope.visible({ type: "organization_user", id: cleanText(asObject(request.requested_by).user_id) })));
+  }
+  if (range && definition.rows === "shift") {
+    // The time clock's shifts clocked in during the dates, as the timesheet report always read them (the first 1,000).
+    const { listPayrollTimesheets } = await import("./timesheets.js");
+    const result = await listPayrollTimesheets(orgId, { from: range.from, through: range.through, limit: 1000 });
+    ctx.shifts = asArray(result.timesheets).map(asObject).filter((shift) => !range.scope || range.scope.visible({ type: "organization_user", id: cleanText(shift.user_id) }));
+    if (asArray(result.timesheets).length >= 1000) ctx.warnings!.push("Shifts were read from the first 1,000 of the dates only.");
   }
   const users = uses.has("person.email") || uses.has("person.field") ? await listDocuments(orgId, "users") : [];
   ctx.emails = new Map(users.map((row) => [cleanText(row.id), cleanText(asObject(row.data).email)]));

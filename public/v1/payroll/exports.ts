@@ -4,7 +4,6 @@ import { renderTemplatedArtifact } from "../documents/artifacts.js";
 import { badRequest } from "../platform/errors.js";
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { fileTypeOf, isBuiltInTemplate, readExportTemplate, renderTemplate, tableCsv, templateContext } from "./export-templates.js";
-import { listPayrollTimesheets } from "./timesheets.js";
 import { scopedBatch, type PayeeScope } from "./payee-scope.js";
 import {
   asArray,
@@ -12,7 +11,6 @@ import {
   cleanText,
   createPayrollArtifact,
   listPayrollArtifacts,
-  listAllPayrollLedgerEntries,
   readPayrollBatch,
   readPayrollSchedule,
   type JsonObject
@@ -130,14 +128,6 @@ function batchDetailRows(batch: JsonObject) {
   });
 }
 
-async function filteredLedger(orgId: string, input: JsonObject, kind = "") {
-  // Dates and the forecast switch are applied by the database and the read has no row cap.
-  return listAllPayrollLedgerEntries(orgId, {
-    kind, eligible_day_from: cleanText(input.from), eligible_day_through: cleanText(input.through),
-    ...(input.include_projected === true ? {} : { exclude_projected: true })
-  });
-}
-
 async function exportRows(orgId: string, input: JsonObject, scope?: PayeeScope) {
   const type = cleanText(input.type);
   const report = definition(type);
@@ -160,29 +150,10 @@ async function exportRows(orgId: string, input: JsonObject, scope?: PayeeScope) 
   }] };
   if (type === "payroll_register" || type === "provider_handoff") return { batch, rows: batchRows(batch || {}) };
   if (type === "batch_detail") return { batch, rows: batchDetailRows(batch || {}) };
-  if (type === "contractor_payments") {
-    const rows = batch ? batchRows(batch) : (await filteredLedger(orgId, input)).map((entry) => {
-      const payee = asObject(entry.payee);
-      return {
-        batch_id: "", run_type: "date_range", pay_date: cleanText(entry.eligible_at).slice(0, 10), period_start: cleanText(input.from),
-        period_end: cleanText(input.through), approval_status: "", payee_type: cleanText(payee.type), payee_id: cleanText(payee.id),
-        payee_name: cleanText(payee.name), worker_classification: cleanText(payee.worker_type), gross_cents: Number(entry.amount_cents || 0),
-        commission_cents: cleanText(entry.kind) === "commission" ? Number(entry.amount_cents || 0) : 0, deduction_cents: 0,
-        net_cents: Number(entry.amount_cents || 0), item_status: cleanText(entry.state), payment_reference: "", paid_at: ""
-      };
-    });
-    return { batch, rows: rows.filter((row) => cleanText(row.worker_classification) !== "employee") };
-  }
-  if (type === "timesheets") {
-    const result = await listPayrollTimesheets(orgId, { from: input.from, through: input.through, limit: 1000 });
-    return { batch: null, rows: asArray(result.timesheets).map(asObject).map((shift) => ({
-      shift_id: cleanText(shift.id), worker_name: cleanText(asObject(shift.user).name), project_title: cleanText(asObject(shift.project).title),
-      clocked_in_at: cleanText(shift.clocked_in_at), clocked_out_at: cleanText(shift.clocked_out_at),
-      worked_seconds: Number(shift.worked_seconds || 0), break_seconds: Number(shift.break_seconds || 0),
-      approval_status: cleanText(shift.approval_status), manager_note: cleanText(shift.manager_note)
-    })) };
-  }
-  // All earnings, commissions and reimbursements are reports for dates made from export templates (export-templates.ts).
+  // Contractor payments for one pay run; for dates it is a built-in template.
+  if (type === "contractor_payments") return { batch, rows: batchRows(batch || {}).filter((row) => cleanText(row.worker_classification) !== "employee") };
+  // Every report for dates (contractor payments, all earnings, commissions, timesheets, reimbursements) is made from an
+  // export template (export-templates.ts).
   throw badRequest("payroll_export_type_unknown", "This report is not available.");
 }
 
@@ -206,12 +177,6 @@ function columnsFor(type: string): ExportColumn[] {
     { key: "description", label: "Description", width: 1.6 }, { key: "eligible_at", label: "Earned on" },
     { key: "amount_cents", label: "Earning amount" }, { key: "applied_cents", label: "Included amount" }, { key: "currency", label: "Currency" }
   ];
-  if (type === "timesheets") return [
-    { key: "worker_name", label: "Worker", width: 1.4 }, { key: "project_title", label: "Project", width: 1.4 },
-    { key: "clocked_in_at", label: "Clocked in", width: 1.3 }, { key: "clocked_out_at", label: "Clocked out", width: 1.3 },
-    { key: "worked_seconds", label: "Hours worked" }, { key: "break_seconds", label: "Break hours" },
-    { key: "approval_status", label: "Approval status" }, { key: "manager_note", label: "Manager note", width: 1.5 }
-  ];
   return [];
 }
 
@@ -222,7 +187,7 @@ function columnsFor(type: string): ExportColumn[] {
 async function generateTemplateArtifact(orgId: string, input: JsonObject, actorUserId: string, scope?: PayeeScope, auth?: PlatformAuthContext | null) {
   const template = await readExportTemplate(orgId, cleanText(input.template_id || input.type));
   const format = cleanText(input.format) === "pdf" && template.formats.includes("pdf") ? "pdf" : "csv";
-  // A report for dates (earning or reimbursement rows) reads the ledger or the requests in the dates; a pay run file reads one pay run.
+  // A report for dates (earning, reimbursement or shift rows) reads the ledger, the requests or the time clock in the dates; a pay run file reads one pay run.
   const dated = template.scope === "date_range";
   const from = cleanText(input.from), through = cleanText(input.through);
   if (dated && (!from || !through)) throw badRequest("payroll_export_dates_required", "Choose a start date and end date for this report.");
@@ -274,7 +239,9 @@ async function generateTemplateArtifact(orgId: string, input: JsonObject, actorU
 }
 
 export async function generatePayrollArtifact(orgId: string, input: JsonObject, actorUserId: string, scope?: PayeeScope, auth?: PlatformAuthContext | null) {
-  if (cleanText(input.template_id) || isBuiltInTemplate(cleanText(input.type))) return generateTemplateArtifact(orgId, input, actorUserId, scope, auth);
+  // Contractor payments for one pay run is still made the way it always was; for dates it is a template.
+  const payRunContractors = cleanText(input.type) === "contractor_payments" && cleanText(input.batch_id);
+  if (cleanText(input.template_id) || (isBuiltInTemplate(cleanText(input.type)) && !payRunContractors)) return generateTemplateArtifact(orgId, input, actorUserId, scope, auth);
   const type = cleanText(input.type);
   const report = definition(type);
   const format = cleanText(input.format) === "pdf" && (report.formats as readonly string[]).includes("pdf") ? "pdf" : "csv";

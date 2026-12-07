@@ -1,5 +1,5 @@
 {
- "note": "Date-range reports as produced before export templates (payroll/exports.ts, 2026-10-19), July 2026. Built-in templates must reproduce them byte for byte.",
+ "note": "Date-range reports as produced before export templates (payroll/exports.ts, 2026-10-19), July 2026. Built-in templates must reproduce them byte for byte. Contractor payments (for dates) and the Timesheet report as produced before they became templates (GP-593, 2026-12-07).",
  "range": {
   "from": "2026-07-01",
   "through": "2026-07-31"
@@ -1029,6 +1029,95 @@
   "earnings_ledger": "﻿Earned on,Worker or company,Paid as,Earning type,Project,Description,Amount,Already included,Still owed,Status\r\n2026-07-06T15:00:00.000Z,Ana Lopez,Employee,Hourly,,,1234.56,1234.56,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Ana Lopez,Employee,Commission,,,250.00,250.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Ana Lopez,Employee,Reimbursement,,,42.00,42.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,\"Ben \"\"Benny\"\" Carter\",Employee,Salary,,,2000.00,2000.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,\"Ben \"\"Benny\"\" Carter\",Employee,Adjustment,,,50.00,50.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,\"Ben \"\"Benny\"\" Carter\",Employee,Clawback,,,-300.00,-300.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Amy Lopez,Employee,Hourly,,,800.00,800.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Amy Lopez,Employee,Piece rate,,,150.50,150.50,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Cher,Employee,Hourly,,,0.01,0.01,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Mary Ann de la Cruz,Employee,Commission,,,999.99,999.99,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Cora Clark,Independent contractor,Piece rate,,,450.00,450.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Cora Clark,Independent contractor,Reimbursement,,,12.50,12.50,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Dev Patel,Independent contractor,Piece rate,,,600.00,600.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Dev Patel,Independent contractor,Clawback,,,-20.00,-20.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,\"Acme Roofing, LLC\",Subcontractor,Piece rate,,,8000.00,8000.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,\"Acme Roofing, LLC\",Subcontractor,Reimbursement,,,15.00,15.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Haul Away,Subcontractor,Piece rate,,,120.00,120.00,0.00,Accrued\r\n2026-07-07T00:00:00.000Z,Ana Lopez,Employee,Hourly,,Paid outside a pay run on 2026-07-07 (Check 1042),-300.00,-300.00,0.00,Accrued\r\n2026-07-07T00:00:00.000Z,\"Acme Roofing, LLC\",Subcontractor,Piece rate,,Paid outside a pay run on 2026-07-07,-100.00,-100.00,0.00,Accrued\r\n",
   "commissions": "﻿Earned on,Worker or company,Paid as,Earning type,Project,Description,Amount,Already included,Still owed,Status\r\n2026-07-06T15:00:00.000Z,Ana Lopez,Employee,Commission,,,250.00,250.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Mary Ann de la Cruz,Employee,Commission,,,999.99,999.99,0.00,Accrued\r\n",
   "reimbursements": "﻿Employee,Project,Amount,Currency,Status,Requested on,Approved on,Paid on,Note\r\nBen Carter,,9.99,USD,Paid,2026-07-09T16:00:00.000Z,2026-07-09T17:00:00.000Z,2026-07-10T09:00:00.000Z,\r\nAna Lopez,proj_1,42.00,USD,Approved,2026-07-03T16:00:00.000Z,2026-07-04T10:00:00.000Z,,\"Shingles, \"\"extra\"\" run\"\r\n",
-  "earnings_ledger_projected": "﻿Earned on,Worker or company,Paid as,Earning type,Project,Description,Amount,Already included,Still owed,Status\r\n2026-07-06T15:00:00.000Z,Ana Lopez,Employee,Hourly,,,1234.56,1234.56,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Ana Lopez,Employee,Commission,,,250.00,250.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Ana Lopez,Employee,Reimbursement,,,42.00,42.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,\"Ben \"\"Benny\"\" Carter\",Employee,Salary,,,2000.00,2000.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,\"Ben \"\"Benny\"\" Carter\",Employee,Adjustment,,,50.00,50.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,\"Ben \"\"Benny\"\" Carter\",Employee,Clawback,,,-300.00,-300.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Amy Lopez,Employee,Hourly,,,800.00,800.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Amy Lopez,Employee,Piece rate,,,150.50,150.50,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Cher,Employee,Hourly,,,0.01,0.01,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Mary Ann de la Cruz,Employee,Commission,,,999.99,999.99,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Cora Clark,Independent contractor,Piece rate,,,450.00,450.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Cora Clark,Independent contractor,Reimbursement,,,12.50,12.50,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Dev Patel,Independent contractor,Piece rate,,,600.00,600.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Dev Patel,Independent contractor,Clawback,,,-20.00,-20.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,\"Acme Roofing, LLC\",Subcontractor,Piece rate,,,8000.00,8000.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,\"Acme Roofing, LLC\",Subcontractor,Reimbursement,,,15.00,15.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Haul Away,Subcontractor,Piece rate,,,120.00,120.00,0.00,Accrued\r\n2026-07-07T00:00:00.000Z,Ana Lopez,Employee,Hourly,,Paid outside a pay run on 2026-07-07 (Check 1042),-300.00,-300.00,0.00,Accrued\r\n2026-07-07T00:00:00.000Z,\"Acme Roofing, LLC\",Subcontractor,Piece rate,,Paid outside a pay run on 2026-07-07,-100.00,-100.00,0.00,Accrued\r\n2026-07-08T15:00:00.000Z,Ana Lopez,Employee,Commission,,,123.45,0.00,123.45,Projected\r\n"
- }
+  "earnings_ledger_projected": "﻿Earned on,Worker or company,Paid as,Earning type,Project,Description,Amount,Already included,Still owed,Status\r\n2026-07-06T15:00:00.000Z,Ana Lopez,Employee,Hourly,,,1234.56,1234.56,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Ana Lopez,Employee,Commission,,,250.00,250.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Ana Lopez,Employee,Reimbursement,,,42.00,42.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,\"Ben \"\"Benny\"\" Carter\",Employee,Salary,,,2000.00,2000.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,\"Ben \"\"Benny\"\" Carter\",Employee,Adjustment,,,50.00,50.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,\"Ben \"\"Benny\"\" Carter\",Employee,Clawback,,,-300.00,-300.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Amy Lopez,Employee,Hourly,,,800.00,800.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Amy Lopez,Employee,Piece rate,,,150.50,150.50,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Cher,Employee,Hourly,,,0.01,0.01,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Mary Ann de la Cruz,Employee,Commission,,,999.99,999.99,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Cora Clark,Independent contractor,Piece rate,,,450.00,450.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Cora Clark,Independent contractor,Reimbursement,,,12.50,12.50,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Dev Patel,Independent contractor,Piece rate,,,600.00,600.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Dev Patel,Independent contractor,Clawback,,,-20.00,-20.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,\"Acme Roofing, LLC\",Subcontractor,Piece rate,,,8000.00,8000.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,\"Acme Roofing, LLC\",Subcontractor,Reimbursement,,,15.00,15.00,0.00,Accrued\r\n2026-07-06T15:00:00.000Z,Haul Away,Subcontractor,Piece rate,,,120.00,120.00,0.00,Accrued\r\n2026-07-07T00:00:00.000Z,Ana Lopez,Employee,Hourly,,Paid outside a pay run on 2026-07-07 (Check 1042),-300.00,-300.00,0.00,Accrued\r\n2026-07-07T00:00:00.000Z,\"Acme Roofing, LLC\",Subcontractor,Piece rate,,Paid outside a pay run on 2026-07-07,-100.00,-100.00,0.00,Accrued\r\n2026-07-08T15:00:00.000Z,Ana Lopez,Employee,Commission,,,123.45,0.00,123.45,Projected\r\n",
+  "contractor_payments": "﻿Pay date,Worker or company,Paid as,Gross amount,Commission,Deductions,Amount to pay,Payment status,Payment reference,Paid on\r\n2026-07-06,Cora Clark,Independent contractor,450.00,0.00,0.00,450.00,Accrued,,\r\n2026-07-06,Cora Clark,Independent contractor,12.50,0.00,0.00,12.50,Accrued,,\r\n2026-07-06,Dev Patel,Independent contractor,600.00,0.00,0.00,600.00,Accrued,,\r\n2026-07-06,Dev Patel,Independent contractor,-20.00,0.00,0.00,-20.00,Accrued,,\r\n2026-07-06,\"Acme Roofing, LLC\",Subcontractor,8000.00,0.00,0.00,8000.00,Accrued,,\r\n2026-07-06,\"Acme Roofing, LLC\",Subcontractor,15.00,0.00,0.00,15.00,Accrued,,\r\n2026-07-06,Haul Away,Subcontractor,120.00,0.00,0.00,120.00,Accrued,,\r\n2026-07-07,\"Acme Roofing, LLC\",Subcontractor,-100.00,0.00,0.00,-100.00,Accrued,,\r\n",
+  "contractor_payments_projected": "﻿Pay date,Worker or company,Paid as,Gross amount,Commission,Deductions,Amount to pay,Payment status,Payment reference,Paid on\r\n2026-07-06,Cora Clark,Independent contractor,450.00,0.00,0.00,450.00,Accrued,,\r\n2026-07-06,Cora Clark,Independent contractor,12.50,0.00,0.00,12.50,Accrued,,\r\n2026-07-06,Dev Patel,Independent contractor,600.00,0.00,0.00,600.00,Accrued,,\r\n2026-07-06,Dev Patel,Independent contractor,-20.00,0.00,0.00,-20.00,Accrued,,\r\n2026-07-06,\"Acme Roofing, LLC\",Subcontractor,8000.00,0.00,0.00,8000.00,Accrued,,\r\n2026-07-06,\"Acme Roofing, LLC\",Subcontractor,15.00,0.00,0.00,15.00,Accrued,,\r\n2026-07-06,Haul Away,Subcontractor,120.00,0.00,0.00,120.00,Accrued,,\r\n2026-07-07,\"Acme Roofing, LLC\",Subcontractor,-100.00,0.00,0.00,-100.00,Accrued,,\r\n",
+  "timesheets": "﻿Worker,Project,Clocked in,Clocked out,Hours worked,Break hours,Approval status,Manager note\r\nAna Lopez,\"12 Oak St, Springfield\",2026-07-06T13:00:00.000Z,2026-07-06T21:30:00.000Z,8.00,0.50,Approved,\r\n\"Ben \"\"Benny\"\" Carter\",,2026-07-07T12:00:00.000Z,2026-07-07T16:15:00.000Z,4.25,0.00,Pending,\"Left early, ok'd by phone\"\r\nAmy Lopez,\"Roof, Smith\",2026-07-08T14:00:00.000Z,2026-07-08T18:00:00.000Z,3.75,0.25,Rejected,Clocked in from home\r\nAna Lopez,\"12 Oak St, Springfield\",2026-07-31T13:00:00.000Z,,0.00,0.00,Pending,\r\n"
+ },
+ "timesheets": [
+  {
+   "id": "shift_1",
+   "user_id": "u_ana",
+   "project_id": "proj_1",
+   "status": "closed",
+   "clocked_in_at": "2026-07-06T13:00:00.000Z",
+   "clocked_out_at": "2026-07-06T21:30:00.000Z",
+   "worked_seconds": 28800,
+   "break_seconds": 1800,
+   "approval_status": "approved",
+   "manager_note": "",
+   "user": {
+    "id": "u_ana",
+    "name": "Ana Lopez",
+    "email": "ana@example.com"
+   },
+   "project": {
+    "id": "proj_1",
+    "title": "12 Oak St, Springfield",
+    "location": null
+   }
+  },
+  {
+   "id": "shift_2",
+   "user_id": "u_ben",
+   "project_id": "",
+   "status": "closed",
+   "clocked_in_at": "2026-07-07T12:00:00.000Z",
+   "clocked_out_at": "2026-07-07T16:15:00.000Z",
+   "worked_seconds": 15300,
+   "break_seconds": 0,
+   "approval_status": "pending",
+   "manager_note": "Left early, ok'd by phone",
+   "user": {
+    "id": "u_ben",
+    "name": "Ben \"Benny\" Carter",
+    "email": "ben@example.com"
+   },
+   "project": null
+  },
+  {
+   "id": "shift_3",
+   "user_id": "u_amy",
+   "project_id": "proj_2",
+   "status": "closed",
+   "clocked_in_at": "2026-07-08T14:00:00.000Z",
+   "clocked_out_at": "2026-07-08T18:00:00.000Z",
+   "worked_seconds": 13500,
+   "break_seconds": 900,
+   "approval_status": "rejected",
+   "manager_note": "Clocked in from home",
+   "user": {
+    "id": "u_amy",
+    "name": "Amy Lopez",
+    "email": "amy@example.com"
+   },
+   "project": {
+    "id": "proj_2",
+    "title": "Roof, Smith",
+    "location": null
+   }
+  },
+  {
+   "id": "shift_4",
+   "user_id": "u_ana",
+   "project_id": "proj_1",
+   "status": "active",
+   "clocked_in_at": "2026-07-31T13:00:00.000Z",
+   "clocked_out_at": "",
+   "worked_seconds": 0,
+   "break_seconds": 0,
+   "approval_status": "pending",
+   "manager_note": "",
+   "user": {
+    "id": "u_ana",
+    "name": "Ana Lopez",
+    "email": "ana@example.com"
+   },
+   "project": {
+    "id": "proj_1",
+    "title": "12 Oak St, Springfield",
+    "location": null
+   }
+  }
+ ]
 }
