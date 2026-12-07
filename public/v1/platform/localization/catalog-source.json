@@ -6063,6 +6063,10 @@
     "m_175029a0d83d50": {
       "message": "Show the {v0} PDF",
       "format": "icu"
+    },
+    "m_94479d3d81b757": {
+      "message": "New sublist in {v14}",
+      "format": "icu"
     }
   },
   "measurements": {
@@ -17775,7 +17779,6 @@
     "customer_portal.updates": "Updates",
     "customer_portal.shared_document": "Shared Document",
     "customer_portal.shared_photo": "Shared Photo",
-    "crew.home_portal_tab": "Home",
     "crew.today_portal_tab": "Today",
     "crew.crew_member": "Crew Member",
     "crew.crew_members": "Crew Members",
@@ -22962,7 +22965,13 @@
     "oauth_scope": "Google Ads access was not granted. Start again and allow access to Google Ads.",
     "google_lsa_lead": "Unknown Google lead.",
     "crew_job_layout_permission": "Changing what the job view shows needs permission to manage company settings.",
-    "crew_job_layout_person": "A person's own crew job layout belongs to a person; ask as them."
+    "crew_job_layout_person": "A person's own crew job layout belongs to a person; ask as them.",
+    "suppliers_user": "A signed-in user is required to work with suppliers.",
+    "visit_progress_project": "Read visit progress for a project.",
+    "visit_workflow_permission": "Changing a visit's stages needs permission to manage company settings.",
+    "visit_flow_required": "Finish this step's flow first.",
+    "visit_flow_mismatch": "That flow was not started from this step of this visit.",
+    "visit_flow_open": "Finish this step's flow first."
   },
   "notifications": {
     "document_greeting": {
