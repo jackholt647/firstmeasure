@@ -113,6 +113,14 @@ test('the Feedback tab: shared header, no intros or notes, channels by organizat
     await page.locator('.fb-message-tabs [data-fb-message-tab="email"]').click();
     assert.equal(await page.locator('[data-fb-preview] [data-fb-pv-screen]').getAttribute('data-fb-pv-screen'), 'email');
     await page.locator('.fb-message-tabs [data-fb-message-tab="sms"]').click();
+    // Channels on come first, then off but available, then ones the company does not have; the first is what opens.
+    await mounted(page, undefined, 'delivery', { sms:false, email:false, portal:true });
+    assert.deepEqual(await page.locator('[data-fb-message-tab]').evaluateAll((tabs) => tabs.map((tab) => tab.dataset.fbMessageTab)), ['portal', 'sms', 'email']);
+    assert.equal(await page.locator('[data-fb-message-tab="portal"]').getAttribute('aria-pressed'), 'true', 'opens on a channel that can work');
+    assert.deepEqual(await page.locator('[data-fb-pv-tab]').evaluateAll((tabs) => tabs.map((tab) => tab.dataset.fbPvTab)), ['portal', 'sms', 'email']);
+    assert.equal(await page.locator('[data-fb-preview] [data-fb-pv-screen]').getAttribute('data-fb-pv-screen'), 'portal');
+    await mounted(page, undefined, 'delivery');
+    assert.deepEqual(await page.locator('[data-fb-message-tab]').evaluateAll((tabs) => tabs.map((tab) => tab.dataset.fbMessageTab)), ['sms', 'email', 'portal'], 'on, on, off');
     // Workflow asks its questions with no tips either.
     await mounted(page, undefined, 'workflow');
     assert.equal(await page.locator('.fb-root [data-fb-tip]').count(), 0, 'Workflow has no tips');
