@@ -112,7 +112,7 @@ test("GP-334: the agentic leads setup asks the lead setup steps in order, and an
   assert.deepEqual(asked.map((match) => match[1]), order);
   assert.equal(asked[1]![2], "lead_contact");
   assert.match(prompt, /never call leads\.setup\.save/);
-  assert.match(prompt, /- automations: Automations: .*\(the Automations hub's chart/);
+  assert.match(prompt, /- automations: Automations: .*\(their automations as CRM settings › Automations shows them/);
   // Straight onto the board: no script, so who answers, the first call, the script and texts and calls are settled.
   const { invokeAction } = await import("../platform/publication/actions.js"), { userPublicationContext } = await import("../platform/publication/context.js");
   const target = { scope: "organization", organizationId: org } as const;

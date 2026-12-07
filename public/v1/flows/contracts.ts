@@ -140,8 +140,8 @@ const widgetRef = z.object({
    * (setup-steps.md), answered through its published action, as a setup asks it; `guided_step` (GP-327): a page of a
    * guided setup (`config.experience`, `config.step`), drawn by that step's own module with the setup's `each` rows,
    * its answers the setup's selections; `config.complete: true` finishes the setup with them (its completion action);
-   * `automations` (GP-337): a mini Automations hub, the organization's boards, where new leads go and the flows that
-   * start them, with the hub's setup, built in place. The report order (GP-342): `project_picker` (search, recent projects
+   * `automations` (GP-337, GP-618): the organization's automations as CRM settings › Automations shows them (the
+   * Automations app without its own assistant), changed in place. The report order (GP-342): `project_picker` (search, recent projects
    * and New project, for a flow that ensures a project), `report_order` (a part of FirstMeasure's report order,
    * `config.section`: map, the right side; type, report, pins, addons, delivery, notes, review, resume, parts of its left column drawn in the conversation, GP-364; drawn by the order workflow itself) and `report_status` (the
    * project's measurement report: pending, expedite, the 3D model). `invoice` (GP-390): Generate Invoice's parts over the
