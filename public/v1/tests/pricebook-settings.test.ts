@@ -16,7 +16,7 @@ let app: ReturnType<typeof Fastify>;
 before(async () => {
   storageRoot = await mkdtemp(path.join(os.tmpdir(), "firstmate-pricebook-settings-"));
   Object.assign(process.env, {
-    NODE_ENV: "test", FIRSTMATE_ENV: "test", PLATFORM_HEARTBEAT_DISABLED: "1", V1_LOG_LEVEL: "error",
+    NODE_ENV: "test", FIRSTMATE_ENV: "test", FIRSTMEASURE_DATA_ENVIRONMENT: "development", CONFIG_LIBRARY_SOURCE: "store", PLATFORM_HEARTBEAT_DISABLED: "1", V1_LOG_LEVEL: "error",
     PLATFORM_SESSION_SECRET: SECRET, PLATFORM_STORAGE_ROOT: path.join(storageRoot, "platform"),
     PRICEBOOK_STORAGE_ROOT: path.join(storageRoot, "pricebook"), FIRSTMEASURE_STORAGE_ROOT: path.join(storageRoot, "firstmeasure"),
     FIRSTMEASURE_INDEX_DB_PATH: path.join(storageRoot, "index.sqlite")
@@ -30,6 +30,7 @@ before(async () => {
 
 after(async () => {
   await app?.close();
+  (await import("../config-library/library.js")).stopLibrarySync();
   await closePlatformFixtureStores();
   await rm(storageRoot, { recursive: true, force: true }).catch(() => undefined);
 });
@@ -164,4 +165,27 @@ test("the FirstMate global catalog is Coming soon: it reads off, a PUT asking fo
   const { pricebookSettingsFromValues, savePricebookSettings } = await import("../pricebook/settings.js");
   assert.equal(pricebookSettingsFromValues({ "pricebook.global_catalog": true } as any).global_catalog, false);
   await assert.rejects(() => savePricebookSettings(orgId, { global_catalog: true }), /coming soon/);
+});
+
+// An organization whose capabilities were saved before pricebook.color_variants existed has no stored value for it, so
+// it reads the library default (on, capability_defaults/platform) like a new one; an explicit false still turns it off.
+test("color variants follow the library default for organizations saved before the switch existed", async () => {
+  const library = await import("../config-library/library.js");
+  const { saveLibraryEntry } = await import("../platform/capability-library.js");
+  const author = { kind: "person" as const, id: "operator@1m8.test" };
+  const entry = library.libraryEntry<{ values: Record<string, unknown> }>("capability_defaults", "platform")!;
+  await saveLibraryEntry("capability_defaults", "platform", { values: { ...entry.data.values, "pricebook.color_variants": true } }, author);
+  try {
+    const storage = await import("../platform/storage.js");
+    const org = await storage.createOrganization({ name: `Older ${randomUUID().slice(0, 6)}` });
+    const orgId = String(org.id);
+    // Stored flags as an organization saved them before the key: whole groups, no pricebook.color_variants.
+    await storage.mutateGlobal(orgId, () => ({ data: { app_offers: [], app_flags: { platform: { expanded_access: true, materials: true, pricebook: true }, materials: { prices: false, skus: false } } } }));
+    const owner = await member(orgId, "owner", null);
+    assert.equal((await owner("GET")).json().settings.color_variants, true, "unset reads the default: on");
+    assert.equal((await owner("PUT", { color_variants: false })).json().settings.color_variants, false, "an explicit off sticks");
+    assert.equal((await owner("GET")).json().settings.color_variants, false);
+  } finally {
+    await saveLibraryEntry("capability_defaults", "platform", { values: entry.data.values }, author);
+  }
 });
