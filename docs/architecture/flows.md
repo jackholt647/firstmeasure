@@ -302,6 +302,19 @@ Forward's frame content.
   style's footer in phase 2. That is the one intended visible change, listed per setup.
 - `tests/setup-flow-heads.test.mjs` (no title line on the `wizard` preset) stays.
 
+### Newest on top (GP-580)
+
+Flows open flows: a launcher opens a setup, a setup's block opens a picker, an agentic flow opens a
+top-up. Whatever opened last is on top, whoever opened it, in the page or in a project window's frame.
+Every overlay a style, the launcher or a setup opens registers with the page's one modal stack,
+`Portal.modals.register(el, { id, closeOnEscape, onClose })`, when it opens and unregisters when it goes
+(public/portal/scripts/core.js, `createModalManager`). The stack sets the z-index from the order (never
+lower than the overlay's own CSS), and when a native modal (`dialog.showModal()`, such as Send materials)
+is open it moves the overlay into the browser's top layer after it, in a transparent host `<dialog>`, and
+back again when it leaves. Never give an overlay a higher z-index to beat another one. A frame has its own
+stack (`Portal.modals` of that document). Guided tours (`.gx-ov`, `.gx-pop`) stay off the stack: they point
+at the page and must leave it usable. Run `tests/modal-stack-topmost-browser.test.mjs` for changes here.
+
 ## Runs
 
 A run is server-authoritative, as in v1: the browser sends a step's answers; the server validates

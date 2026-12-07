@@ -395,13 +395,16 @@
         <button type="button" class="fmaf-tool fmaf-close" data-fmaf-close aria-label="${esc(t('agentic_close', 'Close'))}" data-fm-tooltip="${esc(t('agentic_close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
       </header>
       <div class="fmaf-body"><main class="fmaf-content" data-fmaf-content><div class="fmaf-state" data-fmaf-state>${esc(t('agentic_loading', 'Opening…'))}</div></main></div>`;
-    let overlay = null;
+    let overlay = null, overlayModal = null;
     if (modal) {
       overlay = document.createElement('div');
       overlay.className = 'fmaf-overlay';
       overlay.append(frame);
       document.body.appendChild(overlay);
-      // GP-446: the page says an agentic flow is open over it (agentic-order-widgets.js lifts the top-up dialog above it).
+      // On the page's modal stack (GP-580): above whatever is open, and whatever it opens (a top-up) goes above it.
+      // Escape is its own (not in the conversation, below).
+      overlayModal = root.Portal?.modals?.register?.(overlay, { id: `agentic-flow-${flowId}`, closeOnEscape: false, onClose: () => close() }) || null;
+      // GP-446: the page says an agentic flow is open over it.
       document.body.classList.add('fmaf-overlay-open');
       requestAnimationFrame(() => overlay.classList.add('is-open'));
     } else container.append(frame);
@@ -1290,8 +1293,9 @@
       if (phone) phoneOpened(false);
       const remove = () => {
         try { state.assistant?.destroy?.(); } catch (_) {}
+        overlayModal?.unregister?.();
         outer.remove();
-        if (overlay) document.body.classList.toggle('fmaf-overlay-open', !!document.querySelector('body>.fmaf-overlay'));
+        if (overlay) document.body.classList.toggle('fmaf-overlay-open', !!document.querySelector('.fmaf-overlay'));
       };
       if (overlay && !quiet && !reduced()) { overlay.classList.add('is-closing'); overlay.classList.remove('is-open'); setTimeout(remove, 220); } else remove();
       if (container?.__fmAgenticFlow === api) delete container.__fmAgenticFlow;

@@ -273,6 +273,10 @@
       if (continues.width > 0 && continues.height > 0) Object.assign(from.style, { width: `${continues.width}px`, height: `${continues.height}px` });
     }
     (embedded || document.body).appendChild(host);
+    // On the page's modal stack (GP-580), above whatever is open. The sheet closes itself: the stack never does. It
+    // draws its own scrim, so the window library's backdrop leaves it alone, as before it joined the stack.
+    if (!embedded) host.dataset.fmWindowBackdrop = 'off';
+    const modal = embedded ? null : root.Portal?.modals?.register?.(host, { id: `setup-${ctx.experienceId || 'sheet'}`, closeOnEscape: false, closePredicate: () => false }) || null;
     if (continues) { try { continues.take?.(); } catch (_) {} }
     const releasePage = !embedded && root.FirstMateGuides?.holdPage ? root.FirstMateGuides.holdPage(host) : () => {};
     // The phone's back control is the sheet's Back (FM-554): one history entry per step behind the one on screen, and
@@ -590,6 +594,7 @@
       else if (continues) { try { continues.give?.(sheet.getBoundingClientRect(), { back }); } catch (_) {} }
       else if (!reduced()) { host.classList.add('gxs-leaving'); await wait(320); }
       try { before?.(); } catch (_) {}
+      modal?.unregister?.();
       host.remove();
       releasePage();
       // The history entries come off in the background: the caller awaits `unwound` when it is ready to.
