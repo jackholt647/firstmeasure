@@ -2,9 +2,10 @@
  * Shared pricebook editor, persistence, and pricing helpers.
  *
  * Host hooks (mount(container, options) and open(options)):
- *   options.dock                 An element shown in its own card to the right of the item/settings card (below it on
- *                                phone-sized panels). The price book moves the element in; the host keeps ownership.
- *                                A toggle at the card's top right folds it to a slim rail (remembered per browser).
+ *   options.dock                 An element shown in its own card to the right of the item/settings card.
+ *                                The price book moves the element in; the host keeps ownership. A toggle at the card's
+ *                                top right folds it to a slim rail (remembered per browser). On a stage too narrow for
+ *                                both cards it starts as the rail and opens as a drawer over the item card.
  *   options.dockIcon, options.dockHideLabel, options.dockShowLabel
  *                                The folded rail's icon (a Font Awesome name) and the toggle's two labels.
  *   options.onActiveItemChange   Called with { id, name, category, view: 'item'|'settings' } (or null) whenever the
@@ -378,12 +379,10 @@
     .pb-dock.collapsed{padding:8px 0;align-items:center;overflow:hidden}
     .pb-dock.collapsed .pb-dock-body{display:none}
     .pb-dock.collapsed .pb-dock-toggle{position:static}
-    /* Below the item card only on a phone-sized stage. */
-    @container pbstage (max-width: 560px){
-      .pb-stage.has-dock .pb-stage-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(240px,40%)}
-      .pb-stage.has-dock.dock-collapsed .pb-stage-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 44px}
-      .pb-dock.collapsed{padding:0 8px;flex-direction:row;justify-content:flex-end}
-    }
+    /* A stage too narrow for both cards keeps the rail; opened, the dock is a drawer over the item card. */
+    .pb-stage-grid{position:relative}
+    .pb-stage.has-dock.dock-overlay .pb-stage-grid{grid-template-columns:minmax(0,1fr) 44px}
+    .pb-stage.dock-overlay .pb-dock{position:absolute;top:0;right:0;bottom:0;width:min(400px,calc(100% - 24px));z-index:6;box-shadow:0 18px 48px rgba(15,23,42,.18)}
     /* With a dock, a narrow window gives the list less room first, so the item card keeps a usable width. */
     @container pbwin (max-width: 1100px){
       .pb-win.has-dock .pb-body{grid-template-columns:var(--pb-list-w,clamp(260px,30%,440px)) minmax(0,1fr)}
@@ -1990,10 +1989,23 @@
     rootEl.querySelector('#pbSearch')?.addEventListener('input', render);
     bindListResizer(rootEl);
     rootEl.querySelector('#pbDockToggle')?.addEventListener('click', () => {
-      const collapsed = !dockCollapsed();
-      try { root.localStorage?.setItem?.(DOCK_COLLAPSED_KEY, collapsed ? '1' : '0'); } catch (error) {}
+      if (rootEl.querySelector('#pbStage')?.classList.contains('dock-narrow')) dockNarrowOpen = !dockNarrowOpen;
+      else {
+        const collapsed = !dockCollapsed();
+        try { root.localStorage?.setItem?.(DOCK_COLLAPSED_KEY, collapsed ? '1' : '0'); } catch (error) {}
+      }
       applyDock(rootEl);
     });
+    const stage = rootEl.querySelector('#pbStage');
+    if (stage && typeof root.ResizeObserver === 'function' && !stage.__pbDockObserver) {
+      // Only a change between wide and narrow re-applies the dock.
+      stage.__pbDockObserver = new root.ResizeObserver((entries) => {
+        const width = entries[entries.length - 1]?.contentRect?.width || 0;
+        if (!stage.classList.contains('has-dock') || !width) return;
+        if ((width <= DOCK_NARROW_STAGE) !== stage.classList.contains('dock-narrow')) applyDock(rootEl);
+      });
+      stage.__pbDockObserver.observe(stage);
+    }
     if (!rootEl.__pbMenuCloser) {
       rootEl.__pbMenuCloser = (event) => {
         if (!openListMenu || event.target.closest?.('.pb-toolbar')) return;
@@ -3120,6 +3132,10 @@
     try { activeOptions?.onActiveItemChange?.(summary ? { ...summary } : null); } catch (error) { console.warn('Price book onActiveItemChange failed', error); }
   }
 
+  // The stage width under which the item card and the dock do not both fit (card 380 + dock 260 + gap).
+  const DOCK_NARROW_STAGE = 660;
+  let dockNarrowOpen = false;
+
   function dockCollapsed(){
     try { return root.localStorage?.getItem?.(DOCK_COLLAPSED_KEY) === '1'; } catch (error) { return false; }
   }
@@ -3136,11 +3152,16 @@
     const win = rootEl.querySelector('.pb-win');
     if (element instanceof Element) {
       if (element.parentElement !== body) body.replaceChildren(element);
-      const collapsed = dockCollapsed();
       dock.hidden = false;
-      dock.classList.toggle('collapsed', collapsed);
       stage.classList.add('has-dock');
+      const width = stage.getBoundingClientRect().width;
+      const narrow = width > 0 && width <= DOCK_NARROW_STAGE;
+      if (!narrow) dockNarrowOpen = false;
+      const collapsed = narrow ? !dockNarrowOpen : dockCollapsed();
+      dock.classList.toggle('collapsed', collapsed);
+      stage.classList.toggle('dock-narrow', narrow);
       stage.classList.toggle('dock-collapsed', collapsed);
+      stage.classList.toggle('dock-overlay', narrow && !collapsed);
       win?.classList.add('has-dock');
       if (toggle) {
         const label = collapsed
@@ -3159,7 +3180,7 @@
       if (body.childElementCount) body.replaceChildren();
       dock.hidden = true;
       dock.classList.remove('collapsed');
-      stage.classList.remove('has-dock', 'dock-collapsed');
+      stage.classList.remove('has-dock', 'dock-collapsed', 'dock-narrow', 'dock-overlay');
       win?.classList.remove('has-dock');
     }
   }
