@@ -290,7 +290,8 @@ test('the lead drawer shows a cadence part-way, and leads to its stage automatio
     // ---- The lead drawer ----
     await page.evaluate(() => document.querySelector('.crm-view-pick')?.click());
     await page.waitForFunction(() => document.querySelector('.crm')?.classList.contains('rail-open'));
-    await page.locator('.crm-rail [data-view]').first().click();
+    // Ada has a sales scope, so she is on the pipeline, not among new leads (the rail's first view).
+    await page.locator('.crm-rail [data-open-view="view_pipeline"]').click();
     await page.waitForSelector('.crm-content [data-row]', { timeout: 20000 });
     await page.locator('.crm-content [data-row]', { hasText: 'Ada Cadence' }).first().click();
     const section = page.locator('.crm-drawer [data-automation-slot]');
@@ -300,12 +301,13 @@ test('the lead drawer shows a cadence part-way, and leads to its stage automatio
     assert.equal(await card.locator('.crm-auto-title').innerText(), 'Quote follow-up');
     assert.match(await card.locator('[data-progress]').innerText(), /2 of 3 done/);
     assert.match(await card.locator('[data-summary]').innerText(), /^Next: to-do, /);
-    assert.match(await section.locator('[data-counts]').innerText(), /2 emails sent automatically/);
+    assert.match(await section.locator('[data-counts]').innerText(), /^2 emails( · .+)? sent automatically$/);
     await card.locator('.crm-auto-steps summary').click();
     assert.deepEqual(await card.locator('[data-step]').evaluateAll((steps) => steps.map((step) => step.dataset.status)), ['done', 'done', 'scheduled']);
     assert.match(await card.locator('[data-step="s1"]').innerText(), /Email[\s\S]*Thanks for your time[\s\S]*Done /);
     assert.match(await card.locator('[data-step="s3"]').innerText(), /Call about the quote[\s\S]*Scheduled for /);
-    assert.equal(await section.locator('.crm-auto-history li').count(), 2, 'what went out is listed');
+    // The cadence's two emails are listed (a platform new-lead rule may add its own call list entry beside them).
+    assert.equal(await section.locator('.crm-auto-history li', { hasText: 'Quote follow-up' }).count(), 2, 'what went out is listed');
     await shot(page, 'automations-drawer');
 
     // The customer replies: the cadence says so.
