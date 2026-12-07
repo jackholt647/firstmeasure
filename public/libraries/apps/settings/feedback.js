@@ -483,6 +483,7 @@
         state.timingRules = object(settingsResult?.timing_rules);
         state.revision = Number(settingsResult?.revision || 0);
         state.saved = JSON.stringify(state.settings);
+        if (!state.previewChosen) state.previewTab = channelOrder()[0];
         state.totals = object(requestsResult?.totals);
         state.requests = array(requestsResult?.requests)
           .sort((a, b) => text(b?.rated_at, b?.last_sent_at, b?.created_at).localeCompare(text(a?.rated_at, a?.last_sent_at, a?.created_at)));
@@ -503,6 +504,15 @@
     const channelAvailable = (key) => state.available?.[key] !== false;
     // A channel is used when the organization has it and the settings have it on (text and email unless switched off).
     const channelOn = (key) => channelAvailable(key) && (key === 'portal' ? channels()[key] === true : channels()[key] !== false);
+    // The order channels are offered in (the message tabs and the preview switch): on first, then off but available, then
+    // ones the organization does not have. Read from the saved settings, so switching one on or off does not reorder the
+    // tabs under the person's pointer; the order follows once saved.
+    function channelOrder(){
+      let saved = {};
+      try { saved = object(object(JSON.parse(state.saved || '{}')).channels); } catch (_) { saved = {}; }
+      const rank = (key) => !channelAvailable(key) ? 2 : (key === 'portal' ? saved[key] === true : saved[key] !== false) ? 0 : 1;
+      return CHANNELS.map((key, index) => ({ key, index })).sort((a, b) => rank(a.key) - rank(b.key) || a.index - b.index).map((entry) => entry.key);
+    }
 
     function setDeep(section, key, value){
       state.settings = { ...state.settings, [section]: { ...object(state.settings[section]), [key]: value } };
@@ -767,7 +777,7 @@
         portal:t('feedback_channel_portal_unavailable', 'The customer portal is off for your company.')
       };
       const icons = { sms:'fa-message', email:'fa-envelope', portal:'fa-window-maximize' };
-      const active = CHANNELS.includes(state.previewTab) ? state.previewTab : 'sms';
+      const active = CHANNELS.includes(state.previewTab) ? state.previewTab : channelOrder()[0];
       const tags = (target) => `<div class="fb-tags">${MERGE_TAGS.map((entry) => `<button class="fb-tag" type="button" data-fb-tag="${esc(entry.tag)}" data-fb-tag-target="${target}">${esc(entry.label)}</button>`).join('')}</div>`;
       const tab = (key) => {
         const locked = !channelAvailable(key), on = channelOn(key);
@@ -794,14 +804,14 @@
       }
       return `<div class="fb-card wide fb-messages">
         <div class="fb-card-head"><strong><i class="fas fa-message"></i>${esc(t('feedback_messages_question', 'What should each message say?'))}</strong></div>
-        <div class="fb-segmented fill fb-message-tabs" role="group">${CHANNELS.map(tab).join('')}</div>
+        <div class="fb-segmented fill fb-message-tabs" role="group">${channelOrder().map(tab).join('')}</div>
         ${body}
       </div>`;
     }
 
     function bindDelivery(){
       rootEl.querySelectorAll('[data-fb-message-tab]').forEach((button) => button.addEventListener('click', () => {
-        state.previewTab = button.dataset.fbMessageTab;
+        state.previewTab = button.dataset.fbMessageTab; state.previewChosen = true;
         state.previewStep = 'message';
         render();
       }));
@@ -1059,7 +1069,7 @@
       return rating < threshold ? 'private' : 'thanks';
     }
     function showPreview({ channel, step, rating } = {}){
-      if (CHANNELS.includes(channel)) state.previewTab = channel;
+      if (CHANNELS.includes(channel)) { state.previewTab = channel; state.previewChosen = true; }
       if (STEP_IDS.includes(step)) {
         state.previewStep = step;
         state.previewRating = Number(rating) > 0 ? Number(rating) : ratingFor(step, state.previewRating);
@@ -1082,7 +1092,7 @@
     function renderPreview(){
       const wrap = rootEl.querySelector('[data-fb-preview]');
       if (!wrap) return;
-      if (!CHANNELS.includes(state.previewTab)) state.previewTab = 'sms';
+      if (!CHANNELS.includes(state.previewTab)) state.previewTab = channelOrder()[0];
       const steps = previewSteps();
       if (!steps.some((step) => step.id === state.previewStep)) {
         state.previewStep = STEP_IDS.includes(state.previewStep) && state.previewRating ? closingStep(state.previewRating) : 'rating';
@@ -1155,7 +1165,7 @@
       // slide and typing never flickers.
       if (!wrap.querySelector('[data-fb-pv-stage]')) {
         wrap.innerHTML = `
-          ${segmented('data-fb-pv-tab', state.previewTab, CHANNELS.map((key) => ({ id:key, label:channelLabel(key) })), 'fill fb-pv-channels')}
+          ${segmented('data-fb-pv-tab', state.previewTab, channelOrder().map((key) => ({ id:key, label:channelLabel(key) })), 'fill fb-pv-channels')}
           <div class="fb-phone">
             <div class="fb-phone-notch"></div>
             <div class="fb-screen" data-fb-pv-screen><div class="fb-pv-stage" data-fb-pv-stage></div></div>
@@ -1200,7 +1210,7 @@
         const target = event.target.closest('button');
         if (!target || !wrap.contains(target)) return;
         if (target.dataset.fbPvTab) {
-          state.previewTab = target.dataset.fbPvTab;
+          state.previewTab = target.dataset.fbPvTab; state.previewChosen = true;
           state.previewStep = 'message';
           // The message card on Delivery follows the channel previewed.
           if (rootEl.querySelector('[data-fb-message-tab]')) render(); else renderPreview();
