@@ -3671,6 +3671,14 @@
   }
   function openLarge(ref){
     if (!els || disposed) return;
+    // Where the conversation is not docked (the classic window, a phone's full-width tray) it is not moved: a workflow's
+    // card opens the editor in its own window instead, saving into the same test draft.
+    if (!large && !largeAvailable()) {
+      const target = largeTarget(ref);
+      if (target?.kind === 'flow') void largeFlowEditor().then((Editor) => Editor.open(target.flowId, { testDraft:true, readOnly:Editor.testDraft !== true, label:target.title }))
+        .catch((error) => window.Portal?.ui?.showToast?.('Assistant', error?.message || largeText('large_load_failed', 'The preview could not be loaded.'), false));
+      return;
+    }
     const opening = !large;
     if (opening) buildLarge();
     const targets = largeTargets();

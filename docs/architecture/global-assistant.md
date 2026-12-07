@@ -656,6 +656,8 @@ conversation has shown (up to six, newest last), Dock and X; Dock, X and Escape 
   colour, `data-fma-large-open`) is always there in the docked view: at the end of the tab's suggested questions, beside
   More, when they show, otherwise in its own row above the composer. It opens on the newest thing shown, or an empty
   right side. It is not drawn in the large view, the full workspace, a workflow surface or a host's own workspace.
+- **Not docked.** The classic window and a phone's full-width tray are never moved into it: there a workflow's card opens
+  the flow editor in its own window, saving into the same test draft.
 - **Layout.** By the dialog's own width (container query `fma-large`): under 760px what was built is on top and the
   conversation under it.
 
