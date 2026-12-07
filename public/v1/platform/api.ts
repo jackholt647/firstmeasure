@@ -4250,6 +4250,8 @@ function notificationExpired(notification: Record<string, unknown>) {
   return Number.isFinite(date.getTime()) && date.getTime() <= Date.now();
 }
 
+const NOTIFICATION_SOUNDS = new Set(["ding", "chime"]);
+
 function normalizeNotification(input: Record<string, unknown>) {
   const now = new Date().toISOString();
   const id = String(input.id || notificationIdFromParts(input.source || "manual", input.project_id || input.projectId || "", input.event_id || input.eventId || input.title || ""));
@@ -4279,6 +4281,8 @@ function normalizeNotification(input: Record<string, unknown>) {
     branch_id: String(input.branch_id || input.branchId || "default"),
     expires_at: String(input.expires_at || input.expiresAt || ""),
     source: String(input.source || "platform"),
+    // The sound a page plays when the notification arrives (platform-celebrations.js); none named is the usual one.
+    sound: NOTIFICATION_SOUNDS.has(String(input.sound || "")) ? String(input.sound) : "",
     celebration: asObject(input.celebration),
     celebration_size: String(input.celebration_size || input.celebrationSize || asObject(input.celebration).size || ""),
     context: asObject(input.context),

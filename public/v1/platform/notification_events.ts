@@ -41,7 +41,7 @@ export async function notifyWorkEvent(event:Json) {
 export async function workflowNotificationInput(event:Json,plan:Json,node:Json,binding:Json,bindingId:string,input:Json):Promise<Json> {
  input={...input,notification_event:notificationEvent(event),id:input.id||'work_notification_'+createHash('sha256').update(JSON.stringify([event.id,bindingId,input.notification_id||''])).digest('hex')};
  const template=String(plan.template_id||''),branch=String(event.branch_id||'default');
- if(bindingId.startsWith('org_rule:') && binding.automation==='notification.create.v1')return {...input,category:'tasks',preference_key:workflowPreferenceKey(branch,'organization-automations',bindingId.slice(9)),preference_defaults:{in_app:input.passive!==false,push:input.push===true},push:true};
+ if(bindingId.startsWith('org_rule:') && binding.automation==='notification.create.v1')return {...input,category:input.category||'tasks',preference_key:workflowPreferenceKey(branch,'organization-automations',bindingId.slice(9)),preference_defaults:{in_app:input.passive!==false,push:input.push===true},push:true};
  if(!template)return input;
  const version=await readScopeTemplateVersion(String(event.organization_id),branch,template,Number(plan.template_version)||undefined);
  const definitions=scopeNotificationDefinitions(branch,template,obj(version?.definition));

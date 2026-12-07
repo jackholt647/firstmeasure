@@ -58,3 +58,15 @@ test('message bell fallback preserves delivery opt-outs and badge choices', () =
  assert.deepEqual(notificationPresentation({in_app:{messages:false}},note,{messagesInboxEnabled:false}),{sound:false,bell:false,badge:false});
  assert.equal(notificationPresentation({in_app_bell:{system:false}},{category:'system'},{messagesInboxEnabled:false}).bell,false);
 });
+
+test("a company rule names its notification's kind (its icon) and keeps tasks when it names none (GP-582)", async () => {
+  const { workflowNotificationInput } = await import("../platform/notification_events.js");
+  const event = { id: "event_1", type: "lead.received", branch_id: "default" };
+  const binding = { automation: "notification.create.v1" };
+  const lead = await workflowNotificationInput(event, {}, {}, binding, "org_rule:platform_notify_new_lead", { title: "New lead", category: "leads", sound: "ding" });
+  assert.equal(lead.category, "leads");
+  assert.equal(lead.sound, "ding");
+  assert.match(String(lead.preference_key), /^workflow\.[a-f0-9]{64}$/);
+  const plain = await workflowNotificationInput(event, {}, {}, binding, "org_rule:other", { title: "Other" });
+  assert.equal(plain.category, "tasks");
+});

@@ -989,6 +989,17 @@ ob_start('portalDocumentFilter');
     .ptb-note.unread::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:3px;border-radius:99px;background:var(--primary,#d93025)}
     .ptb-note.seen{opacity:.78}
     .ptb-note.lead-note .ptb-note-main strong{color:var(--primary-readable,#d93025)}
+    /* GP-582: every row's icon says what it is about; a new lead stands out in the brand colour, read or not. */
+    .ptb-note-icon{flex:0 0 28px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:12px;background:var(--fm-surface-3,#f2f4f7);color:var(--fm-text-2,#344054)}
+    .ptb-note-icon.cat-messages,.ptb-note-icon.cat-mentions{background:var(--fm-info-soft,#eff8ff);color:var(--fm-info,#175cd3)}
+    .ptb-note-icon.cat-payments{background:var(--fm-success-soft,#ecfdf3);color:var(--fm-success,#067647)}
+    .ptb-note-icon.cat-celebrations{background:var(--fm-warning-soft,#fffaeb);color:var(--fm-warning,#b54708)}
+    .ptb-note-icon.cat-leads{background:var(--fm-brand-soft,rgba(217,48,37,.10));color:var(--primary-readable,#d93025)}
+    .ptb-note.lead-note:not(.ptb-note-dismissed){background:var(--fm-brand-soft,rgba(217,48,37,.10));opacity:1}
+    .ptb-note.lead-note:not(.ptb-note-dismissed):hover{background:rgba(var(--primary-rgb,217,48,37),.15)}
+    .ptb-note.lead-note:not(.ptb-note-dismissed)::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:4px;border-radius:99px;background:var(--primary,#d93025)}
+    .ptb-note.lead-note:not(.ptb-note-dismissed) .ptb-note-icon{background:var(--primary,#d93025);color:var(--on-primary,#fff)}
+    .ptb-note.lead-note.seen .ptb-note-main strong{color:var(--fm-text,#101828)}
     .ptb-note:hover{background:#f8fafc}
     .ptb-note-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
     .ptb-note-main strong{font-size:13px;color:#101828}
