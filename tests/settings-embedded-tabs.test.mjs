@@ -63,3 +63,16 @@ test('the mouse wheel reaches the window an embedded Settings card sits in', () 
   assert.ok(embedded > contain, 'embedded Settings card must not contain the wheel (and must come after the rule that does)');
   assert.match(scheduling, /\.dash-crew-settings-modal>\.dash-modal-body\{[^}]*overflow:auto/);
 });
+
+test("Settings' pill subtab rows never restyle an app's own row after Settings closes", () => {
+  // GP-617: the settings stylesheet stays on the page, and the CRM app's settings tabs share `.crm-subtabs`.
+  const selectors = company.match(/const SETTINGS_SUBTAB_SELECTOR = '([^']+)'/)?.[1].split(',');
+  assert.ok(selectors?.includes('.crm-subtabs'), 'SETTINGS_SUBTAB_SELECTOR not found');
+  const rules = company.split(/\r?\n/).filter((line) => /^\s*\S[^{]*\.crm-subtab/.test(line) && line.includes('{'));
+  assert.ok(rules.length >= 3, 'the shared pill subtab rules were not found');
+  for (const rule of rules) {
+    for (const selector of rule.trim().split('{')[0].split(',')) {
+      assert.match(selector, /^:where\(\.cs-wrap\) /, `"${selector}" is not scoped to the settings shell`);
+    }
+  }
+});
