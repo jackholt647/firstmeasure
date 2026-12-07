@@ -3684,7 +3684,7 @@
     root.innerHTML = `<div class="fma-large-backdrop"></div>
       <div class="fma-large-dialog" role="dialog" aria-modal="true" aria-label="${largeHtml('large_label', 'Assistant, full screen')}">
         <header class="fma-large-head">
-          <span class="fma-large-name"><i class="fas fa-sparkles" aria-hidden="true"></i><span>${esc(state.assistantName || 'Assistant')}</span></span>
+          <span class="fma-large-name"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span>${esc(state.assistantName || 'Assistant')}</span></span>
           <nav class="fma-large-tabs" aria-label="${largeHtml('large_tabs', 'What the assistant built')}"></nav>
           <span class="fma-large-tools">
             <button type="button" class="fma-large-btn" data-large-dock title="${largeHtml('large_dock', 'Dock')}" aria-label="${largeHtml('large_dock_label', 'Dock the assistant')}"><i class="fas fa-table-columns" aria-hidden="true"></i></button>
