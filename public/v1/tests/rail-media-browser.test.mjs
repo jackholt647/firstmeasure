@@ -205,3 +205,50 @@ test('an empty project shows no Edit video button beside "No photos yet"; a vide
     assert.deepEqual(errors, []);
   } finally { await browser.close(); await new Promise((resolve) => server.close(resolve)); }
 });
+
+test('a drawn document does not refit to its own scrollbar: no flicker at any rail width (GP-573)', async () => {
+  const server = await serve();
+  // Classic scrollbars (headless hides them by default), the ones that take width from the viewer.
+  const browser = await chromium.launch({ channel: 'chrome', headless: true, ignoreDefaultArgs: ['--hide-scrollbars'] });
+  try {
+    const tab = await browser.newPage({ viewport: { width: 1000, height: 820 } });
+    const errors = []; tab.on('pageerror', (error) => errors.push(String(error)));
+    await tab.goto(`http://127.0.0.1:${server.address().port}/`);
+    await tab.evaluate(fixture);
+    await tab.evaluate(async () => {
+      // One letter page whose size follows the scale, as the real renderer's.
+      window.scales = [];
+      FMDocRenderer.render = (el, options) => {
+        const page = document.createElement('div'); page.className = 'fmdoc-page'; page.dataset.page = 'p1';
+        const size = (scale) => { scales.push(scale); page.style.cssText = `width:${816 * scale}px;height:${1056 * scale}px`; };
+        size(options.scale); el.replaceChildren(page);
+        return { setScale: size, destroy() {} };
+      };
+      DocumentsAPI.documents.listForProject = async () => ({ documents: [{ id: 'draft', title: 'Draft invoice', document_type: 'invoice', status: 'draft', updated_at: '2026-10-26T12:00:00.000Z' }] });
+      PaymentsAPI.invoices.list = async () => ({ invoices: [] });
+      window.FirstMateWidgets = { mount: () => ({ setVisible() {}, destroy() {} }) };
+      window.helper = await import('/libraries/apps/materials/scope-of-work.js');
+      helper.mountSidebar(document.querySelector('aside'), [], '', 'org:project', { widgetContext, scheduleContext: { projectWorkspace: host }, scheduling: false });
+    });
+    await tab.getByRole('tab', { name: 'Documents', exact: true }).click();
+    await tab.locator('[data-media-custom] [data-page="p1"]').waitFor({ state: 'attached' });
+    // Narrow the viewer step by step through the widths where the page is just tall enough to need a scrollbar: each
+    // width refits once at most, then holds still.
+    const restless = await tab.evaluate(async () => {
+      const host = document.querySelector('[data-media-custom]'), out = [];
+      // The viewer is a fixed-height scroller (its own stylesheet; the fixture page has only the rail's).
+      Object.assign(host.style, { overflow: 'auto', bottom: 'auto', height: '600px' });
+      for (let width = 420; width <= 780; width += 4) {
+        host.style.right = 'auto'; host.style.width = `${width}px`;
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        const before = scales.length;
+        for (let frame = 0; frame < 6; frame++) await new Promise((resolve) => requestAnimationFrame(resolve));
+        if (scales.length !== before) out.push({ width, refits: scales.length - before });
+      }
+      return out;
+    });
+    assert.deepEqual(restless, []);
+    assert.ok(new Set(await tab.evaluate(() => scales)).size > 40, 'the page still refits when the viewer itself changes width');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); await new Promise((resolve) => server.close(resolve)); }
+});
