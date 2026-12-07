@@ -3168,7 +3168,8 @@
           ? (activeOptions?.dockShowLabel || (globalThis.PlatformLanguage?.text("pricebook","pb_dock_show","Show panel") ?? "Show panel"))
           : (activeOptions?.dockHideLabel || (globalThis.PlatformLanguage?.text("pricebook","pb_dock_hide","Hide panel") ?? "Hide panel"));
         const icon = collapsed ? (activeOptions?.dockIcon || 'fa-table-columns') : 'fa-angles-right';
-        if (toggle.dataset.state !== (collapsed ? 'collapsed' : 'open') || toggle.title !== label) {
+        if (toggle.dataset.state !== (collapsed ? 'collapsed' : 'open') || toggle.dataset.label !== label) {
+          toggle.dataset.label = label;
           toggle.dataset.state = collapsed ? 'collapsed' : 'open';
           toggle.title = label;
           toggle.setAttribute('aria-label', label);
