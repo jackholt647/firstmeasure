@@ -527,9 +527,11 @@ export async function workPlanTree(orgId: string, planId: string, auth?: import(
     if (!byParent.has(key)) byParent.set(key, []);
     byParent.get(key)?.push(node);
   }
+  // Every node's dependencies in one read, not one per node.
+  const dependencies = await listDependenciesForNodes(nodes.map((node) => cleanText(node.id)));
   const build = async (node: JsonObject): Promise<JsonObject> => ({
     ...node,
-    dependencies: (await listDependenciesForNode(cleanText(node.id))),
+    dependencies: dependencies.get(cleanText(node.id)) || [],
     children: (await Promise.all((byParent.get(cleanText(node.id)) || []).map(build)))
   });
   return { ...plan, status_counts: auth ? Object.fromEntries([...new Set(nodes.map(node => cleanText(node.status)))].map(status => [status, nodes.filter(node => node.status === status).length])) : (await nodeStatusCounts(planId)), root_nodes: (await Promise.all((byParent.get("") || []).map(build))) };
