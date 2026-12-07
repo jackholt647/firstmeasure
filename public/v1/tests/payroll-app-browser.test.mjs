@@ -203,7 +203,7 @@ test('payroll app: a payroll manager runs payroll, reviews, fixes timesheets and
       const phone = suffix === 'phone';
       const { page, errors } = await openApp(browser, 'manager', { width, height });
       // Review, Approvals, Earnings and History are inside Pay runs.
-      assert.deepEqual(await tabs(page), ['Pay runs', 'Timesheets', 'Reports', 'My pay', 'Settings']);
+      assert.deepEqual(await tabs(page), ['Pay runs', 'Timesheets', 'Reports', 'My pay']);
       assert.equal(await page.locator('h1').count(), 1, 'one header');
 
       await show(page, 'upcoming');
@@ -334,13 +334,18 @@ test('payroll app: a payroll manager runs payroll, reviews, fixes timesheets and
       await page.locator('[data-section="projected"]').waitFor();
       await shoot(page, `my-pay-manager-${suffix}`, phone);
 
-      await page.locator('[data-app-header] [data-payroll-view="settings"]').click();
-      await page.locator('[data-payroll-settings-host] .pycfg').waitFor();
+      // Settings is the header's gear, not a tab: it opens the shared settings window over the view (GP-619).
+      assert.equal(await page.locator('[data-app-header] [data-payroll-view="settings"]').count(), 0, 'Settings is not a Payroll tab');
+      await page.locator('[data-app-header] [data-payroll-settings]').click();
+      await page.locator('[data-settings-modal="payroll-settings"] [data-payroll-settings-host] .pycfg').waitFor();
       await page.locator('[data-payroll-settings-host] [data-select-schedule]').first().waitFor();
       assert.equal(await page.locator('[data-payroll-settings-host] .pycfg-head').count(), 0, 'Settings inside Payroll has no second header');
       // Whether pay runs need approval is a payroll setting; on unless turned off.
       assert.equal(await page.locator('[data-approval-required]').isChecked(), true);
       await shoot(page, `settings-${suffix}`, phone);
+      await page.keyboard.press('Escape');
+      await page.locator('[data-settings-modal="payroll-settings"]').waitFor({ state:'detached' });
+      assert.equal(await page.locator('[data-payroll-view="mine"]').count() > 0, true, 'closing the window leaves the view it opened over');
       assert.deepEqual(errors, []);
       await page.close();
     }
@@ -413,13 +418,21 @@ test('payroll app: with approval turned off a pay run goes draft, entered, paid,
     await page.waitForFunction(() => calls.some((call) => call.action === 'payroll.batch.item.update' && call.input.status === 'paid'));
     await page.keyboard.press('Escape');
     // The setting itself, in Payroll settings.
-    await page.locator('[data-app-header] [data-payroll-view="settings"]').click();
-    const toggle = page.locator('[data-approval-required]');
+    await page.locator('[data-app-header] [data-payroll-settings]').click();
+    const toggle = page.locator('[data-settings-modal="payroll-settings"] [data-approval-required]');
     await toggle.waitFor();
     assert.equal(await toggle.isChecked(), false);
     await toggle.check();
     await page.waitForFunction(() => calls.some((call) => call.action === 'payroll.settings.save' && call.input.approval_required === true && call.input.expected_revision === 1));
     await shoot(page, 'settings-approval-desktop');
+    await page.keyboard.press('Escape');
+    await page.locator('[data-settings-modal="payroll-settings"]').waitFor({ state:'detached' });
+    // An older link to the Settings view (Company settings' Payroll pane) opens the window over Pay runs and the route
+    // names Pay runs again.
+    await page.evaluate(() => window.Portal.navigation.navigate({ tab:'payroll', payrollView:'settings' }));
+    await page.locator('[data-settings-modal="payroll-settings"] [data-approval-required]').waitFor();
+    assert.equal(await page.evaluate(() => window.Portal.navigation.read().payrollView), 'upcoming');
+    assert.equal(await page.locator('[data-payroll-host] [data-payroll-view="upcoming"]').count(), 1, 'Pay runs stays under the window');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

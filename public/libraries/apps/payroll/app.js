@@ -7,7 +7,8 @@
  * What each person sees comes from their permissions and the organization's app flags only (ACTIONS below). Every
  * control names the action it needs; one that is not allowed is not drawn.
  *
- * The tab shows five places (TABS): Pay runs, Timesheets, Reports, My pay and Settings. Pay runs has the sections
+ * The tab shows four places (TABS): Pay runs, Timesheets, Reports and My pay, and a gear at the right end of its
+ * header that opens Payroll settings in the one shared settings window (AppChrome.settingsModal). Pay runs has the sections
  * Upcoming (with Approvals and Review above the runs, only when they hold something), By person (Earnings) and Past
  * (History). Each view below is also its own widget (platform-widgets/payroll-widgets.js) for dashboards and agents.
  *
@@ -23,7 +24,7 @@
  *   Reports     date-range reports and saved files
  *   Approvals   pay runs waiting for you as a named approver
  *   My pay      your own earnings, payments and, when allowed, what you are projected to earn
- *   Settings    Payroll settings (apps/settings/payroll.js), mounted here and nowhere else
+ *   Settings    Payroll settings (apps/settings/payroll.js): the gear's window, and the payroll.settings widget
  *
  * Built from the People kit (apps/people/people-kit.js, entity-modal.js) so it reads like People settings.
  */
@@ -207,17 +208,17 @@
   ];
   const viewNeeds = Object.fromEntries(VIEWS.map(([id, , needs]) => [id, needs]));
   /*
-   * The Payroll tab's own tabs. Every view above is still its own widget (dashboards, agents), but the tab shows five
+   * The Payroll tab's own tabs. Every view above is still its own widget (dashboards, agents), but the tab shows four
    * places: Pay runs holds upcoming runs, what to look at before paying (Review), runs waiting for your approval
    * (Approvals), each person's earnings (Earnings) and past runs (History). A route naming one of those opens Pay runs
-   * at it.
+   * at it. Settings is not a place: the header's gear opens it in a window over the tab (GP-619), and a route naming
+   * payrollView 'settings' (older links, Company settings' Payroll pane) opens that window over Pay runs.
    */
   const TABS = [
     ['upcoming', 'Pay runs', 'Upcoming and past pay runs, what to look at before paying and what each person earns.'],
     ['timesheets', 'Timesheets', 'Clocked hours: correct, approve or reject them.'],
     ['exports', 'Reports', 'Reports for a date range, and files prepared before.'],
-    ['mine', 'My pay', 'What you have earned, been paid and can expect.'],
-    ['settings', 'Settings', 'Pay schedules, when people are paid, pay plans and pay rules.']
+    ['mine', 'My pay', 'What you have earned, been paid and can expect.']
   ];
   const RUN_SECTIONS = ['upcoming', 'payees', 'history', 'review', 'approvals'];
   const tabOf = (view) => RUN_SECTIONS.includes(clean(view)) ? 'upcoming' : clean(view);
@@ -231,6 +232,7 @@
     style.id = 'fmp_css';
     style.textContent = `
       .fmp{min-height:100%;background:var(--bg,#f5f6f8);container-type:inline-size}
+      .app-header-tools>.fmp-settings-btn{flex:none;align-self:stretch;width:40px;min-height:36px;padding:0;border-radius:10px;font-size:15px}
       .fmp-wrap{display:grid;gap:16px;max-width:1240px;margin:0 auto;min-width:0;padding:18px 22px 40px}
       .pp-modal-panel{container-type:inline-size}
       .fmp-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
@@ -446,6 +448,23 @@
     if (approval === 'rejected') return { key:'rejected', label:t('rejected', 'Rejected'), tone:'danger' };
     if (approval === 'approved' || approval === 'finalized') return { key:'approved', label:t('approved', 'Approved'), tone:'ok' };
     return { key:'draft', label:t('draft', 'Draft'), tone:'neutral' };
+  }
+
+  // ---- Payroll settings: the one Payroll settings component ------------------------------------------------
+
+  // Mounted in the gear's window and in the payroll.settings widget; never routed, so the page's route stays Payroll's.
+  function mountSettings(host, orgId, scheduleId = ''){
+    if (!window.FirstMatePayrollSettings?.mount) { host.innerHTML = `<div class="fmp-state"><strong>${esc(t('settings_unavailable', 'Payroll settings could not be loaded.'))}</strong></div>`; return null; }
+    return window.FirstMatePayrollSettings.mount(host, { orgId, branchId:clean(window.__APP?.userBranchId || 'default'), routeTab:'payroll', routed:false, scheduleId, embedded:true, showToast:(title, message, ok) => toast(title, message, ok !== false) });
+  }
+  function openSettingsWindow(orgId, scheduleId = '', onClose = null){
+    return window.AppChrome?.settingsModal?.({ id:'payroll-settings', title:t('settings_title', 'Payroll settings'), onClose, render:(body) => {
+      const host = document.createElement('div');
+      host.className = 'pp fmp-settings';
+      host.dataset.payrollSettingsHost = '';
+      body.appendChild(host);
+      return mountSettings(host, orgId, scheduleId);
+    } }) || null;
   }
 
   // ---- The app ---------------------------------------------------------------------------------------------
@@ -1726,12 +1745,6 @@
       window.Portal?.navigation?.navigate?.(own ? { tab:'timesheets' } : { tab:'payroll', payrollView:'timesheets' }, { source:'payroll-runs', ...(own ? {} : { ownedKeys:['payrollView'] }) });
     }
 
-    // -- Settings: the one Payroll settings component, mounted here --
-    function mountSettings(host){
-      if (!window.FirstMatePayrollSettings?.mount) { host.innerHTML = `<div class="fmp-state"><strong>${esc(t('settings_unavailable', 'Payroll settings could not be loaded.'))}</strong></div>`; return; }
-      settingsHandle = window.FirstMatePayrollSettings.mount(host, { orgId:state.orgId, branchId:clean(window.__APP?.userBranchId || 'default'), routeTab:'payroll', embedded:true, showToast:(title, message, ok) => toast(title, message, ok !== false) });
-    }
-
     // -- Drawing --
     function render(){
       if (state.destroyed) return;
@@ -1750,11 +1763,12 @@
         }
         return;
       }
+      // The payroll.settings widget (a dashboard, an agent); in the Payroll tab settings open from the gear.
       if (view === 'settings') {
         if (!root.querySelector('[data-payroll-settings-host]')) {
           settingsHandle?.destroy?.();
           root.innerHTML = '<div class="pp fmp" data-payroll-view="settings"><div class="fmp-wrap fmp-settings" data-payroll-settings-host></div></div>';
-          mountSettings(root.querySelector('[data-payroll-settings-host]'));
+          settingsHandle = mountSettings(root.querySelector('[data-payroll-settings-host]'), state.orgId);
         }
         return;
       }
@@ -2110,7 +2124,24 @@
     const root = context.roots?.main || context.root;
     if (!root) return { destroy(){} };
     const orgId = orgOf(context);
-    let alive = true, widget = null, focus = '';
+    injectCss();
+    let alive = true, widget = null, focus = '', settingsWindow = null;
+    const settingsLabel = t('settings_title', 'Payroll settings');
+    function openSettings(scheduleId = ''){
+      if (!alive || !allows('view.settings', context)) return;
+      if (settingsWindow) return;
+      const opened = openSettingsWindow(orgId, clean(scheduleId), () => { if (settingsWindow === opened) settingsWindow = null; });
+      settingsWindow = opened;
+    }
+    /* An older link to the Settings view (payrollView 'settings', maybe with a pay schedule in settingsEntity): the window
+       opens over the view shown, and the route names that view again so Back and a reload do not open it a second time. */
+    function openRoutedSettings(route){
+      if (clean(route?.payrollView) !== 'settings') return false;
+      openSettings(route.settingsEntity);
+      lastRequested = view;
+      window.Portal?.navigation?.replace?.({ tab:'payroll', payrollView:view || null, settingsEntity:null }, { source:'payroll-settings', ownedKeys:['payrollView', 'settingsEntity'] });
+      return true;
+    }
     /* A requested view (a route, a tab, a pin) to the view shown: a Pay runs section stays itself when this person may open it. */
     function pick(requested){
       const raw = clean(requested);
@@ -2130,7 +2161,8 @@
       widget?.destroy?.();
       widget = null;
       const tabs = context.params?.standalone ? '' : window.AppChrome.tabs('payroll', tabOf(view), 'data-payroll-view', context);
-      root.innerHTML = `<div style="height:100%;display:flex;flex-direction:column;min-height:0">${context.params?.standalone ? '' : window.AppChrome.header({ title:t('payroll', 'Payroll'), icon:'fa-money-check-dollar', tabs })}<div data-payroll-host style="flex:1;min-height:0;overflow:auto"></div></div>`;
+      const gear = allows('view.settings', context) ? `<button type="button" class="fmp-settings-btn" data-payroll-settings aria-label="${esc(settingsLabel)}" title="${esc(settingsLabel)}"><i class="fas fa-gear" aria-hidden="true"></i></button>` : '';
+      root.innerHTML = `<div style="height:100%;display:flex;flex-direction:column;min-height:0">${context.params?.standalone ? '' : window.AppChrome.header({ title:t('payroll', 'Payroll'), icon:'fa-money-check-dollar', tabs, actions:gear })}<div data-payroll-host style="flex:1;min-height:0;overflow:auto"></div></div>`;
       const host = root.querySelector('[data-payroll-host]');
       if (!view) { host.innerHTML = `<div class="fmp-state" style="padding:48px;text-align:center;color:#667085">${esc(t('not_available', 'Nothing in Payroll is available to you here.'))}</div>`; return; }
       const inside = { ...context, payrollWorkspace:true, payrollFocus:focus };
@@ -2138,6 +2170,8 @@
       else widget = createApp({ ...inside, root:host, roots:{ main:host }, params:{ ...context.params, standalone:view } });
     }
     const click = (event) => {
+      const gear = event.target.closest('[data-payroll-settings]');
+      if (gear && root.contains(gear) && !gear.closest('[data-payroll-host]')) { openSettings(); return; }
       const button = event.target.closest('[data-payroll-view]');
       if (!button || !root.contains(button) || button.closest('[data-payroll-host]')) return;
       view = pick(button.dataset.payrollView);
@@ -2149,7 +2183,7 @@
       if (context.params?.standalone || route.tab !== 'payroll') return;
       // A route to Review or Approvals scrolls to its section once, when it is asked for, not on every later route change.
       const requested = clean(route.payrollView);
-      if (requested === lastRequested) return;
+      if (openRoutedSettings(route) || requested === lastRequested) return;
       lastRequested = requested;
       const before = view;
       const next = pick(requested);
@@ -2161,6 +2195,7 @@
     // GP-474: a view pinned to the left column on its own leaves the strip, and stands alone when opened from its pin.
     window.addEventListener('fm:app-subviews:updated', layout);
     render();
+    if (!context.params?.standalone) openRoutedSettings(window.Portal?.navigation?.read?.() || {});
     // Someone without payroll management has Pay runs only while a pay run is waiting for them.
     if (!allows('view.runs', context) && feature('apps.payroll') && window.PayrollAPI?.approvals?.mine && orgId) {
       window.PayrollAPI.approvals.mine(orgId).then((result) => {
@@ -2170,7 +2205,7 @@
       }).catch(() => {});
     }
     return {
-      destroy(){ alive = false; widget?.destroy?.(); unregister?.(); root.removeEventListener('click', click); window.removeEventListener('fm:app-placements:updated', layout); window.removeEventListener('fm:app-subviews:updated', layout); root.replaceChildren(); },
+      destroy(){ alive = false; settingsWindow?.close?.(); settingsWindow = null; widget?.destroy?.(); unregister?.(); root.removeEventListener('click', click); window.removeEventListener('fm:app-placements:updated', layout); window.removeEventListener('fm:app-subviews:updated', layout); root.replaceChildren(); },
       setActive(value){ widget?.setVisible?.(value); widget?.setActive?.(value); },
       refresh(){ return widget?.refresh?.(); },
       update(next){ context = { ...context, ...next }; render(); }
