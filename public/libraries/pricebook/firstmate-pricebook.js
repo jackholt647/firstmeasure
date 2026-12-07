@@ -387,6 +387,8 @@
     .pb-row-identity{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr)}
     .pb-row-money{grid-template-columns:repeat(var(--pb-cols,3),minmax(0,1fr))}
     .pb-row-text{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .pb-row-money-4{grid-template-columns:minmax(0,.8fr) minmax(0,.8fr) minmax(0,1.25fr) minmax(0,1.15fr)}
+    .pb-global-block{display:flex;flex-direction:column;gap:12px}
     .pb-field{gap:4px;min-width:0}
     .pb-field label{display:flex;align-items:center;gap:6px;font-size:10.5px;font-weight:600;letter-spacing:.03em;color:#667085}
     .pb-field label>i{font-size:10px;color:#98a2b3}
@@ -426,12 +428,12 @@
     @container pbcard (max-width: 540px){
       .pb-row-identity{grid-template-columns:repeat(2,minmax(0,1fr))}
       .pb-row-identity>.pb-field:first-child{grid-column:1/-1}
-      .pb-row-money{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .pb-row-money,.pb-row-money-4{grid-template-columns:repeat(2,minmax(0,1fr))}
       .pb-row-text{grid-template-columns:1fr}
       .pb-value-list{grid-template-columns:repeat(2,minmax(0,1fr))}
     }
     @container pbcard (max-width: 420px){
-      .pb-row-identity,.pb-row-money{grid-template-columns:1fr}
+      .pb-row-identity,.pb-row-money,.pb-row-money-4{grid-template-columns:1fr}
       .pb-value-list{grid-template-columns:1fr}
     }
   `;
@@ -2859,7 +2861,7 @@
             <div class="pb-field"><label for="pbType"><i class="fas fa-shapes"></i>${T('m_2e88df13ca7101','Type')}</label><div class="pb-select-with-add"><select id="pbType">${String(typeOptions)}</select>${addButton('pbAddType','m_9015ee6e65cb45','Add type')}</div></div>
             <div class="pb-field"><label for="pbManufacturer"><i class="fas fa-industry"></i>${T('m_d9f2c1e468ae43','Manufacturer')}</label><div class="pb-select-with-add"><select id="pbManufacturer"><option value=""${String(item.manufacturer ? '' : ' selected')}>${T('m_2d4ff8a83b1b5c','None')}</option>${String(manufacturerOptions)}</select>${addButton('pbAddManufacturer','m_8c1ba47ec95f93','Add manufacturer')}</div></div>
           </div>
-          <div class="pb-row pb-row-money" style="--pb-cols:${Math.max(3, moneyRow.length)}">${moneyRow.join('')}</div>
+          <div class="pb-row pb-row-money${moneyRow.length > 3 ? ' pb-row-money-4' : ''}" style="--pb-cols:${Math.max(3, moneyRow.length)}">${moneyRow.join('')}</div>
         </section>
         <section class="pb-section">
           <div class="pb-section-head"><i class="fas fa-align-left"></i><div><h3>${T('pb_section_descriptions','Descriptions')}</h3></div></div>
@@ -2869,8 +2871,8 @@
           </div>
         </section>
         ${pricebookSettings.global_catalog ? `<section class="pb-section">
-        <details class="pb-global-details" open>
-          <summary><span><strong>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_f691c6f3ec1d1c","FirstMate global catalog") ?? "FirstMate global catalog")}</strong><small>${String(escapeHtml(globalSummary))}</small></span><i class="fas fa-chevron-down"></i></summary>
+        <div class="pb-global-block">
+          <div class="pb-section-head"><i class="fas fa-globe"></i><div><h3>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_f691c6f3ec1d1c","FirstMate global catalog") ?? "FirstMate global catalog")}</h3><p>${String(escapeHtml(globalSummary))}</p></div></div>
           <div class="pb-global-details-body">
             <div class="pb-layer-card">
               <div><strong>${String(layerMode === 'live' ? 'Following FirstMate updates' : layerMode === 'snapshot' ? 'Using a frozen FirstMate reference' : 'No FirstMate catalog link')}</strong><span>${String(layerMode === 'live' ? 'Fields without organization overrides update with the FirstMate catalog.' : layerMode === 'snapshot' ? 'FirstMate changes will not flow into this item while its reference is frozen.' : 'This item was created specifically for this organization.')}</span></div>
@@ -2878,7 +2880,7 @@
             </div>
             ${String(Object.keys(global).length ? `<div class="pb-price-compare"><div class="pb-price-stat"><span>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_5c4fb8df281140","FirstMate") ?? "FirstMate")}</span><strong>$${globalPrice.toFixed(2)}</strong></div><div class="pb-price-stat"><span>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_84b7f792c9d048","Organization") ?? "Organization")}</span><strong>$${Number(item.unitPrice || 0).toFixed(2)}</strong></div><div class="pb-price-stat"><span>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_a66599d9c29a1c","Difference") ?? "Difference")}</span><strong>${Number(item.unitPrice || 0) - globalPrice >= 0 ? '+' : '-'}$${Math.abs(Number(item.unitPrice || 0) - globalPrice).toFixed(2)}</strong></div></div>` : '')}
           </div>
-        </details>
+        </div>
         </section>` : ''}
         <div class="pb-summary-footer"><button type="button" class="pb-delete" id="pbDelete"${String(state.items.length <= 1 ? ' disabled' : '')}><i class="fas fa-trash"></i> ${T('m_aaf8dbee05f91a','Delete item')}</button></div>
       </div>`;
