@@ -654,7 +654,7 @@
     });
     const previous = pricebookSettings;
     pricebookSettings = next;
-    render();
+    render({ keepSettingsPane: true });
     try {
       const data = await pricebookSettingsRequest({ method: 'PUT', body: patch });
       if (data?.settings || data?.list_money) pricebookSettings = normalizePricebookSettings(data.settings || data);
@@ -669,7 +669,7 @@
           (globalThis.PlatformLanguage?.text("pricebook","pb_settings_forbidden_body","Only people who manage company settings can change the price book settings.") ?? "Only people who manage company settings can change the price book settings."),
           false
         );
-        render();
+        render({ keepSettingsPane: true });
         return;
       }
       try { root.localStorage?.setItem?.(pricebookSettingsCacheKey(), JSON.stringify(next)); } catch (storeError) {}
@@ -679,7 +679,7 @@
         false
       );
     }
-    render();
+    render({ keepSettingsPane: true });
   }
 
   const OPTION_PRESETS = {
@@ -1627,14 +1627,15 @@
   // The line under an item's name. The category is left out (the item sits under its category heading), and every
   // value goes through displayLabel so no stored key reaches the screen.
   function formatSidebarMeta(item){
+    // Only what the name does not already say: the variant and manufacturer when the name leaves them out, the
+    // flashing segment and the unit. No variant bookkeeping ("Default") for someone keeping a simple price list.
     const parts = [];
-    const name = cleanText(item.name);
-    const variant = displayLabel(item.variantName);
-    if (variant && variant !== name) parts.push(variant);
-    if (item.manufacturer && item.manufacturer !== 'generic') parts.push(displayLabel(item.manufacturer));
+    const name = cleanText(item.name).toLowerCase();
+    const notInName = (label) => label && !name.includes(String(label).toLowerCase()) ? label : '';
+    parts.push(notInName(displayLabel(item.variantName)));
+    if (item.manufacturer && item.manufacturer !== 'generic') parts.push(notInName(getBrandLabel(item.manufacturer)));
     if (item.category === 'flashing' && item.segment && item.segment !== 'all') parts.push(getFlashingLabel(item.segment));
     parts.push(displayUnit(item.unit));
-    if (item.isDefaultVariant) parts.push((globalThis.PlatformLanguage?.text("pricebook","pb_meta_default","Default") ?? "Default"));
     if (pricebookSettings.global_catalog && item.globalLinkMode === 'live') parts.push((globalThis.PlatformLanguage?.text("pricebook","pb_meta_tracks_market","Tracks market") ?? "Tracks market"));
     return [...new Set(parts.filter(Boolean))].join(' · ');
   }
@@ -3111,7 +3112,9 @@
     }
   }
 
-  function render(){
+  // options.keepSettingsPane: a switch was just toggled, so the open settings pane keeps its elements (focus, scroll)
+  // and only its switches follow the settings; the list and toolbar still redraw.
+  function render(options){
     const rootEl = activeRoot || document.getElementById('pbOverlay');
     if (!rootEl) return;
     const list = rootEl.querySelector('#pbList');
@@ -3198,6 +3201,15 @@
     });
 
     if (activeView === 'settings') {
+      if (options?.keepSettingsPane === true && main.querySelector('[data-pb-setting]')) {
+        main.querySelectorAll('[data-pb-setting]').forEach((input) => {
+          const [first, second] = input.dataset.pbSetting.split('.');
+          const checked = !!(second ? pricebookSettings[first]?.[second] : pricebookSettings[first]);
+          if (input.checked !== checked) input.checked = checked;
+        });
+        announceActiveItem();
+        return;
+      }
       main.innerHTML = renderSettingsPane();
       bindSettingsPane(main);
       announceActiveItem();
