@@ -79,10 +79,123 @@ export async function saveFeedbackTiming(orgId: string, branchId: string, timing
   if (chosen === "schedule" || (await readFeedbackTiming(orgId, branch, chosen)) === chosen) return readFeedbackTiming(orgId, branch, chosen);
   const current = await readAutomationRules(orgId, branch);
   const want = FEEDBACK_TIMING_RULES[chosen as keyof typeof FEEDBACK_TIMING_RULES] || "";
+  // A limit to some kinds of work goes with the timing: the rule switched on takes the one that was on's.
+  const previous = current.rules.find((rule) => ruleTiming.has(cleanText(rule.id)) && rule.enabled !== false && cleanText(rule.id) !== want);
+  const carried = previous ? feedbackRuleLimit(previous) : null;
+  const carry = !!carried && (carried.template_ids.length > 0 || carried.category_ids.length > 0);
   const rules = current.rules.filter((rule) => cleanText(rule.id) !== FEEDBACK_SCHEDULE_RULE)
-    .map((rule) => ruleTiming.has(cleanText(rule.id)) ? { ...rule, enabled: cleanText(rule.id) === want } : rule);
+    .map((rule) => !ruleTiming.has(cleanText(rule.id)) ? rule
+      : cleanText(rule.id) === want ? { ...rule, enabled: true, ...(carry ? { conditions: withFeedbackRuleLimit(rule, chosen, carried) } : {}) }
+      : { ...rule, enabled: false });
   await saveAutomationRules(orgId, branch, { expected_revision: current.revision, rules }, options);
   return readFeedbackTiming(orgId, branch, chosen);
+}
+
+/**
+ * Which kinds of work a timing's rule asks for. By default every project; a limit is one more member of the rule's
+ * conditions, in the one condition contract (work/conditions.ts): a group that matches when the work is one of the
+ * named scope templates or carries one of the named scope categories. Work finishing reads the scope that finished
+ * (`plan`); the final payment and the crew closeout read the project's scopes (its work projection's flat lists).
+ */
+export type FeedbackRuleLimit = { template_ids: string[]; category_ids: string[] };
+const LIMIT_FIELDS = {
+  plan: { template: "plan.template_id", category: "plan.metadata.scope_category_ids" },
+  project: { template: "project.work_projection.template_ids", category: "project.work_projection.category_ids" }
+} as const;
+const ALL_LIMIT_FIELDS = new Set<string>(Object.values(LIMIT_FIELDS).flatMap((entry) => [entry.template, entry.category]));
+const limitFieldsFor = (timing: string) => timing === "project_completed" ? LIMIT_FIELDS.plan : LIMIT_FIELDS.project;
+const conditionMembers = (conditions: unknown): unknown[] => {
+  const value = asObject(conditions);
+  if (Array.isArray(value.rules) && cleanText(value.match).toLowerCase() !== "any") return value.rules;
+  if (Array.isArray(value.conditions) && cleanText(value.match).toLowerCase() !== "any") return value.conditions;
+  return Object.keys(value).length ? [value] : [];
+};
+const isLimitMember = (member: unknown) => {
+  const rules = asArray(asObject(member).rules);
+  return rules.length > 0 && rules.every((rule) => ALL_LIMIT_FIELDS.has(cleanText(asObject(rule).field)));
+};
+const listOf = (value: unknown) => [...new Set((Array.isArray(value) ? value : [value]).map(cleanText).filter(Boolean))];
+
+/** A rule's limit (empty lists: every project) and the rest of its conditions. */
+export function feedbackRuleLimit(rule: Record<string, unknown>): FeedbackRuleLimit {
+  const limit: FeedbackRuleLimit = { template_ids: [], category_ids: [] };
+  for (const member of conditionMembers(rule.conditions).filter(isLimitMember)) {
+    for (const entry of asArray(asObject(member).rules).map(asObject)) {
+      const field = cleanText(entry.field);
+      if (field.endsWith("template_id") || field.endsWith("template_ids")) limit.template_ids.push(...listOf(entry.value));
+      else limit.category_ids.push(...listOf(entry.value));
+    }
+  }
+  return { template_ids: [...new Set(limit.template_ids)], category_ids: [...new Set(limit.category_ids)] };
+}
+
+/** The rule's conditions with this limit in place of any it had (no limit: the conditions it had without one). */
+export function withFeedbackRuleLimit(rule: Record<string, unknown>, timing: string, limit: FeedbackRuleLimit | null) {
+  const base = conditionMembers(rule.conditions).filter((member) => !isLimitMember(member));
+  const fields = limitFieldsFor(timing);
+  const parts = [
+    ...(limit?.template_ids.length ? [{ field: fields.template, operator: "in", value: limit.template_ids }] : []),
+    ...(limit?.category_ids.length ? [{ field: fields.category, operator: "contains", value: limit.category_ids }] : [])
+  ];
+  const members = [...base, ...(parts.length ? [{ match: "any", rules: parts }] : [])];
+  return members.length ? { match: "all", rules: members } : {};
+}
+
+/** The organization's kinds of work a limit can name: its scope templates (not sales or intake) and their categories. */
+export async function feedbackKindsOfWork(orgId: string, branchId = "default") {
+  const [{ listScopeTemplates }, { readScopeCategories, templateCategoryIds, SALES_CATEGORY, INTAKE_CATEGORY }] = await Promise.all([import("../scopes/storage.js"), import("../scopes/categories.js")]);
+  const templates = (await listScopeTemplates(orgId, cleanText(branchId) || "default").catch(() => [] as JsonObject[]))
+    .map((template) => ({ id: cleanText(template.id), name: cleanText(template.name) || cleanText(template.id), category_ids: templateCategoryIds(template.definition) }))
+    .filter((template) => template.id && !template.category_ids.some((id) => id === SALES_CATEGORY || id === INTAKE_CATEGORY));
+  const used = new Set(templates.flatMap((template) => template.category_ids));
+  const categories = (await readScopeCategories(orgId).catch(() => ({ categories: [] as Array<{ id: string; label: string; enabled: boolean }> }))).categories
+    .filter((category) => category.enabled && used.has(category.id)).map((category) => ({ id: category.id, label: category.label }));
+  return { templates, categories };
+}
+
+/**
+ * Each timing's rule as the Delivery tab and the agent describe it: whether it is on, its event, the condition it
+ * carries besides its limit (the final payment's), which kinds of work it asks for, and the organization's kinds of
+ * work. An organization still on the crew closeout timing (no longer offered) reads it too.
+ */
+export async function readFeedbackTimingRules(orgId: string, branchId = "default") {
+  const branch = cleanText(branchId) || "default";
+  const [{ rules }, kinds] = await Promise.all([
+    readAutomationRules(orgId, branch).catch(() => ({ rules: [] as Array<Record<string, unknown>> })),
+    feedbackKindsOfWork(orgId, branch)
+  ]);
+  const timings = Object.fromEntries((Object.entries(FEEDBACK_TIMING_RULES) as [keyof typeof FEEDBACK_TIMING_RULES, string][]).map(([timing, id]) => {
+    const rule = rules.find((entry) => cleanText(entry.id) === id) || {};
+    const limit = feedbackRuleLimit(rule);
+    return [timing, {
+      rule_id: id, enabled: rule.enabled === true, title: cleanText(rule.title), event: cleanText(rule.event),
+      final_payment_only: timing === "final_payment", limit,
+      applies_to: limit.template_ids.length || limit.category_ids.length ? "limited" : "all"
+    }];
+  }));
+  return { timings, kinds_of_work: kinds, schedule: await readFeedbackSchedule(orgId, branch) };
+}
+
+/**
+ * Limits a timing's rule to some kinds of work (scope templates and/or scope categories), or back to every project
+ * with an empty limit. Unknown ids are refused. The rule's on/off and its other conditions stay as they are.
+ */
+export async function saveFeedbackRuleLimit(orgId: string, branchId: string, timing: string, input: Partial<FeedbackRuleLimit>, options: { authorUserId?: string } = {}) {
+  const key = cleanText(timing) as keyof typeof FEEDBACK_TIMING_RULES;
+  const id = FEEDBACK_TIMING_RULES[key];
+  if (!id) throw badRequest("feedback_timing_unknown", "Only an automatic timing (when work is completed, after the final payment) can be limited to some kinds of work.");
+  const branch = cleanText(branchId) || "default";
+  const limit: FeedbackRuleLimit = { template_ids: listOf(input.template_ids ?? []), category_ids: listOf(input.category_ids ?? []) };
+  if (limit.template_ids.length || limit.category_ids.length) {
+    const kinds = await feedbackKindsOfWork(orgId, branch);
+    const unknown = [...limit.template_ids.filter((entry) => !kinds.templates.some((template) => template.id === entry)),
+      ...limit.category_ids.filter((entry) => !kinds.categories.some((category) => category.id === entry))];
+    if (unknown.length) throw badRequest("feedback_kind_of_work_unknown", `These are not kinds of work this company has: ${unknown.join(", ")}.`, { unknown });
+  }
+  const current = await readAutomationRules(orgId, branch);
+  const rules = current.rules.map((rule) => cleanText(rule.id) === id ? { ...rule, conditions: withFeedbackRuleLimit(rule, key, limit) } : rule);
+  await saveAutomationRules(orgId, branch, { expected_revision: current.revision, rules }, options);
+  return (await readFeedbackTimingRules(orgId, branch)).timings[key]!;
 }
 
 /** The cron for a schedule, in the server's clock (the scheduler reads cron there), from the organization's hour. */
@@ -153,7 +266,7 @@ export async function readFeedbackSettingsWithTiming(orgId: string, branchId: st
   const result = await readFeedbackSettings(orgId, branchId);
   const delivery = asObject(result.settings.delivery);
   const settings: JsonObject = { ...result.settings, delivery: { ...delivery, trigger: await readFeedbackTiming(orgId, branchId, cleanText(delivery.trigger)) } };
-  return { ...result, settings, available_channels: await availableFeedbackChannels(orgId) };
+  return { ...result, settings, available_channels: await availableFeedbackChannels(orgId), timing_rules: await readFeedbackTimingRules(orgId, branchId) };
 }
 
 /**
@@ -247,9 +360,12 @@ export async function readFeedbackOverview(orgId: string, branchId = "default") 
   const { settings, revision } = await readFeedbackSettings(orgId, branchId);
   const when = await describeFeedbackTiming(orgId, branchId, cleanText(asObject(settings.delivery).trigger));
   const channels = asObject(settings.channels);
+  const { timings, kinds_of_work } = await readFeedbackTimingRules(orgId, branchId);
+  const rule = (timings as Record<string, unknown>)[when.timing] || null;
   return {
     enabled: settings.enabled !== false,
     timing: when.timing, timing_label: when.label, schedule: await readFeedbackSchedule(orgId, branchId),
+    timing_rule: rule, kinds_of_work,
     channels: CHANNELS.filter((key) => channels[key] === true),
     messages: asObject(settings.messages), survey: asObject(settings.survey), review: asObject(settings.review),
     set_up: revision > 0, revision
