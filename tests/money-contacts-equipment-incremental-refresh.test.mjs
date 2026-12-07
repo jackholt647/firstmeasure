@@ -22,7 +22,7 @@ test('Financials: the 30 s tick and fm:* events patch, compare drawn data and wa
   assert.match(refresh, /patch\(root, appHtml\(viewBodyHtml\(\)\), \{ key:patchKey, added:/);
   assert.doesNotMatch(refresh, /innerHTML/);
   assert.match(app, /const drawnKey = \(\) => JSON\.stringify\(state\.data, \(key, value\) => key === 'asOf' \? undefined : value\);/, 'the read time is not drawn');
-  assert.match(app, /const refreshBusy = \(\) => state\.settingsOpen \|\| state\.filtersOpen \|\|/);
+  assert.match(app, /const refreshBusy = \(\) => state\.filtersOpen \|\|/, 'settings open in the shared window outside the app, so they do not hold a patch (GP-621)');
   // The payments widget lives inside its host, which a patch keeps.
   assert.match(app, /data-fn-widget="\$\{esc\(state\.view\)\}" data-patch-opaque/);
   assert.match(body(app, 'mountWidget'), /host\.replaceChildren\(state\.widget\.element\)/);
