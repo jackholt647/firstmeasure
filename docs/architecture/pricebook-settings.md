@@ -24,6 +24,11 @@ returns the whole saved settings.
 - **Write:** `manage_company_settings`, the permission the price book itself
   saves with (its `pricebook` branch module), plus the CSRF header. Any other
   field, or a non-boolean, is a 400 and nothing is written.
+- **`global_catalog` is "Coming soon"** (Jack, 2026-12-07): it always reads
+  `false`, and a PUT with `global_catalog: true` is a 400
+  `global_catalog_coming_soon` that writes nothing (`false` is accepted). No
+  capability backs it, so no preset, library default or operator write can
+  turn it on. Adding the real catalog means adding that capability.
 
 ## One source of truth: capabilities
 
@@ -40,7 +45,8 @@ country rules, rollouts and explicit overrides apply as to any flag.
 | `list_money.material_costs` | `materials.material_costs` |
 | `list_money.labor_costs` | `materials.labor_costs` |
 | `skus` | `materials.skus` |
-| `color_variants`, `price_variants`, `custom_variants`, `global_catalog` | `pricebook.*` of the same name (parent `platform.pricebook`) |
+| `color_variants`, `price_variants`, `custom_variants` | `pricebook.*` of the same name (parent `platform.pricebook`) |
+| `global_catalog` | none: "Coming soon", always `false` |
 
 `materials.prices` used to mean prices on every list. `materials.labor_prices`
 is a select so existing organizations keep that without a migration: unset is
@@ -74,9 +80,7 @@ lists its own switches.
   prices and `materials.skus`, unchanged.
 - Costs are never printed on a document sent out.
 - **Price book editor** (`public/libraries/pricebook/firstmate-pricebook.js`):
-  the variant switches and `global_catalog` (whether the FirstMate global
-  catalog and "Following FirstMate updates" are offered; there is no real
-  global catalog yet).
+  the variant switches; the global catalog shows as "Coming soon".
 
 ## Verification
 

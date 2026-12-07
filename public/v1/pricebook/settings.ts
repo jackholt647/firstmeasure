@@ -24,8 +24,7 @@ const BOOLEAN_KEYS = {
   skus: "materials.skus",
   color_variants: "pricebook.color_variants",
   price_variants: "pricebook.price_variants",
-  custom_variants: "pricebook.custom_variants",
-  global_catalog: "pricebook.global_catalog"
+  custom_variants: "pricebook.custom_variants"
 } as const;
 /** "auto" (unset) follows materials.prices: organizations that had list prices on before the split keep labor prices. */
 export const LABOR_PRICES_KEY = "materials.labor_prices";
@@ -34,6 +33,11 @@ export const LABOR_PRICES_KEY = "materials.labor_prices";
 export const PRICEBOOK_SETTINGS_CAPABILITIES: readonly string[] = [...Object.values(BOOLEAN_KEYS), LABOR_PRICES_KEY];
 
 export const PRICEBOOK_SETTINGS_WRITE_PERMISSION = "manage_company_settings";
+
+/** The FirstMate global catalog is "Coming soon": asking to turn it on is refused (400). Sending false is accepted. */
+export function globalCatalogComingSoon() {
+  return Object.assign(new Error("The FirstMate global catalog is coming soon and cannot be turned on yet."), { statusCode: 400, code: "global_catalog_coming_soon" });
+}
 
 function laborPrices(values: Record<string, CapabilityValue>) {
   const choice = String(values[LABOR_PRICES_KEY] ?? "auto");
@@ -54,7 +58,8 @@ export function pricebookSettingsFromValues(values: Record<string, CapabilityVal
     color_variants: on(BOOLEAN_KEYS.color_variants),
     price_variants: on(BOOLEAN_KEYS.price_variants),
     custom_variants: on(BOOLEAN_KEYS.custom_variants),
-    global_catalog: on(BOOLEAN_KEYS.global_catalog)
+    // The FirstMate global catalog is "Coming soon": there is no switch behind it, so it is always off.
+    global_catalog: false
   };
 }
 
@@ -73,7 +78,8 @@ export async function savePricebookSettings(orgId: string, partial: { list_money
   if (typeof money.material_costs === "boolean") values[BOOLEAN_KEYS.material_costs] = money.material_costs;
   if (typeof money.labor_costs === "boolean") values[BOOLEAN_KEYS.labor_costs] = money.labor_costs;
   if (typeof money.labor_prices === "boolean") values[LABOR_PRICES_KEY] = money.labor_prices ? "on" : "off";
-  for (const field of ["skus", "color_variants", "price_variants", "custom_variants", "global_catalog"] as const) {
+  if (partial.global_catalog === true) throw globalCatalogComingSoon();
+  for (const field of ["skus", "color_variants", "price_variants", "custom_variants"] as const) {
     if (typeof partial[field] === "boolean") values[BOOLEAN_KEYS[field]] = partial[field] as boolean;
   }
   if (Object.keys(values).some((key) => !PRICEBOOK_SETTINGS_CAPABILITIES.includes(key))) throw new Error("pricebook settings may only write their own capabilities");

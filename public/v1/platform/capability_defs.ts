@@ -437,7 +437,8 @@ const definitions: CapabilityDefinition[] = [
   { key: "pricebook.color_variants", kind: "feature", parent: "platform.pricebook", label: "Color Variants", description: "Price book items can offer colors." },
   { key: "pricebook.price_variants", kind: "feature", parent: "platform.pricebook", label: "Price Variants", description: "Price book items can have options that change their price or cost." },
   { key: "pricebook.custom_variants", kind: "feature", parent: "platform.pricebook", label: "Custom Variants", description: "Price book items can have variant dimensions the organization defines itself." },
-  { key: "pricebook.global_catalog", kind: "feature", parent: "platform.pricebook", label: "FirstMate Global Catalog", description: "Offer the FirstMate global catalog and following its updates in the price book." },
+  // No pricebook.global_catalog capability on purpose: the FirstMate global catalog is "Coming soon" and nothing may turn
+  // it on (pricebook/settings.ts reads it as false and refuses true).
   {
     key: "platform.materials",
     kind: "app",

@@ -7,7 +7,7 @@ import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 
 import { requirePlatformAuth } from "../platform/auth.js";
-import { PRICEBOOK_SETTINGS_WRITE_PERMISSION, readPricebookSettings, savePricebookSettings } from "./settings.js";
+import { globalCatalogComingSoon, PRICEBOOK_SETTINGS_WRITE_PERMISSION, readPricebookSettings, savePricebookSettings } from "./settings.js";
 
 const settingsPatchSchema = z.object({
   list_money: z.object({
@@ -31,7 +31,13 @@ export const registerPricebookSettingsApi: FastifyPluginAsync = async (app) => {
 
   app.put("/settings", async (request, reply) => {
     const ctx = await requirePlatformAuth(request, { csrf: true, permission: PRICEBOOK_SETTINGS_WRITE_PERMISSION });
-    const parsed = settingsPatchSchema.safeParse(request.body ?? {});
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    if (body && typeof body === "object" && body.global_catalog === true) {
+      const error = globalCatalogComingSoon();
+      reply.code(400);
+      return { ok: false, error: error.code, message: error.message };
+    }
+    const parsed = settingsPatchSchema.safeParse(body);
     if (!parsed.success) {
       reply.code(400);
       return { ok: false, error: "validation_error", issues: parsed.error.issues };

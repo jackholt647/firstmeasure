@@ -79,15 +79,14 @@ test("an organization that had list prices on keeps labor prices; each switch is
   const owner = await member(orgId, "owner", null);
   assert.deepEqual((await owner("GET")).json().settings.list_money, { material_prices: true, material_costs: false, labor_prices: true, labor_costs: false });
 
-  const saved = await owner("PUT", { list_money: { labor_prices: false, labor_costs: true }, global_catalog: true, color_variants: true });
+  const saved = await owner("PUT", { list_money: { labor_prices: false, labor_costs: true }, color_variants: true });
   assert.equal(saved.statusCode, 200, saved.body);
-  assert.deepEqual(saved.json().settings, { ...DEFAULTS, list_money: { material_prices: true, material_costs: false, labor_prices: false, labor_costs: true }, global_catalog: true, color_variants: true });
+  assert.deepEqual(saved.json().settings, { ...DEFAULTS, list_money: { material_prices: true, material_costs: false, labor_prices: false, labor_costs: true }, color_variants: true });
 
   const { rawCapabilityValues } = await import("../platform/capabilities.js");
   const raw = await rawCapabilityValues(orgId);
   assert.equal(raw["materials.labor_prices"], "off");
   assert.equal(raw["materials.labor_costs"], true);
-  assert.equal(raw["pricebook.global_catalog"], true);
 
   // Turning material prices off no longer takes labor prices with it once labor is chosen explicitly.
   const again = await owner("PUT", { list_money: { material_prices: false, labor_prices: true } });
@@ -122,7 +121,7 @@ test("the route writes nothing but its whitelisted capabilities", async () => {
   const { PRICEBOOK_SETTINGS_CAPABILITIES } = await import("../pricebook/settings.js");
   assert.deepEqual([...PRICEBOOK_SETTINGS_CAPABILITIES].sort(), [
     "materials.labor_costs", "materials.labor_prices", "materials.material_costs", "materials.prices", "materials.skus",
-    "pricebook.color_variants", "pricebook.custom_variants", "pricebook.global_catalog", "pricebook.price_variants"
+    "pricebook.color_variants", "pricebook.custom_variants", "pricebook.price_variants"
   ]);
   const orgId = await organization({ "materials.ordering": true });
   const before = { ...(await (await import("../platform/capabilities.js")).rawCapabilityValues(orgId)) };
@@ -145,4 +144,24 @@ test("a list line keeps the price book item's internal cost for the cost column;
   ] }, actor);
   const byId = Object.fromEntries(((list as any).current_items as any[]).map((item) => [item.id, item.projected_unit_cost]));
   assert.deepEqual(byId, { a: 28.5, b: undefined, c: 11 });
+});
+
+test("the FirstMate global catalog is Coming soon: it reads off, a PUT asking for it is refused, and nothing can store it", async () => {
+  const orgId = await organization();
+  const owner = await member(orgId, "owner", null);
+  const refused = await owner("PUT", { global_catalog: true, skus: true });
+  assert.equal(refused.statusCode, 400, refused.body);
+  assert.equal(refused.json().error, "global_catalog_coming_soon");
+  assert.equal((await owner("GET")).json().settings.skus, false, "a refused request writes nothing");
+  const off = await owner("PUT", { global_catalog: false });
+  assert.equal(off.statusCode, 200, off.body);
+  assert.equal(off.json().settings.global_catalog, false);
+
+  // No capability backs it, so no operator write, preset or library default can turn it on.
+  const c = await import("../platform/capabilities.js");
+  assert.equal(c.capabilityDefinition("pricebook.global_catalog"), null);
+  await assert.rejects(() => c.saveCapabilityValues(orgId, { "pricebook.global_catalog": true }), /Unknown capability/);
+  const { pricebookSettingsFromValues, savePricebookSettings } = await import("../pricebook/settings.js");
+  assert.equal(pricebookSettingsFromValues({ "pricebook.global_catalog": true } as any).global_catalog, false);
+  await assert.rejects(() => savePricebookSettings(orgId, { global_catalog: true }), /coming soon/);
 });
