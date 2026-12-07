@@ -17,5 +17,11 @@ export function registerLeadPublication(){
  registerDataProvider({id:"lead-import",version:"1",apps:["settings"],exports:{deliveries:{description:"Lead delivery outcomes, duplicate attempts and resulting project IDs. Does not include raw messages or credentials.",schemaVersion:"1",schema:jsonValueSchema,
   access:{scopes:["organization"],permissions:["manage_projects"],capabilities:["platform.lead_import"]},
   read:async(ctx)=>{const value=await leadDeliveries(ctx.organizationId,{branchId:ctx.branchId||"default"});return {value,revision:contentHash(value)};}
+ },
+ // The kinds of lead source and what the organization has connected (leads/sources.ts): Settings › Lead import's tiles,
+ // the `leads.source` widget, and what the assistant reads before it offers to set one up.
+ sources:{description:"The lead sources a company can add (Google Local Services Ads, the lead inbox, lead providers and plain webhooks or APIs set up as connections), in order, each with its setup kind, the organization switches it needs and whether they are on, its status (connected, attention, available, off) and the accounts or connections that are that source (names and states only, never credentials). Show one with the widget leads.source.",schemaVersion:"1",schema:jsonValueSchema,
+  access:{scopes:["organization"],permissions:["manage_company_settings"],capabilities:["platform.lead_import"]},
+  read:async(ctx)=>{if(!ctx.auth)throw forbidden("lead_sources_user","Lead sources are read by a person.");const value=await (await import("./sources.js")).leadSources(ctx.auth);return {value,revision:contentHash(value)};}
  }}});
 }

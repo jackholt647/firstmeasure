@@ -1,0 +1,20 @@
+{
+  "kind": "lead_source",
+  "id": "email_inbox",
+  "revision": 1,
+  "sha256": "4f39aa8e5f082e676521f257528fc75e9551f0d86da5be405290827fc5c0780d",
+  "title": "Lead inbox",
+  "updated_at": "2026-12-07T21:00:00.000Z",
+  "updated_by": "key:agents:fm-agents-1 (GP-585)",
+  "data": {
+    "title": "Lead inbox",
+    "description": "A unique email address for this branch. Any provider that emails leads can send them here; each email becomes a lead.",
+    "icon": "fa-solid fa-envelope-open-text",
+    "color": "#7a5af8",
+    "order": 20,
+    "setup": "email_inbox",
+    "requires": [
+      "email.inbound_lead_import"
+    ]
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "kind": "lead_source",
+  "id": "zapier",
+  "revision": 1,
+  "sha256": "a860539b4e09de3f95ec6a9a1aa9f0d9cca820f3656d68df8bd65bf1752cdcca",
+  "title": "Zapier",
+  "updated_at": "2026-12-07T21:00:00.000Z",
+  "updated_by": "key:agents:fm-agents-1 (GP-585)",
+  "data": {
+    "title": "Zapier",
+    "description": "Anything Zapier can reach (a CRM, a spreadsheet, a form builder) sends leads in through a webhook.",
+    "icon": "fa-solid fa-bolt",
+    "color": "#ff4f00",
+    "order": 60,
+    "setup": "connection",
+    "requires": [
+      "platform.connections"
+    ],
+    "connection": {
+      "protocol": "webhook",
+      "match": [
+        "zapier"
+      ],
+      "prompt": "Help me send leads in from Zapier. Set up a lead webhook and a lead mapping for a Zapier 'Webhooks by Zapier' POST, preview a redacted sample, and tell me how to set up the Zap before intake is on."
+    }
+  }
+}

@@ -102,10 +102,38 @@ follow the v26 reference and protos. Not verified: the live response shape, whet
 the Google Cloud project that owns the OAuth client (developer tokens were sunset 2026-09-09; a token in
 `google_ads_developer_token` is still sent if set). Production accounts need Explorer access or higher.
 
+## Sources
+
+Settings › Forms and Leads › Lead import is a grid of **source tiles** (GP-585), not a page per provider. The
+kinds of source are data: config library kind `lead_source` (`config-library/kinds/lead_source.ts`), one entry per
+tile with its copy, icon, brand colour, order, the switches it needs (`requires`) and how it is set up (`setup`):
+`google_lsa`, `email_inbox` (the branch's unique inbox) or `connection` (a provider, webhook or API the assistant
+builds as a connection; `connection.prompt` is what the assistant is asked and `connection.match` the words that
+claim an existing lead connection, else the generic `webhook` / `api` entry for its protocol claims it). Add a
+provider by adding an entry, not code; a new kind of setup is code in `LEAD_SETUPS`
+(`libraries/apps/settings/connections.js`) plus a value of the kind's `setup` enum.
+
+`lead-import.sources` (`leads/sources.ts`, `manage_company_settings` and `platform.lead_import`) returns the
+entries in order with each one's switches and whether they are on, a status (`connected`, `attention`,
+`available`, `off`) and the accounts or connections that are that source (names and states, never credentials).
+The page shows connected sources first ("Your sources"), then the rest ("Add a source"). A tile opens its source
+on its own (`FirstMateLeadSources.mountSource`); a source whose switch is off says so and turns it on in place
+(`Portal.capabilities.update`, as the person; with Connections on, the page draws again with its assistant).
+Recent deliveries name the account or connection each lead came through.
+
+The same view is the platform widget `leads.source` (`platform-widgets/catalog.json`, renderer
+`platform-widgets/lead-source-widgets.js`, config `source`): asked to set up Google Local Services Ads, the
+assistant shows that one tile's setup with `platform_show_widget` instead of the whole page. In the widget,
+"Set up with the assistant" sends the source's prompt to the conversation it is in.
+
+"Try with sample data" (Google LSA, dev hosts) is one sample account per branch: a second click while the first
+import runs returns the same account instead of a second one that would import the sample leads again.
+
 ## UI and assistant
 
-Company settings exposes the unique inbox, other lead sources and paginated
-delivery history. Connect a lead source opens the shared Connections assistant.
+Company settings exposes the source tiles and paginated delivery history.
+With Connections on, the shared Connections assistant sits beside them, and a
+connection source's "Set up with the assistant" drafts its prompt there.
 Connection detail displays its webhook URL, lead configuration and outcomes.
 The shared assistant can provision the inbox, inspect deliveries, preview mappings,
 author Connections drafts and record an explicit delivery review. Activation is

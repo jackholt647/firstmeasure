@@ -222,3 +222,37 @@ test("audio fields hold audio from the record's own library, and URLs are fetche
   await assert.rejects(importAudioUrl(orgId, { type: "project", id: project.id }, "http://127.0.0.1:8011/v1/health"), { code: "audio_url" });
   await assert.rejects(importAudioUrl(orgId, { type: "project", id: project.id }, "http://169.254.169.254/latest/meta-data"), { code: "audio_url" });
 });
+
+test("trying sample data again is the same account, and lead-import.sources shows it on the Google LSA tile (GP-585)", async () => {
+  const client = sessionClient();
+  const { orgId } = await register(client);
+  const first = await client.request("POST", base(orgId), { mode: "sample", branchId: "default" });
+  const again = await client.request("POST", base(orgId), { mode: "sample", branchId: "default" });
+  assert.equal(again.account.id, first.account.id, "a second click never makes a second sample account (its leads would import twice)");
+  assert.equal((await client.request("GET", base(orgId))).accounts.length, 1);
+  await client.request("POST", `${base(orgId)}/${first.account.id}/poll`, {});
+
+  const read = await client.request("POST", `/v1/publication/organizations/${encodeURIComponent(orgId)}/data/read`, { provider: "lead-import", export: "sources", target: { scope: "organization", organizationId: orgId } });
+  assert.equal(read.status, "ready", JSON.stringify(read));
+  const sources = read.value.sources as any[];
+  assert.deepEqual(sources.slice(0, 2).map((source) => source.id), ["google_lsa", "email_inbox"], "tiles follow the library order");
+  const lsa = sources.find((source) => source.id === "google_lsa");
+  assert.equal(lsa.status, "connected");
+  assert.equal(lsa.items.length, 1);
+  assert.equal(lsa.items[0].sample, true);
+  assert.match(lsa.items[0].detail, /3 leads/);
+  const webhook = sources.find((source) => source.id === "webhook");
+  assert.equal(webhook.setup, "connection");
+  assert.deepEqual(webhook.requires.map((requirement: any) => requirement.key), ["platform.connections"]);
+  assert.equal(webhook.status, webhook.ready ? "available" : "off");
+  assert.ok(!JSON.stringify(read.value).includes("token"), "no credentials in the export");
+});
+
+test("lead connections are claimed by the source whose words they carry, else by the generic one for their protocol", async () => {
+  const { claimConnection, leadSourceCatalog } = await import("../leads/sources.js");
+  const catalog = leadSourceCatalog();
+  assert.equal(claimConnection(catalog, { name: "Angi leads", provider: "", protocol: "webhook" })?.id, "angi");
+  assert.equal(claimConnection(catalog, { name: "Leads", provider: "HomeAdvisor", protocol: "api" })?.id, "angi");
+  assert.equal(claimConnection(catalog, { name: "Our CRM", provider: "", protocol: "webhook" })?.id, "webhook");
+  assert.equal(claimConnection(catalog, { name: "Our CRM", provider: "", protocol: "api" })?.id, "api");
+});

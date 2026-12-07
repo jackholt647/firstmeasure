@@ -251,6 +251,40 @@
     "actions": []
   },
   {
+    "id": "leads.source",
+    "version": "1",
+    "title": "Lead source",
+    "description": "One lead source's setup on its own, as Settings › Lead import shows it: Google Local Services Ads (sign in, choose the Ads account, or try sample data on dev), the lead inbox address, or a lead provider, webhook or API set up as a connection, with its status and recent deliveries. Set source to a lead source id from lead-import.sources (for example google_lsa, email_inbox, angi, webhook); left out, it shows every source as tiles.",
+    "app": "settings",
+    "surfaces": [
+      "assistant",
+      "dashboard"
+    ],
+    "sizing": {
+      "mode": "content",
+      "minWidth": 300,
+      "minHeight": 200,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{1,59}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "lead-import",
+        "export": "sources"
+      }
+    ],
+    "actions": []
+  },
+  {
     "id": "todos.list",
     "version": "1",
     "title": "To-do list",
