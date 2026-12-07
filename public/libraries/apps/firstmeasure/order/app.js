@@ -52,7 +52,6 @@
 
     <div class="r-after-hours" id="rAfterHours"><i class="fas fa-clock"></i><span id="rAfterHoursMsg"></span></div>
     <div class="r-projection-card" id="rProjectionCard"></div>
-    <div class="r-viewer-summary" id="rViewerSummary"></div>
 
 ${String(expanded ? `    <section class="r-step is-open" id="rStepCustomer" data-status="active">
       <div class="r-step-shell"><div class="r-step-inner"><div class="r-step-body">
