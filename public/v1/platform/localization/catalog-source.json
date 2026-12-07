@@ -22971,7 +22971,11 @@
     "visit_workflow_permission": "Changing a visit's stages needs permission to manage company settings.",
     "visit_flow_required": "Finish this step's flow first.",
     "visit_flow_mismatch": "That flow was not started from this step of this visit.",
-    "visit_flow_open": "Finish this step's flow first."
+    "visit_flow_open": "Finish this step's flow first.",
+    "flow_run_person": "A run is read back as a person.",
+    "flow_run_event_project": "A visit is read with its project.",
+    "flow_run_visit_subject": "A visit's run names its project and the visit.",
+    "flow_run_event_unknown": "This visit is not one of the project's events."
   },
   "notifications": {
     "document_greeting": {
