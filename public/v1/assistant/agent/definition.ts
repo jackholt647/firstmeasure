@@ -18,6 +18,7 @@ import '../../firstmeasure/order-agent.js';
 import '../../materials/ops-configuration-flow.js';
 import { documentsSetupInstructions, documentsSetupTools } from '../../documents/setup-assistant.js';
 import { documentEditingInstructions, documentEditingTools } from '../../documents/editing-assistant.js';
+import { documentTemplateInstructions, documentTemplateTools } from '../../documents/template-lookup.js';
 import { documentUndoPresetReply, finishDocumentTurn } from '../../documents/agent-turn.js';
 import { crmTools, crmInstructions, crmConversationContext } from '../../crm/assistant.js';
 import { feedbackTools, feedbackInstructions } from '../../feedback/assistant.js';
@@ -208,6 +209,8 @@ const TOOLS: AgentTool[] = [
   ...documentsSetupTools,
   // Seeing and editing any document (GP-329): its model, its pages as pictures, values, text, layout, photos, style, template.
   ...documentEditingTools,
+  // Templates first (GP-616): every template it can use, the library's unshown ones too, then starting or building one.
+  ...documentTemplateTools.map((tool): AgentTool => ({ ...tool, gate: (run) => dataScope(run).documents ? true : scopeDisabled("documents") })),
   // Stats everywhere (GP-312): the former stats agent's tools, under the same switches as run_stats_queries.
   ...statsTools({ gate: (run) => !dataScope(run).stats ? scopeDisabled("stats") : run.scratch.statsAgentAllowed === false ? "The stats assistant is turned off for this company (Stats › Stats Agent). You can still run stats queries." : true }),
   ...navigationTools,
@@ -836,6 +839,7 @@ ${documentFlowInstructions}
 ${documentStyleInstructions}
 ${documentsSetupInstructions}
 ${documentEditingInstructions}
+${documentTemplateInstructions}
 ${run.scratch.agenticFlowContext || ''}
 ${run.scratch.agenticEditorContext || ''}
 ${crmInstructions}

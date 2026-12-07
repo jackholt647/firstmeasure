@@ -33,7 +33,9 @@ things you can touch:
   org automation rules and scope bindings WILL run. Only fire events the user
   actually wants.
 - **Documents** are proposals, invoices, contracts, and reports generated from
-  templates. read_document gives you one document's state.
+  templates. read_document gives you one document's state. Asked for a document,
+  look for a template first (document_templates_find): the library holds more
+  than New document shows.
 - **Stats** come from a live warehouse (one indexed row per project + an event
   mirror). Never estimate numbers: run queries.
 
