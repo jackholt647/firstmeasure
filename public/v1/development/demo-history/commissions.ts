@@ -63,6 +63,7 @@ export async function writeDemoCommissions(input: DemoCommissionsInput) {
     if (!rep) continue;
     reps.add(rep);
     const when = plan.appointment_at || plan.contacted_at || plan.signed_at!;
+    // A sale whose project the history could not make (a failed lead step) has nothing to name.
     const wrote = await step('commissions.estimator', () => atTime(Math.min(+new Date(when), now - DAY), () => updateProjectData(org, input.projectId(plan.key), (data) => {
       const values = object(data.custom_field_values);
       const assignments = object(values.assignments);
@@ -73,7 +74,7 @@ export async function writeDemoCommissions(input: DemoCommissionsInput) {
         custom_field_values: { ...values, assignments: { ...assignments, estimator: { subject_type: 'organization_user', subject_id: rep } } },
         custom_field_value_meta: { ...meta, 'assignments.estimator': { source: 'event_scheduler', set_at: new Date().toISOString() } }
       };
-    })));
+    }).catch((error) => { if (text((error as { code?: unknown }).code) === 'not_found' || /not_found/.test(String((error as Error).message))) return null; throw error; })));
     if (wrote) fields++;
   }
 
@@ -97,6 +98,8 @@ export async function writeDemoCommissions(input: DemoCommissionsInput) {
     const { payrollOccurrences } = await import('../../payroll/schedule.js');
     const schedule = await storage.readPayrollSchedule(org, COMMISSION_SCHEDULE_ID).catch(() => null);
     const today = new Date(now).toISOString().slice(0, 10);
+    const approvalRequired = (await storage.readPayrollSettings(org)).approval_required === true;
+    const owner = text(ctx.user.name) || text(ctx.user.email) || ctx.userId;
     for (const occurrence of schedule ? payrollOccurrences(schedule, RUNS_FROM, today) : []) {
       const payDate = text(occurrence.pay_date);
       if (!payDate || payDate >= today) continue;
@@ -105,6 +108,13 @@ export async function writeDemoCommissions(input: DemoCommissionsInput) {
       const paid = await step('commissions.pay_run', () => atTime(`${payDate}T15:00:00.000Z`, async () => {
         const batch = await service.createPayrollBatch(org, { schedule_id: COMMISSION_SCHEDULE_ID, pay_date: payDate }, ctx.userId);
         if (!Number(batch.total_cents || 0)) { await service.applyPayrollBatchAction(org, text(batch.id), { action: 'void', actor_user_id: ctx.userId }); return null; }
+        // With approval required (the default) the owner, as the named approver, approves it and makes it final.
+        if (approvalRequired) {
+          const id = text(batch.id), actor = { user_id: ctx.userId, name: owner };
+          await service.applyPayrollBatchAction(org, id, { action: 'submit_approval', approvers: [actor], actor });
+          await service.applyPayrollBatchAction(org, id, { action: 'approve', note: '', actor });
+          await service.applyPayrollBatchAction(org, id, { action: 'finalize', actor });
+        }
         await service.applyPayrollBatchAction(org, text(batch.id), { action: 'run', actor_user_id: ctx.userId });
         return service.applyPayrollBatchAction(org, text(batch.id), { action: 'paid', actor_user_id: ctx.userId, payment_reference: `Commissions ${payDate}` });
       }));
