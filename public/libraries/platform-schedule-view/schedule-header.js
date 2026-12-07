@@ -72,7 +72,7 @@
     .psh-phone-tools .psh-column-toggle .psh-count{top:-3px;right:-3px}
     .psh-check{display:inline-grid;place-items:center;width:14px;height:14px;border:1.5px solid #98a2b3;border-radius:4px;background:#fff;color:#fff;font-size:8px}
     .psh-check>i{opacity:0;font-size:8px!important}
-    [aria-pressed="true"]>.psh-check,[aria-checked="true"]>.psh-check{border-color:var(--primary,#d93025);background:var(--primary,#d93025)}
+    [aria-pressed="true"]>.psh-check,[aria-checked="true"]>.psh-check{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}
     [aria-pressed="true"]>.psh-check>i,[aria-checked="true"]>.psh-check>i{opacity:1}
     .psh-departments>button[aria-pressed="true"]{background:transparent;color:#101828}
     .psh-departments>button[aria-pressed="true"]:hover{background:#f2f4f7}
