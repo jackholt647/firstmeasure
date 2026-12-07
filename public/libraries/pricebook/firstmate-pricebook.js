@@ -3,7 +3,10 @@
  *
  * Host hooks (mount(container, options) and open(options)):
  *   options.dock                 An element shown in its own card to the right of the item/settings card (below it on
- *                                narrow panels). The price book moves the element in; the host keeps ownership.
+ *                                phone-sized panels). The price book moves the element in; the host keeps ownership.
+ *                                A toggle at the card's top right folds it to a slim rail (remembered per browser).
+ *   options.dockIcon, options.dockHideLabel, options.dockShowLabel
+ *                                The folded rail's icon (a Font Awesome name) and the toggle's two labels.
  *   options.onActiveItemChange   Called with { id, name, category, view: 'item'|'settings' } (or null) whenever the
  *                                open item or the settings pane changes.
  *   api.activeItem()             The same summary for the open item, or null.
