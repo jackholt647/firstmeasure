@@ -1,10 +1,10 @@
 {
   "kind": "crew_job_layout",
   "id": "default",
-  "revision": 4,
-  "sha256": "0bc7f2f17701beec0e5a8d952e9f6a556c362086ae346d237efe3ec2d5f04847",
+  "revision": 5,
+  "sha256": "7d5bcab8fdbd83ff53a20db87b4d9e8171059c05f08b7d4aadeffd16d668cef0",
   "title": "Default crew job",
-  "updated_at": "2026-12-07T19:42:05.314Z",
+  "updated_at": "2026-12-07T20:16:04.547Z",
   "updated_by": "key:ck_7897b5259beb4fa3 agents:jack-pc",
   "data": {
     "version": 1,
@@ -68,7 +68,8 @@
             "project.photos",
             "project.crew_signatures",
             "project.crew_payments",
-            "project.crew_checklists"
+            "project.crew_checklists",
+            "project.crew_payouts"
           ]
         }
       },

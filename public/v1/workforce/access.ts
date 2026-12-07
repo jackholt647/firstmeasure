@@ -565,6 +565,9 @@ export function factoryPersonaDefinitions(): FactoryPersonaDefinition[] {
           // Their own commission and time on the job; the server returns only the viewer's own earnings.
           "project.crew_payouts": true
         }),
+        // The separate sales apps this role used to show, hidden by name: an upgrade keeps stored apps it does not name.
+        ...Object.fromEntries(["portal.sales_overview", "portal.sales_schedule", "portal.sales_earnings", "project.sales_overview"]
+          .map((id) => [id, { visible: everyDevice(false), options: {}, params: {}, layout: {} }])),
         [EXPERIENCE_SETTINGS_ID]: {
           visible: {}, params: {}, layout: {},
           options: { arrange_apps: false, [projectWindowButtonOption("todo")]: false, [projectWindowButtonOption("activity")]: false }
@@ -613,7 +616,7 @@ export async function initializeAccessSchema(orgIdValue?: string) {
   return { schema_version: ACCESS_SCHEMA_VERSION, initialized: true };
 }
 
-const ACCESS_ROLE_PRESET_REVISION = 12;
+const ACCESS_ROLE_PRESET_REVISION = 13;
 
 /**
  * A system role's app settings after a preset upgrade: the preset's, keeping the option values the organization (or
