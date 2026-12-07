@@ -38,10 +38,10 @@ const css = `
 .gxk-tile em{font-style:normal;font-size:12px;font-weight:650;color:#475467;line-height:1.4;white-space:nowrap}
 .gxk-tile small+em::before{content:" · ";color:#98a2b3}
 .gxk-tile[aria-pressed=true]{border-color:var(--primary,#d93025);background:rgba(var(--primary-rgb,217,48,37),.05);box-shadow:0 0 0 1px var(--primary,#d93025)}
-.gxk-tile[aria-pressed=true] .gxk-icon{background:var(--primary,#d93025);color:#fff}
+.gxk-tile[aria-pressed=true] .gxk-icon{background:var(--primary,#d93025);color:var(--on-primary,#fff)}
 .gxk-tick{position:absolute;top:50%;right:16px;width:22px;height:22px;margin-top:-11px;border-radius:50%;border:1.5px solid #d0d5dd;display:grid;place-items:center;transition:background .15s,border-color .15s}
 .gxk-tick svg{width:12px;height:12px;stroke:#fff;fill:none;stroke-width:3;opacity:0;transition:opacity .15s}
-[aria-pressed=true]>.gxk-tick{background:var(--primary,#d93025);border-color:var(--primary,#d93025)}
+[aria-pressed=true]>.gxk-tick{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
 [aria-pressed=true]>.gxk-tick svg{opacity:1}
 .gxk-note{margin:2px 0 0;font-size:13px;color:#667085;line-height:1.45}
 /* A default checklist being made: the list as the Checklists tab shows it, with Dictate beside it. */
