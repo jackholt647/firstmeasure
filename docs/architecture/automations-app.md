@@ -132,12 +132,27 @@ id, version and newest version; connection ids). The ref is matched case-insensi
 read before a collision lengthened it still resolves while it fits one entry (otherwise 409
 `automation_ref_ambiguous`).
 
-`PATCH .../inventory/:ref` with `{ title?, description?, explainer?, expected_revision }` returns
+`PATCH .../inventory/:ref` with `{ title?, description?, explainer?, enabled?, expected_revision }` (`revision`
+is accepted for `expected_revision`) returns
 `{ ok, entry }` (the detail as above). It writes those fields through the owning writer (scope template
 save, `saveAutomationRules`, `saveContactRules`, `saveRouting`, `saveIntakeRouting`, a new flow version,
 the connection store); nothing else changes, and code in a scope or a rule keeps running as whoever
 published it. An empty string clears a field. Any other field is a 400; a missing `expected_revision` is a
 400; a different one is a 409 `automation_changed` the caller reloads from. CSRF is required.
+
+`enabled` is the on/off switch, written where the engine honours one: a binding, a timer, a sequence (every
+stage's copy of a CRM automation), an organization rule (switching a platform default off stores it), a
+contact automation, an intake routing rule, a connection automation (through the connection's own
+`saveAutomation`, with its checks). It is refused (400 `automation_switch_unsupported`) for external triggers
+(the engine runs them all), flow outcomes, lead routing and scoring (switched in CRM settings) and the intake
+default. An entry in a disabled template stays `enabled: false` whatever its own switch.
+
+`POST .../conversation` with `{ branch_id?, template_id? }` returns `{ ok, thread }`: the person's own
+assistant conversation beside the app (subject `automations:all` or `automations:<template id>`, one per
+person and subject), `manage_company_settings` and CSRF. In it the assistant is told the app is beside it and
+that the turn's `ui_context` (`surface: "automations"`, `branch_id`, `scope: { template_id }`,
+`selected_refs`, `open_ref`, `filters`) says what "this one" means; those fields are kept by the assistant's
+`ui_context` schema (`assistant/api.ts`).
 
 ## Agent tools
 
@@ -145,7 +160,7 @@ The shared assistant and the Automations agent have:
 
 - `automations_list({ group?, topic?, missing?, text? })`: entries without `raw`.
 - `automations_get({ ref })`: one entry with `raw`, `catalog` and `location`.
-- `automations_describe({ ref, title?, description?, explainer?, revision })`: the PATCH. It needs a
+- `automations_describe({ ref, title?, description?, explainer?, enabled?, revision })`: the PATCH. It needs a
   signed-in person (a run with no person is refused).
 
 All three need `manage_company_settings` (`public/v1/automations/assistant.ts`); both agents' instructions

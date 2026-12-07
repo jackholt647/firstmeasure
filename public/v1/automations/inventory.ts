@@ -1,7 +1,8 @@
 // The automations inventory (docs/architecture/automations-app.md): every automation an organization has, read from
 // the stores that hold them, as one list of entries in plain English. Nothing here is stored: an entry is a projection
 // of a declaration, its `ref` a hash of where the declaration lives, its `words` generated from the configuration.
-// `describeAutomation` writes only `title`, `description` and `explainer`, through the writer that owns the store.
+// `describeAutomation` writes only `title`, `description`, `explainer` and (where the engine honours it) `enabled`,
+// through the writer that owns the store.
 //
 // Sources (one reader each, below): scope template bindings, external triggers, timers and sequences; organization
 // rules (with contact automations, lead routing, new-lead automations and platform defaults); intake routing; flow
@@ -53,7 +54,7 @@ export type AutomationDetail = AutomationEntry & {
   catalog: { actions: JsonObject[]; event: JsonObject | null };
   location: JsonObject;
 };
-export type DescribePatch = { title?: string; description?: string; explainer?: string; expected_revision?: number };
+export type DescribePatch = { title?: string; description?: string; explainer?: string; enabled?: boolean; expected_revision?: number; revision?: number };
 
 /** One automation found, with what reading and writing it needs. Internal to this module. */
 type Found = {
@@ -63,7 +64,9 @@ type Found = {
   /** Writes the text fields; `current` is the declaration as found. */
   write: (patch: TextPatch, auth: PlatformAuthContext) => Promise<void>;
 };
-type TextPatch = { title?: string; description?: string; explainer?: string };
+/** The words, and the on/off switch where the declaration has one the engine honours. */
+type TextPatch = { title?: string; description?: string; explainer?: string; enabled?: boolean };
+const noSwitch = (patch: TextPatch, message: string) => { if (patch.enabled !== undefined) throw badRequest("automation_switch_unsupported", message); };
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -82,6 +85,7 @@ function applyText(target: JsonObject, patch: TextPatch) {
     const value = text(patch[field]);
     if (value) target[field] = value; else delete target[field];
   }
+  if (patch.enabled !== undefined) target.enabled = patch.enabled;
 }
 
 // ── Refs ────────────────────────────────────────────────────────────────────
@@ -388,11 +392,11 @@ function readScopeTemplateEntries(orgId: string, branchId: string, template: Sco
           enabled: template.enabled && trigger.enabled !== false, edit, revision: template.version
         },
         raw: trigger, location: { ...location, node_id: nodeId, node_title: title, trigger_id: id },
-        write: (patch) => writeTemplate(orgId, branchId, template.id, template.version, (definition) => {
+        write: (patch) => { noSwitch(patch, "The engine runs every trigger on a work item; change the work item instead."); return writeTemplate(orgId, branchId, template.id, template.version, (definition) => {
           const match = array(findNode(definition, nodeId)?.external_triggers).find((value, i) => (text(value.id) || String(i)) === id);
           if (!match) throw notFound("automation_not_found", "This automation is no longer there.");
           applyText(match, patch);
-        })
+        }); }
       });
     });
 
@@ -578,6 +582,7 @@ async function writeContactRule(orgId: string, ruleId: string, revision: number,
 
 async function writeRoutingRule(orgId: string, key: string, revision: number, patch: TextPatch, auth: PlatformAuthContext) {
   const { readRouting, saveRouting, ROUTING_MODULE } = await import("../crm/routing.js");
+  noSwitch(patch, "Lead routing and scoring are turned on and off in CRM settings › Lead routing.");
   if (await moduleRevision(orgId, ROUTING_MODULE) !== revision) throw conflict("automation_changed", "This automation changed since it was read. Reload it.");
   const settings = await readRouting(orgId);
   const texts = { ...settings.texts };
@@ -637,6 +642,7 @@ async function readIntakeEntries(orgId: string, branchId: string, templateNames:
     location: { branch_id: branchId, module: "intake_routing", revision },
     write: (patch) => write((data) => {
       if (patch.explainer !== undefined) throw badRequest("automation_explainer_unsupported", "Lead routing has no customer-facing words.");
+      noSwitch(patch, "Where leads go when no rule matches is always on; change where they go instead.");
       const own: JsonObject = { title: data.default_title, description: data.default_description };
       applyText(own, patch);
       data.default_title = text(own.title);
@@ -684,6 +690,7 @@ async function readFlowEntries(orgId: string): Promise<Found[]> {
       raw: outcome, location: { flow_id: flow.id, flow_name: flow.name, flow_version: flow.version, latest_version: flow.latest, platform_template: flow.library },
       write: async (patch, auth) => {
         // A new version of the flow with only these words changed; it plays at once if the flow had no newer draft.
+        noSwitch(patch, "A flow outcome's effects run whenever the outcome is chosen; remove them in the flow editor to stop them.");
         const head = await storage.readHead(orgId, flow.id);
         const latest = Number(head?.latest_version || 0);
         if (latest !== flow.latest) throw conflict("automation_changed", "This flow changed since it was read. Reload it.", { revision: latest });
@@ -726,11 +733,21 @@ async function readConnectionEntries(orgId: string): Promise<Found[]> {
         revision: Number(automation.revision || 0)
       },
       raw: raw as JsonObject, location: { automation_id: id, connections, revision: Number(automation.revision || 0) },
-      write: async (patch) => {
+      write: async (patch, auth) => {
         const current = await storage.read(orgId, "automation", id);
         if (!current) throw notFound("automation_not_found", "This automation is no longer there.");
         if (Number(current.revision || 0) !== Number(automation.revision || 0)) throw conflict("automation_changed", "This automation changed since it was read. Reload it.", { revision: Number(current.revision || 0) });
         if (patch.title !== undefined && !text(patch.title)) throw badRequest("automation_title_required", "A connection automation needs a title.");
+        if (patch.enabled !== undefined) {
+          // Switching it on or off goes through the connection's own save, with its checks (connections, trigger).
+          const { saveAutomation } = await import("../integrations/jobs.js");
+          const { automationSchema } = await import("../integrations/contracts.js");
+          const fields = Object.keys(automationSchema.shape).filter((key) => key !== "expectedRevision" && current[key] !== undefined);
+          const input: JsonObject = Object.fromEntries(fields.map((key) => [key, current[key]]));
+          applyText(input, patch);
+          await saveAutomation(auth, { ...input, id, expectedRevision: Number(current.revision || 0) });
+          return;
+        }
         const { revision, id: _ignored, ...value } = current;
         applyText(value, patch);
         // The code's version hash covers source, bindings and settings only: words change nothing that runs.
@@ -840,14 +857,16 @@ export async function readAutomationDetail(orgId: string, branchId: string, ref:
 }
 
 /**
- * `PATCH .../inventory/:ref`: writes `title`, `description` and `explainer` (an empty string clears one) through the
+ * `PATCH .../inventory/:ref`: writes `title`, `description`, `explainer` (an empty string clears one) and `enabled` through the
  * store's own writer, and nothing else. `expected_revision` is the entry's `revision`; another value is a 409.
  */
 export async function describeAutomation(auth: PlatformAuthContext, branchId: string, ref: string, patchValue: unknown) {
   const patch = object(patchValue);
-  const allowed = new Set(["title", "description", "explainer", "expected_revision"]);
+  // `revision` is accepted as another name for `expected_revision` (what the entry calls it).
+  if (patch.expected_revision === undefined && patch.revision !== undefined) patch.expected_revision = patch.revision;
+  const allowed = new Set(["title", "description", "explainer", "enabled", "expected_revision", "revision"]);
   const unknown = Object.keys(patch).filter((key) => !allowed.has(key));
-  if (unknown.length) throw badRequest("automation_patch_fields", `Only title, description and explainer can be changed here (not ${unknown.join(", ")}).`);
+  if (unknown.length) throw badRequest("automation_patch_fields", `Only title, description, explainer and enabled can be changed here (not ${unknown.join(", ")}).`);
   const texts: TextPatch = {};
   for (const field of ["title", "description", "explainer"] as const) {
     if (patch[field] === undefined || patch[field] === null) continue;
@@ -856,7 +875,11 @@ export async function describeAutomation(auth: PlatformAuthContext, branchId: st
     if (value.length > (field === "title" ? 300 : field === "explainer" ? 2000 : 4000)) throw badRequest("automation_patch_length", `${field} is too long.`);
     texts[field] = value;
   }
-  if (!Object.keys(texts).length) throw badRequest("automation_patch_empty", "Send a title, description or explainer.");
+  if (patch.enabled !== undefined && patch.enabled !== null) {
+    if (typeof patch.enabled !== "boolean") throw badRequest("automation_patch_type", "enabled must be true or false.");
+    texts.enabled = patch.enabled;
+  }
+  if (!Object.keys(texts).length) throw badRequest("automation_patch_empty", "Send a title, description, explainer or enabled.");
   const { found } = await collect(auth.orgId, branchId || "default");
   const item = resolve(found, ref);
   if (patch.expected_revision === undefined || patch.expected_revision === null || !Number.isFinite(Number(patch.expected_revision))) {

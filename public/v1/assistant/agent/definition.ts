@@ -20,7 +20,7 @@ import { documentsSetupInstructions, documentsSetupTools } from '../../documents
 import { documentEditingInstructions, documentEditingTools } from '../../documents/editing-assistant.js';
 import { documentUndoPresetReply, finishDocumentTurn } from '../../documents/agent-turn.js';
 import { crmTools, crmInstructions, crmConversationContext } from '../../crm/assistant.js';
-import { automationsTools, automationsInstructions } from '../../automations/assistant.js';
+import { automationsTools, automationsInstructions, automationsConversationContext } from '../../automations/assistant.js';
 import { feedbackTools, feedbackInstructions } from '../../feedback/assistant.js';
 import { supplierTools, supplierInstructions } from '../../materials/suppliers-assistant.js';
 import { isStatsSubject, revertStatsViews, statsConversationContext, statsInstructions, statsTools } from '../../stats/assistant.js';
@@ -763,6 +763,7 @@ registerAgent({
     run.scratch.formContext = await formConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.flowContext = await flowConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.materialsSettingsContext = await materialsSettingsConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
+    run.scratch.automationsContext = await automationsConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.crmContext = await crmConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.statsContext = await statsConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.materialCalculationsContext = await materialCalculationsConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
@@ -844,6 +845,7 @@ ${run.scratch.agenticEditorContext || ''}
 ${crmInstructions}
 
 ${automationsInstructions}
+${run.scratch.automationsContext || ''}
 
 ${feedbackInstructions}
 

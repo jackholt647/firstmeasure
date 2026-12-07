@@ -62,7 +62,7 @@ async function register(client: ReturnType<typeof createSessionClient>) {
     phone: nextTestPhone(), email: `owner-${suffix}@example.test`, password: "correct horse battery staple",
     name: "Owner User", company: "Automations Inventory Test Co", organization_id: `org_autoinv_${suffix}`
   });
-  await enableExpandedPlatformFixture(data.organization.id);
+  await enableExpandedPlatformFixture(data.organization.id, { "apps.assistant": true });
   return { orgId: data.organization.id as string, userId: data.user?.id as string, suffix };
 }
 
@@ -287,6 +287,28 @@ test("the inventory finds every source, assigns stable unique refs, words every 
   const cleared = (await owner.request("PATCH", `${base}/${binding.ref}`, { title: "", expected_revision: (await owner.request("GET", `${base}/${binding.ref}`)).entry.revision })).entry;
   assert.deepEqual(cleared.missing, ["title"]);
 
+  // The switch: a binding and a rule turn off through their writers (`revision` is accepted too); a trigger has none.
+  const bindingNow = (await owner.request("GET", `${base}/${binding.ref}`)).entry;
+  const off = (await owner.request("PATCH", `${base}/${binding.ref}`, { enabled: false, revision: bindingNow.revision })).entry;
+  assert.equal(off.enabled, false);
+  const offBinding = ((await readScopeTemplate(orgId, "default", "inv_pipeline")).definition as any).work_plan.root_nodes[0].children[0].automation_bindings.onReady[0];
+  assert.equal(offBinding.enabled, false);
+  assert.equal(offBinding.automation, "communications.sendSms.v1", "only the switch changed");
+  const mondayNow = (await owner.request("GET", `${base}/${monday.ref}`)).entry;
+  await owner.request("PATCH", `${base}/${monday.ref}`, { enabled: false, revision: mondayNow.revision });
+  assert.equal((await readAutomationRules(orgId, "default")).rules.find((rule) => rule.id === "monday_report")!.enabled, false);
+  const triggerNow = (await owner.request("GET", `${base}/${undescribed.ref}`)).entry;
+  assert.equal((await owner.raw("PATCH", `${base}/${undescribed.ref}`, { enabled: false, revision: triggerNow.revision })).statusCode, 400, "a trigger has no switch");
+  assert.equal((await owner.raw("PATCH", `${base}/${binding.ref}`, { enabled: "no", revision: off.revision })).statusCode, 400);
+
+  // The app's conversation: one per person and pipeline.
+  const thread = (await owner.request("POST", `/v1/automations/organizations/${orgId}/conversation`, { branch_id: "default" })).thread;
+  assert.equal(thread.subject_id, "automations:all");
+  assert.equal((await owner.request("POST", `/v1/automations/organizations/${orgId}/conversation`, {})).thread.id, thread.id, "the same conversation again");
+  assert.equal((await owner.request("POST", `/v1/automations/organizations/${orgId}/conversation`, { template_id: "inv_pipeline" })).thread.subject_id, "automations:inv_pipeline");
+  const { automationsConversationContext } = await import("../automations/assistant.js");
+  assert.match(await automationsConversationContext({ orgId, userId, permissions: { "*": true } } as any, "automations:inv_pipeline"), /selected_refs/);
+
   // ── Access ──
   const anonymous = createSessionClient();
   assert.equal((await anonymous.raw("GET", base)).statusCode, 401, "signed out");
@@ -297,11 +319,12 @@ test("the inventory finds every source, assigns stable unique refs, words every 
   assert.equal((await viewer.raw("GET", base)).statusCode, 403, "listing needs company settings");
   assert.equal((await viewer.raw("GET", `${base}/${binding.ref}`)).statusCode, 403, "reading needs company settings");
   assert.equal((await viewer.raw("PATCH", `${base}/${binding.ref}`, { title: "x", expected_revision: 1 })).statusCode, 403, "describing needs company settings");
+  assert.equal((await viewer.raw("POST", `/v1/automations/organizations/${orgId}/conversation`, {})).statusCode, 403, "the conversation needs company settings");
   const other = createSessionClient();
   await register(other);
   assert.equal((await other.raw("GET", base)).statusCode, 403, "another organization's session");
   const { declaredRouteAccess } = await import("../platform/security/route-access.js");
-  for (const [method, url] of [["GET", "/inventory"], ["GET", "/inventory/:ref"], ["PATCH", "/inventory/:ref"]] as const) {
+  for (const [method, url] of [["GET", "/inventory"], ["GET", "/inventory/:ref"], ["PATCH", "/inventory/:ref"], ["POST", "/conversation"]] as const) {
     assert.equal(declaredRouteAccess(method, `/v1/automations/organizations/:orgId${url}`), "customer_or_staff", `${method} ${url} is declared`);
   }
 
