@@ -42,7 +42,7 @@ public final class PushMessagingService extends FirebaseMessagingService {
         int requestCode=id==null?message.getMessageId().hashCode():id.hashCode();
         PendingIntent tap=PendingIntent.getActivity(this,requestCode,intent,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         NotificationCompat.Builder builder=new NotificationCompat.Builder(this,"firstmate_"+category(data.get("category")))
-            .setSmallIcon(R.drawable.app_icon).setContentTitle(notification.getTitle()).setContentText(notification.getBody())
+            .setSmallIcon(R.drawable.ic_notification).setContentTitle(notification.getTitle()).setContentText(notification.getBody())
             .setAutoCancel(true).setContentIntent(tap).setPriority(NotificationCompat.PRIORITY_DEFAULT);
         NotificationManagerCompat.from(this).notify(requestCode,builder.build());
     }
