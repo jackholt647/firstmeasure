@@ -3432,6 +3432,35 @@
       return true;
     }
     /**
+     * New document's Other (GP-616): the project window's agent (else the assistant) with the request started in its
+     * message box, for the person to finish and send. The agent looks for a template first and builds one when none fits.
+     */
+    function askAssistantForDocument(text){
+      const fill = (input) => {
+        input.value = text;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.focus({ preventScroll: true });
+        try { input.setSelectionRange(text.length, text.length); } catch (error) { /* not a text field */ }
+      };
+      const assistant = () => {
+        let global = null;
+        try { global = window.top?.PlatformAssistant || null; } catch (error) { /* another origin */ }
+        global = global || window.PlatformAssistant;
+        if (!global?.open) return;
+        Promise.resolve(global.open()).then(() => global.setDraft?.(text)).catch(() => null);
+      };
+      const agentInput = () => [...document.querySelectorAll('.fm-project-tray-panel [data-fma="input"], .fm-project-content [data-fma="input"]')].find((input) => input.offsetParent !== null) || null;
+      if (!document.querySelector('[data-tray="agent"]')) { assistant(); return; }
+      window.dispatchEvent(new CustomEvent('fm:project-trays:select', { detail: { key: 'agent' } }));
+      const now = agentInput();
+      if (now) { fill(now); return; }
+      let done = false;
+      const finish = (input) => { if (done) return; done = true; observer.disconnect(); clearTimeout(timer); if (input) fill(input); else assistant(); };
+      const observer = new MutationObserver(() => { const input = agentInput(); if (input) finish(input); });
+      observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'style', 'aria-selected'] });
+      const timer = setTimeout(() => finish(agentInput()), 6000);
+    }
+    /**
      * A first proposal straight into Generate Proposal: a draft of the company's proposal (else the library's), then the
      * builder. options.onFinish: a host's return (New document's, GP-389), run when the person leaves that proposal.
      */
@@ -3890,7 +3919,21 @@
         const entry = !picker.onlyType && proposalsUnused() && !pinned.some(isLibraryProposal) ? proposalEntry() : null;
         const shown = activeTemplates().filter((tpl) => !isLibraryProposal(tpl) || pinned.includes(tpl)).filter(ofOnlyType);
         const all = [...shown, ...(entry ? [entry] : [])].filter((tpl) => inDepartments(tpl.standsFor || tpl)).filter(matches);
-        const library = all.filter((tpl) => query || !pinned.includes(tpl)).sort((a, b) => cleanText(a.name).localeCompare(cleanText(b.name)));
+        // A library template a pinned one was made from (the documents setup's invoice from the library's) is that pinned
+        // template already: never under More beside it, nor in a search (GP-616).
+        const madeFrom = new Set(pins().map((id) => activeTemplates().find((tpl) => cleanText(tpl.id) === id)).filter(Boolean)
+          .map((tpl) => cleanText(objectValue(objectValue(tpl.metadata).document_setup).based_on)).filter(Boolean));
+        const pinnedAlready = (tpl) => isLibraryCopy(tpl) && madeFrom.has(firstText(objectValue(tpl.metadata).preset_id, tpl.id));
+        const library = all.filter((tpl) => (query || !pinned.includes(tpl)) && !pinnedAlready(tpl)).sort((a, b) => cleanText(a.name).localeCompare(cleanText(b.name)));
+        // Other (GP-616): any document there is no tile for. The assistant looks for a template (the library holds more
+        // than New document shows) and builds one with the person when none fits.
+        const other = picker.onlyType ? '' : `
+          <div class="fmdx-tpl" style="--fmdx-type:${esc(OTHER.color)}" title="Tell the assistant what you need: it finds a template for it or builds one with you">
+            <button type="button" class="fmdx-tpl-open" data-create-other>
+              <span class="fmdx-tpl-icon"><i class="fas fa-comment-dots"></i></span>
+              <span class="fmdx-tpl-text"><strong>Other</strong><small>Ask the assistant</small></span>
+            </button>
+          </div>`;
         // The pinned tiles are the way in: the rest of the library folds behind More until it is asked for. A search
         // always shows its results; with nothing pinned there is nothing to fold behind.
         const foldable = !query && pinned.length > 0 && !picker.onlyType;
@@ -3935,9 +3978,8 @@
               ${foldable ? deptChips || '<span></span>' : `<p class="fmdx-section-label">${query ? 'Results' : 'Library'}</p>${deptChips}`}
               <button type="button" class="fmdx-fchip quiet" data-manage-types title="Rename, color, add or retire document types, and choose their departments"><i class="fas fa-sliders"></i> Edit types</button>
             </div>
-            ${library.length
-              ? `<div class="fmdx-tpl-scroll"><div class="fmdx-tpl-grid">${library.map((tpl) => tileHtml(tpl, false)).join('')}</div></div>`
-              : `<p class="fmdx-data-hint">${query ? 'No template matches that search.' : 'No templates here yet. Upload a paper document to start one.'}</p>`}`}`;
+            ${library.length ? '' : `<p class="fmdx-data-hint">${query ? 'No template matches that search.' : 'No templates here yet. Upload a paper document to start one.'}</p>`}
+            ${library.length || other ? `<div class="fmdx-tpl-scroll"><div class="fmdx-tpl-grid">${library.map((tpl) => tileHtml(tpl, false)).join('')}${other}</div></div>` : ''}`}`;
         if (picker.onlyType) { body.querySelector('.fmdx-create-top')?.remove(); body.querySelector('[data-manage-types]')?.remove(); }
         const search = body.querySelector('[data-tpl-search]');
         if (focused) { search.focus(); search.setSelectionRange(picker.query.length, picker.query.length); }
@@ -3949,6 +3991,11 @@
           renderStepOne();
         }));
         body.querySelector('[data-library-toggle]')?.addEventListener('click', () => { picker.libraryOpen = !picker.libraryOpen; renderStepOne(); });
+        body.querySelector('[data-create-other]')?.addEventListener('click', () => {
+          const asked = picker.query.trim();
+          modal.close();
+          askAssistantForDocument(asked ? `I need a ${asked}.` : 'I need a document: ');
+        });
         body.querySelector('[data-manage-types]')?.addEventListener('click', () => renderTypeEditor());
         body.querySelectorAll('[data-pin-template]').forEach((btn) => btn.addEventListener('click', () => togglePin(btn.dataset.pinTemplate)));
         body.querySelectorAll('[data-pick-template]').forEach((btn) => btn.addEventListener('click', () => {
