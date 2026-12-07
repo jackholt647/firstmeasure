@@ -637,6 +637,25 @@ Step.agent = { say: [], instructions?, widgets?: WidgetId[],     // what the age
   supplier tools; the launch point `operations.suppliers.setup` ([guided experiences](guided-experiences.md), "Supplier
   setup").
 
+- **The price book agent** (Jack, 2026-12-07), `flow_template/pricebook_agent` (config library, `subject: "none"`: the
+  organization's one conversation about its price book): the assistant docked beside the price book item in Settings >
+  Pricebook (`apps/settings/company.js`) and on the Pricebook page (`apps/pricebook/app.js`). It is the default way to
+  set how items are calculated: the person says how they figure a material ("this is how I figure my starter", "3
+  bundles per square") and the agent sets the item's quantity formula, waste, unit and order packaging. It never adds
+  prices. `libraries/pricebook/pricebook-agent.js` (`FirstMatePricebookAgent.prepare({ orgId })`) makes the dock
+  element and the mount options (`FirstMatePricebook.mount`'s `dock`, its own rounded card to the right of the item
+  card, and `onActiveItemChange`), then `attach(handle)` opens the player in it headless (`header: false`) with no
+  widgets, so the conversation fills the card; a one-line head names the item it sees. The open item goes to the model
+  as plain ui_context values (`pricebook_view`, `pricebook_item_id`, `pricebook_item_name`, `pricebook_item_category`:
+  ui_context takes scalars beside its known keys, and an object there drops the whole context); after each reply the
+  price book reads its state again (`loadState(true)`, `refresh()`). Only with the assistant (`apps.assistant`) and
+  wider than 900px (the player's phone width); otherwise the price book is unchanged. Tools: the published actions
+  `pricebook.item.read` (by id or query: unit, formula as text, waste, the measurements it reads, order packaging) and
+  `pricebook.item.calculation.set` (a formula over the measurement dictionary's keys, checked for the price book's
+  grammar; `include_waste`, `unit`, `order_packaging` with `units_per_package` or `packages_per_unit`; only what is
+  given changes), in `pricebook/item-calculation-publication.ts`, and the how-to `set_item_calculation`. Tests:
+  `public/v1/tests/pricebook-item-calculation.test.ts`.
+
 **The title never changes** (Jack, GP-366): the workspace's header is the workflow the person started, read once from
 the conversation's own title (which a chain keeps, so reopening the chained conversation shows it too). A flow it goes
 on into (a proposal ordering its measurement report, the documents setup going on to the first proposal) never renames it.
