@@ -417,7 +417,8 @@ async function launchCopy(master: { id: string; org_id: string; built_at: string
   if (organization.logo || organization.colors.primary || organization.colors.secondary) await saveLaunchBranding(instanceId, organization);
   const suite: JsonObject = { layer: "configured", preset_id: presetId || null, chain: plan.chain, workflow_id: plan.workflow_id, launched_at: at,
     ...(named ? { name_asked: organization.name, name_suffixed: named.suffixed } : {}),
-    copy: { master: master.id, master_org_id: master.org_id, master_built_at: master.built_at, version: master.version, owner_identity_id: ownerIdentityId },
+    copy: { master: master.id, master_org_id: master.org_id, master_built_at: master.built_at, version: master.version, owner_identity_id: ownerIdentityId,
+      ...(plan.setup.synthetic?.categories?.lead_import === true ? { seed: ["lead_import"] } : {}) },
     setup: { status: "running", started_at: at }, setup_report: [] };
   await sandboxStore.saveTestOrg({ schema_version: sandboxStore.schemaVersion, kind: "signup_sandbox_test_org", id: instanceId, org_id: orgId, org_name: orgName,
     identity_id: freshId(ownerIdentityId, orgId), email, password, workflow_id: masterRecord.workflow_id, workflow_title: masterRecord.workflow_title,
@@ -531,15 +532,28 @@ export async function resumeCopy(instanceId: string, options: { resumed?: boolea
     const branding = organization ? await applyBranding(orgId, organization) : {};
     // A copy of a master made before every app setup was finished: finished now, so nobody in it sees a Setup pill.
     await (await import("../development/demo-company/index.js")).installDemoAppSetups(orgId, "signup_suite_copy").catch((error) => console.warn("Signup Suite copy: app setups not marked finished", instanceId, error));
+    // Outside connections are never copied (org-copy rules), so the master has no lead import: the copy seeds its own.
+    const leadImport = Array.isArray(copy.seed) && copy.seed.includes("lead_import")
+      ? await seedCopyLeadImport(orgId, String(record.identity_id)).catch((error) => ({ error: String((error as Error).message || error).slice(0, 300) })) : null;
     const latest = await sandboxStore.readTestOrg(instanceId);
     // Deleted while it ran: what it wrote belongs to nobody.
     if (!latest) { await deleteOrganizationData(orgId).catch(() => null); await forgetLaunchBranding(instanceId); return "failed"; }
     const startedAt = Date.parse(text(setup.started_at));
     await saveSetup(instanceId, (now) => ({ ...now, status: "complete", finished_at: nowIso() }), { ms: result.ms, rows: Object.values(result.rows).reduce((sum, n) => sum + n, 0), objects: result.objects, timings: result.timings,
-      seconds: Number.isFinite(startedAt) ? Math.round((Date.now() - startedAt) / 100) / 10 : 0, ...(Object.keys(branding).length ? { branding } : {}) });
+      seconds: Number.isFinite(startedAt) ? Math.round((Date.now() - startedAt) / 100) / 10 : 0, ...(Object.keys(branding).length ? { branding } : {}), ...(leadImport ? { lead_import: leadImport as unknown as JsonObject } : {}) });
     await forgetLaunchBranding(instanceId);
     return "complete";
   } finally { await lock.release(); }
+}
+
+/** A copy's sample lead import (development/lead-import-samples.ts), connected and polled as the copy's owner. */
+async function seedCopyLeadImport(orgId: string, identityId: string) {
+  const { listDocuments } = await import("../platform/storage.js");
+  const owner = (await listDocuments(orgId, "users")).find((user) => text(object(user.data).identity_id) === identityId);
+  if (!owner) throw new Error("The copy's owner was not found.");
+  const { backgroundAuthContext } = await import("../platform/auth.js");
+  const { seedLeadImport } = await import("../development/lead-import-samples.js");
+  return seedLeadImport(await backgroundAuthContext(orgId, String(owner.id)));
 }
 
 /**
