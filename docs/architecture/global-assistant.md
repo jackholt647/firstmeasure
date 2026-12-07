@@ -642,8 +642,12 @@ The assistant docked beside an app or in a window's tab (an embedded agent such 
 view** is a modal over the page (`fma-large`, in the drawer's own document, so a project window's agent opens over that
 window): the same conversation on the left and what the assistant built on the right. The conversation is the drawer
 itself, moved in and moved back (`moveTo` while it is open only changes where it goes back to), so a draft, a turn in
-progress and a voice call carry on, and the conversation goes on docked afterwards. The header has the things the
-conversation has shown (up to six, newest last), Dock and X; Dock, X and Escape all put it back where it was.
+progress and a voice call carry on, and the conversation goes on docked afterwards. It is an agentic workflow (GP-604): drawn in the workflow library's frame
+(`.fmaf`, whose styles `FirstMateAgenticFlow.styles()` in `flows/agentic.js` puts on the page) with its body the
+workspace (`PlatformAssistant.workspace`), so it looks and moves as every agentic workflow does: FirstMate Assistant top
+left, the things the conversation has shown (up to six, newest last) as the widget chips, X top right, no line under the
+header or between the sides. With nothing shown the conversation sits alone and centred; when something is shown it
+slides left and that opens on the right. Do not give it a look of its own. X and Escape put it back where it was.
 
 - **What opens in it.** A `preview` render (`{ type: "preview", kind: "flow", flow_id, version, title, test }`), which
   `flows_save_draft` adds to its reply once per flow, draws a card in the chat ("I have a preview. Do you want to view
@@ -658,8 +662,7 @@ conversation has shown (up to six, newest last), Dock and X; Dock, X and Escape 
   right side. It is not drawn in the large view, the full workspace, a workflow surface or a host's own workspace.
 - **Not docked.** The classic window and a phone's full-width tray are never moved into it: there a workflow's card opens
   the flow editor in its own window, saving into the same test draft.
-- **Layout.** By the dialog's own width (container query `fma-large`): under 760px what was built is on top and the
-  conversation under it.
+- **Layout.** 900px and narrower: what was built is on top and the conversation under it.
 
 Run `tests/assistant-large-view-browser.test.mjs` and `tests/flows-test-mode.test.ts` for changes here.
 
