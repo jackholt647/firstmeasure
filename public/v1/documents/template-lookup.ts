@@ -55,7 +55,11 @@ export async function templateChoices(orgId: string): Promise<TemplateChoice[]> 
   const own = (await listDocumentTemplates(orgId)).filter((template) => cleanText(template.status) !== "archived" && startable(template.metadata));
   const pinned = new Set((await readPinnedTemplateIds(orgId).catch(() => null)) ?? DEFAULT_PINNED_TEMPLATE_IDS);
   const had = new Set(own.map((template) => cleanText(template.id)));
-  const choices: TemplateChoice[] = own.map((template) => ({
+  // A library copy a pinned template was made from (the documents setup's invoice) is that template: New document does
+  // not offer it beside it, and neither does this list.
+  const madeFrom = new Set(own.filter((template) => pinned.has(cleanText(template.id))).map((template) => cleanText(asObject(asObject(template.metadata).document_setup).based_on)).filter(Boolean));
+  const replaced = (template: JsonObject) => asObject(template.metadata).preset === true && madeFrom.has(cleanText(asObject(template.metadata).preset_id) || cleanText(template.id));
+  const choices: TemplateChoice[] = own.filter((template) => !replaced(template)).map((template) => ({
     id: cleanText(template.id), name: cleanText(template.name), document_type: cleanText(template.document_type), description: cleanText(template.description),
     where: pinned.has(cleanText(template.id)) ? "pinned" : "more"
   }));
