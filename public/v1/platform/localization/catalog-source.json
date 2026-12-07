@@ -6132,7 +6132,8 @@
     "m_94479d3d81b757": {
       "message": "New sublist in {v14}",
       "format": "icu"
-    }
+    },
+    "m_ef73c6750891ff": "New category column"
   },
   "measurements": {
     "m_aaf397f737f7b1": "Residential",
@@ -23115,7 +23116,21 @@
     "flow_run_person": "A run is read back as a person.",
     "flow_run_event_project": "A visit is read with its project.",
     "flow_run_visit_subject": "A visit's run names its project and the visit.",
-    "flow_run_event_unknown": "This visit is not one of the project's events."
+    "flow_run_event_unknown": "This visit is not one of the project's events.",
+    "timesheet_clock_out_review_open": "Decide when this shift ended before approving it.",
+    "time_shift_open": "Clock out first.",
+    "time_shift_already_approved": "This shift is already approved. Ask your manager to change it.",
+    "clock_out_review_decided": "The stop time for this shift was already settled.",
+    "stopped_at_invalid": "Say when you stopped working.",
+    "stopped_before_clock_in": "That is before you clocked in.",
+    "stopped_after_clock_out": "That is not earlier than when you were clocked out.",
+    "stopped_before_last_punch": "You used the time clock after that time.",
+    "clock_out_decision_invalid": "Choose approve or reject.",
+    "clock_out_review_not_open": "There is no stop time waiting for a decision on this shift.",
+    "clock_out_reject_note_required": "Say why the stop time is not accepted.",
+    "clock_out_time_required": "Set the time the shift ended.",
+    "clock_out_in_future": "The shift cannot end in the future.",
+    "time_shift_overlaps": "These times overlap another shift of the same person."
   },
   "notifications": {
     "document_greeting": {
