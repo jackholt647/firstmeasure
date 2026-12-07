@@ -508,7 +508,7 @@
       return {
         icon:'fa-champagne-glasses', title: T('next_complete', 'Job complete'),
         sub: [facts.doneAt ? T('finished_on', 'Finished {when}', { when: inlineDay(facts.doneAt) }) : '', cash && cash.total > 0 ? T('paid_in_full', 'Paid in full') : ''].filter(Boolean).join(' · '),
-        primary: { act:'ask', label: T('ask_review', 'Ask for a review'), icon:'fa-star', attrs:` data-po2-prompt="${esc(T('ask_review_prompt', 'This job is finished. Draft a short, warm message asking the customer for a review. Do not send anything.'))}"` }
+        primary: { act:'ask', label: T('ask_review', 'Ask for a review'), icon:'fa-star', attrs:` data-po2-prompt="${esc(T('ask_review_send_prompt', 'Ask the customer for a review.'))}"` }
       };
     }
     return {

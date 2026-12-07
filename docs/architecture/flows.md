@@ -715,6 +715,10 @@ domain's canned answers; an answer that ends it (`done`) hands back to the flow 
   (`payments.setup.start`, then the full-width `payments_setup` widget with the partner's application), skip for now, or a
   reminder tomorrow morning (a one-time `create_agent`, with its own notification check). Waiting for approval or
   declined is a line, not a question (`paymentsNote`).
+- `feedback` (`feedback/assistant.ts`): someone asks a project's customer for a review (`feedback_request_send`) before
+  the company's feedback is set up: the quick feedback setup in the project's conversation (how the request looks, who
+  is sent on to a public review and where), the feedback setup flow's steps without its automation step, then the
+  request goes out and the automation is offered ([guided experiences](guided-experiences.md), "Feedback setup").
 
 **Delivering a proposal** (GP-393, `documents/proposal-delivery.ts`): after the first proposal's preview (style and
 wording) the flow asks the company's usual payment schedule once (canned 50/50, 40/30/30, 30% down, paid when done, or
