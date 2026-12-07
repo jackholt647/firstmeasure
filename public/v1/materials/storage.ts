@@ -342,6 +342,12 @@ function deriveOrderFields(packagingValue: unknown, quantityValue: unknown): Jso
   };
 }
 
+/** A price book item's internal cost; the editor stores 0 for "no cost entered", which is left out. */
+function catalogCost(item: JsonObject) {
+  const cost = Number(item.internalCost ?? item.internal_cost);
+  return Number.isFinite(cost) && cost > 0 ? cost : undefined;
+}
+
 async function normalizeLineItem(orgId: string, value: unknown, index: number, options: { lock?: boolean; lockedAt?: string } = {}) {
   const source = asObject(value);
   const existingSnapshot = asObject(source.pricebook_snapshot);
@@ -352,6 +358,8 @@ async function normalizeLineItem(orgId: string, value: unknown, index: number, o
   const snapshotItem = asObject(asObject(resolved.snapshot).item);
   const quantity = maybeNumber(source.quantity);
   const projectedUnitPrice = maybeNumber(source.projected_unit_price ?? source.unit_price ?? snapshotItem.unitPrice);
+  // The price book item's internal cost, shown where the price book settings turn list costs on (pricebook/settings.ts).
+  const projectedUnitCost = maybeNumber(source.projected_unit_cost ?? catalogCost(snapshotItem));
   const quotedUnitPrice = maybeNumber(source.quoted_unit_price);
   const paidUnitPrice = maybeNumber(source.paid_unit_price);
   const currency = cleanText(source.currency || asObject(resolved.snapshot).currency);
@@ -400,6 +408,7 @@ async function normalizeLineItem(orgId: string, value: unknown, index: number, o
     ...deriveOrderFields(source.order_packaging ?? snapshotItem.order_packaging ?? snapshotItem.orderPackaging, quantity),
     projected_unit_price: projectedUnitPrice,
     projected_total: calculatedTotal(quantity, projectedUnitPrice, source.projected_total ?? source.total_price),
+    projected_unit_cost: projectedUnitCost,
     quoted_unit_price: quotedUnitPrice,
     quoted_total: calculatedTotal(quantity, quotedUnitPrice, source.quoted_total),
     paid_unit_price: paidUnitPrice,
@@ -1516,6 +1525,7 @@ function scopeMaterialLineItem(fact: ScopeMaterialFact, listId: string, listDefi
     unit: cleanText(item.unit || fact.catalogItem.unit),
     ...deriveOrderFields(item.order_packaging ?? fact.catalogItem.order_packaging ?? fact.catalogItem.orderPackaging, maybeNumber(item.quantity)),
     projected_unit_price: maybeNumber(item.unit_price ?? item.base_price ?? fact.catalogItem.unitPrice),
+    projected_unit_cost: maybeNumber(item.internal_cost ?? catalogCost(asObject(fact.catalogItem))),
     currency: fact.currency || "USD",
     measurements: { ...measurements, ...asObject(item.measurements) },
     metadata: {

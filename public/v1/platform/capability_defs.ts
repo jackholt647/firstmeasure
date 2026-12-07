@@ -433,6 +433,12 @@ const definitions: CapabilityDefinition[] = [
     catalog_stub: "Products, services, and pricing.",
     runtime_app_id: "pricebook"
   },
+  // Price book Settings page (pricebook/settings.ts). Defaults are capability_defaults/platform: color variants on.
+  { key: "pricebook.color_variants", kind: "feature", parent: "platform.pricebook", label: "Color Variants", description: "Price book items can offer colors." },
+  { key: "pricebook.price_variants", kind: "feature", parent: "platform.pricebook", label: "Price Variants", description: "Price book items can have options that change their price or cost." },
+  { key: "pricebook.custom_variants", kind: "feature", parent: "platform.pricebook", label: "Custom Variants", description: "Price book items can have variant dimensions the organization defines itself." },
+  // No pricebook.global_catalog capability on purpose: the FirstMate global catalog is "Coming soon" and nothing may turn
+  // it on (pricebook/settings.ts reads it as false and refuses true).
   {
     key: "platform.materials",
     kind: "app",
@@ -1211,12 +1217,38 @@ const definitions: CapabilityDefinition[] = [
     description: "Edit the columns on every project's Materials tab (names, icons, colors and line item sources) from Materials settings."
   },
   // GP-294: Operations lists are plain lists (what, how much) until these are turned on; all off by default.
+  // The price book's Settings page (GET/PUT /v1/pricebook/settings, pricebook/settings.ts) writes these four and the
+  // pricebook.* switches below for whoever may edit the price book; nothing else lets a customer write a capability.
   {
     key: "materials.prices",
     kind: "feature",
     parent: "platform.materials",
     label: "List Prices",
-    description: "Prices and totals on Operations lists (materials, labor, equipment) and the projected total, from the price book."
+    description: "Prices and totals on material and equipment lists and the projected total, from the price book. Labor lists follow it unless Labor List Prices says otherwise."
+  },
+  {
+    key: "materials.labor_prices",
+    kind: "setting",
+    parent: "platform.materials",
+    type: "select",
+    label: "Labor List Prices",
+    // Unset follows materials.prices, so organizations that had list prices on before the split keep labor prices.
+    description: "Prices and totals on labor lists and work order rates. \"Same as material lists\" follows List Prices.",
+    options: [["auto", "Same as material lists"], ["on", "Shown"], ["off", "Hidden"]]
+  },
+  {
+    key: "materials.material_costs",
+    kind: "feature",
+    parent: "platform.materials",
+    label: "Material List Costs",
+    description: "The internal cost (the price book item's cost) and cost totals on material and equipment lists."
+  },
+  {
+    key: "materials.labor_costs",
+    kind: "feature",
+    parent: "platform.materials",
+    label: "Labor List Costs",
+    description: "The internal cost (the price book item's cost) and cost totals on labor lists."
   },
   // GP-399: off by default; most organizations do not order by SKU.
   {

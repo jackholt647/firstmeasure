@@ -72,6 +72,7 @@ import { registerEditModeApi } from "../edit-mode/api.js";
 import { registerAppStudioApi } from "../app-studio/api.js";
 import { registerAppStudioApps } from "../app-studio/apps.js";
 import { registerMaterialsApi } from "../materials/api.js";
+import { registerPricebookSettingsApi } from "../pricebook/settings-api.js";
 import { registerPaymentsApi } from "../payments/api.js";
 import { registerPlatformApi } from "../platform/api.js";
 import { registerMobileApi } from "../mobile/api.js";
@@ -278,6 +279,8 @@ export async function buildApp() {
   registerAppStudioApps();
   void app.register(registerAppStudioApi, { prefix: "/v1/app-studio" });
   void app.register(registerMaterialsApi, { prefix: "/v1/materials" });
+  // The price book Settings page (docs/architecture/pricebook-settings.md).
+  void app.register(registerPricebookSettingsApi, { prefix: "/v1/pricebook" });
   void app.register(registerPaymentsApi, { prefix: "/v1/payments" });
   void app.register(registerPlatformApi, { prefix: "/v1/platform" });
   void app.register(registerOfflineApi, { prefix: "/v1/platform/offline" });

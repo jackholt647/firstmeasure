@@ -1,11 +1,11 @@
 {
   "summary": {
     "routes": {
-      "total": 2233,
+      "total": 2237,
       "by_kind": {
-        "any:login_only": 196,
+        "any:login_only": 198,
         "any:login_only+handler_checks": 467,
-        "any:permission": 770,
+        "any:permission": 772,
         "app(contact.media|portal.crew_receipts|portal.photos_feed|portal.receipts|portal.viewer|project.crew_materials|project.photos):login_only+handler_checks": 1,
         "app(contact.media|portal.photos_feed|portal.viewer|project.crew_materials|project.docs|project.documents|project.materials|project.measurements|project.photos):login_only+handler_checks": 2,
         "app(contact.media|portal.photos_feed|portal.viewer|project.photos):login_only": 2,
@@ -930,6 +930,7 @@
     "GET /v1/platform/pricebook/pricebooks/:id/auto-add/resolve": {"file":"pricebook/api.ts","kind":"no_platform_session"},
     "GET /v1/platform/pricebook/pricebooks/:id/catalog": {"file":"pricebook/api.ts","kind":"no_platform_session"},
     "GET /v1/platform/pricebook/pricebooks/:id/items/:itemId/resolve": {"file":"pricebook/api.ts","kind":"no_platform_session"},
+    "GET /v1/platform/pricebook/settings": {"file":"pricebook/settings-api.ts","gates":[{"app":"any"}],"kind":"any:login_only"},
     "GET /v1/platform/pricebook/templates": {"file":"pricebook/api.ts","kind":"no_platform_session"},
     "GET /v1/platform/pricebook/templates/:key": {"file":"pricebook/api.ts","kind":"no_platform_session"},
     "GET /v1/platform/reads": {"file":"platform/reads.ts","gates":[{"app":"any"}],"checks":["authContextFromRequest"],"kind":"any:login_only+handler_checks"},
@@ -952,6 +953,7 @@
     "GET /v1/platform/session-replay/mcp": {"file":"session-replay/insights/api.ts","kind":"no_platform_session"},
     "GET /v1/platform/slots/registry": {"file":"platform/slots/api.ts","gates":[{"app":"any"}],"kind":"any:login_only"},
     "GET /v1/platform/statsig/bootstrap": {"file":"platform/api.ts","checks":["authContextFromRequest"],"kind":"no_platform_session"},
+    "GET /v1/pricebook/settings": {"file":"pricebook/settings-api.ts","gates":[{"app":"any"}],"kind":"any:login_only"},
     "GET /v1/proposals": {"file":"proposals/api.ts","kind":"no_platform_session"},
     "GET /v1/proposals/": {"file":"proposals/api.ts","kind":"no_platform_session"},
     "GET /v1/proposals/organizations/:orgId/projects/:projectId/proposals": {"file":"proposals/api.ts","gates":[{"app":"any","permission":"view_projects"}],"kind":"any:permission"},
@@ -2275,10 +2277,12 @@
     "PUT /v1/platform/pricebook/global/catalog": {"file":"pricebook/api.ts","kind":"no_platform_session"},
     "PUT /v1/platform/pricebook/organizations/:organizationId/catalog": {"file":"pricebook/api.ts","kind":"no_platform_session"},
     "PUT /v1/platform/pricebook/pricebooks/:id/catalog": {"file":"pricebook/api.ts","kind":"no_platform_session"},
+    "PUT /v1/platform/pricebook/settings": {"file":"pricebook/settings-api.ts","gates":[{"app":"any","permission":"manage_company_settings","csrf":true}],"kind":"any:permission"},
     "PUT /v1/platform/session-replay/admin/organizations/:orgId": {"file":"session-replay/api.ts","gates":[{"app":"any","csrf":true}],"kind":"any:login_only"},
     "PUT /v1/platform/session-replay/admin/targeting/mode": {"file":"session-replay/api.ts","gates":[{"app":"any","csrf":true}],"kind":"any:login_only"},
     "PUT /v1/platform/session-replay/admin/targeting/pages/allow": {"file":"session-replay/api.ts","gates":[{"app":"any","csrf":true}],"kind":"any:login_only"},
     "PUT /v1/platform/session-replay/admin/targeting/rules": {"file":"session-replay/api.ts","gates":[{"app":"any","csrf":true}],"kind":"any:login_only"},
+    "PUT /v1/pricebook/settings": {"file":"pricebook/settings-api.ts","gates":[{"app":"any","permission":"manage_company_settings","csrf":true}],"kind":"any:permission"},
     "PUT /v1/scopes/organizations/:orgId/branches/:branchId/intake-routing": {"file":"scopes/api.ts","gates":[{"app":"any","permission":"manage_company_settings","csrf":true}],"kind":"any:permission"},
     "PUT /v1/scopes/organizations/:orgId/branches/:branchId/templates/:templateId": {"file":"scopes/api.ts","gates":[{"app":"any","permission":"manage_company_settings","csrf":true}],"checks":["hasPermission(dynamic)"],"publication":true,"kind":"any:permission"},
     "PUT /v1/scopes/organizations/:orgId/scope-categories": {"file":"scopes/api.ts","gates":[{"app":"any","permission":"manage_company_settings","csrf":true}],"kind":"any:permission"},

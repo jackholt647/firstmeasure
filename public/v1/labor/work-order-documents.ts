@@ -12,6 +12,7 @@ import type { PlatformAuthContext } from "../platform/auth.js";
 import { badRequest } from "../platform/errors.js";
 import type { JsonObject } from "../platform/storage.js";
 import { isCapabilityEnabled } from "../platform/capabilities.js";
+import { listMoneyFor } from "../pricebook/settings.js";
 import { listProjectMaterialLists, readMaterialList } from "../materials/storage.js";
 import { prepareTemplatedArtifact } from "../documents/artifacts.js";
 import { createSnapshot, generateDocumentPdf } from "../documents/service.js";
@@ -53,11 +54,13 @@ const listTitle = (list: JsonObject) => text(list.title) || (kind(list) === "equ
 
 /**
  * What the document says, worked out from the lists as they stand. Pay is the list's own line totals. Where the
- * organization has list prices off (`materials.prices`, GP-294) it is the work alone: no rate, amount or total.
+ * organization has labor list prices off (price book settings, pricebook/settings.ts, GP-294; an equipment-only order
+ * follows material prices) it is the work alone: no rate, amount or total. Costs are never printed.
  */
 export async function workOrderParams(orgId: string, lists: JsonObject[], scope: "list" | "project") {
   const several = lists.length > 1;
-  const prices = await isCapabilityEnabled(orgId, "materials.prices").catch(() => false);
+  // The amounts are pay, so labor's price setting decides; an equipment-only order follows material (equipment) prices.
+  const prices = await listMoneyFor(orgId, lists.some((list) => kind(list) === "labor") ? "labor" : "equipment").then((money) => money.prices).catch(() => false);
   const columns = [
     ...(several ? [{ key: "list", label: "Work order" }] : []),
     { key: "name", label: "Work" }, { key: "quantity", label: "Qty" }, { key: "unit", label: "Unit" },
