@@ -217,6 +217,27 @@ offered; rows that differ come first. A column's name opens the diagram for it.
 entries, their `requires`, `eligibility.when`, variant `when`, triggers, branches and `completion.then`, evaluated with
 `explainConditions` over this organization's chooser context. It reads only.
 
+## App versions
+
+Split-testing versions of an app (GP-607; it replaces shipping each version as its own app, as GP-503's Overview 1, 2
+and 3 were). An app's manifest entry (`libraries/apps/firstmate-apps-manifest.js`) lists `variants: [{ id, label,
+bundles }]`; the first is the **control**, which is what the entry's own `bundles` load and what everyone outside the
+development tools audience always gets. A version's file registers the same app id with `variant: '<id>'`
+(`runtime.registerApp({ id:'project.money', variant:'a', mount, ... })`); it takes the control's name, place, switch
+and access (`enabled`, `order`, `title`, ...) and brings its own code. Today: the project Financials tab
+(`project.money`): Original (`money/project.js`) and A, B, C (`money/project-a.js`, `-b.js`, `-c.js`).
+
+In **More apps**, the portal's and a window's Edit view, the tile of an app with versions carries a small dashed purple
+marker with the open version's name; it opens the list of versions, and picking one opens the app in it. The pick is
+the person's own (`app_variants` in `/me/preferences`, app id -> version id; the control is saved as no pick), reaches
+every frame on the device at once (`BroadcastChannel` `fm-app-variants`) and every page after. The runtime
+(`FirstMateEmbeddableApps.variants`: `list`, `picked`, `pick`, `marker`, `bind`) follows it only while
+`window.FirstMateDevConsole` is on the page (the top page, for a project window's frame): never in demo mode, on
+production or for anyone else, and a pick made before the console answered takes effect when it does
+(`fm:dev-console:ready`). A host reopens an app whose version changed on `fm:embeddable-apps:variant-changed` (the
+project window's tab, a portal tab). A version keeps its global listeners and route handlers quiet until it is
+mounted, since the control's file is loaded too. When a version wins, it becomes the app's file and the others go.
+
 ## Rules
 
 - Everything the console draws is `data-fmr-ignore` (session replay leaves it out).
@@ -245,5 +266,6 @@ remembering, the phone tab and More entry, resizing across the project frame) an
 `tests/development-layers-browser.test.mjs` (Setup, its test overlay with the real player in its frame, the
 phone width, roll back, software layers and synthetic data at desktop and phone widths), `tests/dev-console-dock-browser.test.mjs` (docking: fixed
 layers, vw, media queries, matchMedia, innerWidth, a modal, a frame, folded, open,
-expanded, and a phone not docked), `public/v1/tests/setup-drivers-browser.test.mjs` (What drives setup: setups
+expanded, and a phone not docked), `tests/app-variants.test.mjs` (app versions: who follows a pick, what a version
+inherits, picking and saving), `public/v1/tests/setup-drivers-browser.test.mjs` (What drives setup: setups
 folded by default with their lines to the title, opening one or all, desktop and phone).

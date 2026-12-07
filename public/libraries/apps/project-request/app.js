@@ -8577,6 +8577,14 @@ window.PlatformCommerce.onReady(async function(){
     return mountPromise;
   }
 
+  // A split-test version picked in More apps (development only, GP-607): a tab that is open or mounted opens again in it.
+  window.addEventListener('fm:embeddable-apps:variant-changed', (event) => {
+    const appId = String(event.detail?.appId || '');
+    if (!appId || (!projectModalAppHandles.has(appId) && !projectModalAppMounts.has(appId))) return;
+    const app = projectModalApps({ includeInlineMap: true }).find((entry) => entry.appId === appId);
+    if (app) void mountProjectModalApp(app, { force:true });
+  });
+
   /** Whether the panel holds (or is mounting) the welcome of an app that is now started, or the reverse. */
   function projectModalOfferChanged(app){
     const offered = app?.entitlement?.offered === true;

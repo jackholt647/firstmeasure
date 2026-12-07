@@ -29,6 +29,8 @@
   const schedulingAppBundle = versionedBundle('scheduling/app.js', '20261207-gp583');
   const priorityFieldsBundle = versionedBundle('../priority-fields/priority-fields.js', '20261015-ready-event');
   const gifDisplayBundle=versionedBundle('../platform-widgets/gifs.js','20261012-composer-media-fixes-v1');
+  // What the project Financials tab and each of its versions load besides its own file.
+  const moneyTabLibBundles = [gifDisplayBundle, versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'), versionedBundle('../documents-api/documents-api.js', '20261119-gp69'), versionedBundle('photos/feed.js', '20261207-gp583'), versionedBundle('receipts/app.js', '20261119-gp109')];
   const widgetBundles = [gifDisplayBundle,...['scope-data','runtime','project-widgets'].map(name=>versionedBundle('../platform-widgets/'+name+'.js',name==='runtime'?'20261201-gp449':name==='project-widgets'?'20261124-gp212-grow':'20261003-project-widgets-v1'))];
   // Saving a tick, switch or rating the person can flip faster than the server answers (GP-249).
   const latestWriteBundle = versionedBundle('../platform-latest-write/platform-latest-write.js', '20261125-gp249');
@@ -313,7 +315,15 @@
       surfaces: ['project_modal'],
       requiresContext: ['project'],
       dependencies: ['project.proposal', 'project.materials'],
-      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'), versionedBundle('../documents-api/documents-api.js', '20261119-gp69'), versionedBundle('photos/feed.js', '20261207-gp583'), versionedBundle('receipts/app.js', '20261119-gp109'), versionedBundle('money/project.js', '20261205-gp531')]
+      bundles: [...moneyTabLibBundles, versionedBundle('money/project.js', '20261205-gp531')],
+      // Split-test versions (GP-607): the dev audience picks one in More apps; everyone else gets the first.
+      // One line each, so each version's author changes only their own.
+      variants: [
+        { id:'original', label:'Original' },
+        { id:'a', label:'A', bundles:[...moneyTabLibBundles, versionedBundle('money/project-a.js', '20261207-gp607')] },
+        { id:'b', label:'B', bundles:[...moneyTabLibBundles, versionedBundle('money/project-b.js', '20261207-gp607')] },
+        { id:'c', label:'C', bundles:[...moneyTabLibBundles, versionedBundle('money/project-c.js', '20261207-gp607')] }
+      ]
     },
     {
       id: 'project.request',
@@ -322,7 +332,7 @@
       kind: 'modal_app',
       surfaces: ['modal', 'project_modal'],
       dependencies: ['firstmeasure.order', 'project.map', 'project.photos', 'project.proposal', 'project.materials', 'project.money', 'project.customer_portal', 'project.schedule', 'project.measurements', 'project.checklists'],
-      bundles: [...channelsLibBundles, versionedBundle('../window-manager/project-windows.js', '20261201-gp440'), versionedBundle('project-request/app.js', '20261207-gp583')]
+      bundles: [...channelsLibBundles, versionedBundle('../window-manager/project-windows.js', '20261201-gp440'), versionedBundle('project-request/app.js', '20261207-gp607')]
     },
     {
       id: 'firstmeasure.order',
