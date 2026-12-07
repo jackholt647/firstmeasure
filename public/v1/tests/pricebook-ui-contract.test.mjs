@@ -64,3 +64,17 @@ test('generic and the old unbranded variant group are one Generic group, with Pr
   assert.equal(groupOf('presidential_shingles').variantName, 'Presidential');
   assert.ok(!shingles.some((item) => item.variantGroupId === 'unbranded' || item.variantGroupName === 'Unbranded'));
 });
+
+test('every color card offers its price change, whatever the list money switches say', () => {
+  const start = pricebook.indexOf('function renderColorCards(');
+  const body = pricebook.slice(start, pricebook.indexOf('\n  function ', start + 10));
+  assert.match(body, /class="pb-color-chip/);
+  assert.match(body, /data-pb-value-field="target"/);
+  assert.doesNotMatch(body, /showsPrices\(\)/);
+  assert.match(pricebook, /else if \(field === 'target'\) value\.adjustment = /);
+});
+
+test('a save answer never replaces edits made while it was in flight', () => {
+  assert.match(pricebook, /remoteSaveChain = remoteSaveChain\.then\(\(\) => saveBranchPricebook\(\)\)/);
+  assert.match(pricebook, /if \(pricebook\?\.catalog && localEdits === editsAtStart\) state = /);
+});
