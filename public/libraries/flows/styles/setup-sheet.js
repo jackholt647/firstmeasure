@@ -104,7 +104,7 @@
     .gxs-foot[data-own]>.gxs-foot-own{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex:1 1 auto;min-width:0;flex-wrap:wrap}
     .gxs-foot-own>button,.gxs-foot-own>a,.gxs-foot-own>.fmdw-foot-deliver>button{height:40px;padding:0 16px;border-radius:11px;border:1px solid #d0d5dd;background:#fff;color:#344054;font:inherit;font-weight:650;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;text-decoration:none;box-shadow:none;transition:transform .12s,background .15s,opacity .2s}
     .gxs-foot-own>button:hover,.gxs-foot-own>.fmdw-foot-deliver>button:hover{background:#f9fafb}.gxs-foot-own>button:active{transform:scale(.98)}
-    .gxs-foot-own>button.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:#fff;box-shadow:0 6px 16px rgba(var(--primary-rgb,217,48,37),.25)}
+    .gxs-foot-own>button.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff);box-shadow:0 6px 16px rgba(var(--primary-rgb,217,48,37),.25)}
     .gxs-foot-own>button.primary:hover{filter:brightness(1.05)}
     .gxs-foot-own>button:is([data-uploads-back],[data-fmdw-back],[data-fm-back],[data-back],[data-gxc-back],[data-gxt-back],[data-gxa-back],[data-sms-dev-back],#smsPrev){border-color:transparent;color:#667085;background:transparent}
     .gxs-foot-own>button:disabled{opacity:.45;cursor:default;transform:none}
@@ -120,7 +120,7 @@
     .gxs-foot-own>.ops-foot-note{margin-right:auto;color:#667085;font-size:13px;min-width:0}
     .gxs-btn{height:40px;padding:0 16px;border-radius:11px;border:1px solid #d0d5dd;background:#fff;color:#344054;font:inherit;font-weight:650;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:transform .12s,background .15s,opacity .2s}
     .gxs-btn:hover{background:#f9fafb}.gxs-btn:active{transform:scale(.98)}
-    .gxs-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:#fff;box-shadow:0 6px 16px rgba(var(--primary-rgb,217,48,37),.25)}
+    .gxs-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff);box-shadow:0 6px 16px rgba(var(--primary-rgb,217,48,37),.25)}
     .gxs-btn.primary:hover{filter:brightness(1.05)}
     .gxs-btn.ghost{border-color:transparent;color:#667085}
     .gxs-btn:disabled{opacity:.45;cursor:default;transform:none}
