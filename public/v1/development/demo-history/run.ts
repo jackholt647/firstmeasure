@@ -115,6 +115,8 @@ async function buildDemoHistory(ctx: PlatformAuthContext, input: HistoryInput): 
   if (!input.repair) await run.step('commissions', () => run.commissions(plans));
   // Where those shifts went, for Timesheets › Map (tracking.ts), where Location Tracking is on.
   if (!input.repair) await run.step('tracking', () => run.tracking(plans));
+  // What customers said about the finished jobs of the last six months (feedback.ts): the Feedback app's Responses.
+  if (!input.repair) await run.step('feedback', () => run.feedbackRequests(plans));
   // No project keeps a report link to an order that was never made (a copy that failed in an earlier run or version).
   await run.step('reports.repair', () => onRealClock(() => reports.repairLinks()));
   // The organization's own activity (not on a project).
@@ -414,6 +416,16 @@ class HistoryRun {
     done.add('all');
     this.checkpoints[plan.key] = ['all'];
     return created || exists;
+  }
+
+  /** The feedback requests of the finished jobs of the last six months, and what their customers did with them. */
+  async feedbackRequests(plans: ProjectPlan[]) {
+    const { seedDemoFeedback } = await import('./feedback.js');
+    return seedDemoFeedback({
+      orgId: this.org, branchId: this.branch, now: this.now, plans,
+      projectId: plan => demoProjectId(this.org, plan.key, this.legacyIds),
+      repName: async plan => plan.kind === 'repair' ? '' : text(object((await this.persona(this.who(plan, 'rep'))).user).name)
+    });
   }
 
   /**
