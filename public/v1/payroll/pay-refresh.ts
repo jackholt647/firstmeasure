@@ -632,7 +632,9 @@ export async function refreshPayeeEarnings(orgId: string, payee: Assignee, optio
         const entry = {
           payee: paidRef, state: handling === "hold" ? "projected" : "accrued", amount_cents: delta,
           kind: delta > 0 ? kind : kind === "commission" ? "clawback" : "adjustment", subgroup: kind,
-          ...(unit.project_id ? { project_id: unit.project_id } : {}),
+          // A record that left the selection (a canceled sale) has no row to name its project; what it takes back keeps
+          // the project of what it corrects, so the clawback shows on that job.
+          ...((unit.project_id || all.find((posted) => text(posted.project_id))?.project_id) ? { project_id: unit.project_id || text(all.find((posted) => text(posted.project_id))!.project_id) } : {}),
           worked_at: handling === "normal" ? unit.earned_at : asOf, completed_at: handling === "normal" ? unit.earned_at : asOf,
           source_event_id: source, source_trigger_id: `${unit.digest.slice(0, 24) || "withdrawn"}:${entries.length}`,
           description: counted.length ? `Correction: ${label}` : label,

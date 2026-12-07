@@ -44,10 +44,27 @@ function offCyclePaymentOf(entry: JsonObject) {
   return cleanText(entry.subgroup) === "off_cycle" && Object.keys(payment).length ? payment : null;
 }
 
+/**
+ * Why an earning is what it is, as its pay rule worked it out: the rule and the flat numbers and words its formula
+ * returned under `details` (a commission's `rate_bps` and `contract_cents`, say). Nested values are left out, so
+ * nothing a formula reads but did not mean to show is published.
+ */
+function basisOf(entry: JsonObject) {
+  const metadata = asObject(entry.metadata), rule = asObject(metadata.pay_rule);
+  const details: Record<string, string | number | boolean> = {};
+  for (const [key, value] of Object.entries(asObject(metadata.details)).slice(0, 20)) {
+    if (typeof value === "number" && Number.isFinite(value)) details[key] = value;
+    else if (typeof value === "boolean") details[key] = value;
+    else if (typeof value === "string" && value.length <= 200) details[key] = value;
+  }
+  return { rule_id: cleanText(rule.rule_id), unit: cleanText(rule.unit), details };
+}
+
 function publicEntry(value: unknown) {
   const entry = asObject(value);
   const offCycle = offCyclePaymentOf(entry);
   return {
+    basis: basisOf(entry),
     off_cycle_payment: offCycle ? { paid_on: cleanText(offCycle.paid_on), reference: cleanText(offCycle.reference) } : null,
     id: cleanText(entry.id),
     state: cleanText(entry.state),

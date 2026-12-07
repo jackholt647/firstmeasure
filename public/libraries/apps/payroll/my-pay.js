@@ -151,6 +151,26 @@
     if (num(entry.applied_cents) !== 0) return pill(t('partly_in_run', 'Partly in a pay run'), 'ok');
     return pill(t('waiting_pay_run', 'Waiting for a pay run'));
   }
+  /** An amount a rule worked from, as people say it: "$18,400" when it is whole dollars. */
+  function plainMoney(cents, currency = 'USD'){
+    if (num(cents) % 100 !== 0) return money(cents, currency);
+    try { return new Intl.NumberFormat(locale(), { style:'currency', currency:clean(currency || 'USD').toUpperCase(), maximumFractionDigits:0, minimumFractionDigits:0 }).format(num(cents) / 100); }
+    catch (_) { return money(cents, currency); }
+  }
+  const percent = (bps) => `${(num(bps) / 100).toLocaleString(locale(), { maximumFractionDigits:2 })}%`;
+  /**
+   * Why an earning is what it is, from what its pay rule returned (`basis.details`): "8% of the $18,400 contract".
+   * Only shapes the sample rules use are worded; anything else falls back to the rule's own description.
+   */
+  function whyOf(details, currency){
+    const d = obj(details);
+    const has = (key) => d[key] !== undefined && d[key] !== null && d[key] !== '' && Number.isFinite(Number(d[key]));
+    if (has('rate_bps') && has('contract_cents')) return t('why_rate_of_contract', '{rate} of the {amount} contract', { rate:percent(d.rate_bps), amount:plainMoney(d.contract_cents, currency) });
+    if (has('rate_bps') && has('profit_cents')) return t('why_rate_of_profit', '{rate} of {amount} gross profit', { rate:percent(d.rate_bps), amount:plainMoney(d.profit_cents, currency) });
+    if (has('rate_bps') && has('basis_cents')) return t('why_rate_of_amount', '{rate} of {amount}', { rate:percent(d.rate_bps), amount:plainMoney(d.basis_cents, currency) });
+    if (has('hours') && has('rate_cents')) return t('why_hours_at', '{hours} hours at {rate}', { hours:num(d.hours).toLocaleString(locale(), { maximumFractionDigits:2 }), rate:money(d.rate_cents, currency) });
+    return '';
+  }
 
   function mount(root, options = {}){
     injectCss();
@@ -187,6 +207,18 @@
       const forecastTotal = forecast.reduce((sum, earning) => sum + num(earning.amount_cents), 0);
       const next = obj(result.next_payment);
       const unresolved = projectId ? [] : arr(result.unresolved);
+      // Which pay run paid (or is paying) each ledger entry, from the runs' allocations.
+      const runOf = new Map();
+      for (const payment of arr(report.payments)) for (const allocation of arr(payment.allocations)) if (clean(allocation.ledger_entry_id)) runOf.set(clean(allocation.ledger_entry_id), payment);
+      const stateOf = (entry) => {
+        const payment = runOf.get(clean(entry.id));
+        if (payment && clean(payment.status) === 'paid' && num(entry.remaining_cents) === 0) return pill(t('paid_on_date', 'Paid {date}', { date:dateLabel(payment.pay_date) }), 'ok');
+        return entryState(entry);
+      };
+      const statusOf = (shift) => clean(shift.status) === 'active' ? pill(t('on_the_clock', 'On the clock')) : ({ approved:pill(t('approved', 'Approved'), 'ok'), rejected:pill(t('rejected', 'Rejected'), 'danger') })[clean(shift.approval_status)] || pill(t('needs_approval', 'Needs approval'), 'warn');
+      const isCommission = (kind) => ['commission', 'clawback'].includes(clean(kind));
+      const earnedEntries = entries.filter((entry) => clean(entry.state) !== 'projected');
+      if (projectId) { renderProject(); return; }
       const stats = [
         stat(t('earned_not_paid', 'Earned, not paid yet'), money(totals.owed_cents, currency), '', t('owed_tip', 'What you have earned that has not been paid yet.')),
         stat(t('next_pay_date', 'Next pay date'), next.pay_date ? dateLabel(next.pay_date, { weekday:true }) : t('not_set', 'Not set'), clean(next.schedule_name), t('next_pay_date_tip', 'The next day your pay schedule pays.')),
@@ -198,7 +230,7 @@
         rows(unresolved.map((item) => `<div class="mp-row mp-col">${name(clean(item.rule_name), item.whole_rule ? '' : dateLabel(item.earned_at))}<span class="mp-reason">${esc(item.reason)}</span></div>`), ''), 'attention') : '';
       const commissionEntries = entries.filter((entry) => ['commission', 'clawback'].includes(clean(entry.kind)) && clean(entry.state) !== 'projected');
       const commissionCard = commissions ? card('commissions', t('commissions', 'Commissions'), t('commissions_tip', 'Every commission and clawback on your deals, newest first.'), commissionEntries.length,
-        table([{ label:t('deal', 'Deal') }, { label:t('earned_on', 'Earned on') }, { label:t('status', 'Status') }, { label:t('amount', 'Amount'), cls:'num' }], commissionEntries.slice(0, 100).map((entry) => `<tr>${td(name(clean(entry.project_title) || clean(entry.description) || kindLabel(entry.kind), clean(entry.kind) === 'clawback' ? kindLabel('clawback') : clean(entry.description)), t('deal', 'Deal'), 'lead')}${td(esc(dateLabel(entry.eligible_at)), t('earned_on', 'Earned on'))}${td(entryState(entry), t('status', 'Status'))}${td(esc(signed(entry.amount_cents, entry.currency || currency)), t('amount', 'Amount'), `num${num(entry.amount_cents) < 0 ? ' neg' : ''}`)}</tr>`), t('no_commissions', 'No commissions yet.'))) : '';
+        table([{ label:t('deal', 'Deal') }, { label:t('earned_on', 'Earned on') }, { label:t('status', 'Status') }, { label:t('amount', 'Amount'), cls:'num' }], commissionEntries.slice(0, 100).map((entry) => `<tr>${td(name(clean(entry.project_title) || clean(entry.description) || kindLabel(entry.kind), clean(entry.kind) === 'clawback' ? kindLabel('clawback') : [clean(entry.description), whyOf(obj(entry.basis).details, entry.currency || currency)].filter(Boolean).join(' · ')), t('deal', 'Deal'), 'lead')}${td(esc(dateLabel(entry.eligible_at)), t('earned_on', 'Earned on'))}${td(stateOf(entry), t('status', 'Status'))}${td(esc(signed(entry.amount_cents, entry.currency || currency)), t('amount', 'Amount'), `num${num(entry.amount_cents) < 0 ? ' neg' : ''}`)}</tr>`), t('no_commissions', 'No commissions yet.'))) : '';
       const owedProjects = arr(report.projects).filter((project) => num(obj(project.totals).owed_cents) > 0);
       const earnedCard = projectId
         ? card('on-this-job', t('on_this_job', 'Earned on this job'), t('on_this_job_tip', 'Everything you earned on this job and where each part stands.'), entries.filter((entry) => clean(entry.state) !== 'projected').length,
@@ -224,10 +256,58 @@
       const outsideCard = projectId ? '' : card('outside', t('paid_outside', 'Paid outside a pay run'), t('paid_outside_tip', 'Payments made to you outside a pay run. Your next pay run takes each off, so nothing is paid twice.'), outside.length,
         rows(outside.map((payment) => row(dateLabel(payment.paid_on), [kindLabel(payment.kind), clean(payment.reference)].filter(Boolean).join(' \u00b7 '), esc(money(payment.amount_cents, payment.currency || currency)))), t('none_outside', 'Nothing has been paid to you outside a pay run.')));
       const shifts = arr(data.timesheets?.timesheets).filter((shift) => !projectId || clean(shift.project_id) === projectId);
-      const statusOf = (shift) => clean(shift.status) === 'active' ? pill(t('on_the_clock', 'On the clock')) : ({ approved:pill(t('approved', 'Approved'), 'ok'), rejected:pill(t('rejected', 'Rejected'), 'danger') })[clean(shift.approval_status)] || pill(t('needs_approval', 'Needs approval'), 'warn');
       const timeCard = data.timesheets ? card('timesheets', t('my_timesheets', 'My timesheets'), t('my_timesheets_tip', 'Your clocked shifts in the last two weeks and whether each was approved.'), `${shifts.length} \u00b7 ${hours(shifts.reduce((sum, shift) => sum + (clean(shift.status) === 'closed' ? num(shift.worked_seconds) : 0), 0))}`,
         rows(shifts.map((shift) => row(dateLabel(shift.clocked_in_at, { weekday:true }), [`${timeLabel(shift.clocked_in_at)} \u2013 ${shift.clocked_out_at ? timeLabel(shift.clocked_out_at) : t('now', 'now')}`, projectId ? '' : clean(shift.project?.title)].filter(Boolean).join(' \u00b7 '), clean(shift.status) === 'closed' ? esc(hours(shift.worked_seconds)) : '\u2014', statusOf(shift))), t('no_shifts', 'No shifts in the last two weeks.'))) : '';
       root.innerHTML = `<div class="mp" data-my-pay${projectId ? ` data-project="${esc(projectId)}"` : ''}><div class="mp-wrap">${heading}<div class="mp-stats">${stats}</div>${attention}${commissionCard}${earnedCard}${forecastCard}${heldCard}${runsCard}${outsideCard}${timeCard}${result.truncated ? `<div class="mp-note">${esc(t('truncated', 'Showing your newest records.'))}</div>` : ''}</div></div>`;
+
+      /**
+       * A project's Earnings tab: only the viewer's own pay on this job. Commission first (projected, earned and paid,
+       * each with why), then any other pay on the job, the hours they clocked on it, and the pay runs that paid it.
+       * Hourly pay is worked out by the week, not by the job, so hours here are time, not money.
+       */
+      function renderProject(){
+        const earnedTotal = earnedEntries.reduce((sum, entry) => sum + num(entry.amount_cents), 0);
+        const commissionEarned = earnedEntries.filter((entry) => isCommission(entry.kind));
+        const commissionForecast = forecast.filter((earning) => isCommission(earning.kind));
+        const commissionUnresolved = forecastUnresolved;
+        const otherEarned = earnedEntries.filter((entry) => !isCommission(entry.kind));
+        const otherForecast = forecast.filter((earning) => !isCommission(earning.kind));
+        const jobShifts = arr(data.timesheets?.timesheets).filter((shift) => clean(shift.project_id) === projectId);
+        const workedSeconds = jobShifts.reduce((sum, shift) => sum + (clean(shift.status) === 'closed' ? num(shift.worked_seconds) : 0), 0);
+        const payments = arr(report.payments).filter((payment) => num(payment.amount_cents) !== 0);
+        const nothing = !earnedEntries.length && !held.length && !forecast.length && !forecastUnresolved.length && !jobShifts.length && !payments.length;
+        if (nothing) {
+          root.innerHTML = `<div class="mp" data-my-pay data-project="${esc(projectId)}"><div class="mp-wrap">${heading}<div class="mp-state" data-empty>${esc(t('nothing_on_project_yet', 'Nothing earned on this project yet.'))}</div></div></div>`;
+          return;
+        }
+        const projectStats = [
+          stat(t('earned_on_job', 'Earned'), signed(earnedTotal, currency), t('for_this_job', 'For this job'), t('earned_on_job_tip', 'Everything you have earned on this job, paid or not.')),
+          stat(t('paid', 'Paid'), money(totals.paid_cents, currency), t('for_this_job', 'For this job')),
+          stat(t('waiting_to_be_paid', 'Waiting to be paid'), money(totals.owed_cents, currency), next.pay_date ? t('next_pay_on', 'Next pay date {date}', { date:dateLabel(next.pay_date) }) : '', t('owed_tip', 'What you have earned that has not been paid yet.')),
+          ...(projection ? [stat(t('projected', 'Projected'), money(forecastTotal, currency), t('from_work_not_done', 'From work not done yet'), t('projected_tip', 'What your pay rules say you can expect from work assigned to you and not done yet. It is paid once the work is done.'))] : []),
+          ...(held.length ? [stat(t('held_for_review', 'Held for review'), signed(held.reduce((sum, entry) => sum + num(entry.amount_cents), 0), currency), t('held_sub', 'Waiting for your manager'), t('held_tip', 'A change to something already paid that your manager is reviewing. It does not count until they accept it.'), 'warn')] : [])
+        ].join('');
+        const earnedRow = (entry) => row(clean(entry.description) || kindLabel(entry.kind),
+          [clean(entry.kind) === 'clawback' ? t('clawback_reason', 'Taken back: the job no longer pays this') : whyOf(obj(entry.basis).details, entry.currency || currency), dateLabel(entry.eligible_at)].filter(Boolean).join(' \u00b7 '),
+          esc(signed(entry.amount_cents, entry.currency || currency)), stateOf(entry), num(entry.amount_cents) < 0);
+        const forecastRow = (earning) => row(clean(earning.description) || kindLabel(earning.kind),
+          [whyOf(earning.details, currency), earning.expected_on ? t('expected_on', 'Expected {date}', { date:dateLabel(earning.expected_on) }) : t('not_scheduled', 'Not scheduled')].filter(Boolean).join(' \u00b7 '),
+          esc(money(earning.amount_cents, currency)), pill(t('projected', 'Projected')));
+        const unresolvedRow = (entry) => row(clean(entry.rule_name) || t('work', 'Work'), clean(entry.reason), `<span class="mp-reason"${tip(t('not_zero', 'Not worked out, not zero'))}>${esc(t('not_worked_out_short', 'Not worked out'))}</span>`);
+        const commissionCount = commissionEarned.length + commissionForecast.length;
+        const commissionCard = commissionCount || commissionUnresolved.length ? card('commission', t('commission', 'Commission'), t('commission_on_job_tip', 'Your commission on this job: what is projected, earned and paid, and how each amount was worked out.'), commissionCount,
+          rows([...commissionEarned.map(earnedRow), ...commissionForecast.map(forecastRow), ...commissionUnresolved.map(unresolvedRow)], '')) : '';
+        const otherCard = otherEarned.length || otherForecast.length ? card('on-this-job', commissionCard ? t('other_pay_on_job', 'Other pay on this job') : t('on_this_job', 'Earned on this job'), t('on_this_job_tip', 'Everything you earned on this job and where each part stands.'), otherEarned.length + otherForecast.length,
+          rows([...otherEarned.map(earnedRow), ...otherForecast.map(forecastRow)], '')) : '';
+        const heldList = held.length ? card('held', t('held_for_review', 'Held for review'), t('held_tip', 'A change to something already paid that your manager is reviewing. It does not count until they accept it.'), held.length,
+          rows(held.map((entry) => row(clean(entry.description) || kindLabel(entry.kind), whyOf(obj(entry.basis).details, entry.currency || currency), esc(signed(entry.amount_cents, entry.currency || currency)), '', num(entry.amount_cents) < 0)), '')) : '';
+        const hoursCard = jobShifts.length ? card('hours', t('time_on_job', 'Time on this job'), t('time_on_job_tip', 'Shifts you clocked on this job. Hourly pay is worked out by the week, so it is paid with your week\u2019s hours rather than shown per job.'), hours(workedSeconds),
+          rows(jobShifts.map((shift) => row(dateLabel(shift.clocked_in_at, { weekday:true }), `${timeLabel(shift.clocked_in_at)} \u2013 ${shift.clocked_out_at ? timeLabel(shift.clocked_out_at) : t('now', 'now')}`, clean(shift.status) === 'closed' ? esc(hours(shift.worked_seconds)) : '\u2014', statusOf(shift))), '')) : '';
+        const statusLabel = { paid:[t('paid', 'Paid'), 'ok'], run:[t('being_paid', 'Being paid'), ''], draft:[t('in_a_pay_run', 'In a pay run'), ''] };
+        const runs = payments.length ? card('payments', t('pay_runs', 'Pay runs'), t('pay_runs_job_tip', 'Pay runs that paid you for this job, or are paying you.'), payments.length,
+          table([{ label:t('pay_date', 'Pay date') }, { label:t('status', 'Status') }, { label:t('amount', 'Amount'), cls:'num' }], payments.map((payment) => `<tr>${td(esc(dateLabel(payment.pay_date)), t('pay_date', 'Pay date'), 'lead')}${td(pill(...(statusLabel[payment.status] || [clean(payment.status)])), t('status', 'Status'))}${td(esc(money(payment.amount_cents, payment.currency || currency)), t('amount', 'Amount'), 'num')}</tr>`), '')) : '';
+        root.innerHTML = `<div class="mp" data-my-pay data-project="${esc(projectId)}"><div class="mp-wrap">${heading}<div class="mp-stats">${projectStats}</div>${commissionCard}${otherCard}${heldList}${hoursCard}${runs}</div></div>`;
+      }
     }
 
     async function load(){
@@ -235,11 +315,12 @@
       const current = ++token;
       if (!api?.earnings?.me) { data.loading = false; data.error = t('unavailable', 'Your pay could not be loaded.'); render(); return; }
       const today = new Date();
-      const from = new Date(today.getTime() - 13 * 86400000);
+      // A project's tab shows every shift on that job, so it looks back further than My pay's two weeks.
+      const from = new Date(today.getTime() - (projectId ? 365 : 13) * 86400000);
       const [mine, projected, timesheets] = await Promise.all([
         api.earnings.me(orgId, { ...(projectId ? { project_id:projectId } : {}), payment_limit:50 }).then((value) => ({ value })).catch((error) => ({ error })),
         options.projected === false || !api.earnings.projectedMine ? null : api.earnings.projectedMine(orgId).then((value) => ({ value })).catch((error) => ({ error })),
-        !wantsTimesheets() || !api.timesheets?.mine ? null : api.timesheets.mine(orgId, { from:dayKey(from), through:dayKey(today) }).then((value) => ({ value })).catch((error) => ({ error }))
+        !wantsTimesheets() || !api.timesheets?.mine ? null : api.timesheets.mine(orgId, { from:dayKey(from), through:dayKey(today), ...(projectId ? { limit:500 } : {}) }).then((value) => ({ value })).catch((error) => ({ error }))
       ]);
       if (destroyed || current !== token) return;
       data.loading = false;
