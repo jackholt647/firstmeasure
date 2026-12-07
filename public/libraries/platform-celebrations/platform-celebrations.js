@@ -6,6 +6,7 @@
  *   PlatformCelebrations.loadConfig(orgId, branchId)
  *   PlatformCelebrations.celebrate('small' | 'large', { force?: boolean, text?: string, devices?: string[] })
  *   PlatformCelebrations.sound('ding' | 'chime' | 'indicator')
+ *   PlatformCelebrations.sounds()   the names sound() plays (the dev console's Sounds section lists them)
  *   PlatformCelebrations.playsHere(notification)
  *   PlatformCelebrations.fromNotification(notification)
  */
@@ -266,6 +267,7 @@
     celebrate,
     indicator(){ playIndicatorSound(); return { ok: true, size: 'indicator' }; },
     sound,
+    sounds(){ return Object.keys(SOUNDS); },
     playsHere,
     deviceType,
     small(options = {}){ return celebrate('small', options); },
