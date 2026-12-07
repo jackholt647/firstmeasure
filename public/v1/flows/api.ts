@@ -84,7 +84,7 @@ export const registerFlowsApi: FastifyPluginAsync = async (app) => {
     // `reopen`: the workspace opening it (not refreshing it), so the agent asks how it can help (GP-331).
     // `restart` (development tools audience, GP-363): the conversation is set aside, so it starts again from the opening.
     // `switch` (GP-390): the carried conversation switched to another document flow, so it takes that flow's title.
-    const input = z.object({ document_id: z.string().trim().max(160).optional(), project_id: z.string().trim().max(160).optional(), contact_id: z.string().trim().max(160).optional(), continue_thread: z.string().trim().max(160).optional(), reopen: z.boolean().optional(), restart: z.boolean().optional(), switch: z.boolean().optional() }).strict().parse(request.body ?? {});
+    const input = z.object({ document_id: z.string().trim().max(160).optional(), project_id: z.string().trim().max(160).optional(), contact_id: z.string().trim().max(160).optional(), form_id: z.string().trim().max(160).optional(), continue_thread: z.string().trim().max(160).optional(), reopen: z.boolean().optional(), restart: z.boolean().optional(), switch: z.boolean().optional() }).strict().parse(request.body ?? {});
     const ctx = await auth(request);
     const { ensureAgenticFlowConversation } = await import("./agentic.js");
     if (input.document_id) {
@@ -94,6 +94,11 @@ export const registerFlowsApi: FastifyPluginAsync = async (app) => {
     }
     // A project's conversation is everyone's who may see projects (GP-331).
     if (input.project_id && !hasPermission(ctx, "view_projects|manage_projects")) throw forbidden("permission_denied", "Project access is required.");
+    // A form's (GP-584, the form builder): whoever may change the company's forms, about a form of this organization.
+    if (input.form_id) {
+      if (!hasPermission(ctx, "manage_company_settings")) throw forbidden("permission_denied", "Company settings permission is required.");
+      await (await import("../forms/service.js")).getForm(ctx, input.form_id);
+    }
     const { restart, ...about } = input;
     // A chained conversation with a subject of its own (GP-377) restarts in a new one with that subject.
     const restarted = restart ? await (await import("./agentic-editor.js")).restartAgenticConversation(ctx, param(request, "flowId"), about) : "";
@@ -114,7 +119,7 @@ export const registerFlowsApi: FastifyPluginAsync = async (app) => {
   });
   app.get("/organizations/:orgId/agentic/:flowId/beginning", access, async (request) => {
     const ctx = await auth(request);
-    const about = Object.fromEntries(["document_id", "project_id", "contact_id"].map((key) => [key, query(request, key).slice(0, 160)]).filter(([, value]) => value));
+    const about = Object.fromEntries(["document_id", "project_id", "contact_id", "form_id"].map((key) => [key, query(request, key).slice(0, 160)]).filter(([, value]) => value));
     if (about.project_id && !hasPermission(ctx, "view_projects|manage_projects")) throw forbidden("permission_denied", "Project access is required.");
     const { agenticBeginning } = await import("./agentic-editor.js");
     return { ok: true, beginning: await agenticBeginning(ctx, param(request, "flowId"), about) };

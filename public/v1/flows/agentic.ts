@@ -42,7 +42,7 @@ import { createSharedThread, findSharedThread, sharedThreadLock } from "../assis
 export const AGENTIC_SUBJECT = "agentic-flow:";
 const ID = /^[a-z0-9][a-z0-9_.:-]{0,159}$/i;
 
-type Subject = { document_id?: string; project_id?: string; contact_id?: string };
+type Subject = { document_id?: string; project_id?: string; contact_id?: string; form_id?: string };
 /**
  * The flow needs a project before its work (GP-342): `agent.ensure` names `"project"`, on a flow about a project, or about
  * a document (GP-512: its draft is made on the project once it is picked).
@@ -69,7 +69,7 @@ export function personalParts(record: string) {
  */
 export function agenticSubject(flow: FlowDefinition & { id?: string }, flowId: string, subject: Subject, userId = "") {
   const kind = flow.agent?.subject || "none";
-  let record = kind === "document" ? cleanText(subject.document_id) : kind === "project" ? cleanText(subject.project_id) : "";
+  let record = kind === "document" ? cleanText(subject.document_id) : kind === "project" ? cleanText(subject.project_id) : kind === "form" ? cleanText(subject.form_id) : "";
   if (record && !ID.test(record)) throw badRequest("agentic_flow_subject_invalid", "That record id is not valid.");
   if (!record && ensuresProject(flow) && cleanText(userId)) record = personalRecord(cleanText(userId), cleanText(subject.contact_id));
   if (kind !== "none" && !record) throw badRequest("agentic_flow_subject_required", `This flow works on a ${kind}: say which.`);
@@ -216,7 +216,7 @@ export function agenticOpeningLines(ctx: PlatformAuthContext, flowId: string, su
  * What a domain adds to the flow's prompt on every turn (GP-342: the report order's project, its address and report, and
  * what the company may order). `record` is the conversation's record ("" or a personal one before a project is picked).
  */
-type About = { project_id?: string; contact_id?: string; document_id?: string };
+type About = { project_id?: string; contact_id?: string; document_id?: string; form_id?: string };
 const CONTEXTS = new Map<string, (ctx: PlatformAuthContext, about: About) => Promise<string>>();
 export function registerAgenticContext(flowId: string, context: (ctx: PlatformAuthContext, about: About) => Promise<string>) { CONTEXTS.set(flowId, context); }
 /**
@@ -227,6 +227,8 @@ export function agenticAbout(flow: FlowDefinition, record: string): About {
   const personal = personalParts(record);
   if (personal) return personal.contactId ? { contact_id: personal.contactId } : {};
   if (flow.agent?.subject === "document" && record) return { document_id: record };
+  // GP-584: the form builder's conversation is about one website form.
+  if (flow.agent?.subject === "form" && record) return { form_id: record };
   return flow.agent?.subject === "project" && record ? { project_id: record } : {};
 }
 export const AGENTIC_REOPEN_SOURCE = "agentic_flow_reopen";
@@ -406,6 +408,12 @@ const safeJson = (value: unknown) => { try { return JSON.parse(String(value || "
 
 /** A conversation kept with a document is everyone's who may see it (GP-331): checked again on every turn. */
 async function requireConversationAccess(ctx: PlatformAuthContext, flow: AgenticFlow, record: string) {
+  // A form's conversation (GP-584) is for those who may change the company's forms, about a form of this organization.
+  if (flow.definition.agent!.subject === "form" && record) {
+    if (!hasPermission(ctx, "manage_company_settings")) throw forbidden("permission_denied", "Company settings permission is required.");
+    await (await import("../forms/service.js")).getForm(ctx, record);
+    return;
+  }
   if (flow.definition.agent!.subject !== "document" || !record || isPersonalRecord(record)) return;
   const [{ readDocumentInstance }, { requireDocumentDepartmentAccess }] = await Promise.all([import("../documents/storage.js"), import("../documents/service.js")]);
   const document = await readDocumentInstance(ctx.orgId, record).catch(() => null);
@@ -435,7 +443,8 @@ export async function agenticFlowConversationContext(ctx: PlatformAuthContext | 
   const agent = flow.definition.agent!;
   await requireConversationAccess(ctx, flow, parsed.record);
   const personal = isPersonalRecord(parsed.record);
-  const record = parsed.record && !personal ? `\nThis conversation is about ${agent.subject === "document" ? "the document" : "the project"} ${parsed.record}: pass that id (${agent.subject === "document" ? "document_id" : "project_id"}) to tools that need it.` : "";
+  const [noun, idKey] = agent.subject === "document" ? ["the document", "document_id"] : agent.subject === "form" ? ["the website form", "form_id"] : ["the project", "project_id"];
+  const record = parsed.record && !personal ? `\nThis conversation is about ${noun} ${parsed.record}: pass that id (${idKey}) to tools that need it.` : "";
   // Ensuring a project (GP-342): before it has one, finding it is the first thing to do.
   const projectFirst = ensuresProject(flow.definition) && (personal || !parsed.record) ? `
 
@@ -686,6 +695,7 @@ export const agenticFlowTools: AgentTool[] = [
       if (!flow) return toolError(`"${cleanText(args.flow)}" is not an agentic flow here.`);
       const kind = flow.definition.agent!.subject || "none";
       if (kind === "document") return toolError("This flow works on a document: open it from that document.");
+      if (kind === "form") return toolError("This flow works on a website form: it opens from Settings, Forms and Leads.");
       const project = kind === "project" && cleanText(args.project_id) ? await visibleProject(run.ctx, cleanText(args.project_id)) : null;
       if (cleanText(args.project_id) && kind === "project" && !project) return toolError("That project was not found, or you may not see it.");
       if (kind === "project" && !project && !ensuresProject(flow.definition)) return toolError("This flow needs a project: find it first (search_platform) and pass project_id.");

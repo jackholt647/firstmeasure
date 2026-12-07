@@ -460,7 +460,7 @@ agent: {
              | "project_picker" | "report_order" | "report_status", widget?, version?, config?, step?, setup_step?, show_title?, description?, ask? }],
   ensure: (SetupStepId | "project")[],  // setup steps it needs answered: asked as widgets while unanswered; "project" (GP-342): below
   next?: { flow, label? },      // the agentic flow it chains into, in the same workspace
-  subject: "document" | "project" | "none"   // one conversation per document, per project, or for the organization (GP-331)
+  subject: "document" | "project" | "form" | "none"   // one conversation per document, per project, per website form (GP-584), or for the organization (GP-331)
 }
 Step.agent = { say: [], instructions?, widgets?: WidgetId[],     // what the agent is told about the step, and its widgets
   replies?: [{ label, say?: [], open?: WidgetId, next?: true }], composer_placeholder?, done?: [],
@@ -938,6 +938,14 @@ never docks over the document. `documents/viewer-flow.ts` gives the agent the do
 and answers by kind and status; the shared document tools edit it. A viewer is registered with
 `registerAgenticDocumentViewer`: it is never remembered on a draft as its flow. Viewing a document holds the project
 window's details tray like a document flow (`syncDetailsTrayHold`). Run `tests/document-viewer-flow.test.ts`.
+
+**The form builder** (GP-584, Jack 2026-12-07). A website form opened from Settings › Forms is the agentic flow
+`flow_template/form_build` about it (`subject: "form"`, opener subject `{ form_id }`; the route checks
+`manage_company_settings` and that the form is the organization's), full screen over the Settings app
+(`FirstMateSettingsFullScreen`) with `header: false` and the builder's own bar (back, name, widget tabs, Agent, Publish).
+Its widgets are host widgets drawn by `apps/settings/forms.js` (preview; build, style, pricing and settings beside the
+preview; submissions); `forms/form-flow.ts` registers its context, opening and reopen line. See
+[forms](forms.md), "Authoring".
 
 **Dev mode** (GP-319). The dev console's **Agentic flows** section ([dev console](dev-console.md),
 `dev-console/sections/agentic-flows.js`) lists the flow open on the page first, then the organization's agentic flows

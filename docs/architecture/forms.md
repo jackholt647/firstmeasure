@@ -234,16 +234,42 @@ template (`call_in_lead`) is a starting point.
 
 ## Authoring
 
-The editor's tabs are AI, Build, Style, Pricing, Settings and Submissions. Build
-holds every block, including the form-level wording (introduction, buttons, the
-thank-you screen). Style holds only look: colors, font, header, corners, flow.
-Settings holds staff entry, what happens on submission and, once published, the
-embed code and share link (not for a staff-only form). The draft autosaves.
+**The library** (GP-584) is one title ("Create your first form", or "Forms" with
+the list once there are some) and a dense grid of starting points: "Create your
+own" first (an empty form the builder's agent builds from what the person says;
+the copy never says AI), then the `form_template` entries, each colored by its
+category and tagged by where it goes (`Embed`: a website or a link; `Staff`: the
+New menu) and what it does (Lead, Booking, Estimate). No descriptions. A pick
+creates the form and opens its builder.
 
-Beside the tabs sits the **form preview widget**: the real public embed running
-the unsaved draft through authenticated preview routes
-(`/v1/forms/organizations/:orgId/preview/*`). Submitting in the preview prices
-the answers and creates nothing.
+**The form builder** (GP-584) is the agentic flow `flow_template/form_build`
+(config library; [flows](flows.md), "Agentic flows"), about one form (agent
+`subject: "form"`, `form_id`: one conversation per form, shared by the company,
+for those with `manage_company_settings`). It opens **full screen in Settings**
+(`FirstMateSettingsFullScreen.open`, in `apps/settings/forms.js`): it covers the
+Settings app's title, categories and sub-tabs, in a rounded card with a grey
+margin, with its own bar: Forms (back), the name, the save state, the widget
+tabs, Agent (the conversation off and on) and Publish. The conversation is on
+the left; the form's widgets are the flow's host widgets, drawn by `forms.js`:
+`preview` (the form alone, wide), `build`, `style`, `pricing` and `settings`
+(each panel beside the preview; one preview instance moves into the widget
+shown) and `submissions`. `forms/form-flow.ts` gives the agent the form every
+turn, its opening line (an empty form asks what it is for; a started one says
+what it does) and the answers to tap. The agent changes the saved draft with
+the forms tools; the builder saves before each turn and reads the form again
+after each reply. Without the assistant (or the flow), the same widgets are tabs.
+
+Build holds every block, including the form-level wording (introduction,
+buttons, the thank-you screen). Style holds only look: colors, font, header,
+corners, flow. Settings holds staff entry, what happens on submission and, once
+published, the embed code and share link (not for a staff-only form). The draft
+autosaves.
+
+The **form preview widget** is the real public embed running the unsaved draft
+through authenticated preview routes (`/v1/forms/organizations/:orgId/preview/*`).
+Submitting in the preview prices the answers and creates nothing.
+
+Run `tests/forms-api.test.ts` ("The form builder") for changes here.
 
 ## Widgets and the assistant
 
@@ -265,12 +291,11 @@ changed from any conversation; the assistant places the preview or submissions
 widget beside the chat. `forms_save` validates a complete definition and saves
 the draft; only `forms_publish` changes what visitors see.
 
-The editor's **AI tab** is that same assistant, mounted with
-`PlatformAssistant.mountSurface` in a private conversation whose subject is
-`form:<id>` (`POST /v1/forms/organizations/:orgId/forms/:formId/conversation`).
-The subject adds the form as context and tells the assistant the preview is
-already on screen. The editor saves before the conversation starts and re-reads
-the form after each turn.
+The builder's conversation is that same assistant in the agentic flow
+`form_build` (above); there `forms_show` places nothing, since the form's own
+widgets are beside it (`agentic_flow_show`). The older private conversation
+whose subject is `form:<id>` (`POST /v1/forms/organizations/:orgId/forms/:formId/conversation`)
+is kept for conversations already in it; the settings editor no longer opens it.
 
 ## Brand
 
