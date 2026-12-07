@@ -107,7 +107,7 @@ async function buildDemoHistory(ctx: PlatformAuthContext, input: HistoryInput): 
   };
   await Promise.all(Array.from({ length: Math.max(1, input.concurrency ?? 4) }, worker));
   if (!input.repair) await run.step('payments.finish', () => payments.finish());
-  // The time clock last, over the jobs just written: about three weeks of shifts for Timesheets, then their pay.
+  // The time clock last, over the jobs just written: six weeks of one hourly group's shifts, their reviews, pay and pay runs.
   if (!input.repair) await run.step('timesheets', () => run.timesheets(plans));
   // Where those shifts went, for Timesheets › Map (tracking.ts), where Location Tracking is on.
   if (!input.repair) await run.step('tracking', () => run.tracking(plans));
@@ -1024,8 +1024,8 @@ Here is invoice ${text(made.invoice_number)} for ${amount} (${inv.label}), due $
   }
 
   /**
-   * About three weeks of time clock shifts on the jobs just written, reviewed as a manager would, and what the approved
-   * hours earned (timesheets.ts). Only where the organization has the time clock.
+   * Six weeks of one hourly group's time clock on the jobs just written, reviewed as an office would, paid in pay runs
+   * (timesheets.ts). Only where the organization has the time clock; pay runs only with Payroll's pay runs on.
    */
   async timesheets(plans: ProjectPlan[]) {
     const { isCapabilityEnabled } = await import('../../platform/capabilities.js');
