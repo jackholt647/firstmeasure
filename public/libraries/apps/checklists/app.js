@@ -1144,8 +1144,8 @@
     };
 
     // Checklist settings (GP-1, GP-72): the organization's default checklists, listed on the left and edited on the
-    // right like a project checklist, without the ticking. Which stages each is added in is set in the Automations Hub
-    // ("See Advanced Controls"). The gear in the header (on a phone, More) opens them in the one shared settings window
+    // right like a project checklist, without the ticking. "See Advanced Controls" opens Settings › Automations
+    // (GP-618). The gear in the header (on a phone, More) opens them in the one shared settings window
     // over the tab (AppChrome.settingsModal, GP-624); closing it leaves the tab as it was. Read and saved through the
     // `checklist-defaults` provider and the `checklists.defaults.save` action.
     const defaults = { loading:false, error:'', value:null, selected:'', focus:'', newType:'todo', pending:0, queue:Promise.resolve() };
@@ -1212,20 +1212,18 @@
       change(items);
       changeDefault(key, { items:items.filter((item) => item.title) });
     };
-    // The Automations Hub is a portal app: open it in the portal that holds this project window, and close the window.
+    // See Advanced Controls opens Settings › Automations (GP-618; it opened the Automations Hub before): in the portal
+    // that holds this project window, closing the window.
     const hubHost = () => {
       let target = window;
       try { while (target.parent !== target && target.parent.Portal?.navigation) target = target.parent; } catch (_) { /* foreign parent */ }
       return target;
     };
-    const hubAvailable = () => {
-      const hasApp = hubHost().Portal?.currentUser?.hasApp;
-      return !!hubHost().Portal?.navigation && (typeof hasApp !== 'function' || hasApp('portal.automations_hub'));
-    };
+    const hubAvailable = () => !!hubHost().Portal?.navigation;
     const openAutomationsHub = () => {
       const host = hubHost();
       const navigation = host.Portal?.navigation;
-      (navigation?.navigate || navigation?.push)?.call(navigation, { tab:'automations_hub' }, { source:'checklist-settings-advanced', ownedKeys:['tab'] });
+      (navigation?.navigate || navigation?.push)?.call(navigation, { tab:'company_settings', sub:'automations', settingsView:'', settingsEntity:'' }, { source:'checklist-settings-advanced', ownedKeys:['tab', 'sub', 'settingsView', 'settingsEntity'] });
       try {
         const name = String(window.name || '');
         const windows = window.parent !== window ? window.parent.FirstMateProjectWindows : null;
@@ -1298,7 +1296,7 @@
     };
     const settingsHtml = () => {
       const value = defaults.value;
-      const advanced = hubAvailable() ? `<button class="fmcl-btn fmcl-def-advanced" type="button" data-fmcl-advanced aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_1f82a9db4e55ee","See Advanced Controls") ?? "See Advanced Controls")}" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_378fe929a360bf","Which stages of each pipeline add these checklists, and every other automation") ?? "Which stages of each pipeline add these checklists, and every other automation")}"><i class="fas fa-diagram-project" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("checklists","m_1f82a9db4e55ee","See Advanced Controls") ?? "See Advanced Controls")}</span></button>` : '';
+      const advanced = hubAvailable() ? `<button class="fmcl-btn fmcl-def-advanced" type="button" data-fmcl-advanced aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_1f82a9db4e55ee","See Advanced Controls") ?? "See Advanced Controls")}" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_7038a0dbc6b72d","What happens automatically to new leads and at each stage of your pipelines.") ?? "What happens automatically to new leads and at each stage of your pipelines.")}"><i class="fas fa-bolt" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("checklists","m_1f82a9db4e55ee","See Advanced Controls") ?? "See Advanced Controls")}</span></button>` : '';
       const head = `<div class="fmcl-set-intro"><p class="fmcl-sub">${(globalThis.PlatformLanguage?.htmlText("checklists","m_387824e7b68078","The checklists every new project starts with") ?? "The checklists every new project starts with")}</p>${advanced}</div>`;
       if (!value) {
         const body = defaults.error

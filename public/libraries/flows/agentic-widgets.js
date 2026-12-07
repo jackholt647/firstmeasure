@@ -71,8 +71,8 @@
     .fmafw [hidden]{display:none!important}
     .fmafw.is-wide{max-width:none;height:100%;min-height:460px;padding:4px 0 0}
     .fmafw.is-wide .fmafw-body{flex:1}
-    .fmafw-hub{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
-    .fmafw-hub>.fmah{flex:1;min-height:0}
+    .fmafw-automations{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
+    .fmafw-automations>.fmau-shell{flex:1;min-height:0}
     .fmafw-projects .fmafw-head{display:flex;align-items:flex-start;gap:12px}
     .fmafw-projects .fmafw-head>div{flex:1;min-width:0}
     .fmafw-new{display:inline-flex;align-items:center;gap:7px;flex:none;border:0;border-radius:9px;padding:9px 14px;font:inherit;font-size:13px;font-weight:650;cursor:pointer;background:var(--primary,#1570ef);color:var(--on-primary,#fff)}
@@ -101,7 +101,7 @@
     .fmaf-live .fmafw{padding:0;gap:10px;max-width:none}
     .fmaf-live .fmafw-head h3{font-size:15px}
     .fmaf-live .fmafw.is-wide{height:auto;min-height:0}
-    .fmaf-live .fmafw-hub{min-height:420px}
+    .fmaf-live .fmafw-automations{min-height:420px}
     .fmaf-live .fmafw-foot{gap:8px}
     .fmaf-live .fmafw-done{min-height:40px;padding:9px 20px}
     .fmaf-live .fmafw-projects .fmafw-head{flex-wrap:wrap}
@@ -431,53 +431,41 @@
     }
   };
 
-  // ---- source: automations. The Automations hub's chart and setup, embedded (GP-337).
-  const list = (value) => Array.isArray(value) ? value : [];
+  // ---- source: automations. The organization's automations as CRM settings › Automations shows them (the Automations
+  // app, apps/automations/app.js, docs/architecture/automations-app.md): new leads, its pipelines and contacts, each in
+  // words with its switch, without the app's own assistant (the agent is beside it). GP-618: it was the Automations
+  // Hub's chart (GP-337); the hub is off unless an organization turns it on.
+  const automationsApp = () => root.FirstMateAutomations?.mount ? Promise.resolve(root.FirstMateAutomations)
+    : Promise.resolve(root.FirstMateEmbeddableApps?.need ? root.FirstMateEmbeddableApps.need('FirstMateAutomations') : null).then((found) => found?.mount ? found : root.FirstMateAutomations);
   const automationsSource = {
     mount(el, ctx){
       const ref = object(ctx.widget), orgId = text(ctx.orgId);
       const ui = frame(el, ref, text(ref.label), '');
-      const apps = root.FirstMateEmbeddableApps;
-      if (!apps?.mount) { ui.unavailable(); return { destroy(){} }; }
       el.querySelector('.fmafw')?.classList.add('is-wide');
       ui.body.innerHTML = '';
-      const host = document.createElement('div'); host.className = 'fmafw-hub'; ui.body.append(host);
+      const host = document.createElement('div'); host.className = 'fmafw-automations'; ui.body.append(host);
       let alive = true, instance = null, said = false;
-      /** What the chart shows now, in words: where new leads go, the boards and the flows. */
-      function words(){
-        const view = object(instance?.view?.());
-        const boards = list(view.boards).map(object), flows = list(view.flows).map(object);
-        const name = (id) => text(boards.find((board) => text(board.id) === text(id))?.name) || text(id);
-        const first = list(view.leads).map(object).find((lead) => lead.fallback) || null;
-        return [
-          first?.to ? t('agentic_automations_leads', 'New leads go onto {board}.', { board: name(first.to) }) : t('agentic_automations_waiting', 'New leads wait in New leads until someone picks a board.'),
-          boards.length ? t('agentic_automations_boards', 'Boards: {names}.', { names: boards.map((board) => text(board.name)).filter(Boolean).join(', ') }) : t('agentic_automations_no_boards', 'No boards yet.'),
-          flows.length ? t('agentic_automations_flows', 'Flows: {names}.', { names: flows.map((flow) => text(flow.name)).filter(Boolean).join(', ') }) : ''
-        ].filter(Boolean).join(' ');
-      }
       function finish(lead){
         if (said || !alive) return;
         said = true;
         ui.note(t('agentic_widget_saved', 'Saved'), 'done');
-        ctx.say?.([lead, words()].filter(Boolean).join(' '));
+        ctx.say?.(lead);
         setTimeout(() => ctx.done?.(), 600);
       }
       ui.done.addEventListener('click', () => finish(t('agentic_automations_done', 'My automations are set.')));
-      // The hub's own setup finished (its answers are saved): that is the answer.
-      host.addEventListener('fmah:setup-finished', (event) => {
-        const status = text(event.detail?.status);
-        if (status === 'completed') finish(t('agentic_automations_setup_done', 'I set up my flow.'));
-      });
-      // The hub is the Automations Hub tab's own app (surface portal_tab, its access and visibility), drawn embedded.
-      Promise.resolve(apps.mount(host, 'portal.automations_hub', { orgId, surface: 'portal_tab', params: { embedded: true } })).then(async (mounted) => {
-        if (!alive) { try { mounted?.destroy?.(); } catch (_) {} return; }
-        instance = mounted;
-        if (!instance || instance.denied) { ui.unavailable(t('agentic_automations_unavailable', 'You can’t see your automations here.')); return; }
-        await instance.ready?.();
+      automationsApp().then(async (app) => {
+        if (!alive) return;
+        if (!app?.mount) { ui.unavailable(t('agentic_automations_unavailable', 'You can’t see your automations here.')); return; }
+        instance = app.mount(host, {
+          orgId, branchId: 'default', chat: false,
+          scope: { groups: ['new_leads', 'pipeline', 'contacts'] },
+          toast: (message, ok) => { if (ok === false) ui.note(text(message), 'error'); }
+        });
+        await instance?.ready;
         if (!alive) return;
         ui.done.hidden = false; ui.done.disabled = false;
       }).catch((error) => { if (alive) ui.unavailable(text(error?.message)); });
-      return { refresh(){}, destroy(){ alive = false; try { instance?.destroy?.(); } catch (_) {} } };
+      return { refresh(){ instance?.reload?.(); }, destroy(){ alive = false; try { instance?.destroy?.(); } catch (_) {} } };
     }
   };
 

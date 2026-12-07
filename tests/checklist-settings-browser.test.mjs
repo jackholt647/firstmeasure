@@ -150,13 +150,13 @@ test('Checklist settings: default checklists listed left, edited right without c
     const later = (await saves(page)).slice(7);
     assert.deepEqual(later.map(({ expected_revision, ...rest }) => rest), [{ create: { title: 'Untitled checklist' } }, { add_from_checklist_id: 'cl_walk' }, { remove: ['crew_safety'] }]);
 
-    // See Advanced Controls opens the Automations Hub in the portal.
+    // See Advanced Controls opens Settings › Automations in the portal (GP-618: it opened the Automations Hub before).
     await page.locator('[data-fmcl-advanced]').click();
-    assert.deepEqual((await page.evaluate(() => window.__routes)).map((entry) => entry.route), [{ tab: 'automations_hub' }]);
+    assert.deepEqual((await page.evaluate(() => window.__routes)).map((entry) => entry.route), [{ tab: 'company_settings', sub: 'automations', settingsView: '', settingsEntity: '' }]);
     await mount(page, { hub: false });
     await page.locator('[data-fmcl-settings-open]').click();
     await page.waitForSelector('[data-fmcl-def-editor]');
-    assert.equal(await page.locator('[data-fmcl-advanced]').count(), 0, 'no button for someone without the Automations Hub');
+    assert.equal(await page.locator('[data-fmcl-advanced]').count(), 1, 'the button does not depend on the Automations Hub');
 
     await page.locator('[data-settings-modal-close]').click();
     assert.equal(await page.locator('[data-fmcl-settings-panel], .fm-settings-modal').count(), 0, 'the X closes the window over the checklists');
