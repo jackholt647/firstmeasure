@@ -4,7 +4,9 @@
  * Public API:
  *   PlatformCelebrations.configure({ mode: 'on' | 'small_only' | 'off' })
  *   PlatformCelebrations.loadConfig(orgId, branchId)
- *   PlatformCelebrations.celebrate('small' | 'large', { force?: boolean, text?: string })
+ *   PlatformCelebrations.celebrate('small' | 'large', { force?: boolean, text?: string, devices?: string[] })
+ *   PlatformCelebrations.sound('ding' | 'chime' | 'indicator')
+ *   PlatformCelebrations.playsHere(notification)
  *   PlatformCelebrations.fromNotification(notification)
  */
 (function(){
@@ -110,6 +112,19 @@
     });
   }
 
+  // One struck bell: a note to act on now (a new lead), distinct from the two-note indicator every notification plays.
+  function playDingSound(){
+    playTone({
+      volume: 0.26,
+      duration: 1.6,
+      notes: [
+        { freq: 1318.51, at: 0, len: 1.45, gain: 0.95 },
+        { freq: 2637.02, at: 0, len: 0.7, gain: 0.32 },
+        { freq: 3951.07, at: 0, len: 0.28, gain: 0.14 }
+      ]
+    });
+  }
+
   function playLargeSound(){
     playTone({
       volume: 0.30,
@@ -191,7 +206,39 @@
     return requested;
   }
 
+  /** The app-experience device type of this page (desktop or mobile), sorted as App experience sorts it. */
+  function deviceType(){
+    try {
+      const type = root.FirstMateEmbeddableApps?.device?.()?.type;
+      if (type) return String(type);
+    } catch (error) {}
+    return (root.innerWidth || root.document?.documentElement?.clientWidth || 0) <= 820 ? 'mobile' : 'desktop';
+  }
+
+  function deviceAllowed(devices){
+    const list = Array.isArray(devices) ? devices.map(clean).filter(Boolean) : [];
+    return !list.length || list.includes(deviceType());
+  }
+
+  function notificationCelebration(notification = {}){
+    const celebration = notification.celebration || notification.context?.celebration;
+    return celebration && typeof celebration === 'object' && !Array.isArray(celebration) ? celebration : {};
+  }
+
+  /** Whether a notification's celebration is for this device (`celebration.devices`, every device when absent). */
+  function playsHere(notification = {}){
+    return deviceAllowed(notificationCelebration(notification).devices);
+  }
+
+  const SOUNDS = { indicator: playIndicatorSound, ding: playDingSound, chime: playSmallSound };
+  function sound(name = 'indicator'){
+    const play = SOUNDS[clean(name).toLowerCase()] || playIndicatorSound;
+    play();
+    return { ok: true, sound: SOUNDS[clean(name).toLowerCase()] ? clean(name).toLowerCase() : 'indicator' };
+  }
+
   function celebrate(size = 'small', options = {}){
+    if (!deviceAllowed(options.devices)) return { ok: false, skipped: true, reason: 'device' };
     const finalSize = effectiveSize(size, options);
     if (!finalSize) return { ok: false, skipped: true, reason: 'disabled' };
     const text = options.text || options.message || options.title || '';
@@ -206,11 +253,11 @@
   }
 
   function fromNotification(notification = {}){
-    const celebration = notification.celebration || notification.context?.celebration || {};
+    const celebration = notificationCelebration(notification);
     const size = celebration.size || notification.celebration_size || notification.context?.celebration_size || '';
     const text = celebration.text || celebration.message || notification.celebration_text || notification.context?.celebration_text || notification.body || '';
     if (!size) return { ok: false, skipped: true, reason: 'no_celebration' };
-    return celebrate(size, { text });
+    return celebrate(size, { text, devices: celebration.devices });
   }
 
   root.PlatformCelebrations = {
@@ -218,6 +265,9 @@
     loadConfig,
     celebrate,
     indicator(){ playIndicatorSound(); return { ok: true, size: 'indicator' }; },
+    sound,
+    playsHere,
+    deviceType,
     small(options = {}){ return celebrate('small', options); },
     large(options = {}){ return celebrate('large', options); },
     fromNotification,
