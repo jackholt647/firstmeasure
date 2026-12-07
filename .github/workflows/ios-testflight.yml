@@ -26,7 +26,7 @@ on:
 
 jobs:
   testflight:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 40
     env:
       CONFIGURATION: ${{ inputs.configuration || (github.ref_name == 'testflight/prod' && 'Production') || 'Development' }}
@@ -40,6 +40,13 @@ jobs:
           for name in ASC_KEY_ID ASC_ISSUER_ID APPLE_TEAM_ID; do
             [ -n "${!name}" ] || { echo "Missing repository secret $name"; exit 1; }
           done
+      - name: Use the newest Xcode 26
+        # App Store Connect only accepts builds made with the iOS 26 SDK or later.
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          [ -n "$XCODE" ] || { echo "No Xcode 26 on this runner"; ls -d /Applications/Xcode*; exit 1; }
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
       - run: brew install xcodegen
       - name: Write the App Store Connect key
         env:

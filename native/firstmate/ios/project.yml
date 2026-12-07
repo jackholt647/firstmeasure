@@ -45,6 +45,8 @@ targets:
         WKAppBoundDomains: [dev.1m8.ai, 1m8.ai, app.1m8.ai]
         NSMicrophoneUsageDescription: Use the microphone for calls and audio notes you start.
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        # iPad multitasking needs every orientation, or App Store Connect refuses the upload.
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UIFileSharingEnabled: false
         # HTTPS only: exempt from US export filing, so App Store Connect stops asking on every upload.
         ITSAppUsesNonExemptEncryption: false
