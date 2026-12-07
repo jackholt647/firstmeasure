@@ -193,7 +193,7 @@ export const feedbackTools: AgentTool[] = [
     // this conversation, and the request goes out after; when requests go out by themselves is offered once it is sent.
     if (!before.set_up && args.setup_done !== true) {
       const flow = await agenticSubflow(run, FEEDBACK_SEND_SUBFLOW, { project_id: projectId });
-      if (flow) return { ok: true, sent: false, not_sent_yet: "Feedback is not set up yet, so nothing was sent. Run the quick setup below with the person, then call feedback_request_send again with setup_done true to send it.", needs: [agenticSubflowNotice(flow)] };
+      if (flow) return { ok: true, sent: false, not_sent_yet: "Feedback is not set up yet, so nothing was sent. Run the quick setup below with the person, one question at a time over the next messages. Do not call feedback_request_send again until it is done (or they say to send it as it is); then call it with setup_done true.", needs: [agenticSubflowNotice(flow)] };
     }
     if (!before.set_up && args.setup_done === true && hasPermission(ctx, MANAGE)) {
       // They went through it and kept the defaults (or skipped it): Feedback is set up as it stands, so the next request just goes.
@@ -250,8 +250,10 @@ Asking a customer for a review (the project Overview's Ask for a review, or the 
 export const FEEDBACK_SEND_SUBFLOW = "feedback";
 /** The setup flow's step that sets up when requests go out by themselves: the full setup asks it last; sending one never does. */
 export const FEEDBACK_AUTOMATION_STEP = "when";
+/** The setup flow's step that asks the channels: the quick setup's opening already says them with the message. */
+const FEEDBACK_CHANNELS_STEP = "how";
 const QUICK_SETUP_STEPS = [
-  "How it looks: show how the request reaches the customer and the message they get (feedback_read; text and email by default). Ask whether it reads right (Looks good / Make it shorter / More casual); save channels or wording they change with feedback_settings_save (keep {{link}}).",
+  "How it looks: ask whether the message reads right (Looks good / Make it shorter / More casual); save wording they change with feedback_settings_save (keep {{link}}).",
   "Public reviews: ask whether customers who rate them highly should be sent on to leave a public review (Google, Yelp...). Everyone rates privately first. If not: reviews mode never.",
   "Where: find their review pages with feedback_review_pages_find (ask for the company name and address or city when it needs them), say what it found and let them pick or paste a link (feedback_review_page_add), or skip it for now.",
   "How many stars: who is invited to post publicly (4 and 5 stars / Only 5 stars / Everyone): feedback_settings_save reviews mode threshold with threshold, or always."
@@ -260,7 +262,7 @@ async function quickSetupSteps(run: AgentRun) {
   try {
     const { readFlow } = await import("../flows/service.js");
     const flow = await readFlow(run.orgId, FEEDBACK_SETUP_FLOW_ID);
-    const steps = flow.definition.steps.filter((step) => step.id !== FEEDBACK_AUTOMATION_STEP && step.next !== null && cleanText(step.agent?.instructions))
+    const steps = flow.definition.steps.filter((step) => step.id !== FEEDBACK_AUTOMATION_STEP && step.id !== FEEDBACK_CHANNELS_STEP && step.next !== null && cleanText(step.agent?.instructions))
       // The full setup's "Then go on to ..." is its own order; here the order is the steps' and the request goes out after.
       .map((step) => `${step.title}: ${cleanText(step.agent?.instructions).replace(/\s*Then go on to [^.]*\.?/g, "").replace(/\s*When they say it looks good, finish\.?/g, "")}`);
     if (steps.length) return steps;
@@ -284,7 +286,9 @@ Does that read right?` : "";
     why: "Customer feedback is not set up yet, so a request would go out with the default wording and no review page.",
     opening: `Sure. Feedback isn't set up yet, so let's go over a couple of things first, then I'll send it.${look}`,
     steps: [
-      "Say in one line that feedback is not set up yet and you will go over a couple of things, then send it. Ask one question at a time, each with suggested replies.",
+      "Say in one line that feedback is not set up yet and you will go over a couple of things, then send it. Ask one question at a time, each with suggested replies, and acknowledge each answer in a few words before the next.",
+      "This is the project's conversation, not the setup workspace: there is no summary or review pages widget beside it, so say what you would show in the message itself (and list review pages found as a short list).",
+      "The opening already says how it goes (the channels) and shows the text: do not ask the channels again; change them (feedback_settings_save channels) only if they ask.",
       ...(preview ? [`The request as the customer would get it now (the link is added when it is sent): to ${preview.customer.name || "the customer"} by ${preview.channels.join(", ") || "no channel"}; text: "${preview.sms}"; email subject: "${preview.email_subject}".`] : []),
       ...steps,
       "Do not ask when requests should go out: this is one request now, not an automation.",
