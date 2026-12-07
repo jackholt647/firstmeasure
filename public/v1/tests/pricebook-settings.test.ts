@@ -129,7 +129,9 @@ test("the route writes nothing but its whitelisted capabilities", async () => {
   await (await member(orgId, "owner", null))("PUT", { list_money: { material_costs: true }, price_variants: true, custom_variants: true });
   const after = await (await import("../platform/capabilities.js")).rawCapabilityValues(orgId);
   const changed = Object.keys(after).filter((key) => after[key] !== before[key]).sort();
-  assert.deepEqual(changed, ["materials.material_costs", "pricebook.custom_variants", "pricebook.price_variants"]);
+  // Saving a list switch also pins labor prices (auto -> off here) so the four switches stay independent.
+  assert.deepEqual(changed, ["materials.labor_prices", "materials.material_costs", "pricebook.custom_variants", "pricebook.price_variants"]);
+  assert.equal(after["materials.labor_prices"], "off");
 });
 
 test("a list line keeps the price book item's internal cost for the cost column; no cost entered stays empty", async () => {
@@ -188,4 +190,17 @@ test("color variants follow the library default for organizations saved before t
   } finally {
     await saveLibraryEntry("capability_defaults", "platform", { values: entry.data.values }, author);
   }
+});
+
+test("the four list switches are independent: material prices never take labor prices along", async () => {
+  const fresh = await member(await organization(), "owner", null);
+  const on = await fresh("PUT", { list_money: { material_prices: true } });
+  assert.deepEqual(on.json().settings.list_money, { material_prices: true, material_costs: false, labor_prices: false, labor_costs: false });
+  assert.equal((await fresh("PUT", { list_money: { labor_prices: true } })).json().settings.list_money.labor_prices, true);
+  assert.equal((await fresh("PUT", { list_money: { material_prices: false } })).json().settings.list_money.labor_prices, true, "labor stays on");
+
+  // An organization that had list prices on before the split keeps labor prices when it turns material prices off.
+  const older = await member(await organization({ "materials.prices": true }), "owner", null);
+  assert.deepEqual((await older("PUT", { list_money: { material_prices: false } })).json().settings.list_money,
+    { material_prices: false, material_costs: false, labor_prices: true, labor_costs: false });
 });

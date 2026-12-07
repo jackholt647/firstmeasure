@@ -78,6 +78,11 @@ export async function savePricebookSettings(orgId: string, partial: { list_money
   if (typeof money.material_costs === "boolean") values[BOOLEAN_KEYS.material_costs] = money.material_costs;
   if (typeof money.labor_costs === "boolean") values[BOOLEAN_KEYS.labor_costs] = money.labor_costs;
   if (typeof money.labor_prices === "boolean") values[LABOR_PRICES_KEY] = money.labor_prices ? "on" : "off";
+  // The four list switches are independent: once any is saved, labor prices are pinned to what they read now, so
+  // turning material prices on or off never takes labor along. "auto" stays only for organizations that never saved.
+  else if (Object.values(money).some((value) => typeof value === "boolean")) {
+    values[LABOR_PRICES_KEY] = (await readPricebookSettings(orgId)).list_money.labor_prices ? "on" : "off";
+  }
   if (partial.global_catalog === true) throw globalCatalogComingSoon();
   for (const field of ["skus", "color_variants", "price_variants", "custom_variants"] as const) {
     if (typeof partial[field] === "boolean") values[BOOLEAN_KEYS[field]] = partial[field] as boolean;

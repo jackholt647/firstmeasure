@@ -50,8 +50,11 @@ country rules, rollouts and explicit overrides apply as to any flag.
 
 `materials.prices` used to mean prices on every list. `materials.labor_prices`
 is a select so existing organizations keep that without a migration: unset is
-`auto`, which follows `materials.prices`; the Settings page writes `on` or
-`off`. A boolean could not tell "never chosen" from "off", because every
+`auto`, which follows `materials.prices`. The four list switches are
+independent: any save of a list switch also writes labor prices as `on` or
+`off` (the value they read at that moment), so turning material prices on or
+off never takes labor prices along. `auto` remains only for organizations
+that have never saved a list switch. A boolean could not tell "never chosen" from "off", because every
 capability save stores every value.
 
 The settings read back as the organization chose them, not narrowed by whether
