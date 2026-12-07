@@ -4433,6 +4433,7 @@
             orgId: orgId(),
             flowId: VIEWER_FLOW_ID,
             header: false,
+            open: 'preview',
             title: firstText(state.doc?.title, 'Document'),
             subject: { document_id: docId },
             // Send is the builder's (the dialog drawn in place; Cancel comes back to the document).
