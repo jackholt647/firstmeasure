@@ -120,7 +120,8 @@
       releaseHost = root.PlatformAssistant?.dock?.host?.(dock, {
         tray:true,
         isOpen:() => !!handle?.dock?.isOpen?.(),
-        toggle:() => { handle?.dock?.setOpen?.(!handle.dock.isOpen()); },
+        // A price book from before handle.dock (a cached older copy) still folds through its own button.
+        toggle:() => { if (handle?.dock?.setOpen) handle.dock.setOpen(!handle.dock.isOpen()); else dock.closest('.pb-dock')?.querySelector('.pb-dock-toggle')?.click(); },
         setSide:() => {}
       }) || null;
     }
