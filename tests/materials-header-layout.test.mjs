@@ -66,11 +66,10 @@ test('the header carries no animation state; its buttons move by transform and o
 
 // GP-574: on a desktop both lists are on screen, so each column heading sends or downloads its whole list (no picker),
 // and the header keeps New category and Schedule (in the ⋯ menu only on a phone-width header) and says Send.
-test('each column heading has a labelled Send and a Download for its whole list, desktop only', () => {
+test('each column heading has a Send and a Download for its whole list, desktop only', () => {
   const heading = source.slice(source.indexOf('<h3 class="mt-resource-heading">'), source.indexOf('</h3>', source.indexOf('<h3 class="mt-resource-heading">')));
   assert.match(heading, /<span class="mt-category-tools">\$\{renderColumnActions\(type\)\}<button type="button" data-mt-new-category-list=/);
   const [send] = buttonsWith('data-mt-column-send="${kind}"'), [download] = buttonsWith('data-mt-column-download="${kind}"');
-  assert.match(send, /<span>\$\{done \? 'Sent' : 'Send'\}<\/span>/);
   assert.match(download, /fa-download/);
   assert.match(source, /\[data-mt-column-send\]'\)\.forEach\(button=>button\.onclick=\(\)=>sendKind\(button\.dataset\.mtColumnSend\)\)/);
   assert.match(source, /await downloadKind\(button\.dataset\.mtColumnDownload\)/);
@@ -90,4 +89,26 @@ test('the header\'s Send and Download offer only the columns that are open, and 
   const targets = source.slice(source.indexOf('function headerTargets(){'), source.indexOf('function renderColumnActions('));
   assert.match(targets, /!state\.minimizedTypes\?\.has\(type\)/);
   assert.match(source, /function chooseKind\(trigger, kinds, labels, run\)\{\n    if \(kinds\.length < 2\) \{ if \(kinds\[0\]\) run\(kinds\[0\]\); return; \}/);
+});
+
+// GP-576: a column heading's Send is a gray icon like its Download (no label, no brand fill); the header's buttons all
+// take the brand's text colour (Schedule was white on a light brand), its Download says Download when the row has room,
+// and New category is a plus the size of the other icon buttons.
+test('a column heading\'s Send is a gray icon like its Download', () => {
+  const [send] = buttonsWith('data-mt-column-send="${kind}"');
+  assert.doesNotMatch(send, /<span/);
+  assert.match(send, /aria-label="\$\{escapeHtml\(`Send \$\{name\}`\)\}"/);
+  assert.match(source, /\.mt-category-tools :is\(\.mt-column-send,\.mt-column-download\)\{font-size:11px\}/);
+  assert.doesNotMatch(source, /\.mt-column-send[^{]*\{[^}]*background:var\(--primary/);
+});
+
+test('the header\'s brand buttons use the brand\'s text colour, Download is labelled when it fits, Category is a plus', () => {
+  const schedule = source.match(/\.mt-workspace-actions \.mt-schedule-job\{[^}]*\}/)[0];
+  assert.match(schedule, /color:var\(--on-primary,#fff\)/);
+  assert.match(source, /\.mt-workspace-header:not\(\.is-compact\) \.mt-workspace-actions \.mt-download>span\{display:inline\}/);
+  const [download] = buttonsWith('data-mt-download data-mt-download-kinds');
+  assert.match(download, /<span>Download<\/span>/);
+  const [category] = buttonsWith('data-mt-new-category data-fm-tooltip');
+  assert.doesNotMatch(category, /<span/);
+  assert.match(source, /\.mt-workspace-actions \[data-mt-new-category\]\{align-self:stretch;width:32px;min-height:26px;padding:0;justify-content:center;flex:none\}/);
 });
