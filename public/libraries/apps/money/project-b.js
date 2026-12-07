@@ -1800,45 +1800,26 @@
     return modalFrame({ title:term('reports'), icon:'fa-chart-column', body });
   }
 
+  // Settings is the shared Financials Settings view (money/settings.js, GP-626) drawn in this version's dialog frame,
+  // so it is a tray on a phone like the other money dialogs. It saves as changes are made (saveMoneySettings).
   function settingsModalHtml(modal){
-    const draft = Array.isArray(modal.draft) ? modal.draft : moneyCategories();
-    const rows = draft.map((category, index) => `<div class="mnb-list-row" data-money-category-row="${index}">
-      <input class="mnb-input" data-money-category-label value="${escapeHtml(category.label)}" aria-label="${(globalThis.PlatformLanguage?.htmlText("money","m_bf56e73c5af69f","Category name") ?? "Category name")}" maxlength="60">
-      <label class="mnb-switch" data-fm-tooltip="${escapeHtml(category.hidden ? 'Hidden from new expenses' : 'Offered for new expenses')}"><input type="checkbox" data-money-category-visible ${category.hidden ? '' : 'checked'} aria-label="${escapeHtml(`Offer ${category.label}`)}"><span aria-hidden="true"></span></label>
-      ${category.builtIn ? '<span class="mnb-btn small icon" aria-hidden="true" style="visibility:hidden"></span>' : `<button type="button" class="mnb-btn small icon danger" data-money-category-remove="${index}" aria-label="${escapeHtml(`Remove ${category.label}`)}" data-fm-tooltip="Remove"><i class="fas fa-trash"></i></button>`}
-    </div>`).join('');
-    const body = `<div class="mnb-section-label"><span>${((v0) => globalThis.PlatformLanguage?.htmlText("money","m_2c563831005360",`${v0} categories `,{v0}) ?? `${v0} categories `)(escapeHtml(term('expense')))}<i class="fas fa-circle-info mnb-help" tabindex="0" data-fm-tooltip="${escapeHtml('Categories sort and filter the ledger. Rename any, hide the ones you do not use, or add your own. Entries keep their category.')}"></i></span><button type="button" class="mnb-btn small" data-money-category-add><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("money","m_c807a71e1c06f5","Add") ?? "Add")}</button></div>
-      <div class="mnb-list" data-money-category-list>${rows}</div>
-      <div class="mnb-section-label"><span>${escapeHtml(term('receipts'))}</span></div>
-      <div class="mnb-list" data-money-receipt-settings>${receiptSettingRows(modal.receipts || receiptSettings())}</div>
-      ${recordRequiredRowsHtml(modal.recordRequired || recordPaymentRequired())}`;
-    const foot = `<button type="button" class="mnb-btn" data-money-modal-close>${(globalThis.PlatformLanguage?.htmlText("money","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button><button type="button" class="mnb-btn primary" data-money-settings-save ${busyAttr()}><i class="fas fa-check"></i>${(globalThis.PlatformLanguage?.htmlText("money","m_5bab3e72de1ebf","Save") ?? "Save")}</button>`;
-    return modalFrame({ title:(globalThis.PlatformLanguage?.text("money","m_7d461dc7d355cc","Settings") ?? "Settings"), icon:'fa-gear', body, foot });
+    const view = rootWindow.FirstMateMoneySettings;
+    if (!view?.html) return '';
+    return modalFrame({ title:(globalThis.PlatformLanguage?.text("money","m_7d461dc7d355cc","Settings") ?? "Settings"), icon:'fa-gear', body:view.html(settingsViewOptions(modal)), size:view.frameClass });
   }
 
-  // GP-109: what a receipt needs before it can be applied, and whether expense lists are suggested for it. The
-  // server enforces the same settings (payments/receipts.ts).
-  function receiptSettingRows(settings){
-    const row = (key, title, detail) => `<div class="mnb-list-row mnb-setting-row"><div><strong>${escapeHtml(title)}</strong><small>${escapeHtml(detail)}</small></div><label class="mnb-switch"><input type="checkbox" data-money-receipt-setting="${key}" ${settings[key] ? 'checked' : ''} aria-label="${escapeHtml(title)}"><span aria-hidden="true"></span></label></div>`;
-    return [
-      row('require_date', (globalThis.PlatformLanguage?.text("money","m_fc748c1dcbd91e","Require a purchase date") ?? "Require a purchase date"), (globalThis.PlatformLanguage?.text("money","m_33199629259384","A receipt without a purchase date cannot be applied.") ?? "A receipt without a purchase date cannot be applied.")),
-      row('require_time', (globalThis.PlatformLanguage?.text("money","m_f28c8b20aa8156","Require a purchase time") ?? "Require a purchase time"), (globalThis.PlatformLanguage?.text("money","m_98318e06320f96","A receipt without a purchase time cannot be applied.") ?? "A receipt without a purchase time cannot be applied.")),
-      row('auto_categorize', (globalThis.PlatformLanguage?.text("money","m_45d6040e90a537","Suggest expense lists automatically") ?? "Suggest expense lists automatically"), (globalThis.PlatformLanguage?.text("money","m_a524ed5f8b6e79","New receipts come with their expense lists picked from the total. Off: you choose every list yourself.") ?? "New receipts come with their expense lists picked from the total. Off: you choose every list yourself."))
-    ].join('');
-  }
-
-  // Recording payments (GP-481): for each kind of payment, which details must be filled in. Kinds and details are the
-  // payment intake's; anything not turned on here is optional.
-  function recordRequiredRowsHtml(required){
-    const intake = rootWindow.FirstMatePaymentIntake;
-    if (!Array.isArray(intake?.recordKinds) || !Array.isArray(intake?.recordFields)) return '';
-    const rows = intake.recordKinds.map((kind) => {
-      const list = Array.isArray(required?.[kind.id]) ? required[kind.id] : [];
-      const chips = intake.recordFields.filter((field) => !field.kinds || field.kinds.includes(kind.id)).map((field) => `<button type="button" class="mnb-req-chip" data-money-record-required="${escapeHtml(`${kind.id}:${field.id}`)}" aria-pressed="${list.includes(field.id) ? 'true' : 'false'}">${escapeHtml(field.label)}</button>`).join('');
-      return `<div class="mnb-list-row mnb-record-req"><strong>${escapeHtml(kind.label)}</strong><div class="mnb-req-chips" role="group" aria-label="${escapeHtml(`Required for ${kind.label}`)}">${chips}</div></div>`;
-    }).join('');
-    return `<div class="mnb-section-label"><span>${(globalThis.PlatformLanguage?.htmlText("money","m_d996f05b319bfc","Recording payments ") ?? "Recording payments ")}<i class="fas fa-circle-info mnb-help" tabindex="0" data-fm-tooltip="${escapeHtml('When someone records a payment taken outside FirstMate (Take a Payment, Record existing payment), the details turned on here must be filled in for that kind of payment. Everything else is optional.')}"></i></span></div>
-      <div class="mnb-list" data-money-record-settings>${rows}</div>`;
+  function settingsViewOptions(modal){
+    return {
+      draft:modal,
+      settings:state.moneySettings || {},
+      categories:moneyCategories(),
+      receipts:receiptSettings(),
+      recordRequired:recordPaymentRequired(),
+      builtInLabel:builtInCategoryLabel,
+      terms:{ expense:term('expense'), receipts:term('receipts') },
+      canManage:canManageMoney,
+      save:saveMoneySettings
+    };
   }
 
   function autopayModalHtml(){
@@ -2281,78 +2262,23 @@
   }
 
   function bindSettingsModal(layer){
-    const list = layer.querySelector('[data-money-category-list]');
-    if (!list || state.modal?.type !== 'settings') return;
-    layer.querySelectorAll('[data-money-receipt-setting]').forEach((input) => input.addEventListener('change', () => {
-      state.modal.receipts = { ...(state.modal.receipts || receiptSettings()), [input.dataset.moneyReceiptSetting]:input.checked };
-    }));
-    layer.querySelectorAll('[data-money-record-required]').forEach((button) => button.addEventListener('click', () => {
-      const [kind, field] = cleanText(button.dataset.moneyRecordRequired).split(':');
-      const required = { ...(state.modal.recordRequired || recordPaymentRequired()) };
-      const list = new Set(Array.isArray(required[kind]) ? required[kind] : []);
-      if (list.has(field)) list.delete(field); else list.add(field);
-      required[kind] = [...list];
-      state.modal.recordRequired = required;
-      button.setAttribute('aria-pressed', list.has(field) ? 'true' : 'false');
-    }));
-    const readDraft = () => {
-      list.querySelectorAll('[data-money-category-row]').forEach((rowNode) => {
-        const entry = state.modal.draft[Number(rowNode.dataset.moneyCategoryRow)];
-        if (!entry) return;
-        entry.label = cleanText(rowNode.querySelector('[data-money-category-label]')?.value) || entry.label;
-        entry.hidden = !rowNode.querySelector('[data-money-category-visible]')?.checked;
-      });
-    };
-    layer.querySelector('[data-money-category-add]')?.addEventListener('click', () => {
-      readDraft();
-      state.modal.draft.push({ id:'', label:'', hidden:false, builtIn:false });
-      renderModal({ force:true });
-      const inputs = rootNode()?.querySelectorAll('[data-money-category-label]');
-      inputs?.[inputs.length - 1]?.focus();
-    });
-    list.querySelectorAll('[data-money-category-remove]').forEach((button) => button.addEventListener('click', () => {
-      readDraft();
-      state.modal.draft.splice(Number(button.dataset.moneyCategoryRemove), 1);
-      renderModal({ force:true });
-    }));
-    layer.querySelector('[data-money-settings-save]')?.addEventListener('click', () => {
-      readDraft();
-      void saveMoneySettings(state.modal.draft, state.modal.receipts, state.modal.recordRequired);
-    });
+    if (state.modal?.type !== 'settings') return;
+    rootWindow.FirstMateMoneySettings?.mount?.(layer.querySelector('[data-fms]'), settingsViewOptions(state.modal));
   }
 
-  function categoryId(label, taken){
-    const base = `custom_${cleanText(label).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'category'}`;
-    let id = base;
-    for (let index = 2; taken.has(id); index += 1) id = `${base}_${index}`;
-    taken.add(id);
-    return id;
-  }
-
-  async function saveMoneySettings(draft, receiptDraft = receiptSettings(), recordRequired = recordPaymentRequired()){
-    if (!canManageMoney() || moneyMutationBusy()) return;
-    if (!rootWindow.PlatformAPI?.branchModules?.save) return showToast((globalThis.PlatformLanguage?.text("money","m_405553670d574e","Settings could not be saved.") ?? "Settings could not be saved."), (globalThis.PlatformLanguage?.text("money","m_7e784f9b5540ab","error") ?? "error"));
-    const taken = new Set(draft.map((entry) => cleanText(entry.id)).filter(Boolean));
-    const categories = draft
-      .filter((entry) => cleanText(entry.id) || cleanText(entry.label))
-      .map((entry) => ({ id:cleanText(entry.id) || categoryId(entry.label, taken), label:cleanText(entry.label, builtInCategoryLabel(entry.id)).slice(0, 60), ...(entry.hidden ? { hidden:true } : {}) }));
+  // Writes the whole money_settings module the Settings view composed (same shape as the Original's) and resolves
+  // with what was saved; a refusal throws, and the view shows it.
+  async function saveMoneySettings(next){
+    const failed = (globalThis.PlatformLanguage?.text("money","m_405553670d574e","Settings could not be saved.") ?? "Settings could not be saved.");
+    if (!canManageMoney() || !rootWindow.PlatformAPI?.branchModules?.save) throw new Error(failed);
     const requestedOrgId = orgId();
-    state.saving = true;
-    syncBusy();
-    try {
-      const next = { ...(state.moneySettings || {}), expense_categories:categories, receipts:receiptSettings({ receipts:receiptDraft }), record_payment:{ ...(state.moneySettings?.record_payment || {}), required:recordRequired || {} } };
-      const result = await rootWindow.PlatformAPI.branchModules.save(requestedOrgId, branchId(), 'money_settings', next, { kind:'branch_money_settings', source:'project_money_settings' });
-      if (requestedOrgId !== orgId()) return;
-      state.moneySettings = result?.data || result?.module?.data || next;
-      showToast((globalThis.PlatformLanguage?.text("money","m_4c73b46df33b36","Settings saved.") ?? "Settings saved."), (globalThis.PlatformLanguage?.text("money","m_b4e54589824dc5","success") ?? "success"));
-      state.modal = null;
+    const result = await rootWindow.PlatformAPI.branchModules.save(requestedOrgId, branchId(), 'money_settings', next, { kind:'branch_money_settings', source:'project_money_settings' });
+    const saved = result?.data || result?.module?.data || next;
+    if (requestedOrgId === orgId()) {
+      state.moneySettings = saved;
       renderAll();
-    } catch (error) {
-      showToast(error?.message || 'Settings could not be saved.', (globalThis.PlatformLanguage?.text("money","m_7e784f9b5540ab","error") ?? "error"));
-    } finally {
-      state.saving = false;
-      syncBusy();
     }
+    return saved;
   }
 
   function bindAutopayModal(layer){
