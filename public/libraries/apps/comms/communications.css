@@ -249,3 +249,9 @@
    is the group's form without the card it had as a page, and Phone setup keeps its own buttons (GP-79 above). */
 .fmcm>[data-app-header] .app-header-tools>.fmcm-settings-btn{flex:none;width:38px;min-width:38px;height:38px;min-height:38px;padding:0;border-radius:10px;font-size:14px;color:var(--muted,#5f6368)}
 .fm-settings-modal .fmcm-layout-settings>.app-layout{max-width:none;margin:0;padding:0;border:0;border-radius:0;background:transparent}
+/* On a phone the title is in the top bar, so the gear ends the view strip's row instead of taking a row of its own. */
+@media(max-width:800px){
+.fmcm>[data-app-header]:has(>.app-header-tools>.fmcm-settings-btn):has(>.app-header-strip>app-tab-strip,>.app-header-strip>.fmcm-subtabs>app-tab-strip){flex-wrap:nowrap;align-items:stretch;padding:0!important;gap:0!important;min-height:0}
+.fmcm>[data-app-header]:has(>.app-header-tools>.fmcm-settings-btn)>.app-header-strip{order:0;flex:1 1 0;min-width:0;margin:0}
+.fmcm>[data-app-header]:has(>.app-header-strip>app-tab-strip,>.app-header-strip>.fmcm-subtabs>app-tab-strip)>.app-header-tools:has(>.fmcm-settings-btn){flex:none;width:auto;margin:0;padding:0 8px;background:var(--panel,#fff);border:solid #e4e7ec;border-width:1px 0 1px 1px}
+}
