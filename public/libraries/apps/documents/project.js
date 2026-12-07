@@ -4391,9 +4391,9 @@
      * as the flow's `preview` widget (`flow_template/document_view`, the agent's side in documents/viewer-flow.ts). The
      * screen's top bar (title, History, Send) stays above both, across the whole width (GP-605, Jack): the workspace sits
      * in the screen under it, on the document's own background (the viewer's grey for a locked one). The screen draws in
-     * the tab at once; when the player is ready its body moves into the widget, so nothing waits for the conversation. The screen's Agent button and the project window's (registered with
-     * PlatformAssistant.dock.host, project-trays.js) turn the conversation off and on: the window's own agent never
-     * slides over the document. Phones (their agent bar), a host's own frame and organizations without the assistant keep
+     * the tab at once; when the player is ready its body moves into the widget, so nothing waits for the conversation. The project window's Agent button
+     * (registered with PlatformAssistant.dock.host, project-trays.js) turns the conversation off and on, and the screen
+     * has no Agent button of its own (GP-611, Jack): the window's own agent never slides over the document. Phones (their agent bar), a host's own frame and organizations without the assistant keep
      * the plain screen, as does a document whose flow cannot open.
      */
     const VIEWER_FLOW_ID = 'document_view';
@@ -4478,7 +4478,7 @@
       viewer.host.remove();
       syncViewerChat();
     }
-    /** The conversation on (true) or off; the screen's and the window's Agent buttons follow. */
+    /** The conversation on (true) or off; the window's Agent button follows. */
     function setViewerChat(open){
       state.viewer?.flow?.setChatHidden?.(!open);
       syncViewerChat();
@@ -4486,8 +4486,6 @@
       setTimeout(() => { try { state.editorHandle?.zoom?.('fit-width'); } catch (e) {} }, 320);
     }
     function syncViewerChat(){
-      const open = !!state.viewer?.flow && !state.viewer.flow.chatHidden && !state.viewer.host.hidden;
-      root.querySelector('[data-fmdx-viewer-agent]')?.classList.toggle('active', open);
       window.dispatchEvent(new CustomEvent('fm:project-trays:tabs'));
     }
     /** After the agent changed the open document: the screen shows it as it is now (not over unsaved edits of its own). */
@@ -4759,10 +4757,9 @@
         return;
       }
       const statusLabel = STATUS_LABELS[cleanText(doc.status).toLowerCase()] || 'locked';
-      // The agentic viewer (GP-577) has the conversation: its Agent button turns it off and on, and the editor's copilot
-      // tab is not offered beside it (one agent on screen).
-      const viewerAgent = !!state.viewerWanted;
-      const docAgent = !readOnly && !viewerAgent && capabilityEnabled('documents.agent');
+      // The agentic viewer (GP-577) has the conversation, turned off and on by the project window's Agent button (no
+      // second one here, GP-611), and the editor's copilot tab is not offered beside it (one agent on screen).
+      const docAgent = !readOnly && !state.viewerWanted && capabilityEnabled('documents.agent');
       // The viewer's workspace (GP-605) is kept as it is while the screen around it is drawn again, then put back.
       const viewer = state.viewer?.host?.isConnected ? state.viewer : null;
       viewer?.host.remove();
@@ -4781,7 +4778,7 @@
               <button type="button" class="fmdx-btn" data-fmdx-mode-toggle data-fmdx-mode="workflow" title="Go back to this document's steps" hidden><i class="fas fa-list-check"></i> Back to steps</button>
               <div class="fmdx-doc-actions" style="margin-left:auto;display:flex;gap:7px;align-items:center;flex-wrap:wrap">
                 ${String(readOnly ? '' : `<button type="button" class="fmdx-btn fmdx-btn-icon ${state.dataPanelOpen ? 'active' : ''}" data-fmdx-data-toggle title="Data"><i class="fas fa-database"></i></button>`)}
-                ${String(viewerAgent || docAgent ? `<button type="button" class="fmdx-btn fmdx-btn-icon${viewerAgent && state.viewer?.flow && !state.viewer.flow.chatHidden ? ' active' : ''}" data-fmdx-agent-btn title="Agent"${viewerAgent ? ' data-fmdx-viewer-agent' : ''}><i class="fas fa-wand-magic-sparkles"></i></button>` : '')}
+                ${String(docAgent ? `<button type="button" class="fmdx-btn fmdx-btn-icon" data-fmdx-agent-btn title="Agent"><i class="fas fa-wand-magic-sparkles"></i></button>` : '')}
                 ${String(readOnly ? '' : `<button type="button" class="fmdx-btn fmdx-btn-icon" data-fmdx-theme title="Theme"><i class="fas fa-palette"></i></button>`)}
                 <button type="button" class="fmdx-btn fmdx-btn-icon" data-fmdx-history title="History"><i class="fas fa-clock-rotate-left"></i></button>
                 ${String(readOnly ? '' : `<button type="button" class="fmdx-btn fmdx-btn-icon" data-fmdx-preview title="Preview"><i class="fas fa-eye"></i></button>
@@ -4831,7 +4828,6 @@
       // One Agent button for both views: the Data-tray Agent tab in editor
       // view, the docked copilot aside beside the stepper in workflow view.
       root.querySelector('[data-fmdx-agent-btn]')?.addEventListener('click', () => {
-        if (state.viewerWanted) { setViewerChat(!!state.viewer?.flow?.chatHidden); return; }
         if (state.docView === 'workflow') { setWfRunAgentOpen(!state.wfAgentOpen); return; }
         setDataPanelOpen(true);
         setTrayTab('agent');
@@ -5681,7 +5677,8 @@
       canvas.innerHTML = `<div class="fmdx-state" style="margin:20px"><div class="fmdx-spinner"></div><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_b86508131600f7","Opening document") ?? "Opening document")}</strong></div>`;
       frozenRenderOptions(doc).then((frozen) => {
         if (!canvas.isConnected || state.doc !== doc) return;
-        state.readonlyViewer = mountDocViewer(canvas, { doc, initialZoom: 'page', renderOptions: frozen || live });
+        // Opened at the width it has (GP-611, Jack); Fit still shows the whole page.
+        state.readonlyViewer = mountDocViewer(canvas, { doc, initialZoom: 'width', renderOptions: frozen || live });
       });
     }
 
