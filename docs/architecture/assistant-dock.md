@@ -44,7 +44,9 @@ is: the column sits under the tab's own header (`[data-app-header]`) and the res
 one (Operations) moves over as a whole. The project window does it in `project-trays.js` (the agent tray, beside the
 active `.r-preview-panel` of the main pane); the contact window through the window shell's `trayHost`, whose tray
 definitions may return `inline(context) -> {host, panel(), bounds()}` (contacts/modal.js, beside `.fm-contact-right`).
-`platform.assistant_window_tray` (off by default) keeps the old tray. Phones keep the agent bar. A guided setup's
+`platform.assistant_window_tray` (off by default) keeps the old tray. A tab that draws the agent in its own workspace (the agentic document
+viewer, GP-577) registers it with `PlatformAssistant.dock.host`; while it is in the open tab the window's Agent button
+opens and closes that conversation (`dock.hostIn`, project-trays.js) and the window's own agent stays shut. Phones keep the agent bar. A guided setup's
 agentic workspace keeps its own side.
 
 ## Comparing them live
