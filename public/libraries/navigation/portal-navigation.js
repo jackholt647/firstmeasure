@@ -209,7 +209,8 @@
 
   function navigate(patch = {}, options = {}){
     const route = push(patch, options);
-    void applyCurrent({ source:options.source || 'navigate' });
+    // Handlers see which keys this navigation named, apart from those the route only still carries (GP-592).
+    void applyCurrent({ source:options.source || 'navigate', named:Object.keys(patch || {}) });
     return route;
   }
 
