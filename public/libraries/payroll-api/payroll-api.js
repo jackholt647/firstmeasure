@@ -134,7 +134,7 @@
       if(p[1])target.id=p[1];action=p[2]==='items'?'payroll.batch.item.update':p[2]==='actions'?'payroll.batch.action':method==='POST'?'payroll.batch.create':p[1]?'payroll.batch.read':'payroll.batches.list';if(p[2]==='items')input.item_id=p[3];if(method==='GET')input=query;wrap=value=>({ok:true,...(method==='GET'?{[p[1]?'batch':'batches']:value}:value)});
     }else if(p[0]==='timesheets'&&p[1]==='me'){action='payroll.timesheets.me';input=query;wrap=value=>({ok:true,...value});
     }else if(p[0]==='timesheets'){
-      if(p[1])target.id=p[1];action=p[2]==='approve'?'payroll.timesheet.approve':p[2]==='reject'?'payroll.timesheet.reject':method==='PATCH'?'payroll.timesheet.correct':'payroll.timesheets.list';if(method==='GET')input=query;wrap=value=>({ok:true,...(p[1]?{timesheet:value}:value)});
+      if(p[1])target.id=p[1];action=p[2]==='approve'?'payroll.timesheet.approve':p[2]==='reject'?'payroll.timesheet.reject':p[2]==='clock-out-review'?'payroll.timesheet.clockOutDecide':method==='PATCH'?'payroll.timesheet.correct':'payroll.timesheets.list';if(method==='GET')input=query;wrap=value=>({ok:true,...(p[1]?{timesheet:value}:value)});
     }else if(p[0]==='exports'){action='payroll.exports.catalog';input={};wrap=value=>({ok:true,exports:value});}
     else if(p[0]==='artifacts'){action=method==='POST'?'payroll.artifact.generate':'payroll.artifacts.list';if(method==='GET')input=query;wrap=value=>({ok:true,[method==='POST'?'artifact':'artifacts']:value});}
     if(!action)throw Error('This payroll operation is unavailable.');
@@ -283,6 +283,8 @@
     update(orgId, shiftId, patch = {}){ return request(orgPath(orgId, `/timesheets/${enc(shiftId)}`), { method:'PATCH', body:patch }); },
     approve(orgId, shiftId, payload = {}){ return request(orgPath(orgId, `/timesheets/${enc(shiftId)}/approve`), { method:'POST', body:payload }); },
     reject(orgId, shiftId, payload = {}){ return request(orgPath(orgId, `/timesheets/${enc(shiftId)}/reject`), { method:'POST', body:payload }); },
+    // A forgotten clock-out: { decision:'approve'|'reject', clocked_out_at?, note?, expected_revision } (docs/architecture/time-clock-edge-cases.md).
+    decideClockOut(orgId, shiftId, payload = {}){ return request(orgPath(orgId, `/timesheets/${enc(shiftId)}/clock-out-review`), { method:'POST', body:payload }); },
     // What people's hours are worth from their pay rules (payroll/timesheets.ts timesheetPay): reads the ledger, works nothing out.
     pay(orgId, { from, through, userIds = [], branch_ids } = {}){ return published.read(orgId, 'timesheet_pay', { ...(from ? { from } : {}), ...(through ? { through } : {}), payees:userIds.slice(0, 100).map((id) => ({ type:'organization_user', id })), ...(branch_ids ? { branch_ids } : {}) }); }
   };

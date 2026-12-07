@@ -258,6 +258,33 @@ function hasCrewPermission(actor: CrewActor, permission: string) {
   return actor.management || hasPermission(actor.ctx, permission);
 }
 
+/**
+ * What the clock should ask the person (docs/architecture/time-clock-edge-cases.md): `ask_stop` (and `ask_stop_at`) when
+ * the open shift has run past the organization's reminder hours (so a Clock out tap asks whether they stopped earlier), and
+ * `stop_questions`, their shifts the clock closed by itself that still wait for them to say when they stopped.
+ */
+async function stopQuestions(orgId: string, userId: string) {
+  try {
+    const { clockRules } = await import("./clock-out-review.js");
+    const rules = await clockRules(orgId);
+    const { listCrewTimeShifts } = await import("./crew_storage.js");
+    const recent = (await listCrewTimeShifts(orgId, { user_id: userId, from: new Date(Date.now() - 14 * 86_400_000).toISOString(), limit: 50 })).map(asObject);
+    const open = recent.find((shift) => cleanText(shift.status) === "active");
+    const started = Date.parse(cleanText(open?.clocked_in_at));
+    const askAt = open && Number.isFinite(started) && rules.reminder_hours > 0 ? started + rules.reminder_hours * 3600_000 : null;
+    return {
+      ask_stop: askAt !== null && Date.now() >= askAt,
+      // From when a Clock out tap asks first, so a page left open starts asking on time.
+      ask_stop_at: askAt === null ? "" : new Date(askAt).toISOString(),
+      stop_questions: recent.filter((shift) => { const review = asObject(shift.clock_out_review); return cleanText(review.status) === "open" && !cleanText(review.claimed_out_at); })
+        .map((shift) => ({ shift_id: cleanText(shift.id), clocked_in_at: cleanText(shift.clocked_in_at), recorded_out_at: cleanText(asObject(shift.clock_out_review).recorded_out_at), auto_clock_out_hours: Number(asObject(shift.clock_out_review).auto_clock_out_hours || 0) }))
+    };
+  } catch (error) {
+    console.error("time clock stop questions failed", error);
+    return { ask_stop: false, ask_stop_at: "", stop_questions: [] };
+  }
+}
+
 /** The time clock is an option of Today (docs/architecture/app-experience.md), not a permission. */
 async function requireTimeClockActor(request: FastifyRequest, orgId: string, csrf = false) {
   const actor = await requireCrewActor(request, orgId, "", csrf);
@@ -1926,7 +1953,7 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
     past.sort((left, right) => cleanText(asObject(right.schedule).end_date).localeCompare(cleanText(asObject(left.schedule).end_date)));
     const today = tiles.filter((tile) => tile.overdue !== true);
     await addTodayTravel(orgId, today, stops, travelCache);
-    const clock = (await readCrewTimeClock(orgId, actor.ctx.userId));
+    const clock = { ...(await readCrewTimeClock(orgId, actor.ctx.userId)), ...(await stopQuestions(orgId, actor.ctx.userId)) };
     return {
       ok: true,
       date: targetDate,
@@ -2055,7 +2082,17 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
   app.get("/organizations/:orgId/crew/me/time-clock", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const actor = await requireTimeClockActor(request, orgId);
-    return { ok: true, time_clock: (await readCrewTimeClock(orgId, actor.ctx.userId)) };
+    return { ok: true, time_clock: { ...(await readCrewTimeClock(orgId, actor.ctx.userId)), ...(await stopQuestions(orgId, actor.ctx.userId)) } };
+  });
+
+  // The person says when they stopped on a shift the clock already closed (docs/architecture/time-clock-edge-cases.md).
+  app.post("/organizations/:orgId/crew/me/time-clock/shifts/:shiftId/stopped-at", async (request) => {
+    const orgId = getParam(request.params, "orgId");
+    const actor = await requireTimeClockActor(request, orgId, true);
+    const body = requestBody(request);
+    const { claimStop } = await import("./clock-out-review.js");
+    const shift = await claimStop(orgId, actor.ctx.userId, getParam(request.params, "shiftId"), { stopped_at: body.stopped_at, note: body.note });
+    return { ok: true, shift, time_clock: { ...(await readCrewTimeClock(orgId, actor.ctx.userId)), ...(await stopQuestions(orgId, actor.ctx.userId)) } };
   });
 
   app.post("/organizations/:orgId/crew/me/time-clock/actions", async (request) => {
@@ -2068,7 +2105,21 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
     // recorded at the time it was tapped there (crew_storage.ts deviceClockTime, docs/architecture/offline.md).
     const replayed = cleanText(request.headers["x-fm-offline-replay"]) === "1";
     const deviceOccurredAt = replayed ? cleanText(asObject(body.metadata).device_occurred_at) : "";
-    const result = (await performCrewTimeClockAction(orgId, actor.ctx.userId, body.action, clockActionMetadata(request, body.metadata), { deviceOccurredAt }));
+    const action = cleanText(body.action).toLowerCase();
+    const stoppedAt = cleanText(asObject(body.metadata).stopped_at);
+    let result: JsonObject;
+    try {
+      // Clocking out late with the time the work really stopped (docs/architecture/time-clock-edge-cases.md).
+      result = action === "clock_out" && stoppedAt
+        ? await (await import("./clock-out-review.js")).clockOutWithStop(orgId, actor.ctx.userId, { stopped_at: stoppedAt, note: asObject(body.metadata).stop_note }, clockActionMetadata(request, body.metadata), { deviceOccurredAt })
+        : (await performCrewTimeClockAction(orgId, actor.ctx.userId, body.action, clockActionMetadata(request, body.metadata), { deviceOccurredAt }));
+    } catch (error) {
+      // An offline clock-out that arrives after the clock closed the shift by itself is the person's real clock-out.
+      if (action !== "clock_out" || !deviceOccurredAt || asObject(error).code !== "time_clock_not_active") throw error;
+      const shift = await (await import("./clock-out-review.js")).lateDeviceClockOut(orgId, actor.ctx.userId, deviceOccurredAt);
+      if (!shift) throw error;
+      return { ok: true, action: "clock_out", event: null, active: false, current_shift: null, shift, clocked_out: true, late_after_auto_clock_out: true, tracking: await trackingStateFor(orgId, actor.ctx.userId).catch(() => null) };
+    }
     await emitTimeClockWorkEvent(orgId, actor.ctx.userId, cleanText(result.action), result);
     // What the phone's location tracker should do now (docs/architecture/assignee-tracking.md).
     const tracking = await trackingStateFor(orgId, actor.ctx.userId).catch(() => null);

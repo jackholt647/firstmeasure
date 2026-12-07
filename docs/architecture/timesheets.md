@@ -101,6 +101,13 @@ after a refresh and a re-read; if the amount moved, it stops and says so.
 With Payroll's pay runs on, hours are paid in pay runs and the screen only
 shows what is owed and links there.
 
+## Forgotten clock-outs
+
+Shifts not clocked out on time are settled above the shift list, in *End times
+to decide*, and cannot be approved until they are. Rows carry `overnight`,
+`days_open`, `far_from_job` and `clock_out_review`. The rules, settings and
+record are in [time clock edge cases](time-clock-edge-cases.md).
+
 ## Extending
 
 Another library adds to the Timesheets view without editing it, through

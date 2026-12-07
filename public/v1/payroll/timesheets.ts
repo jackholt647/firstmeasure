@@ -41,6 +41,11 @@ export async function listPayrollTimesheets(orgId: string, options: JsonObject =
     const project = await readDocument(orgId, "projects", projectId).catch(() => null);
     if (project) projects.set(projectId, project);
   }));
+  // Overnight, days open and far from the job (workforce/clock-out-review.ts shiftFlags), in the shift's own zone.
+  const { clockRules, shiftFlags } = await import("../workforce/clock-out-review.js");
+  const rules = await clockRules(orgId);
+  const { resolveOrganizationTimezone } = await import("../platform/timezone.js");
+  const zone = await resolveOrganizationTimezone(orgId, "default").catch(() => "UTC") || "UTC";
   const rows: JsonObject[] = shifts.map((shiftValue) => {
     const shift = asObject(shiftValue);
     const user = asObject(usersById.get(cleanText(shift.user_id)));
@@ -48,7 +53,7 @@ export async function listPayrollTimesheets(orgId: string, options: JsonObject =
     const expected = projectLocation(project);
     const clockInLocation = locationSummary(shift, "clock_in");
     const clockOutLocation = locationSummary(shift, "clock_out");
-    return {
+    const withPlaces = {
       ...shift,
       user: {
         id: cleanText(shift.user_id),
@@ -63,6 +68,7 @@ export async function listPayrollTimesheets(orgId: string, options: JsonObject =
       clock_in_location: { ...clockInLocation, distance_to_project_meters: distanceMeters(clockInLocation, expected) },
       clock_out_location: { ...clockOutLocation, distance_to_project_meters: distanceMeters(clockOutLocation, expected) }
     } as JsonObject;
+    return { ...withPlaces, ...shiftFlags(withPlaces, zone, rules) } as JsonObject;
   });
   return {
     timesheets: rows,
@@ -72,6 +78,9 @@ export async function listPayrollTimesheets(orgId: string, options: JsonObject =
       pending: rows.filter((row) => cleanText(row.approval_status) === "pending").length,
       approved: rows.filter((row) => cleanText(row.approval_status) === "approved").length,
       rejected: rows.filter((row) => cleanText(row.approval_status) === "rejected").length,
+      // Stop times waiting for an approver (forgotten clock-outs, docs/architecture/time-clock-edge-cases.md).
+      clock_out_reviews: rows.filter((row) => cleanText(asObject(row.clock_out_review).status) === "open").length,
+      overnight: rows.filter((row) => row.overnight === true).length,
       worked_seconds: rows.reduce((sum, row) => sum + Math.max(0, Number(row.worked_seconds || 0)), 0),
       missing_location: rows.filter((row) => cleanText(asObject(row.clock_in_location).status) !== "captured" || (cleanText(row.status) === "closed" && cleanText(asObject(row.clock_out_location).status) !== "captured")).length
     }
@@ -116,6 +125,10 @@ export async function approvePayrollTimesheet(orgId: string, shiftId: string, in
   if (cleanText(current.status) !== "closed") throw conflict("timesheet_shift_open", "Clock the worker out before approving this timesheet.");
   if (cleanText(current.approval_status) === "approved") return current;
   assertExpectedRevision(current, input);
+  // Nothing is approved on a clock-out time nobody has confirmed: settle the stop time first.
+  if (cleanText(asObject(current.clock_out_review).status) === "open") {
+    throw conflict("timesheet_clock_out_review_open", "Decide when this shift ended before approving it.", { clock_out_review: current.clock_out_review });
+  }
   if (Math.round(Number(current.worked_seconds || 0)) <= 0) throw badRequest("timesheet_amount_zero", "This shift does not contain payable worked time.");
   const approved = (await setCrewTimeShiftApproval(orgId, shiftId, {
     status: "approved",
@@ -136,6 +149,15 @@ export async function rejectPayrollTimesheet(orgId: string, shiftId: string, inp
   }, actorUserId));
   await (await import("../workforce/crew_notifications.js")).notifyTimesheetReviewed(orgId, rejected, actorUserId);
   return rejected;
+}
+
+/**
+ * An approver settles a forgotten clock-out: approve the claimed stop time, approve another one (`clocked_out_at`),
+ * or reject it and keep what the clock recorded (with a note). workforce/clock-out-review.ts.
+ */
+export async function decidePayrollClockOut(orgId: string, shiftId: string, input: JsonObject, actorUserId: string) {
+  const { decideClockOutReview } = await import("../workforce/clock-out-review.js");
+  return decideClockOutReview(orgId, shiftId, input, actorUserId);
 }
 
 const HOURLY = "hourly";
