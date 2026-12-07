@@ -48,7 +48,7 @@ async function mountSendDialog(t: any, preview: Record<string, unknown>, documen
   const browser = await chromium.launch({ executablePath:await resolveBrowserExecutablePath(),headless:true }); t.after(()=>browser.close());
   const page = await browser.newPage(); await page.setContent('<!doctype html><body></body>');
   const source = await readFile(new URL('../../libraries/apps/documents/project.js',import.meta.url),'utf8');
-  const start = source.indexOf('    async function openSendModal(docRecord){'), end = source.indexOf('    function renderSendSuccess(',start);
+  const start = source.indexOf('    async function openSendModal(docRecord, options = {}){'), end = source.indexOf('    function renderSendSuccess(',start);
   assert.ok(start>0 && end>start);
   await page.addScriptTag({ content:`
     ${guides}
@@ -57,7 +57,7 @@ async function mountSendDialog(t: any, preview: Record<string, unknown>, documen
     // Trims, like the portal's escapeHtml (it cleans the text): the email preview must not lose its spaces to it.
     const esc=v=>String(v??'').trim().replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
     const projectContacts=()=>[{name:'Customer',email:'customer@example.test',role:'customer'}];
-    const orgId=()=> 'org'; const state={}; const loadDocs=()=>{}; const errorMessage=e=>e.message;
+    const orgId=()=> 'org'; const state={}; const loadDocs=()=>{}; const loadCatalog=async()=>({types:[]}); const errorMessage=e=>e.message;
     const showToast=(title,message)=>{window.lastError=message;}; const renderSendSuccess=()=>{window.sent=true;};
     window.previewReads=0;
     const project=()=>({}); const api=()=>({request:async(path)=>{window.previewPath=path;window.previewReads++;return ${JSON.stringify(preview)};},documents:{settings:async()=>({settings:{}}),send:async(org,id,value)=>{window.sentValue=value;return{document:{id},emailed:[]};}}});
