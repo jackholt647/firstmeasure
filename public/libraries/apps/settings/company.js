@@ -13388,6 +13388,7 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
   function flagsWithoutPricebookSettings(flags){
     let copy;
     try { copy = JSON.parse(JSON.stringify(flags || {})); } catch (error) { return ''; }
+    delete copy.loaded_at;
     Object.values(copy).forEach((section) => {
       if (!section || typeof section !== 'object' || Array.isArray(section)) return;
       PRICEBOOK_SETTING_FLAGS.forEach(([group, flag]) => {
@@ -13399,7 +13400,7 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
     });
     return JSON.stringify(copy);
   }
-  let lastFlagsSignature = null;
+  let lastFlagsSignature = window.PlatformAPI?.appFlags?.current?.() ? flagsWithoutPricebookSettings(window.PlatformAPI.appFlags.current()) : null;
   window.addEventListener('fm:app-flags:updated', (event) => {
     const signature = flagsWithoutPricebookSettings(event?.detail);
     const onlyPricebookSettings = lastFlagsSignature !== null && signature === lastFlagsSignature;
