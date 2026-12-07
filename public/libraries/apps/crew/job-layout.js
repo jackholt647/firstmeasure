@@ -544,7 +544,7 @@ button.cjl-todo-text{cursor:pointer}
       if (!host || !slots?.mount) return;
       const go = () => {
         if (!host.isConnected || host.querySelector('app-slot') || !slots.has?.(host.dataset.cjlSlot)) return;
-        slots.mount(host, host.dataset.cjlSlot, { context: { project: { id: pid } } });
+        slots.mount(host, host.dataset.cjlSlot, { context: { project: { id: pid }, event: { id: clean(visit?.event?.id) || eventId(context) } } });
       };
       if (slots.has?.(host.dataset.cjlSlot)) go(); else slots.ready?.then?.(go);
     }

@@ -1700,6 +1700,7 @@
   "crew": {
     "slot_job_actions": "Job view buttons",
     "slot_ctx_project": "The job's project",
+    "slot_ctx_event": "The visit",
     "cts_none_yet": "No shifts yet.",
     "crr_attention_total": "FirstMate couldn’t read the total. The office will check it.",
     "crr_choose_files": "Upload files",
