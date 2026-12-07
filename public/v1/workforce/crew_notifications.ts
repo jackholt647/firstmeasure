@@ -4,7 +4,8 @@
  *
  *   crew.schedule      a new job, one rescheduled, or taken off their schedule (category scheduling)
  *   crew.timesheet     a shift of theirs approved or sent back (category tasks)
- *   crew.clock_reminder still clocked in after the organization's `crew.clock_reminder_hours` (category tasks)
+ *   crew.clock_reminder "Did you forget to clock out?", and "You were clocked out automatically" (category tasks;
+ *                       docs/architecture/time-clock-edge-cases.md)
  *
  * Each is a platform notification with `push: true` for the person it is about, so it reaches the bell and, where
  * the person allows it and the phone app is registered, the phone (FCM/APNs through notification_delivery.ts).
@@ -241,33 +242,92 @@ export async function notifyTimesheetReviewed(orgId: string, shiftValue: unknown
   });
 }
 
+/** "7:02 AM" in the organization's language and zone. */
+function timeOnly(place: Place, at: string) {
+  const formatter = format(place, at, { hour: "numeric", minute: "2-digit" });
+  return formatter ? formatter.format(new Date(at)) : "";
+}
+
 /**
- * Every minute or so (work/scheduler.ts): each open shift longer than the organization's reminder gets one reminder
- * (per shift: the id is the shift's). `crew.clock_reminder_hours` 0 turns it off.
+ * When the person's scheduled work around a shift ends: the latest end of the timed visits they are on that overlap
+ * the day of the shift (from its clock-in to 16 hours later). Null when nothing timed is scheduled.
+ */
+async function scheduledEnd(orgId: string, userId: string, clockInMs: number, sources: { events: unknown[] }, peopleCache: Map<string, Set<string>>) {
+  const { eventWindow } = await import("../scheduling/event-model.js");
+  let latest: number | null = null;
+  for (const eventValue of sources.events) {
+    const event = asObject(eventValue);
+    if (event.all_day === true || event.has_specific_time === false || cleanText(event.schedule_granularity) === "date") continue;
+    const window = eventWindow(event);
+    if (!window || window.end <= clockInMs - 2 * 3600_000 || window.start >= clockInMs + 16 * 3600_000) continue;
+    const key = cleanText(event.id) || JSON.stringify([event.start_at, event.end_at]);
+    if (!peopleCache.has(key)) peopleCache.set(key, await eventPeople(orgId, event));
+    if (!peopleCache.get(key)!.has(userId)) continue;
+    latest = latest === null ? window.end : Math.max(latest, window.end);
+  }
+  return latest;
+}
+
+/** Shifts already asked about in this process (the notification id makes a repeat harmless; this only saves work). */
+const askedShifts = new Set<string>();
+
+/**
+ * Every minute or so (work/scheduler.ts), for each open shift (docs/architecture/time-clock-edge-cases.md):
+ * - past the organization's `crew.auto_clock_out_hours` after clock-in: the clock closes it at that moment, flags it
+ *   for review and asks the person when they stopped;
+ * - otherwise, `crew.clock_reminder_after_schedule_minutes` after their last scheduled visit of the day ends, or
+ *   `crew.clock_reminder_hours` after clock-in, whichever comes first: one push "Did you forget to clock out?".
+ * Each push is made once per shift (stable ids). 0 turns each rule off; the defaults are library data.
  */
 export async function remindLongShifts(now = Date.now()) {
   const { listExpandedPlatformOrgIds, rawCapabilityValues, isCapabilityEnabled } = await import("../platform/capabilities.js");
   const { listCrewTimeShifts } = await import("./crew_storage.js");
+  const { autoCloseShift, clockRulesFrom } = await import("./clock-out-review.js");
   let reminded = 0;
   const orgIds = await listExpandedPlatformOrgIds();
   for (const orgId of orgIds) {
     try {
       if (!(await isCapabilityEnabled(orgId, "apps.crew")) || !(await isCapabilityEnabled(orgId, "crew.time_clock"))) continue;
-      const values = await rawCapabilityValues(orgId);
-      // The default is library data (capability_defaults/platform), never code; unset or 0 is off.
-      const hours = Number(values["crew.clock_reminder_hours"] || 0);
-      if (!Number.isFinite(hours) || hours <= 0) continue;
-      for (const shift of (await listCrewTimeShifts(orgId, { status: "active", limit: 1000 })).map(asObject)) {
+      const rules = clockRulesFrom(await rawCapabilityValues(orgId));
+      if (!rules.reminder_hours && !rules.reminder_after_schedule_minutes && !rules.auto_clock_out_hours) continue;
+      const open = (await listCrewTimeShifts(orgId, { status: "active", limit: 1000 })).map(asObject);
+      if (!open.length) continue;
+      let place: Place | null = null;
+      const placeNow = async () => (place ||= await placeOf(orgId));
+      let schedule: { events: unknown[] } | null = null;
+      const people = new Map<string, Set<string>>();
+      for (const shift of open) {
+        const shiftId = cleanText(shift.id), userId = cleanText(shift.user_id);
         const started = Date.parse(cleanText(shift.clocked_in_at));
-        if (!Number.isFinite(started) || now - started < hours * 3600_000) continue;
+        if (!Number.isFinite(started) || !userId) continue;
+        if (rules.auto_clock_out_hours > 0 && now - started >= rules.auto_clock_out_hours * 3600_000) {
+          const closed = await autoCloseShift(orgId, shiftId, rules.auto_clock_out_hours, now);
+          if (closed) { await notifyAutoClosed(orgId, closed, await placeNow()); reminded += 1; }
+          continue;
+        }
+        if (askedShifts.has(shiftId)) continue;
+        let due = rules.reminder_hours > 0 && now - started >= rules.reminder_hours * 3600_000;
+        if (!due && rules.reminder_after_schedule_minutes > 0 && now - started >= 30 * 60_000) {
+          if (!schedule) {
+            const { readScheduleRange } = await import("../scheduling/event-store.js");
+            const earliest = Math.min(...open.map((row) => Date.parse(cleanText(row.clocked_in_at))).filter(Number.isFinite));
+            const range = await readScheduleRange(orgId, earliest - 2 * 3600_000, now + 3600_000).catch(() => ({ projects: [], calendar: [] }));
+            schedule = { events: [...range.projects.flatMap((document) => asArray(asObject(document.data).events)), ...range.calendar.map((document) => ({ ...asObject(document.data), id: document.id }))] };
+          }
+          const end = await scheduledEnd(orgId, userId, started, schedule, people);
+          due = end !== null && now >= end + rules.reminder_after_schedule_minutes * 60_000;
+        }
+        if (!due) continue;
+        const words = (await placeNow()).words;
         await notify(orgId, {
-          id: `notification_crew_clock_reminder_${idPart(shift.id)}`,
-          title: "Still clocked in?",
-          body: `You've been on the clock for ${Math.floor((now - started) / 3600_000)} hours. Clock out if you're done for the day.`,
+          id: `notification_crew_clock_reminder_${idPart(shiftId)}`,
+          title: words.text("crew", "cnt_forgot_clock_out_title", "Did you forget to clock out?"),
+          body: words.text("crew", "cnt_forgot_clock_out_body", "You have been on the clock since {time}. Tap to clock out, or say when you stopped.", { time: timeOnly(await placeNow(), cleanText(shift.clocked_in_at)) }),
           kind: "crew_clock_reminder", category: "tasks", preference_key: "crew.clock_reminder", source: "crew_time_clock",
-          target_user_ids: [cleanText(shift.user_id)], frontend_action: { kind: "open_portal_tab", tab: "crew_timesheets" },
-          context: { shift_id: cleanText(shift.id) }
+          target_user_ids: [userId], frontend_action: { kind: "open_portal_tab", tab: "crew_timesheets" },
+          context: { shift_id: shiftId, ask: "stopped_at" }
         });
+        askedShifts.add(shiftId);
         reminded += 1;
       }
     } catch (error) {
@@ -275,4 +335,43 @@ export async function remindLongShifts(now = Date.now()) {
     }
   }
   return reminded;
+}
+
+const asArray = (value: unknown) => (Array.isArray(value) ? value : []);
+
+/** The clock closed a shift by itself: the person is asked when they stopped (category tasks, `crew.clock_reminder`). */
+async function notifyAutoClosed(orgId: string, shiftValue: unknown, place: Place) {
+  const shift = asObject(shiftValue);
+  const review = asObject(shift.clock_out_review);
+  await notify(orgId, {
+    id: `notification_crew_auto_clock_out_${idPart(shift.id)}`,
+    title: place.words.text("crew", "cnt_auto_clock_out_title", "You were clocked out automatically"),
+    body: place.words.text("crew", "cnt_auto_clock_out_body", "Your shift from {day} {time} was closed after {hours} hours. Tap to say when you stopped.", {
+      day: dayText(place, cleanText(shift.clocked_in_at)), time: timeOnly(place, cleanText(shift.clocked_in_at)), hours: Number(review.auto_clock_out_hours || 0)
+    }),
+    kind: "crew_clock_reminder", category: "tasks", preference_key: "crew.clock_reminder", source: "crew_time_clock",
+    target_user_ids: [cleanText(shift.user_id)], frontend_action: { kind: "open_portal_tab", tab: "crew_timesheets" },
+    context: { shift_id: cleanText(shift.id), ask: "stopped_at", auto_closed: true }
+  });
+}
+
+/** An approver settled a claimed stop time: the person is told what time the shift now ends, or why it was kept. */
+export async function notifyClockOutDecided(orgId: string, shiftValue: unknown, actorUserId: string) {
+  const shift = asObject(shiftValue);
+  const review = asObject(shift.clock_out_review);
+  const userId = cleanText(shift.user_id), status = cleanText(review.status);
+  if (!userId || userId === actorUserId || !["approved", "rejected"].includes(status)) return;
+  const place = await placeOf(orgId);
+  const words = place.words;
+  const day = dayText(place, cleanText(shift.clocked_in_at));
+  await notify(orgId, {
+    id: `notification_crew_clock_out_${idPart(shift.id)}_${status}_${idPart(shift.revision)}`,
+    title: status === "approved" ? words.text("crew", "cnt_stop_time_approved_title", "Stop time approved") : words.text("crew", "cnt_stop_time_kept_title", "Stop time not accepted"),
+    body: status === "approved"
+      ? words.text("crew", "cnt_stop_time_approved_body", "{day}: your shift now ends at {time}.", { day, time: timeOnly(place, cleanText(review.decided_out_at)) })
+      : words.text("crew", "cnt_stop_time_kept_body", "{day}: your shift stays clocked out at {time}. Note: {note}", { day, time: timeOnly(place, cleanText(review.recorded_out_at)), note: cleanText(review.decision_note) }),
+    kind: "crew_timesheet", category: "tasks", preference_key: "crew.timesheet", source: "crew_timesheet",
+    target_user_ids: [userId], frontend_action: { kind: "open_portal_tab", tab: "crew_timesheets" },
+    context: { shift_id: cleanText(shift.id), clock_out_review: status }
+  });
 }

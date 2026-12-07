@@ -50,7 +50,7 @@ function secondsBetween(startValue: unknown, endValue: unknown) {
   return Math.max(0, Math.floor((end - start) / 1000));
 }
 
-function shiftView(rowValue: unknown, at = nowIso()) {
+export function shiftView(rowValue: unknown, at = nowIso()) {
   if (!rowValue) return null;
   const row = asObject(rowValue);
   const activeBreakStartedAt = cleanText(row.active_break_started_at);
@@ -82,7 +82,7 @@ function shiftView(rowValue: unknown, at = nowIso()) {
   };
 }
 
-function timeEventView(rowValue: unknown) {
+export function timeEventView(rowValue: unknown) {
   const row = asObject(rowValue);
   return {
     id: cleanText(row.id),
@@ -100,7 +100,10 @@ function timesheetState(metadataValue: unknown, statusValue: unknown) {
   const metadata = asObject(metadataValue);
   const timesheet = asObject(metadata.timesheet);
   if (cleanText(statusValue) === "active") return "active";
-  return ["approved", "rejected", "pending"].includes(cleanText(timesheet.status)) ? cleanText(timesheet.status) : "pending";
+  const state = ["approved", "rejected", "pending"].includes(cleanText(timesheet.status)) ? cleanText(timesheet.status) : "pending";
+  // An end time not yet settled (docs/architecture/time-clock-edge-cases.md) is its own state: never approved or paid
+  // until it is decided. Derived from the review, never stored.
+  return state === "pending" && cleanText(asObject(metadata.clock_out_review).status) === "open" ? "clock_out_review" : state;
 }
 
 function timesheetShiftView(rowValue: unknown, events: JsonObject[] = []) {
@@ -118,17 +121,19 @@ function timesheetShiftView(rowValue: unknown, events: JsonObject[] = []) {
     rejected_by_user_id: cleanText(timesheet.rejected_by_user_id),
     rejected_at: cleanText(timesheet.rejected_at),
     audit: asArray(timesheet.audit).map(asObject),
+    // A forgotten clock-out being settled (workforce/clock-out-review.ts, docs/architecture/time-clock-edge-cases.md).
+    clock_out_review: Object.keys(asObject(metadata.clock_out_review)).length ? asObject(metadata.clock_out_review) : null,
     events
   };
 }
 
-async function activeShiftRow(orgId: string, userId: string) {
+export async function activeShiftRow(orgId: string, userId: string) {
   ensureCrewSchema();
   return (await getWorkforceDatabase().prepare(`SELECT * FROM crew_time_shifts
     WHERE organization_id=? AND user_id=? AND status='active' ORDER BY clocked_in_at DESC LIMIT 1`).get(orgId, userId)) as ShiftRow | undefined;
 }
 
-async function latestShiftRow(orgId: string, userId: string) {
+export async function latestShiftRow(orgId: string, userId: string) {
   ensureCrewSchema();
   return (await getWorkforceDatabase().prepare(`SELECT * FROM crew_time_shifts
     WHERE organization_id=? AND user_id=? ORDER BY clocked_in_at DESC LIMIT 1`).get(orgId, userId)) as ShiftRow | undefined;
@@ -236,6 +241,7 @@ export async function patchCrewTimeShift(orgId: string, shiftId: string, inputVa
   const elapsedSeconds = Math.floor((endMs - startMs) / 1000);
   const breakSeconds = Math.max(0, Math.round(Number(input.break_seconds ?? current.break_seconds ?? 0)));
   if (breakSeconds >= elapsedSeconds) throw badRequest("time_shift_break_invalid", "Break time must be shorter than the shift.");
+  await assertNoOverlap(orgId, cleanText(current.user_id), shiftId, start, end);
   const metadata = asObject(current.metadata);
   const oldTimesheet = asObject(metadata.timesheet);
   const audit = asArray(oldTimesheet.audit).map(asObject);
@@ -245,8 +251,14 @@ export async function patchCrewTimeShift(orgId: string, shiftId: string, inputVa
     after: { clocked_in_at: start, clocked_out_at: end, break_seconds: breakSeconds, project_id: cleanText(input.project_id ?? metadata.project_id) },
     note: cleanText(input.manager_note)
   });
+  // A manager setting the times settles an open forgotten clock-out: their end time is the decision.
+  const review = asObject(metadata.clock_out_review);
+  const settled = cleanText(review.status) === "open"
+    ? { clock_out_review: { ...review, status: "approved", decided_by_user_id: actorUserId, decided_at: nowIso(), decided_out_at: end, decision_note: cleanText(input.manager_note) } }
+    : {};
   const nextMetadata = {
     ...metadata,
+    ...settled,
     project_id: cleanText(input.project_id ?? metadata.project_id),
     timesheet: { status: "pending", manager_note: cleanText(input.manager_note), audit }
   };
@@ -257,6 +269,31 @@ export async function patchCrewTimeShift(orgId: string, shiftId: string, inputVa
   return (await readCrewTimeShift(orgId, shiftId));
 
   }, orgId));
+}
+
+/**
+ * One person works one shift at a time: a shift's times may not cover any part of another shift of theirs
+ * (docs/architecture/time-clock-edge-cases.md, "Overlapping shifts"). An open shift counts up to now.
+ */
+export async function assertNoOverlap(orgId: string, userId: string, shiftId: string, start: string, end: string) {
+  const startMs = Date.parse(start), endMs = Date.parse(end);
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return;
+  // Stored times may be written with or without milliseconds or an offset, so they are compared as instants. A shift
+  // longer than a week is not a shift, so a week before the start is far enough back to look.
+  const since = new Date(startMs - 7 * 24 * 3600_000).toISOString().slice(0, 10);
+  const rows = await getWorkforceDatabase().prepare(`SELECT id, clocked_in_at, clocked_out_at, status FROM crew_time_shifts
+    WHERE organization_id=? AND user_id=? AND id<>? AND clocked_in_at>=? ORDER BY clocked_in_at`).all(orgId, userId, shiftId, since);
+  const now = Date.now();
+  const other = rows.map(asObject).find((row) => {
+    const otherStart = Date.parse(cleanText(row.clocked_in_at));
+    const otherEnd = cleanText(row.status) === "active" ? now : Date.parse(cleanText(row.clocked_out_at));
+    return Number.isFinite(otherStart) && Number.isFinite(otherEnd) && otherStart < endMs && startMs < otherEnd;
+  });
+  if (other) {
+    throw conflict("time_shift_overlaps", "These times overlap another shift of the same person.", {
+      shift_id: cleanText(other.id), clocked_in_at: cleanText(other.clocked_in_at), clocked_out_at: cleanText(other.clocked_out_at), status: cleanText(other.status)
+    });
+  }
 }
 
 export async function setCrewTimeShiftApproval(orgId: string, shiftId: string, inputValue: unknown, actorUserId: string) {
@@ -292,7 +329,7 @@ export async function setCrewTimeShiftApproval(orgId: string, shiftId: string, i
   }, orgId));
 }
 
-async function insertTimeEvent(
+export async function insertTimeEvent(
   orgId: string,
   userId: string,
   shiftId: string,
@@ -359,7 +396,11 @@ export async function performCrewTimeClockAction(
     let autoBreakEvent: JsonObject | null = null;
 
     if (action === "clock_in") {
-      if (current) throw conflict("time_clock_already_active", "This user is already clocked in.");
+      // Still clocked in (another phone, or a shift never clocked out): the open shift goes with the refusal so the app
+      // can ask when the person stopped (docs/architecture/time-clock-edge-cases.md).
+      if (current) throw conflict("time_clock_already_active", "This user is already clocked in.", {
+        open_shift: { id: cleanText(current.id), clocked_in_at: cleanText(current.clocked_in_at), project_id: cleanText(asObject(parseJson(current.metadata_json)).project_id) }
+      });
       const shiftId = `time_shift_${randomUUID()}`;
       (await getWorkforceDatabase().prepare(`INSERT INTO crew_time_shifts
         (id, organization_id, user_id, status, clocked_in_at, break_seconds, metadata_json, revision, created_at, updated_at)

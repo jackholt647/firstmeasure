@@ -1700,6 +1700,7 @@
   "crew": {
     "slot_job_actions": "Job view buttons",
     "slot_ctx_project": "The job's project",
+    "slot_ctx_event": "The visit",
     "cts_none_yet": "No shifts yet.",
     "crr_attention_total": "FirstMate couldn’t read the total. The office will check it.",
     "crr_choose_files": "Upload files",
@@ -2175,7 +2176,71 @@
     "cjl_show_less": "Show less",
     "cjl_checklist": "Checklist",
     "cjl_open": "Open",
-    "cjl_scroll_more": "Scroll for more"
+    "cjl_scroll_more": "Scroll for more",
+    "cnt_auto_clock_out_body": {
+      "message": "Your shift from {day} {time} was closed after {hours} hours. Tap to say when you stopped.",
+      "format": "icu"
+    },
+    "cnt_auto_clock_out_title": "You were clocked out automatically",
+    "cnt_forgot_clock_out_body": {
+      "message": "You have been on the clock since {time}. Tap to clock out, or say when you stopped.",
+      "format": "icu"
+    },
+    "cnt_forgot_clock_out_title": "Did you forget to clock out?",
+    "cnt_stop_time_approved_body": {
+      "message": "{day}: your shift now ends at {time}.",
+      "format": "icu"
+    },
+    "cnt_stop_time_approved_title": "Stop time approved",
+    "cnt_stop_time_kept_body": {
+      "message": "{day}: your shift stays clocked out at {time}. Note: {note}",
+      "format": "icu"
+    },
+    "cnt_stop_time_kept_title": "Stop time not accepted",
+    "cst_cancel": "Cancel",
+    "cst_closed_text": {
+      "message": "This shift was clocked out at {time}. If you stopped earlier, say when.",
+      "format": "icu"
+    },
+    "cst_closed_title": "When did you stop working?",
+    "cst_note": "Note for your manager (optional)",
+    "cst_now": "Clock out now",
+    "cst_now_still": "I am still working",
+    "cst_still_in_text": {
+      "message": "You clocked in {time} and never clocked out. When did you stop?",
+      "format": "icu"
+    },
+    "cst_still_in_title": "You are still clocked in",
+    "cst_stopped_at": "I stopped at",
+    "cst_text": "You have been on the clock a long time. If you stopped earlier, say when.",
+    "cst_title": "Did you forget to clock out?",
+    "cst_use_time": "Use this time",
+    "cts_ask_closed": {
+      "message": "Your shift from {day} was clocked out automatically after {hours} hours. When did you stop working?",
+      "format": "icu"
+    },
+    "cts_auto_out": {
+      "message": "Clocked out automatically at {time}. Say when you stopped.",
+      "format": "icu"
+    },
+    "cts_overnight": "Overnight: this shift ends on a later day.",
+    "cts_say_stop": "Say when you stopped",
+    "cts_stop_accepted": "Your end time was changed.",
+    "cts_stop_failed": "Your stop time could not be saved.",
+    "cts_stop_kept": {
+      "message": "Your stop time was not accepted; it stays {time}. {note}",
+      "format": "icu"
+    },
+    "cts_stop_sent": "Sent to your manager for approval.",
+    "cts_stop_set": {
+      "message": "End time changed to {time}.",
+      "format": "icu"
+    },
+    "cts_stop_waiting": {
+      "message": "You said you stopped at {time}. Waiting for approval.",
+      "format": "icu"
+    },
+    "cts_wrong_out": "Wrong clock-out time?"
   },
   "customer-portal": {
     "m_fc865c9558abcb": "Preview unavailable",
@@ -6067,7 +6132,8 @@
     "m_94479d3d81b757": {
       "message": "New sublist in {v14}",
       "format": "icu"
-    }
+    },
+    "m_ef73c6750891ff": "New category column"
   },
   "measurements": {
     "m_aaf397f737f7b1": "Residential",
@@ -7743,7 +7809,82 @@
       "message": "{field}: enter a number from {min} to {max}.",
       "format": "icu"
     },
-    "journey_settings_save_failed": "The settings were not saved."
+    "journey_settings_save_failed": "The settings were not saved.",
+    "ts_approve_time": {
+      "message": "Approve {time}",
+      "format": "icu"
+    },
+    "ts_auto_out": "Clocked out automatically",
+    "ts_clocked_in_at": {
+      "message": "In {time}",
+      "format": "icu"
+    },
+    "ts_decide_stop": "Decide end time",
+    "ts_decide_stop_tip": "This shift was not clocked out on time. Settle when it ended before approving it.",
+    "ts_edit_approve": "Edit and approve",
+    "ts_ev_earlier": {
+      "message": "Location shows them leaving the job at {time}.",
+      "format": "icu"
+    },
+    "ts_ev_later": {
+      "message": "Location shows them still at the job at {time}.",
+      "format": "icu"
+    },
+    "ts_ev_none": "No location to check this against.",
+    "ts_ev_supports": {
+      "message": "Location shows them leaving the job at {time}.",
+      "format": "icu"
+    },
+    "ts_keep": "Keep it",
+    "ts_keep_time": {
+      "message": "Keep {time}",
+      "format": "icu"
+    },
+    "ts_keep_time_tip": "Reject their stop time and keep the time the clock recorded. Say why; they are told.",
+    "ts_keep_title": "Keep the recorded end time",
+    "ts_keep_why": "Why (they are told)",
+    "ts_open_days": {
+      "message": "Open {count} days",
+      "format": "icu"
+    },
+    "ts_open_days_tip": "Clocked in on an earlier day and still not clocked out.",
+    "ts_overnight": "Overnight",
+    "ts_overnight_tip": "This shift ends on a later day than it started.",
+    "ts_set_end": "Set end time",
+    "ts_set_end_title": "When did this shift end?",
+    "ts_stop_accepted": "Stop time from location",
+    "ts_stop_accepted_tip": "They said when they stopped and the location tracker showed them leaving then.",
+    "ts_stop_approved": "End time settled",
+    "ts_stop_auto_line": {
+      "message": "{name} was clocked out automatically at {recorded}, {hours} hours after clocking in, and has not said when they stopped.",
+      "format": "icu"
+    },
+    "ts_stop_claim_line": {
+      "message": "{name} was clocked out at {recorded} but says they stopped at {claimed} (forgot to clock out).",
+      "format": "icu"
+    },
+    "ts_stop_claimed": {
+      "message": "Says stopped {time}",
+      "format": "icu"
+    },
+    "ts_stop_device_tip": "The phone recorded this clock-out offline; it arrived after the clock had closed the shift.",
+    "ts_stop_done": "End time settled",
+    "ts_stop_kept": "Recorded end kept",
+    "ts_stop_open_tip": "Not clocked out on time. Decide when it ended before approving it.",
+    "ts_stop_time": "End time",
+    "ts_stop_times": "End times to decide",
+    "ts_stop_times_tip": "Shifts not clocked out on time. Each waits here until you settle when it ended; until then it cannot be approved or paid.",
+    "ts_reason_auto": "Clocked out automatically; end time to decide",
+    "ts_reason_claimed": {
+      "message": "Says they stopped at {time} (forgot to clock out)",
+      "format": "icu"
+    },
+    "ts_stop_failed": "The end time could not be saved.",
+    "ts_fixed_needs_approval": "A fixed shift needs approving again; its pay follows the approval.",
+    "ts_stop_kept_toast": "The recorded time stands. They were told why.",
+    "approve": "Approve",
+    "clocked_out": "Clocked out",
+    "note_optional": "Note (optional)"
   },
   "photos": {
     "m_fc54001a0cc000": "Receipts",
@@ -22975,7 +23116,21 @@
     "flow_run_person": "A run is read back as a person.",
     "flow_run_event_project": "A visit is read with its project.",
     "flow_run_visit_subject": "A visit's run names its project and the visit.",
-    "flow_run_event_unknown": "This visit is not one of the project's events."
+    "flow_run_event_unknown": "This visit is not one of the project's events.",
+    "timesheet_clock_out_review_open": "Decide when this shift ended before approving it.",
+    "time_shift_open": "Clock out first.",
+    "time_shift_already_approved": "This shift is already approved. Ask your manager to change it.",
+    "clock_out_review_decided": "The stop time for this shift was already settled.",
+    "stopped_at_invalid": "Say when you stopped working.",
+    "stopped_before_clock_in": "That is before you clocked in.",
+    "stopped_after_clock_out": "That is not earlier than when you were clocked out.",
+    "stopped_before_last_punch": "You used the time clock after that time.",
+    "clock_out_decision_invalid": "Choose approve or reject.",
+    "clock_out_review_not_open": "There is no stop time waiting for a decision on this shift.",
+    "clock_out_reject_note_required": "Say why the stop time is not accepted.",
+    "clock_out_time_required": "Set the time the shift ended.",
+    "clock_out_in_future": "The shift cannot end in the future.",
+    "time_shift_overlaps": "These times overlap another shift of the same person."
   },
   "notifications": {
     "document_greeting": {

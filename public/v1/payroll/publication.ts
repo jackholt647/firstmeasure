@@ -12,7 +12,7 @@ import * as service from './service.js';
 import * as input from './schemas.js';
 import * as contract from './publication-schemas.js';
 import { payrollEarnings, myPayExtras } from './earnings.js';
-import { listPayrollTimesheets, correctPayrollTimesheet, approvePayrollTimesheet, rejectPayrollTimesheet, timesheetPay } from './timesheets.js';
+import { listPayrollTimesheets, correctPayrollTimesheet, approvePayrollTimesheet, rejectPayrollTimesheet, decidePayrollClockOut, timesheetPay } from './timesheets.js';
 import { PAY_CAPABILITY, TIMESHEETS_CAPABILITY } from './capability-gates.js';
 import { generatePayrollArtifact, PAYROLL_EXPORT_CATALOG } from './exports.js';
 import { payRuleExports, registerPayRuleActions } from './pay-rule-publication.js';
@@ -127,6 +127,8 @@ export function registerPayrollPublication(){
  add('payroll.timesheet.correct',correction,contract.timesheetSchema,'write',timesheetsOrg,async(ctx,t,v)=>{await assertShiftManageable(principal(ctx),recordId(t));if(v.project_id)await readDocument(ctx.organizationId,'projects',v.project_id);return correctPayrollTimesheet(ctx.organizationId,recordId(t),v,principal(ctx).userId);});
  add('payroll.timesheet.approve',correction,contract.timesheetSchema,'write',timesheetsOrg,async(ctx,t,v)=>{await assertShiftManageable(principal(ctx),recordId(t));if(v.project_id)await readDocument(ctx.organizationId,'projects',v.project_id);return approvePayrollTimesheet(ctx.organizationId,recordId(t),v,principal(ctx).userId);});
  add('payroll.timesheet.reject',correction,contract.timesheetSchema,'write',timesheetsOrg,async(ctx,t,v)=>{await assertShiftManageable(principal(ctx),recordId(t));return rejectPayrollTimesheet(ctx.organizationId,recordId(t),v,principal(ctx).userId);});
+ // A forgotten clock-out's stop time (workforce/clock-out-review.ts): approve the claim, approve another time, or keep the recorded one with a note.
+ add('payroll.timesheet.clockOutDecide',z.object({decision:z.enum(['approve','reject']),clocked_out_at:z.string().max(64).optional(),note:z.string().max(1000).optional(),expected_revision:z.number().int().positive().optional()}).strict(),contract.timesheetSchema,'write',timesheetsOrg,async(ctx,t,v)=>{await assertShiftManageable(principal(ctx),recordId(t));return decidePayrollClockOut(ctx.organizationId,recordId(t),v,principal(ctx).userId);});
  add('payroll.artifact.generate',input.payrollExportCreateSchema,contract.artifactSchema,'write',org,async(ctx,_t,v)=>artifactLink(ctx.organizationId,await generatePayrollArtifact(ctx.organizationId,v,principal(ctx).userId,payeeScope(principal(ctx),v),principal(ctx))));
  // Export templates (export-templates.ts): saved per organization, previewed against a pay run, used by payroll.artifact.generate with template_id.
  add('payroll.exportTemplate.save',exportTemplateSaveSchema,contract.exportTemplateSchema,'write',org,(ctx,_t,v)=>saveExportTemplate(ctx.organizationId,v,principal(ctx).userId));

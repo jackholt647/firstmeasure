@@ -194,6 +194,8 @@
     render();
     try {
       const result = await root.CrewAPI.me.clock(orgId(), action, { source:'new_button' });
+      // Cancelled the "Did you forget to clock out?" question: nothing changed.
+      if (result?.cancelled) { shift = before; return; }
       shift = shiftFrom(result);
       if (action === 'clock_out') {
         const worked = Number(result?.shift?.worked_seconds);

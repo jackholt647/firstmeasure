@@ -541,6 +541,14 @@ and never writes (road snapping is a worker task, visit timers run on upload).
 Run `tests/assignee-tracking.test.ts` and
 `tests/assignee-tracking-visit-timers.test.ts` for changes here.
 
+Read [time clock edge cases](docs/architecture/time-clock-edge-cases.md) before
+changing clock-out, reminders, the automatic clock-out or how a shift's end time
+is settled. A shift whose end time is not confirmed (`clock_out_review.status`
+`open`) is never approved or paid; a settled stop time is an ordinary
+`corrected` audit entry and the original punch is never changed. Every
+threshold is an organization setting whose default is config library data. Run
+`tests/time-clock-edge-cases.test.ts` and `tests/crew-notifications.test.ts`.
+
 Read [pay rules](docs/architecture/pay-rules.md) before changing how anyone is
 paid, payroll earnings, pay runs or time clock pay. Earnings are derived: a pay
 rule declares its inputs as selections over published data, runs in the sandbox

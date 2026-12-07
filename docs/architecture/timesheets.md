@@ -101,6 +101,15 @@ after a refresh and a re-read; if the amount moved, it stops and says so.
 With Payroll's pay runs on, hours are paid in pay runs and the screen only
 shows what is owed and links there.
 
+## Forgotten clock-outs
+
+Shifts not clocked out on time are settled in *End times to decide*, at the top
+of Needs approval (`apps/payroll/time-claims.js` in the view's claims slot,
+`FirstMatePayrollTimeClaims.mount`), and cannot be approved until they are; their
+`approval_status` is `clock_out_review`. Rows carry `overnight`, `days_open`,
+`far_from_job` and `clock_out_review`. The rules, settings and
+record are in [time clock edge cases](time-clock-edge-cases.md).
+
 ## Extending
 
 Another library adds to the Timesheets view without editing it, through

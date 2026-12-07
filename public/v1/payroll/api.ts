@@ -32,7 +32,8 @@ import {
   approvePayrollTimesheet,
   correctPayrollTimesheet,
   listPayrollTimesheets,
-  rejectPayrollTimesheet
+  rejectPayrollTimesheet,
+  decidePayrollClockOut
 } from "./timesheets.js";
 import {
   accruePayrollProjection,
@@ -276,6 +277,15 @@ export const registerPayrollApi: FastifyPluginAsync = async (app) => {
       asObject(request.body),
       cleanText(asObject(context).userId || asObject(context).user_id)
     );
+    return { ok: true, timesheet };
+  });
+
+  // A forgotten clock-out: approve the claimed stop time, approve another, or keep the recorded one (clock-out-review.ts).
+  app.post("/organizations/:orgId/timesheets/:shiftId/clock-out-review", async (request) => {
+    const orgId = getParam(request.params, "orgId");
+    const context = await requireManagerMutation(request, orgId, TIMESHEETS_CAPABILITY);
+    await assertShiftManageable(context, getParam(request.params, "shiftId"));
+    const timesheet = await decidePayrollClockOut(orgId, getParam(request.params, "shiftId"), asObject(request.body), cleanText(asObject(context).userId || asObject(context).user_id));
     return { ok: true, timesheet };
   });
 
