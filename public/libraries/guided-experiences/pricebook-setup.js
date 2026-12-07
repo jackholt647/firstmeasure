@@ -67,7 +67,7 @@ const registerWidget = (id, widget) => widgets.set(id, widget);
     .gxs-type-name{flex:none;padding:8px 12px 9px;font-weight:700;font-size:13.5px;line-height:1.25;color:#101828;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .gxs-type-meta{position:absolute;left:8px;top:8px;font-size:11px;font-weight:700;color:#344054;background:rgba(255,255,255,.9);border-radius:999px;padding:2px 8px;box-shadow:0 1px 2px rgba(16,24,40,.12)}
     .gxs-type[aria-pressed=true]{background:color-mix(in srgb,var(--primary,#d93025) 6%,#fff);box-shadow:0 0 0 2px var(--primary,#d93025)}
-    .gxs-type .gxs-badge-check{background:var(--primary,#d93025);box-shadow:0 2px 6px rgba(16,24,40,.2)}
+    .gxs-type .gxs-badge-check{background:var(--primary,#d93025);box-shadow:0 2px 6px rgba(16,24,40,.2);color:var(--on-primary,#fff)}
     .gxs-type[aria-pressed=true] .gxs-badge-check{transform:scale(1);opacity:1}
     .gxs-badge-check{font-weight:800;font-variant-numeric:tabular-nums}
     /* Default materials: four groups in two columns, one compact row each. */
