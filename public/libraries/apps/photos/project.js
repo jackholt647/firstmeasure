@@ -1462,7 +1462,7 @@
       .r-pinned-menu button:hover,.r-pinned-menu button:focus-visible{background:#f2f4f7;outline:none}
       .r-pinned-menu button.danger,.r-pinned-menu button.danger i{color:#b42318}
       .r-pinned-menu button.danger:hover{background:#fef3f2}
-      .r-photo-pin-chip{position:absolute;top:7px;right:7px;z-index:3;display:inline-flex;align-items:center;gap:5px;max-width:calc(100% - 44px);height:24px;padding:0 9px;border-radius:999px;background:var(--primary,#d93025);color:#fff;font-size:10px;font-weight:800;white-space:nowrap;box-shadow:0 6px 14px rgba(15,23,42,.16);pointer-events:none;animation:rPinnedIn .28s ease}
+      .r-photo-pin-chip{position:absolute;top:7px;right:7px;z-index:3;display:inline-flex;align-items:center;gap:5px;max-width:calc(100% - 44px);height:24px;padding:0 9px;border-radius:999px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:10px;font-weight:800;white-space:nowrap;box-shadow:0 6px 14px rgba(15,23,42,.16);pointer-events:none;animation:rPinnedIn .28s ease}
       .r-photo-pin-chip[hidden]{display:none}
       .r-photo-pin-chip>span{overflow:hidden;text-overflow:ellipsis}
       .r-photo-pin-chip i{font-size:9px}
