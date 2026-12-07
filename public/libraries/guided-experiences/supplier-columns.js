@@ -16,8 +16,11 @@
  *   -> { update(suppliers), destroy() }
  *
  *   window.FirstMateSupplierColumns.openSetup({ signal })
- *     The supplier setup (operations.suppliers.setup) in a full-width window over whatever is open (the Order
- *     Materials window's "Choose supplier" setup tag, GP-231). Resolves with the setup's outcome once it closes.
+ *     The supplier setup in a full-width window over whatever is open (the Order Materials window's "Choose supplier"
+ *     setup tag, GP-231; Materials settings › Suppliers). It is the launch point `operations.suppliers.setup` (GP-575):
+ *     the agentic supplier setup (flow_template/suppliers_setup, the platform default) or the guided one
+ *     (operations.suppliers.setup); the guided one plays when the assistant is off or the flow cannot open. Resolves with
+ *     the outcome ({ status: 'completed' | 'dismissed' | 'closed' | 'unavailable' | ... }) once the window has closed.
  *
  *   window.FirstMateSupplierColumns.priceSheet({ supplier: { id, name }, assistant, accept })
  *     Asks for a supplier's price sheet file and hands it to the assistant (an instance, or the global one) with the
@@ -240,14 +243,102 @@
   function sheetMessage({ id, name }){
     return `${L('gx_sc_sheet_message', 'Here is my price sheet from')} ${clean(name) || L('gx_sc_this_supplier', 'this supplier')}${clean(id) ? ` (supplier id ${clean(id)})` : ''}. ${L('gx_sc_sheet_ask', 'Please set this supplier\u2019s costs from it. These are costs, not sell prices, so no markup.')}`;
   }
+  const SETUP_POINT = 'operations.suppliers.setup';
+  const AGENTIC_VERSION = '20261207-gp575';
+  const currentOrg = () => clean(root.__APP?.userOrgId || root.__APP?.orgId || root.Portal?.currentUser?.orgId);
+  /** The setup's window: a <dialog> shown modally, so it goes above an open one (the Order Materials window). */
+  function setupWindow(){
+    injectCss(document);
+    const dialog = document.createElement('dialog');
+    dialog.className = 'gxsc-setup-dialog';
+    dialog.setAttribute('data-fmr-ignore', '');
+    dialog.setAttribute('aria-label', L('gx_ops_suppliers_title', 'Set up your suppliers'));
+    dialog.innerHTML = '<div class="gxsc-setup-pane"></div>';
+    document.body.appendChild(dialog);
+    dialog.showModal();
+    return dialog;
+  }
+  const loaded = new Map();
+  function loadScript(src, ready){
+    if (ready()) return Promise.resolve(true);
+    if (!loaded.has(src)) loaded.set(src, new Promise((resolve) => {
+      const tag = document.createElement('script');
+      tag.src = src;
+      tag.onload = () => resolve(!!ready());
+      tag.onerror = () => { loaded.delete(src); resolve(false); };
+      document.head.appendChild(tag);
+    }));
+    return loaded.get(src);
+  }
+  /** The assistant's switch as the flow player reads it: flags not read yet count as on. */
+  function assistantOn(){
+    try {
+      const flags = root.Portal?.appFlags || root.PlatformAPI?.appFlags;
+      if (flags?.current?.() && flags.has?.('apps', 'assistant') !== true && flags.value?.('apps', 'assistant', false) !== true) return false;
+    } catch (_) {}
+    return true;
+  }
   /**
-   * The supplier setup (guided experience operations.suppliers.setup) in a window of its own, as wide as the Order
-   * Materials window, over whatever is open in this page (a <dialog> shown modally goes above an open one). It plays
-   * inside that window with this page's guide player (the `container` option); with only the portal's player around
-   * this frame it plays over the window instead. Resolves with the setup's outcome ({ status: 'completed' | 'dismissed'
-   * | 'unavailable' | ... }) once the window has closed. `signal` aborting closes it.
+   * The agentic supplier setup (GP-575) in the setup's window: the agent on one side, the supplier picker, price list
+   * and ordering beside it. Resolves { status: 'closed' } once the person closes it; null when it could not open.
    */
-  async function openSetup({ signal, id = 'operations.suppliers.setup' } = {}){
+  async function openAgentic(flowId, { signal, orgId = currentOrg() } = {}){
+    if (!clean(flowId) || !orgId || !assistantOn()) return null;
+    const ready = await loadScript(`/libraries/flows/agentic.js?v=${AGENTIC_VERSION}`, () => !!root.FirstMateAgenticFlow?.open);
+    if (!ready) return null;
+    // Its widgets, here even when this page has an older flow player that does not know the source yet.
+    await loadScript(`/libraries/flows/agentic-supplier-widgets.js?v=${AGENTIC_VERSION}`, () => !!root.FirstMateAgenticSupplierWidgets);
+    let dialog = null, handle = null;
+    try {
+      dialog = setupWindow();
+      const pane = dialog.firstElementChild;
+      return await new Promise((resolve) => {
+        const finish = (status) => { signal?.removeEventListener?.('abort', abort); if (dialog.open) dialog.close(); dialog.remove(); resolve({ status }); };
+        const abort = () => { try { handle?.close?.(); } catch (_) {} finish('dismissed'); };
+        signal?.addEventListener?.('abort', abort, { once: true });
+        // Escape closes the workspace (its own close), never the window under it.
+        dialog.addEventListener('cancel', (event) => { event.preventDefault(); try { handle?.close?.(); } catch (_) { finish('closed'); } });
+        handle = root.FirstMateAgenticFlow.open(pane, { orgId, flowId: clean(flowId), subject: {}, onClose: () => finish('closed') });
+      });
+    } catch (error) {
+      console.warn('The agentic supplier setup could not open; playing the guided one', error);
+      if (dialog?.open) dialog.close();
+      dialog?.remove();
+      return null;
+    }
+  }
+  /** Which setup: the launch point's pick (its default for everyone; on development the selector), else the guided one. */
+  async function chooseSetup(id, orgId){
+    const guided = { id: 'guided', kind: 'guided_setup', experience_id: id, label: L('gx_ops_suppliers_title', 'Set up your suppliers'), icon: 'fa-list-check', steps: 3 };
+    let launch = root.FirstMateFlowLaunch;
+    if (!launch?.choose) { await loadScript('/libraries/flows/launch.js', () => !!root.FirstMateFlowLaunch?.choose); launch = root.FirstMateFlowLaunch; }
+    if (!launch?.choose) return guided;
+    try { return await launch.choose(SETUP_POINT, { orgId, candidates: [guided], context: { title: guided.label } }); }
+    catch (_) { return guided; }
+  }
+  // The guided runtime asks the point before the setup plays (its launch_point): a pick of the agentic setup opens here.
+  (root.__fmFlowLaunchOpeners ||= []).push([SETUP_POINT, (pick, context = {}) => {
+    if (clean(pick?.kind) !== 'agentic' || !clean(pick?.flow_id) || !assistantOn()) return false;
+    void openAgentic(pick.flow_id, { orgId: clean(context.orgId) || currentOrg() });
+    return true;
+  }]);
+
+  /**
+   * The supplier setup in a window of its own, as wide as the Order Materials window, over whatever is open in this page.
+   * The agentic one opens when the launch point picks it (GP-575). The guided one plays inside that window with this
+   * page's guide player (the `container` option); with only the portal's player around this frame it plays over the
+   * window instead. Resolves with the setup's outcome ({ status: 'completed' | 'dismissed' | 'closed' | 'unavailable' |
+   * ... }) once the window has closed. `signal` aborting closes it.
+   */
+  async function openSetup({ signal, id = SETUP_POINT } = {}){
+    const orgId = currentOrg();
+    const pick = await chooseSetup(id, orgId);
+    // The selector closed (development): nothing opens.
+    if (pick === null) return { status: 'dismissed' };
+    if (clean(pick?.kind) === 'agentic' && clean(pick?.flow_id)) {
+      const outcome = await openAgentic(pick.flow_id, { signal, orgId });
+      if (outcome) return outcome;
+    }
     const guides = root.FirstMateGuides;
     const again = { replay: true, force: true };
     if (typeof guides?.play !== 'function') {
@@ -255,27 +346,21 @@
       try { top = root.top?.FirstMateGuides || null; } catch (_) {}
       return typeof top?.play === 'function' ? top.play(id, again) : { status: 'unavailable' };
     }
-    injectCss(document);
-    const dialog = document.createElement('dialog');
-    dialog.className = 'gxsc-setup-dialog';
-    dialog.setAttribute('data-fmr-ignore', '');
-    dialog.setAttribute('aria-label', L('gx_ops_suppliers_title', 'Set up your suppliers'));
-    dialog.innerHTML = '<div class="gxsc-setup-pane"></div>';
-    // Escape belongs to the setup (it asks before closing); the window never closes on it by itself.
-    dialog.addEventListener('cancel', (event) => event.preventDefault());
+    let dialog = null;
     const stop = new AbortController();
     const abort = () => stop.abort();
     signal?.addEventListener?.('abort', abort, { once: true });
-    document.body.appendChild(dialog);
     try {
-      dialog.showModal();
+      dialog = setupWindow();
+      // Escape belongs to the setup (it asks before closing); the window never closes on it by itself.
+      dialog.addEventListener('cancel', (event) => event.preventDefault());
       return await guides.play(id, { ...again, container: dialog.firstElementChild, signal: stop.signal });
     } catch (error) {
       return { status: 'failed', error };
     } finally {
       signal?.removeEventListener?.('abort', abort);
-      if (dialog.open) dialog.close();
-      dialog.remove();
+      if (dialog?.open) dialog.close();
+      dialog?.remove();
     }
   }
   root.FirstMateSupplierColumns = { mount, priceSheet, sheetMessage, openSetup };

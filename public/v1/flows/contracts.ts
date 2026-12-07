@@ -148,9 +148,11 @@ const widgetRef = z.object({
    * (GP-395): one step of the workflow of the document the flow is about (`config.step`), the form in the conversation,
    * each change saved on the draft (a change order's or a completion certificate's). `feedback` (GP-517): the agentic
    * feedback setup's widgets (`config.section`: review_pages, the company's review pages it found; summary, Feedback as it
-   * stands), libraries/flows/agentic-feedback-widgets.js.
+   * stands), libraries/flows/agentic-feedback-widgets.js. `suppliers` (GP-575): the agentic supplier setup's widgets
+   * (`config.section`: picker, the suppliers to choose from and the ones saved; prices, a supplier's price list and price
+   * sheet; ordering, its order email, delivery fee and branches), libraries/flows/agentic-supplier-widgets.js.
    */
-  source: z.enum(["host", "platform", "step", "setup_step", "guided_step", "automations", "project_picker", "report_order", "report_status", "invoice", "payments_setup", "document", "feedback"]).default("host"),
+  source: z.enum(["host", "platform", "step", "setup_step", "guided_step", "automations", "project_picker", "report_order", "report_status", "invoice", "payments_setup", "document", "feedback", "suppliers"]).default("host"),
   /** `platform`: the catalog widget's id, version and configuration. */
   widget: z.string().trim().max(120).regex(/^[a-z0-9_.-]+$/i).optional(),
   /** `step`: the step's id. */

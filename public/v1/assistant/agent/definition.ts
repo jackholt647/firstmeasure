@@ -21,6 +21,7 @@ import { documentEditingInstructions, documentEditingTools } from '../../documen
 import { documentUndoPresetReply, finishDocumentTurn } from '../../documents/agent-turn.js';
 import { crmTools, crmInstructions, crmConversationContext } from '../../crm/assistant.js';
 import { feedbackTools, feedbackInstructions } from '../../feedback/assistant.js';
+import { supplierTools, supplierInstructions } from '../../materials/suppliers-assistant.js';
 import { isStatsSubject, revertStatsViews, statsConversationContext, statsInstructions, statsTools } from '../../stats/assistant.js';
 import { conversationPlaceContext } from '../project-context.js';
 import { threadMoveTools, threadMoveInstructions } from '../thread-move.js';
@@ -190,6 +191,8 @@ const TOOLS: AgentTool[] = [
   ...crmTools,
   // Customer feedback (GP-517): every Feedback setting, finding review pages, asking a customer, the results.
   ...feedbackTools,
+  // Suppliers (GP-575): who the company buys from, each one's costs (a price sheet read here), how it takes orders.
+  ...supplierTools,
   ...materialCalculationsTools,
   ...scopeVariantsTools,
   // Agentic flows (GP-317): showing a widget and offering replies in the flow's workspace; the proposal builder's tools.
@@ -838,6 +841,8 @@ ${run.scratch.agenticEditorContext || ''}
 ${crmInstructions}
 
 ${feedbackInstructions}
+
+${supplierInstructions}
 ${run.scratch.crmContext || ''}
 ${statsInstructions}
 ${run.scratch.statsContext || ''}

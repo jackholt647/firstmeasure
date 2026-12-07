@@ -588,6 +588,11 @@ Step.agent = { say: [], instructions?, widgets?: WidgetId[],     // what the age
 - **Style.** `agentic_workspace` (`flows/styles.ts`): `container` (`host`: full screen in its app; `modal`), `chat_side`,
   `chat_width`. Not a modal in documents: it takes the tab full screen as a document does.
 
+- **The agentic supplier setup** (GP-575), `flow_template/suppliers_setup`: who the company buys from, what each one
+  charges and how each one takes orders, with the source `suppliers` (picker, price list, ordering) and the assistant's
+  supplier tools; the launch point `operations.suppliers.setup` ([guided experiences](guided-experiences.md), "Supplier
+  setup").
+
 **The title never changes** (Jack, GP-366): the workspace's header is the workflow the person started, read once from
 the conversation's own title (which a chain keeps, so reopening the chained conversation shows it too). A flow it goes
 on into (a proposal ordering its measurement report, the documents setup going on to the first proposal) never renames it.
