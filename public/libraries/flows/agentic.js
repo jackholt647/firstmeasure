@@ -16,8 +16,20 @@
  *     onNext?({ flow, from, render }) -> Promise<{ document_id?, project_id? } | { subject, widgets? } | null>,
  *     onProjectPicked?({ projectId, flowId, thread }) -> Promise<true | { subject, widgets? } | null>,   // GP-512, below
  *     onClose?(),            // the person closed the workspace (never a handoff to the next flow)
+ *     back?: { label, run() }, // the opener's way back (GP-599: the form builder's "Forms"): a back button before the title,
+ *       in place of the X; a phone's back arrow runs it too
+ *     bar?: { before?: Element, after?: Element },   // the opener's own controls in the header (GP-599): `before` the
+ *       widget tabs (the form's name and save state), `after` them (Publish); on a phone a row under the title
+ *     tabs?: WidgetId[] | () => WidgetId[],   // widgets offered as tabs from the start, in this order (GP-599), before any
+ *       others opened; drawn the first time they are shown (refreshTabs() reads a function again). A host widget's `label`
+ *       (text or function) names its tab
+ *     onShow?(widgetId),     // the widget shown on the other side changed (a tab, the agent, the opener)
+ *     card?: true,           // a desktop in a container (GP-599): the agent on the page's own background with the back
+ *       button and the flow's title as a pill over it, and the widgets in a card beside it, its tabs and the bar at the
+ *       card's top (the layout of the docked assistant beside an app)
  *     thread?                // the conversation to open again (GP-377: a chained one, back from the checkout)
- *   }) -> { show(widgetId), refresh(widgetId?), close(), restart(), assistant, flow, flowId, element }
+ *   }) -> { show(widgetId), refresh(widgetId?), refreshTabs(), close(), restart(), setChatHidden(hidden), chatHidden, current,
+ *     assistant, flow, flowId, element }
  *   mount ctx: { orgId, subject, flow, widget (its ref), render (the render that opened it), conversation (the route's whole
  *     answer), open(id), say(text), close(), setProject(projectId), paneAction({ icon, label, confirm?, go?, run }) };
  *     a widget's refresh(render) gets the render that showed it again (its `set` values, GP-342)
@@ -345,6 +357,42 @@
       .fmaf:is(.is-phone,.is-inchat) .fmaf-live>.fmaf-state{display:block;padding:18px 8px}
       .fmaf-tail{display:flex;flex-direction:column;gap:10px}.fmaf-tail:empty{display:none}
       @media(prefers-reduced-motion:reduce){.fmaf.is-phone .fmaf-content,.fmaf-confirm,.fmaf-live{transition:none;animation:none}}
+      /* The opener's way back (GP-599) and its own controls around the widget tabs. */
+      .fmaf-leave{height:34px;padding:0 12px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:10px;background:var(--fm-surface,#fff);color:var(--fm-text-2,#344054)}
+      .fmaf-leave:hover{background:var(--fm-surface-2,#f8fafc)}
+      .fmaf.is-phone .fmaf-leave{display:none}
+      .fmaf-bar,.fmaf-bar-end{display:flex;align-items:center;gap:10px;min-width:0}.fmaf-bar{flex:1 1 auto}.fmaf-bar-end{flex:none}
+      .fmaf-bar:empty,.fmaf-bar-end:empty,.fmaf-bar-break{display:none}
+      .fmaf.is-phone.has-bar .fmaf-head{flex-wrap:wrap;row-gap:6px}
+      .fmaf.is-phone .fmaf-bar-break{display:block;order:4;flex-basis:100%;height:0}
+      .fmaf.is-phone .fmaf-bar{order:5;flex:1 1 0;padding-left:6px}.fmaf.is-phone .fmaf-bar-end{order:6}
+      /* The opener's tabs on a phone (GP-599): a row of their own; a tap draws the widget in the conversation. */
+      .fmaf.is-phone.has-tabs .fmaf-head{flex-wrap:wrap;row-gap:6px}
+      .fmaf.is-phone.has-tabs .fmaf-head .fmaf-chips{display:inline-flex!important;order:7;flex:1 1 100%;max-width:100%;margin:0 0 0 6px}
+      /* The card (GP-599): the agent on the page's background, the back button and the flow's pill over it, the widgets in
+         a card beside it with the tabs and the opener's bar at its top. */
+      .fmaf.is-card{background:transparent;color:var(--fm-text,#1d2939)}
+      .fmaf.is-card>.fmaf-head{display:none}
+      .fmaf.is-card .fmaf-ws{--fma-ws-gap:18px}
+      .fmaf.is-card .fma-ws-chat{padding-top:11px}
+      .fmaf.is-card .fmaf-ws .fma-ws-agent{background:transparent;padding:0 0 0 6px}
+      .fmaf.is-card .fmaf-ws .fma-ws-compose{padding:0 0 6px 6px}
+      .fmaf.is-card .fmaf-replies-slot{padding:0 0 8px 6px}
+      .fmaf.is-card .fma-msg.assistant{background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:0 0 0 1px var(--fm-border,rgba(16,24,40,.07)),0 1px 2px rgba(16,24,40,.04)}
+      .fmaf-lead{display:flex;align-items:center;gap:8px;min-width:0;padding:0 0 12px 6px;flex:none}
+      .fmaf-lead .fmaf-titles{flex:0 1 auto;display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 14px 0 4px;border-radius:999px;background:var(--fm-surface,#fff);box-shadow:0 0 0 1px var(--fm-border,#e4e7ec),0 1px 2px rgba(16,24,40,.05)}
+      .fmaf-lead .fmaf-mark{width:26px;height:26px;border-radius:999px;font-size:12px}
+      .fmaf-lead .fmaf-titles h2{font-size:13.5px;font-weight:650;color:var(--fm-text,#101828)}
+      .fmaf.is-card .fma-ws-content{display:flex;flex-direction:column;overflow:hidden;background:var(--fm-surface,#fff);border:1px solid var(--fm-border,#e4e7ec);border-radius:16px;box-shadow:0 10px 28px rgba(15,23,42,.06)}
+      .fmaf.is-card .fmaf-content{flex:1;height:auto}
+      .fmaf.is-card .fmaf-pane,.fmaf.is-card .fmaf-ws[data-side=right] .fmaf-pane{padding:14px}
+      .fmaf-cardhead{display:flex;align-items:center;gap:10px;padding:10px 12px 10px 16px;border-bottom:1px solid var(--fm-border,#eef0f3);flex:none;min-width:0}
+      .fmaf-cardhead .fmaf-chips{max-width:none;flex:0 1 auto;background:var(--fm-surface-3,#f2f4f7)}
+      .fmaf-cardhead .fmaf-chip{color:var(--fm-text-3,#667085)}
+      .fmaf-cardhead .fmaf-chip[aria-selected="true"]{background:var(--fm-surface,#fff);color:var(--fm-text,#101828)}
+      .fmaf-cardhead .fmaf-chips:first-child,.fmaf-cardhead .fmaf-bar:empty+.fmaf-chips{margin-left:auto}
+      @media(max-width:1500px){.fmaf-cardhead .fmaf-chip{padding:0 10px}.fmaf-cardhead .fmaf-chip i{display:none}}
+      .fmaf-cardhead>.fmaf-lead{padding:0}.fmaf-cardhead>.fmaf-lead :is(.fmaf-titles,.fmaf-edit-agent){display:none}
     `;
     document.head.appendChild(style);
   }
@@ -363,6 +411,11 @@
     let hostWidgets = baseWidgets;
     // The opener's own quiet buttons in the header, before the widgets (documents: "Step by step", "Edit manually").
     const actions = (Array.isArray(options.actions) ? options.actions : []).filter((action) => text(action?.label) && typeof action.run === 'function').slice(0, 4);
+    // The opener's way back, its own controls around the widget tabs and the tabs it always offers (GP-599).
+    const backTo = options.back && typeof options.back.run === 'function' && text(options.back.label) ? options.back : null;
+    const barBefore = options.bar?.before instanceof Element ? options.bar.before : null;
+    const barAfter = options.bar?.after instanceof Element ? options.bar.after : null;
+    const tabs = () => { let ids = options.tabs; try { if (typeof ids === 'function') ids = ids(); } catch (_) { ids = []; } return (Array.isArray(ids) ? ids : []).map(text).filter(Boolean); };
     // One workspace per container: opening again in the same place replaces it.
     if (container?.__fmAgenticFlow) container.__fmAgenticFlow.close({ quiet:true });
     injectStyles();
@@ -376,7 +429,9 @@
     // `header: false` (GP-577, the agentic document viewer): the opener's own screen is the header (the document's top bar
     // beside the conversation), so the workspace draws none; the opener turns the conversation off and on (setChatHidden).
     const headless = options.header === false && !phone;
-    frame.className = `fmaf${modal ? '' : ' is-host'}${phone ? ' is-phone' : inChat ? ' is-inchat' : ''}${headless ? ' is-headless' : ''}`;
+    // The card (GP-599): a desktop in its opener's container, the widgets in a card beside the agent.
+    const card = options.card === true && !phone && !modal && !headless;
+    frame.className = `fmaf${modal ? '' : ' is-host'}${phone ? ' is-phone' : inChat ? ' is-inchat' : ''}${headless ? ' is-headless' : ''}${card ? ' is-card' : ''}${barBefore || barAfter ? ' has-bar' : ''}${options.tabs ? ' has-tabs' : ''}`;
     if (phone) frame.dataset.view = 'chat';
     frame.dataset.flow = flowId;
     if (modal) { frame.setAttribute('role', 'dialog'); frame.setAttribute('aria-modal', 'true'); }
@@ -384,16 +439,20 @@
     frame.innerHTML = `
       <header class="fmaf-head">
         ${phone ? `<button type="button" class="fmaf-tool fmaf-back" data-fmaf-back aria-label="${esc(t('agentic_back', 'Back'))}"><i class="fas fa-arrow-left" aria-hidden="true"></i></button>` : ''}
+        ${backTo ? `<button type="button" class="fmaf-tool fmaf-leave" data-fmaf-leave><i class="fas fa-arrow-left" aria-hidden="true"></i>${esc(text(backTo.label))}</button>` : ''}
         <span class="fmaf-mark" aria-hidden="true"><i class="fas fa-wand-magic-sparkles" data-fmaf-icon></i></span>
         <div class="fmaf-titles"><h2 id="fmafTitle-${esc(flowId)}" data-fmaf-title>${esc(text(options.title))}</h2></div>
         <span class="fmaf-break" aria-hidden="true"></span>
+        <span class="fmaf-bar-break" aria-hidden="true"></span>
+        <div class="fmaf-bar" data-fmaf-bar></div>
         ${actions.map((action, index) => `<button type="button" class="fmaf-tool fmaf-action" data-fmaf-action="${index}"${action.title ? ` data-fm-tooltip="${esc(action.title)}"` : ''}${phone ? ` aria-label="${esc(text(action.label))}"` : ''}>${ICON.test(text(action.icon)) ? `<i class="fas ${esc(action.icon)}" aria-hidden="true"></i>` : ''}<span class="fmaf-action-label">${esc(text(action.label))}</span></button>`).join('')}
         <div class="fmaf-widget-actions" data-fmaf-widget-actions></div>
         <div class="fmaf-chips" role="tablist" aria-label="${esc(t('agentic_widgets', 'Widgets'))}" data-fmaf-chips></div>
+        <div class="fmaf-bar-end" data-fmaf-bar-end></div>
         <div class="fmaf-toggle" role="tablist" data-fmaf-toggle hidden><button type="button" role="tab" data-fmaf-view="chat" aria-selected="true" aria-label="${esc(t('agentic_view_chat', 'Chat'))}" data-fm-tooltip="${esc(t('agentic_view_chat', 'Chat'))}"><i class="fas fa-comment" aria-hidden="true"></i></button><button type="button" role="tab" data-fmaf-view="pane" aria-selected="false" aria-label="${esc(t('agentic_view_pane', 'Preview'))}"><i class="fas fa-file-lines" aria-hidden="true" data-fmaf-pane-icon></i></button></div>
         <button type="button" class="fmaf-tool fmaf-edit-agent" data-fmaf-edit-agent hidden><i class="fas fa-robot" aria-hidden="true"></i>${esc(t('agentic_edit_agent', 'Edit agent'))}</button>
         <button type="button" class="fmaf-tool fmaf-agent-toggle" data-fmaf-agent-toggle><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>${esc(t('agentic_agent', 'Agent'))}</button>
-        <button type="button" class="fmaf-tool fmaf-close" data-fmaf-close aria-label="${esc(t('agentic_close', 'Close'))}" data-fm-tooltip="${esc(t('agentic_close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+        ${backTo ? '' : `<button type="button" class="fmaf-tool fmaf-close" data-fmaf-close aria-label="${esc(t('agentic_close', 'Close'))}" data-fm-tooltip="${esc(t('agentic_close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>`}
       </header>
       <div class="fmaf-body"><main class="fmaf-content" data-fmaf-content><div class="fmaf-state" data-fmaf-state>${esc(t('agentic_loading', 'Opening…'))}</div></main></div>`;
     let overlay = null, overlayModal = null;
@@ -409,15 +468,31 @@
       document.body.classList.add('fmaf-overlay-open');
       requestAnimationFrame(() => overlay.classList.add('is-open'));
     } else container.append(frame);
+    if (barBefore) frame.querySelector('[data-fmaf-bar]').append(barBefore);
+    if (barAfter) frame.querySelector('[data-fmaf-bar-end]').append(barAfter);
     const outer = overlay || frame;
     const content = frame.querySelector('[data-fmaf-content]');
     const style = options.style && typeof options.style === 'object' ? options.style : {};
     const workspace = typeof root.PlatformAssistant?.workspace === 'function'
       ? root.PlatformAssistant.workspace(frame.querySelector('.fmaf-body'), { side:style.chat_side === 'right' ? 'right' : 'left', content, chatWidth:Number(style.chat_width) || 32, widthKey:`agentic-flow:${flowId}`, className:'fmaf-ws', label:t('agentic_agent', 'Agent') })
       : null;
-    // A phone starts on the conversation: the agent leads. Until a widget shows, the conversation sits centred (GP-349).
+    // A phone starts on the conversation: the agent leads. Until a widget shows, the conversation sits centred (GP-349),
+    // except in the card, whose tabs are there from the start.
     workspace?.showChat(true);
-    workspace?.setContentEmpty?.(true);
+    if (!card) workspace?.setContentEmpty?.(true);
+    // The card (GP-599): the back button and the title over the agent, the rest of the header at the top of the card.
+    const lead = card && workspace ? document.createElement('div') : null;
+    const cardHead = lead ? document.createElement('div') : null;
+    if (lead) {
+      const header = frame.querySelector('.fmaf-head');
+      lead.className = 'fmaf-lead';
+      lead.append(...header.querySelectorAll(':scope>:is(.fmaf-leave,.fmaf-mark,.fmaf-titles,.fmaf-edit-agent)'));
+      lead.querySelector('.fmaf-titles').prepend(lead.querySelector('.fmaf-mark'));
+      cardHead.className = 'fmaf-cardhead';
+      cardHead.append(...header.children);
+      workspace.chat.parentElement.prepend(lead);
+      workspace.content.prepend(cardHead);
+    }
     // A phone (GP-366): the pane lies over the conversation, the message box under it (its height kept in --fmaf-compose-h).
     let composeWatch = null;
     // The answers to tap, fixed above the message box (filled after each redraw of the messages, placeReplies).
@@ -449,7 +524,7 @@
     const refOf = (id) => (state.flow?.agent?.widgets || []).find((widget) => widget.id === id) || extraRefs.get(id) || null;
     /** The host's widget that draws a ref: by its id, else the one its `widget` names (GP-374); never a platform widget. */
     const hostOf = (ref) => !ref || text(ref.source) === 'platform' ? null : hostWidgets[text(ref.id)] || (text(ref.widget) ? hostWidgets[text(ref.widget)] : null) || null;
-    const labelOf = (ref) => text(ref?.label) || text(ref?.id);
+    const labelOf = (ref) => { const own = hostOf(ref)?.label; let named = ''; try { named = text(typeof own === 'function' ? own(ref) : own); } catch (_) {} return named || text(ref?.label) || text(ref?.id); };
     /**
      * A widget's setting (`phone` or `layout`, GP-366/GP-383) from its ref, the host's widget or the source, the first
      * that says one; each says it directly or through `size` (GP-394): `large` is `expanded` and `pane`, `normal` is
@@ -471,7 +546,9 @@
     const drawChips = () => {
       const chips = frame.querySelector('[data-fmaf-chips]');
       // A widget drawn in the conversation (GP-379) is not a tab of the other side.
-      chips.innerHTML = state.opened.filter((id) => !(inChat && placementOf(refOf(id)) === 'inline')).map((id) => { const ref = refOf(id); return `<button type="button" class="fmaf-chip${state.fresh.has(id) && !reduced() ? ' is-new' : ''}" role="tab" aria-selected="${state.current === id}" data-fmaf-widget="${esc(id)}">${ICON.test(text(ref?.icon)) ? `<i class="fas ${esc(ref.icon)}" aria-hidden="true"></i>` : ''}${esc(labelOf(ref))}</button>`; }).join('');
+      // The opener's tabs first, in its order (GP-599), then the widgets opened.
+      const offered = tabs().filter((id) => refOf(id) && !inlineOnly(refOf(id)));
+      chips.innerHTML = [...offered, ...state.opened.filter((id) => !offered.includes(id) && !(inChat && placementOf(refOf(id)) === 'inline'))].map((id) => { const ref = refOf(id); return `<button type="button" class="fmaf-chip${state.fresh.has(id) && !reduced() ? ' is-new' : ''}" role="tab" aria-selected="${state.current === id}" data-fmaf-widget="${esc(id)}">${ICON.test(text(ref?.icon)) ? `<i class="fas ${esc(ref.icon)}" aria-hidden="true"></i>` : ''}${esc(labelOf(ref))}</button>`; }).join('');
       state.fresh.clear();
       chips.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block:'nearest', inline:'nearest' });
       drawWidgetActions();
@@ -704,6 +781,7 @@
      */
     function showOnPhone(id, ref, render, reveal){
       if (!state.opened.includes(id)) state.opened.push(id);
+      const changed = phone && state.current !== id;
       if (phone) state.current = id;
       const pane = phone && placementOf(ref) === 'pane';
       let entry = state.panes.get(id);
@@ -716,6 +794,7 @@
         entry.pane = element; entry.inline = !pane;
         state.panes.set(id, entry);
       }
+      if (changed) { shown(id); drawChips(); }
       if (pane) {
         state.paneId = id;
         for (const other of state.panes.values()) if (!other.inline) other.pane.hidden = other !== entry;
@@ -820,6 +899,7 @@
       fitWidth(ref);
       if (before !== id && before && !reduced()) { entry.pane.classList.remove('is-entering'); void entry.pane.offsetWidth; entry.pane.classList.add('is-entering'); }
       drawChips();
+      if (before !== id) shown(id);
       // On a phone a widget the person or the agent opens shows at once (not the one the workspace opens on).
       if (reveal) workspace?.showChat(false);
       return true;
@@ -838,6 +918,8 @@
       const share = size === 'narrow' ? (width < 1500 ? 50 : 40) : (width < 1100 ? 40 : width < 1500 ? 36 : 32);
       workspace.element.style.setProperty('--fma-ws-chat', `${share}%`);
     }
+    /** The opener hears which widget shows now (GP-599). */
+    function shown(id){ try { options.onShow?.(id); } catch (error) { console.warn('[agentic-flow] onShow failed', error); } }
     /** Takes a widget away once its work is done; the one opened before it shows, else the waiting note. */
     function dismiss(id){
       id = text(id);
@@ -1069,7 +1151,8 @@
       if (overlay && event.target === overlay) return close();
       if (event.target.closest('[data-fmaf-close]')) return close();
       // The header's back arrow leaves the workflow (Jack, GP-366); the phone's own back steps up the turns (back()).
-      if (event.target.closest('[data-fmaf-back]')) { close(); return; }
+      if (event.target.closest('[data-fmaf-back]')) { if (backTo) runBack(); else close(); return; }
+      if (event.target.closest('[data-fmaf-leave]')) { runBack(); return; }
       if (event.target.closest('[data-fmaf-agent-toggle]')) { workspace?.showChat(!workspace.isChatShown()); return; }
       const view = event.target.closest('[data-fmaf-view]');
       if (view) { setView(view.dataset.fmafView); return; }
@@ -1089,6 +1172,7 @@
       const chip = event.target.closest('[data-fmaf-widget]');
       if (chip) show(chip.dataset.fmafWidget, null, { reveal:true });
     });
+    function runBack(){ try { backTo?.run(); } catch (error) { console.warn('[agentic-flow] back failed', error); } }
     if (modal) outer.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && !event.target.closest('.fma-ws-chat')) { event.preventDefault(); event.stopPropagation(); close(); }
     }, true);
@@ -1309,7 +1393,13 @@
       get flowId(){ return flowId; },
       get opened(){ return [...state.opened]; },
       /** The conversation off (the widget takes the whole width) or on again (a headless opener's Agent button, GP-577). */
-      setChatHidden(hidden){ workspace?.setChatHidden?.(!!hidden); if (!hidden) workspace?.showChat(true); },
+      setChatHidden(hidden){
+        workspace?.setChatHidden?.(!!hidden); if (!hidden) workspace?.showChat(true);
+        // The card's back button stays in view: at the card's top while the agent is away.
+        if (lead) { if (hidden) cardHead.prepend(lead); else workspace.chat.parentElement.prepend(lead); }
+      },
+      /** The tabs drawn again (a host widget's label changed, GP-599). */
+      refreshTabs:() => drawChips(),
       get chatHidden(){ return workspace?.element?.dataset.chat === 'hidden'; },
       get current(){ return state.current; },
       element:frame

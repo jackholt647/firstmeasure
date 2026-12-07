@@ -36,7 +36,8 @@ the phone agent bar.
   page's only assistant whatever the setting passes `tray: true`: the top bar button is then
   its toggle with the assistant in its window too. The price book's dock does this (GP-596,
   `libraries/pricebook/pricebook-agent.js`): the button opens and folds the conversation on the
-  price book's right, and never opens a second assistant beside it.
+  price book's right, and never opens a second assistant beside it. The form builder does too
+  (GP-599, [forms](forms.md)): its agent is the page's assistant while a form is open.
 - The top bar button (`portal/scripts/topbar.js`, `placeAssistantButton`): docked left it
   sits just right of the app's title, and the other icons stay on the right.
 

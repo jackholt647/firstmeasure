@@ -632,6 +632,14 @@ Step.agent = { say: [], instructions?, widgets?: WidgetId[],     // what the age
   (the proposal's `proposal_builder_*`) are ordinary assistant tools that name their record.
 - **Style.** `agentic_workspace` (`flows/styles.ts`): `container` (`host`: full screen in its app; `modal`), `chat_side`,
   `chat_width`. Not a modal in documents: it takes the tab full screen as a document does.
+- **The card** (GP-599, the form builder): an opener that fills its own container may pass `card: true` (a desktop): the
+  agent sits on the page's background with the opener's way back (`back: { label, run }`, in place of the X) and the
+  flow's title as a pill over it, and the widgets are in a card beside it whose top row holds the opener's own controls
+  (`bar: { before, after }`: the form's name and save state before the widget tabs, Publish after them) and the tabs.
+  `tabs` (ids, or a function the player reads again on `refreshTabs()`) are offered from the start, in that order, and
+  drawn the first time they are shown; a host widget's `label` names its tab; `onShow(id)` tells the opener which widget
+  shows. On a phone the bar and the tabs are rows under the title, and a tab draws its widget in the conversation. While
+  the conversation is hidden (`setChatHidden`) the back button moves to the card's top row.
 
 - **The agentic supplier setup** (GP-575), `flow_template/suppliers_setup`: who the company buys from, what each one
   charges and how each one takes orders, with the source `suppliers` (picker, price list, ordering) and the assistant's

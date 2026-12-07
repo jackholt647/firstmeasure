@@ -370,6 +370,57 @@ test('the opener\'s header actions run, and the workspace announces itself to th
   });
 });
 
+// GP-599 (flows.md "The card"): the form builder's layout. The agent on the page's background with the opener's way back
+// and the flow's pill over it; the widgets in a card whose top row is the opener's bar, every tab it offers and its
+// button after them. A tab draws its widget and tells the opener; with the agent hidden the way back stays in view.
+const openCard = (page, phone = false) => page.evaluate((isPhone) => {
+  window.__shown = [];
+  const before = document.createElement('input'); before.className = 'stub-name'; before.value = 'Contact us';
+  const after = document.createElement('button'); after.className = 'stub-publish'; after.textContent = 'Publish';
+  window.__flow = window.FirstMateAgenticFlow.open(document.getElementById('host'), {
+    orgId: 'org_1', flowId: 'proposal_generate', subject: { document_id: 'doc_1' }, widgets: { ...window.__widgets, preview: { ...window.__widgets.preview, label: () => 'Preview (3)' } },
+    phone: isPhone, card: true, open: 'measurements', tabs: ['preview', 'measurements', 'photos'], bar: { before, after },
+    back: { label: 'Forms', run: () => { window.__log.back = (window.__log.back || 0) + 1; } }, onShow: (id) => { window.__shown.push(id); } });
+}, phone);
+
+test('the card: the way back and the pill over the agent, the tabs and the opener\'s bar in the card (GP-599)', async () => {
+  await withPage({ width: 1400, height: 820 }, async (page) => {
+    await openCard(page);
+    await page.waitForSelector('.fmaf-pane[data-fmaf-pane="measurements"] .stub-measurements');
+    assert.equal(await page.evaluate(() => document.querySelector('.fmaf').classList.contains('is-card')), true);
+    // Over the agent: Forms, then the flow's title as a pill; no X.
+    assert.deepEqual(await page.$$eval('.fma-ws-chat > .fmaf-lead > *', (rows) => rows.filter((row) => !row.hidden).map((row) => row.textContent.trim())), ['Forms', 'Generate Proposal']);
+    assert.equal(await page.locator('[data-fmaf-close]').count(), 0, 'the way back replaces the X');
+    // The card's top row: the opener's bar, every tab offered (in its order, the host's label), then its button.
+    assert.deepEqual(await page.$$eval('.fma-ws-content > .fmaf-cardhead :is(.stub-name,.fmaf-chip,.stub-publish)', (rows) => rows.map((row) => row.value || `${row.textContent.trim()}${row.getAttribute('aria-selected') === 'true' ? '*' : ''}`)),
+      ['Contact us', 'Preview (3)', 'Measurements*', 'Photos', 'Publish']);
+    assert.deepEqual(await page.evaluate(() => window.__shown), ['measurements']);
+    // A tab not drawn yet is drawn when tapped, and the opener hears it.
+    await page.click('.fmaf-chip[data-fmaf-widget="photos"]');
+    await page.waitForSelector('.fmaf-pane[data-fmaf-pane="photos"] .stub-platform');
+    assert.deepEqual(await page.evaluate(() => window.__shown), ['measurements', 'photos']);
+    assert.deepEqual(await shownPane(page), ['photos']);
+    // The agent hidden: the way back moves to the card's top row, and back again.
+    await page.evaluate(() => window.__flow.setChatHidden(true));
+    assert.equal(await page.evaluate(() => !!document.querySelector('.fmaf-cardhead > .fmaf-lead [data-fmaf-leave]')), true);
+    await page.evaluate(() => window.__flow.setChatHidden(false));
+    assert.equal(await page.evaluate(() => !!document.querySelector('.fma-ws-chat > .fmaf-lead [data-fmaf-leave]')), true);
+    await page.click('[data-fmaf-leave]');
+    assert.equal(await page.evaluate(() => window.__log.back), 1, 'the way back is the opener\'s');
+  });
+  // A phone: the bar and the tabs are rows under the title; a tab draws its widget in the conversation; back is the opener's.
+  await withPage({ width: 390, height: 800 }, async (page) => {
+    await openCard(page, true);
+    await page.waitForSelector('.fmaf.is-phone .fmaf-chip[data-fmaf-widget="photos"]');
+    assert.equal(await page.locator('.fmaf-head .stub-publish').isVisible(), true);
+    await page.click('.fmaf-chip[data-fmaf-widget="photos"]');
+    await page.waitForSelector('.fmaf-live[data-fmaf-pane="photos"] .stub-platform');
+    assert.equal(await page.evaluate(() => window.__shown.at(-1)), 'photos');
+    await page.click('[data-fmaf-back]');
+    assert.equal(await page.evaluate(() => window.__log.back), 1);
+  });
+});
+
 // GP-323 (GP-317, flows.md "Chaining"): a reply's agentic_flow_next render hands off to the next flow in the same
 // workspace: the host's onNext gives its record and widgets, the old widgets are destroyed, the next flow's header,
 // widgets and conversation come in place, the dev console hears close then open, and onClose is not called.
