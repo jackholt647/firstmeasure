@@ -1130,7 +1130,7 @@
     .gx-pop button.gx-b{height:32px;padding:0 12px;border-radius:9px;border:1px solid #d0d5dd;background:#fff;color:#344054;font:inherit;font-size:13px;font-weight:650;cursor:pointer;white-space:nowrap}
     /* A step with an action button (Set up payments) needs the room for Back, Skip step and its label on one line. */
     .gx-pop.gx-acts{width:min(400px,calc(100vw - 24px))}
-    .gx-pop button.gx-b.gx-primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:#fff}
+    .gx-pop button.gx-b.gx-primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
     .gx-pop button.gx-b.gx-link{border-color:transparent;color:#667085;padding:0 6px}
     .gx-pop button:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
     .gx-pop .gx-arrow{position:absolute;width:14px;height:14px;background:#fff;transform:rotate(45deg)}
