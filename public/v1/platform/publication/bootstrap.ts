@@ -32,6 +32,7 @@ import { registerPricebookSetupPublication } from '../../pricebook/setups/index.
 import { registerOperationsDocumentPublication } from '../../operations/documents.js';
 import { registerMeasurementOperationsPublication } from '../../operations/measurement-operations.js';
 import { registerSupplierPricesPublication } from '../../materials/supplier-prices-publication.js';
+import { registerSupplierSetupPublication } from '../../materials/suppliers-setup.js';
 import { registerLaborSetupPublication } from '../../labor/labor-setup.js';
 import { registerWorkforceUserPublication } from '../../workforce/user-publication.js';
 import { registerMaterialsInputs } from '../../materials/calculus-inputs.js';
@@ -104,6 +105,7 @@ export function initializePublication() {
   registerPricebookSetupPublication();
   registerOperationsDocumentPublication();
   registerSupplierPricesPublication();
+  registerSupplierSetupPublication();
   registerLaborSetupPublication();
   registerWorkforceUserPublication();
   registerOperationsSetupPublication();

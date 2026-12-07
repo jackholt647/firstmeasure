@@ -1386,6 +1386,40 @@ Someone who may not change company settings is not asked: the request goes with 
 
 Run `tests/feedback-api.test.ts` for changes here.
 
+## Supplier setup
+
+`operations.suppliers.setup` (GP-246, a modal, organization scope) is the guided supplier setup: pick the suppliers
+(`supplier-pick`), their products and costs (`supplier-products`, Settings › Suppliers' own editor) and how they take
+orders (`supplier-ordering`), all in `guided-experiences/supplier-setup.js`.
+
+**The agentic supplier setup** (Jack, GP-575) is the primary one. `FirstMateSupplierColumns.openSetup()`
+(`guided-experiences/supplier-columns.js`: Order Materials' Choose supplier when there are no suppliers, and Materials
+settings › Suppliers' setup card) asks the launch point `operations.suppliers.setup` ([flows](flows.md), "Launch
+points"), whose platform default (config `flow_launch_default/operations.suppliers.setup`) is the agentic flow
+`flow_template/suppliers_setup`. It opens in the setup's own window (a modal `<dialog>`, so it sits above the Order
+Materials window) and resolves when it closes; with the assistant off, the flow unable to open, or the guided candidate
+picked, the guided setup plays as before. The same file registers the point's opener, so the guided runtime's own ask
+opens it the same way.
+
+The agent works through the flow's steps (`where`, `prices`, `ordering`, `finish`) with written rules for answers off the
+suggested replies (a friend down the street is a supplier named as they call him, with how they reach him; a
+manufacturer is asked which distributor; branches go to the ordering step; "wherever's cheapest" asks for the two or
+three most used; the homeowner or a sub buying the materials skips the setup or adds the sub; list prices with a
+discount, unit conversions, sheets that cannot be read, prices that change per job). The rules are the flow's data
+(`agent.instructions`), edited in the config library.
+
+Its tools are the assistant's everywhere (`materials/suppliers-assistant.ts`): `suppliers_read`, `suppliers_add`
+(through `operations.suppliers.setup.apply`; a saved name keeps its spelling), `supplier_update` (order email, phone,
+address, delivery fee), `supplier_remove`, `supplier_prices_read`, `supplier_prices_set` (typed costs, a researched
+supplier's typical prices from `pricebook_setup/roofing.suppliers`, copied from another supplier, new products through
+`pricebook.items.add`, then `suppliers.prices.update`) and `supplier_price_sheet_read` (a file attached in the
+conversation, read by `readSupplierPriceSheet` and matched to the price book; it saves nothing). Saving a supplier marks
+the guided setup done. Its widgets are the source `suppliers` (`libraries/flows/agentic-supplier-widgets.js`):
+`picker` (suggested suppliers as pills, any other typed, the saved ones; read through `suppliers-setup.status`,
+`materials/suppliers-setup.ts`), `prices` and `ordering` (Settings › Suppliers' editor, `layout: 'setup'`, its Products
+and costs tab, with its own price sheet review, or its Ordering and Details tabs). The conversation's context is the
+suppliers as they stand (`registerAgenticContext`). Run `tests/suppliers-assistant.test.ts` for changes here.
+
 ## Equipment setup
 
 `equipment.setup` (GP-15, a modal, organization scope) sets up the fleet by asking about the company rather than
