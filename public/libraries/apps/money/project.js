@@ -26,7 +26,7 @@
   const LEDGER_VIEW_KEY = 'fm.money.ledgerView';
   const RECURRING_LIMIT = 36;
   // Modals holding a form are not redrawn by a background refresh, so what someone is typing survives it.
-  const FORM_MODALS = new Set(['take_payment', 'add_payment', 'add_expense', 'invoice', 'settings', 'autopay']);
+  const FORM_MODALS = new Set(['take_payment', 'add_payment', 'add_expense', 'invoice', 'autopay']);
 
   const state = {
     context: null,
@@ -371,6 +371,9 @@
       .mn-modal-head strong{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .mn-modal-body{padding:16px;overflow:auto;min-height:0;display:flex;flex-direction:column;gap:14px}
       .mn-modal-foot{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid #eaecf0;background:#fcfcfd;flex:none;flex-wrap:wrap}
+      /* Settings in the shared settings window (GP-624): the form, then Cancel and Save under a line. */
+      .mn-settings-window{height:auto;font-size:13px}.mn-settings-form{display:flex;flex-direction:column;gap:14px}
+      .mn-settings-foot{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:18px;padding-top:14px;border-top:1px solid #eaecf0}
       .mn-modal-foot .mn-spacer{margin-right:auto}
       .mn-intake-modal{width:min(940px,100%);padding:18px;overflow:auto}
       .mn-intake-modal>.mn-btn.icon{position:absolute;right:14px;top:14px;z-index:2}
@@ -877,7 +880,7 @@
             <span class="mn-tool-sep mn-desk-only" aria-hidden="true"></span>` : ''}
           <button type="button" class="mn-btn icon mn-desk-only" data-money-open-modal="reports" aria-label="${escapeHtml(term('reports'))}" data-fm-tooltip="${escapeHtml(term('reports'))}"><i class="fas fa-chart-column"></i></button>
           <button type="button" class="mn-btn primary icon mn-add-menu${setupPending ? ' mn-has-setup' : ''}" data-money-open-modal="add_menu" aria-haspopup="dialog" aria-label="${escapeHtml('New')}"${setupPending ? ` data-fm-tooltip="${escapeHtml(setUpPaymentsText())}"` : ''}><i class="fas fa-plus"></i>${setupPending ? paymentsSetupAlertHtml() : ''}</button>
-          ${manage ? `<button type="button" class="mn-btn icon" data-money-open-modal="settings" aria-label="${escapeHtml('Settings')}" data-fm-tooltip="${escapeHtml('Settings')}"><i class="fas fa-gear"></i></button>` : ''}
+          ${manage ? `<button type="button" class="mn-btn icon" data-money-open-modal="settings" aria-label="${escapeHtml(settingsTitle())}" data-fm-tooltip="${escapeHtml(settingsTitle())}"><i class="fas fa-gear" aria-hidden="true"></i></button>` : ''}
         </div>
       </div>
     `;
@@ -1143,6 +1146,7 @@
   function syncBusy(){
     const root = rootNode();
     root?.querySelectorAll('[data-money-busy]').forEach((button) => { button.disabled = moneyMutationBusy(); });
+    state.settingsWindow?.body?.querySelectorAll('[data-money-busy]').forEach((button) => { button.disabled = moneyMutationBusy(); });
     syncInvoiceButtons();
   }
 
@@ -1241,13 +1245,10 @@
     if (modal.type === 'invoice' && !modal.dialog && agenticInvoiceOffered()) { void openAgenticInvoice(); return; }
     // Not ready last time: setup may have moved on since, so ask again.
     if (modal.type === 'take_payment' && state.paymentIntakeConfig?.config?.ready !== true) state.paymentIntakeConfig = null;
+    // GP-624: settings open in the shared settings window over the tab, never as one of the tab's own modals.
+    if (modal.type === 'settings') { openSettingsWindow(); return; }
     state.modal = modal;
     if (modal.type === 'reports' && state.reports === null) void loadReports();
-    if (modal.type === 'settings') {
-      state.modal.draft = moneyCategories().map((category) => ({ ...category }));
-      state.modal.receipts = receiptSettings();
-      state.modal.recordRequired = { ...recordPaymentRequired() };
-    }
     renderModal({ force:true });
   }
 
@@ -1317,7 +1318,6 @@
       invoice:invoiceModalHtml,
       reports:reportsModalHtml,
       add_menu:addMenuModalHtml,
-      settings:settingsModalHtml,
       autopay:autopayModalHtml,
       expense_lists:expenseListsModalHtml,
       item:itemModalHtml
@@ -1474,8 +1474,29 @@
     return modalFrame({ title:term('reports'), icon:'fa-chart-column', body });
   }
 
-  function settingsModalHtml(modal){
-    const draft = Array.isArray(modal.draft) ? modal.draft : moneyCategories();
+  // GP-624: the tab's settings open in the one shared settings window over the tab (AppChrome.settingsModal, small,
+  // like Financials' GP-621): the window's bar has the title and the X, its body the form with Cancel and Save. Closing
+  // it leaves the tab as it was. The form's draft lives with the window until Save.
+  function settingsTitle(){
+    return workspaceText('settings_title', '{workspace} settings');
+  }
+  function openSettingsWindow(){
+    const chrome = window.AppChrome;
+    if (typeof chrome?.settingsModal !== 'function' || state.settingsWindow) return;
+    const form = { draft:moneyCategories().map((category) => ({ ...category })), receipts:receiptSettings(), recordRequired:{ ...recordPaymentRequired() }, modal:null };
+    state.settingsWindow = chrome.settingsModal({ id:'money-settings', size:'small', title:settingsTitle(),
+      render:(body, tab, modal) => { form.modal = modal; drawSettingsWindow(form); },
+      onClose:() => { state.settingsWindow = null; }
+    });
+  }
+  function drawSettingsWindow(form){
+    const body = form.modal?.body;
+    if (!body) return;
+    body.innerHTML = `<div class="mn-app mn-settings-window">${settingsFormHtml(form)}</div>`;
+    bindSettingsForm(body.firstElementChild, form, () => drawSettingsWindow(form));
+  }
+  function settingsFormHtml(form){
+    const draft = Array.isArray(form.draft) ? form.draft : moneyCategories();
     const rows = draft.map((category, index) => `<div class="mn-list-row" data-money-category-row="${index}">
       <input class="mn-input" data-money-category-label value="${escapeHtml(category.label)}" aria-label="${(globalThis.PlatformLanguage?.htmlText("money","m_bf56e73c5af69f","Category name") ?? "Category name")}" maxlength="60">
       <label class="mn-switch" data-fm-tooltip="${escapeHtml(category.hidden ? 'Hidden from new expenses' : 'Offered for new expenses')}"><input type="checkbox" data-money-category-visible ${category.hidden ? '' : 'checked'} aria-label="${escapeHtml(`Offer ${category.label}`)}"><span aria-hidden="true"></span></label>
@@ -1484,10 +1505,10 @@
     const body = `<div class="mn-section-label"><span>${((v0) => globalThis.PlatformLanguage?.htmlText("money","m_2c563831005360",`${v0} categories `,{v0}) ?? `${v0} categories `)(escapeHtml(term('expense')))}<i class="fas fa-circle-info mn-help" tabindex="0" data-fm-tooltip="${escapeHtml('Categories sort and filter the ledger. Rename any, hide the ones you do not use, or add your own. Entries keep their category.')}"></i></span><button type="button" class="mn-btn small" data-money-category-add><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("money","m_c807a71e1c06f5","Add") ?? "Add")}</button></div>
       <div class="mn-list" data-money-category-list>${rows}</div>
       <div class="mn-section-label"><span>${escapeHtml(term('receipts'))}</span></div>
-      <div class="mn-list" data-money-receipt-settings>${receiptSettingRows(modal.receipts || receiptSettings())}</div>
-      ${recordRequiredRowsHtml(modal.recordRequired || recordPaymentRequired())}`;
-    const foot = `<button type="button" class="mn-btn" data-money-modal-close>${(globalThis.PlatformLanguage?.htmlText("money","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button><button type="button" class="mn-btn primary" data-money-settings-save ${busyAttr()}><i class="fas fa-check"></i>${(globalThis.PlatformLanguage?.htmlText("money","m_5bab3e72de1ebf","Save") ?? "Save")}</button>`;
-    return modalFrame({ title:(globalThis.PlatformLanguage?.text("money","m_7d461dc7d355cc","Settings") ?? "Settings"), icon:'fa-gear', body, foot });
+      <div class="mn-list" data-money-receipt-settings>${receiptSettingRows(form.receipts || receiptSettings())}</div>
+      ${recordRequiredRowsHtml(form.recordRequired || recordPaymentRequired())}`;
+    const foot = `<button type="button" class="mn-btn" data-money-settings-cancel>${(globalThis.PlatformLanguage?.htmlText("money","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button><button type="button" class="mn-btn primary" data-money-settings-save ${busyAttr()}><i class="fas fa-check"></i>${(globalThis.PlatformLanguage?.htmlText("money","m_5bab3e72de1ebf","Save") ?? "Save")}</button>`;
+    return `<div class="mn-settings-form">${body}</div><div class="mn-settings-foot">${foot}</div>`;
   }
 
   // GP-109: what a receipt needs before it can be applied, and whether expense lists are suggested for it. The
@@ -1937,29 +1958,29 @@
       });
       enhanceReimburseSelect(reimburseSelect);
     }
-    bindSettingsModal(layer);
     bindAutopayModal(layer);
     mountPaymentIntake(layer);
   }
 
-  function bindSettingsModal(layer){
+  function bindSettingsForm(layer, form, redraw){
     const list = layer.querySelector('[data-money-category-list]');
-    if (!list || state.modal?.type !== 'settings') return;
+    if (!list) return;
+    layer.querySelector('[data-money-settings-cancel]')?.addEventListener('click', () => form.modal?.close());
     layer.querySelectorAll('[data-money-receipt-setting]').forEach((input) => input.addEventListener('change', () => {
-      state.modal.receipts = { ...(state.modal.receipts || receiptSettings()), [input.dataset.moneyReceiptSetting]:input.checked };
+      form.receipts = { ...(form.receipts || receiptSettings()), [input.dataset.moneyReceiptSetting]:input.checked };
     }));
     layer.querySelectorAll('[data-money-record-required]').forEach((button) => button.addEventListener('click', () => {
       const [kind, field] = cleanText(button.dataset.moneyRecordRequired).split(':');
-      const required = { ...(state.modal.recordRequired || recordPaymentRequired()) };
+      const required = { ...(form.recordRequired || recordPaymentRequired()) };
       const list = new Set(Array.isArray(required[kind]) ? required[kind] : []);
       if (list.has(field)) list.delete(field); else list.add(field);
       required[kind] = [...list];
-      state.modal.recordRequired = required;
+      form.recordRequired = required;
       button.setAttribute('aria-pressed', list.has(field) ? 'true' : 'false');
     }));
     const readDraft = () => {
       list.querySelectorAll('[data-money-category-row]').forEach((rowNode) => {
-        const entry = state.modal.draft[Number(rowNode.dataset.moneyCategoryRow)];
+        const entry = form.draft[Number(rowNode.dataset.moneyCategoryRow)];
         if (!entry) return;
         entry.label = cleanText(rowNode.querySelector('[data-money-category-label]')?.value) || entry.label;
         entry.hidden = !rowNode.querySelector('[data-money-category-visible]')?.checked;
@@ -1967,19 +1988,19 @@
     };
     layer.querySelector('[data-money-category-add]')?.addEventListener('click', () => {
       readDraft();
-      state.modal.draft.push({ id:'', label:'', hidden:false, builtIn:false });
-      renderModal({ force:true });
-      const inputs = rootNode()?.querySelectorAll('[data-money-category-label]');
+      form.draft.push({ id:'', label:'', hidden:false, builtIn:false });
+      redraw();
+      const inputs = form.modal?.body?.querySelectorAll('[data-money-category-label]');
       inputs?.[inputs.length - 1]?.focus();
     });
     list.querySelectorAll('[data-money-category-remove]').forEach((button) => button.addEventListener('click', () => {
       readDraft();
-      state.modal.draft.splice(Number(button.dataset.moneyCategoryRemove), 1);
-      renderModal({ force:true });
+      form.draft.splice(Number(button.dataset.moneyCategoryRemove), 1);
+      redraw();
     }));
     layer.querySelector('[data-money-settings-save]')?.addEventListener('click', () => {
       readDraft();
-      void saveMoneySettings(state.modal.draft, state.modal.receipts, state.modal.recordRequired);
+      void saveMoneySettings(form.draft, form.receipts, form.recordRequired);
     });
   }
 
@@ -2007,7 +2028,7 @@
       if (requestedOrgId !== orgId()) return;
       state.moneySettings = result?.data || result?.module?.data || next;
       showToast((globalThis.PlatformLanguage?.text("money","m_4c73b46df33b36","Settings saved.") ?? "Settings saved."), (globalThis.PlatformLanguage?.text("money","m_b4e54589824dc5","success") ?? "success"));
-      state.modal = null;
+      state.settingsWindow?.close();
       renderAll();
     } catch (error) {
       showToast(error?.message || 'Settings could not be saved.', (globalThis.PlatformLanguage?.text("money","m_7e784f9b5540ab","error") ?? "error"));
@@ -3394,6 +3415,7 @@
 
   function unmount(){
     state.active = false;
+    state.settingsWindow?.close();
     reset();
   }
 
