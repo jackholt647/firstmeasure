@@ -757,6 +757,28 @@
     .dash-crew-settings-host .cs-wrap.embedded-tab-only>.cs-sub,
     .dash-crew-settings-host .cs-wrap.embedded-tab-only>.cs-tabs{display:none}
     .dash-crew-settings-host .cs-wrap.embedded-tab-only>.cs-card{margin:0}
+    /* GP-603: Scheduling settings has no header of its own: the settings title, its tabs and the X share one bar,
+     * and only the content below scrolls. */
+    .dash-settings-modal-bare{position:relative}
+    .dash-settings-modal-bare>.dash-modal-close{position:absolute;top:14px;right:16px;z-index:4}
+    .dash-settings-modal-bare>.dash-modal-body{display:flex;flex-direction:column;overflow:hidden}
+    .dash-settings-modal-bare .dash-crew-settings-host{flex:1;min-height:0;background:var(--fm-surface,#fff)}
+    .dash-settings-modal-bare .cs-wrap.embedded-tab-only{height:100%;padding:0}
+    .dash-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout{display:grid;height:100%;min-height:0;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:'title subtabs' 'content content';column-gap:18px;row-gap:0;overflow:hidden}
+    .dash-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout .cs-heading{display:block;align-self:center;padding:14px 0 14px 22px}
+    .dash-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout .cs-title{font-size:18px;letter-spacing:-.2px;color:var(--fm-text,#101828)}
+    .dash-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout .cs-subtabs-slot{align-self:center;padding:12px 64px 12px 0}
+    .dash-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout .cs-main{grid-area:content;grid-row:2;min-height:0;height:auto;overflow:hidden;border-top:1px solid var(--fm-border,#e4e7ec)}
+    .dash-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout .cs-main>.cs-card{height:100%;overflow-y:auto;overscroll-behavior:contain;border:0;border-radius:0;box-shadow:none;padding:20px 22px 28px;background:var(--fm-surface,#fff);box-sizing:border-box}
+    .dash-settings-modal-bare .fm-settings-autosave-status{margin:0 64px 0 0}
+    @media(max-width:700px){
+      .dash-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:'title' 'subtabs' 'content'}
+      .dash-settings-modal-bare>.dash-modal-close{top:10px;right:12px}
+      .dash-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout .cs-heading{padding:18px 64px 10px 16px}
+      .dash-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout .cs-subtabs-slot{padding:4px 16px 12px}
+      .dash-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout .cs-main{grid-row:3}
+      .dash-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout .cs-main>.cs-card{padding:16px}
+    }
     .dash-crew-settings-loading{display:flex;align-items:center;justify-content:center;gap:9px;min-height:240px;color:#667085;font-size:13px;font-weight:850}
     .dash-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
     .dash-settings-field{display:grid;gap:6px;font-size:11px;font-weight:1000;text-transform:uppercase;letter-spacing:.03em;color:#667085}
@@ -5184,7 +5206,8 @@
       modalId:'schedule-scheduling-settings',
       source:'scheduling-settings-modal',
       label:title,
-      headHtml:`<h3>${title}</h3><div class="dash-sub">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_scheduling_settings_sub","Appointment types, confirmations, availability and assignment rules") ?? "Appointment types, confirmations, availability and assignment rules")}</div>`,
+      // GP-603: no header; Settings draws the title and the tabs, and the X sits at the end of that bar.
+      headHtml:'',
       loadingHtml:` ${(globalThis.PlatformLanguage?.htmlText("scheduling","m_scheduling_settings_loading","Loading scheduling settings...") ?? "Loading scheduling settings...")}`,
       unavailableHtml:(globalThis.PlatformLanguage?.htmlText("scheduling","m_scheduling_settings_unavailable","Scheduling settings are unavailable.") ?? "Scheduling settings are unavailable."),
       failText:'Could not load scheduling settings.',
@@ -5199,12 +5222,13 @@
     back.className = 'dash-modal-backdrop';
     back.dataset.crewSettingsModal = '1';
     back.dataset.settingsModal = modalId;
+    const closeHtml = `<button type="button" class="dash-modal-close" data-modal-close aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_3742924668fb10","Close") ?? "Close")}"><i class="fas fa-xmark"></i></button>`;
     back.innerHTML = `
-      <div class="dash-modal dash-crew-settings-modal" role="dialog" aria-modal="true" aria-label="${label}">
-        <div class="dash-modal-head">
+      <div class="dash-modal dash-crew-settings-modal ${headHtml ? '' : 'dash-settings-modal-bare'}" role="dialog" aria-modal="true" aria-label="${label}">
+        ${headHtml ? `<div class="dash-modal-head">
           <div>${headHtml}</div>
-          <button type="button" class="dash-modal-close" data-modal-close aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_3742924668fb10","Close") ?? "Close")}"><i class="fas fa-xmark"></i></button>
-        </div>
+          ${closeHtml}
+        </div>` : closeHtml}
         <div class="dash-modal-body">
           <div class="dash-crew-settings-host" data-crew-settings-host><div class="dash-crew-settings-loading"><i class="fas fa-spinner fa-spin"></i>${loadingHtml}</div></div>
         </div>

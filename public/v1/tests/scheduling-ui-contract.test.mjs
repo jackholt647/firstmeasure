@@ -1191,7 +1191,7 @@ test('customer rescheduling is feature gated and uses the canonical live-slot wo
   assert.match(capabilityDefsSource, /key: "scheduling\.resource_availability"/);
   assert.match(schedulingSource, /data-event-self-schedule/);
   assert.match(schedulingSource, /Customer can reschedule/);
-  assert.match(companySettingsSource, /Customer scheduling & capacity/);
+  assert.match(companySettingsSource, /Customers can reschedule online/);
   assert.match(companySettingsSource, /data-scope-scheduling-enabled/);
   assert.match(customerPortalSource, /function openReschedule\(eventId\)/);
   assert.match(customerPortalSource, /publicAppointmentAvailability/);
@@ -1605,6 +1605,32 @@ test('the event editor offers the organization\'s appointment types, and the gea
   assert.match(open, /params:\{ embedded:true, settingsTab:'scheduling' \}/);
   assert.match(open, /onClose:\(\) => \{ void loadAppointmentTypes\(true\); \}/);
   assert.match(companySettingsSource, /FirstMateAppointmentSettings\.mount\(presetHost, orgId\)/);
+});
+
+test('GP-603: Scheduling settings are tabs of setting rows in a window with no header of its own', () => {
+  const open = schedulingSource.match(/function openSchedulingSettings\(\)\{[\s\S]*?\n  \}/)?.[0] || '';
+  assert.match(open, /headHtml:'',/);
+  assert.doesNotMatch(open, /dash-sub/);
+  assert.match(schedulingSource, /\$\{headHtml \? '' : 'dash-settings-modal-bare'\}/);
+  assert.match(schedulingSource, /\.dash-settings-modal-bare \.cs-wrap\.embedded-tab-only \.cs-layout\{[^}]*grid-template-areas:'title subtabs' 'content content'/);
+  const start = companySettingsSource.indexOf('    async function renderSchedulingSettings(){');
+  const pane = companySettingsSource.slice(start, companySettingsSource.indexOf('    function callListsApiBase(){', start));
+  // One tab strip in the shared Settings sub-tab form; each view is its own panel.
+  for (const view of ['types', 'availability', 'confirmations', 'rescheduling', 'assignment']) {
+    assert.match(pane, new RegExp(`\\['${view}', `));
+  }
+  assert.match(pane, /class="fm-settings-subtabs" role="tablist"/);
+  assert.match(pane, /data-sched-pane="confirmations"/);
+  // The old dark hero card, two-column cards and literal greys are gone; colours are the theme tokens.
+  assert.doesNotMatch(pane, /ss-hero|ss-card|wf-card/);
+  assert.doesNotMatch(pane.replace(/var\(--fm-[\w-]+,#[0-9a-f]+\)/gi, ''), /#101828|#667085|#e4e7ec|#d0d5dd|#f9fafb/);
+  assert.match(pane, /var\(--fm-border,#e4e7ec\)/);
+  // Autosave clicks a hidden Save in the edited tab; a save never redraws the pane (it used to, after every pause in typing).
+  assert.match(pane, /data-sched-save="\$\{view\}"/);
+  assert.match(pane, /saving = saving\.then\(saveScheduling\)/);
+  assert.doesNotMatch(pane.slice(pane.indexOf('const saveScheduling = async')), /\brender\(\);\n\s*schedulingButtonFeedback/);
+  // A row hidden because its feature is off keeps what is stored.
+  assert.match(pane, /portal_enabled:checkedOr\('\[data-ss-portal\]', selfService\.portal_enabled\)/);
 });
 
 test('GP-570: the app width is the tab less the docked column, whatever layout is drawn', () => {
