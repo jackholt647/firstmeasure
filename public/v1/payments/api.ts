@@ -2,7 +2,7 @@ import { registerPaymentsBrowserApi } from './browser_api.js';
 import type { FastifyPluginAsync, FastifyRequest, FastifyReply } from "fastify";
 import { ZodError, z } from "zod";
 
-import { requirePlatformAuth, seesEveryProject } from "../platform/auth.js";
+import { requirePlatformAuth } from "../platform/auth.js";
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { isAppFlagEnabled } from "../platform/app_flags.js";
 import { badRequest, forbidden, PlatformError } from "../platform/errors.js";
@@ -50,8 +50,12 @@ import {
   receiptView,
   reextractReceipt,
   voidReceipt,
+  canManageOrganizationReceipts,
+  requireReceiptUploadAccess,
   type ReceiptUploadInput
 } from "./receipts.js";
+
+export { canManageOrganizationReceipts };
 import {
   createInvoice,
   emailInvoice,
@@ -176,31 +180,8 @@ async function requireMoneyFeature(orgId: string, flag: string, label: string) {
   }
 }
 
-export function canManageOrganizationReceipts(ctx: Pick<PlatformAuthContext, "role" | "permissions">) {
-  const permissions = asObject(ctx.permissions);
-  return ["owner", "admin", "super_admin"].includes(cleanText(ctx.role).toLowerCase())
-    || permissions["*"] === true
-    || permissions.view_projects === true
-    || permissions.manage_projects === true
-    || permissions.manage_company_settings === true;
-}
-
 const objectBodySchema = z.object({}).passthrough();
 const RECEIPT_REQUEST_BODY_LIMIT = Math.ceil(OPENAI_FILE_INPUT_LIMIT_BYTES * 4 / 3) + (1024 * 1024);
-
-function requireFieldReceiptPermission(ctx: PlatformAuthContext) {
-  // People who work with every project keep the receipt library. Anyone else
-  // needs the receipt permission, including any explicit per-user denial
-  // layered over a role.
-  if (seesEveryProject(ctx)) return;
-  const permissions = asObject(ctx.permissions);
-  const permission = "crew.receipts.upload";
-  const allowed = permissions[permission] === true
-    || (permissions[permission] !== false && permissions["*"] === true);
-  if (!allowed) {
-    throw forbidden("crew_permission_denied", "This user does not have access to Crew receipts.", { permission });
-  }
-}
 
 export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   // The Money onboarding banner set is computed from live boarding state on
@@ -366,7 +347,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   app.get("/organizations/:orgId/receipts", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const ctx = await requirePlatformAuth(request, { orgId });
-    requireFieldReceiptPermission(ctx);
+    requireReceiptUploadAccess(ctx);
     const query = asObject(request.query);
     const manager = canManageOrganizationReceipts(ctx);
     const kind = manager ? cleanText(query.association_kind || query.kind || "organization_user") : "organization_user";
@@ -378,7 +359,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   app.post("/organizations/:orgId/receipts", { bodyLimit: RECEIPT_REQUEST_BODY_LIMIT }, async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true });
-    requireFieldReceiptPermission(ctx);
+    requireReceiptUploadAccess(ctx);
     const upload = await parseReceiptUploadRequest(request);
     upload.idempotencyKey = headerValue(request.headers, "idempotency-key");
     const serverLocation = requestUploadLocation(request);
@@ -420,7 +401,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   app.get("/organizations/:orgId/receipts/:receiptId", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const ctx = await requirePlatformAuth(request, { orgId });
-    requireFieldReceiptPermission(ctx);
+    requireReceiptUploadAccess(ctx);
     const receipt = await readReceipt(orgId, getParam(request.params, "receiptId"));
     const manager = canManageOrganizationReceipts(ctx);
     if (!manager && cleanText(asObject(receipt.uploaded_by).user_id) !== ctx.userId) throw forbidden("receipt_forbidden", "This receipt is not available to this user.");
@@ -436,7 +417,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   app.get("/organizations/:orgId/receipts/:receiptId/file", async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
     const ctx = await requirePlatformAuth(request, { orgId });
-    requireFieldReceiptPermission(ctx);
+    requireReceiptUploadAccess(ctx);
     const receiptId = getParam(request.params, "receiptId");
     const receipt = await readReceipt(orgId, receiptId);
     const manager = canManageOrganizationReceipts(ctx);

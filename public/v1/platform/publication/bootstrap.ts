@@ -4,6 +4,7 @@ import { registerChecklistDefaultsPublication } from '../../workforce/checklist-
 import { registerCommsSetupPublication } from '../../comms/setup.js';
 import { registerPaymentsSetupPublication } from '../../payments/setup.js';
 import { registerInvoiceBatchPublication } from '../../payments/invoice-batch-publication.js';
+import { registerReceiptPublication } from '../../payments/receipt-publication.js';
 import { registerCompanyProfilePublication } from '../../company-profile/publication.js';
 import { registerAutomationsSetupPublication } from '../../scopes/flow-setup.js';
 import { registerLeadSetupPublication } from '../../leads/setup.js';
@@ -123,6 +124,7 @@ export function initializePublication() {
   registerCommsSetupPublication();
   registerPaymentsSetupPublication();
   registerInvoiceBatchPublication();
+  registerReceiptPublication();
   registerCompanyProfilePublication();
   registerAutomationsSetupPublication();
   registerLeadSetupPublication();

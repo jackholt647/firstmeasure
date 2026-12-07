@@ -140,3 +140,13 @@ that `flows_get` returns until the organization saves its own; `flows_save_draft
 mode. Its outcomes run existing automations, so changing what an answer does is changing an outcome's effect, never
 code. Layouts by kind of visit and the visit stages are marked `planned` until the job view work lands, and so is
 changing a role's apps, for which the assistant has no tool.
+
+## `file_receipts_from_chat`
+
+"Here are some receipts, file them" (GP-595). The assistant tells the model each attached file's media id with the
+message (`agents/runtime.ts`, `attachmentNote`), and `receipts.file` (`payments/receipt-publication.ts`) files one
+per call as the person: the attachment is copied into their receipts, read like an upload in Receipts, attached to a
+project only as the receipt routes allow (any project for someone who manages projects, otherwise one they are
+assigned to), and optionally sent as a reimbursement request. Correcting, attaching and putting receipts on expense
+lists are `manage_projects` actions. Approving or paying a reimbursement is not published, so no one's assistant can
+approve one, their own or anyone else's; `tests/publication-receipts.test.ts` holds that.
