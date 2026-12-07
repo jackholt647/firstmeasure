@@ -138,7 +138,7 @@
     const toast = (message, ok = true) => {
       const ui = window.Portal?.ui || window.PlatformUI;
       if (ui?.showToast) { ui.showToast(ok ? L('done', 'Done') : L('not_done', 'Not done'), message, ok); return; }
-      const el = document.createElement('div'); el.className = 'crm-toast'; el.textContent = message; host.appendChild(el); setTimeout(() => el.remove(), 2600);
+      const el = document.createElement('div'); el.className = 'crm-toast'; el.textContent = message; layer().appendChild(el); setTimeout(() => el.remove(), 2600);
     };
     const confirmDialog = async (message, options = {}) => (window.PlatformUI?.confirm ? window.PlatformUI.confirm(message, options) : window.confirm(message));
     const promptDialog = async (message, value = '', options = {}) => (window.PlatformUI?.prompt ? window.PlatformUI.prompt(message, value, options) : window.prompt(message, value));
@@ -172,9 +172,11 @@
       const alone = aloneView(route);
       const initial = alone || viewById(text(route.crmView)) || defaultView();
       if (text(route.crmSettings)) state.settingsTab = text(route.crmSettings);
-      if (!alone && ['reports', 'duplicates', 'sources', 'settings'].includes(text(route.crmPanel))) { state.panel = text(route.crmPanel); renderShell(); renderPanel(); }
+      if (!alone && ['reports', 'duplicates', 'sources'].includes(text(route.crmPanel))) { state.panel = text(route.crmPanel); renderShell(); renderPanel(); }
       else if (initial) openView(initial.id, { history:false });
       else { state.panel = 'view'; state.saved = null; state.draft = blankDraft('opportunities'); renderShell(); query(); }
+      // A link to CRM settings (crmPanel=settings, the page it used to be) opens the settings window over the view.
+      if (!alone && text(route.crmPanel) === 'settings') openSettingsFromRoute();
       loadCounts();
     }
 
@@ -199,6 +201,7 @@
     }
 
     function openPanel(panel){
+      if (panel === 'settings') return openSettings();
       state.panel = panel; closeDrawer(false); state.selected.clear(); setRailOpen(false);
       if (!navigation?.applying) navigation?.push?.({ tab:'crm', crmPanel:panel, crmView:null }, { source:'crm-panel', ownedKeys:['crmView', 'crmPanel'] });
       renderShell(); renderPanel();
@@ -293,8 +296,8 @@
     function renderHeader(){
       const head = host.querySelector('.crm-head'); if (!head) return;
       if (state.panel !== 'view') {
-        const titles = { reports: term('crm.funnel', 'Funnel'), duplicates: L('duplicates', 'Duplicates'), sources: term('crm.sources', 'Sources'), settings: L('crm_settings', 'CRM settings') };
-        const icons = { reports: 'fa-chart-bar', duplicates: 'fa-clone', sources: 'fa-sitemap', settings: 'fa-sliders' };
+        const titles = { reports: term('crm.funnel', 'Funnel'), duplicates: L('duplicates', 'Duplicates'), sources: term('crm.sources', 'Sources') };
+        const icons = { reports: 'fa-chart-bar', duplicates: 'fa-clone', sources: 'fa-sitemap' };
         head.innerHTML = `${titleHtml(icons[state.panel] || 'fa-list', titles[state.panel] || '')}<div class="crm-head-actions crm-panel-actions">${settingsButton()}</div>`;
         return;
       }
@@ -318,7 +321,7 @@
     function settingsButton(){
       if (state.meta?.can_share_views !== true || aloneView()) return '';
       const label = L('crm_settings', 'CRM settings');
-      return `<button type="button" class="crm-btn icon crm-settings-btn" data-open-panel="settings" aria-pressed="${state.panel === 'settings'}" aria-label="${esc(label)}" title="${esc(label)}"><i class="fas fa-gear" aria-hidden="true"></i></button>`;
+      return `<button type="button" class="crm-btn icon crm-settings-btn" data-open-panel="settings" aria-haspopup="dialog" aria-label="${esc(label)}" title="${esc(label)}"><i class="fas fa-gear" aria-hidden="true"></i></button>`;
     }
     /**
      * The title, drawn like the shared app header (My Projects, My Contacts): the view's icon on a tile, its name and
@@ -609,14 +612,14 @@
     /** A tap on an (i) opens or closes it; settings sections stop their buttons' clicks, so this listens first. */
     function onTip(event){
       const tip = event.target.closest('[data-crm-tip]');
-      if (!tip || !host.contains(tip)) return;
+      if (!tip || !inCrm(tip)) return;
       event.preventDefault(); event.stopPropagation();
       closeTips(tip);
       tip.setAttribute('aria-expanded', String(tip.getAttribute('aria-expanded') !== 'true'));
     }
     function closeTips(except){
       let closed = false;
-      host.querySelectorAll('[data-crm-tip][aria-expanded="true"]').forEach((tip) => { if (tip !== except) { tip.setAttribute('aria-expanded', 'false'); closed = true; } });
+      [host, settingsWindow?.layer].filter(Boolean).flatMap((root) => [...root.querySelectorAll('[data-crm-tip][aria-expanded="true"]')]).forEach((tip) => { if (tip !== except) { tip.setAttribute('aria-expanded', 'false'); closed = true; } });
       return closed;
     }
     function onOutside(event){
@@ -726,8 +729,8 @@
       closePop();
       const el = document.createElement('div');
       el.className = 'crm-pop'; el.setAttribute('role', options.role || 'dialog'); el.innerHTML = html;
-      host.appendChild(el);
-      const a = anchor.getBoundingClientRect(), h = host.getBoundingClientRect();
+      const within = layer(); within.appendChild(el);
+      const a = anchor.getBoundingClientRect(), h = within.getBoundingClientRect();
       const width = Math.min(options.width || 300, h.width - 24);
       el.style.width = `${width}px`;
       let left = a.left - h.left; if (options.alignRight) left = a.right - h.left - width;
@@ -817,7 +820,7 @@
         focusIndex = -1;
       };
       const at = (path) => { const parts = text(path) === '' ? [] : String(path).split('.').map(Number); let node = working, parent = null, idx = -1; for (const p of parts) { parent = node; idx = p; node = arr(node.rules)[p]; } return { node, parent, idx }; };
-      const el = openPop(anchor, '', { width: Math.min(680, host.clientWidth - 24) });
+      const el = openPop(anchor, '', { width: Math.min(680, layer().clientWidth - 24) });
       render();
       el.addEventListener('change', (e) => {
         const t = e.target;
@@ -1304,7 +1307,6 @@
       if (state.panel === 'reports') return renderReports(content);
       if (state.panel === 'duplicates') return renderDuplicates(content);
       if (state.panel === 'sources') return renderSources(content);
-      if (state.panel === 'settings') return renderSettings(content);
     }
 
     function periodRange(id){
@@ -1489,20 +1491,51 @@
       });
     }
 
-    /** CRM settings has subtabs: General (funnel, routing, rules, cancellation windows) and Flows. */
-    function renderSettings(content){
-      const tab = ['flows', 'automations'].includes(state.settingsTab) ? state.settingsTab : 'general';
-      content.innerHTML = `<div class="crm-subtabs" role="tablist" aria-label="${esc(L('crm_settings', 'CRM settings'))}">${[['general', 'fa-sliders', L('settings_general', 'General')], ['automations', 'fa-bolt', L('settings_automations', 'Automations')], ['flows', 'fa-diagram-project', L('settings_flows', 'Flows')]].map(([id, icon, label]) => `<button type="button" role="tab" data-settings-tab="${id}" aria-selected="${tab === id}"><i class="fas ${icon}" aria-hidden="true"></i>${esc(label)}</button>`).join('')}</div><div data-settings-body><div class="crm-loading"></div></div>`;
-      content.onclick = content.oninput = content.onchange = null;
-      content.querySelector('.crm-subtabs').addEventListener('click', (event) => {
-        const button = event.target.closest('[data-settings-tab]'); if (!button || button.dataset.settingsTab === tab) return;
-        state.settingsTab = button.dataset.settingsTab;
-        if (!navigation?.applying) navigation?.replace?.({ tab:'crm', crmPanel:'settings', crmSettings: state.settingsTab }, { source:'crm-settings-tab', ownedKeys:['crmSettings'] });
-        renderSettings(content);
+    /**
+     * CRM settings (GP-617): the shared settings window (AppChrome.settingsModal) over the view, as every app's gear
+     * opens its settings; closing it leaves the CRM as it was. Tabs: General (funnel, routing, rules, cancellation
+     * windows), Automations and Flows. Its content sits in a `.crm` layer of its own, which takes the CRM's events,
+     * popovers and tips the way the CRM itself does.
+     */
+    let settingsWindow = null;
+    const layer = () => settingsWindow?.layer?.isConnected ? settingsWindow.layer : host;
+    const inCrm = (node) => host.contains(node) || !!settingsWindow?.layer?.contains(node);
+    function openSettings(tab){
+      if (tab) state.settingsTab = tab;
+      if (aloneView() || state.meta?.can_share_views !== true) return;
+      const chrome = window.AppChrome;
+      if (typeof chrome?.settingsModal !== 'function') { toast(L('settings_missing', 'CRM settings could not be opened.'), false); return; }
+      closeDrawer(false); setRailOpen(false); closePop();
+      const selected = ['flows', 'automations'].includes(state.settingsTab) ? state.settingsTab : 'general';
+      const modal = chrome.settingsModal({
+        id: 'crm-settings', title: L('crm_settings', 'CRM settings'), selected,
+        tabs: [{ id: 'general', icon: 'fa-sliders', title: L('settings_general', 'General') }, { id: 'automations', icon: 'fa-bolt', title: L('settings_automations', 'Automations') }, { id: 'flows', icon: 'fa-diagram-project', title: L('settings_flows', 'Flows') }],
+        render: (body, id) => {
+          closePop();
+          state.settingsTab = id;
+          const root = document.createElement('div');
+          root.className = 'crm crm-settings-window';
+          root.addEventListener('click', onTip, true);
+          root.addEventListener('click', onClick);
+          root.addEventListener('change', onChange);
+          root.addEventListener('input', onInput);
+          const content = document.createElement('div');
+          root.append(content); body.append(root);
+          if (settingsWindow) settingsWindow.layer = root;
+          if (id === 'automations') renderAutomations(content);
+          else if (id === 'flows') renderFlows(content);
+          else renderGeneralSettings(content);
+        },
+        // Escape closes an open tip or popover first; the window closes on the next one.
+        canClose: (reason) => { if (reason !== 'escape' || !(closeTips() || state.pop)) return true; closePop(); return false; },
+        onClose: () => { closePop(); settingsWindow = null; }
       });
-      const body = content.querySelector('[data-settings-body]');
-      if (tab === 'automations') return renderAutomations(body);
-      return tab === 'flows' ? renderFlows(body) : renderGeneralSettings(body);
+      settingsWindow = { modal, layer: modal.body.querySelector('.crm-settings-window') };
+    }
+    /** A link to CRM settings (crmPanel=settings, the page it used to be) opens the window over the view; the link is spent. */
+    function openSettingsFromRoute(){
+      if (!settingsWindow) openSettings();
+      setTimeout(() => navigation?.replace?.({ tab:'crm', crmPanel:null, crmSettings:null }, { source:'crm-settings', ownedKeys:['crmPanel', 'crmSettings'] }), 0);
     }
 
     /**
@@ -1522,7 +1555,7 @@
     let automationTarget = null;
     window.FirstMateCrmAutomations = Object.assign(window.FirstMateCrmAutomations || {}, {
       // A stage may be named as the CRM rows name it ("<template id>:<stage id>") or by its own id.
-      open(target = {}){ const template = text(target.template_id), stage = text(target.stage_id); automationTarget = { template_id: template, stage_id: template && stage.startsWith(`${template}:`) ? stage.slice(template.length + 1) : stage }; state.settingsTab = 'automations'; openPanel('settings'); }
+      open(target = {}){ const template = text(target.template_id), stage = text(target.stage_id); automationTarget = { template_id: template, stage_id: template && stage.startsWith(`${template}:`) ? stage.slice(template.length + 1) : stage }; openSettings('automations'); }
     });
     async function renderAutomations(body){
       try { await automationLibrary(); } catch (error) { body.innerHTML = `<div class="crm-empty"><h3>${esc(error?.message || '')}</h3></div>`; return; }
@@ -1530,7 +1563,7 @@
       window.FirstMateCrmAutomations.mount(body, {
         orgId, branchId: 'default', target, toast,
         conditionEditor: (anchor, options) => { fieldScope = options.fields; openFilterEditor(anchor, -1, { filter: options.filter, title: options.title, onApply: options.onApply }); },
-        openGeneral: () => { state.settingsTab = 'general'; renderPanel(); }
+        openGeneral: () => { state.settingsTab = 'general'; settingsWindow?.modal?.select('general'); }
       });
     }
     function mountAutomationActivity(record){
@@ -1907,7 +1940,8 @@
       priority: 400,
       apply: (route) => {
         if (route.tab !== 'crm' || !state.meta) return;
-        if (text(route.crmPanel) && text(route.crmPanel) !== state.panel) openPanel(text(route.crmPanel));
+        if (text(route.crmPanel) === 'settings') openSettingsFromRoute();
+        else if (text(route.crmPanel) && text(route.crmPanel) !== state.panel) openPanel(text(route.crmPanel));
         else if (text(route.crmView) && text(route.crmView) !== state.draft?.id) openView(text(route.crmView), { history:false });
       }
     });
