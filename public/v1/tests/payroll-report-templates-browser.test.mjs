@@ -45,7 +45,7 @@ test('Reports makes a company’s own report for dates from a built-in one, prev
       window.Portal = { currentUser: { id: 'manager', permissions: { manage_payroll: true } }, ui: { showToast: () => {} } };
       window.db = { catalog };
       window.PlatformAPI = { publication: {
-        read: async (_org, source) => ({ status: 'ready', value: JSON.parse(JSON.stringify(source.export === 'export_templates' ? db.catalog : source.export === 'pay_rule_vocabulary' ? {} : [])) }),
+        read: async (_org, source) => ({ status: 'ready', value: JSON.parse(JSON.stringify(source.export === 'export_templates' ? db.catalog : source.export === 'pay_rule_vocabulary' ? { schedule_earning_kinds: ['*', 'hourly', 'salary', 'piece_rate', 'commission', 'reimbursement', 'adjustment'] } : [])) }),
         invoke: async (_org, action, target, input) => {
           calls.push({ action, target, input: JSON.parse(JSON.stringify(input || {})) });
           let value = {};
@@ -61,7 +61,7 @@ test('Reports makes a company’s own report for dates from a built-in one, prev
     for (const script of ['apps/people/people-kit.js', 'apps/people/entity-modal.js', 'payroll-api/payroll-api.js', 'apps/payroll/app.js']) await page.addScriptTag({ url: 'https://payroll.test/libraries/' + script });
     await page.evaluate(() => {
       const report = (type, label) => ({ type, label, description: label, purpose: '', scope: 'date_range', formats: ['csv', 'pdf'] });
-      PayrollAPI.artifacts.catalog = async () => ({ exports: [report('earnings_ledger', 'All earnings'), report('commissions', 'Commission report'), report('reimbursements', 'Reimbursement report')] });
+      PayrollAPI.artifacts.catalog = async () => ({ exports: [report('contractor_payments', 'Contractor payments'), report('earnings_ledger', 'All earnings'), report('commissions', 'Commission report'), report('timesheets', 'Timesheet report'), report('reimbursements', 'Reimbursement report')] });
       PayrollAPI.artifacts.list = async () => ({ artifacts: [] });
       PayrollAPI.artifacts.create = async (_org, payload) => { calls.push({ action: 'artifact.create', input: payload }); return { artifact: { id: 'a1', download_url: 'data:text/csv,ok' } }; };
       window.view = FirstMatePayroll.mountView({ root: document.querySelector('#host'), orgId: 'org', params: { standalone: 'exports' } });
@@ -70,6 +70,10 @@ test('Reports makes a company’s own report for dates from a built-in one, prev
     const own = page.locator('[data-section="own-reports"]');
     await own.waitFor();
     assert.match(await own.innerText(), /You have not made a report of your own yet/);
+    // Every report can be duplicated and changed: each row has the same options menu, with vertical dots (GP-593).
+    const reports = page.locator('[data-section="reports"] tbody tr');
+    assert.equal(await reports.count(), 5);
+    assert.deepEqual(await reports.evaluateAll((rows) => rows.map((row) => row.querySelector('[data-report-menu] i.fa-ellipsis-vertical') ? row.querySelector('[data-report-menu]').dataset.reportMenu : '')), ['contractor_payments', 'earnings_ledger', 'commissions', 'timesheets', 'reimbursements']);
     await page.locator('[data-report-from]').fill('2026-07-01');
     await page.locator('[data-report-through]').fill('2026-07-31');
 

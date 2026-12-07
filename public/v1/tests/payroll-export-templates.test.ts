@@ -34,11 +34,14 @@ test('the built-in templates make exactly the files the pay run export made befo
 // The reports for a date range are templates too, and make exactly the files they made before (July 2026 of the same organization).
 test('the built-in date-range reports make exactly the files they made before, and print', () => {
   const dated = templates.BUILT_IN_TEMPLATES.filter((template) => template.scope === 'date_range');
-  assert.deepEqual(dated.map((template) => [template.id, template.formats.join()]), [['earnings_ledger', 'csv,pdf'], ['commissions', 'csv,pdf'], ['reimbursements', 'csv,pdf']]);
+  // Every report Reports lists is one, so every one can be duplicated and changed (GP-593).
+  assert.deepEqual(dated.map((template) => [template.id, template.formats.join()]), [['contractor_payments', 'csv,pdf'], ['earnings_ledger', 'csv,pdf'], ['commissions', 'csv,pdf'], ['timesheets', 'csv,pdf'], ['reimbursements', 'csv,pdf']]);
   const ctx = (projected = false): any => ({ batch: {}, emails: new Map(), range: range.range,
     entries: range.entries.filter((entry: any) => entry.eligible_at.slice(0, 10) >= range.range.from && entry.eligible_at.slice(0, 10) <= range.range.through && (projected || entry.state !== 'projected')),
-    reimbursements: range.receipts.map((receipt: any) => receipt.reimbursement_request).filter((request: any) => request.id && request.requested_at.slice(0, 10) >= range.range.from && request.requested_at.slice(0, 10) <= range.range.through) });
-  for (const [file, id, projected] of [['earnings_ledger', 'earnings_ledger', false], ['commissions', 'commissions', false], ['reimbursements', 'reimbursements', false], ['earnings_ledger_projected', 'earnings_ledger', true]] as const) {
+    reimbursements: range.receipts.map((receipt: any) => receipt.reimbursement_request).filter((request: any) => request.id && request.requested_at.slice(0, 10) >= range.range.from && request.requested_at.slice(0, 10) <= range.range.through),
+    shifts: range.timesheets });
+  for (const [file, id, projected] of [['earnings_ledger', 'earnings_ledger', false], ['commissions', 'commissions', false], ['reimbursements', 'reimbursements', false], ['earnings_ledger_projected', 'earnings_ledger', true],
+    ['contractor_payments', 'contractor_payments', false], ['contractor_payments_projected', 'contractor_payments', true], ['timesheets', 'timesheets', false]] as const) {
     const template = dated.find((entry) => entry.id === id)!;
     assert.equal(templates.tableCsv(templates.renderTemplate(template.definition, ctx(projected)), template.definition), range.files[file], file);
   }
@@ -47,6 +50,17 @@ test('the built-in date-range reports make exactly the files they made before, a
     columns: [{ header: 'Rep', source: 'person.name' }, { header: 'Day', source: 'entry.earned_on', format: { date: 'MM/DD/YYYY' } }, { header: 'Amount', source: 'entry.amount' }, { header: 'From', source: 'range.from' }] });
   assert.deepEqual(templates.renderTemplate(own, ctx()).rows, [['Ana Lopez', '07/06/2026', '250.00', '2026-07-01'], ['Mary Ann de la Cruz', '07/06/2026', '999.99', '2026-07-01'], ['Total', '', '1249.99', '']]);
   assert.throws(() => parse({ name: 'x', rows: 'earning', people: ['employees'], columns: [{ header: 'Gross', source: 'pay.net' }] }), /one row per person of a pay run or one row per pay item/);
+  // Commission amount is the earning's amount only for a commission.
+  const commission = parse({ name: 'Commission split', rows: 'earning', people: ['employees'], columns: [{ header: 'Kind', source: 'entry.kind' }, { header: 'Commission', source: 'entry.commission' }] });
+  assert.deepEqual(templates.renderTemplate(commission, ctx()).rows.slice(0, 2), [['Hourly', '0.00'], ['Commission', '250.00']]);
+  // A company's timesheet report: a day, hours in whole and quarter hours, sorted by last name, with the dates.
+  const shifts = parse({ name: 'Hours by person', rows: 'shift', people: ['employees'], sort: 'last_name', date: 'MM/DD/YYYY', number: { decimals: 1 },
+    columns: [{ header: 'Name', source: 'shift.worker' }, { header: 'Email', source: 'shift.worker_email' }, { header: 'Day', source: 'shift.date' }, { header: 'Hours', source: 'shift.hours' }, { header: 'Open', source: 'shift.status' }, { header: 'From', source: 'range.from' }] });
+  assert.deepEqual(templates.renderTemplate(shifts, ctx()).rows, [
+    ['Ben "Benny" Carter', 'ben@example.com', '07/07/2026', '4.3', 'Closed', '07/01/2026'], ['Amy Lopez', 'amy@example.com', '07/08/2026', '3.8', 'Closed', '07/01/2026'],
+    ['Ana Lopez', 'ana@example.com', '07/06/2026', '8.0', 'Closed', '07/01/2026'], ['Ana Lopez', 'ana@example.com', '07/31/2026', '0.0', 'Active', '07/01/2026']]);
+  assert.throws(() => parse({ name: 'x', rows: 'shift', people: ['employees'], columns: [{ header: 'Name', source: 'person.name' }] }), /one row per person of a pay run/);
+  assert.throws(() => parse({ name: 'x', rows: 'earning', people: ['employees'], columns: [{ header: 'Hours', source: 'shift.hours' }] }), /one row per shift/);
 });
 
 test('a company template sets its columns, their order, formatting and who is in the file', () => {
@@ -133,7 +147,8 @@ test('templates are stored per organization, previewed, used for files, gated by
 
     await t.test('the list holds the built-in templates and every source a column can use', async () => {
       const catalog = (await readPublishedData(userPublicationContext(manager), { provider: 'payroll', export: 'export_templates', target }) as any).value;
-      assert.deepEqual(catalog.templates.map((row: any) => [row.id, row.built_in, row.scope]), [['pay_run_summary', true, 'pay_run'], ['gusto_employees', true, 'pay_run'], ['gusto_contractors', true, 'pay_run'], ['quickbooks_payroll', true, 'pay_run'], ['quickbooks_bills', true, 'pay_run'], ['earnings_ledger', true, 'date_range'], ['commissions', true, 'date_range'], ['reimbursements', true, 'date_range']]);
+      // Commissions are off in this organization, so the Commission report is not offered.
+      assert.deepEqual(catalog.templates.map((row: any) => [row.id, row.built_in, row.scope]), [['pay_run_summary', true, 'pay_run'], ['gusto_employees', true, 'pay_run'], ['gusto_contractors', true, 'pay_run'], ['quickbooks_payroll', true, 'pay_run'], ['quickbooks_bills', true, 'pay_run'], ['contractor_payments', true, 'date_range'], ['earnings_ledger', true, 'date_range'], ['timesheets', true, 'date_range'], ['reimbursements', true, 'date_range']]);
       assert.deepEqual(catalog.sources.find((source: any) => source.id === 'entry.amount').rows, ['earning']);
       assert.ok(catalog.sources.some((source: any) => source.id === 'person.field' && source.needs === 'field'));
       assert.deepEqual(catalog.date_formats, ['YYYY-MM-DD', 'MM/DD/YYYY', 'M/D/YYYY', 'DD/MM/YYYY', 'YYYYMMDD']);
