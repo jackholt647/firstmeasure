@@ -362,6 +362,37 @@ Routes stay at `/v1/flows/organizations/:orgId/...` (each in the plugin's access
 `POST flows/:id/push`. Customer and public routes live under `/v1/public/flows` with their own
 access entries and rate limits.
 
+### Reading a run back
+
+Added 2026-12-07 (a salesperson's disposition after a sales visit: "Dispo done" → tap → the answers). Every run is
+stored as it is played (`flow_runs`): flow id and pinned version, subject (`project_id`, `event_id` for a visit, which
+is one of the project's events and is checked when the run starts, `contact_id`, `subject_json`), who ran it
+(`started_by`), when (`started_at`, `finished_at`), the answers by block key, the path and the outcome.
+`flows/readback.ts` reads one back: the steps in the order taken (an agentic flow's in the flow's order), each with its
+answered questions (`{ key, label, kind, input, value, options }`), answers a newer version no longer asks under
+`other`, who, when, what it was about and the outcome.
+
+- **Who may read a run** comes from the run, never from ids the caller sends: whoever ran it, someone who may edit
+  flows, anyone who may see its project (`readProjectForAccess`: branches and departments) or its document, or, for a
+  run about a contact only, anyone with `view_contacts`. A test run is its player's and editors' only. Anything else
+  answers 404.
+- **Routes:** `GET runs/:runId/readback`; `GET readback?flow_id&project_id&event_id&contact_id`, the latest finished
+  run of a flow about a subject (the subject is checked first; null when there is none; with no subject, your own).
+- **Published:** `flows.run_readback` (`args: { run_id } | { flow_id, event_id?, contact_id? }`, project or
+  organization target; a project target only reads that project's runs).
+- **Browser:** `FirstMateFlowRunView.open(options)` (a bottom tray when the overlay is narrow, a window when it is
+  wide: container queries on the overlay, not the screen) and `.mount(host, options)`; the catalog widget
+  `flow.run_view` (a card with View answers, for overview and job view `widget` tiles); the injectable slot handler
+  `flows.run_view`, so a "View dispo" button is an ordinary item `{ type: "handler", id: "flows.run_view", input:
+  { flow_id } }` reading the visit, project and contact from the slot's context. The agent how-to `show_flow_answers`.
+- **Visits:** a run about a visit carries `source.event_id` (one of its project's events; a slot `flow` button with an
+  `event` in its context sends it). The job view's visit stages start theirs with `source: { kind: "visit", project_id,
+  event_id, step_id, action_id }`; `step_id` and `action_id` are kept in the source and come back in the read-back's
+  `run.source`, so a finished run maps back to its stage.
+- **Later, not built:** a manager's list of every disposition. `listFinishedRuns` filters by flow, subject, person and
+  finish date on indexes added for it (schemaVersion 4); it would be a `list` on `flows.run_readback` checking each run
+  with `canReadRun`.
+
 ### Test runs
 
 Added 2026-11-29 for test mode ([edit mode](edit-mode.md#test-mode)). A run started with `source.test: true` (a Test

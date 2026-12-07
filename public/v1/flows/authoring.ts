@@ -95,7 +95,7 @@ async function slotListing(ctx: PlatformAuthContext, filter: { app?: string; slo
         const label = isObject(value.label) ? text((value.label as JsonObject).fallback) : text(value.label);
         return { item_id: item.id, label, icon: text(value.icon), emphasis: text(value.emphasis) || "default", kind: item.kind, group: item.group, priority: item.priority,
           origin: item.origin, ...(item.hidden ? { hidden: true } : {}), ...(value.shows_when ? { shown_only_sometimes: true } : {}), ...(value.locked ? { restyle_only: true } : {}),
-          action: action ? (action.type === "flow" ? { type: "flow", flow_id: action.flow_id } : { type: action.type }) : null, ...(tested.has(item.id) ? { test: true } : {}) };
+          action: action ? (action.type === "flow" ? { type: "flow", flow_id: action.flow_id } : action.type === "handler" && action.id === "flows.run_view" ? { type: "handler", id: action.id, flow_id: text((action.input || {}).flow_id) } : { type: action.type }) : null, ...(tested.has(item.id) ? { test: true } : {}) };
       })
     });
   }
@@ -166,6 +166,7 @@ export const authoringTools: AgentTool[] = [
     emphasis: { type: "string", enum: EMPHASES },
     tooltip: string,
     flow_id: { type: "string", description: "add: the flow the button opens (from flows_save_draft or flows_list)." },
+    opens: { type: "string", enum: ["run", "answers"], description: "add: \"run\" (default) plays the flow; \"answers\" shows the latest finished run of the flow about the slot's visit, project or contact, read-only (a \"View dispo\" button)." },
     after: { type: "string", description: "add or move: put it after this item id." },
     before: { type: "string", description: "add or move: put it before this item id." }
   }, ["slot", "change"], true, async (run, args) => {
@@ -199,7 +200,7 @@ export const authoringTools: AgentTool[] = [
       // An added button gives way like the built-in ones: icon only when its slot has less than 640 px (a phone), so it
       // never pushes Settings out of a header that does not overflow (found on dev at 375 px, 2026-11-29).
       set(["added", `@${itemId}`], { id: itemId, kind: "button", label, ...(shownIcon ? { icon: shownIcon, presentation: [{ below: 640, show: "icon" }] } : {}), ...(emphasis ? { emphasis } : {}), ...(tooltip ? { tooltip } : {}),
-        ...(group ? { group } : {}), ...(priority !== undefined ? { priority } : {}), action: { type: "flow", flow_id: flowId } });
+        ...(group ? { group } : {}), ...(priority !== undefined ? { priority } : {}), action: cleanText(args.opens) === "answers" ? { type: "handler", id: "flows.run_view", input: { flow_id: flowId } } : { type: "flow", flow_id: flowId } });
     } else {
       if (!existing) return toolError(`${slotId} has no item ${itemId || "(none given)"}. Use slots_list.`);
       if (change === "restyle") {

@@ -290,6 +290,7 @@ export async function startRun(auth: PlatformAuthContext, input: { flow_id: stri
   const { readFlow, canEditFlows } = await service();
   const source = runSourceSchema.parse(input.source || {});
   const test = input.test === true || source.test === true;
+  if (source.kind === "visit" && !(source.project_id && source.event_id)) throw badRequest("flow_run_visit_subject", "A visit's run names its project and the visit.");
   if (test) {
     // A test run plays the newest version, published or not, so only someone who may edit flows starts one.
     if (!canEditFlows(auth)) throw forbidden("flows_test_denied", "Testing a flow needs company settings or communications access.");
@@ -307,12 +308,15 @@ export async function startRun(auth: PlatformAuthContext, input: { flow_id: stri
   const time = now();
   const run: FlowRun = { id: options.id || `flowrun_${randomUUID().replace(/-/g, "")}`, flow_id: flow.id, flow_version: flow.version, status: "open", step_id: flow.definition.start, path: [], answers: {},
     contact_id: text(source.contact_id), project_id: text(source.project_id), call_id: text(source.call_id), outcome_id: "", source, started_by: auth.userId,
-    started_at: time, updated_at: time, finished_at: "", revision: 1,
+    started_at: time, updated_at: time, finished_at: "", revision: 1, event_id: text(source.event_id),
     schema_version: flow.stored_schema, definition_hash: definitionHash(flow.definition), forward: [], style: {}, audience: flow.definition.audience, deliverable: {},
-    subject: { ...Object.fromEntries(Object.entries({ project_id: source.project_id, contact_id: source.contact_id, call_id: source.call_id, experience_id: source.experience_id }).filter(([, value]) => value)), ...(options.subject || {}) },
+    subject: { ...Object.fromEntries(Object.entries({ project_id: source.project_id, contact_id: source.contact_id, call_id: source.call_id, experience_id: source.experience_id, event_id: source.event_id }).filter(([, value]) => value)), ...(options.subject || {}) },
     effects: [], test };
   if ("template_revision" in flow) run.subject = { ...run.subject, template_revision: flow.template_revision };
   const loaded: Loaded = { run, definition: flow.definition, contact: await contactRecord(auth.orgId, run.contact_id), project: await projectRecord(auth.orgId, run.project_id) };
+  // A visit is one of the run's project's events: never a bare id the run would be filed under.
+  if (run.event_id && !(Array.isArray(loaded.project.events) && (loaded.project.events as JsonObject[]).some((event) => text(object(event).id) === run.event_id)))
+    throw badRequest("flow_run_event_unknown", "This visit is not one of the project's events.");
   await refreshReads(auth, loaded);
   // The first step plays unless its `when` says otherwise; a start branch that holds starts it further on.
   const first = land(flow.definition, { to: flow.definition.start, outcome: null }, contextOf(auth, loaded));

@@ -60,6 +60,7 @@ import { registerSlotsPublication } from "../slots/publication.js";
 import { registerOverviewPublication } from "../overview/publication.js";
 import { registerCrewJobLayoutPublication } from "../overview/crew-job.js";
 import { registerVisitWorkflowPublication } from "../overview/visit-workflow.js";
+import { registerFlowRunPublication } from "../../flows/publication.js";
 import { registerListMessagingPublication } from "../../comms/list-messaging-publication.js";
 
 let initialized = false;
@@ -101,6 +102,7 @@ export function initializePublication() {
   registerProjectHistoryPublication();
   registerSlotsPublication();
   registerOverviewPublication();
+  registerFlowRunPublication();
   registerCrewJobLayoutPublication();
   registerVisitWorkflowPublication();
   registerMaterialsGeneratePublication();
