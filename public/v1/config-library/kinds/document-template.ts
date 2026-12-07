@@ -72,6 +72,12 @@ export const documentTemplateEntrySchema = z.object({
   initial_metadata: metadataSchema.default({}),
   /** Made only for an organization whose price book prices every one of these items. */
   requires_pricebook_items: z.array(pricebookDefaultSchema.shape.item_id).max(40).default([]),
+  /**
+   * Made (seeding every_organization) only for a company that does one of these services (company-profile catalog ids,
+   * e.g. storm_insurance), or that has not said which it does (GP-616). Others never see it in New document; the
+   * assistant still finds it and makes the copy when asked for it (documents/template-lookup.ts).
+   */
+  requires_company_services: z.array(z.string().trim().regex(/^[a-z][a-z0-9_]{0,79}$/)).max(20).default([]),
   pricebook_defaults: z.array(pricebookDefaultSchema).max(40).default([])
 }).strict();
 export type DocumentTemplateEntry = z.infer<typeof documentTemplateEntrySchema>;

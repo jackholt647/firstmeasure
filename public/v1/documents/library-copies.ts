@@ -313,8 +313,10 @@ export async function ensureDefaultDocumentAssets(orgId: string, ctx: PlatformAu
     for (const entry of libraryEntries<DocumentWorkflowEntry>(DOCUMENT_WORKFLOW_KIND)) {
       if (entry.data.seeding === "every_organization") await ensureCopy("workflow", orgId, entry, ctx);
     }
+    let services: Promise<Set<string> | null> | null = null;
     for (const entry of libraryEntries<DocumentTemplateEntry>(DOCUMENT_TEMPLATE_KIND)) {
       if (entry.data.seeding !== "every_organization") continue;
+      if (!(await offeredForServices(entry, () => services ||= companyServices(orgId)))) continue;
       const conditional = entry.data.requires_pricebook_items.length > 0;
       try {
         if (!(await pricebookReady(orgId, entry.data.requires_pricebook_items))) continue;
@@ -332,13 +334,30 @@ export async function ensureDefaultDocumentAssets(orgId: string, ctx: PlatformAu
   }
 }
 
+/** The company's services, or null while it has not said which it does. */
+async function companyServices(orgId: string): Promise<Set<string> | null> {
+  const { readCompanyProfile } = await import("../company-profile/profile.js");
+  const profile = await readCompanyProfile(orgId).catch(() => null);
+  return profile?.answered.services ? new Set(profile.services.map((service) => service.id)) : null;
+}
+/** Whether a template meant for some services (`requires_company_services`, GP-616) is for this company. */
+async function offeredForServices(entry: LibraryEntry<DocumentTemplateEntry>, read: () => Promise<Set<string> | null>) {
+  const wanted = entry.data.requires_company_services ?? [];
+  if (!wanted.length) return true;
+  const does = await read();
+  return !does || wanted.some((id) => does.has(id));
+}
+
 /**
  * A template something asks for by id (`seeding: on_request`: a scope that issues it, the Operations scope of
  * work): made the first time it is asked for, with its workflow, and brought up to date (untouched) every time.
+ * `asked`: the person asked for this template by name (the assistant's document_start, GP-616), so one every
+ * organization gets but this one was not given (another trade's) is made too, unless its price book cannot price it.
  */
-export async function ensureLibraryTemplate(orgId: string, templateId: string, ctx: PlatformAuthContext | null = null) {
+export async function ensureLibraryTemplate(orgId: string, templateId: string, ctx: PlatformAuthContext | null = null, options: { asked?: boolean } = {}) {
   const entry = libraryEntry<DocumentTemplateEntry>(DOCUMENT_TEMPLATE_KIND, text(templateId));
-  if (!entry || entry.data.seeding !== "on_request") return null;
+  if (!entry || entry.data.status === "archived") return null;
+  if (entry.data.seeding !== "on_request" && !(options.asked && await pricebookReady(orgId, entry.data.requires_pricebook_items))) return null;
   await ensureTemplateWorkflow(orgId, entry, ctx);
   return await ensureCopy("template", orgId, entry, ctx);
 }
