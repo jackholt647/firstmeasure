@@ -942,14 +942,17 @@
       const openingRenders = openingLines.flatMap((message) => Array.isArray(message?.data?.renders) ? message.data.renders : []);
       const named = openingRenders.filter((render) => render?.type === 'agentic_widget' && refOf(text(render.widget)) && !inlineOnly(refOf(text(render.widget)))).map((render) => text(render.widget)).at(-1);
       const asksWithReplies = Array.isArray(openingLines.at(-1)?.data?.suggested_replies) && openingLines.at(-1).data.suggested_replies.length > 0 && !openingRenders.some((render) => render?.type === 'agentic_widget');
-      const opening = named || (asksWithReplies ? '' : text(agent.open));
+      // The opener may name the widget it opens on (`options.open`, GP-577: the document viewer is the document), shown at
+      // once, whatever the opening asks.
+      const given = refOf(text(options.open)) ? text(options.open) : '';
+      const opening = given || named || (asksWithReplies ? '' : text(agent.open));
       // A new conversation plays its opening lines in first (the assistant's intro): the widget it opens on comes up
       // once they have been said, not before the question is asked (Jack, GP-317).
       const fresh = (messages || []).length > 0 && openingLines.length === messages.length && messages.every((message) => text(message?.role) === 'assistant');
       const introMs = fresh && !reduced() ? 500 + (messages || []).reduce((sum, message) => sum + Math.min(1500, 600 + text(message?.content).length * 8) + 650, 0) : 0;
       for (const message of messages || []) applyRenders(message?.data?.renders, { restoring:true });
       // Opened again, the opening's widget comes first in the header, so the last one the replies opened is what shows.
-      if (opening && refOf(opening) && !introMs && !state.opened.includes(opening)) state.opened.unshift(opening);
+      if (opening && refOf(opening) && (!introMs || given) && !state.opened.includes(opening)) state.opened.unshift(opening);
       const last = state.opened.at(-1);
       if (last) show(last); else { waiting(t('agentic_waiting', 'What the agent works on shows here.')); drawChips(); }
       // A desktop drawing widgets in the conversation (GP-379): the other side shows the last one opened there, if any.
@@ -959,7 +962,7 @@
       const asksHere = openingLines.some((message) => (Array.isArray(message?.data?.renders) ? message.data.renders : []).some((render) => render?.type === 'agentic_widget' && inlineOnly(refOf(text(render.widget)))));
       // Drawn in the conversation, it comes up with the line that shows it (GP-397), not as that line's compact card that
       // turns into the widget once the lines have been said (placeOpening); the wait is for when no line shows it.
-      if (opening && refOf(opening) && introMs) {
+      if (opening && refOf(opening) && introMs && !given) {
         state.openingDue = { id:opening, chained, reveal:!asksHere };
         setTimeout(() => { if (state.openingDue?.id === opening) state.openingDue = null; if (!state.closed && chained === state.chained && !state.opened.includes(opening)) show(opening, null, { reveal:!asksHere }); }, introMs);
       }
