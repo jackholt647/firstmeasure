@@ -22,17 +22,26 @@ export const visitDoSchema = z.discriminatedUnion("type", [
 ]);
 export type VisitDo = z.infer<typeof visitDoSchema>;
 
+/**
+ * A button either advances the visit (`transition`, after its `do`, `notify` and `effect`) or only opens one of the
+ * job window's tabs (`target_tab` and no `transition`: the work is done there, the stage stays where it is).
+ */
 export const visitActionSchema = z.object({
   id: id.optional(),
   label,
-  transition: id,
+  transition: id.optional(),
+  target_tab: id.optional(),
   icon: z.string().trim().max(120).optional(),
   tone: z.enum(["success", "warning", "neutral", "danger"]).optional(),
   /** `customer_text` names the appointment type's customer text (`appointment_configuration.customer_texts`) that turns this message off. */
   notify: z.object({ channel: z.enum(["sms", "email"]), message: z.string().trim().min(1).max(2000), customer_text: id.optional() }).strict().optional(),
-  effect: z.object({ kind: z.enum(["send_workflow_to_portal"]), scope_template_id: id }).strict().optional(),
+  /** Sends the project's prepared workflow document (the board's, `scope_template_id`, else the first) to the customer:
+   *  a portal link, and the PDF too with `include_pdf`. */
+  effect: z.object({ kind: z.enum(["send_workflow_to_portal"]), scope_template_id: id.optional(), include_pdf: z.boolean().optional() }).strict().optional(),
   do: visitDoSchema.optional()
-}).strict();
+}).strict().refine((action) => !!action.transition || (!!action.target_tab && !action.do && !action.effect && !action.notify), {
+  message: "A button needs a transition, or only a target_tab (a button that opens a tab does nothing else)."
+});
 
 export const visitStepSchema = z.object({
   id,

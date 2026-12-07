@@ -2228,14 +2228,18 @@ export async function documentSendPreview(orgId: string, documentId: string, ctx
   };
 }
 
-export async function sendDocument(orgId: string, documentId: string, input: JsonObject, ctx: PlatformAuthContext) {
+/** How a caller that is not an issuer was let send this one document. `field_assignment`: a field route already checked
+ *  that the person may present documents (crew.signatures.present) and that this document is on a project they are
+ *  assigned to (workforce/crew_api.ts). Set only by server code, never read from a request. */
+export type DocumentSendAuthority = { field_assignment?: true };
+export async function sendDocument(orgId: string, documentId: string, input: JsonObject, ctx: PlatformAuthContext, authority: DocumentSendAuthority = {}) {
   // A send resolves, renders, stores and emails. It holds the document by a lease (documents/signing/store.ts);
   // what makes the document sent (the signing package, the sent status, the invoice's receivable and the sent event)
   // is one short transaction, and email and text go out only after it has committed.
-  return withDocumentChange({ cut: "send", documentId, userId: ctx.userId }, () => withDocumentWorkLock(orgId, documentId, () => sendDocumentLocked(orgId, documentId, input, ctx)));
+  return withDocumentChange({ cut: "send", documentId, userId: ctx.userId }, () => withDocumentWorkLock(orgId, documentId, () => sendDocumentLocked(orgId, documentId, input, ctx, authority)));
 }
-async function sendDocumentLocked(orgId: string, documentId: string, input: JsonObject, ctx: PlatformAuthContext) {
-  if (ctx.userId !== "system_automation" && !hasPermission(ctx, "issue_documents")) throw forbidden("signature_issue_permission", "Document issuing permission is required to assign signers and send contracts.");
+async function sendDocumentLocked(orgId: string, documentId: string, input: JsonObject, ctx: PlatformAuthContext, authority: DocumentSendAuthority = {}) {
+  if (ctx.userId !== "system_automation" && authority.field_assignment !== true && !hasPermission(ctx, "issue_documents")) throw forbidden("signature_issue_permission", "Document issuing permission is required to assign signers and send contracts.");
   let before = await readDocumentInstance(orgId, documentId);
   const defaults = await readDocumentDeliveryDefaults(orgId, cleanText(before.branch_id) || "default");
   // A company with no contact on file still has the person sending: they are

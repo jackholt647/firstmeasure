@@ -597,8 +597,24 @@ button.cjl-todo-text{cursor:pointer}
         if (visit?.project) project = { ...project, ...obj(visit.project) };
       } catch (_) { visit = visit || null; }
     }
+    /** The layout, asked again (0.4 s, then 1.2 s) after an answer that may pass (a server between releases, a
+     *  session being switched): the early header stays up meanwhile, so no other page is drawn and then swapped. */
+    async function readLayout(){
+      for (const wait of [0, 400, 1200]) {
+        if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+        if (destroyed) return null;
+        try { return await api().jobLayout(oid, pid, eventId(context)); }
+        catch (error) {
+          const status = Number(error?.status || 0);
+          if (error?.offline || wait === 1200 || !(status === 0 || status >= 500 || status === 401 || status === 403 || status === 429)) throw error;
+        }
+      }
+      return null;
+    }
+    /** No job layout here at all: a server without the route (404 that names no record), or offline with none saved. */
+    const layoutUnavailable = (error) => !!error?.offline || (Number(error?.status) === 404 && !/_not_found$/.test(clean(error?.data?.error)) && clean(error?.data?.error) !== 'crew_project_forbidden');
     async function loadLayout(){
-      layoutAnswer = await api().jobLayout(oid, pid, eventId(context));
+      layoutAnswer = await readLayout();
       // The layout may name the job window's tabs (layout.tabs): the window keeps only those of the person's apps, in
       // that order (project-request projectViewOrder). Told every time, so a layout without tabs puts them all back.
       const tabs = arr(layoutAnswer?.layout?.tabs).map(String).filter(Boolean);
@@ -764,6 +780,8 @@ button.cjl-todo-text{cursor:pointer}
       const actions = stepActions(step);
       const actionId = clean(button.dataset.cjlStageAction);
       const action = actions.find((entry, index) => first(entry.id, index ? `action_${index}` : '') === actionId) || actions[0] || {};
+      // A button that only opens a tab (Build the proposal, Present on this device): the work happens there.
+      if (clean(action.target_tab) && !clean(action.transition)) { openTab(clean(action.target_tab)); return; }
       const send = async (extra = {}) => {
         button.disabled = true;
         try {
@@ -894,8 +912,9 @@ button.cjl-todo-text{cursor:pointer}
         renderTiles();
       } catch (error) {
         if (destroyed) return;
-        // No layout (an older server, or none reachable): the visit page as it was.
-        if (!layoutAnswer && options.onUnavailable) { options.onUnavailable(); return; }
+        // No job layout here (an older server, or offline with none saved): the visit page as it was. A failure that
+        // may pass shows its message under the header instead, never another page that a later answer replaces.
+        if (!layoutAnswer && options.onUnavailable && layoutUnavailable(error)) { options.onUnavailable(); return; }
         shell.innerHTML = `<div class="cjl-state"><div><i class="fa-solid fa-triangle-exclamation"></i><strong>${esc(error?.message || T('cjl_load_failed', 'Could not load this job.'))}</strong></div></div>`;
       }
     }

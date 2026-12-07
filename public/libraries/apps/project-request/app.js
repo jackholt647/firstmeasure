@@ -8892,12 +8892,27 @@ window.PlatformCommerce.onReady(async function(){
   // the editor), so an app started later keeps its place; until then the organization's (tab-guides.js order()).
   // The tabs the open job's layout names (crew job view, layout.tabs), by project: only these of the person's apps, in
   // that order. Never adds an app; an app the person does not have is skipped.
+  // Until this job's own answer arrives, the tabs the person's last job named (kept per organization and person on this
+  // device), so a job window opens with them instead of drawing every tab and then taking some away. Only a window with
+  // the job view (project.crew_overview) uses it; an answer that names none is kept as such.
   const jobViewTabs = new Map();
+  const lastJobTabsKey = () => { const app = window.__APP || {}; const org = app.userOrgId || app.orgId; return org && app.userId ? `fm.job-view-tabs:${org}:${app.userId}` : ''; };
+  let lastJobTabs = null;
+  function rememberedJobTabs(){
+    if (lastJobTabs) return lastJobTabs;
+    const key = lastJobTabsKey();
+    try { const stored = key ? JSON.parse(localStorage.getItem(key) || '[]') : []; lastJobTabs = Array.isArray(stored) ? stored.map(String).filter(Boolean) : []; }
+    catch (_) { lastJobTabs = []; }
+    return lastJobTabs;
+  }
   function projectViewOrder(apps, options = {}){
     const base = window.FirstMateTabGuides?.order?.(apps) || apps;
     const ordered = window.FirstMateWindowViewEditor?.sortByOrder?.('project', base) || base;
-    const named = jobViewTabs.get(String(activeBaseProject?.id || ''));
-    if (!named?.length || options.all) return ordered;
+    if (options.all) return ordered;
+    const projectId = String(activeBaseProject?.id || '');
+    const named = jobViewTabs.has(projectId) ? jobViewTabs.get(projectId)
+      : ordered.some((app) => app.appId === 'project.crew_overview') ? rememberedJobTabs() : [];
+    if (!named?.length) return ordered;
     const kept = named.map((appId) => ordered.find((app) => app.appId === appId)).filter(Boolean);
     return kept.length ? kept : ordered;
   }
@@ -8905,9 +8920,15 @@ window.PlatformCommerce.onReady(async function(){
     const projectId = String(event.detail?.project_id || '');
     if (!projectId) return;
     const tabs = Array.isArray(event.detail?.tabs) ? event.detail.tabs.map(String) : [];
-    const before = (jobViewTabs.get(projectId) || []).join('|');
-    if (tabs.length) jobViewTabs.set(projectId, tabs); else jobViewTabs.delete(projectId);
-    if (before !== tabs.join('|') && String(activeBaseProject?.id || '') === projectId && $('#rOverlay')?.classList.contains('active')) syncProjectViewerTabs();
+    const before = projectViewOrder(projectModalApps()).map((app) => app.appId).join('|');
+    jobViewTabs.set(projectId, tabs);
+    if (tabs.join('|') !== rememberedJobTabs().join('|')) {
+      lastJobTabs = tabs;
+      const key = lastJobTabsKey();
+      try { if (key) { if (tabs.length) localStorage.setItem(key, JSON.stringify(tabs)); else localStorage.removeItem(key); } } catch (_) {}
+    }
+    if (String(activeBaseProject?.id || '') !== projectId || !$('#rOverlay')?.classList.contains('active')) return;
+    if (before !== projectViewOrder(projectModalApps()).map((app) => app.appId).join('|')) syncProjectViewerTabs();
   });
   function projectViewEditorHeader(){
     const editor = window.FirstMateWindowViewEditor;

@@ -2108,6 +2108,8 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
     const selectedAction = availableActions.find((entry) => cleanText(entry.id) === actionId);
     if (availableActions.length && !selectedAction) throw badRequest("visit_action_required", "Choose one of the available visit outcomes.");
     const action = availableActions.length ? asObject(selectedAction) : asObject(step.action);
+    // A button that only opens a tab (kinds/visit_workflow.ts) never advances the visit.
+    if (cleanText(action.target_tab) && !cleanText(action.transition)) throw badRequest("visit_action_opens_tab", "This button opens a tab; it does not change the visit.");
     const event = asObject(currentView.event);
     const rawDocument = assigned.document;
     const projectDataValue = asObject(rawDocument.data);
@@ -2218,7 +2220,13 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
         .find((item) => cleanText(item.document_id) && (!scopeId || cleanText(item.scope_template_id) === scopeId));
       if (!workflowItem) throw badRequest("visit_workflow_not_ready", "Prepare the customer workflow before sending it to the portal.");
       deliveredDocumentId = cleanText(workflowItem.document_id);
-      await sendDocument(orgId, deliveredDocumentId, { include_pdf: false, include_portal: true }, actor.ctx);
+      // Sent as the person: an issuer as before; someone who presents documents in the field (crew.signatures.present)
+      // for this document on the project of the visit they are assigned to (DocumentSendAuthority).
+      const delivered = await readDocumentInstance(orgId, deliveredDocumentId);
+      if (cleanText(delivered.project_id) !== projectId) throw badRequest("visit_workflow_not_ready", "Prepare the customer workflow before sending it to the portal.");
+      if (!canAccessDepartmentResource(actor.ctx, delivered)) throw forbidden("document_department_denied", "This document is outside your department access.");
+      const fieldSend = hasCrewPermission(actor, "crew.signatures.present");
+      await sendDocument(orgId, deliveredDocumentId, { include_pdf: effect.include_pdf === true, include_portal: true }, actor.ctx, fieldSend ? { field_assignment: true } : {});
     }
     const priorNotes = cleanText(projectDataValue.notes);
     const updatedProjectData = visitNotes && !priorNotes.includes(visitNotes)
@@ -2581,7 +2589,8 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
     const document = await readDocumentInstance(orgId, documentId);
     if (!canAccessDepartmentResource(actor.ctx, document)) throw forbidden("document_department_denied", "This document is outside your department access.");
     if (cleanText(document.project_id) !== projectId) throw notFound("document_not_found", "Document was not found on this project.");
-    const result = await sendDocument(orgId, documentId, { include_pdf: false, include_portal: true }, actor.ctx);
+    // Assigned project, this project's document, its department: checked above (DocumentSendAuthority).
+    const result = await sendDocument(orgId, documentId, { include_pdf: false, include_portal: true }, actor.ctx, { field_assignment: true });
     return { ok: true, ...result };
   });
 
