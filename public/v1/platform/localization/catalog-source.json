@@ -19934,7 +19934,8 @@
     "m_ec824c92300322": "Pewter Gray",
     "m_631699163c7998": "Slate",
     "m_ed229ecbfbbb94": "The manufacturer's model or product number. Items with a SKU are the ones suggested when adding materials to a project.",
-    "m_d5a1155e390278": "Manufacturer model or product number"
+    "m_d5a1155e390278": "Manufacturer model or product number",
+    "m_dc6aad17467fce": "base * 1.2"
   },
   "project-notes": {
     "m_5bef95cb2a0d72": "Call note",
@@ -22906,7 +22907,7 @@
     "flow_run_denied": "This run belongs to someone else.",
     "flow_required": "Choose a script.",
     "flows_edit_denied": "Editing flows needs company settings or communications access.",
-    "flows_play_denied": "Playing a flow needs project access.",
+    "flows_play_denied": "Playing a flow needs project access, or an assignment on this run's project.",
     "flow_not_found": "This flow does not exist.",
     "flow_not_published": "This flow has not been published yet.",
     "flow_id_invalid": "A flow id uses letters, numbers, dots, dashes and underscores.",
@@ -23147,7 +23148,8 @@
     "time_shift_overlaps": "These times overlap another shift of the same person.",
     "shopping_list_photo_missing": "Take or choose a photo.",
     "shopping_list_photo_type": "Take or choose a photo.",
-    "shopping_list_photo_too_large": "This photo is too large. Try again with a smaller one."
+    "shopping_list_photo_too_large": "This photo is too large. Try again with a smaller one.",
+    "feedback_timing_unknown": "Only an automatic timing (when work is completed, after the final payment) can be limited to some kinds of work."
   },
   "notifications": {
     "document_greeting": {
