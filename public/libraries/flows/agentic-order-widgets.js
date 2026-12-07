@@ -110,7 +110,7 @@
       .fmao-part .r-expedite-btn:not(.r-expedite-default){min-width:0}
       .fmao-part .r-expedite-options{grid-template-columns:repeat(2,minmax(0,1fr))}
       .fmao-part .r-expedite-default{grid-column:1/-1}
-      .fmao-go{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 18px;border:0;border-radius:12px;background:var(--primary,#d93025);color:#fff;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer}
+      .fmao-go{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 18px;border:0;border-radius:12px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font:inherit;font-size:13.5px;font-weight:700;cursor:pointer}
       .fmao-go.is-wide{width:100%}
       .fmao-go.is-quiet{background:#f2f4f7;color:#344054}
       .fmao-go:disabled{opacity:.5;cursor:default}
