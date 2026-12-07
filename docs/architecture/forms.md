@@ -242,22 +242,31 @@ category and tagged by where it goes (`Embed`: a website or a link; `Staff`: the
 New menu) and what it does (Lead, Booking, Estimate). No descriptions. A pick
 creates the form and opens its builder.
 
-**The form builder** (GP-584) is the agentic flow `flow_template/form_build`
+**The form builder** (GP-584, GP-599) is the agentic flow `flow_template/form_build`
 (config library; [flows](flows.md), "Agentic flows"), about one form (agent
 `subject: "form"`, `form_id`: one conversation per form, shared by the company,
 for those with `manage_company_settings`). It opens **full screen in Settings**
-(`FirstMateSettingsFullScreen.open`, in `apps/settings/forms.js`): it covers the
-Settings app's title, categories and sub-tabs, in a rounded card with a grey
-margin, with its own bar: Forms (back), the name, the save state, the widget
-tabs, Agent (the conversation off and on) and Publish. The conversation is on
-the left; the form's widgets are the flow's host widgets, drawn by `forms.js`:
-`preview` (the form alone, wide), `build`, `style`, `pricing` and `settings`
-(each panel beside the preview; one preview instance moves into the widget
-shown) and `submissions`. `forms/form-flow.ts` gives the agent the form every
+(`FirstMateSettingsFullScreen.open`, in `apps/settings/forms.js`), over the
+Settings app's title, categories and sub-tabs, laid out as the docked assistant
+beside an app (GP-599, Jack): the agent on the left on the page's background,
+with Forms (back) and the flow's pill ("Form builder") over it, and the form in
+a card on the right whose top row is the form's name, its save state and status,
+the widget tabs and Publish (`FirstMateAgenticFlow.open` with `card`, `back`,
+`bar`, `tabs`, `onShow`). This conversation is the page's assistant while the
+builder is open: the top bar's assistant button opens and closes it, docked or
+tray (`PlatformAssistant.dock.host` with `tray: true`, [assistant dock](assistant-dock.md)),
+so there is never a second agent beside it. The form's widgets are the flow's
+host widgets, drawn by `forms.js`: `preview` (the form alone, wide), `build`,
+`style`, `pricing` and `settings` (each panel beside the preview where both fit;
+one preview instance moves into the widget shown) and `submissions`; all of
+them are tabs from the start (Pricing only where the company prices forms or the
+form has a price). On a phone the tabs are a row under the name and Publish, and
+a tab draws its widget in the conversation. `forms/form-flow.ts` gives the agent the form every
 turn, its opening line (an empty form asks what it is for; a started one says
 what it does) and the answers to tap. The agent changes the saved draft with
 the forms tools; the builder saves before each turn and reads the form again
-after each reply. Without the assistant (or the flow), the same widgets are tabs.
+after each reply. Without the assistant (or the flow), the same widgets are tabs
+in a card of their own, with Forms, the name, the save state and Publish above them.
 
 Build holds every block, including the form-level wording (introduction,
 buttons, the thank-you screen). Style holds only look: colors, font, header,
