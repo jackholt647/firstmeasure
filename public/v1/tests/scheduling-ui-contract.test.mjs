@@ -1809,3 +1809,27 @@ test('GP-516: the Scheduling rail places and stretches like the project window\'
   assert.match(schedulingSource, /\.dash-wait-item\.is-active,[^{]*\{border:1px solid var\(--dash-wait-c\);background:var\(--dash-wait-c\)/);
   assert.match(schedulingSource, /\.dash-wait-item\.is-along,[^{]*\{border:1px solid var\(--dash-wait-c\);background:var\(--dash-wait-mid\)/);
 });
+
+test('the project window appointment pill names an assignee stored only by id (GP-622)', async () => {
+  const start = projectScheduleSource.indexOf('  function eventAssignedLabel(event)');
+  const end = projectScheduleSource.indexOf('  // Read-only view of the project being scheduled.');
+  assert.ok(start >= 0 && end > start, 'eventAssignedLabel through appointmentSummaryLabel should be one block');
+  const renders = [];
+  const context = {
+    window: { PlatformScheduling: { loadBranchConfig: async () => ({}) } },
+    scheduleCachedUsers: [],
+    scheduleCachedConfig: null,
+    scheduleOrgId: () => 'org_1',
+    scheduleBranchId: () => 'default',
+    loadScheduleUsers: async () => [{ id: 'user_1', name: 'Dana Smith' }],
+    callHost: (name) => renders.push(name),
+    workAssigneesLabel: () => '',
+    eventWorkAssignees: () => []
+  };
+  vm.runInNewContext(`${projectScheduleSource.slice(start, end)}\nthis.label = appointmentSummaryLabel;`, context);
+  const event = { start_at: '2026-06-19T15:00:00Z', assigned_user_ids: ['user_1'] };
+  assert.match(context.label(event), /1 assignee$/, 'before the people load, the id cannot be named');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(renders, ['renderProjectViewerSummary'], 'the pill is drawn again once the people load');
+  assert.match(context.label(event), / - Dana Smith$/);
+});
