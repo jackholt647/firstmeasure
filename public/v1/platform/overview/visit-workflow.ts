@@ -10,6 +10,8 @@ import { libraryEntries } from "../../config-library/library.js";
 import type { JsonObject } from "../storage.js";
 import { VISIT_WORKFLOW_KIND, visitWorkflowProblems, visitWorkflowSchema, type LibraryVisitWorkflow } from "../../config-library/kinds/visit_workflow.js";
 import { CREW_JOB_CONDITION_FIELDS, CREW_JOB_KEY_PATTERN } from "./layout.js";
+import { crewJobVisitContext } from "./crew-job.js";
+import { evaluateConditions } from "../../work/conditions.js";
 
 /**
  * The visit stages an administrator's agent sets (docs/architecture/project-overview.md "Visit stages"): a board's visit
@@ -21,6 +23,39 @@ export const VISIT_WORKFLOW_EDIT_PERMISSION = "manage_company_settings";
 const text = (value: unknown) => String(value ?? "").trim();
 const asObject = (value: unknown): JsonObject => value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : {};
 const json = (schema: z.ZodTypeAny) => zodToJsonSchema(schema, { $refStrategy: "none", target: "jsonSchema7" }) as JsonSchema;
+
+/**
+ * The platform's visit workflow for a visit whose boards have none (config library `visit_workflow`): the first entry,
+ * by id, that is enabled, is for the visit's event type (when it names any) and whose `when` holds for the visit.
+ * A notify that names a customer text the appointment type turned off is dropped (the step stays).
+ */
+export function platformVisitWorkflow(eventValue: JsonObject, entries: Array<{ id: string; data: LibraryVisitWorkflow }>, boards: readonly string[] = []): JsonObject | null {
+  const event = asObject(eventValue);
+  const eventType = text(event.event_type_default_id || event.type_id || event.kind).toLowerCase();
+  const texts = asObject(asObject(event.appointment_configuration).customer_texts);
+  const context = { visit: crewJobVisitContext(event, boards) };
+  const withNotify = (action: JsonObject) => {
+    const notify = asObject(action.notify);
+    if (!Object.keys(notify).length) return action;
+    const { customer_text: customerText, ...message } = notify;
+    if (customerText && texts[text(customerText)] === false) { const { notify: _off, ...rest } = action; return rest; }
+    return { ...action, notify: message };
+  };
+  for (const entry of [...entries].sort((a, b) => a.id.localeCompare(b.id))) {
+    const workflow = entry.data;
+    if (!workflow || workflow.enabled === false || !workflow.steps?.length) continue;
+    const types = (workflow.event_types || []).map((type) => text(type).toLowerCase());
+    if (types.length && !types.includes(eventType)) continue;
+    if (workflow.when && Object.keys(workflow.when).length && !evaluateConditions(workflow.when, context as Record<string, unknown>, { payloadFallback: false })) continue;
+    const steps = workflow.steps.map((step) => ({
+      ...step,
+      ...(step.action ? { action: withNotify(step.action as JsonObject) } : {}),
+      ...(step.actions ? { actions: step.actions.map((action) => withNotify(action as JsonObject)) } : {})
+    }));
+    return { id: workflow.id, title: workflow.title, generated_default: true, event_types: eventType ? [eventType] : [], steps };
+  }
+  return null;
+}
 
 /** A board's own visit workflow, wherever its definition keeps it. */
 export function boardVisitWorkflow(template: JsonObject): JsonObject | null {
