@@ -109,3 +109,68 @@ test("variant price formulas use the safe arithmetic subset", () => {
   });
   assert.equal(line.unit_price, 125);
 });
+
+test("an item with every color removed keeps zero colors through save and load, and still makes lines", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const vm = await import("node:vm");
+  const { catalogSchema } = await import("../pricebook/schemas.js");
+  const noColors = {
+    id: "plain_shingle",
+    name: "Plain shingle",
+    itemTypeId: "field_shingles",
+    manufacturer: "gaf",
+    unit: "sq",
+    unit_price: 90,
+    // A shingle preset would offer colors: removing them all must not bring them back.
+    option_definitions: [{ id: "color", label: "Color", values: [{ value: "charcoal", label: "Charcoal" }] }],
+    variant_dimensions: [
+      { id: "color", label: "Color", kind: "color", affects_sku: true, values: [] },
+      { id: "pricing_policy", label: "Price behavior", kind: "pricing_policy", affects_sku: false, values: [{ id: "fixed_forever", label: "Fixed forever", pricing_update_rule: { id: "fixed_forever", mode: "fixed" } }] },
+    ],
+  };
+
+  // The server keeps an empty color list as it is, and resolves a line from it.
+  const stored = catalogSchema.parse({ items: [noColors], variation_sets: [] });
+  const storedColor = (stored.items[0].variant_dimensions as Array<Record<string, unknown>>).find((dimension) => dimension.id === "color");
+  assert.deepEqual(storedColor?.values, []);
+  const serverLine = record(resolveCatalogItemToScopeItem(stored, "plain_shingle", { quantity: 2 }));
+  assert.equal(record(serverLine.pricebook_ref).item_id, "plain_shingle");
+  assert.ok(!String(record(serverLine.pricebook_ref).combination_key).includes("color="));
+
+  // The browser library: load the saved book, save what it holds, load that again.
+  const source = await readFile(new URL("../../libraries/pricebook/firstmate-pricebook.js", import.meta.url), "utf8");
+  const defaults = JSON.parse(await readFile(new URL("../../libraries/pricebook/default-pricebook.json", import.meta.url), "utf8"));
+  const loadBook = async (catalog: unknown) => {
+    const storage = new Map<string, string>();
+    const win: Record<string, unknown> = {
+      document: { currentScript: null, getElementById: () => null, head: { appendChild() {} }, createElement: () => ({}), addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] },
+      addEventListener() {}, setTimeout, clearTimeout, URL,
+      localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value), removeItem() {} },
+      fetch: async () => ({ ok: true, json: async () => defaults }),
+      PlatformAPI: { request: async () => ({ pricebook: { manifest: { revision: 1, id: "pb" }, catalog } }) },
+      Portal: { state: { organizationId: "org_test" }, util: {} },
+    };
+    win.window = win;
+    vm.runInContext(source, vm.createContext(win));
+    const api = win.FirstMatePricebook as Record<string, (...args: unknown[]) => unknown>;
+    await api.loadState(true);
+    return api;
+  };
+  const check = (api: Record<string, (...args: unknown[]) => unknown>) => {
+    const item = record((record(api.getState()).items as unknown[]).find((entry) => record(entry).id === "plain_shingle"));
+    assert.ok(item.id, "the item is still in the book");
+    const color = (item.variantDimensions as Array<Record<string, unknown>>).find((dimension) => dimension.kind === "color");
+    assert.equal((color?.values as unknown[]).length, 0, "no color is re-created");
+    assert.ok(!(item.optionDefinitions as Array<Record<string, unknown>>).some((definition) => definition.id === "color"), "no color option is offered");
+    const line = record(api.lineItemFromPricebook("plain_shingle", {}, { manualQuantity: true, quantity: 3 }));
+    assert.equal(line.unitPrice, "$90.00");
+    assert.equal(line.amount, "$270.00");
+    assert.ok(!String(line.skuKey).includes("color"));
+    assert.ok(api.scopeItemFromPricebook("plain_shingle", {}, { quantity: 1 }));
+    return item;
+  };
+  const first = await loadBook({ items: [noColors], variation_sets: [] });
+  const saved = JSON.parse(JSON.stringify(record(first.getState())));
+  check(first);
+  check(await loadBook(catalogSchema.parse({ ...saved, items: saved.items })));
+});
