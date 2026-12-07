@@ -3,11 +3,17 @@
  *
  * Host hooks (mount(container, options) and open(options)):
  *   options.dock                 An element shown in its own card to the right of the item/settings card.
- *                                The price book moves the element in; the host keeps ownership. A toggle at the card's
- *                                top right folds it to a slim rail (remembered per browser). On a stage too narrow for
- *                                both cards it starts as the rail and opens as a drawer over the item card.
+ *                                The price book moves the element in; the host keeps ownership. A borderless toggle
+ *                                floating at the card's top right folds it to a slim rail (remembered per browser), and
+ *                                a drag bar on its left edge sets its width (remembered per browser). On a stage too
+ *                                narrow for both cards it starts as the rail and opens as a drawer over the item card.
+ *   options.dockRail             false: a folded dock leaves no rail (the host opens it again, e.g. the top bar's
+ *                                assistant button through api.dock).
  *   options.dockIcon, options.dockHideLabel, options.dockShowLabel
  *                                The folded rail's icon (a Font Awesome name) and the toggle's two labels.
+ *   options.onDockChange         Called with true/false when the person opens or folds the dock.
+ *   handle.dock.isOpen(), handle.dock.setOpen(open)
+ *                                The mounted price book's dock, for a host that opens and folds it from elsewhere.
  *   options.onActiveItemChange   Called with { id, name, category, view: 'item'|'settings' } (or null) whenever the
  *                                open item or the settings pane changes.
  *   api.activeItem()             The same summary for the open item, or null.
@@ -99,6 +105,9 @@
   const LIST_WIDTH_KEY = 'fm_pricebook_list_width';
   // Whether the dock (options.dock) is folded to a slim rail, per browser.
   const DOCK_COLLAPSED_KEY = 'fm_pricebook_dock_collapsed';
+  // The dock's width, from the drag bar between the item card and the dock, per browser.
+  const DOCK_WIDTH_KEY = 'fm_pricebook_dock_width';
+  const DOCK_WIDTH_MIN = 280;
   const LIST_WIDTH_MIN = 260;
   // Organization switches for the price book (served by /pricebook/settings). Until the route answers, these defaults
   // stand, and a change is kept in this browser so the toggles still work.
@@ -212,7 +221,7 @@
     .pb-title{display:flex;flex-direction:column;gap:4px}
     .pb-title strong{font-size:16px;color:#101828}
     .pb-title span{font-size:12px;font-weight:800;color:#667085}
-    .pb-body{flex:1;min-height:0;display:grid;grid-template-columns:var(--pb-list-w,clamp(300px,36%,440px)) minmax(0,1fr)}
+    .pb-body{flex:1;min-height:0;display:grid;grid-template-columns:var(--pb-list-w,clamp(260px,26%,360px)) minmax(0,1fr)}
     .pb-side{background:#fff;border-right:1px solid rgba(15,23,42,.08);padding:16px 0 16px 16px;display:flex;flex-direction:column;gap:10px;min-height:0;overflow:hidden}
     .pb-side-tools{display:flex;flex-direction:column;gap:10px;padding-right:16px;flex-shrink:0}
     .pb-search{width:100%;padding:12px 14px;border-radius:14px;border:1px solid rgba(15,23,42,.12);font-size:13px;font-weight:900;outline:none}
@@ -373,21 +382,31 @@
     .pb-item-price{font-size:11.5px;font-weight:600;color:#101828}
     .pb-stage{display:flex;flex-direction:column;container:pbstage/inline-size}
     .pb-stage-grid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:16px}
-    .pb-stage.has-dock .pb-stage-grid{grid-template-columns:minmax(360px,1fr) clamp(280px,38%,440px)}
+    .pb-stage.has-dock .pb-stage-grid{grid-template-columns:minmax(320px,1fr) max(280px,min(var(--pb-dock-w,clamp(320px,44%,560px)),calc(100% - 336px)))}
     .pb-stage.has-dock.dock-collapsed .pb-stage-grid{grid-template-columns:minmax(0,1fr) 44px}
     .pb-main-card{min-width:0;min-height:0;height:100%}
     .pb-main-card>.pb-card{height:auto}
-    .pb-dock{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:auto;padding:14px;background:#fff;border:1px solid rgba(15,23,42,.08);border-radius:20px;box-sizing:border-box}
+    .pb-dock{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column;padding:6px 6px 8px;background:#fff;border:1px solid rgba(15,23,42,.08);border-radius:20px;box-sizing:border-box}
     .pb-dock[hidden]{display:none}
-    .pb-dock-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
-    .pb-dock-toggle{position:absolute;top:10px;right:10px;z-index:2;width:28px;height:28px;display:grid;place-items:center;padding:0;border:1px solid #e4e7ec;border-radius:8px;background:#fff;color:#667085;font-size:11px;cursor:pointer}
-    .pb-dock-toggle:hover{border-color:rgba(var(--primary-rgb,217,48,37),.35);background:rgba(var(--primary-rgb,217,48,37),.06);color:var(--primary,#d93025)}
+    .pb-dock-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+    /* The fold button floats over the dock's top right corner: no border, and it takes no width from what is under it. */
+    .pb-dock-toggle{position:absolute;top:8px;right:8px;z-index:7;width:26px;height:26px;display:grid;place-items:center;padding:0;border:0;border-radius:8px;background:rgba(255,255,255,.88);color:#98a2b3;font-size:11px;cursor:pointer}
+    .pb-dock-toggle:hover{background:rgba(var(--primary-rgb,217,48,37),.08);color:var(--primary,#d93025)}
     .pb-dock.collapsed{padding:8px 0;align-items:center;overflow:hidden}
     .pb-dock.collapsed .pb-dock-body{display:none}
     .pb-dock.collapsed .pb-dock-toggle{position:static}
+    /* Without a rail (options.dockRail false) a folded dock leaves the item card the whole stage. */
+    .pb-stage.has-dock.dock-collapsed.dock-no-rail .pb-stage-grid{grid-template-columns:minmax(0,1fr)}
+    .pb-stage.dock-no-rail .pb-dock.collapsed{display:none}
+    /* The drag bar between the item card and the dock, in the gap between them (double click: the default width). */
+    .pb-dock-resizer{position:absolute;top:0;bottom:0;left:-13px;width:10px;z-index:6;cursor:col-resize;touch-action:none;outline:none}
+    .pb-dock-resizer::after{content:'';position:absolute;top:12px;bottom:12px;left:4px;width:2px;border-radius:2px;background:transparent;transition:background .15s ease}
+    .pb-dock-resizer:hover::after,.pb-dock-resizer:focus-visible::after,.pb-dock-resizer.dragging::after{background:rgba(var(--primary-rgb,217,48,37),.45)}
+    .pb-dock.collapsed .pb-dock-resizer,.pb-stage.dock-overlay .pb-dock-resizer{display:none}
     /* A stage too narrow for both cards keeps the rail; opened, the dock is a drawer over the item card. */
     .pb-stage-grid{position:relative}
     .pb-stage.has-dock.dock-overlay .pb-stage-grid{grid-template-columns:minmax(0,1fr) 44px}
+    .pb-stage.has-dock.dock-overlay.dock-no-rail .pb-stage-grid{grid-template-columns:minmax(0,1fr)}
     .pb-stage.dock-overlay .pb-dock{position:absolute;top:0;right:0;bottom:0;width:min(400px,calc(100% - 24px));z-index:6;box-shadow:0 18px 48px rgba(15,23,42,.18)}
     .pb-main-card{container:pbcard/inline-size}
     .pb-editor-header{min-height:46px}
@@ -1990,7 +2009,7 @@
           <div class="pb-main pb-stage" id="pbStage">
             <div class="pb-stage-grid">
               <div class="pb-main-card" id="pbMain"></div>
-              <aside class="pb-dock" id="pbDock" hidden><button type="button" class="pb-dock-toggle" id="pbDockToggle" aria-controls="pbDockBody"></button><div class="pb-dock-body" id="pbDockBody"></div></aside>
+              <aside class="pb-dock" id="pbDock" hidden><div class="pb-dock-resizer" id="pbDockResizer" role="separator" aria-orientation="vertical" aria-label="${(globalThis.PlatformLanguage?.htmlText("pricebook","pb_resize_dock","Resize the side panel") ?? "Resize the side panel")}" tabindex="0"></div><button type="button" class="pb-dock-toggle" id="pbDockToggle" aria-controls="pbDockBody"></button><div class="pb-dock-body" id="pbDockBody"></div></aside>
             </div>
           </div>
         </div>
@@ -2001,14 +2020,8 @@
   function bindShell(rootEl){
     rootEl.querySelector('#pbSearch')?.addEventListener('input', render);
     bindListResizer(rootEl);
-    rootEl.querySelector('#pbDockToggle')?.addEventListener('click', () => {
-      if (rootEl.querySelector('#pbStage')?.classList.contains('dock-narrow')) dockNarrowOpen = !dockNarrowOpen;
-      else {
-        const collapsed = !dockCollapsed();
-        try { root.localStorage?.setItem?.(DOCK_COLLAPSED_KEY, collapsed ? '1' : '0'); } catch (error) {}
-      }
-      applyDock(rootEl);
-    });
+    bindDockResizer(rootEl);
+    rootEl.querySelector('#pbDockToggle')?.addEventListener('click', () => setDockOpen(rootEl, !dockOpen(rootEl)));
     const stage = rootEl.querySelector('#pbStage');
     if (stage && typeof root.ResizeObserver === 'function' && !stage.__pbDockObserver) {
       // Only a change between wide and narrow re-applies the dock.
@@ -2083,6 +2096,66 @@
       event.preventDefault();
       const width = applyListWidth(rootEl, side.getBoundingClientRect().width + (event.key === 'ArrowLeft' ? -24 : 24));
       try { root.localStorage?.setItem?.(LIST_WIDTH_KEY, String(width)); } catch (error) {}
+    });
+  }
+
+  function storedDockWidth(){
+    try {
+      const value = Number(root.localStorage?.getItem?.(DOCK_WIDTH_KEY));
+      return Number.isFinite(value) && value >= DOCK_WIDTH_MIN ? value : 0;
+    } catch (error) { return 0; }
+  }
+
+  // The dock's width, kept so the item card keeps its own minimum (320px beside a 16px gap); the stage's CSS holds that
+  // minimum again when the window narrows later.
+  function applyDockWidth(rootEl, width){
+    const stage = rootEl?.querySelector?.('#pbStage');
+    if (!stage) return 0;
+    if (!width) { stage.style.removeProperty('--pb-dock-w'); return 0; }
+    const total = stage.getBoundingClientRect().width;
+    const max = total ? Math.max(DOCK_WIDTH_MIN, Math.round(total - 32 - 16 - 320)) : Infinity;
+    const next = Math.round(Math.min(max, Math.max(DOCK_WIDTH_MIN, width)));
+    stage.style.setProperty('--pb-dock-w', `${next}px`);
+    return next;
+  }
+
+  function bindDockResizer(rootEl){
+    const handle = rootEl.querySelector('#pbDockResizer');
+    const dock = rootEl.querySelector('#pbDock');
+    if (!handle || !dock) return;
+    applyDockWidth(rootEl, storedDockWidth());
+    const store = (width) => { try { root.localStorage?.setItem?.(DOCK_WIDTH_KEY, String(Math.round(width))); } catch (error) {} };
+    let start = null;
+    handle.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      start = { pointerId: event.pointerId, x: event.clientX, width: dock.getBoundingClientRect().width };
+      try { handle.setPointerCapture(event.pointerId); } catch (error) {}
+      handle.classList.add('dragging');
+      rootEl.classList.add('pb-resizing');
+    });
+    // The bar is on the dock's left edge: dragging left widens it.
+    handle.addEventListener('pointermove', (event) => {
+      if (!start || event.pointerId !== start.pointerId) return;
+      applyDockWidth(rootEl, start.width - (event.clientX - start.x));
+    });
+    const end = (event) => {
+      if (!start || event.pointerId !== start.pointerId) return;
+      start = null;
+      handle.classList.remove('dragging');
+      rootEl.classList.remove('pb-resizing');
+      store(dock.getBoundingClientRect().width);
+    };
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+    handle.addEventListener('dblclick', () => {
+      applyDockWidth(rootEl, 0);
+      try { root.localStorage?.removeItem?.(DOCK_WIDTH_KEY); } catch (error) {}
+    });
+    handle.addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      store(applyDockWidth(rootEl, dock.getBoundingClientRect().width + (event.key === 'ArrowLeft' ? 24 : -24)));
     });
   }
 
@@ -3202,6 +3275,23 @@
     try { return root.localStorage?.getItem?.(DOCK_COLLAPSED_KEY) === '1'; } catch (error) { return false; }
   }
 
+  // Whether the dock is open: on a narrow stage the drawer (closed each time), otherwise the folded state kept per browser.
+  function dockOpen(rootEl){
+    const stage = rootEl?.querySelector?.('#pbStage');
+    if (!stage?.classList.contains('has-dock')) return false;
+    return stage.classList.contains('dock-narrow') ? dockNarrowOpen : !dockCollapsed();
+  }
+
+  function setDockOpen(rootEl, open){
+    const stage = rootEl?.querySelector?.('#pbStage');
+    if (!stage?.classList.contains('has-dock')) return false;
+    if (stage.classList.contains('dock-narrow')) dockNarrowOpen = !!open;
+    else { try { root.localStorage?.setItem?.(DOCK_COLLAPSED_KEY, open ? '0' : '1'); } catch (error) {} }
+    applyDock(rootEl);
+    try { activeOptions?.onDockChange?.(dockOpen(rootEl)); } catch (error) { console.warn('Price book onDockChange failed', error); }
+    return dockOpen(rootEl);
+  }
+
   // The host's dock card beside the item card. It folds to a slim rail (the toggle at its top right) so a narrow stage
   // keeps the item card usable; the host's element stays mounted either way.
   function applyDock(rootEl){
@@ -3224,6 +3314,7 @@
       stage.classList.toggle('dock-narrow', narrow);
       stage.classList.toggle('dock-collapsed', collapsed);
       stage.classList.toggle('dock-overlay', narrow && !collapsed);
+      stage.classList.toggle('dock-no-rail', activeOptions?.dockRail === false);
       win?.classList.add('has-dock');
       if (toggle) {
         const label = collapsed
@@ -3243,7 +3334,7 @@
       if (body.childElementCount) body.replaceChildren();
       dock.hidden = true;
       dock.classList.remove('collapsed');
-      stage.classList.remove('has-dock', 'dock-collapsed', 'dock-narrow', 'dock-overlay');
+      stage.classList.remove('has-dock', 'dock-collapsed', 'dock-narrow', 'dock-overlay', 'dock-no-rail');
       win?.classList.remove('has-dock');
     }
   }
@@ -3480,6 +3571,11 @@
       refresh(){
         activeRoot = embeddedRoot;
         render();
+      },
+      /** The dock (options.dock): whether it is open, and opening or folding it (options.onDockChange hears either). */
+      dock: {
+        isOpen: () => dockOpen(container),
+        setOpen: (open) => setDockOpen(container, open),
       },
       destroy(){
         if (activeRoot === embeddedRoot) activeRoot = null;
