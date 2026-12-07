@@ -126,6 +126,16 @@
   for(const type of ['fm:calendar:refresh','fm:projects:refresh']){
     root.addEventListener(type,event=>relayToWindows(event.detail?.fromProjectWindow || ''));
   }
+  // Which project the route has just come to name (GP-592). Every navigation re-applies the whole route, so a project
+  // the route still names is opened again from it when another app only switches a sub-tab; a minimized window comes
+  // back from a route only when the route has just come to name it (Back/Forward, a link) or the navigation named it,
+  // never when an unchanged route is applied again.
+  let routeProjectSeen=null,routeArrival='';
+  if (ownsProjectWindows) root.addEventListener('fm:route-state:updated',event=>{
+    const project=String((event.detail?.route || event.detail)?.project || '').trim();
+    if(routeProjectSeen!==null && project!==routeProjectSeen)routeArrival=project;
+    routeProjectSeen=project;
+  });
   function publishRoute(record){
     if (!record.projectId) return;
     const current = root.Portal?.routeState?.get?.() || {};
@@ -139,6 +149,8 @@
     for(const key of PROJECT_SCOPED_ROUTE_KEYS) patch[key]=own ? (String(childRoute[key] || '').trim() || null) : null;
     if(own && childRoute.projectTab) patch.projectTab=childRoute.projectTab;
     root.Portal?.routeState?.set?.(patch, {history:'replace',source:'project-window-focus'});
+    // The window put itself in the route: that is no arrival.
+    routeArrival='';
   }
   // Who can see what (GP-441, PlatformAttention in platform-api.js). A window's document is seen while it is shown, not
   // minimized and not behind a modal or full-screen window; the portal is not seen while a modal or full-screen window
@@ -326,6 +338,8 @@
     // A window put back after a reload beside the routed one opens behind it and leaves the address alone.
     const background = options.background === true;
     if ('background' in options) { options = {...options}; delete options.background; }
+    const routeNamed = options.routeNamed === true;
+    if ('routeNamed' in options) { options = {...options}; delete options.routeNamed; }
     styles();
     root.Portal?.modules?.request?.ensureStyles?.();
     root.FirstMateWindows.ensureStyles?.();
@@ -335,12 +349,16 @@
       options = {...options, workflow:'report', orderSession:reloadOrderSession.state};
       reloadOrderSession = null;
     }
+    const arrived = !!projectId && routeArrival === projectId;
+    if (arrived) routeArrival = '';
     const existing = projectId && [...records.values()].find(record=>record.projectId === projectId);
     if (existing) {
       keepOnDevice(projectId);
       clearRoutePrecover();
-      // A minimized window is never left minimized by opening it again, not even from a route (GP-544).
-      const shouldFocus = !options.fromRoute || active !== existing || existing.controller?.state?.mode === 'minimized';
+      // Opening a minimized window brings it back (GP-544), from a route too when the route has just come to name it or
+      // the navigation named it; an unchanged route applied again (another app's sub-tab) leaves it minimized (GP-592).
+      const minimized = existing.controller?.state?.mode === 'minimized';
+      const shouldFocus = !options.fromRoute || active !== existing || (minimized && (arrived || routeNamed));
       if (shouldFocus) { existing.controller?.restore(); existing.controller?.focus(); active=existing; publishRoute(existing); scheduleAttention(); }
       const routeParams=projectRouteParams(projectId,options);
       if (options.tab || options.photo || options.layout) {
