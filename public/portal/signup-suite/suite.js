@@ -1930,18 +1930,20 @@ if(p.setup&&p.setup.copy){go();return;}location.replace("/portal/");}).catch(fun
         root.appendChild(body);
         const draw = () => {
             body.replaceChildren();
-            if (entry.error) { body.appendChild(el('div', 'ss-error', entry.error)); body.appendChild(button('Try again', '', () => { entry.error = ''; entry.options = null; load(); })); return; }
+            if (entry.error) { body.appendChild(el('div', 'ss-error', entry.error)); body.appendChild(button('Try again', '', () => { entry.error = ''; entry.options = null; draw(); load(); })); return; }
             if (!entry.options) { body.appendChild(el('div', 'ss-hint', 'Loading…')); return; }
             body.appendChild(modeRow());
             body.appendChild(leadsBlock());
         };
+        // The page redraws often (state reloads, history polls): answers are drawn into the panel shown now.
+        entry.draw = draw;
         const load = () => {
             if (entry.loading) return;
-            entry.loading = true; draw();
+            entry.loading = true;
             api(`/instances/${encodeURIComponent(id)}/controls`).then((answer) => {
                 entry.options = answer.leads; entry.demo = answer.demo_mode === true;
                 if (!entry.form.fields) entry.form.fields = Object.fromEntries((answer.leads.fields || []).map((f) => [f.id, !!f.default]));
-            }, (error) => { entry.error = String(error && error.message || error); }).then(() => { entry.loading = false; draw(); });
+            }, (error) => { entry.error = String(error && error.message || error); }).then(() => { entry.loading = false; entry.draw(); });
         };
 
         function modeRow() {
@@ -1964,13 +1966,13 @@ if(p.setup&&p.setup.copy){go();return;}location.replace("/portal/");}).catch(fun
                 btn.disabled = !!entry.saving;
                 btn.addEventListener('click', () => {
                     if (entry.demo === value || entry.saving) return;
-                    entry.saving = true; draw();
+                    entry.saving = true; entry.draw();
                     guarded(async () => {
                         try {
                             const answer = await api(`/instances/${encodeURIComponent(id)}/demo-mode`, { method: 'POST', body: { demo: value } });
                             entry.demo = answer.demo_mode === true;
                             toast(entry.demo ? `${instance.org_name || 'The company'} is in demo mode` : `${instance.org_name || 'The company'} is in dev mode`);
-                        } finally { entry.saving = false; draw(); }
+                        } finally { entry.saving = false; entry.draw(); }
                     });
                 });
                 seg.appendChild(btn);
@@ -2085,7 +2087,7 @@ if(p.setup&&p.setup.copy){go();return;}location.replace("/portal/");}).catch(fun
             // A retry of the same form (after an error) makes only the leads still missing; quick buttons are always new.
             const requestId = quick ? uuid() : (form.request ||= uuid());
             entry.busy = true; entry.leadError = '';
-            draw();
+            entry.draw();
             try {
                 const answer = await api(`/instances/${encodeURIComponent(id)}/leads`, { method: 'POST', body: { ...payload, request_id: requestId } });
                 if (!quick) form.request = null;
@@ -2094,11 +2096,12 @@ if(p.setup&&p.setup.copy){go();return;}location.replace("/portal/");}).catch(fun
                 entry.leadError = `${String(error && error.message || error)}${quick ? '' : ' You can retry safely.'}`;
             } finally {
                 entry.busy = false;
-                draw();
+                entry.draw();
             }
         }
 
-        if (entry.options || entry.error) draw(); else load();
+        draw();
+        if (!entry.options && !entry.error) load();
         return root;
     }
 
