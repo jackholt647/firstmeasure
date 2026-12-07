@@ -8,6 +8,9 @@
  * The organization's brand stays as it is set (--primary, --on-primary). Text or icons drawn IN the brand colour on a
  * page surface use --primary-readable, which follows the scheme: darkened until readable on white in light, lightened
  * until readable on the dark surfaces in dark (index.php applyTheme sets --primary-readable-on-dark).
+ * Text or icons ON a brand fill (background var(--primary)) use var(--on-primary,#fff): applyTheme sets it to white or
+ * near-black by the brand's luminance, so a yellow brand gets dark text. Never a literal white on the brand; translucent
+ * white is rgba(var(--on-primary-rgb,255,255,255),.5). tests/on-primary-guard.test.mjs fails on white on a brand fill.
  */
 :root{
   color-scheme:light;
