@@ -145,7 +145,7 @@
     if (!launchLoading) launchLoading = new Promise((resolve) => {
       if (root.FirstMateFlowLaunch?.chooseFlow) return resolve(root.FirstMateFlowLaunch);
       const tag = document.createElement('script');
-      tag.src = '/libraries/flows/launch.js?v=20261129-gp324'; tag.async = true;
+      tag.src = '/libraries/flows/launch.js?v=20261207-demo'; tag.async = true;
       tag.onload = () => resolve(root.FirstMateFlowLaunch?.chooseFlow ? root.FirstMateFlowLaunch : null);
       tag.onerror = () => { launchLoading = null; resolve(null); };
       document.head.appendChild(tag);

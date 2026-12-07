@@ -94,6 +94,8 @@ export const registerSignupSandboxApi: FastifyPluginAsync = async (app) => {
   app.get("/development/demo-history", { config: { access: "customer" } }, async (request) => {
     const ctx = await requirePlatformAuth(request, { permission: "manage_company_settings" });
     await (await import("../development/synthetic-data.js")).requireDevelopmentOrganization(ctx);
+    // An organization in demo mode shows no development notices: the page's notice reads nothing running.
+    if (await (await import("../guided-experiences/dev.js")).organizationDemoMode(ctx)) return { ok: true, history: { status: "idle", done: 0, total: 0, started_at: "", finished_at: "" } };
     return { ok: true, history: await (await import("../development/demo-history/index.js")).demoHistoryStatus(ctx.orgId) };
   });
   // Resume a demo history that stopped (a dev release restarts the web service and its worker with it).

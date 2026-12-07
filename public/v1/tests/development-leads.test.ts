@@ -54,6 +54,19 @@ test('synthetic leads arrive through receiveLead with only the chosen fields, in
  await assert.rejects(leads.generateSyntheticLeads(ctx,{count:0}),/Choose/);
  await assert.rejects(leads.generateSyntheticLeads(ctx,{count:leads.MAX_LEADS+1}),/Choose/);
 
+ // Without a catalog the made-up sources can be picked; typed values (the Signup Suite's specific lead) are used as given.
+ const builtIn=(await leads.syntheticLeadOptions(ctx)).sources;
+ assert.ok(builtIn.length>0&&builtIn.every((source:any)=>source.id.startsWith('builtin:')));
+ const angi=builtIn.find((source:any)=>source.label==='Angi')!;
+ const typed=await leads.generateSyntheticLeads(ctx,{source_id:angi.id,fields:{...all(true)},custom:{name:'Jordan Q Rivera',phone:'(555) 010-0199',address:'1 Demo Way, Springfield, IL 62704',note:'Storm damage'}});
+ const typedLead=typed.leads[0] as any;
+ assert.deepEqual([typedLead.name,typedLead.phone,typedLead.address,typedLead.source],['Jordan Q Rivera','(555) 010-0199','1 Demo Way, Springfield, IL 62704','Angi']);
+ assert.match(typedLead.email,/^jordan\.qrivera\.\d{4}@example\.com$/,'an untyped email is still made up');
+ const typedProject=await storage.readDocument(ctx.orgId,'projects',typedLead.project_id);
+ assert.equal((typedProject.data.lead_source as any).kind,'aggregator');
+ assert.equal(typedProject.data.summary,'Storm damage');
+ await assert.rejects(leads.generateSyntheticLeads(ctx,{custom:{nickname:'x'}}),/Choose/,'only the known fields can be typed');
+
  // A catalog source can be chosen; a retried request makes only the missing leads.
  const {saveSourceCatalog}=await import('../crm/sources.js');
  await saveSourceCatalog(ctx.orgId,{sources:[{id:'google',label:'Google Ads',channel:'paid'},{id:'yard_signs',label:'Yard signs',channel:'other'}]});

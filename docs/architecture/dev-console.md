@@ -113,6 +113,18 @@ out) and no tray. The answer lists which sections apply here:
 | `guided` | Guided experiences | always for this audience (the page must load the guided library) |
 | `live` | Live layer | the host has a live layer folder |
 
+**Demo mode.** An organization switched to demo mode in the Signup Suite (its
+Controls panel; `organization.metadata.demo_mode`) is on someone else's screen, so
+`guidedDevAccess` answers `editor: false` (and `demo: true`) for everyone in it, a
+platform administrator included: no tray or console, no flow launch selector (a launch
+point's answer carries `demo: true` and `libraries/flows/launch.js` opens an agentic
+candidate when one is offered, else the default), no edit mode or guided experience
+editors, and the Fully set up demo-history notice reads nothing running. The page hides
+the Refresh pill (`live-assets.js` asks `/v1/platform/me` once, the first time a pill
+would show); what is waiting still waits for a refresh of their own. Config library
+writes pass `evenInDemo`, since they show nothing on the page. Switching back to dev
+mode brings it all back on the next page load.
+
 Until that endpoint is on a development host, the client pieces the same audience
 together from the older answers (`/development`, `/current-instance` and the guided
 library's editor flag); `readAccess` in `dev-console.js` says so.

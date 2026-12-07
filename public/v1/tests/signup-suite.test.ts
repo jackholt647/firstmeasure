@@ -179,3 +179,45 @@ test('the Signup Suite lists a launched company\'s people and signs in as one of
   await assert.rejects(people.loginForPerson(orgId,'user_nobody'),/not in this company/);
  } finally { process.chdir(home); }
 });
+
+test('the Signup Suite controls a launched company: demo mode and leads, acting as its owner',async()=>{
+ const root=await mkdtemp(path.join(os.tmpdir(),'fm-signup-suite-controls-'));
+ Object.assign(process.env,{FIRSTMATE_ENV:'development',FIRSTMEASURE_DATA_ENVIRONMENT:'development',FIRSTMEASURE_DATABASE_MODE:'sqlite',PLATFORM_STORAGE_ROOT:path.join(root,'platform'),SIGNUP_SANDBOX_STORAGE_ROOT:path.join(root,'sandbox'),PLATFORM_SESSION_SECRET:'isolated-signup-suite-test-secret',FIRSTMEASURE_STORAGE_ROOT:path.join(root,'firstmeasure'),FIRSTMEASURE_INDEX_DB_PATH:path.join(root,'firstmeasure-index.sqlite'),EMAIL_OUTBOUND_DISABLED:'1',WORK_SCHEDULER_DISABLED:'1'});
+ await import('../platform/capability_defs.js');
+ await import('../platform/widgets/catalog.js');
+ const suite=await import('../signup-suite/service.js');
+ const storage=await import('../platform/storage.js');
+ const home=process.cwd();
+ process.chdir(root);
+ const {default:Fastify}=await import('fastify');const app=Fastify();
+ try {
+  const {registerSignupSuiteApi}=await import('../signup-suite/api.js');await app.register(registerSignupSuiteApi,{prefix:'/v1/signup-suite'});
+  const org=await suite.launch({layer:'org',label:'Controls org'});
+  const id=String(org.testOrg.id), orgId=String(org.testOrg.org_id);
+  const base=`/v1/signup-suite/instances/${id}`;
+  const controls=(await app.inject({method:'GET',url:`${base}/controls`})).json();
+  assert.equal(controls.ok,true,JSON.stringify(controls));
+  assert.equal(controls.demo_mode,false);
+  assert.ok(controls.leads.sources.length>0,'sources to pick from');
+  assert.deepEqual(controls.leads.fields.map((f:any)=>f.id),['name','phone','email','address','source','note']);
+
+  // Demo mode is the organization's, and the development tools audience follows it.
+  assert.equal((await app.inject({method:'POST',url:`${base}/demo-mode`,payload:{demo:true}})).json().demo_mode,true);
+  assert.equal(((await storage.readOrganization(orgId)).metadata as any).demo_mode,true);
+  assert.equal((await app.inject({method:'GET',url:`${base}/controls`})).json().demo_mode,true);
+  assert.equal((await app.inject({method:'POST',url:`${base}/demo-mode`,payload:{demo:false}})).json().demo_mode,false);
+
+  // Leads: a specific one with a chosen source, then random ones; nothing here signs the browser in.
+  const source=controls.leads.sources[0];
+  const specific=await app.inject({method:'POST',url:`${base}/leads`,payload:{count:1,source_id:source.id,custom:{name:'Pat Demo',phone:'(555) 010-0100'}}});
+  assert.equal(specific.statusCode,200,specific.body);
+  assert.equal(specific.headers['set-cookie'],undefined,'the Suite window stays signed out of the company');
+  const made=specific.json();
+  assert.equal(made.organization_id,orgId);
+  assert.deepEqual([made.leads[0].name,made.leads[0].phone,made.leads[0].source],['Pat Demo','(555) 010-0100',source.label]);
+  const random=(await app.inject({method:'POST',url:`${base}/leads`,payload:{count:3}})).json();
+  assert.equal(random.created,3);
+  assert.equal((await app.inject({method:'POST',url:`${base}/leads`,payload:{count:99}})).statusCode,400);
+  assert.equal((await app.inject({method:'GET',url:'/v1/signup-suite/instances/sbi_nowhere/controls'})).statusCode,404);
+ } finally { await app.close(); process.chdir(home); }
+});

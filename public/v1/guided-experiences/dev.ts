@@ -42,10 +42,26 @@ async function sandboxManager(ctx: PlatformAuthContext) {
   const meta = (org?.metadata || {}) as JsonObject;
   return meta.sandbox_test_org === true && !!text(meta.sandbox_instance_id);
 }
-/** Who may use the tools: development only, then a platform administrator or the development tools audience. */
-export async function guidedDevAccess(ctx: PlatformAuthContext | null) {
+/**
+ * Demo mode (set per organization from the Signup Suite, development only): the organization is shown to someone else,
+ * so nobody in it gets the development tools. The dev console and its tray, the flow launch selector, edit mode and the
+ * guided experience editors all follow guidedDevAccess, so they all go; the page also hides the Refresh pill
+ * (live-assets.js reads `organization.metadata.demo_mode` from /v1/platform/me).
+ */
+export async function organizationDemoMode(ctx: PlatformAuthContext | null) {
+  if (!ctx) return false;
+  const known = ctx.organization && typeof ctx.organization === "object" ? ctx.organization as JsonObject : null;
+  const org = known && known.id === ctx.orgId ? known : await readOrganization(ctx.orgId).catch(() => null) as JsonObject | null;
+  return ((org?.metadata || {}) as JsonObject).demo_mode === true;
+}
+/**
+ * Who may use the tools: development only, then a platform administrator or the development tools audience, and no
+ * one in an organization in demo mode (`evenInDemo` for what is not shown on the page, such as config library writes).
+ */
+export async function guidedDevAccess(ctx: PlatformAuthContext | null, options: { evenInDemo?: boolean } = {}) {
   if (!ctx || !guidedDevEnvironment()) return { editor: false, admin: false };
   const admin = await platformAdmin(ctx);
+  if (!options.evenInDemo && await organizationDemoMode(ctx)) return { editor: false, admin, demo: true };
   return { editor: admin || await sandboxManager(ctx), admin };
 }
 async function requireDev(ctx: PlatformAuthContext) {
