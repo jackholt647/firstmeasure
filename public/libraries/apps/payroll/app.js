@@ -492,6 +492,27 @@
       try { extView.handle = view.mount(host, data) || null; } catch (_) { host.innerHTML = `<div class="fmp-state">${esc(t('ts_view_failed', 'This view could not be shown.'))}</div>`; }
     }
 
+    /*
+     * Clock-out claims (apps/payroll/time-claims.js, its own file): drawn at the top of Timesheets' Needs approval for
+     * whoever manages everyone's shifts, through one call, `FirstMatePayrollTimeClaims.mount(host, data)` returning
+     * { update(data), destroy() }, with data { orgId, from, through, branchIds, refresh() }. Nothing is drawn until that
+     * file is loaded; once it is, FirstMatePayrollTimesheets.refresh() draws it. Its host is kept across redraws.
+     */
+    let claims = { host:null, handle:null };
+    function dropClaims(){ try { claims.handle?.destroy?.(); } catch (_) {} claims.host?.remove?.(); claims = { host:null, handle:null }; }
+    function placeClaims(){
+      const slot = root.querySelector('[data-ts-claims-slot]');
+      const module = window.FirstMatePayrollTimeClaims;
+      if (!slot || typeof module?.mount !== 'function') { slot?.remove(); if (claims.host) dropClaims(); return; }
+      const data = { orgId:state.orgId, from:state.ts.from, through:state.ts.through, branchIds:state.branch, refresh:() => load({ silent:true }) };
+      if (claims.host) { slot.replaceWith(claims.host); try { claims.handle?.update?.(data); } catch (_) {} return; }
+      const host = document.createElement('div');
+      host.className = 'fmp-ts-claims';
+      slot.replaceWith(host);
+      claims.host = host;
+      try { claims.handle = module.mount(host, data) || null; } catch (_) { dropClaims(); }
+    }
+
     function rerenderModal(){ openModal?.refresh?.(); }
     let openModal = null;
 
@@ -1331,6 +1352,7 @@
           ${all ? `<label class="pp-search"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><input type="search" data-ts-search placeholder="${esc(t('search_people', 'Search people or projects'))}" value="${esc(state.ts.search)}" aria-label="${esc(t('search_people', 'Search people or projects'))}"></label>` : ''}
           ${all ? branchControl() : ''}
         </div>
+        ${all && state.ts.status === 'pending' ? '<div data-ts-claims-slot></div>' : ''}
         ${all ? peopleCard(scoped) : ''}
         ${card({ id:'timesheets', title, tooltip:all ? t('timesheets_tip', 'Approving, fixing or rejecting a shift changes the time clock; each person\u2019s pay rules price approved hours at the next earnings refresh. A change to a shift already paid comes out as a correction.') : t('your_timesheets_tip', 'Your clocked shifts and whether each was approved.'), count:`${shown.length} \u00b7 ${hours(workedTotal)}`,
           actions:[
@@ -1723,6 +1745,7 @@
       const focus = document.activeElement && root.contains(document.activeElement) ? (document.activeElement.matches('input[type="search"]') ? document.activeElement.dataset : null) : null;
       root.innerHTML = `<div class="pp fmp" data-payroll-view="${esc(view)}"><div class="fmp-wrap">${state.loading && !loaded ? `<div class="fmp-state" role="status">${esc(t('loading', 'Loading\u2026'))}</div>` : draw()}</div></div>`;
       placeExtensionView();
+      placeClaims();
       // Opened at one of Pay runs' sections (a route to Review or Approvals): bring it into view once it is drawn.
       if (focusSection && loaded && !state.loading) { const target = root.querySelector(`[data-runs-section="${CSS.escape(focusSection)}"]`); focusSection = ''; target?.scrollIntoView?.({ block:'start' }); }
       if (focus) { const input = root.querySelector(Object.keys(focus).map((key) => `[data-${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}]`).join('')); if (input) { input.focus(); input.setSelectionRange?.(input.value.length, input.value.length); } }
@@ -2023,6 +2046,7 @@
         window.removeEventListener('fm:payroll:updated', onUpdated);
         document.removeEventListener('firstmate:payroll-timesheets-extended', onExtended);
         dropExtensionView();
+        dropClaims();
         settingsHandle?.destroy?.();
         root.removeEventListener('click', onClick);
         root.removeEventListener('keydown', onKeydown);
