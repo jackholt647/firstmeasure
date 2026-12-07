@@ -12,7 +12,7 @@ import { can, hasPermission, type PlatformAuthContext } from "../platform/auth.j
 import { forbidden } from "../platform/errors.js";
 import { invokeAction } from "../platform/publication/actions.js";
 import { userPublicationContext } from "../platform/publication/context.js";
-import { agenticSubflow, agenticSubflowNotice, parseAgenticSubject, pushWidgetRender, registerAgenticContext, registerAgenticSubflow, type AgenticSubflow } from "../flows/agentic.js";
+import { agenticSubflow, agenticSubflowNotice, parseAgenticSubject, pushWidgetRender, registerAgenticContext, registerAgenticSubflow, replyOptions, type AgenticSubflow } from "../flows/agentic.js";
 import { feedbackMessagePreview, feedbackRequestSummary } from "./service.js";
 import { asArray, readFeedbackSettings, writeFeedbackSettings } from "./storage.js";
 import { FEEDBACK_TIMING_RULES, feedbackScheduleSchema, markFeedbackSetupDone, readFeedbackOverview, saveFeedbackSchedule, saveFeedbackTiming, saveReviewDestination } from "./setup.js";
@@ -218,8 +218,9 @@ export const feedbackTools: AgentTool[] = [
     // Asked by hand (no automation yet): offer to ask every finished project by itself from now on.
     const automatic = !["manual", "workflow"].includes(cleanText(before.timing));
     const offer = !automatic && hasPermission(ctx, MANAGE)
-      ? { automation_offer: "Requests only go out when someone asks. After saying it was sent, offer in one line to set up an automation that asks every customer by itself from now on (\"Let me know if you want to build an automation to send these for every finished project.\"), with the replies \"Set that up\" and \"Not now\". If they want it: ask when (when the job is done, after the final payment, when the crew closes out, or their own words) and save it with feedback_timing_set." }
+      ? { automation_offer: "Requests only go out when someone asks. After saying it was sent, offer in one line to set up an automation that asks every customer by itself from now on (\"Let me know if you want to build an automation to send these for every finished project.\"), (its replies, Set that up and Not now, are already under your reply). If they want it: ask when (when the job is done, after the final payment, when the crew closes out, or their own words) and save it with feedback_timing_set." }
       : {};
+    if (offer.automation_offer) replyOptions(run, ["Set that up", "Not now"], "Or tell me when to ask them...");
     return { ok: true, sent, ...offer };
   }, "manage_projects"),
 
