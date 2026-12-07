@@ -703,7 +703,7 @@
         })),
         accepts: {
           emphasis: ['default', 'primary', 'quiet'],
-          actions: ['flow', 'action', 'route'],
+          actions: ['flow', 'flow_run', 'action', 'route'],
           groups: (this.declaration.groups || []).filter((group) => group.overlay_add !== false && group.id !== 'settings').map((group) => group.id)
         }
       };
@@ -748,6 +748,22 @@
     });
     return launchLoading;
   }
+  /** The visit (a project event) a slot's context is about, if any. */
+  const visitId = (context) => text(context.event?.id || context.visit?.id);
+  let viewerLoading = null;
+  /** The run viewer (libraries/flows/run-view.js) beside this one, once; null when it cannot load. */
+  function runViewer(){
+    if (root.FirstMateFlowRunView?.open) return Promise.resolve(root.FirstMateFlowRunView);
+    if (!viewerLoading) viewerLoading = new Promise((resolve) => {
+      const tag = doc.createElement('script');
+      try { tag.src = new URL('../flows/run-view.js?v=20261207-run-view', SCRIPT_SRC || `${root.location.origin}/libraries/app-runtime/app-slots.js`).href; } catch (_) { tag.src = '/libraries/flows/run-view.js?v=20261207-run-view'; }
+      tag.async = true;
+      tag.onload = () => resolve(root.FirstMateFlowRunView?.open ? root.FirstMateFlowRunView : null);
+      tag.onerror = () => { viewerLoading = null; resolve(null); };
+      doc.head.appendChild(tag);
+    });
+    return viewerLoading;
+  }
   async function run(instance, item, event, option){
     const action = item.action || {};
     const context = instance.fullContext();
@@ -764,6 +780,8 @@
       if (isTest(instance.declaration.id, item.id)) source.test = true;
       if (context.project?.id) source.project_id = String(context.project.id);
       if (context.contact?.id) source.contact_id = String(context.contact.id);
+      // A visit's button (a project event in the context) files the run under that visit, so it can be read back by it.
+      if (source.project_id && visitId(context)) source.event_id = visitId(context);
       // The flow's own launch point (`flow:<flow id>`, GP-324): with a flow tagged for it, another may be picked (the
       // selector on development); alone, it opens as it always did, with no UI and no read of the point. A Test button
       // tests its own flow.
@@ -781,6 +799,15 @@
       if (dresser?.openFlow) { const opened = dresser.openFlow(action, context, item, source); if (opened !== null) return opened; }
       if (!root.FirstMateFlows?.open) { devWarn('the flow library is not on this page'); return; }
       return root.FirstMateFlows.open(action.flow_id, { source, label: text(item.label), surface: action.surface || 'modal', input: template(action.input, context), ...(source.test ? { test: true } : {}) });
+    }
+    if (action.type === 'flow_run') {
+      // Reads back a finished run (flows.md "Reading a run back"): the run the input names, else the latest finished run of
+      // the flow about this visit, project or contact. The server decides who may read it.
+      const viewer = await runViewer();
+      if (!viewer) { devWarn('the run viewer could not load'); return; }
+      const runId = text(template({ run_id: action.run_id || '' }, context).run_id);
+      return viewer.open(runId ? { runId } : { flowId: action.flow_id, ...(context.project?.id ? { projectId: String(context.project.id) } : {}),
+        ...(context.project?.id && visitId(context) ? { eventId: visitId(context) } : {}), ...(context.contact?.id ? { contactId: String(context.contact.id) } : {}) });
     }
     if (action.type === 'action') {
       if (!(await confirmText(text(action.confirm)))) return;

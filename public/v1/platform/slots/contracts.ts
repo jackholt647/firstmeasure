@@ -56,7 +56,10 @@ export const slotActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("action"), action_id: z.string().regex(/^[a-z][a-z0-9_.]{1,119}$/), input: templateInput.optional(), confirm: tooltip.optional() }).strict(),
   z.object({ type: z.literal("route"), route: routeTarget }).strict(),
   z.object({ type: z.literal("handler"), id: z.string().regex(HANDLER_ID), input: z.record(z.unknown()).optional() }).strict(),
-  z.object({ type: z.literal("menu") }).strict()
+  z.object({ type: z.literal("menu") }).strict(),
+  // Reads back a finished run (flows.md "Reading a run back"): `run_id` (templated from the context), or the latest
+  // finished run of `flow_id` about the slot's visit, project or contact. Read-only; the server decides who may read it.
+  z.object({ type: z.literal("flow_run"), flow_id: z.string().regex(/^[a-z0-9_:.-]{1,120}$/), run_id: z.string().max(400).optional() }).strict()
 ]);
 export type SlotAction = z.infer<typeof slotActionSchema>;
 

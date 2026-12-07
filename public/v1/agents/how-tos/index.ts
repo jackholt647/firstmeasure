@@ -11,6 +11,7 @@ import { takePersonSomewhere } from "./entries/take_person_somewhere.js";
 import { makeListToWork } from "./entries/make_list_to_work.js";
 import { arrangeProjectOverview } from "./entries/arrange_project_overview.js";
 import { arrangeCrewJob } from "./entries/arrange_crew_job.js";
+import { showFlowAnswers } from "./entries/show_flow_answers.js";
 
 export type { HowToEntry, HowToRefs, HowToStep } from "./types.js";
 
@@ -22,7 +23,8 @@ export const HOW_TO_ENTRIES: HowToEntry[] = [
   takePersonSomewhere,
   makeListToWork,
   arrangeProjectOverview,
-  arrangeCrewJob
+  arrangeCrewJob,
+  showFlowAnswers
 ];
 
 const PLANNED_WARNING = "NOT BUILT YET. Do not attempt this step, do not substitute another feature for it, and tell the user it is not available yet.";

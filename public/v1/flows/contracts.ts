@@ -354,5 +354,7 @@ export const runSourceSchema = z.object({
   item: z.string().trim().max(120).optional(),
   /** A test run (test mode): started from a draft button, every effect a dry run (runs.ts). */
   test: z.boolean().optional(),
-  experience_id: z.string().trim().max(160).optional()
+  experience_id: z.string().trim().max(160).optional(),
+  /** The visit (an event of `project_id`) the run is about: a sales visit's disposition, a crew visit's wrap-up. */
+  event_id: z.string().trim().max(160).optional()
 }).strict();

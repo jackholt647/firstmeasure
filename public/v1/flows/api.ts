@@ -158,6 +158,20 @@ export const registerFlowsApi: FastifyPluginAsync = async (app) => {
     const input = z.object({ to_event: z.number().int().positive(), reason: z.string().max(500).optional(), revision: z.number().int().positive().optional() }).strict().parse(request.body ?? {});
     return { ok: true, ...(await rollbackRun(await auth(request), param(request, "runId"), input)) };
   });
+  // A run read back (flows.md "Reading a run back"): what was answered, step by step, with who, when and the outcome.
+  // Who may read it is decided by the run's own subject (readback.ts); a run the person may not read answers 404.
+  app.get("/organizations/:orgId/runs/:runId/readback", access, async (request) => {
+    const { readRunReadback } = await import("./readback.js");
+    return { ok: true, readback: await readRunReadback(await auth(request), param(request, "runId")) };
+  });
+  // The latest finished run of a flow about a subject (a visit's disposition): null when there is none.
+  app.get("/organizations/:orgId/readback", access, async (request) => {
+    const ctx = await auth(request);
+    const input = z.object({ flow_id: z.string().trim().min(1).max(120), project_id: z.string().trim().max(160).optional(), event_id: z.string().trim().max(160).optional(), contact_id: z.string().trim().max(160).optional() })
+      .parse(Object.fromEntries(["flow_id", "project_id", "event_id", "contact_id"].map((key) => [key, query(request, key) || undefined])));
+    const { latestRunReadback } = await import("./readback.js");
+    return { ok: true, readback: await latestRunReadback(ctx, input) };
+  });
   app.get("/organizations/:orgId/runs/:runId/events", async (request) => ({ ok: true, events: await runEvents(await auth(request), param(request, "runId")) }));
   app.post("/organizations/:orgId/runs/:runId/abandon", async (request) => ({ ok: true, ...(await abandonRun(await auth(request), param(request, "runId"))) }));
 };
