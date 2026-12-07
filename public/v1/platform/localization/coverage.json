@@ -1,7 +1,7 @@
 {
-  "files": 427,
+  "files": 428,
   "namespaces": 135,
-  "messages": 20062,
+  "messages": 20064,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -2669,6 +2669,13 @@
       "references": 226,
       "candidates": 8,
       "edits": 8
+    },
+    {
+      "file": "public/libraries/pricebook/pricebook-agent.js",
+      "namespace": "pricebook",
+      "references": 0,
+      "candidates": 1,
+      "edits": 1
     },
     {
       "file": "public/libraries/priority-fields/priority-fields.js",

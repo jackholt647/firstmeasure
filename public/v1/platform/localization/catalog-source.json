@@ -19935,7 +19935,8 @@
     "m_631699163c7998": "Slate",
     "m_ed229ecbfbbb94": "The manufacturer's model or product number. Items with a SKU are the ones suggested when adding materials to a project.",
     "m_d5a1155e390278": "Manufacturer model or product number",
-    "m_dc6aad17467fce": "base * 1.2"
+    "m_dc6aad17467fce": "base * 1.2",
+    "m_e89ace03fa0fc5": "Price book agent"
   },
   "project-notes": {
     "m_5bef95cb2a0d72": "Call note",
@@ -23149,7 +23150,8 @@
     "shopping_list_photo_missing": "Take or choose a photo.",
     "shopping_list_photo_type": "Take or choose a photo.",
     "shopping_list_photo_too_large": "This photo is too large. Try again with a smaller one.",
-    "feedback_timing_unknown": "Only an automatic timing (when work is completed, after the final payment) can be limited to some kinds of work."
+    "feedback_timing_unknown": "Only an automatic timing (when work is completed, after the final payment) can be limited to some kinds of work.",
+    "pricebook_item_formula": "The formula is empty."
   },
   "notifications": {
     "document_greeting": {
