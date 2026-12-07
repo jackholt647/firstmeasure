@@ -1128,20 +1128,20 @@
           <button type="button" class="fb-pv-open fb-email-body" data-fb-pv-open>${previewMessageHtml(text(messages().email_body), 'fb-email-link')}</button>
         </div>`;
         // The customer portal as the customer sees it on a phone (customer_portal.js feedbackCard and Next Steps): the
-        // project, the feedback card at the top of its summary, and the request as a Next Steps item. The button opens
+        // project, the request as a Next Steps item, and the feedback card below it on the summary. Either one opens
         // the rating page in a window over the portal; here it steps to the rating page.
         else if (state.previewTab === 'portal') screen = `<div class="fb-portal-shell">
           <div class="fb-portal-head">${theme.logo ? `<img src="${esc(theme.logo)}" alt="">` : ''}<b>${esc(theme.name)}</b></div>
           <div class="fb-portal-content">
             <p class="fb-portal-project">${th('feedback_pv_portal_project', 'Roof replacement')}</p>
+            <div class="fb-portal-steps">
+              <div class="fb-portal-steps-head"><b>${th('feedback_pv_portal_next_steps', 'Next Steps')}</b><span>0/1</span></div>
+              <button type="button" class="fb-portal-step" data-fb-pv-open><i aria-hidden="true"></i><span><b>${th('feedback_pv_portal_step', 'Tell us how we did')}</b><small>${th('feedback_pv_portal_step_detail', 'Rate your project. It takes a few seconds.')}</small></span></button>
+            </div>
             <div class="fb-portal-card">
               <div class="fb-portal-stars" aria-hidden="true">★★★★★</div>
               <div class="fb-portal-copy"><b>${esc(mergeSample(text(messages().portal_title, 'How did we do?')))}</b><span>${esc(mergeSample(text(messages().portal_body, 'Tell us how everything went — it only takes a few seconds.')))}</span></div>
               <button type="button" class="fb-portal-btn" data-fb-pv-open>${esc(text(messages().portal_cta, 'Leave feedback'))}</button>
-            </div>
-            <div class="fb-portal-steps">
-              <div class="fb-portal-steps-head"><b>${th('feedback_pv_portal_next_steps', 'Next Steps')}</b><span>0/1</span></div>
-              <button type="button" class="fb-portal-step" data-fb-pv-open><i aria-hidden="true"></i><span><b>${th('feedback_pv_portal_step', 'Tell us how we did')}</b><small>${th('feedback_pv_portal_step_detail', 'Rate your project. It takes a few seconds.')}</small></span></button>
             </div>
           </div>
         </div>`;
