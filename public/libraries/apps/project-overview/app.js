@@ -619,10 +619,11 @@
   }
   function materialsTile(facts){
     if (state.off.materials) return '';
-    const label = T('materials', 'Materials');
-    if (pending('materials')) return tile({ key:'materials', tone:'amber', iconName:'fa-boxes-stacked', label, loading:true });
+    // Named and drawn like the tab it opens (the organization may call it Operations, Ops, ...).
+    const label = globalThis.PlatformTerminology?.get?.('scope.project_tab', '') || T('materials', 'Materials');
+    if (pending('materials')) return tile({ key:'materials', tone:'amber', iconName:'fa-clipboard-list', label, loading:true });
     const { lists, ordered, delivered } = materialFacts();
-    if (!lists.length) return tile({ key:'materials', tone:'amber', iconName:'fa-boxes-stacked', label, act:'open', attrs:' data-po2-tab="materials"', visual:`<span class="po2-badge-icon is-empty">${icon('fa-plus')}</span>`, value: esc(T('none_yet', 'None yet')), sub: esc(T('tap_to_add', 'Tap to add')) });
+    if (!lists.length) return tile({ key:'materials', tone:'amber', iconName:'fa-clipboard-list', label, act:'open', attrs:' data-po2-tab="materials"', visual:`<span class="po2-badge-icon is-empty">${icon('fa-plus')}</span>`, value: esc(T('none_yet', 'None yet')), sub: esc(T('tap_to_add', 'Tap to add')) });
     const total = lists.length;
     // Before work the question is "is it ordered?"; once ordered (or once work started), "has it arrived?".
     const tracking = ordered >= total || facts.phase === 'work' || facts.phase === 'done' ? 'delivered' : 'ordered';
@@ -632,7 +633,7 @@
       ? (tracking === 'delivered' ? T('all_delivered', 'Delivered') : T('all_ordered', 'Ordered'))
       : (!ordered ? T('not_ordered', 'Not ordered') : (tracking === 'delivered' ? T('n_delivered', '{n} of {total} delivered', { n: count, total }) : T('n_ordered', '{n} of {total} ordered', { n: count, total })));
     return tile({
-      key:'materials', tone:'amber', iconName:'fa-boxes-stacked', label, act:'open', attrs:' data-po2-tab="materials"',
+      key:'materials', tone:'amber', iconName:'fa-clipboard-list', label, act:'open', attrs:' data-po2-tab="materials"',
       visual: ring(count / total, 'var(--primary,#d93025)', all ? icon('fa-check') : `${count}/${total}`),
       value: esc(value),
       sub: !ordered ? `<span class="po2-warn">${esc(T('tap_to_order', 'Tap to order'))}</span>` : ''
@@ -1243,7 +1244,7 @@
 .po2-primary:active{transform:scale(.98)}
 .po2-tile{--tc:var(--pt);--tb:color-mix(in srgb,var(--p) 7%,#fff);display:flex;flex-direction:column;gap:12px;min-width:0;min-height:132px;padding:14px 16px 16px;border-radius:18px;background:var(--tb);transition:transform .15s,box-shadow .15s}
 button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix(in srgb,var(--p) 18%,transparent)}
-.po2-tile-label{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:var(--tc);text-transform:uppercase;letter-spacing:.05em}
+.po2-tile-label{flex:none;display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:var(--tc);text-transform:uppercase;letter-spacing:.05em}
 .po2-tile-label i{font-size:12px}
 .po2-tile-body{display:flex;align-items:center;gap:14px;min-width:0;flex:1}
 .po2-tile-text{display:flex;flex-direction:column;gap:3px;min-width:0}

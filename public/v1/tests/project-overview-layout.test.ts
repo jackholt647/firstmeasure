@@ -52,6 +52,12 @@ test("the browser draws every tile kind the server accepts, with the same defaul
   }
 });
 
+test("a tile keeps its title in a small cell and is named like the tab it opens (GP-591)", () => {
+  // The narrow-cell rule clips the title (overflow:hidden), which lets a flex item shrink to nothing; flex:none keeps it.
+  assert.match(browser, /\.po2-tile-label\{flex:none;/, "the tile title never shrinks away");
+  assert.match(browser, /PlatformTerminology\?\.get\?\.\('scope\.project_tab'/, "the materials tile is named like its tab");
+});
+
 test("the person's agent reads and changes the layout through the publication layer", () => {
   initializePublication();
   const provider = listDataProviders().find((entry) => entry.id === "project-overview");
