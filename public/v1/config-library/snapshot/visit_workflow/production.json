@@ -1,0 +1,88 @@
+{
+  "kind": "visit_workflow",
+  "id": "production",
+  "revision": 1,
+  "sha256": "993b4b78956222ed62da451c7dc9564b2abb9ff27cff0adf39a6acac4e17ceaf",
+  "title": "Project Visit",
+  "updated_at": "2026-12-07T17:57:05.290Z",
+  "updated_by": "key:ck_7897b5259beb4fa3 agents:jack-pc",
+  "data": {
+    "enabled": true,
+    "id": "default_field_visit",
+    "title": "Project Visit",
+    "when": {
+      "field": "visit.kind",
+      "operator": "equals",
+      "value": "production"
+    },
+    "steps": [
+      {
+        "id": "en_route",
+        "title": "On my way",
+        "navigation_title": "En route",
+        "kind": "status",
+        "description": "Let the customer know you are headed to the appointment.",
+        "action": {
+          "label": "I'm on my way",
+          "transition": "en_route",
+          "notify": {
+            "channel": "sms",
+            "message": "Hi {{customer.name}}, {{technician.name}} is on the way to your appointment at {{project.address}}.",
+            "customer_text": "on_my_way"
+          }
+        }
+      },
+      {
+        "id": "arrived",
+        "title": "Arrive",
+        "navigation_title": "Arrived",
+        "kind": "status",
+        "description": "Confirm that you have arrived and are ready to begin.",
+        "action": {
+          "label": "I've arrived",
+          "transition": "arrived"
+        }
+      },
+      {
+        "id": "work",
+        "title": "Complete the on-site work",
+        "navigation_title": "Work",
+        "kind": "status",
+        "description": "Complete the work planned for this visit.",
+        "action": {
+          "label": "Work complete",
+          "transition": "work_completed"
+        }
+      },
+      {
+        "id": "payment",
+        "title": "Collect payment",
+        "navigation_title": "Payment",
+        "kind": "payment",
+        "description": "Collect any balance due for this visit.",
+        "target_tab": "crew_payments",
+        "requires": "payment_due"
+      },
+      {
+        "id": "signoff",
+        "title": "Customer sign-off",
+        "navigation_title": "Sign",
+        "kind": "workflow",
+        "description": "Complete any required customer signature or closeout workflow.",
+        "target_tab": "crew_signatures",
+        "requires": "workflows"
+      },
+      {
+        "id": "finish",
+        "title": "Finish the visit",
+        "navigation_title": "Done",
+        "kind": "complete",
+        "description": "Close the visit after all required work is finished.",
+        "action": {
+          "label": "Complete visit",
+          "transition": "completed"
+        }
+      }
+    ]
+  }
+}
