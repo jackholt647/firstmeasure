@@ -402,7 +402,7 @@
     .fmah-status.err{color:#b42318}
     .fmah-btn{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px;border:1px solid #d0d5dd;border-radius:9px;background:#fff;color:#344054;font:inherit;font-weight:800;cursor:pointer;white-space:nowrap}
     .fmah-btn:hover{background:#f9fafb}
-    .fmah-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:#fff}
+    .fmah-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
     .fmah-btn.ghost{border-color:transparent;background:transparent}
     .fmah-btn[disabled]{opacity:.5;cursor:default}
     .fmah-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
@@ -448,7 +448,7 @@
     .fmah-lane-label .fmah-icon:hover{background:#f2f4f7;color:#475467}
     .fmah-lane.drop{background:rgba(var(--primary-rgb,217,48,37),.07)}
     .fmah-edge-drop{position:absolute;left:var(--fmah-gutter,150px);right:0;height:0;border-top:3px dashed var(--primary,#d93025);z-index:2;pointer-events:none}
-    .fmah-edge-drop span{position:absolute;left:12px;top:-12px;padding:2px 9px;border-radius:999px;background:var(--primary,#d93025);color:#fff;font-size:10.5px;font-weight:900;white-space:nowrap}
+    .fmah-edge-drop span{position:absolute;left:12px;top:-12px;padding:2px 9px;border-radius:999px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:10.5px;font-weight:900;white-space:nowrap}
     .fmah-cell{position:relative;z-index:2;padding:16px 14px;display:flex;align-items:stretch}
     .fmah-board{position:relative;width:258px;display:flex;flex-direction:column;border:1px solid #e4e7ec;border-top:4px solid var(--c,#667085);border-radius:14px;background:#fff;box-shadow:0 10px 24px rgba(15,23,42,.07);transition:box-shadow .2s,transform .2s}
     .fmah-board.span{border-left:4px solid var(--c,#667085)}
