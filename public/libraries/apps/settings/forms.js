@@ -54,8 +54,8 @@
       .fms-template b{font-size:13.5px;line-height:1.25;color:var(--fm-text,#101828)}
       .fms-tags{display:flex;gap:4px;flex-wrap:wrap;margin-top:auto}
       .fms-tag{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:999px;background:color-mix(in srgb,var(--tone) 14%,var(--fm-surface,#fff));color:color-mix(in srgb,var(--tone) 80%,#101828);font-size:10.5px;font-weight:800;white-space:nowrap}.fms-tag i{font-size:9px}
-      .fms-template.own{--tone:var(--primary-readable,var(--primary,#d93025));background:var(--primary-readable,var(--primary,#d93025));border-color:transparent}
-      .fms-template.own b{color:var(--on-primary,#fff)}.fms-template.own i.ico{background:rgba(255,255,255,.2)}.fms-template.own .fms-tag{background:rgba(255,255,255,.2);color:var(--on-primary,#fff)}
+      .fms-template.own{--tone:var(--primary-readable,var(--primary,#d93025));background:var(--fm-surface,#fff);border:1px dashed var(--fm-border-strong,#d0d5dd)}
+      .fms-template.own i.ico{background:var(--fm-brand-soft,rgba(217,48,37,.1));color:var(--primary-readable,var(--primary,#d93025))}.fms-template.own .fms-tag{background:var(--fm-hover,rgba(16,24,40,.05));color:var(--fm-text-2,#344054)}
       .fms-start{margin-top:22px}.fms-start h4{margin:0 0 10px;font-size:13px;font-weight:850;color:var(--fm-text-muted,#475467)}
       .fm-settings-fullscreen{position:relative}.fm-settings-fullscreen>:not(.fms-fs-layer){visibility:hidden}
       .fms-fs-layer{position:absolute;inset:0;z-index:30;display:flex;padding:10px;background:var(--fm-surface-muted,#eef0f3);box-sizing:border-box;animation:fms-fs-in .2s ease both}.fms-fs-layer.is-fixed{position:fixed}
@@ -225,7 +225,8 @@
     // --- Library -------------------------------------------------------------
     // GP-584: one title and a dense grid of starting points, each a color by what it is for and tags saying where it goes
     // (Embed: on a website or by link; Staff: the New menu), no descriptions. "Create your own" comes first: an empty
-    // form the builder's agent builds from what the person says (it never says AI).
+    // form the builder's agent builds from what the person says (it never says AI). GP-597: it is a plain card (surface,
+    // dashed border, brand-tinted icon), never filled with the brand colour.
     const TONES = { General: '#1570ef', Scheduling: '#7a5af8', Estimates: '#079455', Staff: '#e04f16' };
     const tag = (icon, label) => `<span class="fms-tag"><i aria-hidden="true" class="fas ${icon}"></i>${esc(label)}</span>`;
     function templateTags(template){
