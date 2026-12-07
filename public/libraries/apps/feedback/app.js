@@ -18,12 +18,14 @@
     header.className = 'fm-feedback-header';
     const host = document.createElement('div');
     host.className = 'fm-feedback-host';
-    // A full-bleed tab like every other app (GP-71): no grey shell inset around it; the host is the white page and its
-    // own scroller, with the portal's usual content inset inside it (12px on a phone, FM-481).
+    // A full-bleed tab like every other app (GP-71). The whole page is the portal's grey (as My Contacts), cards on it:
+    // the shared header's own bottom padding is the one gap above the content, so the host adds none on top, only the
+    // header's side inset (22px, 14px where the header uses 14px) and the same at the bottom. On a phone the header ends
+    // in its tab strip, so the host gives the 12px under it.
     if (!document.getElementById('fm-feedback-host-style')) {
       const style = document.createElement('style');
       style.id = 'fm-feedback-host-style';
-      style.textContent = '.fm-feedback-app{height:100%;display:flex;flex-direction:column;min-height:0}.fm-feedback-header{flex:none}.fm-feedback-header:empty{display:none}.fm-feedback-host{height:100%;flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain;background:#fff;padding:24px;box-sizing:border-box}.fm-feedback-host>.fb-root{max-width:1600px;margin:0 auto}@media(max-width:820px){.fm-feedback-host{padding:12px}}';
+      style.textContent = '.fm-feedback-app{height:100%;display:flex;flex-direction:column;min-height:0}.fm-feedback-header{flex:none}.fm-feedback-header:empty{display:none}.fm-feedback-app{background:var(--fm-bg,#f0f2f5)}.fm-feedback-host{height:100%;flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain;background:var(--fm-bg,#f0f2f5);padding:0 22px 22px;box-sizing:border-box}.fm-feedback-header:empty+.fm-feedback-host{padding-top:22px}.fm-feedback-host>.fb-root{max-width:1600px;margin:0 auto}@media(max-width:800px){.fm-feedback-host{padding:12px 14px 14px}.fm-feedback-header:empty+.fm-feedback-host{padding-top:14px}}';
       document.head.appendChild(style);
     }
     shell.append(header, host);
