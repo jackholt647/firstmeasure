@@ -49,7 +49,7 @@ test('phone lists replace the wide tables, and their cards keep the same actions
   assert.match(app, /uncleared\.length && isPhone\(\) \? reconcileListHtml\(uncleared, false\)/);
   assert.match(app, /rows\.length && isPhone\(\) \? receiptListHtml\(rows\)/);
   assert.match(between(app, '    function projectListHtml(', '    function cycleListHtml('), /class="fn-prow" data-project-id=/);
-  assert.match(between(app, '    function receiptListHtml(', '    function settingsModalHtml('), /data-fn-receipt="/);
+  assert.match(between(app, '    function receiptListHtml(', '    function settingsFormHtml('), /data-fn-receipt="/);
   assert.match(app, /root\.querySelectorAll\('\[data-fn-receipt\]'\)/, 'receipt cards open like table rows');
   assert.match(app, /data-fn-grain-select/);
   assert.match(app, /root\.querySelector\('\[data-fn-grain-select\]'\)\?\.addEventListener\('change'/);
