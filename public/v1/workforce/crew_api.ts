@@ -40,7 +40,7 @@ import { listScopeTemplates, readScopeTemplate } from "../scopes/storage.js";
 import { isSalesTemplate } from "../scopes/categories.js";
 import { resolveOrganizationTimezone, zonedParts } from "../platform/timezone.js";
 import { addProjectTravelTimes, travelConfigFromScheduling, travelLegMinutes, type TravelStop } from "../routing/travel_legs.js";
-import { crewJobKeys, crewJobLayoutFor } from "../platform/overview/crew-job.js";
+import { crewJobKeys, crewJobLayoutFor, crewJobVisitContext, type CrewJobContext } from "../platform/overview/crew-job.js";
 import { CREW_JOB_COLUMNS, CREW_JOB_STAGES, CREW_JOB_TILE_KINDS } from "../platform/overview/layout.js";
 import { emitWorkEvent } from "../work/engine.js";
 import { createFollowUpTodo } from "../work/followups.js";
@@ -101,6 +101,19 @@ type CrewActor = {
   groupIds: Set<string>;
   groupSubjects: JsonObject[];
 };
+
+/** Who is looking, as a job layout variant's `when` reads it (the slot rules: roles, groups, departments, branches; never a permission). */
+function crewJobPerson(actor: CrewActor): NonNullable<CrewJobContext["person"]> {
+  const user = asObject(actor.ctx.user);
+  const ids = (value: unknown) => (Array.isArray(value) ? value : []).map(cleanText).filter(Boolean);
+  return {
+    id: cleanText(actor.ctx.userId),
+    role_ids: ids(actor.accessProfile.access_role_ids || user.access_role_ids),
+    group_ids: [...actor.groupIds],
+    department_ids: ids(relevantDepartmentContext(actor.ctx).member_department_ids),
+    branch_ids: [...new Set([cleanText(user.branch_id), ...ids(user.branch_ids)].filter(Boolean))]
+  };
+}
 
 function cleanText(value: unknown) {
   return String(value ?? "").trim();
@@ -1524,6 +1537,39 @@ function visitEventState(eventValue: JsonObject) {
   return asObject(asObject(eventValue).visit_state || asObject(asObject(eventValue).metadata).visit_state);
 }
 
+/**
+ * Each visit's stages on a project as a manager reads them (published data `visit.progress`): the visit workflow's
+ * steps, which are done (by whom, when, the button, the flow run or action behind it) and the current one, from the
+ * event's own `visit_state`. Visits with no workflow are left out. Reads only.
+ */
+export async function visitProgressForProject(orgId: string, projectId: string, eventId = "") {
+  const document = await readDocument(orgId, "projects", projectId).catch(() => null);
+  if (!document) throw notFound("project_not_found", "Project was not found.");
+  const project = projectData(document);
+  const branchId = cleanText(asObject(project).branch_id || "default") || "default";
+  const events = asArray(asObject(project).events).map(asObject).filter((event) => !eventId || cleanText(event.id) === eventId);
+  const visits: JsonObject[] = [];
+  for (const event of events) {
+    const workflow = await resolveVisitWorkflow(orgId, branchId, projectId, event);
+    if (!workflow) continue;
+    const state = visitEventState(event);
+    const done = new Set(asArray(state.completed_step_ids).map(cleanText));
+    const results = asObject(state.step_results);
+    visits.push({
+      event_id: cleanText(event.id), title: cleanText(event.title), start_at: cleanText(event.start_at), event_type: cleanText(event.event_type_default_id),
+      workflow_id: cleanText(workflow.id), workflow_title: cleanText(workflow.title), status: cleanText(state.status), current_step_id: cleanText(state.current_step_id),
+      stages: asArray(workflow.steps).map(asObject).map((step) => {
+        const result = asObject(results[cleanText(step.id)]);
+        return { id: cleanText(step.id), title: cleanText(step.navigation_title || step.title), done: done.has(cleanText(step.id)),
+          ...(done.has(cleanText(step.id)) ? { at: cleanText(result.completed_at), by: cleanText(result.by), action_id: cleanText(result.action_id),
+            ...(cleanText(result.flow_run_id) ? { flow_id: cleanText(result.flow_id), flow_run_id: cleanText(result.flow_run_id) } : {}),
+            ...(Object.keys(asObject(result.action_result)).length ? { action_result: asObject(result.action_result) } : {}) } : {}) };
+      })
+    });
+  }
+  return { project_id: projectId, visits };
+}
+
 function visitRelevantWorkflows(stepValue: JsonObject, integrations: JsonObject) {
   const step = asObject(stepValue);
   const workflows = asArray(integrations.workflows).map(asObject);
@@ -2055,7 +2101,7 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
     const event = asObject(assigned.events.find((entry) => cleanText(asObject(entry).id) === eventId) || bestEventForDate(assigned.events, todayDate(), true) || assigned.events[0]);
     const branchId = cleanText(asObject(assigned.project).branch_id || "default") || "default";
     const [resolved, arrival] = await Promise.all([
-      crewJobKeys(orgId, branchId, projectId, event).then((keys) => crewJobLayoutFor(orgId, cleanText(actor.ctx.userId), keys)),
+      crewJobKeys(orgId, branchId, projectId, event).then((keys) => crewJobLayoutFor(orgId, cleanText(actor.ctx.userId), keys, { person: crewJobPerson(actor), visit: crewJobVisitContext(event, keys) })),
       jobArrival(orgId, actor, projectId, assigned.project, event).catch(() => null)
     ]);
     return {
@@ -2108,6 +2154,32 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
         notification: { ...asObject(previousResult.notification), already_processed: true },
         ...currentView
       };
+    }
+
+    // The button's `do` (kinds/visit_workflow.ts): a flow that must have ended, or a published action run as the person.
+    const stepDo = asObject(action.do);
+    let doneFlow: JsonObject = {};
+    let actionResult: JsonObject | null = null;
+    if (cleanText(stepDo.type) === "flow") {
+      const runId = cleanText(body.flow_run_id);
+      if (!runId) throw badRequest("visit_flow_required", "Finish this step's flow first.");
+      const { readRun } = await import("../flows/storage.js");
+      const run = await readRun(orgId, runId);
+      const source = asObject(run?.source);
+      const ours = !!run && run.flow_id === cleanText(stepDo.flow_id) && run.started_by === cleanText(actor.ctx.userId) && cleanText(source.kind) === "visit"
+        && cleanText(source.event_id) === cleanText(event.id) && cleanText(source.step_id) === stepId && cleanText(source.project_id || run.project_id) === projectId;
+      if (!ours) throw badRequest("visit_flow_mismatch", "That flow was not started from this step of this visit.");
+      if (run!.status !== "done") throw badRequest("visit_flow_open", "Finish this step's flow first.");
+      doneFlow = { flow_id: run!.flow_id, flow_run_id: run!.id, flow_finished_at: cleanText(run!.finished_at) };
+    } else if (cleanText(stepDo.type) === "action") {
+      const [{ invokeAction }, { userPublicationContext }] = await Promise.all([import("../platform/publication/actions.js"), import("../platform/publication/context.js")]);
+      // `{{project.id}}` and `{{event.id}}` in the input are this visit's (the slot action's templating, limited to these).
+      const fill = (value: unknown): unknown => typeof value === "string" ? value.replace(/\{\{\s*project\.id\s*\}\}/g, projectId).replace(/\{\{\s*event\.id\s*\}\}/g, cleanText(event.id))
+        : Array.isArray(value) ? value.map(fill) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, fill(entry)])) : value;
+      const input = fill(asObject(stepDo.input));
+      const result = await invokeAction(userPublicationContext(actor.ctx, { projectId, mode: "command" }), { action: cleanText(stepDo.action_id), target: { scope: "project", organizationId: orgId, projectId } }, input,
+        { idempotencyKey: `visit:${cleanText(event.id)}:${stepId}:${requestedActionId || "step"}` });
+      actionResult = { action_id: cleanText(stepDo.action_id), ok: true, receipt_id: cleanText(asObject(result).receipt_id || asObject(result).id) };
     }
 
     let notification: JsonObject = { requested: false };
@@ -2182,7 +2254,10 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
         ...(cleanText(body.follow_up_due_at || body.followUpDueAt) ? { follow_up_due_at:cleanText(body.follow_up_due_at || body.followUpDueAt) } : {}),
         ...(Object.keys(notification).length ? { notification } : {}),
         ...(deliveredDocumentId ? { delivered_document_id:deliveredDocumentId } : {}),
-        ...(followUpNodeId ? { follow_up_node_id:followUpNodeId } : {})
+        ...(followUpNodeId ? { follow_up_node_id:followUpNodeId } : {}),
+        by: cleanText(actor.ctx.userId),
+        ...doneFlow,
+        ...(actionResult ? { action_result: actionResult } : {})
       }
     };
     const nextState = {
@@ -2212,6 +2287,16 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
       const latestNotes = cleanText(latest.notes);
       const notes = visitNotes && !latestNotes.includes(visitNotes) ? { notes: [latestNotes, visitNotes].filter(Boolean).join("\n") } : {};
       return { ...latest, ...notes, events: latestEvents, updated_at: now };
+    });
+    // Every stage done is a fact a manager view or a rule reads (visit.progress reads the state itself).
+    await emitWorkEvent({
+      organization_id: orgId,
+      branch_id: cleanText(projectDataValue.branch_id || "default") || "default",
+      project_id: projectId,
+      type: "visit.step.completed",
+      idempotency_key: `visit.step.completed:${cleanText(event.id)}:${stepId}:${requestedActionId}`,
+      payload: { event_id: cleanText(event.id), event_type_default_id: cleanText(event.event_type_default_id), step_id: stepId, action_id: requestedActionId, transition, ...(doneFlow.flow_run_id ? { flow_id: doneFlow.flow_id, flow_run_id: doneFlow.flow_run_id } : {}) },
+      context: { actor_user_id: actor.ctx.userId }
     });
     if (["arrived", "completed"].includes(transition)) {
       const type = transition === "completed" ? "project.event.completed" : "project.event.started";

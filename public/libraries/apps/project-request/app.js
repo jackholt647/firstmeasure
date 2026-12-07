@@ -8873,7 +8873,7 @@ window.PlatformCommerce.onReady(async function(){
   function projectViewEditorApps(){
     if (docWorkflowStandaloneActive()) return [];
     // Not the map either: it cannot be a tab (projectModalAppIsTab), so it is not offered (GP-503).
-    return projectViewOrder(projectModalApps()).filter((app) => !(app.id === 'map' && window.FirstMateEmbeddableApps?.getApp?.('project.overview'))).map((app) => {
+    return projectViewOrder(projectModalApps(), { all: true }).filter((app) => !(app.id === 'map' && window.FirstMateEmbeddableApps?.getApp?.('project.overview'))).map((app) => {
       const pill = window.FirstMateTabGuides?.pill?.(app.appId) || null;
       return {
         appId: app.appId,
@@ -8890,10 +8890,25 @@ window.PlatformCommerce.onReady(async function(){
   }
   // The tabs' order: the person's own once they have one (the order their window first showed, then as they drag it in
   // the editor), so an app started later keeps its place; until then the organization's (tab-guides.js order()).
-  function projectViewOrder(apps){
+  // The tabs the open job's layout names (crew job view, layout.tabs), by project: only these of the person's apps, in
+  // that order. Never adds an app; an app the person does not have is skipped.
+  const jobViewTabs = new Map();
+  function projectViewOrder(apps, options = {}){
     const base = window.FirstMateTabGuides?.order?.(apps) || apps;
-    return window.FirstMateWindowViewEditor?.sortByOrder?.('project', base) || base;
+    const ordered = window.FirstMateWindowViewEditor?.sortByOrder?.('project', base) || base;
+    const named = jobViewTabs.get(String(activeBaseProject?.id || ''));
+    if (!named?.length || options.all) return ordered;
+    const kept = named.map((appId) => ordered.find((app) => app.appId === appId)).filter(Boolean);
+    return kept.length ? kept : ordered;
   }
+  window.addEventListener('fm:job-view:tabs', (event) => {
+    const projectId = String(event.detail?.project_id || '');
+    if (!projectId) return;
+    const tabs = Array.isArray(event.detail?.tabs) ? event.detail.tabs.map(String) : [];
+    const before = (jobViewTabs.get(projectId) || []).join('|');
+    if (tabs.length) jobViewTabs.set(projectId, tabs); else jobViewTabs.delete(projectId);
+    if (before !== tabs.join('|') && String(activeBaseProject?.id || '') === projectId && $('#rOverlay')?.classList.contains('active')) syncProjectViewerTabs();
+  });
   function projectViewEditorHeader(){
     const editor = window.FirstMateWindowViewEditor;
     if (!projectTrays || !editor) return [];
@@ -8909,7 +8924,7 @@ window.PlatformCommerce.onReady(async function(){
   function syncProjectViewEditor(){
     const overlay = $('#rOverlay');
     if (!overlay?.querySelector('#rProjectViewerTabs')) return;
-    if (!projectShellLoading && !docWorkflowStandaloneActive() && window.FirstMateEmbeddableApps?.listApps) void window.FirstMateWindowViewEditor?.ensureOrder?.('project', projectViewOrder(projectModalApps()).map((app) => app.appId));
+    if (!projectShellLoading && !docWorkflowStandaloneActive() && window.FirstMateEmbeddableApps?.listApps) void window.FirstMateWindowViewEditor?.ensureOrder?.('project', projectViewOrder(projectModalApps(), { all: true }).map((app) => app.appId));
     if (projectViewEditor) { projectViewEditor.sync(); return; }
     void ensureProjectViewEditorLibrary().then((library) => {
       if (!library || projectViewEditor) { projectViewEditor?.sync(); return; }

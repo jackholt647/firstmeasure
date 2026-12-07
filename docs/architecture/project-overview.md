@@ -55,6 +55,18 @@ arrival), `visit` (the board's visit workflow: `FMFieldVisit` mounted embedded, 
   (`library_template_id`), then `default`. At each key: one set for that person, then the organization's, then the platform's
   (`resolveCrewJobLayout` in `platform/overview/crew-job.ts`). So the organization's roof layout beats anyone's general
   one, and a board copied from the roofing library board gets the roofing layout.
+- **By who is looking and the visit.** What is stored at a key (platform, organization or person) is one layout or
+  variants, `{ version: 1, variants: [{ id, when?, layout }] }`: the first variant whose `when` holds is the one; one
+  with no `when` is for anyone and must be last (`crewJobValueProblems` refuses a variant after it). `when` is the one
+  condition contract over `CREW_JOB_CONDITION_FIELDS` only: `person.role_ids`, `person.group_ids`,
+  `person.department_ids`, `person.branch_ids`, `person.id` (the slot rules, never a permission) and `visit.kind`
+  (`sales` when the visit is in a sales department or, with no departments, of a sales appointment type; else
+  `production`), `visit.event_type`, `visit.department_ids`, `visit.board` (`crewJobVisitContext`, `visitKind`). A
+  value none of whose variants holds is skipped and the next source is tried. Production and repair share a variant by
+  its condition; sales visits get their own. Nothing is chosen per role in code.
+- **Tabs.** A layout's optional `tabs` (app ids, in order) is the job window's tabs for that layout: only those of the
+  apps the person has (App experience), in that order; it never adds one. The Visit tab tells the window
+  (`fm:job-view:tabs`, project-request `projectViewOrder`); the person's view editor and saved order still see all.
 - **Platform**: config library kind `crew_job_layout`, entries `default`, `roof_replacement`, `gutters`. Data, never code.
 - **Organization**: branch module `crew_job_layouts` on the default branch, `{ layouts: { key: layout } }`. Written by
   `job-view.layout.save` / `.reset`, which need `manage_company_settings` (policy, permission bundle and a check in the
@@ -105,6 +117,29 @@ arrival), `visit` (the board's visit workflow: `FMFieldVisit` mounted embedded, 
   start address to drive from: branches carry no address (`workforce/branch-publication.ts`), and the organization's
   business address (`company_address`) is not where work starts. When branches get an address (the yard), use the
   person's branch address as the first stop's origin in `jobArrival` (`workforce/crew_api.ts`).
+- **Visit stages** (`stages` tile): the visit workflow's steps as a bar, the current stage's buttons, and a chip per done
+  stage whose flow ran ("Safety check done"), which opens the run in the completed-flow viewer. The stages are the
+  board's visit workflow (scope template `metadata.visit_workflow`) or the platform's (config library kind
+  `visit_workflow`, entries chosen by their `when` over the same context as the layout variants); schema and checks in
+  `config-library/kinds/visit_workflow.ts`. A step's button (`actions[]`) advances the visit (`transition`) and may first
+  `do` something, the slot action contract limited to `flow` and `action`: a flow is started with run source
+  `{ kind: "visit", project_id, event_id, step_id, action_id }` and the step is done only when the server sees that run
+  `done`, started by this person from this step; an action is invoked as the person with an idempotency key per visit,
+  step and button (`{{project.id}}`, `{{event.id}}` in its input). Progress stays per visit on the event's
+  `visit_state` (`completed_step_ids`, `current_step_id`, `step_results[step]` with `action_id`, `transition`,
+  `completed_at`, `by`, `flow_id`, `flow_run_id`, `action_result`); each done step emits `visit.step.completed`, and
+  published data `visit.progress` (`view_projects`) is what a manager view reads. With a `stages` tile on the layout the
+  action bar does not offer I've arrived or Complete: the stages have them. The administrator's assistant reads
+  `visit-workflow.stages` and saves a board's with `visit-workflow.save` (`manage_company_settings`, how-to
+  `arrange_visit_stages`).
+- **Buttons** (`buttons` tile, also on the desktop Overview) say where a declared slot is drawn: `crew_job.actions` in
+  the job view, `project.overview.actions` on the Overview ([slots](slots.md)). The buttons are slot items, not layout
+  config: no built-in ones (empty `slot_defaults`); an organization adds them in edit mode or through the assistant's
+  slot tools, each with its `when` (role, group, department). An item starts a flow, runs a published action, or shows
+  a finished flow (handler `flows.run_view` `{ flow_id }`). A stage's buttons stay the visit workflow's `actions` with
+  `do` (the same action contract), because they also advance the visit and their result is the visit's progress.
+- **Home.** The field app's home tab is called Home: terminology term `crew.home_portal_tab` (`crew.today_portal_tab` is
+  kept for organizations that renamed it, but nothing reads it).
 - **I've arrived** is the visit's `arrived` action: it records the arrival on the visit and this person's visit timer
   (assignee tracking), and, with Today's `time_clock` and `clock_in_on_arrival` options on, clocks them in through the
   time clock's own writer when they are not clocked in.

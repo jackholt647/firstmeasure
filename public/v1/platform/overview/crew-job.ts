@@ -9,11 +9,12 @@ import { hasPermission } from "../auth.js";
 import { libraryData, libraryEntries } from "../../config-library/library.js";
 import { readBranchModule, saveBranchModule, type JsonObject } from "../storage.js";
 import { publishRealtimeEvent } from "../realtime.js";
+import { evaluateConditions } from "../../work/conditions.js";
 import {
-  CREW_JOB_COLUMNS, CREW_JOB_DEFAULT_KEY, CREW_JOB_KEY_PATTERN, CREW_JOB_LAYOUT_KIND, CREW_JOB_STAGES, crewJobLayoutSchema, crewJobTileCatalog, RETIRED_CREW_JOB_TILES,
-  type CrewJobLayout
+  CREW_JOB_COLUMNS, CREW_JOB_CONDITION_FIELDS, CREW_JOB_DEFAULT_KEY, CREW_JOB_KEY_PATTERN, CREW_JOB_LAYOUT_KIND, CREW_JOB_STAGES, crewJobLayoutSchema, crewJobTileCatalog, crewJobVariantsSchema, RETIRED_CREW_JOB_TILES,
+  type CrewJobLayout, type CrewJobValue, type CrewJobVariants
 } from "./layout.js";
-import { overviewLayoutProblems } from "./checks.js";
+import { crewJobValueProblems, isCrewJobVariants } from "./checks.js";
 
 /**
  * The crew job view's layout (docs/architecture/project-overview.md "The crew job view"): the job window a crew member
@@ -31,6 +32,11 @@ import { overviewLayoutProblems } from "./checks.js";
  * - Both are changed by `job-view.layout.save` / `.reset` (`person` names someone), which need `manage_company_settings`.
  * - The platform's: config library entries (`default`, and one per library board that has its own, e.g. roofing).
  *
+ * What is stored at a key is one layout or variants (`{ version: 1, variants: [{ id, when?, layout }] }`): the first
+ * variant whose `when` holds for who is looking and the visit (CREW_JOB_CONDITION_FIELDS, crewJobContext) is the one;
+ * when none holds, the key has nothing for this visit and the next source is tried. So a layout differs by role, group
+ * or department and by the kind of visit (sales or production), from data alone.
+ *
  * Every save goes through the Overview's checks (checks.ts, surface `crew_job`) and tells open job views on the realtime
  * topic `overview.layout` (surface `crew_job`), which redraw at once.
  */
@@ -41,19 +47,23 @@ export type CrewJobLayoutSource = "person" | "organization" | "platform" | "empt
 const text = (value: unknown) => String(value ?? "").trim();
 const asObject = (value: unknown): JsonObject => value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : {};
 const EMPTY: CrewJobLayout = { version: 1, tiles: [] };
-const valid = (value: unknown): value is CrewJobLayout => !!value && typeof value === "object" && Object.keys(value as object).length > 0 && !overviewLayoutProblems(value, "crew_job").length;
+const valid = (value: unknown): value is CrewJobValue => !!value && typeof value === "object" && Object.keys(value as object).length > 0 && !crewJobValueProblems(value).length;
 const keyOk = (key: string) => CREW_JOB_KEY_PATTERN.test(key);
 
 /** A stored layout without the tiles of retired kinds (RETIRED_CREW_JOB_TILES): those draw nothing, the rest still does. */
 function withoutRetired(layout: unknown): unknown {
+  if (isCrewJobVariants(layout)) {
+    const variants = (layout as { variants: unknown[] }).variants;
+    return { ...asObject(layout), variants: variants.map((variant) => ({ ...asObject(variant), layout: withoutRetired(asObject(variant).layout) })) };
+  }
   const tiles = asObject(layout).tiles;
   if (!Array.isArray(tiles)) return layout;
   return { ...asObject(layout), tiles: tiles.filter((tile) => !RETIRED_CREW_JOB_TILES.includes(String(asObject(tile).tile))) };
 }
 
 /** Layouts by key, keeping only those that still check out (a layout saved before a check tightened is skipped, not drawn). */
-function validLayouts(value: unknown): Record<string, CrewJobLayout> {
-  const out: Record<string, CrewJobLayout> = {};
+function validLayouts(value: unknown): Record<string, CrewJobValue> {
+  const out: Record<string, CrewJobValue> = {};
   for (const [key, stored] of Object.entries(asObject(value))) {
     const layout = withoutRetired(stored);
     if (keyOk(key) && valid(layout)) out[key] = layout;
@@ -61,13 +71,50 @@ function validLayouts(value: unknown): Record<string, CrewJobLayout> {
   return out;
 }
 
-/** The platform's layout for a key (a library board id or `default`), or null. */
-export function platformCrewJobLayout(key: string): CrewJobLayout | null {
-  const data = keyOk(key) ? libraryData<CrewJobLayout>(CREW_JOB_LAYOUT_KIND, key) : null;
+/** The platform's layout (or variants) for a key (a library board id or `default`), or null. */
+export function platformCrewJobLayout(key: string): CrewJobValue | null {
+  const data = keyOk(key) ? withoutRetired(libraryData<CrewJobValue>(CREW_JOB_LAYOUT_KIND, key)) : null;
   return valid(data) ? data : null;
 }
-export function platformCrewJobLayouts(): Record<string, CrewJobLayout> {
-  return validLayouts(Object.fromEntries(libraryEntries<CrewJobLayout>(CREW_JOB_LAYOUT_KIND).map((entry) => [entry.id, entry.data])));
+export function platformCrewJobLayouts(): Record<string, CrewJobValue> {
+  return validLayouts(Object.fromEntries(libraryEntries<CrewJobValue>(CREW_JOB_LAYOUT_KIND).map((entry) => [entry.id, entry.data])));
+}
+
+/** Who is looking and which visit, as a variant's `when` reads them (CREW_JOB_CONDITION_FIELDS). */
+export type CrewJobContext = {
+  person?: { id?: string; role_ids?: string[]; group_ids?: string[]; department_ids?: string[]; branch_ids?: string[] };
+  visit?: { kind?: string; event_type?: string; department_ids?: string[]; board?: string };
+};
+
+const SALES_EVENT_TOKENS = ["sales", "estimate", "consultation"];
+/**
+ * A visit's kind: `sales` when the event is in one of the organization's sales departments, or (an older event with no
+ * departments) its type reads as a sales appointment, the rule the visit workflow has always used; else `production`.
+ */
+export function visitKind(event: JsonObject, salesDepartmentIds: readonly string[] = []): "sales" | "production" {
+  const departments = Array.isArray(event.department_ids) ? event.department_ids.map(text).filter(Boolean) : null;
+  if (departments && departments.length && salesDepartmentIds.length) return departments.some((id) => salesDepartmentIds.includes(id)) ? "sales" : "production";
+  const eventType = text(event.event_type_default_id || event.type_id || event.kind).toLowerCase();
+  return SALES_EVENT_TOKENS.some((token) => eventType.includes(token)) ? "sales" : "production";
+}
+
+/** The visit half of the context, from the event and the job's keys (the first is the visit's own board). */
+export function crewJobVisitContext(event: JsonObject, keys: readonly string[], salesDepartmentIds: readonly string[] = []): NonNullable<CrewJobContext["visit"]> {
+  return {
+    kind: visitKind(event, salesDepartmentIds),
+    event_type: text(event.event_type_default_id || event.type_id || event.kind),
+    department_ids: Array.isArray(event.department_ids) ? event.department_ids.map(text).filter(Boolean) : [],
+    board: text(event.scope_template_id || event.scope_id) || text(keys[0])
+  };
+}
+
+/** The layout a stored value gives in a context: itself, or its first variant whose `when` holds; null when none does. */
+export function pickCrewJobLayout(value: CrewJobValue, context: CrewJobContext = {}): { layout: CrewJobLayout; variant?: string } | null {
+  if (!isCrewJobVariants(value)) return { layout: value as CrewJobLayout };
+  for (const variant of (value as CrewJobVariants).variants) {
+    if (!variant.when || !Object.keys(variant.when).length || evaluateConditions(variant.when, context as Record<string, unknown>, { payloadFallback: false })) return { layout: variant.layout, variant: variant.id };
+  }
+  return null;
 }
 
 /**
@@ -77,16 +124,18 @@ export function platformCrewJobLayouts(): Record<string, CrewJobLayout> {
 export function resolveCrewJobLayout(keys: readonly string[], sources: {
   person?: Record<string, unknown>;
   organization?: Record<string, unknown>;
-  platform?: (key: string) => CrewJobLayout | null;
-}): { layout: CrewJobLayout; source: CrewJobLayoutSource; key: string } {
+  platform?: (key: string) => CrewJobValue | null;
+}, context: CrewJobContext = {}): { layout: CrewJobLayout; source: CrewJobLayoutSource; key: string; variant?: string } {
   const chain = [...new Set([...keys.map(text).filter(keyOk), CREW_JOB_DEFAULT_KEY])];
   const person = validLayouts(sources.person);
   const organization = validLayouts(sources.organization);
   for (const key of chain) {
-    if (person[key]) return { layout: person[key]!, source: "person", key };
-    if (organization[key]) return { layout: organization[key]!, source: "organization", key };
-    const platform = sources.platform?.(key);
-    if (platform && valid(platform)) return { layout: platform, source: "platform", key };
+    const candidates: [CrewJobLayoutSource, CrewJobValue | null | undefined][] = [["person", person[key]], ["organization", organization[key]], ["platform", sources.platform?.(key)]];
+    for (const [source, value] of candidates) {
+      if (!value || !valid(value)) continue;
+      const picked = pickCrewJobLayout(value, context);
+      if (picked) return { layout: picked.layout, source, key, ...(picked.variant ? { variant: picked.variant } : {}) };
+    }
   }
   return { layout: EMPTY, source: "empty", key: CREW_JOB_DEFAULT_KEY };
 }
@@ -96,12 +145,12 @@ async function storedLayouts(orgId: string): Promise<JsonObject> {
   catch (error) { if (error instanceof PlatformError && error.statusCode === 404) return {}; throw error; }
 }
 
-export async function organizationCrewJobLayouts(orgId: string): Promise<Record<string, CrewJobLayout>> {
+export async function organizationCrewJobLayouts(orgId: string): Promise<Record<string, CrewJobValue>> {
   return validLayouts(asObject((await storedLayouts(orgId)).layouts));
 }
 
 /** The layouts an administrator set for one person, by key. */
-export async function personCrewJobLayouts(orgId: string, userId: string): Promise<Record<string, CrewJobLayout>> {
+export async function personCrewJobLayouts(orgId: string, userId: string): Promise<Record<string, CrewJobValue>> {
   if (!userId) return {};
   return validLayouts(asObject(asObject((await storedLayouts(orgId)).people)[userId]));
 }
@@ -139,19 +188,19 @@ export async function crewJobKeys(orgId: string, branchId: string, projectId: st
 }
 
 /** The layout a person sees on a job, with where it came from and the keys it was looked up by. */
-export async function crewJobLayoutFor(orgId: string, userId: string, keys: string[]) {
+export async function crewJobLayoutFor(orgId: string, userId: string, keys: string[], context: CrewJobContext = {}) {
   const stored = await storedLayouts(orgId);
   const organization = validLayouts(asObject(stored.layouts));
   const person = userId ? validLayouts(asObject(asObject(stored.people)[userId])) : {};
-  return { ...resolveCrewJobLayout(keys, { person, organization, platform: platformCrewJobLayout }), keys: [...new Set([...keys, CREW_JOB_DEFAULT_KEY])] };
+  return { ...resolveCrewJobLayout(keys, { person, organization, platform: platformCrewJobLayout }, context), keys: [...new Set([...keys, CREW_JOB_DEFAULT_KEY])] };
 }
 
 /** Saves or drops the organization's layout for a key, or, with `person`, that person's. Administrators only. */
-async function writeLayout(ctx: PublicationContext, key: string, layout: CrewJobLayout | null, person = "") {
+async function writeLayout(ctx: PublicationContext, key: string, layout: CrewJobValue | null, person = "") {
   if (!ctx.auth || !hasPermission(ctx.auth, CREW_JOB_EDIT_PERMISSION)) throw forbidden("crew_job_layout_permission", "Changing what the job view shows needs permission to manage company settings.");
   const stored = await storedLayouts(ctx.organizationId);
   const layouts = validLayouts(stored.layouts);
-  const people: Record<string, Record<string, CrewJobLayout>> = Object.fromEntries(Object.entries(asObject(stored.people)).map(([userId, value]) => [userId, validLayouts(value)]));
+  const people: Record<string, Record<string, CrewJobValue>> = Object.fromEntries(Object.entries(asObject(stored.people)).map(([userId, value]) => [userId, validLayouts(value)]));
   const target = person ? (people[person] ||= {}) : layouts;
   if (layout) target[key] = layout; else delete target[key];
   for (const [userId, value] of Object.entries(people)) if (!Object.keys(value).length) delete people[userId];
@@ -173,15 +222,16 @@ async function boards(orgId: string) {
 const json = (schema: z.ZodTypeAny) => zodToJsonSchema(schema, { $refStrategy: "none", target: "jsonSchema7" }) as JsonSchema;
 const keySchema = z.string().regex(CREW_JOB_KEY_PATTERN).describe("The board (scope template id) the layout is for, or \"default\" for any job.");
 const personSchema = z.string().trim().min(1).max(200).optional().describe("A user id: the layout is for this one person only, instead of the organization. Leave out for everyone.");
-const saveInput = z.object({ key: keySchema, layout: crewJobLayoutSchema, person: personSchema }).strict();
+const saveInput = z.object({ key: keySchema, layout: z.union([crewJobLayoutSchema, crewJobVariantsSchema]), person: personSchema }).strict();
 const resetInput = z.object({ key: keySchema, person: personSchema }).strict();
 const checkSave = (value: unknown) => {
   const input = saveInput.safeParse(value);
   if (!input.success) throw badRequest("crew_job_layout_invalid", input.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join(" "));
-  const problems = overviewLayoutProblems(input.data.layout, "crew_job");
+  const problems = crewJobValueProblems(input.data.layout);
   if (problems.length) throw badRequest("crew_job_layout_invalid", problems.join(" "));
 };
-const layoutShape = `{ version: 1, tiles: [{ key, tile, w (1-${CREW_JOB_COLUMNS} columns; a phone shows one), stages? (${CREW_JOB_STAGES.join(", ")}), config? }] }`;
+const layoutShape = `{ version: 1, tiles: [{ key, tile, w (1-${CREW_JOB_COLUMNS} columns; a phone shows one), stages? (${CREW_JOB_STAGES.join(", ")}), config? }], tabs? (app ids: the job window shows only these of the person's apps, in this order; never adds one) }`;
+const variantsShape = `{ version: 1, variants: [{ id, when? (the one condition contract, reading only ${CREW_JOB_CONDITION_FIELDS.join(", ")}; visit.kind is sales or production), layout }] } (the first variant whose when holds is shown; one with no when is for anyone and goes last)`;
 
 let registered = false;
 export function registerCrewJobLayoutPublication() {
@@ -189,7 +239,7 @@ export function registerCrewJobLayoutPublication() {
   registered = true;
   registerDataProvider({ id: "job-view", version: "1", apps: ["crew", "projects"], exports: {
     layout: {
-      description: `The job view: what an assignee sees when they open a job on their phone (the Visit tab), as tiles stacked top to bottom on one phone screen: ${layoutShape}. Layouts are keyed by board (scope template id) or "default"; for a job, each key from the most specific (keys) is tried with a layout an administrator set for that person, then the organization's, then the platform's. With a project target, also the layout this person sees on that job (layout, source, key). Also the organization's layouts by key, people who have their own (people: user id to keys), the platform's, the boards (id, name, the library board it was copied from), the tile kinds (tiles) and whether this person may change them (can_edit_organization). An assignee cannot change their own.`,
+      description: `The job view: what an assignee sees when they open a job on their phone (the Visit tab), as tiles stacked top to bottom on one phone screen: ${layoutShape}. A key may instead hold variants that differ by who is looking (role, group, department) and the kind of visit: ${variantsShape}. Layouts are keyed by board (scope template id) or "default"; for a job, each key from the most specific (keys) is tried with a layout an administrator set for that person, then the organization's, then the platform's. With a project target, also the layout this person sees on that job (layout, source, key, variant), chosen for the person and that job's next visit. Also the organization's layouts by key, people who have their own (people: user id to keys), the platform's, the boards (id, name, the library board it was copied from), the tile kinds (tiles) and whether this person may change them (can_edit_organization). An assignee cannot change their own.`,
       schema: { type: "object", additionalProperties: true } as JsonSchema, schemaVersion: "1",
       access: { scopes: ["organization", "project"], permissions: [] },
       read: async (ctx) => {
@@ -206,9 +256,23 @@ export function registerCrewJobLayoutPublication() {
       }
     }
   } });
+  registerDataProvider({ id: "visit", version: "1", apps: ["crew", "projects"], exports: {
+    progress: {
+      description: "Each field visit's stages on a project (the visit workflow's steps): which are done, by whom and when, the button pressed, the flow run or published action behind it, and the current stage. args: { event_id? } for one visit. Read-only; a manager view reads this, never the event itself.",
+      schema: { type: "object", additionalProperties: true } as JsonSchema, schemaVersion: "1",
+      argsSchema: { type: "object", properties: { event_id: { type: "string" } }, additionalProperties: false } as JsonSchema,
+      access: { scopes: ["project"], permissions: ["view_projects"] },
+      read: async (ctx, ref) => {
+        const projectId = text(ref.target.projectId || ctx.projectId);
+        if (!projectId) throw badRequest("visit_progress_project", "Read visit progress for a project.");
+        const { visitProgressForProject } = await import("../../workforce/crew_api.js");
+        return { value: await visitProgressForProject(ctx.organizationId, projectId, text(asObject(ref.args).event_id)) };
+      }
+    }
+  } });
   const common = { domain: "workforce", implementation: backendImplementationDigest(), outputSchema: { type: "object", additionalProperties: true }, effect: "write" as const, idempotency: "required" as const, executionKinds: ["api", "agent"] as ExecutionKinds };
   registerAction({ ...common, id: "job-view.layout.save", version: "1",
-    description: `Replace the job view layout for one board (key: a scope template id from job-view.layout boards) or for any job (key "default"): { key, layout: ${layoutShape}, person? }. Without person it is the organization's, for everyone with no layout of their own; with person (a user id) it is for that one person only. Read job-view.layout first and change it. Tiles stack in order and should fit one phone screen; put what matters most on the job first. Open job views redraw at once. Needs permission to manage company settings.`,
+    description: `Replace the job view layout for one board (key: a scope template id from job-view.layout boards) or for any job (key "default"): { key, layout: ${layoutShape} or variants ${variantsShape}, person? }. Use variants to show sales visits, or one role or group, something different at the same key. Without person it is the organization's, for everyone with no layout of their own; with person (a user id) it is for that one person only. Read job-view.layout first and change it. Tiles stack in order and should fit one phone screen; put what matters most on the job first. Open job views redraw at once. Needs permission to manage company settings.`,
     inputSchema: json(saveInput) as Record<string, unknown>,
     policy: { scopes: ["organization", "project"], permissions: [CREW_JOB_EDIT_PERMISSION] },
     validateInput: checkSave,

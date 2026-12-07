@@ -755,6 +755,25 @@
     return `<div class="po2-widget" data-po2-key="widget-${esc(tile.key)}"><fm-platform-widget reference="${esc(JSON.stringify(reference))}" surface="project"></fm-platform-widget></div>`;
   }
 
+  // ---- the Overview's buttons (tile kind `buttons`): the declared slot project.overview.actions, drawn by AppSlots
+
+  /** The holder is opaque to the patcher (data-patch-opaque, attributes never change), so the mounted slot stays. */
+  function buttonsTile(tile){
+    if (!window.AppSlots?.mount) return '';
+    return `<div class="po2-buttons" data-po2-key="buttons-${esc(tile.key)}" data-po2-slot="project.overview.actions" data-patch-opaque></div>`;
+  }
+  function mountSlots(){
+    const slots = window.AppSlots;
+    if (!slots?.mount || !state.body) return;
+    state.body.querySelectorAll('[data-po2-slot]').forEach((host) => {
+      const go = () => {
+        if (!host.isConnected || host.querySelector('app-slot') || !slots.has?.(host.dataset.po2Slot)) return;
+        slots.mount(host, host.dataset.po2Slot, { context: { project: { id: state.projectId } } });
+      };
+      if (slots.has?.(host.dataset.po2Slot)) go(); else slots.ready?.then?.(go);
+    });
+  }
+
   // ---- the layout
 
   const COLUMNS = 4;
@@ -763,12 +782,12 @@
   /** A tile kind's own stages, when the layout does not say (the same as platform/overview/layout.ts). */
   const TILE_STAGES = {
     schedule: ['lead', 'sold', 'work'], proposal: ['lead', 'sold'], money: ['sold', 'work', 'done'],
-    materials: ['sold', 'work'], checklists: ['work', 'done'], photos: ALL_STAGES, stat: ['lead', 'sold', 'work', 'done'], widget: ALL_STAGES
+    materials: ['sold', 'work'], checklists: ['work', 'done'], photos: ALL_STAGES, stat: ['lead', 'sold', 'work', 'done'], widget: ALL_STAGES, buttons: ALL_STAGES
   };
   /** What each tile kind reads. */
-  const TILE_SECTIONS = { schedule: [], proposal: ['docs'], money: ['money'], materials: ['materials'], checklists: ['checklists'], photos: ['photos'], stat: [], widget: [] };
+  const TILE_SECTIONS = { schedule: [], proposal: ['docs'], money: ['money'], materials: ['materials'], checklists: ['checklists'], photos: ['photos'], stat: [], widget: [], buttons: [] };
   /** The least height a tile still reads at; the photos give way first. */
-  const TILE_MIN = { photos: 170, widget: 220, stat: 120 };
+  const TILE_MIN = { photos: 170, widget: 220, stat: 120, buttons: 64 };
   const minHeight = (tile) => TILE_MIN[tile.tile] || 128;
   const GAP = 12;
 
@@ -789,6 +808,7 @@
       case 'photos': return photosCell();
       case 'stat': return statTile(tile);
       case 'widget': return widgetTile(tile);
+      case 'buttons': return buttonsTile(tile);
       default: return '';
     }
   }
@@ -901,6 +921,7 @@
     if (first || typeof patch !== 'function') state.body.innerHTML = html;
     else patch(state.body, html, { key: (node) => node?.dataset?.po2Key || '' });
     state.body.classList.toggle('is-all', state.showAll);
+    mountSlots();
     // New rows (another stage, another layout): measure what fits again once they are drawn.
     const rows = array(state.rows).join(',');
     if (rows !== state.rowsMeasured) { state.rowsMeasured = rows; requestAnimationFrame(measureFit); }
@@ -1299,6 +1320,7 @@ button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix
 .po2-stat-number{font-size:clamp(26px,20cqmin,56px);font-weight:800;line-height:1;letter-spacing:-.02em;color:var(--pt)}
 .po2-tile.is-stat{cursor:default}
 .po2-tile.is-stat .po2-tile-body{justify-content:center}
+.po2-buttons{display:flex;align-items:center;min-width:0}.po2-buttons>app-slot{width:100%}
 .po2-widget{display:flex;border-radius:18px;overflow:hidden;background:#fff;border:1px solid color-mix(in srgb,var(--p) 12%,#eaecf0)}
 .po2-widget>fm-platform-widget{display:block;flex:1;min-width:0;min-height:0}
 .po2-photos-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border-radius:18px;background:color-mix(in srgb,var(--p) 5%,#fff);outline:2px dashed color-mix(in srgb,var(--p) 35%,transparent);outline-offset:-8px;color:#101828;text-align:center;padding:16px;transition:background .15s,outline-color .15s}
