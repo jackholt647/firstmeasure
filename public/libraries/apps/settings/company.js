@@ -1566,8 +1566,9 @@
       .cs-wrap.pricebook-wide{max-width:none}
       .cs-wrap.materials-wide{max-width:none}
       .cs-wrap.materials-wide .cs-main>.cs-card{padding:0;border:0;background:transparent;box-shadow:none}
-      .cs-wrap.pricebook-wide .cs-main>.cs-card{padding:0;overflow:hidden}
-      .cs-wrap.pricebook-wide #csPanePricebook.active{display:flex;flex-direction:column;height:calc(100vh - 150px);min-height:680px;overflow:hidden}
+      .cs-wrap.pricebook-wide .cs-main>.cs-card{padding:0;overflow:hidden;display:flex;flex-direction:column}
+      /* The price book fills the card, which the page already sizes to the window: nothing scrolls outside it. */
+      .cs-wrap.pricebook-wide #csPanePricebook.active{display:flex;flex-direction:column;flex:1 1 auto;height:auto;min-height:420px;overflow:hidden}
       .cs-wrap.pricebook-wide .cs-pb-tabs{flex:0 0 auto;margin:12px 14px}
       .cs-wrap.pricebook-wide [data-pb-pane="generate"]{padding:0 14px 14px;overflow:auto}
       .cs-pb-tabs{display:flex;gap:6px;margin-bottom:14px;padding:5px;border:1px solid rgba(15,23,42,.08);border-radius:12px;background:#f7f8fa;width:max-content}
@@ -4163,7 +4164,7 @@
       // The price book agent (pricebook-agent.js): docked beside the open item when the organization has the assistant.
       try { pricebookAgent?.destroy(); } catch (error) {}
       pricebookAgent = window.FirstMatePricebookAgent?.prepare?.({ orgId:currentOrgId }) || null;
-      const pricebookHandle = pricebook.mount(panePricebook, { ...(pricebookAgent?.options || {}), title:(globalThis.PlatformLanguage?.text("settings","m_5bdcd2418294b6","Organization Price Book") ?? "Organization Price Book"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_4648c0ba4fc09e","Company pricing linked to the global market book. Artifact lines snapshot by default.") ?? "Company pricing linked to the global market book. Artifact lines snapshot by default.") });
+      const pricebookHandle = pricebook.mount(panePricebook, { ...(pricebookAgent?.options || {}), dockIcon:'fa-wand-magic-sparkles', dockHideLabel:(globalThis.PlatformLanguage?.text("settings","pb_dock_hide_assistant","Hide assistant") ?? "Hide assistant"), dockShowLabel:(globalThis.PlatformLanguage?.text("settings","pb_dock_show_assistant","Show assistant") ?? "Show assistant"), title:(globalThis.PlatformLanguage?.text("settings","m_5bdcd2418294b6","Organization Price Book") ?? "Organization Price Book"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_4648c0ba4fc09e","Company pricing linked to the global market book. Artifact lines snapshot by default.") ?? "Company pricing linked to the global market book. Artifact lines snapshot by default.") });
       pricebookAgent?.attach(pricebookHandle);
       panePricebook.insertAdjacentHTML('afterbegin', `
         <div class="cs-pb-tabs">
