@@ -5256,7 +5256,7 @@ window.PlatformCommerce.onReady(async function(){
     if(firstMeasureReportOrdersEnabled() || hasReportOrdered())return false;
     return !!root?.querySelector('[data-scope-measurement-start]:not([hidden]) [data-measurement-start][data-measurement-options=""]');
   }
-  const scopeWorkspaceModuleUrl='/libraries/apps/materials/scope-of-work.js?v=20261124-gp216-dense';
+  const scopeWorkspaceModuleUrl='/libraries/apps/materials/scope-of-work.js?v=20261207-gp573-steady-fit';
   function syncTrayMeasurements(){
     const details=document.querySelector('#rOverlay .r-overview-details');
     if(!details)return;
