@@ -128,7 +128,7 @@ test("a fully set up roofing company: two departments, a Sales board and a board
   assert.deepEqual(pinned.filter((_, i) => kinds[i] === "proposal"), [company.templates.proposal], JSON.stringify(pinned));
   const { RETIRED_DEMO_TEMPLATES } = await import("../development/demo-company/documents.js");
   for (const id of RETIRED_DEMO_TEMPLATES) assert.equal(await docs.readDocumentTemplate(org, id).catch(() => null), null, `${id} is not made`);
-  assert.equal(proposal.metadata.document_setup.theme_id, "thm_clean");
+  assert.equal(proposal.metadata.document_setup.theme_id, "thm_margin");
   for (const id of [company.templates.invoice, company.templates.change_order, company.templates.completion_certificate]) assert.ok(await docs.readDocumentTemplate(org, id));
   assert.deepEqual(company.paymentSchedule.map((row: any) => row.percent), [40, 30, 30]);
   const version = await docs.readDocumentTemplateVersion(org, company.templates.proposal) as any;

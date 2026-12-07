@@ -692,7 +692,7 @@ test("A checklist is written out as a printable document in the project's Docume
 
   // It takes the organization's style for new documents (the first proposal style, FM-612), its page fitted to that
   // style's margins (Margin's rail), and keeps a style someone chose on the document.
-  assert.equal(first.document.theme_ref?.theme_id || "thm_clean", "thm_clean", "no style chosen yet: the template's own");
+  assert.equal(first.document.theme_ref?.theme_id, "thm_margin", "no style chosen yet: the platform's default style, Margin");
   const { saveBranchModule } = await import("../platform/storage.js");
   await saveBranchModule(orgId, "default", "document_setup", { data: { default_theme_id: "thm_margin" } }, { replace: true });
   const styled = await owner.request("POST", `${base}/${checklistId}/document`, {});

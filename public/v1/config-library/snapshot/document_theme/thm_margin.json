@@ -1,14 +1,15 @@
 {
   "kind": "document_theme",
   "id": "thm_margin",
-  "revision": 1,
-  "sha256": "25e9f6c4b7b43b6a2e6e7073d6fcbc0864c2395f9ad6e7da52e6193bce37e927",
+  "revision": 2,
+  "sha256": "24fc5e7d94382872c120a10f1eeeb62408c65c367b19b4a1d16c7c8112f6419e",
   "title": "Margin",
-  "updated_at": "2026-10-28T00:40:02.983Z",
-  "updated_by": "generator",
+  "updated_at": "2026-11-27T18:29:51.473Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Margin",
     "description": "Bold full-height brand rail on the left of every page.",
+    "order": 10,
     "definition": {
       "name": "Margin",
       "tokens": {

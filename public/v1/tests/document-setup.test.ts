@@ -127,7 +127,7 @@ test("the style step previews what the answers make in each style, saving nothin
   const before = (await listDocumentTemplates(ORG)).map((template: any) => template.id).sort();
   const previews = await value(owner, "document-setup", "previews", { ...proposal, presentation: "options", customer_changes: "pick" });
   assert.equal(previews.base, "tpl_instant_roofing_options");
-  assert.deepEqual(previews.previews.map((entry: any) => entry.theme_id), ["thm_clean", "thm_margin", "thm_triangles"]);
+  assert.deepEqual(previews.previews.map((entry: any) => entry.theme_id), ["thm_margin", "thm_clean", "thm_triangles"]);
   for (const entry of previews.previews) {
     assert.ok(Array.isArray(entry.resolved_definition.pages) && entry.resolved_definition.pages.length > 0, entry.theme_id);
     assert.ok(Object.keys(entry.theme).length > 0, `${entry.theme_id} has its theme`);
@@ -138,7 +138,7 @@ test("the style step previews what the answers make in each style, saving nothin
   assert.ok(text.includes("Designer shingles") && !text.includes("Best warranty"), "each sample option lists its lines, not a tagline");
   assert.ok(!/\{\{\s*params\.(customer|project)/.test(text), "the sample customer's bindings are resolved");
   assert.notDeepEqual(previews.previews[0].theme, previews.previews[2].theme, "the styles differ");
-  assert.equal(previews.theme_id, "thm_clean", "nothing set up yet: the step opens on the first style");
+  assert.equal(previews.theme_id, "thm_margin", "nothing set up yet: the step opens on the first style (Margin)");
   const invoice = await value(owner, "document-setup", "previews", { document_kind: "invoice" });
   assert.equal(invoice.previews.length, 3);
   assert.deepEqual((await listDocumentTemplates(ORG)).map((template: any) => template.id).sort(), before, "a preview saves nothing");
@@ -405,14 +405,14 @@ test("the first style chosen for any kind is the style for new documents, and th
   const storage = await import("../platform/storage.js");
   const record = await storage.readBranchModule(ORG, "default", DOCUMENT_SETUP_MODULE);
   await storage.saveBranchModule(ORG, "default", DOCUMENT_SETUP_MODULE, { data: {}, expected_revision: Number(record.revision || 0) }, { replace: true });
-  assert.equal((await value(owner, "document-setup", "previews", { document_kind: "change_order" })).theme_id, "thm_clean");
-  await invoke(owner, "documents.setup.apply", { document_kind: "change_order", theme_id: "thm_margin" }, "gp102-change-order");
-  assert.equal((await value(owner, "document-setup", "status")).default_theme_id, "thm_margin");
-  assert.equal(await readDefaultDocumentThemeId(ORG), "thm_margin");
-  assert.equal(await readDefaultDocumentThemeId(ORG, "invoice"), "thm_margin");
-  for (const kind of ["invoice", "completion_certificate"]) assert.equal((await value(owner, "document-setup", "previews", { document_kind: kind })).theme_id, "thm_margin", kind);
+  assert.equal((await value(owner, "document-setup", "previews", { document_kind: "change_order" })).theme_id, "thm_margin", "nothing chosen: the platform's first style");
+  await invoke(owner, "documents.setup.apply", { document_kind: "change_order", theme_id: "thm_clean" }, "gp102-change-order");
+  assert.equal((await value(owner, "document-setup", "status")).default_theme_id, "thm_clean");
+  assert.equal(await readDefaultDocumentThemeId(ORG), "thm_clean");
+  assert.equal(await readDefaultDocumentThemeId(ORG, "invoice"), "thm_clean");
+  for (const kind of ["invoice", "completion_certificate"]) assert.equal((await value(owner, "document-setup", "previews", { document_kind: kind })).theme_id, "thm_clean", kind);
   await invoke(owner, "documents.setup.apply", { document_kind: "invoice", theme_id: "thm_triangles" }, "gp102-invoice");
-  assert.equal((await value(owner, "document-setup", "status")).default_theme_id, "thm_margin", "a later kind's style leaves it");
+  assert.equal((await value(owner, "document-setup", "status")).default_theme_id, "thm_clean", "a later kind's style leaves it");
 });
 
 test("parts of the wording: a heading and what is under it, removed and added the same in the step's preview and the template (GP-97)", async () => {
@@ -490,7 +490,7 @@ test("the styles are the library's themes in their order: a theme put in the lib
   applyLibraryChange({ kind: "document_theme", id: "thm_test_blank", revision: 1, sha256: "test-thm_test_blank", title: "Blank", data: blank, updated_at: "", updated_by: "test" });
   try {
     const status = await value(owner, "document-setup", "status");
-    assert.deepEqual(status.themes.map((theme: any) => theme.id), ["thm_clean", "thm_margin", "thm_triangles", "thm_test_blank"], "after the themes with no order, by its own");
+    assert.deepEqual(status.themes.map((theme: any) => theme.id), ["thm_margin", "thm_clean", "thm_triangles", "thm_test_blank"], "Margin by its order, the themes with no order, then by its own");
     assert.equal(status.themes.at(-1).name, "Blank");
     const previews = await value(owner, "document-setup", "previews", { document_kind: "change_order" });
     const preview = previews.previews.find((entry: any) => entry.theme_id === "thm_test_blank");
@@ -516,11 +516,14 @@ test("an organization that has chosen no style has the library's first (Margin, 
   const service = await import("../documents/service.js");
   const record = await storage.readBranchModule(ORG, "default", settings.DOCUMENT_SETUP_MODULE);
   await storage.saveBranchModule(ORG, "default", settings.DOCUMENT_SETUP_MODULE, { data: {}, expected_revision: Number(record.revision || 0) }, { replace: true });
-  assert.equal(await settings.readDefaultDocumentThemeId(ORG), "thm_clean", "the snapshot's first style");
-  assert.equal(await settings.readDefaultDocumentThemeId("org_document_setup_never"), "thm_clean", "nothing kept at all");
-  // On dev, Margin's `order` puts it first: the setup opens on it and an organization that has not chosen has it.
+  // Margin's `order` puts it first: the setup opens on it and an organization that has not chosen has it.
+  assert.equal(await settings.readDefaultDocumentThemeId("org_document_setup_never"), "thm_margin", "nothing kept at all");
+  // With no order of its own, the library would fall back to its ids (Clean first): the order is what makes it Margin.
   const margin = libraryEntry("document_theme", "thm_margin")!;
-  applyLibraryChange({ ...margin, data: { ...(margin.data as any), order: 10 }, revision: margin.revision + 1, sha256: "test-gp301-margin" });
+  assert.equal((margin.data as any).order, 10, "Margin carries its place");
+  applyLibraryChange({ ...margin, data: { ...(margin.data as any), order: undefined }, revision: margin.revision + 1, sha256: "test-gp301-margin" });
+  assert.equal(await settings.readDefaultDocumentThemeId(ORG), "thm_clean", "without the order: the first id");
+  applyLibraryChange({ ...margin, revision: margin.revision + 2 });
   try {
     assert.equal(await settings.readDefaultDocumentThemeId(ORG), "thm_margin");
     assert.equal(await settings.readDefaultDocumentThemeId(ORG, "invoice"), "thm_margin");
@@ -539,6 +542,6 @@ test("an organization that has chosen no style has the library's first (Margin, 
     const chosen = await create({ document_type: "invoice", template_id: "tpl_invoice_default" });
     assert.deepEqual(chosen.theme_ref, { theme_id: "thm_triangles" });
   } finally {
-    applyLibraryChange({ ...margin, revision: margin.revision + 2 });
+    applyLibraryChange({ ...margin, revision: margin.revision + 3 });
   }
 });
