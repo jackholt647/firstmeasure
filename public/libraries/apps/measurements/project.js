@@ -323,7 +323,6 @@ window.PlatformCommerce.onReady(function(){
   function creditErrorDetails(error){ return callHost('creditErrorDetails', error) || { isCreditError: false }; }
   function syncProjectViewerTabs(){ return callHost('syncProjectViewerTabs'); }
   function renderWorkflowState(){ return callHost('renderWorkflowState'); }
-  function renderProjectViewerSummary(){ return callHost('renderProjectViewerSummary'); }
   function persistActiveBaseProject(){ return callHost('persistProject'); }
   function close(){ return callHost('closeProjectWorkspace'); }
   function open(...args){ return callHost('openProjectWorkspace', ...args); }
