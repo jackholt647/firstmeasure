@@ -1,7 +1,7 @@
 {
-  "files": 427,
+  "files": 428,
   "namespaces": 135,
-  "messages": 20060,
+  "messages": 20064,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -405,7 +405,7 @@
     {
       "file": "public/libraries/apps/feedback/app.js",
       "namespace": "feedback",
-      "references": 2,
+      "references": 5,
       "candidates": 0,
       "edits": 0
     },
@@ -1000,9 +1000,9 @@
     {
       "file": "public/libraries/apps/settings/feedback.js",
       "namespace": "settings",
-      "references": 106,
+      "references": 70,
       "candidates": 0,
-      "edits": 0
+      "edits": 1
     },
     {
       "file": "public/libraries/apps/settings/forms.js",
@@ -2666,9 +2666,16 @@
     {
       "file": "public/libraries/pricebook/firstmate-pricebook.js",
       "namespace": "pricebook",
-      "references": 217,
-      "candidates": 10,
+      "references": 226,
+      "candidates": 8,
       "edits": 8
+    },
+    {
+      "file": "public/libraries/pricebook/pricebook-agent.js",
+      "namespace": "pricebook",
+      "references": 0,
+      "candidates": 1,
+      "edits": 1
     },
     {
       "file": "public/libraries/priority-fields/priority-fields.js",

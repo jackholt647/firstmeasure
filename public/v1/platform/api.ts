@@ -3117,8 +3117,10 @@ app.get("/auth/google/config", async () => ({
 
   app.post("/organizations/:orgId/leads", async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
-    // A lead is a new project and contact: it belongs to the apps that start them.
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects", app: ["portal.viewer", "portal.contacts"] });
+    // A lead is a new project and contact: it belongs to the apps that start them. A salesperson may enter their own
+    // from the field app with sales.leads.create; it still arrives only through receiveLead (docs/architecture/sales-app.md).
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects|sales.leads.create", app: ["portal.viewer", "portal.contacts", "portal.crew_overview"] });
+    const fieldLead = !hasPermission(ctx, "manage_projects");
     const body = objectBodySchema.parse(request.body ?? {});
     const branchId = cleanText(body.branch_id) || cleanText(ctx.branchId) || "default";
     (await import("../workforce/branch-guards.js")).assertBranchManageable(ctx, branchId);
@@ -3138,7 +3140,9 @@ app.get("/auth/google/config", async () => ({
     const created = await (await import("../leads/receive.js")).receiveLead(orgId, {
       branch_id: branchId,
       ...(projectId ? { project_id: projectId } : {}),
-      source: { kind: cleanText(body.source_kind || body.source) || "manual_lead", provider: cleanText(body.provider) },
+      // A field lead is always a manual lead entered by this person, whatever the body says.
+      source: fieldLead ? { kind: "manual_lead", provider: "Field app", entered_by_user_id: ctx.userId }
+        : { kind: cleanText(body.source_kind || body.source) || "manual_lead", provider: cleanText(body.provider), entered_by_user_id: ctx.userId },
       contacts: (Array.isArray(body.contacts) ? body.contacts : body.customer ? [body.customer] : []) as never,
       address: cleanText(body.address), title: cleanText(body.title), summary: cleanText(body.summary)
     });

@@ -2194,6 +2194,16 @@ const definitions: CapabilityDefinition[] = [
     description: "Create, claim and resolve their own follow-ups."
   },
   {
+    key: "permission.sales_leads_create",
+    kind: "permission",
+    parent: "apps.crew",
+    permission_key: "sales.leads.create",
+    access: "write",
+    permission_group: "sales_app",
+    label: "Create own leads",
+    description: "Enter a new lead from the field app. It arrives through lead intake like any other lead."
+  },
+  {
     key: "permission.sales_earnings_view",
     kind: "permission",
     parent: "apps.sales",

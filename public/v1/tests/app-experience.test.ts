@@ -218,9 +218,10 @@ test("seeded roles give each kind of work its apps and nothing else", async () =
   assert.equal(viewer.has("portal.crew_overview"), false);
   assert.equal(viewer.has("portal.payroll"), false, "money apps are shown by the roles that handle money");
   assert.ok(allowedFor("admin").has("portal.payroll"));
+  // The salesperson uses the one field app with a sales visit layout (docs/architecture/sales-app.md).
   const sales = allowedFor("salesperson");
-  assert.ok(sales.has("portal.sales_overview"));
-  assert.equal(sales.has("portal.crew_overview"), false);
+  for (const id of ["portal.crew_overview", "portal.crew_schedule", "portal.crew_payouts", "project.crew_overview", "project.photos", "project.crew_signatures", "project.crew_payments"]) assert.ok(sales.has(id), id);
+  for (const id of ["portal.sales_overview", "portal.crew_receipts", "portal.crew_timesheets", "project.crew_materials", "project.crew_change_orders"]) assert.equal(sales.has(id), false, id);
 });
 
 test("crew roles have the project's Photos, keep their apps as given, and see Notes, the camera and the Agent (GP-563)", async () => {
@@ -475,7 +476,8 @@ test("the server gives each person their apps and gates routes by them", async (
     }
     assert.equal(await crew.client.outcome("GET", `${base}/media/storage`), APP_DENIED);
     assert.equal(await office.client.outcome("GET", `${base}/media/storage`), "200");
-    assert.equal(await crew.client.outcome("POST", `${base}/leads`, {}), APP_DENIED);
+    // The field app may start a lead, but only with sales.leads.create (docs/architecture/sales-app.md).
+    assert.equal(await crew.client.outcome("POST", `${base}/leads`, {}), "403 permission_denied");
     // Personal routes stay open to every member.
     assert.equal(await crew.client.outcome("GET", `${base}/notifications`), "200");
     assert.equal(await crew.client.outcome("GET", `/v1/workforce/organizations/${orgId}/access/me`), "200");

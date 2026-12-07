@@ -1,10 +1,10 @@
 {
   "kind": "visit_workflow",
   "id": "sales",
-  "revision": 1,
-  "sha256": "553c6e62b7f59f2e28f7aaafc918169b232400c7b48ba99ae1779498acd2aef1",
+  "revision": 2,
+  "sha256": "616de43f86f0432e2d6ba2716ad75122992a4f6b2145a38bf02b74e863e1f372",
   "title": "Sales Visit",
-  "updated_at": "2026-12-07T17:57:05.588Z",
+  "updated_at": "2026-12-07T19:42:04.771Z",
   "updated_by": "key:ck_7897b5259beb4fa3 agents:jack-pc",
   "data": {
     "enabled": true,
@@ -21,16 +21,25 @@
         "title": "On my way",
         "navigation_title": "En route",
         "kind": "status",
-        "description": "Let the customer know you are headed to the appointment.",
-        "action": {
-          "label": "I'm on my way",
-          "transition": "en_route",
-          "notify": {
-            "channel": "sms",
-            "message": "Hi {{customer.name}}, {{technician.name}} is on the way to your appointment at {{project.address}}.",
-            "customer_text": "on_my_way"
+        "description": "Optional: let the customer know you are on the way, or skip straight to Arrive.",
+        "actions": [
+          {
+            "id": "en_route",
+            "label": "I'm on my way",
+            "transition": "en_route",
+            "notify": {
+              "channel": "sms",
+              "message": "Hi {{customer.name}}, {{technician.name}} is on the way to your appointment at {{project.address}}.",
+              "customer_text": "on_my_way"
+            }
+          },
+          {
+            "id": "skip",
+            "label": "Skip",
+            "transition": "en_route_skipped",
+            "tone": "neutral"
           }
-        }
+        ]
       },
       {
         "id": "arrived",
@@ -44,66 +53,62 @@
         }
       },
       {
+        "id": "inspect",
+        "title": "Inspect and take photos",
+        "navigation_title": "Inspect",
+        "kind": "status",
+        "description": "Walk the property, take photos and complete the inspection checklist.",
+        "actions": [
+          {
+            "id": "inspected",
+            "label": "Inspection done",
+            "transition": "inspected"
+          }
+        ],
+        "target_tab": "photos"
+      },
+      {
         "id": "proposal",
-        "title": "Prepare the customer workflow",
+        "title": "Build the proposal",
         "navigation_title": "Proposal",
         "kind": "workflow",
-        "description": "Build or open the proposal, selections, payment, and authorization for this visit.",
+        "description": "Build the proposal for this customer.",
         "target_tab": "crew_signatures"
       },
       {
-        "id": "outcome",
-        "title": "Record the visit outcome",
-        "navigation_title": "Outcome",
-        "kind": "outcome",
-        "description": "Choose what needs to happen after this appointment.",
+        "id": "present",
+        "title": "Present",
+        "navigation_title": "Present",
+        "kind": "workflow",
+        "description": "Present on this device, email it, or send it to the customer's portal.",
+        "target_tab": "crew_signatures"
+      },
+      {
+        "id": "close",
+        "title": "Close and take the deposit",
+        "navigation_title": "Close",
+        "kind": "payment",
+        "description": "Collect the signature and the deposit.",
+        "target_tab": "crew_payments",
+        "requires": "payment_due"
+      },
+      {
+        "id": "disposition",
+        "title": "Finish the appointment",
+        "navigation_title": "Wrap up",
+        "kind": "complete",
+        "description": "Record how it went and what happens next.",
         "actions": [
           {
-            "id": "sold",
-            "label": "Sold — work authorized",
-            "transition": "sold",
-            "icon": "fa-circle-check",
-            "tone": "success"
-          },
-          {
-            "id": "follow_up",
-            "label": "Follow-up needed",
-            "transition": "follow_up",
-            "icon": "fa-phone",
-            "tone": "warning"
-          },
-          {
-            "id": "no_sale",
-            "label": "No sale",
-            "transition": "no_sale",
-            "icon": "fa-circle-xmark",
-            "tone": "neutral"
+            "id": "disposition",
+            "label": "Finish the appointment",
+            "transition": "completed",
+            "do": {
+              "type": "flow",
+              "flow_id": "sales_disposition"
+            }
           }
         ]
-      },
-      {
-        "id": "follow_up",
-        "title": "Customer follow-up",
-        "navigation_title": "Follow-up",
-        "kind": "follow_up",
-        "description": "This follow-up stays here until it is completed from your assigned to-do list.",
-        "when": {
-          "step_id": "outcome",
-          "action_ids": [
-            "follow_up"
-          ]
-        }
-      },
-      {
-        "id": "finish",
-        "title": "Finish the visit",
-        "navigation_title": "Done",
-        "kind": "complete",
-        "description": "Close the appointment after its customer workflow and next steps are recorded.",
-        "action": {
-          "label": "Complete visit",
-          "transition": "completed"
-        }
       }
     ]
   }

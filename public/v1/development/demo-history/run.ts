@@ -16,6 +16,8 @@ import { loadCompany, loadPayments, loadReports, SALES_STAGE_KEYS, type HistoryC
 const text = (value: unknown) => String(value ?? '').trim();
 const object = (value: unknown): JsonObject => value && typeof value === 'object' && !Array.isArray(value) ? value as JsonObject : {};
 const MIN = 60_000;
+/** Past sales appointments this recent are finished with the disposition flow; older ones predate it. */
+const DISPOSITION_DAYS = 45;
 const plus = (iso: string, ms: number) => new Date(+new Date(iso) + ms).toISOString();
 
 export interface HistoryInput {
@@ -302,6 +304,11 @@ class HistoryRun {
           confirmation: { required: false }, notes: `Meet ${plan.customer.first} at ${street}.`
         }, plan.appointment_at! < new Date(this.now).toISOString())));
         await stage('appointment', plan.contacted_at!, rep);
+        // The rep finishes a recent past sales appointment with the disposition flow (docs/architecture/sales-app.md).
+        const visitEnd = plus(plan.appointment_at!, 90 * MIN);
+        if (plan.kind !== 'repair' && visitEnd < new Date(this.now).toISOString() && +new Date(this.now) - +new Date(visitEnd) < DISPOSITION_DAYS * 86_400_000) {
+          await this.step('disposition', () => this.past(visitEnd, () => this.disposition(plan, projectId, rep)));
+        }
       }
     });
     // 3. Inspection: the measurement report.
@@ -614,6 +621,34 @@ class HistoryRun {
     const refs = Array.isArray(event.resource_refs) ? event.resource_refs.map(object) : [];
     if (!refs.some(r => text(r.kind) === 'user' && !text(r.name))) return event;
     return { ...event, resource_refs: await Promise.all(refs.map(async r => text(r.kind) !== 'user' || text(r.name) ? r : { ...r, name: text(object((await this.persona(text(r.id))).user).name) || text(object((await this.persona(text(r.id))).user).email) })) };
+  }
+
+  /** "Finish the appointment" (flow_template/sales_disposition) played as the rep, its answers from the plan. No work
+   *  engine runs here, so its effects (to-dos, lost) stay with the steps that record them. */
+  async disposition(plan: ProjectPlan, projectId: string, rep: string) {
+    const flows = await import('../../flows/runs.js');
+    const id = demoId(this.org, `${plan.key}:disposition`);
+    const auth = await this.persona(rep);
+    if (await flows.readRunView(auth, id).catch(() => null)) return;
+    let view: any = await flows.startRun(auth, { flow_id: 'sales_disposition', source: { kind: 'project', project_id: projectId } }, { id });
+    const pick = <T,>(list: T[], n: number) => list.filter((_, i) => (plan.index + i) % n === 0).slice(0, 2);
+    const lostEarly = !!plan.lost_at && !plan.proposal_at;
+    const reason = text(plan.lost_reason).toLowerCase();
+    // Answers by step: where the flow goes is read from the project as it stands at the end of the visit.
+    const lostReason = { lost_reason: reason.includes('insurance') ? 'insurance_denied' : reason.includes('wait') ? 'not_ready' : reason.includes('no-show') ? 'no_decision' : 'other' };
+    const byStep: Record<string, JsonObject> = {
+      how_it_went: { tactics: pick(['roof_photos', 'damage_found', 'good_better_best', 'warranty', 'financing', 'insurance_help'], 3), selling_points: pick(['warranty', 'reputation', 'materials', 'price', 'crew', 'financing'], 3),
+        objections: lostEarly ? ['timing'] : pick(['price', 'other_quotes', 'decision_maker', 'none'], 2), notes: plan.touches.find(t => t.kind === 'note')?.text || '' },
+      no_proposal: { decision_no_proposal: lostEarly ? 'lost' : 'send' },
+      proposal_out: { decision_proposal: plan.lost_at ? 'lost' : 'deciding' },
+      send: { send_by: (plan.proposal_at || plus(plan.appointment_at!, 2 * 86_400_000)).slice(0, 10) },
+      deciding: { call_back_on: plus(plan.appointment_at!, 3 * 86_400_000).slice(0, 10) },
+      lost: lostReason,
+      sold: {}
+    };
+    for (let i = 0; i < 6 && view.run.status === 'open'; i++) {
+      view = await flows.advanceRun(auth, id, { step_id: view.run.step_id, answers: byStep[view.run.step_id] || {}, revision: view.run.revision });
+    }
   }
 
   async call(plan: ProjectPlan, projectId: string, userId: string, name: string, notes = '', which = 'first') {

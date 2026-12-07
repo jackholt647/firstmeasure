@@ -36,9 +36,24 @@ const service = () => import("./service.js");
 
 /** Playing a flow can find and create contacts and leads, so it needs the same access as making a project. */
 export const canPlayFlows = (auth: PlatformAuthContext) => hasPermission(auth, "manage_projects") || hasPermission(auth, "view_projects");
-function requirePlayer(auth: PlatformAuthContext) {
-  if (!canPlayFlows(auth)) throw forbidden("flows_play_denied", "Playing a flow needs project access.");
+/**
+ * Who may play a run. Project access plays any flow. Without it, a person plays a staff flow about a project they are
+ * assigned to (and to the visit the run names, if it names one; docs/architecture/sales-app.md, "Flow access"): the run's
+ * subject must be that project, read from the stored project and run, and the flow may not find, make or read contacts,
+ * leads or projects (records blocks) or mount setup code. Its action blocks run as the person, checked as usual.
+ */
+const FIELD_REFUSED_FAMILIES = new Set(["records", "module"]);
+export function fieldPlayable(definition: FlowDefinition) {
+  if (definition.audience !== "staff" || definition.kind === "agentic") return false;
+  return definition.steps.every((step) => stepBlocks(step).every(({ block }) => !FIELD_REFUSED_FAMILIES.has(text(blockKind(block.kind)?.family))));
 }
+async function requirePlayer(auth: PlatformAuthContext, subject?: { definition: FlowDefinition; project_id: string; event_id?: string }) {
+  if (canPlayFlows(auth)) return;
+  if (subject && subject.project_id && fieldPlayable(subject.definition)
+    && await (await import("../workforce/assignment_scope.js")).userAssignedToProject(auth.orgId, auth.userId, subject.project_id, subject.event_id || "")) return;
+  throw forbidden("flows_play_denied", "Playing a flow needs project access, or an assignment on this run's project.");
+}
+const requireRunPlayer = (auth: PlatformAuthContext, loaded: Loaded) => requirePlayer(auth, { definition: loaded.definition, project_id: loaded.run.project_id, event_id: loaded.run.event_id });
 export const definitionHash = (definition: FlowDefinition) => `sha256:${sha256(stableJson(definition))}`;
 
 async function load(auth: PlatformAuthContext, runId: string): Promise<Loaded> {
@@ -286,7 +301,6 @@ async function log(auth: PlatformAuthContext, run: FlowRun, events: PendingEvent
  * an id made from the conversation and the thread named in the run's subject (agentic.ts, one run per conversation).
  */
 export async function startRun(auth: PlatformAuthContext, input: { flow_id: string; source?: unknown; test?: boolean }, options: { id?: string; subject?: JsonObject } = {}) {
-  requirePlayer(auth);
   const { readFlow, canEditFlows } = await service();
   const source = runSourceSchema.parse(input.source || {});
   const test = input.test === true || source.test === true;
@@ -301,6 +315,7 @@ export async function startRun(auth: PlatformAuthContext, input: { flow_id: stri
     if (test && (error as { code?: string }).code === "flow_not_found") return readFlow(auth.orgId, text(input.flow_id));
     throw error;
   });
+  await requirePlayer(auth, { definition: flow.definition, project_id: text(source.project_id), event_id: text(source.event_id) });
   if (source.project_id) await readDocument(auth.orgId, "projects", source.project_id);
   // A run on a call is the call's script: only someone who may change the call starts one, and the call keeps its id.
   const calls = source.call_id ? await import("../comms/calls/flow-runs.js") : null;
@@ -427,8 +442,8 @@ async function save(auth: PlatformAuthContext, run: FlowRun, revision: number) {
  * their fields, hands new actions to the work engine, then goes to the next step or ends the run with an outcome.
  */
 export async function advanceRun(auth: PlatformAuthContext, runId: string, input: { step_id: string; answers?: unknown; revision?: number }, options: { via?: "forward" } = {}) {
-  requirePlayer(auth);
   const loaded = await load(auth, runId);
+  await requireRunPlayer(auth, loaded);
   const { run, definition } = loaded;
   if (run.status !== "open") throw conflict("flow_run_finished", "This run has already finished.");
   const agentic = definition.kind === "agentic";
@@ -547,8 +562,8 @@ function leaveEffects(step: FlowStep) {
  * skips an effect. Answers are kept; nothing runs.
  */
 export async function jumpRun(auth: PlatformAuthContext, runId: string, input: { step_id: string; revision?: number }) {
-  requirePlayer(auth);
   const loaded = await load(auth, runId);
+  await requireRunPlayer(auth, loaded);
   const { run, definition } = loaded;
   if (run.status !== "open") throw conflict("flow_run_finished", "This run has already finished.");
   if (input.revision !== undefined && Number(input.revision) !== run.revision) throw conflict("flow_run_moved", "This run changed in another window. Reload it.");
@@ -587,8 +602,8 @@ const ready = (answer: unknown) => {
  * own). `after.to` then moves the run when its `when` holds.
  */
 export async function runButtonAction(auth: PlatformAuthContext, runId: string, input: { step_id: string; block_id: string; answers?: unknown; reason?: string; row?: string; revision?: number }) {
-  requirePlayer(auth);
   const loaded = await load(auth, runId);
+  await requireRunPlayer(auth, loaded);
   const { run, definition } = loaded;
   if (run.status !== "open") throw conflict("flow_run_finished", "This run has already finished.");
   if (text(input.step_id) !== run.step_id) throw conflict("flow_run_moved", "This run is on another step. Reload it.");
@@ -681,8 +696,8 @@ export async function forwardRun(auth: PlatformAuthContext, runId: string, input
  * outcome (an ended run is not rolled back) or past a block kind that refuses rollback (signatures, payments).
  */
 export async function rollbackRun(auth: PlatformAuthContext, runId: string, input: { to_event: number; reason?: string; revision?: number }) {
-  requirePlayer(auth);
   const loaded = await load(auth, runId);
+  await requireRunPlayer(auth, loaded);
   const { run, definition } = loaded;
   if (run.status !== "open") throw conflict("flow_rollback_finished", "This run has ended; its outcome is not rolled back.");
   if (input.revision !== undefined && Number(input.revision) !== run.revision) throw conflict("flow_run_moved", "This run changed in another window. Reload it.");
@@ -779,9 +794,13 @@ export async function flowAutomationsForEvent(event: JsonObject): Promise<Array<
   if (type !== "flow.step.completed" && type !== "flow.run.completed") return [];
   const run = await readRun(org, text(payload.run_id));
   if (!run || run.flow_id !== text(payload.flow_id)) return [];
-  const version = await readVersion(org, run.flow_id, run.flow_version);
-  if (!version) return [];
-  const definition = (await service()).parseFlow(version.definition);
+  // A run of a library flow the organization has not copied (version 0) plays the template it pinned; its effects are
+  // that template's. One changed since the run started is not run on the new definition.
+  const definition = run.flow_version === 0 ? await pinnedTemplate(run).catch(() => null) : await (async () => {
+    const version = await readVersion(org, run.flow_id, run.flow_version);
+    return version ? (await service()).parseFlow(version.definition) : null;
+  })();
+  if (!definition) return [];
   const context = { answers: run.answers, run: { id: run.id, kind: definition.kind, call_id: run.call_id, started_by: run.started_by }, user: { id: run.started_by } };
   if (type === "flow.step.completed") {
     const step = definition.steps.find((entry) => entry.id === text(payload.step_id));
@@ -795,7 +814,9 @@ export async function flowAutomationsForEvent(event: JsonObject): Promise<Array<
 }
 
 export async function runsFor(auth: PlatformAuthContext, filter: { flow_id?: string; project_id?: string }) {
-  requirePlayer(auth);
+  // Without project access, only the runs on a project this person is assigned to.
+  if (!canPlayFlows(auth) && !(filter.project_id && await (await import("../workforce/assignment_scope.js")).userAssignedToProject(auth.orgId, auth.userId, filter.project_id)))
+    throw forbidden("flows_play_denied", "Playing a flow needs project access, or an assignment on this run's project.");
   return listRuns(auth.orgId, { ...(filter.flow_id ? { flowId: filter.flow_id } : {}), ...(filter.project_id ? { projectId: filter.project_id } : {}) });
 }
 

@@ -880,7 +880,8 @@ async function allAssignedProjects(orgId: string, actor: CrewActor) {
     const project = projectData(document);
     // Production-scope actors see every scheduled work event (worked on by
     // anybody); everyone else sees only their own or their group's work.
-    const events = production ? projectWorkEvents(project) : assignedWorkEvents(project, actor);
+    // A salesperson's own sales appointments count as their work, as they do for a single project (assignedProject).
+    const events = production ? projectWorkEvents(project) : [...assignedWorkEvents(project, actor), ...assignedSalesAppointmentEvents(project, { userId: actor.ctx.userId })];
     return { project, events, shared: shared.has(cleanText(document.id)) };
   }).filter((entry) => entry.events.length > 0 || entry.shared);
 }
@@ -2223,6 +2224,8 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
     const updatedProjectData = visitNotes && !priorNotes.includes(visitNotes)
       ? { ...projectDataValue, notes: [priorNotes, visitNotes].filter(Boolean).join("\n") }
       : projectDataValue;
+    // An optional step passed over (On my way: `en_route_skipped`) is done without changing where the visit stands.
+    const skipped = transition.endsWith("_skipped");
     const stepResults = {
       ...asObject(previousState.step_results),
       [stepId]: {
@@ -2230,6 +2233,7 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
         action_id: requestedActionId,
         transition,
         completed_at: now,
+        ...(skipped ? { skipped: true } : {}),
         ...(visitNotes ? { notes:visitNotes } : {}),
         ...(cleanText(body.follow_up_due_at || body.followUpDueAt) ? { follow_up_due_at:cleanText(body.follow_up_due_at || body.followUpDueAt) } : {}),
         ...(Object.keys(notification).length ? { notification } : {}),
@@ -2242,7 +2246,7 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
     };
     const nextState = {
       ...previousState,
-      status: transition || cleanText(previousState.status || "in_progress"),
+      status: skipped ? cleanText(previousState.status) || "scheduled" : transition || cleanText(previousState.status || "in_progress"),
       completed_step_ids: [...completedIds],
       current_step_id: transition === "follow_up" ? "" : cleanText(nextStep?.id || step.id),
       step_results: stepResults,
