@@ -291,10 +291,43 @@ test("assistant attachments reach the model and stay bound to their conversation
     assert.equal(currentUser.role, "user");
     assert.equal(currentUser.content[1].type, "input_image");
     assert.match(currentUser.content[1].image_url, /^data:image\/png;base64,/);
+    // GP-595: the model is told each attachment's media id, so a tool can act on the file.
+    assert.match(currentUser.content[0].text, new RegExp(`\\[Attached files: photo\\.png \\(image/png, media_id ${attachmentId}\\)\\]`));
     const search = await client.request("GET", `/v1/assistant/organizations/${orgId}/search?q=Look%20at%20this`);
     assert.ok(search.matches.some((match: Record<string, unknown>) => match.thread_id === threadId));
     assert.ok(search.threads.some((thread: Record<string, unknown>) => thread.id === threadId));
   } finally { mock.restore(); }
+});
+
+test("the assistant files a receipt attached in its conversation as the person (GP-595)", async () => {
+  const client = createSessionClient();
+  const { orgId } = await register(client);
+  const threadId = (await client.request("POST", `/v1/assistant/organizations/${orgId}/threads`, {})).thread.id as string;
+  const boundary = "assistant-receipt-boundary";
+  const payload = Buffer.concat([
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="receipt.png"\r\nContent-Type: image/png\r\n\r\n`),
+    Buffer.from("receipt-image-bytes"),
+    Buffer.from(`\r\n--${boundary}--\r\n`)
+  ]);
+  const uploaded = await client.multipart(`/v1/assistant/organizations/${orgId}/threads/${threadId}/attachments`, payload, boundary);
+  const mediaId = JSON.parse(uploaded.body).attachment.media_id as string;
+  const mock = mockOpenAI([
+    { output: [functionCall("platform_invoke", { action: "receipts.file", target: { scope: "organization", organizationId: orgId }, input: { media_id: mediaId, total_cents: 1999 } }, "call_file")] },
+    { output: [functionCall("report_result", { status: "success", summary: "Filed." }, "call_done")] },
+    { output: [messageOutput("Filed your receipt.")] }
+  ]);
+  let toolOutput: any = null;
+  try {
+    await client.request("POST", `/v1/assistant/organizations/${orgId}/threads/${threadId}/messages`, { message: "Here is a receipt, file it for me", attachments: [mediaId] });
+    // Other model calls (titles, suggestions) may come first: find the turn that carried the tool's result.
+    const output = mock.calls.flatMap((call: any) => call.input || []).find((item: any) => item.type === "function_call_output" && item.call_id === "call_file");
+    toolOutput = JSON.parse(output.output);
+  } finally { mock.restore(); }
+  const receipt = toolOutput.value?.receipt || toolOutput.result?.value?.receipt || toolOutput.receipt;
+  assert.ok(receipt?.id, `receipt filed: ${JSON.stringify(toolOutput).slice(0, 400)}`);
+  assert.equal(receipt.total_cents, 1999);
+  const listed = await client.request("GET", `/v1/payments/organizations/${orgId}/receipts`);
+  assert.ok(listed.receipts.some((row: any) => row.id === receipt.id && row.uploaded_by?.user_id));
 });
 
 test("personal instructions and saved memories persist across assistant threads", async () => {

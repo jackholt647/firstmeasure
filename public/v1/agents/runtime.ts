@@ -296,6 +296,18 @@ export type AgentTurnInput = {
   signal?: AbortSignal;
 };
 
+/**
+ * The files a person attached to a message, by media id, so a tool can act on them later in the conversation
+ * (GP-595: "file these receipts" hands each picture to receipts.file). The bytes reach the model as content parts.
+ */
+function attachmentNote(message: JsonObject) {
+  if (cleanText(message.role) !== "user") return "";
+  const files = (Array.isArray(asObject(message.data).attachments) ? asObject(message.data).attachments as unknown[] : [])
+    .map(asObject).filter((file) => cleanText(file.media_id)).slice(0, 5);
+  if (!files.length) return "";
+  return `\n\n[Attached files: ${files.map((file) => `${cleanText(file.file_name) || "file"} (${cleanText(file.content_type) || "unknown type"}, media_id ${cleanText(file.media_id)})`).join("; ")}]`;
+}
+
 export async function runAgentTurn(agentId: string, turn: AgentTurnInput): Promise<AgentTurnResult> {
   const token = randomUUID();
   if (!await acquireAgentThread(agentId, turn.orgId, turn.threadId, token)) {
@@ -392,7 +404,7 @@ async function runClaimedAgentTurn(agentId: string, turn: AgentTurnInput, checkL
   const history = (await listAgentMessages(agentId, turn.orgId, turn.threadId, { limit: loop.historyLimit ?? 40 }))
     .map((message) => asObject(message))
     .filter((message) => ["user", "assistant"].includes(cleanText(message.role)))
-    .map((message) => ({ role: cleanText(message.role), content: String(message.content || "") }));
+    .map((message) => ({ role: cleanText(message.role), content: String(message.content || "") + attachmentNote(message) }));
   const last = history[history.length - 1];
   if (last && cleanText(turn.turnNote) && last.role === "user") {
     last.content = `${last.content}${turn.turnNote}`;

@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 
 import { readOrganizationConnection } from "../connections/storage.js";
-import type { PlatformAuthContext } from "../platform/auth.js";
+import { seesEveryProject, type PlatformAuthContext } from "../platform/auth.js";
 import { badRequest, conflict, forbidden, notFound } from "../platform/errors.js";
 import {
   readBranchModule,
@@ -120,9 +120,35 @@ const RECEIPT_ASSOCIATION_KINDS = new Set([
   "organization"
 ]);
 
-function canManageProjectReceipts(ctx: PlatformAuthContext) {
+/** Attaching receipts to any project and reviewing them (the office). */
+export function canManageProjectReceipts(ctx: PlatformAuthContext) {
   const permissions = asObject(ctx.permissions);
   return permissions["*"] === true || permissions.manage_projects === true || permissions.manage_company_settings === true;
+}
+
+/** Who keeps the organization's receipt library (every receipt, not only their own). */
+export function canManageOrganizationReceipts(ctx: Pick<PlatformAuthContext, "role" | "permissions">) {
+  const permissions = asObject(ctx.permissions);
+  return ["owner", "admin", "super_admin"].includes(cleanText(ctx.role).toLowerCase())
+    || permissions["*"] === true
+    || permissions.view_projects === true
+    || permissions.manage_projects === true
+    || permissions.manage_company_settings === true;
+}
+
+/** Uploading and reading one's own receipts: the receipt routes and the published receipt actions (GP-595). */
+export function requireReceiptUploadAccess(ctx: PlatformAuthContext) {
+  // People who work with every project keep the receipt library. Anyone else
+  // needs the receipt permission, including any explicit per-user denial
+  // layered over a role.
+  if (seesEveryProject(ctx)) return;
+  const permissions = asObject(ctx.permissions);
+  const permission = "crew.receipts.upload";
+  const allowed = permissions[permission] === true
+    || (permissions[permission] !== false && permissions["*"] === true);
+  if (!allowed) {
+    throw forbidden("crew_permission_denied", "This user does not have access to Crew receipts.", { permission });
+  }
 }
 
 const receiptUploadTails = new Map<string, Promise<void>>();
