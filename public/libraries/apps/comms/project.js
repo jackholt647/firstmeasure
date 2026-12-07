@@ -573,9 +573,15 @@
     `;
   }
 
+  // GP-623: the shared settings window every app's gear opens (AppChrome.settingsModal), sized by its content;
+  // renderLeft draws the project's settings into it and closing it leaves the tab as it was.
   function openCommsSettings(){
-    const ui=Portal.CommunicationsUI;if(!ui)return;
-    state.settingsDrawer=ui.dialog('Project communication settings','<div data-project-comms-settings></div>',null);
+    if(state.settingsDrawer||typeof window.AppChrome?.settingsModal!=='function')return;
+    const modal=window.AppChrome.settingsModal({id:'project-comms-settings',size:'small',
+      title:(globalThis.PlatformLanguage?.text("comms","m_c4955421e825c8","Project communication settings") ?? "Project communication settings"),
+      render:(body)=>{body.innerHTML='<div data-project-comms-settings></div>';},
+      onClose:()=>{if(state.settingsDrawer===modal)state.settingsDrawer=null;}});
+    state.settingsDrawer=modal;
     renderLeft({force:true});
   }
 
@@ -2653,7 +2659,7 @@
   ];
 
   function leftContentRoot(){
-    return state.settingsDrawer?.querySelector('[data-project-comms-settings]')||null;
+    return state.settingsDrawer?.body?.querySelector('[data-project-comms-settings]')||null;
   }
   function legacyLeftContentRoot(){
     // The left region app can render after our mount; resolve lazily.
@@ -2693,7 +2699,7 @@
   let leftRetries = 0;
   function renderLeft(options = {}){
     if (!state.active || !state.mounted) return;
-    if(!state.settingsDrawer?.isConnected)return;
+    if(!state.settingsDrawer?.body?.isConnected)return;
     const target = leftContentRoot();
     if (!target) {
       // The left region app can mount after us on a direct deep link; retry
@@ -2909,7 +2915,7 @@
   }
 
   function reset(){
-    state.settingsDrawer?.close();state.settingsDrawer?.remove();state.settingsDrawer=null;
+    state.settingsDrawer?.close();state.settingsDrawer=null;
     state.callsHandle?.destroy();state.callsHandle=null;
     state.view = 'overview';
     state.overview = null;
