@@ -40,7 +40,7 @@
 .fm-dal-host{position:relative}
 .fm-dal-bar{position:absolute;left:0;right:0;top:0;height:2px;overflow:hidden;opacity:0;transition:opacity .25s ease;z-index:6;pointer-events:none}
 .fm-dal-bar::after{content:'';position:absolute;top:0;bottom:0;left:-30%;width:30%;background:linear-gradient(90deg,transparent,var(--fm-primary,#2563eb),transparent);animation:fm-dal-sweep 1.4s ease-in-out infinite}
-.fm-dal-pill{position:absolute;top:12px;left:50%;z-index:6;display:inline-flex;align-items:center;gap:8px;padding:6px 12px 6px 10px;border-radius:999px;background:rgba(17,24,39,.86);color:#fff;font:500 12.5px/1.2 Inter,system-ui,-apple-system,sans-serif;box-shadow:0 6px 18px rgba(15,23,42,.18);pointer-events:none;white-space:nowrap;opacity:0;transform:translate(-50%,-6px);transition:opacity .25s ease,transform .25s ease}
+.fm-dal-pill{position:absolute;top:var(--fm-dal-top,12px);left:50%;z-index:6;display:inline-flex;align-items:center;gap:8px;padding:6px 12px 6px 10px;border-radius:999px;background:rgba(17,24,39,.86);color:#fff;font:500 12.5px/1.2 Inter,system-ui,-apple-system,sans-serif;box-shadow:0 6px 18px rgba(15,23,42,.18);pointer-events:none;white-space:nowrap;opacity:0;transform:translate(-50%,-6px);transition:opacity .25s ease,transform .25s ease}
 .fm-dal-dot{width:7px;height:7px;border-radius:50%;background:#60a5fa;animation:fm-dal-pulse 1.2s ease-in-out infinite}
 .fm-dal-working>.fm-dal-bar{opacity:1}
 .fm-dal-working>.fm-dal-pill{opacity:1;transform:translate(-50%,0)}

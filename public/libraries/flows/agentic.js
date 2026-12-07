@@ -340,6 +340,9 @@
       .fmaf:not(.is-phone)[data-layout=expanded] .fmaf-head>:not(.fmaf-titles,.fmaf-break){pointer-events:auto}
       .fmaf:not(.is-phone)[data-layout=expanded] .fmaf-ws:not([data-side=right])>.fma-ws-content{margin-top:calc(-1 * var(--fmaf-head-h,62px))}
       .fmaf:not(.is-phone)[data-layout=expanded] .fmaf-pane{padding:0}
+      /* The header's buttons float over the pane's top: a pane's own status (the document's "Working on your document…",
+         doc-agent-live) goes under them, not behind them (GP-612). */
+      .fmaf:not(.is-phone)[data-layout=expanded] .fmaf-ws:not([data-side=right]) .fmaf-pane{--fm-dal-top:calc(var(--fmaf-head-h,62px) + 6px)}
       .fmaf:not(.is-phone)[data-layout=expanded] .fmaf-ws[data-side=right] .fmaf-pane{padding-top:12px}
       .fmaf:not(.is-phone)[data-layout=expanded] .fmaf-head :is(.fmaf-chips,.fmaf-tool:not(.fmaf-back)){height:36px;box-sizing:border-box;border-radius:12px;background:rgba(22,29,43,.86);color:#d6deec;box-shadow:0 8px 22px rgba(0,0,0,.25);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
       .fmaf:not(.is-phone)[data-layout=expanded] .fmaf-head .fmaf-tool:hover{background:rgba(22,29,43,.96);color:#fff}
