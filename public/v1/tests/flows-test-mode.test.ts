@@ -69,6 +69,10 @@ test("the assistant builds a flow and its button in test mode, only its owner se
   const saved = await call("flows_save_draft", building, { definition: JSON.stringify(definition) });
   assert.equal(saved.ok, true, JSON.stringify(saved));
   const flowId = saved.flow_id as string;
+  // The reply carries a preview card for the assistant's large view (global-assistant.md "Large view"), once per flow.
+  await call("flows_save_draft", building, { flow_id: flowId, definition: JSON.stringify(definition) });
+  const previews = (building.renders as any[]).filter((render) => render.type === "preview");
+  assert.deepEqual(previews, [{ type: "preview", kind: "flow", flow_id: flowId, version: saved.version + 1, title: "Roof check", test: true }]);
   const added = await call("slots_draft_item", building, { slot: SLOT, change: "add", label: "Roof check", icon: "fa-clipboard-check", flow_id: flowId });
   assert.equal(added.ok, true, JSON.stringify(added));
   assert.ok(String(added.item_id).startsWith("org:"));
@@ -92,6 +96,17 @@ test("the assistant builds a flow and its button in test mode, only its owner se
   const { readSlotOverlay } = await import("../platform/slots/store.js");
   assert.equal(await readSlotOverlay(ORG, SLOT), null, "nothing published yet");
 
+  // The flow editor in the large view saves into the same test draft (the flows API's test_draft): still unpublished,
+  // and the draft now points at the edited version. Someone without company settings cannot.
+  const { saveFlowInTestDraft } = await import("../flows/authoring.js");
+  const latest = saved.version + 1;
+  await assert.rejects(saveFlowInTestDraft(player, { id: flowId, definition, expected_version: latest }), (e: any) => e.code === "flows_test_draft");
+  const edited = await saveFlowInTestDraft(owner, { id: flowId, definition: { ...definition, description: "Walk the roof slowly." }, expected_version: latest });
+  assert.equal(edited.version, latest + 1);
+  await assert.rejects(readFlow(ORG, flowId), (e: any) => e.code === "flow_not_published");
+  const drafted = await call("test_mode_list", run(owner, "what is in my draft"));
+  assert.equal(drafted.changes.find((change: any) => change.kind === "flow").version, edited.version, JSON.stringify(drafted));
+
   // Publish is refused without the person's yes, with a quote that is not theirs, and in the turn that built it.
   assert.match(JSON.stringify(await call("test_mode_publish", building, { approval: "add a workflow for roof checks" })), /changed in this turn/);
   assert.match(JSON.stringify(await call("test_mode_publish", run(owner, "Looks odd, not yet"), { approval: "not yet" })), /does not approve/);
@@ -105,7 +120,7 @@ test("the assistant builds a flow and its button in test mode, only its owner se
   assert.equal(published.approved_by, "Olive Owner");
   const overlay = await readSlotOverlay(ORG, SLOT);
   assert.equal(overlay!.added[0]!.id, added.item_id);
-  assert.equal((await readFlow(ORG, flowId)).version, saved.version, "the draft version now plays");
+  assert.equal((await readFlow(ORG, flowId)).version, edited.version, "the draft version now plays");
   const { listChangesets } = await import("../edit-mode/store.js");
   const [changeset] = await listChangesets(ORG);
   assert.deepEqual(changeset!.targets.map((target) => target.target).sort(), [`flowdef:${flowId}`, `slot:${SLOT}`]);

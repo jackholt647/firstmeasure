@@ -42,15 +42,25 @@ export const registerFlowsApi: FastifyPluginAsync = async (app) => {
     const version = Number(query(request, "version")) || undefined;
     return { ok: true, flow: await readFlow(ctx.orgId, param(request, "flowId"), { ...(version ? { version } : {}), latest: query(request, "latest") === "1" && canEditFlows(ctx) }) };
   });
-  const saveBody = z.object({ definition: z.unknown(), publish: z.boolean().optional(), expected_version: z.number().int().min(0).optional() }).strict();
+  // test_draft (the assistant's large view, global-assistant.md "Large view"): the save is an unpublished version that the
+  // person's test draft then points at, as flows_save_draft does, so editing a workflow the assistant built in test mode
+  // never publishes it.
+  const saveBody = z.object({ definition: z.unknown(), publish: z.boolean().optional(), expected_version: z.number().int().min(0).optional(), test_draft: z.boolean().optional() }).strict();
+  async function save(ctx: Awaited<ReturnType<typeof auth>>, input: z.infer<typeof saveBody> & { id?: string }) {
+    const { test_draft: testDraft, ...rest } = input;
+    if (!testDraft) return saveFlow(ctx, rest);
+    const { saveFlowInTestDraft } = await import("./authoring.js");
+    return saveFlowInTestDraft(ctx, rest);
+  }
   app.post("/organizations/:orgId/flows", async (request, reply) => {
     const input = saveBody.extend({ id: z.string().max(80).optional() }).parse(request.body ?? {});
+    const ctx = await auth(request);
     reply.code(201);
-    return { ok: true, flow: await saveFlow(await auth(request), input) };
+    return { ok: true, flow: await save(ctx, input) };
   });
   app.put("/organizations/:orgId/flows/:flowId", async (request) => {
     const input = saveBody.parse(request.body ?? {});
-    return { ok: true, flow: await saveFlow(await auth(request), { ...input, id: param(request, "flowId") }) };
+    return { ok: true, flow: await save(await auth(request), { ...input, id: param(request, "flowId") }) };
   });
   // Launch points (GP-320, flows.md "Launch points"): a place that opens a flow, its candidates and which one launches.
   // Routes declare their access in their options (as /v1/platform's slots), ready for when /v1/flows is a covered prefix.

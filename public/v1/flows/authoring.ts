@@ -250,10 +250,12 @@ export const authoringTools: AgentTool[] = [
     const id = cleanText(args.flow_id).toLowerCase() || `flow_${slug(parsed.data.name)}_${random()}`;
     if (!/^[a-z0-9_.-]{1,80}$/.test(id)) return toolError("flow_id uses lowercase letters, numbers, dots, dashes and underscores.");
     const current = await readFlow(ctx.orgId, id, { latest: true }).catch(() => null);
-    const saved = await saveFlow(ctx, { id, definition: parsed.data, publish: false, newFlowStyle: true, ...(current && current.version ? { expected_version: current.version } : {}) });
-    await (await testMode()).changeTestDraft(ctx, [{ target: `flowdef:${id}`, op: "set", path: ["version"], value: saved.version }]);
+    const saved = await saveFlowInTestDraft(ctx, { id, definition: parsed.data, newFlowStyle: true, ...(current && current.version ? { expected_version: current.version } : {}) });
     run.scratch.testDraftChanged = true;
     run.changeLog.push(cleanText(args.change_note) || `In test mode: saved the workflow "${saved.name}".`);
+    // A preview card in the conversation: a tap opens the assistant's large view with the workflow's editor beside it.
+    const others = run.renders.filter((render) => !(asObject(render).type === "preview" && asObject(render).flow_id === saved.id));
+    run.renders.splice(0, run.renders.length, ...others, { type: "preview", kind: "flow", flow_id: saved.id, version: saved.version, title: String(saved.name || "").slice(0, 80), test: true });
     return { ok: true, test: true, flow_id: saved.id, version: saved.version, warnings: flowFit(parsed.data).map((issue) => (issue as { message?: string }).message || issue).slice(0, 8),
       next: "Put it where people open it: slots_list, then slots_draft_item change add with this flow_id." };
   }),
@@ -285,10 +287,24 @@ export const authoringTools: AgentTool[] = [
   })
 ];
 
+/**
+ * Saves a flow as an unpublished version and points the person's test draft at it: flows_save_draft, and the flow editor
+ * in the assistant's large view (`test_draft` on the flows API, global-assistant.md "Large view"). Nobody else plays it
+ * until the draft is published with the person's yes.
+ */
+export async function saveFlowInTestDraft(ctx: PlatformAuthContext, input: { id?: string; definition?: unknown; expected_version?: number; newFlowStyle?: boolean }) {
+  const { authoringAccess } = await import("../edit-mode/access.js");
+  if (!authoringAccess(ctx).allowed) throw forbidden("flows_test_draft", "Changing a workflow in test mode needs company settings.");
+  const saved = await saveFlow(ctx, { ...input, publish: false });
+  await (await testMode()).changeTestDraft(ctx, [{ target: `flowdef:${saved.id}`, op: "set", path: ["version"], value: saved.version }]);
+  return saved;
+}
+
 export const authoringInstructions = `## Building a workflow and its button (test mode)
 A workflow needs two things: WHAT it is (a flow) and WHERE people open it (a button in a slot: which app, which header, toolbar or menu, its label and icon). People rarely say where. When they don't, propose a place in one sentence ("I'll put a Roof check button in the project's Operations header, after Schedule. OK?") or ask; use slots_list to see the places and what is in them. Never pick a business rule for them (who may see it, when it applies): those are settings and data they choose.
 How to do it (how-to build_workflow_with_button):
-1. flows_guide, then flows_save_draft with the whole flow. 2. slots_list for the app, then slots_draft_item change add with the flow_id. 3. Take them there: call platform_navigate with what slots_draft_item returns (it minimizes a project window rather than closing it), or tell them where to look. 4. Say: "I added the button and the workflow in test mode. Only you see it, marked Test. Try it out: it walks the whole workflow but changes nothing." 5. Ask: "Should I publish this and hook it up?" 6. Only when their next message says yes, test_mode_publish quoting their words. Changes they ask for after trying it go into the same draft (flows_save_draft again, slots_draft_item restyle or move); then ask again. test_mode_discard if they don't want it.`;
+1. flows_guide, then flows_save_draft with the whole flow. 2. slots_list for the app, then slots_draft_item change add with the flow_id. 3. Take them there: call platform_navigate with what slots_draft_item returns (it minimizes a project window rather than closing it), or tell them where to look. 4. Say: "I added the button and the workflow in test mode. Only you see it, marked Test. Try it out: it walks the whole workflow but changes nothing." 5. Ask: "Should I publish this and hook it up?" 6. Only when their next message says yes, test_mode_publish quoting their words. Changes they ask for after trying it go into the same draft (flows_save_draft again, slots_draft_item restyle or move); then ask again. test_mode_discard if they don't want it.
+Every flows_save_draft puts a preview card for the workflow under your reply: tapping it opens the large view, the conversation on the left and the workflow (editable) on the right. When you have built or changed one, offer it in a few words, e.g. "I have a preview of it. Do you want to view it?"; never paste the definition. The person may edit it there themselves: always start a change from flows_get.`;
 
 /** The listing is used by tests too. */
 export { slotListing };

@@ -25,6 +25,8 @@
   // An agentic flow the assistant starts (GP-342, agentic_flow_start: "order a report"), opened over the page.
   const agenticScriptUrl = new URL('../flows/agentic.js?v=20261203-gp466', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
   let agenticScriptLoading;
+  // The flow editor the large view shows a workflow in (global-assistant.md "Large view"), loaded on first use.
+  const flowsScriptBase = new URL('../flows/', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
   async function ensureBookingWidget(){
     if (window.FirstMateBooking) return;
     await (bookingScriptLoading ||= new Promise((resolve, reject) => {
@@ -671,6 +673,8 @@
   let draftProject = !projectId && typeof surface.ensureProject === 'function';
   const projectSurface = () => !!projectId || draftProject;
   let tabQuestions = null;
+  // The large view while it is open (global-assistant.md "Large view"), else null.
+  let large = null;
   let document = surface.container?.ownerDocument || window.document;
   let promoted = false, transferring = false;
   let transferBarrier=Promise.resolve(), releaseTransfer=null;
@@ -974,6 +978,7 @@
     panel = chatPanel(panel);
     if (panel.id) panelRegistry.set(clean(panel.id), panel);
     return `<article class="fma-panel${options.inline ? ' inline' : ''}"${options.itemId ? ` data-board-item="${esc(options.itemId)}"` : ''}>
+      ${options.inline && largeAvailable() && !large ? `<button type="button" class="fma-icon-btn fma-panel-large" data-fma-preview="panel:${esc(panel.id)}" title="${largeHtml('large_panel_open', 'Open full screen')}" aria-label="${largeHtml('large_panel_open', 'Open full screen')}"><i class="fas fa-expand" aria-hidden="true"></i></button>` : ''}
       <button type="button" class="fma-icon-btn fma-floating-close" ${options.itemId ? `data-board-close="${esc(options.itemId)}"` : `data-panel-dismiss="${esc(panel.id)}"`} title="Close" aria-label="Close ${esc(panel.title)}"><span aria-hidden="true">&#215;</span></button>
       <div class="fma-panel-body" data-panel-id="${esc(panel.id)}" data-rendered-width="${options.width || 360}">${panelBodyHtml(panel, options.width || 360, options)}</div>
     </article>`;
@@ -1436,6 +1441,70 @@
       @media(max-width:420px){.fma-drawer[data-voice=true] .fma-head .fm-window-controls button,.fma-drawer[data-voice=true] .fma-head .fma-visuals-toggle{width:24px;} .fma-drawer[data-voice=true] .fma-head{gap:4px;}}
       @media (prefers-reduced-motion:reduce){.fma-compose-shell textarea{transition:none;}.fma-anim,.fma-panel.flash{animation:none;}}
 
+      /* The large view (global-assistant.md "Large view"): a preview card, the Full Screen pill, the modal. */
+      .fma-preview{display:flex;align-items:center;gap:10px;width:100%;max-width:440px;margin:6px 0 2px;padding:9px 10px 9px 9px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;color:#101828;font:inherit;text-align:left;cursor:pointer;box-shadow:0 1px 2px rgba(16,24,40,.05);transition:border-color .15s,box-shadow .15s,transform .15s;box-sizing:border-box;}
+      .fma-preview:hover{border-color:var(--primary-readable,var(--primary,#175cd3));box-shadow:0 4px 14px rgba(16,24,40,.08);transform:translateY(-1px);}
+      .fma-preview:focus-visible{outline:2px solid var(--primary-readable,var(--primary,#175cd3));outline-offset:2px;}
+      .fma-preview.is-active{border-color:var(--primary-readable,var(--primary,#175cd3));background:color-mix(in srgb,var(--primary,#175cd3) 5%,#fff);}
+      .fma-preview-icon{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:color-mix(in srgb,var(--primary,#175cd3) 12%,#fff);color:var(--primary-readable,var(--primary,#175cd3));font-size:14px;}
+      .fma-preview-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;}
+      .fma-preview-text b{font-size:13px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+      .fma-preview-text span{font-size:12px;color:#475467;line-height:1.3;}
+      .fma-preview-go{flex:none;display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;background:var(--primary,#175cd3);color:#fff;font-size:12px;font-weight:650;}
+      .fma-preview.is-active .fma-preview-go{background:transparent;color:var(--primary-readable,var(--primary,#175cd3));padding:5px 4px;}
+      .fma-panel>.fma-panel-large{position:absolute;right:38px;top:8px;z-index:2;width:24px;height:24px;min-width:24px;min-height:24px;border-radius:7px;background:#fff;border:1px solid #e4e7ec;box-shadow:0 1px 3px #10182812;color:#667085;font-size:11px;}
+      .fma-panel>.fma-panel-large:hover{color:var(--primary-readable,var(--primary,#175cd3));}
+      .fma-large-row{display:flex;justify-content:flex-end;padding:0 2px 5px;}
+      .fma-large-row[hidden],.fma-large-pill[hidden]{display:none!important;}
+      .fma-large-pill{flex:none;margin-left:auto;display:inline-flex;align-items:center;gap:6px;min-height:26px;padding:3px 11px;border:0;border-radius:14px;background:var(--primary,#175cd3);color:#fff;font:inherit;font-size:12px;font-weight:650;line-height:1.2;cursor:pointer;box-shadow:0 1px 3px rgba(16,24,40,.12);transition:filter .15s,transform .15s;}
+      .fma-large-pill:hover{filter:brightness(1.08);transform:translateY(-1px);}
+      .fma-large-pill:focus-visible{outline:2px solid var(--primary,#175cd3);outline-offset:2px;}
+      .fma-large-pill i{font-size:11px;}
+      .fma-large{position:fixed;inset:0;z-index:2147483250;display:flex;align-items:stretch;justify-content:center;padding:clamp(0px,2.4vw,28px);box-sizing:border-box;}
+      .fma-large-backdrop{position:absolute;inset:0;background:rgba(16,24,40,.45);opacity:0;transition:opacity .22s ease;}
+      .fma-large-dialog{position:relative;flex:1;max-width:1680px;min-width:0;display:flex;flex-direction:column;background:#fff;border-radius:16px;box-shadow:0 24px 64px rgba(16,24,40,.28);overflow:hidden;container-type:inline-size;container-name:fma-large;opacity:0;transform:translateY(10px) scale(.985);transition:opacity .22s ease,transform .26s cubic-bezier(.22,1,.36,1);}
+      .fma-large.is-open .fma-large-backdrop{opacity:1;}
+      .fma-large.is-open .fma-large-dialog{opacity:1;transform:none;}
+      .fma-large-head{flex:none;display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 10px 8px 16px;border-bottom:1px solid #eaecf0;box-sizing:border-box;}
+      .fma-large-name{flex:none;display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:650;color:#101828;}
+      .fma-large-name i{color:var(--primary-readable,var(--primary,#175cd3));}
+      .fma-large-tabs{flex:1;min-width:0;display:flex;justify-content:flex-end;gap:6px;overflow-x:auto;scrollbar-width:none;}
+      .fma-large-tab{flex:none;display:inline-flex;align-items:center;gap:6px;max-width:220px;min-height:30px;padding:4px 11px;border:1px solid #e4e7ec;border-radius:999px;background:#fff;color:#344054;font:inherit;font-size:12px;font-weight:600;cursor:pointer;}
+      .fma-large-tab span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+      .fma-large-tab.is-active{border-color:transparent;background:color-mix(in srgb,var(--primary,#175cd3) 12%,#fff);color:var(--primary-readable,var(--primary,#175cd3));}
+      .fma-large-tools{flex:none;display:inline-flex;gap:4px;margin-left:auto;}
+      .fma-large-tabs:not(:empty)+.fma-large-tools{margin-left:6px;}
+      .fma-large-btn{display:grid;place-items:center;width:34px;height:34px;border:0;border-radius:9px;background:transparent;color:#475467;font-size:15px;cursor:pointer;}
+      .fma-large-btn:hover{background:#f2f4f7;color:#101828;}
+      .fma-large-btn:focus-visible{outline:2px solid var(--primary,#175cd3);outline-offset:1px;}
+      .fma-large-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(320px,34%) minmax(0,1fr);}
+      .fma-large-chat{min-width:0;min-height:0;display:flex;flex-direction:column;background:#f9fafb;border-right:1px solid #eaecf0;}
+      .fma-large-content{position:relative;min-width:0;min-height:0;overflow:auto;display:flex;flex-direction:column;background:#fff;}
+      .fma-large-content[data-kind=panel]{background:#f9fafb;}
+      .fma-large-flow{flex:1;min-height:0;display:flex;flex-direction:column;}
+      .fma-large-flow>*{flex:1;min-height:0;}
+      .fma-large-panel{padding:24px;}
+      .fma-large-empty{margin:auto;max-width:340px;padding:32px 20px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;color:#667085;font-size:13px;line-height:1.45;}
+      .fma-large-empty i{font-size:22px;color:#98a2b3;}
+      .fma-large-empty b{color:#101828;font-size:15px;font-weight:650;}
+      .fma-large-empty.is-error i{color:#d92d20;}
+      .fma-large .fma-drawer.fma-in-large,.fma-large .fma-drawer.fma-in-large[hidden]{position:relative!important;inset:auto!important;left:auto!important;right:auto!important;top:auto!important;bottom:auto!important;width:auto!important;height:auto!important;max-width:none!important;max-height:none!important;flex:1!important;min-height:0!important;margin:0!important;padding:0!important;transform:none!important;opacity:1!important;pointer-events:auto!important;display:flex!important;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;}
+      .fma-large .fma-drawer.fma-in-large:after{display:none!important;}
+      .fma-large .fma-drawer.fma-in-large .fma-dock-split{display:none!important;}
+      .fma-large .fma-drawer.fma-in-large:not([data-voice=true]) .fma-head{display:none;}
+      .fma-large .fma-drawer.fma-in-large :is(.fma-body,.fma-content,.fma-main,.fma-stage,.fma-msgs,.fma-composer){background:transparent;}
+      .fma-large .fma-drawer.fma-in-large .fma-msg.assistant{background:#fff;box-shadow:0 0 0 1px rgba(16,24,40,.07),0 1px 2px rgba(16,24,40,.04);}
+      .fma-large .fma-drawer.fma-in-large[data-fma-opener-shown] .gx-faqs-wrap{display:none!important;}
+      .fma-large .fma-drawer.fma-in-large .fma-composer{padding-bottom:10px;}
+      @container fma-large (max-width:760px){
+        .fma-large-body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1.15fr) minmax(0,1fr);}
+        .fma-large-content{order:-1;border-bottom:1px solid #eaecf0;}
+        .fma-large-chat{border-right:0;}
+        .fma-large-name>span{display:none;}
+        .fma-large-panel{padding:14px;}
+      }
+      @media (prefers-reduced-motion:reduce){.fma-large-backdrop,.fma-large-dialog,.fma-preview,.fma-large-pill{transition:none;}.fma-large-dialog{transform:none;}}
+
       /* Full workspace: centered conversation, or conversation on the right of the dashboard. */
       .fma-drawer[data-window=full] .fma-msgs,.fma-drawer[data-window=full] .fma-settings{padding-top:6px;padding-left:max(20px,calc((100% - 850px)/2));padding-right:max(20px,calc((100% - 850px)/2));}
       .fma-drawer[data-window=full][data-board=open] .fma-msgs{padding:28px clamp(28px,4vw,64px) 36px;}
@@ -1560,6 +1629,7 @@
     // Docked beside an app, the greeting offers that app's (or sub-tab's) questions as its replies (GP-513).
     if (!surface.workflow) tabQuestions = window.FirstMateGuides?.attachAssistant?.(drawer, { getContext: () => surface.getContext?.() || {}, ask: (text) => { els.input.value = String(text); sendMessage(); }, onQuestions: () => patchOpenerReplies() }) || null;
     new MutationObserver(() => patchOpenerReplies()).observe(drawer, { attributes: true, attributeFilter: ['class'] });
+    buildLargePill();
     // A host may draw the composer in its own place, e.g. centred under a whole page (GP-304).
     if (embedded && surface.composerHost) { els.composer.classList.add('fma-composer-hosted'); surface.composerHost.append(els.composer); }
     if (projectSurface()) { q('new').style.display = 'none'; els.searchInput.closest('.fma-nav-search').style.display = 'none'; }
@@ -1992,7 +2062,8 @@
     if (panels.length) {
       const onBoard = els?.drawer?.dataset.board === 'open';
       const width = Math.max(220, Math.min(560, Math.floor(((els?.msgs?.clientWidth || 400) - 28) * 0.92 - 30)));
-      html += panels.map((panel) => onBoard || closedInlinePanels.has(clean(panel.id))
+      // In the large view a panel is a chip in the conversation: it shows beside it.
+      html += panels.map((panel) => onBoard || large || closedInlinePanels.has(clean(panel.id))
         ? `<button type="button" class="fma-panel-chip${anim}" data-focus-panel="${esc(panel.id)}"><i class="fas fa-chart-column" aria-hidden="true"></i>${esc(panel.title)}</button>`
         : panelCardHtml(panel, { inline:true, width })).join('');
     }
@@ -2001,6 +2072,8 @@
     // An agentic flow's widgets (GP-318): a compact card the surface may draw itself; a tap opens the widget large beside
     // the conversation (surface.onWidgetOpen). A surface that keeps everything in the conversation (surface.inChat: an
     // agentic flow on a phone, GP-366) gets a card for every widget a reply shows, for the widget itself to go in.
+    // A workflow the assistant built (flows_save_draft): a card that opens the large view on it.
+    array(data.renders).forEach((render) => { if (clean(object(render).type) === 'preview' && clean(object(render).kind) === 'flow' && clean(render.flow_id)) html += previewCardHtml(render, anim); });
     array(data.renders).forEach((render, index) => { if (clean(object(render).type) === 'agentic_widget' && (render.inline || (surface.inChat && render.open && !render.close)) && clean(render.widget)) html += widgetCardHtml(render, message, index, anim); });
     // A workflow line may offer an upload: the file goes to the model in this conversation with the line's message.
     // Or a reply's own upload offer (an `upload_offer` render, GP-317).
@@ -2053,7 +2126,8 @@
   let openerSaid = false, openerTimer = 0;
   const OPENER_QUESTIONS = ['Set up payments', 'What happened in the business this week?', 'What’s overdue on my to-do list?'];
   // A window's agent inside its open tab (project, contact; GP-338) looks the same: the greeting, the questions at the bottom.
-  function dockedInWindow(){ return !!els?.drawer?.closest?.('.fma-dock-col'); }
+  // In the large view the conversation is still the one docked where it came from.
+  function dockedInWindow(){ return !!(large ? large.home : els?.drawer)?.closest?.('.fma-dock-col'); }
   function openerSurface(){ return !surface.welcome && !surface.suggestions && ((!embedded && !projectSurface()) || dockedInWindow()); }
   // The tab's suggested questions (guided_tab_faqs, FirstMateGuides.attachAssistant): docked beside an app or inside a
   // window's tab, the greeting offers those (GP-513), asked first, a tour replay last; without any, the fixed ones.
@@ -2299,6 +2373,8 @@
       if (own) { dropChoices(choice.dataset.messageId); try { own(choice.dataset.fmaChoice); } catch (error) { console.warn('[assistant] line choice hook failed', error); } return; }
       surface.workflow?.onChoice?.(choice.dataset.fmaChoice, choice.dataset.messageId); return;
     }
+    const preview = event.target.closest('[data-fma-preview]');
+    if (preview) { openLarge(preview.dataset.fmaPreview); return; }
     const faq = event.target.closest('[data-fma-faq]');
     if (faq) { if (!state.pending) tabQuestions?.answer?.(faq.dataset.fmaFaq); return; }
     const reply = event.target.closest('[data-fma-reply]');
@@ -2310,6 +2386,7 @@
     const focus = event.target.closest('[data-focus-panel]');
     if (focus) {
       const id = focus.dataset.focusPanel;
+      if (large) { openLarge(`panel:${id}`); return; }
       const item = state.dashboard.find((entry) => clean(chatPanel(entry.panel || entry.artifact).id) === id);
       const panel = panelRegistry.get(id) || (item && chatPanel(item.panel || item.artifact)) || state.messages.flatMap(panelsOf).find((entry) => clean(entry.id) === id);
       if (!panel) return;
@@ -3489,6 +3566,7 @@
       // A host that acts on the reply (the CRM tab applies the view the assistant shows); nothing else passes it.
       if (surface.onReply && clean(state.messages.at(-1)?.role) === 'assistant') { try { surface.onReply(state.messages.at(-1)); } catch (error) { console.warn('[assistant] reply hook failed', error); } }
       if (surface.workflow?.onReply && clean(state.messages.at(-1)?.role) === 'assistant') { try { surface.workflow.onReply(state.messages.at(-1)); } catch (error) { console.warn('[assistant] workflow reply hook failed', error); } }
+      largeFollow(state.messages.at(-1));
       tellTurn('done', state.messages.at(-1));
     }
   }
@@ -3513,6 +3591,233 @@
       } catch (_) { /* keep waiting while the connection recovers */ }
     }
     return false;
+  }
+
+  // ── The large view (global-assistant.md "Large view") ─────────────────────
+  // The assistant docked beside an app (or in a window's tab) is narrow. The large view is a modal over the page: this
+  // same conversation on the left (the drawer itself moves in, so the draft, a turn in progress and voice carry on) and
+  // what the assistant built on the right: a workflow's editor (a `preview` render from flows_save_draft, saved into the
+  // person's test draft), or any panel (a form's preview, a chart). The X and the dock button both put the conversation
+  // back where it was. A preview card in the chat, a panel's expand button and the Full Screen pill beside the tab's
+  // suggested questions open it. (`large` is declared at the top of createAssistant.)
+  const largeText = (key, fallback) => globalThis.PlatformLanguage?.text?.('platform-assistant', key, fallback) ?? fallback;
+  const largeHtml = (key, fallback) => esc(largeText(key, fallback));
+  /** Docked beside an app, in a window's tab or as an embedded agent: where the narrow conversation can open large. */
+  function largeAvailable(){
+    if (!els || disposed || surface.workflow || surface.composerHost || surface.inChat || surface.large === false) return false;
+    if (['full','fullscreen'].includes(state.mode)) return false;
+    return dockedBesideApp() || embedded;
+  }
+  /** What the conversation has shown that the large view can show, oldest first, each once (the newest copy of it). */
+  function largeTargets(){
+    const out = new Map();
+    const add = (target) => { out.delete(target.key); out.set(target.key, target); };
+    for (const message of state.messages) {
+      for (const render of array(object(message.data).renders).map(object)) {
+        if (clean(render.type) !== 'preview' || clean(render.kind) !== 'flow' || !clean(render.flow_id)) continue;
+        add({ key:`flow:${clean(render.flow_id)}`, kind:'flow', flowId:clean(render.flow_id), title:clean(render.title) || largeText('large_workflow', 'Workflow'), icon:'fa-diagram-project' });
+      }
+      for (const panel of panelsOf(message)) {
+        if (!clean(panel.id)) continue;
+        add({ key:`panel:${clean(panel.key) || clean(panel.id)}`, kind:'panel', panel, title:clean(panel.title) || largeText('large_panel', 'Preview'), icon:'fa-chart-column' });
+      }
+    }
+    return [...out.values()];
+  }
+  function largeTarget(ref, targets = largeTargets()){
+    const key = clean(ref);
+    if (!key) return null;
+    return targets.find((target) => target.key === key)
+      || (key.startsWith('panel:') ? targets.find((target) => target.kind === 'panel' && clean(target.panel.id) === key.slice(6)) : null) || null;
+  }
+  /** A `preview` render's card: what it is and an offer to view it, the whole card a button. */
+  function previewCardHtml(render, anim){
+    const key = `flow:${clean(render.flow_id)}`;
+    const active = large?.key === key;
+    const title = clean(render.title) || largeText('large_workflow', 'Workflow');
+    return `<button type="button" class="fma-preview${anim}${active ? ' is-active' : ''}" data-fma-preview="${esc(key)}"><span class="fma-preview-icon" aria-hidden="true"><i class="fas fa-diagram-project"></i></span><span class="fma-preview-text"><b>${esc(title)}</b><span>${active ? largeHtml('large_preview_shown', 'Showing beside the conversation') : largeHtml('large_preview_offer', 'I have a preview. Do you want to view it?')}</span></span><span class="fma-preview-go">${active ? '' : largeHtml('large_preview_view', 'View')}<i class="fas ${active ? 'fa-eye' : 'fa-expand'}" aria-hidden="true"></i></span></button>`;
+  }
+  /** The Full Screen pill: at the end of the tab's suggested questions (beside More) when they show, else in its own row. */
+  function homeLargePill(){
+    if (!els?.largePill || !els.composer) return;
+    const pill = els.largePill, row = els.largeRow;
+    const shell = els.composer.querySelector('.fma-compose-shell');
+    const wrap = els.composer.querySelector('.gx-faqs-wrap');
+    const strip = wrap && !wrap.hidden && !els.drawer.hasAttribute('data-fma-opener-shown') ? wrap.querySelector('.gx-faqs') : null;
+    if (shell && row.nextElementSibling !== shell && shell.parentElement) shell.before(row);
+    const home = strip || row;
+    if (pill.parentElement !== home || home.lastElementChild !== pill) home.append(pill);
+    const show = largeAvailable() && !large;
+    if (pill.hidden === show) pill.hidden = !show;
+    const rowHidden = !show || !!strip;
+    if (row.hidden !== rowHidden) row.hidden = rowHidden;
+  }
+  function buildLargePill(){
+    if (!els || els.largePill) return;
+    const row = document.createElement('div');
+    row.className = 'fma-large-row'; row.hidden = true;
+    const pill = document.createElement('button');
+    pill.type = 'button'; pill.className = 'fma-large-pill'; pill.hidden = true;
+    pill.setAttribute('data-fma-large-open', '');
+    pill.innerHTML = `<i class="fas fa-expand" aria-hidden="true"></i><span>${largeHtml('large_pill', 'Full Screen')}</span>`;
+    pill.addEventListener('click', (event) => { event.stopPropagation(); openLarge(); });
+    row.append(pill);
+    els.largePill = pill; els.largeRow = row;
+    const observer = new MutationObserver(() => homeLargePill());
+    observer.observe(els.composer, { childList:true, subtree:true, attributes:true, attributeFilter:['hidden'] });
+    observer.observe(els.drawer, { attributes:true, attributeFilter:['class', 'data-window', 'data-fma-opener-shown'] });
+    observers.push(observer);
+    homeLargePill();
+  }
+  function openLarge(ref){
+    if (!els || disposed) return;
+    const opening = !large;
+    if (opening) buildLarge();
+    const targets = largeTargets();
+    const target = ref ? largeTarget(ref, targets) : (opening ? targets.at(-1) : largeTarget(large.key, targets)) || null;
+    void showLarge(target || null);
+  }
+  function buildLarge(){
+    const drawer = els.drawer;
+    const root = document.createElement('div');
+    root.className = 'fma-large';
+    root.innerHTML = `<div class="fma-large-backdrop"></div>
+      <div class="fma-large-dialog" role="dialog" aria-modal="true" aria-label="${largeHtml('large_label', 'Assistant, full screen')}">
+        <header class="fma-large-head">
+          <span class="fma-large-name"><i class="fas fa-sparkles" aria-hidden="true"></i><span>${esc(state.assistantName || 'Assistant')}</span></span>
+          <nav class="fma-large-tabs" aria-label="${largeHtml('large_tabs', 'What the assistant built')}"></nav>
+          <span class="fma-large-tools">
+            <button type="button" class="fma-large-btn" data-large-dock title="${largeHtml('large_dock', 'Dock')}" aria-label="${largeHtml('large_dock_label', 'Dock the assistant')}"><i class="fas fa-table-columns" aria-hidden="true"></i></button>
+            <button type="button" class="fma-large-btn" data-large-close title="${largeHtml('large_close', 'Close')}" aria-label="${largeHtml('large_close_label', 'Close full screen')}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+          </span>
+        </header>
+        <div class="fma-large-body"><div class="fma-large-chat"></div><section class="fma-large-content"></section></div>
+      </div>`;
+    large = { root, home:drawer.parentElement, next:drawer.nextSibling, chat:root.querySelector('.fma-large-chat'), content:root.querySelector('.fma-large-content'),
+      tabs:root.querySelector('.fma-large-tabs'), key:'', editor:null, token:0 };
+    document.body.append(root);
+    drawer.classList.add('fma-in-large');
+    large.chat.append(drawer);
+    root.addEventListener('click', (event) => {
+      if (event.target.closest('[data-large-dock],[data-large-close]')) { dockLarge(); return; }
+      const tab = event.target.closest('[data-large-tab]');
+      if (tab) openLarge(tab.dataset.largeTab);
+    });
+    // Escape docks it, wherever the focus is, unless something opened over it (a workflow's Play, a menu) takes it.
+    const view = document.defaultView || window;
+    const escape = (event) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || !large) return;
+      if (document.querySelector('.fme-play') || event.target?.closest?.('[role=menu],[role=listbox],.fma-attach-menu')) return;
+      event.preventDefault(); event.stopPropagation();
+      dockLarge();
+    };
+    view.addEventListener('keydown', escape, true);
+    large.unlisten = () => view.removeEventListener('keydown', escape, true);
+    renderMessages({ keepScroll:true });
+    homeLargePill();
+    requestAnimationFrame(() => { root.classList.add('is-open'); scrollToBottom(); });
+    setTimeout(() => els?.input?.focus({ preventScroll:true }), 60);
+  }
+  function largeLeave(){
+    if (!large?.editor?.dirty?.()) return true;
+    return (document.defaultView || window).confirm(largeText('large_unsaved', 'Your changes to this workflow are not saved. Leave them?'));
+  }
+  function disposeLargeContent(){
+    if (!large) return;
+    try { large.editor?.destroy?.(); } catch (_) {}
+    large.editor = null;
+    large.content.replaceChildren();
+  }
+  /** Back to the dock: the conversation goes home, where it was, and goes on there. */
+  function dockLarge(options = {}){
+    if (!large) return true;
+    if (!options.force && !largeLeave()) return false;
+    disposeLargeContent();
+    const { root, home, next } = large;
+    large.unlisten?.();
+    large = null;
+    const drawer = els?.drawer;
+    if (drawer) {
+      drawer.classList.remove('fma-in-large');
+      if (home?.isConnected) home.insertBefore(drawer, next && next.parentNode === home ? next : null);
+    }
+    root.remove();
+    if (options.force) return true;
+    try { assistantWindow?.place?.(); assistantWindow?.settle?.(); } catch (_) {}
+    renderMessages({ keepScroll:true });
+    homeLargePill();
+    requestAnimationFrame(() => scrollToBottom());
+    return true;
+  }
+  function renderLargeTabs(){
+    if (!large) return;
+    const targets = largeTargets().slice(-6);
+    large.tabs.innerHTML = targets.length > 1 || (targets.length && !large.key) ? targets.map((target) => `<button type="button" class="fma-large-tab${target.key === large.key ? ' is-active' : ''}" data-large-tab="${esc(target.key)}"${target.key === large.key ? ' aria-current="true"' : ''}><i class="fas ${target.icon}" aria-hidden="true"></i><span>${esc(target.title)}</span></button>`).join('') : '';
+  }
+  /** Loads the flow editor (and the player its Play button uses) into the document the large view is in. */
+  function largeFlowEditor(){
+    const view = document.defaultView || window;
+    const base = flowsScriptBase;
+    const load = (file, ready) => ready() ? Promise.resolve() : new Promise((resolve, reject) => {
+      const tag = document.createElement('script'); tag.src = new URL(file, base).href; tag.async = true;
+      tag.onload = resolve; tag.onerror = () => { tag.remove(); reject(new Error(largeText('large_load_failed', 'The preview could not be loaded.'))); };
+      document.head.append(tag);
+    });
+    return load('flow-player.js?v=20261207-large', () => !!view.FirstMateFlows)
+      .then(() => load('flow-editor.js?v=20261207-large', () => !!view.FirstMateFlowEditor))
+      .then(() => view.FirstMateFlowEditor);
+  }
+  async function showLarge(target){
+    if (!large) return;
+    if (target && target.key === large.key && large.content.childElementCount) { renderLargeTabs(); return; }
+    if (target?.key !== large.key && !largeLeave()) return;
+    disposeLargeContent();
+    large.key = target?.key || '';
+    const token = ++large.token;
+    renderLargeTabs();
+    renderMessages({ keepScroll:true });
+    const box = large.content;
+    box.dataset.kind = target?.kind || 'empty';
+    if (!target) {
+      box.innerHTML = `<div class="fma-large-empty"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><b>${largeHtml('large_empty_title', 'Nothing to show yet')}</b><span>${largeHtml('large_empty', 'When the assistant builds something you can see, like a workflow or a form, it opens here.')}</span></div>`;
+      return;
+    }
+    if (target.kind === 'panel') {
+      const panel = chatPanel(target.panel);
+      panelRegistry.set(clean(panel.id), panel);
+      const width = Math.max(280, (box.clientWidth || 720) - 48);
+      box.innerHTML = `<div class="fma-large-panel"><div class="fma-panel-body" data-panel-id="${esc(panel.id)}" data-rendered-width="${width}">${panelBodyHtml(panel, width, {})}</div></div>`;
+      fitPanels(box);
+      return;
+    }
+    box.innerHTML = `<div class="fma-large-empty"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i></div>`;
+    try {
+      const Editor = await largeFlowEditor();
+      if (!large || large.token !== token) return;
+      box.innerHTML = '<div class="fma-large-flow"></div>';
+      // An editor that cannot save into the test draft (an older copy already on the page) only shows the workflow:
+      // saving there would publish it.
+      large.editor = Editor.mount(box.firstElementChild, { flowId:target.flowId, readOnly:Editor.testDraft !== true, testDraft:true });
+    } catch (error) {
+      if (!large || large.token !== token) return;
+      box.innerHTML = `<div class="fma-large-empty is-error"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span>${esc(error?.message || largeText('large_load_failed', 'The preview could not be loaded.'))}</span></div>`;
+    }
+  }
+  /** A reply while the large view is open: what it built or changed is shown (unless unsaved edits are in the way). */
+  function largeFollow(message){
+    if (!large || clean(message?.role) !== 'assistant') return;
+    const flow = array(object(message.data).renders).map(object).filter((render) => clean(render.type) === 'preview' && clean(render.kind) === 'flow' && clean(render.flow_id)).at(-1);
+    const panel = panelsOf(message).at(-1);
+    const ref = flow ? `flow:${clean(flow.flow_id)}` : panel ? `panel:${clean(panel.id)}` : '';
+    if (!ref) { renderLargeTabs(); return; }
+    const target = largeTarget(ref);
+    if (!target) return;
+    if (target.key === large.key) {
+      if (large.editor?.dirty?.()) { renderLargeTabs(); return; }
+      // The same workflow, changed by the assistant: draw its new version.
+      disposeLargeContent();
+    }
+    void showLarge(target);
   }
 
   // ── Public API ───────────────────────────────────────────────────────────
@@ -3777,7 +4082,7 @@
     if (reportedWorking) reportActivity(null);
     lifetime.abort(); observers.forEach(observer => observer.disconnect());
     clearInterval(refreshTimer); clearTimeout(historySearchTimer); cancelAnimationFrame(boardRenderFrame);
-    els?.tooltip?.remove(); closeZoom(); assistantWindow?.destroy();
+    els?.tooltip?.remove(); closeZoom(); if (large) { disposeLargeContent(); large.unlisten?.(); large.root.remove(); large = null; } assistantWindow?.destroy();
     if (els && surface.composerHost) els.composer.remove();
     // What speaks here (an agentic tutorial) stops with the conversation.
     tellTurn('closed'); turnWatchers.clear();
@@ -3961,7 +4266,9 @@
     transferToGlobal, isTransferred:()=>promoted, endVoice:()=>stopVoice(), hasVoice:()=>!!voiceCall, setWorkspaceContext,
     placeKey, hold, release, threadId:()=>state.threadId,
     setCompact(value){els?.drawer.classList.toggle('fma-pinned',value);const button=els?.drawer.querySelector('[data-fma=pinSurface]');if(button){button.setAttribute('aria-label',value?'Expand assistant':'Pin assistant');button.title=value?'Expand assistant':'Pin assistant';button.innerHTML='<i class="fas '+(value?'fa-up-right-and-down-left-from-center':'fa-thumbtack')+'"></i>';}},
-    moveTo(container){if(els && els.drawer.parentElement!==container)container.append(els.drawer);},
+    // While the large view holds the conversation, a move only changes where it goes back to.
+    moveTo(container){if(large){large.home=container;large.next=null;return;}if(els && els.drawer.parentElement!==container)container.append(els.drawer);},
+    openLarge, dockLarge:()=>dockLarge(), isLarge:()=>!!large,
     destroy, boot, refresh, suspend(){stopVoice();stopRecording(true);},
     openPaymentSetup,
     // The assistant look (bubbles, welcome, suggestions, composer) for other assistants drawn with the same fma- classes (GP-191).
