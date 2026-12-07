@@ -549,11 +549,11 @@ button.cjl-todo-text{cursor:pointer}
       if (slots.has?.(host.dataset.cjlSlot)) go(); else slots.ready?.then?.(go);
     }
 
-    /** The completed-flow viewer (the flow-viewer widget), by run; until it is on the page, the run cannot be opened here. */
-    function openFlowRun(runId){
-      const viewer = window.FirstMateFlowRunView;
-      if (viewer?.open) return viewer.open({ runId });
-      window.PortalToast?.info?.(T('cjl_flow_viewer_missing', 'This flow can be seen in the project\'s flows.'));
+    /** The run that completed a stage, in the flow run viewer (libraries/flows/run-view.js, loaded by AppSlots when first
+     *  needed). A person who may not see the run gets the viewer's own "couldn't load" state. */
+    async function openFlowRun(runId){
+      const viewer = window.FirstMateFlowRunView?.open ? window.FirstMateFlowRunView : await window.AppSlots?.runViewer?.();
+      viewer?.open?.({ runId });
     }
 
     const RENDER = { job_header: headerTile, actions: actionsTile, arrival: arrivalTile, todos: todosTile, pinned: pinnedTile, checklists: checklistsTile, materials: materialsTile, photos: photosTile, widget: widgetTile, stages: stagesTile, buttons: buttonsTile };
