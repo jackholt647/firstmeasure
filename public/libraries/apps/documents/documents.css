@@ -1022,3 +1022,7 @@ html[data-fm-doc-phone] .fmdx-present-overlay .fmdp-count{white-space:nowrap;fon
   html[data-fm-doc-phone] .fmdx-modal,html[data-fm-doc-phone] .fmdx-modal-back,html[data-fm-doc-phone] .fmdx-menu,html[data-fm-doc-phone] .fmdx-data-panel,html[data-fm-doc-phone] .fmdx-wfrun-agent,html[data-fm-doc-phone] .fmdx-hist-detail,html[data-fm-doc-phone] .fmdw-foot-deliver .fmdw-btn,.fmdx-menu-scrim{animation:none}
   html[data-fm-doc-phone] .fmdx-modal-back>.fmdx-modal.fmdx-tray{animation:none;transition:none}
 }
+/* The agentic document viewer (GP-577): the document screen is the workspace's widget, beside the conversation. */
+.fmdx-agentic-viewer[hidden]{display:none!important}
+.fmaf-pane.fmdx-viewer-pane{overflow:hidden}
+.fmdx-viewer-pane>.fmdx-shell{height:100%}

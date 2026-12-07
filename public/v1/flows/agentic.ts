@@ -371,7 +371,7 @@ export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, fl
     const line = await reopenMessage(ctx, flow, parseAgenticSubject(conversationId)?.record || "", question);
     await appendAgentMessage("assistant", ctx.orgId, cleanText(thread.id), { role: "assistant", ...line });
   }
-  if (agent.subject === "document") await rememberDocumentFlow(ctx, cleanText(subject.document_id), flow.id);
+  if (agent.subject === "document" && !VIEWERS.has(flow.id)) await rememberDocumentFlow(ctx, cleanText(subject.document_id), flow.id);
   const setupSteps = await agenticSetupSteps(ctx, flow);
   const run = await ensureAgenticRun(ctx, flow, conversationId, cleanText(thread.id), subject);
   return { thread, flow: agenticFlowView(flow, setupSteps), run: runSummary(flow, run), setup_steps: setupSteps };
@@ -382,6 +382,9 @@ export function agenticProjectFirstOpening(flow: AgenticFlow): OpeningLine[] {
   return [{ content: `${label ? `Let's make a new ${label}. ` : ""}Which project is it for? Pick it from the list, or tell me and I'll find it.`,
     widgets: [projectPickerOf(flow.definition)], suggested_replies: ["It's a new one"], composer_placeholder: "Or tell me which project..." }];
 }
+/** Flows that only look at a document (GP-577, the agentic document viewer): never remembered on it as its flow. */
+const VIEWERS = new Set<string>();
+export function registerAgenticDocumentViewer(flowId: string) { VIEWERS.add(flowId); }
 /**
  * The document remembers the agentic flow working on it (`metadata.agentic_flow_id`, GP-331), so opening it again opens
  * that flow and its conversation (documents/project.js). The last flow to open it wins; a sent or signed document keeps

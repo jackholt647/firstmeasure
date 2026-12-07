@@ -208,6 +208,7 @@
       .fmaf-overlay>.fmaf{border-radius:16px;box-shadow:0 40px 120px rgba(15,23,42,.32);transform:translateY(10px) scale(.98);transition:transform .32s cubic-bezier(.2,.8,.25,1)}
       .fmaf-overlay.is-open>.fmaf{transform:none}
       .fmaf.is-host{width:100%;height:100%;box-sizing:border-box}
+      .fmaf.is-headless>.fmaf-head{display:none}
       .fmaf-head{display:flex;align-items:center;gap:12px;padding:20px 24px 8px 32px;flex:none;min-width:0}
       .fmaf-action{color:#667085}
       .fmaf-edit-agent{color:#7a5af8}
@@ -371,7 +372,10 @@
     // 'pane'`, the Ops configuration's whole lists) opens on the other side.
     const inChat = phone || options.inChat === true;
     const frame = document.createElement('section');
-    frame.className = `fmaf${modal ? '' : ' is-host'}${phone ? ' is-phone' : inChat ? ' is-inchat' : ''}`;
+    // `header: false` (GP-577, the agentic document viewer): the opener's own screen is the header (the document's top bar
+    // beside the conversation), so the workspace draws none; the opener turns the conversation off and on (setChatHidden).
+    const headless = options.header === false && !phone;
+    frame.className = `fmaf${modal ? '' : ' is-host'}${phone ? ' is-phone' : inChat ? ' is-inchat' : ''}${headless ? ' is-headless' : ''}`;
     if (phone) frame.dataset.view = 'chat';
     frame.dataset.flow = flowId;
     if (modal) { frame.setAttribute('role', 'dialog'); frame.setAttribute('aria-modal', 'true'); }
@@ -1296,6 +1300,9 @@
       get flow(){ return state.flow; },
       get flowId(){ return flowId; },
       get opened(){ return [...state.opened]; },
+      /** The conversation off (the widget takes the whole width) or on again (a headless opener's Agent button, GP-577). */
+      setChatHidden(hidden){ workspace?.setChatHidden?.(!!hidden); if (!hidden) workspace?.showChat(true); },
+      get chatHidden(){ return workspace?.element?.dataset.chat === 'hidden'; },
       get current(){ return state.current; },
       element:frame
     };
