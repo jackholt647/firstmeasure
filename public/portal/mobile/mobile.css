@@ -111,7 +111,7 @@ button {
 .icon-btn.primary {
   background: var(--primary);
   border-color: var(--primary);
-  color: #fff;
+  color: var(--on-primary,#fff);
 }
 
 .account-btn {
@@ -463,7 +463,7 @@ button {
 .tool-btn.active {
   background: var(--primary);
   border-color: var(--primary);
-  color: #fff;
+  color: var(--on-primary,#fff);
 }
 
 .sheet-body {
@@ -578,7 +578,7 @@ button {
   border-radius: 8px;
   border: 1px solid var(--primary);
   background: var(--primary);
-  color: #fff;
+  color: var(--on-primary,#fff);
   padding: 0 13px;
   display: inline-flex;
   align-items: center;
@@ -669,6 +669,7 @@ button {
 .viewer-header .icon-btn.primary {
   background: var(--primary);
   border-color: var(--primary);
+  color: var(--on-primary,#fff);
 }
 
 .viewer-title span {

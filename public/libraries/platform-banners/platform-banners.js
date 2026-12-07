@@ -290,6 +290,7 @@
     .fm-attention-topbar.tone-primary{
       background:var(--primary, #d93025);
       box-shadow:0 10px 26px rgba(var(--primary-rgb, 217, 48, 37), 0.28);
+      color:var(--on-primary,#fff);
     }
     .fm-attention-topbar.tone-danger{
       background:linear-gradient(90deg, #b42318 0%, #d92d20 100%);
@@ -334,6 +335,8 @@
       transition:.16s ease; flex:0 0 auto;
     }
     .fm-attention-topbar-dismiss:hover{ background:rgba(255,255,255,0.22); }
+    .fm-attention-topbar.tone-primary .fm-attention-topbar-dismiss{ color:var(--on-primary,#fff); border-color:rgba(var(--on-primary-rgb,255,255,255),0.35); background:rgba(var(--on-primary-rgb,255,255,255),0.12); }
+    .fm-attention-topbar.tone-primary .fm-attention-topbar-dismiss:hover{ background:rgba(var(--on-primary-rgb,255,255,255),0.22); }
     .sidebar-attention-wrap{ position:relative; min-width:0; }
     .sidebar-attention-wrap .sidebar-attention-card{ padding-right:44px; }
     .sidebar-attention-dismiss{

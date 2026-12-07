@@ -1252,7 +1252,7 @@ button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix
 .po2-good{color:#067647;font-weight:600}
 .po2-warn{color:#c4320a;font-weight:600}
 .po2-cal{flex:none;width:58px;height:62px;border-radius:12px;background:#fff;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 1px 3px rgba(16,24,40,.1)}
-.po2-cal small{display:block;height:18px;line-height:18px;text-align:center;background:var(--p);color:#fff;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em}
+.po2-cal small{display:block;height:18px;line-height:18px;text-align:center;background:var(--p);color:var(--on-primary,#fff);font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em}
 .po2-cal strong{flex:1;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;color:#101828}
 .po2-cal.is-empty small{background:color-mix(in srgb,var(--p) 35%,#fff)}
 .po2-cal.is-empty strong{font-size:16px;color:var(--tc)}
@@ -1268,7 +1268,7 @@ button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix
 .po2-badge-icon.is-wait em{background:#f79009}
 .po2-badge-icon.is-bad em{background:#f04438}
 .po2-badge-icon.is-draft em{background:#98a2b3}
-.po2-badge-icon.is-camera{background:var(--p);color:#fff;font-size:22px;box-shadow:0 6px 16px color-mix(in srgb,var(--p) 30%,transparent)}
+.po2-badge-icon.is-camera{background:var(--p);color:var(--on-primary,#fff);font-size:22px;box-shadow:0 6px 16px color-mix(in srgb,var(--p) 30%,transparent)}
 .po2-badge-icon.is-empty{box-shadow:none;border:2px dashed color-mix(in srgb,var(--p) 40%,#fff);background:transparent;font-size:18px}
 .po2-photos{position:relative;min-width:0}
 .po2-mosaic{--h:200px;display:grid;gap:8px;height:var(--h);grid-template-columns:1fr;grid-template-rows:minmax(0,1fr)}
@@ -1284,7 +1284,7 @@ button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix
 .po2-photo img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .25s}
 .po2-photo:hover img{transform:scale(1.03)}
 .po2-photo.is-skel{background:linear-gradient(90deg,#f2f4f7,#eaecf0,#f2f4f7);background-size:200% 100%;animation:po2-shimmer 1.2s ease-in-out infinite}
-.po2-photo-cam{position:absolute;left:14px;bottom:14px;width:50px;height:50px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:19px;color:#fff;background:var(--p);box-shadow:0 4px 14px rgba(16,24,40,.3);transition:transform .15s,background .15s}
+.po2-photo-cam{position:absolute;left:14px;bottom:14px;width:50px;height:50px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:19px;color:var(--on-primary,#fff);background:var(--p);box-shadow:0 4px 14px rgba(16,24,40,.3);transition:transform .15s,background .15s}
 .po2-photo-cam:hover{background:var(--primary-dark,var(--p));transform:scale(1.05)}
 .po2-photo-video{position:absolute;left:8px;bottom:8px;width:24px;height:24px;border-radius:50%;background:rgba(16,24,40,.6);color:#fff;font-size:9px;display:flex;align-items:center;justify-content:center}
 .po2-photo-more{position:absolute;inset:0;background:rgba(16,24,40,.5);color:#fff;font-weight:800;font-size:20px;display:flex;align-items:center;justify-content:center}
@@ -1326,7 +1326,7 @@ button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix
 .po2-photos-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border-radius:18px;background:color-mix(in srgb,var(--p) 5%,#fff);outline:2px dashed color-mix(in srgb,var(--p) 35%,transparent);outline-offset:-8px;color:#101828;text-align:center;padding:16px;transition:background .15s,outline-color .15s}
 .po2-photos-empty:hover{background:color-mix(in srgb,var(--p) 9%,#fff)}
 .po2-photos-empty.is-over{outline-color:var(--p);background:color-mix(in srgb,var(--p) 14%,#fff)}
-.po2-photos-empty-icon{display:grid;place-items:center;width:clamp(48px,20cqmin,84px);height:clamp(48px,20cqmin,84px);border-radius:18px;background:var(--p);color:#fff;font-size:clamp(20px,8cqmin,32px);box-shadow:0 6px 16px color-mix(in srgb,var(--p) 30%,transparent)}
+.po2-photos-empty-icon{display:grid;place-items:center;width:clamp(48px,20cqmin,84px);height:clamp(48px,20cqmin,84px);border-radius:18px;background:var(--p);color:var(--on-primary,#fff);font-size:clamp(20px,8cqmin,32px);box-shadow:0 6px 16px color-mix(in srgb,var(--p) 30%,transparent)}
 .po2-photos-empty strong{font-size:clamp(16px,6cqmin,22px);font-weight:700}
 .po2-photos-empty small{font-size:13px;color:#667085}
 .po2-cell>.po2-photos{display:flex;flex-direction:column}

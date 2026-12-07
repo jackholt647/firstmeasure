@@ -165,7 +165,7 @@
     .pm-empty.is-view > i{width:44px;height:44px;margin:0 auto 12px;display:flex;align-items:center;justify-content:center;border-radius:14px;background:#f2f4f7;color:#98a2b3;font-size:18px}
     .pm-empty strong{display:block;margin-bottom:4px;color:#344054;font-size:13px;font-weight:1000}
     .pm-empty span{display:block;color:#98a2b3;font-size:11px;font-weight:850}
-    .pm-empty-create{display:inline-flex;align-items:center;gap:7px;margin-top:10px;padding:8px 14px;border:0;border-radius:10px;background:var(--primary,#d93025);color:#fff;font:inherit;font-size:12px;font-weight:950;cursor:pointer;box-shadow:0 1px 2px rgba(16,24,40,.12);transition:filter .16s ease,transform .16s ease}
+    .pm-empty-create{display:inline-flex;align-items:center;gap:7px;margin-top:10px;padding:8px 14px;border:0;border-radius:10px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font:inherit;font-size:12px;font-weight:950;cursor:pointer;box-shadow:0 1px 2px rgba(16,24,40,.12);transition:filter .16s ease,transform .16s ease}
     .pm-empty-create:hover{filter:brightness(1.06)}
     .pm-empty-create:active{transform:translateY(1px)}
     .pm-empty-create i{display:inline;width:auto;height:auto;margin:0;font-size:11px;color:inherit}

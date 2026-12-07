@@ -86,7 +86,7 @@
 .fse-seg button{border:0;background:#fff;padding:6px 11px;font:inherit;font-size:12.5px;font-weight:800;color:#475467;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
 .fse-seg button[aria-pressed="true"]{background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary,#d93025)}
 .fse-tb{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 11px;border:1px solid #d0d5dd;border-radius:9px;background:#fff;font:inherit;font-size:12.5px;font-weight:800;color:#344054;cursor:pointer;white-space:nowrap}
-.fse-tb.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:#fff}
+.fse-tb.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
 .fse-tb[disabled]{opacity:.5;cursor:default}
 .fse-state{color:#667085;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:280px}
 .fse-toolbar .fse-state{margin-right:auto}
@@ -124,7 +124,7 @@
 .fse-card{position:relative}
 .fse-card-head{display:flex;align-items:center;gap:8px}
 .fse-num{position:absolute;right:calc(100% + 12px);top:20px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:900;color:#667085;background:#fff;border:1px solid #e4e7ec}
-.fse-card[data-dist="0"] .fse-num{color:#fff;background:var(--primary,#d93025);border-color:var(--primary,#d93025)}
+.fse-card[data-dist="0"] .fse-num{color:var(--on-primary,#fff);background:var(--primary,#d93025);border-color:var(--primary,#d93025)}
 .fse-title{flex:1;font-weight:900;font-size:20px;letter-spacing:-.01em;line-height:1.3;border-radius:6px;outline:none;min-width:0}
 /* A word filled in for each lead: a pill, so it is clearly not typed text. */
 .fse-tok{display:inline-block;margin:0 1px;padding:0 7px 0 6px;border-radius:999px;background:#eef4ff;box-shadow:inset 0 0 0 1px #c7d7fe;color:#3538cd;font-size:.84em;font-weight:800;line-height:1.45;vertical-align:.08em;white-space:nowrap;user-select:all}
@@ -178,10 +178,10 @@
 .fse[data-mode="view"] .fse-add,.fse[data-mode="view"] .fse-plus{display:none}
 .fse-buttons{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:4px;border-top:1px solid #f2f4f7;margin-top:2px}
 .fse-btn{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;border:1.5px solid #d0d5dd;border-radius:10px;background:#fff;font:inherit;font-weight:800;font-size:13px;color:#344054;cursor:pointer}
-.fse-btn[data-chosen="true"]{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:#fff}
+.fse-btn[data-chosen="true"]{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}
 .fse-btn[data-selected="true"]{box-shadow:0 0 0 3px rgba(97,114,243,.35)}
 .fse-btn .fse-warn{color:#dc6803}
-.fse-btn[data-chosen="true"] .fse-warn{color:#fff}
+.fse-btn[data-chosen="true"] .fse-warn{color:var(--on-primary,#fff)}
 .fse-btn small{font-weight:700;opacity:.7}
 .fse-end{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;font-size:12px;font-weight:850;color:#fff}
 .fse-plus{width:34px;height:34px;border-radius:10px;border:1.5px dashed #d0d5dd;background:#fff;color:#667085;cursor:pointer}

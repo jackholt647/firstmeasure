@@ -83,7 +83,7 @@ const css = `
 .gxa-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px}
 .gxa-spacer{flex:1 1 auto}
 .gxa-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:42px;padding:0 18px;border:1px solid #d0d5dd;border-radius:12px;background:#fff;font:inherit;font-size:14px;font-weight:650;color:#344054;cursor:pointer}
-.gxa-btn.primary{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:#fff}
+.gxa-btn.primary{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}
 .gxa-btn:disabled{opacity:.55;cursor:default}
 .gxa-btn:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
 .gxa-busy{display:flex;align-items:center;gap:10px;min-height:120px;justify-content:center;color:#475467}

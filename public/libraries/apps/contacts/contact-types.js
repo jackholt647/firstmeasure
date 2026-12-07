@@ -166,7 +166,7 @@
       .fm-ctf-opt em{font-style:normal;font-size:11px;font-weight:800;color:#667085;font-variant-numeric:tabular-nums}
       .fm-ctf-check{width:16px;height:16px;box-sizing:border-box;border:1px solid #d0d5dd;border-radius:5px;background:#fff;display:flex;align-items:center;justify-content:center}
       .fm-ctf-check i{font-size:9px;color:#fff;opacity:0}
-      .fm-ctf-opt[aria-checked="true"] .fm-ctf-check{border-color:var(--primary,#d93025);background:var(--primary,#d93025)}
+      .fm-ctf-opt[aria-checked="true"] .fm-ctf-check{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}
       .fm-ctf-opt[aria-checked="true"] .fm-ctf-check i{opacity:1}
       .fm-ctf-opt.zero{color:#98a2b3}
       .fm-ctf-more{display:flex;align-items:center;gap:7px;width:100%;margin-top:2px;padding:8px;border:0;border-top:1px solid #f2f4f7;background:transparent;color:#667085;font:inherit;font-size:12px;font-weight:700;text-align:left;cursor:pointer}

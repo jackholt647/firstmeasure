@@ -88,7 +88,7 @@ const css = `
 .gxp-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px}
 .gxp-spacer{flex:1 1 auto}
 .gxp-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:42px;padding:0 18px;border:1px solid #d0d5dd;border-radius:12px;background:#fff;font:inherit;font-size:14px;font-weight:650;color:#344054;cursor:pointer}
-.gxp-btn.primary{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:#fff}
+.gxp-btn.primary{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}
 .gxp-btn:disabled{opacity:.55;cursor:default}
 .gxp-btn:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
 .gxp-busy{display:flex;align-items:center;gap:10px;min-height:120px;justify-content:center;color:#475467}
@@ -107,7 +107,7 @@ const css = `
 .gxp-pick small{font-size:12px;color:#667085;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gxp-check{flex:none;width:22px;height:22px;border:1.5px solid #d0d5dd;border-radius:7px;background:#fff;display:grid;place-items:center;color:#fff;font-size:11px;transition:background .15s,border-color .15s}
 .gxp-check i{opacity:0}
-.gxp-pick[aria-checked=true] .gxp-check{border-color:var(--primary,#d93025);background:var(--primary,#d93025)}
+.gxp-pick[aria-checked=true] .gxp-check{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}
 .gxp-pick[aria-checked=true] .gxp-check i{opacity:1}
 .gxp-pick:disabled .gxp-check{opacity:.6}
 .gxp-you{font-weight:600;color:#667085}

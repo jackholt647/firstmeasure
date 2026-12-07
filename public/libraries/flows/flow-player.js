@@ -183,7 +183,7 @@
 .fmf-test-pill{display:inline-block;margin-right:6px;padding:0 6px;border-radius:999px;border:1px dashed currentColor;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.02em}
 .fmf-test ul{margin:6px 0 0;padding-left:18px}.fmf-test li{margin:2px 0}
 .fmf-btn{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 15px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;color:#344054;font:inherit;font-weight:850;cursor:pointer}
-.fmf-btn.primary{background:var(--primary,#2563eb);border-color:var(--primary,#2563eb);color:#fff}
+.fmf-btn.primary{background:var(--primary,#2563eb);border-color:var(--primary,#2563eb);color:var(--on-primary,#fff)}
 .fmf-btn[disabled]{opacity:.55;cursor:default}
 .fmf-loading{display:grid;place-items:center;min-height:120px;color:#98a2b3}
 .fmf-preview-tag{align-self:flex-start;font-size:11px;font-weight:850;text-transform:uppercase;letter-spacing:.06em;color:#b54708;background:#fffaeb;border:1px solid #fedf89;border-radius:999px;padding:3px 9px}

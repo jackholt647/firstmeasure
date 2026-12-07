@@ -355,7 +355,7 @@
       .r-overview-lead-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
       .r-overview-lead-actions select{min-width:0;flex:1 1 180px;max-width:100%;height:34px;border:1px solid rgba(15,23,42,.16);border-radius:6px;background:#fff;padding:0 8px;font:inherit;font-size:13px}
       .r-overview-lead-actions button{height:34px;border-radius:6px;padding:0 12px;font:inherit;font-size:13px;font-weight:800;cursor:pointer;border:1px solid rgba(15,23,42,.16);background:#fff;color:#344054}
-      .r-overview-lead-actions button[data-lead-start]{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:#fff}
+      .r-overview-lead-actions button[data-lead-start]{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
       .r-overview-lead-actions button:disabled{opacity:.6;cursor:default}
       .r-overview-card{width:100%;border:1px solid rgba(15,23,42,.08);border-radius:8px;background:#fff;text-align:left;padding:12px;display:flex;flex-direction:column;gap:10px;min-height:138px;color:#344054;cursor:pointer;transition:border-color .16s ease,box-shadow .16s ease,transform .16s ease}
       .r-overview-card:hover{border-color:rgba(var(--primary-rgb,217,48,37),.22);box-shadow:0 12px 24px rgba(15,23,42,.08);transform:translateY(-1px)}

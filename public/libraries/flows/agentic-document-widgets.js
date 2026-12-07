@@ -124,7 +124,7 @@
     .fmad-form{border-radius:14px;background:#fff;box-shadow:inset 0 0 0 1px rgba(16,24,40,.08);padding:4px 2px 12px}
     .fmad-form .fmdw{background:none}
     .fmad-foot{display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:0 12px}
-    .fmad-btn{display:inline-flex;align-items:center;gap:7px;border:0;border-radius:9px;padding:9px 16px;font:inherit;font-size:13px;font-weight:650;cursor:pointer;background:var(--primary,#1570ef);color:#fff}
+    .fmad-btn{display:inline-flex;align-items:center;gap:7px;border:0;border-radius:9px;padding:9px 16px;font:inherit;font-size:13px;font-weight:650;cursor:pointer;background:var(--primary,#1570ef);color:var(--on-primary,#fff)}
     .fmad-btn:disabled{opacity:.55;cursor:default}
     .fmad-folded{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;background:#f9fafb;color:#344054;font-size:13px;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(16,24,40,.06)}
     .fmad-folded i{color:var(--primary,#1570ef)}

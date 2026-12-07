@@ -205,8 +205,8 @@
       .cpo-btn:active:not(:disabled){transform:scale(.97)}
       .cpo-btn:focus-visible,.cpo-tile:focus-visible,.cpo-switch:focus-within,.cpo-seg button:focus-visible{outline:none;box-shadow:0 0 0 4px rgba(var(--primary-rgb,217,48,37),.16)}
       .cpo-btn:disabled{opacity:.5;cursor:not-allowed}
-      .cpo-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:#fff}
-      .cpo-btn.primary:hover:not(:disabled){color:#fff;box-shadow:0 6px 16px rgba(var(--primary-rgb,217,48,37),.24)}
+      .cpo-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
+      .cpo-btn.primary:hover:not(:disabled){color:var(--on-primary,#fff);box-shadow:0 6px 16px rgba(var(--primary-rgb,217,48,37),.24)}
       .cpo-btn.quiet{border-color:transparent;background:transparent;color:#667085;height:30px;padding:0 8px}
       .cpo-btn.quiet:hover:not(:disabled){background:#f2f4f7}
       .cpo-btn.icon{width:32px;padding:0}
@@ -278,7 +278,7 @@
       .cpo-check{position:absolute;z-index:3;top:7px;left:7px;width:22px;height:22px;border-radius:50%;border:1.5px solid rgba(255,255,255,.9);background:rgba(16,24,40,.32);color:#fff;display:flex;align-items:center;justify-content:center;font-size:10px;transition:background .16s ease,transform .2s cubic-bezier(.22,1,.36,1),opacity .16s ease;opacity:0}
       .cpo-tile:hover .cpo-check,.cpo-tile:focus-visible .cpo-check,.cpo-grid.has-selection .cpo-check{opacity:1}
       .cpo-check i{opacity:0;transform:scale(.4);transition:opacity .16s ease,transform .2s cubic-bezier(.22,1,.36,1)}
-      .cpo-tile[aria-pressed="true"] .cpo-check{opacity:1;background:var(--primary,#d93025);border-color:var(--primary,#d93025)}
+      .cpo-tile[aria-pressed="true"] .cpo-check{opacity:1;background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
       .cpo-tile[aria-pressed="true"] .cpo-check i{opacity:1;transform:none}
       .cpo-badge{position:absolute;z-index:3;top:7px;right:7px;height:22px;padding:0 8px;border-radius:999px;display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:1000;background:rgba(16,24,40,.55);color:#fff;backdrop-filter:blur(8px);opacity:0;transform:translateY(-3px) scale(.92);transition:opacity .2s ease,transform .22s cubic-bezier(.22,1,.36,1),background .2s ease}
       .cpo-tile.is-shared .cpo-badge{opacity:1;transform:none;background:#079455}
@@ -288,7 +288,7 @@
       .cpo-tile:not(.is-shared) .cpo-badge-off{display:inline}
       .cpo-tile.is-pending .cpo-badge{opacity:1;transform:none;background:rgba(16,24,40,.55)}
       .cpo-kind{position:absolute;z-index:3;bottom:7px;left:7px;width:22px;height:22px;border-radius:7px;background:rgba(16,24,40,.55);color:#fff;display:flex;align-items:center;justify-content:center;font-size:9px}
-      .cpo-cover-chip{position:absolute;z-index:3;bottom:7px;left:7px;height:22px;padding:0 8px;border-radius:999px;display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:1000;background:var(--primary,#d93025);color:#fff}
+      .cpo-cover-chip{position:absolute;z-index:3;bottom:7px;left:7px;height:22px;padding:0 8px;border-radius:999px;display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:1000;background:var(--primary,#d93025);color:var(--on-primary,#fff)}
       .cpo-fold-btn{display:inline-flex;align-items:center;gap:8px;border:0;background:transparent;padding:4px 6px 4px 2px;margin:-4px 0 -4px -2px;border-radius:8px;font:inherit;color:inherit;cursor:pointer;text-align:left}
       .cpo-fold-btn:hover{background:#f2f4f7}
       .cpo-fold-btn:focus-visible{outline:none;box-shadow:0 0 0 4px rgba(var(--primary-rgb,217,48,37),.16)}
@@ -321,7 +321,7 @@
       .cpo-selbar.is-open{opacity:1;transform:none;pointer-events:auto}
       .cpo-selbar .cpo-btn{height:32px;border-color:rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:#fff}
       .cpo-selbar .cpo-btn:hover:not(:disabled){border-color:rgba(255,255,255,.4);color:#fff;background:rgba(255,255,255,.14)}
-      .cpo-selbar .cpo-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025)}
+      .cpo-selbar .cpo-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
       .cpo-selbar .cpo-btn:disabled{opacity:.4}
       /* History */
       .cpo-history{display:flex;flex-direction:column;min-width:0;position:sticky;top:0;max-height:calc(100vh - 210px)}

@@ -3470,7 +3470,7 @@
       .fm-app-catalog-status{flex:1;min-height:14px;color:#667085;font-size:11px;font-weight:800}
       .fm-app-catalog-btn{border:0;border-radius:10px;padding:10px 16px;font:inherit;font-size:12px;font-weight:900;cursor:pointer}
       .fm-app-catalog-btn.ghost{background:#f2f4f7;color:#475467}
-      .fm-app-catalog-btn.primary{background:var(--primary,#d93025);color:#fff}
+      .fm-app-catalog-btn.primary{background:var(--primary,#d93025);color:var(--on-primary,#fff)}
       .fm-app-catalog-btn.danger{background:#fee4e2;color:#b42318}
       .fm-app-catalog-btn:disabled{opacity:.6;cursor:default}
       @media(max-width:720px){

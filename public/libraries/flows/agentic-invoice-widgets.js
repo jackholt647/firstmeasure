@@ -124,7 +124,7 @@
     .fmai-made{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#067647;font-weight:600}
     .fmai-total{margin-right:auto;font-size:13px;color:var(--text-secondary,#475467)}
     .fmai-total strong{color:var(--text-primary,#101828);font-weight:700}
-    .fmai-btn{display:inline-flex;align-items:center;gap:7px;border:0;border-radius:9px;padding:9px 16px;font:inherit;font-size:13px;font-weight:650;cursor:pointer;background:var(--primary,#1570ef);color:#fff;white-space:nowrap}
+    .fmai-btn{display:inline-flex;align-items:center;gap:7px;border:0;border-radius:9px;padding:9px 16px;font:inherit;font-size:13px;font-weight:650;cursor:pointer;background:var(--primary,#1570ef);color:var(--on-primary,#fff);white-space:nowrap}
     .fmai-btn.is-second{background:var(--surface,#fff);color:var(--text-primary,#344054);box-shadow:inset 0 0 0 1px var(--border,#d0d5dd)}
     .fmai-btn:disabled{opacity:.55;cursor:default}
     .fmai-cancel{margin-left:auto}

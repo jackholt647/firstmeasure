@@ -20,4 +20,4 @@
 .rsum-callout-warn .rsum-callout-icon{background:#fdefc8;color:#93700d}
 .rsum-actions{display:flex;justify-content:space-between;align-items:center;margin-top:20px}
 .rsum-back{border:0;background:transparent;color:#475467;cursor:pointer;font-weight:750;padding:10px 0}.rsum-back:before{content:'\2190';margin-right:7px}
-.rsum-continue{min-width:150px;min-height:44px;border:0;border-radius:10px;padding:11px 18px;background:var(--primary,#c82127);color:#fff;cursor:pointer;font-size:13px;font-weight:800}
+.rsum-continue{min-width:150px;min-height:44px;border:0;border-radius:10px;padding:11px 18px;background:var(--primary,#c82127);color:var(--on-primary,#fff);cursor:pointer;font-size:13px;font-weight:800}

@@ -32,7 +32,7 @@ const css = `
 .gxa-foot{display:flex;gap:8px;justify-content:flex-end;align-items:center;margin-top:4px;flex-wrap:wrap}
 .gxa-foot .gxa-err{flex:1;color:#b42318;font-weight:750;font-size:12px}
 .gxa-btn{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 14px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;color:#344054;font:inherit;font-weight:850;cursor:pointer}
-.gxa-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:#fff}
+.gxa-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
 .gxa-btn[disabled]{opacity:.5;cursor:default}
 `;
 

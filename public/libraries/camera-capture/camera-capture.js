@@ -208,7 +208,7 @@
 .fmc-round[aria-pressed=true]{background:#fdb022;border-color:#fdb022;color:#101828}
 .fmc-round:disabled{opacity:.35}
 .fmc-round[hidden],.fmc-shell [hidden]{display:none!important}
-.fmc-shell .fmc-done{flex:none;align-self:center;display:inline-flex;align-items:center;gap:7px;height:48px;padding:0 18px;border:0;border-radius:999px;background:var(--primary,#d93025);color:#fff;font:inherit;font-size:15px;font-weight:700;white-space:nowrap;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.45);animation:fmcPop .24s ease-out;transition:transform .12s ease}
+.fmc-shell .fmc-done{flex:none;align-self:center;display:inline-flex;align-items:center;gap:7px;height:48px;padding:0 18px;border:0;border-radius:999px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font:inherit;font-size:15px;font-weight:700;white-space:nowrap;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.45);animation:fmcPop .24s ease-out;transition:transform .12s ease}
 .fmc-shell .fmc-done:active{transform:scale(.95)}
 .fmc-stage{position:relative;flex:1;min-height:0;margin:0 6px;border-radius:20px;overflow:hidden;background:linear-gradient(145deg,#1d2939,#101828);touch-action:none;isolation:isolate}
 .fmc-shell.headless .fmc-stage{margin-top:6px}
@@ -228,7 +228,7 @@
 .fmc-ctrls .fmc-round{width:40px;height:40px;font-size:15px;background:rgba(0,0,0,.42);border-color:rgba(255,255,255,.18)}
 .fmc-ctrls .fmc-round[data-unsupported=true]{opacity:.45}
 .fmc-ctrls .fmc-round[aria-expanded=true]{background:#fff;color:#101828;border-color:#fff}
-.fmc-badge{position:absolute;top:-3px;right:-3px;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:var(--primary,#d93025);color:#fff;font-size:10px;font-weight:800;line-height:17px;text-align:center;animation:fmcPop .24s ease-out}
+.fmc-badge{position:absolute;top:-3px;right:-3px;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:10px;font-weight:800;line-height:17px;text-align:center;animation:fmcPop .24s ease-out}
 .fmc-badge:empty{display:none}
 .fmc-tagline{position:absolute;top:12px;left:12px;right:62px;z-index:4;display:flex;flex-wrap:wrap;gap:5px;pointer-events:none}
 .fmc-shell:not(.fullscreen):not(.headless) .fmc-tagline{top:58px}
@@ -260,7 +260,7 @@
 .fmc-tile-kind{position:absolute;left:4px;bottom:4px;display:inline-flex;align-items:center;gap:3px;height:16px;padding:0 5px;border-radius:5px;background:rgba(0,0,0,.6);color:#fff;font-size:9px;font-weight:700}
 .fmc-pen{position:absolute;top:3px;right:3px;z-index:2;width:26px;height:26px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.94);color:#101828;font-size:11px;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.35);transition:transform .12s ease}
 .fmc-pen:active{transform:scale(.86)}
-.fmc-tile.marked .fmc-pen{background:var(--primary,#d93025);color:#fff}
+.fmc-tile.marked .fmc-pen{background:var(--primary,#d93025);color:var(--on-primary,#fff)}
 .fmc-busy{position:absolute;right:4px;bottom:4px;width:18px;height:18px;display:grid;place-items:center;border-radius:50%;background:rgba(16,24,40,.62)}
 .fmc-busy i{width:11px;height:11px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:fmcSpin .8s linear infinite}
 .fmc-ok{position:absolute;right:4px;bottom:4px;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:#12b76a;color:#fff;font-size:9px;animation:fmcPop .3s ease-out}
@@ -327,7 +327,7 @@
 .fmc-tags-add{flex:none;display:flex;gap:8px;margin-bottom:12px}
 .fmc-tags-add input{flex:1;min-width:0;height:42px;padding:0 14px;border:1px solid rgba(255,255,255,.16);border-radius:12px;background:rgba(255,255,255,.06);color:#fff;font:inherit;font-size:15px;outline:none}
 .fmc-tags-add input:focus{border-color:rgba(255,255,255,.5)}
-.fmc-tags-add button{flex:none;width:42px;height:42px;border:0;border-radius:12px;background:var(--primary,#d93025);color:#fff;font-size:15px;cursor:pointer}
+.fmc-tags-add button{flex:none;width:42px;height:42px;border:0;border-radius:12px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:15px;cursor:pointer}
 .fmc-tags-add button:disabled{opacity:.4}
 .fmc-tags-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
 .fmc-tags-group{margin-bottom:12px}

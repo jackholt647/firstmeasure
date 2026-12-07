@@ -125,7 +125,7 @@
 .fmf-tiles .gxs-choice-icon{background:rgba(var(--primary-rgb,217,48,37),.08);color:var(--primary,#d93025)}
 .fmf-tiles .gxs-choice-text small{color:#667085}
 .fmf-tiles .gxs-choice-tick{position:absolute;border-radius:50%;border:1.5px solid #d0d5dd;display:grid;place-items:center;color:#fff;font-size:12px}
-.fmf-tiles .gxs-choice[aria-pressed="true"] .gxs-choice-tick{background:var(--primary,#d93025);border-color:var(--primary,#d93025)}`;
+.fmf-tiles .gxs-choice[aria-pressed="true"] .gxs-choice-tick{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}`;
   F.tilesCss = choiceCss;
 
   F.registerBlock('choice', {

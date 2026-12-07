@@ -131,7 +131,7 @@
       .fm-video-editor-tool{height:38px;min-width:38px;padding:0 12px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#e2e8f0;font-weight:850;font-size:12.5px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
       .fm-video-editor-tool i{font-size:13px}
       .fm-video-editor-tool:hover{background:rgba(255,255,255,.12)}
-      .fm-video-editor-tool.active{background:var(--primary,#2563eb);border-color:var(--primary,#2563eb);color:#fff}
+      .fm-video-editor-tool.active{background:var(--primary,#2563eb);border-color:var(--primary,#2563eb);color:var(--on-primary,#fff)}
       .fm-video-editor-tool:disabled{opacity:.45;cursor:default}
       .fm-video-editor-subbar{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;min-height:0}
       .fm-video-editor-subbar[hidden]{display:none}
@@ -157,7 +157,7 @@
       .fm-video-editor-foot-actions{display:flex;align-items:center;gap:10px;margin-left:auto}
       .fm-video-editor-btn{height:38px;padding:0 16px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#e2e8f0;font-weight:900;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
       .fm-video-editor-btn:hover{background:rgba(255,255,255,.12)}
-      .fm-video-editor-btn.primary{background:var(--primary,#2563eb);border-color:var(--primary,#2563eb);color:#fff}
+      .fm-video-editor-btn.primary{background:var(--primary,#2563eb);border-color:var(--primary,#2563eb);color:var(--on-primary,#fff)}
       .fm-video-editor-btn.primary:hover{filter:brightness(1.08)}
       .fm-video-editor-btn:disabled{opacity:.55;cursor:default}
       .fm-video-editor-export{position:absolute;inset:0;z-index:5;background:rgba(9,12,20,.9);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
@@ -194,7 +194,7 @@
       .fm-video-editor.is-phone .fm-video-editor-head-actions{gap:4px}
       .fm-video-editor.is-phone .fm-video-editor-iconbtn{width:40px;height:40px;border:0;background:transparent;font-size:16px}
       .fm-video-editor-headbtn{height:40px;min-width:44px;padding:0 12px;border-radius:999px;border:0;background:transparent;color:#f8fafc;font:inherit;font-size:15px;font-weight:700;cursor:pointer;align-items:center;justify-content:center;gap:6px;flex:0 0 auto}
-      .fm-video-editor-headbtn.primary{background:var(--primary,#2563eb);color:#fff;font-weight:850;padding:0 18px}
+      .fm-video-editor-headbtn.primary{background:var(--primary,#2563eb);color:var(--on-primary,#fff);font-weight:850;padding:0 18px}
       .fm-video-editor-headbtn:disabled{opacity:.4;cursor:default}
       .fm-video-editor.is-phone .fm-video-editor-stage{padding:4px 0}
       .fm-video-editor.is-phone .fm-video-editor-frame canvas{box-shadow:none}

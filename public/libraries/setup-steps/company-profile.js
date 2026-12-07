@@ -32,7 +32,7 @@ const css = `
 .gxc-tile[aria-selected=true],.gxc-tile[aria-pressed=true]{border-color:var(--primary,#d93025);background:rgba(var(--primary-rgb,217,48,37),.06);box-shadow:0 0 0 1px var(--primary,#d93025)}
 .gxc-tick{position:absolute;top:10px;right:10px;width:22px;height:22px;border-radius:50%;border:1.5px solid #d0d5dd;display:grid;place-items:center;transition:background .15s,border-color .15s}
 .gxc-tick svg{width:12px;height:12px;stroke:#fff;fill:none;stroke-width:3;opacity:0;transition:opacity .15s}
-[aria-selected=true]>.gxc-tick,[aria-pressed=true]>.gxc-tick,[aria-checked=true]>.gxc-tick{background:var(--primary,#d93025);border-color:var(--primary,#d93025)}
+[aria-selected=true]>.gxc-tick,[aria-pressed=true]>.gxc-tick,[aria-checked=true]>.gxc-tick{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
 [aria-selected=true]>.gxc-tick svg,[aria-pressed=true]>.gxc-tick svg,[aria-checked=true]>.gxc-tick svg{opacity:1}
 /* Who sells, who does the work (GP-65): one choice each, as tiles with an icon in every setup's choice row (.gxs-choices,
    guided-setup.js); without that row they lie one per line. The tick has rules of its own: span rules here leave it alone. */

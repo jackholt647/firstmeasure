@@ -159,7 +159,7 @@
 .fm-text-contact-list .fm-phone-person{display:grid;place-items:center;width:28px;height:28px;flex:0 0 28px;background:var(--soft,#f1f3f5);border-radius:6px}
 .fm-text-contact-list [aria-pressed=true]{background:var(--soft,#f1f3f5)}.fm-text-contact-list [aria-pressed=true] .fm-phone-person{color:var(--primary,#d33b44)}
 .fm-text-recipient-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 0;font-size:12px}
-.fm-text-recipient-footer button{border:0;border-radius:6px;background:var(--primary,#d33b44);color:#fff;font:inherit;padding:8px 12px;cursor:pointer}.fm-text-recipient-footer button:disabled{opacity:.45;cursor:default}
+.fm-text-recipient-footer button{border:0;border-radius:6px;background:var(--primary,#d33b44);color:var(--on-primary,#fff);font:inherit;padding:8px 12px;cursor:pointer}.fm-text-recipient-footer button:disabled{opacity:.45;cursor:default}
 .fm-text-recipient-picker:has(>:where(.fm-text-recipient-footer)>[data-compose-recipients]){display:flex;flex-direction:column;min-height:0;overflow:hidden;max-height:min(560px,calc(100dvh - 220px))}
 .fm-text-recipient-picker .fm-text-recipients{max-height:96px;overflow:auto;flex-shrink:0}
 .fm-text-recipient-picker .fm-phone-search,.fm-text-recipient-picker .fm-text-add-number{flex-shrink:0}
@@ -184,7 +184,7 @@
 .fm-phone-tray .fmcp[data-conference=true] .fm-phone-pad{display:none}
 .fm-phone-tray .fmcp[data-conference=true] .fmcp-controls [data-phone=keypad]{display:inline-flex}
 .fmpm-recipient-picker{display:flex;flex-direction:column;min-height:0;padding:0 12px;height:100%;overflow:auto}.fmpm-recipient-picker .fm-phone-search{display:flex;gap:8px;align-items:center;margin:6px 0}.fmpm-recipient-picker input{width:100%;min-width:0;padding:9px;border:1px solid var(--line,#dce1e8);border-radius:6px;font:inherit}.fmpm-recipient-picker .fm-text-recipient-footer{flex-shrink:0}
-.fm-text-unread{border-radius:8px;padding:2px 5px;background:var(--primary,#d33b44);color:#fff;font-size:11px}
+.fm-text-unread{border-radius:8px;padding:2px 5px;background:var(--primary,#d33b44);color:var(--on-primary,#fff);font-size:11px}
 .fmpm-window [data-more-groups],.fm-phone-tray [data-more-groups]{display:block;width:100%;border:0;border-top:1px solid var(--line,#dce1e8);background:transparent;color:var(--muted,#687080);font:inherit;font-size:12px;padding:10px;cursor:pointer}
 .fmpm-window [data-older-messages],.fm-phone-tray [data-older-messages]{flex-shrink:0}
 .fm-phone-thread-head>span{min-width:0;flex:1}.fm-phone-thread-head>span>strong{white-space:normal;overflow-wrap:anywhere}.fm-phone-thread-head [data-text-refresh],.fm-phone-thread-head [data-edit-recipients]{flex:0 0 28px}

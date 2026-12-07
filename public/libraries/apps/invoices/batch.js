@@ -248,13 +248,13 @@
 .ib-steps li+li::before{content:'';width:18px;height:1px;background:#d0d5dd;margin-right:2px}
 .ib-steps b{width:20px;height:20px;border-radius:999px;border:1px solid #d0d5dd;display:inline-flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:1000;background:#fff}
 .ib-steps li.on{color:#101828}
-.ib-steps li.on b{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:#fff}
+.ib-steps li.on b{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
 .ib-steps li.was{color:#475467}
 .ib-steps li.was b{background:#ecfdf3;border-color:#abefc6;color:#067647}
 .ib-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:8px 14px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;color:#344054;font-size:12.5px;font-weight:900;cursor:pointer;white-space:nowrap}
 .ib-btn:hover:not(:disabled){background:#f9fafb}
 .ib-btn:disabled{opacity:.5;cursor:default}
-.ib-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:#fff}
+.ib-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
 .ib-btn.primary:hover:not(:disabled){filter:brightness(.95);background:var(--primary,#d93025)}
 .ib-btn.ghost{border-color:transparent;background:transparent}
 .ib-btn.small{min-height:30px;padding:5px 10px;font-size:11.5px;border-radius:8px}
