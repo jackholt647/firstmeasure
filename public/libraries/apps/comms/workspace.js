@@ -6,6 +6,8 @@
   const {esc,request,uid,icon,label,date,field,area,select,dialog,empty}=ui;
   const views=[['inbox','Inbox','inbox'],['lists','Call lists','list-check'],['followups','Follow-ups','calendar-check'],['history','History','clock-rotate-left'],['center','Call center','headset']];
   const instances=new Set();
+  // GP-623: the Communications settings window's tabs (the group's settings in chat/app.js); a route naming one opens it.
+  const SETTINGS_TABS=[{id:'setup',title:'Phone setup',icon:'fa-phone'},{id:'layout',title:'App layout',icon:'fa-table-columns'}];
   // GP-81: what each Call Center mode showed last, for this page, per person, department and filters. A mode opens from
   // it at once and refreshes behind it; only a mode never shown before draws its layout with placeholders.
   const centerCache=new Map(),centerFields={personal:['personalCalls','centerNextCursor','centerTotal'],manager:['calls','agents','columns','centerToday'],call:['columns','scripts']};
@@ -35,7 +37,7 @@
     if(out.has(state.centerMode))state.centerMode=CENTER_MODES.find(mode=>!out.has(mode)&&(mode!=='manager'||knownManager()))||state.centerMode;
   }
   function mount(root,options={}){
-    const state={root,options,view:options.projectId?'history':options.standalone || (['setup','layout'].includes(route().communicationsView)?route().communicationsView:window.AppChrome.resolve('communications',route().communicationsView)),columns:[],calls:[],personalCalls:[],tasks:[],agents:[],scripts:[],status:null,query:'',filter:route().communicationsFilter||'all',error:'',sequence:0,disposed:false,skipped:new Set(),cursor:'',nextCursor:'',lastEntry:'',inboxHandle:null,callId:'',callView:null,callTicket:0,callViews:0,
+    const state={root,options,view:options.projectId?'history':options.standalone || window.AppChrome.resolve('communications',route().communicationsView),columns:[],calls:[],personalCalls:[],tasks:[],agents:[],scripts:[],status:null,query:'',filter:route().communicationsFilter||'all',error:'',sequence:0,disposed:false,skipped:new Set(),cursor:'',nextCursor:'',lastEntry:'',inboxHandle:null,callId:'',callView:null,callTicket:0,callViews:0,
       centerMode:'call',centerQuery:'',centerDirection:'all',centerPeriod:'30',centerWrap:'all',centerList:'all',centerDialMode:'manual',centerSeen:new Set(),centerExpandedList:'',centerCursor:'',centerNextCursor:'',centerTotal:0,centerToday:0};
     try{state.centerMode=sessionStorage.getItem(`firstmate:call-center-mode:${ui.org()}:${ui.user()}`)||'call';}catch{}
     if(options.standalone==='center'&&!options.projectId&&CENTER_MODES.includes(route().centerMode))state.centerMode=route().centerMode;
@@ -44,16 +46,16 @@
     function rememberListScroll(){root.querySelectorAll('[data-list-scroll]').forEach(el=>listScroll.set(el.dataset.listScroll,el.scrollTop));}
     instances.add(state);
     const chrome=window.AppChrome;
-    // FM-550: the shared tab strip carries the views and Settings; a standalone view keeps the settings button in its
-    // header, except the Call Center, whose own strip ends with Settings. GP-63: the strip is in the header (beside
-    // the title on a desktop), the standalone Call Center's too; inside Communications its views get their own row.
-    const settingsTab={id:'setup',title:'Settings',icon:'fa-gear',attribute:'data-view'};
+    // FM-550: the shared tab strip carries the views. GP-63: the strip is in the header (beside the title on a desktop),
+    // the standalone Call Center's too; inside Communications its views get their own row. GP-623: Settings is not a
+    // view: a gear at the right end of the header opens it in the shared settings window (openSettings below).
+    const settingsLabel='Communications settings';
     const subtabs='<div class="fmcm-subtabs" data-subtabs hidden></div>',centerAlone=options.standalone==='center'&&!options.projectId;
     function header(){
       const member=views.find(v=>v[0]===options.standalone);
       return chrome.header({title:options.standalone?(member?.[1] || 'Call scripts'):'Communications',icon:options.standalone?'fa-'+(member?.[2] || 'file-lines'):'fa-comments',
-        strip:centerAlone?subtabs:options.standalone?'':chrome.tabs('communications',state.view,'data-view',{},{strip:true,extra:[settingsTab]}),
-        actions:options.standalone && options.standalone!=='center'?'<button type="button" data-view="setup" aria-label="Communications settings" title="Communications settings">'+icon('gear')+'</button>':''});
+        strip:centerAlone?subtabs:options.standalone?'':chrome.tabs('communications',state.view,'data-view',{},{strip:true}),
+        actions:`<button type="button" class="fmcm-settings-btn" data-comms-settings aria-label="${esc(settingsLabel)}" title="${esc(settingsLabel)}">${icon('gear')}</button>`});
     }
     root.innerHTML=`<div class="fmcm">${options.projectId?'':header()}${centerAlone?'':subtabs}<div class="fmcm-inbox" data-inbox hidden></div><main class="fmcm-view" data-content></main></div>`;
     ui.whenStyled?.(root.firstElementChild);// GP-8: a styled "Loading…" until communications.css has loaded
@@ -61,9 +63,16 @@
     state.host=root.querySelector('[data-content]');
     root.addEventListener('click',onClick);root.addEventListener('input',onInput);root.addEventListener('change',onChange);
     function nav(view,fromRoute=false){
+      // An older link to a Settings view (communicationsView 'setup' or 'layout') opens the window over the view shown,
+      // and the route names that view again, so Back and a reload do not open it a second time.
+      if(!options.projectId && SETTINGS_TABS.some(tab=>tab.id===view)){
+        openSettings(view);
+        if(state.view&&!options.standalone)setTimeout(()=>{if(!state.disposed)Portal.navigation?.replace?.({tab:'chat',communicationsView:state.view},{source:'communications-settings',ownedKeys:['communicationsView']});},0);
+        if(state.view)return;
+        view='';
+      }
       rememberListScroll();
-      if(!options.projectId && !['setup','layout'].includes(view))view=options.standalone || chrome.resolve('communications',view);
-      if(view!=='setup'){state.phoneSettings?.destroy?.();state.phoneSettings=null;}
+      if(!options.projectId)view=options.standalone || chrome.resolve('communications',view);
       state.view=view;state.cursor='';state.nextCursor='';
       root.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-current',b.dataset.view===view?'page':'false'));
       root.querySelector('[data-view][aria-current="page"]')?.scrollIntoView({block:'nearest',inline:'nearest'});
@@ -81,6 +90,7 @@
     async function onClick(event){
       const target=event.target.closest('button');if(!target||!root.contains(target))return;
       if(target.dataset.centerMode){state.centerMode=target.dataset.centerMode;state.centerCursor='';try{sessionStorage.setItem(`firstmate:call-center-mode:${ui.org()}:${ui.user()}`,state.centerMode);}catch{}if(centerAlone&&!Portal.navigation?.applying)Portal.navigation?.push?.({centerMode:state.centerMode},{source:'call-center-mode',ownedKeys:['centerMode']});void load();return;}
+      if(target.dataset.commsSettings!==undefined){openSettings();return;}
       if(target.dataset.view){nav(target.dataset.view);return;}
       if(target.dataset.contactTypeFilter!==undefined&&options.contactTypes){options.contactTypes.open(target,()=>state.calls,()=>{if(!state.disposed)render();});return;}
       const action=target.dataset.action;if(!action)return;
@@ -165,8 +175,6 @@
       const sequence=++state.sequence;state.error='';state.loading=false;
       state.sessionScope=`${ui.org()}:${ui.user()}`;
       if(!state.view){state.host.innerHTML=empty('No grouped apps','Use Communications settings to choose tabs.');return;}
-      if(state.view==='layout'){state.host.innerHTML=settingsTabs()+chrome.settings('communications');return;}
-      if(state.view==='setup'){renderPhoneSettings();return;}
       if(state.view==='inbox'){void phone.refreshStatus().then(updatePhone).catch(()=>{});return;}
       const reuseLists=state.view==='lists'&&state.listScope===state.sessionScope,center=state.view==='center';
       if(reuseLists)render();
@@ -262,14 +270,22 @@
       if(signature&&state.lastCallChange!==signature){state.lastCallChange=signature;if(['history','followups','lists','center'].includes(state.view)&&(!options.projectId||call.project_id===options.projectId)){clearTimeout(state.changeTimer);state.changeTimer=setTimeout(()=>{if(state.disposed)return;void load(false,true);if(options.projectId&&state.callId===call.id)void openCall(call.id,true);},250);}}
     }
     function showError(){let host=root.querySelector('[data-workspace-error]');if(!host){host=document.createElement('p');host.className='fmcm-error';host.dataset.workspaceError='';host.setAttribute('role','alert');state.host.prepend(host);}host.textContent=state.error;}
-    function settingsTabs(){return chrome.settingsTabs('communications',state.view,'data-view',options.standalone || chrome.resolve('communications'));}
-    // GP-79: Settings shows Phone Settings here, the same page as Settings › Phone Settings, instead of leaving the app.
-    function renderPhoneSettings(){
-      state.phoneSettings?.destroy?.();state.phoneSettings=null;
-      state.host.innerHTML=settingsTabs()+'<div class="fmcm-phone-settings" data-phone-settings></div>';
-      const pane=state.host.querySelector('[data-phone-settings]'),kit=window.FirstMateSmsRegistration;
-      if(!kit?.mountPhoneSettings){pane.innerHTML=empty('Phone Settings could not load','Refresh the page and try again.');return;}
-      state.phoneSettings=kit.mountPhoneSettings(pane,{orgId:ui.org()});
+    // GP-623: Communications settings open in the shared settings window over the app (AppChrome.settingsModal), as
+    // every app's gear does; closing it leaves the view as it was. Phone setup is Phone Settings, the same page as
+    // Settings › Phone Settings (GP-79), taken down when the window closes or switches tab; App layout is the group's form.
+    function openSettings(tab){
+      if(state.disposed)return;
+      if(state.settingsWindow){if(tab)state.settingsWindow.select(tab);return;}
+      const modal=chrome.settingsModal({id:'communications-settings',title:settingsLabel,selected:tab||'setup',tabs:SETTINGS_TABS,
+        render:(body,id)=>{
+          if(id==='layout'){body.innerHTML=`<div class="fmcm-layout-settings">${chrome.settings('communications')}</div>`;return null;}
+          const pane=document.createElement('div');pane.className='fmcm-phone-settings';pane.dataset.phoneSettings='';body.append(pane);
+          const kit=window.FirstMateSmsRegistration;
+          if(!kit?.mountPhoneSettings){pane.innerHTML=empty('Phone Settings could not load','Refresh the page and try again.');return null;}
+          return kit.mountPhoneSettings(pane,{orgId:ui.org()});
+        },
+        onClose:()=>{if(state.settingsWindow===modal)state.settingsWindow=null;}});
+      state.settingsWindow=modal;
     }
     function toolbar(title,action='',filters=false){return `<div class="fmcm-toolbar${title?'':' fmcm-toolbar-bare'}">${title?`<h3>${String(title)}</h3>`:''}${state.departmentContext?.show_selector?`<select data-department aria-label="${esc(state.departmentContext.department_label||'Department')}"><option value="">All available ${esc((state.departmentContext.departments_label||'Departments').toLowerCase())}</option>${state.departmentContext.departments.map(d=>`<option value="${esc(d.id)}" ${state.departmentId===d.id?"selected":""}>${esc(d.label)}</option>`).join("")}</select>`:""}${String(['lists','followups','history'].includes(state.view)&&!options.projectId?`<input class="fmcm-search" type="search" data-search placeholder="${((v0) => globalThis.PlatformLanguage?.htmlText("comms","m_eb57b9fe518a5c",`Search ${v0}…`,{v0}) ?? `Search ${v0}…`)(state.view==='lists'?'contacts':state.view==='history'?'calls':'follow-ups')}" value="${esc(state.query)}" aria-label="${((v2) => globalThis.PlatformLanguage?.htmlText("comms","m_f45808974d5c6c",`Search ${v2}`,{v2}) ?? `Search ${v2}`)(state.view)}">`:'')}${String(filters?`<select data-filter aria-label="${(globalThis.PlatformLanguage?.htmlText("comms","m_86e8933389c299","Filter communications") ?? "Filter communications")}"><option value="all" ${state.filter==='all'?'selected':''}>${(globalThis.PlatformLanguage?.htmlText("comms","m_ba4c0181dbbab5","Everyone") ?? "Everyone")}</option><option value="mine" ${state.filter==='mine'?'selected':''}>${(globalThis.PlatformLanguage?.htmlText("comms","m_b67cf521d59f4e","Assigned to me") ?? "Assigned to me")}</option>${state.view==='history'?`<option value="wrap_up" ${state.filter==='wrap_up'?'selected':''}>${(globalThis.PlatformLanguage?.htmlText("comms","m_54e60445f18e2e","Needs wrap-up") ?? "Needs wrap-up")}</option>`:''}</select>`:'')}${String(action)}${['center','lists','history'].includes(state.view)?callActions():''}</div>`;}
     // One way to start a call (FM-491): the phone opens to dial or to log a call made elsewhere.
@@ -303,8 +319,7 @@
         ...(canManage?[{id:'manager',title:'Manager view',short:'Manager',icon:'fa-user-tie'}]:[])];
       const shown=chrome.shownSubtabs?chrome.shownSubtabs(CENTER_APP,modes):modes;
       if(!shown.length)return '';
-      // Inside Communications its own strip already ends with Settings.
-      return chrome.tabStrip({label:'Call Center view',attribute:'data-center-mode',selected:state.centerMode,items:[...shown,...(options.standalone==='center'?[settingsTab]:[])]});
+      return chrome.tabStrip({label:'Call Center view',attribute:'data-center-mode',selected:state.centerMode,items:shown});
     }
     function renderPersonal(){
       const calls=state.personalCalls;
@@ -477,7 +492,7 @@
     }
     function phoneMenu(){
       const el=dialog('Your phone',`<p>Calls connect when you place them. Take incoming calls to have customers' calls ring here while this page is open.</p><div class="fmcm-actions"><button type="button" data-menu="open">Open phone</button><button type="button" data-menu="availability">${phone.takingCalls?'Stop taking calls':'Take incoming calls'}</button><button type="button" data-menu="devices">Audio devices</button><button type="button" data-menu="setup">Phone setup</button></div><p data-menu-error role="alert"></p>`,null);
-      el.querySelectorAll('[data-menu]').forEach(button=>button.onclick=async()=>{button.disabled=true;try{if(button.dataset.menu==='setup')nav('setup');else if(button.dataset.menu==='availability')await phone.availability(!phone.takingCalls);else await phone[button.dataset.menu]();el.close();el.remove();updatePhone();}catch(error){el.querySelector('[data-menu-error]').textContent=error.message;button.disabled=false;}});
+      el.querySelectorAll('[data-menu]').forEach(button=>button.onclick=async()=>{button.disabled=true;try{if(button.dataset.menu==='setup')openSettings('setup');else if(button.dataset.menu==='availability')await phone.availability(!phone.takingCalls);else await phone[button.dataset.menu]();el.close();el.remove();updatePhone();}catch(error){el.querySelector('[data-menu-error]').textContent=error.message;button.disabled=false;}});
     }
     function check(title,name,checked){return `<label class="fmcm-check"><input type="checkbox" name="${name}" ${checked?'checked':''}><span>${esc(title)}</span></label>`;}
     function renderSetup(){
@@ -534,15 +549,16 @@
     const onSession=()=>{if(!state.disposed&&(state.error||state.sessionScope!==`${ui.org()}:${ui.user()}`))void load();};
     window.addEventListener('fm:platform-session:updated',onSession);
     window.addEventListener('fm:customer-calls:next',onNext);window.addEventListener('fm:customer-calls:changed',updatePhone);
-    const onLayout=()=>{if(options.projectId)return;root.querySelectorAll('.fmcm>:is([data-app-header],app-tab-strip)').forEach(el=>el.remove());root.querySelector('.fmcm').insertAdjacentHTML('afterbegin',header());if(centerAlone){const before=state.centerMode;pinnedCenterMode(state);state.centerTabs='';if(before!==state.centerMode){state.centerCursor='';void load();}else if(state.view==='center')render();}if(!options.standalone&&!['setup','layout'].includes(state.view))nav(chrome.resolve('communications',route().communicationsView),true);};
+    const onLayout=()=>{if(options.projectId)return;root.querySelectorAll('.fmcm>:is([data-app-header],app-tab-strip)').forEach(el=>el.remove());root.querySelector('.fmcm').insertAdjacentHTML('afterbegin',header());if(centerAlone){const before=state.centerMode;pinnedCenterMode(state);state.centerTabs='';if(before!==state.centerMode){state.centerCursor='';void load();}else if(state.view==='center')render();}if(!options.standalone)nav(chrome.resolve('communications',route().communicationsView),true);};
     window.addEventListener('fm:app-placements:updated',onLayout);
     window.addEventListener('fm:app-subviews:updated',onLayout);
     let active=true,ticks=0;
     // GP-81: a refresh never starts over a load still on its way (a slow answer would be dropped every 5 s, forever).
-    const timer=setInterval(()=>{ticks++;if(active&&!state.disposed&&!state.loading&&!document.hidden&&!root.contains(document.activeElement)&&!['setup','layout','inbox'].includes(state.view)&&(state.view==='center'||ticks%6===0))void load(false,true);},5000);
+    const timer=setInterval(()=>{ticks++;if(active&&!state.disposed&&!state.loading&&!document.hidden&&!root.contains(document.activeElement)&&state.view!=='inbox'&&(state.view==='center'||ticks%6===0))void load(false,true);},5000);
     nav(state.view,true);
+    if(!options.projectId&&!options.standalone&&SETTINGS_TABS.some(tab=>tab.id===route().communicationsView))nav(route().communicationsView,true);
     function search(query){query=String(query||'');if(query===state.query)return;state.query=query;state.cursor='';clearTimeout(state.searchTimer);state.searchTimer=setTimeout(()=>{if(!state.disposed)void load(false,true);},240);}
-    return {refresh:load,search,redraw(){if(!state.disposed&&state.view==='history')render();},setActive(value){active=!!value;if(active&&state.view==='inbox')state.inboxHandle?.activate?.();},destroy(){if(phone.dialer?.active)phone.pauseDialer('Automatic dialing paused when you left the workspace.');window.removeEventListener('fm:app-placements:updated',onLayout);window.removeEventListener('fm:app-subviews:updated',onLayout);state.disposed=true;state.sequence++;state.phoneSettings?.destroy?.();clearInterval(timer);clearTimeout(state.searchTimer);clearTimeout(state.changeTimer);state.inboxHandle?.destroy?.();instances.delete(state);root.removeEventListener('click',onClick);root.removeEventListener('input',onInput);root.removeEventListener('change',onChange);window.removeEventListener('fm:platform-session:updated',onSession);window.removeEventListener('fm:customer-calls:next',onNext);window.removeEventListener('fm:customer-calls:changed',updatePhone);}};
+    return {refresh:load,search,redraw(){if(!state.disposed&&state.view==='history')render();},setActive(value){active=!!value;if(active&&state.view==='inbox')state.inboxHandle?.activate?.();},destroy(){if(phone.dialer?.active)phone.pauseDialer('Automatic dialing paused when you left the workspace.');window.removeEventListener('fm:app-placements:updated',onLayout);window.removeEventListener('fm:app-subviews:updated',onLayout);state.disposed=true;state.sequence++;state.settingsWindow?.close();clearInterval(timer);clearTimeout(state.searchTimer);clearTimeout(state.changeTimer);state.inboxHandle?.destroy?.();instances.delete(state);root.removeEventListener('click',onClick);root.removeEventListener('input',onInput);root.removeEventListener('change',onChange);window.removeEventListener('fm:platform-session:updated',onSession);window.removeEventListener('fm:customer-calls:next',onNext);window.removeEventListener('fm:customer-calls:changed',updatePhone);}};
   }
   Portal.navigation?.registerHandler?.('communications-workspace',{priority:420,apply:route=>{for(const state of instances){
     // A Call Center sub-tab (pinned, or from the Apps menu) switches the open Call Center's view.

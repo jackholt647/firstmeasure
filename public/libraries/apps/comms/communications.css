@@ -244,3 +244,8 @@
 /* GP-81: a Call Center list whose rows have not arrived yet (its first visit on this page) keeps its place with grey lines. */
 .fmcc-skeleton{display:grid;gap:11px;padding:18px 16px}.fmcc-skeleton i{display:block;height:11px;border-radius:6px;background:linear-gradient(90deg,var(--cm-line) 0%,color-mix(in srgb,var(--cm-line) 35%,white) 50%,var(--cm-line) 100%) 0 0/200% 100%;animation:fmcc-shimmer 1.3s linear infinite}.fmcc-skeleton i:nth-child(2){width:74%}.fmcc-skeleton i:nth-child(3){width:46%}
 @keyframes fmcc-shimmer{to{background-position:-200% 0}}
+/* GP-623: the gear at the right end of the header opens Communications settings in the shared settings window
+   (AppChrome.settingsModal): a square icon button the height of the view strip beside it. In the window, App layout
+   is the group's form without the card it had as a page, and Phone setup keeps its own buttons (GP-79 above). */
+.fmcm>[data-app-header] .app-header-tools>.fmcm-settings-btn{flex:none;width:38px;min-width:38px;height:38px;min-height:38px;padding:0;border-radius:10px;font-size:14px;color:var(--muted,#5f6368)}
+.fm-settings-modal .fmcm-layout-settings>.app-layout{max-width:none;margin:0;padding:0;border:0;border-radius:0;background:transparent}
