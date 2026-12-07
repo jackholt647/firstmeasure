@@ -1,10 +1,10 @@
 {
   "kind": "visit_workflow",
   "id": "sales",
-  "revision": 3,
-  "sha256": "a11dd4ff013b890da056d91f13cdca9b373b3e9f580c38fa16a47003bf36d163",
+  "revision": 4,
+  "sha256": "cdbc981f5d52934adb370c5ba618e0d646629ab817a5554a7cc65347b87362a3",
   "title": "Sales Visit",
-  "updated_at": "2026-12-07T20:49:45.795Z",
+  "updated_at": "2026-12-07T21:01:15.152Z",
   "updated_by": "key:ck_7897b5259beb4fa3 agents:jack-pc",
   "data": {
     "enabled": true,
@@ -142,12 +142,6 @@
             "label": "Sign and take the deposit",
             "target_tab": "crew_signatures",
             "icon": "fa-signature"
-          },
-          {
-            "id": "cash",
-            "label": "Record cash or check",
-            "target_tab": "crew_payments",
-            "icon": "fa-money-bill"
           },
           {
             "id": "closed",
