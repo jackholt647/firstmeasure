@@ -4392,6 +4392,10 @@
   publicApi.workspace=createWorkspace;
   // The docked assistant (GP-338): the top bar button, the side, and what each app says about it.
   function dockToggle(){
+    // A host that is the page's assistant whatever the side (`tray: true`, the price book's dock, GP-596) takes the button
+    // with the assistant in its window too, so the page never shows two assistants.
+    const trayHost = !dockEnabled() && dockPage() ? dockHostFor() : null;
+    if (trayHost?.tray) { trayHost.toggle?.(); return; }
     if (!dockEnabled()) return publicApi.toggle();
     const host = dockHostFor();
     if (host) { host.toggle?.(); syncDockButton(); return; }
@@ -4441,7 +4445,8 @@
     setDefault(tabId, open){ const id = String(tabId || '').trim(); if (id) dockDefaults.set(id, open === true); },
     /**
      * An app that draws the assistant in its own workspace (Stats): the top bar button opens and closes that one while
-     * the app is open, and the docked column stays out of its way. host: { isOpen(), toggle(), setSide(side) }.
+     * the app is open, and the docked column stays out of its way. host: { isOpen(), toggle(), setSide(side), tray }, where
+     * `tray: true` keeps the button the host's with the assistant in its window too (the price book's dock, GP-596).
      * Returns a function that unregisters it.
      */
     host(element, host = {}){
