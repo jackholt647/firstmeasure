@@ -1,11 +1,11 @@
 {
   "kind": "guided_experience",
   "id": "operations.suppliers.setup",
-  "revision": 1,
-  "sha256": "d063e83a74f83b86f17ddd4d3249226a962cbb0921ce174b2ff9e4420b608f4f",
+  "revision": 4,
+  "sha256": "872704756d3ec359167aa98fa2a550a9caf9bd3094a9969972eb7421568841be",
   "title": "Set up your suppliers",
-  "updated_at": "2026-10-28T00:40:02.983Z",
-  "updated_by": "generator",
+  "updated_at": "2026-12-07T17:49:49.723Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "id": "operations.suppliers.setup",
     "version": 1,
@@ -41,15 +41,15 @@
     "steps": [
       {
         "id": "suppliers",
-        "widget": "supplier-columns",
+        "widget": "supplier-pick",
         "requires": [],
         "title": {
           "key": "gx_ops_suppliers_step",
           "text": "Where do you get your materials?"
         },
         "subtitle": {
-          "key": "gx_ops_suppliers_body",
-          "text": "Add your suppliers now. You can add their prices and delivery details whenever you’re ready."
+          "key": "gx_ops_suppliers_pick_body",
+          "text": "Pick the suppliers you buy from, or type another. Next you’ll add what each one sells you and what it costs, then how you order from it."
         },
         "say": [],
         "options": {},
@@ -58,6 +58,40 @@
           "suppliers"
         ],
         "required": true
+      },
+      {
+        "id": "products",
+        "widget": "supplier-products",
+        "requires": [],
+        "title": {
+          "key": "gx_ops_suppliers_products_title",
+          "text": "What does each supplier sell you, and at what cost?"
+        },
+        "subtitle": {
+          "key": "gx_ops_suppliers_products_body",
+          "text": "Upload a supplier’s price sheet and check every row before it’s kept, pick products from your price book, or add new ones. Costs are what you pay, not what you charge. You can change all of this later in Settings › Suppliers."
+        },
+        "say": [],
+        "options": {},
+        "selects": [],
+        "required": false
+      },
+      {
+        "id": "ordering",
+        "widget": "supplier-ordering",
+        "requires": [],
+        "title": {
+          "key": "gx_ops_suppliers_ordering_title",
+          "text": "How do you order, and what does delivery cost?"
+        },
+        "subtitle": {
+          "key": "gx_ops_suppliers_ordering_body",
+          "text": "Where Order Materials emails each supplier’s orders, what it charges to deliver, and any branch that orders or prices differently."
+        },
+        "say": [],
+        "options": {},
+        "selects": [],
+        "required": false
       }
     ],
     "completion": {
@@ -66,10 +100,11 @@
         "target": "organization",
         "input": {}
       },
-      "screen": "pricebook",
+      "screen": "none",
       "say": [],
       "then": []
     },
+    "launch_point": "operations.suppliers.setup",
     "replayable": true,
     "reveal": []
   }
