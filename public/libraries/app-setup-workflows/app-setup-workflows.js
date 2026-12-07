@@ -668,7 +668,7 @@
     });
     setup.declare('platform.money', { mode:'required', external:true, summary:'Finish the existing payment registration workflow before collecting payments.', getStatus:() => status('platform.money') });
     // The Feedback System's setup is a guided experience (feedback.setup, GP-517): three questions with the agent beside
-    // them, written by feedback.setup.apply. Its timing is organization rules; messages stay in Settings › Feedback.
+    // them, written by feedback.setup.apply. Its timing is organization rules; messages are edited in the Feedback app.
     setup.declare('apps.feedback', { mode:'required', external:true, summary:'Choose when customers are asked for feedback, how, and where happy customers leave a review.', getStatus:() => status('apps.feedback') });
     // It is a launch point (`feedback.setup`): the guided setup, or the agent that sets feedback up with you (flow
     // feedback_setup); on development the selector shows both. Played before, the point is asked here, since a replay
@@ -694,7 +694,7 @@
         if (pick.id !== guided.id && launch?.open && await launch.open('feedback.setup', pick, { orgId, point:'feedback.setup', experience_id:'feedback.setup' }).catch(() => false)) return { status:'launched' };
         return await guides.play('feedback.setup', { replay:true });
       } catch (error) {
-        window.Portal.navigation?.navigate?.({ tab:'company_settings', sub:'feedback' }, { source:'feedback-app-setup', ownedKeys:['tab','sub'] });
+        window.Portal.navigation?.navigate?.({ tab:'feedback' }, { source:'feedback-app-setup', ownedKeys:['tab'] });
         return null;
       } finally {
         await refreshExternalStatuses().catch(() => null);
