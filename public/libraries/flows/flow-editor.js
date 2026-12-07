@@ -71,7 +71,7 @@
 .fme-seg button+button{border-left:1px solid #d0d5dd}
 .fme-seg button[aria-pressed="true"]{background:rgba(var(--primary-rgb,37,99,235),.1);color:var(--primary,#2563eb)}
 .fme-btn{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border:1px solid #d0d5dd;border-radius:9px;background:#fff;color:#344054;font:inherit;font-weight:800;cursor:pointer;white-space:nowrap}
-.fme-btn.primary{background:var(--primary,#2563eb);border-color:var(--primary,#2563eb);color:#fff}
+.fme-btn.primary{background:var(--primary,#2563eb);border-color:var(--primary,#2563eb);color:var(--on-primary,#fff)}
 .fme-btn.ghost{border-color:transparent;background:transparent}
 .fme-btn.small{height:28px;padding:0 9px;font-size:12px}
 .fme-btn.icon{width:28px;height:28px;padding:0;justify-content:center}
