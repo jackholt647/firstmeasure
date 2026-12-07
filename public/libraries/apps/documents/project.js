@@ -4387,10 +4387,11 @@
 
     /*
      * The agentic document viewer (GP-577, Jack): a document opened to look at is a workspace like Generate Proposal's,
-     * the conversation about it on the left, on when it opens, and the whole document screen (its top bar, the viewer or
-     * the editor, History, Send) on the right as the flow's `preview` widget (`flow_template/document_view`, the agent's
-     * side in documents/viewer-flow.ts). The screen draws in the tab at once; when the player is ready it moves into the
-     * widget, so nothing waits for the conversation. The screen's Agent button and the project window's (registered with
+     * the conversation about it on the left, on when it opens, and the document (the viewer or the editor) on the right
+     * as the flow's `preview` widget (`flow_template/document_view`, the agent's side in documents/viewer-flow.ts). The
+     * screen's top bar (title, History, Send) stays above both, across the whole width (GP-605, Jack): the workspace sits
+     * in the screen under it, on the document's own background (the viewer's grey for a locked one). The screen draws in
+     * the tab at once; when the player is ready its body moves into the widget, so nothing waits for the conversation. The screen's Agent button and the project window's (registered with
      * PlatformAssistant.dock.host, project-trays.js) turn the conversation off and on: the window's own agent never
      * slides over the document. Phones (their agent bar), a host's own frame and organizations without the assistant keep
      * the plain screen, as does a document whose flow cannot open.
@@ -4412,17 +4413,16 @@
         host.className = 'fmdx-pb-host fmdx-agentic-viewer';
         host.dataset.fmdxAgenticViewer = '';
         host.hidden = true;
-        root.append(host);
         const viewer = { host, docId, flow: null, pane: null, release: null };
         state.viewer = viewer;
-        // The document screen is the widget: moved in as it is (its viewer or editor stays mounted), drawn there after.
+        if (!placeAgenticViewer(viewer)) root.append(host);
+        // The document screen's body is the widget: moved in as it is (its viewer or editor stays mounted), drawn there after.
         const screen = {
           size: 'large',
           mount(el){
             el.classList.add('fmdx-viewer-pane');
             viewer.pane = el;
-            const shell = [...root.children].find((node) => node.classList?.contains('fmdx-shell'));
-            if (shell) el.append(shell); else renderDocScreen();
+            if (!placeAgenticViewer(viewer)) renderDocScreen();
             host.hidden = false;
             syncViewerChat();
             return { refresh: () => reloadViewedDocument(), destroy(){ if (viewer.pane === el) viewer.pane = null; } };
@@ -4452,14 +4452,27 @@
         viewer.release = window.PlatformAssistant?.dock?.host?.(host, { isOpen: () => !host.hidden && !!viewer.flow && !viewer.flow.chatHidden, toggle: () => setViewerChat(!!viewer.flow?.chatHidden) }) || null;
       });
     }
-    /** Ends the viewer's workspace; `keep` (still on this document) puts its screen back in the tab as it is. */
+    /**
+     * The workspace in the document screen, under its top bar (GP-605), and the screen's body in the preview widget once
+     * it is drawn. False when there is no screen to go in.
+     */
+    function placeAgenticViewer(viewer){
+      const body = root.querySelector('[data-fmdx-editor-screen] > [data-fmdx-editor-body]');
+      if (!body) return false;
+      body.before(viewer.host);
+      if (viewer.pane) viewer.pane.replaceChildren(body);
+      return true;
+    }
+    /** Ends the viewer's workspace; `keep` (still on this document) puts its screen's body back under the top bar as it is. */
     function closeAgenticViewer({ keep = false } = {}){
       state.viewerToken = (state.viewerToken || 0) + 1;
       const viewer = state.viewer;
       if (!viewer) return;
       state.viewer = null;
-      const shell = viewer.pane?.querySelector(':scope > .fmdx-shell');
-      if (keep && shell && state.view === 'editor' && !state.destroyed) { state.viewerWanted = false; root.prepend(shell); renderDocScreen(); }
+      const body = viewer.pane?.querySelector(':scope > [data-fmdx-editor-body]');
+      if (keep && body && viewer.host.isConnected && state.view === 'editor' && !state.destroyed) { state.viewerWanted = false; viewer.host.replaceWith(body); renderDocScreen(); }
+      // Leaving the document: its screen goes with the workspace, as it did when the whole screen was the widget.
+      else if (body) viewer.host.closest('.fmdx-shell')?.remove();
       try { viewer.release?.(); } catch (e) {}
       try { viewer.flow?.close?.(); } catch (e) {}
       viewer.host.remove();
@@ -4750,7 +4763,10 @@
       // tab is not offered beside it (one agent on screen).
       const viewerAgent = !!state.viewerWanted;
       const docAgent = !readOnly && !viewerAgent && capabilityEnabled('documents.agent');
-      (state.viewer?.pane?.isConnected ? state.viewer.pane : root).innerHTML = `
+      // The viewer's workspace (GP-605) is kept as it is while the screen around it is drawn again, then put back.
+      const viewer = state.viewer?.host?.isConnected ? state.viewer : null;
+      viewer?.host.remove();
+      root.innerHTML = `
         <div class="fmdx-shell">
           <div class="fmdx-editor-screen ${String(!readOnly && state.dataPanelOpen ? 'data-open' : '')}" data-fmdx-editor-screen data-readonly="${String(readOnly)}">
             <header class="fmdx-editor-top">
@@ -4799,6 +4815,7 @@
             </div>
           </div>
         </div>`;
+      if (viewer) placeAgenticViewer(viewer);
       root.querySelector('[data-fmdx-back]')?.addEventListener('click', () => closeDocScreen());
       root.querySelectorAll('[data-fmdx-mode]').forEach((button) => {
         button.addEventListener('click', () => setDocView(button.dataset.fmdxMode));

@@ -16,7 +16,7 @@
    (white) button — the create-flow "white on white" bug.
    --fmdx-on-primary is recomputed at runtime (JS) from the resolved primary
    so light org brand colors get dark button text instead of invisible white. */
-.fmdx-shell,.fmdx-inline-wrap,.fmdx-modal-back,.fmdx-menu,.fmdx-preview-overlay{--fmdx-primary:var(--primary,var(--fm-primary,#d93025));--fmdx-ink:#111827;--fmdx-muted:#667085;--fmdx-line:#e4e7ec;--fmdx-bg:#f8fafc;--fmdx-card:#ffffff}
+.fmdx-shell,.fmdx-inline-wrap,.fmdx-modal-back,.fmdx-menu,.fmdx-preview-overlay{--fmdx-primary:var(--primary,var(--fm-primary,#d93025));--fmdx-ink:#111827;--fmdx-muted:#667085;--fmdx-line:#e4e7ec;--fmdx-bg:#f8fafc;--fmdx-card:#ffffff;--fmdx-stage:#525a66}
 .fmdx-shell{position:relative;height:100%;min-height:0;display:flex;flex-direction:column;background:var(--fmdx-bg,#f8fafc);color:var(--fmdx-ink,#111827);box-sizing:border-box;overflow:hidden;font-family:inherit}
 .fmdx-shell *,.fmdx-shell *::before,.fmdx-shell *::after{box-sizing:border-box}
 .fmdx-modal-back *,.fmdx-preview-overlay *,.fmdx-menu *{box-sizing:border-box}
@@ -399,7 +399,7 @@ html[data-fm-doc-phone] .fmdx-order-pane{border-radius:0;padding-bottom:env(safe
 .fmdx-preview-overlay{position:fixed;inset:0;z-index:2147483540;background:#212a3a;display:flex;flex-direction:column}
 /* The document viewer (locked view and Preview): pages on grey, with the
    view controls floating top left. */
-.fmdx-viewer-scroll{position:absolute;inset:0;overflow:auto;background:#525a66;padding:26px 16px 44px}
+.fmdx-viewer-scroll{position:absolute;inset:0;overflow:auto;background:var(--fmdx-stage,#525a66);padding:26px 16px 44px}
 .fmdx-preview-overlay .fmdx-viewer-scroll{background:#212a3a}
 /* Preview's loading and error states sit on the dark backdrop, not in a
    full-height white card. */
@@ -1022,7 +1022,26 @@ html[data-fm-doc-phone] .fmdx-present-overlay .fmdp-count{white-space:nowrap;fon
   html[data-fm-doc-phone] .fmdx-modal,html[data-fm-doc-phone] .fmdx-modal-back,html[data-fm-doc-phone] .fmdx-menu,html[data-fm-doc-phone] .fmdx-data-panel,html[data-fm-doc-phone] .fmdx-wfrun-agent,html[data-fm-doc-phone] .fmdx-hist-detail,html[data-fm-doc-phone] .fmdw-foot-deliver .fmdw-btn,.fmdx-menu-scrim{animation:none}
   html[data-fm-doc-phone] .fmdx-modal-back>.fmdx-modal.fmdx-tray{animation:none;transition:none}
 }
-/* The agentic document viewer (GP-577): the document screen is the workspace's widget, beside the conversation. */
+/* The agentic document viewer (GP-577): the document is the workspace's widget, beside the conversation. The workspace
+   sits in the screen under its top bar (GP-605) and takes the document's background: the editor's, or the viewer's grey
+   for a locked document, with the conversation recoloured to read on it. */
 .fmdx-agentic-viewer[hidden]{display:none!important}
-.fmaf-pane.fmdx-viewer-pane{overflow:hidden}
-.fmdx-viewer-pane>.fmdx-shell{height:100%}
+.fmdx-editor-screen>.fmdx-pb-host.fmdx-agentic-viewer{flex:1;height:auto;min-height:0;background:transparent}
+.fmdx-editor-screen.workflow-view>.fmdx-agentic-viewer{display:none}
+.fmdx-agentic-viewer>.fmaf{background:transparent}
+.fmdx-agentic-viewer .fmaf-ws .fma-ws-agent{background:transparent}
+.fmdx-agentic-viewer .fmaf-ws .fma-msg.assistant{background:var(--fm-surface,#fff)}
+.fmaf-pane.fmdx-viewer-pane{overflow:hidden;padding:0}
+.fmdx-viewer-pane>.fmdx-editor-main{height:100%}
+.fmdx-editor-screen[data-readonly=true]>.fmdx-agentic-viewer{background:var(--fmdx-stage,#525a66);color:#f2f4f7}
+.fmdx-editor-screen[data-readonly=true]>.fmdx-agentic-viewer .fma-msgs{scrollbar-color:rgba(255,255,255,.3) transparent}
+.fmdx-editor-screen[data-readonly=true]>.fmdx-agentic-viewer .fmaf-ws .fma-msg.assistant{background:rgba(255,255,255,.1);color:#fff;box-shadow:none}
+.fmdx-editor-screen[data-readonly=true]>.fmdx-agentic-viewer .fma-msg.assistant a{color:inherit;text-decoration:underline}
+.fmdx-editor-screen[data-readonly=true]>.fmdx-agentic-viewer .fma-msg.assistant code{background:rgba(255,255,255,.14);color:inherit}
+.fmdx-editor-screen[data-readonly=true]>.fmdx-agentic-viewer .fma-msg.assistant.failed{background:var(--fm-warning-soft,#fffaeb);color:#93370d}
+.fmdx-editor-screen[data-readonly=true]>.fmdx-agentic-viewer .fmaf-ws .fma-action{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.28);color:#f2f4f7}
+.fmdx-editor-screen[data-readonly=true]>.fmdx-agentic-viewer .fmaf-ws .fma-action:hover{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.55);color:#fff}
+.fmdx-editor-screen[data-readonly=true]>.fmdx-agentic-viewer .fmaf-ws .fma-compose-shell{background:rgba(16,24,40,.28);border-color:rgba(255,255,255,.18);box-shadow:none}
+.fmdx-editor-screen[data-readonly=true]>.fmdx-agentic-viewer .fmaf-ws .fma-compose-shell:focus-within{border-color:rgba(255,255,255,.55)}
+.fmdx-editor-screen[data-readonly=true]>.fmdx-agentic-viewer .fmaf-ws .fma-compose-shell :is(textarea,button,i){color:#f2f4f7}
+.fmdx-editor-screen[data-readonly=true]>.fmdx-agentic-viewer .fmaf-ws .fma-compose-shell textarea::placeholder{color:rgba(255,255,255,.62)}
