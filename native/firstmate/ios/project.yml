@@ -35,6 +35,9 @@ targets:
       path: Info.plist
       properties:
         CFBundleDisplayName: $(APP_DISPLAY_NAME)
+        # XcodeGen otherwise writes 1.0 (1), and App Store Connect refuses a repeated build number.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         PortalOrigin: $(PORTAL_ORIGIN)
         AppEnvironment: $(APP_ENVIRONMENT)
