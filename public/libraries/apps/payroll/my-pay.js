@@ -108,6 +108,17 @@
       .mp-row.mp-col{flex-direction:column;gap:3px}
       .mp-reason{color:var(--mp-danger);font-size:12px}
       .mp-state{padding:40px 16px;text-align:center;color:var(--mp-muted)}
+      .mp-blank{display:grid;justify-items:center;gap:6px;padding:28px 18px 18px;text-align:center}
+      .mp-blank-icon{width:52px;height:52px;margin-bottom:6px;border-radius:16px;display:grid;place-items:center;background:rgba(var(--primary-rgb,217,48,37),.09);color:var(--primary-readable,var(--primary,#d93025));font-size:21px}
+      .mp-blank>h2{margin:0;font-size:16px;font-weight:700}
+      .mp-blank>p{margin:0;color:var(--mp-muted);font-size:13px}
+      .mp-blank>ul{list-style:none;margin:14px 0 0;padding:0;width:100%;max-width:420px;display:grid;border-top:1px solid var(--mp-divider);text-align:left}
+      .mp-blank li{display:flex;align-items:flex-start;gap:12px;padding:11px 2px;border-bottom:1px solid var(--mp-divider)}
+      .mp-blank li:last-child{border-bottom:0}
+      .mp-blank li>i{flex:none;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:var(--mp-chip);color:var(--mp-muted);font-size:12px}
+      .mp-blank li>div{display:grid;gap:1px;min-width:0}
+      .mp-blank li strong{font-weight:650;color:var(--mp-text)}
+      .mp-blank li span{color:var(--mp-muted);font-size:12px}
       @container (max-width:640px){
         .mp-wrap{gap:10px;padding:12px 12px 32px}
         .mp-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -277,7 +288,14 @@
         const payments = arr(report.payments).filter((payment) => num(payment.amount_cents) !== 0);
         const nothing = !earnedEntries.length && !held.length && !forecast.length && !forecastUnresolved.length && !jobShifts.length && !payments.length;
         if (nothing) {
-          root.innerHTML = `<div class="mp" data-my-pay data-project="${esc(projectId)}"><div class="mp-wrap">${heading}<div class="mp-state" data-empty>${esc(t('nothing_on_project_yet', 'Nothing earned on this project yet.'))}</div></div></div>`;
+          // Nothing yet: say what will show here, so an empty tab reads as "not yet", not as broken (GP-594).
+          const ahead = [
+            ['fa-percent', t('empty_job_pay', 'Commission and job pay'), t('empty_job_pay_sub', 'What you earn on this job, and how each amount was worked out.')],
+            ...(projection ? [['fa-chart-line', t('projected', 'Projected'), t('empty_projected_sub', 'What your pay rules expect once work here is assigned to you.')]] : []),
+            ...(data.timesheets ? [['fa-clock', t('time_on_job', 'Time on this job'), t('empty_time_sub', 'The shifts you clock on this job.')]] : []),
+            ['fa-money-bill-wave', t('pay_runs', 'Pay runs'), t('empty_runs_sub', 'When your pay for this job is paid to you.')]
+          ].map(([icon, title, sub]) => `<li><i class="fas ${icon}" aria-hidden="true"></i><div><strong>${esc(title)}</strong><span>${esc(sub)}</span></div></li>`).join('');
+          root.innerHTML = `<div class="mp" data-my-pay data-project="${esc(projectId)}"><div class="mp-wrap">${heading}<section class="mp-card mp-blank" data-empty><span class="mp-blank-icon" aria-hidden="true"><i class="fas fa-wallet"></i></span><h2>${esc(t('nothing_on_project_yet', 'Nothing earned on this project yet.'))}</h2><p>${esc(t('empty_job_lead', 'Your pay for this job shows here as you earn it.'))}</p><ul>${ahead}</ul></section></div></div>`;
           return;
         }
         const projectStats = [
