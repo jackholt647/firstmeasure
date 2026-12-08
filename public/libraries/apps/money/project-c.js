@@ -3735,12 +3735,29 @@
   rootWindow.Portal?.navigation?.registerHandler?.('project-money-c-route', { priority:600, apply:applyMoneyRoute });
 
   // The control's name, place, switch and access are inherited (GP-607); this is version C's own code.
+  // Whether the organization has Financials on (platform.money), asked before the tab opens. C is the tab everyone gets
+  // (GP-607), so it declares its own switch, name and place rather than borrowing the Original's.
+  function moneyEnabled(context = {}){
+    if (context.moneyEnabled === false) return false;
+    const flags = rootWindow.Portal?.appFlags || rootWindow.PlatformAPI?.appFlags;
+    if (flags?.current?.()) {
+      if (flags.has?.('platform', 'money')) return true;
+      return flags.value?.('platform', 'money', undefined) === true;
+    }
+    return false;
+  }
+
   runtime?.registerApp?.({
     id: 'project.money',
     variant: 'c',
     kind: 'project_modal_app',
     terminologyKey: 'money.project_tab',
+    title: term('project_tab', 'Financials'),
+    label: term('project_tab', 'Financials'),
     icon: 'fa-dollar-sign',
+    order: 60,
+    visible: true,
+    enabled: moneyEnabled,
     surfaces: ['project_modal'],
     regions: ['main'],
     requiresContext: ['project'],

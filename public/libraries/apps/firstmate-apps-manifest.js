@@ -320,14 +320,15 @@
       // leaving, if it closed it (GP-607; every version, since the manifest's presentation reaches them all).
       presentation: { projectModal: { detailsTray: 'aside' } },
       dependencies: ['project.proposal', 'project.materials'],
-      bundles: [...moneyTabLibBundles, versionedBundle('money/project.js', '20261207-gp624')],
+      // Version C (GP-610) is the Financials tab everyone gets (GP-607, Jack's pick); the others stay versions.
+      bundles: [...moneyTabLibBundles, ...moneyVersionSharedBundles(), versionedBundle('money/project-c.js', '20261208-gp607-primary')],
       // Split-test versions (GP-607): the dev audience picks one in More apps; everyone else gets the first.
       // One line each, so each version's author changes only their own.
       variants: [
-        { id:'original', label:'Original' },
+        { id:'c', label:'C' },
+        { id:'original', label:'Original', bundles:[...moneyTabLibBundles, versionedBundle('money/project.js', '20261208-gp607-version')] },
         { id:'a', label:'A', bundles:[...moneyTabLibBundles, ...moneyVersionSharedBundles(), versionedBundle('money/project-a.js', '20261208-gp607')] },
-        { id:'b', label:'B', bundles:[...moneyTabLibBundles, ...moneyVersionSharedBundles(), versionedBundle('money/project-b.js', '20261208-gp607')] },
-        { id:'c', label:'C', bundles:[...moneyTabLibBundles, ...moneyVersionSharedBundles(), versionedBundle('money/project-c.js', '20261208-gp607')] }
+        { id:'b', label:'B', bundles:[...moneyTabLibBundles, ...moneyVersionSharedBundles(), versionedBundle('money/project-b.js', '20261208-gp607')] }
       ]
     },
     {

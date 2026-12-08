@@ -3485,6 +3485,8 @@
 
   runtime?.registerApp?.({
     id: 'project.money',
+    // A split-test version since GP-607 made version C (money/project-c.js) the tab everyone gets.
+    variant: 'original',
     kind: 'project_modal_app',
     // The tab's name is the `money.project_tab` term, like the manifest entry; this registration must not replace it.
     terminologyKey: 'money.project_tab',
