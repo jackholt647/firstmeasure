@@ -70,18 +70,52 @@ declaration itself:
 They are optional to save, required by convention: **code, presets, setups and
 agents that declare an automation give it a title and a description.** The
 existing `explainer` stays what it was, the customer-facing words (shown to
-customers only with `customer_visible`); it is not the description. Where an
-entry has no description the app says so; it never invents one and never
-stores the generated English as one.
+customers only with `customer_visible`); it is not stored as the description.
+
+The inventory reads them this way. An entry's `description` is the stored
+`description`, else the stored `explainer` (words someone already wrote about
+what it does, such as the platform defaults' rules, which carry only an
+explainer), and `description_source` says which: `"description"`,
+`"explainer"` or `""`. An organization rule's explainer that only repeats its
+title is not a description. `missing` holds `"description"` only when there is
+neither, and `"title"` only when there is no title (a rule's title counts). The
+stored fields stay separate: `explainer` is always the stored explainer, and a
+PATCH of `description` writes the description, never the explainer. Where an
+entry has neither the app says so; it never invents one and never stores the
+generated English as one.
 
 ## The entry
 
 `GET /v1/automations/organizations/:orgId/inventory?branch_id=` returns
-`{ ok, entries, counts, generated_at }` (and `errors: [{ source, message }]` when a source could not be
+`{ ok, entries, counts, facets, generated_at }` (and `errors: [{ source, message }]` when a source could not be
 read; the others are still listed), readable with `manage_company_settings`. Query filters: `group` (a
-group id or kind), `topic`, `missing` (`title`, `description` or `any`), `source`, `template_id`, `text`.
-`counts` is `{ total, by_source, by_group, by_topic, missing_title, missing_description, enabled }` over the
-filtered entries.
+group id or kind), `stage` (a stage id), `topic`, `missing` (`title`, `description` or `any`), `source`,
+`template_id`, `text`, and `include_inactive=1`.
+`counts` is `{ total, by_source, by_group (by group kind), by_group_id, by_topic, missing_title,
+missing_description, enabled, inactive }` over the filtered entries (`inactive` counts every inactive entry,
+listed or not). `facets` is for a filter bar: `{ groups: [{ id, kind, label, count, stages: [{ id, title,
+count }] }], topics, sources }` counted over every entry the list could show (the active ones, or all with
+`include_inactive`) whatever the other filters, groups and stages in the order they are found (a
+pipeline's stages in its order).
+
+**Only what the organization runs is listed.** An entry is `active: false`, with
+`inactive_reason` in plain words, when:
+
+- its project scope is archived, or turned off in Settings › Project Scopes (the
+  scope flags);
+- its project scope is the board of a kind of work the company does not do
+  (`scopes/work-boards.ts`: the library's kitchen, siding and gutter boards, and
+  a `work_<service>` board), or is measured only as kinds of work it does not do
+  (`measurement_schema_ids`, as `offeredForWorkKinds` does). The kinds of work
+  are the company profile's picked services, else the services its kind of
+  company is offered first; with neither answered nothing is left out for this;
+- its flow is archived, or has no published version (read from its newest).
+
+Inactive entries are left out unless the query has `include_inactive=1`; their
+refs are the same either way, and `GET .../inventory/:ref` opens them. An
+archived flow's words cannot be changed until it is restored (saving a version
+would bring it back). Organization rules carry no feature switch of their own,
+so a rule is never inactive; `enabled` is its on/off switch.
 An entry:
 
 ```json
@@ -89,8 +123,9 @@ An entry:
   "ref": "A-7K3Q",
   "source": "scope_binding",
   "source_key": "scope:tpl_sales:node:appointment:binding:onReady:b_1",
-  "title": "", "description": "", "explainer": "",
+  "title": "", "description": "", "description_source": "", "explainer": "",
   "missing": ["title", "description"],
+  "active": true, "inactive_reason": "",
   "words": { "when": "When a lead enters Appointment", "then": ["Text the customer “See you soon”"], "only_if": "" , "summary": "…" },
   "trigger": { "kind": "hook|event|schedule|timer|sequence|outcome|routing", "event": "work.node.ready", "label": "…" },
   "actions": [ { "automation": "communications.sendSms.v1", "title": "Send a text" } ],
@@ -161,7 +196,7 @@ that the turn's `ui_context` (`surface: "automations"`, `branch_id`, `scope: { t
 
 The shared assistant and the Automations agent have:
 
-- `automations_list({ group?, topic?, missing?, text? })`: entries without `raw`.
+- `automations_list({ group?, stage?, topic?, missing?, text?, include_inactive? })`: entries without `raw`.
 - `automations_get({ ref })`: one entry with `raw`, `catalog` and `location`.
 - `automations_describe({ ref, title?, description?, explainer?, enabled?, revision })`: the PATCH. It needs a
   signed-in person (a run with no person is refused).
@@ -222,6 +257,7 @@ machinery).
 ## Tests
 
 `tests/automations-inventory.test.ts` (every source found, refs stable and
-unique, words, describe writes only the description fields, access) and
+unique, words, describe writes only the description fields, access; the
+explainer fallback, inactive scopes and flows, facets) and
 `tests/automations-app-browser.test.mjs` (layout at desktop and phone widths, no
 native controls, filters, detail, describe).

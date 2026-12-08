@@ -365,3 +365,109 @@ test("the inventory finds every source, assigns stable unique refs, words every 
   const refused = await automationsTools[2]!.execute(run, { ref: binding.ref, title: "x", revision: got.entry.revision }, "k3") as any;
   assert.ok(refused.ok === false || refused.error || refused.errors, "describing from a run with no signed-in person is refused");
 });
+
+test("the inventory leaves out what the organization does not run, falls back to the explainer and counts groups and stages", async () => {
+  const owner = createSessionClient();
+  const { orgId, userId } = await register(owner);
+  const base = `/v1/automations/organizations/${orgId}/inventory`;
+  const { saveScopeTemplate, patchScopeFlags, readScopeFlagState } = await import("../scopes/storage.js");
+  await saveScopeTemplate(orgId, "default", pipeline() as any, { publicationAuthorId: userId });
+  const { readAutomationRules, saveAutomationRules } = await import("../work/rules.js");
+  const rules = await readAutomationRules(orgId, "default");
+  await saveAutomationRules(orgId, "default", { expected_revision: rules.revision, rules: [
+    ...rules.rules,
+    { id: "explained", enabled: true, title: "Thank payers", explainer: "We text you a thank-you when your payment arrives.", event: "payment.received", actions: [sms("t", "Thank you!")] },
+    { id: "described", enabled: true, title: "Thank depositors", description: "Texts a thank-you for each deposit.", explainer: "We text you when your deposit arrives.", event: "payment.received", actions: [sms("d", "Thanks!")] },
+    { id: "titled_only", enabled: true, title: "Weekly nudge", schedule: { cron: "0 9 * * 1" }, automation: "notification.create.v1", input: { title: "Nudge" } }
+  ] }, { authorUserId: userId });
+
+  // ── Description: the stored description, else the explainer; missing only when neither ──
+  const first = await owner.request("GET", base);
+  const find = (entries: any[], key: string) => entries.find((entry) => entry.source_key === key);
+  const explained = find(first.entries, "rule:default:explained");
+  assert.equal(explained.description, "We text you a thank-you when your payment arrives.");
+  assert.equal(explained.description_source, "explainer");
+  assert.equal(explained.explainer, "We text you a thank-you when your payment arrives.", "the stored explainer is still its own field");
+  assert.deepEqual(explained.missing, [], "an explainer counts as a description, a rule title as a title");
+  const described = find(first.entries, "rule:default:described");
+  assert.equal(described.description, "Texts a thank-you for each deposit.");
+  assert.equal(described.description_source, "description");
+  const titled = find(first.entries, "rule:default:titled_only");
+  assert.equal(titled.description_source, "", "a rule whose explainer is only its title has no description");
+  assert.deepEqual(titled.missing, ["description"]);
+  const written = (await owner.request("PATCH", `${base}/${explained.ref}`, { description: "Texts each payer a thank-you.", revision: explained.revision })).entry;
+  assert.equal(written.description_source, "description");
+  const savedRule = (await readAutomationRules(orgId, "default")).rules.find((rule) => rule.id === "explained")!;
+  assert.equal(savedRule.description, "Texts each payer a thank-you.", "a describe writes the description");
+  assert.equal(savedRule.explainer, "We text you a thank-you when your payment arrives.", "and leaves the explainer");
+
+  // ── With no kinds of work answered, every scope that is on runs ──
+  const kitchenKey = (entry: any) => entry.edit?.template_id === "kitchen_remodel";
+  const kitchenBefore = first.entries.filter(kitchenKey);
+  assert.ok(kitchenBefore.length > 0, "the library's kitchen board has automations");
+  assert.ok(first.entries.every((entry: any) => entry.active === true && entry.inactive_reason === ""));
+  assert.equal(first.counts.inactive, 0);
+
+  // ── A roofer that does re-roofs: the kitchen, siding and gutter boards are not its work ──
+  const { saveCompanyProfile } = await import("../company-profile/profile.js");
+  await saveCompanyProfile(orgId, { company_type: "roofing_contractor", services: ["roof_replacement"] }, userId);
+  const roofer = await owner.request("GET", base);
+  assert.equal(roofer.entries.filter(kitchenKey).length, 0, "kitchen remodel is left out");
+  assert.ok(roofer.entries.some((entry: any) => entry.edit?.template_id === "roof_replacement"), "the re-roof board stays");
+  assert.ok(roofer.entries.some((entry: any) => entry.edit?.template_id === "inv_pipeline"), "a pipeline that is no kind of work stays");
+  assert.ok(roofer.counts.inactive >= kitchenBefore.length);
+  const all = await owner.request("GET", `${base}?include_inactive=1`);
+  const kitchen = all.entries.filter(kitchenKey);
+  assert.equal(kitchen.length, kitchenBefore.length, "include_inactive returns them");
+  assert.ok(kitchen.every((entry: any) => entry.active === false && entry.inactive_reason === "Kitchen remodeling is not one of the company profile's kinds of work."));
+  assert.deepEqual(kitchen.map((entry: any) => entry.ref), kitchenBefore.map((entry: any) => entry.ref), "the same refs");
+  assert.equal((await owner.request("GET", `${base}/${kitchen[0].ref}`)).entry.active, false, "an inactive entry still opens by ref");
+
+  // A project scope turned off in Settings › Project Scopes.
+  const flags = await readScopeFlagState(orgId, "default");
+  await patchScopeFlags(orgId, { expected_revision: flags.revision, flags: { inv_pipeline: false } }, "default");
+  const off = await owner.request("GET", base);
+  assert.ok(!off.entries.some((entry: any) => entry.edit?.template_id === "inv_pipeline"), "a scope turned off is left out");
+  const offAll = await owner.request("GET", `${base}?include_inactive=true`);
+  const pipelineOff = offAll.entries.filter((entry: any) => entry.edit?.template_id === "inv_pipeline");
+  assert.ok(pipelineOff.length && pipelineOff.every((entry: any) => !entry.active && entry.inactive_reason === "This project scope is turned off in Settings › Project Scopes."));
+  await patchScopeFlags(orgId, { expected_revision: (await readScopeFlagState(orgId, "default")).revision, flags: { inv_pipeline: true } }, "default");
+
+  // Archived and unpublished flows.
+  const flowDefinition = (name: string) => ({ schema_version: 2, name, kind: "call", start: "a", steps: [{ id: "a", title: "Hello", blocks: [{ id: "t", kind: "say", text: "Hi" }], next: null }],
+    outcomes: [{ id: "booked", label: "Booked", effects: [{ automation: "work.createTodo.v1", input: { title: "Send the quote" } }] }] });
+  await owner.request("PUT", `/v1/flows/organizations/${orgId}/flows/inv_live`, { definition: flowDefinition("Live call") });
+  await owner.request("PUT", `/v1/flows/organizations/${orgId}/flows/inv_old`, { definition: flowDefinition("Old call") });
+  await owner.request("PUT", `/v1/flows/organizations/${orgId}/flows/inv_draft`, { definition: flowDefinition("Draft call"), publish: false });
+  const flowStorage = await import("../flows/storage.js");
+  await flowStorage.archiveHead(orgId, "inv_old", true);
+  const flowsNow = await owner.request("GET", base);
+  assert.ok(find(flowsNow.entries, "flow:inv_live:outcome:booked")?.active, "a published flow runs");
+  assert.ok(!find(flowsNow.entries, "flow:inv_old:outcome:booked") && !find(flowsNow.entries, "flow:inv_draft:outcome:booked"), "archived and draft flows are left out");
+  const flowsAll = await owner.request("GET", `${base}?include_inactive=1`);
+  assert.equal(find(flowsAll.entries, "flow:inv_old:outcome:booked").inactive_reason, "This flow is archived.");
+  assert.equal(find(flowsAll.entries, "flow:inv_draft:outcome:booked").inactive_reason, "This flow has not been published.");
+  const archivedRef = find(flowsAll.entries, "flow:inv_old:outcome:booked");
+  assert.equal((await owner.raw("PATCH", `${base}/${archivedRef.ref}`, { title: "x", revision: archivedRef.revision })).statusCode, 400, "an archived flow's words wait for it to be restored");
+  assert.equal((await flowStorage.readHead(orgId, "inv_old"))?.archived, true, "and it stays archived");
+
+  // ── Facets: every group with its stages, counted whatever the other filters ──
+  const facetGroup = flowsNow.facets.groups.find((group: any) => group.id === "pipeline:inv_pipeline");
+  assert.equal(facetGroup.kind, "pipeline");
+  assert.equal(facetGroup.count, flowsNow.counts.by_group_id["pipeline:inv_pipeline"]);
+  assert.deepEqual(facetGroup.stages.map((stage: any) => stage.id), ["appointment", "quote"]);
+  const quoteCount = facetGroup.stages.find((stage: any) => stage.id === "quote").count;
+  const quote = await owner.request("GET", `${base}?group=pipeline:inv_pipeline&stage=quote`);
+  assert.equal(quote.entries.length, quoteCount, "the stage filter matches its facet count");
+  assert.ok(quote.entries.every((entry: any) => entry.group.stage_id === "quote"));
+  assert.deepEqual(quote.facets, flowsNow.facets, "facets ignore the other filters");
+  assert.equal(Object.values(flowsNow.facets.topics as Record<string, number>).reduce((a, b) => a + b, 0), flowsNow.entries.length);
+
+  // The agent's list takes the same switch.
+  const { automationsTools } = await import("../automations/assistant.js");
+  const run: any = { orgId, branchId: "default", userId, ctx: null, settings: {}, scratch: {}, changeLog: [], renders: [] };
+  const hidden = await automationsTools[0]!.execute(run, { group: "pipeline:kitchen_remodel" }, "k1") as any;
+  const shown = await automationsTools[0]!.execute(run, { group: "pipeline:kitchen_remodel", include_inactive: true }, "k2") as any;
+  assert.equal(hidden.entries.length, 0);
+  assert.equal(shown.entries.length, kitchenBefore.length);
+});

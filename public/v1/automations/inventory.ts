@@ -37,6 +37,8 @@ export type AutomationEntry = {
   title: string;
   description: string;
   explainer: string;
+  /** Where `description` came from: the stored description, else the explainer (the customer-facing words). */
+  description_source: "description" | "explainer" | "";
   missing: Array<"title" | "description">;
   words: AutomationWords;
   trigger: { kind: "hook" | "event" | "schedule" | "timer" | "sequence" | "outcome" | "routing"; event: string; label: string };
@@ -45,6 +47,11 @@ export type AutomationEntry = {
   topic: Topic;
   origin: Origin;
   enabled: boolean;
+  /** Whether the organization runs it at all: false for a project scope turned off or for work it does not do, an
+   * archived or unpublished flow. Inactive entries are left out unless asked for (`include_inactive`). */
+  active: boolean;
+  /** Why it is inactive, in plain words; empty when active. */
+  inactive_reason: string;
   /** Which editor changes what it does, and what it needs to open there. */
   edit: { where: EditWhere } & Record<string, string>;
   /** The revision of the store it lives in; PATCH sends it back as `expected_revision`. */
@@ -368,11 +375,18 @@ export function handlerFile(automation: string) {
 function missingOf(title: string, description: string) {
   return [...(title ? [] : ["title" as const]), ...(description ? [] : ["description" as const])];
 }
-/** The source-agnostic part of an entry. */
+/**
+ * The source-agnostic part of an entry. `description` is the stored description, else the explainer: words already
+ * written for the customer say what it does as well (the platform defaults carry only those). `explainer` stays the
+ * stored explainer, and a describe still writes `description` itself.
+ */
 function base(source: AutomationSource, sourceKey: string, declaration: JsonObject, extra: { title?: string; description?: string; explainer?: string } = {}) {
   const title = text(extra.title ?? declaration.title);
-  const description = text(extra.description ?? declaration.description);
-  return { source, source_key: sourceKey, title, description, explainer: text(extra.explainer ?? declaration.explainer), missing: missingOf(title, description) };
+  const stored = text(extra.description ?? declaration.description);
+  const explainer = text(extra.explainer ?? declaration.explainer);
+  const description = stored || explainer;
+  const description_source = stored ? "description" as const : explainer ? "explainer" as const : "" as const;
+  return { source, source_key: sourceKey, title, description, description_source, explainer, missing: missingOf(title, description), active: true, inactive_reason: "" };
 }
 
 // ── Scope templates ─────────────────────────────────────────────────────────
@@ -576,16 +590,62 @@ function readScopeTemplateEntries(orgId: string, branchId: string, template: Sco
   return found;
 }
 
+/** The kinds of work the organization does, from its company profile: what it picked, else what its kind of company
+ * is offered first; null when neither is answered (then nothing is left out for the work it does). */
+async function workDone(orgId: string) {
+  const { readCompanyProfile } = await import("../company-profile/profile.js");
+  const { companyType } = await import("../company-profile/catalog.js");
+  const profile = await readCompanyProfile(orgId);
+  if (profile.services.length) return { services: new Set(profile.services.map((entry) => entry.id)), work_kinds: new Set(profile.work_kinds), from: "picked" as const };
+  const type = profile.company_type ? companyType(profile.company_type) : null;
+  if (!type) return null;
+  const { serviceOf } = await import("../company-profile/catalog.js");
+  const kinds = type.services.map((id) => serviceOf(id)?.work_kind).filter((kind): kind is NonNullable<typeof kind> => !!kind);
+  return { services: new Set(type.services), work_kinds: new Set<string>(kinds), from: "company_type" as const, label: type.label.text };
+}
+
+/**
+ * Why a project scope does not run, or "" when it does: archived; turned off (Settings › Project Scopes); or the board
+ * of a kind of work the company does not do (scopes/work-boards.ts: the library's kitchen board for a roofer), or a
+ * scope measured only as kinds of work it does not do (company-profile offeredForWorkKinds).
+ */
+async function scopeActivity(orgId: string) {
+  const { SERVICES, serviceOf } = await import("../company-profile/catalog.js");
+  const { workBoardFor } = await import("../scopes/work-boards.js");
+  const boardServices = new Map<string, string[]>();
+  for (const service of SERVICES) { const id = workBoardFor(service.id).id; boardServices.set(id, [...(boardServices.get(id) || []), service.id]); }
+  let done: Awaited<ReturnType<typeof workDone>> = null;
+  try { done = await workDone(orgId); } catch { /* without a profile nothing is left out for the work it does */ }
+  return (template: JsonObject) => {
+    if (text(template.status) === "archived") return "This project scope is archived.";
+    if (template.enabled === false) return "This project scope is turned off in Settings › Project Scopes.";
+    if (!done) return "";
+    const definition = object(template.definition);
+    const own = text(object(object(definition.metadata).work_board).service);
+    const services = own ? [own] : boardServices.get(text(template.id)) || [];
+    const why = done.from === "picked" ? "the company profile's kinds of work" : `what a ${lowerFirst(done.label || "company")} does`;
+    if (services.length) {
+      if (services.some((id) => done!.services.has(id))) return "";
+      return `${serviceOf(services[0]!)?.label.text || "This work"} is not one of ${why}.`;
+    }
+    const measured = Array.isArray(definition.measurement_schema_ids) ? (definition.measurement_schema_ids as unknown[]).map(text).filter(Boolean) : [];
+    if (measured.length && done.work_kinds.size && !measured.some((kind) => done!.work_kinds.has(kind))) return `It is for ${measured.join(" and ")} work, which is not one of ${why}.`;
+    return "";
+  };
+}
+
 async function readScopeEntries(orgId: string, branchId: string): Promise<Found[]> {
   const { listScopeTemplates } = await import("../scopes/storage.js");
-  const templates = await listScopeTemplates(orgId, branchId, { include_disabled: true });
-  return templates.filter((template) => text(template.status) !== "archived").flatMap((value) => {
+  const templates = await listScopeTemplates(orgId, branchId, { include_disabled: true, include_archived: true });
+  const inactive = await scopeActivity(orgId);
+  return templates.flatMap((value) => {
     const definition = object(value.definition);
     const metadata = object(definition.metadata);
+    const reason = inactive(value);
     return readScopeTemplateEntries(orgId, branchId, {
       id: text(value.id), name: text(value.name), version: Number(value.version || 0), enabled: value.enabled !== false, definition, metadata,
       library: metadata.preset === true || (!!text(metadata.library_template_id) && !text(metadata.publication_author_id))
-    });
+    }).map((item) => reason ? { ...item, entry: { ...item.entry, active: false, inactive_reason: reason } } : item);
   });
 }
 
@@ -753,14 +813,16 @@ async function readFlowEntries(orgId: string): Promise<Found[]> {
   const storage = await import("../flows/storage.js");
   const service = await import("../flows/service.js");
   const { libraryEntries } = await import("../config-library/library.js");
-  const heads = (await storage.listHeads(orgId)).filter((head) => !head.archived);
-  const flows: Array<{ id: string; name: string; version: number; latest: number; definition: JsonObject; library: boolean }> = [];
+  const heads = await storage.listHeads(orgId);
+  const flows: Array<{ id: string; name: string; version: number; latest: number; definition: JsonObject; library: boolean; inactive: string }> = [];
   for (const head of heads) {
-    // What runs is the published version; a flow with only drafts has nothing that runs yet.
-    if (!head.published_version) continue;
-    const version = await storage.readVersion(orgId, head.id, head.published_version);
+    // What runs is the published version; a flow with only drafts has nothing that runs yet, and an archived flow
+    // runs nothing. Those are read from their latest version and marked inactive.
+    const shown = head.archived || !head.published_version ? head.latest_version : head.published_version;
+    const inactive = head.archived ? "This flow is archived." : !head.published_version ? "This flow has not been published." : "";
+    const version = shown ? await storage.readVersion(orgId, head.id, shown) : null;
     if (!version) continue;
-    try { flows.push({ id: head.id, name: version.name, version: head.published_version, latest: head.latest_version, definition: service.parseFlow(version.definition) as unknown as JsonObject, library: false }); }
+    try { flows.push({ id: head.id, name: version.name, version: shown, latest: head.latest_version, definition: service.parseFlow(version.definition) as unknown as JsonObject, library: false, inactive }); }
     catch { /* An unreadable stored flow does not hide the others. */ }
   }
   // A platform flow template plays as it is until the organization copies it.
@@ -768,7 +830,7 @@ async function readFlowEntries(orgId: string): Promise<Found[]> {
   for (const entry of libraryEntries<JsonObject>(service.FLOW_TEMPLATE_KIND)) {
     if (own.has(entry.id) || entry.data.plays !== true) continue;
     const template = service.templateFlow(entry.id);
-    if (template) flows.push({ id: entry.id, name: template.name, version: 0, latest: 0, definition: template.definition as unknown as JsonObject, library: true });
+    if (template) flows.push({ id: entry.id, name: template.name, version: 0, latest: 0, definition: template.definition as unknown as JsonObject, library: true, inactive: "" });
   }
   return flows.flatMap((flow) => array(flow.definition.outcomes).filter((outcome) => array(outcome.effects).length).map((outcome): Found => {
     const id = text(outcome.id);
@@ -780,12 +842,15 @@ async function readFlowEntries(orgId: string): Promise<Found[]> {
         ...base("flow_effect", `flow:${flow.id}:outcome:${id}`, outcome, { explainer: effects.map((effect) => text(effect.explainer)).filter(Boolean).join(" ") }),
         words: words(when, thenWords, {}), trigger: { kind: "outcome", event: "flow.run.completed", label: when }, actions: actionsOf(effects),
         group: { id: `flow:${flow.id}`, kind: "flows", label: flow.name || flow.id }, topic: topicOf(text(effects[0]?.automation)),
-        origin: flow.library ? "platform_default" : "unknown", enabled: true, edit: { where: "flows", flow_id: flow.id, outcome_id: id }, revision: flow.latest
+        origin: flow.library ? "platform_default" : "unknown", enabled: true, edit: { where: "flows", flow_id: flow.id, outcome_id: id }, revision: flow.latest,
+        ...(flow.inactive ? { active: false, inactive_reason: flow.inactive } : {})
       },
       raw: outcome, location: { flow_id: flow.id, flow_name: flow.name, flow_version: flow.version, latest_version: flow.latest, platform_template: flow.library },
       write: async (patch, auth) => {
         // A new version of the flow with only these words changed; it plays at once if the flow had no newer draft.
         noSwitch(patch, "A flow outcome's effects run whenever the outcome is chosen; remove them in the flow editor to stop them.");
+        // Saving a version brings an archived flow back; its words wait until someone restores it.
+        if (flow.inactive && (await storage.readHead(orgId, flow.id))?.archived) throw badRequest("automation_inactive", "This flow is archived. Restore it in Flows before changing its words.");
         const head = await storage.readHead(orgId, flow.id);
         const latest = Number(head?.latest_version || 0);
         if (latest !== flow.latest) throw conflict("automation_changed", "This flow changed since it was read. Reload it.", { revision: latest });
@@ -898,11 +963,14 @@ async function collectNamed(orgId: string, branchId: string, names: Names) {
 
 const entryOf = (item: Found & { ref: string }): AutomationEntry => ({ ref: item.ref, ...item.entry });
 
-export type InventoryFilter = { group?: string; topic?: string; missing?: string; text?: string; source?: string; template_id?: string };
+export type InventoryFilter = { group?: string; stage?: string; topic?: string; missing?: string; text?: string; source?: string; template_id?: string; include_inactive?: boolean };
 
+/** Entries the filter keeps. Inactive entries only with `include_inactive`. */
 export function filterEntries(entries: AutomationEntry[], filter: InventoryFilter = {}) {
   const needle = text(filter.text).toLowerCase();
-  return entries.filter((entry) => (!filter.group || entry.group.id === filter.group || entry.group.kind === filter.group)
+  return entries.filter((entry) => (filter.include_inactive || entry.active)
+    && (!filter.group || entry.group.id === filter.group || entry.group.kind === filter.group)
+    && (!filter.stage || entry.group.stage_id === filter.stage)
     && (!filter.topic || entry.topic === filter.topic)
     && (!filter.source || entry.source === filter.source)
     && (!filter.template_id || entry.edit.template_id === filter.template_id)
@@ -910,23 +978,48 @@ export function filterEntries(entries: AutomationEntry[], filter: InventoryFilte
     && (!needle || [entry.ref, entry.title, entry.description, entry.explainer, entry.words.summary, entry.group.label].some((value) => value.toLowerCase().includes(needle))));
 }
 
-/** `GET .../inventory`: every entry, with counts by source, group kind, topic and what is missing. */
+type GroupFacet = { id: string; kind: GroupKind; label: string; count: number; stages: Array<{ id: string; title: string; count: number }> };
+/** Every group (pipeline, contacts, flow, connection ...) with its stages, in the order first found, with counts. */
+function groupFacets(entries: AutomationEntry[]): GroupFacet[] {
+  const groups = new Map<string, GroupFacet>();
+  for (const entry of entries) {
+    const group = groups.get(entry.group.id) || { id: entry.group.id, kind: entry.group.kind, label: entry.group.label, count: 0, stages: [] };
+    group.count += 1;
+    if (entry.group.stage_id) {
+      const stage = group.stages.find((value) => value.id === entry.group.stage_id);
+      if (stage) stage.count += 1; else group.stages.push({ id: entry.group.stage_id, title: entry.group.stage_title || entry.group.stage_id, count: 1 });
+    }
+    groups.set(group.id, group);
+  }
+  return [...groups.values()];
+}
+
+/**
+ * `GET .../inventory`: the entries the filter keeps, with counts of them (by source, group kind, group, topic, what is
+ * missing), and `facets`: the same groups (with their stages) and topics counted over every entry the list could show
+ * (active, or all with `include_inactive`) whatever the other filters, for a filter bar.
+ */
 export async function readAutomationInventory(orgId: string, branchId = "default", filter: InventoryFilter = {}) {
   const { found, errors } = await collect(orgId, branchId || "default");
   const all = found.map(entryOf);
   const entries = filterEntries(all, filter);
-  const tally = (key: (entry: AutomationEntry) => string) => entries.reduce<Record<string, number>>((out, entry) => { const k = key(entry); out[k] = (out[k] || 0) + 1; return out; }, {});
+  const shown = filterEntries(all, { include_inactive: filter.include_inactive });
+  const tally = (list: AutomationEntry[], key: (entry: AutomationEntry) => string) => list.reduce<Record<string, number>>((out, entry) => { const k = key(entry); out[k] = (out[k] || 0) + 1; return out; }, {});
   return {
     entries,
     counts: {
       total: entries.length,
       by_source: Object.fromEntries(AUTOMATION_SOURCES.map((source) => [source, entries.filter((entry) => entry.source === source).length])),
-      by_group: tally((entry) => entry.group.kind),
-      by_topic: tally((entry) => entry.topic),
+      by_group: tally(entries, (entry) => entry.group.kind),
+      by_group_id: tally(entries, (entry) => entry.group.id),
+      by_topic: tally(entries, (entry) => entry.topic),
       missing_title: entries.filter((entry) => entry.missing.includes("title")).length,
       missing_description: entries.filter((entry) => entry.missing.includes("description")).length,
-      enabled: entries.filter((entry) => entry.enabled).length
+      enabled: entries.filter((entry) => entry.enabled).length,
+      /** How many entries are left out as inactive (or, with include_inactive, shown as inactive). */
+      inactive: all.filter((entry) => !entry.active).length
     },
+    facets: { groups: groupFacets(shown), topics: tally(shown, (entry) => entry.topic), sources: tally(shown, (entry) => entry.source) },
     ...(errors.length ? { errors } : {}),
     generated_at: new Date().toISOString()
   };
