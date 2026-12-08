@@ -1514,6 +1514,8 @@
     if (modal.type === 'add_payment' && rootWindow.FirstMatePaymentIntake?.mount) modal = { type:'take_payment', method:'record' };
     const manageOnly = ['take_payment', 'add_payment', 'add_expense', 'invoice', 'settings', 'autopay'];
     if (manageOnly.includes(modal.type) && !canManageMoney()) return;
+    // GP-626: Settings open in the shared settings window over the tab, never as one of the tab's own dialogs.
+    if (modal.type === 'settings') { openSettingsWindow(); return; }
     // Generate invoice is the agentic Generate Invoice (GP-390); the dialog stays for a company without the assistant.
     if (modal.type === 'invoice' && !modal.dialog && agenticInvoiceOffered()) { void openAgenticInvoice(); return; }
     // Not ready last time: setup may have moved on since, so ask again.
@@ -1521,11 +1523,6 @@
     state.modal = modal;
     if (modal.type === 'reports' && state.reports === null) void loadReports();
     if (modal.type === 'labor') void loadLabor({ shifts:true });
-    if (modal.type === 'settings') {
-      state.modal.draft = moneyCategories().map((category) => ({ ...category }));
-      state.modal.receipts = receiptSettings();
-      state.modal.recordRequired = { ...recordPaymentRequired() };
-    }
     renderModal({ force:true });
   }
 
@@ -1595,7 +1592,6 @@
       invoice:invoiceModalHtml,
       reports:reportsModalHtml,
       add_menu:addMenuModalHtml,
-      settings:settingsModalHtml,
       autopay:autopayModalHtml,
       expense_lists:expenseListsModalHtml,
       schedule:scheduleModalHtml,
@@ -1863,17 +1859,18 @@
     return modalFrame({ title:term('reports'), icon:'fa-chart-column', body });
   }
 
-  // Settings is the shared Financials Settings view (money/settings.js, GP-626) drawn in this version's dialog frame,
-  // so it is a tray on a phone like the other money dialogs. It saves as changes are made (saveMoneySettings).
-  function settingsModalHtml(modal){
+  // Settings open in the one shared settings window over the tab (AppChrome.settingsModal, GP-617, like the Original's
+  // GP-624), holding the shared Financials Settings view (money/settings.js, GP-626). It saves as changes are made
+  // (saveMoneySettings); closing it leaves the tab as it was.
+  let settingsWindow = null;
+  function openSettingsWindow(){
     const view = rootWindow.FirstMateMoneySettings;
-    if (!view?.html) return '';
-    return modalFrame({ title:(globalThis.PlatformLanguage?.text("money","m_7d461dc7d355cc","Settings") ?? "Settings"), icon:'fa-gear', body:view.html(settingsViewOptions(modal)), size:view.frameClass });
+    if (!canManageMoney() || settingsWindow || typeof view?.open !== 'function') return;
+    settingsWindow = view.open({ ...settingsViewOptions(), title:workspaceText('settings_title', '{workspace} settings'), onClose:() => { settingsWindow = null; } });
   }
 
-  function settingsViewOptions(modal){
+  function settingsViewOptions(){
     return {
-      draft:modal,
       settings:state.moneySettings || {},
       categories:moneyCategories(),
       receipts:receiptSettings(),
@@ -2313,14 +2310,8 @@
       });
       enhanceReimburseSelect(reimburseSelect);
     }
-    bindSettingsModal(layer);
     bindAutopayModal(layer);
     mountPaymentIntake(layer);
-  }
-
-  function bindSettingsModal(layer){
-    if (state.modal?.type !== 'settings') return;
-    rootWindow.FirstMateMoneySettings?.mount?.(layer.querySelector('[data-fms]'), settingsViewOptions(state.modal));
   }
 
   // Writes the whole money_settings module the Settings view composed (same shape as the Original's) and resolves

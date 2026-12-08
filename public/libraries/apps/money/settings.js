@@ -11,9 +11,10 @@
  * Everything else in the module is kept as it was. Changes save as they are made (like the portal's Settings): a
  * toggle at once, a name while typing stops; saves run one at a time, the last one carrying everything.
  *
- * A version draws html(options) inside its own dialog frame (adding frameClass to the frame, so the dialog is a tray
- * on a phone like its other money dialogs) and calls mount(node, options) once it is in the page:
- *   draft           an object kept while the dialog is open (the version's modal state): the working copy lives on it
+ * A version calls open(options) from its gear: the view opens in the one shared settings window every app's settings
+ * use (AppChrome.settingsModal, GP-617; small, full screen on a phone), titled options.title. html(options) and
+ * mount(node, options) draw it anywhere else. Options:
+ *   draft           an object kept while the view is open: the working copy lives on it (open() makes its own)
  *   settings        the module's saved data now
  *   categories      [{ id, label, hidden, builtIn }] as the version lists them (built-ins filled in)
  *   receipts        { require_date, require_time, auto_categorize }
@@ -21,6 +22,7 @@
  *   builtInLabel(id), terms { expense, receipts }
  *   canManage()     the version's permission check; without it nothing can be changed
  *   save(next)      writes the whole module, resolves with the saved data; throws on failure
+ *   title, onClose  open() only: the window's title, and what to do when it closes
  * Its look is its own (fms- classes, --fm-* tokens with light fallbacks), so it reads the same inside A, B and C.
  */
 (function(){
@@ -381,17 +383,17 @@
     });
 
     paintStatus();
-    return { node, flush:() => (work.timer ? run() : Promise.resolve()) };
+    // Closing the window saves what is still waiting (a name being typed) at once.
+    return { node, flush:() => (work.timer ? run() : Promise.resolve()), destroy:() => { if (work.timer) void run(); } };
   }
 
   // ---- Look -------------------------------------------------------------------------------------------------------
 
   function css(){
     return `
-      .fms-frame[role="dialog"]{width:min(880px,100%)}
-      .fms-frame>[class*="-modal-body"]{padding:0;gap:0}
-      .fms{display:flex;flex-direction:column;min-height:0;color:var(--fm-text,#101828);background:var(--fm-surface-2,#f9fafb)}
-      .fms-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:12px;padding:14px;align-items:start}
+      .fm-settings-modal-body.fms-host{padding:0}
+      .fms{container:fms/inline-size;display:flex;flex-direction:column;min-height:0;color:var(--fm-text,#101828);background:var(--fm-surface-2,#f9fafb)}
+      .fms-cols{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:14px;align-items:start}
       .fms-col{display:flex;flex-direction:column;gap:12px;min-width:0}
       .fms-card{background:var(--fm-surface,#fff);border:1px solid var(--fm-border,#eaecf0);border-radius:12px;padding:4px 0 6px;min-width:0}
       .fms-card-head{display:flex;align-items:center;gap:8px;padding:10px 14px 8px;min-width:0}
@@ -462,12 +464,8 @@
       .fms-status[data-state="saved"]>i{color:var(--fm-success,#12b76a)}
       .fms-status[data-state="error"]{color:var(--fm-danger,#d92d20)}
       .fms-link{margin-left:auto;border:0;background:transparent;padding:6px 4px;font:inherit;font-weight:800;color:var(--primary-readable,var(--primary,#d93025));cursor:pointer}
-      @container (max-width:820px){
-        .fms-frame[role="dialog"]{width:min(560px,100%)}
-        .fms-cols{grid-template-columns:minmax(0,1fr)}
-      }
-      @container (max-width:640px){
-        .fms-frame[role="dialog"]{width:100%}
+      @container fms (min-width:760px){.fms-cols{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)}}
+      @container fms (max-width:520px){
         .fms-cols{padding:10px;gap:10px}
         .fms-col{gap:10px}
         .fms-cat{min-height:48px}
@@ -516,5 +514,20 @@
     return nextModule(working({ ...options, draft:{} }), builtInLabel);
   }
 
-  window.FirstMateMoneySettings = { html, mount, moduleFrom, frameClass:'fms-frame' };
+  // The view in the shared settings window. Returns the window ({ close }), or null where there is none.
+  function open(options = {}){
+    const chrome = rootWindow.AppChrome;
+    if (typeof chrome?.settingsModal !== 'function') return null;
+    const draft = {};
+    return chrome.settingsModal({ id:'money-settings', size:'small', title:cleanText(options.title, say('m_7d461dc7d355cc', 'Settings')),
+      render:(body) => {
+        body.classList.add('fms-host');
+        body.innerHTML = html({ ...options, draft });
+        return mount(body.querySelector('[data-fms]'), { ...options, draft });
+      },
+      onClose:(modal) => options.onClose?.(modal)
+    });
+  }
+
+  window.FirstMateMoneySettings = { open, html, mount, moduleFrom };
 })();

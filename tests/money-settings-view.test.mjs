@@ -39,7 +39,7 @@ const options = () => ({
 
 test('the Settings view draws every category, receipt rule and required detail', () => {
   const view = load();
-  assert.equal(view.frameClass, 'fms-frame');
+  assert.equal(typeof view.open, 'function');
   const html = view.html(options());
   assert.equal((html.match(/data-fms-cat="/g) || []).length, 3);
   assert.match(html, /Dump &lt;fees&gt;/, 'names are escaped');
@@ -76,15 +76,32 @@ test('it writes money_settings in the Original\'s shape and keeps the rest of th
   });
 });
 
-test('versions A, B and C open the shared view; the Original keeps its own dialog', () => {
+test('versions A, B and C open the shared view in the shared settings window; the Original keeps its own form', () => {
   for (const file of ['project-a.js', 'project-b.js', 'project-c.js']) {
     const source = read(file);
-    assert.match(source, /function settingsModalHtml\(modal\)\{\n\s+const view = rootWindow\.FirstMateMoneySettings;/, file);
-    assert.match(source, /FirstMateMoneySettings\?\.mount\?\.\(layer\.querySelector\('\[data-fms\]'\)/, file);
+    assert.match(source, /if \(manageOnly\.includes\(modal\.type\) && !canManageMoney\(\)\) return;\n.*\n\s+if \(modal\.type === 'settings'\) \{ openSettingsWindow\(\); return; \}/, file);
+    assert.match(source, /if \(!canManageMoney\(\) \|\| settingsWindow \|\| typeof view\?\.open !== 'function'\) return;/, file);
     assert.match(source, /branchModules\.save\(requestedOrgId, branchId\(\), 'money_settings', next/, file);
-    assert.doesNotMatch(source, /settings-save\]|function receiptSettingRows|function recordRequiredRowsHtml/, file);
+    assert.doesNotMatch(source, /settings-save\]|function settingsModalHtml|function receiptSettingRows|function recordRequiredRowsHtml/, file);
   }
   const original = read('project.js');
   assert.doesNotMatch(original, /FirstMateMoneySettings/);
-  assert.match(original, /function receiptSettingRows/);
+});
+
+test('open() draws the view in AppChrome.settingsModal, small, with the version\'s title', () => {
+  const view = load();
+  const calls = [];
+  const body = { classList:{ add:(name) => calls.push(['class', name]) }, set innerHTML(value){ calls.push(['html', value.length > 0]); }, querySelector:() => null };
+  // No AppChrome in this window: nothing opens.
+  assert.equal(view.open(options()), null);
+  const window = {};
+  vm.runInNewContext(read('settings.js'), { window, document:{ head:{ appendChild(){} }, getElementById:() => null, createElement:() => ({}) }, setTimeout, clearTimeout });
+  let opened = null;
+  window.AppChrome = { settingsModal:(o) => { opened = o; return { close(){} }; } };
+  assert.ok(window.FirstMateMoneySettings.open({ ...options(), title:'Finance settings' }));
+  assert.equal(opened.id, 'money-settings');
+  assert.equal(opened.size, 'small');
+  assert.equal(opened.title, 'Finance settings');
+  assert.equal(opened.render(body), null, 'mount needs the drawn view');
+  assert.deepEqual(calls, [['class', 'fms-host'], ['html', true]]);
 });
