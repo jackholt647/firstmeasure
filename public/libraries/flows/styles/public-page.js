@@ -31,6 +31,8 @@
   };
   const clean = (value) => String(value ?? '').trim();
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[char]));
+  // The visitor's own time zone: a company that has not set one books and shows times in it, not in UTC.
+  const visitorZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; } };
   const isObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
   const SCRIPT_SRC = document.currentScript?.src || '';
 
@@ -183,6 +185,9 @@
     let pickerClosing = false;
     let destroyed = false;
     const closePicker = () => { pickerClosing = true; try { picker?.destroy(); } finally { pickerClosing = false; picker = null; } };
+    // Address suggestions on the fields on screen; a repaint draws new fields.
+    let suggestions = [];
+    const closeSuggestions = () => { for (const entry of suggestions) entry.destroy(); suggestions = []; };
 
     const stepById = new Map(flow.steps.map((step) => [step.id, step]));
     const allBlocks = () => flow.steps.flatMap((step) => step.blocks || []);
@@ -276,6 +281,7 @@
     function paint(focusTitle = false){
       if (destroyed) return;
       closePicker();
+      closeSuggestions();
       if (state.result) return paintResult();
       const steps = visibleSteps();
       painted = signature();
@@ -327,7 +333,9 @@
         const kind = item(block).kind;
         const refresh = (before, hadError) => { if (hadError || before !== signature()) paint(); };
         if (kind === 'contact') {
-          el.querySelectorAll('[data-contact]').forEach((input) => input.addEventListener('input', () => {
+          el.querySelectorAll('[data-contact]').forEach((input) => input.addEventListener('input', (event) => {
+            // A phone number is laid out as it is typed (not while deleting, so a bracket or dash can be removed).
+            if (input.dataset.contact === 'phone' && !String(event.inputType || '').startsWith('delete')) formatPhoneField(input);
             const next = { ...(isObject(state.answers[block.key]) ? state.answers[block.key] : {}) };
             if (clean(input.value)) next[input.dataset.contact] = clean(input.value); else delete next[input.dataset.contact];
             setAnswer(block, Object.keys(next).length ? next : undefined);
@@ -362,6 +370,11 @@
           measure(block);
         } else {
           const input = el.querySelector('[data-value]');
+          if (kind === 'address' && input) {
+            const places = Blocks.placesAutocomplete(input, { key: options.mapsKey, onPlace: () => { input.dispatchEvent(new Event('input')); input.dispatchEvent(new Event('change')); } });
+            suggestions.push(places);
+            input.addEventListener('keydown', (event) => { if (event.key === 'Enter' && places.open) event.preventDefault(); });
+          }
           input?.addEventListener('input', () => { setAnswer(block, kind === 'number' ? (input.value === '' ? undefined : Number(input.value)) : input.value); });
           input?.addEventListener('change', () => { setAnswer(block, kind === 'number' ? (input.value === '' ? undefined : Number(input.value)) : clean(input.value));
             if (painted !== signature()) return paint();
@@ -371,12 +384,33 @@
         }
       }
       wrap.querySelector('[data-back]')?.addEventListener('click', () => go(-1, false));
+      wrap.querySelector('[data-contact=phone]')?.addEventListener('blur', (event) => formatPhoneField(event.target));
       form.addEventListener('submit', (event) => {
         event.preventDefault();
         if (state.busy) return;
         if (paged() && state.step < steps.length - 1) return go(1);
         submit(form);
       });
+    }
+
+    function formatPhoneField(input){
+      const value = input.value;
+      const formatted = Blocks.formatPhone(value);
+      if (formatted === value) return;
+      // The caret stays after the same digit it followed.
+      const at = input.selectionStart ?? value.length;
+      const digits = value.slice(0, at).replace(/\D/g, '').length;
+      input.value = formatted;
+      let caret = formatted.length;
+      if (at < value.length) for (let index = 0, seen = 0; index < formatted.length; index++) { if (/\d/.test(formatted[index]) && ++seen === digits) { caret = index + 1; break; } }
+      try { input.setSelectionRange(caret, caret); } catch {}
+    }
+    /** While a submission is on its way: every control is off and the button says so, without redrawing the form. */
+    function lock(form){
+      form.setAttribute('aria-busy', 'true');
+      for (const control of form.querySelectorAll('input,select,textarea,button')) control.disabled = true;
+      const button = form.querySelector('button[type=submit]');
+      if (button) button.innerHTML = `<span class="ff-spin" aria-hidden="true"></span>${esc('Sending\u2026')}`;
     }
 
     function focusFirstError(block){
@@ -454,7 +488,8 @@
       state.busy = true;
       state.banner = '';
       const honeypot = clean(form.querySelector('[name=website_url]')?.value);
-      paint();
+      wrap.querySelector('.ff-banner')?.remove();
+      lock(form);
       const answers = {};
       const measurements = {};
       const path = [];
@@ -470,7 +505,7 @@
       state.submissionId ||= (crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`);
       try {
         // The way the visitor went goes with the answers: the server replays it before it saves anything.
-        const result = await transport.submit({ answers, measurements, path, submission_id: state.submissionId, page_url: location.href.slice(0, 2000), referrer: document.referrer.slice(0, 2000), ...(honeypot ? { website_url: honeypot } : {}) });
+        const result = await transport.submit({ answers, measurements, path, submission_id: state.submissionId, ...(visitorZone() ? { time_zone: visitorZone() } : {}), page_url: location.href.slice(0, 2000), referrer: document.referrer.slice(0, 2000), ...(honeypot ? { website_url: honeypot } : {}) });
         state.result = result;
         state.busy = false;
         paint();
@@ -549,7 +584,7 @@
         Object.assign(state, { answers: {}, measurements: {}, errors: {}, step: 0, busy: false, banner: '', result: null, submissionId: '' });
         paint();
       },
-      destroy(){ destroyed = true; closePicker(); }
+      destroy(){ destroyed = true; closePicker(); closeSuggestions(); }
     };
   }
 
