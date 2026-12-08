@@ -27,7 +27,7 @@
   const RECURRING_LIMIT = 36;
   // Modals holding a form are not redrawn by a background refresh, so what someone is typing survives it. The
   // schedule and labor dialogs are not either; they redraw when their own data arrives.
-  const FORM_MODALS = new Set(['take_payment', 'add_payment', 'add_expense', 'invoice', 'settings', 'autopay', 'schedule', 'labor']);
+  const FORM_MODALS = new Set(['take_payment', 'add_payment', 'add_expense', 'invoice', 'settings', 'autopay', 'reports', 'schedule', 'labor']);
 
   const state = {
     context: null,
@@ -42,9 +42,6 @@
     events: [],
     invoices: [],
     invoiceSettings: { sales_tax_enabled:true, default_sales_tax_percent:0 },
-    reports: null,
-    reportTemplates: [],
-    reportGenerating: false,
     orgUsers: null,
     moneySettings: null,
     activeScheduleId: 'all',
@@ -1514,18 +1511,14 @@
     if (modal.type === 'add_payment' && rootWindow.FirstMatePaymentIntake?.mount) modal = { type:'take_payment', method:'record' };
     const manageOnly = ['take_payment', 'add_payment', 'add_expense', 'invoice', 'settings', 'autopay'];
     if (manageOnly.includes(modal.type) && !canManageMoney()) return;
+    // GP-626: Settings open in the shared settings window over the tab, never as one of the tab's own dialogs.
+    if (modal.type === 'settings') { openSettingsWindow(); return; }
     // Generate invoice is the agentic Generate Invoice (GP-390); the dialog stays for a company without the assistant.
     if (modal.type === 'invoice' && !modal.dialog && agenticInvoiceOffered()) { void openAgenticInvoice(); return; }
     // Not ready last time: setup may have moved on since, so ask again.
     if (modal.type === 'take_payment' && state.paymentIntakeConfig?.config?.ready !== true) state.paymentIntakeConfig = null;
     state.modal = modal;
-    if (modal.type === 'reports' && state.reports === null) void loadReports();
     if (modal.type === 'labor') void loadLabor({ shifts:true });
-    if (modal.type === 'settings') {
-      state.modal.draft = moneyCategories().map((category) => ({ ...category }));
-      state.modal.receipts = receiptSettings();
-      state.modal.recordRequired = { ...recordPaymentRequired() };
-    }
     renderModal({ force:true });
   }
 
@@ -1595,7 +1588,6 @@
       invoice:invoiceModalHtml,
       reports:reportsModalHtml,
       add_menu:addMenuModalHtml,
-      settings:settingsModalHtml,
       autopay:autopayModalHtml,
       expense_lists:expenseListsModalHtml,
       schedule:scheduleModalHtml,
@@ -1839,69 +1831,34 @@
     return modalFrame({ title:term('generate_invoice'), icon:'fa-file-invoice-dollar', body, foot, size:'mnc-invoice-modal' });
   }
 
+  // Reports is the shared Reports view (money/reports.js, GP-625), mounted by bindModal with this tab's data.
   function reportsModalHtml(){
-    const docsApi = rootWindow.DocumentsAPI;
-    if (!docsApi) return modalFrame({ title:term('reports'), icon:'fa-chart-column', body:`<div class="mnc-alert error">Reports are unavailable. Refresh the portal to load them.</div>` });
-    const rows = Array.isArray(state.reports) ? state.reports : null;
-    const templates = Array.isArray(state.reportTemplates) ? state.reportTemplates : [];
-    const generate = canManageMoney()
-      ? `<form class="mnc-form" data-mnc-report-form>
-          <label class="wide"><span>${(globalThis.PlatformLanguage?.htmlText("money","m_587d96db750df7","Template") ?? "Template")}</span><select class="mnc-select" name="template_id">${templates.length
-            ? templates.map((template) => `<option value="${escapeHtml(template.id)}">${escapeHtml(template.name || template.id)}</option>`).join('')
-            : `<option value="">${(globalThis.PlatformLanguage?.htmlText("money","m_393f42326e2feb","Job Cost Report") ?? "Job Cost Report")}</option>`}</select></label>
-          <label><span>${(globalThis.PlatformLanguage?.htmlText("money","m_c313c42d1f7a10","From") ?? "From")}</span><input class="mnc-input" name="period_from" type="date"></label>
-          <label><span>${(globalThis.PlatformLanguage?.htmlText("money","m_6089f8623b0f11","Through") ?? "Through")}</span><input class="mnc-input" name="period_to" type="date"></label>
-          <div class="mnc-form-actions"><button type="submit" class="mnc-btn primary" ${busyAttr()} ${state.reportGenerating ? 'disabled' : ''}><i class="fas ${state.reportGenerating ? 'fa-circle-notch fa-spin' : 'fa-file-circle-plus'}"></i>${state.reportGenerating ? 'Generating…' : 'Generate'}</button></div>
-        </form>`
-      : '';
-    const list = rows === null
-      ? `<div class="mnc-state"><i class="fas fa-circle-notch fa-spin"></i><span>${(globalThis.PlatformLanguage?.htmlText("money","m_d2da77452877dd","Loading…") ?? "Loading…")}</span></div>`
-      : rows.length
-        ? `<div class="mnc-list">${rows.map((report) => `<div class="mnc-list-row"><span class="mnc-thumb" aria-hidden="true"><i class="fas fa-file-pdf"></i></span><div><strong>${escapeHtml(report.title || (globalThis.PlatformLanguage?.text("money","m_393f42326e2feb","Job Cost Report") ?? "Job Cost Report"))}</strong><small>${escapeHtml(dateTime(report.created_at) || '')}</small></div><a class="mnc-btn small icon" aria-label="${(globalThis.PlatformLanguage?.htmlText("money","m_4944e59816b60a","Download PDF") ?? "Download PDF")}" data-fm-tooltip="Download PDF" href="${escapeHtml(docsApi.documents.pdfUrl(orgId(), cleanText(report.id)))}" target="_blank" rel="noopener"><i class="fas fa-download"></i></a></div>`).join('')}</div>`
-        : `<div class="mnc-empty"><i class="fas fa-chart-column" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("money","m_205b9549fb94da","No reports yet.") ?? "No reports yet.")}</div>`;
-    const body = `${generate}<div class="mnc-section-label"><span>${(globalThis.PlatformLanguage?.htmlText("money","m_9981230aa8e5d7","Generated ") ?? "Generated ")}<i class="fas fa-circle-info mnc-help" tabindex="0" data-fm-tooltip="${escapeHtml("A report snapshots this project's financials (figures, expenses and payment history) as a PDF.")}"></i></span></div>${list}`;
-    return modalFrame({ title:term('reports'), icon:'fa-chart-column', body });
+    const reports = rootWindow.FirstMateMoneyReports;
+    if (!reports?.mount) return modalFrame({ title:term('reports'), icon:'fa-chart-column', body:`<div class="mnc-alert error">Reports are unavailable. Refresh the portal to load them.</div>` });
+    return modalFrame({ title:term('reports'), icon:'fa-chart-column', body:'<div data-mnc-reports></div>', size:`xwide ${reports.modalClass}` });
   }
 
-  function settingsModalHtml(modal){
-    const draft = Array.isArray(modal.draft) ? modal.draft : moneyCategories();
-    const rows = draft.map((category, index) => `<div class="mnc-list-row" data-mnc-category-row="${index}">
-      <input class="mnc-input" data-mnc-category-label value="${escapeHtml(category.label)}" aria-label="${(globalThis.PlatformLanguage?.htmlText("money","m_bf56e73c5af69f","Category name") ?? "Category name")}" maxlength="60">
-      <label class="mnc-switch" data-fm-tooltip="${escapeHtml(category.hidden ? 'Hidden from new expenses' : 'Offered for new expenses')}"><input type="checkbox" data-mnc-category-visible ${category.hidden ? '' : 'checked'} aria-label="${escapeHtml(`Offer ${category.label}`)}"><span aria-hidden="true"></span></label>
-      ${category.builtIn ? '<span class="mnc-btn small icon" aria-hidden="true" style="visibility:hidden"></span>' : `<button type="button" class="mnc-btn small icon danger" data-mnc-category-remove="${index}" aria-label="${escapeHtml(`Remove ${category.label}`)}" data-fm-tooltip="Remove"><i class="fas fa-trash"></i></button>`}
-    </div>`).join('');
-    const body = `<div class="mnc-section-label"><span>${((v0) => globalThis.PlatformLanguage?.htmlText("money","m_2c563831005360",`${v0} categories `,{v0}) ?? `${v0} categories `)(escapeHtml(term('expense')))}<i class="fas fa-circle-info mnc-help" tabindex="0" data-fm-tooltip="${escapeHtml('Categories sort and filter the ledger. Rename any, hide the ones you do not use, or add your own. Entries keep their category.')}"></i></span><button type="button" class="mnc-btn small" data-mnc-category-add><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("money","m_c807a71e1c06f5","Add") ?? "Add")}</button></div>
-      <div class="mnc-list" data-mnc-category-list>${rows}</div>
-      <div class="mnc-section-label"><span>${escapeHtml(term('receipts'))}</span></div>
-      <div class="mnc-list" data-mnc-receipt-settings>${receiptSettingRows(modal.receipts || receiptSettings())}</div>
-      ${recordRequiredRowsHtml(modal.recordRequired || recordPaymentRequired())}`;
-    const foot = `<button type="button" class="mnc-btn" data-mnc-modal-close>${(globalThis.PlatformLanguage?.htmlText("money","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button><button type="button" class="mnc-btn primary" data-mnc-settings-save ${busyAttr()}><i class="fas fa-check"></i>${(globalThis.PlatformLanguage?.htmlText("money","m_5bab3e72de1ebf","Save") ?? "Save")}</button>`;
-    return modalFrame({ title:(globalThis.PlatformLanguage?.text("money","m_7d461dc7d355cc","Settings") ?? "Settings"), icon:'fa-gear', body, foot });
+  // Settings open in the one shared settings window over the tab (AppChrome.settingsModal, GP-617, like the Original's
+  // GP-624), holding the shared Financials Settings view (money/settings.js, GP-626). It saves as changes are made
+  // (saveMoneySettings); closing it leaves the tab as it was.
+  let settingsWindow = null;
+  function openSettingsWindow(){
+    const view = rootWindow.FirstMateMoneySettings;
+    if (!canManageMoney() || settingsWindow || typeof view?.open !== 'function') return;
+    settingsWindow = view.open({ ...settingsViewOptions(), title:workspaceText('settings_title', '{workspace} settings'), onClose:() => { settingsWindow = null; } });
   }
 
-  // GP-109: what a receipt needs before it can be applied, and whether expense lists are suggested for it. The
-  // server enforces the same settings (payments/receipts.ts).
-  function receiptSettingRows(settings){
-    const row = (key, title, detail) => `<div class="mnc-list-row mnc-setting-row"><div><strong>${escapeHtml(title)}</strong><small>${escapeHtml(detail)}</small></div><label class="mnc-switch"><input type="checkbox" data-mnc-receipt-setting="${key}" ${settings[key] ? 'checked' : ''} aria-label="${escapeHtml(title)}"><span aria-hidden="true"></span></label></div>`;
-    return [
-      row('require_date', (globalThis.PlatformLanguage?.text("money","m_fc748c1dcbd91e","Require a purchase date") ?? "Require a purchase date"), (globalThis.PlatformLanguage?.text("money","m_33199629259384","A receipt without a purchase date cannot be applied.") ?? "A receipt without a purchase date cannot be applied.")),
-      row('require_time', (globalThis.PlatformLanguage?.text("money","m_f28c8b20aa8156","Require a purchase time") ?? "Require a purchase time"), (globalThis.PlatformLanguage?.text("money","m_98318e06320f96","A receipt without a purchase time cannot be applied.") ?? "A receipt without a purchase time cannot be applied.")),
-      row('auto_categorize', (globalThis.PlatformLanguage?.text("money","m_45d6040e90a537","Suggest expense lists automatically") ?? "Suggest expense lists automatically"), (globalThis.PlatformLanguage?.text("money","m_a524ed5f8b6e79","New receipts come with their expense lists picked from the total. Off: you choose every list yourself.") ?? "New receipts come with their expense lists picked from the total. Off: you choose every list yourself."))
-    ].join('');
-  }
-
-  // Recording payments (GP-481): for each kind of payment, which details must be filled in. Kinds and details are the
-  // payment intake's; anything not turned on here is optional.
-  function recordRequiredRowsHtml(required){
-    const intake = rootWindow.FirstMatePaymentIntake;
-    if (!Array.isArray(intake?.recordKinds) || !Array.isArray(intake?.recordFields)) return '';
-    const rows = intake.recordKinds.map((kind) => {
-      const list = Array.isArray(required?.[kind.id]) ? required[kind.id] : [];
-      const chips = intake.recordFields.filter((field) => !field.kinds || field.kinds.includes(kind.id)).map((field) => `<button type="button" class="mnc-req-chip" data-mnc-record-required="${escapeHtml(`${kind.id}:${field.id}`)}" aria-pressed="${list.includes(field.id) ? 'true' : 'false'}">${escapeHtml(field.label)}</button>`).join('');
-      return `<div class="mnc-list-row mnc-record-req"><strong>${escapeHtml(kind.label)}</strong><div class="mnc-req-chips" role="group" aria-label="${escapeHtml(`Required for ${kind.label}`)}">${chips}</div></div>`;
-    }).join('');
-    return `<div class="mnc-section-label"><span>${(globalThis.PlatformLanguage?.htmlText("money","m_d996f05b319bfc","Recording payments ") ?? "Recording payments ")}<i class="fas fa-circle-info mnc-help" tabindex="0" data-fm-tooltip="${escapeHtml('When someone records a payment taken outside FirstMate (Take a Payment, Record existing payment), the details turned on here must be filled in for that kind of payment. Everything else is optional.')}"></i></span></div>
-      <div class="mnc-list" data-mnc-record-settings>${rows}</div>`;
+  function settingsViewOptions(){
+    return {
+      settings:state.moneySettings || {},
+      categories:moneyCategories(),
+      receipts:receiptSettings(),
+      recordRequired:recordPaymentRequired(),
+      builtInLabel:builtInCategoryLabel,
+      terms:{ expense:term('expense'), receipts:term('receipts') },
+      canManage:canManageMoney,
+      save:saveMoneySettings
+    };
   }
 
   function autopayModalHtml(){
@@ -2288,12 +2245,8 @@
       if (state.receiptDrafts[cleanText(receiptForm.dataset.receiptId)]) markDirty();
       void loadReceiptPdf(layer);
     }
-    layer.querySelector('[data-mnc-report-form]')?.addEventListener('submit', (event) => {
-      event.preventDefault();
-      if (!manage || moneyMutationBusy()) return;
-      const data = new FormData(event.currentTarget);
-      void generateMoneyReport({ template_id:cleanText(data.get('template_id')), period_from:cleanText(data.get('period_from')), period_to:cleanText(data.get('period_to')) });
-    });
+    const reportsHost = layer.querySelector('[data-mnc-reports]');
+    if (reportsHost) rootWindow.FirstMateMoneyReports.mount(reportsHost, reportsContext());
     if (!manage) return;
     layer.querySelector('[data-mnc-payment-form]')?.addEventListener('submit', submitPayment);
     const expenseForm = layer.querySelector('[data-mnc-payable-form]');
@@ -2332,84 +2285,23 @@
       });
       enhanceReimburseSelect(reimburseSelect);
     }
-    bindSettingsModal(layer);
     bindAutopayModal(layer);
     mountPaymentIntake(layer);
   }
 
-  function bindSettingsModal(layer){
-    const list = layer.querySelector('[data-mnc-category-list]');
-    if (!list || state.modal?.type !== 'settings') return;
-    layer.querySelectorAll('[data-mnc-receipt-setting]').forEach((input) => input.addEventListener('change', () => {
-      state.modal.receipts = { ...(state.modal.receipts || receiptSettings()), [input.dataset.mncReceiptSetting]:input.checked };
-    }));
-    layer.querySelectorAll('[data-mnc-record-required]').forEach((button) => button.addEventListener('click', () => {
-      const [kind, field] = cleanText(button.dataset.mncRecordRequired).split(':');
-      const required = { ...(state.modal.recordRequired || recordPaymentRequired()) };
-      const list = new Set(Array.isArray(required[kind]) ? required[kind] : []);
-      if (list.has(field)) list.delete(field); else list.add(field);
-      required[kind] = [...list];
-      state.modal.recordRequired = required;
-      button.setAttribute('aria-pressed', list.has(field) ? 'true' : 'false');
-    }));
-    const readDraft = () => {
-      list.querySelectorAll('[data-mnc-category-row]').forEach((rowNode) => {
-        const entry = state.modal.draft[Number(rowNode.dataset.mncCategoryRow)];
-        if (!entry) return;
-        entry.label = cleanText(rowNode.querySelector('[data-mnc-category-label]')?.value) || entry.label;
-        entry.hidden = !rowNode.querySelector('[data-mnc-category-visible]')?.checked;
-      });
-    };
-    layer.querySelector('[data-mnc-category-add]')?.addEventListener('click', () => {
-      readDraft();
-      state.modal.draft.push({ id:'', label:'', hidden:false, builtIn:false });
-      renderModal({ force:true });
-      const inputs = rootNode()?.querySelectorAll('[data-mnc-category-label]');
-      inputs?.[inputs.length - 1]?.focus();
-    });
-    list.querySelectorAll('[data-mnc-category-remove]').forEach((button) => button.addEventListener('click', () => {
-      readDraft();
-      state.modal.draft.splice(Number(button.dataset.mncCategoryRemove), 1);
-      renderModal({ force:true });
-    }));
-    layer.querySelector('[data-mnc-settings-save]')?.addEventListener('click', () => {
-      readDraft();
-      void saveMoneySettings(state.modal.draft, state.modal.receipts, state.modal.recordRequired);
-    });
-  }
-
-  function categoryId(label, taken){
-    const base = `custom_${cleanText(label).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'category'}`;
-    let id = base;
-    for (let index = 2; taken.has(id); index += 1) id = `${base}_${index}`;
-    taken.add(id);
-    return id;
-  }
-
-  async function saveMoneySettings(draft, receiptDraft = receiptSettings(), recordRequired = recordPaymentRequired()){
-    if (!canManageMoney() || moneyMutationBusy()) return;
-    if (!rootWindow.PlatformAPI?.branchModules?.save) return showToast((globalThis.PlatformLanguage?.text("money","m_405553670d574e","Settings could not be saved.") ?? "Settings could not be saved."), (globalThis.PlatformLanguage?.text("money","m_7e784f9b5540ab","error") ?? "error"));
-    const taken = new Set(draft.map((entry) => cleanText(entry.id)).filter(Boolean));
-    const categories = draft
-      .filter((entry) => cleanText(entry.id) || cleanText(entry.label))
-      .map((entry) => ({ id:cleanText(entry.id) || categoryId(entry.label, taken), label:cleanText(entry.label, builtInCategoryLabel(entry.id)).slice(0, 60), ...(entry.hidden ? { hidden:true } : {}) }));
+  // Writes the whole money_settings module the Settings view composed (same shape as the Original's) and resolves
+  // with what was saved; a refusal throws, and the view shows it.
+  async function saveMoneySettings(next){
+    const failed = (globalThis.PlatformLanguage?.text("money","m_405553670d574e","Settings could not be saved.") ?? "Settings could not be saved.");
+    if (!canManageMoney() || !rootWindow.PlatformAPI?.branchModules?.save) throw new Error(failed);
     const requestedOrgId = orgId();
-    state.saving = true;
-    syncBusy();
-    try {
-      const next = { ...(state.moneySettings || {}), expense_categories:categories, receipts:receiptSettings({ receipts:receiptDraft }), record_payment:{ ...(state.moneySettings?.record_payment || {}), required:recordRequired || {} } };
-      const result = await rootWindow.PlatformAPI.branchModules.save(requestedOrgId, branchId(), 'money_settings', next, { kind:'branch_money_settings', source:'project_money_settings' });
-      if (requestedOrgId !== orgId()) return;
-      state.moneySettings = result?.data || result?.module?.data || next;
-      showToast((globalThis.PlatformLanguage?.text("money","m_4c73b46df33b36","Settings saved.") ?? "Settings saved."), (globalThis.PlatformLanguage?.text("money","m_b4e54589824dc5","success") ?? "success"));
-      state.modal = null;
+    const result = await rootWindow.PlatformAPI.branchModules.save(requestedOrgId, branchId(), 'money_settings', next, { kind:'branch_money_settings', source:'project_money_settings' });
+    const saved = result?.data || result?.module?.data || next;
+    if (requestedOrgId === orgId()) {
+      state.moneySettings = saved;
       renderAll();
-    } catch (error) {
-      showToast(error?.message || 'Settings could not be saved.', (globalThis.PlatformLanguage?.text("money","m_7e784f9b5540ab","error") ?? "error"));
-    } finally {
-      state.saving = false;
-      syncBusy();
     }
+    return saved;
   }
 
   function bindAutopayModal(layer){
@@ -2648,58 +2540,15 @@
     if (state.receiptReview) renderModal({ force:true });
   }
 
-  async function loadReports(){
-    const docsApi = rootWindow.DocumentsAPI;
-    if (!docsApi) return;
-    try {
-      const [result, templatesResult] = await Promise.all([
-        docsApi.documents.listForProject(orgId(), projectId(), { document_type:'report' }),
-        docsApi.templates.list(orgId(), { document_type:'report' }).catch(() => null)
-      ]);
-      state.reports = (result?.documents || result?.items || [])
-        .filter((doc) => cleanText(doc.document_type) === 'report')
-        .sort((a, b) => cleanText(b.created_at).localeCompare(cleanText(a.created_at)));
-      state.reportTemplates = (templatesResult?.templates || templatesResult?.items || [])
-        .filter((template) => cleanText(template.document_type) === 'report');
-    } catch {
-      state.reports = [];
-    }
-    if (state.modal?.type === 'reports') renderModal({ force:true });
-  }
-
-  async function generateMoneyReport(options = {}){
-    const docsApi = rootWindow.DocumentsAPI;
-    if (!docsApi || state.reportGenerating) return;
-    state.reportGenerating = true;
-    renderModal({ force:true });
-    try {
-      const templateId = cleanText(options.template_id);
-      const templateName = cleanText((state.reportTemplates || []).find((template) => cleanText(template.id) === templateId)?.name) || 'Job Cost Report';
-      const periodFrom = cleanText(options.period_from);
-      const periodTo = cleanText(options.period_to);
-      const periodLabel = periodFrom || periodTo ? ` (${periodFrom || 'start'} – ${periodTo || 'today'})` : '';
-      const title = `${templateName}${periodLabel} — ${new Date().toLocaleDateString(globalThis.PlatformLanguage?.formatLocale?.())}`;
-      const created = await docsApi.documents.createForProject(orgId(), projectId(), {
-        document_type:'report',
-        ...(templateId ? { template_id:templateId } : {}),
-        title,
-        params:{
-          report_title:`${templateName}${periodLabel}`,
-          ...(periodFrom ? { period_from:periodFrom } : {}),
-          ...(periodTo ? { period_to:periodTo } : {})
-        }
-      });
-      const documentId = cleanText(created?.document?.id);
-      if (documentId) await docsApi.documents.issue(orgId(), documentId, {});
-      showToast((globalThis.PlatformLanguage?.text("money","m_29988dc6646b5b","Report generated.") ?? "Report generated."), (globalThis.PlatformLanguage?.text("money","m_b4e54589824dc5","success") ?? "success"));
-      if (documentId) rootWindow.open?.(docsApi.documents.pdfUrl(orgId(), documentId), '_blank', 'noopener');
-    } catch (error) {
-      showToast(cleanText(error?.message) || 'Report generation failed.', (globalThis.PlatformLanguage?.text("money","m_7e784f9b5540ab","error") ?? "error"));
-    }
-    state.reportGenerating = false;
-    state.reports = null;
-    renderModal({ force:true });
-    void loadReports();
+  // What the shared Reports view reads: what this tab already loaded, so nothing is fetched twice.
+  function reportsContext(){
+    return {
+      orgId:orgId(),
+      projectId:projectId(),
+      canGenerate:canManageMoney(),
+      data:() => ({ summary:state.summary, events:state.events, invoices:state.invoices, labor:state.labor, categoryLabel }),
+      toast:(title, ok) => showToast(title, ok ? 'success' : 'error')
+    };
   }
 
   function findInvoice(id){
@@ -3809,7 +3658,6 @@
     state.events = [];
     state.invoices = [];
     state.invoiceSettings = { sales_tax_enabled:true, default_sales_tax_percent:0 };
-    state.reports = null;
     state.error = '';
     state.activeScheduleId = 'all';
     state.labor = null;
