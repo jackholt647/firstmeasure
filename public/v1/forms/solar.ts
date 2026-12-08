@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { JsonObject } from "../platform/storage.js";
+import { googleProviderKey } from "../src/config/provider_keys.js";
 
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 let cachedApiKey: string | null | undefined;
@@ -41,6 +42,9 @@ async function apiKey() {
       process.env.FIRSTMEASURE_GOOGLE_API_KEY
   );
   if (configured) return configured;
+  // The platform's provider keys (private/provider-keys.json); the editor's pages no longer carry a key to read.
+  const provided = cleanText(googleProviderKey("solar"));
+  if (provided) return provided;
   if (cachedApiKey !== undefined) return cachedApiKey || "";
 
   // On dev the editor ships through its own lane (docs/architecture/dev-lanes.md); read that copy first.
@@ -118,6 +122,21 @@ function mediaUrl(rawUrl: unknown, key: string) {
   return url;
 }
 
+async function findPlaceAddress(address: string, key: string) {
+  const url = new URL("https://maps.googleapis.com/maps/api/place/findplacefromtext/json");
+  url.searchParams.set("input", address);
+  url.searchParams.set("inputtype", "textquery");
+  url.searchParams.set("fields", "formatted_address,geometry");
+  url.searchParams.set("key", key);
+  const { response, body } = await fetchJson(url);
+  const first = asObject(asArray(body.candidates)[0]);
+  const location = asObject(asObject(first.geometry).location);
+  const latitude = numberValue(location.lat);
+  const longitude = numberValue(location.lng);
+  if (!response.ok || latitude === null || longitude === null) return null;
+  return { ok: true as const, latitude, longitude, formatted_address: cleanText(first.formatted_address), location_type: "" };
+}
+
 async function geocodeAddress(address: string, key: string) {
   const url = new URL("https://maps.googleapis.com/maps/api/geocode/json");
   url.searchParams.set("address", address);
@@ -128,6 +147,11 @@ async function geocodeAddress(address: string, key: string) {
   const latitude = numberValue(location.lat);
   const longitude = numberValue(location.lng);
   if (!response.ok || latitude === null || longitude === null) {
+    // A key whose project has Places but not the Geocoding API (dev today) still finds the address.
+    if (cleanText(body.status) === "REQUEST_DENIED") {
+      const found = await findPlaceAddress(address, cleanText(googleProviderKey("places")) || key);
+      if (found) return found;
+    }
     return { ok: false, status: "geocode_failed", provider_status: cleanText(body.status), error: cleanText(body.error_message) };
   }
   return {

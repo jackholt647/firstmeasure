@@ -318,7 +318,14 @@
       track('start');
       if (value === undefined || value === '' || (Array.isArray(value) && !value.length)) delete state.answers[block.key];
       else state.answers[block.key] = value;
-      if (state.errors[block.id]) { delete state.errors[block.id]; return true; }
+      // An error goes as soon as the answer is right (not before: a half-typed phone number keeps its message).
+      if (state.errors[block.id] && !Blocks.validate(block, state.answers[block.key])) {
+        delete state.errors[block.id];
+        const el = onScreen(block);
+        el?.querySelector('.ff-error')?.remove();
+        el?.querySelectorAll('[aria-invalid]').forEach((input) => input.removeAttribute('aria-invalid'));
+        return true;
+      }
       return false;
     }
     const signature = () => visibleSteps().map((step) => `${step.id}:${visibleItems(step).map((block) => block.id).join(',')}`).join('|');

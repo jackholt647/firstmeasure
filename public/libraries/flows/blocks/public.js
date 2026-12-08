@@ -387,7 +387,7 @@
         if (entry.max !== undefined && Number(value) > entry.max) return `Enter ${entry.max} or less.`;
       }
       if (entry.required && (value === undefined || value === '' || (Array.isArray(value) && !value.length))) {
-        return entry.kind === 'select' || entry.kind === 'multi_select' ? 'Choose an option.' : 'This field is required.';
+        return entry.kind === 'select' || entry.kind === 'multi_select' ? 'Choose an option.' : entry.kind === 'address' ? 'Enter the address.' : 'This field is required.';
       }
       return '';
     }
