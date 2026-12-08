@@ -106,3 +106,24 @@ test('each browser tab keeps its own pick, so two tabs show two versions side by
   await first.apps.variants.pick('project.money', 'original');
   assert.equal(first.apps.variants.picked('project.money'), 'original', 'Original in this tab even while the saved pick differs elsewhere');
 });
+
+test('with a version other than the page-start file as control, the tab is listed at once and opens in the control (GP-607, C primary)', async () => {
+  for (const dev of [false, true]) {
+    const { apps, window } = runtime({ dev });
+    // A second app, laid out the way project.money is now: C is the control, the Original loads at page start.
+    apps.registerManifest({ id: 'project.fin', kind: 'project_modal_app', variants: [{ id: 'c', label: 'C' }, { id: 'original', label: 'Original' }] });
+    apps.registerApp({ id: 'project.fin', kind: 'project_modal_app', visible: false }); // the manifest's placeholder
+    assert.equal(apps.getApp('project.fin').variant, undefined, 'a placeholder without code is not a version');
+    const enabled = () => true;
+    apps.registerApp({ id: 'project.fin', variant: 'original', title: 'Financials', visible: true, enabled, mount: () => ({ which: 'original' }) });
+    assert.equal(apps.getApp('project.fin').variant, 'original', 'the page-start version lists the tab until the pick loads');
+    assert.equal(apps.getApp('project.fin').visible, true);
+    // What loading the control's files does: it registers itself as the control, which is the pick.
+    apps.registerApp({ id: 'project.fin', variant: 'c', title: 'Financials', visible: true, enabled, mount: () => ({ which: 'c' }) });
+    assert.equal(apps.variants.picked('project.fin'), 'c', dev ? 'the dev audience with no pick' : 'everyone else');
+    assert.equal(apps.getApp('project.fin').variant, 'c');
+    apps.registerApp({ id: 'project.fin', variant: 'original', visible: true, mount: () => ({ which: 'original' }) });
+    assert.equal(apps.getApp('project.fin').variant, 'c', 'a version that is not the pick does not replace it');
+    void window;
+  }
+});
