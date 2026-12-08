@@ -137,6 +137,9 @@ the same.
 
 ## Phase 3: forms (production, flagged)
 
+Built on dev 2026-12-07 behind `platform.flows_forms`; what was built and what was left is in
+[flows](flows.md#what-phase-3-built-2026-12-07-forms-dev-flagged). The Build tab still uses the forms block editor.
+
 **Create:** `v1/flows/decode/form-v1.ts`; `v1/flows/blocks/public.ts` (`contact_details`,
 `consent`, `appointment`, `property_measurement`, each `effects: declared`, with today's server
 code called from `forms/` unchanged); `libraries/flows/blocks/public.js` (renderers moved from

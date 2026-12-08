@@ -1496,7 +1496,7 @@
     /**
      * CRM settings (GP-617): the shared settings window (AppChrome.settingsModal) over the view, as every app's gear
      * opens its settings; closing it leaves the CRM as it was. Tabs: General (funnel, routing, rules, cancellation
-     * windows), Automations and Flows. Its content sits in a `.crm` layer of its own, which takes the CRM's events,
+     * windows), Automations and Forms and Workflows. Its content sits in a `.crm` layer of its own, which takes the CRM's events,
      * popovers and tips the way the CRM itself does.
      */
     let settingsWindow = null;

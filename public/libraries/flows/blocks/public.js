@@ -1,0 +1,252 @@
+/* libraries/flows/blocks/public.js
+ * Renderers for the blocks of a public flow (server: v1/flows/blocks/public.ts and core.ts; flows-build-plan.md,
+ * phase 3): `contact_details`, `consent`, `appointment`, `property_measurement`, and `ask` and `say` as a website form
+ * draws them. Moved from the forms embed (libraries/forms-embed/firstmate-forms-embed.js), markup unchanged, so a
+ * form played as a flow looks exactly as it did; the embed keeps its own copy until phase 5 retires it.
+ *
+ * A block is drawn from the item it was decoded from (`FirstMatePublicBlocks.item(block)`: kind, param, options with
+ * their values...), then exactly as the embed drew that item. The public page style
+ * (libraries/flows/styles/public-page.js) owns the state, the navigation and binding; this file owns what a block
+ * looks like, its CSS and the browser's own checks (the server repeats all of them).
+ *
+ * In the platform's flow player (an editor preview) the public kinds register as blocks of their own: contact details
+ * and consent can be filled in; an appointment and a measurement only say what the visitor sees.
+ *
+ * Keep this file ASCII-only (use \u escapes): it is served to pages of any character encoding.
+ */
+(function(){
+  const root = window;
+  const clean = (value) => String(value ?? '').trim();
+  const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[char]));
+  const isObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
+  // Only plain http(s), same-site or inline image URLs, and nothing that could break out of a CSS url().
+  const safeUrl = (value) => /^(https?:\/\/|data:image\/|\/[^/])/i.test(clean(value)) && !/[\s'"()<>\\]/.test(clean(value)) ? clean(value) : '';
+
+  if (!root.FirstMatePublicBlocks) {
+    /** A flow block as the form item it was decoded from (v1/flows/decode/form-v1.ts, read backwards). */
+    const ASK_KIND = { address: 'address', text: 'text', paragraph: 'paragraph', number: 'number', select: 'select', multi: 'multi_select', yes_no: 'boolean', date: 'date', phone: 'text', email: 'text', money: 'number', percent: 'number' };
+    function item(block){
+      const kind = block.kind === 'say' ? 'content' : block.kind === 'contact_details' ? 'contact' : block.kind === 'ask' ? (ASK_KIND[block.input] || 'text') : block.kind;
+      return {
+        id: block.id, kind, param: block.key, label: block.label || '', description: block.description || '', placeholder: block.placeholder || '', required: !!block.required,
+        options: (block.options || []).map((option) => ({ value: option.value ?? option.id, label: option.label, description: option.description || '', image_url: option.image || '' })),
+        style: block.display || 'cards', min: block.min, max: block.max, unit: block.unit || '',
+        fields: block.fields, sms_opt_in: !!block.sms_opt_in, address_param: block.address_key, source: block.source,
+        heading: block.heading || '', body: block.kind === 'say' ? (block.text || '') : '', image_url: block.image || '', horizon_days: block.horizon_days
+      };
+    }
+
+    const CSS = `
+.ff-item{display:grid;gap:7px;min-width:0}
+.ff-label{font-size:13.5px;font-weight:650;color:var(--ff-text)}
+.ff-label em{font-style:normal;color:var(--ff-muted);font-weight:500;margin-left:4px}
+.ff-help{font-size:13px;color:var(--ff-muted)}
+.ff input[type=text],.ff input[type=email],.ff input[type=tel],.ff input[type=number],.ff input[type=date],.ff textarea,.ff select{
+  width:100%;font:inherit;color:#111827;background:#fff;border:1px solid var(--ff-line);border-radius:var(--ff-field-radius);padding:11px 13px;outline:none;transition:border-color .12s,box-shadow .12s}
+.ff textarea{min-height:104px;resize:vertical}
+.ff input:focus,.ff textarea:focus,.ff select:focus{border-color:var(--ff-primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--ff-primary) 20%,transparent)}
+.ff [aria-invalid=true]{border-color:#dc2626}
+.ff-unit{display:flex;align-items:center;gap:10px}
+.ff-unit span{color:var(--ff-muted);font-size:14px;white-space:nowrap}
+.ff-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.ff-grid .ff-span{grid-column:1/-1}
+.ff-choices{display:grid;gap:10px}
+.ff-choices.cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ff-choice{position:relative;display:flex;align-items:flex-start;gap:11px;padding:13px 14px;border:1px solid var(--ff-line);border-radius:var(--ff-field-radius);background:#fff;color:#111827;cursor:pointer;transition:border-color .12s,box-shadow .12s,background .12s}
+.ff-choice:hover{border-color:color-mix(in srgb,var(--ff-primary) 55%,var(--ff-line))}
+.ff-choice input{position:absolute;opacity:0;pointer-events:none}
+.ff-choice .ff-mark{flex:0 0 auto;width:18px;height:18px;margin-top:2px;border:1.5px solid color-mix(in srgb,var(--ff-text) 34%,#fff);border-radius:99px;display:grid;place-items:center}
+.ff-choice.multi .ff-mark{border-radius:5px}
+.ff-choice:has(> input:checked){border-color:var(--ff-primary);background:var(--ff-soft);box-shadow:0 0 0 1px var(--ff-primary)}
+.ff-choice:has(> input:checked) .ff-mark{border-color:var(--ff-primary);background:var(--ff-primary)}
+.ff-choice:has(> input:checked) .ff-mark::after{content:"";width:7px;height:7px;border-radius:99px;background:var(--ff-on-primary)}
+.ff-choice.multi:has(> input:checked) .ff-mark::after{width:9px;height:5px;border-radius:0;background:none;border-left:2px solid var(--ff-on-primary);border-bottom:2px solid var(--ff-on-primary);transform:rotate(-45deg) translateY(-1px)}
+.ff-choice:has(> input:focus-visible){outline:3px solid color-mix(in srgb,var(--ff-primary) 35%,transparent);outline-offset:2px}
+.ff-choice b{display:block;font-weight:650;font-size:14.5px;line-height:1.3}
+.ff-choice small{display:block;margin-top:3px;font-size:12.5px;color:#6b7280;line-height:1.35}
+.ff-choice.image{flex-direction:column;padding:0;overflow:hidden}
+.ff-choice.image .ff-pic{width:100%;aspect-ratio:16/10;background:#e5e7eb center/cover no-repeat}
+.ff-choice.image .ff-cap{display:flex;gap:10px;padding:11px 13px 13px;width:100%}
+.ff-yesno{display:flex;gap:10px}
+.ff-yesno label{flex:1;justify-content:center;align-items:center;font-weight:650}
+.ff-consent{display:flex;gap:10px;align-items:flex-start;font-size:14px;cursor:pointer}
+.ff-consent input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--ff-primary);flex:0 0 auto}
+.ff-content img{max-width:100%;border-radius:var(--ff-field-radius);margin-top:8px}
+.ff-content p{white-space:pre-line;color:var(--ff-muted)}
+.ff-error{font-size:13px;font-weight:600;color:#dc2626}
+.ff-measure{display:grid;gap:14px}
+.ff-map{position:relative;aspect-ratio:16/10;border-radius:var(--ff-field-radius);overflow:hidden;background:#e8edf3;display:grid;place-items:center;border:1px solid var(--ff-line)}
+.ff-map img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ff-map img.mask{opacity:.55;mix-blend-mode:multiply}
+.ff-map .ff-pin{position:absolute;left:12px;bottom:12px;right:12px;width:fit-content;max-width:calc(100% - 24px);padding:7px 11px;border-radius:8px;background:rgba(255,255,255,.94);color:#111827;font-size:12.5px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ff-map .ff-wait{position:relative;font-size:14px;font-weight:600;color:#475467;padding:0 20px;text-align:center}
+.ff-skeleton{background:linear-gradient(100deg,#e8edf3 40%,#f4f6f9 50%,#e8edf3 60%);background-size:200% 100%;animation:ff-shimmer 1.3s linear infinite}
+@keyframes ff-shimmer{to{background-position:-200% 0}}
+.ff-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.ff-fact{padding:13px 14px;border:1px solid var(--ff-line);border-radius:var(--ff-field-radius);background:var(--ff-soft)}
+.ff-fact small{display:block;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ff-muted)}
+.ff-fact strong{display:block;margin-top:4px;font-size:18px;line-height:1.2}
+.ff-note{font-size:13px;color:var(--ff-muted)}
+.ff-picked{font-size:14px;font-weight:650;color:var(--ff-primary)}
+@container (max-width:560px){.ff-grid,.ff-choices.cards,.ff-facts{grid-template-columns:1fr}}
+`;
+
+    /**
+     * The markup of one block, as the embed draws its item. `view` is what the page knows: `answers` (by param),
+     * `errors` (by block id), `measurements` (by block id) and `addressFor(item)`.
+     */
+    function markup(block, view){
+      const entry = item(block);
+      return (RENDER[entry.kind] || (() => ''))(entry, view);
+    }
+    const errorLine = (item, view) => view.errors[item.id] ? `<div class="ff-error" role="alert">${esc(view.errors[item.id])}</div>` : '';
+    const invalid = (item, view) => view.errors[item.id] ? ' aria-invalid="true"' : '';
+    const label = (item, forId) => item.label ? `<label class="ff-label"${forId ? ` for="${forId}"` : ''}>${esc(item.label)}${item.required ? '' : '<em>Optional</em>'}</label>` : '';
+    const help = (item) => item.description ? `<div class="ff-help">${esc(item.description)}</div>` : '';
+    const fieldId = (item, suffix = '') => `ff_${item.id}${suffix}`;
+
+    const RENDER = {
+      contact(item, view){
+        const value = isObject(view.answers[item.param]) ? view.answers[item.param] : {};
+        const fields = [
+          ['name', 'Full name', 'text', 'name', 'Jane Doe'],
+          ['email', 'Email', 'email', 'email', 'you@example.com'],
+          ['phone', 'Phone', 'tel', 'tel', '(555) 555-5555']
+        ].filter(([key]) => item.fields?.[key]?.enabled !== false);
+        return `<div class="ff-item" data-item="${esc(item.id)}"><div class="ff-grid">${fields.map(([key, text, type, autocomplete, placeholder], index) => `
+          <div class="ff-item ${fields.length % 2 && index === 0 ? 'ff-span' : ''}">
+            <label class="ff-label" for="${fieldId(item, key)}">${text}${item.fields?.[key]?.required ? '' : '<em>Optional</em>'}</label>
+            <input id="${fieldId(item, key)}" type="${type}" autocomplete="${autocomplete}" ${type === 'tel' ? 'inputmode="tel"' : ''} placeholder="${placeholder}" data-contact="${key}" value="${esc(value[key] || '')}"${invalid(item, view)}>
+          </div>`).join('')}</div>${errorLine(item, view)}</div>`;
+      },
+      address(item, view){
+        return `<div class="ff-item" data-item="${esc(item.id)}">${label(item, fieldId(item))}${help(item)}<input id="${fieldId(item)}" type="text" autocomplete="street-address" placeholder="${esc(item.placeholder || 'Street, city, state')}" data-value value="${esc(view.answers[item.param] || '')}"${invalid(item, view)}>${errorLine(item, view)}</div>`;
+      },
+      text(item, view){
+        return `<div class="ff-item" data-item="${esc(item.id)}">${label(item, fieldId(item))}${help(item)}<input id="${fieldId(item)}" type="text" placeholder="${esc(item.placeholder)}" data-value value="${esc(view.answers[item.param] || '')}"${invalid(item, view)}>${errorLine(item, view)}</div>`;
+      },
+      paragraph(item, view){
+        return `<div class="ff-item" data-item="${esc(item.id)}">${label(item, fieldId(item))}${help(item)}<textarea id="${fieldId(item)}" placeholder="${esc(item.placeholder)}" data-value${invalid(item, view)}>${esc(view.answers[item.param] || '')}</textarea>${errorLine(item, view)}</div>`;
+      },
+      number(item, view){
+        const input = `<input id="${fieldId(item)}" type="number" inputmode="decimal" ${item.min !== undefined ? `min="${esc(item.min)}"` : ''} ${item.max !== undefined ? `max="${esc(item.max)}"` : ''} placeholder="${esc(item.placeholder)}" data-value value="${esc(view.answers[item.param] ?? '')}"${invalid(item, view)}>`;
+        return `<div class="ff-item" data-item="${esc(item.id)}">${label(item, fieldId(item))}${help(item)}${item.unit ? `<div class="ff-unit">${input}<span>${esc(item.unit)}</span></div>` : input}${errorLine(item, view)}</div>`;
+      },
+      date(item, view){
+        return `<div class="ff-item" data-item="${esc(item.id)}">${label(item, fieldId(item))}${help(item)}<input id="${fieldId(item)}" type="date" data-value value="${esc(view.answers[item.param] || '')}"${invalid(item, view)}>${errorLine(item, view)}</div>`;
+      },
+      select(item, view){
+        const current = view.answers[item.param];
+        if (item.style === 'dropdown') {
+          return `<div class="ff-item" data-item="${esc(item.id)}">${label(item, fieldId(item))}${help(item)}<select id="${fieldId(item)}" data-value${invalid(item, view)}><option value="">Choose\u2026</option>${item.options.map((option) => `<option value="${esc(option.value)}" ${current === option.value ? 'selected' : ''}>${esc(option.label)}</option>`).join('')}</select>${errorLine(item, view)}</div>`;
+        }
+        return choices(item, view, 'radio', (option) => current === option.value);
+      },
+      multi_select(item, view){
+        const current = Array.isArray(view.answers[item.param]) ? view.answers[item.param] : [];
+        return choices(item, view, 'checkbox', (option) => current.includes(option.value));
+      },
+      boolean(item, view){
+        const current = view.answers[item.param];
+        return `<div class="ff-item" data-item="${esc(item.id)}" role="radiogroup" aria-label="${esc(item.label)}">${label(item)}${help(item)}<div class="ff-yesno">${[[true, 'Yes'], [false, 'No']].map(([value, text]) => `<label class="ff-choice"><input type="radio" name="${fieldId(item)}" value="${value}" data-bool ${current === value ? 'checked' : ''}><span>${text}</span></label>`).join('')}</div>${errorLine(item, view)}</div>`;
+      },
+      consent(item, view){
+        return `<div class="ff-item" data-item="${esc(item.id)}"><label class="ff-consent"><input type="checkbox" data-check ${view.answers[item.param] === true ? 'checked' : ''}${invalid(item, view)}><span>${esc(item.label || 'I agree to be contacted about my request.')}</span></label>${errorLine(item, view)}</div>`;
+      },
+      content(item){
+        const image = safeUrl(item.image_url);
+        return `<div class="ff-item ff-content" data-item="${esc(item.id)}">${item.heading ? `<h3>${esc(item.heading)}</h3>` : ''}${item.body ? `<p>${esc(item.body)}</p>` : ''}${image ? `<img src="${esc(image)}" alt="">` : ''}</div>`;
+      },
+      appointment(item, view){
+        const picked = view.answers[item.param]?.label;
+        return `<div class="ff-item" data-item="${esc(item.id)}">${label(item)}${help(item)}<div class="fm-availability" data-picker="${esc(item.id)}"><div class="ff-state">Loading available times\u2026</div></div>${picked ? `<div class="ff-picked">Selected: ${esc(picked)}</div>` : ''}${errorLine(item, view)}</div>`;
+      },
+      property_measurement(item, view){
+        const measured = view.measurements[item.id];
+        const address = view.addressFor(item);
+        if (!address) return `<div class="ff-item" data-item="${esc(item.id)}"><div class="ff-note">Enter the property address first.</div></div>`;
+        if (!measured || measured.address !== address || measured.loading) {
+          return `<div class="ff-item ff-measure" data-item="${esc(item.id)}"><div class="ff-map ff-skeleton"><span class="ff-wait">Finding your property\u2026</span></div><div class="ff-facts">${[0, 1, 2].map(() => '<div class="ff-fact ff-skeleton" style="height:66px"></div>').join('')}</div></div>`;
+        }
+        const image = safeUrl(measured.preview?.image);
+        const mask = safeUrl(measured.preview?.mask);
+        return `<div class="ff-item ff-measure" data-item="${esc(item.id)}">
+          ${image ? `<div class="ff-map"><img src="${esc(image)}" alt="Satellite view of the property">${mask ? `<img class="mask" src="${esc(mask)}" alt="">` : ''}<span class="ff-pin">${esc(measured.formatted_address || address)}</span></div>` : ''}
+          ${measured.facts?.length ? `<div class="ff-facts">${measured.facts.map((fact) => `<div class="ff-fact"><small>${esc(fact.label)}</small><strong>${esc(fact.value)}</strong></div>`).join('')}</div>` : ''}
+          <div class="ff-note">${esc(measured.measured ? 'These measurements are automatic and preliminary. We verify them before final pricing.' : (measured.message || 'We could not measure this property automatically. Continue and we will confirm the details with you.'))}</div>
+        </div>`;
+      }
+    };
+    function choices(item, view, type, checked){
+      const images = item.style === 'cards' && item.options.some((option) => safeUrl(option.image_url));
+      const mark = '<span class="ff-mark"></span>';
+      return `<div class="ff-item" data-item="${esc(item.id)}" role="${type === 'radio' ? 'radiogroup' : 'group'}" aria-label="${esc(item.label)}">${label(item)}${help(item)}
+        <div class="ff-choices ${item.style === 'cards' && item.options.length > 1 ? 'cards' : ''}">${item.options.map((option) => {
+          const input = `<input type="${type}" name="${fieldId(item)}" value="${esc(option.value)}" data-choice ${checked(option) ? 'checked' : ''}>`;
+          const text = `<span><b>${esc(option.label)}</b>${option.description ? `<small>${esc(option.description)}</small>` : ''}</span>`;
+          return images
+            ? `<label class="ff-choice image ${type === 'checkbox' ? 'multi' : ''}">${input}<span class="ff-pic" style="background-image:url('${esc(safeUrl(option.image_url))}')"></span><span class="ff-cap">${mark}${text}</span></label>`
+            : `<label class="ff-choice ${type === 'checkbox' ? 'multi' : ''}">${input}${mark}${text}</label>`;
+        }).join('')}</div>${errorLine(item, view)}</div>`;
+    }
+
+    /** The browser's own check of one answer (the server repeats all of this): an error message, or ''. */
+    function validate(block, value){
+      const entry = item(block);
+      if (!entry.param) return '';
+      if (entry.kind === 'contact') {
+        const contact = isObject(value) ? value : {};
+        for (const [key, text] of [['name', 'your name'], ['email', 'your email address'], ['phone', 'your phone number']]) {
+          const field = entry.fields?.[key];
+          if (!field || field.enabled === false) continue;
+          const answer = clean(contact[key]);
+          if (!answer && field.required) return `Enter ${text}.`;
+          if (answer && key === 'email' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(answer)) return 'Enter a valid email address.';
+          if (answer && key === 'phone' && answer.replace(/\D/g, '').length < 7) return 'Enter a valid phone number.';
+        }
+        return '';
+      }
+      if (entry.kind === 'property_measurement') return '';
+      if (entry.kind === 'consent') return value === true ? '' : 'Please check this box to continue.';
+      if (entry.kind === 'boolean') return entry.required && value !== true && value !== false ? 'Choose yes or no.' : '';
+      if (entry.kind === 'appointment') return entry.required && !value?.start_at ? 'Choose a day and time.' : '';
+      if (entry.kind === 'number' && value !== undefined && value !== '') {
+        if (!Number.isFinite(Number(value))) return 'Enter a number.';
+        if (entry.min !== undefined && Number(value) < entry.min) return `Enter ${entry.min} or more.`;
+        if (entry.max !== undefined && Number(value) > entry.max) return `Enter ${entry.max} or less.`;
+      }
+      if (entry.required && (value === undefined || value === '' || (Array.isArray(value) && !value.length))) {
+        return entry.kind === 'select' || entry.kind === 'multi_select' ? 'Choose an option.' : 'This field is required.';
+      }
+      return '';
+    }
+
+    root.FirstMatePublicBlocks = Object.freeze({ css: CSS, item, markup, validate, safeUrl, esc, clean, isObject });
+  }
+
+  // In the platform's flow player (previews in the editor), the public kinds are blocks of their own.
+  const F = root.FirstMateFlows;
+  if (!F?.registerBlock) return;
+  const css = `.fmf-public{display:grid;gap:8px}.fmf-public label{display:grid;gap:4px;font-size:12px;font-weight:700;color:#344054}
+.fmf-public input[type=text],.fmf-public input[type=email],.fmf-public input[type=tel]{font:inherit;font-weight:500;border:1px solid #d0d5dd;border-radius:8px;padding:8px 10px}
+.fmf-public .fmf-consent{display:flex;gap:8px;align-items:flex-start;font-weight:500}.fmf-public-note{color:#667085;font-size:12px;font-weight:700;display:flex;gap:8px;align-items:center}`;
+  const fixed = { valid: () => true, hint: () => '', summary: () => '', value: () => undefined, destroy(){} };
+  F.registerBlock('contact_details', { css, mount(el, ctx){
+    const block = ctx.block;
+    const value = Object.assign({}, isObject(ctx.value) ? ctx.value : {});
+    const fields = [['name', 'Full name', 'text'], ['email', 'Email', 'email'], ['phone', 'Phone', 'tel']].filter(([key]) => block.fields?.[key]?.enabled !== false);
+    el.innerHTML = `<div class="fmf-public">${fields.map(([key, text, type]) => `<label>${esc(text)}<input type="${type}" data-key="${key}" value="${esc(value[key] || '')}"></label>`).join('')}</div>`;
+    el.querySelectorAll('input').forEach((input) => input.addEventListener('input', () => { if (clean(input.value)) value[input.dataset.key] = clean(input.value); else delete value[input.dataset.key]; ctx.change(Object.keys(value).length ? { ...value } : undefined, [value.name, value.phone, value.email].filter(Boolean).join(', ')); }));
+    const message = () => root.FirstMatePublicBlocks.validate(block, value);
+    return { valid: () => !message(), hint: message, summary: () => [value.name, value.phone, value.email].filter(Boolean).join(', '), value: () => (Object.keys(value).length ? { ...value } : undefined), destroy(){} };
+  } });
+  F.registerBlock('consent', { css, mount(el, ctx){
+    let checked = ctx.value === true;
+    el.innerHTML = `<div class="fmf-public"><label class="fmf-consent"><input type="checkbox" ${checked ? 'checked' : ''}><span>${esc(ctx.block.label || 'I agree to be contacted about my request.')}</span></label></div>`;
+    el.querySelector('input').addEventListener('change', (event) => { checked = event.target.checked; ctx.change(checked || undefined, checked ? 'Yes' : ''); });
+    return { valid: () => checked, hint: () => (checked ? '' : 'Please check this box to continue.'), summary: () => (checked ? 'Yes' : ''), value: () => (checked || undefined), destroy(){} };
+  } });
+  const note = (icon, text) => ({ css, mount(el, ctx){ el.innerHTML = `<p class="fmf-public-note"><i class="fas ${icon}" aria-hidden="true"></i>${esc(ctx.block.label ? `${ctx.block.label}: ${text}` : text)}</p>`; return fixed; } });
+  F.registerBlock('appointment', note('fa-calendar-check', 'visitors pick an open time here.'));
+  F.registerBlock('property_measurement', note('fa-ruler-combined', 'the property at the address is measured here.'));
+})();

@@ -118,7 +118,7 @@ export const eachSchema = z.object({
 export const envelope = {
   id,
   label: label(300),
-  description: z.string().trim().max(1000).optional(),
+  description: z.string().trim().max(1200).optional(),
   when: conditions.optional(),
   fills: z.string().trim().regex(/^(params|outputs)\.[A-Za-z0-9_.-]+$/, "fills names params.<x> or outputs.<y>.").optional(),
   each: eachSchema.optional(),

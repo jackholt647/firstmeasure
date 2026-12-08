@@ -333,6 +333,14 @@ const definitions: CapabilityDefinition[] = [
     label: "Document Workflows On Flows",
     description: "Document workflows play as flows: the stepper plays each stored workflow decoded as a flow, and each document keeps a flow run beside its workflow state. What people see does not change."
   },
+  // Flows phase 3 (docs/architecture/flows.md, "Forms are public flows"; flows-build-plan.md, phase 3): off by default.
+  {
+    key: "platform.flows_forms",
+    kind: "feature",
+    parent: "platform.website_embed_import",
+    label: "Website Forms On Flows",
+    description: "Published website forms play as public flows: the public page plays each form decoded as a flow, and a submission replays the way the visitor went before it is saved. What visitors see does not change."
+  },
   {
     key: "platform.manual_project_stage_movement",
     kind: "feature",

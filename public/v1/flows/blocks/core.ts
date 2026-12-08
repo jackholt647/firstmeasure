@@ -11,20 +11,29 @@ const text = (value: unknown) => String(value ?? "").trim();
 /** Input kinds match the form item kinds so website forms rebuild onto them (phase 3). */
 export const ASK_INPUTS = ["text", "paragraph", "number", "money", "percent", "select", "multi", "yes_no", "date", "phone", "email", "address"] as const;
 export const BUTTONS = ["open_project", "open_contact", "go_to", "restart", "start_flow", "close"] as const;
-export const optionSchema = z.object({ id, label: label(120), to: id.optional(), outcome: id.optional(),
+export const optionSchema = z.object({ id, label: label(160), to: id.optional(), outcome: id.optional(),
   /** Drawn by `choice` `display: tiles` (the setups' choice row): an icon and a line under the label. */
-  icon: z.string().trim().max(60).regex(/^fa-[a-z0-9-]+$/).optional(), description: label(300).optional() }).strict();
+  icon: z.string().trim().max(60).regex(/^fa-[a-z0-9-]+$/).optional(), description: label(300).optional(),
+  /**
+   * The answer this option gives, when it is not its id (phase 3: a decoded form option's stored `value`, which may hold
+   * spaces); a picture drawn on the option's card (`ask` `display: cards`, form options).
+   */
+  value: z.string().trim().min(1).max(80).optional(), image: z.string().trim().max(2000).optional() }).strict();
 
 export const sayBlock = z.object({ ...envelope, kind: z.literal("say"), text: z.string().trim().max(4000),
   /** Optional, from form `content` (phase 3): a heading above the words and an image. */
-  heading: z.string().trim().max(200).optional(), image: z.string().trim().max(1000).optional() }).strict();
+  heading: z.string().trim().max(300).optional(), image: z.string().trim().max(2000).optional() }).strict();
 export const noteBlock = z.object({ ...envelope, kind: z.literal("note"), text: z.string().trim().max(4000) }).strict();
 export const askBlock = z.object({ ...envelope, kind: z.literal("ask"), key: id, input: z.enum(ASK_INPUTS).default("text"), options: z.array(optionSchema).max(60).default([]),
   required: z.boolean().default(false), placeholder: label(200), saves_to: savesTo.optional(),
   /** number and money: the smallest and largest answer accepted. */
   min: z.number().finite().optional(), max: z.number().finite().optional(),
   /** Options read when the block is drawn: a document model expression (a document flow's `options_from`). */
-  options_from: z.string().trim().max(500).optional() }).strict();
+  options_from: z.string().trim().max(500).optional(),
+  /** select and multi (phase 3, a form's `style`): options as cards, a list or a dropdown. A style draws its default without it. */
+  display: z.enum(["cards", "list", "dropdown"]).optional(),
+  /** number and money: the unit shown beside the box ("sq ft"). */
+  unit: z.string().trim().max(40).optional() }).strict();
 export const choiceBlock = z.object({ ...envelope, kind: z.literal("choice"), key: id, options: z.array(optionSchema).max(20).default([]), required: z.boolean().default(true),
   saves_to: savesTo.optional(),
   /**
@@ -50,7 +59,9 @@ export type ButtonsBlock = z.infer<typeof buttonsBlock>;
 export type OutcomeBlock = z.infer<typeof outcomeBlock>;
 export type GroupBlock = Omit<z.infer<typeof groupBlock>, "blocks"> & { blocks: AnyBlock[] };
 
-const options = (block: AnyBlock) => (Array.isArray(block.options) ? block.options : []) as Array<{ id: string }>;
+const options = (block: AnyBlock) => (Array.isArray(block.options) ? block.options : []) as Array<{ id: string; value?: string }>;
+/** What an option answers: its `value` when it has one (a decoded form option), else its id. */
+export const optionAnswer = (option: { id: string; value?: string }) => option.value ?? option.id;
 /** One answer coerced to its input; throws with the question's label when it does not fit. */
 function answerFor(block: AnyBlock, raw: unknown) {
   // A document flow's answer fills the deliverable, which is the authority for it (flows.md, "Document flows"): the
@@ -59,7 +70,7 @@ function answerFor(block: AnyBlock, raw: unknown) {
   const empty = raw === undefined || raw === null || raw === "" || (Array.isArray(raw) && !raw.length);
   const name = text(block.label) || text(block.key);
   if (empty) { if (block.required) throw badRequest("flow_answer_required", `${name} needs an answer.`); return undefined; }
-  const ids = new Set(options(block).map((option) => option.id));
+  const ids = new Set(options(block).map(optionAnswer));
   if (block.kind === "choice" || block.input === "select") {
     if (!ids.has(text(raw))) throw badRequest("flow_answer_invalid", `${name}: pick one of the choices.`);
     return text(raw);

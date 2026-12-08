@@ -10,4 +10,5 @@ import "./widget.js";
 import "./check.js";
 import "./module.js";
 import "./documents.js";
+import "./public.js";
 export { blockKind, blockUnion, describeBlockKinds, listBlockKinds, registerBlockKind, AUDIENCES, type Audience, type AnyBlock, type BlockKind } from "./registry.js";

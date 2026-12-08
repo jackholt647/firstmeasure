@@ -46,8 +46,8 @@ const next = z.union([id, z.null(), z.object({ branches: z.array(z.object({ when
  */
 const agenticReply = z.object({ label: z.string().trim().min(1).max(60), say: z.array(z.string().trim().max(1000)).max(4).optional(), open: id.optional(), next: z.boolean().optional() }).strict();
 export const stepSchema = z.object({
-  id, title: label(200),
-  subtitle: z.string().trim().max(400).optional(),
+  id, title: label(300),
+  subtitle: z.string().trim().max(1200).optional(),
   /** Who may play this step; default: the flow's audience. */
   audience: z.array(z.enum(AUDIENCES)).min(1).max(3).optional(),
   /** A step whose `when` is false is skipped: the run goes on to where it would have gone next. */

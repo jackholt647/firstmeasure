@@ -150,6 +150,13 @@ Multi-day and recurring appointment types cannot be booked from a form.
 
 ## Public surface
 
+With the organization switch `platform.flows_forms` on, the public `GET` also serves the form as a flow and the
+embed plays it with the flow library's `public_page` style; `submit` replays the visitor's path on the server first.
+Keys, routes and embed code are the same. See [flows](flows.md#what-phase-3-built-2026-12-07-forms-dev-flagged).
+A form may list **allowed websites** (`embed.allowed_domains`, on the record, no publish needed): public requests
+from any other site's `Origin` are refused with 403 `form_domain_not_allowed`; the hosted link and direct requests
+always work.
+
 | Route | Purpose |
 | --- | --- |
 | `GET /v1/forms/public/:key` | The published form: presentation and blocks only |

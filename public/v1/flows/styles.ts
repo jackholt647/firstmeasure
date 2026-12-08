@@ -116,6 +116,23 @@ export const STYLE_FRAMES: Record<string, StyleFrame> = {
     { key: "transition", label: ["flows_param_transition", "Moving between steps"], type: "choice", default: "slide", options: [opt("slide", "flows_param_transition_slide", "Slide"), opt("none", "flows_param_transition_none", "None")] }],
     offers: { width: [320, 920], fill: false, agent: false, preview: false, audiences: ["staff"], surfaces: ["modal"] } },
   /**
+   * Website forms (phase 3, flows.md "Forms are public flows"): the public page a form is embedded as, on any website,
+   * a FirstMate site or its share link (`libraries/flows/styles/public-page.js`, played by the forms embed). Its params
+   * are a form's presentation, one for one (`flows/decode/form-v1.ts` `formStyleParams`): the header, the brand's colors
+   * and font, corners, progress, one step or every step on a page, the button labels and the success screen.
+   */
+  public_page: { id: "public_page", label: ["flows_style_public_page", "Public page"], params: [
+    { key: "header", label: ["flows_param_form_header", "Header"], type: "choice", default: "plain", options: [opt("plain", "flows_param_form_header_plain", "Plain"), opt("band", "flows_param_form_header_band", "Color band"), opt("centered", "flows_param_form_header_centered", "Centered")] },
+    { key: "progress", label: ["flows_param_progress", "Progress"], type: "choice", default: "bar", options: [opt("bar", "flows_param_progress_bar", "Bar"), opt("dots", "flows_param_progress_dots", "Dots"), opt("none", "flows_param_progress_none", "None")] },
+    { key: "layout", label: ["flows_param_layout", "Layout"], type: "choice", default: "steps", options: [opt("steps", "flows_param_layout_steps", "One step at a time"), opt("page", "flows_param_layout_page", "Every step on one page")] },
+    { key: "corners", label: ["flows_param_corners", "Corners"], type: "choice", default: "soft", options: [opt("soft", "flows_param_corners_soft", "Soft"), opt("round", "flows_param_corners_round", "Round"), opt("square", "flows_param_corners_square", "Square")] },
+    { key: "use_company_colors", label: ["flows_param_use_company_colors", "Use the company's colors"], type: "boolean", default: true },
+    { key: "primary_color", label: ["flows_param_primary_color", "Accent color"], type: "color", default: "#2563eb" },
+    { key: "text_color", label: ["flows_param_text_color", "Text color"], type: "color", default: "#111827" },
+    { key: "background_color", label: ["flows_param_background_color", "Background"], type: "color", default: "#ffffff" },
+    { key: "logo_enabled", label: ["flows_param_logo_enabled", "Show the logo"], type: "boolean", default: true }],
+    offers: { width: [320, 920], fill: false, agent: false, preview: false, audiences: ["public", "staff"], surfaces: ["page", "preview"] } },
+  /**
    * Agentic flows (GP-317, flows.md "Agentic flows"): the assistant's workspace (PlatformAssistant.workspace), the
    * conversation on one side and one widget at a time on the other, a header with the flow's title and the widgets
    * opened so far. Full screen in its host (the documents tab), or a window over the page.
