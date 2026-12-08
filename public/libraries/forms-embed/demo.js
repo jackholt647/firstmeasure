@@ -11,6 +11,7 @@
   'use strict';
   const doc = root.document;
   const app = doc.getElementById('demo');
+  const here = doc.currentScript?.src || location.href;
   const api = () => root.FormsAPI;
 
   // Which forms fill which page, best first. A company may have built its own from these templates.
@@ -40,6 +41,16 @@
     const res = await fetch('/v1/platform/auth/session', { credentials: 'include', cache: 'no-store', headers: { Accept: 'application/json' } });
     const data = await res.json().catch(() => ({}));
     if (!data.authenticated) return null;
+    // forms-api.js reads the session cookie's name (it differs per environment) from __APP when it
+    // loads, and sends that cookie's CSRF token with every write, so it is loaded once that is known.
+    root.__APP = { ...(root.__APP || {}), platformSessionCookieName: data.cookie_names?.session || '' };
+    if (!root.FormsAPI) await new Promise((resolve, reject) => {
+      const script = doc.createElement('script');
+      script.src = new URL('../forms-api/forms-api.js', here).href;
+      script.onload = resolve;
+      script.onerror = () => reject(new Error('Could not load the forms library.'));
+      doc.head.appendChild(script);
+    });
     return { org: data.membership?.organization_id || '', name: data.organization?.name || '' };
   }
 
@@ -60,7 +71,9 @@
     if (!who || !who.org) return signedOut();
     state.org = who.org;
     state.name = who.name;
-    const [context, list] = await Promise.all([api().context(state.org), api().list(state.org)]);
+    // Context first: in a sandbox organization it also seeds the starter forms the list then shows.
+    const context = await api().context(state.org);
+    const list = await api().list(state.org);
     state.context = context;
     state.brand = context.brand || {};
     state.forms = pickForms(list);
@@ -74,12 +87,13 @@
     const caps = state.context?.capabilities || {};
     const templates = new Set((state.context?.templates || []).filter((t) => t.available).map((t) => t.id));
     const preset = (state.context?.appointment_types || []).find((type) => type.bookable_online);
+    const skipped = [];
     try {
       for (const slot of SLOTS) {
-        if (state.forms[slot.id] || caps[slot.capability] !== true) continue;
+        if (state.forms[slot.id]) continue;
         const template = templates.has(slot.create) ? slot.create : slot.fallback && templates.has(slot.fallback) ? slot.fallback : '';
-        if (!template) continue;
-        if (slot.id === 'schedule' && !preset) continue;
+        if (caps[slot.capability] !== true || !template) { skipped.push(`${slot.name}: that kind of form is turned off for this company.`); continue; }
+        if (slot.id === 'schedule' && !preset) { skipped.push(`${slot.name}: this company has no appointment type a form can book (multi-day and recurring types can't be booked from a form).`); continue; }
         let form = await api().create(state.org, { template, name: slot.name });
         if (slot.id === 'schedule') {
           const definition = JSON.parse(JSON.stringify(form.definition));
@@ -89,6 +103,7 @@
         await api().publish(state.org, form.id, form.revision);
       }
       state.forms = pickForms(await api().list(state.org));
+      if (skipped.length) state.error = `Not added. ${skipped.join(' ')}`;
     } catch (error) {
       state.error = error?.message || 'Could not add the forms.';
     } finally {
