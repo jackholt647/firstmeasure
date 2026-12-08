@@ -2224,7 +2224,219 @@
     "review_full_structural_report": "建物全体の測定レポートを確認",
     "ext_scope_roof": "屋根",
     "ext_full_exterior": "外装全体",
-    "ext_full_exterior_info": "外装全体レポートの詳細"
+    "ext_full_exterior_info": "外装全体レポートの詳細",
+    "order_measurements": "測定を注文",
+    "hl_order_toggle": {
+      "message": " ホリデーライト {v8}",
+      "format": "icu"
+    },
+    "hl_order_free": "無料",
+    "proposal_agent_prompt_tip": "モデルはこのプロンプト、プロジェクトの詳細、このプロジェクトにアップロードされた写真を利用できます。提案書に含めたい内容、強調したい点、知っておくべきお客様固有の情報を伝えてください。",
+    "dictate_tooltip": "音声入力",
+    "note_visibility_tooltip": "公開範囲",
+    "upload_media_tooltip": "メディアをアップロード",
+    "ext_example_photo": "例",
+    "ext_example_angle_alt": {
+      "message": "家屋の{v0}の写真の例",
+      "format": "icu"
+    },
+    "ext_example_angle_caption": {
+      "message": "例：{v0}",
+      "format": "icu"
+    },
+    "ext_example_angle_label": {
+      "message": "{v0}の写真の例を見る",
+      "format": "icu"
+    },
+    "ext_close_sample": "見本を閉じる",
+    "ext_structure_view_step": {
+      "message": "構造物{v0} · ビュー {v1}/8",
+      "format": "icu"
+    },
+    "ext_loop_animation": "アニメーション：家屋の周りを一周しながら撮影する人",
+    "ext_rec_badge": "録画中",
+    "ext_full_loop_badge": "一周撮影",
+    "ext_skip_video_upload": "動画のアップロードをスキップ",
+    "ext_record_a_video_walkaround": "周回動画を録画",
+    "ext_record_another_video": "別の動画を録画",
+    "ext_rec_structure_of": {
+      "message": "構造物{number}/{count}",
+      "format": "icu"
+    },
+    "ext_rec_segment_count": {
+      "message": "{count, plural, other {#セグメント}}",
+      "format": "icu"
+    },
+    "ext_rec_capture_hint": "家屋全体を画面に収めたまま、すべての面と角を撮影してください。",
+    "ext_next_structure": "次の構造物",
+    "ext_desk_done_recording": "完了",
+    "ext_desk_step_fit_house": "家屋全体が画面に収まるよう、十分に離れて立ってください。",
+    "ext_desk_step_all_sides": "家屋の周りを一周して、すべての面と角を撮影してください。",
+    "ext_desk_step_hidden_extra": "見えなかった部分があれば、別の角度から追加の動画を撮影してください。",
+    "ext_walk_one_full_loop": "一周してください。",
+    "ext_loop_steady_centered": " 家屋の周りをゆっくり一定のペースで進み、常に家屋を画面の中央に保ってください。家屋のすべての面と特徴が動画にはっきり映るようにしてください。",
+    "ext_view_sample": "見本を見る",
+    "ext_video_intro_structures": {
+      "message": "{v0}件の構造物をそれぞれ個別に録画します。",
+      "format": "icu"
+    },
+    "ext_review_video_count": {
+      "message": "{count, plural, other {#本の動画を確認}}",
+      "format": "icu"
+    },
+    "ext_desk_upload_photos": "写真をアップロード",
+    "ext_photo_step_eight_angles": "上に示した8方向それぞれについて、家屋の外観写真を1枚ずつアップロードしてください。",
+    "ext_photo_step_extras": "8枚の写真で写っていない部分や隠れている部分があれば、追加の写真や動画で補ってください。",
+    "ext_add_photos": "写真を追加",
+    "ext_skip_photo_upload": "写真のアップロードをスキップ",
+    "ext_additional_videos": "追加の動画",
+    "ext_video_walkaround_for": {
+      "message": "{v0}周回動画",
+      "format": "icu"
+    },
+    "ext_video_walkaround": "周回動画",
+    "ext_add_a_video_walkaround": "周回動画を追加",
+    "ext_loop_upload_lead": "スマートフォンで家屋の周りを一周撮影し、ここにアップロードしてください。FirstMateアプリから注文すると、自動で録画されます。",
+    "ext_record_structure": {
+      "message": "構造物{v0}を録画",
+      "format": "icu"
+    },
+    "ext_record_additional_videos": "追加の動画を録画",
+    "ext_other_angles_hint": "ドーマー、増築部分、狭い側庭など、動画で十分に映っていない部分は別の角度から撮影して追加してください。",
+    "exteriors_under_6h_label": "6時間未満",
+    "exteriors_under_3h_label": "3時間未満",
+    "ext_order_full_exterior_price": {
+      "message": "外装全体を注文 - {v0}",
+      "format": "icu"
+    },
+    "ext_desk_order": "外装全体を注文",
+    "ext_choose_full_exterior": "このレポートを注文するには「外装全体」を選択してください。",
+    "ext_walkaround_each_structure": "注文する前に、構造物ごとの周回動画を追加してください。",
+    "ext_walkaround_or_eight": "注文する前に、構造物ごとに周回動画または8方向すべての写真を追加してください。",
+    "ext_prices_unavailable": "外装全体の料金を読み込めませんでした。接続を確認して、もう一度お試しください。",
+    "ext_structure_heading": {
+      "message": "構造物{v0}",
+      "format": "icu"
+    },
+    "ext_structure_angle_alt": {
+      "message": "構造物{v1}、{v2}",
+      "format": "icu"
+    },
+    "ext_no_photos_yet": "まだ写真がありません",
+    "ext_walkaround_structure_continue": {
+      "message": "続行するには、構造物{structure}の周回動画を追加してください。",
+      "format": "icu"
+    },
+    "ext_walkaround_house_continue": "続行するには、家屋の周回動画を追加してください。",
+    "review_full_exterior_report": "外装全体レポートを確認",
+    "ext_walkaround_test_preview": "プレビュー専用テストです。注文する前に構造物ごとの周回動画を追加してください。",
+    "ext_please_wait": "お待ちください…",
+    "ext_order_full_exterior_amount": {
+      "message": "外装全体を注文 · {amount}",
+      "format": "icu"
+    },
+    "ext_continue_to_capture": "撮影に進む →",
+    "ext_loop_video_size": "動画は1本あたり最大120 MBです。一周を短いセグメントに分けて録画し、それぞれ個別にアップロードしてください。",
+    "ext_desk_close_preview": "プレビューを閉じる",
+    "ext_viewer_previous_photo": "前の写真",
+    "ext_viewer_next_photo": "次の写真",
+    "ext_viewer_use_as": "割り当て先",
+    "ext_viewer_photo_count": {
+      "message": "写真 {number}/{total}",
+      "format": "icu"
+    },
+    "ext_desk_role_other_angle": "その他の方向",
+    "ext_desk_role_in_structure": {
+      "message": "{v0} · {v1}",
+      "format": "icu"
+    },
+    "ext_desk_role_walkaround": "周回動画",
+    "ext_desk_choose_angle": "方向を選択…",
+    "ext_desk_preparing": "準備中…",
+    "ext_desk_waiting_to_upload": "アップロード待ち",
+    "ext_desk_uploading_percent": {
+      "message": "アップロード中 {v0}%",
+      "format": "icu"
+    },
+    "ext_desk_uploaded": "アップロード済み",
+    "ext_desk_use_as": "このファイルの用途",
+    "ext_desk_remove": "削除",
+    "ext_desk_preview_file": {
+      "message": "{v0}をプレビュー",
+      "format": "icu"
+    },
+    "ext_desk_remove_file": {
+      "message": "{v0}を削除",
+      "format": "icu"
+    },
+    "ext_desk_upload_video_walkaround": "周回動画をアップロード",
+    "ext_desk_video_lead": "家屋全体の動画を撮影して、ここにアップロードしてください。スマートフォンから app.1m8.ai でアップロードすることもできます。",
+    "ext_desk_photos_lead": "下に示した8方向それぞれについて、家屋の外観写真を1枚ずつアップロードしてください。",
+    "ext_desk_back_to_video_tip": "周回動画に戻る",
+    "ext_desk_back_to_map": "地図に戻る",
+    "ext_desk_map_tip": "地図に戻ってピンを移動・追加",
+    "ext_desk_view_angle_photo": {
+      "message": "{angle}の写真を表示",
+      "format": "icu"
+    },
+    "ext_desk_drop_photos": "ここに写真をドラッグ",
+    "ext_desk_drop_structure": {
+      "message": "構造物{v0}の動画をここにドラッグ",
+      "format": "icu"
+    },
+    "ext_desk_drop_videos": "ここに動画をドラッグ",
+    "ext_desk_video_limits": "MP4、MOV、WebM · 1本あたり最大120 MB",
+    "ext_desk_video_limit_tip": "4Kで撮影しましたか？各動画が120 MB未満になるよう、1080pで録画するか、短いセグメントに分けて録画してください。",
+    "ext_desk_choose_files": "ファイルを選択",
+    "ext_desk_record": "録画",
+    "ext_desk_record_tip": "このパソコンのカメラで録画",
+    "ext_desk_chip_busy_structure": {
+      "message": "構造物{v0}をアップロード中",
+      "format": "icu"
+    },
+    "ext_desk_chip_busy": "周回動画をアップロード中",
+    "ext_desk_chip_failed_structure": {
+      "message": "構造物{v0}：アップロードに失敗しました",
+      "format": "icu"
+    },
+    "ext_desk_chip_failed": "周回動画のアップロードに失敗しました",
+    "ext_desk_chip_done": "周回動画をアップロードしました",
+    "ext_desk_chip_angles_done": "8方向すべて完了",
+    "ext_desk_chip_angles_structure": {
+      "message": "構造物{v0} · 8方向中{v1}方向",
+      "format": "icu"
+    },
+    "ext_desk_chip_angles": {
+      "message": "8方向中{v0}方向",
+      "format": "icu"
+    },
+    "ext_desk_chip_need_structure": {
+      "message": "構造物{v0}の周回動画が必要です",
+      "format": "icu"
+    },
+    "ext_desk_chip_need": "周回動画が必要です",
+    "ext_desk_one_other_angle": "その他の方向 1件",
+    "ext_desk_other_angle_count": {
+      "message": "その他の方向 {v0}件",
+      "format": "icu"
+    },
+    "ext_desk_structure_count": {
+      "message": "構造物{v0}件",
+      "format": "icu"
+    },
+    "ext_desk_one_structure": "構造物1件",
+    "ext_desk_ordering": "注文中…",
+    "ext_desk_continue": "続行",
+    "ext_sample_video_title": "周回動画の見本",
+    "ext_sample_photos_title": "写真の見本",
+    "ext_sample_other_angles": "その他の方向",
+    "ext_desk_label": "撮影素材と注文",
+    "ext_desk_uploads": "アップロードしたファイル",
+    "ext_desk_drop_to_upload": "ドロップしてアップロード",
+    "ext_angle_reference": {
+      "message": "{angle}の参考写真",
+      "format": "icu"
+    }
   },
   "help": {
     "m_0db6efc53ab2ed": "お困りですか？",
@@ -4133,7 +4345,32 @@
     "roof_report_title": "屋根レポート",
     "order_full_exterior": "外装全体を注文",
     "this_full_exterior_report": "この外装全体レポート",
-    "full_exterior_report_ordered": "外装全体レポートを注文しました"
+    "full_exterior_report_ordered": "外装全体レポートを注文しました",
+    "project_identity_sheet_close": "連絡先と住所を閉じる",
+    "m_ae873abaa56707": "測定",
+    "m_fca1a80d4d5f2f": {
+      "message": "ボードのステージを変更（現在：{v1}）",
+      "format": "icu"
+    },
+    "full_exterior_roof_gutter_measurements": "屋根と雨どいの測定",
+    "full_exterior_door_window_measurements": "ドアと窓の測定",
+    "full_exterior_siding_trim_measurements": "外壁材とトリムの測定",
+    "full_exterior_sample_download": "外装全体レポートの見本をダウンロード",
+    "hl_order_title": "ホリデーライト",
+    "hl_order_body": "完成したレポートに、無料のホリデーライト表示を追加します。",
+    "hl_order_bullet_view": "夜の屋根を3Dで表示し、縁に沿ってライトを配置します。",
+    "hl_order_bullet_feet": "軒先とケラバに沿ったライトの長さ（フィート）。棟と隅棟は任意で追加できます。",
+    "hl_order_bullet_counts": "選んだ間隔に応じた電球、クリップ、配線の数。",
+    "wait_range_hours": {
+      "message": "{hours}時間",
+      "format": "icu"
+    },
+    "m_8efb983a491620": "XML",
+    "overview_holiday_lights": "ホリデーライト",
+    "order_reports_denied_title": "レポートを注文する権限がありません",
+    "order_reports_denied_detail": "レポートを注文する権限を付与するよう、アカウントの管理者に依頼してください。",
+    "project_open_missing": "このプロジェクトが見つかりませんでした。削除された可能性があります。",
+    "project_open_failed": "このプロジェクトを読み込めませんでした。変更は加えられていません。"
   },
   "project-schedule": {
     "m_88e13d64071885": "スケジュールがロックされています",

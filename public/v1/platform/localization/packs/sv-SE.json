@@ -2180,7 +2180,219 @@
     "review_full_structural_report": "Granska den fullständiga rapporten för byggnaden",
     "ext_scope_roof": "Tak",
     "ext_full_exterior": "Hela exteriören",
-    "ext_full_exterior_info": "Information om rapporten för hela exteriören"
+    "ext_full_exterior_info": "Information om rapporten för hela exteriören",
+    "order_measurements": "Beställ mätningar",
+    "hl_order_toggle": {
+      "message": " Julbelysning {v8}",
+      "format": "icu"
+    },
+    "hl_order_free": "Gratis",
+    "proposal_agent_prompt_tip": "Modellen kan använda den här prompten, projektuppgifterna och foton som laddats upp till projektet. Berätta vad du vill att offerten ska innehålla, vad som ska framhävas och vilka kundspecifika detaljer den behöver känna till.",
+    "dictate_tooltip": "Diktera",
+    "note_visibility_tooltip": "Synlighet",
+    "upload_media_tooltip": "Ladda upp media",
+    "ext_example_photo": "Exempel",
+    "ext_example_angle_alt": {
+      "message": "Exempelfoto av ett hus: {v0}",
+      "format": "icu"
+    },
+    "ext_example_angle_caption": {
+      "message": "Exempel: {v0}",
+      "format": "icu"
+    },
+    "ext_example_angle_label": {
+      "message": "Visa ett exempelfoto: {v0}",
+      "format": "icu"
+    },
+    "ext_close_sample": "Stäng exemplet",
+    "ext_structure_view_step": {
+      "message": "Byggnad {v0} · Vy {v1} av 8",
+      "format": "icu"
+    },
+    "ext_loop_animation": "Animation: en person går ett helt varv runt huset och filmar samtidigt",
+    "ext_rec_badge": "REC",
+    "ext_full_loop_badge": "Ett helt varv",
+    "ext_skip_video_upload": "Hoppa över videouppladdning",
+    "ext_record_a_video_walkaround": "Spela in en video runt byggnaden",
+    "ext_record_another_video": "Spela in en video till",
+    "ext_rec_structure_of": {
+      "message": "Byggnad {number} av {count}",
+      "format": "icu"
+    },
+    "ext_rec_segment_count": {
+      "message": "{count, plural, one {# segment} other {# segment}}",
+      "format": "icu"
+    },
+    "ext_rec_capture_hint": "Få med alla sidor och hörn och håll hela huset i bild.",
+    "ext_next_structure": "Nästa byggnad",
+    "ext_desk_done_recording": "Klar",
+    "ext_desk_step_fit_house": "Ställ dig tillräckligt långt bort så att hela huset får plats i bild.",
+    "ext_desk_step_all_sides": "Gå hela vägen runt huset och få med alla sidor och hörn.",
+    "ext_desk_step_hidden_extra": "Om något var dolt kan du spela in en extra video från en annan vinkel.",
+    "ext_walk_one_full_loop": "Gå ett helt varv.",
+    "ext_loop_steady_centered": " Gå långsamt och jämnt runt huset och håll det mitt i bilden hela tiden. Se till att videon tydligt visar husets alla sidor och detaljer.",
+    "ext_view_sample": "Visa exempel",
+    "ext_video_intro_structures": {
+      "message": "Du spelar in var och en av de {v0} byggnaderna separat.",
+      "format": "icu"
+    },
+    "ext_review_video_count": {
+      "message": "{count, plural, one {Granska # video} other {Granska # videor}}",
+      "format": "icu"
+    },
+    "ext_desk_upload_photos": "Ladda upp foton",
+    "ext_photo_step_eight_angles": "Ladda upp ett exteriörfoto av huset för var och en av de åtta vinklarna ovan.",
+    "ext_photo_step_extras": "Lägg till fler foton eller en video för att visa detaljer som saknas eller är dolda på de åtta fotona.",
+    "ext_add_photos": "Lägg till foton",
+    "ext_skip_photo_upload": "Hoppa över fotouppladdning",
+    "ext_additional_videos": "Ytterligare videor",
+    "ext_video_walkaround_for": {
+      "message": "{v0}Video runt byggnaden",
+      "format": "icu"
+    },
+    "ext_video_walkaround": "Video runt byggnaden",
+    "ext_add_a_video_walkaround": "Lägg till en video runt byggnaden",
+    "ext_loop_upload_lead": "Spela in ett helt varv runt huset med telefonen och ladda sedan upp det här. Beställer du i FirstMate-appen spelar den in åt dig.",
+    "ext_record_structure": {
+      "message": "Spela in byggnad {v0}",
+      "format": "icu"
+    },
+    "ext_record_additional_videos": "Spela in fler videor",
+    "ext_other_angles_hint": "Lägg till andra vinklar av sådant som videon inte visar bra, till exempel takkupor, tillbyggnader eller smala sidogårdar.",
+    "exteriors_under_6h_label": "Under 6 timmar",
+    "exteriors_under_3h_label": "Under 3 timmar",
+    "ext_order_full_exterior_price": {
+      "message": "Beställ Hela exteriören - {v0}",
+      "format": "icu"
+    },
+    "ext_desk_order": "Beställ Hela exteriören",
+    "ext_choose_full_exterior": "Välj Hela exteriören för att beställa den här rapporten.",
+    "ext_walkaround_each_structure": "Lägg till en video runt varje byggnad innan du beställer.",
+    "ext_walkaround_or_eight": "Lägg till en video runt byggnaden eller alla åtta foton av varje byggnad innan du beställer.",
+    "ext_prices_unavailable": "Vi kunde inte läsa in priserna för Hela exteriören. Kontrollera anslutningen och försök igen.",
+    "ext_structure_heading": {
+      "message": "Byggnad {v0}",
+      "format": "icu"
+    },
+    "ext_structure_angle_alt": {
+      "message": "Byggnad {v1}, {v2}",
+      "format": "icu"
+    },
+    "ext_no_photos_yet": "Inga foton än",
+    "ext_walkaround_structure_continue": {
+      "message": "Lägg till en video runt byggnad {structure} för att fortsätta.",
+      "format": "icu"
+    },
+    "ext_walkaround_house_continue": "Lägg till en video runt huset för att fortsätta.",
+    "review_full_exterior_report": "Granska rapporten för hela exteriören",
+    "ext_walkaround_test_preview": "Endast testförhandsvisning. Lägg till en video runt varje byggnad innan du beställer.",
+    "ext_please_wait": "Vänta…",
+    "ext_order_full_exterior_amount": {
+      "message": "Beställ Hela exteriören · {amount}",
+      "format": "icu"
+    },
+    "ext_continue_to_capture": "Fortsätt till inspelning →",
+    "ext_loop_video_size": "Videor får vara högst 120 MB styck. Spela in varvet i kortare segment och ladda upp dem separat.",
+    "ext_desk_close_preview": "Stäng förhandsvisningen",
+    "ext_viewer_previous_photo": "Föregående foto",
+    "ext_viewer_next_photo": "Nästa foto",
+    "ext_viewer_use_as": "Använd som",
+    "ext_viewer_photo_count": {
+      "message": "Foto {number} av {total}",
+      "format": "icu"
+    },
+    "ext_desk_role_other_angle": "Annan vinkel",
+    "ext_desk_role_in_structure": {
+      "message": "{v0} · {v1}",
+      "format": "icu"
+    },
+    "ext_desk_role_walkaround": "Video runt byggnaden",
+    "ext_desk_choose_angle": "Välj en vinkel…",
+    "ext_desk_preparing": "Förbereder…",
+    "ext_desk_waiting_to_upload": "Väntar på uppladdning",
+    "ext_desk_uploading_percent": {
+      "message": "Laddar upp {v0} %",
+      "format": "icu"
+    },
+    "ext_desk_uploaded": "Uppladdad",
+    "ext_desk_use_as": "Använd den här filen som",
+    "ext_desk_remove": "Ta bort",
+    "ext_desk_preview_file": {
+      "message": "Förhandsvisa {v0}",
+      "format": "icu"
+    },
+    "ext_desk_remove_file": {
+      "message": "Ta bort {v0}",
+      "format": "icu"
+    },
+    "ext_desk_upload_video_walkaround": "Ladda upp en video runt byggnaden",
+    "ext_desk_video_lead": "Spela in en video av hela huset och ladda sedan upp den här. Du kan också ladda upp från telefonen på app.1m8.ai.",
+    "ext_desk_photos_lead": "Ladda upp ett exteriörfoto av huset för var och en av de åtta vinklarna nedan.",
+    "ext_desk_back_to_video_tip": "Tillbaka till videon runt byggnaden",
+    "ext_desk_back_to_map": "Tillbaka till kartan",
+    "ext_desk_map_tip": "Tillbaka till kartan för att flytta eller lägga till markörer",
+    "ext_desk_view_angle_photo": {
+      "message": "Visa foto: {angle}",
+      "format": "icu"
+    },
+    "ext_desk_drop_photos": "Dra dina foton hit",
+    "ext_desk_drop_structure": {
+      "message": "Dra videor av byggnad {v0} hit",
+      "format": "icu"
+    },
+    "ext_desk_drop_videos": "Dra dina videor hit",
+    "ext_desk_video_limits": "MP4, MOV eller WebM · högst 120 MB styck",
+    "ext_desk_video_limit_tip": "Filmat i 4K? Spela in i 1080p eller i kortare segment så att varje video håller sig under 120 MB.",
+    "ext_desk_choose_files": "Välj filer",
+    "ext_desk_record": "Spela in",
+    "ext_desk_record_tip": "Spela in med datorns kamera",
+    "ext_desk_chip_busy_structure": {
+      "message": "Byggnad {v0} laddas upp",
+      "format": "icu"
+    },
+    "ext_desk_chip_busy": "Videon laddas upp",
+    "ext_desk_chip_failed_structure": {
+      "message": "Byggnad {v0}: uppladdningen misslyckades",
+      "format": "icu"
+    },
+    "ext_desk_chip_failed": "Uppladdningen av videon misslyckades",
+    "ext_desk_chip_done": "Videon har laddats upp",
+    "ext_desk_chip_angles_done": "Alla åtta vinklar",
+    "ext_desk_chip_angles_structure": {
+      "message": "Byggnad {v0} · {v1} av 8 vinklar",
+      "format": "icu"
+    },
+    "ext_desk_chip_angles": {
+      "message": "{v0} av 8 vinklar",
+      "format": "icu"
+    },
+    "ext_desk_chip_need_structure": {
+      "message": "Byggnad {v0} behöver en video runt byggnaden",
+      "format": "icu"
+    },
+    "ext_desk_chip_need": "Behöver en video runt byggnaden",
+    "ext_desk_one_other_angle": "1 annan vinkel",
+    "ext_desk_other_angle_count": {
+      "message": "{v0} andra vinklar",
+      "format": "icu"
+    },
+    "ext_desk_structure_count": {
+      "message": "{v0} byggnader",
+      "format": "icu"
+    },
+    "ext_desk_one_structure": "1 byggnad",
+    "ext_desk_ordering": "Beställer…",
+    "ext_desk_continue": "Fortsätt",
+    "ext_sample_video_title": "Exempel på video runt byggnaden",
+    "ext_sample_photos_title": "Exempelfoton",
+    "ext_sample_other_angles": "Andra vinklar",
+    "ext_desk_label": "Inspelningar och beställning",
+    "ext_desk_uploads": "Dina uppladdningar",
+    "ext_desk_drop_to_upload": "Släpp för att ladda upp",
+    "ext_angle_reference": {
+      "message": "Referens: {angle}",
+      "format": "icu"
+    }
   },
   "help": {
     "m_0db6efc53ab2ed": "Behöver du hjälp?",
@@ -3953,7 +4165,32 @@
     "roof_report_title": "Takrapport",
     "order_full_exterior": "Beställ hela exteriören",
     "this_full_exterior_report": "den här rapporten för hela exteriören",
-    "full_exterior_report_ordered": "Rapport för hela exteriören beställd"
+    "full_exterior_report_ordered": "Rapport för hela exteriören beställd",
+    "project_identity_sheet_close": "Stäng kontakt och adress",
+    "m_ae873abaa56707": "Mätningar",
+    "m_fca1a80d4d5f2f": {
+      "message": "Ändra steg i arbetsplanen, nuvarande steg: {v1}",
+      "format": "icu"
+    },
+    "full_exterior_roof_gutter_measurements": "Mått för tak och hängrännor",
+    "full_exterior_door_window_measurements": "Mått för dörrar och fönster",
+    "full_exterior_siding_trim_measurements": "Mått för fasadbeklädnad och lister",
+    "full_exterior_sample_download": "Ladda ned exempel på rapport för hela exteriören",
+    "hl_order_title": "Julbelysning",
+    "hl_order_body": "Lägger till en kostnadsfri vy med julbelysning i den färdiga rapporten.",
+    "hl_order_bullet_view": "Taket i 3D på natten med ljus längs kanterna.",
+    "hl_order_bullet_feet": "Ljuslängd i fot längs takfot och gavlar, med nockar och grader som tillval.",
+    "hl_order_bullet_counts": "Antal lampor, clips och ljusslingor för det avstånd du väljer.",
+    "wait_range_hours": {
+      "message": "{hours} timmar",
+      "format": "icu"
+    },
+    "m_8efb983a491620": "XML",
+    "overview_holiday_lights": "julbelysning",
+    "order_reports_denied_title": "Du kan inte beställa rapporter",
+    "order_reports_denied_detail": "Be en administratör för ditt konto att ge dig behörighet att beställa rapporter.",
+    "project_open_missing": "Projektet hittades inte. Det kan ha tagits bort.",
+    "project_open_failed": "Det gick inte att läsa in projektet. Inget har ändrats."
   },
   "project-schedule": {
     "m_88e13d64071885": "Schemat är låst",

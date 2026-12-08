@@ -2140,7 +2140,219 @@
     "review_full_structural_report": "Vérifier votre rapport structurel complet",
     "ext_scope_roof": "Toiture",
     "ext_full_exterior": "Extérieur complet",
-    "ext_full_exterior_info": "Informations sur le rapport extérieur complet"
+    "ext_full_exterior_info": "Informations sur le rapport extérieur complet",
+    "order_measurements": "Commander les mesures",
+    "hl_order_toggle": {
+      "message": " Illuminations de fêtes {v8}",
+      "format": "icu"
+    },
+    "hl_order_free": "Gratuit",
+    "proposal_agent_prompt_tip": "Le modèle peut utiliser cette invite, les détails du projet et les photos importées dans ce projet. Indiquez-lui ce que vous voulez inclure dans la proposition, ce qu’il faut mettre en avant et les détails propres au client qu’il doit connaître.",
+    "dictate_tooltip": "Dicter",
+    "note_visibility_tooltip": "Visibilité",
+    "upload_media_tooltip": "Importer des médias",
+    "ext_example_photo": "Exemple",
+    "ext_example_angle_alt": {
+      "message": "Exemple de photo {v0} d’une maison",
+      "format": "icu"
+    },
+    "ext_example_angle_caption": {
+      "message": "Exemple : {v0}",
+      "format": "icu"
+    },
+    "ext_example_angle_label": {
+      "message": "Voir un exemple de photo {v0}",
+      "format": "icu"
+    },
+    "ext_close_sample": "Fermer l’exemple",
+    "ext_structure_view_step": {
+      "message": "Structure {v0} · Vue {v1} sur 8",
+      "format": "icu"
+    },
+    "ext_loop_animation": "Animation : une personne fait un tour complet de la maison en la filmant",
+    "ext_rec_badge": "REC",
+    "ext_full_loop_badge": "Tour complet",
+    "ext_skip_video_upload": "Passer l’importation de la vidéo",
+    "ext_record_a_video_walkaround": "Filmer le tour de la maison",
+    "ext_record_another_video": "Enregistrer une autre vidéo",
+    "ext_rec_structure_of": {
+      "message": "Structure {number} sur {count}",
+      "format": "icu"
+    },
+    "ext_rec_segment_count": {
+      "message": "{count, plural, one {# segment} other {# segments}}",
+      "format": "icu"
+    },
+    "ext_rec_capture_hint": "Filmez chaque côté et chaque angle en gardant toute la maison dans le cadre.",
+    "ext_next_structure": "Structure suivante",
+    "ext_desk_done_recording": "Terminé",
+    "ext_desk_step_fit_house": "Reculez suffisamment pour que toute la maison tienne dans le cadre.",
+    "ext_desk_step_all_sides": "Faites le tour complet de la maison en filmant tous les côtés et tous les angles.",
+    "ext_desk_step_hidden_extra": "Si quelque chose était caché, filmez une vidéo supplémentaire sous un autre angle.",
+    "ext_walk_one_full_loop": "Faites un tour complet.",
+    "ext_loop_steady_centered": " Déplacez-vous lentement et régulièrement autour de la maison en la gardant toujours centrée dans le cadre. Assurez-vous que la vidéo montre clairement tous les côtés et tous les éléments de la maison.",
+    "ext_view_sample": "Voir un exemple",
+    "ext_video_intro_structures": {
+      "message": "Vous allez filmer chacune des {v0} structures séparément.",
+      "format": "icu"
+    },
+    "ext_review_video_count": {
+      "message": "{count, plural, one {Vérifier # vidéo} other {Vérifier # vidéos}}",
+      "format": "icu"
+    },
+    "ext_desk_upload_photos": "Importer des photos",
+    "ext_photo_step_eight_angles": "Importez une photo extérieure de la maison pour chacun des huit angles ci-dessus.",
+    "ext_photo_step_extras": "Ajoutez des photos ou une vidéo supplémentaires pour montrer les détails absents ou cachés sur les huit photos.",
+    "ext_add_photos": "Ajouter des photos",
+    "ext_skip_photo_upload": "Passer l’importation des photos",
+    "ext_additional_videos": "Vidéos supplémentaires",
+    "ext_video_walkaround_for": {
+      "message": "{v0}Vidéo du tour de la maison",
+      "format": "icu"
+    },
+    "ext_video_walkaround": "Vidéo du tour de la maison",
+    "ext_add_a_video_walkaround": "Ajouter une vidéo du tour de la maison",
+    "ext_loop_upload_lead": "Filmez un tour complet de la maison avec votre téléphone, puis importez la vidéo ici. En commandant depuis l’application FirstMate, l’enregistrement se fait pour vous.",
+    "ext_record_structure": {
+      "message": "Filmer la structure {v0}",
+      "format": "icu"
+    },
+    "ext_record_additional_videos": "Enregistrer des vidéos supplémentaires",
+    "ext_other_angles_hint": "Ajoutez d’autres angles de tout ce que la vidéo ne montre pas bien, comme les lucarnes, les extensions ou les passages latéraux étroits.",
+    "exteriors_under_6h_label": "Moins de 6 heures",
+    "exteriors_under_3h_label": "Moins de 3 heures",
+    "ext_order_full_exterior_price": {
+      "message": "Commander Extérieur complet - {v0}",
+      "format": "icu"
+    },
+    "ext_desk_order": "Commander Extérieur complet",
+    "ext_choose_full_exterior": "Choisissez « Extérieur complet » pour commander ce rapport.",
+    "ext_walkaround_each_structure": "Ajoutez une vidéo du tour de chaque structure avant de commander.",
+    "ext_walkaround_or_eight": "Ajoutez une vidéo du tour ou les huit photos de chaque structure avant de commander.",
+    "ext_prices_unavailable": "Impossible de charger les tarifs Extérieur complet. Vérifiez votre connexion, puis réessayez.",
+    "ext_structure_heading": {
+      "message": "Structure {v0}",
+      "format": "icu"
+    },
+    "ext_structure_angle_alt": {
+      "message": "Structure {v1}, {v2}",
+      "format": "icu"
+    },
+    "ext_no_photos_yet": "Aucune photo pour l’instant",
+    "ext_walkaround_structure_continue": {
+      "message": "Ajoutez une vidéo du tour de la structure {structure} pour continuer.",
+      "format": "icu"
+    },
+    "ext_walkaround_house_continue": "Ajoutez une vidéo du tour de la maison pour continuer.",
+    "review_full_exterior_report": "Vérifier votre rapport extérieur complet",
+    "ext_walkaround_test_preview": "Aperçu de test uniquement. Ajoutez une vidéo du tour de chaque structure avant de passer commande.",
+    "ext_please_wait": "Veuillez patienter…",
+    "ext_order_full_exterior_amount": {
+      "message": "Commander Extérieur complet · {amount}",
+      "format": "icu"
+    },
+    "ext_continue_to_capture": "Continuer vers la prise de vue →",
+    "ext_loop_video_size": "Les vidéos peuvent peser jusqu’à 120 Mo chacune. Filmez le tour en segments plus courts et importez-les séparément.",
+    "ext_desk_close_preview": "Fermer l’aperçu",
+    "ext_viewer_previous_photo": "Photo précédente",
+    "ext_viewer_next_photo": "Photo suivante",
+    "ext_viewer_use_as": "Utiliser comme",
+    "ext_viewer_photo_count": {
+      "message": "Photo {number} sur {total}",
+      "format": "icu"
+    },
+    "ext_desk_role_other_angle": "Autre angle",
+    "ext_desk_role_in_structure": {
+      "message": "{v0} · {v1}",
+      "format": "icu"
+    },
+    "ext_desk_role_walkaround": "Tour de la maison",
+    "ext_desk_choose_angle": "Choisir un angle…",
+    "ext_desk_preparing": "Préparation…",
+    "ext_desk_waiting_to_upload": "En attente d’importation",
+    "ext_desk_uploading_percent": {
+      "message": "Importation {v0} %",
+      "format": "icu"
+    },
+    "ext_desk_uploaded": "Importé",
+    "ext_desk_use_as": "Utiliser ce fichier comme",
+    "ext_desk_remove": "Supprimer",
+    "ext_desk_preview_file": {
+      "message": "Aperçu de {v0}",
+      "format": "icu"
+    },
+    "ext_desk_remove_file": {
+      "message": "Supprimer {v0}",
+      "format": "icu"
+    },
+    "ext_desk_upload_video_walkaround": "Importer une vidéo du tour de la maison",
+    "ext_desk_video_lead": "Filmez toute la maison, puis importez la vidéo ici. Vous pouvez aussi l’importer depuis votre téléphone sur app.1m8.ai.",
+    "ext_desk_photos_lead": "Importez une photo extérieure de la maison pour chacun des huit angles ci-dessous.",
+    "ext_desk_back_to_video_tip": "Retour à la vidéo du tour de la maison",
+    "ext_desk_back_to_map": "Retour à la carte",
+    "ext_desk_map_tip": "Retour à la carte pour déplacer ou ajouter des repères",
+    "ext_desk_view_angle_photo": {
+      "message": "Voir la photo {angle}",
+      "format": "icu"
+    },
+    "ext_desk_drop_photos": "Faites glisser vos photos ici",
+    "ext_desk_drop_structure": {
+      "message": "Faites glisser les vidéos de la structure {v0} ici",
+      "format": "icu"
+    },
+    "ext_desk_drop_videos": "Faites glisser vos vidéos ici",
+    "ext_desk_video_limits": "MP4, MOV ou WebM · jusqu’à 120 Mo chacune",
+    "ext_desk_video_limit_tip": "Vous filmez en 4K ? Filmez en 1080p, ou en segments plus courts, pour que chaque vidéo reste sous 120 Mo.",
+    "ext_desk_choose_files": "Choisir des fichiers",
+    "ext_desk_record": "Filmer",
+    "ext_desk_record_tip": "Filmer avec la caméra de cet ordinateur",
+    "ext_desk_chip_busy_structure": {
+      "message": "Structure {v0} en cours d’importation",
+      "format": "icu"
+    },
+    "ext_desk_chip_busy": "Tour de la maison en cours d’importation",
+    "ext_desk_chip_failed_structure": {
+      "message": "Structure {v0} : échec de l’importation",
+      "format": "icu"
+    },
+    "ext_desk_chip_failed": "Échec de l’importation du tour de la maison",
+    "ext_desk_chip_done": "Tour de la maison importé",
+    "ext_desk_chip_angles_done": "Les huit angles",
+    "ext_desk_chip_angles_structure": {
+      "message": "Structure {v0} · {v1} angles sur 8",
+      "format": "icu"
+    },
+    "ext_desk_chip_angles": {
+      "message": "{v0} angles sur 8",
+      "format": "icu"
+    },
+    "ext_desk_chip_need_structure": {
+      "message": "La structure {v0} doit avoir une vidéo du tour",
+      "format": "icu"
+    },
+    "ext_desk_chip_need": "Vidéo du tour de la maison requise",
+    "ext_desk_one_other_angle": "1 autre angle",
+    "ext_desk_other_angle_count": {
+      "message": "{v0} autres angles",
+      "format": "icu"
+    },
+    "ext_desk_structure_count": {
+      "message": "{v0} structures",
+      "format": "icu"
+    },
+    "ext_desk_one_structure": "1 structure",
+    "ext_desk_ordering": "Commande en cours…",
+    "ext_desk_continue": "Continuer",
+    "ext_sample_video_title": "Exemple de vidéo du tour de la maison",
+    "ext_sample_photos_title": "Exemples de photos",
+    "ext_sample_other_angles": "Autres angles",
+    "ext_desk_label": "Vidéos, photos et commande",
+    "ext_desk_uploads": "Vos importations",
+    "ext_desk_drop_to_upload": "Déposez pour importer",
+    "ext_angle_reference": {
+      "message": "Référence {angle}",
+      "format": "icu"
+    }
   },
   "help": {
     "m_0db6efc53ab2ed": "Besoin d’aide ?",
@@ -3981,7 +4193,32 @@
     "roof_report_title": "Rapport de toiture",
     "order_full_exterior": "Commander l’extérieur complet",
     "this_full_exterior_report": "ce rapport extérieur complet",
-    "full_exterior_report_ordered": "Rapport extérieur complet commandé"
+    "full_exterior_report_ordered": "Rapport extérieur complet commandé",
+    "project_identity_sheet_close": "Fermer le contact et l’adresse",
+    "m_ae873abaa56707": "Mesures",
+    "m_fca1a80d4d5f2f": {
+      "message": "Changer l’étape du tableau, actuellement {v1}",
+      "format": "icu"
+    },
+    "full_exterior_roof_gutter_measurements": "Mesures de la toiture et des gouttières",
+    "full_exterior_door_window_measurements": "Mesures des portes et fenêtres",
+    "full_exterior_siding_trim_measurements": "Mesures du bardage et des moulures",
+    "full_exterior_sample_download": "Télécharger un exemple de rapport Extérieur complet",
+    "hl_order_title": "Illuminations de fêtes",
+    "hl_order_body": "Ajoute gratuitement une vue Illuminations de fêtes au rapport finalisé.",
+    "hl_order_bullet_view": "La toiture en 3D, de nuit, avec des guirlandes le long de ses bords.",
+    "hl_order_bullet_feet": "Longueur de guirlandes le long des égouts et des rives, faîtages et arêtiers en option.",
+    "hl_order_bullet_counts": "Nombre d’ampoules, de clips et de lignes pour l’espacement choisi.",
+    "wait_range_hours": {
+      "message": "{hours} h",
+      "format": "icu"
+    },
+    "m_8efb983a491620": "XML",
+    "overview_holiday_lights": "illuminations de fêtes",
+    "order_reports_denied_title": "Vous ne pouvez pas commander de rapports",
+    "order_reports_denied_detail": "Demandez à un administrateur de votre compte de vous donner l’autorisation de commander des rapports.",
+    "project_open_missing": "Ce projet est introuvable. Il a peut-être été supprimé.",
+    "project_open_failed": "Impossible de charger ce projet. Rien n’a été modifié."
   },
   "project-schedule": {
     "m_88e13d64071885": "Calendrier verrouillé",
