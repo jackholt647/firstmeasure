@@ -16,8 +16,10 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 
 const CHROME = process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe";
 const LIBRARIES = fileURLToPath(new URL("../../libraries/", import.meta.url));
+// FORMS_TEST_FLOWS=1 (tests/forms-browser-flows.test.ts): the same visits with forms played as flows (platform.flows_forms).
+const FLOWS = process.env.FORMS_TEST_FLOWS === "1";
 const FLAGS = {
-  platform: { lead_import: true, website_embed_import: true, scheduling: true, documents: true },
+  platform: { lead_import: true, website_embed_import: true, scheduling: true, documents: true, ...(FLOWS ? { flows_forms: true } : {}) },
   lead_forms: { contact_form: true, appointment_form: true, instant_estimate: true }
 };
 const TYPES: Record<string, string> = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".json": "application/json" };
@@ -144,6 +146,7 @@ test("A visitor completes an estimate form: validation, conditional flow, and a 
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto(`${origin}/t/embed?k=${form.public_key}`);
     await page.getByRole("heading", { name: "Get an instant estimate" }).waitFor();
+    assert.equal(await page.evaluate("!!window.FirstMatePublicPage"), FLOWS, FLOWS ? "the flow player plays the form" : "the embed's own renderer plays the form");
     // Host page styles must not leak into the form.
     assert.equal(await page.evaluate("getComputedStyle(document.querySelector('script[data-form]').previousElementSibling.shadowRoot.querySelector('h2')).color"), "rgb(17, 24, 39)");
     await shot(page, "embed-estimate-step1");

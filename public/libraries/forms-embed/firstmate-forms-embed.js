@@ -112,7 +112,7 @@
   // Forms are public flows (flows-build-plan.md, phase 3): when the server sends a form's `flow` (platform.flows_forms),
   // the public page style plays it (libraries/flows/styles/public-page.js) with the public blocks' renderers. They draw
   // and send exactly what this file does; if they cannot load, this file's own renderer plays the form as before.
-  const FLOW_REV = '20261207-p3';
+  const FLOW_REV = '20261208-p3b';
   const flowScripts = ['../conditions/conditions.js', '../flows/blocks/public.js', '../flows/styles/public-page.js'];
   let flowLoading = null;
   function ensureFlowPlayer(){
