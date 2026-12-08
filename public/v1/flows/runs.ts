@@ -837,6 +837,58 @@ export function previewStep(definitionValue: unknown, input: { step_id?: string;
 }
 
 /**
+ * Replays the way a public run went (docs/architecture/flows.md, "Forms are public flows"): a public flow is played in
+ * the visitor's browser and nothing is stored until it is submitted, so the submission sends the path and the answers,
+ * and this walks the pinned definition from its start: every step `when`, block `when` and branch, in order, an answer
+ * counting only while its block is shown (exactly as the browser decides what is shown). Pure: it reads and writes
+ * nothing.
+ *
+ * - `provided`: values the server owns (a signed measurement) that conditions may read; never taken from `answers`.
+ * - `coerce`: how a raw answer reads in conditions (the form's own answer rules); `undefined` counts as no answer.
+ * - A step with no block shown is not on the path (a form never shows an empty step).
+ *
+ * Returns the path, the raw answers to blocks that were shown (everything else is dropped), and whether the path the
+ * browser sent is the same; the server's path is the authority either way.
+ */
+export type ReplayInput = { path?: unknown; answers?: unknown; provided?: JsonObject; coerce?: (block: FlowBlock, raw: unknown) => unknown };
+export type ReplayResult = { path: string[]; answers: JsonObject; context: JsonObject; dropped: string[]; path_matches: boolean | null };
+export function replayPath(definition: Pick<FlowDefinition, "start" | "steps">, input: ReplayInput): ReplayResult {
+  const raw = object(input.answers), provided = object(input.provided);
+  const seen: JsonObject = { ...provided }, kept: JsonObject = {};
+  const path: string[] = [];
+  const context = () => ({ answers: seen });
+  let at: string | null = definition.start;
+  for (let guard = 0; at && guard < 80; guard++) {
+    const step = definition.steps.find((entry) => entry.id === at);
+    if (!step || path.includes(step.id)) break;
+    let next: Next;
+    if (skipped(step as FlowStep, context())) next = resolveNext(step as FlowStep, context());
+    else {
+      let count = 0;
+      const hiddenGroups = new Set<unknown>();
+      for (const { block, path: where } of stepBlocks(step as FlowStep)) {
+        if (block.kind === "group") { if (block.when !== undefined && !evaluateConditions(block.when, context())) hiddenGroups.add(where[1]); continue; }
+        if (where.length > 2 && hiddenGroups.has(where[1])) continue;
+        if (block.when !== undefined && !evaluateConditions(block.when, context())) continue;
+        count++;
+        const key = (block as { key?: string }).key;
+        if (!key || Object.hasOwn(provided, key) || !Object.hasOwn(raw, key) || !blockKind(block.kind)?.collects) continue;
+        kept[key] = raw[key] as never;
+        const value = input.coerce ? input.coerce(block, raw[key]) : raw[key];
+        if (value !== undefined) seen[key] = value as never;
+      }
+      if (count) path.push(step.id);
+      next = resolveNext(step as FlowStep, context());
+    }
+    if (next.outcome) break;
+    at = next.to;
+  }
+  const sent = Array.isArray(input.path) ? input.path.map(text) : null;
+  return { path, answers: kept, context: seen, dropped: Object.keys(raw).filter((key) => !Object.hasOwn(kept, key)),
+    path_matches: sent ? sent.length === path.length && sent.every((id, index) => id === path[index]) : null };
+}
+
+/**
  * A run as someone who may see its call reads it (the call detail, observers and supervisors): the flow, where it is,
  * what was answered (labelled) and the outcome. Read-only and unauthorized here: the caller has authorized the call.
  */

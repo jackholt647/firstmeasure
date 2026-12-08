@@ -66,6 +66,9 @@ const PRIVATE_ADDRESS = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.
  * X-Forwarded-For, so the right-most public entry is the last address we did not write ourselves;
  * anything left of it is client-supplied and ignored. A direct public connection is taken as-is.
  */
+/** The website a public request comes from (its `Origin`), for a form's allowed domains. */
+const origin = (request: FastifyRequest) => ({ origin: String(request.headers.origin || "") });
+
 function visitor(request: FastifyRequest) {
   const direct = String(request.ip || "");
   if (!PRIVATE_ADDRESS.test(direct)) return direct;
@@ -107,7 +110,8 @@ export const registerFormsApi: FastifyPluginAsync = async (app) => {
   });
   app.get("/organizations/:orgId/forms/:formId", async (request) => ({ ok: true, form: await getForm(await auth(request), param(request, "formId")) }));
   app.patch("/organizations/:orgId/forms/:formId", async (request) => {
-    const input = z.object({ name: z.string().optional(), definition: z.unknown().optional(), enabled: z.boolean().optional(), expected_revision: z.number().int().positive().optional() }).parse(request.body ?? {});
+    const input = z.object({ name: z.string().optional(), definition: z.unknown().optional(), enabled: z.boolean().optional(), expected_revision: z.number().int().positive().optional(),
+      embed: z.object({ allowed_domains: z.union([z.array(z.string().max(300)).max(40), z.string().max(4000)]).optional() }).strict().optional() }).parse(request.body ?? {});
     return { ok: true, form: await updateForm(await auth(request), param(request, "formId"), input) };
   });
   app.delete("/organizations/:orgId/forms/:formId", async (request) => ({ ok: true, ...(await deleteForm(await auth(request), param(request, "formId"))) }));
@@ -160,23 +164,23 @@ export const registerFormsApi: FastifyPluginAsync = async (app) => {
 
   app.get("/public/:formKey", async (request) => {
     rateLimit(`cfg:${visitor(request)}`, 120, 60_000);
-    return publicForm(param(request, "formKey"));
+    return publicForm(param(request, "formKey"), origin(request));
   });
   app.get("/public/:formKey/availability", async (request) => {
     rateLimit(`slots:${visitor(request)}`, 90, 60_000);
-    return publicAvailability(param(request, "formKey"), record(request.query));
+    return publicAvailability(param(request, "formKey"), record(request.query), origin(request));
   });
   app.post("/public/:formKey/measurement", async (request) => {
     // Each call reaches a metered imagery provider.
     rateLimit(`measure:${visitor(request)}`, 8, 60_000);
     rateLimit(`measureday:${visitor(request)}`, 40, 24 * 3600_000);
     rateLimit(`measureform:${param(request, "formKey")}`, 120, 60_000);
-    return publicMeasurement(param(request, "formKey"), body.parse(request.body ?? {}));
+    return publicMeasurement(param(request, "formKey"), body.parse(request.body ?? {}), origin(request));
   });
   app.post("/public/:formKey/activity", async (request, reply) => {
     rateLimit(`activity:${visitor(request)}`, 60, 60_000);
     const input = z.object({ type: z.enum(["view", "start", "step"]), step_id: z.string().max(80).optional() }).parse(request.body ?? {});
-    await recordPublicActivity(param(request, "formKey"), input).catch(() => undefined);
+    await recordPublicActivity(param(request, "formKey"), input, origin(request)).catch(() => undefined);
     reply.code(204);
     return null;
   });
@@ -184,7 +188,7 @@ export const registerFormsApi: FastifyPluginAsync = async (app) => {
     rateLimit(`submit:${visitor(request)}`, 6, 60_000);
     rateLimit(`submitday:${visitor(request)}`, 40, 24 * 3600_000);
     rateLimit(`submitform:${param(request, "formKey")}`, 120, 60_000);
-    const { response, background } = await submitPublicForm(param(request, "formKey"), body.parse(request.body ?? {}), { ip: visitor(request), userAgent: String(request.headers["user-agent"] || "") });
+    const { response, background } = await submitPublicForm(param(request, "formKey"), body.parse(request.body ?? {}), { ip: visitor(request), userAgent: String(request.headers["user-agent"] || ""), ...origin(request) });
     void background;
     reply.code(201);
     return response;

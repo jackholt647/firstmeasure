@@ -146,8 +146,8 @@ test("a flow plays step by step: branches, records, saved answers, actions and o
   assert.deepEqual((await flows.runEvents(rep, legacy.run.id))[0]!.data.decoded_from, { key: "flow", version: 1, decoder: 1 }, "the run records the decoder it played through");
 
   // The registry: every v1 kind plus widget and check; audiences and cross-checks name where they are.
-  assert.deepEqual(describeBlockKinds().map((kind) => kind.kind).sort(), ["action", "ask", "buttons", "check", "choice", "contact", "content_blocks", "group", "line_item_editor", "line_items_review", "measurements", "media", "module", "note", "outcome", "payment", "payment_schedule", "piece_select", "project", "review", "say", "signature", "widget"]);
-  assert.deepEqual(describeBlockKinds({ audience: "public" }).map((kind) => kind.kind).sort(), ["ask", "choice", "group", "say"], "the public gets no data or action blocks");
+  assert.deepEqual(describeBlockKinds().map((kind) => kind.kind).sort(), ["action", "appointment", "ask", "buttons", "check", "choice", "consent", "contact", "contact_details", "content_blocks", "group", "line_item_editor", "line_items_review", "measurements", "media", "module", "note", "outcome", "payment", "payment_schedule", "piece_select", "project", "property_measurement", "review", "say", "signature", "widget"]);
+  assert.deepEqual(describeBlockKinds({ audience: "public" }).map((kind) => kind.kind).sort(), ["appointment", "ask", "choice", "consent", "contact_details", "group", "property_measurement", "say"], "the public gets no data or action blocks");
   // Each kind carries its own fields as JSON Schema, for the editor's generated settings form; the envelope's identity,
   // `when`, `each` and `fills` are the editor's own, and a group's blocks are a plain list (not the whole registry).
   const fieldsOf = (kind: string) => describeBlockKinds().find((entry) => entry.kind === kind)!.fields as { properties: Record<string, Record<string, unknown>>; required?: string[] };
@@ -182,7 +182,7 @@ test("a flow plays step by step: branches, records, saved answers, actions and o
 
   // Styles: the flow's style plays only on a surface it offers; overrides per surface; parameters checked.
   const styles = flowStyles();
-  assert.deepEqual(styles.map((style) => style.id).sort(), ["agentic_workspace", "booking_dialog", "call_script", "document_stepper", "modal", "panel", "rail", "setup_agentic", "setup_sheet"]);
+  assert.deepEqual(styles.map((style) => style.id).sort(), ["agentic_workspace", "booking_dialog", "call_script", "document_stepper", "modal", "panel", "public_page", "rail", "setup_agentic", "setup_sheet"]);
   assert.equal(resolvePresentation("modal", [{ id: "rail", params: { preset: "closeout" } }]).style, "rail", "the rail plays in its own window");
   assert.equal(resolvePresentation("panel", [{ id: "rail" }]).style, "panel", "the rail does not play inline");
   assert.deepEqual(resolvePresentation("modal", [{ id: "rail" }]).params, { preset: "closeout", markers: "preset", step_list: "preset", status: "preset", frame: "preset", head: "preset", eyebrow: "preset", footer: "preset", foot_note: "preset", size: "preset", navigation: "preset" },

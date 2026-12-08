@@ -1212,9 +1212,8 @@ boundary stays true, word for word:
 - Keys, routes, rate limits, the honeypot, the retry identity, booking, measurement signing and
   the confirmation email are unchanged. Staff entry plays the same flow in the `modal` style over
   the staff routes (`settings.staff`).
-- The forms editor (Settings → Forms and Leads) stays the authoring home for public flows: Build is
-  the flow editor's block editing, Style is the `public_page` style's parameters, Pricing writes
-  the estimator module's parameters, Settings and Submissions as today.
+- The forms builder (Settings → Forms and Workflows) stays the authoring home for public flows; in phase 3 its Build
+  tab is still the forms block editor (see "What phase 3 built").
 
 ## Setups are flows
 
@@ -1370,7 +1369,7 @@ Order and open questions settled on 2026-11-27: see [decisions](flows-slots-deci
 | 0. Foundations | Schema 2, the block registry (server and browser) holding today's v1 blocks, the `flow@1` decoder, runs v2 (forward, rollback, events, the idempotency key), the style contract with `modal`, `panel`, `call_script` styles extracted from the v1 player. | **Low.** Dev only; v1 flows behave the same. Watch the call surface (wrap-up from outcome). |
 | 1. Closeout (built 2026-11-27) | `check`, `widget` (with `each`), button actions, free navigation, the `rail` style (`closeout` preset), the `project_closeout` template. | **Low–medium.** Small surface, but it finalizes pay; the server rules are unchanged and keep it safe. |
 | 2. Setups | `guided_steps@1` decoder, `module`/`choice tiles` blocks, the `setup_sheet` and `setup_agentic` styles, injection into the resolved definition; then lift every `handlesNavigation` module's pages into steps, one setup at a time; rewrite the library entries as schema 2. | **Medium.** Our own data, dev first, but the most polished UI and the largest browser suites; agentic choreography and phone back are easy to regress. |
-| 3. Forms | `form@1` decoder, the declared-effect blocks (`contact_details`, `consent`, `appointment`, `property_measurement`), `public_page` style, the replay-at-submit path; the forms editor over the flow editor. | **Medium–high.** Public and on production; rate limits, booking and pricing must be identical. Keep routes and keys; ship behind a flag per organization. |
+| 3. Forms (built 2026-12-07, dev, flag `platform.flows_forms`) | `form@1` decoder, the declared-effect blocks (`contact_details`, `consent`, `appointment`, `property_measurement`), `public_page` style, the replay-at-submit path; the forms editor over the flow editor. | **Medium–high.** Public and on production; rate limits, booking and pricing must be identical. Keep routes and keys; ship behind a flag per organization. |
 | 4. Document workflows | `document_workflow@1` decoder with golden tests over every library entry and sampled production versions, the document kinds' renderers moved from `firstmate-doc-workflow.js` into `libraries/flows/blocks/` unchanged, the `document_stepper` style, `produces`; `FMDocWorkflow.mount` becomes a shim over the player. | **High.** Immutable production data, signatures and payments, the customer portal. Last, flagged, and soaked on dev before production. |
 | 5. Retire | Remove the shim, the `documents/workflows/kinds.ts` registry (it delegates to the block registry from phase 4), the forms renderer, the setup players' step code, and v1 storage paths no run uses. | **Low**, once nothing reads them; the decoders stay forever. |
 
@@ -1378,6 +1377,76 @@ Each phase's tests and its meaning of "unchanged behaviour" are in the
 [build plan](flows-build-plan.md).
 
 ---
+
+## What phase 3 built (2026-12-07, forms; dev, flagged)
+
+Behind the organization switch `platform.flows_forms` (feature, under `platform.website_embed_import`, off unless
+set). With it off nothing about forms changes; with it on the same keys, routes and embed code play the form as a
+flow.
+
+**The decoder** (`v1/flows/decode/form-v1.ts`, `form@1`, decoder 1). `decodeForm(definition, { name, module })`
+reads a stored form definition (draft or published version) as a schema 2 flow and never writes it back:
+`audience: public`, kind `workflow`, the `public_page` style with the form's presentation as its params, `produces`
+the estimator module when the form has a calculation, `metadata.decoded_from = { key: "form", version: 1 }`. Each
+item becomes a block: content is `say`; text, paragraph, number, select, multi select, yes/no, date and address are
+`ask` (with `display` and `unit`); contact, consent, appointment and property measurement are the public kinds.
+`maps_to` becomes `saves_to: project.cf.<field>`. Options keep their stored value (`value` when it is not a safe id).
+Show-when rules are rewritten into the one condition contract so that every rule decides exactly as
+`forms/answers.ts` `conditionMatches` does (proven over a matrix in `tests/forms-flows.test.ts`): `answered`/`empty`
+count `false` as empty, `in` with a non-list never matches, numeric rules against a non-number never match, `eq`/`neq`
+against a list compare the joined text of a one-item list. A step is shown when its own rule holds and, if every one
+of its blocks has a rule, at least one of them does. `publicFlowView` strips what never leaves the server
+(`saves_to`, `preset_id`, `min_notice_hours`, `produces`, the module id).
+
+**The public kinds** (`v1/flows/blocks/public.ts`, family `public`, `effects: declared`): `contact_details`,
+`consent`, `appointment` (staff and public; needs `lead_forms.appointment_form`), `property_measurement` (staff and
+public; needs `lead_forms.instant_estimate`). Their answers are coerced by the same rules as forms
+(`forms/answer-rules.ts`, moved out of `answers.ts` unchanged); their effects (the lead, the booking, the signed
+measurement) are still made by `submitLiveForm`, unchanged.
+
+**The style** (`v1/flows/styles.ts` `public_page`; browser `libraries/flows/styles/public-page.js`): header band,
+centered or plain, brand colours and font, progress bar, dots or none, one step or all on a page, labels, the success
+screen; its params are the form's `presentation`. The browser renderers of the four kinds and of every form
+question are `libraries/flows/blocks/public.js`, moved from the embed byte for byte (CSS included), so a published
+form looks the same.
+
+**The public routes** (`v1/forms/service.ts`, `api.ts`). `GET /v1/forms/public/:key` adds `flow` (the public view of
+the decoded flow) beside today's shape when the switch is on. The embed (`firstmate-forms-embed.js`) then loads
+`conditions.js`, `blocks/public.js` and `styles/public-page.js` and plays the flow; if they fail to load, or the
+switch is off, it draws the form as before. `POST .../submit` sends the path it walked; the server replays it with
+`replayPath` (`flows/runs.ts`) over the pinned published version (each step's and block's `when` in order, answers to
+anything not shown dropped) and then runs `submitLiveForm` with the replayed answers. The server's path is the
+authority: a path the browser sent that differs is recorded (`flow_run.path_sent_differs`), never trusted. The
+submission records `flow_run { path, decoded_from }`. Nothing is stored before submission; rate limits, honeypot,
+retry identity, measurement signing, booking, `estimate_error`, the confirmation email, submissions, activity counts
+and events are the same code.
+
+**Allowed websites.** A form may list the websites it may run on (`embed.allowed_domains` on the form record, set in
+the builder's Settings › Share, `PATCH /forms/:id { embed: { allowed_domains } }`; a host or `*.host`). It is kept on
+the record, not in the definition, so it applies at once without publishing. When the list is set, every public
+route refuses a request whose `Origin` is another site (403 `form_domain_not_allowed`); our own host (the hosted link)
+and requests with no `Origin` (a direct link) are always allowed. Staff routes are not affected.
+
+**Not in this phase.** The forms builder's Build tab is still the forms block editor beside the agentic builder
+(GP-599), and its preview still the embed's own renderer; the embed's old renderer stays as the fallback until phase
+5 removes it.
+
+**One library, two places: Forms and Workflows.** Every flow an organization has is listed by one component,
+`libraries/apps/settings/forms.js` (`FirstMateFormsAndWorkflows`, also `FirstMateFormsSettings`): website forms
+(kind, steps, submissions, status; marked Embeddable, with embed code, link and allowed websites a click away) and
+call scripts and staff workflows (kind, version, New menu; marked Staff only; Edit opens the flow editor, Archive and
+Restore, Show archived). Create new offers the form templates and the blank call script, blank staff workflow and
+flow templates. It is mounted in Global Settings' Forms and Workflows category (`company.js`, behind that category's
+own `manage_company_settings` gate) and in CRM settings' Forms and Workflows tab (`crm/app.js`, behind
+`can_share_views`), which replaced the Flows tab: CRM settings has exactly General, Automations and Forms and
+Workflows (`crmSettings=flows` links open the new tab). The server still decides each part: website forms need
+`manage_company_settings` (a 403 leaves them out of the list), call scripts and workflows are editable where the flows
+API answers `can_edit`.
+
+**Tests.** `npm run test:forms:flows` (`tests/forms-flows.test.ts`: every form template decoded, the condition
+equivalence matrix, replay equals `collectAnswers` and the embed's path over random answers; and the whole forms API
+suite again with the switch on, `tests/forms-api-flows.test.ts`); `tests/forms-api.test.ts` covers the served flow,
+the recorded run and allowed websites; `tests/flow-editor-browser.test.mjs` drives the CRM tab.
 
 ## What phase 4 built (2026-11-28, document workflows)
 

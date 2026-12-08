@@ -48,10 +48,14 @@ function createSessionClient() {
   return { request, raw };
 }
 
+// FORMS_TEST_FLOWS=1 (`npm run test:forms:flows`) runs every test below with platform.flows_forms on: forms played and
+// replayed as public flows (flows-build-plan.md, phase 3) must behave exactly as without it.
+const FLOWS = process.env.FORMS_TEST_FLOWS === "1" ? { flows_forms: true } : {};
+
 // New organizations' app flags are the config library entry app_flag_defaults/new_organization.
 async function seedAppFlagDefaults(_platformRoot: string) {
   await seedNewOrganizationAppFlags({
-    platform: { lead_import: true, website_embed_import: true, scheduling: true, documents: true },
+    platform: { lead_import: true, website_embed_import: true, scheduling: true, documents: true, ...FLOWS },
     apps: { assistant: true },
     email: { inbound_lead_import: true },
     lead_forms: { contact_form: true, appointment_form: true, instant_estimate: true }
@@ -110,7 +114,7 @@ async function register(client: ReturnType<typeof createSessionClient>) {
     organization_id: `org_forms_${suffix}`,
     global: {
       app_flags: {
-        platform: { lead_import: true, website_embed_import: true, scheduling: true, documents: true },
+        platform: { lead_import: true, website_embed_import: true, scheduling: true, documents: true, ...FLOWS },
         apps: { assistant: true },
         email: { inbound_lead_import: true },
         lead_forms: { contact_form: true, appointment_form: true, instant_estimate: true }
@@ -165,6 +169,13 @@ test("A contact form is a draft until published, then captures a lead and its su
   assert.equal(config.body.form.name, "Homepage contact");
   assert.equal(config.body.form.steps[0].items[0].kind, "contact");
   assert.equal(JSON.stringify(config.body).includes("notify_role_ids"), false, "settings stay server-side");
+  // Forms are public flows (platform.flows_forms): the decoded flow is served beside today's shape, never without the flag.
+  if (FLOWS.flows_forms) {
+    assert.equal(config.body.form.flow.audience, "public");
+    assert.equal(config.body.form.flow.style.id, "public_page");
+    assert.deepEqual(config.body.form.flow.steps.map((step: any) => step.id), config.body.form.steps.map((step: any) => step.id));
+    assert.equal(config.body.form.flow.steps[0].blocks[0].kind, "contact_details");
+  } else assert.equal(config.body.form.flow, undefined);
 
   const invalid = await publicCall("POST", `/v1/forms/public/${key}/submit`, { answers: { contact: { name: "No Email" } } });
   assert.equal(invalid.status, 422, JSON.stringify(invalid.body));
@@ -200,6 +211,12 @@ test("A contact form is a draft until published, then captures a lead and its su
 
   const submissions = await client.request("GET", `/v1/forms/organizations/${orgId}/forms/${draft.id}/submissions`);
   assert.equal(submissions.submissions.length, 1);
+  if (FLOWS.flows_forms) {
+    // The run is recorded at submission, with the way the visitor went.
+    const storage = await import("../platform/storage.js");
+    const stored = await storage.readDocument(orgId, "form_submissions", submit.body.submission_id);
+    assert.deepEqual((stored.data as any).flow_run.path, config.body.form.steps.map((step: any) => step.id));
+  }
   assert.equal(submissions.submissions[0].contact.name, "Website Visitor");
   assert.equal(submissions.submissions[0].project_id, projects.documents[0].id);
 
@@ -697,4 +714,27 @@ test("The form builder (GP-584): an agentic conversation per form, opening on wh
   // A form flow needs a form, and one of this organization.
   await assert.rejects(client.request("POST", `/v1/flows/organizations/${orgId}/agentic/form_build/conversation`, {}));
   await assert.rejects(client.request("POST", `/v1/flows/organizations/${orgId}/agentic/form_build/conversation`, { form_id: "form_not_here" }));
+});
+
+test("Allowed domains: a form shows and submits only on the websites its owner lists, and always on its own link", async () => {
+  const client = createSessionClient();
+  const { orgId } = await register(client);
+  const form = await createPublished(client, orgId, "contact");
+  const key = form.public_key;
+  const from = async (origin: string | null, method = "GET", url = `/v1/forms/public/${key}`, payload?: unknown) =>
+    (await (app.inject as any)({ method, url, payload, headers: origin ? { origin } : {} })).statusCode as number;
+  assert.equal(await from("https://anywhere.example"), 200, "no domains listed: every website may embed it");
+  const saved = (await client.request("PATCH", `/v1/forms/organizations/${orgId}/forms/${form.id}`, { embed: { allowed_domains: "https://www.Acme-Roofing.com/contact, *.acme.example" } })).form;
+  assert.deepEqual(saved.embed.allowed_domains, ["www.acme-roofing.com", "*.acme.example"]);
+  assert.equal(saved.has_unpublished_changes, false, "allowed domains apply at once, without publishing");
+  assert.equal(await from("https://www.acme-roofing.com"), 200);
+  assert.equal(await from("https://shop.acme.example"), 200);
+  assert.equal(await from("https://acme.example"), 200);
+  assert.equal(await from("https://evil.example"), 403);
+  assert.equal(await from("https://evil.example", "POST", `/v1/forms/public/${key}/submit`, { answers: {} }), 403);
+  assert.equal(await from(null), 200, "the share link's own page (no Origin) always works");
+  const bad = await client.raw("PATCH", `/v1/forms/organizations/${orgId}/forms/${form.id}`, { embed: { allowed_domains: ["not a domain"] } });
+  assert.equal(bad.statusCode, 400);
+  await client.request("PATCH", `/v1/forms/organizations/${orgId}/forms/${form.id}`, { embed: { allowed_domains: [] } });
+  assert.equal(await from("https://evil.example"), 200);
 });

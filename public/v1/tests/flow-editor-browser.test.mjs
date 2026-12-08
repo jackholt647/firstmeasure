@@ -66,6 +66,9 @@ const HARNESS = `<!doctype html><html><head><meta charset="utf-8"><meta name="vi
 <script src="/libraries/platform-api/platform-api.js"></script>
 <script src="/libraries/flows/flow-player.js"></script>
 <script src="/libraries/flows/flow-editor.js"></script>
+<script src="/libraries/app-runtime/app-chrome.js"></script>
+<script src="/libraries/forms-api/forms-api.js"></script>
+<script src="/libraries/apps/settings/forms.js"></script>
 <script src="/libraries/apps/crm/app.js?v=test"></script>
 </head><body><div id="main"><div data-portal-loading>Loading CRM...</div></div><div id="side" style="position:fixed;left:0;top:0;width:520px;height:700px;display:none;background:#fff"></div>
 <script>window.__mounted=window.__crm.mount({roots:{main:document.getElementById('main')},orgId:'__ORG__'});</script></body></html>`;
@@ -110,23 +113,27 @@ async function shot(page, name) {
   await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
 }
 
-test('CRM settings › Flows: the map, in-place edits, preview, save, server issues, new flow, archive, read-only', async () => {
+test('CRM settings › Forms and Workflows: the map, in-place edits, preview, save, server issues, new flow, archive, read-only', async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   let page = null, errors = [], requests = [];
   try {
     ({ page, errors, requests } = await openPage(browser, { width: 1440, height: 900 }));
 
-    // CRM settings has a Flows subtab listing the organization's flows.
-    await page.locator('[data-open-panel="settings"]').first().click();
-    await page.waitForSelector('.crm-subtabs [data-settings-tab="flows"]');
-    await page.locator('[data-settings-tab="flows"]').click();
-    await page.waitForSelector('.crm-flow-row[data-flow="new_lead_call"]');
-    assert.match(await page.locator('.crm-flow-row[data-flow="new_lead_call"]').innerText(), /New lead call[\s\S]*Call script/);
+    // CRM settings has exactly Forms and Workflows (where it opens), General and Automations; the first is the shared library
+    // (libraries/apps/settings/forms.js) listing website forms, call scripts and staff workflows with their kind.
+    // At this width the rail's settings item is the phone one (hidden); the header's gear is a slot this harness lacks.
+    await page.evaluate(() => document.querySelector('[data-open-panel="settings"]').click());
+    await page.waitForSelector('[data-settings-modal-tab="forms"]');
+    assert.deepEqual(await page.locator('[data-settings-modal-tab]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-settings-modal-tab'))), ['forms', 'general', 'automations']);
+    await page.locator('[data-settings-modal-tab="forms"]').click();
+    const flowRow = (id) => page.locator(`.fms-row[data-act="flow-open"][data-id="${id}"]`);
+    await flowRow('new_lead_call').waitFor();
+    assert.match(await flowRow('new_lead_call').innerText(), /New lead call[\s\S]*Call script[\s\S]*Staff only/);
     await shot(page, '01-flows-list');
 
     // The editor draws the whole flow: every step, the outcomes, and a line from each way out to where it leads.
     // Edit opens the script editor first (the prototype beside the map); its Map view opens this editor.
-    await page.locator('[data-flow-open="new_lead_call"]').click();
+    await flowRow('new_lead_call').click();
     await page.waitForSelector('.fse-modal .fse-tree .fse-node');
     await page.locator('.fse-modal [data-map]').click();
     await page.waitForSelector('.fm-flow-editor-modal .fme-map');
@@ -211,8 +218,8 @@ test('CRM settings › Flows: the map, in-place edits, preview, save, server iss
     await page.waitForSelector('.fm-flow-editor-modal', { state: 'detached' });
 
     // New flow: a blank workflow, named, given a second step and a New menu entry, saved with POST.
-    await page.locator('[data-flow-new]').click();
-    await page.locator('[data-flow-blank="workflow"]').click();
+    if (await page.locator('[data-act="start-tab"][data-start="flow"]').count()) await page.locator('[data-act="start-tab"][data-start="flow"]').click();
+    await page.locator('[data-act="flow-blank"][data-kind="workflow"]').click();
     await page.waitForSelector('.fse-modal .fse-card');
     await page.locator('.fse-modal [data-map]').click();
     await page.waitForSelector('.fm-flow-editor-modal .fme-card[data-step="step_1"]');
@@ -230,18 +237,20 @@ test('CRM settings › Flows: the map, in-place edits, preview, save, server iss
     const created = requests.find((r) => r.method === 'POST' && /\/flows$/.test(r.path));
     assert.equal(created.status, 201);
     await page.locator('.fme-top [data-close]').click();
-    await page.waitForSelector('.crm-flow-row:has-text("T-shirt order")');
+    await page.waitForSelector('.fms-row:has-text("T-shirt order")');
     const menu = await inject('GET', `/v1/flows/organizations/${orgId}/flows/new-menu`);
     assert.deepEqual(menu.flows.map((entry) => entry.label), ['T-shirt'], 'the new flow is a New menu item');
 
     // Archive takes it out of the list and the New menu; Show archived brings it back with Restore.
-    const row = page.locator('.crm-flow-row', { hasText: 'T-shirt order' });
-    await row.locator('[data-flow-archive]').click();
-    await page.waitForSelector('.crm-flow-row:has-text("T-shirt order")', { state: 'detached' });
+    const row = page.locator('.fms-row', { hasText: 'T-shirt order' });
+    await row.locator('[data-act="flow-archive"]').click();
+    await page.waitForSelector('.fms-row:has-text("T-shirt order")', { state: 'detached' });
     assert.deepEqual((await inject('GET', `/v1/flows/organizations/${orgId}/flows/new-menu`)).flows, []);
     await page.locator('[data-flows-archived]').check();
-    await page.waitForSelector('.crm-flow-row.archived:has-text("T-shirt order") [data-archived="1"]');
+    await page.waitForSelector('.fms-row.archived:has-text("T-shirt order") [data-archived="1"]');
 
+    await page.locator('[data-settings-modal-close]').first().click();
+    await page.waitForSelector('[data-settings-modal="crm-settings"]', { state: 'detached' });
     // Read-only (how the automations hub opens a flow): the same map, nothing to edit.
     await page.evaluate(() => { const side = document.getElementById('side'); side.style.display = 'block'; window.__ro = window.FirstMateFlowEditor.mount(side, { flowId: 'new_lead_call', readOnly: true }); });
     await page.waitForSelector('#side .fme[data-readonly] .fme-card[data-step="dial"]');
@@ -288,7 +297,7 @@ test('Both editors: registry palette, generated forms, widget/check/each, style 
     await page.locator('.fme-card[data-step="greet"]').click();
     const greet = page.locator('.fme-card[data-step="greet"][aria-current="true"]');
     await greet.locator('[data-palette] [data-family="check"] [data-add-block="check"]').waitFor();
-    assert.deepEqual(await greet.locator('[data-palette] .fmk-family').evaluateAll((nodes) => nodes.map((node) => node.dataset.family)), ['core', 'records', 'actions', 'widget', 'check', 'module', 'later'], 'the palette is the registry, by family');
+    assert.deepEqual(await greet.locator('[data-palette] .fmk-family').evaluateAll((nodes) => nodes.map((node) => node.dataset.family)), ['core', 'records', 'actions', 'widget', 'check', 'module', 'public', 'later'], 'the palette is the registry, by family');
     assert.equal(await greet.locator('[data-add-block="say"]').innerText(), 'Say', 'a call script still says Say');
     // A widget: picked from the catalog, its own settings from its config schema; it needs 320px, so the (narrowed)
     // call-script style warns beside it, and the Style button counts it.
@@ -340,10 +349,10 @@ test('Both editors: registry palette, generated forms, widget/check/each, style 
     assert.deepEqual(blocks.find((block) => block.kind === 'check'), { id: 'check_1', kind: 'check', label: '', read: 'project-closeout.checks', args: {}, check: 'photos', display: 'card', each: { read: 'work-orders.open', args: {}, row_key: 'id' } });
     await page.evaluate(() => window.__map.destroy());
 
-    // A public flow is offered no data or action blocks.
+    // A public flow is offered no data or action blocks: the public kinds (effects declared, phase 3) and the core ones.
     await page.evaluate(() => { window.__pub = window.FirstMateFlowEditor.mount(document.getElementById('host'), { definition: { ...window.FirstMateFlowEditor.blankFlow('workflow'), audience: 'public' } }); });
     await page.waitForSelector('#host [data-palette]');
-    assert.deepEqual((await page.locator('#host [data-palette] [data-add-block]').evaluateAll((nodes) => nodes.map((node) => node.dataset.addBlock))).sort(), ['ask', 'choice', 'group', 'say']);
+    assert.deepEqual((await page.locator('#host [data-palette] [data-add-block]').evaluateAll((nodes) => nodes.map((node) => node.dataset.addBlock))).sort(), ['appointment', 'ask', 'choice', 'consent', 'contact_details', 'group', 'property_measurement', 'say']);
     await page.evaluate(() => { window.__pub.destroy(); document.getElementById('host').innerHTML = ''; });
 
     // The map in a 760px panel: the columns stack, the style picker stacks above its preview.

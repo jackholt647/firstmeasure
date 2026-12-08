@@ -4,27 +4,27 @@ window.FirstMateSettingsIndex = {
   "inputs": [
     [
       "libraries/apps/settings/company.js",
-      "0198bec8bf0ec2090cb3ff8fbc5299ae012f609b79c76a258df7e0dd4dbeaba7"
+      "6bcb16090d2bbcb748e4545487ca3a7efef485fd5b72392da634f54de1bd88c4"
     ],
     [
       "libraries/appointment-booking/settings.js",
-      "534c552e3d6de9ddc4556323ef4261e6eed4a239b3df790eb391fbc9a3be91e2"
+      "6702d695ef082506f796f9e1361c84584c812d06f92c4d46a44182df6a249d2a"
     ],
     [
       "libraries/apps/materials/settings.js",
-      "080f4c417352b3108a4b9ec633d2c7e7f105ccf250143b86a19967a0ffa89e86"
+      "b55e79100cac233f62ece6397b6e648cb5d6d9e3f8726086ad6b8772d22ebab5"
     ],
     [
       "libraries/apps/people/app-grid.js",
-      "797df2596cb861aaa616a1b6e8384eef2643ff48bc56c60b43b8828cfa7cf1e8"
+      "b34eeccfc5809b907b0df6a13b476ae99074bc4162c56ee031671094b05c8809"
     ],
     [
       "libraries/apps/people/branches.js",
-      "6fc4356ea2accbd84bf7424bb702df9f3ee6f1646b08afd2e014c62482ba906e"
+      "c3652e134b2544c24ee408918c7f442a027e52ba14bd29f2b54372f451eac454"
     ],
     [
       "libraries/apps/people/companies-page.js",
-      "5c3e42493d33148d9395a619fd5fd121f1037810f065725c66b9ecf4eaf8f6c2"
+      "632c748c522008cfcaedc9356c6850856aa4a8d2abaeab3bf045cac3c3c87dc8"
     ],
     [
       "libraries/apps/people/compensation-panel.js",
@@ -32,19 +32,19 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/departments-page.js",
-      "e972c05486eef374c1a17c3c54d1514c91a1e776794edea597487ada0c7dea8c"
+      "0b8e8ae75c6768b520c6a7e741636cbde08dc298893bcfc6e999d2a90cbb997b"
     ],
     [
       "libraries/apps/people/entity-modal.js",
-      "779f0df66ed7c00be6ca78838ca8649c7208a50b43231a4bebfb9e73b173f3a8"
+      "db86e657671586d77e06b1d22e726c01a30d1acdd07b2f6c9c1514a480d2c8cf"
     ],
     [
       "libraries/apps/people/fields-panel.js",
-      "f36ac549f0b4adaf57ddaaba6de2caf4abf378a666c696576bf3f300a3846966"
+      "498e317e1af911c846eed0130dbe198f0229bf3998565c03cbf8bb34a66f006b"
     ],
     [
       "libraries/apps/people/groups-page.js",
-      "a7fbbe57d3dfd9d7e300bf32f41cdaae3eaffe5dba448197949b2811f3873cf1"
+      "a733236a5937c63ef43152d487207957c6f66d69292fddfc2dbe5b267246fac8"
     ],
     [
       "libraries/apps/people/hover-card.js",
@@ -52,7 +52,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/list-page.js",
-      "bee3d80e805be2421755980fa198434b4536d5f29dc219daff786b3eebbf1db6"
+      "7a72904eb584be19101e57de602fc0c41ee0bb7454aa0b90045e068d0ea351d4"
     ],
     [
       "libraries/apps/people/onboarding.js",
@@ -64,7 +64,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/pay-sheets-editor.js",
-      "452bed023af6f27ab163cce24ec4f278d3a401ce348c3bc765100b02631813c7"
+      "2a3601cd7f720635c768e6907e9e58a2d2d697b3f806136c565ce3f8c449d84c"
     ],
     [
       "libraries/apps/people/pay-sheets-list.js",
@@ -72,31 +72,31 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/pay-sheets-model.js",
-      "3cc06199e120ab7a39119d82ef7742263e774add0392b3d6cc6091d59b308347"
+      "a030eeefa6f3418347e22f2b6ea9b1a13655390d8bed0fa1051fddb581425fc7"
     ],
     [
       "libraries/apps/people/people-data.js",
-      "d2a84d4bfb19752ca19cd9c876abbb4b782817221a02f0b0074382c1fb441c82"
+      "4763a11c239fdccbb482909d433e509c042fb186263758ebc21c920272b71d9e"
     ],
     [
       "libraries/apps/people/people-directory.js",
-      "4739f7292ecf1f3385d12047dfc19064e362f66b29860c51f08f92565e206f12"
+      "a86cfe100c6ed3b8169463b37c13e20277f38f7cf2eeb3b4da6d507237452ae1"
     ],
     [
       "libraries/apps/people/people-home.js",
-      "9409530e378babb07df01ddc78f91b0b0f4eab3f2d5b5681aa8ed35c970794b8"
+      "dfba63026078e4b84d2548e3a254bec0a99ac3828bf43bd16ec8362544cbc266"
     ],
     [
       "libraries/apps/people/people-kit.js",
-      "50574c50d836c74fd25e6c13ec2b787cfd4e53c953770f7bc2f69002bf5b8b67"
+      "c8a69e811ce0c7e0d21369054c73e2c7cb393a6a0cee40a95bf0ccd868e1f0d7"
     ],
     [
       "libraries/apps/people/people-lists.js",
-      "ea831f0ba2d4e799fbf6b751eaf2743a01dfca582f70165bcec10fdbf6f3c85c"
+      "ef7c717b5ecd1f769a7b77c5b54a58c443098f1ac0471e85bc17d15ad8f34e25"
     ],
     [
       "libraries/apps/people/people-settings.js",
-      "f8a6af6cdd2105ab11bfb64b4e5a04090b8ff1c2ce4fb4fd7d6416c416a692b0"
+      "251e5d8fa4da9eec860715a1f65d7735e91305e575b5766c561e865353673b5f"
     ],
     [
       "libraries/apps/people/permissions-panel.js",
@@ -108,7 +108,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/users-page.js",
-      "123613ac458e819df0d2ac125e954326336aaa5657b9c46a0304ab064cc3ca32"
+      "be49258db4549165a24e1e70b91d5c9fd0c02dbf7200d4ec6cde543746c8a4d9"
     ],
     [
       "libraries/apps/settings/automations.js",
@@ -124,19 +124,19 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/connections.js",
-      "3b62edd751023a4e6f959493158143fec558d3cf29b353e912a492d58ccde8a2"
+      "e23481f21acc3fd1cfd9aafe848afc67ae8509272e44b7224300cc5cb8e06d7e"
     ],
     [
       "libraries/apps/settings/contacts.js",
-      "a42694cdec26d68994265b9901df071bb2f331f30448fd7f7cdf970e1657a80b"
+      "ed891254effad05d4a968577a800916b7358afa422bb0197457dd54c474daa30"
     ],
     [
       "libraries/apps/settings/crm.js",
-      "28ada69a1a1b20da43b0b6c21acbed7cf76a7d0f8896bb8a2b38318a3ed69b0a"
+      "e350616d177ec21a080ad4eeea41869a4de58813c0bbd5be884af7d2d4be1fb1"
     ],
     [
       "libraries/apps/settings/domains.js",
-      "db10afd306d2becc68ec9713207a10feafd809e7a44cd36babdd40f5196b6e6a"
+      "cd84fcefea82fe6ab6b1b0e58169dcbac46d63ff7089ea35928e57cf56331c39"
     ],
     [
       "libraries/apps/settings/equipment.js",
@@ -148,7 +148,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/forms.js",
-      "13bd48b84de38b2228e6929e84d7015eb6b7374c3650ef71c00088cd6f5b6f26"
+      "7837305d9d6e4baf5209b4b870d5e846f3368d86ac9b073713647524da425abd"
     ],
     [
       "libraries/apps/settings/live_chat.js",
@@ -156,23 +156,19 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/measurement-defaults.js",
-      "aacf45a6a9b4c901e027af97198e16b9ceea49aa27c5c9e9adffda884f2b577a"
+      "39c8e1e3779274b7f90be2fad926572e8c070ff93fd0797b0a840c410edc409c"
     ],
     [
       "libraries/apps/settings/payroll.js",
-      "33cc48fe5a8c33584d5d1d6bb08714c32a7dd18e51f68297fac5fd0541c71344"
-    ],
-    [
-      "libraries/apps/settings/phone.js",
-      "412c2937496108856e9ff0991113ac4cc3fe40914c7ea6641144636f98cb2959"
+      "5afe5539deef05210664841c4b808a0a4bd4a33e042ab0fd1d432b9996094cb2"
     ],
     [
       "libraries/apps/settings/platform-billing.js",
-      "9b5b00e2799cb4db0261b8bf4ca73d800dba3da09358afa05a16dfa998eab02f"
+      "8ad40995341d3deda6bada6ec2581e19a71fa2f1719b81a47f1d0341732049d2"
     ],
     [
       "libraries/apps/settings/report-preview.js",
-      "5d8274eb720ac1d08870219a1c3b115d6fbdccc6eab68a85c06ce3b19c297692"
+      "376742921fc36c784a88ca5a89a63e80e480d1b9acb3cd2757fbc94fc608cafb"
     ],
     [
       "libraries/apps/settings/scope-artifacts.js",
@@ -184,7 +180,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/suppliers.js",
-      "7bb412f548899e493300f03b7b27fdd32f8ff5aa60801a1032a099e7e94d6224"
+      "a82fb3d8e7773226390c885123328cb3bbbd128d4caca49402641e473b530860"
     ],
     [
       "libraries/brand-kit/brand-kit.js",
@@ -192,7 +188,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/custom-fields/firstmate-custom-fields.js",
-      "92c46ed3141e0e97048f44a20261cc1c5da520dcba3ea5d6027c9806b7b17002"
+      "4c06bcabb2f0a1c8ac9f6e36a27b390258be3ea752fc8bcda564256f3bfa6d49"
     ],
     [
       "libraries/insights/firstmate-insights.js",
@@ -200,11 +196,15 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/phone-features/app-download.js",
-      "c41cf7a681fcd3beace07fb712f39e1e9e7a6e0d8d8e57c82d247303a295ca89"
+      "74678dedd54d16d4430769659dba2690ade8a5874b153be6472aaa053ab0e367"
+    ],
+    [
+      "libraries/platform-offline/offline-ui.js",
+      "71a4617de48ef157cd1e9161febc729588a35b401d4e6e9e6838ed5bac7d2cfe"
     ],
     [
       "libraries/platform-terminology/editor.js",
-      "bc72ae35c799402de4247b8665e334ba77e02b6b5546f78dbe92be5bb1163583"
+      "ddb853b7713b2005bbffc6897f729e0270397809751485a30498a9e57016bf92"
     ]
   ],
   "entries": [
@@ -486,6 +486,15 @@ window.FirstMateSettingsIndex = {
       "selector": ""
     },
     {
+      "section": "automations",
+      "tab": "Automations",
+      "title": "Automations",
+      "description": "Everything that happens automatically, in plain English, and the assistant to explain and change it.",
+      "view": "",
+      "kind": "section",
+      "selector": ""
+    },
+    {
       "section": "billing",
       "tab": "Billing",
       "view": "account",
@@ -539,16 +548,6 @@ window.FirstMateSettingsIndex = {
       "tab": "Billing",
       "view": "",
       "source": "libraries/apps/settings/platform-billing.js",
-      "title": "Billing",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "billing",
-      "tab": "Billing",
-      "view": "",
-      "source": "libraries/apps/settings/platform-billing.js",
       "title": "Billing month",
       "description": "",
       "kind": "control",
@@ -561,8 +560,13 @@ window.FirstMateSettingsIndex = {
       "source": "libraries/apps/settings/platform-billing.js",
       "title": "Choose a plan",
       "description": "",
-      "kind": "heading",
-      "selector": ""
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings",
+        "m_43e7f4383c5542",
+        "Choose a plan"
+      ]
     },
     {
       "section": "billing",
@@ -650,6 +654,16 @@ window.FirstMateSettingsIndex = {
       "view": "",
       "source": "libraries/apps/settings/platform-billing.js",
       "title": "Due today",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "billing",
+      "tab": "Billing",
+      "view": "",
+      "source": "libraries/apps/settings/platform-billing.js",
+      "title": "Every plan includes",
       "description": "",
       "kind": "heading",
       "selector": ""
@@ -929,7 +943,22 @@ window.FirstMateSettingsIndex = {
       "tab": "Billing",
       "view": "",
       "source": "libraries/apps/settings/platform-billing.js",
-      "title": "Review subscription",
+      "title": "Review & pay",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings",
+        "m_3d94747cd1fad9",
+        "Review & pay"
+      ]
+    },
+    {
+      "section": "billing",
+      "tab": "Billing",
+      "view": "",
+      "source": "libraries/apps/settings/platform-billing.js",
+      "title": "Review and pay",
       "description": "",
       "kind": "heading",
       "selector": ""
@@ -2224,6 +2253,16 @@ window.FirstMateSettingsIndex = {
       "tab": "Configuration",
       "view": "custom_fields",
       "source": "libraries/custom-fields/firstmate-custom-fields.js",
+      "title": "Recording",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "configuration",
+      "tab": "Configuration",
+      "view": "custom_fields",
+      "source": "libraries/custom-fields/firstmate-custom-fields.js",
       "title": "Required",
       "description": "A value must be entered when this record’s fields are saved",
       "kind": "control",
@@ -2374,6 +2413,26 @@ window.FirstMateSettingsIndex = {
       "tab": "Connections",
       "view": "",
       "source": "libraries/apps/settings/connections.js",
+      "title": "Account ID",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-lsa-customer-id=\"\"]"
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Add a source",
+      "description": "",
+      "kind": "heading",
+      "selector": "[data-ls-add-label=\"\"]"
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
       "title": "Advanced connector definition",
       "description": "",
       "kind": "heading",
@@ -2395,16 +2454,6 @@ window.FirstMateSettingsIndex = {
       "view": "",
       "source": "libraries/apps/settings/connections.js",
       "title": "Available operations",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "connections",
-      "tab": "Connections",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Connected sources i",
       "description": "",
       "kind": "heading",
       "selector": ""
@@ -2473,17 +2522,17 @@ window.FirstMateSettingsIndex = {
       "tab": "Connections",
       "view": "",
       "source": "libraries/apps/settings/connections.js",
-      "title": "Lead deliveries",
+      "title": "Google Ads account",
       "description": "",
-      "kind": "heading",
-      "selector": ""
+      "kind": "control",
+      "selector": "[data-lsa-customer=\"\"]"
     },
     {
       "section": "connections",
       "tab": "Connections",
       "view": "",
       "source": "libraries/apps/settings/connections.js",
-      "title": "Lead import",
+      "title": "Lead deliveries",
       "description": "",
       "kind": "heading",
       "selector": ""
@@ -2507,6 +2556,16 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": "[data-logo=\"\"]"
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Manager account",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-lsa-login=\"\"]"
     },
     {
       "section": "connections",
@@ -2573,6 +2632,16 @@ window.FirstMateSettingsIndex = {
       "tab": "Connections",
       "view": "",
       "source": "libraries/apps/settings/connections.js",
+      "title": "Tell Google when a lead is won or lost",
+      "description": "Sends Google's lead feedback once per lead when its opportunity is won (booked) or lost. Only outcomes after you turn this on are sent.",
+      "kind": "control",
+      "selector": "[data-lsa-feedbackfm_dynamic=\"\"]"
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
       "title": "View rule",
       "description": "",
       "kind": "heading",
@@ -2594,6 +2663,16 @@ window.FirstMateSettingsIndex = {
       "view": "",
       "source": "libraries/apps/settings/connections.js",
       "title": "What this connection does",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Your sources",
       "description": "",
       "kind": "heading",
       "selector": ""
@@ -2631,46 +2710,6 @@ window.FirstMateSettingsIndex = {
     {
       "section": "contacts",
       "tab": "Contacts",
-      "view": "",
-      "source": "libraries/apps/settings/contacts.js",
-      "title": "Contact preferences",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "contacts",
-      "tab": "Contacts",
-      "view": "tags",
-      "source": "libraries/apps/settings/contacts.js",
-      "title": "Contact tags",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-cti-subtab=\"tags\"]"
-    },
-    {
-      "section": "contacts",
-      "tab": "Contacts",
-      "view": "",
-      "source": "libraries/apps/settings/contacts.js",
-      "title": "Contact tags",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "contacts",
-      "tab": "Contacts",
-      "view": "",
-      "source": "libraries/apps/settings/contacts.js",
-      "title": "Contact time zones",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "contacts",
-      "tab": "Contacts",
       "title": "Contacts",
       "description": "Import contacts and review prior imports.",
       "view": "",
@@ -2682,7 +2721,7 @@ window.FirstMateSettingsIndex = {
       "tab": "Contacts",
       "view": "",
       "source": "libraries/apps/settings/contacts.js",
-      "title": "Drop a contact file here, or click to browse .vcf (vCard), .csv, or .tsv · up to 25,000 contacts per file",
+      "title": "Drop a contact file here or choose one .vcf (vCard), .csv, or .tsv · up to 25,000 contacts per file",
       "description": "",
       "kind": "control",
       "selector": "[data-cti-file=\"\"]"
@@ -2700,12 +2739,22 @@ window.FirstMateSettingsIndex = {
     {
       "section": "contacts",
       "tab": "Contacts",
-      "view": "",
+      "view": "history",
       "source": "libraries/apps/settings/contacts.js",
-      "title": "Import available profile photos (optional)",
+      "title": "History",
       "description": "",
-      "kind": "control",
-      "selector": "[data-cti-import-photos=\"\"]"
+      "kind": "view",
+      "selector": "[data-cti-subtab=\"history\"]"
+    },
+    {
+      "section": "contacts",
+      "tab": "Contacts",
+      "view": "import",
+      "source": "libraries/apps/settings/contacts.js",
+      "title": "Import",
+      "description": "",
+      "kind": "view",
+      "selector": "[data-cti-subtab=\"import\"]"
     },
     {
       "section": "contacts",
@@ -2720,42 +2769,22 @@ window.FirstMateSettingsIndex = {
     {
       "section": "contacts",
       "tab": "Contacts",
-      "view": "import",
+      "view": "",
       "source": "libraries/apps/settings/contacts.js",
-      "title": "Import contacts",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-cti-subtab=\"import\"]"
+      "title": "Import profile photos",
+      "description": "Embedded vCard photos and mapped HTTPS photo URLs are added to each contact’s media library. Photo failures are reported separately.",
+      "kind": "control",
+      "selector": "[data-cti-import-photos=\"\"]"
     },
     {
       "section": "contacts",
       "tab": "Contacts",
       "view": "",
       "source": "libraries/apps/settings/contacts.js",
-      "title": "Import contacts",
+      "title": "Preferences",
       "description": "",
       "kind": "heading",
       "selector": ""
-    },
-    {
-      "section": "contacts",
-      "tab": "Contacts",
-      "view": "history",
-      "source": "libraries/apps/settings/contacts.js",
-      "title": "Import history",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-cti-subtab=\"history\"]"
-    },
-    {
-      "section": "contacts",
-      "tab": "Contacts",
-      "view": "preferences",
-      "source": "libraries/apps/settings/contacts.js",
-      "title": "Preferences",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-cti-subtab=\"preferences\"]"
     },
     {
       "section": "contacts",
@@ -2772,10 +2801,20 @@ window.FirstMateSettingsIndex = {
       "tab": "Contacts",
       "view": "",
       "source": "libraries/apps/settings/contacts.js",
-      "title": "Review & import",
+      "title": "Reuse contacts with the same email or phone",
+      "description": "A new lead or contact with a known email or phone number uses that contact instead of creating another.",
+      "kind": "control",
+      "selector": "[data-cti-auto-attach=\"\"]"
+    },
+    {
+      "section": "contacts",
+      "tab": "Contacts",
+      "view": "settings",
+      "source": "libraries/apps/settings/contacts.js",
+      "title": "Settings",
       "description": "",
-      "kind": "heading",
-      "selector": ""
+      "kind": "view",
+      "selector": "[data-cti-subtab=\"settings\"]"
     },
     {
       "section": "contacts",
@@ -2783,7 +2822,7 @@ window.FirstMateSettingsIndex = {
       "view": "",
       "source": "libraries/apps/settings/contacts.js",
       "title": "Tag name",
-      "description": "",
+      "description": "Remove",
       "kind": "control",
       "selector": "[data-catalog-label=\"\"]"
     },
@@ -2802,8 +2841,18 @@ window.FirstMateSettingsIndex = {
       "tab": "Contacts",
       "view": "",
       "source": "libraries/apps/settings/contacts.js",
-      "title": "Track individual contact time zones",
+      "title": "Tags",
       "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "contacts",
+      "tab": "Contacts",
+      "view": "",
+      "source": "libraries/apps/settings/contacts.js",
+      "title": "Track each contact’s time zone",
+      "description": "Adds a time zone field to the contact editor.",
       "kind": "control",
       "selector": "[data-cti-time-zones=\"\"]"
     },
@@ -2900,6 +2949,16 @@ window.FirstMateSettingsIndex = {
         "m_831d8d28763333",
         "Billing"
       ]
+    },
+    {
+      "section": "domains",
+      "tab": "Domains & Hosting",
+      "view": "",
+      "source": "libraries/apps/settings/domains.js",
+      "title": "Checkout",
+      "description": "",
+      "kind": "control",
+      "selector": ""
     },
     {
       "section": "domains",
@@ -3029,6 +3088,16 @@ window.FirstMateSettingsIndex = {
     {
       "section": "domains",
       "tab": "Domains & Hosting",
+      "view": "",
+      "source": "libraries/apps/settings/domains.js",
+      "title": "Domain name",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"domain\"]"
+    },
+    {
+      "section": "domains",
+      "tab": "Domains & Hosting",
       "title": "Domains & Hosting",
       "description": "Register, connect, and manage website domains.",
       "view": "",
@@ -3043,6 +3112,36 @@ window.FirstMateSettingsIndex = {
       "title": "Domains & Hosting",
       "description": "",
       "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "domains",
+      "tab": "Domains & Hosting",
+      "view": "",
+      "source": "libraries/apps/settings/domains.js",
+      "title": "Email name",
+      "description": "The name before the @, like info or office.",
+      "kind": "control",
+      "selector": "[name=\"default_email_local_part\"]"
+    },
+    {
+      "section": "domains",
+      "tab": "Domains & Hosting",
+      "view": "",
+      "source": "libraries/apps/settings/domains.js",
+      "title": "Email records",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "domains",
+      "tab": "Domains & Hosting",
+      "view": "",
+      "source": "libraries/apps/settings/domains.js",
+      "title": "Find domains",
+      "description": "",
+      "kind": "control",
       "selector": ""
     },
     {
@@ -3100,10 +3199,10 @@ window.FirstMateSettingsIndex = {
       "tab": "Domains & Hosting",
       "view": "",
       "source": "libraries/apps/settings/domains.js",
-      "title": "Phone Required",
+      "title": "Payment received",
       "description": "",
-      "kind": "control",
-      "selector": "[name=\"phone\"]"
+      "kind": "heading",
+      "selector": ""
     },
     {
       "section": "domains",
@@ -3145,30 +3244,10 @@ window.FirstMateSettingsIndex = {
       "tab": "Domains & Hosting",
       "view": "",
       "source": "libraries/apps/settings/domains.js",
-      "title": "Registrant email Required",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"email\"]"
-    },
-    {
-      "section": "domains",
-      "tab": "Domains & Hosting",
-      "view": "",
-      "source": "libraries/apps/settings/domains.js",
       "title": "Registration",
       "description": "",
       "kind": "heading",
       "selector": ""
-    },
-    {
-      "section": "domains",
-      "tab": "Domains & Hosting",
-      "view": "",
-      "source": "libraries/apps/settings/domains.js",
-      "title": "Request Required",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"FM_DYNAMIC\"]"
     },
     {
       "section": "domains",
@@ -3184,16 +3263,6 @@ window.FirstMateSettingsIndex = {
         "m_b0bb1e74e2a6d3",
         "Review"
       ]
-    },
-    {
-      "section": "domains",
-      "tab": "Domains & Hosting",
-      "view": "",
-      "source": "libraries/apps/settings/domains.js",
-      "title": "Search",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"domain\"]"
     },
     {
       "section": "domains",
@@ -3224,6 +3293,16 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": "[name=\"auth_code\"]"
+    },
+    {
+      "section": "domains",
+      "tab": "Domains & Hosting",
+      "view": "",
+      "source": "libraries/apps/settings/domains.js",
+      "title": "Transfer details",
+      "description": "",
+      "kind": "control",
+      "selector": ""
     },
     {
       "section": "domains",
@@ -3633,10 +3712,20 @@ window.FirstMateSettingsIndex = {
       "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
+      "title": "Allowed websites",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "forms",
+      "tab": "Forms and Workflows",
+      "view": "",
+      "source": "libraries/apps/settings/forms.js",
       "title": "Answer key",
       "description": "Used by pricing and conditions.",
       "kind": "control",
-      "selector": "[data-path=\"calculation\\.pricing\\.param\"]"
+      "selector": "[data-param=\"\"]"
     },
     {
       "section": "forms",
@@ -3646,7 +3735,7 @@ window.FirstMateSettingsIndex = {
       "title": "Ask for email",
       "description": "",
       "kind": "control",
-      "selector": "[data-path=\"calculation\\.pricing\\.fields\\.email\\.enabled\"]"
+      "selector": "[data-type=\"bool\"]"
     },
     {
       "section": "forms",
@@ -3656,7 +3745,7 @@ window.FirstMateSettingsIndex = {
       "title": "Ask for name",
       "description": "",
       "kind": "control",
-      "selector": "[data-path=\"calculation\\.pricing\\.fields\\.name\\.enabled\"]"
+      "selector": "[data-type=\"bool\"]"
     },
     {
       "section": "forms",
@@ -3666,7 +3755,7 @@ window.FirstMateSettingsIndex = {
       "title": "Ask for phone",
       "description": "",
       "kind": "control",
-      "selector": "[data-path=\"calculation\\.pricing\\.fields\\.phone\\.enabled\"]"
+      "selector": "[data-type=\"bool\"]"
     },
     {
       "section": "forms",
@@ -3706,7 +3795,7 @@ window.FirstMateSettingsIndex = {
       "title": "Book up to",
       "description": "Days ahead.",
       "kind": "control",
-      "selector": "[data-path=\"calculation\\.pricing\\.horizon_days\"]"
+      "selector": "[data-type=\"number\"]"
     },
     {
       "section": "forms",
@@ -3793,16 +3882,6 @@ window.FirstMateSettingsIndex = {
       "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
-      "title": "Create your first form",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
       "title": "Currency",
       "description": "",
       "kind": "control",
@@ -3856,7 +3935,7 @@ window.FirstMateSettingsIndex = {
       "title": "Earliest booking",
       "description": "Hours of notice you need.",
       "kind": "control",
-      "selector": "[data-path=\"calculation\\.pricing\\.min_notice_hours\"]"
+      "selector": "[data-type=\"number\"]"
     },
     {
       "section": "forms",
@@ -3911,18 +3990,8 @@ window.FirstMateSettingsIndex = {
     {
       "section": "forms",
       "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Forms",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
       "title": "Forms and Workflows",
-      "description": "Website forms and workflows that capture leads and book work.",
+      "description": "Website forms, call scripts and staff workflows.",
       "view": "",
       "kind": "section",
       "selector": ""
@@ -3975,7 +4044,7 @@ window.FirstMateSettingsIndex = {
       "title": "Maximum",
       "description": "",
       "kind": "control",
-      "selector": "[data-path=\"calculation\\.pricing\\.max\"]"
+      "selector": "[data-type=\"number\"]"
     },
     {
       "section": "forms",
@@ -4005,7 +4074,7 @@ window.FirstMateSettingsIndex = {
       "title": "Minimum",
       "description": "",
       "kind": "control",
-      "selector": "[data-path=\"calculation\\.pricing\\.min\"]"
+      "selector": "[data-type=\"number\"]"
     },
     {
       "section": "forms",
@@ -4016,16 +4085,6 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": "[data-type=\"number\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
-      "view": "",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "New form",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
     },
     {
       "section": "forms",
@@ -4110,16 +4169,6 @@ window.FirstMateSettingsIndex = {
     {
       "section": "forms",
       "tab": "Forms and Workflows",
-      "view": "question",
-      "source": "libraries/apps/settings/forms.js",
-      "title": "Published,true",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-tab=\"question\"]"
-    },
-    {
-      "section": "forms",
-      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Published,true",
@@ -4135,7 +4184,7 @@ window.FirstMateSettingsIndex = {
       "title": "Required",
       "description": "",
       "kind": "control",
-      "selector": "[data-path=\"calculation\\.pricing\\.fields\\.name\\.required\"]"
+      "selector": "[data-type=\"bool\"]"
     },
     {
       "section": "forms",
@@ -4162,10 +4211,20 @@ window.FirstMateSettingsIndex = {
       "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
+      "title": "Save",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-domains=\"\"]"
+    },
+    {
+      "section": "forms",
+      "tab": "Forms and Workflows",
+      "view": "",
+      "source": "libraries/apps/settings/forms.js",
       "title": "Save to project field",
       "description": "Optional. Writes the answer to this project custom field.",
       "kind": "control",
-      "selector": "[data-path=\"calculation\\.pricing\\.maps_to\"]"
+      "selector": ""
     },
     {
       "section": "forms",
@@ -4335,7 +4394,7 @@ window.FirstMateSettingsIndex = {
       "title": "Unit",
       "description": "",
       "kind": "control",
-      "selector": "[data-path=\"calculation\\.pricing\\.unit\"]"
+      "selector": "[data-path=\"calculation\\.pricing\\.quantity\\.unit\"]"
     },
     {
       "section": "forms",
@@ -5000,16 +5059,6 @@ window.FirstMateSettingsIndex = {
       "tab": "Material calculations",
       "view": "",
       "source": "libraries/apps/materials/settings.js",
-      "title": "Agent",
-      "description": "Show or hide the agent Show or hide the agent",
-      "kind": "control",
-      "selector": "[data-mts-agent-toggle=\"\"]"
-    },
-    {
-      "section": "materials",
-      "tab": "Material calculations",
-      "view": "",
-      "source": "libraries/apps/materials/settings.js",
       "title": "Calculations",
       "description": "",
       "kind": "control",
@@ -5118,14 +5167,14 @@ window.FirstMateSettingsIndex = {
       "selector": ""
     },
     {
-      "section": "materials",
-      "tab": "Material calculations",
+      "section": "money",
+      "tab": "Money",
       "view": "",
-      "source": "libraries/apps/materials/settings.js",
-      "title": "Suppliers, locations and delivery",
+      "source": "libraries/apps/settings/company.js",
+      "title": "%",
       "description": "",
-      "kind": "heading",
-      "selector": ""
+      "kind": "control",
+      "selector": "[id=\"paymentTaxEnabled\"]"
     },
     {
       "section": "money",
@@ -5202,6 +5251,16 @@ window.FirstMateSettingsIndex = {
       "tab": "Money",
       "view": "",
       "source": "libraries/apps/settings/company.js",
+      "title": "Bank account i",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "money",
+      "tab": "Money",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
       "title": "Bank Accounts",
       "description": "",
       "kind": "view",
@@ -5212,8 +5271,8 @@ window.FirstMateSettingsIndex = {
       "tab": "Money",
       "view": "",
       "source": "libraries/apps/settings/company.js",
-      "title": "Bank payments (ACH)",
-      "description": "",
+      "title": "Bank payments (ACH) i",
+      "description": "Payments straight from a bank account. They take a few business days to clear. Payments straight from a bank account. They take a few business days to clear.",
       "kind": "control",
       "selector": "[data-mp-rail=\"bank\"]"
     },
@@ -5272,8 +5331,8 @@ window.FirstMateSettingsIndex = {
       "tab": "Money",
       "view": "",
       "source": "libraries/apps/settings/company.js",
-      "title": "Card payments",
-      "description": "",
+      "title": "Card payments i",
+      "description": "Credit and debit cards. Credit and debit cards.",
       "kind": "control",
       "selector": "[data-mp-rail=\"card\"]"
     },
@@ -5342,6 +5401,16 @@ window.FirstMateSettingsIndex = {
       "tab": "Money",
       "view": "",
       "source": "libraries/apps/settings/company.js",
+      "title": "days",
+      "description": "",
+      "kind": "control",
+      "selector": "[id=\"paymentDefaultDueDays\"]"
+    },
+    {
+      "section": "money",
+      "tab": "Money",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
       "title": "Default sales tax percentage",
       "description": "",
       "kind": "control",
@@ -5352,8 +5421,8 @@ window.FirstMateSettingsIndex = {
       "tab": "Money",
       "view": "",
       "source": "libraries/apps/settings/company.js",
-      "title": "Digital wallets",
-      "description": "",
+      "title": "Digital wallets i",
+      "description": "Apple Pay and Google Pay, where the processor offers them. Apple Pay and Google Pay, where the processor offers them.",
       "kind": "control",
       "selector": "[data-mp-rail=\"wallets\"]"
     },
@@ -5363,19 +5432,9 @@ window.FirstMateSettingsIndex = {
       "view": "disputes",
       "source": "libraries/apps/settings/company.js",
       "title": "Disputes",
-      "description": "Chargebacks and your responses",
+      "description": "",
       "kind": "view",
       "selector": "[data-money-view=\"disputes\"]"
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "payouts",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Payouts",
-      "description": "Batches paid to your bank",
-      "kind": "view",
-      "selector": "[data-money-view=\"payouts\"]"
     },
     {
       "section": "money",
@@ -5405,6 +5464,16 @@ window.FirstMateSettingsIndex = {
       "title": "Email",
       "description": "",
       "kind": "control",
+      "selector": ""
+    },
+    {
+      "section": "money",
+      "tab": "Money",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Enabled payment rails i",
+      "description": "",
+      "kind": "heading",
       "selector": ""
     },
     {
@@ -5462,8 +5531,8 @@ window.FirstMateSettingsIndex = {
       "tab": "Money",
       "view": "",
       "source": "libraries/apps/settings/company.js",
-      "title": "In-person terminals",
-      "description": "",
+      "title": "In-person terminals i",
+      "description": "Card readers for taking payments in person. Card readers for taking payments in person.",
       "kind": "control",
       "selector": "[data-mp-rail=\"terminals\"]"
     },
@@ -5472,10 +5541,10 @@ window.FirstMateSettingsIndex = {
       "tab": "Money",
       "view": "",
       "source": "libraries/apps/settings/company.js",
-      "title": "Payment terms",
-      "description": "Days until an invoice is due",
-      "kind": "control",
-      "selector": "#paymentDefaultDueDays"
+      "title": "Invoices i",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
     },
     {
       "section": "money",
@@ -5510,6 +5579,16 @@ window.FirstMateSettingsIndex = {
     {
       "section": "money",
       "tab": "Money",
+      "view": "manage",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Manage",
+      "description": "",
+      "kind": "view",
+      "selector": "[data-money-view=\"manage\"]"
+    },
+    {
+      "section": "money",
+      "tab": "Money",
       "view": "",
       "source": "libraries/apps/settings/company.js",
       "title": "Merchant category (MCC)",
@@ -5521,9 +5600,19 @@ window.FirstMateSettingsIndex = {
       "section": "money",
       "tab": "Money",
       "title": "Money",
-      "description": "Accounts, payment defaults, and disputes.",
+      "description": "Payment defaults, payouts, disputes, and accounts.",
       "view": "",
       "kind": "section",
+      "selector": ""
+    },
+    {
+      "section": "money",
+      "tab": "Money",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Online payments",
+      "description": "",
+      "kind": "heading",
       "selector": ""
     },
     {
@@ -5571,10 +5660,20 @@ window.FirstMateSettingsIndex = {
       "tab": "Money",
       "view": "",
       "source": "libraries/apps/settings/company.js",
-      "title": "Invoices",
-      "description": "Sales tax and payment terms",
+      "title": "Payment processing is active",
+      "description": "",
       "kind": "heading",
-      "selector": "[data-mpay-section=\"invoices\"]"
+      "selector": ""
+    },
+    {
+      "section": "money",
+      "tab": "Money",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Payment Settings",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
     },
     {
       "section": "money",
@@ -5585,6 +5684,16 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "view",
       "selector": "[data-money-view=\"payments\"]"
+    },
+    {
+      "section": "money",
+      "tab": "Money",
+      "view": "payouts",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Payouts",
+      "description": "",
+      "kind": "view",
+      "selector": "[data-money-view=\"payouts\"]"
     },
     {
       "section": "money",
@@ -5611,10 +5720,10 @@ window.FirstMateSettingsIndex = {
       "tab": "Money",
       "view": "",
       "source": "libraries/apps/settings/company.js",
-      "title": "Refund policy",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
+      "title": "Refund policy i",
+      "description": "Shown next to the Pay button on every online payment. Leave it blank to tell customers refunds follow their agreement and how to reach you. Shown next to the Pay button on every online payment. Leave it blank to tell customers refunds follow their agreement and how to reach you.",
+      "kind": "control",
+      "selector": "[id=\"paymentRefundPolicy\"]"
     },
     {
       "section": "money",
@@ -5655,16 +5764,6 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": ""
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Sales tax",
-      "description": "Use sales tax on invoices",
-      "kind": "control",
-      "selector": "[data-payment-tax-enabled=\"\"]"
     },
     {
       "section": "money",
@@ -6093,6 +6192,15 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": "[data-nc-tab=\"workflows\"]"
+    },
+    {
+      "section": "offline",
+      "tab": "Offline",
+      "title": "Offline",
+      "description": "Saved data and waiting changes on this device.",
+      "view": "",
+      "kind": "section",
+      "selector": ""
     },
     {
       "section": "payroll",
@@ -7008,16 +7116,6 @@ window.FirstMateSettingsIndex = {
       "tab": "People",
       "view": "users",
       "source": "libraries/apps/people/users-page.js",
-      "title": "Archive",
-      "description": "",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "people",
-      "tab": "People",
-      "view": "users",
-      "source": "libraries/apps/people/users-page.js",
       "title": "Archive role",
       "description": "",
       "kind": "control",
@@ -7507,6 +7605,16 @@ window.FirstMateSettingsIndex = {
       "section": "people",
       "tab": "People",
       "view": "",
+      "source": "libraries/apps/people/app-grid.js",
+      "title": "Experience",
+      "description": "",
+      "kind": "control",
+      "selector": ""
+    },
+    {
+      "section": "people",
+      "tab": "People",
+      "view": "",
       "source": "libraries/apps/people/onboarding.js",
       "title": "Expires",
       "description": "",
@@ -7719,16 +7827,6 @@ window.FirstMateSettingsIndex = {
       "view": "groups",
       "source": "libraries/apps/people/groups-page.js",
       "title": "Invite",
-      "description": "",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "people",
-      "tab": "People",
-      "view": "users",
-      "source": "libraries/apps/people/users-page.js",
-      "title": "Invite user",
       "description": "",
       "kind": "control",
       "selector": ""
@@ -7978,7 +8076,7 @@ window.FirstMateSettingsIndex = {
       "tab": "People",
       "view": "subcontractors",
       "source": "libraries/apps/people/companies-page.js",
-      "title": "New {company}",
+      "title": "New",
       "description": "",
       "kind": "control",
       "selector": ""
@@ -7988,7 +8086,7 @@ window.FirstMateSettingsIndex = {
       "tab": "People",
       "view": "departments",
       "source": "libraries/apps/people/departments-page.js",
-      "title": "New {department}",
+      "title": "New",
       "description": "",
       "kind": "control",
       "selector": ""
@@ -7998,7 +8096,17 @@ window.FirstMateSettingsIndex = {
       "tab": "People",
       "view": "groups",
       "source": "libraries/apps/people/groups-page.js",
-      "title": "New {group}",
+      "title": "New",
+      "description": "",
+      "kind": "control",
+      "selector": ""
+    },
+    {
+      "section": "people",
+      "tab": "People",
+      "view": "users",
+      "source": "libraries/apps/people/users-page.js",
+      "title": "New",
       "description": "",
       "kind": "control",
       "selector": ""
@@ -8328,6 +8436,16 @@ window.FirstMateSettingsIndex = {
       "view": "",
       "source": "libraries/apps/people/pay-sheets-model.js",
       "title": "Per unit",
+      "description": "",
+      "kind": "control",
+      "selector": ""
+    },
+    {
+      "section": "people",
+      "tab": "People",
+      "view": "users",
+      "source": "libraries/apps/people/users-page.js",
+      "title": "Permission level",
       "description": "",
       "kind": "control",
       "selector": ""
@@ -8888,7 +9006,17 @@ window.FirstMateSettingsIndex = {
       "tab": "Pricebook",
       "view": "",
       "source": "libraries/apps/settings/suppliers.js",
-      "title": "Address",
+      "title": "Add a product Close",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "pricebook",
+      "tab": "Pricebook",
+      "view": "",
+      "source": "libraries/apps/settings/suppliers.js",
+      "title": "Address $",
       "description": "",
       "kind": "control",
       "selector": "[data-sup-field=\"address\"]"
@@ -8907,6 +9035,36 @@ window.FirstMateSettingsIndex = {
       "section": "pricebook",
       "tab": "Pricebook",
       "view": "",
+      "source": "libraries/apps/settings/suppliers.js",
+      "title": "Carried ({n})",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-sup-filter=\"carried\"]"
+    },
+    {
+      "section": "pricebook",
+      "tab": "Pricebook",
+      "view": "",
+      "source": "libraries/apps/settings/suppliers.js",
+      "title": "Carries {name}",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-sup-carried=\"\"]"
+    },
+    {
+      "section": "pricebook",
+      "tab": "Pricebook",
+      "view": "",
+      "source": "libraries/apps/settings/suppliers.js",
+      "title": "Category",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"category\"]"
+    },
+    {
+      "section": "pricebook",
+      "tab": "Pricebook",
+      "view": "",
       "source": "libraries/apps/settings/company.js",
       "title": "Choose proposal files",
       "description": "",
@@ -8918,7 +9076,37 @@ window.FirstMateSettingsIndex = {
       "tab": "Pricebook",
       "view": "",
       "source": "libraries/apps/settings/suppliers.js",
-      "title": "Delivery fee ($)",
+      "title": "Cost $",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"cost\"]"
+    },
+    {
+      "section": "pricebook",
+      "tab": "Pricebook",
+      "view": "",
+      "source": "libraries/apps/settings/suppliers.js",
+      "title": "Cost per {unit} for {name}",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-sup-price=\"\"]"
+    },
+    {
+      "section": "pricebook",
+      "tab": "Pricebook",
+      "view": "",
+      "source": "libraries/apps/settings/suppliers.js",
+      "title": "Delivery",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "pricebook",
+      "tab": "Pricebook",
+      "view": "",
+      "source": "libraries/apps/settings/suppliers.js",
+      "title": "Delivery fee $",
       "description": "",
       "kind": "control",
       "selector": "[data-sup-field=\"fee\"]"
@@ -8928,7 +9116,27 @@ window.FirstMateSettingsIndex = {
       "tab": "Pricebook",
       "view": "",
       "source": "libraries/apps/settings/suppliers.js",
-      "title": "Free delivery above ($)",
+      "title": "Details",
+      "description": "",
+      "kind": "control",
+      "selector": ""
+    },
+    {
+      "section": "pricebook",
+      "tab": "Pricebook",
+      "view": "",
+      "source": "libraries/apps/settings/suppliers.js",
+      "title": "Find an item it carries…",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-sup-addsearch=\"\"]"
+    },
+    {
+      "section": "pricebook",
+      "tab": "Pricebook",
+      "view": "",
+      "source": "libraries/apps/settings/suppliers.js",
+      "title": "Free delivery on orders over $",
       "description": "",
       "kind": "control",
       "selector": "[data-sup-field=\"freeAbove\"]"
@@ -8948,7 +9156,7 @@ window.FirstMateSettingsIndex = {
       "tab": "Pricebook",
       "view": "",
       "source": "libraries/apps/settings/suppliers.js",
-      "title": "Location name",
+      "title": "Location name $",
       "description": "",
       "kind": "control",
       "selector": "[data-sup-field=\"name\"]"
@@ -8958,10 +9166,60 @@ window.FirstMateSettingsIndex = {
       "tab": "Pricebook",
       "view": "",
       "source": "libraries/apps/settings/suppliers.js",
-      "title": "Order email",
+      "title": "Locations",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "pricebook",
+      "tab": "Pricebook",
+      "view": "",
+      "source": "libraries/apps/settings/suppliers.js",
+      "title": "Logo",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-sup-logo=\"\"]"
+    },
+    {
+      "section": "pricebook",
+      "tab": "Pricebook",
+      "view": "",
+      "source": "libraries/apps/settings/suppliers.js",
+      "title": "Name",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"name\"]"
+    },
+    {
+      "section": "pricebook",
+      "tab": "Pricebook",
+      "view": "",
+      "source": "libraries/apps/settings/suppliers.js",
+      "title": "Order email $",
       "description": "",
       "kind": "control",
       "selector": "[data-sup-field=\"order_email\"]"
+    },
+    {
+      "section": "pricebook",
+      "tab": "Pricebook",
+      "view": "",
+      "source": "libraries/apps/settings/suppliers.js",
+      "title": "Ordering",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "pricebook",
+      "tab": "Pricebook",
+      "view": "",
+      "source": "libraries/apps/settings/suppliers.js",
+      "title": "Ordering and delivery",
+      "description": "",
+      "kind": "control",
+      "selector": ""
     },
     {
       "section": "pricebook",
@@ -8978,10 +9236,30 @@ window.FirstMateSettingsIndex = {
       "tab": "Pricebook",
       "view": "",
       "source": "libraries/apps/settings/suppliers.js",
-      "title": "Phone",
+      "title": "Per",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"unit\"]"
+    },
+    {
+      "section": "pricebook",
+      "tab": "Pricebook",
+      "view": "",
+      "source": "libraries/apps/settings/suppliers.js",
+      "title": "Phone $",
       "description": "",
       "kind": "control",
       "selector": "[data-sup-field=\"phone\"]"
+    },
+    {
+      "section": "pricebook",
+      "tab": "Pricebook",
+      "view": "",
+      "source": "libraries/apps/settings/suppliers.js",
+      "title": "Price book item for {name}",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-sup-ruse=\"\"]"
     },
     {
       "section": "pricebook",
@@ -8995,9 +9273,19 @@ window.FirstMateSettingsIndex = {
     {
       "section": "pricebook",
       "tab": "Pricebook",
+      "view": "products",
+      "source": "libraries/apps/settings/suppliers.js",
+      "title": "Products and costs",
+      "description": "",
+      "kind": "view",
+      "selector": ""
+    },
+    {
+      "section": "pricebook",
+      "tab": "Pricebook",
       "view": "",
       "source": "libraries/apps/settings/suppliers.js",
-      "title": "Remove location",
+      "title": "Review {file} Cancel",
       "description": "",
       "kind": "heading",
       "selector": ""
@@ -9017,10 +9305,10 @@ window.FirstMateSettingsIndex = {
       "tab": "Pricebook",
       "view": "",
       "source": "libraries/apps/settings/suppliers.js",
-      "title": "Supplier logo",
+      "title": "Showing",
       "description": "",
       "kind": "control",
-      "selector": "[data-sup-logo=\"\"]"
+      "selector": "[data-sup-scope=\"\"]"
     },
     {
       "section": "pricebook",
@@ -9030,7 +9318,37 @@ window.FirstMateSettingsIndex = {
       "title": "Supplier name",
       "description": "",
       "kind": "control",
+      "selector": "[name=\"name\"]"
+    },
+    {
+      "section": "pricebook",
+      "tab": "Pricebook",
+      "view": "",
+      "source": "libraries/apps/settings/suppliers.js",
+      "title": "Supplier name $",
+      "description": "",
+      "kind": "control",
       "selector": "[data-sup-field=\"name\"]"
+    },
+    {
+      "section": "pricebook",
+      "tab": "Pricebook",
+      "view": "",
+      "source": "libraries/apps/settings/suppliers.js",
+      "title": "Supplier SKU",
+      "description": "optional",
+      "kind": "control",
+      "selector": "[name=\"sku\"]"
+    },
+    {
+      "section": "pricebook",
+      "tab": "Pricebook",
+      "view": "",
+      "source": "libraries/apps/settings/suppliers.js",
+      "title": "Supplier SKU for {name}",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-sup-sku=\"\"]"
     },
     {
       "section": "pricebook",
@@ -9041,6 +9359,16 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "view",
       "selector": "[data-pb-view=\"suppliers\"]"
+    },
+    {
+      "section": "pricebook",
+      "tab": "Pricebook",
+      "view": "",
+      "source": "libraries/apps/settings/suppliers.js",
+      "title": "Suppliers",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
     },
     {
       "section": "pricebook",
@@ -9061,6 +9389,16 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": ""
+    },
+    {
+      "section": "pricebook",
+      "tab": "Pricebook",
+      "view": "",
+      "source": "libraries/apps/settings/suppliers.js",
+      "title": "Whole price book",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-sup-filter=\"all\"]"
     },
     {
       "section": "project_scopes",
@@ -10485,6 +10823,16 @@ window.FirstMateSettingsIndex = {
       "tab": "Reports",
       "view": "",
       "source": "libraries/apps/settings/company.js",
+      "title": "Roof pitch",
+      "description": "Rise over a 12 run (6/12), as US roofers write it, or degrees (26.6°), as roofers elsewhere do. Reports already ordered keep theirs.",
+      "kind": "control",
+      "selector": "[data-key=\"pitch_notation\"]"
+    },
+    {
+      "section": "reports",
+      "tab": "Reports",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
       "title": "Roof reports",
       "description": "Page orientation of roof-only reports.",
       "kind": "control",
@@ -10635,20 +10983,10 @@ window.FirstMateSettingsIndex = {
       "tab": "Scheduling",
       "view": "",
       "source": "libraries/apps/settings/company.js",
-      "title": "Allow unassigned",
+      "title": "–",
       "description": "",
       "kind": "control",
-      "selector": "[data-policy-unassigned=\"\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Appointment Duration",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"liSalesDuration\"]"
+      "selector": "[id=\"liSalesStart\"]"
     },
     {
       "section": "scheduling",
@@ -10663,12 +11001,112 @@ window.FirstMateSettingsIndex = {
     {
       "section": "scheduling",
       "tab": "Scheduling",
+      "view": "types",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Appointment types",
+      "description": "",
+      "kind": "view",
+      "selector": "[data-settings-subtab=\"scheduling\\:types\"]"
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "availability",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Appointments",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Approval",
+      "description": "",
+      "kind": "control",
+      "selector": ""
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Assign to",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-ss-assignment=\"\"]"
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "assignment",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Assignment",
+      "description": "",
+      "kind": "view",
+      "selector": "[data-settings-subtab=\"scheduling\\:assignment\"]"
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "availability",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Availability",
+      "description": "",
+      "kind": "view",
+      "selector": "[data-settings-subtab=\"scheduling\\:availability\"]"
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Changes per appointment",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-ss-max=\"\"]"
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
       "view": "",
       "source": "libraries/appointment-booking/settings.js",
       "title": "Color",
       "description": "",
       "kind": "control",
       "selector": "[data-department-color=\"\"]"
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "confirmations",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Confirmations",
+      "description": "",
+      "kind": "view",
+      "selector": "[data-settings-subtab=\"scheduling\\:confirmations\"]"
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Days",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "days ahead",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-ss-horizon=\"\"]"
     },
     {
       "section": "scheduling",
@@ -10695,40 +11133,40 @@ window.FirstMateSettingsIndex = {
       "tab": "Scheduling",
       "view": "",
       "source": "libraries/apps/settings/company.js",
-      "title": "Earliest Appointment",
+      "title": "Different hours by day",
       "description": "",
       "kind": "control",
-      "selector": "[id=\"liSalesStart\"]"
+      "selector": "[id=\"liUseDaySpecificHours\"]"
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "availability",
+      "source": "libraries/apps/settings/company.js",
+      "title": "min",
+      "description": "",
+      "kind": "control",
+      "selector": "[id=\"liSalesDuration\"]"
     },
     {
       "section": "scheduling",
       "tab": "Scheduling",
       "view": "",
       "source": "libraries/apps/settings/company.js",
-      "title": "External organizations",
+      "title": "min",
       "description": "",
       "kind": "control",
-      "selector": "[data-policy-subject=\"organization_connection\"]"
+      "selector": "[data-ss-min-notice=\"\"]"
     },
     {
       "section": "scheduling",
       "tab": "Scheduling",
       "view": "",
       "source": "libraries/apps/settings/company.js",
-      "title": "Extra buffer",
+      "title": "Monday",
       "description": "",
       "kind": "control",
-      "selector": "[data-ss-resource-buffer=\"\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Latest Appointment",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"liSalesEnd\"]"
+      "selector": "[data-li-day-start=\"\\31 \"]"
     },
     {
       "section": "scheduling",
@@ -10745,10 +11183,10 @@ window.FirstMateSettingsIndex = {
       "tab": "Scheduling",
       "view": "",
       "source": "libraries/apps/settings/company.js",
-      "title": "People",
+      "title": "Notify staff when a customer reschedules",
       "description": "",
       "kind": "control",
-      "selector": "[data-policy-subject=\"organization_user\"]"
+      "selector": "[data-ss-staff-notification=\"\"]"
     },
     {
       "section": "scheduling",
@@ -10763,12 +11201,22 @@ window.FirstMateSettingsIndex = {
     {
       "section": "scheduling",
       "tab": "Scheduling",
+      "view": "rescheduling",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Rescheduling",
+      "description": "",
+      "kind": "view",
+      "selector": "[data-settings-subtab=\"scheduling\\:rescheduling\"]"
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
       "view": "",
       "source": "libraries/apps/settings/company.js",
-      "title": "Resource groups",
+      "title": "Review to-do when approval is required",
       "description": "",
       "kind": "control",
-      "selector": "[data-policy-subject=\"resource_group\"]"
+      "selector": "[data-ss-review-todo=\"\"]"
     },
     {
       "section": "scheduling",
@@ -10777,16 +11225,6 @@ window.FirstMateSettingsIndex = {
       "description": "Appointment confirmations, availability, and assignment rules.",
       "view": "",
       "kind": "section",
-      "selector": ""
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Scheduling",
-      "description": "",
-      "kind": "heading",
       "selector": ""
     },
     {
@@ -10804,16 +11242,6 @@ window.FirstMateSettingsIndex = {
       "tab": "Scheduling",
       "view": "",
       "source": "libraries/apps/settings/company.js",
-      "title": "Scheduling Increments",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"liSalesSlot\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
       "title": "Sunday",
       "description": "",
       "kind": "control",
@@ -10824,20 +11252,10 @@ window.FirstMateSettingsIndex = {
       "tab": "Scheduling",
       "view": "",
       "source": "libraries/apps/settings/company.js",
-      "title": "Time Between Appointments",
-      "description": "This is reserved travel/setup time around each salesperson's appointment, so customers cannot book back-to-back appointments for the same person.",
-      "kind": "control",
-      "selector": "[id=\"liSalesBuffer\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "When already booked",
+      "title": "Tell the customer the decision by",
       "description": "",
       "kind": "control",
-      "selector": "[data-ss-resource-overlap=\"\"]"
+      "selector": "[data-ss-customer-notification=\"\"]"
     },
     {
       "section": "scheduling",
@@ -10845,1159 +11263,9 @@ window.FirstMateSettingsIndex = {
       "view": "",
       "source": "libraries/apps/settings/company.js",
       "title": "When an assignee is already booked",
-      "description": "",
+      "description": "How many jobs an assignee can hold at once comes from its units.",
       "kind": "control",
       "selector": "[data-ss-assignee-overlap=\"\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "[object Object] hours",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"FM_DYNAMIC\\.dayFM_DYNAMIC\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "10DLC registration",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"profile_id\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Add a number",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Address line 2",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"extended_address\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Advertisement ID",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"ad_id\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Advertising attribution",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "After hours and holidays",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"closed\\.target\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "After-hours voicemail greeting",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"closed_greeting\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Allow consent-controlled recording",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"recording_enabled\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Also apply sending windows to manually sent texts",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"apply_manual\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Assigned users",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Authorized business representative",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Authorized person",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"auth_person_name\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Authorized signer’s full name",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"signer_name\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Automatic reply cooldown (minutes)",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"cooldown_minutes\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Automatic reply to texts after hours",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"auto_reply_closed\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Automatic reply to texts during work hours",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"auto_reply_open\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Automatic text after a missed call",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"missed_call_reply\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Automatically leave a prerecorded message",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"drop_enabled\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Available for incoming calls",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"available\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Balance calls by",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"pool_strategy\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Balance power-dial calls across these numbers",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"pool_enabled\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "billing",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Billing & Usage",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-tab=\"billing\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Business address",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Business category",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"organization_type\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Business country",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"country_code\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Business numbers",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Business website",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"website\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Campaign",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"campaign\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Cancel unsent automated messages when the customer replies",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"cancel_on_reply\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Carrier account number",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"account_number\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Carrier billing address",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Carrier billing phone number",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"billing_phone_number\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Carrier contact",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Carrier daily spending limit",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"daily_spend_limit\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Carrier monitoring schedule",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"frequency\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Carrier request reference and verified outcome",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"evidence\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Carrier requirements",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Carrier transfer PIN",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"pin_passcode\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Carrier-reported voice costs · last 24 hours",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "City",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"locality\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Closed dates (YYYY-MM-DD, separated by commas)",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"FM_DYNAMIC\\.holidays\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Company phone service",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Company sending policy",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "numbers",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Configure tracking number",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-tab=\"numbers\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Contact email for follow-up",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"contact_email\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Country",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"FM_DYNAMIC\\.country\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Country code",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"country_code\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Customize sending policy for this line",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"custom_messaging\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Customize this line’s routing",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"custom_route\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Daily call limit",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"daily_call_limit\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Default outgoing number",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"default_number\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Departments",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "groups",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Departments & Groups",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-tab=\"groups\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Document (PDF, PNG, JPEG, up to 8 MB)",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"document\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Document type",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"kind\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Draw your signature",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "During work hours",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"open\\.target\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "EIN (sent securely to Telnyx)",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"fein\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Enable AI call summaries",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"ai_summaries_enabled\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Enable voice service",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"enabled\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Enforce sending windows",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"enabled\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Evaluate hours using",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"timezone_mode\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Existing departments",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Expire queued messages after (hours)",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"expiry_hours\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Explain how your business uses these numbers",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"call_purpose\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "External forwarding number",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"FM_DYNAMIC\\.number\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Federal EIN (for example, 12-3456789)",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"fein\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Friday hours",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"FM_DYNAMIC\\.day5\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "From (UTC)",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"from\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Group name",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"label\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Hours, routing & voicemail",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "I accept the Telnyx reputation-service terms and authorize carrier activation and its fees.",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"terms_accepted\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "I authorize this review and its carrier fees.",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"confirmed\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "I have reviewed the recording consent policy",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"recording_policy_confirmed\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "I have reviewed the service location and emergency calling setup",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"emergency_policy_confirmed\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "I reviewed the authorization and am authorized to sign for this business.",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"authorized\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "I verified the carrier outcome and reconciled any completed action.",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"confirmed\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Industry",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"industry\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Landing page",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"landing_page\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Lead inquiries",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Lead outcome",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"status\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Lead source reference",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"lead_source_id\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Legal name on carrier account",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"entity_name\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Legal structure",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"organization_legal_type\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Line name",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"label\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Linked project",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"project_id\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Marketing campaign reference",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"marketing_campaign_id\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Maximum call duration (minutes)",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"max_call_minutes\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Maximum calls per number in 24 hours",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"pool_limit\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Maximum concurrent calls",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"max_concurrent_calls\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Maximum queue wait (seconds)",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"max_wait_seconds\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Maximum waiting callers",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"max_queue\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Medium (for example, paid search)",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"medium\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Members",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Messaging",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "messaging",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Messaging & Automations",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-tab=\"messaging\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Minimum seconds between calls from one number",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"pool_cooldown\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Missed calls",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"missed_calls\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Monday hours",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"FM_DYNAMIC\\.day1\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "personal",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "My Phone",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-tab=\"personal\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Notifications",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Number of employees",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"number_of_employees\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Number orders",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "ports",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Number Porting",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-tab=\"ports\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "reputation",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Number Reputation",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-tab=\"reputation\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Number to port (+country code)",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"phone_number\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Numbers",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "numbers",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Numbers & Users",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-tab=\"numbers\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Option label",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"menuFM_DYNAMIC\\.label\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Optional greeting or announcement",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"FM_DYNAMIC\\.message\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Or upload a signed PDF (up to 8 MB)",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"signed_pdf\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Outgoing voicemail drop",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Phone menu options",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "service",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Phone Service",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-tab=\"service\"]"
     },
     {
       "section": "sms",
@@ -12007,536 +11275,6 @@ window.FirstMateSettingsIndex = {
       "view": "",
       "kind": "section",
       "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Phone Settings",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "ports",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Port an existing number",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-tab=\"ports\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Postal code",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"postal_code\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Power dialing numbers",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Public business name (DBA)",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"doing_business_as\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Push notifications",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"push\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Recording & transcription",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Recording disclosure",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"disclosure\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Recording retention (days)",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"recording_retention_days\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Registered legal business name",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"legal_name\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Request",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"attempt\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Request messaging transfer as well as voice",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"enable_messaging\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Requested port time (your local time, optional)",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"foc\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Require an outcome before the next call",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"require_disposition\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Ring group",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"group_id\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Ring strategy",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"strategy\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Route to",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"menuFM_DYNAMIC\\.target\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Routing",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Saturday hours",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"FM_DYNAMIC\\.day6\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Seconds per ring attempt",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"ring_seconds\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Service location",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"service_location\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Skip numbers with a high spam-risk score",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"pool_skip_high\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "broadcasts",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "SMS Broadcasts",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-tab=\"broadcasts\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "registration",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "SMS registration",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-tab=\"registration\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Source (for example, Google Ads)",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"source\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "State / region",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"administrative_area\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "State or province of incorporation",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"jurisdiction_of_incorporation\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Street address",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"street_address\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Sunday hours",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"FM_DYNAMIC\\.day0\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Text messages",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"texts\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Thursday hours",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"FM_DYNAMIC\\.day4\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Time zone",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"FM_DYNAMIC\\.timezone\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "tracking",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Tracking Numbers",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-tab=\"tracking\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Transcribe recordings",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"transcription_enabled\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Tuesday hours",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"FM_DYNAMIC\\.day2\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Until (UTC, exclusive)",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"to\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Upload MP3 or WAV greeting (up to 4 MB)",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-greeting=\"voicemail_media_id\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "US area code",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"area_code\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Use a custom schedule",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"FM_DYNAMIC\\.custom\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Use this as a tracking number",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"tracking_enabled\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Use voicemail drop for",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"drop_scope\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "voicemail",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Voicemail",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-tab=\"voicemail\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Voicemail",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"voicemail\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Voicemail greeting",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"voicemail_greeting\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "website",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Website Tracking",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-tab=\"website\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Wednesday hours",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"FM_DYNAMIC\\.day3\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Welcome greeting",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"greeting\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "When the contact’s time zone is missing",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"unknown_timezone\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "When unanswered or the queue is full",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"unanswered\\.target\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Work hours",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Wrap-up time (seconds)",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"wrap_up_seconds\"]"
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Your lines",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "sms",
-      "tab": "Phone Settings",
-      "view": "",
-      "source": "libraries/apps/settings/phone.js",
-      "title": "Your voicemail greeting",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"personal_greeting\"]"
     },
     {
       "section": "storage",
@@ -12550,9 +11288,29 @@ window.FirstMateSettingsIndex = {
     {
       "section": "storage",
       "tab": "Storage",
-      "view": "",
+      "view": "storage",
       "source": "libraries/apps/settings/company.js",
       "title": "Storage",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "storage",
+      "tab": "Storage",
+      "view": "storage",
+      "source": "libraries/apps/settings/company.js",
+      "title": "What is using your storage",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "storage",
+      "tab": "Storage",
+      "view": "storage",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Where it is stored",
       "description": "",
       "kind": "heading",
       "selector": ""

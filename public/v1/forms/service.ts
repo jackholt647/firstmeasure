@@ -21,20 +21,27 @@ import { resolveOrganizationTimezone } from "../platform/timezone.js";
 import { emitWorkEvent } from "../work/engine.js";
 import { withChangeSource } from "../history/source.js";
 import { assertBranchManageable } from "../workforce/branch-guards.js";
-import { collectAnswers, summarizeAnswers } from "./answers.js";
+import { collectAnswers, normalizeFormAnswer, summarizeAnswers } from "./answers.js";
 import { calculationSource, compileFormModule, formInputSchema } from "./compile.js";
 import { FORM_BLOCKS, FORM_FONTS, estimateOutputSchema, formDefinitionSchema, formDraftSchema, formItems, requiredFormFlags, type FormDefinition, type FormItem } from "./contracts.js";
 import { buildInsights, recordActivity, type ActivityEvent } from "./insights.js";
 import { listMeasurementSources, measurementSource, signMeasurement, verifyMeasurement } from "./sources.js";
 import { ACTIVITY, FORMS, SUBMISSIONS, findRecord, listRecords, newFormId, newPublicKey, parsePublicKey, readFormRecord, removeRecord, saveRecord, type StoredRecord } from "./storage.js";
 import { buildTemplateDefinition, formTemplate, listFormTemplates } from "./templates.js";
+import { decodeForm, publicFlowView, FORM_V1_DECODER } from "../flows/decode/form-v1.js";
+import { replayPath } from "../flows/runs.js";
+import { flowDefinitionSchema, type FlowBlock } from "../flows/contracts.js";
 
 const obj = (value: unknown): JsonObject => value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : {};
 const str = (value: unknown) => String(value ?? "").trim();
 const now = () => new Date().toISOString();
 
 type Published = { module_id: string; version: string; definition: FormDefinition; definition_hash: string; name: string; published_at: string; published_by: string };
-type FormRecord = StoredRecord & { name: string; branch_id: string; template: string; definition: FormDefinition; enabled: boolean; public_key: string; published: Published | null };
+/**
+ * `embed.allowed_domains`: the websites that may show the form (empty: any). Kept on the record, not the definition,
+ * so like the key it applies at once, without publishing.
+ */
+type FormRecord = StoredRecord & { name: string; branch_id: string; template: string; definition: FormDefinition; enabled: boolean; public_key: string; published: Published | null; embed?: { allowed_domains?: string[] } };
 
 // ---------------------------------------------------------------------------
 // Capabilities
@@ -182,6 +189,7 @@ function formView(record: FormRecord, stats?: { count: number; last_at: string }
     has_unpublished_changes: !!published && (published.definition_hash !== contentHash(record.definition) || published.name !== record.name),
     published: published ? { version: published.version, module_id: published.module_id, published_at: published.published_at } : null,
     public_key: published ? record.public_key : "",
+    embed: { allowed_domains: allowedDomains(record) },
     features: formFeatures(record.definition),
     submissions: stats || { count: 0, last_at: "" },
     created_at: str(record.created_at),
@@ -266,7 +274,36 @@ export async function createForm(auth: PlatformAuthContext, input: { template?: 
   return formView(record as FormRecord);
 }
 
-export async function updateForm(auth: PlatformAuthContext, formId: string, input: { name?: string; definition?: unknown; enabled?: boolean; expected_revision?: number }) {
+const DOMAIN = /^(\*\.)?(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$|^localhost$/;
+/** A list of website domains as typed ("https://www.example.com/contact", "*.example.com"): hosts only, lowercased, unique. */
+export function cleanAllowedDomains(value: unknown) {
+  const list = (Array.isArray(value) ? value : String(value ?? "").split(/[\s,]+/)).map((entry) => str(entry).toLowerCase()
+    .replace(/^[a-z][a-z0-9+.-]*:\/\//, "").replace(/[/?#].*$/, "").replace(/:\d+$/, "")).filter(Boolean);
+  const bad = list.find((entry) => !DOMAIN.test(entry));
+  if (bad) throw badRequest("form_domain_invalid", `"${bad}" is not a website domain. Enter domains like example.com or *.example.com.`);
+  return [...new Set(list)].slice(0, 40);
+}
+const allowedDomains = (record: Pick<FormRecord, "embed">) => Array.isArray(record.embed?.allowed_domains) ? record.embed!.allowed_domains!.map(str).filter(Boolean) : [];
+/** Our own pages (the share link's page) may always show a form. */
+function ownHost() {
+  try { return new URL(env.publicBaseUrl).hostname.toLowerCase(); } catch { return ""; }
+}
+/**
+ * Whether a request may show or submit the form, by the website it comes from. A browser always sends `Origin` on a
+ * request from another site's page, so a request without one is from our own page (the link) or not from a page at all.
+ * With no allowed domains every site may embed it, as before.
+ */
+export function embedOriginAllowed(record: Pick<FormRecord, "embed">, origin: string | undefined) {
+  const domains = allowedDomains(record);
+  const value = str(origin);
+  if (!domains.length || !value) return true;
+  let host = "";
+  try { host = new URL(value).hostname.toLowerCase(); } catch { return false; }
+  if (host && host === ownHost()) return true;
+  return domains.some((domain) => domain.startsWith("*.") ? host.endsWith(domain.slice(1)) || host === domain.slice(2) : host === domain || host === `www.${domain}`);
+}
+
+export async function updateForm(auth: PlatformAuthContext, formId: string, input: { name?: string; definition?: unknown; enabled?: boolean; expected_revision?: number; embed?: { allowed_domains?: unknown } }) {
   await requireFormsEnabled(auth.orgId);
   const record = await ownedForm(auth, formId);
   if (input.expected_revision && input.expected_revision !== record.revision) throw conflict("form_revision", "This form changed in another tab. Reload it before saving.");
@@ -278,6 +315,7 @@ export async function updateForm(auth: PlatformAuthContext, formId: string, inpu
     name: input.name === undefined ? record.name : str(input.name).slice(0, 120) || record.name,
     definition,
     enabled: input.enabled === undefined ? record.enabled !== false : input.enabled,
+    ...(input.embed?.allowed_domains !== undefined ? { embed: { ...(record.embed || {}), allowed_domains: cleanAllowedDomains(input.embed.allowed_domains) } } : {}),
     updated_at: now()
   }, { expectedRevision: record.revision });
   // Saved on every edit: submission counts come from the list and detail reads instead.
@@ -465,10 +503,13 @@ export async function testForm(auth: PlatformAuthContext, input: { definition?: 
 
 type LiveForm = { orgId: string; branchId: string; record: FormRecord; published: Published; definition: FormDefinition };
 
-async function liveForm(publicKey: string): Promise<LiveForm> {
+export type PublicRequest = { origin?: string };
+
+async function liveForm(publicKey: string, request: PublicRequest = {}): Promise<LiveForm> {
   const parsed = parsePublicKey(publicKey);
   const record = parsed ? await findRecord(parsed.orgId, FORMS, parsed.formId).catch(() => null) as FormRecord | null : null;
   if (!parsed || !record || record.public_key !== publicKey || !record.published) throw notFound("form_not_found", "This form is not available.");
+  if (!embedOriginAllowed(record, request.origin)) throw forbidden("form_domain_not_allowed", "This form is not available on this website.");
   if (record.enabled === false) throw forbidden("form_paused", "This form is not accepting responses right now.");
   if (record.published.definition.settings.staff?.only) throw notFound("form_not_found", "This form is not available.");
   await requireFormsEnabled(parsed.orgId);
@@ -482,24 +523,45 @@ function publicItem(item: FormItem) {
 }
 
 /** Anonymous counts of how far visitors get. Never fails a visitor's request. */
-export async function recordPublicActivity(publicKey: string, event: ActivityEvent) {
-  const form = await liveForm(publicKey);
+export async function recordPublicActivity(publicKey: string, event: ActivityEvent, request: PublicRequest = {}) {
+  const form = await liveForm(publicKey, request);
   if (event.type === "step" && !form.definition.steps.some((step) => step.id === event.step_id)) return;
   await recordActivity(form.orgId, form.record.id, event).catch(() => undefined);
 }
 
-export async function publicForm(publicKey: string) {
-  return { ok: true, form: await renderedForm(await liveForm(publicKey), publicKey) };
+export async function publicForm(publicKey: string, request: PublicRequest = {}) {
+  return { ok: true, form: await renderedForm(await liveForm(publicKey, request), publicKey) };
 }
 
-async function renderedForm({ record, published, definition, orgId, branchId }: LiveForm, key: string) {
+// ---------------------------------------------------------------------------
+// Forms are public flows (docs/architecture/flows.md, "Forms are public flows"; build plan phase 3)
+// ---------------------------------------------------------------------------
+
+/** `platform.flows_forms`: published forms are played and replayed as flows. Off means today's code path, untouched. */
+export async function formsPlayAsFlows(orgId: string) {
+  return isAppFlagEnabled(orgId, "platform", "flows_forms").catch(() => false);
+}
+/** A form's published definition as a public flow (decoder `form@1`), with its presentation as given. Never stored. */
+export function formAsFlow(form: Pick<LiveForm, "record" | "published" | "definition">, presentation = form.definition.presentation) {
+  return decodeForm({ ...form.definition, presentation }, { name: form.published.name || form.record.name, module: { id: form.published.module_id, version: form.published.version } });
+}
+/** A draft or any stored definition as a flow, checked against the flow contract (tests, the editor). */
+export function formDefinitionAsFlow(definition: unknown, name = "Form") {
+  return flowDefinitionSchema.parse(decodeForm(definition, { name }));
+}
+
+async function renderedForm(form: LiveForm, key: string) {
+  const { record, published, definition, orgId, branchId } = form;
+  const presentation = withBrand(definition.presentation, await companyBrand(orgId, branchId));
   return {
     key,
     name: published.name || record.name,
     version: published.version,
-    presentation: withBrand(definition.presentation, await companyBrand(orgId, branchId)),
+    presentation,
     steps: definition.steps.map((step) => ({ ...step, items: step.items.map(publicItem) })),
-    features: formFeatures(definition)
+    features: formFeatures(definition),
+    // Beside today's shape (which old embeds keep reading): the same form as the flow the public page plays.
+    ...(await formsPlayAsFlows(orgId) ? { flow: publicFlowView(formAsFlow(form, presentation)) } : {})
   };
 }
 
@@ -509,8 +571,8 @@ function itemOfKind(definition: FormDefinition, itemId: string, kind: FormItem["
   return item;
 }
 
-export async function publicAvailability(publicKey: string, query: { item_id?: unknown; date?: unknown; address?: unknown }) {
-  return formAvailability(await liveForm(publicKey), query);
+export async function publicAvailability(publicKey: string, query: { item_id?: unknown; date?: unknown; address?: unknown }, request: PublicRequest = {}) {
+  return formAvailability(await liveForm(publicKey, request), query);
 }
 
 async function formAvailability(form: LiveForm, query: { item_id?: unknown; date?: unknown; address?: unknown }) {
@@ -519,8 +581,8 @@ async function formAvailability(form: LiveForm, query: { item_id?: unknown; date
   return { ok: true, date, slots: await openSlots(systemActor(form.orgId, form.branchId), item, date, str(query.address).slice(0, 400)) };
 }
 
-export async function publicMeasurement(publicKey: string, body: { item_id?: unknown; address?: unknown }) {
-  return formMeasurement(await liveForm(publicKey), body);
+export async function publicMeasurement(publicKey: string, body: { item_id?: unknown; address?: unknown }, request: PublicRequest = {}) {
+  return formMeasurement(await liveForm(publicKey, request), body);
 }
 
 async function formMeasurement(form: LiveForm, body: { item_id?: unknown; address?: unknown }) {
@@ -603,10 +665,10 @@ async function attachModuleInstance(form: LiveForm, projectId: string, submissio
   await freezeModuleInstance(ctx, instance.id, Number(obj(evaluated.instance).revision));
 }
 
-export type SubmissionMeta = { ip?: string; userAgent?: string };
+export type SubmissionMeta = { ip?: string; userAgent?: string; origin?: string };
 
 export async function submitPublicForm(publicKey: string, body: JsonObject, meta: SubmissionMeta = {}) {
-  return submitLiveForm(await liveForm(publicKey), body, meta, null);
+  return submitLiveForm(await liveForm(publicKey, { origin: meta.origin }), body, meta, null);
 }
 
 /**
@@ -633,7 +695,15 @@ async function submitLiveFormAs(form: LiveForm, body: JsonObject, meta: Submissi
     const signed = verifyMeasurement(obj(body.measurements)[item.id], record.id, item.id, address);
     measured[item.param] = signed || (address ? (await measurementSource(item.source)?.measure({ address }).catch(() => null))?.values : null) || { status: "unavailable" };
   }
-  const { answers, issues } = collectAnswers(definition, raw, measured);
+  // With forms on flows, the way the visitor went is replayed against the published flow first: every condition in
+  // order, answers to blocks not shown dropped. What is collected below is then the same as without it.
+  let replay: ReturnType<typeof replayPath> | null = null;
+  if (await formsPlayAsFlows(orgId)) {
+    const byId = new Map(items.map((item) => [item.id, item]));
+    replay = replayPath(formAsFlow(form) as never, { path: body.path, answers: raw, provided: measured,
+      coerce: (block: FlowBlock, value: unknown) => { const item = byId.get(block.id); return item ? normalizeFormAnswer(item, value).value : undefined; } });
+  }
+  const { answers, issues } = collectAnswers(definition, replay ? replay.answers : raw, measured);
   if (issues.length) throw new PlatformError("form_invalid", 422, "Some answers need attention.", { issues });
   validateJson(formInputSchema(definition), answers, "form answers");
 
@@ -759,6 +829,8 @@ async function submitLiveFormAs(form: LiveForm, body: JsonObject, meta: Submissi
       referrer: source.referrer,
       user_agent: str(meta.userAgent).slice(0, 300),
       ...(staff ? { entered_by_user_id: staff.userId } : {}),
+      // The run, recorded at submission (a public run is stored nowhere before): the way it went, for the funnel.
+      ...(replay ? { flow_run: { path: replay.path, decoded_from: { key: "form", version: 1, decoder: FORM_V1_DECODER }, ...(replay.path_matches === false ? { path_sent_differs: true } : {}) } } : {}),
       response,
       created_at: now()
     });

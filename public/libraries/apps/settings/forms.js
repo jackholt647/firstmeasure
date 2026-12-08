@@ -1,4 +1,10 @@
-/* Forms settings: the forms library and the form builder.
+/* Forms and Workflows: the one library of an organization's flows (docs/architecture/flows.md), and the form builder.
+ *
+ * The same component is mounted in Global Settings' Forms and Workflows category (company.js) and in CRM settings'
+ * Forms and Workflows tab (crm/app.js); each place keeps its own gate, and the server checks every read and write
+ * (website forms need manage_company_settings, call scripts and workflows the flows API's can_edit). The list holds
+ * website forms (embeddable: a website or a link) and call scripts and staff workflows (staff only), each with its
+ * kind; website forms open the builder below, the others the flow editor (libraries/flows), loaded when first opened.
  *
  * A form is steps of blocks. The library is one title and a grid of starting points ("Create your own" first); a pick
  * creates the form and opens its builder. The builder (GP-584, docs/architecture/forms.md "The form builder") fills the
@@ -22,6 +28,11 @@
   const STATUS = { live: ['Live', 'ok'], draft: ['Draft', 'muted'], paused: ['Paused', 'warn'] };
   const OPS = [['eq', 'is'], ['neq', 'is not'], ['in', 'is any of'], ['answered', 'is answered / yes'], ['empty', 'is empty / no'], ['gt', 'is more than'], ['gte', 'is at least'], ['lt', 'is less than'], ['lte', 'is at most']];
   const NUMERIC_OPS = ['gt', 'gte', 'lt', 'lte'];
+  /** Copy in the library list goes through the language catalog (settings namespace); new wording needs a new key. */
+  const T = (key, english, values) => {
+    const text = root.PlatformLanguage?.text?.('settings', key, english, values) ?? english;
+    return values && text === english ? english.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match)) : text;
+  };
 
   function injectCss(){
     if (document.getElementById('fmFormsSettingsCss')) return;
@@ -44,6 +55,11 @@
       .fms-row b{display:block;font-size:14px}.fms-row small{display:block;margin-top:3px;color:#667085;font-size:12px}
       .fms-row-stat{text-align:right;font-size:12px;color:#667085;white-space:nowrap}.fms-row-stat strong{display:block;font-size:15px;color:#101828}
       .fms-row-actions{display:flex;gap:2px}
+      .fms-row.archived{opacity:.6}.fms-row .fms-row-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+      .fms-row-icon.tone{background:var(--tone,#2563eb);color:#fff}
+      .fms-head-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.fms-check{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:750;color:#475467;cursor:pointer}
+      .fms-start-tabs{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+      @media(max-width:640px){.fms-row{grid-template-columns:40px minmax(0,1fr);row-gap:8px}.fms-row>:nth-child(n+3){grid-column:2}.fms-row-stat{text-align:left}}
       .fms-pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:999px;font-size:11px;font-weight:850;white-space:nowrap}
       .fms-pill.ok{background:#ecfdf3;color:#067647}.fms-pill.muted{background:#f2f4f7;color:#475467}.fms-pill.warn{background:#fffaeb;color:#b54708}.fms-pill.info{background:#eff8ff;color:#175cd3}
       .fms-empty{border:1px dashed #d0d5dd;border-radius:16px;padding:28px;text-align:center;background:#fcfcfd}.fms-empty h4{margin:0 0 6px;font-size:16px}.fms-empty p{margin:0 0 18px;color:#667085;font-size:13px}
@@ -200,7 +216,7 @@
     const api = root.FormsAPI;
     const orgId = ctx.orgId;
     const toast = (title, body, ok = true) => ctx.showToast?.(title, body, ok);
-    const state = { context: null, forms: [], view: 'library', form: null, draft: null, name: '', tab: 'build', openItem: '', animate: '', palette: '', save: 'saved', saveError: '', issues: [] };
+    const state = { context: null, forms: [], formsAllowed: false, flows: [], flowsCanEdit: false, flowTemplates: [], flowsAllowed: false, flowsArchived: false, creating: '', view: 'library', form: null, draft: null, name: '', tab: 'build', openItem: '', animate: '', palette: '', save: 'saved', saveError: '', issues: [] };
     let saveTimer = 0;
     let saving = null;
     let dirty = false;
@@ -251,28 +267,108 @@
         </button>`).join('');
       return `<div class="fms-templates">${own}${cards}</div>`;
     }
-    function renderLibrary(){
-      state.view = 'library';
-      closeBuilder();
-      const rows = state.forms.map((form) => {
-        const [icon, kind] = formKind(form);
-        const [label, tone] = STATUS[form.status] || STATUS.draft;
-        const steps = form.definition.steps.length;
-        return `<div class="fms-row" role="button" tabindex="0" data-act="open" data-id="${esc(form.id)}">
+    // --- The library: website forms, call scripts and staff workflows in one list ------------------------------------
+    const FLOW_KINDS = { call: ['fa-phone-volume', () => T('fw_kind_call', 'Call script')], workflow: ['fa-list-check', () => T('fw_kind_workflow', 'Staff workflow')], agentic: ['fa-wand-magic-sparkles', () => T('fw_kind_agentic', 'Guided setup')] };
+    const flowKind = (flow) => FLOW_KINDS[flow.kind] || FLOW_KINDS.workflow;
+    const where = (embeddable) => embeddable
+      ? `<span class="fms-pill info" title="${esc(T('fw_embeddable_hint', 'Goes on a website with its embed code, or by its link'))}"><i aria-hidden="true" class="fas fa-code"></i>${esc(T('fw_embeddable', 'Embeddable'))}</span>`
+      : `<span class="fms-pill muted" title="${esc(T('fw_staff_only_hint', 'Played by your team, beside a call or from the New menu'))}"><i aria-hidden="true" class="fas fa-user-tie"></i>${esc(T('fw_staff_only', 'Staff only'))}</span>`;
+    const dateOf = (iso) => { const d = new Date(iso); return Number.isFinite(d.getTime()) ? d.toLocaleDateString(root.PlatformLanguage?.formatLocale?.(), { month: 'short', day: 'numeric', year: 'numeric' }) : ''; };
+    function formRow(form){
+      const [icon, kind] = formKind(form);
+      const [label, tone] = STATUS[form.status] || STATUS.draft;
+      const steps = form.definition.steps.length;
+      return `<div class="fms-row" role="button" tabindex="0" data-act="open" data-id="${esc(form.id)}">
           <span class="fms-row-icon"><i aria-hidden="true" class="fas ${icon}"></i></span>
-          <span><b>${esc(form.name)}</b><small>${esc(kind)} \u00b7 ${steps} step${steps === 1 ? '' : 's'} \u00b7 Edited ${esc(relative(form.updated_at))}</small></span>
+          <span><b>${esc(form.name)}</b><small>${esc(T('fw_kind_form', 'Website form'))} \u00b7 ${esc(kind)} \u00b7 ${steps} step${steps === 1 ? '' : 's'} \u00b7 Edited ${esc(relative(form.updated_at))}</small></span>
           <span class="fms-row-stat"><strong>${Number(form.submissions?.count || 0).toLocaleString()}</strong>${form.submissions?.count ? `last ${esc(relative(form.submissions.last_at))}` : 'submissions'}</span>
-          <span style="display:flex;align-items:center;gap:8px"><span class="fms-pill ${tone}">${label}</span>${form.has_unpublished_changes ? '<span class="fms-pill info">Unpublished changes</span>' : ''}
+          <span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${where(true)}<span class="fms-pill ${tone}">${label}</span>${form.has_unpublished_changes ? '<span class="fms-pill info">Unpublished changes</span>' : ''}
             <span class="fms-row-actions">
+              <button type="button" class="fms-icon-btn" data-act="embed" data-id="${esc(form.id)}" title="${esc(T('fw_embed_settings', 'Embed code, link and allowed websites'))}"><i aria-hidden="true" class="fas fa-code"></i></button>
               <button type="button" class="fms-icon-btn" data-act="duplicate" data-id="${esc(form.id)}" title="Duplicate"><i aria-hidden="true" class="fas fa-copy"></i></button>
               <button type="button" class="fms-icon-btn" data-act="delete" data-id="${esc(form.id)}" title="Delete"><i aria-hidden="true" class="fas fa-trash"></i></button>
             </span></span>
         </div>`;
-      }).join('');
-      rootEl.innerHTML = state.forms.length
-        ? `<div class="fms-scroll"><div class="fms-head"><div><h3>Forms</h3></div></div><div class="fms-list">${rows}</div>
-            <div class="fms-start"><h4>Create a form</h4>${templateGallery()}</div></div>`
-        : `<div class="fms-scroll"><div class="fms-head"><div><h3>Create your first form</h3></div></div>${templateGallery()}</div>`;
+    }
+    function flowRow(flow){
+      const [icon, kind] = flowKind(flow);
+      const inMenu = flow.entry?.new_menu?.enabled;
+      return `<div class="fms-row${flow.archived ? ' archived' : ''}" role="button" tabindex="0" data-act="flow-open" data-id="${esc(flow.id)}">
+          <span class="fms-row-icon tone" style="--tone:${esc(/^#[0-9a-f]{3,8}$/i.test(flow.color || '') ? flow.color : '#2563eb')}"><i aria-hidden="true" class="fas ${esc(flow.icon || icon)}"></i></span>
+          <span><b>${esc(flow.name || flow.id)}</b><small>${esc(kind())}${flow.description ? ` \u00b7 ${esc(flow.description)}` : ''}</small></span>
+          <span class="fms-row-stat"><strong>v${Number(flow.latest_version || 1)}</strong>${esc(dateOf(flow.updated_at))}</span>
+          <span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${where(false)}${inMenu ? `<span class="fms-pill muted"><i aria-hidden="true" class="fas fa-plus"></i>${esc(T('fw_new_menu', 'New menu'))}</span>` : ''}${flow.archived ? `<span class="fms-pill warn">${esc(T('fw_archived', 'Archived'))}</span>` : ''}
+            <span class="fms-row-actions">${state.flowsCanEdit ? `<button type="button" class="fms-icon-btn" data-act="flow-archive" data-id="${esc(flow.id)}" data-archived="${flow.archived ? '1' : ''}" title="${esc(flow.archived ? T('fw_restore', 'Restore') : T('fw_archive', 'Archive'))}"><i aria-hidden="true" class="fas ${flow.archived ? 'fa-rotate-left' : 'fa-box-archive'}"></i></button>` : ''}</span></span>
+        </div>`;
+    }
+    function flowStarts(){
+      const card = (attrs, icon, title, tone) => `<button type="button" class="fms-template" style="--tone:${tone}" ${attrs}><i aria-hidden="true" class="ico fas ${esc(icon)}"></i><b>${esc(title)}</b><span class="fms-tags">${tag('fa-user-tie', T('fw_staff_only', 'Staff only'))}</span></button>`;
+      return `<div class="fms-templates">${card('data-act="flow-blank" data-kind="call"', 'fa-phone-volume', T('fw_blank_call', 'Blank call script'), '#e04f16')}${card('data-act="flow-blank" data-kind="workflow"', 'fa-list-check', T('fw_blank_workflow', 'Blank staff workflow'), '#475467')}${state.flowTemplates.map((template) => card(`data-act="flow-template" data-id="${esc(template.id)}"`, template.definition?.icon || 'fa-diagram-project', template.title || template.id, template.definition?.kind === 'call' ? '#e04f16' : '#475467')).join('')}</div>`;
+    }
+    function renderLibrary(){
+      state.view = 'library';
+      closeBuilder();
+      if (!state.formsAllowed && !state.flowsAllowed) { rootEl.innerHTML = `<div class="fms-loading">${esc(T('fw_unavailable', 'Forms and workflows are unavailable here.'))}</div>`; return; }
+      const forms = state.formsAllowed ? state.forms : [];
+      const rows = [...forms.map(formRow), ...state.flows.map(flowRow)].join('');
+      const canNewForm = state.formsAllowed;
+      const canNewFlow = state.flowsAllowed && state.flowsCanEdit;
+      const creating = state.creating || (canNewForm ? 'form' : 'flow');
+      const startTabs = canNewForm && canNewFlow ? `<div class="fms-start-tabs" role="tablist">
+          <button type="button" class="fms-btn small${creating === 'form' ? ' primary' : ''}" data-act="start-tab" data-start="form" aria-selected="${creating === 'form'}"><i aria-hidden="true" class="fas fa-code"></i>${esc(T('fw_start_form', 'Website form'))}</button>
+          <button type="button" class="fms-btn small${creating === 'flow' ? ' primary' : ''}" data-act="start-tab" data-start="flow" aria-selected="${creating === 'flow'}"><i aria-hidden="true" class="fas fa-user-tie"></i>${esc(T('fw_start_flow', 'Call script or staff workflow'))}</button></div>` : '';
+      const starts = canNewForm || canNewFlow ? `<div class="fms-start"><h4>${esc(T('fw_create', 'Create new'))}</h4>${startTabs}${creating === 'form' && canNewForm ? templateGallery() : canNewFlow ? flowStarts() : templateGallery()}</div>` : '';
+      const archived = state.flowsAllowed ? `<label class="fms-check"><input type="checkbox" data-flows-archived ${state.flowsArchived ? 'checked' : ''}>${esc(T('fw_show_archived', 'Show archived'))}</label>` : '';
+      rootEl.innerHTML = rows
+        ? `<div class="fms-scroll"><div class="fms-head"><div><h3>${esc(T('fw_title', 'Forms and Workflows'))}</h3></div><div class="fms-head-actions">${archived}</div></div><div class="fms-list" role="list">${rows}</div>${starts}</div>`
+        : `<div class="fms-scroll"><div class="fms-head"><div><h3>${esc(T('fw_first', 'Create your first form or workflow'))}</h3></div><div class="fms-head-actions">${archived}</div></div>${starts.replace('<div class="fms-start">', '<div>')}</div>`;
+    }
+
+    // --- Call scripts and staff workflows: the flows API and the flow editor ----------------------------------------
+    const flowsBase = () => new URL((clean(root.PlatformAPI?.baseUrl?.()) || `${location.origin}/v1/platform`).replace(/\/platform\/?$/, '/flows'), location.href).href.replace(/\/$/, '');
+    const flowsApi = (path, options) => {
+      const url = `${flowsBase()}/organizations/${encodeURIComponent(orgId)}${path}`;
+      if (root.PlatformAPI?.request) return root.PlatformAPI.request(url, options);
+      return fetch(url, { method: options?.method || 'GET', credentials: 'include', headers: options?.body ? { 'Content-Type': 'application/json' } : {}, body: options?.body ? JSON.stringify(options.body) : undefined })
+        .then(async (response) => { const data = await response.json().catch(() => ({})); if (!response.ok) { const error = new Error(data?.message || data?.error || `HTTP ${response.status}`); error.status = response.status; throw error; } return data; });
+    };
+    let flowEditorPending = null;
+    function flowEditor(){
+      if (root.FirstMateFlowEditor && root.FirstMateFlowScriptEditor) return Promise.resolve(root.FirstMateFlowEditor);
+      if (!flowEditorPending) {
+        // On the portal page both editors wait until one opens (docs/architecture/lazy-apps.md); elsewhere they load from /libraries.
+        const apps = root.FirstMateEmbeddableApps;
+        const needed = typeof apps?.need === 'function' ? Promise.all([apps.need('FirstMateFlowEditor'), apps.need('FirstMateFlowScriptEditor')]).catch(() => null) : Promise.resolve();
+        flowEditorPending = needed
+          .then(() => loadScript('/libraries/flows/flow-player.js', () => !!root.FirstMateFlows))
+          .then(() => loadScript('/libraries/flows/flow-editor.js', () => !!root.FirstMateFlowEditor))
+          .then(() => loadScript('/libraries/flows/flow-script-editor.js', () => !!root.FirstMateFlowScriptEditor))
+          .then(() => root.FirstMateFlowEditor)
+          .catch((error) => { flowEditorPending = null; throw new Error(T('fw_editor_missing', 'The flow editor could not be loaded.')); });
+      }
+      return flowEditorPending;
+    }
+    async function loadFlows(){
+      if (ctx.flows === false) { state.flowsAllowed = false; return; }
+      try {
+        const data = await flowsApi(`/flows${state.flowsArchived ? '?archived=1' : ''}`);
+        state.flowsAllowed = true;
+        state.flowsCanEdit = data.can_edit === true;
+        state.flows = Array.isArray(data.flows) ? data.flows : [];
+        state.flowTemplates = Array.isArray(data.templates) ? data.templates : [];
+      } catch (_) { state.flowsAllowed = false; state.flows = []; }
+    }
+    async function editFlow(flowId, options = {}){
+      const reload = async () => { await loadFlows(); if (state.view === 'library' && !destroyed) renderLibrary(); };
+      try {
+        const map = await flowEditor();
+        const script = root.FirstMateFlowScriptEditor;
+        const readOnly = !state.flowsCanEdit;
+        // The script editor first (docs/architecture/flows.md); its Map view opens the flowchart editor.
+        if (!script) return void map.open(flowId, { readOnly, ...options, onSave: reload });
+        script.open(flowId, { readOnly, ...options, orgId, onSave: reload,
+          onSwitchToMap: (definition, editorState) => map.open(editorState?.flowId || flowId, { readOnly, ...(editorState?.flowId || flowId ? {} : { definition }), onSave: reload }) });
+      } catch (error) { toast(T('fw_failed', 'That did not work.'), error.message, false); }
     }
     async function createFrom(templateId){
       try {
@@ -386,12 +482,12 @@
         return answer?.flow?.definition?.kind === 'agentic' ? root.FirstMateAgenticFlow : null;
       } catch (_) { return null; }
     }
-    function openEditor(form){
+    function openEditor(form, tab = 'preview'){
       state.view = 'editor';
       state.form = form;
       state.draft = clone(form.definition);
       state.name = form.name;
-      state.tab = 'preview';
+      state.tab = tab;
       state.openItem = '';
       state.animate = '';
       state.palette = '';
@@ -435,7 +531,7 @@
       screen.body.className = 'fms-root fms-fs-agent';
       screen.body.replaceChildren();
       flowHandle = player.open(screen.body, {
-        orgId, flowId: BUILDER_FLOW, subject: { form_id: form.id }, open: 'preview', card: true, style: { chat_side: 'left', chat_width: 30 },
+        orgId, flowId: BUILDER_FLOW, subject: { form_id: form.id }, open: state.tab, card: true, style: { chat_side: 'left', chat_width: 30 },
         back: { label: 'Forms', run: () => void act({ dataset: { act: 'back' } }) },
         bar: { before: formBar, after: publishButton },
         tabs: () => offeredWidgets().map(([id]) => id),
@@ -830,6 +926,8 @@
         ${state.form.has_unpublished_changes || dirty ? '<div class="fms-issues" style="color:#b54708;border-color:#fedf89;background:#fffcf5"><b>You have unpublished changes</b>Visitors still see the last published version until you publish.</div>' : ''}
         <div class="fms-section"><h4>Embed on any website</h4><p>Paste this where the form should appear. It adapts to the space it is given and never needs updating when you republish.</p>
           <div class="fms-code-box"><textarea class="fms-in" rows="3" readonly data-copy-source="embed">${esc(snippet)}</textarea><button type="button" class="fms-btn" data-act="copy" data-copy="embed"><i aria-hidden="true" class="fas fa-copy"></i> Copy</button></div></div>
+        <div class="fms-section"><h4>Allowed websites</h4><p>Only these websites can show the form. Leave it empty to allow any website. The share link always works. Changes apply at once, without publishing.</p>
+          <div class="fms-code-box"><textarea class="fms-in" rows="2" data-domains placeholder="example.com, *.example.com">${esc((state.form.embed?.allowed_domains || []).join(', '))}</textarea><button type="button" class="fms-btn" data-act="domains"><i aria-hidden="true" class="fas fa-check"></i> Save</button></div></div>
         <div class="fms-section"><h4>Share a link</h4><p>A hosted page for texts, emails, social posts and QR codes.</p>
           <div class="fms-code-box"><input class="fms-in" readonly data-copy-source="link" value="${esc(shareLink())}"><button type="button" class="fms-btn" data-act="copy" data-copy="link"><i aria-hidden="true" class="fas fa-copy"></i> Copy</button><a class="fms-btn" href="${esc(shareLink())}" target="_blank" rel="noopener"><i aria-hidden="true" class="fas fa-arrow-up-right-from-square"></i> Open</a></div></div>
         <div class="fms-section"><h4>On your FirstMate website</h4><p>In the website editor, this form appears under Elements. Drag it onto any page.</p></div>
@@ -870,6 +968,37 @@
       switch (action) {
         case 'create': { target.disabled = true; await createFrom(target.dataset.template); target.disabled = false; return; }
         case 'open': return openEditor(state.forms.find((form) => form.id === target.dataset.id));
+        case 'embed': return openEditor(state.forms.find((form) => form.id === target.dataset.id), 'settings');
+        case 'start-tab': state.creating = target.dataset.start; return renderLibrary();
+        case 'flow-open': return editFlow(target.dataset.id);
+        case 'flow-blank': {
+          try { const editor = await flowEditor(); return editFlow(null, { definition: editor.blankFlow(target.dataset.kind) }); }
+          catch (error) { toast(T('fw_failed', 'That did not work.'), error.message, false); return; }
+        }
+        case 'flow-template': {
+          const template = state.flowTemplates.find((entry) => entry.id === target.dataset.id);
+          if (!template) return;
+          const definition = clone(template.definition || {});
+          definition.metadata = { ...(definition.metadata || {}), template_id: template.id, created_from: template.id };
+          return editFlow(null, { definition });
+        }
+        case 'flow-archive': {
+          const restoring = target.dataset.archived === '1';
+          const flow = state.flows.find((entry) => entry.id === target.dataset.id);
+          if (!flow) return;
+          if (!restoring) {
+            const question = T('fw_archive_confirm', 'Archive "{name}"? It leaves the New menu and is no longer offered; runs already made keep it.', { name: flow.name || flow.id });
+            if (!(await (ctx.confirm ? ctx.confirm(question, { danger: true }) : Promise.resolve(root.confirm(question))))) return;
+          }
+          target.disabled = true;
+          try {
+            await flowsApi(`/flows/${encodeURIComponent(flow.id)}/archive`, { method: 'POST', body: { archived: !restoring } });
+            root.dispatchEvent(new CustomEvent('fm:flows:changed'));
+            toast(restoring ? T('fw_restored', 'Restored') : T('fw_archived_done', 'Archived'), flow.name || '', true);
+            await loadFlows(); renderLibrary();
+          } catch (error) { target.disabled = false; toast(T('fw_failed', 'That did not work.'), error.message, false); }
+          return;
+        }
         case 'back': await flush(); ctx.onNavigate?.(''); return load();
         case 'publish': return publish();
         case 'duplicate': {
@@ -889,6 +1018,12 @@
           await flush();
           try { state.form = await track(api.update(orgId, state.form.id, { enabled: state.form.status === 'paused' })); refreshStatus(); renderTab(); }
           catch (error) { toast('Could not update', error.message, false); }
+          return;
+        }
+        case 'domains': {
+          const value = $e('[data-domains]')?.value || '';
+          try { state.form = await track(api.update(orgId, state.form.id, { embed: { allowed_domains: value } })); renderTab(); toast('Allowed websites saved', (state.form.embed?.allowed_domains || []).length ? 'Only those websites can show this form.' : 'Any website can show this form.', true); }
+          catch (error) { toast('Could not save', error.message, false); }
           return;
         }
         case 'rotate': {
@@ -1008,7 +1143,7 @@
       const target = event.target.closest('[data-act]');
       if (!target || target.disabled || !event.currentTarget.contains(target)) return;
       // Controls inside a row act on their own; the row itself opens.
-      if (['open', 'item-toggle'].includes(target.dataset.act) && event.target.closest('button,a,input,select,textarea') && event.target.closest('button,a,input,select,textarea') !== target) return;
+      if (['open', 'flow-open', 'item-toggle'].includes(target.dataset.act) && event.target.closest('button,a,input,select,textarea') && event.target.closest('button,a,input,select,textarea') !== target) return;
       event.preventDefault();
       void act(target);
     }
@@ -1019,6 +1154,7 @@
       const el = event.target;
       // Blurring a field fires "change" with nothing new. Skipping those keeps the preview from
       // repainting under a click the user has just made in it.
+      if (el.matches('[data-flows-archived]')) { if (event.type !== 'change') return; state.flowsArchived = el.checked; void loadFlows().then(() => { if (state.view === 'library' && !destroyed) renderLibrary(); }); return; }
       if (el.matches('[data-name]')) { if (state.name === el.value) return; state.name = el.value; return touch(); }
       if (state.view !== 'editor') return;
       if (el.dataset.font !== undefined) {
@@ -1151,13 +1287,18 @@
 
     async function load(){
       try {
-        const [context, forms] = await Promise.all([state.context || api.context(orgId), api.list(orgId)]);
+        // Website forms need manage_company_settings on the server: where the person lacks it the list has the rest.
+        const formsWanted = ctx.forms !== false && !!api;
+        const [formsPart] = await Promise.all([
+          formsWanted ? Promise.all([state.context || api.context(orgId), api.list(orgId)]).catch((error) => (error?.status === 403 || error?.code === 'forbidden' || ctx.flows !== false ? null : Promise.reject(error))) : null,
+          loadFlows()
+        ]);
         if (destroyed) return;
-        state.context = context;
-        state.forms = forms;
+        state.formsAllowed = !!formsPart;
+        if (formsPart) { state.context = formsPart[0]; state.forms = formsPart[1]; }
         const requested = clean(ctx.initialFormId);
         ctx.initialFormId = '';
-        const form = requested && forms.find((entry) => entry.id === requested);
+        const form = requested && state.formsAllowed && state.forms.find((entry) => entry.id === requested);
         if (form) openEditor(form); else renderLibrary();
       } catch (error) {
         rootEl.innerHTML = `<div class="fms-loading">${esc(error.message || 'Could not load forms.')}</div>`;
@@ -1179,10 +1320,11 @@
       }
     };
     controllers.set(host, controller);
-    if (!api) rootEl.innerHTML = '<div class="fms-loading">Forms are unavailable in this session.</div>';
+    if (!api && ctx.flows === false) rootEl.innerHTML = '<div class="fms-loading">Forms are unavailable in this session.</div>';
     else void load();
     return controller;
   }
 
   root.FirstMateFormsSettings = { mount };
+  root.FirstMateFormsAndWorkflows = root.FirstMateFormsSettings;
 })(window);

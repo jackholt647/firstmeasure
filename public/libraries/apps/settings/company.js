@@ -1423,7 +1423,7 @@
       { id:'app_flags', allowed:canAppFlags, icon:'fas fa-code', term:'settings.developer_settings_tab', title:(globalThis.PlatformLanguage?.text("settings","developer_settings_title","Developer Settings") ?? "Developer Settings"), subtitle:(globalThis.PlatformLanguage?.text("settings","developer_settings_subtitle","Developer tools, feature flags, and app configuration.") ?? "Developer tools, feature flags, and app configuration."), tabId:'csTabAppFlags', paneId:'csPaneAppFlags' },
       { id:'pricebook', allowed:canPricebook, icon:'fas fa-book', term:'pricebook.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_f574625863d5b7","Pricebook") ?? "Pricebook"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_c23b3b22698ba1","Manage the organization price book, global references, variants, and artifact pricing rules.") ?? "Manage the organization price book, global references, variants, and artifact pricing rules."), tabId:'csTabPricebook', paneId:'csPanePricebook' },
       { id:'materials', allowed:canMaterials, icon:'fas fa-boxes-stacked', title:(globalThis.PlatformLanguage?.text("settings","material_calculations_section","Material calculations") ?? "Material calculations"), subtitle:(globalThis.PlatformLanguage?.text("settings","material_calculations_section_subtitle","How materials and labor are worked out from a measurement report, and the columns on the Materials tab.") ?? "How materials and labor are worked out from a measurement report, and the columns on the Materials tab."), tabId:'csTabMaterials', paneId:'csPaneMaterials' },
-      { id:'forms', allowed:canForms, icon:'fas fa-clipboard-list', term:'leads.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_0ce14becb3e688","Forms and Workflows") ?? "Forms and Workflows"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_c0fdf0bcb06edc","Website forms and workflows that capture leads and book work.") ?? "Website forms and workflows that capture leads and book work."), tabId:'csTabForms', paneId:'csPaneForms' },
+      { id:'forms', allowed:canForms, icon:'fas fa-clipboard-list', term:'leads.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_0ce14becb3e688","Forms and Workflows") ?? "Forms and Workflows"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_forms_workflows_sub","Website forms, call scripts and staff workflows.") ?? "Website forms, call scripts and staff workflows."), tabId:'csTabForms', paneId:'csPaneForms' },
       // Lead Import (GP-588): the branch lead inbox and lead services, a category of its own beside Forms and Workflows.
       { id:'lead_import', allowed:canLeadImport, icon:'fas fa-envelope', term:'leads.lead_import_view', title:(globalThis.PlatformLanguage?.text("settings","m_6e6f9d1c57bf50","Lead Import") ?? "Lead Import"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_ea949dd8138fa3","The lead inbox and lead services that bring in new leads.") ?? "The lead inbox and lead services that bring in new leads."), tabId:'csTabLeadImport', paneId:'csPaneLeadImport' },
       { id:'billing', allowed:canBilling || canPlatformBilling, icon:'fas fa-credit-card', term:'billing.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_831d8d28763333","Billing") ?? "Billing"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_15b15ae2348691","Manage plan billing, balance, and automatic top-ups.") ?? "Manage plan billing, balance, and automatic top-ups."), tabId:'csTabBilling', paneId:'csPaneBilling' },
@@ -10985,13 +10985,15 @@
       });
     }
 
-    // Forms and Workflows: the forms library (libraries/apps/settings/forms.js), which owns its own editor; this only
-    // hosts it. Lead Import is its own category since GP-588 (renderLeadImport).
+    // Forms and Workflows: the one Forms and Workflows library (libraries/apps/settings/forms.js), the same component
+    // CRM settings shows: website forms, call scripts and staff workflows, each with its own editor; this only hosts it
+    // behind this category's own gate (canForms). Lead Import is its own category since GP-588 (renderLeadImport).
     async function renderForms(){
       if (!paneForms) return;
       const orgId = String(window.__APP?.userOrgId || '').trim();
       const branchId = String(window.Portal?.branchModules?.currentBranchId?.() || window.__APP?.userBranchId || 'default').trim() || 'default';
-      if (!orgId || !window.FirstMateFormsSettings?.mount) {
+      const library = window.FirstMateFormsAndWorkflows || window.FirstMateFormsSettings;
+      if (!orgId || !library?.mount) {
         paneForms.innerHTML = `<div class="li-muted">${(globalThis.PlatformLanguage?.htmlText("settings","m_6e1995178397cb","Forms are unavailable in this session.") ?? "Forms are unavailable in this session.")}</div>`;
         return;
       }
@@ -11007,7 +11009,7 @@
         catch { return []; }
       })();
       const logo = state.logo ? (() => { try { return new URL(portalAssetUrl(state.logo), location.href).href; } catch { return ''; } })() : '';
-      window.FirstMateFormsSettings.mount(panelForms, {
+      library.mount(panelForms, {
         orgId,
         branchId,
         initialFormId: routed.settingsEntity.replace(/^form:/, ''),

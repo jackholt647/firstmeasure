@@ -109,6 +109,23 @@
   function siblingUrl(path){
     try { return new URL(path, SCRIPT_SRC || new URL('/libraries/forms-embed/firstmate-forms-embed.js', location.href)).href; } catch { return path; }
   }
+  // Forms are public flows (flows-build-plan.md, phase 3): when the server sends a form's `flow` (platform.flows_forms),
+  // the public page style plays it (libraries/flows/styles/public-page.js) with the public blocks' renderers. They draw
+  // and send exactly what this file does; if they cannot load, this file's own renderer plays the form as before.
+  const FLOW_REV = '20261207-p3';
+  const flowScripts = ['../conditions/conditions.js', '../flows/blocks/public.js', '../flows/styles/public-page.js'];
+  let flowLoading = null;
+  function ensureFlowPlayer(){
+    if (root.FirstMatePublicPage && root.FirstMatePublicBlocks && root.FirstMateConditions) return Promise.resolve(true);
+    return flowLoading ||= flowScripts.reduce((chain, path) => chain.then(() => new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = `${siblingUrl(path)}?v=${FLOW_REV}`;
+      script.onload = resolve;
+      script.onerror = () => { script.remove(); reject(new Error('Could not load the form.')); };
+      document.head.append(script);
+    })), Promise.resolve()).then(() => !!(root.FirstMatePublicPage && root.FirstMatePublicBlocks && root.FirstMateConditions), () => { flowLoading = null; return false; });
+  }
+
   let pickerLoading = null;
   function ensurePicker(){
     if (root.FirstMateAvailability) return Promise.resolve();
@@ -771,9 +788,13 @@
       start({ name: options.name || '', presentation: options.definition.presentation, steps: options.definition.steps });
       controller.ready = Promise.resolve(controller);
     } else {
-      controller.ready = transport.load().then((form) => {
+      controller.ready = transport.load().then(async (form) => {
         if (destroyed) return controller;
-        start(form);
+        if (form.flow && options.flows !== false && await ensureFlowPlayer() && !destroyed) {
+          const player = root.FirstMatePublicPage.play({ flow: form.flow, wrap, mount, transport, emit, track });
+          Object.assign(controller, { update: player.update, goToStep: player.goToStep, reset: player.reset, flow: player.flow,
+            destroy(){ destroyed = true; player.destroy(); shadow.innerHTML = ''; } });
+        } else start(form);
         track('view');
         emit('ready', { name: form.name });
         return controller;
