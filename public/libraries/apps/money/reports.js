@@ -114,7 +114,7 @@
     const label = typeof data.categoryLabel === 'function' ? data.categoryLabel : (id) => clean(id).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
     const payments = (Array.isArray(summary.payments) ? summary.payments : [])
       .filter((payment) => clean(payment.direction, 'inbound') === 'inbound' && !UNPAID.includes(clean(payment.status).toLowerCase()))
-      .map((payment) => ({ key:keyOf(clean(payment.received_at, payment.settled_at, payment.created_at)), amount:cents(payment.amount_cents), method:clean(payment.method?.label, payment.method?.type, payment.kind).replace(/_/g, ' '), status:clean(payment.status, 'settled').replace(/_/g, ' ') }));
+      .map((payment) => ({ key:keyOf(clean(payment.received_at, payment.settled_at, payment.created_at)), amount:cents(payment.amount_cents), method:clean(payment.method?.label, payment.method?.type, payment.kind).replace(/_/g, ' '), status:clean(payment.status, 'settled').replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()) }));
     const refunds = (Array.isArray(data.events) ? data.events : [])
       .filter((event) => clean(event.type, event.event_type) === 'payment.refunded')
       .map((event) => ({ key:keyOf(event.created_at), amount:Math.abs(cents(event.payload?.amount_cents)), reason:clean(event.payload?.reason) }))
@@ -263,8 +263,10 @@
     return [1, 2, 2.5, 5, 10].map((m) => m * step).find((m) => m >= value) || value;
   }
 
+  // Drawn at the width it is shown at (chartWidth, measured by draw), so text and dots are never stretched.
+  let chartWidth = 640;
   function columnChart(series, { flow = false } = {}){
-    const W = 640, H = 220, L = 52, R = 8, T = 10, B = 24;
+    const W = chartWidth, H = W < 480 ? 180 : 220, L = 52, R = 8, T = 10, B = 24;
     const top = niceMax(Math.max(1, ...series.map((s) => flow ? Math.max(s.in, s.balance) : s.value)));
     const bottom = flow ? -niceMax(Math.max(0, ...series.map((s) => Math.max(s.out, -s.balance)))) || 0 : 0;
     const y = (v) => T + (top - v) / (top - bottom || 1) * (H - T - B);
@@ -283,7 +285,7 @@
     }).join('');
     const line = flow && series.length > 1 ? `<polyline class="fmr-line" points="${series.map((s, i) => `${(L + band * i + band / 2).toFixed(1)},${y(s.balance).toFixed(1)}`).join(' ')}"/>${series.map((s, i) => `<circle class="fmr-dot" cx="${(L + band * i + band / 2).toFixed(1)}" cy="${y(s.balance).toFixed(1)}" r="3.5"/>`).join('')}` : '';
     const legend = flow ? `<div class="fmr-legend"><span><i class="in"></i>${esc(t('money_in', 'Money in'))}</span><span><i class="out"></i>${esc(t('money_out', 'Money out'))}</span><span><i class="line"></i>${esc(t('running_balance', 'Running balance'))}</span></div>` : '';
-    return `<svg class="fmr-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(series.map((s) => flow ? `${s.label} ${money(s.net)}` : `${s.label} ${money(s.value)}`).join(', '))}">${ticks}${marks}${line}</svg>${legend}`;
+    return `<svg class="fmr-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(series.map((s) => flow ? `${s.label} ${money(s.net)}` : `${s.label} ${money(s.value)}`).join(', '))}">${ticks}${marks}${line}</svg>${legend}`;
   }
 
   function barList(series){
@@ -350,14 +352,14 @@
     }
     const r = report(mem.kind, ctx.data(), mem.range);
     const docsReady = !!rootWindow.DocumentsAPI;
-    const download = ctx.canGenerate && docsReady && !r.unavailable
+    const download = ctx.canGenerate && docsReady && !r.unavailable && !r.empty
       ? `<div class="fmr-download">${mem.made ? `<a class="fmr-made" href="${esc(rootWindow.DocumentsAPI.documents.pdfUrl(ctx.orgId, mem.made))}" target="_blank" rel="noopener"><i class="fas fa-check" aria-hidden="true"></i>${esc(t('open_pdf', 'Open PDF'))}</a>` : ''}<button type="button" class="fmr-btn primary" data-fmr-download ${mem.generating ? 'disabled' : ''}><i class="fas ${mem.generating ? 'fa-circle-notch fa-spin' : 'fa-download'}" aria-hidden="true"></i>${esc(mem.generating ? t('making', 'Making PDF…') : t('download', 'Download PDF'))}</button></div>`
       : '';
     const body = r.unavailable
       ? `<div class="fmr-state"><i class="fas fa-lock" aria-hidden="true"></i>${esc(t('labor_unavailable', 'Payroll and the time clock are not available to you for this project.'))}</div>`
       : r.empty
         ? `<div class="fmr-state"><i class="fas fa-chart-column" aria-hidden="true"></i>${esc(t('empty', 'Nothing in these dates.'))}</div>`
-        : `<div class="fmr-figs">${r.figures.map((f) => `<div class="fmr-fig ${f.tone || ''}"><span>${esc(f.label)}</span><strong>${esc(f.value)}</strong></div>`).join('')}</div>
+        : `<div class="fmr-figs n${r.figures.length}">${r.figures.map((f) => `<div class="fmr-fig ${f.tone || ''}"><span>${esc(f.label)}</span><strong>${esc(f.value)}</strong></div>`).join('')}</div>
           ${r.chart && (r.chart.series ? r.chart.series.length : true) ? `<div class="fmr-chart">${chartHtml(r.chart)}</div>` : ''}
           ${r.rows.length ? `<div class="fmr-table-wrap"><div class="fmr-label">${esc(r.rowsTitle)}</div><table class="fmr-table"><thead><tr>${r.columns.map(([key, label], i) => `<th${i && i === r.columns.length - 1 ? ' class="num"' : ''}>${esc(label)}</th>`).join('')}</tr></thead><tbody>${r.rows.slice(0, 200).map((row) => `<tr>${r.columns.map(([key], i) => `<td${i && i === r.columns.length - 1 ? ' class="num"' : ''}>${esc(row[key])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}`;
     return `<div class="fmr-head"><div><h3>${esc(r.title)}</h3><p>${esc(r.period)}</p></div></div>${rangeHtml(mem)}${body}${download}`;
@@ -369,6 +371,9 @@
     if (list) root.querySelector('[data-fmr-list]').innerHTML = listHtml(mem, data, !!rootWindow.DocumentsAPI);
     else root.querySelectorAll('[data-fmr-kind]').forEach((button) => { const on = button.dataset.fmrKind === mem.kind; button.classList.toggle('on', on); button.setAttribute('aria-pressed', String(on)); });
     const pane = root.querySelector('[data-fmr-pane]');
+    const style = getComputedStyle(pane);
+    const inner = pane.clientWidth - parseFloat(style.paddingLeft || 0) - parseFloat(style.paddingRight || 0) - 26;
+    if (inner > 0) chartWidth = Math.max(260, Math.round(inner));
     pane.innerHTML = paneHtml(mem, ctx);
     pane.scrollTop = 0;
   }
@@ -409,6 +414,7 @@
         created = await docsApi.documents.createForProject(ctx.orgId, ctx.projectId, { document_type:'report', template_id:TEMPLATE_ID, title, params:tableParams });
       } catch (error) {
         // Without the report table template (an older library) the project's job cost report is still made.
+        if (error?.status !== 404 && !/template/i.test(clean(error?.data?.error, error?.data?.code))) throw error;
         console.warn('Financial report template unavailable; making the job cost report', error);
         created = await docsApi.documents.createForProject(ctx.orgId, ctx.projectId, { document_type:'report', title, params:{ report_title:`${r.title} (${r.period})`, ...period } });
       }
@@ -502,7 +508,7 @@
       .fmr-fig.bad strong{color:var(--fm-danger,#d92d20)}
       .fmr-fig.warn strong{color:var(--fm-warning,#b54708)}
       .fmr-chart{border:1px solid var(--fm-border,#eaecf0);border-radius:12px;padding:12px 12px 8px;background:var(--fm-surface,#fff)}
-      .fmr-svg{display:block;width:100%;height:220px;overflow:visible}
+      .fmr-svg{display:block;max-width:100%;height:auto;overflow:visible}
       .fmr-tick line{stroke:var(--fm-border,#eaecf0);stroke-width:1;vector-effect:non-scaling-stroke}
       .fmr-tick line.zero{stroke:var(--fm-border-strong,#d0d5dd)}
       .fmr-tick text,.fmr-x{fill:var(--fm-text-3,#667085);font-size:10.5px;font-variant-numeric:tabular-nums}
@@ -555,7 +561,7 @@
       .fmr-doc>i{color:var(--fm-text-3,#667085)}
       @container (min-width:641px){
         .fmr-modal{height:min(700px,100%)}
-        .fmr-modal>[class$="modal-body"]{padding:0;overflow:hidden;display:block}
+        .fmr-modal>[class$="modal-body"]{flex:1 1 auto;padding:0;overflow:hidden;display:block}
         .fmr-modal>[class$="modal-body"]>div{height:100%}
       }
       /* Phone (the dialog is the version's tray): the reports are a row of tabs over one column that scrolls, with
@@ -576,8 +582,10 @@
         .fmr-item.past::before{display:none}
         .fmr-pane{overflow:visible;padding:14px 14px 0;gap:12px}
         .fmr-figs{grid-template-columns:repeat(2,minmax(0,1fr))}
-        .fmr-fig strong{font-size:17px}
-        .fmr-svg{height:180px}
+        .fmr-figs.n3{grid-template-columns:repeat(3,minmax(0,1fr))}
+        .fmr-fig{padding:9px 10px}
+        .fmr-fig span{font-size:10.5px}
+        .fmr-fig strong{font-size:16px}
         .fmr-dates{width:100%}
         .fmr-dates label{flex:1}
         .fmr-dates input{flex:1;min-width:0}
