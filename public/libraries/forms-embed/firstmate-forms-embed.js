@@ -76,13 +76,23 @@
     }
   }
   async function call(baseUrl, path, options = {}){
-    const res = await fetch(`${baseUrl.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`, {
-      method: options.method || 'GET',
-      body: options.body ? JSON.stringify(options.body) : undefined,
-      cache: 'no-store',
-      credentials: 'omit',
-      headers: { Accept: 'application/json', ...(options.body ? { 'Content-Type': 'application/json' } : {}) }
-    });
+    let res;
+    try {
+      res = await fetch(`${baseUrl.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`, {
+        method: options.method || 'GET',
+        body: options.body ? JSON.stringify(options.body) : undefined,
+        cache: 'no-store',
+        credentials: 'omit',
+        headers: { Accept: 'application/json', ...(options.body ? { 'Content-Type': 'application/json' } : {}) }
+      });
+    } catch {
+      // The browser's own text ("Failed to fetch") means nothing to a visitor.
+      const error = new Error('We could not reach the server. Check your connection and try again.');
+      error.status = 0;
+      error.code = 'network';
+      error.issues = [];
+      throw error;
+    }
     const text = await res.text();
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch {}
@@ -114,7 +124,7 @@
   // Forms are public flows (flows-build-plan.md, phase 3): when the server sends a form's `flow` (platform.flows_forms),
   // the public page style plays it (libraries/flows/styles/public-page.js) with the public blocks' renderers. They draw
   // and send exactly what this file does; if they cannot load, this file's own renderer plays the form as before.
-  const FLOW_REV = '20261208-gp632';
+  const FLOW_REV = '20261208-gp632b';
   const flowScripts = ['../conditions/conditions.js', '../flows/blocks/public.js', '../flows/styles/public-page.js'];
   let flowLoading = null;
   function ensureFlowPlayer(){
