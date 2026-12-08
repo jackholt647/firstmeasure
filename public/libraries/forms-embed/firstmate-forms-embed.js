@@ -64,6 +64,8 @@
   const conditionsMatch = (conditions, answers) => (conditions || []).every((condition) => conditionMatches(condition, answers));
 
   // --- Transport ------------------------------------------------------------
+  // The visitor's own time zone: a company that has not set one offers and books times in it, not in UTC.
+  const visitorZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; } };
   function defaultBaseUrl(){
     try {
       const src = new URL(SCRIPT_SRC || location.href, location.href);
@@ -97,7 +99,7 @@
     const base = `public/${encodeURIComponent(key)}`;
     return {
       load: () => call(baseUrl, base).then((data) => data.form),
-      availability: (item, date, address) => call(baseUrl, `${base}/availability?${new URLSearchParams({ item_id: item.id, date, ...(address ? { address } : {}) })}`),
+      availability: (item, date, address) => call(baseUrl, `${base}/availability?${new URLSearchParams({ item_id: item.id, date, ...(address ? { address } : {}), ...(visitorZone() ? { tz: visitorZone() } : {}) })}`),
       measure: (item, address) => call(baseUrl, `${base}/measurement`, { method: 'POST', body: { item_id: item.id, address } }),
       submit: (payload) => call(baseUrl, `${base}/submit`, { method: 'POST', body: payload }),
       // Anonymous counts of views, starts and steps reached. Best effort; never blocks the visitor.
@@ -686,7 +688,7 @@
       }
       state.submissionId ||= (crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`);
       try {
-        const result = await transport.submit({ answers, measurements, submission_id: state.submissionId, page_url: location.href.slice(0, 2000), referrer: document.referrer.slice(0, 2000), ...(honeypot ? { website_url: honeypot } : {}), ...(preview ? { definition: options.definition } : {}) });
+        const result = await transport.submit({ answers, measurements, submission_id: state.submissionId, ...(visitorZone() ? { time_zone: visitorZone() } : {}), page_url: location.href.slice(0, 2000), referrer: document.referrer.slice(0, 2000), ...(honeypot ? { website_url: honeypot } : {}), ...(preview ? { definition: options.definition } : {}) });
         state.result = result;
         state.busy = false;
         paint();
@@ -791,7 +793,7 @@
       controller.ready = transport.load().then(async (form) => {
         if (destroyed) return controller;
         if (form.flow && options.flows !== false && await ensureFlowPlayer() && !destroyed) {
-          const player = root.FirstMatePublicPage.play({ flow: form.flow, wrap, mount, transport, emit, track });
+          const player = root.FirstMatePublicPage.play({ flow: form.flow, mapsKey: form.maps_key, wrap, mount, transport, emit, track });
           Object.assign(controller, { update: player.update, goToStep: player.goToStep, reset: player.reset, flow: player.flow,
             destroy(){ destroyed = true; player.destroy(); shadow.innerHTML = ''; } });
         } else start(form);
