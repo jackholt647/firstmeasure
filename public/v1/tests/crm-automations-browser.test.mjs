@@ -137,6 +137,35 @@ async function shot(page, name) {
 const template = async () => (await inject('GET', templateUrl())).template;
 const crmAutomations = (definition) => definition.work_plan.root_nodes[0].children.map((stage) => [stage.id, stage.children.filter((child) => child.metadata?.crm_automation).map((child) => child.title)]);
 
+// Opens the lowest row whose head shows in the list, then measures where the opened item sits in the list's own scroller.
+async function openLowRowAndMeasure(page, scope = ''){
+  const ref = await page.evaluate((scope) => {
+    const list = document.querySelector(`${scope} .fmau-list`), l = list.getBoundingClientRect();
+    const rows = [...list.querySelectorAll('.fmau-row')].filter((row) => { const b = row.getBoundingClientRect(); return b.height && b.top >= l.top && b.bottom <= l.bottom; });
+    return rows.at(-1)?.dataset.ref;
+  }, scope);
+  await page.locator(`${scope} .fmau-row[data-ref="${ref}"]`).click();
+  await page.waitForSelector(`${scope} [data-fmau-expanded="${ref}"] [data-fmau-words]`);
+  await page.waitForTimeout(1200);
+  return page.evaluate(({ scope, ref }) => {
+    const list = document.querySelector(`${scope} .fmau-list`), l = list.getBoundingClientRect();
+    const item = list.querySelector(`.fmau-item[data-item="${ref}"]`).getBoundingClientRect();
+    const head = list.querySelector(`.fmau-row[data-ref="${ref}"]`).getBoundingClientRect();
+    return { ref, scrollTop: list.scrollTop, listTop: l.top, listBottom: l.top + list.clientHeight, top: item.top, bottom: item.bottom, headTop: head.top, headBottom: head.bottom, windowScroll: scrollY };
+  }, { scope, ref });
+}
+function assertRevealed(m, label){
+  const room = m.listBottom - m.listTop, height = m.bottom - m.top;
+  if (height <= room) {
+    assert.ok(m.top >= m.listTop - 1 && m.bottom <= m.listBottom + 1, `${label}: ${m.ref} opened wholly in view (${Math.round(m.top)}..${Math.round(m.bottom)} in ${Math.round(m.listTop)}..${Math.round(m.listBottom)}, scrollTop ${m.scrollTop})`);
+    const above = m.top - m.listTop, below = m.listBottom - m.bottom;
+    assert.ok(Math.abs(above - below) < 40 || m.scrollTop === 0 || below < 12, `${label}: roughly centred (${Math.round(above)} above, ${Math.round(below)} below)`);
+  } else {
+    assert.ok(m.headTop >= m.listTop - 1 && m.headTop <= m.listTop + 24, `${label}: taller than the list, its head stays at the top (${Math.round(m.headTop)} vs ${Math.round(m.listTop)})`);
+  }
+  assert.equal(m.windowScroll, 0, `${label}: the list scrolls, not the window`);
+}
+
 test('CRM settings › Automations is the Automations app, and the CRM automation library manages a pipeline', async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   try {
@@ -159,6 +188,13 @@ test('CRM settings › Automations is the Automations app, and the CRM automatio
     assert.equal(await page.locator('.fm-settings-modal [data-settings-modal-tab="automations"]').getAttribute('aria-selected'), 'true', 'a stage menu lands on the Automations tab');
     assert.ok(await page.locator('.fm-settings-modal .crm-settings-window > .crm-fill').count() === 1, 'the app fills the settings panel');
     await shot(page, 'automations-app');
+
+    // ---- Opening a low row in the CRM settings window at 1004×768 scrolls the app's list, not the window ----
+    await page.setViewportSize({ width: 1004, height: 768 });
+    await page.waitForTimeout(300);
+    assertRevealed(await openLowRowAndMeasure(page, '.fm-settings-modal'), 'CRM settings 1004x768');
+    await shot(page, 'automations-reveal-1004');
+    await page.setViewportSize({ width: 1440, height: 900 });
 
     // ---- The CRM automation library: the editor the app opens, and its list ----
     await page.locator('.fm-settings-modal [data-settings-modal-close]').click();

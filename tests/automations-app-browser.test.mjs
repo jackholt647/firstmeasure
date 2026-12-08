@@ -49,6 +49,7 @@ function server(){
   const json = (status, body) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
   return {
     patches,
+    detailDelay: 0, // ms before one entry's detail answers, as on dev, where it lands after the row has started opening
     handle(request){
       const url = new URL(request.url());
       const match = url.pathname.match(/^\/v1\/automations\/organizations\/org_test\/(inventory(?:\/([^/]+))?|conversation)$/);
@@ -81,7 +82,10 @@ async function withApp(viewport, run, mountOptions = {}){
       const url = new URL(route.request().url());
       if (url.origin !== ORIGIN) return url.hostname.endsWith('cdnjs.cloudflare.com') ? route.continue().catch(() => route.abort()) : route.abort();
       if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: PAGE });
-      if (url.pathname.startsWith('/v1/')) return route.fulfill(api.handle(route.request()));
+      if (url.pathname.startsWith('/v1/')) {
+        if (api.detailDelay && route.request().method() === 'GET' && /\/inventory\/[^/]+$/.test(url.pathname)) await new Promise((done) => setTimeout(done, api.detailDelay));
+        return route.fulfill(api.handle(route.request()));
+      }
       try { return route.fulfill({ contentType: TYPES[path.extname(url.pathname)] || 'application/octet-stream', body: await readFile(path.join(PUBLIC, decodeURIComponent(url.pathname))) }); }
       catch { return route.fulfill({ status: 404, body: '' }); }
     });
@@ -115,6 +119,36 @@ const box = (page, selector) => page.$eval(selector, (el) => { const r = el.getB
 
 const ACTIVE = FIXTURE.entries.filter((entry) => entry.active !== false);
 const opacity = (page, selector) => page.$eval(selector, (el) => Number(getComputedStyle(el).opacity));
+
+// Opens the lowest row whose head shows in the list, then measures where the opened item sits in the list's own scroller.
+async function openLowRowAndMeasure(page, scope = '', { during } = {}){
+  const ref = await page.evaluate((scope) => {
+    const list = document.querySelector(`${scope} .fmau-list`), l = list.getBoundingClientRect();
+    const rows = [...list.querySelectorAll('.fmau-row')].filter((row) => { const b = row.getBoundingClientRect(); return b.height && b.top >= l.top && b.bottom <= l.bottom; });
+    return rows.at(-1)?.dataset.ref;
+  }, scope);
+  await page.locator(`${scope} .fmau-row[data-ref="${ref}"]`).click();
+  if (during) await during();
+  await page.waitForSelector(`${scope} [data-fmau-expanded="${ref}"] [data-fmau-words]`);
+  await page.waitForTimeout(2400);
+  return page.evaluate(({ scope, ref }) => {
+    const list = document.querySelector(`${scope} .fmau-list`), l = list.getBoundingClientRect();
+    const item = list.querySelector(`.fmau-item[data-item="${ref}"]`).getBoundingClientRect();
+    const head = list.querySelector(`.fmau-row[data-ref="${ref}"]`).getBoundingClientRect();
+    return { ref, scrollTop: list.scrollTop, listTop: l.top, listBottom: l.top + list.clientHeight, top: item.top, bottom: item.bottom, headTop: head.top, headBottom: head.bottom, windowScroll: scrollY };
+  }, { scope, ref });
+}
+function assertRevealed(m, label){
+  const room = m.listBottom - m.listTop, height = m.bottom - m.top;
+  if (height <= room) {
+    assert.ok(m.top >= m.listTop - 1 && m.bottom <= m.listBottom + 1, `${label}: ${m.ref} opened wholly in view (${Math.round(m.top)}..${Math.round(m.bottom)} in ${Math.round(m.listTop)}..${Math.round(m.listBottom)}, scrollTop ${m.scrollTop})`);
+    const above = m.top - m.listTop, below = m.listBottom - m.bottom;
+    assert.ok(Math.abs(above - below) < 40 || m.scrollTop === 0 || below < 12, `${label}: roughly centred (${Math.round(above)} above, ${Math.round(below)} below)`);
+  } else {
+    assert.ok(m.headTop >= m.listTop - 1 && m.headTop <= m.listTop + 24, `${label}: taller than the list, its head stays at the top (${Math.round(m.headTop)} vs ${Math.round(m.listTop)})`);
+  }
+  assert.equal(m.windowScroll, 0, `${label}: the list scrolls, not the window`);
+}
 
 test('desktop: the conversation on the page, one header row, thin rows of title and description, groups in order', async () => {
   await withApp({ width: 1600, height: 1000 }, async (page) => {
@@ -309,6 +343,25 @@ test('a ref in the address opens that automation; a stage asked for is marked', 
     assert.ok(await page.locator('[data-group="pipeline:tpl_sales"]').evaluate((el) => el.classList.contains('focus')));
     assert.ok(await page.locator('[data-group="pipeline:tpl_sales"] .fmau-stage[data-stage="appointment"]').evaluate((el) => el.classList.contains('focus')));
   }, { focus: { ref: 'A-6TJX', template_id: 'tpl_sales', stage_id: 'appointment' } });
+});
+
+test('opening a low row scrolls the list itself so the opened item shows whole, roughly centred; a tall one keeps its head', async () => {
+  // Settings › Automations at 1004×768 (what CRM settings gives it there), and a short list where the item is taller.
+  for (const [viewport, label] of [[{ width: 1004, height: 768 }, '1004x768'], [{ width: 1004, height: 460 }, 'short list']]) {
+    // On dev the opening had not got far when a fixed timer measured it (frames held back), so it centred a short item at the top:
+    // 'slow' stretches the opening to show the scroll does not depend on how far it has got.
+    const cases = [[0, 'no-preference'], [350, 'no-preference'], [900, 'no-preference'], [350, 'reduce'], [350, 'no-preference', 'reload'], [100, 'no-preference', '', 'slow']];
+    for (const [delay, motion, reload, slow] of cases) await withApp(viewport, async (page, api) => {
+      api.detailDelay = delay;
+      await page.emulateMedia({ reducedMotion: motion });
+      if (slow) await page.addStyleTag({ content: '.fmau-x{transition-duration:1.4s!important}' });
+      // A background refresh while it opens (the assistant finishing a turn, the CRM telling it to reload) redraws the list.
+      const during = reload ? () => page.evaluate(() => window.__app.reload()) : undefined;
+      const m = await openLowRowAndMeasure(page, '', { during });
+      assertRevealed(m, `${label}, detail after ${delay} ms, motion ${motion}${reload ? ', reloaded while opening' : ''}${slow ? ', slow opening' : ''}`);
+      if (label === '1004x768' && !delay) await shot(page, 'reveal-1004');
+    });
+  }
 });
 
 test('in Settings beside its nav: the conversation narrows first, the header stays compact, the switch on the title line', async () => {
