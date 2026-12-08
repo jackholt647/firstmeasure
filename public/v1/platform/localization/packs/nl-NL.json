@@ -2220,7 +2220,219 @@
     "review_full_structural_report": "Bekijk je volledige structuur- en exterieurmetingsrapport",
     "ext_scope_roof": "Dak",
     "ext_full_exterior": "Volledige buitenkant",
-    "ext_full_exterior_info": "Informatie over het rapport volledige buitenkant"
+    "ext_full_exterior_info": "Informatie over het rapport volledige buitenkant",
+    "order_measurements": "Metingen bestellen",
+    "hl_order_toggle": {
+      "message": " Kerstverlichting {v8}",
+      "format": "icu"
+    },
+    "hl_order_free": "Gratis",
+    "proposal_agent_prompt_tip": "Het model kan deze prompt, de projectgegevens en de foto's gebruiken die naar dit project zijn geüpload. Vertel wat je in de offerte wilt opnemen, wat je wilt benadrukken en welke klantspecifieke details het moet weten.",
+    "dictate_tooltip": "Dicteren",
+    "note_visibility_tooltip": "Zichtbaarheid",
+    "upload_media_tooltip": "Media uploaden",
+    "ext_example_photo": "Voorbeeld",
+    "ext_example_angle_alt": {
+      "message": "Voorbeeldfoto van {v0} van een huis",
+      "format": "icu"
+    },
+    "ext_example_angle_caption": {
+      "message": "Voorbeeld: {v0}",
+      "format": "icu"
+    },
+    "ext_example_angle_label": {
+      "message": "Bekijk een voorbeeldfoto van {v0}",
+      "format": "icu"
+    },
+    "ext_close_sample": "Voorbeeld sluiten",
+    "ext_structure_view_step": {
+      "message": "Structuur {v0} · Aanzicht {v1} van 8",
+      "format": "icu"
+    },
+    "ext_loop_animation": "Animatie: iemand loopt al filmend één volledige ronde om het huis",
+    "ext_rec_badge": "REC",
+    "ext_full_loop_badge": "Volledige ronde",
+    "ext_skip_video_upload": "Video-upload overslaan",
+    "ext_record_a_video_walkaround": "Neem een rondgangvideo op",
+    "ext_record_another_video": "Nog een video opnemen",
+    "ext_rec_structure_of": {
+      "message": "Structuur {number} van {count}",
+      "format": "icu"
+    },
+    "ext_rec_segment_count": {
+      "message": "{count, plural, one {# segment} other {# segmenten}}",
+      "format": "icu"
+    },
+    "ext_rec_capture_hint": "Leg elke zijde en elke hoek vast en houd het hele huis in beeld.",
+    "ext_next_structure": "Volgende structuur",
+    "ext_desk_done_recording": "Klaar",
+    "ext_desk_step_fit_house": "Ga ver genoeg naar achteren zodat het hele huis in beeld past.",
+    "ext_desk_step_all_sides": "Loop helemaal om het huis heen en leg alle zijden en hoeken vast.",
+    "ext_desk_step_hidden_extra": "Was iets niet goed te zien? Neem dan een extra video op vanuit een andere hoek.",
+    "ext_walk_one_full_loop": "Loop één volledige ronde.",
+    "ext_loop_steady_centered": " Loop rustig en gelijkmatig om het huis en houd het steeds in het midden van het beeld. Zorg dat de video alle zijden en details van het huis duidelijk laat zien.",
+    "ext_view_sample": "Voorbeeld bekijken",
+    "ext_video_intro_structures": {
+      "message": "Je neemt elk van de {v0} structuren apart op.",
+      "format": "icu"
+    },
+    "ext_review_video_count": {
+      "message": "{count, plural, one {# video controleren} other {# video's controleren}}",
+      "format": "icu"
+    },
+    "ext_desk_upload_photos": "Foto's uploaden",
+    "ext_photo_step_eight_angles": "Upload voor elk van de acht hoeken hierboven één buitenfoto van het huis.",
+    "ext_photo_step_extras": "Voeg extra foto's of een video toe om details te laten zien die op de acht foto's ontbreken of verborgen zijn.",
+    "ext_add_photos": "Foto's toevoegen",
+    "ext_skip_photo_upload": "Foto-upload overslaan",
+    "ext_additional_videos": "Extra video's",
+    "ext_video_walkaround_for": {
+      "message": "{v0}Rondgangvideo",
+      "format": "icu"
+    },
+    "ext_video_walkaround": "Rondgangvideo",
+    "ext_add_a_video_walkaround": "Een rondgangvideo toevoegen",
+    "ext_loop_upload_lead": "Loop met je telefoon één volledige ronde om het huis en upload de video hier. Als je via de FirstMate-app bestelt, wordt de video voor je opgenomen.",
+    "ext_record_structure": {
+      "message": "Structuur {v0} opnemen",
+      "format": "icu"
+    },
+    "ext_record_additional_videos": "Extra video's opnemen",
+    "ext_other_angles_hint": "Voeg andere hoeken toe van alles wat de video niet goed laat zien, zoals dakkapellen, aanbouwen of smalle zijpaden.",
+    "exteriors_under_6h_label": "Binnen 6 uur",
+    "exteriors_under_3h_label": "Binnen 3 uur",
+    "ext_order_full_exterior_price": {
+      "message": "Volledige buitenkant bestellen - {v0}",
+      "format": "icu"
+    },
+    "ext_desk_order": "Volledige buitenkant bestellen",
+    "ext_choose_full_exterior": "Kies Volledige buitenkant om dit rapport te bestellen.",
+    "ext_walkaround_each_structure": "Voeg voor elke structuur een rondgangvideo toe voordat je bestelt.",
+    "ext_walkaround_or_eight": "Voeg voor elke structuur een rondgangvideo of alle acht foto's toe voordat je bestelt.",
+    "ext_prices_unavailable": "We konden de prijzen voor Volledige buitenkant niet laden. Controleer je verbinding en probeer het opnieuw.",
+    "ext_structure_heading": {
+      "message": "Structuur {v0}",
+      "format": "icu"
+    },
+    "ext_structure_angle_alt": {
+      "message": "Structuur {v1}, {v2}",
+      "format": "icu"
+    },
+    "ext_no_photos_yet": "Nog geen foto's",
+    "ext_walkaround_structure_continue": {
+      "message": "Voeg een rondgangvideo van structuur {structure} toe om verder te gaan.",
+      "format": "icu"
+    },
+    "ext_walkaround_house_continue": "Voeg een rondgangvideo van het huis toe om verder te gaan.",
+    "review_full_exterior_report": "Bekijk je rapport volledige buitenkant",
+    "ext_walkaround_test_preview": "Alleen testvoorbeeld. Voeg een rondgangvideo van elke structuur toe voordat je een bestelling plaatst.",
+    "ext_please_wait": "Even geduld…",
+    "ext_order_full_exterior_amount": {
+      "message": "Volledige buitenkant bestellen · {amount}",
+      "format": "icu"
+    },
+    "ext_continue_to_capture": "Verder naar opnemen →",
+    "ext_loop_video_size": "Video's mogen elk maximaal 120 MB zijn. Neem de ronde op in kortere segmenten en upload die afzonderlijk.",
+    "ext_desk_close_preview": "Voorbeeld sluiten",
+    "ext_viewer_previous_photo": "Vorige foto",
+    "ext_viewer_next_photo": "Volgende foto",
+    "ext_viewer_use_as": "Gebruiken als",
+    "ext_viewer_photo_count": {
+      "message": "Foto {number} van {total}",
+      "format": "icu"
+    },
+    "ext_desk_role_other_angle": "Andere hoek",
+    "ext_desk_role_in_structure": {
+      "message": "{v0} · {v1}",
+      "format": "icu"
+    },
+    "ext_desk_role_walkaround": "Rondgang",
+    "ext_desk_choose_angle": "Kies een hoek…",
+    "ext_desk_preparing": "Voorbereiden…",
+    "ext_desk_waiting_to_upload": "Wacht op upload",
+    "ext_desk_uploading_percent": {
+      "message": "Uploaden {v0}%",
+      "format": "icu"
+    },
+    "ext_desk_uploaded": "Geüpload",
+    "ext_desk_use_as": "Dit bestand gebruiken als",
+    "ext_desk_remove": "Verwijderen",
+    "ext_desk_preview_file": {
+      "message": "Voorbeeld van {v0}",
+      "format": "icu"
+    },
+    "ext_desk_remove_file": {
+      "message": "{v0} verwijderen",
+      "format": "icu"
+    },
+    "ext_desk_upload_video_walkaround": "Een rondgangvideo uploaden",
+    "ext_desk_video_lead": "Neem een video van het hele huis op en upload die hier. Of upload vanaf je telefoon via app.1m8.ai.",
+    "ext_desk_photos_lead": "Upload voor elk van de acht hoeken hieronder één buitenfoto van het huis.",
+    "ext_desk_back_to_video_tip": "Terug naar de rondgangvideo",
+    "ext_desk_back_to_map": "Terug naar kaart",
+    "ext_desk_map_tip": "Terug naar de kaart om pins te verplaatsen of toe te voegen",
+    "ext_desk_view_angle_photo": {
+      "message": "Foto van {angle} bekijken",
+      "format": "icu"
+    },
+    "ext_desk_drop_photos": "Sleep je foto's hierheen",
+    "ext_desk_drop_structure": {
+      "message": "Sleep video's voor structuur {v0} hierheen",
+      "format": "icu"
+    },
+    "ext_desk_drop_videos": "Sleep je video's hierheen",
+    "ext_desk_video_limits": "MP4, MOV of WebM · maximaal 120 MB per video",
+    "ext_desk_video_limit_tip": "In 4K gefilmd? Neem op in 1080p of in kortere segmenten, zodat elke video onder 120 MB blijft.",
+    "ext_desk_choose_files": "Bestanden kiezen",
+    "ext_desk_record": "Opnemen",
+    "ext_desk_record_tip": "Opnemen met de camera van deze computer",
+    "ext_desk_chip_busy_structure": {
+      "message": "Structuur {v0} wordt geüpload",
+      "format": "icu"
+    },
+    "ext_desk_chip_busy": "Rondgangvideo wordt geüpload",
+    "ext_desk_chip_failed_structure": {
+      "message": "Structuur {v0}: uploaden mislukt",
+      "format": "icu"
+    },
+    "ext_desk_chip_failed": "Uploaden van rondgangvideo mislukt",
+    "ext_desk_chip_done": "Rondgangvideo geüpload",
+    "ext_desk_chip_angles_done": "Alle acht hoeken",
+    "ext_desk_chip_angles_structure": {
+      "message": "Structuur {v0} · {v1} van 8 hoeken",
+      "format": "icu"
+    },
+    "ext_desk_chip_angles": {
+      "message": "{v0} van 8 hoeken",
+      "format": "icu"
+    },
+    "ext_desk_chip_need_structure": {
+      "message": "Structuur {v0} heeft een rondgangvideo nodig",
+      "format": "icu"
+    },
+    "ext_desk_chip_need": "Rondgangvideo nodig",
+    "ext_desk_one_other_angle": "1 andere hoek",
+    "ext_desk_other_angle_count": {
+      "message": "{v0} andere hoeken",
+      "format": "icu"
+    },
+    "ext_desk_structure_count": {
+      "message": "{v0} structuren",
+      "format": "icu"
+    },
+    "ext_desk_one_structure": "1 structuur",
+    "ext_desk_ordering": "Bestellen…",
+    "ext_desk_continue": "Doorgaan",
+    "ext_sample_video_title": "Voorbeeld van een rondgangvideo",
+    "ext_sample_photos_title": "Voorbeeldfoto's",
+    "ext_sample_other_angles": "Andere hoeken",
+    "ext_desk_label": "Beeldmateriaal en bestelling",
+    "ext_desk_uploads": "Je uploads",
+    "ext_desk_drop_to_upload": "Loslaten om te uploaden",
+    "ext_angle_reference": {
+      "message": "Referentie voor {angle}",
+      "format": "icu"
+    }
   },
   "help": {
     "m_0db6efc53ab2ed": "Hulp nodig?",
@@ -4130,7 +4342,32 @@
     "roof_report_title": "Dakrapport",
     "order_full_exterior": "Volledige buitenkant bestellen",
     "this_full_exterior_report": "dit rapport van de volledige buitenkant",
-    "full_exterior_report_ordered": "Rapport volledige buitenkant besteld"
+    "full_exterior_report_ordered": "Rapport volledige buitenkant besteld",
+    "project_identity_sheet_close": "Contact en adres sluiten",
+    "m_ae873abaa56707": "Metingen",
+    "m_fca1a80d4d5f2f": {
+      "message": "Bordfase wijzigen, momenteel {v1}",
+      "format": "icu"
+    },
+    "full_exterior_roof_gutter_measurements": "Dak- en dakgootmetingen",
+    "full_exterior_door_window_measurements": "Deur- en raammetingen",
+    "full_exterior_siding_trim_measurements": "Metingen van gevelbekleding en afwerking",
+    "full_exterior_sample_download": "Voorbeeldrapport volledige buitenkant downloaden",
+    "hl_order_title": "Kerstverlichting",
+    "hl_order_body": "Voegt gratis een weergave met kerstverlichting toe aan het voltooide rapport.",
+    "hl_order_bullet_view": "Het dak in 3D bij nacht, met lichtjes langs de randen.",
+    "hl_order_bullet_feet": "Lengte aan lichtjes langs dakranden en gevelranden, optioneel ook langs nokken en hoekkepers.",
+    "hl_order_bullet_counts": "Aantal lampjes, clips en strengen voor de tussenafstand die je kiest.",
+    "wait_range_hours": {
+      "message": "{hours} uur",
+      "format": "icu"
+    },
+    "m_8efb983a491620": "XML",
+    "overview_holiday_lights": "kerstverlichting",
+    "order_reports_denied_title": "Je kunt geen rapporten bestellen",
+    "order_reports_denied_detail": "Vraag een beheerder van je account om je toestemming te geven om rapporten te bestellen.",
+    "project_open_missing": "Dit project is niet gevonden. Misschien is het verwijderd.",
+    "project_open_failed": "Dit project kon niet worden geladen. Er is niets gewijzigd."
   },
   "project-schedule": {
     "m_88e13d64071885": "Planning vergrendeld",

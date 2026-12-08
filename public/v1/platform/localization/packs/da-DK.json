@@ -2220,7 +2220,219 @@
     "review_full_structural_report": "Gennemse din fulde bygningsrapport",
     "ext_scope_roof": "Tag",
     "ext_full_exterior": "Hele ydersiden",
-    "ext_full_exterior_info": "Oplysninger om rapporten over hele ydersiden"
+    "ext_full_exterior_info": "Oplysninger om rapporten over hele ydersiden",
+    "order_measurements": "Bestil opmåling",
+    "hl_order_toggle": {
+      "message": " Julebelysning {v8}",
+      "format": "icu"
+    },
+    "hl_order_free": "Gratis",
+    "proposal_agent_prompt_tip": "Modellen kan bruge denne prompt, projektoplysningerne og de billeder, der er uploadet til projektet. Fortæl den, hvad tilbuddet skal indeholde, hvad der skal fremhæves, og hvilke kundespecifikke detaljer den skal kende.",
+    "dictate_tooltip": "Indtal",
+    "note_visibility_tooltip": "Synlighed",
+    "upload_media_tooltip": "Upload medier",
+    "ext_example_photo": "Eksempel",
+    "ext_example_angle_alt": {
+      "message": "Eksempel på et billede af et hus: {v0}",
+      "format": "icu"
+    },
+    "ext_example_angle_caption": {
+      "message": "Eksempel: {v0}",
+      "format": "icu"
+    },
+    "ext_example_angle_label": {
+      "message": "Se et eksempelbillede: {v0}",
+      "format": "icu"
+    },
+    "ext_close_sample": "Luk eksempel",
+    "ext_structure_view_step": {
+      "message": "Bygning {v0} · Visning {v1} af 8",
+      "format": "icu"
+    },
+    "ext_loop_animation": "Animation: en person går en hel omgang rundt om huset og filmer imens",
+    "ext_rec_badge": "REC",
+    "ext_full_loop_badge": "Hel omgang",
+    "ext_skip_video_upload": "Spring videoupload over",
+    "ext_record_a_video_walkaround": "Optag en video hele vejen rundt",
+    "ext_record_another_video": "Optag en video mere",
+    "ext_rec_structure_of": {
+      "message": "Bygning {number} af {count}",
+      "format": "icu"
+    },
+    "ext_rec_segment_count": {
+      "message": "{count, plural, one {# segment} other {# segmenter}}",
+      "format": "icu"
+    },
+    "ext_rec_capture_hint": "Få alle sider og hjørner med, og hold hele huset i billedet.",
+    "ext_next_structure": "Næste bygning",
+    "ext_desk_done_recording": "Færdig",
+    "ext_desk_step_fit_house": "Stil dig langt nok væk til, at hele huset er med i billedet.",
+    "ext_desk_step_all_sides": "Gå hele vejen rundt om huset, og få alle sider og hjørner med.",
+    "ext_desk_step_hidden_extra": "Hvis noget var skjult, så optag en ekstra video fra en anden vinkel.",
+    "ext_walk_one_full_loop": "Gå en hel omgang.",
+    "ext_loop_steady_centered": " Gå langsomt og roligt rundt om huset, og hold det hele tiden midt i billedet. Sørg for, at videoen tydeligt viser alle husets sider og detaljer.",
+    "ext_view_sample": "Se eksempel",
+    "ext_video_intro_structures": {
+      "message": "Du optager hver af de {v0} bygninger for sig.",
+      "format": "icu"
+    },
+    "ext_review_video_count": {
+      "message": "{count, plural, one {Gennemgå # video} other {Gennemgå # videoer}}",
+      "format": "icu"
+    },
+    "ext_desk_upload_photos": "Upload billeder",
+    "ext_photo_step_eight_angles": "Upload ét udvendigt billede af huset for hver af de otte vinkler ovenfor.",
+    "ext_photo_step_extras": "Tilføj ekstra billeder eller en video for at vise detaljer, der mangler eller er skjult på de otte billeder.",
+    "ext_add_photos": "Tilføj billeder",
+    "ext_skip_photo_upload": "Spring billedupload over",
+    "ext_additional_videos": "Flere videoer",
+    "ext_video_walkaround_for": {
+      "message": "{v0}Video hele vejen rundt",
+      "format": "icu"
+    },
+    "ext_video_walkaround": "Video hele vejen rundt",
+    "ext_add_a_video_walkaround": "Tilføj en video hele vejen rundt",
+    "ext_loop_upload_lead": "Optag en hel omgang rundt om huset med din telefon, og upload den så her. Bestiller du fra FirstMate-appen, optager den for dig.",
+    "ext_record_structure": {
+      "message": "Optag bygning {v0}",
+      "format": "icu"
+    },
+    "ext_record_additional_videos": "Optag flere videoer",
+    "ext_other_angles_hint": "Tilføj andre vinkler af det, videoen ikke viser godt, f.eks. kviste, tilbygninger eller smalle sidegårde.",
+    "exteriors_under_6h_label": "Under 6 timer",
+    "exteriors_under_3h_label": "Under 3 timer",
+    "ext_order_full_exterior_price": {
+      "message": "Bestil Hele ydersiden - {v0}",
+      "format": "icu"
+    },
+    "ext_desk_order": "Bestil Hele ydersiden",
+    "ext_choose_full_exterior": "Vælg Hele ydersiden for at bestille denne rapport.",
+    "ext_walkaround_each_structure": "Tilføj en video hele vejen rundt om hver bygning, før du bestiller.",
+    "ext_walkaround_or_eight": "Tilføj en video hele vejen rundt eller alle otte billeder af hver bygning, før du bestiller.",
+    "ext_prices_unavailable": "Vi kunne ikke hente priserne for Hele ydersiden. Tjek din forbindelse, og prøv igen.",
+    "ext_structure_heading": {
+      "message": "Bygning {v0}",
+      "format": "icu"
+    },
+    "ext_structure_angle_alt": {
+      "message": "Bygning {v1}, {v2}",
+      "format": "icu"
+    },
+    "ext_no_photos_yet": "Ingen billeder endnu",
+    "ext_walkaround_structure_continue": {
+      "message": "Tilføj en video hele vejen rundt om bygning {structure} for at fortsætte.",
+      "format": "icu"
+    },
+    "ext_walkaround_house_continue": "Tilføj en video hele vejen rundt om huset for at fortsætte.",
+    "review_full_exterior_report": "Gennemgå din rapport over hele ydersiden",
+    "ext_walkaround_test_preview": "Kun testforhåndsvisning. Tilføj en video hele vejen rundt om hver bygning, før du afgiver en bestilling.",
+    "ext_please_wait": "Vent venligst…",
+    "ext_order_full_exterior_amount": {
+      "message": "Bestil Hele ydersiden · {amount}",
+      "format": "icu"
+    },
+    "ext_continue_to_capture": "Fortsæt til optagelse →",
+    "ext_loop_video_size": "Videoer må højst være 120 MB hver. Optag omgangen i kortere segmenter, og upload dem separat.",
+    "ext_desk_close_preview": "Luk forhåndsvisning",
+    "ext_viewer_previous_photo": "Forrige billede",
+    "ext_viewer_next_photo": "Næste billede",
+    "ext_viewer_use_as": "Brug som",
+    "ext_viewer_photo_count": {
+      "message": "Billede {number} af {total}",
+      "format": "icu"
+    },
+    "ext_desk_role_other_angle": "Anden vinkel",
+    "ext_desk_role_in_structure": {
+      "message": "{v0} · {v1}",
+      "format": "icu"
+    },
+    "ext_desk_role_walkaround": "Video hele vejen rundt",
+    "ext_desk_choose_angle": "Vælg en vinkel…",
+    "ext_desk_preparing": "Forbereder…",
+    "ext_desk_waiting_to_upload": "Venter på upload",
+    "ext_desk_uploading_percent": {
+      "message": "Uploader {v0} %",
+      "format": "icu"
+    },
+    "ext_desk_uploaded": "Uploadet",
+    "ext_desk_use_as": "Brug denne fil som",
+    "ext_desk_remove": "Fjern",
+    "ext_desk_preview_file": {
+      "message": "Forhåndsvis {v0}",
+      "format": "icu"
+    },
+    "ext_desk_remove_file": {
+      "message": "Fjern {v0}",
+      "format": "icu"
+    },
+    "ext_desk_upload_video_walkaround": "Upload en video hele vejen rundt",
+    "ext_desk_video_lead": "Optag en video af hele huset, og upload den så her. Du kan også uploade fra din telefon på app.1m8.ai.",
+    "ext_desk_photos_lead": "Upload ét udvendigt billede af huset for hver af de otte vinkler nedenfor.",
+    "ext_desk_back_to_video_tip": "Tilbage til videoen hele vejen rundt",
+    "ext_desk_back_to_map": "Tilbage til kortet",
+    "ext_desk_map_tip": "Tilbage til kortet for at flytte eller tilføje markører",
+    "ext_desk_view_angle_photo": {
+      "message": "Se billede: {angle}",
+      "format": "icu"
+    },
+    "ext_desk_drop_photos": "Træk dine billeder hertil",
+    "ext_desk_drop_structure": {
+      "message": "Træk videoer af bygning {v0} hertil",
+      "format": "icu"
+    },
+    "ext_desk_drop_videos": "Træk dine videoer hertil",
+    "ext_desk_video_limits": "MP4, MOV eller WebM · højst 120 MB hver",
+    "ext_desk_video_limit_tip": "Optaget i 4K? Optag i 1080p eller i kortere segmenter, så hver video holder sig under 120 MB.",
+    "ext_desk_choose_files": "Vælg filer",
+    "ext_desk_record": "Optag",
+    "ext_desk_record_tip": "Optag med denne computers kamera",
+    "ext_desk_chip_busy_structure": {
+      "message": "Bygning {v0} uploades",
+      "format": "icu"
+    },
+    "ext_desk_chip_busy": "Videoen uploades",
+    "ext_desk_chip_failed_structure": {
+      "message": "Bygning {v0}: upload mislykkedes",
+      "format": "icu"
+    },
+    "ext_desk_chip_failed": "Upload af video mislykkedes",
+    "ext_desk_chip_done": "Video uploadet",
+    "ext_desk_chip_angles_done": "Alle otte vinkler",
+    "ext_desk_chip_angles_structure": {
+      "message": "Bygning {v0} · {v1} af 8 vinkler",
+      "format": "icu"
+    },
+    "ext_desk_chip_angles": {
+      "message": "{v0} af 8 vinkler",
+      "format": "icu"
+    },
+    "ext_desk_chip_need_structure": {
+      "message": "Bygning {v0} mangler en video hele vejen rundt",
+      "format": "icu"
+    },
+    "ext_desk_chip_need": "Mangler en video hele vejen rundt",
+    "ext_desk_one_other_angle": "1 anden vinkel",
+    "ext_desk_other_angle_count": {
+      "message": "{v0} andre vinkler",
+      "format": "icu"
+    },
+    "ext_desk_structure_count": {
+      "message": "{v0} bygninger",
+      "format": "icu"
+    },
+    "ext_desk_one_structure": "1 bygning",
+    "ext_desk_ordering": "Bestiller…",
+    "ext_desk_continue": "Fortsæt",
+    "ext_sample_video_title": "Eksempel på video hele vejen rundt",
+    "ext_sample_photos_title": "Eksempelbilleder",
+    "ext_sample_other_angles": "Andre vinkler",
+    "ext_desk_label": "Optagelser og bestilling",
+    "ext_desk_uploads": "Dine uploads",
+    "ext_desk_drop_to_upload": "Slip for at uploade",
+    "ext_angle_reference": {
+      "message": "Reference: {angle}",
+      "format": "icu"
+    }
   },
   "help": {
     "m_0db6efc53ab2ed": "Brug for hjælp?",
@@ -4122,7 +4334,32 @@
     "roof_report_title": "Tagrapport",
     "order_full_exterior": "Bestil hele ydersiden",
     "this_full_exterior_report": "denne rapport over hele ydersiden",
-    "full_exterior_report_ordered": "Rapport over hele ydersiden bestilt"
+    "full_exterior_report_ordered": "Rapport over hele ydersiden bestilt",
+    "project_identity_sheet_close": "Luk kontakt og adresse",
+    "m_ae873abaa56707": "Opmålinger",
+    "m_fca1a80d4d5f2f": {
+      "message": "Skift tavlefase, aktuelt {v1}",
+      "format": "icu"
+    },
+    "full_exterior_roof_gutter_measurements": "Opmåling af tag og tagrender",
+    "full_exterior_door_window_measurements": "Opmåling af døre og vinduer",
+    "full_exterior_siding_trim_measurements": "Opmåling af facadebeklædning og afslutninger",
+    "full_exterior_sample_download": "Download eksempel på rapport over hele ydersiden",
+    "hl_order_title": "Julebelysning",
+    "hl_order_body": "Tilføjer en gratis visning med julebelysning til den færdige rapport.",
+    "hl_order_bullet_view": "Taget i 3D om natten med lys langs kanterne.",
+    "hl_order_bullet_feet": "Lyslængde i fod langs tagfod og gavle, med rygninger og grater som valgfrit.",
+    "hl_order_bullet_counts": "Antal pærer, clips og lyskæder for den afstand, du vælger.",
+    "wait_range_hours": {
+      "message": "{hours} timer",
+      "format": "icu"
+    },
+    "m_8efb983a491620": "XML",
+    "overview_holiday_lights": "julebelysning",
+    "order_reports_denied_title": "Du kan ikke bestille rapporter",
+    "order_reports_denied_detail": "Bed en administrator på din konto om at give dig tilladelse til at bestille rapporter.",
+    "project_open_missing": "Projektet blev ikke fundet. Det er muligvis blevet slettet.",
+    "project_open_failed": "Projektet kunne ikke indlæses. Intet blev ændret."
   },
   "project-schedule": {
     "m_88e13d64071885": "Tidsplan låst",

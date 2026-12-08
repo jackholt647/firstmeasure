@@ -2220,7 +2220,219 @@
     "review_full_structural_report": "Peržiūrėkite visą konstrukcijos ataskaitą",
     "ext_scope_roof": "Stogas",
     "ext_full_exterior": "Visa išorė",
-    "ext_full_exterior_info": "Informacija apie visos išorės ataskaitą"
+    "ext_full_exterior_info": "Informacija apie visos išorės ataskaitą",
+    "order_measurements": "Užsakyti matavimus",
+    "hl_order_toggle": {
+      "message": " Šventinis apšvietimas {v8}",
+      "format": "icu"
+    },
+    "hl_order_free": "Nemokamai",
+    "proposal_agent_prompt_tip": "Modelis gali naudoti šį raginimą, projekto informaciją ir į šį projektą įkeltas nuotraukas. Nurodykite, ką įtraukti į pasiūlymą, ką pabrėžti ir kokią su klientu susijusią informaciją jis turėtų žinoti.",
+    "dictate_tooltip": "Diktuoti",
+    "note_visibility_tooltip": "Matomumas",
+    "upload_media_tooltip": "Įkelti mediją",
+    "ext_example_photo": "Pavyzdys",
+    "ext_example_angle_alt": {
+      "message": "Pavyzdinė namo nuotrauka: {v0}",
+      "format": "icu"
+    },
+    "ext_example_angle_caption": {
+      "message": "Pavyzdys: {v0}",
+      "format": "icu"
+    },
+    "ext_example_angle_label": {
+      "message": "Žiūrėti pavyzdinę nuotrauką: {v0}",
+      "format": "icu"
+    },
+    "ext_close_sample": "Uždaryti pavyzdį",
+    "ext_structure_view_step": {
+      "message": "Konstrukcija {v0} · Vaizdas {v1} iš 8",
+      "format": "icu"
+    },
+    "ext_loop_animation": "Animacija: žmogus filmuodamas vieną kartą apeina namą ratu",
+    "ext_rec_badge": "REC",
+    "ext_full_loop_badge": "Visas ratas",
+    "ext_skip_video_upload": "Praleisti vaizdo įrašo įkėlimą",
+    "ext_record_a_video_walkaround": "Įrašyti apėjimo vaizdo įrašą",
+    "ext_record_another_video": "Įrašyti kitą vaizdo įrašą",
+    "ext_rec_structure_of": {
+      "message": "Konstrukcija {number} iš {count}",
+      "format": "icu"
+    },
+    "ext_rec_segment_count": {
+      "message": "{count, plural, one {# segmentas} few {# segmentai} many {# segmento} other {# segmentų}}",
+      "format": "icu"
+    },
+    "ext_rec_capture_hint": "Užfiksuokite kiekvieną pusę ir kampą, kad visas namas tilptų kadre.",
+    "ext_next_structure": "Kita konstrukcija",
+    "ext_desk_done_recording": "Baigta",
+    "ext_desk_step_fit_house": "Atsistokite pakankamai toli, kad visas namas tilptų kadre.",
+    "ext_desk_step_all_sides": "Apeikite visą namą ratu ir užfiksuokite visas puses bei kampus.",
+    "ext_desk_step_hidden_extra": "Jei kažkas nebuvo matyti, įrašykite papildomą vaizdo įrašą iš kito kampo.",
+    "ext_walk_one_full_loop": "Apeikite visą ratą.",
+    "ext_loop_steady_centered": " Judėkite aplink namą lėtai ir tolygiai, visą laiką laikydami jį kadro centre. Įsitikinkite, kad vaizdo įraše aiškiai matyti visos namo pusės ir detalės.",
+    "ext_view_sample": "Žiūrėti pavyzdį",
+    "ext_video_intro_structures": {
+      "message": "Kiekvieną iš konstrukcijų ({v0}) įrašysite atskirai.",
+      "format": "icu"
+    },
+    "ext_review_video_count": {
+      "message": "{count, plural, one {Peržiūrėti # vaizdo įrašą} few {Peržiūrėti # vaizdo įrašus} many {Peržiūrėti # vaizdo įrašo} other {Peržiūrėti # vaizdo įrašų}}",
+      "format": "icu"
+    },
+    "ext_desk_upload_photos": "Įkelti nuotraukas",
+    "ext_photo_step_eight_angles": "Kiekvienam iš aštuonių aukščiau parodytų kampų įkelkite po vieną namo išorės nuotrauką.",
+    "ext_photo_step_extras": "Pridėkite papildomų nuotraukų arba vaizdo įrašą, kad parodytumėte detales, kurių trūksta arba kurių nesimato aštuoniose nuotraukose.",
+    "ext_add_photos": "Pridėti nuotraukų",
+    "ext_skip_photo_upload": "Praleisti nuotraukų įkėlimą",
+    "ext_additional_videos": "Papildomi vaizdo įrašai",
+    "ext_video_walkaround_for": {
+      "message": "{v0}Apėjimo vaizdo įrašas",
+      "format": "icu"
+    },
+    "ext_video_walkaround": "Apėjimo vaizdo įrašas",
+    "ext_add_a_video_walkaround": "Pridėti apėjimo vaizdo įrašą",
+    "ext_loop_upload_lead": "Telefonu įrašykite vieną visą ratą aplink namą ir įkelkite įrašą čia. Užsakant per FirstMate programėlę, įrašas padaromas už jus.",
+    "ext_record_structure": {
+      "message": "Įrašyti konstrukciją {v0}",
+      "format": "icu"
+    },
+    "ext_record_additional_videos": "Įrašyti papildomų vaizdo įrašų",
+    "ext_other_angles_hint": "Pridėkite kitų kampų vaizdų to, ko vaizdo įraše gerai nesimato, pavyzdžiui, mansardinių langų, priestatų ar siaurų tarpų šonuose.",
+    "exteriors_under_6h_label": "Greičiau nei per 6 val.",
+    "exteriors_under_3h_label": "Greičiau nei per 3 val.",
+    "ext_order_full_exterior_price": {
+      "message": "Užsakyti „Visa išorė“ - {v0}",
+      "format": "icu"
+    },
+    "ext_desk_order": "Užsakyti „Visa išorė“",
+    "ext_choose_full_exterior": "Norėdami užsakyti šią ataskaitą, pasirinkite „Visa išorė“.",
+    "ext_walkaround_each_structure": "Prieš užsakydami pridėkite kiekvienos konstrukcijos apėjimo vaizdo įrašą.",
+    "ext_walkaround_or_eight": "Prieš užsakydami pridėkite kiekvienos konstrukcijos apėjimo vaizdo įrašą arba visas aštuonias nuotraukas.",
+    "ext_prices_unavailable": "Nepavyko įkelti „Visa išorė“ kainų. Patikrinkite interneto ryšį ir bandykite dar kartą.",
+    "ext_structure_heading": {
+      "message": "Konstrukcija {v0}",
+      "format": "icu"
+    },
+    "ext_structure_angle_alt": {
+      "message": "Konstrukcija {v1}, {v2}",
+      "format": "icu"
+    },
+    "ext_no_photos_yet": "Kol kas nuotraukų nėra",
+    "ext_walkaround_structure_continue": {
+      "message": "Norėdami tęsti, pridėkite konstrukcijos {structure} apėjimo vaizdo įrašą.",
+      "format": "icu"
+    },
+    "ext_walkaround_house_continue": "Norėdami tęsti, pridėkite namo apėjimo vaizdo įrašą.",
+    "review_full_exterior_report": "Peržiūrėkite visos išorės ataskaitą",
+    "ext_walkaround_test_preview": "Tik bandomoji peržiūra. Prieš pateikdami užsakymą, kiekvienai konstrukcijai pridėkite jos apėjimo vaizdo įrašą.",
+    "ext_please_wait": "Palaukite…",
+    "ext_order_full_exterior_amount": {
+      "message": "Užsakyti „Visa išorė“ · {amount}",
+      "format": "icu"
+    },
+    "ext_continue_to_capture": "Pereiti prie filmavimo →",
+    "ext_loop_video_size": "Kiekvienas vaizdo įrašas gali būti iki 120 MB. Įrašykite ratą trumpesniais segmentais ir įkelkite juos atskirai.",
+    "ext_desk_close_preview": "Uždaryti peržiūrą",
+    "ext_viewer_previous_photo": "Ankstesnė nuotrauka",
+    "ext_viewer_next_photo": "Kita nuotrauka",
+    "ext_viewer_use_as": "Naudoti kaip",
+    "ext_viewer_photo_count": {
+      "message": "Nuotrauka {number} iš {total}",
+      "format": "icu"
+    },
+    "ext_desk_role_other_angle": "Kitas kampas",
+    "ext_desk_role_in_structure": {
+      "message": "{v0} · {v1}",
+      "format": "icu"
+    },
+    "ext_desk_role_walkaround": "Apėjimas",
+    "ext_desk_choose_angle": "Pasirinkite kampą…",
+    "ext_desk_preparing": "Ruošiama…",
+    "ext_desk_waiting_to_upload": "Laukiama įkėlimo",
+    "ext_desk_uploading_percent": {
+      "message": "Įkeliama {v0} %",
+      "format": "icu"
+    },
+    "ext_desk_uploaded": "Įkelta",
+    "ext_desk_use_as": "Naudoti šį failą kaip",
+    "ext_desk_remove": "Pašalinti",
+    "ext_desk_preview_file": {
+      "message": "Peržiūrėti {v0}",
+      "format": "icu"
+    },
+    "ext_desk_remove_file": {
+      "message": "Pašalinti {v0}",
+      "format": "icu"
+    },
+    "ext_desk_upload_video_walkaround": "Įkelti apėjimo vaizdo įrašą",
+    "ext_desk_video_lead": "Įrašykite viso namo vaizdo įrašą ir įkelkite jį čia. Arba įkelkite jį iš telefono adresu app.1m8.ai.",
+    "ext_desk_photos_lead": "Kiekvienam iš aštuonių toliau parodytų kampų įkelkite po vieną namo išorės nuotrauką.",
+    "ext_desk_back_to_video_tip": "Atgal į apėjimo vaizdo įrašą",
+    "ext_desk_back_to_map": "Atgal į žemėlapį",
+    "ext_desk_map_tip": "Grįžkite į žemėlapį, kad perkeltumėte ar pridėtumėte smeigtukus",
+    "ext_desk_view_angle_photo": {
+      "message": "Peržiūrėti {angle} nuotrauką",
+      "format": "icu"
+    },
+    "ext_desk_drop_photos": "Vilkite nuotraukas čia",
+    "ext_desk_drop_structure": {
+      "message": "Vilkite konstrukcijos {v0} vaizdo įrašus čia",
+      "format": "icu"
+    },
+    "ext_desk_drop_videos": "Vilkite vaizdo įrašus čia",
+    "ext_desk_video_limits": "MP4, MOV arba WebM · kiekvienas iki 120 MB",
+    "ext_desk_video_limit_tip": "Filmuojate 4K raiška? Įrašykite 1080p raiška arba trumpesniais segmentais, kad kiekvienas vaizdo įrašas būtų mažesnis nei 120 MB.",
+    "ext_desk_choose_files": "Pasirinkti failus",
+    "ext_desk_record": "Įrašyti",
+    "ext_desk_record_tip": "Įrašyti šio kompiuterio kamera",
+    "ext_desk_chip_busy_structure": {
+      "message": "Konstrukcija {v0} įkeliama",
+      "format": "icu"
+    },
+    "ext_desk_chip_busy": "Įkeliamas apėjimo įrašas",
+    "ext_desk_chip_failed_structure": {
+      "message": "Konstrukcija {v0}: įkelti nepavyko",
+      "format": "icu"
+    },
+    "ext_desk_chip_failed": "Apėjimo įrašo įkelti nepavyko",
+    "ext_desk_chip_done": "Apėjimo įrašas įkeltas",
+    "ext_desk_chip_angles_done": "Visi aštuoni kampai",
+    "ext_desk_chip_angles_structure": {
+      "message": "Konstrukcija {v0} · {v1} iš 8 kampų",
+      "format": "icu"
+    },
+    "ext_desk_chip_angles": {
+      "message": "{v0} iš 8 kampų",
+      "format": "icu"
+    },
+    "ext_desk_chip_need_structure": {
+      "message": "Konstrukcijai {v0} reikia apėjimo vaizdo įrašo",
+      "format": "icu"
+    },
+    "ext_desk_chip_need": "Reikia apėjimo vaizdo įrašo",
+    "ext_desk_one_other_angle": "1 kitas kampas",
+    "ext_desk_other_angle_count": {
+      "message": "Kiti kampai: {v0}",
+      "format": "icu"
+    },
+    "ext_desk_structure_count": {
+      "message": "Konstrukcijos: {v0}",
+      "format": "icu"
+    },
+    "ext_desk_one_structure": "1 konstrukcija",
+    "ext_desk_ordering": "Užsakoma…",
+    "ext_desk_continue": "Tęsti",
+    "ext_sample_video_title": "Apėjimo vaizdo įrašo pavyzdys",
+    "ext_sample_photos_title": "Nuotraukų pavyzdžiai",
+    "ext_sample_other_angles": "Kiti kampai",
+    "ext_desk_label": "Įrašai ir užsakymas",
+    "ext_desk_uploads": "Jūsų įkelti failai",
+    "ext_desk_drop_to_upload": "Numeskite, kad įkeltumėte",
+    "ext_angle_reference": {
+      "message": "{angle}: pamatinė nuotrauka",
+      "format": "icu"
+    }
   },
   "help": {
     "m_0db6efc53ab2ed": "Reikia pagalbos?",
@@ -4122,7 +4334,32 @@
     "roof_report_title": "Stogo ataskaita",
     "order_full_exterior": "Užsakyti visą išorę",
     "this_full_exterior_report": "ši visos išorės ataskaita",
-    "full_exterior_report_ordered": "Visos išorės ataskaita užsakyta"
+    "full_exterior_report_ordered": "Visos išorės ataskaita užsakyta",
+    "project_identity_sheet_close": "Uždaryti kontaktą ir adresą",
+    "m_ae873abaa56707": "Matavimai",
+    "m_fca1a80d4d5f2f": {
+      "message": "Keisti darbų lentos etapą, dabartinis: {v1}",
+      "format": "icu"
+    },
+    "full_exterior_roof_gutter_measurements": "Stogo ir latakų matavimai",
+    "full_exterior_door_window_measurements": "Durų ir langų matavimai",
+    "full_exterior_siding_trim_measurements": "Dailylenčių ir apdailos matavimai",
+    "full_exterior_sample_download": "Atsisiųsti visos išorės ataskaitos pavyzdį",
+    "hl_order_title": "Šventinis apšvietimas",
+    "hl_order_body": "Prie paruoštos ataskaitos nemokamai pridedamas vaizdas su šventiniu apšvietimu.",
+    "hl_order_bullet_view": "Stogas 3D vaizdu naktį su lemputėmis palei kraštus.",
+    "hl_order_bullet_feet": "Lempučių ilgis palei karnizus ir šlaitinius kraštus, pasirinktinai ir palei kraigus bei išorines stogo sandūras.",
+    "hl_order_bullet_counts": "Lempučių, segtukų ir girliandų atkarpų skaičius pagal pasirinktą tarpą.",
+    "wait_range_hours": {
+      "message": "{hours} val.",
+      "format": "icu"
+    },
+    "m_8efb983a491620": "XML",
+    "overview_holiday_lights": "šventinis apšvietimas",
+    "order_reports_denied_title": "Negalite užsakyti ataskaitų",
+    "order_reports_denied_detail": "Paprašykite savo paskyros administratoriaus suteikti jums teisę užsakyti ataskaitas.",
+    "project_open_missing": "Šio projekto rasti nepavyko. Galbūt jis ištrintas.",
+    "project_open_failed": "Šio projekto įkelti nepavyko. Niekas nepakeista."
   },
   "project-schedule": {
     "m_88e13d64071885": "Tvarkaraštis užrakintas",

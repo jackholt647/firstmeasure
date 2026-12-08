@@ -2220,7 +2220,219 @@
     "review_full_structural_report": "Vollständigen Bericht für die gesamte Struktur prüfen",
     "ext_scope_roof": "Dach",
     "ext_full_exterior": "Gebäudehülle",
-    "ext_full_exterior_info": "Informationen zum Gebäudehüllenbericht"
+    "ext_full_exterior_info": "Informationen zum Gebäudehüllenbericht",
+    "order_measurements": "Aufmaß bestellen",
+    "hl_order_toggle": {
+      "message": " Weihnachtsbeleuchtung {v8}",
+      "format": "icu"
+    },
+    "hl_order_free": "Kostenlos",
+    "proposal_agent_prompt_tip": "Das Modell kann diesen Prompt, die Projektdetails und die in dieses Projekt hochgeladenen Fotos verwenden. Sag ihm, was das Angebot enthalten soll, was hervorgehoben werden soll und welche kundenspezifischen Details es kennen sollte.",
+    "dictate_tooltip": "Diktieren",
+    "note_visibility_tooltip": "Sichtbarkeit",
+    "upload_media_tooltip": "Medien hochladen",
+    "ext_example_photo": "Beispiel",
+    "ext_example_angle_alt": {
+      "message": "Beispielfoto eines Hauses: {v0}",
+      "format": "icu"
+    },
+    "ext_example_angle_caption": {
+      "message": "Beispiel: {v0}",
+      "format": "icu"
+    },
+    "ext_example_angle_label": {
+      "message": "Beispielfoto ansehen: {v0}",
+      "format": "icu"
+    },
+    "ext_close_sample": "Beispiel schließen",
+    "ext_structure_view_step": {
+      "message": "Struktur {v0} · Ansicht {v1} von 8",
+      "format": "icu"
+    },
+    "ext_loop_animation": "Animation: Eine Person geht einmal ganz um das Haus herum und filmt dabei",
+    "ext_rec_badge": "REC",
+    "ext_full_loop_badge": "Ganze Runde",
+    "ext_skip_video_upload": "Video-Upload überspringen",
+    "ext_record_a_video_walkaround": "Video-Rundgang aufnehmen",
+    "ext_record_another_video": "Weiteres Video aufnehmen",
+    "ext_rec_structure_of": {
+      "message": "Struktur {number} von {count}",
+      "format": "icu"
+    },
+    "ext_rec_segment_count": {
+      "message": "{count, plural, one {# Segment} other {# Segmente}}",
+      "format": "icu"
+    },
+    "ext_rec_capture_hint": "Erfasse jede Seite und jede Ecke und behalte das ganze Haus im Bild.",
+    "ext_next_structure": "Nächste Struktur",
+    "ext_desk_done_recording": "Fertig",
+    "ext_desk_step_fit_house": "Stell dich weit genug weg, damit das ganze Haus ins Bild passt.",
+    "ext_desk_step_all_sides": "Geh einmal ganz um das Haus herum und erfasse alle Seiten und Ecken.",
+    "ext_desk_step_hidden_extra": "Wenn etwas verdeckt war, nimm ein zusätzliches Video aus einem anderen Winkel auf.",
+    "ext_walk_one_full_loop": "Geh einmal ganz herum.",
+    "ext_loop_steady_centered": " Geh langsam und gleichmäßig um das Haus herum und halte es dabei stets mittig im Bild. Achte darauf, dass das Video alle Seiten und Details des Hauses deutlich zeigt.",
+    "ext_view_sample": "Beispiel ansehen",
+    "ext_video_intro_structures": {
+      "message": "Du nimmst jede der {v0} Strukturen einzeln auf.",
+      "format": "icu"
+    },
+    "ext_review_video_count": {
+      "message": "{count, plural, one {# Video prüfen} other {# Videos prüfen}}",
+      "format": "icu"
+    },
+    "ext_desk_upload_photos": "Fotos hochladen",
+    "ext_photo_step_eight_angles": "Lade für jeden der acht oben gezeigten Winkel ein Außenfoto des Hauses hoch.",
+    "ext_photo_step_extras": "Füge zusätzliche Fotos oder ein Video hinzu, um Details zu zeigen, die auf den acht Fotos fehlen oder verdeckt sind.",
+    "ext_add_photos": "Fotos hinzufügen",
+    "ext_skip_photo_upload": "Foto-Upload überspringen",
+    "ext_additional_videos": "Zusätzliche Videos",
+    "ext_video_walkaround_for": {
+      "message": "{v0}Video-Rundgang",
+      "format": "icu"
+    },
+    "ext_video_walkaround": "Video-Rundgang",
+    "ext_add_a_video_walkaround": "Video-Rundgang hinzufügen",
+    "ext_loop_upload_lead": "Geh mit deinem Smartphone einmal ganz um das Haus herum und lade das Video anschließend hier hoch. Wenn du über die FirstMate-App bestellst, wird es für dich aufgenommen.",
+    "ext_record_structure": {
+      "message": "Struktur {v0} aufnehmen",
+      "format": "icu"
+    },
+    "ext_record_additional_videos": "Weitere Videos aufnehmen",
+    "ext_other_angles_hint": "Füge weitere Ansichten von allem hinzu, was im Video nicht gut zu sehen ist, zum Beispiel Gauben, Anbauten oder enge Seitenwege.",
+    "exteriors_under_6h_label": "Unter 6 Stunden",
+    "exteriors_under_3h_label": "Unter 3 Stunden",
+    "ext_order_full_exterior_price": {
+      "message": "Gebäudehülle bestellen – {v0}",
+      "format": "icu"
+    },
+    "ext_desk_order": "Gebäudehülle bestellen",
+    "ext_choose_full_exterior": "Wähle Gebäudehülle, um diesen Report zu bestellen.",
+    "ext_walkaround_each_structure": "Füge vor der Bestellung einen Video-Rundgang jeder Struktur hinzu.",
+    "ext_walkaround_or_eight": "Füge vor der Bestellung einen Video-Rundgang oder alle acht Fotos jeder Struktur hinzu.",
+    "ext_prices_unavailable": "Die Preise für Gebäudehülle konnten nicht geladen werden. Prüfe deine Verbindung und versuche es erneut.",
+    "ext_structure_heading": {
+      "message": "Struktur {v0}",
+      "format": "icu"
+    },
+    "ext_structure_angle_alt": {
+      "message": "Struktur {v1}, {v2}",
+      "format": "icu"
+    },
+    "ext_no_photos_yet": "Noch keine Fotos",
+    "ext_walkaround_structure_continue": {
+      "message": "Füge einen Video-Rundgang für Struktur {structure} hinzu, um fortzufahren.",
+      "format": "icu"
+    },
+    "ext_walkaround_house_continue": "Füge einen Video-Rundgang des Hauses hinzu, um fortzufahren.",
+    "review_full_exterior_report": "Prüfe deinen Gebäudehüllen-Report",
+    "ext_walkaround_test_preview": "Nur Testvorschau. Füge vor der Bestellung einen Video-Rundgang jeder Struktur hinzu.",
+    "ext_please_wait": "Bitte warten…",
+    "ext_order_full_exterior_amount": {
+      "message": "Gebäudehülle bestellen · {amount}",
+      "format": "icu"
+    },
+    "ext_continue_to_capture": "Weiter zur Aufnahme →",
+    "ext_loop_video_size": "Videos dürfen jeweils bis zu 120 MB groß sein. Nimm den Rundgang in kürzeren Segmenten auf und lade sie einzeln hoch.",
+    "ext_desk_close_preview": "Vorschau schließen",
+    "ext_viewer_previous_photo": "Vorheriges Foto",
+    "ext_viewer_next_photo": "Nächstes Foto",
+    "ext_viewer_use_as": "Verwenden als",
+    "ext_viewer_photo_count": {
+      "message": "Foto {number} von {total}",
+      "format": "icu"
+    },
+    "ext_desk_role_other_angle": "Weitere Ansicht",
+    "ext_desk_role_in_structure": {
+      "message": "{v0} · {v1}",
+      "format": "icu"
+    },
+    "ext_desk_role_walkaround": "Rundgang",
+    "ext_desk_choose_angle": "Winkel wählen…",
+    "ext_desk_preparing": "Wird vorbereitet…",
+    "ext_desk_waiting_to_upload": "Wartet auf Upload",
+    "ext_desk_uploading_percent": {
+      "message": "Wird hochgeladen: {v0} %",
+      "format": "icu"
+    },
+    "ext_desk_uploaded": "Hochgeladen",
+    "ext_desk_use_as": "Diese Datei verwenden als",
+    "ext_desk_remove": "Entfernen",
+    "ext_desk_preview_file": {
+      "message": "Vorschau: {v0}",
+      "format": "icu"
+    },
+    "ext_desk_remove_file": {
+      "message": "{v0} entfernen",
+      "format": "icu"
+    },
+    "ext_desk_upload_video_walkaround": "Video-Rundgang hochladen",
+    "ext_desk_video_lead": "Nimm ein Video des ganzen Hauses auf und lade es hier hoch. Oder lade es auf deinem Smartphone unter app.1m8.ai hoch.",
+    "ext_desk_photos_lead": "Lade für jeden der acht unten gezeigten Winkel ein Außenfoto des Hauses hoch.",
+    "ext_desk_back_to_video_tip": "Zurück zum Video-Rundgang",
+    "ext_desk_back_to_map": "Zurück zur Karte",
+    "ext_desk_map_tip": "Zurück zur Karte, um Markierungen zu verschieben oder hinzuzufügen",
+    "ext_desk_view_angle_photo": {
+      "message": "Foto für {angle} ansehen",
+      "format": "icu"
+    },
+    "ext_desk_drop_photos": "Fotos hierher ziehen",
+    "ext_desk_drop_structure": {
+      "message": "Videos für Struktur {v0} hierher ziehen",
+      "format": "icu"
+    },
+    "ext_desk_drop_videos": "Videos hierher ziehen",
+    "ext_desk_video_limits": "MP4, MOV oder WebM · bis zu 120 MB pro Video",
+    "ext_desk_video_limit_tip": "In 4K gefilmt? Nimm in 1080p oder in kürzeren Segmenten auf, damit jedes Video unter 120 MB bleibt.",
+    "ext_desk_choose_files": "Dateien auswählen",
+    "ext_desk_record": "Aufnehmen",
+    "ext_desk_record_tip": "Mit der Kamera dieses Computers aufnehmen",
+    "ext_desk_chip_busy_structure": {
+      "message": "Struktur {v0} wird hochgeladen",
+      "format": "icu"
+    },
+    "ext_desk_chip_busy": "Rundgang wird hochgeladen",
+    "ext_desk_chip_failed_structure": {
+      "message": "Struktur {v0}: Upload fehlgeschlagen",
+      "format": "icu"
+    },
+    "ext_desk_chip_failed": "Upload des Rundgangs fehlgeschlagen",
+    "ext_desk_chip_done": "Rundgang hochgeladen",
+    "ext_desk_chip_angles_done": "Alle acht Winkel",
+    "ext_desk_chip_angles_structure": {
+      "message": "Struktur {v0} · {v1} von 8 Winkeln",
+      "format": "icu"
+    },
+    "ext_desk_chip_angles": {
+      "message": "{v0} von 8 Winkeln",
+      "format": "icu"
+    },
+    "ext_desk_chip_need_structure": {
+      "message": "Struktur {v0} braucht einen Rundgang",
+      "format": "icu"
+    },
+    "ext_desk_chip_need": "Video-Rundgang erforderlich",
+    "ext_desk_one_other_angle": "1 weitere Ansicht",
+    "ext_desk_other_angle_count": {
+      "message": "{v0} weitere Ansichten",
+      "format": "icu"
+    },
+    "ext_desk_structure_count": {
+      "message": "{v0} Strukturen",
+      "format": "icu"
+    },
+    "ext_desk_one_structure": "1 Struktur",
+    "ext_desk_ordering": "Wird bestellt…",
+    "ext_desk_continue": "Weiter",
+    "ext_sample_video_title": "Beispiel-Video-Rundgang",
+    "ext_sample_photos_title": "Beispielfotos",
+    "ext_sample_other_angles": "Weitere Ansichten",
+    "ext_desk_label": "Aufnahmen und Bestellung",
+    "ext_desk_uploads": "Deine Uploads",
+    "ext_desk_drop_to_upload": "Zum Hochladen ablegen",
+    "ext_angle_reference": {
+      "message": "Referenz {angle}",
+      "format": "icu"
+    }
   },
   "help": {
     "m_0db6efc53ab2ed": "Brauchen Sie Hilfe?",
@@ -4122,7 +4334,32 @@
     "roof_report_title": "Dachbericht",
     "order_full_exterior": "Gebäudehülle bestellen",
     "this_full_exterior_report": "diesen Gebäudehüllenbericht",
-    "full_exterior_report_ordered": "Gebäudehüllenbericht bestellt"
+    "full_exterior_report_ordered": "Gebäudehüllenbericht bestellt",
+    "project_identity_sheet_close": "Kontakt und Adresse schließen",
+    "m_ae873abaa56707": "Aufmaße",
+    "m_fca1a80d4d5f2f": {
+      "message": "Board-Phase ändern, aktuell {v1}",
+      "format": "icu"
+    },
+    "full_exterior_roof_gutter_measurements": "Maße für Dach und Dachrinnen",
+    "full_exterior_door_window_measurements": "Maße für Türen und Fenster",
+    "full_exterior_siding_trim_measurements": "Maße für Fassade und Verkleidungen",
+    "full_exterior_sample_download": "Beispiel-Report Gebäudehülle herunterladen",
+    "hl_order_title": "Weihnachtsbeleuchtung",
+    "hl_order_body": "Fügt dem fertigen Report kostenlos eine Ansicht mit Weihnachtsbeleuchtung hinzu.",
+    "hl_order_bullet_view": "Das Dach in 3D bei Nacht mit Lichtern entlang der Kanten.",
+    "hl_order_bullet_feet": "Lichterlänge entlang Traufen und Ortgängen, wahlweise auch an First und Graten.",
+    "hl_order_bullet_counts": "Anzahl der Lampen, Clips und Stränge für den gewählten Abstand.",
+    "wait_range_hours": {
+      "message": "{hours} Std.",
+      "format": "icu"
+    },
+    "m_8efb983a491620": "XML",
+    "overview_holiday_lights": "Weihnachtsbeleuchtung",
+    "order_reports_denied_title": "Du kannst keine Reports bestellen",
+    "order_reports_denied_detail": "Bitte einen Administrator deines Kontos, dir die Berechtigung zum Bestellen von Reports zu geben.",
+    "project_open_missing": "Dieses Projekt wurde nicht gefunden. Möglicherweise wurde es gelöscht.",
+    "project_open_failed": "Dieses Projekt konnte nicht geladen werden. Es wurde nichts geändert."
   },
   "project-schedule": {
     "m_88e13d64071885": "Termin gesperrt",

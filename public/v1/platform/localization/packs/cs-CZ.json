@@ -2144,7 +2144,219 @@
     "review_full_structural_report": "Zkontrolovat úplnou zprávu o konstrukci",
     "ext_scope_roof": "Střecha",
     "ext_full_exterior": "Celý exteriér",
-    "ext_full_exterior_info": "Informace o zprávě o celém exteriéru"
+    "ext_full_exterior_info": "Informace o zprávě o celém exteriéru",
+    "order_measurements": "Objednat měření",
+    "hl_order_toggle": {
+      "message": " Vánoční osvětlení {v8}",
+      "format": "icu"
+    },
+    "hl_order_free": "Zdarma",
+    "proposal_agent_prompt_tip": "Model může použít toto zadání, podrobnosti projektu a fotografie nahrané do tohoto projektu. Napište mu, co má nabídka obsahovat, co zdůraznit a jaké podrobnosti o zákazníkovi by měl znát.",
+    "dictate_tooltip": "Diktovat",
+    "note_visibility_tooltip": "Viditelnost",
+    "upload_media_tooltip": "Nahrát média",
+    "ext_example_photo": "Příklad",
+    "ext_example_angle_alt": {
+      "message": "Ukázková fotografie domu, úhel {v0}",
+      "format": "icu"
+    },
+    "ext_example_angle_caption": {
+      "message": "Příklad: {v0}",
+      "format": "icu"
+    },
+    "ext_example_angle_label": {
+      "message": "Zobrazit ukázkovou fotografii úhlu {v0}",
+      "format": "icu"
+    },
+    "ext_close_sample": "Zavřít ukázku",
+    "ext_structure_view_step": {
+      "message": "Struktura {v0} · Pohled {v1} z 8",
+      "format": "icu"
+    },
+    "ext_loop_animation": "Animace: osoba při natáčení obejde dům jednou dokola",
+    "ext_rec_badge": "REC",
+    "ext_full_loop_badge": "Celý okruh",
+    "ext_skip_video_upload": "Přeskočit nahrání videa",
+    "ext_record_a_video_walkaround": "Natočit video z obchůzky domu",
+    "ext_record_another_video": "Natočit další video",
+    "ext_rec_structure_of": {
+      "message": "Struktura {number} z {count}",
+      "format": "icu"
+    },
+    "ext_rec_segment_count": {
+      "message": "{count, plural, one {# segment} few {# segmenty} many {# segmentu} other {# segmentů}}",
+      "format": "icu"
+    },
+    "ext_rec_capture_hint": "Zachyťte každou stranu i roh a mějte celý dům v záběru.",
+    "ext_next_structure": "Další struktura",
+    "ext_desk_done_recording": "Hotovo",
+    "ext_desk_step_fit_house": "Postavte se dost daleko, aby se celý dům vešel do záběru.",
+    "ext_desk_step_all_sides": "Obejděte celý dům dokola a zachyťte všechny strany a rohy.",
+    "ext_desk_step_hidden_extra": "Pokud něco nebylo vidět, natočte další video z jiného úhlu.",
+    "ext_walk_one_full_loop": "Obejděte celý dům.",
+    "ext_loop_steady_centered": " Pohybujte se kolem domu pomalu a plynule a mějte ho stále uprostřed záběru. Ujistěte se, že video jasně zachycuje všechny strany a prvky domu.",
+    "ext_view_sample": "Zobrazit ukázku",
+    "ext_video_intro_structures": {
+      "message": "Každou ze struktur ({v0}) natočíte zvlášť.",
+      "format": "icu"
+    },
+    "ext_review_video_count": {
+      "message": "{count, plural, one {Zkontrolovat # video} few {Zkontrolovat # videa} many {Zkontrolovat # videa} other {Zkontrolovat # videí}}",
+      "format": "icu"
+    },
+    "ext_desk_upload_photos": "Nahrát fotografie",
+    "ext_photo_step_eight_angles": "Nahrajte jednu fotografii exteriéru domu pro každý z osmi úhlů zobrazených výše.",
+    "ext_photo_step_extras": "Přidejte další fotografie nebo video, které ukážou podrobnosti chybějící nebo skryté na osmi fotografiích.",
+    "ext_add_photos": "Přidat fotografie",
+    "ext_skip_photo_upload": "Přeskočit nahrání fotografií",
+    "ext_additional_videos": "Další videa",
+    "ext_video_walkaround_for": {
+      "message": "{v0}Video z obchůzky domu",
+      "format": "icu"
+    },
+    "ext_video_walkaround": "Video z obchůzky domu",
+    "ext_add_a_video_walkaround": "Přidat video z obchůzky domu",
+    "ext_loop_upload_lead": "Jednou dokola obejděte dům a natočte jej telefonem, pak video nahrajte sem. Při objednání v aplikaci FirstMate se video natočí za vás.",
+    "ext_record_structure": {
+      "message": "Natočit strukturu {v0}",
+      "format": "icu"
+    },
+    "ext_record_additional_videos": "Natočit další videa",
+    "ext_other_angles_hint": "Přidejte záběry z jiných úhlů na vše, co video dobře neukazuje, například vikýře, přístavby nebo úzké boční průchody.",
+    "exteriors_under_6h_label": "Do 6 hodin",
+    "exteriors_under_3h_label": "Do 3 hodin",
+    "ext_order_full_exterior_price": {
+      "message": "Objednat Celý exteriér - {v0}",
+      "format": "icu"
+    },
+    "ext_desk_order": "Objednat Celý exteriér",
+    "ext_choose_full_exterior": "Pro objednání této zprávy vyberte možnost Celý exteriér.",
+    "ext_walkaround_each_structure": "Před objednáním přidejte video z obchůzky každé struktury.",
+    "ext_walkaround_or_eight": "Před objednáním přidejte video z obchůzky nebo všech osm fotografií každé struktury.",
+    "ext_prices_unavailable": "Nepodařilo se načíst ceny pro Celý exteriér. Zkontrolujte připojení a zkuste to znovu.",
+    "ext_structure_heading": {
+      "message": "Struktura {v0}",
+      "format": "icu"
+    },
+    "ext_structure_angle_alt": {
+      "message": "Struktura {v1}, {v2}",
+      "format": "icu"
+    },
+    "ext_no_photos_yet": "Zatím žádné fotografie",
+    "ext_walkaround_structure_continue": {
+      "message": "Pokračujte přidáním videa z obchůzky struktury {structure}.",
+      "format": "icu"
+    },
+    "ext_walkaround_house_continue": "Pokračujte přidáním videa z obchůzky domu.",
+    "review_full_exterior_report": "Zkontrolujte svou zprávu o celém exteriéru",
+    "ext_walkaround_test_preview": "Pouze testovací náhled. Před zadáním objednávky přidejte video z obchůzky každé struktury.",
+    "ext_please_wait": "Čekejte prosím…",
+    "ext_order_full_exterior_amount": {
+      "message": "Objednat Celý exteriér · {amount}",
+      "format": "icu"
+    },
+    "ext_continue_to_capture": "Pokračovat k pořízení záběrů →",
+    "ext_loop_video_size": "Každé video může mít až 120 MB. Natočte obchůzku v kratších segmentech a nahrajte je zvlášť.",
+    "ext_desk_close_preview": "Zavřít náhled",
+    "ext_viewer_previous_photo": "Předchozí fotografie",
+    "ext_viewer_next_photo": "Další fotografie",
+    "ext_viewer_use_as": "Použít jako",
+    "ext_viewer_photo_count": {
+      "message": "Fotografie {number} z {total}",
+      "format": "icu"
+    },
+    "ext_desk_role_other_angle": "Jiný úhel",
+    "ext_desk_role_in_structure": {
+      "message": "{v0} · {v1}",
+      "format": "icu"
+    },
+    "ext_desk_role_walkaround": "Obchůzka",
+    "ext_desk_choose_angle": "Vyberte úhel…",
+    "ext_desk_preparing": "Příprava…",
+    "ext_desk_waiting_to_upload": "Čeká na nahrání",
+    "ext_desk_uploading_percent": {
+      "message": "Nahrávání {v0} %",
+      "format": "icu"
+    },
+    "ext_desk_uploaded": "Nahráno",
+    "ext_desk_use_as": "Použít tento soubor jako",
+    "ext_desk_remove": "Odebrat",
+    "ext_desk_preview_file": {
+      "message": "Náhled: {v0}",
+      "format": "icu"
+    },
+    "ext_desk_remove_file": {
+      "message": "Odebrat {v0}",
+      "format": "icu"
+    },
+    "ext_desk_upload_video_walkaround": "Nahrát video z obchůzky domu",
+    "ext_desk_video_lead": "Natočte video celého domu a nahrajte ho sem. Nebo ho nahrajte z telefonu na app.1m8.ai.",
+    "ext_desk_photos_lead": "Nahrajte jednu fotografii exteriéru domu pro každý z osmi úhlů zobrazených níže.",
+    "ext_desk_back_to_video_tip": "Zpět na video z obchůzky domu",
+    "ext_desk_back_to_map": "Zpět na mapu",
+    "ext_desk_map_tip": "Zpět na mapu, kde můžete přesunout nebo přidat špendlíky",
+    "ext_desk_view_angle_photo": {
+      "message": "Zobrazit fotografii úhlu {angle}",
+      "format": "icu"
+    },
+    "ext_desk_drop_photos": "Přetáhněte fotografie sem",
+    "ext_desk_drop_structure": {
+      "message": "Přetáhněte sem videa struktury {v0}",
+      "format": "icu"
+    },
+    "ext_desk_drop_videos": "Přetáhněte videa sem",
+    "ext_desk_video_limits": "MP4, MOV nebo WebM · každé až 120 MB",
+    "ext_desk_video_limit_tip": "Natáčíte ve 4K? Natáčejte v 1080p nebo v kratších segmentech, aby každé video mělo méně než 120 MB.",
+    "ext_desk_choose_files": "Vybrat soubory",
+    "ext_desk_record": "Natočit",
+    "ext_desk_record_tip": "Natočit kamerou tohoto počítače",
+    "ext_desk_chip_busy_structure": {
+      "message": "Struktura {v0}: nahrávání",
+      "format": "icu"
+    },
+    "ext_desk_chip_busy": "Nahrávání obchůzky",
+    "ext_desk_chip_failed_structure": {
+      "message": "Struktura {v0}: nahrávání se nezdařilo",
+      "format": "icu"
+    },
+    "ext_desk_chip_failed": "Nahrávání obchůzky se nezdařilo",
+    "ext_desk_chip_done": "Obchůzka nahrána",
+    "ext_desk_chip_angles_done": "Všech osm úhlů",
+    "ext_desk_chip_angles_structure": {
+      "message": "Struktura {v0} · {v1} z 8 úhlů",
+      "format": "icu"
+    },
+    "ext_desk_chip_angles": {
+      "message": "{v0} z 8 úhlů",
+      "format": "icu"
+    },
+    "ext_desk_chip_need_structure": {
+      "message": "Struktura {v0} potřebuje video z obchůzky",
+      "format": "icu"
+    },
+    "ext_desk_chip_need": "Chybí video z obchůzky domu",
+    "ext_desk_one_other_angle": "1 další úhel",
+    "ext_desk_other_angle_count": {
+      "message": "Další úhly: {v0}",
+      "format": "icu"
+    },
+    "ext_desk_structure_count": {
+      "message": "Struktury: {v0}",
+      "format": "icu"
+    },
+    "ext_desk_one_structure": "1 struktura",
+    "ext_desk_ordering": "Objednávání…",
+    "ext_desk_continue": "Pokračovat",
+    "ext_sample_video_title": "Ukázkové video z obchůzky domu",
+    "ext_sample_photos_title": "Ukázkové fotografie",
+    "ext_sample_other_angles": "Další úhly",
+    "ext_desk_label": "Záběry a objednávka",
+    "ext_desk_uploads": "Vaše nahrané soubory",
+    "ext_desk_drop_to_upload": "Pusťte soubory pro nahrání",
+    "ext_angle_reference": {
+      "message": "Referenční fotografie: {angle}",
+      "format": "icu"
+    }
   },
   "help": {
     "m_0db6efc53ab2ed": "Potřebujete pomoct?",
@@ -3902,7 +4114,32 @@
     "roof_report_title": "Zpráva o střeše",
     "order_full_exterior": "Objednat celý exteriér",
     "this_full_exterior_report": "tuto zprávu o celém exteriéru",
-    "full_exterior_report_ordered": "Zpráva o celém exteriéru objednána"
+    "full_exterior_report_ordered": "Zpráva o celém exteriéru objednána",
+    "project_identity_sheet_close": "Zavřít kontakt a adresu",
+    "m_ae873abaa56707": "Měření",
+    "m_fca1a80d4d5f2f": {
+      "message": "Změnit fázi na nástěnce, aktuálně {v1}",
+      "format": "icu"
+    },
+    "full_exterior_roof_gutter_measurements": "Měření střechy a okapů",
+    "full_exterior_door_window_measurements": "Měření dveří a oken",
+    "full_exterior_siding_trim_measurements": "Měření obkladů a lemování",
+    "full_exterior_sample_download": "Stáhnout ukázkovou zprávu o celém exteriéru",
+    "hl_order_title": "Vánoční osvětlení",
+    "hl_order_body": "Přidá k hotové zprávě zdarma pohled s vánočním osvětlením.",
+    "hl_order_bullet_view": "Střecha ve 3D v noci se světly podél hran.",
+    "hl_order_bullet_feet": "Délka světel podél okapových a štítových hran, volitelně i hřebenů a nároží.",
+    "hl_order_bullet_counts": "Počet žárovek, klipů a úseků pro zvolené rozestupy.",
+    "wait_range_hours": {
+      "message": "{hours} hod.",
+      "format": "icu"
+    },
+    "m_8efb983a491620": "XML",
+    "overview_holiday_lights": "vánoční osvětlení",
+    "order_reports_denied_title": "Nemůžete objednávat zprávy",
+    "order_reports_denied_detail": "Požádejte správce svého účtu o oprávnění objednávat zprávy.",
+    "project_open_missing": "Tento projekt se nepodařilo najít. Možná byl smazán.",
+    "project_open_failed": "Tento projekt se nepodařilo načíst. Nic se nezměnilo."
   },
   "project-schedule": {
     "m_88e13d64071885": "Rozvrh je uzamčen",
