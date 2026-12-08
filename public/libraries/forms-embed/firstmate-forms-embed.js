@@ -21,7 +21,7 @@
   const SCRIPT = document.currentScript;
   const SCRIPT_SRC = SCRIPT?.src || '';
   const FONT_URLS = {
-    Montserrat: 'Montserrat:wght@500;600;700;800',
+    Montserrat: 'Montserrat:wght@400;500;600;700;800',
     Inter: 'Inter:wght@400;500;600;700',
     Roboto: 'Roboto:wght@400;500;700',
     'Open Sans': 'Open+Sans:wght@400;600;700',
@@ -64,8 +64,6 @@
   const conditionsMatch = (conditions, answers) => (conditions || []).every((condition) => conditionMatches(condition, answers));
 
   // --- Transport ------------------------------------------------------------
-  // The visitor's own time zone: a company that has not set one offers and books times in it, not in UTC.
-  const visitorZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; } };
   function defaultBaseUrl(){
     try {
       const src = new URL(SCRIPT_SRC || location.href, location.href);
@@ -99,7 +97,7 @@
     const base = `public/${encodeURIComponent(key)}`;
     return {
       load: () => call(baseUrl, base).then((data) => data.form),
-      availability: (item, date, address) => call(baseUrl, `${base}/availability?${new URLSearchParams({ item_id: item.id, date, ...(address ? { address } : {}), ...(visitorZone() ? { tz: visitorZone() } : {}) })}`),
+      availability: (item, date, address) => call(baseUrl, `${base}/availability?${new URLSearchParams({ item_id: item.id, date, ...(address ? { address } : {}) })}`),
       measure: (item, address) => call(baseUrl, `${base}/measurement`, { method: 'POST', body: { item_id: item.id, address } }),
       submit: (payload) => call(baseUrl, `${base}/submit`, { method: 'POST', body: payload }),
       // Anonymous counts of views, starts and steps reached. Best effort; never blocks the visitor.
@@ -114,7 +112,7 @@
   // Forms are public flows (flows-build-plan.md, phase 3): when the server sends a form's `flow` (platform.flows_forms),
   // the public page style plays it (libraries/flows/styles/public-page.js) with the public blocks' renderers. They draw
   // and send exactly what this file does; if they cannot load, this file's own renderer plays the form as before.
-  const FLOW_REV = '20261208-p3b';
+  const FLOW_REV = '20261208-gp631';
   const flowScripts = ['../conditions/conditions.js', '../flows/blocks/public.js', '../flows/styles/public-page.js'];
   let flowLoading = null;
   function ensureFlowPlayer(){
@@ -336,7 +334,7 @@
       if (/^#[0-9a-f]{6}$/i.test(clean(style.background_color))) wrap.style.setProperty('--ff-bg', style.background_color);
       wrap.dataset.corners = style.corners || 'soft';
       wrap.dataset.header = style.header || 'plain';
-      const font = clean(style.font_family) || 'Inter';
+      const font = clean(style.font_family) || 'Montserrat';
       ensureFont(font);
       wrap.style.fontFamily = `${JSON.stringify(font)},system-ui,-apple-system,"Segoe UI",Arial,sans-serif`;
       wrap.classList.toggle('wide', allItems().some((item) => item.kind === 'appointment'));
@@ -688,7 +686,7 @@
       }
       state.submissionId ||= (crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`);
       try {
-        const result = await transport.submit({ answers, measurements, submission_id: state.submissionId, ...(visitorZone() ? { time_zone: visitorZone() } : {}), page_url: location.href.slice(0, 2000), referrer: document.referrer.slice(0, 2000), ...(honeypot ? { website_url: honeypot } : {}), ...(preview ? { definition: options.definition } : {}) });
+        const result = await transport.submit({ answers, measurements, submission_id: state.submissionId, page_url: location.href.slice(0, 2000), referrer: document.referrer.slice(0, 2000), ...(honeypot ? { website_url: honeypot } : {}), ...(preview ? { definition: options.definition } : {}) });
         state.result = result;
         state.busy = false;
         paint();
@@ -793,7 +791,7 @@
       controller.ready = transport.load().then(async (form) => {
         if (destroyed) return controller;
         if (form.flow && options.flows !== false && await ensureFlowPlayer() && !destroyed) {
-          const player = root.FirstMatePublicPage.play({ flow: form.flow, mapsKey: form.maps_key, wrap, mount, transport, emit, track });
+          const player = root.FirstMatePublicPage.play({ flow: form.flow, wrap, mount, transport, emit, track });
           Object.assign(controller, { update: player.update, goToStep: player.goToStep, reset: player.reset, flow: player.flow,
             destroy(){ destroyed = true; player.destroy(); shadow.innerHTML = ''; } });
         } else start(form);
