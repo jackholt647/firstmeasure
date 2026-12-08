@@ -63,7 +63,7 @@
   }
 
   /** The frame's CSS (the blocks' is in public.js): the card, header, progress, buttons and the success screen. */
-  const CSS = `
+  const FRAME_CSS = `
 :host{display:block;max-width:100%}
 *{box-sizing:border-box}
 .ff{--ff-primary:#2563eb;--ff-on-primary:#fff;--ff-text:#111827;--ff-bg:#fff;--ff-radius:12px;--ff-field-radius:9px;
@@ -153,7 +153,7 @@
     const presentation = presentationOf(flow.style?.params);
     // The frame's CSS and the blocks', in the shadow root the embed made.
     const sheet = wrap.getRootNode()?.querySelector?.('style');
-    if (sheet) sheet.textContent = CSS + Blocks.css;
+    if (sheet) sheet.textContent = FRAME_CSS + Blocks.css;
 
     const state = { answers: {}, measurements: {}, errors: {}, step: 0, busy: false, banner: '', result: null, submissionId: '' };
     let picker = null;
@@ -527,7 +527,7 @@
     };
   }
 
-  root.FirstMatePublicPage = Object.freeze({ play, presentationOf, css: CSS });
+  root.FirstMatePublicPage = Object.freeze({ play, presentationOf, css: FRAME_CSS });
 
   // In the platform's flow player (the editor's style picker and previews), `public_page` is a style like the others:
   // the flow's steps in a card, played by the player; the website's own page is `play` above.
