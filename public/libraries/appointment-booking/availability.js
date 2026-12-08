@@ -24,11 +24,13 @@
   function dayButton(date, selectedDate, mobile = false){
     const value = localDateInput(date);
     const selected = value === selectedDate;
+    // Days before today are only marked, for a host's CSS to quiet them; they still behave like any other day.
+    const past = value < localDateInput() ? ' past' : '';
     if (mobile) {
-      return `<button type="button" class="fmle-day-pill ${selected ? 'active' : ''}" aria-label="${esc(date.toLocaleDateString([], {weekday:'long',year:'numeric',month:'long',day:'numeric'}))}" aria-pressed="${selected}" data-date="${esc(value)}"><span>${esc(date.toLocaleDateString([], { weekday:'short' }))}</span><b>${date.getDate()}</b></button>`;
+      return `<button type="button" class="fmle-day-pill ${selected ? 'active' : ''}${past}" aria-label="${esc(date.toLocaleDateString([], {weekday:'long',year:'numeric',month:'long',day:'numeric'}))}" aria-pressed="${selected}" data-date="${esc(value)}"><span>${esc(date.toLocaleDateString([], { weekday:'short' }))}</span><b>${date.getDate()}</b></button>`;
     }
     const muted = date.getMonth() !== dateFromInput(selectedDate).getMonth();
-    return `<button type="button" class="fmle-cal-day ${selected ? 'active' : ''} ${muted ? 'muted' : ''}" aria-label="${esc(date.toLocaleDateString([], {weekday:'long',year:'numeric',month:'long',day:'numeric'}))}" aria-pressed="${selected}" data-date="${esc(value)}">${date.getDate()}</button>`;
+    return `<button type="button" class="fmle-cal-day ${selected ? 'active' : ''} ${muted ? 'muted' : ''}${past}" aria-label="${esc(date.toLocaleDateString([], {weekday:'long',year:'numeric',month:'long',day:'numeric'}))}" aria-pressed="${selected}" data-date="${esc(value)}">${date.getDate()}</button>`;
   }
 
   function markup({submitLabel = ''} = {}) {
