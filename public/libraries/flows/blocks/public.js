@@ -127,6 +127,14 @@
 @container (max-width:680px){.ff :is(.fm-availability,#ff-x) .fmle-booking{grid-template-columns:minmax(0,1fr);border:0;border-radius:0;overflow:visible;background:transparent}.ff :is(.fm-availability,#ff-x) .fmle-time-panel{border:1px solid color-mix(in srgb,var(--ff-text) 12%,var(--ff-bg));border-radius:calc(var(--ff-field-radius) + 4px);padding:16px;margin-top:6px}
   .ff :is(.fm-availability,#ff-x) .fmle-slots{display:grid;grid-template-columns:1fr 1fr;align-content:start;height:252px;flex:none;min-height:0}.ff :is(.fm-availability,#ff-x) .fmle-slots>button[disabled]:not(.fmle-slot){grid-column:1/-1}.ff :is(.fm-availability,#ff-x) .fmle-time-title{margin-top:0}}
 @container (max-width:560px){.ff-grid,.ff-choices.cards,.ff-facts{grid-template-columns:1fr}.ff input[type=text],.ff input[type=email],.ff input[type=tel],.ff input[type=number],.ff input[type=date],.ff textarea,.ff select{font-size:16px}}
+.ff-suggest{margin-top:-3px;border:1px solid var(--ff-line);border-radius:var(--ff-field-radius);background:#fff;color:#111827;overflow:hidden;box-shadow:0 8px 24px rgba(15,23,42,.1)}
+.ff-suggest-item{padding:10px 13px;font-size:14px;line-height:1.35;cursor:pointer;overflow-wrap:anywhere}
+.ff-suggest-item b{font-weight:600}
+.ff-suggest-item span{color:#6b7280}
+.ff-suggest-item.on,.ff-suggest-item:hover{background:var(--ff-soft)}
+.ff-suggest-by{padding:5px 13px 7px;font-size:11px;color:#6b7280;text-align:right}
+.ff-spin{display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:99px;animation:ff-spin .7s linear infinite}
+@keyframes ff-spin{to{transform:rotate(360deg)}}
 `;
 
     /**
@@ -151,14 +159,16 @@
           ['email', 'Email', 'email', 'email', 'you@example.com'],
           ['phone', 'Phone', 'tel', 'tel', '(555) 555-5555']
         ].filter(([key]) => item.fields?.[key]?.enabled !== false);
+        // The keyboard each field needs on a phone, and the browser's own autofill for it.
+        const keys = { name: 'autocapitalize="words" spellcheck="false"', email: 'inputmode="email" autocapitalize="off" spellcheck="false"', phone: 'inputmode="tel"' };
         return `<div class="ff-item" data-item="${esc(item.id)}"><div class="ff-grid">${fields.map(([key, text, type, autocomplete, placeholder], index) => `
           <div class="ff-item ${fields.length % 2 && index === 0 ? 'ff-span' : ''}">
             <label class="ff-label" for="${fieldId(item, key)}">${text}${item.fields?.[key]?.required ? '' : '<em>Optional</em>'}</label>
-            <input id="${fieldId(item, key)}" type="${type}" autocomplete="${autocomplete}" ${type === 'tel' ? 'inputmode="tel"' : ''} placeholder="${placeholder}" data-contact="${key}" value="${esc(value[key] || '')}"${invalid(item, view)}>
+            <input id="${fieldId(item, key)}" type="${type}" autocomplete="${autocomplete}" ${keys[key]} placeholder="${placeholder}" data-contact="${key}" value="${esc(key === 'phone' ? formatPhone(value[key] || '') : value[key] || '')}"${item.fields?.[key]?.required ? ' aria-required="true"' : ''}${invalid(item, view)}>
           </div>`).join('')}</div>${errorLine(item, view)}</div>`;
       },
       address(item, view){
-        return `<div class="ff-item" data-item="${esc(item.id)}">${label(item, fieldId(item))}${help(item)}<input id="${fieldId(item)}" type="text" autocomplete="street-address" placeholder="${esc(item.placeholder || 'Street, city, state')}" data-value value="${esc(view.answers[item.param] || '')}"${invalid(item, view)}>${errorLine(item, view)}</div>`;
+        return `<div class="ff-item" data-item="${esc(item.id)}">${label(item, fieldId(item))}${help(item)}<input id="${fieldId(item)}" type="text" autocomplete="street-address" spellcheck="false" placeholder="${esc(item.placeholder || 'Street, city, state')}" data-value data-address value="${esc(view.answers[item.param] || '')}"${invalid(item, view)}>${errorLine(item, view)}</div>`;
       },
       text(item, view){
         return `<div class="ff-item" data-item="${esc(item.id)}">${label(item, fieldId(item))}${help(item)}<input id="${fieldId(item)}" type="text" placeholder="${esc(item.placeholder)}" data-value value="${esc(view.answers[item.param] || '')}"${invalid(item, view)}>${errorLine(item, view)}</div>`;
@@ -228,6 +238,129 @@
         }).join('')}</div>${errorLine(item, view)}</div>`;
     }
 
+    /**
+     * A phone number as the visitor types it: a North American number reads (303) 555-0142 (1 (303) 555-0142 with
+     * the country code); anything starting with + or 0 is another country's and keeps what was typed.
+     */
+    function formatPhone(value){
+      const text = String(value ?? '');
+      if (/^\s*[+0]/.test(text) || /[a-z]/i.test(text)) return text;
+      const all = text.replace(/\D/g, '');
+      // No area code starts with 1, so a leading 1 is the country code.
+      const country = all[0] === '1' ? '1 ' : '';
+      const digits = country ? all.slice(1) : all;
+      if (!digits || digits.length > 10) return text;
+      if (digits.length < 4) return `${country}${digits.length === 3 && /\)\s*$/.test(text) ? `(${digits}) ` : digits}`;
+      if (digits.length < 7) return `${country}(${digits.slice(0, 3)}) ${digits.slice(3)}`;
+      return `${country}(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+    }
+    /** Ten digits for a North American number (eleven with its leading 1); 7 to 15 for one written with + or 0. */
+    function phoneValid(value){
+      const text = clean(value).replace(/\s*(ext|x)\.?\s*\d{1,6}$/i, '');
+      const digits = text.replace(/\D/g, '');
+      if (/[a-z]/i.test(text)) return false;
+      if (/^[+0]/.test(text)) return digits.length >= 7 && digits.length <= 15;
+      return digits.length === 10 || (digits.length === 11 && digits[0] === '1');
+    }
+
+    /*
+     * Google's address suggestions on an address field. Places loads on the first focus, with the public browser key
+     * the form was served with (or the site's own Maps, when it already loads it); without either the field stays a
+     * plain text box. Google's own dropdown cannot work inside the form's shadow root, so the predictions are drawn
+     * here, as a list under the field, with Google's attribution. `onPlace(address)` gets the chosen address.
+     */
+    let placesLoading = null;
+    function loadPlaces(key){
+      const maps = root.google?.maps;
+      if (maps?.places?.AutocompleteService) return Promise.resolve(maps.places);
+      if (maps?.importLibrary) return maps.importLibrary('places');
+      if (!key) return Promise.reject(new Error('No Maps key.'));
+      return placesLoading ||= new Promise((resolve, reject) => {
+        const callback = `__fmFormPlaces${Math.random().toString(36).slice(2)}`;
+        root[callback] = () => { delete root[callback]; root.google?.maps?.places ? resolve(root.google.maps.places) : reject(new Error('Places did not load.')); };
+        const script = document.createElement('script');
+        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&libraries=places&loading=async&callback=${callback}`;
+        script.async = true;
+        script.onerror = () => { placesLoading = null; script.remove(); reject(new Error('Places did not load.')); };
+        document.head.append(script);
+      });
+    }
+    function placesAutocomplete(input, { key, onPlace }){
+      let service = null, token = null, places = null, timer = 0, asked = 0, active = -1, predictions = [], disposed = false, started = false, chosen = '';
+      const list = document.createElement('div');
+      list.className = 'ff-suggest';
+      list.id = `${input.id}_suggest`;
+      list.setAttribute('role', 'listbox');
+      list.hidden = true;
+      input.insertAdjacentElement('afterend', list);
+      Object.entries({ role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': list.id }).forEach(([name, value]) => input.setAttribute(name, value));
+      const close = () => { predictions = []; active = -1; list.hidden = true; list.innerHTML = ''; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); };
+      const draw = () => {
+        if (!predictions.length) return close();
+        list.innerHTML = predictions.map((entry, index) => {
+          const main = entry.structured_formatting?.main_text || entry.description;
+          const rest = entry.structured_formatting?.secondary_text || '';
+          return `<div class="ff-suggest-item${index === active ? ' on' : ''}" role="option" id="${esc(list.id)}_${index}" aria-selected="${index === active}" data-index="${index}"><b>${esc(main)}</b>${rest ? ` <span>${esc(rest)}</span>` : ''}</div>`;
+        }).join('') + '<div class="ff-suggest-by" aria-hidden="true">powered by Google</div>';
+        list.hidden = false;
+        input.setAttribute('aria-expanded', 'true');
+        if (active >= 0) input.setAttribute('aria-activedescendant', `${list.id}_${active}`); else input.removeAttribute('aria-activedescendant');
+      };
+      const pick = (index) => {
+        const prediction = predictions[index];
+        if (!prediction) return;
+        close();
+        token = null;
+        input.value = chosen = prediction.description;
+        onPlace(prediction.description);
+      };
+      const ask = () => {
+        const text = clean(input.value);
+        if (!service || text.length < 3) return close();
+        const mine = ++asked;
+        token ||= new places.AutocompleteSessionToken();
+        service.getPlacePredictions({ input: text, types: ['address'], sessionToken: token }, (results) => {
+          // Only while the visitor is still in the field (the form's shadow root knows its own focus).
+          if (disposed || mine !== asked || input.getRootNode().activeElement !== input) return;
+          predictions = (results || []).slice(0, 5);
+          active = -1;
+          draw();
+        });
+      };
+      const start = () => {
+        if (started) return;
+        started = true;
+        loadPlaces(key).then((library) => {
+          if (disposed || !library?.AutocompleteService) return;
+          places = library;
+          service = new library.AutocompleteService();
+          if (clean(input.value) && input.getRootNode().activeElement === input) ask();
+        }).catch(() => {});
+      };
+      input.addEventListener('focus', start);
+      input.addEventListener('input', () => { clearTimeout(timer); if (input.value !== chosen) timer = setTimeout(ask, 160); });
+      input.addEventListener('blur', () => setTimeout(close, 120));
+      input.addEventListener('keydown', (event) => {
+        if (list.hidden) return;
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          // Down from the field reaches the first suggestion; past either end goes back to what was typed.
+          if (event.key === 'ArrowDown') active = active + 1 >= predictions.length ? -1 : active + 1;
+          else active = active < 0 ? predictions.length - 1 : active - 1;
+          draw();
+        } else if (event.key === 'Enter' && active >= 0) { event.preventDefault(); pick(active); }
+        else if (event.key === 'Escape') { event.preventDefault(); close(); }
+      });
+      // Pressing a suggestion must not take the focus away first (that would close the list).
+      list.addEventListener('pointerdown', (event) => event.preventDefault());
+      list.addEventListener('click', (event) => { const row = event.target.closest('[data-index]'); if (row) pick(Number(row.dataset.index)); });
+      return {
+        /** The suggestions are showing: Enter picks one rather than moving the form on. */
+        get open(){ return !list.hidden && active >= 0; },
+        destroy(){ disposed = true; clearTimeout(timer); list.remove(); }
+      };
+    }
+
     /** The browser's own check of one answer (the server repeats all of this): an error message, or ''. */
     function validate(block, value){
       const entry = item(block);
@@ -240,7 +373,7 @@
           const answer = clean(contact[key]);
           if (!answer && field.required) return `Enter ${text}.`;
           if (answer && key === 'email' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(answer)) return 'Enter a valid email address.';
-          if (answer && key === 'phone' && answer.replace(/\D/g, '').length < 7) return 'Enter a valid phone number.';
+          if (answer && key === 'phone' && !phoneValid(answer)) return 'Enter a valid phone number, like (303) 555-0142.';
         }
         return '';
       }
@@ -259,7 +392,7 @@
       return '';
     }
 
-    root.FirstMatePublicBlocks = Object.freeze({ css: CSS, item, markup, validate, safeUrl, esc, clean, isObject });
+    root.FirstMatePublicBlocks = Object.freeze({ css: CSS, item, markup, validate, formatPhone, phoneValid, placesAutocomplete, safeUrl, esc, clean, isObject });
   }
 
   // In the platform's flow player (previews in the editor), the public kinds are blocks of their own.
