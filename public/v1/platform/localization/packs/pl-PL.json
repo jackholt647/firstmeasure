@@ -2198,7 +2198,219 @@
     "review_full_structural_report": "Sprawdź pełny raport konstrukcji",
     "ext_scope_roof": "Dach",
     "ext_full_exterior": "Cały budynek z zewnątrz",
-    "ext_full_exterior_info": "Informacje o raporcie całego budynku z zewnątrz"
+    "ext_full_exterior_info": "Informacje o raporcie całego budynku z zewnątrz",
+    "order_measurements": "Zamów pomiary",
+    "hl_order_toggle": {
+      "message": " Oświetlenie świąteczne {v8}",
+      "format": "icu"
+    },
+    "hl_order_free": "Bezpłatnie",
+    "proposal_agent_prompt_tip": "Model może korzystać z tego polecenia, szczegółów projektu i zdjęć przesłanych do tego projektu. Napisz, co ma się znaleźć w ofercie, co podkreślić i jakie szczegóły dotyczące klienta powinien znać.",
+    "dictate_tooltip": "Dyktuj",
+    "note_visibility_tooltip": "Widoczność",
+    "upload_media_tooltip": "Prześlij multimedia",
+    "ext_example_photo": "Przykład",
+    "ext_example_angle_alt": {
+      "message": "Przykładowe zdjęcie domu, kąt: {v0}",
+      "format": "icu"
+    },
+    "ext_example_angle_caption": {
+      "message": "Przykład: {v0}",
+      "format": "icu"
+    },
+    "ext_example_angle_label": {
+      "message": "Zobacz przykładowe zdjęcie kąta: {v0}",
+      "format": "icu"
+    },
+    "ext_close_sample": "Zamknij przykład",
+    "ext_structure_view_step": {
+      "message": "Konstrukcja {v0} · Ujęcie {v1} z 8",
+      "format": "icu"
+    },
+    "ext_loop_animation": "Animacja: osoba obchodzi cały budynek dookoła, nagrywając go",
+    "ext_rec_badge": "REC",
+    "ext_full_loop_badge": "Pełne okrążenie",
+    "ext_skip_video_upload": "Pomiń przesyłanie filmu",
+    "ext_record_a_video_walkaround": "Nagraj film z obejścia budynku",
+    "ext_record_another_video": "Nagraj kolejny film",
+    "ext_rec_structure_of": {
+      "message": "Konstrukcja {number} z {count}",
+      "format": "icu"
+    },
+    "ext_rec_segment_count": {
+      "message": "{count, plural, one {# segment} few {# segmenty} many {# segmentów} other {# segmentu}}",
+      "format": "icu"
+    },
+    "ext_rec_capture_hint": "Uchwyć każdą stronę i każdy narożnik, tak aby cały budynek mieścił się w kadrze.",
+    "ext_next_structure": "Następna konstrukcja",
+    "ext_desk_done_recording": "Gotowe",
+    "ext_desk_step_fit_house": "Stań na tyle daleko, aby cały budynek zmieścił się w kadrze.",
+    "ext_desk_step_all_sides": "Obejdź cały budynek dookoła, nagrywając wszystkie strony i narożniki.",
+    "ext_desk_step_hidden_extra": "Jeśli coś było zasłonięte, nagraj dodatkowy film pod innym kątem.",
+    "ext_walk_one_full_loop": "Obejdź budynek dookoła.",
+    "ext_loop_steady_centered": " Poruszaj się wokół budynku powoli i płynnie, cały czas trzymając go na środku kadru. Upewnij się, że film wyraźnie pokazuje wszystkie strony i elementy budynku.",
+    "ext_view_sample": "Zobacz przykład",
+    "ext_video_intro_structures": {
+      "message": "Każdą z konstrukcji ({v0}) nagrasz osobno.",
+      "format": "icu"
+    },
+    "ext_review_video_count": {
+      "message": "{count, plural, one {Sprawdź # film} few {Sprawdź # filmy} many {Sprawdź # filmów} other {Sprawdź # filmu}}",
+      "format": "icu"
+    },
+    "ext_desk_upload_photos": "Prześlij zdjęcia",
+    "ext_photo_step_eight_angles": "Prześlij po jednym zdjęciu budynku z zewnątrz dla każdego z ośmiu kątów pokazanych powyżej.",
+    "ext_photo_step_extras": "Dodaj dodatkowe zdjęcia lub film, aby pokazać szczegóły, których brakuje lub których nie widać na ośmiu zdjęciach.",
+    "ext_add_photos": "Dodaj zdjęcia",
+    "ext_skip_photo_upload": "Pomiń przesyłanie zdjęć",
+    "ext_additional_videos": "Dodatkowe filmy",
+    "ext_video_walkaround_for": {
+      "message": "{v0}Film z obejścia budynku",
+      "format": "icu"
+    },
+    "ext_video_walkaround": "Film z obejścia budynku",
+    "ext_add_a_video_walkaround": "Dodaj film z obejścia budynku",
+    "ext_loop_upload_lead": "Nagraj telefonem pełne obejście budynku, a następnie prześlij film tutaj. Gdy zamawiasz w aplikacji FirstMate, nagra go ona za Ciebie.",
+    "ext_record_structure": {
+      "message": "Nagraj konstrukcję {v0}",
+      "format": "icu"
+    },
+    "ext_record_additional_videos": "Nagraj dodatkowe filmy",
+    "ext_other_angles_hint": "Dodaj ujęcia z innych kątów wszystkiego, czego nie widać dobrze na filmie, np. lukarn, dobudówek czy wąskich przejść po bokach budynku.",
+    "exteriors_under_6h_label": "Poniżej 6 godzin",
+    "exteriors_under_3h_label": "Poniżej 3 godzin",
+    "ext_order_full_exterior_price": {
+      "message": "Zamów „Cały budynek z zewnątrz” - {v0}",
+      "format": "icu"
+    },
+    "ext_desk_order": "Zamów „Cały budynek z zewnątrz”",
+    "ext_choose_full_exterior": "Wybierz „Cały budynek z zewnątrz”, aby zamówić ten raport.",
+    "ext_walkaround_each_structure": "Przed złożeniem zamówienia dodaj film z obejścia każdej konstrukcji.",
+    "ext_walkaround_or_eight": "Przed złożeniem zamówienia dodaj film z obejścia lub wszystkie osiem zdjęć każdej konstrukcji.",
+    "ext_prices_unavailable": "Nie udało się wczytać cen raportu „Cały budynek z zewnątrz”. Sprawdź połączenie i spróbuj ponownie.",
+    "ext_structure_heading": {
+      "message": "Konstrukcja {v0}",
+      "format": "icu"
+    },
+    "ext_structure_angle_alt": {
+      "message": "Konstrukcja {v1}, {v2}",
+      "format": "icu"
+    },
+    "ext_no_photos_yet": "Nie ma jeszcze zdjęć",
+    "ext_walkaround_structure_continue": {
+      "message": "Dodaj film z obejścia konstrukcji {structure}, aby kontynuować.",
+      "format": "icu"
+    },
+    "ext_walkaround_house_continue": "Dodaj film z obejścia budynku, aby kontynuować.",
+    "review_full_exterior_report": "Sprawdź swój raport całego budynku z zewnątrz",
+    "ext_walkaround_test_preview": "Tylko podgląd testowy. Przed złożeniem zamówienia dodaj film z obejścia każdej konstrukcji.",
+    "ext_please_wait": "Poczekaj…",
+    "ext_order_full_exterior_amount": {
+      "message": "Zamów „Cały budynek z zewnątrz” · {amount}",
+      "format": "icu"
+    },
+    "ext_continue_to_capture": "Przejdź do zdjęć i filmów →",
+    "ext_loop_video_size": "Każdy film może mieć maksymalnie 120 MB. Nagraj obejście budynku w krótszych segmentach i prześlij je osobno.",
+    "ext_desk_close_preview": "Zamknij podgląd",
+    "ext_viewer_previous_photo": "Poprzednie zdjęcie",
+    "ext_viewer_next_photo": "Następne zdjęcie",
+    "ext_viewer_use_as": "Użyj jako",
+    "ext_viewer_photo_count": {
+      "message": "Zdjęcie {number} z {total}",
+      "format": "icu"
+    },
+    "ext_desk_role_other_angle": "Inny kąt",
+    "ext_desk_role_in_structure": {
+      "message": "{v0} · {v1}",
+      "format": "icu"
+    },
+    "ext_desk_role_walkaround": "Obejście budynku",
+    "ext_desk_choose_angle": "Wybierz kąt…",
+    "ext_desk_preparing": "Przygotowywanie…",
+    "ext_desk_waiting_to_upload": "Czeka na przesłanie",
+    "ext_desk_uploading_percent": {
+      "message": "Przesyłanie {v0}%",
+      "format": "icu"
+    },
+    "ext_desk_uploaded": "Przesłano",
+    "ext_desk_use_as": "Użyj tego pliku jako",
+    "ext_desk_remove": "Usuń",
+    "ext_desk_preview_file": {
+      "message": "Podgląd: {v0}",
+      "format": "icu"
+    },
+    "ext_desk_remove_file": {
+      "message": "Usuń: {v0}",
+      "format": "icu"
+    },
+    "ext_desk_upload_video_walkaround": "Prześlij film z obejścia budynku",
+    "ext_desk_video_lead": "Nagraj film całego budynku, a następnie prześlij go tutaj. Możesz też przesłać go z telefonu na app.1m8.ai.",
+    "ext_desk_photos_lead": "Prześlij po jednym zdjęciu budynku z zewnątrz dla każdego z ośmiu kątów pokazanych poniżej.",
+    "ext_desk_back_to_video_tip": "Wróć do filmu z obejścia budynku",
+    "ext_desk_back_to_map": "Wróć do mapy",
+    "ext_desk_map_tip": "Wróć do mapy, aby przesunąć lub dodać pinezki",
+    "ext_desk_view_angle_photo": {
+      "message": "Wyświetl zdjęcie kąta {angle}",
+      "format": "icu"
+    },
+    "ext_desk_drop_photos": "Przeciągnij zdjęcia tutaj",
+    "ext_desk_drop_structure": {
+      "message": "Przeciągnij tutaj filmy konstrukcji {v0}",
+      "format": "icu"
+    },
+    "ext_desk_drop_videos": "Przeciągnij filmy tutaj",
+    "ext_desk_video_limits": "MP4, MOV lub WebM · do 120 MB każdy",
+    "ext_desk_video_limit_tip": "Nagrywasz w 4K? Nagrywaj w 1080p lub w krótszych segmentach, aby każdy film miał mniej niż 120 MB.",
+    "ext_desk_choose_files": "Wybierz pliki",
+    "ext_desk_record": "Nagraj",
+    "ext_desk_record_tip": "Nagraj kamerą tego komputera",
+    "ext_desk_chip_busy_structure": {
+      "message": "Konstrukcja {v0}: przesyłanie",
+      "format": "icu"
+    },
+    "ext_desk_chip_busy": "Przesyłanie filmu z obejścia",
+    "ext_desk_chip_failed_structure": {
+      "message": "Konstrukcja {v0}: przesyłanie nie powiodło się",
+      "format": "icu"
+    },
+    "ext_desk_chip_failed": "Nie udało się przesłać filmu z obejścia",
+    "ext_desk_chip_done": "Przesłano film z obejścia",
+    "ext_desk_chip_angles_done": "Wszystkie osiem kątów",
+    "ext_desk_chip_angles_structure": {
+      "message": "Konstrukcja {v0} · {v1} z 8 kątów",
+      "format": "icu"
+    },
+    "ext_desk_chip_angles": {
+      "message": "{v0} z 8 kątów",
+      "format": "icu"
+    },
+    "ext_desk_chip_need_structure": {
+      "message": "Konstrukcja {v0} wymaga filmu z obejścia",
+      "format": "icu"
+    },
+    "ext_desk_chip_need": "Wymagany film z obejścia budynku",
+    "ext_desk_one_other_angle": "1 inny kąt",
+    "ext_desk_other_angle_count": {
+      "message": "Inne kąty: {v0}",
+      "format": "icu"
+    },
+    "ext_desk_structure_count": {
+      "message": "Konstrukcje: {v0}",
+      "format": "icu"
+    },
+    "ext_desk_one_structure": "1 konstrukcja",
+    "ext_desk_ordering": "Zamawianie…",
+    "ext_desk_continue": "Kontynuuj",
+    "ext_sample_video_title": "Przykładowy film z obejścia budynku",
+    "ext_sample_photos_title": "Przykładowe zdjęcia",
+    "ext_sample_other_angles": "Inne kąty",
+    "ext_desk_label": "Nagrania i zamówienie",
+    "ext_desk_uploads": "Przesłane pliki",
+    "ext_desk_drop_to_upload": "Upuść, aby przesłać",
+    "ext_angle_reference": {
+      "message": "Zdjęcie referencyjne: {angle}",
+      "format": "icu"
+    }
   },
   "help": {
     "m_0db6efc53ab2ed": "Potrzebujesz pomocy?",
@@ -3998,7 +4210,34 @@
     "roof_report_title": "Raport dachowy",
     "order_full_exterior": "Zamów raport całego budynku z zewnątrz",
     "this_full_exterior_report": "ten raport całego budynku z zewnątrz",
-    "full_exterior_report_ordered": "Zamówiono raport całego budynku z zewnątrz"
+    "full_exterior_report_ordered": "Zamówiono raport całego budynku z zewnątrz",
+    "project_identity_sheet_close": "Zamknij kontakt i adres",
+    "m_ae873abaa56707": "Pomiary",
+    "m_fca1a80d4d5f2f": {
+      "message": "Zmień etap na tablicy, obecnie: {v1}",
+      "format": "icu"
+    },
+    "full_exterior_roof_gutter_measurements": "Pomiary dachu i rynien",
+    "full_exterior_door_window_measurements": "Pomiary drzwi i okien",
+    "full_exterior_siding_trim_measurements": "Pomiary sidingu i obróbek",
+    "full_exterior_sample_download": "Pobierz przykładowy raport całego budynku z zewnątrz",
+    "hl_order_title": "Oświetlenie świąteczne",
+    "hl_order_body": "Dodaje do gotowego raportu bezpłatny widok z oświetleniem świątecznym.",
+    "hl_order_bullet_view": "Dach w 3D nocą, z lampkami wzdłuż krawędzi.",
+    "hl_order_bullet_feet": "Długość lampek wzdłuż okapów i krawędzi szczytowych, opcjonalnie także kalenic i naroży.",
+    "hl_order_bullet_counts": "Liczba żarówek, klipsów i odcinków dla wybranego rozstawu.",
+    "wait_range_hours": {
+      "message": "{hours} godz.",
+      "format": "icu"
+    },
+    "m_8efb983a491620": "XML",
+    "project_still_loading": "Projekt wciąż się wczytuje. Spróbuj ponownie za chwilę.",
+    "m_678493422ad36d": "Anuluj zamówienie raportu",
+    "overview_holiday_lights": "oświetlenie świąteczne",
+    "order_reports_denied_title": "Nie możesz zamawiać raportów",
+    "order_reports_denied_detail": "Poproś administratora swojego konta o uprawnienia do zamawiania raportów.",
+    "project_open_missing": "Nie znaleziono tego projektu. Mógł zostać usunięty.",
+    "project_open_failed": "Nie udało się wczytać tego projektu. Nic nie zostało zmienione."
   },
   "project-schedule": {
     "m_88e13d64071885": "Harmonogram zablokowany",

@@ -2242,7 +2242,219 @@
     "review_full_structural_report": "Tarkista koko rakennuksen raportti",
     "ext_scope_roof": "Katto",
     "ext_full_exterior": "Koko ulkopuoli",
-    "ext_full_exterior_info": "Tietoja koko ulkopuolen raportista"
+    "ext_full_exterior_info": "Tietoja koko ulkopuolen raportista",
+    "order_measurements": "Tilaa mittaukset",
+    "hl_order_toggle": {
+      "message": " Jouluvalot {v8}",
+      "format": "icu"
+    },
+    "hl_order_free": "Ilmainen",
+    "proposal_agent_prompt_tip": "Malli voi käyttää tätä kehotetta, projektin tietoja ja tähän projektiin ladattuja valokuvia. Kerro sille, mitä haluat tarjoukseen mukaan, mitä korostaa ja mitä asiakaskohtaisia tietoja sen pitäisi tietää.",
+    "dictate_tooltip": "Sanele",
+    "note_visibility_tooltip": "Näkyvyys",
+    "upload_media_tooltip": "Lataa mediaa",
+    "ext_example_photo": "Esimerkki",
+    "ext_example_angle_alt": {
+      "message": "Esimerkkikuva talosta: {v0}",
+      "format": "icu"
+    },
+    "ext_example_angle_caption": {
+      "message": "Esimerkki: {v0}",
+      "format": "icu"
+    },
+    "ext_example_angle_label": {
+      "message": "Katso esimerkkikuva: {v0}",
+      "format": "icu"
+    },
+    "ext_close_sample": "Sulje esimerkki",
+    "ext_structure_view_step": {
+      "message": "Rakennus {v0} · Näkymä {v1}/8",
+      "format": "icu"
+    },
+    "ext_loop_animation": "Animaatio: henkilö kiertää talon kerran ympäri ja kuvaa samalla",
+    "ext_rec_badge": "REC",
+    "ext_full_loop_badge": "Koko kierros",
+    "ext_skip_video_upload": "Ohita videon lataus",
+    "ext_record_a_video_walkaround": "Kuvaa kiertovideo",
+    "ext_record_another_video": "Kuvaa toinen video",
+    "ext_rec_structure_of": {
+      "message": "Rakennus {number}/{count}",
+      "format": "icu"
+    },
+    "ext_rec_segment_count": {
+      "message": "{count, plural, one {# osa} other {# osaa}}",
+      "format": "icu"
+    },
+    "ext_rec_capture_hint": "Kuvaa jokainen sivu ja kulma niin, että koko talo pysyy kuvassa.",
+    "ext_next_structure": "Seuraava rakennus",
+    "ext_desk_done_recording": "Valmis",
+    "ext_desk_step_fit_house": "Seiso niin kaukana, että koko talo mahtuu kuvaan.",
+    "ext_desk_step_all_sides": "Kävele koko talon ympäri ja kuvaa kaikki sivut ja kulmat.",
+    "ext_desk_step_hidden_extra": "Jos jokin jäi piiloon, kuvaa lisävideo toisesta kulmasta.",
+    "ext_walk_one_full_loop": "Kävele kerran koko talon ympäri.",
+    "ext_loop_steady_centered": " Liiku hitaasti ja tasaisesti talon ympäri ja pidä talo koko ajan kuvan keskellä. Varmista, että videolla näkyvät selvästi talon kaikki sivut ja yksityiskohdat.",
+    "ext_view_sample": "Katso esimerkki",
+    "ext_video_intro_structures": {
+      "message": "Kuvaat kaikki {v0} rakennusta erikseen.",
+      "format": "icu"
+    },
+    "ext_review_video_count": {
+      "message": "{count, plural, one {Tarkista # video} other {Tarkista # videota}}",
+      "format": "icu"
+    },
+    "ext_desk_upload_photos": "Lataa valokuvat",
+    "ext_photo_step_eight_angles": "Lataa talon ulkopuolelta yksi valokuva kustakin yllä näkyvästä kahdeksasta kuvakulmasta.",
+    "ext_photo_step_extras": "Lisää valokuvia tai video, jos kahdeksasta valokuvasta puuttuu yksityiskohtia tai jokin jää niissä piiloon.",
+    "ext_add_photos": "Lisää valokuvia",
+    "ext_skip_photo_upload": "Ohita valokuvien lataus",
+    "ext_additional_videos": "Lisävideot",
+    "ext_video_walkaround_for": {
+      "message": "{v0}Kiertovideo",
+      "format": "icu"
+    },
+    "ext_video_walkaround": "Kiertovideo",
+    "ext_add_a_video_walkaround": "Lisää kiertovideo",
+    "ext_loop_upload_lead": "Kuvaa puhelimellasi yksi kokonainen kierros talon ympäri ja lataa video sitten tähän. Kun tilaat FirstMate-sovelluksessa, sovellus kuvaa videon puolestasi.",
+    "ext_record_structure": {
+      "message": "Kuvaa rakennus {v0}",
+      "format": "icu"
+    },
+    "ext_record_additional_videos": "Kuvaa lisävideoita",
+    "ext_other_angles_hint": "Lisää muista kuvakulmista kuvia kohteista, jotka eivät näy videolla hyvin, kuten kattolyhdyistä, laajennuksista tai ahtaista sivupihoista.",
+    "exteriors_under_6h_label": "Alle 6 tuntia",
+    "exteriors_under_3h_label": "Alle 3 tuntia",
+    "ext_order_full_exterior_price": {
+      "message": "Tilaa koko ulkopuoli – {v0}",
+      "format": "icu"
+    },
+    "ext_desk_order": "Tilaa koko ulkopuoli",
+    "ext_choose_full_exterior": "Tilaa tämä raportti valitsemalla Koko ulkopuoli.",
+    "ext_walkaround_each_structure": "Lisää jokaisesta rakennuksesta kiertovideo ennen tilaamista.",
+    "ext_walkaround_or_eight": "Lisää jokaisesta rakennuksesta kiertovideo tai kaikki kahdeksan valokuvaa ennen tilaamista.",
+    "ext_prices_unavailable": "Koko ulkopuolen hintoja ei voitu ladata. Tarkista yhteys ja yritä uudelleen.",
+    "ext_structure_heading": {
+      "message": "Rakennus {v0}",
+      "format": "icu"
+    },
+    "ext_structure_angle_alt": {
+      "message": "Rakennus {v1}, {v2}",
+      "format": "icu"
+    },
+    "ext_no_photos_yet": "Ei vielä valokuvia",
+    "ext_walkaround_structure_continue": {
+      "message": "Lisää rakennuksesta {structure} kiertovideo jatkaaksesi.",
+      "format": "icu"
+    },
+    "ext_walkaround_house_continue": "Lisää talosta kiertovideo jatkaaksesi.",
+    "review_full_exterior_report": "Tarkista koko ulkopuolen raporttisi",
+    "ext_walkaround_test_preview": "Vain testiesikatselu. Lisää jokaisesta rakennuksesta kiertovideo ennen tilaamista.",
+    "ext_please_wait": "Odota hetki…",
+    "ext_order_full_exterior_amount": {
+      "message": "Tilaa koko ulkopuoli · {amount}",
+      "format": "icu"
+    },
+    "ext_continue_to_capture": "Jatka kuvaamiseen →",
+    "ext_loop_video_size": "Kunkin videon koko voi olla enintään 120 MB. Kuvaa kierros lyhyempinä osina ja lataa ne erikseen.",
+    "ext_desk_close_preview": "Sulje esikatselu",
+    "ext_viewer_previous_photo": "Edellinen valokuva",
+    "ext_viewer_next_photo": "Seuraava valokuva",
+    "ext_viewer_use_as": "Käytä kuvakulmana",
+    "ext_viewer_photo_count": {
+      "message": "Valokuva {number}/{total}",
+      "format": "icu"
+    },
+    "ext_desk_role_other_angle": "Muu kuvakulma",
+    "ext_desk_role_in_structure": {
+      "message": "{v0} · {v1}",
+      "format": "icu"
+    },
+    "ext_desk_role_walkaround": "Kiertovideo",
+    "ext_desk_choose_angle": "Valitse kuvakulma…",
+    "ext_desk_preparing": "Valmistellaan…",
+    "ext_desk_waiting_to_upload": "Odottaa latausta",
+    "ext_desk_uploading_percent": {
+      "message": "Ladataan {v0} %",
+      "format": "icu"
+    },
+    "ext_desk_uploaded": "Ladattu",
+    "ext_desk_use_as": "Tiedoston käyttötarkoitus",
+    "ext_desk_remove": "Poista",
+    "ext_desk_preview_file": {
+      "message": "Esikatsele: {v0}",
+      "format": "icu"
+    },
+    "ext_desk_remove_file": {
+      "message": "Poista: {v0}",
+      "format": "icu"
+    },
+    "ext_desk_upload_video_walkaround": "Lataa kiertovideo",
+    "ext_desk_video_lead": "Kuvaa video koko talosta ja lataa se sitten tähän. Voit myös ladata sen puhelimellasi osoitteessa app.1m8.ai.",
+    "ext_desk_photos_lead": "Lataa talon ulkopuolelta yksi valokuva kustakin alla näkyvästä kahdeksasta kuvakulmasta.",
+    "ext_desk_back_to_video_tip": "Takaisin kiertovideoon",
+    "ext_desk_back_to_map": "Takaisin karttaan",
+    "ext_desk_map_tip": "Takaisin karttaan siirtämään tai lisäämään karttamerkkejä",
+    "ext_desk_view_angle_photo": {
+      "message": "Näytä {angle}-valokuva",
+      "format": "icu"
+    },
+    "ext_desk_drop_photos": "Vedä valokuvat tähän",
+    "ext_desk_drop_structure": {
+      "message": "Vedä rakennuksen {v0} videot tähän",
+      "format": "icu"
+    },
+    "ext_desk_drop_videos": "Vedä videot tähän",
+    "ext_desk_video_limits": "MP4, MOV tai WebM · enintään 120 MB/video",
+    "ext_desk_video_limit_tip": "Kuvasitko 4K-tarkkuudella? Kuvaa 1080p-tarkkuudella tai lyhyempinä osina, jotta jokainen video jää alle 120 MB:n.",
+    "ext_desk_choose_files": "Valitse tiedostot",
+    "ext_desk_record": "Kuvaa",
+    "ext_desk_record_tip": "Kuvaa tämän tietokoneen kameralla",
+    "ext_desk_chip_busy_structure": {
+      "message": "Rakennus {v0}: ladataan",
+      "format": "icu"
+    },
+    "ext_desk_chip_busy": "Kiertovideota ladataan",
+    "ext_desk_chip_failed_structure": {
+      "message": "Rakennus {v0}: lataus epäonnistui",
+      "format": "icu"
+    },
+    "ext_desk_chip_failed": "Kiertovideon lataus epäonnistui",
+    "ext_desk_chip_done": "Kiertovideo ladattu",
+    "ext_desk_chip_angles_done": "Kaikki kahdeksan kuvakulmaa",
+    "ext_desk_chip_angles_structure": {
+      "message": "Rakennus {v0} · {v1}/8 kuvakulmaa",
+      "format": "icu"
+    },
+    "ext_desk_chip_angles": {
+      "message": "{v0}/8 kuvakulmaa",
+      "format": "icu"
+    },
+    "ext_desk_chip_need_structure": {
+      "message": "Rakennus {v0} tarvitsee kiertovideon",
+      "format": "icu"
+    },
+    "ext_desk_chip_need": "Kiertovideo puuttuu",
+    "ext_desk_one_other_angle": "1 muu kuvakulma",
+    "ext_desk_other_angle_count": {
+      "message": "{v0} muuta kuvakulmaa",
+      "format": "icu"
+    },
+    "ext_desk_structure_count": {
+      "message": "{v0} rakennusta",
+      "format": "icu"
+    },
+    "ext_desk_one_structure": "1 rakennus",
+    "ext_desk_ordering": "Tilataan…",
+    "ext_desk_continue": "Jatka",
+    "ext_sample_video_title": "Esimerkki kiertovideosta",
+    "ext_sample_photos_title": "Esimerkkikuvat",
+    "ext_sample_other_angles": "Muut kuvakulmat",
+    "ext_desk_label": "Kuvamateriaali ja tilaus",
+    "ext_desk_uploads": "Lataamasi tiedostot",
+    "ext_desk_drop_to_upload": "Pudota ladataksesi",
+    "ext_angle_reference": {
+      "message": "{angle}: mallikuva",
+      "format": "icu"
+    }
   },
   "help": {
     "m_0db6efc53ab2ed": "Tarvitsetko apua?",
@@ -4158,7 +4370,34 @@
     "roof_report_title": "Kattoraportti",
     "order_full_exterior": "Tilaa koko ulkopuoli",
     "this_full_exterior_report": "tämä koko ulkopuolen raportti",
-    "full_exterior_report_ordered": "Koko ulkopuolen raportti tilattu"
+    "full_exterior_report_ordered": "Koko ulkopuolen raportti tilattu",
+    "project_identity_sheet_close": "Sulje yhteystiedot ja osoite",
+    "m_ae873abaa56707": "Mittaukset",
+    "m_fca1a80d4d5f2f": {
+      "message": "Muuta työtaulun vaihetta, nykyinen vaihe: {v1}",
+      "format": "icu"
+    },
+    "full_exterior_roof_gutter_measurements": "Katon ja rännien mittaukset",
+    "full_exterior_door_window_measurements": "Ovien ja ikkunoiden mittaukset",
+    "full_exterior_siding_trim_measurements": "Julkisivuverhouksen ja listojen mittaukset",
+    "full_exterior_sample_download": "Lataa esimerkki koko ulkopuolen raportista",
+    "hl_order_title": "Jouluvalot",
+    "hl_order_body": "Lisää valmiiseen raporttiin ilmaisen Jouluvalot-näkymän.",
+    "hl_order_bullet_view": "Katto 3D:nä yöllä, valot reunoja pitkin.",
+    "hl_order_bullet_feet": "Valojen pituus jalkoina räystäillä ja päätyräystäillä, harjat ja aumaharjat valinnaisina.",
+    "hl_order_bullet_counts": "Lamppujen, kiinnikkeiden ja valosarjojen määrät valitsemallasi välillä.",
+    "wait_range_hours": {
+      "message": "{hours} h",
+      "format": "icu"
+    },
+    "m_8efb983a491620": "XML",
+    "project_still_loading": "Projekti latautuu vielä. Yritä hetken kuluttua uudelleen.",
+    "m_678493422ad36d": "Peruuta raporttitilaus",
+    "overview_holiday_lights": "jouluvalot",
+    "order_reports_denied_title": "Et voi tilata raportteja",
+    "order_reports_denied_detail": "Pyydä tilisi ylläpitäjää antamaan sinulle oikeus tilata raportteja.",
+    "project_open_missing": "Projektia ei löytynyt. Se on ehkä poistettu.",
+    "project_open_failed": "Projektia ei voitu ladata. Mitään ei muutettu."
   },
   "project-schedule": {
     "m_88e13d64071885": "Aikataulu lukittu",
