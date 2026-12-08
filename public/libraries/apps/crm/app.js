@@ -1508,10 +1508,12 @@
       const chrome = window.AppChrome;
       if (typeof chrome?.settingsModal !== 'function') { toast(L('settings_missing', 'CRM settings could not be opened.'), false); return; }
       closeDrawer(false); setRailOpen(false); closePop();
-      const selected = ['flows', 'automations'].includes(state.settingsTab) ? state.settingsTab : 'general';
+      // Forms and Workflows is the window's first tab and where it opens; a link to the old Flows tab lands there too.
+      const asked = state.settingsTab === 'flows' ? 'forms' : state.settingsTab;
+      const selected = ['forms', 'automations', 'general'].includes(asked) ? asked : 'forms';
       const modal = chrome.settingsModal({
         id: 'crm-settings', title: L('crm_settings', 'CRM settings'), selected,
-        tabs: [{ id: 'general', icon: 'fa-sliders', title: L('settings_general', 'General') }, { id: 'automations', icon: 'fa-bolt', title: L('settings_automations', 'Automations') }, { id: 'flows', icon: 'fa-diagram-project', title: L('settings_flows', 'Flows') }],
+        tabs: [{ id: 'forms', icon: 'fa-clipboard-list', title: L('settings_forms_workflows', 'Forms and Workflows') }, { id: 'general', icon: 'fa-sliders', title: L('settings_general', 'General') }, { id: 'automations', icon: 'fa-bolt', title: L('settings_automations', 'Automations') }],
         render: (body, id) => {
           closePop();
           state.settingsTab = id;
@@ -1524,9 +1526,9 @@
           const content = document.createElement('div');
           root.append(content); body.append(root);
           if (settingsWindow) settingsWindow.layer = root;
-          content.classList.toggle('crm-fill', id === 'automations');
+          content.classList.toggle('crm-fill', id === 'automations' || id === 'forms');
           if (id === 'automations') renderAutomations(content);
-          else if (id === 'flows') renderFlows(content);
+          else if (id === 'forms') renderFormsSettings(content);
           else renderGeneralSettings(content);
         },
         // Escape closes an open tip or popover first; the window closes on the next one.
@@ -1574,99 +1576,35 @@
         openEditor: (entry) => { if (entry?.edit?.where !== 'lead_routing' && entry?.edit?.where !== 'contact_automations') return false; state.settingsTab = 'general'; settingsWindow?.modal?.select('general'); return true; }
       });
     }
+    /**
+     * CRM settings › Forms and Workflows: the same surface as Settings › Forms and Workflows (settings/forms.js,
+     * FirstMateFormsSettings), mounted here with what the CRM knows. Its builder fills this tab's space
+     * (`data-fms-space`), not the page under the window.
+     */
+    async function renderFormsSettings(content){
+      content.classList.add('crm-forms-settings');
+      content.dataset.fmsSpace = '';
+      if (!window.FirstMateFormsSettings?.mount) {
+        try { await window.FirstMateEmbeddableApps?.need?.('FirstMateFormsSettings'); } catch (_) {}
+      }
+      if (!content.isConnected) return;
+      if (!window.FirstMateFormsSettings?.mount) { content.innerHTML = `<div class="crm-empty"><h3>${esc(L('forms_missing', 'Forms and Workflows could not be loaded.'))}</h3></div>`; return; }
+      const css = getComputedStyle(document.documentElement);
+      const primary = text(css.getPropertyValue('--primary-readable')) || text(css.getPropertyValue('--primary'));
+      const panel = document.createElement('div');
+      panel.className = 'crm-forms-panel';
+      content.replaceChildren(panel);
+      window.FirstMateFormsSettings.mount(panel, {
+        orgId, branchId: text(window.Portal?.branchModules?.currentBranchId?.() || window.__APP?.userBranchId) || 'default',
+        branding: { primary: /^#[0-9a-f]{6}$/i.test(primary) ? primary : '' },
+        showToast: (title, body, ok = true) => toast([title, body].filter(Boolean).join(' '), ok !== false),
+        confirm: (message, options) => window.PlatformUI?.confirm ? window.PlatformUI.confirm(message, options) : Promise.resolve(window.confirm(message)),
+        openProject: window.FirstMateProjectWindows?.open ? (projectId) => window.FirstMateProjectWindows.open(projectId) : null
+      });
+    }
     function mountAutomationActivity(record){
       const slot = host.querySelector('.crm-drawer [data-automation-slot]'); if (!slot || !record.project) return;
       automationLibrary().then(() => { if (slot.isConnected) window.FirstMateCrmAutomationActivity.mount(slot, { orgId, projectId: record.project.id, canManage: state.meta?.can_share_views === true, templateId: text(record.row?.scope_template_id), stageId: text(record.row?.stage_id) }); }, () => {});
-    }
-
-    /**
-     * CRM settings › Flows (docs/architecture/flows.md): the organization's call scripts and workflows. New makes one
-     * blank or from a library template; Edit opens it in the flow editor; Archive takes it out of use.
-     */
-    let flowLibraryPending = null;
-    function flowEditor(){
-      if (window.FirstMateFlowEditor && window.FirstMateFlowScriptEditor) return Promise.resolve(window.FirstMateFlowEditor);
-      if (!flowLibraryPending) {
-        const base = SCRIPT_SRC ? SCRIPT_SRC.replace(/apps\/crm\/app\.js(\?.*)?$/, '') : '../libraries/';
-        const load = (src) => new Promise((resolve, reject) => { const tag = document.createElement('script'); tag.src = src; tag.onload = resolve; tag.onerror = () => reject(new Error(L('flows_editor_missing', 'The flow editor could not be loaded.'))); document.head.appendChild(tag); });
-        // On the portal page both editors wait until one opens (docs/architecture/lazy-apps.md): the loader brings them;
-        // elsewhere, or if that fails, they are loaded from beside this file.
-        const apps = window.FirstMateEmbeddableApps;
-        const needed = typeof apps?.need === 'function' ? Promise.all([apps.need('FirstMateFlowEditor'), apps.need('FirstMateFlowScriptEditor')]).catch(() => null) : Promise.resolve();
-        flowLibraryPending = needed.then(() => (window.FirstMateFlows ? null : load(`${base}flows/flow-player.js`))).then(() => window.FirstMateFlowEditor ? null : load(`${base}flows/flow-editor.js`)).then(() => window.FirstMateFlowScriptEditor ? null : load(`${base}flows/flow-script-editor.js`)).then(() => window.FirstMateFlowEditor)
-          .catch((error) => { flowLibraryPending = null; throw error; });
-      }
-      return flowLibraryPending;
-    }
-    async function renderFlows(content){
-      const flowsBase = new URL((text(window.PlatformAPI?.baseUrl?.()) || `${location.origin}/v1/platform`).replace(/\/platform\/?$/, '/flows'), location.href).href.replace(/\/$/, '');
-      const flowsApi = (path, options) => window.PlatformAPI.request(`${flowsBase}/organizations/${encodeURIComponent(orgId)}${path}`, options);
-      const archived = state.flowsArchived === true;
-      let data;
-      try { data = await flowsApi(`/flows${archived ? '?archived=1' : ''}`); }
-      catch (error) { content.innerHTML = `<div class="crm-empty"><h3>${esc(L('flows_failed', 'Flows could not be loaded'))}</h3><p>${esc(error?.message || '')}</p></div>`; return; }
-      const canEdit = data.can_edit === true, list = arr(data.flows), templates = arr(data.templates);
-      const kindLabel = (kind) => kind === 'call' ? L('flow_kind_call', 'Call script') : L('flow_kind_workflow', 'Workflow');
-      const when = (iso) => { const d = new Date(iso); return Number.isFinite(d.getTime()) ? d.toLocaleDateString(globalThis.PlatformLanguage?.formatLocale?.(), { month:'short', day:'numeric', year:'numeric' }) : ''; };
-      content.innerHTML = `<div class="crm-page"><section class="crm-panel">
-        <div class="crm-toolbar"><h3 class="crm-h crm-tip-host" style="margin:0">${esc(L('flows', 'Flows'))}${infoTip(L('flows_intro', 'Call scripts and workflows: the steps someone goes through to say things, ask things and do things, with branches and outcomes. A flow in the New menu starts from there; a call script plays beside a call.'))}</h3>
-          <span style="flex:1"></span>
-          <label class="crm-option"><input type="checkbox" data-flows-archived ${archived ? 'checked' : ''}>${esc(L('show_archived', 'Show archived'))}</label>
-          ${canEdit ? `<button type="button" class="crm-btn primary" data-flow-new aria-expanded="false"><i class="fas fa-plus" aria-hidden="true"></i>${esc(L('new_flow', 'New flow'))}</button>` : ''}</div>
-        <div class="crm-flow-new" data-flow-picker hidden>
-          <button type="button" class="crm-flow-start" data-flow-blank="call"><i class="fas fa-phone-volume" aria-hidden="true"></i><strong>${esc(L('blank_call', 'Blank call script'))}</strong><span>${esc(L('blank_call_hint', 'Lines to say, questions to ask, and how the call ends.'))}</span></button>
-          <button type="button" class="crm-flow-start" data-flow-blank="workflow"><i class="fas fa-list-check" aria-hidden="true"></i><strong>${esc(L('blank_workflow', 'Blank workflow'))}</strong><span>${esc(L('blank_workflow_hint', 'Steps someone fills in, with actions that run as they go.'))}</span></button>
-          ${templates.map((template) => `<button type="button" class="crm-flow-start" data-flow-template="${esc(template.id)}"><i class="fas ${esc(obj(template.definition).icon || 'fa-diagram-project')}" aria-hidden="true"></i><strong>${esc(template.title)}</strong><span>${esc(template.description || obj(template.definition).description || '')}</span></button>`).join('')}
-        </div>
-        ${list.length ? `<div class="crm-flow-list" role="list">${list.map((flow) => `<div class="crm-flow-row ${flow.archived ? 'archived' : ''}" role="listitem" data-flow="${esc(flow.id)}">
-            <span class="crm-flow-icon" style="background:${esc(flow.color || '#2563eb')}"><i class="fas ${esc(flow.icon || 'fa-diagram-project')}" aria-hidden="true"></i></span>
-            <div class="crm-flow-name"><strong>${esc(flow.name || flow.id)}</strong><span class="crm-dim">${esc(flow.description || '')}</span></div>
-            <span class="crm-flow-tags"><span class="crm-pill">${esc(kindLabel(flow.kind))}</span>
-            ${obj(obj(flow.entry).new_menu).enabled ? `<span class="crm-pill" title="${esc(L('in_new_menu', 'In the New menu'))}"><i class="fas fa-plus" aria-hidden="true"></i>${esc(L('new_menu', 'New menu'))}</span>` : ''}
-            ${flow.archived ? `<span class="crm-pill">${esc(L('archived', 'Archived'))}</span>` : ''}</span>
-            <span class="crm-dim crm-flow-when">${esc(L('flow_version', 'v{n} · {date}', { n: flow.latest_version, date: when(flow.updated_at) }))}</span>
-            <span class="crm-flow-actions"><button type="button" class="crm-btn small" data-flow-open="${esc(flow.id)}">${esc(canEdit ? L('edit', 'Edit') : L('open', 'Open'))}</button>
-            ${canEdit ? `<button type="button" class="crm-btn small ghost" data-flow-archive="${esc(flow.id)}" data-archived="${flow.archived ? '1' : ''}">${esc(flow.archived ? L('restore', 'Restore') : L('archive', 'Archive'))}</button>` : ''}</span>
-          </div>`).join('')}</div>`
-          : `<div class="crm-empty"><h3>${esc(archived ? L('no_flows_archived', 'No flows') : L('no_flows', 'No flows yet'))}</h3><p>${esc(canEdit ? L('no_flows_hint', 'Make a call script or a workflow with New flow.') : L('no_flows_view', 'Someone who manages company settings or communications makes them.'))}</p></div>`}
-      </section></div>`;
-      const reload = () => renderFlows(content);
-      const edit = async (flowId, options = {}) => {
-        // The script editor first (a prototype being tried, docs/architecture/flows.md); its Map view opens the flowchart editor.
-        try {
-          const map = await flowEditor();
-          const script = window.FirstMateFlowScriptEditor;
-          if (!script) return void map.open(flowId, { readOnly: !canEdit, ...options, onSave: reload });
-          script.open(flowId, { readOnly: !canEdit, ...options, orgId, onSave: reload,
-            onSwitchToMap: (definition, state) => map.open(state?.flowId || flowId, { readOnly: !canEdit, ...(state?.flowId || flowId ? {} : { definition }), onSave: reload }) });
-        }
-        catch (error) { toast(error?.message || L('failed', 'That did not work.'), false); }
-      };
-      content.onchange = (event) => { if (event.target.matches('[data-flows-archived]')) { state.flowsArchived = event.target.checked; reload(); } };
-      content.onclick = async (event) => {
-        const button = event.target.closest('button'); if (!button) return;
-        if (button.hasAttribute('data-flow-new')) { const picker = content.querySelector('[data-flow-picker]'); picker.hidden = !picker.hidden; button.setAttribute('aria-expanded', String(!picker.hidden)); return; }
-        if (button.dataset.flowBlank) {
-          try { const editor = await flowEditor(); edit(null, { definition: editor.blankFlow(button.dataset.flowBlank) }); }
-          catch (error) { toast(error?.message || L('failed', 'That did not work.'), false); }
-          return;
-        }
-        if (button.dataset.flowTemplate) {
-          const template = templates.find((entry) => entry.id === button.dataset.flowTemplate); if (!template) return;
-          const definition = JSON.parse(JSON.stringify(obj(template.definition)));
-          definition.metadata = { ...obj(definition.metadata), template_id: template.id, created_from: template.id };
-          return edit(null, { definition });
-        }
-        if (button.dataset.flowOpen) return edit(button.dataset.flowOpen);
-        if (button.dataset.flowArchive) {
-          const restoring = button.dataset.archived === '1';
-          const name = list.find((flow) => flow.id === button.dataset.flowArchive)?.name || '';
-          if (!restoring && !(await confirmDialog(L('archive_flow_confirm', 'Archive "{name}"? It leaves the New menu and is no longer offered; runs already made keep it.', { name })))) return;
-          button.disabled = true;
-          try { await flowsApi(`/flows/${encodeURIComponent(button.dataset.flowArchive)}/archive`, { method:'POST', body:{ archived: !restoring } }); window.dispatchEvent(new CustomEvent('fm:flows:changed')); toast(restoring ? L('restored', 'Restored') : L('archived_done', 'Archived')); reload(); }
-          catch (error) { button.disabled = false; toast(error?.message || L('failed', 'That did not work.'), false); }
-        }
-      };
     }
 
     async function renderGeneralSettings(content){

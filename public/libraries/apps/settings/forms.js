@@ -181,7 +181,8 @@
    */
   const fullScreen = root.FirstMateSettingsFullScreen || {
     open(from){
-      const space = from?.closest?.('.cs-wrap')?.parentElement || null;
+      // Settings' own space, or a host that names one (CRM settings' Forms and Workflows tab: `data-fms-space`).
+      const space = from?.closest?.('.cs-wrap')?.parentElement || from?.closest?.('[data-fms-space]') || null;
       const layer = document.createElement('div');
       layer.className = `fms-fs-layer${space ? '' : ' is-fixed'}`;
       const body = document.createElement('div');

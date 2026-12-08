@@ -213,22 +213,38 @@ context, so "this one" means the selected entry.
 `public/libraries/apps/automations/`, `FirstMateAutomations.mount(host, { orgId,
 branchId, scope, focus })`; `scope` narrows it (`{ template_id }` from the CRM).
 
-- **Layout**: the standard assistant workspace (`PlatformAssistant.workspace`,
-  conversation on the **left**, the app on the right). On a phone one side at a
-  time. The conversation is open by default.
-- **The list**: grouped by `group` (New leads, each pipeline and its stages,
-  Contacts, Organization, Flows, Connections), filtered by topic, origin, on/off,
-  text, and **Missing a description** (with its count). Each row: the ref, the
-  title (or "No title" in a muted style), the description (or "No description"
-  flagged), the generated English, and an on/off switch beside the title, not
-  at the far edge of the screen. Rows can be selected to bring them into the
+- **Layout**: the assistant workspace (`PlatformAssistant.workspace`), conversation on the
+  **left**, the app on the right, both on the page's own background: the conversation is just
+  its messages, a few suggested questions and the composer, with no column or panel colour of
+  its own. It is the page's assistant while the app is open (`PlatformAssistant.dock.host`,
+  `tray: true`): the top bar's assistant button opens and closes it. Open by default; on a phone
+  one side at a time. In a narrow shell (Settings beside its nav) the conversation narrows first.
+- **Header**: one compact row: search, the filters, **Missing a description** (with its count),
+  **Inactive** (only when there are any), Hide conversation and New automation. The filters are
+  where (a group, or a pipeline's stage), topic, origin and on/off; when the app is narrower
+  than about 960px they fold behind one **Filters** button that counts what is chosen.
+- **Inactive**: an entry with `active: false` belongs to work the organization does not run
+  (a kitchen remodel pipeline in a roofing company). Inactive entries are left out until
+  Inactive is pressed, and are marked when shown.
+- **The list**: grouped by `group` (New leads, each pipeline and its stages, Contacts,
+  Organization, Flows, Connections). Every group and every stage folds open and closed; what a
+  person folded is remembered per organization in their browser (`fmau:folded:<org>`), a search
+  looks inside folded ones, and opening one unfolds what holds it. A row is two thin lines: the
+  title and the description (the server's `description`, which may come from the explainer,
+  `description_source`). With no description the second line is the generated English and a
+  small **No description** flag sits beside the title. The ref shows only where it is needed:
+  as the name of an entry with no title, on hover, while searching and in the open view. The
+  on/off switch is on the title's line at the row's end; rows can be ticked into the
   conversation.
 - **Controls**: our own components only: `FirstMateSelectList` for every choice,
   the platform switch and checkbox styles, no unstyled native `<select>`,
   checkbox or button.
-- **Detail**: clicking a row opens it on the right: everything in `words`, the
-  title and description to edit, where it lives with a link to its editor,
-  "Ask about this", and the raw declaration under a fold.
+- **Open in place**: clicking a row opens it in place, full width, animated open and shut,
+  scrolled so it is wholly in view and roughly centred: what it does (everything in `words`),
+  the title and description to edit, where it lives (with its ref, a link to its editor and
+  "Ask about this"), in columns as wide as the app allows, and the raw declaration under a fold.
+  Clicking the row again, Close or Escape shuts it; one is open at a time. There is no detail
+  column.
 - **New automation**: the CRM automation editor (`crm/automations.js`) for the
   kinds it makes; anything else is asked of the assistant.
 - **Widgets**: the list and the detail are platform widgets
@@ -260,4 +276,4 @@ machinery).
 unique, words, describe writes only the description fields, access; the
 explainer fallback, inactive scopes and flows, facets) and
 `tests/automations-app-browser.test.mjs` (layout at desktop and phone widths, no
-native controls, filters, detail, describe).
+native controls, the header row, filters, inactive, folding, opening in place, describe).

@@ -107,95 +107,142 @@ const nativeControls = (page) => page.evaluate(() => {
     const style = getComputedStyle(el);
     if (el.tagName === 'SELECT') { if (el.checkVisibility()) found.push(`select ${el.outerHTML.slice(0, 80)}`); continue; }
     if (el.tagName === 'INPUT') { if (style.opacity !== '0' || !el.closest('.fmau-switch, .fmau-check')) found.push(`input ${el.outerHTML.slice(0, 80)}`); continue; }
-    if (!el.matches('.fmau-btn, .fmau-chip, .fm-select-list-trigger, .fmau-menu button')) found.push(`button ${el.outerHTML.slice(0, 100)}`);
+    if (!el.matches('.fmau-btn, .fmau-chip, .fmau-fold, .fm-select-list-trigger, .fmau-menu button')) found.push(`button ${el.outerHTML.slice(0, 100)}`);
   }
   return found;
 });
 const box = (page, selector) => page.$eval(selector, (el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, right: r.right }; });
 
-test('desktop: conversation on the left and open, the list grouped where each automation lives, no native controls', async () => {
+const ACTIVE = FIXTURE.entries.filter((entry) => entry.active !== false);
+const opacity = (page, selector) => page.$eval(selector, (el) => Number(getComputedStyle(el).opacity));
+
+test('desktop: the conversation on the page, one header row, thin rows of title and description, groups in order', async () => {
   await withApp({ width: 1600, height: 1000 }, async (page) => {
     const chat = await box(page, '.fma-ws>.fma-ws-chat'), content = await box(page, '.fma-ws>.fma-ws-content');
-    assert.ok(chat.width > 300 && chat.x < content.x, `the conversation is open on the left (${chat.x}+${chat.width} vs ${content.x})`);
+    assert.ok(chat.width > 240 && chat.x < content.x, `the conversation is open on the left (${chat.x}+${chat.width} vs ${content.x})`);
+    assert.equal(await page.$eval('.fma-ws>.fma-ws-chat', (el) => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)', 'no column background of its own');
+    assert.equal(await page.$eval('.fmau', (el) => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)', 'the app has no panel background');
+    assert.equal(await page.locator('.fma-ws .fma-welcome .hint').evaluateAll((els) => els.filter((el) => el.checkVisibility()).length), 0, 'no big welcome');
+    await shot(page, 'desktop-1600');
+    const bar = await box(page, '.fmau-bar');
+    assert.ok(bar.height < 48, `one header row (${bar.height}px)`);
     assert.deepEqual(await page.$$eval('.fmau-group', (groups) => groups.map((g) => g.dataset.group)),
-      ['new_leads', 'pipeline:tpl_sales', 'pipeline:tpl_install', 'contacts', 'organization', 'flows', 'connections'], 'groups in order: new leads, each pipeline, contacts, organization, flows, connections');
-    assert.deepEqual(await page.$$eval('[data-group="pipeline:tpl_sales"] .fmau-stage', (stages) => stages.map((s) => s.textContent)), ['All stages', 'Appointment', 'Quote sent'], 'a pipeline lists its stages, every-stage ones first');
-    assert.equal((await rows(page)).length, FIXTURE.entries.length);
+      ['new_leads', 'pipeline:tpl_sales', 'pipeline:tpl_install', 'contacts', 'organization', 'flows', 'connections'], 'groups in order; an inactive pipeline is left out');
+    assert.deepEqual(await page.$$eval('[data-group="pipeline:tpl_sales"] .fmau-stage', (stages) => stages.map((s) => s.firstElementChild.nextElementSibling.textContent)), ['All stages', 'Appointment', 'Quote sent'], 'a pipeline lists its stages, every-stage ones first');
+    assert.equal((await rows(page)).length, ACTIVE.length);
 
-    // A row: ref, title or "No title", description or a flagged "No description", the words, a switch beside the title.
+    // A titled row: its title and its description; its code only on hover.
+    const described = page.locator('.fmau-row[data-ref="A-R2T7"]');
+    assert.equal(await described.locator('.fmau-title').innerText(), 'Missed calls go to Sales');
+    assert.match(await described.locator('.fmau-second').innerText(), /^A lead that comes from a missed call/);
+    assert.equal(await opacity(page, '.fmau-row[data-ref="A-R2T7"] .fmau-ref'), 0, 'the code is hidden until hover');
+    await described.hover();
+    await page.waitForTimeout(200);
+    assert.equal(await opacity(page, '.fmau-row[data-ref="A-R2T7"] .fmau-ref'), 1, 'and shows on hover');
+    const rowBox = await box(page, '.fmau-row[data-ref="A-R2T7"]');
+    assert.ok(rowBox.height <= 54, `a row is two thin lines (${rowBox.height}px)`);
+    // No title: the code is the name; no description: a small flag and what it does as the second line.
     const untitled = page.locator('.fmau-row[data-ref="A-B8HC"]');
     assert.equal(await untitled.locator('.fmau-ref').innerText(), 'A-B8HC');
+    assert.equal(await opacity(page, '.fmau-row[data-ref="A-B8HC"] .fmau-ref'), 1);
     assert.equal(await untitled.locator('.fmau-title.none').innerText(), 'No title');
-    assert.equal(await untitled.locator('.fmau-desc.none').innerText(), 'No description');
-    assert.match(await untitled.locator('.fmau-words').innerText(), /^When a lead enters Appointment: Text the customer/);
-    const title = await box(page, '.fmau-row[data-ref="A-7K3Q"] .fmau-title'), toggle = await box(page, '.fmau-row[data-ref="A-7K3Q"] .fmau-switch'), list = await box(page, '.fmau-list');
-    assert.ok(toggle.x - title.right < 24 && Math.abs((toggle.y + toggle.height / 2) - (title.y + title.height / 2)) < 8, 'the switch sits beside the title');
-    assert.ok(list.right - toggle.right > 200, `the switch is not pinned to the far edge (${Math.round(list.right - toggle.right)}px from it)`);
+    assert.equal(await untitled.locator('[data-fmau-no-description]').innerText(), 'No description');
+    assert.match(await untitled.locator('.fmau-second').innerText(), /^When a lead enters Appointment: Text the customer/);
+    const title = await box(page, '.fmau-row[data-ref="A-7K3Q"] .fmau-title'), toggle = await box(page, '.fmau-row[data-ref="A-7K3Q"] .fmau-switch');
+    assert.ok(Math.abs((toggle.y + toggle.height / 2) - (title.y + title.height / 2)) < 8, 'the switch is on the title line');
+    assert.equal(await page.locator('.fmau-detail, [data-fmau-detail]').count(), 0, 'there is no detail column');
     assert.deepEqual(await nativeControls(page), [], 'only our controls are drawn');
-    assert.equal(await page.locator('.fmau .fm-select-list').count(), 3, 'every choice is a FirstMateSelectList');
-    await shot(page, 'desktop-1600');
+    assert.equal(await page.locator('.fmau .fm-select-list').count(), 4, 'every choice is a FirstMateSelectList');
   });
 });
 
-test('filters: missing a description with its count, topic, on/off and text', async () => {
+test('filters: where, missing a description, inactive, topic, on/off and text', async () => {
   await withApp({ width: 1280, height: 800 }, async (page) => {
     await shot(page, 'list-1280');
-    const missing = FIXTURE.entries.filter((entry) => !entry.description).map((entry) => entry.ref);
+    const missing = ACTIVE.filter((entry) => !entry.description).map((entry) => entry.ref);
     assert.equal(await page.locator('[data-fmau-missing-count]').innerText(), String(missing.length));
     await page.locator('[data-fmau-missing]').click();
     assert.deepEqual((await rows(page)).sort(), [...missing].sort());
     await page.locator('[data-fmau-missing]').click();
 
+    // At this width the four lists are behind Filters.
+    assert.ok(await page.locator('[data-fmau-filters]').isVisible(), 'Filters holds the lists when the app is narrow');
+    await page.locator('[data-fmau-filters]').click();
+    assert.ok(await page.locator('[data-fmau-filterset]').isVisible());
+    // Where: a pipeline's stage.
+    await page.locator('[data-fmau-filter="where"]').locator('xpath=..').locator('.fm-select-list-trigger').click();
+    await page.locator('.fm-select-list-option', { hasText: 'Sales › Appointment' }).first().click();
+    assert.deepEqual((await rows(page)).sort(), ACTIVE.filter((entry) => entry.group.id === 'pipeline:tpl_sales' && entry.group.stage_id === 'appointment').map((entry) => entry.ref).sort());
+    assert.equal(await page.locator('[data-fmau-filters-count]').innerText(), '1', 'Filters counts what is chosen');
+    await page.locator('[data-fmau-filter="where"]').locator('xpath=..').locator('.fm-select-list-trigger').click();
+    await page.locator('.fm-select-list-option', { hasText: 'Everywhere' }).first().click();
+
+    // Inactive ones are left out until asked for.
+    assert.equal(await page.locator('[data-fmau-inactive-count]').innerText(), '1');
+    assert.equal(await page.locator('.fmau-row[data-ref="A-X7KR"]').count(), 0);
+    await page.locator('[data-fmau-inactive]').click();
+    assert.equal(await page.locator('.fmau-row[data-ref="A-X7KR"] .fmau-flag.quiet').innerText(), 'Inactive');
+    await page.locator('[data-fmau-inactive]').click();
+
     // Topic, through the select list itself.
     await page.locator('[data-fmau-filter="topic"]').locator('xpath=..').locator('.fm-select-list-trigger').click();
     await page.locator('.fm-select-list-option', { hasText: 'Messages' }).first().click();
-    assert.deepEqual((await rows(page)).sort(), FIXTURE.entries.filter((entry) => entry.topic === 'messages').map((entry) => entry.ref).sort());
+    assert.deepEqual((await rows(page)).sort(), ACTIVE.filter((entry) => entry.topic === 'messages').map((entry) => entry.ref).sort());
     await shot(page, 'filters-1280');
     await page.locator('[data-fmau-filter="topic"]').locator('xpath=..').locator('.fm-select-list-trigger').click();
     await page.locator('.fm-select-list-option', { hasText: 'Every topic' }).first().click();
 
     await page.locator('[data-fmau-filter="state"]').locator('xpath=..').locator('.fm-select-list-trigger').click();
     await page.locator('.fm-select-list-option:visible', { hasText: /^Off$/ }).first().click();
-    assert.deepEqual((await rows(page)).sort(), FIXTURE.entries.filter((entry) => entry.enabled === false).map((entry) => entry.ref).sort());
+    assert.deepEqual((await rows(page)).sort(), ACTIVE.filter((entry) => entry.enabled === false).map((entry) => entry.ref).sort());
 
     await page.locator('[data-fmau-text]').fill('angi');
     await page.waitForFunction(() => document.querySelectorAll('.fmau-row').length === 0);
     assert.match(await page.locator('.fmau-empty').innerText(), /Nothing matches/);
     await page.locator('[data-fmau-clear]').click();
-    assert.equal((await rows(page)).length, FIXTURE.entries.length, 'Clear filters brings every row back');
+    assert.equal((await rows(page)).length, ACTIVE.length, 'Clear filters brings every row back');
     await page.locator('[data-fmau-text]').fill('A-J4ES');
     await page.waitForFunction(() => document.querySelectorAll('.fmau-row').length === 1);
-    assert.deepEqual(await rows(page), ['A-J4ES'], 'a ref finds its automation');
+    assert.deepEqual(await rows(page), ['A-J4ES'], 'a code finds its automation');
+    assert.equal(await opacity(page, '.fmau-row[data-ref="A-J4ES"] .fmau-ref'), 1, 'and shows the code while searching');
   });
 });
 
-test('detail: the words, describe it, on and off, the raw declaration, and selected refs go with the conversation', async () => {
+test('a row opens in place, full width, in columns, scrolled into view; describe it, on and off, into the conversation', async () => {
   await withApp({ width: 1280, height: 800 }, async (page, api) => {
     await page.locator('.fmau-row[data-ref="A-B8HC"]').click();
-    await page.waitForSelector('[data-fmau-detail]:not([hidden]) [data-fmau-words]');
-    const detail = page.locator('[data-fmau-detail]');
-    assert.match(await detail.locator('[data-fmau-words]').innerText(), /When a lead enters Appointment[\s\S]*Text the customer “See you soon”/);
-    assert.match(await detail.locator('.fmau-where').innerText(), /Sales › Appointment[\s\S]*Changed in Project Scopes/);
-    assert.equal(await detail.locator('[data-fmau-raw]').getAttribute('open'), null, 'the declaration is folded');
-    await detail.locator('[data-fmau-raw] summary').click();
-    assert.match(await detail.locator('[data-fmau-raw] pre').innerText(), /"source_key": "scope:tpl_sales:node:appointment:binding:onReady:b_1"/);
-    const listBox = await box(page, '.fmau-list'), detailBox = await box(page, '[data-fmau-detail]');
-    assert.ok(listBox.width > 300 && detailBox.x > listBox.x, 'at 1280 the list stays beside the detail');
+    const item = page.locator('.fmau-item[data-item="A-B8HC"]');
+    await page.waitForSelector('[data-fmau-expanded="A-B8HC"] [data-fmau-words]');
+    await page.waitForTimeout(700);
+    assert.ok(await item.evaluate((el) => el.classList.contains('open')));
+    const expanded = page.locator('[data-fmau-expanded="A-B8HC"]');
+    assert.match(await expanded.locator('[data-fmau-words]').innerText(), /When a lead enters Appointment[\s\S]*Text the customer “See you soon”/);
+    assert.match(await expanded.locator('.fmau-where').innerText(), /Sales › Appointment[\s\S]*Changed in Project Scopes[\s\S]*A-B8HC/);
+    assert.equal(await expanded.locator('[data-fmau-raw]').getAttribute('open'), null, 'the declaration is folded');
+    const sections = await expanded.locator('.fmau-cols>.fmau-sec').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().x)));
+    assert.equal(new Set(sections).size, 3, `three columns side by side at 1280 (${sections})`);
+    const itemBox = await box(page, '.fmau-item[data-item="A-B8HC"]'), listBox = await box(page, '.fmau-list');
+    assert.ok(itemBox.width > listBox.width - 30, 'full width');
+    assert.ok(itemBox.y >= listBox.y - 1 && itemBox.y + itemBox.height <= listBox.y + listBox.height + 1, `scrolled wholly into view (${itemBox.y}..${itemBox.y + itemBox.height} in ${listBox.y}..${listBox.y + listBox.height})`);
+    await expanded.locator('[data-fmau-raw] summary').click();
+    assert.match(await expanded.locator('[data-fmau-raw] pre').innerText(), /"source_key": "scope:tpl_sales:node:appointment:binding:onReady:b_1"/);
     assert.deepEqual(await nativeControls(page), []);
-    await shot(page, 'detail-1280');
+    await shot(page, 'expanded-1280');
 
-    await detail.locator('[data-fmau-title-input]').fill('Appointment text');
-    await detail.locator('[data-fmau-desc-input]').fill('Texts the customer when an appointment is booked, so they know we are coming.');
-    await detail.locator('[data-fmau-save]').click();
+    await expanded.locator('[data-fmau-title-input]').fill('Appointment text');
+    await expanded.locator('[data-fmau-desc-input]').fill('Texts the customer when an appointment is booked, so they know we are coming.');
+    await expanded.locator('[data-fmau-save]').click();
     await page.waitForFunction(() => document.querySelector('.fmau-row[data-ref="A-B8HC"] .fmau-title')?.textContent === 'Appointment text');
     assert.deepEqual(api.patches.at(-1), { ref: 'A-B8HC', title: 'Appointment text', description: 'Texts the customer when an appointment is booked, so they know we are coming.', revision: 31 }, 'describe sends the title, the description and the revision read');
-    assert.equal(await page.locator('[data-fmau-missing-count]').innerText(), String(FIXTURE.entries.filter((entry) => !entry.description).length - 1));
-    assert.match(await detail.locator('[data-fmau-status]').innerText(), /Saved/);
+    assert.equal(await page.locator('[data-fmau-missing-count]').innerText(), String(ACTIVE.filter((entry) => !entry.description).length - 1));
+    assert.match(await page.locator('[data-fmau-expanded="A-B8HC"] [data-fmau-status]').innerText(), /Saved/);
+    assert.match(await page.locator('.fmau-row[data-ref="A-B8HC"] .fmau-second').innerText(), /^Texts the customer/, 'the description is now the second line');
 
     // On and off from the row.
     await page.locator('.fmau-row[data-ref="A-7K3Q"] [data-fmau-toggle]').click();
     await page.waitForFunction(() => document.querySelector('.fmau-row[data-ref="A-7K3Q"]')?.classList.contains('off'));
     assert.deepEqual(api.patches.at(-1), { ref: 'A-7K3Q', enabled: false, revision: 12 });
+    assert.ok(await item.evaluate((el) => el.classList.contains('open')), 'a switch elsewhere leaves the open one open');
 
     // No switch where the server has none: a trigger, a flow outcome and the routing default say On or Off instead.
     for (const ref of ['A-Q5VE', 'A-P2XA', 'A-D9QF']) {
@@ -212,20 +259,59 @@ test('detail: the words, describe it, on and off, the raw declaration, and selec
     assert.deepEqual([context.surface, context.selected_refs, context.open_ref], ['automations', ['A-7K3Q', 'A-Q5VE'], 'A-B8HC']);
     await page.locator('.fmau-chips [data-fmau-unselect="A-Q5VE"]').click();
     assert.deepEqual((await page.evaluate(() => window.__app.context())).selected_refs, ['A-7K3Q']);
+
+    // Another row opens and this one closes; clicking the open row again closes it.
+    await page.locator('.fmau-row[data-ref="A-R2T7"]').click();
+    await page.waitForSelector('.fmau-item[data-item="A-R2T7"].open [data-fmau-words]');
+    assert.ok(!(await item.evaluate((el) => el.classList.contains('open'))), 'one open at a time');
+    await page.locator('.fmau-row[data-ref="A-R2T7"]').click();
+    await page.waitForTimeout(400);
+    assert.equal(await page.locator('.fmau-item.open').count(), 0);
+    assert.equal(await page.locator('[data-fmau-expanded]').count(), 0, 'closed, the expanded view goes');
+    assert.equal((await page.evaluate(() => window.__app.context())).open_ref, undefined);
     assert.deepEqual(await nativeControls(page), []);
+  });
+});
+
+test('groups and stages fold, and stay folded for the person', async () => {
+  await withApp({ width: 1280, height: 800 }, async (page) => {
+    const height = (selector) => page.$eval(selector, (el) => el.getBoundingClientRect().height);
+    await page.locator('[data-fmau-fold="g:pipeline:tpl_sales"]').click();
+    await page.waitForTimeout(400);
+    assert.equal(await page.locator('[data-fmau-fold="g:pipeline:tpl_sales"]').getAttribute('aria-expanded'), 'false');
+    assert.ok(await height('[data-group="pipeline:tpl_sales"]>.fmau-fold-body') < 2, 'a folded group shows only its head');
+    await page.locator('[data-fmau-fold="s:pipeline:tpl_install|scheduled"]').click();
+    await page.waitForTimeout(400);
+    assert.ok(await height('[data-stage-wrap="scheduled"]>.fmau-fold-body') < 2, 'a stage folds too');
+    await shot(page, 'folded-1280');
+    // Mounted again (another visit): still folded.
+    await page.evaluate(() => { window.__app.destroy(); window.__app = window.FirstMateAutomations.mount(document.getElementById('host'), { orgId: 'org_test' }); return window.__app.ready; });
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('[data-fmau-fold="g:pipeline:tpl_sales"]').getAttribute('aria-expanded'), 'false');
+    assert.ok(await height('[data-group="pipeline:tpl_sales"]>.fmau-fold-body') < 2);
+    // A search looks inside folded groups.
+    await page.locator('[data-fmau-text]').fill('Quote follow-up');
+    await page.waitForTimeout(500);
+    assert.ok(await height('[data-group="pipeline:tpl_sales"]>.fmau-fold-body') > 20, 'search shows matches in a folded group');
+    await page.locator('[data-fmau-text]').fill('');
+    await page.waitForTimeout(400);
+    // Opening one inside a folded group unfolds it.
+    await page.evaluate(() => window.__app.open('A-3MZW'));
+    await page.waitForSelector('.fmau-item[data-item="A-3MZW"].open [data-fmau-words]');
+    assert.equal(await page.locator('[data-fmau-fold="g:pipeline:tpl_sales"]').getAttribute('aria-expanded'), 'true');
+    await page.evaluate(() => localStorage.clear());
   });
 });
 
 test('a ref in the address opens that automation; a stage asked for is marked', async () => {
   await withApp({ width: 1600, height: 1000 }, async (page) => {
-    await page.waitForSelector('[data-fmau-detail]:not([hidden]) [data-fmau-words]');
-    assert.equal(await page.locator('[data-fmau-detail] .fmau-detail-head .fmau-ref').innerText(), 'A-6TJX');
+    await page.waitForSelector('.fmau-item[data-item="A-6TJX"].open [data-fmau-words]');
     assert.ok(await page.locator('[data-group="pipeline:tpl_sales"]').evaluate((el) => el.classList.contains('focus')));
-    assert.ok(await page.locator('[data-group="pipeline:tpl_sales"] [data-stage="appointment"]').evaluate((el) => el.classList.contains('focus')));
+    assert.ok(await page.locator('[data-group="pipeline:tpl_sales"] .fmau-stage[data-stage="appointment"]').evaluate((el) => el.classList.contains('focus')));
   }, { focus: { ref: 'A-6TJX', template_id: 'tpl_sales', stage_id: 'appointment' } });
 });
 
-test('in Settings beside its nav: the conversation narrows first, and a wrapped title keeps its switch beside it', async () => {
+test('in Settings beside its nav: the conversation narrows first, the header stays compact, the switch on the title line', async () => {
   // Settings › Automations at 1280 and 1600: the app gets what the portal nav and the settings nav leave (about 750 and 1080).
   for (const [viewport, width] of [[{ width: 1280, height: 800 }, 750], [{ width: 1600, height: 1000 }, 1080]]) {
     await withApp(viewport, async (page) => {
@@ -236,12 +322,13 @@ test('in Settings beside its nav: the conversation narrows first, and a wrapped 
         title.textContent = 'Text new leads within five minutes of arriving, so the first company to answer is us';
       }, width);
       await page.waitForTimeout(350);
+      await shot(page, `settings-${viewport.width}`);
       const chat = await box(page, '.fma-ws-chat'), list = await box(page, '.fmau');
-      if (width < 1100) assert.ok(chat.width <= 291, `the conversation narrows first (${chat.width})`);
-      assert.ok(list.width >= width - 320, `the list keeps its room (${list.width} of ${width})`);
+      if (width < 1100) assert.ok(chat.width <= 281, `the conversation narrows first (${chat.width})`);
+      assert.ok(list.width >= width - 310, `the list keeps its room (${list.width} of ${width})`);
+      assert.ok((await box(page, '.fmau-bar')).height < (width < 900 ? 84 : 48), 'the header is one row (two at the narrowest)');
       const title = await box(page, '.fmau-row[data-ref="A-7K3Q"] .fmau-title'), toggle = await box(page, '.fmau-row[data-ref="A-7K3Q"] .fmau-switch');
-      if (width < 900) assert.ok(title.height > 24, 'the long title wraps');
-      assert.ok(toggle.y < title.y + 12 && toggle.x > title.x, 'the switch stays on the title line, after it');
+      assert.ok(Math.abs((toggle.y + toggle.height / 2) - (title.y + title.height / 2)) < 8 && toggle.x > title.x, 'the switch stays on the title line, after it');
       await shot(page, `settings-${viewport.width}`);
     });
   }
@@ -254,13 +341,13 @@ test('the CRM scope lists only its own groups', async () => {
   }, { scope: { groups: ['new_leads', 'pipeline', 'contacts'] } });
 });
 
-test('phone: one side at a time, filters fit, the detail replaces the list', async () => {
+test('phone: one side at a time, the header fits, a row opens in place', async () => {
   await withApp({ width: 390, height: 844 }, async (page) => {
     const shown = () => page.evaluate(() => ['.fma-ws-chat', '.fma-ws-content'].map((s) => getComputedStyle(document.querySelector(`.fma-ws>${s}`)).display));
     assert.deepEqual(await shown(), ['none', 'block'], 'the list shows first');
     const width = await page.evaluate(() => document.documentElement.scrollWidth);
     assert.ok(width <= 390, `nothing is wider than the phone (${width})`);
-    for (const selector of ['.fmau-search', '[data-fmau-missing]', '.fmau-row[data-ref="A-7K3Q"] .fmau-switch']) {
+    for (const selector of ['.fmau-search', '[data-fmau-missing]', '[data-fmau-new]', '.fmau-row[data-ref="A-7K3Q"] .fmau-switch']) {
       const b = await box(page, selector);
       assert.ok(b.x >= 0 && b.right <= 390, `${selector} fits (${b.x}..${b.right})`);
     }
@@ -272,11 +359,11 @@ test('phone: one side at a time, filters fit, the detail replaces the list', asy
     await page.locator('[data-fmau-chat-back]').click();
     assert.deepEqual(await shown(), ['none', 'block']);
     await page.locator('.fmau-row[data-ref="A-K9MP"]').click();
-    await page.waitForSelector('[data-fmau-detail]:not([hidden]) [data-fmau-words]');
-    assert.equal(await page.locator('.fmau-list').evaluate((el) => getComputedStyle(el).display), 'none', 'the detail takes the whole width');
-    await shot(page, 'phone-390-detail');
-    await page.locator('[data-fmau-close]').click();
-    await page.waitForSelector('.fmau-list .fmau-row');
+    await page.waitForSelector('.fmau-item[data-item="A-K9MP"].open [data-fmau-words]');
+    await page.waitForTimeout(700);
+    const b = await box(page, '[data-fmau-expanded="A-K9MP"] [data-fmau-desc-input]');
+    assert.ok(b.x >= 0 && b.right <= 390, 'the open one fits the phone');
+    await shot(page, 'phone-390-expanded');
   });
 });
 
@@ -293,12 +380,13 @@ test('the widgets: the list alone reports ticked refs; the detail alone shows on
       const one = window.FirstMateAutomations.mountDetail(detailEl, { orgId: 'org_test', ref: 'A-J4ES' });
       await Promise.all([list.ready, one.ready]);
       listEl.querySelector('.fmau-row [data-fmau-select]').click();
-      return { rows: listEl.querySelectorAll('.fmau-row').length, picked, head: !!listEl.querySelector('.fmau-head'), chat: !!document.querySelector('.fma-ws'), detail: detailEl.querySelector('[data-fmau-words]')?.textContent || '' };
+      return { rows: listEl.querySelectorAll('.fmau-row').length, picked, head: !!listEl.querySelector('.fmau-bar h2, [data-fmau-new]'), chat: !!document.querySelector('.fma-ws'), detail: detailEl.querySelector('[data-fmau-words]')?.textContent || '', ref: detailEl.querySelector('.fmau-card-head .fmau-ref')?.textContent };
     });
-    assert.equal(result.rows, FIXTURE.entries.filter((entry) => !entry.description).length, 'the list widget takes its filters from config');
+    assert.equal(result.rows, ACTIVE.filter((entry) => !entry.description).length, 'the list widget takes its filters from config');
     assert.equal(result.picked.at(-1).length, 1);
     assert.equal(result.head, false);
     assert.equal(result.chat, false, 'a widget draws no conversation');
     assert.match(result.detail, /When Angi sends a lead/);
+    assert.equal(result.ref, 'A-J4ES');
   });
 });
