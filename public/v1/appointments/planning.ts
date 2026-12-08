@@ -281,7 +281,8 @@ export async function bookPlannedAppointment(ctx:PlatformAuthContext,input:z.inf
     const fingerprint=createHash('sha256').update(JSON.stringify(input)).digest('hex');
     const prior=await readDocument(ctx.orgId,'appointment_bookings',input.event_id).catch((error)=>{if(error.statusCode===404)return null;throw error;});
     if(prior){if(prior.data.fingerprint!==fingerprint||prior.data.actor!==ctx.userId)throw conflict('appointment_booking_conflict','This booking ID has already been used.');if(prior.data.result)return prior.data.result;throw conflict('appointment_booking_pending','This booking is still being saved. Refresh the calendar before trying again.');}
-    const zone=await adoptOrganizationTimezone(ctx.orgId,ctx.branchId||'default',input.timezone);
+    // A customer booking (a website form) is in the visitor's zone when the company has none, but never sets the company's.
+    const zone=options.customerBooked?await resolveOrganizationTimezone(ctx.orgId,ctx.branchId||'default',input.timezone):await adoptOrganizationTimezone(ctx.orgId,ctx.branchId||'default',input.timezone);
     const preview=await previewAppointment(ctx,{project_id:input.project_id,date:dayKey(new Date(input.start_at),zone),configuration:input.configuration,timezone:zone},{unstaffed:options.customerBooked?'block':'allow'});
     const slot=preview.slots.find(s=>s.start_at===new Date(input.start_at).toISOString()&&s.available);
     if(!slot)throw conflict('appointment_slot_unavailable','The requirements are no longer available at that time. Choose another slot.');

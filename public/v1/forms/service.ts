@@ -17,7 +17,8 @@ import { systemPublicationContext } from "../platform/publication/context.js";
 import { contentHash, validateJson } from "../platform/publication/validation.js";
 import { readDocument, readOrganization, type JsonObject } from "../platform/storage.js";
 import { env } from "../src/config/env.js";
-import { resolveOrganizationTimezone } from "../platform/timezone.js";
+import { resolveOrganizationTimezone, safeTimezone } from "../platform/timezone.js";
+import { googleProviderKey } from "../src/config/provider_keys.js";
 import { emitWorkEvent } from "../work/engine.js";
 import { withChangeSource } from "../history/source.js";
 import { assertBranchManageable } from "../workforce/branch-guards.js";
@@ -102,7 +103,13 @@ function bookingWindow(item: Pick<FormItem, "min_notice_hours" | "horizon_days">
   return { from, to: Date.now() + item.horizon_days * 86_400_000 };
 }
 
-async function openSlots(actor: PlatformAuthContext, item: FormItem, date: string, address: string) {
+/**
+ * The visitor's own time zone (their browser's), checked. A company that has set no time zone offers and books times
+ * in it rather than in UTC; a company that has one always uses its own. A visitor never changes the company's setting.
+ */
+const visitorTimezone = (value: unknown) => safeTimezone(str(value).slice(0, 80), "");
+
+async function openSlots(actor: PlatformAuthContext, item: FormItem, date: string, address: string, timezone = "") {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw badRequest("form_date_invalid", "Choose a valid date.");
   const window = bookingWindow(item);
   const day = new Date(`${date}T12:00:00Z`).getTime();
@@ -110,7 +117,7 @@ async function openSlots(actor: PlatformAuthContext, item: FormItem, date: strin
   const configuration = await presetConfiguration(actor, item.preset_id);
   // No project exists yet, so availability is planned against the address the visitor entered.
   const planned = configuration.location.mode === "project" && address ? { ...configuration, location: { mode: "custom" as const, address } } : configuration;
-  const preview = await previewAppointment(actor, { date, configuration: planned });
+  const preview = await previewAppointment(actor, { date, configuration: planned, ...(timezone ? { timezone } : {}) });
   return preview.slots
     .filter((slot) => {
       const start = new Date(str(slot.start_at)).getTime();
@@ -119,8 +126,8 @@ async function openSlots(actor: PlatformAuthContext, item: FormItem, date: strin
     .map((slot) => ({ start_at: str(slot.start_at), label: str(slot.label), available: true }));
 }
 
-async function describeAppointment(orgId: string, branchId: string, startAt: string) {
-  const zone = await resolveOrganizationTimezone(orgId, branchId).catch(() => "UTC");
+async function describeAppointment(orgId: string, branchId: string, startAt: string, timezone = "") {
+  const zone = await resolveOrganizationTimezone(orgId, branchId, timezone).catch(() => "UTC");
   return new Intl.DateTimeFormat("en-US", { timeZone: zone, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(new Date(startAt));
 }
 
@@ -561,6 +568,8 @@ async function renderedForm(form: LiveForm, key: string) {
     presentation,
     steps: definition.steps.map((step) => ({ ...step, items: step.items.map(publicItem) })),
     features: formFeatures(definition),
+    // Google's address suggestions on the address fields: the public browser key, never a server key.
+    ...(formItems(definition).some((item) => item.kind === "address") && googleProviderKey("browser_customer") ? { maps_key: googleProviderKey("browser_customer") } : {}),
     // Beside today's shape (which old embeds keep reading): the same form as the flow the public page plays.
     ...(await formsPlayAsFlows(orgId) ? { flow: publicFlowView(formAsFlow(form, presentation)) } : {})
   };
@@ -572,14 +581,14 @@ function itemOfKind(definition: FormDefinition, itemId: string, kind: FormItem["
   return item;
 }
 
-export async function publicAvailability(publicKey: string, query: { item_id?: unknown; date?: unknown; address?: unknown }, request: PublicRequest = {}) {
+export async function publicAvailability(publicKey: string, query: { item_id?: unknown; date?: unknown; address?: unknown; tz?: unknown }, request: PublicRequest = {}) {
   return formAvailability(await liveForm(publicKey, request), query);
 }
 
-async function formAvailability(form: LiveForm, query: { item_id?: unknown; date?: unknown; address?: unknown }) {
+async function formAvailability(form: LiveForm, query: { item_id?: unknown; date?: unknown; address?: unknown; tz?: unknown }) {
   const item = itemOfKind(form.definition, str(query.item_id), "appointment");
   const date = str(query.date);
-  return { ok: true, date, slots: await openSlots(systemActor(form.orgId, form.branchId), item, date, str(query.address).slice(0, 400)) };
+  return { ok: true, date, slots: await openSlots(systemActor(form.orgId, form.branchId), item, date, str(query.address).slice(0, 400), visitorTimezone(query.tz)) };
 }
 
 export async function publicMeasurement(publicKey: string, body: { item_id?: unknown; address?: unknown }, request: PublicRequest = {}) {
@@ -729,9 +738,10 @@ async function submitLiveFormAs(form: LiveForm, body: JsonObject, meta: Submissi
     const actor = systemActor(orgId, branchId);
     const appointmentItem = items.find((item) => item.kind === "appointment" && item.param && answers[item.param]);
     const requestedStart = appointmentItem ? str(obj(answers[appointmentItem.param!]).start_at) : "";
+    const timezone = visitorTimezone(body.time_zone);
     if (appointmentItem && requestedStart) {
-      const date = new Intl.DateTimeFormat("en-CA", { timeZone: await resolveOrganizationTimezone(orgId, branchId).catch(() => "UTC"), year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(requestedStart));
-      const open = await openSlots(actor, appointmentItem, date, address);
+      const date = new Intl.DateTimeFormat("en-CA", { timeZone: await resolveOrganizationTimezone(orgId, branchId, timezone).catch(() => "UTC"), year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(requestedStart));
+      const open = await openSlots(actor, appointmentItem, date, address, timezone);
       if (!open.some((slot) => slot.start_at === requestedStart)) {
         throw new PlatformError("form_slot_unavailable", 409, "That time was just taken. Please choose another time.", { issues: [{ item_id: appointmentItem.id, param: appointmentItem.param, message: "That time was just taken. Please choose another time." }] });
       }
@@ -792,9 +802,9 @@ async function submitLiveFormAs(form: LiveForm, body: JsonObject, meta: Submissi
 
     let appointment: JsonObject | null = null;
     if (appointmentItem && requestedStart) {
-      const label = await describeAppointment(orgId, branchId, requestedStart);
+      const label = await describeAppointment(orgId, branchId, requestedStart, timezone);
       try {
-        const booked = await bookPlannedAppointment(actor, { project_id: projectId, event_id: `appointment_${submissionId.slice(4)}`, start_at: requestedStart, configuration: await presetConfiguration(actor, appointmentItem.preset_id) }, { customerBooked: true });
+        const booked = await bookPlannedAppointment(actor, { project_id: projectId, event_id: `appointment_${submissionId.slice(4)}`, start_at: requestedStart, configuration: await presetConfiguration(actor, appointmentItem.preset_id), ...(timezone ? { timezone } : {}) }, { customerBooked: true });
         appointment = { status: "booked", start_at: requestedStart, label, event_id: str(obj(obj(booked).event).id) };
       } catch (error) {
         // The lead is already captured; staff confirm the time rather than losing the visitor.
