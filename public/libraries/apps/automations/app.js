@@ -679,14 +679,45 @@
       stage?.classList.add('focus');
       (stage || group).scrollIntoView({ block: 'start' });
     }
-    /** Scrolls the list so an item is wholly in view, roughly centred, once it has opened. */
-    function reveal(item){
-      if (!list || !item?.isConnected) return;
+    /**
+     * Scrolls the list's own scroller so an opened item is wholly in view, roughly centred. When it is
+     * taller than the list, its head stays at the top. It measures the height the item opens to (its
+     * content), not the height it has reached, so it does not depend on how far the animation has got.
+     * A `follow`-up (the full entry arrived, the opening ended) re-centres only while the person has not
+     * scrolled the list since it opened.
+     */
+    let revealing = { ref: '', scrolled: false };
+    const userScrolled = () => { revealing.scrolled = true; };
+    for (const type of ['wheel', 'touchmove', 'keydown']) list?.addEventListener(type, userScrolled, { passive: true });
+    function reveal(ref, { follow = false } = {}){
+      const item = list?.querySelector(`.fmau-item[data-item="${CSS.escape(ref)}"]`);
+      if (!item || state.openRef !== ref || !list.clientHeight) return;
+      if (!follow) revealing = { ref, scrolled: false };
+      else if (revealing.ref !== ref || revealing.scrolled) return;
+      const slot = item.querySelector(':scope>.fmau-x>div');
+      const grow = slot ? Math.max(0, slot.scrollHeight - slot.clientHeight) : 0;
       const listBox = list.getBoundingClientRect(), box = item.getBoundingClientRect();
+      const room = list.clientHeight, pad = 8, height = box.height + grow;
       const top = box.top - listBox.top + list.scrollTop;
-      const room = list.clientHeight;
-      const target = box.height < room ? top - (room - box.height) / 2 : top - 8;
-      list.scrollTo({ top: Math.max(0, target), behavior: reducedMotion() ? 'auto' : 'smooth' });
+      const target = height + pad * 2 <= room ? top - (room - height) / 2 : top - pad;
+      const max = list.scrollHeight + grow - room;
+      const to = Math.max(0, Math.min(max, Math.round(target)));
+      if (follow && Math.abs(to - list.scrollTop) < 4) return;
+      list.scrollTo({ top: to, behavior: reducedMotion() ? 'auto' : 'smooth' });
+    }
+    /**
+     * Reveals an item as it opens, then again once its opening has ended: until then the list may not
+     * yet be long enough to scroll as far as it needs.
+     */
+    function revealWhenOpen(ref, options = {}){
+      requestAnimationFrame(() => reveal(ref, options));
+      const x = list?.querySelector(`.fmau-item[data-item="${CSS.escape(ref)}"]>.fmau-x`);
+      if (!x || reducedMotion()) return;
+      let done = false;
+      const finish = () => { if (done) return; done = true; x.removeEventListener('transitionend', onEnd); reveal(ref, { follow: true }); };
+      const onEnd = (event) => { if (event.target === x) finish(); };
+      x.addEventListener('transitionend', onEnd);
+      setTimeout(finish, 1200);
     }
 
     list?.addEventListener('click', (event) => {
@@ -743,7 +774,7 @@
           const entry = entryByRef(ref);
           patchItem(item, entry);
           item.querySelector(':scope>.fmau-row')?.setAttribute('aria-expanded', 'true');
-          setTimeout(() => { if (state.openRef === ref) reveal(item); }, reducedMotion() ? 0 : 280);
+          revealWhenOpen(ref);
         }
       }
       try {
@@ -755,7 +786,11 @@
         if (!entryByRef(ref)) state.detailError = error?.status === 404 ? L('not_found', 'There is no automation {ref}.', { ref }) : (error?.message || L('detail_failed', 'It could not be loaded.'));
       }
       if (standalone) renderCard();
-      else { const item = list?.querySelector(`.fmau-item[data-item="${CSS.escape(ref)}"]`); const entry = entryByRef(ref); if (item && entry) patchItem(item, entry); }
+      else {
+        const item = list?.querySelector(`.fmau-item[data-item="${CSS.escape(ref)}"]`); const entry = entryByRef(ref);
+        // The full entry can change its height; centre it again unless the person has scrolled.
+        if (item && entry) { patchItem(item, entry); revealWhenOpen(ref, { follow: true }); }
+      }
       if (!quiet && !standalone) list?.querySelector(`[data-fmau-expanded="${CSS.escape(ref)}"] [data-fmau-title-input]`)?.focus({ preventScroll: true });
       options.onOpen?.(ref);
     }
