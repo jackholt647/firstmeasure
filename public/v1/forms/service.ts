@@ -165,7 +165,8 @@ function withBrand(presentation: FormDefinition["presentation"], brand: Awaited<
     style: {
       ...style,
       ...(style.use_company_colors && brand.primary ? { primary_color: brand.primary } : {}),
-      ...(style.use_company_font && brand.font ? { font_family: brand.font } : {}),
+      // A form that follows the company font uses the platform default, Montserrat, while the company has none.
+      ...(style.use_company_font ? { font_family: brand.font || "Montserrat" } : {}),
       ...(style.logo_enabled && !style.logo_url && brand.logo ? { logo_url: brand.logo } : {})
     }
   };
