@@ -12240,7 +12240,7 @@ window.PlatformCommerce.onReady(async function(){
     } catch (error) {
       btn.disabled = false;
       updateSubmitLabel();
-      showToast((globalThis.PlatformLanguage?.text("project-request","m_cb54e163f7df44","Couldnâ€™t submit order") ?? "Couldnâ€™t submit order"), error?.message || (globalThis.PlatformLanguage?.text("project-request","connection_retry","Connection error. Please try again.") ?? "Connection error. Please try again."), false);
+      showToast((globalThis.PlatformLanguage?.text("project-request","m_cb54e163f7df44","Couldn’t submit order") ?? "Couldn’t submit order"), error?.message || (globalThis.PlatformLanguage?.text("project-request","connection_retry","Connection error. Please try again.") ?? "Connection error. Please try again."), false);
       window.Portal.credits.refreshCredits().catch(() => null);
       window.dispatchEvent(new CustomEvent('fm:projects:refresh', { detail: { redraw: true } }));
     } finally {

@@ -5061,7 +5061,219 @@
     "m_c3839bf54e2f6b": "Full loop",
     "ext_scope_roof": "Roof",
     "ext_full_exterior": "Full Exterior",
-    "ext_full_exterior_info": "Full Exterior report information"
+    "ext_full_exterior_info": "Full Exterior report information",
+    "order_measurements": "Order Measurements",
+    "hl_order_toggle": {
+      "message": " Holiday Lights {v8}",
+      "format": "icu"
+    },
+    "hl_order_free": "Free",
+    "proposal_agent_prompt_tip": "The model can use this prompt, project details, and photos uploaded to this project. Tell it what you want included in the proposal, what to emphasize, and any customer-specific details it should know.",
+    "dictate_tooltip": "Dictate",
+    "note_visibility_tooltip": "Visibility",
+    "upload_media_tooltip": "Upload media",
+    "ext_example_photo": "Example",
+    "ext_example_angle_alt": {
+      "message": "Example {v0} photo of a house",
+      "format": "icu"
+    },
+    "ext_example_angle_caption": {
+      "message": "Example: {v0}",
+      "format": "icu"
+    },
+    "ext_example_angle_label": {
+      "message": "See an example {v0} photo",
+      "format": "icu"
+    },
+    "ext_close_sample": "Close sample",
+    "ext_structure_view_step": {
+      "message": "Structure {v0} · View {v1} of 8",
+      "format": "icu"
+    },
+    "ext_loop_animation": "Animation: a person walks one full loop around the house while recording it",
+    "ext_rec_badge": "REC",
+    "ext_full_loop_badge": "Full loop",
+    "ext_skip_video_upload": "Skip video upload",
+    "ext_record_a_video_walkaround": "Record a video walkaround",
+    "ext_record_another_video": "Record another video",
+    "ext_rec_structure_of": {
+      "message": "Structure {number} of {count}",
+      "format": "icu"
+    },
+    "ext_rec_segment_count": {
+      "message": "{count, plural, one {# segment} other {# segments}}",
+      "format": "icu"
+    },
+    "ext_rec_capture_hint": "Capture every side & corner, keeping the full house in frame.",
+    "ext_next_structure": "Next structure",
+    "ext_desk_done_recording": "Done",
+    "ext_desk_step_fit_house": "Stand far enough back to fit the entire house in the frame.",
+    "ext_desk_step_all_sides": "Walk all the way around the house, capturing all sides and corners.",
+    "ext_desk_step_hidden_extra": "If anything was hidden from view, take an extra video from a different angle.",
+    "ext_walk_one_full_loop": "Walk one full loop.",
+    "ext_loop_steady_centered": " Move slowly and steadily around the house, keeping it centered in the frame at all times. Make sure the video clearly captures all sides and features of the house.",
+    "ext_view_sample": "View sample",
+    "ext_video_intro_structures": {
+      "message": "You will record each of the {v0} structures separately.",
+      "format": "icu"
+    },
+    "ext_review_video_count": {
+      "message": "{count, plural, one {Review # video} other {Review # videos}}",
+      "format": "icu"
+    },
+    "ext_desk_upload_photos": "Upload photos",
+    "ext_photo_step_eight_angles": "Upload one exterior photo of the house for each of the eight angles shown above.",
+    "ext_photo_step_extras": "Add extra photos or a video to show any details that are missed or hidden in the eight photos.",
+    "ext_add_photos": "Add photos",
+    "ext_skip_photo_upload": "Skip photo upload",
+    "ext_additional_videos": "Additional videos",
+    "ext_video_walkaround_for": {
+      "message": "{v0}Video walkaround",
+      "format": "icu"
+    },
+    "ext_video_walkaround": "Video walkaround",
+    "ext_add_a_video_walkaround": "Add a video walkaround",
+    "ext_loop_upload_lead": "Record one full loop around the house on your phone, then upload it here. Ordering from the FirstMate app records it for you.",
+    "ext_record_structure": {
+      "message": "Record Structure {v0}",
+      "format": "icu"
+    },
+    "ext_record_additional_videos": "Record additional videos",
+    "ext_other_angles_hint": "Add other angles of anything the video does not show well, like dormers, additions or tight side yards.",
+    "exteriors_under_6h_label": "Under 6 hours",
+    "exteriors_under_3h_label": "Under 3 hours",
+    "ext_order_full_exterior_price": {
+      "message": "Order Full Exterior - {v0}",
+      "format": "icu"
+    },
+    "ext_desk_order": "Order Full Exterior",
+    "ext_choose_full_exterior": "Choose Full Exterior to order this report.",
+    "ext_walkaround_each_structure": "Add a video walkaround of each structure before ordering.",
+    "ext_walkaround_or_eight": "Add a video walkaround or all eight photos of each structure before ordering.",
+    "ext_prices_unavailable": "We couldn’t load Full Exterior prices. Check your connection, then try again.",
+    "ext_structure_heading": {
+      "message": "Structure {v0}",
+      "format": "icu"
+    },
+    "ext_structure_angle_alt": {
+      "message": "Structure {v1}, {v2}",
+      "format": "icu"
+    },
+    "ext_no_photos_yet": "No photos yet",
+    "ext_walkaround_structure_continue": {
+      "message": "Add a video walkaround for Structure {structure} to continue.",
+      "format": "icu"
+    },
+    "ext_walkaround_house_continue": "Add a video walkaround of the house to continue.",
+    "review_full_exterior_report": "Review your full exterior report",
+    "ext_walkaround_test_preview": "Test preview only. Add a video walkaround of each structure before placing an order.",
+    "ext_please_wait": "Please wait…",
+    "ext_order_full_exterior_amount": {
+      "message": "Order Full Exterior · {amount}",
+      "format": "icu"
+    },
+    "ext_continue_to_capture": "Continue to capture →",
+    "ext_loop_video_size": "Videos can be up to 120 MB each. Record the loop in shorter segments and upload them separately.",
+    "ext_desk_close_preview": "Close preview",
+    "ext_viewer_previous_photo": "Previous photo",
+    "ext_viewer_next_photo": "Next photo",
+    "ext_viewer_use_as": "Use as",
+    "ext_viewer_photo_count": {
+      "message": "Photo {number} of {total}",
+      "format": "icu"
+    },
+    "ext_desk_role_other_angle": "Other angle",
+    "ext_desk_role_in_structure": {
+      "message": "{v0} · {v1}",
+      "format": "icu"
+    },
+    "ext_desk_role_walkaround": "Walkaround",
+    "ext_desk_choose_angle": "Choose an angle…",
+    "ext_desk_preparing": "Preparing…",
+    "ext_desk_waiting_to_upload": "Waiting to upload",
+    "ext_desk_uploading_percent": {
+      "message": "Uploading {v0}%",
+      "format": "icu"
+    },
+    "ext_desk_uploaded": "Uploaded",
+    "ext_desk_use_as": "Use this file as",
+    "ext_desk_remove": "Remove",
+    "ext_desk_preview_file": {
+      "message": "Preview {v0}",
+      "format": "icu"
+    },
+    "ext_desk_remove_file": {
+      "message": "Remove {v0}",
+      "format": "icu"
+    },
+    "ext_desk_upload_video_walkaround": "Upload a video walkaround",
+    "ext_desk_video_lead": "Record a video of the entire house then upload it here. Or, upload from your phone at app.1m8.ai.",
+    "ext_desk_photos_lead": "Upload one exterior photo of the house for each of the eight angles shown below.",
+    "ext_desk_back_to_video_tip": "Back to the video walkaround",
+    "ext_desk_back_to_map": "Back to Map",
+    "ext_desk_map_tip": "Back to the map to move or add pins",
+    "ext_desk_view_angle_photo": {
+      "message": "View {angle} photo",
+      "format": "icu"
+    },
+    "ext_desk_drop_photos": "Drag your photos here",
+    "ext_desk_drop_structure": {
+      "message": "Drag videos for Structure {v0} here",
+      "format": "icu"
+    },
+    "ext_desk_drop_videos": "Drag your videos here",
+    "ext_desk_video_limits": "MP4, MOV or WebM · up to 120 MB each",
+    "ext_desk_video_limit_tip": "Shot in 4K? Record at 1080p, or in shorter segments, so each video stays under 120 MB.",
+    "ext_desk_choose_files": "Choose files",
+    "ext_desk_record": "Record",
+    "ext_desk_record_tip": "Record with this computer’s camera",
+    "ext_desk_chip_busy_structure": {
+      "message": "Structure {v0} uploading",
+      "format": "icu"
+    },
+    "ext_desk_chip_busy": "Walkaround uploading",
+    "ext_desk_chip_failed_structure": {
+      "message": "Structure {v0}: upload failed",
+      "format": "icu"
+    },
+    "ext_desk_chip_failed": "Walkaround upload failed",
+    "ext_desk_chip_done": "Walkaround uploaded",
+    "ext_desk_chip_angles_done": "All eight angles",
+    "ext_desk_chip_angles_structure": {
+      "message": "Structure {v0} · {v1} of 8 angles",
+      "format": "icu"
+    },
+    "ext_desk_chip_angles": {
+      "message": "{v0} of 8 angles",
+      "format": "icu"
+    },
+    "ext_desk_chip_need_structure": {
+      "message": "Structure {v0} needs a walkaround",
+      "format": "icu"
+    },
+    "ext_desk_chip_need": "Needs a video walkaround",
+    "ext_desk_one_other_angle": "1 other angle",
+    "ext_desk_other_angle_count": {
+      "message": "{v0} other angles",
+      "format": "icu"
+    },
+    "ext_desk_structure_count": {
+      "message": "{v0} structures",
+      "format": "icu"
+    },
+    "ext_desk_one_structure": "1 structure",
+    "ext_desk_ordering": "Ordering…",
+    "ext_desk_continue": "Continue",
+    "ext_sample_video_title": "Sample video walkaround",
+    "ext_sample_photos_title": "Sample photos",
+    "ext_sample_other_angles": "Other angles",
+    "ext_desk_label": "Footage and order",
+    "ext_desk_uploads": "Your uploads",
+    "ext_desk_drop_to_upload": "Drop to upload",
+    "ext_angle_reference": {
+      "message": "{angle} reference",
+      "format": "icu"
+    }
   },
   "help": {
     "m_0db6efc53ab2ed": "Need a hand?",
@@ -8711,7 +8923,28 @@
     "this_full_exterior_report": "this Full Exterior report",
     "full_exterior_report_ordered": "Full Exterior report ordered",
     "m_38ccbd6c134964": "Full name",
-    "m_678493422ad36d": "Cancel the report order"
+    "m_678493422ad36d": "Cancel the report order",
+    "project_identity_sheet_close": "Close contact and address",
+    "full_exterior_roof_gutter_measurements": "Roof & gutter measurements",
+    "full_exterior_door_window_measurements": "Door & window measurements",
+    "full_exterior_siding_trim_measurements": "Siding & trim measurements",
+    "full_exterior_sample_download": "Download sample Full Exterior report",
+    "hl_order_title": "Holiday lights",
+    "hl_order_body": "Adds a free Holiday Lights view to the finished report.",
+    "hl_order_bullet_view": "The roof in 3D at night with lights along its edges.",
+    "hl_order_bullet_feet": "Feet of lights along eaves and rakes, with ridges and hips optional.",
+    "hl_order_bullet_counts": "Bulb, clip and run counts for the spacing you choose.",
+    "wait_range_hours": {
+      "message": "{hours} hrs",
+      "format": "icu"
+    },
+    "m_8efb983a491620": "XML",
+    "project_still_loading": "The project is still loading. Try again in a moment.",
+    "overview_holiday_lights": "holiday lights",
+    "order_reports_denied_title": "You cannot order reports",
+    "order_reports_denied_detail": "Ask an admin on your account to give you permission to order reports.",
+    "project_open_missing": "This project could not be found. It may have been deleted.",
+    "project_open_failed": "This project could not be loaded. Nothing was changed."
   },
   "project-schedule": {
     "m_88e13d64071885": "Schedule locked",

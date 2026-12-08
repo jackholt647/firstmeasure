@@ -2186,7 +2186,219 @@
     "review_full_structural_report": "Rivedi il tuo report completo della struttura",
     "ext_scope_roof": "Tetto",
     "ext_full_exterior": "Esterno completo",
-    "ext_full_exterior_info": "Informazioni sul report esterno completo"
+    "ext_full_exterior_info": "Informazioni sul report esterno completo",
+    "order_measurements": "Ordina misurazioni",
+    "hl_order_toggle": {
+      "message": " Luci natalizie {v8}",
+      "format": "icu"
+    },
+    "hl_order_free": "Gratis",
+    "proposal_agent_prompt_tip": "Il modello può usare questo prompt, i dettagli del progetto e le foto caricate in questo progetto. Digli cosa vuoi includere nella proposta, cosa mettere in evidenza e qualsiasi dettaglio specifico del cliente che dovrebbe conoscere.",
+    "dictate_tooltip": "Detta",
+    "note_visibility_tooltip": "Visibilità",
+    "upload_media_tooltip": "Carica contenuti multimediali",
+    "ext_example_photo": "Esempio",
+    "ext_example_angle_alt": {
+      "message": "Esempio di foto {v0} di una casa",
+      "format": "icu"
+    },
+    "ext_example_angle_caption": {
+      "message": "Esempio: {v0}",
+      "format": "icu"
+    },
+    "ext_example_angle_label": {
+      "message": "Guarda un esempio di foto {v0}",
+      "format": "icu"
+    },
+    "ext_close_sample": "Chiudi esempio",
+    "ext_structure_view_step": {
+      "message": "Struttura {v0} · Vista {v1} di 8",
+      "format": "icu"
+    },
+    "ext_loop_animation": "Animazione: una persona cammina compiendo un giro completo intorno alla casa mentre la riprende",
+    "ext_rec_badge": "REC",
+    "ext_full_loop_badge": "Giro completo",
+    "ext_skip_video_upload": "Salta il caricamento del video",
+    "ext_record_a_video_walkaround": "Registra un video del giro intorno alla casa",
+    "ext_record_another_video": "Registra un altro video",
+    "ext_rec_structure_of": {
+      "message": "Struttura {number} di {count}",
+      "format": "icu"
+    },
+    "ext_rec_segment_count": {
+      "message": "{count, plural, one {# segmento} other {# segmenti}}",
+      "format": "icu"
+    },
+    "ext_rec_capture_hint": "Riprendi ogni lato e ogni angolo, mantenendo tutta la casa nell'inquadratura.",
+    "ext_next_structure": "Struttura successiva",
+    "ext_desk_done_recording": "Fatto",
+    "ext_desk_step_fit_house": "Allontanati abbastanza da far entrare tutta la casa nell'inquadratura.",
+    "ext_desk_step_all_sides": "Fai il giro completo della casa, riprendendo tutti i lati e gli angoli.",
+    "ext_desk_step_hidden_extra": "Se qualcosa non era visibile, registra un altro video da un'angolazione diversa.",
+    "ext_walk_one_full_loop": "Cammina compiendo un giro completo.",
+    "ext_loop_steady_centered": " Muoviti lentamente e in modo costante intorno alla casa, mantenendola sempre al centro dell'inquadratura. Assicurati che il video mostri chiaramente tutti i lati e gli elementi della casa.",
+    "ext_view_sample": "Guarda un esempio",
+    "ext_video_intro_structures": {
+      "message": "Registrerai separatamente ciascuna delle {v0} strutture.",
+      "format": "icu"
+    },
+    "ext_review_video_count": {
+      "message": "{count, plural, one {Rivedi # video} other {Rivedi # video}}",
+      "format": "icu"
+    },
+    "ext_desk_upload_photos": "Carica foto",
+    "ext_photo_step_eight_angles": "Carica una foto esterna della casa per ciascuna delle otto angolazioni mostrate sopra.",
+    "ext_photo_step_extras": "Aggiungi altre foto o un video per mostrare i dettagli mancanti o nascosti nelle otto foto.",
+    "ext_add_photos": "Aggiungi foto",
+    "ext_skip_photo_upload": "Salta il caricamento delle foto",
+    "ext_additional_videos": "Video aggiuntivi",
+    "ext_video_walkaround_for": {
+      "message": "{v0}Video del giro intorno alla casa",
+      "format": "icu"
+    },
+    "ext_video_walkaround": "Video del giro intorno alla casa",
+    "ext_add_a_video_walkaround": "Aggiungi un video del giro intorno alla casa",
+    "ext_loop_upload_lead": "Registra un giro completo intorno alla casa con il telefono, poi carica il video qui. Se ordini dall'app FirstMate, il video viene registrato per te.",
+    "ext_record_structure": {
+      "message": "Registra la struttura {v0}",
+      "format": "icu"
+    },
+    "ext_record_additional_videos": "Registra video aggiuntivi",
+    "ext_other_angles_hint": "Aggiungi altre angolazioni di ciò che il video non mostra bene, come abbaini, ampliamenti o passaggi laterali stretti.",
+    "exteriors_under_6h_label": "Meno di 6 ore",
+    "exteriors_under_3h_label": "Meno di 3 ore",
+    "ext_order_full_exterior_price": {
+      "message": "Ordina Esterno completo - {v0}",
+      "format": "icu"
+    },
+    "ext_desk_order": "Ordina Esterno completo",
+    "ext_choose_full_exterior": "Scegli Esterno completo per ordinare questo report.",
+    "ext_walkaround_each_structure": "Aggiungi un video del giro intorno a ogni struttura prima di ordinare.",
+    "ext_walkaround_or_eight": "Aggiungi un video del giro intorno a ogni struttura o tutte e otto le foto prima di ordinare.",
+    "ext_prices_unavailable": "Impossibile caricare i prezzi di Esterno completo. Controlla la connessione e riprova.",
+    "ext_structure_heading": {
+      "message": "Struttura {v0}",
+      "format": "icu"
+    },
+    "ext_structure_angle_alt": {
+      "message": "Struttura {v1}, {v2}",
+      "format": "icu"
+    },
+    "ext_no_photos_yet": "Ancora nessuna foto",
+    "ext_walkaround_structure_continue": {
+      "message": "Aggiungi un video del giro intorno alla struttura {structure} per continuare.",
+      "format": "icu"
+    },
+    "ext_walkaround_house_continue": "Aggiungi un video del giro intorno alla casa per continuare.",
+    "review_full_exterior_report": "Rivedi il tuo report esterno completo",
+    "ext_walkaround_test_preview": "Solo anteprima di prova. Aggiungi un video del giro intorno a ogni struttura prima di effettuare un ordine.",
+    "ext_please_wait": "Attendi…",
+    "ext_order_full_exterior_amount": {
+      "message": "Ordina Esterno completo · {amount}",
+      "format": "icu"
+    },
+    "ext_continue_to_capture": "Continua con le riprese →",
+    "ext_loop_video_size": "I video possono pesare fino a 120 MB ciascuno. Registra il giro in segmenti più brevi e caricali separatamente.",
+    "ext_desk_close_preview": "Chiudi anteprima",
+    "ext_viewer_previous_photo": "Foto precedente",
+    "ext_viewer_next_photo": "Foto successiva",
+    "ext_viewer_use_as": "Usa come",
+    "ext_viewer_photo_count": {
+      "message": "Foto {number} di {total}",
+      "format": "icu"
+    },
+    "ext_desk_role_other_angle": "Altra angolazione",
+    "ext_desk_role_in_structure": {
+      "message": "{v0} · {v1}",
+      "format": "icu"
+    },
+    "ext_desk_role_walkaround": "Giro intorno alla casa",
+    "ext_desk_choose_angle": "Scegli un'angolazione…",
+    "ext_desk_preparing": "Preparazione…",
+    "ext_desk_waiting_to_upload": "In attesa di caricamento",
+    "ext_desk_uploading_percent": {
+      "message": "Caricamento {v0}%",
+      "format": "icu"
+    },
+    "ext_desk_uploaded": "Caricato",
+    "ext_desk_use_as": "Usa questo file come",
+    "ext_desk_remove": "Rimuovi",
+    "ext_desk_preview_file": {
+      "message": "Anteprima di {v0}",
+      "format": "icu"
+    },
+    "ext_desk_remove_file": {
+      "message": "Rimuovi {v0}",
+      "format": "icu"
+    },
+    "ext_desk_upload_video_walkaround": "Carica un video del giro intorno alla casa",
+    "ext_desk_video_lead": "Registra un video di tutta la casa, poi caricalo qui. Oppure caricalo dal telefono su app.1m8.ai.",
+    "ext_desk_photos_lead": "Carica una foto esterna della casa per ciascuna delle otto angolazioni mostrate qui sotto.",
+    "ext_desk_back_to_video_tip": "Torna al video del giro intorno alla casa",
+    "ext_desk_back_to_map": "Torna alla mappa",
+    "ext_desk_map_tip": "Torna alla mappa per spostare o aggiungere segnaposto",
+    "ext_desk_view_angle_photo": {
+      "message": "Visualizza la foto {angle}",
+      "format": "icu"
+    },
+    "ext_desk_drop_photos": "Trascina qui le tue foto",
+    "ext_desk_drop_structure": {
+      "message": "Trascina qui i video della struttura {v0}",
+      "format": "icu"
+    },
+    "ext_desk_drop_videos": "Trascina qui i tuoi video",
+    "ext_desk_video_limits": "MP4, MOV o WebM · fino a 120 MB ciascuno",
+    "ext_desk_video_limit_tip": "Registri in 4K? Registra a 1080p, o in segmenti più brevi, così ogni video resta sotto i 120 MB.",
+    "ext_desk_choose_files": "Scegli file",
+    "ext_desk_record": "Registra",
+    "ext_desk_record_tip": "Registra con la fotocamera di questo computer",
+    "ext_desk_chip_busy_structure": {
+      "message": "Caricamento struttura {v0}",
+      "format": "icu"
+    },
+    "ext_desk_chip_busy": "Caricamento del giro intorno alla casa",
+    "ext_desk_chip_failed_structure": {
+      "message": "Struttura {v0}: caricamento non riuscito",
+      "format": "icu"
+    },
+    "ext_desk_chip_failed": "Caricamento del giro intorno alla casa non riuscito",
+    "ext_desk_chip_done": "Giro intorno alla casa caricato",
+    "ext_desk_chip_angles_done": "Tutte e otto le angolazioni",
+    "ext_desk_chip_angles_structure": {
+      "message": "Struttura {v0} · {v1} angolazioni su 8",
+      "format": "icu"
+    },
+    "ext_desk_chip_angles": {
+      "message": "{v0} angolazioni su 8",
+      "format": "icu"
+    },
+    "ext_desk_chip_need_structure": {
+      "message": "Manca il video del giro intorno alla struttura {v0}",
+      "format": "icu"
+    },
+    "ext_desk_chip_need": "Serve un video del giro intorno alla casa",
+    "ext_desk_one_other_angle": "1 altra angolazione",
+    "ext_desk_other_angle_count": {
+      "message": "{v0} altre angolazioni",
+      "format": "icu"
+    },
+    "ext_desk_structure_count": {
+      "message": "{v0} strutture",
+      "format": "icu"
+    },
+    "ext_desk_one_structure": "1 struttura",
+    "ext_desk_ordering": "Invio dell'ordine…",
+    "ext_desk_continue": "Continua",
+    "ext_sample_video_title": "Esempio di video del giro intorno alla casa",
+    "ext_sample_photos_title": "Foto di esempio",
+    "ext_sample_other_angles": "Altre angolazioni",
+    "ext_desk_label": "Riprese e ordine",
+    "ext_desk_uploads": "I tuoi caricamenti",
+    "ext_desk_drop_to_upload": "Rilascia per caricare",
+    "ext_angle_reference": {
+      "message": "Riferimento {angle}",
+      "format": "icu"
+    }
   },
   "help": {
     "m_0db6efc53ab2ed": "Ti serve una mano?",
@@ -3986,7 +4198,34 @@
     "roof_report_title": "Report del tetto",
     "order_full_exterior": "Ordina esterno completo",
     "this_full_exterior_report": "questo report esterno completo",
-    "full_exterior_report_ordered": "Report esterno completo ordinato"
+    "full_exterior_report_ordered": "Report esterno completo ordinato",
+    "project_identity_sheet_close": "Chiudi contatto e indirizzo",
+    "m_ae873abaa56707": "Misurazioni",
+    "m_fca1a80d4d5f2f": {
+      "message": "Cambia fase della bacheca, attualmente {v1}",
+      "format": "icu"
+    },
+    "full_exterior_roof_gutter_measurements": "Misurazioni di tetto e grondaie",
+    "full_exterior_door_window_measurements": "Misurazioni di porte e finestre",
+    "full_exterior_siding_trim_measurements": "Misurazioni di rivestimenti e finiture",
+    "full_exterior_sample_download": "Scarica un esempio di report Esterno completo",
+    "hl_order_title": "Luci natalizie",
+    "hl_order_body": "Aggiunge gratis una vista Luci natalizie al report completato.",
+    "hl_order_bullet_view": "Il tetto in 3D di notte, con le luci lungo i bordi.",
+    "hl_order_bullet_feet": "Lunghezza delle luci lungo gronde e bordi del timpano, con colmi e displuvi facoltativi.",
+    "hl_order_bullet_counts": "Numero di lampadine, clip e file di luci per la spaziatura che scegli.",
+    "wait_range_hours": {
+      "message": "{hours} ore",
+      "format": "icu"
+    },
+    "m_8efb983a491620": "XML",
+    "project_still_loading": "Il progetto è ancora in caricamento. Riprova tra un momento.",
+    "m_678493422ad36d": "Annulla l'ordine del report",
+    "overview_holiday_lights": "luci natalizie",
+    "order_reports_denied_title": "Non puoi ordinare report",
+    "order_reports_denied_detail": "Chiedi a un amministratore del tuo account di darti l'autorizzazione a ordinare report.",
+    "project_open_missing": "Impossibile trovare questo progetto. Potrebbe essere stato eliminato.",
+    "project_open_failed": "Impossibile caricare questo progetto. Non è stato modificato nulla."
   },
   "project-schedule": {
     "m_88e13d64071885": "Calendario bloccato",

@@ -2246,7 +2246,219 @@
     "review_full_structural_report": "Ελέγξτε την πλήρη αναφορά κατασκευής σας",
     "ext_scope_roof": "Στέγη",
     "ext_full_exterior": "Πλήρες εξωτερικό",
-    "ext_full_exterior_info": "Πληροφορίες αναφοράς πλήρους εξωτερικού"
+    "ext_full_exterior_info": "Πληροφορίες αναφοράς πλήρους εξωτερικού",
+    "order_measurements": "Παραγγελία μετρήσεων",
+    "hl_order_toggle": {
+      "message": " Γιορτινός φωτισμός {v8}",
+      "format": "icu"
+    },
+    "hl_order_free": "Δωρεάν",
+    "proposal_agent_prompt_tip": "Το μοντέλο μπορεί να χρησιμοποιήσει αυτήν την προτροπή, τα στοιχεία του έργου και τις φωτογραφίες που έχουν μεταφορτωθεί σε αυτό το έργο. Πείτε του τι θέλετε να περιλαμβάνει η προσφορά, τι να τονίσει και τυχόν λεπτομέρειες για τον πελάτη που πρέπει να γνωρίζει.",
+    "dictate_tooltip": "Υπαγόρευση",
+    "note_visibility_tooltip": "Ορατότητα",
+    "upload_media_tooltip": "Μεταφόρτωση πολυμέσων",
+    "ext_example_photo": "Παράδειγμα",
+    "ext_example_angle_alt": {
+      "message": "Παράδειγμα φωτογραφίας {v0} μιας κατοικίας",
+      "format": "icu"
+    },
+    "ext_example_angle_caption": {
+      "message": "Παράδειγμα: {v0}",
+      "format": "icu"
+    },
+    "ext_example_angle_label": {
+      "message": "Δείτε ένα παράδειγμα φωτογραφίας {v0}",
+      "format": "icu"
+    },
+    "ext_close_sample": "Κλείσιμο δείγματος",
+    "ext_structure_view_step": {
+      "message": "Κατασκευή {v0} · Όψη {v1} από 8",
+      "format": "icu"
+    },
+    "ext_loop_animation": "Κινούμενη εικόνα: ένα άτομο κάνει έναν πλήρη κύκλο γύρω από την κατοικία ενώ βιντεοσκοπεί",
+    "ext_rec_badge": "REC",
+    "ext_full_loop_badge": "Πλήρης κύκλος",
+    "ext_skip_video_upload": "Παράλειψη μεταφόρτωσης βίντεο",
+    "ext_record_a_video_walkaround": "Καταγράψτε ένα βίντεο γύρω από την κατοικία",
+    "ext_record_another_video": "Καταγραφή άλλου βίντεο",
+    "ext_rec_structure_of": {
+      "message": "Κατασκευή {number} από {count}",
+      "format": "icu"
+    },
+    "ext_rec_segment_count": {
+      "message": "{count, plural, one {# τμήμα} other {# τμήματα}}",
+      "format": "icu"
+    },
+    "ext_rec_capture_hint": "Καταγράψτε κάθε πλευρά και γωνία, κρατώντας ολόκληρη την κατοικία στο κάδρο.",
+    "ext_next_structure": "Επόμενη κατασκευή",
+    "ext_desk_done_recording": "Τέλος",
+    "ext_desk_step_fit_house": "Σταθείτε αρκετά μακριά ώστε να χωράει ολόκληρη η κατοικία στο κάδρο.",
+    "ext_desk_step_all_sides": "Κάντε όλο τον γύρο της κατοικίας, καταγράφοντας όλες τις πλευρές και τις γωνίες.",
+    "ext_desk_step_hidden_extra": "Αν κάτι δεν φαινόταν, τραβήξτε ένα επιπλέον βίντεο από διαφορετική γωνία.",
+    "ext_walk_one_full_loop": "Κάντε έναν πλήρη κύκλο.",
+    "ext_loop_steady_centered": " Κινηθείτε αργά και σταθερά γύρω από την κατοικία, κρατώντας την πάντα στο κέντρο του κάδρου. Βεβαιωθείτε ότι το βίντεο δείχνει καθαρά όλες τις πλευρές και τα χαρακτηριστικά της κατοικίας.",
+    "ext_view_sample": "Προβολή δείγματος",
+    "ext_video_intro_structures": {
+      "message": "Θα καταγράψετε καθεμία από τις {v0} κατασκευές ξεχωριστά.",
+      "format": "icu"
+    },
+    "ext_review_video_count": {
+      "message": "{count, plural, one {Έλεγχος # βίντεο} other {Έλεγχος # βίντεο}}",
+      "format": "icu"
+    },
+    "ext_desk_upload_photos": "Μεταφόρτωση φωτογραφιών",
+    "ext_photo_step_eight_angles": "Μεταφορτώστε μία εξωτερική φωτογραφία της κατοικίας για καθεμία από τις οκτώ γωνίες που εμφανίζονται παραπάνω.",
+    "ext_photo_step_extras": "Προσθέστε επιπλέον φωτογραφίες ή ένα βίντεο για να δείξετε λεπτομέρειες που λείπουν ή δεν φαίνονται στις οκτώ φωτογραφίες.",
+    "ext_add_photos": "Προσθήκη φωτογραφιών",
+    "ext_skip_photo_upload": "Παράλειψη μεταφόρτωσης φωτογραφιών",
+    "ext_additional_videos": "Πρόσθετα βίντεο",
+    "ext_video_walkaround_for": {
+      "message": "{v0}Βίντεο γύρω από την κατασκευή",
+      "format": "icu"
+    },
+    "ext_video_walkaround": "Βίντεο γύρω από την κατοικία",
+    "ext_add_a_video_walkaround": "Προσθήκη βίντεο γύρω από την κατοικία",
+    "ext_loop_upload_lead": "Κάντε έναν πλήρη κύκλο γύρω από την κατοικία βιντεοσκοπώντας με το τηλέφωνό σας και, στη συνέχεια, μεταφορτώστε το βίντεο εδώ. Η παραγγελία από την εφαρμογή FirstMate το καταγράφει για εσάς.",
+    "ext_record_structure": {
+      "message": "Καταγραφή κατασκευής {v0}",
+      "format": "icu"
+    },
+    "ext_record_additional_videos": "Καταγραφή πρόσθετων βίντεο",
+    "ext_other_angles_hint": "Προσθέστε άλλες γωνίες για ό,τι δεν φαίνεται καλά στο βίντεο, όπως φεγγίτες στέγης, προσθήκες ή στενά πλαϊνά περάσματα.",
+    "exteriors_under_6h_label": "Κάτω από 6 ώρες",
+    "exteriors_under_3h_label": "Κάτω από 3 ώρες",
+    "ext_order_full_exterior_price": {
+      "message": "Παραγγελία «Πλήρες εξωτερικό» - {v0}",
+      "format": "icu"
+    },
+    "ext_desk_order": "Παραγγελία «Πλήρες εξωτερικό»",
+    "ext_choose_full_exterior": "Επιλέξτε «Πλήρες εξωτερικό» για να παραγγείλετε αυτήν την αναφορά.",
+    "ext_walkaround_each_structure": "Προσθέστε ένα βίντεο γύρω από κάθε κατασκευή πριν από την παραγγελία.",
+    "ext_walkaround_or_eight": "Προσθέστε ένα βίντεο γύρω από κάθε κατασκευή ή και τις οκτώ φωτογραφίες της πριν από την παραγγελία.",
+    "ext_prices_unavailable": "Δεν ήταν δυνατή η φόρτωση των τιμών για το «Πλήρες εξωτερικό». Ελέγξτε τη σύνδεσή σας και δοκιμάστε ξανά.",
+    "ext_structure_heading": {
+      "message": "Κατασκευή {v0}",
+      "format": "icu"
+    },
+    "ext_structure_angle_alt": {
+      "message": "Κατασκευή {v1}, {v2}",
+      "format": "icu"
+    },
+    "ext_no_photos_yet": "Δεν υπάρχουν φωτογραφίες ακόμη",
+    "ext_walkaround_structure_continue": {
+      "message": "Προσθέστε ένα βίντεο γύρω από την κατασκευή {structure} για να συνεχίσετε.",
+      "format": "icu"
+    },
+    "ext_walkaround_house_continue": "Προσθέστε ένα βίντεο γύρω από την κατοικία για να συνεχίσετε.",
+    "review_full_exterior_report": "Ελέγξτε την αναφορά πλήρους εξωτερικού",
+    "ext_walkaround_test_preview": "Μόνο προεπισκόπηση δοκιμής. Προσθέστε ένα βίντεο γύρω από κάθε κατασκευή πριν υποβάλετε παραγγελία.",
+    "ext_please_wait": "Περιμένετε…",
+    "ext_order_full_exterior_amount": {
+      "message": "Παραγγελία «Πλήρες εξωτερικό» · {amount}",
+      "format": "icu"
+    },
+    "ext_continue_to_capture": "Συνέχεια στη λήψη →",
+    "ext_loop_video_size": "Τα βίντεο μπορούν να έχουν μέγεθος έως 120 MB το καθένα. Καταγράψτε τον κύκλο σε μικρότερα τμήματα και μεταφορτώστε τα ξεχωριστά.",
+    "ext_desk_close_preview": "Κλείσιμο προεπισκόπησης",
+    "ext_viewer_previous_photo": "Προηγούμενη φωτογραφία",
+    "ext_viewer_next_photo": "Επόμενη φωτογραφία",
+    "ext_viewer_use_as": "Χρήση ως",
+    "ext_viewer_photo_count": {
+      "message": "Φωτογραφία {number} από {total}",
+      "format": "icu"
+    },
+    "ext_desk_role_other_angle": "Άλλη γωνία",
+    "ext_desk_role_in_structure": {
+      "message": "{v0} · {v1}",
+      "format": "icu"
+    },
+    "ext_desk_role_walkaround": "Βίντεο γύρω από την κατοικία",
+    "ext_desk_choose_angle": "Επιλέξτε γωνία…",
+    "ext_desk_preparing": "Προετοιμασία…",
+    "ext_desk_waiting_to_upload": "Αναμονή για μεταφόρτωση",
+    "ext_desk_uploading_percent": {
+      "message": "Μεταφόρτωση {v0}%",
+      "format": "icu"
+    },
+    "ext_desk_uploaded": "Μεταφορτώθηκε",
+    "ext_desk_use_as": "Χρήση αυτού του αρχείου ως",
+    "ext_desk_remove": "Αφαίρεση",
+    "ext_desk_preview_file": {
+      "message": "Προεπισκόπηση {v0}",
+      "format": "icu"
+    },
+    "ext_desk_remove_file": {
+      "message": "Αφαίρεση {v0}",
+      "format": "icu"
+    },
+    "ext_desk_upload_video_walkaround": "Μεταφόρτωση βίντεο γύρω από την κατοικία",
+    "ext_desk_video_lead": "Καταγράψτε ένα βίντεο ολόκληρης της κατοικίας και μεταφορτώστε το εδώ. Ή μεταφορτώστε το από το τηλέφωνό σας στο app.1m8.ai.",
+    "ext_desk_photos_lead": "Μεταφορτώστε μία εξωτερική φωτογραφία της κατοικίας για καθεμία από τις οκτώ γωνίες που εμφανίζονται παρακάτω.",
+    "ext_desk_back_to_video_tip": "Επιστροφή στο βίντεο γύρω από την κατοικία",
+    "ext_desk_back_to_map": "Επιστροφή στον χάρτη",
+    "ext_desk_map_tip": "Επιστροφή στον χάρτη για μετακίνηση ή προσθήκη σημείων",
+    "ext_desk_view_angle_photo": {
+      "message": "Προβολή φωτογραφίας {angle}",
+      "format": "icu"
+    },
+    "ext_desk_drop_photos": "Σύρετε τις φωτογραφίες σας εδώ",
+    "ext_desk_drop_structure": {
+      "message": "Σύρετε εδώ τα βίντεο για την κατασκευή {v0}",
+      "format": "icu"
+    },
+    "ext_desk_drop_videos": "Σύρετε τα βίντεό σας εδώ",
+    "ext_desk_video_limits": "MP4, MOV ή WebM · έως 120 MB το καθένα",
+    "ext_desk_video_limit_tip": "Τραβήξατε σε 4K; Καταγράψτε σε 1080p ή σε μικρότερα τμήματα, ώστε κάθε βίντεο να μένει κάτω από 120 MB.",
+    "ext_desk_choose_files": "Επιλογή αρχείων",
+    "ext_desk_record": "Εγγραφή",
+    "ext_desk_record_tip": "Εγγραφή με την κάμερα αυτού του υπολογιστή",
+    "ext_desk_chip_busy_structure": {
+      "message": "Μεταφόρτωση κατασκευής {v0}",
+      "format": "icu"
+    },
+    "ext_desk_chip_busy": "Μεταφόρτωση βίντεο γύρω από την κατοικία",
+    "ext_desk_chip_failed_structure": {
+      "message": "Κατασκευή {v0}: η μεταφόρτωση απέτυχε",
+      "format": "icu"
+    },
+    "ext_desk_chip_failed": "Η μεταφόρτωση του βίντεο απέτυχε",
+    "ext_desk_chip_done": "Το βίντεο μεταφορτώθηκε",
+    "ext_desk_chip_angles_done": "Και οι οκτώ γωνίες",
+    "ext_desk_chip_angles_structure": {
+      "message": "Κατασκευή {v0} · {v1} από 8 γωνίες",
+      "format": "icu"
+    },
+    "ext_desk_chip_angles": {
+      "message": "{v0} από 8 γωνίες",
+      "format": "icu"
+    },
+    "ext_desk_chip_need_structure": {
+      "message": "Η κατασκευή {v0} χρειάζεται βίντεο γύρω από αυτήν",
+      "format": "icu"
+    },
+    "ext_desk_chip_need": "Χρειάζεται βίντεο γύρω από την κατοικία",
+    "ext_desk_one_other_angle": "1 άλλη γωνία",
+    "ext_desk_other_angle_count": {
+      "message": "{v0} άλλες γωνίες",
+      "format": "icu"
+    },
+    "ext_desk_structure_count": {
+      "message": "{v0} κατασκευές",
+      "format": "icu"
+    },
+    "ext_desk_one_structure": "1 κατασκευή",
+    "ext_desk_ordering": "Υποβολή παραγγελίας…",
+    "ext_desk_continue": "Συνέχεια",
+    "ext_sample_video_title": "Δείγμα βίντεο γύρω από την κατοικία",
+    "ext_sample_photos_title": "Δείγματα φωτογραφιών",
+    "ext_sample_other_angles": "Άλλες γωνίες",
+    "ext_desk_label": "Πλάνα και παραγγελία",
+    "ext_desk_uploads": "Οι μεταφορτώσεις σας",
+    "ext_desk_drop_to_upload": "Αποθέστε για μεταφόρτωση",
+    "ext_angle_reference": {
+      "message": "Αναφορά γωνίας {angle}",
+      "format": "icu"
+    }
   },
   "help": {
     "m_0db6efc53ab2ed": "Χρειάζεστε βοήθεια;",
@@ -4170,7 +4382,34 @@
     "roof_report_title": "Αναφορά στέγης",
     "order_full_exterior": "Παραγγελία πλήρους εξωτερικού",
     "this_full_exterior_report": "αυτήν την αναφορά πλήρους εξωτερικού",
-    "full_exterior_report_ordered": "Η αναφορά πλήρους εξωτερικού παραγγέλθηκε"
+    "full_exterior_report_ordered": "Η αναφορά πλήρους εξωτερικού παραγγέλθηκε",
+    "project_identity_sheet_close": "Κλείσιμο επαφής και διεύθυνσης",
+    "m_ae873abaa56707": "Μετρήσεις",
+    "m_fca1a80d4d5f2f": {
+      "message": "Αλλαγή σταδίου πίνακα, τρέχον: {v1}",
+      "format": "icu"
+    },
+    "full_exterior_roof_gutter_measurements": "Μετρήσεις στέγης και υδρορροών",
+    "full_exterior_door_window_measurements": "Μετρήσεις θυρών και παραθύρων",
+    "full_exterior_siding_trim_measurements": "Μετρήσεις επένδυσης και τελειωμάτων",
+    "full_exterior_sample_download": "Λήψη δείγματος αναφοράς πλήρους εξωτερικού",
+    "hl_order_title": "Γιορτινός φωτισμός",
+    "hl_order_body": "Προσθέτει δωρεάν μια προβολή με γιορτινό φωτισμό στην ολοκληρωμένη αναφορά.",
+    "hl_order_bullet_view": "Η στέγη σε 3D τη νύχτα, με φωτάκια κατά μήκος των ακμών της.",
+    "hl_order_bullet_feet": "Μήκος φωτισμού κατά μήκος γείσων και κεκλιμένων ακμών, με προαιρετικά κορυφογραμμές και ισχία.",
+    "hl_order_bullet_counts": "Αριθμός λαμπτήρων, κλιπ και σειρών για την απόσταση που επιλέγετε.",
+    "wait_range_hours": {
+      "message": "{hours} ώρες",
+      "format": "icu"
+    },
+    "m_8efb983a491620": "XML",
+    "project_still_loading": "Το έργο φορτώνεται ακόμα. Δοκιμάστε ξανά σε λίγο.",
+    "m_678493422ad36d": "Ακύρωση της παραγγελίας αναφοράς",
+    "overview_holiday_lights": "γιορτινός φωτισμός",
+    "order_reports_denied_title": "Δεν μπορείτε να παραγγείλετε αναφορές",
+    "order_reports_denied_detail": "Ζητήστε από έναν διαχειριστή του λογαριασμού σας να σας δώσει δικαίωμα παραγγελίας αναφορών.",
+    "project_open_missing": "Δεν ήταν δυνατό να βρεθεί αυτό το έργο. Ίσως έχει διαγραφεί.",
+    "project_open_failed": "Δεν ήταν δυνατή η φόρτωση αυτού του έργου. Δεν άλλαξε τίποτα."
   },
   "project-schedule": {
     "m_88e13d64071885": "Το πρόγραμμα είναι κλειδωμένο",
