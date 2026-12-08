@@ -101,6 +101,8 @@ const HARNESS = `<!doctype html><html><head><meta charset="utf-8"><meta name="vi
 <script src="/libraries/platform-api/platform-api.js"></script>
 <script src="/libraries/project-trays/project-trays.js"></script>
 <script src="/libraries/app-runtime/app-chrome.js"></script>
+<script src="/libraries/forms-api/forms-api.js"></script>
+<script src="/libraries/apps/settings/forms.js"></script>
 <script src="/libraries/apps/crm/app.js?v=test"></script>
 </head><body><div id="main"></div><script>window.__mounted=window.__crm.mount({roots:{main:document.getElementById('main')},orgId:'__ORG__'});</script></body></html>`;
 
@@ -139,6 +141,17 @@ test('CRM settings › Automations is the Automations app, and the CRM automatio
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   try {
     const { page, errors } = await openPage(browser, { width: 1440, height: 900 });
+
+    // ---- CRM settings opens on Forms and Workflows: the same surface as Settings › Forms and Workflows ----
+    await page.locator('.crm-settings-btn').first().click();
+    await page.waitForSelector('.fm-settings-modal [data-settings-modal-tab]', { timeout: 20000 });
+    assert.deepEqual(await page.$$eval('.fm-settings-modal [data-settings-modal-tab]', (tabs) => tabs.map((tab) => tab.dataset.settingsModalTab)), ['forms', 'general', 'automations'], 'Forms and Workflows replaces Flows, first');
+    assert.equal(await page.locator('.fm-settings-modal [data-settings-modal-tab="forms"]').getAttribute('aria-selected'), 'true', 'and is where CRM settings opens');
+    await page.waitForSelector('.fm-settings-modal .crm-forms-settings .fms-root', { timeout: 20000 });
+    assert.equal(await page.locator('.fm-settings-modal .crm-forms-settings[data-fms-space]').count(), 1, 'the builder fills this tab, not the page under the window');
+    await shot(page, 'crm-settings-forms');
+    await page.locator('.fm-settings-modal [data-settings-modal-close]').click();
+    await page.waitForSelector('.fm-settings-modal', { state: 'detached' });
 
     // ---- CRM settings › Automations, opened the way a stage's menu opens it: the Automations app ----
     await page.evaluate(() => window.FirstMateCrmAutomations.open({ template_id: 'quote_pipeline', stage_id: 'quote_stage' }));

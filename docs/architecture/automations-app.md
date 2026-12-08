@@ -70,18 +70,52 @@ declaration itself:
 They are optional to save, required by convention: **code, presets, setups and
 agents that declare an automation give it a title and a description.** The
 existing `explainer` stays what it was, the customer-facing words (shown to
-customers only with `customer_visible`); it is not the description. Where an
-entry has no description the app says so; it never invents one and never
-stores the generated English as one.
+customers only with `customer_visible`); it is not stored as the description.
+
+The inventory reads them this way. An entry's `description` is the stored
+`description`, else the stored `explainer` (words someone already wrote about
+what it does, such as the platform defaults' rules, which carry only an
+explainer), and `description_source` says which: `"description"`,
+`"explainer"` or `""`. An organization rule's explainer that only repeats its
+title is not a description. `missing` holds `"description"` only when there is
+neither, and `"title"` only when there is no title (a rule's title counts). The
+stored fields stay separate: `explainer` is always the stored explainer, and a
+PATCH of `description` writes the description, never the explainer. Where an
+entry has neither the app says so; it never invents one and never stores the
+generated English as one.
 
 ## The entry
 
 `GET /v1/automations/organizations/:orgId/inventory?branch_id=` returns
-`{ ok, entries, counts, generated_at }` (and `errors: [{ source, message }]` when a source could not be
+`{ ok, entries, counts, facets, generated_at }` (and `errors: [{ source, message }]` when a source could not be
 read; the others are still listed), readable with `manage_company_settings`. Query filters: `group` (a
-group id or kind), `topic`, `missing` (`title`, `description` or `any`), `source`, `template_id`, `text`.
-`counts` is `{ total, by_source, by_group, by_topic, missing_title, missing_description, enabled }` over the
-filtered entries.
+group id or kind), `stage` (a stage id), `topic`, `missing` (`title`, `description` or `any`), `source`,
+`template_id`, `text`, and `include_inactive=1`.
+`counts` is `{ total, by_source, by_group (by group kind), by_group_id, by_topic, missing_title,
+missing_description, enabled, inactive }` over the filtered entries (`inactive` counts every inactive entry,
+listed or not). `facets` is for a filter bar: `{ groups: [{ id, kind, label, count, stages: [{ id, title,
+count }] }], topics, sources }` counted over every entry the list could show (the active ones, or all with
+`include_inactive`) whatever the other filters, groups and stages in the order they are found (a
+pipeline's stages in its order).
+
+**Only what the organization runs is listed.** An entry is `active: false`, with
+`inactive_reason` in plain words, when:
+
+- its project scope is archived, or turned off in Settings › Project Scopes (the
+  scope flags);
+- its project scope is the board of a kind of work the company does not do
+  (`scopes/work-boards.ts`: the library's kitchen, siding and gutter boards, and
+  a `work_<service>` board), or is measured only as kinds of work it does not do
+  (`measurement_schema_ids`, as `offeredForWorkKinds` does). The kinds of work
+  are the company profile's picked services, else the services its kind of
+  company is offered first; with neither answered nothing is left out for this;
+- its flow is archived, or has no published version (read from its newest).
+
+Inactive entries are left out unless the query has `include_inactive=1`; their
+refs are the same either way, and `GET .../inventory/:ref` opens them. An
+archived flow's words cannot be changed until it is restored (saving a version
+would bring it back). Organization rules carry no feature switch of their own,
+so a rule is never inactive; `enabled` is its on/off switch.
 An entry:
 
 ```json
@@ -89,8 +123,9 @@ An entry:
   "ref": "A-7K3Q",
   "source": "scope_binding",
   "source_key": "scope:tpl_sales:node:appointment:binding:onReady:b_1",
-  "title": "", "description": "", "explainer": "",
+  "title": "", "description": "", "description_source": "", "explainer": "",
   "missing": ["title", "description"],
+  "active": true, "inactive_reason": "",
   "words": { "when": "When a lead enters Appointment", "then": ["Text the customer “See you soon”"], "only_if": "" , "summary": "…" },
   "trigger": { "kind": "hook|event|schedule|timer|sequence|outcome|routing", "event": "work.node.ready", "label": "…" },
   "actions": [ { "automation": "communications.sendSms.v1", "title": "Send a text" } ],
@@ -161,7 +196,7 @@ that the turn's `ui_context` (`surface: "automations"`, `branch_id`, `scope: { t
 
 The shared assistant and the Automations agent have:
 
-- `automations_list({ group?, topic?, missing?, text? })`: entries without `raw`.
+- `automations_list({ group?, stage?, topic?, missing?, text?, include_inactive? })`: entries without `raw`.
 - `automations_get({ ref })`: one entry with `raw`, `catalog` and `location`.
 - `automations_describe({ ref, title?, description?, explainer?, enabled?, revision })`: the PATCH. It needs a
   signed-in person (a run with no person is refused).
@@ -178,22 +213,38 @@ context, so "this one" means the selected entry.
 `public/libraries/apps/automations/`, `FirstMateAutomations.mount(host, { orgId,
 branchId, scope, focus })`; `scope` narrows it (`{ template_id }` from the CRM).
 
-- **Layout**: the standard assistant workspace (`PlatformAssistant.workspace`,
-  conversation on the **left**, the app on the right). On a phone one side at a
-  time. The conversation is open by default.
-- **The list**: grouped by `group` (New leads, each pipeline and its stages,
-  Contacts, Organization, Flows, Connections), filtered by topic, origin, on/off,
-  text, and **Missing a description** (with its count). Each row: the ref, the
-  title (or "No title" in a muted style), the description (or "No description"
-  flagged), the generated English, and an on/off switch beside the title, not
-  at the far edge of the screen. Rows can be selected to bring them into the
+- **Layout**: the assistant workspace (`PlatformAssistant.workspace`), conversation on the
+  **left**, the app on the right, both on the page's own background: the conversation is just
+  its messages, a few suggested questions and the composer, with no column or panel colour of
+  its own. It is the page's assistant while the app is open (`PlatformAssistant.dock.host`,
+  `tray: true`): the top bar's assistant button opens and closes it. Open by default; on a phone
+  one side at a time. In a narrow shell (Settings beside its nav) the conversation narrows first.
+- **Header**: one compact row: search, the filters, **Missing a description** (with its count),
+  **Inactive** (only when there are any), Hide conversation and New automation. The filters are
+  where (a group, or a pipeline's stage), topic, origin and on/off; when the app is narrower
+  than about 960px they fold behind one **Filters** button that counts what is chosen.
+- **Inactive**: an entry with `active: false` belongs to work the organization does not run
+  (a kitchen remodel pipeline in a roofing company). Inactive entries are left out until
+  Inactive is pressed, and are marked when shown.
+- **The list**: grouped by `group` (New leads, each pipeline and its stages, Contacts,
+  Organization, Flows, Connections). Every group and every stage folds open and closed; what a
+  person folded is remembered per organization in their browser (`fmau:folded:<org>`), a search
+  looks inside folded ones, and opening one unfolds what holds it. A row is two thin lines: the
+  title and the description (the server's `description`, which may come from the explainer,
+  `description_source`). With no description the second line is the generated English and a
+  small **No description** flag sits beside the title. The ref shows only where it is needed:
+  as the name of an entry with no title, on hover, while searching and in the open view. The
+  on/off switch is on the title's line at the row's end; rows can be ticked into the
   conversation.
 - **Controls**: our own components only: `FirstMateSelectList` for every choice,
   the platform switch and checkbox styles, no unstyled native `<select>`,
   checkbox or button.
-- **Detail**: clicking a row opens it on the right: everything in `words`, the
-  title and description to edit, where it lives with a link to its editor,
-  "Ask about this", and the raw declaration under a fold.
+- **Open in place**: clicking a row opens it in place, full width, animated open and shut,
+  scrolled so it is wholly in view and roughly centred: what it does (everything in `words`),
+  the title and description to edit, where it lives (with its ref, a link to its editor and
+  "Ask about this"), in columns as wide as the app allows, and the raw declaration under a fold.
+  Clicking the row again, Close or Escape shuts it; one is open at a time. There is no detail
+  column.
 - **New automation**: the CRM automation editor (`crm/automations.js`) for the
   kinds it makes; anything else is asked of the assistant.
 - **Widgets**: the list and the detail are platform widgets
@@ -222,6 +273,7 @@ machinery).
 ## Tests
 
 `tests/automations-inventory.test.ts` (every source found, refs stable and
-unique, words, describe writes only the description fields, access) and
+unique, words, describe writes only the description fields, access; the
+explainer fallback, inactive scopes and flows, facets) and
 `tests/automations-app-browser.test.mjs` (layout at desktop and phone widths, no
-native controls, filters, detail, describe).
+native controls, the header row, filters, inactive, folding, opening in place, describe).

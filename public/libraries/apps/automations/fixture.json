@@ -1,7 +1,7 @@
 {
-  "about": "A sample of GET /v1/automations/organizations/:orgId/inventory (docs/architecture/automations-app.md, 'The entry'): one or more entries from every source, several with no title or description. The browser test (tests/automations-app-browser.test.mjs) serves it; nothing in the app reads this file.",
+  "about": "A sample of GET /v1/automations/organizations/:orgId/inventory (docs/architecture/automations-app.md, 'The entry'): one or more entries from every source, several with no title or description, and one inactive (a kitchen remodel pipeline the organization does not run). The browser test (tests/automations-app-browser.test.mjs) serves it; nothing in the app reads this file.",
   "generated_at": "2026-12-07T15:00:00.000Z",
-  "counts": { "total": 16, "missing_title": 5, "missing_description": 9, "enabled": 13 },
+  "counts": { "total": 17, "missing_title": 5, "missing_description": 9, "enabled": 14 },
   "entries": [
     {
       "ref": "A-R2T7", "revision": 4, "source": "intake_routing", "source_key": "routing:rule:missed_call",
@@ -112,6 +112,17 @@
       "group": { "id": "pipeline:tpl_install", "kind": "pipeline", "label": "Installs", "stage_id": "complete", "stage_title": "Complete" },
       "topic": "payments", "origin": "assistant", "enabled": true,
       "edit": { "where": "project_scopes", "template_id": "tpl_install", "node_id": "complete" }
+    },
+    {
+      "ref": "A-X7KR", "revision": 2, "source": "scope_binding", "source_key": "scope:tpl_kitchen:node:design:binding:onReady:b_1",
+      "title": "Send the design questionnaire", "description": "When a kitchen remodel reaches Design, the customer gets the questionnaire.", "description_source": "description", "explainer": "",
+      "missing": [], "active": false,
+      "words": { "when": "When a job enters Design", "then": ["Email the customer the design questionnaire"], "only_if": "", "summary": "Sends the design questionnaire." },
+      "trigger": { "kind": "hook", "event": "work.node.ready", "label": "A job enters Design" },
+      "actions": [{ "automation": "communications.send_email.v1", "title": "Send an email" }],
+      "group": { "id": "pipeline:tpl_kitchen", "kind": "pipeline", "label": "Kitchen Remodel", "stage_id": "design", "stage_title": "Design" },
+      "topic": "messages", "origin": "platform_default", "enabled": true,
+      "edit": { "where": "project_scopes", "template_id": "tpl_kitchen", "node_id": "design" }
     },
     {
       "ref": "A-C3BY", "revision": 12, "source": "org_rule", "source_key": "rules:default:contact_birthday",

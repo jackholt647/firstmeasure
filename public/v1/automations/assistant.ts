@@ -69,12 +69,13 @@ function tool(name: string, description: string, properties: JsonObject, require
 
 export const automationsTools: AgentTool[] = [
   tool("automations_list",
-    "List the company's automations: ref, title, description, plain-English words, where it lives (group), topic, whether it is on, and what is missing. Filter by group (new_leads, pipeline, contacts, organization, flows, connections, or a group id such as pipeline:<template id>), topic (messages, tasks, pipeline, notifications, payments, documents, feedback, other), missing (title, description or any) and text.",
-    { group: string, topic: string, missing: { type: "string", enum: ["title", "description", "any"] }, text: string, branch_id: string }, [], false,
+    "List the company's automations: ref, title, description, plain-English words, where it lives (group), topic, whether it is on, and what is missing. Only what the company runs is listed: include_inactive adds project scopes turned off or for work the company does not do, and archived or unpublished flows, each with active false and inactive_reason. A description may be the customer-facing explainer (description_source says which). Filter by group (new_leads, pipeline, contacts, organization, flows, connections, or a group id such as pipeline:<template id>), stage (a stage id within a pipeline), topic (messages, tasks, pipeline, notifications, payments, documents, feedback, other), missing (title, description or any) and text.",
+    { group: string, stage: string, topic: string, missing: { type: "string", enum: ["title", "description", "any"] }, text: string, include_inactive: { type: "boolean" }, branch_id: string }, [], false,
     async (run, args) => {
       const { readAutomationInventory } = await inventory();
       const result = await readAutomationInventory(run.orgId, cleanText(args.branch_id) || run.branchId || "default", {
-        group: cleanText(args.group), topic: cleanText(args.topic), missing: cleanText(args.missing), text: cleanText(args.text)
+        group: cleanText(args.group), stage: cleanText(args.stage), topic: cleanText(args.topic), missing: cleanText(args.missing), text: cleanText(args.text),
+        include_inactive: args.include_inactive === true
       });
       return { counts: result.counts, entries: result.entries, ...(result.errors ? { errors: result.errors } : {}) };
     }),
@@ -91,6 +92,6 @@ export const automationsTools: AgentTool[] = [
       if (typeof args.enabled === "boolean") patch.enabled = args.enabled;
       const entry = await (await inventory()).describeAutomation(auth(run), cleanText(args.branch_id) || run.branchId || "default", cleanText(args.ref), patch);
       run.changeLog?.push?.(`Described automation ${entry.ref}.`);
-      return { ok: true, entry: { ref: entry.ref, title: entry.title, description: entry.description, explainer: entry.explainer, enabled: entry.enabled, revision: entry.revision, words: entry.words } };
+      return { ok: true, entry: { ref: entry.ref, title: entry.title, description: entry.description, description_source: entry.description_source, explainer: entry.explainer, enabled: entry.enabled, revision: entry.revision, words: entry.words } };
     })
 ];

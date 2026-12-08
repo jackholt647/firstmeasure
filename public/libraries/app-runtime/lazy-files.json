@@ -104,8 +104,6 @@
    "libraries/flows/flow-editor.js"
   ],
   "libraries/apps/crm/app.js": [
-   "libraries/flows/flow-editor.js",
-   "libraries/flows/flow-script-editor.js",
    "libraries/apps/automations/app.js"
   ],
   "libraries/apps/documents/presentation-editor.js": [

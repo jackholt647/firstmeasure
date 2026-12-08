@@ -442,8 +442,8 @@ The `opportunities` rows carry no automation counts
 ## Automations
 
 CRM settings › **Automations** is the Automations app ([automations app](automations-app.md))
-opened on the CRM's groups (new leads, the pipelines, contacts): the list, the detail and the
-assistant beside them. `FirstMateCrmAutomations.open({ template_id, stage_id })` goes there from
+opened on the CRM's groups (new leads, the pipelines, contacts): the list, each entry opening
+in place, and the assistant beside them. `FirstMateCrmAutomations.open({ template_id, stage_id })` goes there from
 anywhere in the CRM (a stage's menu on the board, a cadence in the drawer) and marks that stage.
 `public/libraries/apps/crm/automations.js` is the editor the app opens for the kinds the CRM
 makes (`mount(host, { editor, onClose })` opens one automation, or a new one, alone); its list,
@@ -539,7 +539,10 @@ The tab:
 - **Funnel**: period and grouping, bars and the table, each cell a link to its leads.
 - **Duplicates**: suggested contacts and projects side by side; keep one or dismiss.
 - **Sources**: the tree with rules, and spend.
-- **CRM settings**: three tabs, General, Automations and Flows. General: setup, lead
+- **CRM settings**: three tabs, Forms and Workflows (where it opens), General and
+  Automations. Forms and Workflows is the same surface as Settings › Forms and Workflows
+  (`settings/forms.js`, `FirstMateFormsSettings.mount`); its builder fills the tab
+  (`data-fms-space`). A link to the old Flows tab lands on it. General: setup, lead
   routing and scoring with their custom code, contact
   automations, the funnel steps, cancellation rules. What a section or field does is an
   (i) beside its heading (`infoTip`), not a paragraph under it: hover shows it on a
