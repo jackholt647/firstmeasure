@@ -531,8 +531,11 @@
   function registerApp(registered = {}){
     const appId = cleanText(registered.id);
     // A version of an app with split-test versions (below) is kept aside; the picked one is the app. A version is
-    // the control's app (who has it, when it is on, its name and place) with its own code.
-    const variant = cleanText(registered.variant) || (declaredVariants(appId).length ? controlVariantId(appId) : '');
+    // the control's app (who has it, when it is on, its name and place) with its own code. A registration without
+    // code or a version (the manifest's placeholder, an update of its details) is not a version: it applies to
+    // whichever is installed.
+    const hasCode = typeof registered.mount === 'function' || typeof registered.render === 'function';
+    const variant = cleanText(registered.variant) || (declaredVariants(appId).length && hasCode ? controlVariantId(appId) : '');
     const control = variant && variant !== controlVariantId(appId) ? variantDefs.get(appId)?.get(controlVariantId(appId)) : null;
     const definition = control
       ? { ...Object.fromEntries(VARIANT_INHERITED.filter((key) => control[key] !== undefined).map((key) => [key, control[key]])), ...registered }
@@ -542,7 +545,10 @@
       if (!variantDefs.has(app.id)) variantDefs.set(app.id, new Map());
       variantDefs.get(app.id).set(variant, registered);
       app.variant = variant;
-      if (apps.has(app.id) && variant !== pickedVariant(app.id)) return apps.get(app.id);
+      // A version that is not the pick waits, unless what is installed has no code yet: then it is the app until the
+      // pick loads (the tab is listed from it: whether it is on, its placeholder), as the Original does at page start.
+      const current = apps.get(app.id);
+      if (current && (current.mount || current.render) && variant !== pickedVariant(app.id)) return current;
     }
     const installed = apps.get(app.id);
     const previous = (installed && (!variant || installed.variant === variant) ? installed : null) || {};
