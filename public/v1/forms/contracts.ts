@@ -118,7 +118,7 @@ export const presentationSchema = z.object({
     background_color: hex.default("#ffffff"),
     /** While true the form follows the company's brand font; choosing a font turns it off. */
     use_company_font: z.boolean().default(true),
-    font_family: z.string().trim().max(80).regex(/^[A-Za-z0-9 ]*$/).default("Inter"),
+    font_family: z.string().trim().max(80).regex(/^[A-Za-z0-9 ]*$/).default("Montserrat"),
     corners: z.enum(["soft", "round", "square"]).default("soft"),
     header: z.enum(["plain", "band", "centered"]).default("plain"),
     logo_enabled: z.boolean().default(true),
