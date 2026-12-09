@@ -167,6 +167,12 @@
   }
 
   const CSS_TEXT = `
+.ff-suggest{margin-top:-3px;border:1px solid var(--ff-line);border-radius:var(--ff-field-radius);background:#fff;color:#111827;overflow:hidden;box-shadow:0 8px 24px rgba(15,23,42,.1)}
+.ff-suggest-item{padding:10px 13px;font-size:14px;line-height:1.35;cursor:pointer;overflow-wrap:anywhere}
+.ff-suggest-item b{font-weight:600}
+.ff-suggest-item span{color:#6b7280}
+.ff-suggest-item.on,.ff-suggest-item:hover{background:var(--ff-soft)}
+.ff-suggest-by{padding:5px 13px 7px;font-size:11px;color:#6b7280;text-align:right}
 :host{display:block;max-width:100%}
 *{box-sizing:border-box}
 .ff{--ff-primary:#2563eb;--ff-on-primary:#fff;--ff-text:#111827;--ff-bg:#fff;--ff-radius:12px;--ff-field-radius:9px;
@@ -281,6 +287,27 @@
 @media (prefers-reduced-motion:reduce){.ff *{transition:none!important;animation:none!important}}
 `;
 
+  // Phone formatting and Google's address suggestions are the public blocks' (libraries/flows/blocks/public.js,
+  // loaded with the flow player), so a form drawn here behaves exactly like one played as a flow (GP-629).
+  const shared = () => root.FirstMatePublicBlocks || null;
+  function phoneText(value){ return shared()?.formatPhone ? shared().formatPhone(value) : String(value ?? ''); }
+  /** Formats the number as it is typed, keeping the caret after the same digit. */
+  function formatPhoneInput(input){
+    const before = input.value;
+    const next = phoneText(before);
+    if (next === before) return;
+    const caret = input.selectionStart ?? before.length;
+    const digitsBefore = before.slice(0, caret).replace(/\D/g, '').length;
+    input.value = next;
+    let position = next.length;
+    if (caret < before.length) {
+      let seen = 0;
+      position = 0;
+      while (position < next.length && seen < digitsBefore) { if (/\d/.test(next[position])) seen += 1; position += 1; }
+    }
+    try { input.setSelectionRange(position, position); } catch {}
+  }
+
   function render(options = {}){
     const script = options.script || null;
     const key = clean(options.key || script?.dataset?.form);
@@ -302,6 +329,7 @@
 
     const state = { form: null, answers: {}, measurements: {}, errors: {}, step: 0, busy: false, banner: '', result: null, submissionId: '' };
     let picker = null;
+    const suggesters = [];
     let advance = 0;
     let pickerClosing = false;
     let destroyed = false;
@@ -370,7 +398,7 @@
         return `<div class="ff-item" data-item="${esc(item.id)}"><div class="ff-grid">${fields.map(([key, text, type, autocomplete, placeholder], index) => `
           <div class="ff-item ${fields.length % 2 && index === 0 ? 'ff-span' : ''}">
             <label class="ff-label" for="${fieldId(item, key)}">${text}${item.fields?.[key]?.required ? '' : '<em>Optional</em>'}</label>
-            <input id="${fieldId(item, key)}" type="${type}" autocomplete="${autocomplete}" ${type === 'tel' ? 'inputmode="tel"' : ''} placeholder="${placeholder}" data-contact="${key}" value="${esc(value[key] || '')}"${invalid(item)}>
+            <input id="${fieldId(item, key)}" type="${type}" autocomplete="${autocomplete}" ${type === 'tel' ? 'inputmode="tel"' : ''} placeholder="${placeholder}" data-contact="${key}" value="${esc(key === 'phone' ? phoneText(value[key] || '') : value[key] || '')}"${invalid(item)}>
           </div>`).join('')}</div>${errorLine(item)}</div>`;
       },
       address(item){
@@ -456,7 +484,7 @@
           const entry = clean(contact[key]);
           if (!entry && field.required) return `Enter ${text}.`;
           if (entry && key === 'email' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(entry)) return 'Enter a valid email address.';
-          if (entry && key === 'phone' && entry.replace(/\D/g, '').length < 7) return 'Enter a valid phone number.';
+          if (entry && key === 'phone' && !(shared()?.phoneValid ? shared().phoneValid(entry) : entry.replace(/\D/g, '').length >= 7)) return 'Enter a valid phone number, like (303) 555-0142.';
         }
         return '';
       }
@@ -470,7 +498,7 @@
         if (item.max !== undefined && Number(value) > item.max) return `Enter ${item.max} or less.`;
       }
       if (item.required && (value === undefined || value === '' || (Array.isArray(value) && !value.length))) {
-        return item.kind === 'select' || item.kind === 'multi_select' ? 'Choose an option.' : 'This field is required.';
+        return item.kind === 'select' || item.kind === 'multi_select' ? 'Choose an option.' : item.kind === 'address' ? 'Enter the address.' : 'This field is required.';
       }
       return '';
     }
@@ -551,6 +579,7 @@
     let painted = '';
 
     function bind(steps){
+      for (const handle of suggesters.splice(0)) handle.destroy();
       const form = wrap.querySelector('form');
       const byId = new Map(allItems().map((item) => [item.id, item]));
       for (const el of wrap.querySelectorAll('[data-item]')) {
@@ -559,6 +588,7 @@
         const refresh = (before, hadError) => { if (hadError || before !== signature()) paint(); };
         if (item.kind === 'contact') {
           el.querySelectorAll('[data-contact]').forEach((input) => input.addEventListener('input', () => {
+            if (input.dataset.contact === 'phone') formatPhoneInput(input);
             const next = { ...(isObject(state.answers[item.param]) ? state.answers[item.param] : {}) };
             if (clean(input.value)) next[input.dataset.contact] = clean(input.value); else delete next[input.dataset.contact];
             setAnswer(item, Object.keys(next).length ? next : undefined);
@@ -593,6 +623,13 @@
           measure(item);
         } else {
           const input = el.querySelector('[data-value]');
+          if (input && item.kind === 'address' && shared()?.placesAutocomplete && (state.form.maps_key || root.google?.maps)) {
+            suggesters.push(shared().placesAutocomplete(input, { key: state.form.maps_key, onPlace(address){
+              input.value = address;
+              input.dispatchEvent(new Event('input'));
+              input.dispatchEvent(new Event('change'));
+            } }));
+          }
           input?.addEventListener('input', () => { setAnswer(item, item.kind === 'number' ? (input.value === '' ? undefined : Number(input.value)) : input.value); });
           input?.addEventListener('change', () => { setAnswer(item, item.kind === 'number' ? (input.value === '' ? undefined : Number(input.value)) : clean(input.value));
             if (painted !== signature()) return paint();
@@ -793,7 +830,7 @@
         Object.assign(state, { answers: {}, measurements: {}, errors: {}, step: 0, busy: false, banner: '', result: null, submissionId: '' });
         paint();
       },
-      destroy(){ destroyed = true; closePicker(); shadow.innerHTML = ''; }
+      destroy(){ destroyed = true; closePicker(); for (const handle of suggesters.splice(0)) handle.destroy(); shadow.innerHTML = ''; }
     };
 
     if (preview) {
@@ -806,7 +843,12 @@
           const player = root.FirstMatePublicPage.play({ flow: form.flow, mapsKey: form.maps_key, wrap, mount, transport, emit, track });
           Object.assign(controller, { update: player.update, goToStep: player.goToStep, reset: player.reset, flow: player.flow,
             destroy(){ destroyed = true; player.destroy(); shadow.innerHTML = ''; } });
-        } else start(form);
+        } else {
+          // The shared field helpers (phone, address suggestions); without them the fields stay plain.
+          if (!root.FirstMatePublicBlocks) await ensureFlowPlayer();
+          if (destroyed) return controller;
+          start(form);
+        }
         track('view');
         emit('ready', { name: form.name });
         return controller;
