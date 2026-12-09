@@ -23,24 +23,34 @@ const orderFiles = [
   'public/libraries/apps/firstmeasure/order/app.js',
   'public/libraries/apps/firstmeasure/order/exteriors.js',
 ];
-// The project window that hosts the order (Full Exterior sample, Holiday Lights add-on, order permission notice).
-const hostFiles = ['public/libraries/apps/project-request/app.js'];
+// The project window that hosts the order (Full Exterior sample, Holiday Lights add-on, order permission notice,
+// the details tray's "Measurements"), and the report status it shows once the order is placed (FM-656 reopen:
+// "Full Exterior Report Processing" and the delivery labels stayed English).
+const hostFiles = ['public/libraries/apps/project-request/app.js', 'public/libraries/apps/measurements/project.js'];
 const call = /PlatformLanguage\??\.(?:htmlText|text)\(\s*(["'])([\w-]+)\1\s*,\s*(["'])(\w+)\3\s*,\s*(["'`])((?:\\.|(?!\5).)*)\5/g;
 const message = (entry) => typeof entry === 'string' ? entry : entry?.message;
+const unescape = (literal) => literal.replace(/\\(.)/g, (_, char) => ({n: '\n', t: '\t'})[char] ?? char);
+
+// project-request's details tray names its keys through a helper: detailsTrayText('details_tray_measurements', ...).
+const trayCall = /detailsTrayText\(\s*'(\w+)'\s*,\s*'((?:\\.|[^'])*)'/g;
 
 function keysIn(relative) {
-  return [...read(relative).matchAll(call)].map(([, , namespace, , key, quote, fallback]) => ({
+  const code = read(relative);
+  return [...code.matchAll(call)].map(([, , namespace, , key, quote, fallback]) => ({
     relative, namespace, key,
     // A template fallback (`Structure ${v0}`) names its values its own way; only a literal must match the catalog.
-    english: quote === '`' ? null : fallback.replace(/\\(.)/g, '$1'),
-  }));
+    english: quote === '`' ? null : unescape(fallback),
+  })).concat([...code.matchAll(trayCall)].map(([, key, fallback]) => ({
+    relative, namespace: 'project-request', key, english: unescape(fallback),
+  })));
 }
 
 test('every key the order workflow names is catalogued and translated in every pack', () => {
   const found = [...orderFiles, ...hostFiles].flatMap(keysIn);
   assert.ok(found.length > 600, `only ${found.length} PlatformLanguage calls found`);
   for (const key of ['ext_record_a_video_walkaround', 'ext_skip_video_upload', 'ext_loop_upload_lead', 'ext_desk_video_lead',
-    'ext_desk_drop_videos', 'ext_review_video_count', 'exteriors_under_6h_label', 'hl_order_body', 'order_reports_denied_title']) {
+    'ext_desk_drop_videos', 'ext_review_video_count', 'exteriors_under_6h_label', 'hl_order_body', 'order_reports_denied_title',
+    'full_exterior_report_processing', 'full_exterior_report_pending', 'exteriors_standard_label', 'details_tray_measurements']) {
     assert.ok(found.some((entry) => entry.key === key), `the order workflow no longer names ${key}`);
   }
   const problems = [];
@@ -111,4 +121,15 @@ test('the file-drag check compares the DataTransfer type, not translated copy', 
   const code = read('public/libraries/apps/firstmeasure/order/exteriors.js');
   assert.doesNotMatch(code, /types[^;]*\.includes\(\(globalThis\.PlatformLanguage/);
   assert.match(code, /const isFileDrag=e=>Array\.from\(e\.dataTransfer\?\.types\|\|\[\]\)\.includes\('Files'\)/);
+});
+
+// The exterior quote's option labels are English from the server; the report status draws them by key.
+test('the placed order draws its Full Exterior delivery in the person\'s language', () => {
+  const code = read('public/libraries/apps/measurements/project.js');
+  assert.match(code, /function exteriorDeliveryLabel\(key, fallback = ''\)/);
+  assert.match(code, /const delivery = exterior \? exteriorDeliveryLabel\(reportOrderExpediteKey\(\)/);
+  assert.match(code, /option\.exterior \? exteriorDeliveryLabel\(option\.key, option\.label\)/);
+  const german = compiled('measurements')['de-DE'];
+  assert.equal(german.full_exterior_report_processing, packs['de-DE'].measurements.full_exterior_report_processing);
+  assert.equal(compiled('project-request')['de-DE'].details_tray_measurements, 'Messungen');
 });
