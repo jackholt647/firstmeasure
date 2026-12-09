@@ -20,6 +20,14 @@
     { id: 'schedule', templates: ['appointment'], name: 'Book an appointment', create: 'appointment', capability: 'appointment_form' },
     { id: 'contact', templates: ['contact', 'service_request'], name: 'Contact us', create: 'contact', capability: 'contact_form' }
   ];
+  // Ready-made forms (the dev demo company Summit Peak Roofing, GP-629) shown in the signed-in company's logo and
+  // colour wherever that company has no published form of its own, so the page works for a company not set up yet.
+  // What a visitor sends with one of these goes to the demo company.
+  const DEMO_KEYS = {
+    estimate: 'b3JnXzIzZGQzZjljNjk4NDMyOTE.form_8fe7a3307fb4c3ca9a.SIGRw4kKnhJf',
+    schedule: 'b3JnXzIzZGQzZjljNjk4NDMyOTE.form_4bf335692bcf98db13.nRBC5zpYKkLB',
+    contact: 'b3JnXzIzZGQzZjljNjk4NDMyOTE.form_bdf40b8e964472748a.sjM2xw6_aMuY'
+  };
   const PAGES = [
     { id: 'home', label: 'Home' },
     { id: 'estimate', label: 'Instant estimate' },
@@ -61,7 +69,7 @@
       const live = list.filter((form) => form.status === 'live' && form.public_key && slot.templates.includes(form.template));
       live.sort((a, b) => slot.templates.indexOf(a.template) - slot.templates.indexOf(b.template)
         || String(b.published?.published_at || '').localeCompare(String(a.published?.published_at || '')));
-      if (live[0]) picked[slot.id] = live[0];
+      picked[slot.id] = live[0] || { public_key: DEMO_KEYS[slot.id], demo: true };
     }
     return picked;
   }
@@ -122,7 +130,7 @@
   }
 
   function missingNote(){
-    const missing = SLOTS.filter((slot) => !state.forms[slot.id]);
+    const missing = SLOTS.filter((slot) => !state.forms[slot.id] || (state.forms[slot.id].demo && state.error));
     if (!missing.length) return '';
     const caps = state.context?.capabilities || {};
     const canAdd = missing.some((slot) => caps[slot.capability] === true);
@@ -183,13 +191,48 @@
     for (const slot of app.querySelectorAll('.fm-embed')) mount(slot.dataset.slot, slot);
   }
 
+  /** The public routes of a ready-made form, with the form drawn in this company's logo and colour. */
+  function brandedTransport(key){
+    const base = `/v1/forms/public/${encodeURIComponent(key)}`;
+    const zone = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; } })();
+    const call = async (path, options = {}) => {
+      const res = await fetch(base + path, { method: options.method || 'GET', credentials: 'omit', headers: { Accept: 'application/json', ...(options.body ? { 'Content-Type': 'application/json' } : {}) }, body: options.body ? JSON.stringify(options.body) : undefined });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data || data.ok === false) {
+        const error = new Error(data?.message || 'We could not reach the server. Check your connection and try again.');
+        error.status = res.status; error.code = data?.error || ''; error.data = data;
+        throw error;
+      }
+      return data;
+    };
+    const brand = (style) => {
+      if (!style || typeof style !== 'object') return;
+      if (state.brand.primary) style.primary_color = state.brand.primary;
+      style.logo_url = state.brand.logo || '';
+      style.logo_enabled = !!state.brand.logo;
+      if (state.brand.font) style.font_family = state.brand.font;
+    };
+    return {
+      load: () => call('').then((data) => {
+        const form = data.form;
+        brand(form.presentation?.style);
+        brand(form.flow?.style?.params);
+        return form;
+      }),
+      availability: (item, date, address) => call(`/availability?${new URLSearchParams({ item_id: item.id, date, ...(address ? { address } : {}), ...(zone ? { tz: zone } : {}) })}`),
+      measure: (item, address) => call('/measurement', { method: 'POST', body: { item_id: item.id, address } }),
+      submit: (payload) => call('/submit', { method: 'POST', body: payload }),
+      activity: () => {}
+    };
+  }
+
   function mount(id, slot){
     const form = state.forms[id];
     let entry = state.rendered.get(id);
     if (entry && entry.key !== form.public_key) { entry.controller?.destroy?.(); state.rendered.delete(id); entry = null; }
     if (!entry) {
       const host = doc.createElement('div');
-      entry = { key: form.public_key, host, controller: root.FirstMateForms.render({ key: form.public_key, target: host }) };
+      entry = { key: form.public_key, host, controller: root.FirstMateForms.render({ key: form.public_key, target: host, ...(form.demo ? { transport: brandedTransport(form.public_key) } : {}) }) };
       entry.controller?.ready?.catch?.(() => {});
       state.rendered.set(id, entry);
     }
