@@ -78,3 +78,37 @@ test('the generated firstmeasure catalog carries the German order workflow', () 
   assert.equal(german.ext_skip_video_upload, 'Video-Upload überspringen');
   assert.equal(german.ext_desk_drop_videos, 'Videos hierher ziehen');
 });
+
+// FM-656 reopen: the desk walkaround tips stayed English for de-DE although their keys were translated, because they
+// were a constant built when exteriors.js loaded, before the firstmeasure catalog had arrived. Copy is looked up when
+// it is drawn: loading an order script must not ask PlatformLanguage for anything.
+test('loading the order scripts looks up no copy', async () => {
+  const vm = await import('node:vm');
+  const lookups = [];
+  const anything = new Proxy(function () {}, {
+    get: (target, key) => key === Symbol.toPrimitive ? () => '' : anything,
+    apply: () => anything,
+    construct: () => anything,
+  });
+  // The app's own registration (title, label) is read by the app runtime when it registers, however it is written.
+  const registration = new Set(['m_83a10fdb954ac4', 'm_ff3aa02a7ffc8f']);
+  const record = (kind) => (namespace, key, fallback) => {
+    if (!registration.has(key)) lookups.push(`${kind}(${namespace}, ${key})`);
+    return fallback;
+  };
+  const PlatformLanguage = {text: record('text'), htmlText: record('htmlText')};
+  for (const relative of orderFiles) {
+    const window = {Portal: anything, FirstMateEmbeddableApps: anything, PlatformCommerce: anything, PlatformLanguage};
+    const sandbox = vm.createContext({...window, window, document: anything, navigator: anything, matchMedia: anything,
+      setTimeout: () => 0, clearTimeout: () => {}, console});
+    lookups.length = 0;
+    vm.runInContext(read(relative), sandbox, {filename: relative});
+    assert.deepEqual(lookups, [], `${relative} looks up copy while it loads; build it in the function that draws it`);
+  }
+});
+
+test('the file-drag check compares the DataTransfer type, not translated copy', () => {
+  const code = read('public/libraries/apps/firstmeasure/order/exteriors.js');
+  assert.doesNotMatch(code, /types[^;]*\.includes\(\(globalThis\.PlatformLanguage/);
+  assert.match(code, /const isFileDrag=e=>Array\.from\(e\.dataTransfer\?\.types\|\|\[\]\)\.includes\('Files'\)/);
+});
