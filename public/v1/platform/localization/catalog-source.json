@@ -5320,7 +5320,20 @@
     "m_1b6fb2f8bf15dc": "Starts a new order for this project as the right project type.",
     "m_bcbdcdfb3c0dff": "Area with waste",
     "m_b7d9286f270301": "Area labels (m²)",
-    "m_2e45d89ce631c0": "Roof area in square metres"
+    "m_2e45d89ce631c0": "Roof area in square metres",
+    "report_model_3d_tab": "3D Model",
+    "hl_tab": "Holiday Lights",
+    "exteriors_standard_label": "Standard · 12 hours",
+    "exteriors_under_6h_label": "Under 6 hours",
+    "exteriors_under_3h_label": "Under 3 hours",
+    "full_exterior_report_processing": "Full Exterior Report Processing",
+    "full_exterior_report_pending": "Full Exterior Report Pending",
+    "report_file_unavailable_customer_title": "Customer report not available",
+    "report_file_unavailable_title": "Report file not available",
+    "report_file_unavailable_body": "This order has no report file we can show yet. We check again every minute; if it does not appear, contact support.",
+    "m_e5eb5b7b856321": "Full house PDF with roof, gutter and exterior wall measurements",
+    "full_exterior_report_summary": "Full Exterior Report Summary",
+    "hl_view_unavailable": "The holiday lights view could not load. Refresh to try again."
   },
   "money": {
     "m_487adb3f2ba511": "Loading money...",
@@ -6919,7 +6932,15 @@
     "order_reports_denied_title": "You cannot order reports",
     "order_reports_denied_detail": "Ask an admin on your account to give you permission to order reports.",
     "project_open_missing": "This project could not be found. It may have been deleted.",
-    "project_open_failed": "This project could not be loaded. Nothing was changed."
+    "project_open_failed": "This project could not be loaded. Nothing was changed.",
+    "details_tray_label": "Project details",
+    "details_tray_hide": "Hide project details",
+    "details_tray_measurements": "Measurements",
+    "measurement_status_ready": "Measurement report ready",
+    "measurement_status_ready_body": "Open the report to see this project's measurements.",
+    "measurement_status_open": "View report",
+    "measurement_status_manual": "Add measurements manually",
+    "measurement_status_failed": "Could not update the report order"
   },
   "project-schedule": {
     "m_88e13d64071885": "Schedule locked",

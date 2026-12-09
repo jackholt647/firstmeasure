@@ -1162,11 +1162,19 @@ window.PlatformCommerce.onReady(function(){
     });
   }
 
+  // The exterior quote's labels are English; a known delivery is drawn in the person's language by its key.
+  function exteriorDeliveryLabel(key, fallback = ''){
+    if (key === 'exteriors_standard') return globalThis.PlatformLanguage?.text("measurements","exteriors_standard_label","Standard · 12 hours") ?? "Standard · 12 hours";
+    if (key === 'exteriors_same_day') return globalThis.PlatformLanguage?.text("measurements","exteriors_under_6h_label","Under 6 hours") ?? "Under 6 hours";
+    if (key === 'exteriors_priority') return globalThis.PlatformLanguage?.text("measurements","exteriors_under_3h_label","Under 3 hours") ?? "Under 3 hours";
+    return fallback || '';
+  }
+
   // What was ordered: the kind of report, and for a Full Exterior its delivery.
   function reportOrderKindHtml(){
     const exterior = reportOrderIsExterior();
     const kind = exterior ? (globalThis.PlatformLanguage?.text("measurements","report_kind_full_exterior","Full Exterior") ?? "Full Exterior") : (reportOrderIncludesGutters() ? (globalThis.PlatformLanguage?.text("measurements","report_kind_roof_and_gutters","Roof & Gutters") ?? "Roof & Gutters") : (globalThis.PlatformLanguage?.text("measurements","report_kind_roof","Roof") ?? "Roof"));
-    const delivery = exterior ? (exteriorExpediteQuote?.options || []).find((option) => option.key === reportOrderExpediteKey())?.label || reportOrderMeasurement().report_expedite_label || reportOrderMeasurement().raw?.report_expedite_label || reportOrderManifest().report_expedite_label || '' : '';
+    const delivery = exterior ? exteriorDeliveryLabel(reportOrderExpediteKey(), (exteriorExpediteQuote?.options || []).find((option) => option.key === reportOrderExpediteKey())?.label || reportOrderMeasurement().report_expedite_label || reportOrderMeasurement().raw?.report_expedite_label || reportOrderManifest().report_expedite_label || '') : '';
     const structures = reportOrderBillingPinCount();
     const value = [kind, delivery, exterior && structures > 1 ? (globalThis.PlatformLanguage?.text("measurements","report_kind_structures",`${structures} structures`,{structures}) ?? `${structures} structures`) : ''].filter(Boolean).join(' \u00b7 ');
     return `<div class="r-pending-detail"><strong>${(globalThis.PlatformLanguage?.htmlText("measurements","report_kind_ordered","Ordered") ?? "Ordered")}</strong><span>${escapeHtml(value)}</span>${exterior ? `<span class="r-pending-detail-note">${escapeHtml((globalThis.PlatformLanguage?.text("measurements","report_kind_full_exterior_includes","Roof, walls, windows, doors and gutters included.") ?? "Roof, walls, windows, doors and gutters included."))}</span>` : ''}</div>`;
@@ -1244,7 +1252,7 @@ window.PlatformCommerce.onReady(function(){
       : options.some((entry) => entry.availableWhenPriced);
     const selectedUpgrade = options.find((entry) => entry.option?.key === pendingExpediteSelection && !entry.disabled) || null;
     const selectedUpgradeLabel = selectedUpgrade
-      ? (selectedUpgrade.option.exterior ? selectedUpgrade.option.label : reportExpediteDurationLabel(selectedUpgrade.option))
+      ? (selectedUpgrade.option.exterior ? exteriorDeliveryLabel(selectedUpgrade.option.key, selectedUpgrade.option.label) : reportExpediteDurationLabel(selectedUpgrade.option))
       : '';
     const deliveryText = reportExpediteOptionsEnabled() ? (due || (globalThis.PlatformLanguage?.text("measurements","m_6c2b94bfbe7de4","Estimating delivery window") ?? "Estimating delivery window")) : '';
     const statusLabel = stage === 'processing' ? (globalThis.PlatformLanguage?.text("measurements","m_813568092a909a","In progress") ?? "In progress") : (stage === 'review' ? (globalThis.PlatformLanguage?.text("measurements","m_a5adb64bece6bf","In review") ?? "In review") : (globalThis.PlatformLanguage?.text("measurements","m_2175240180a38e","Pending") ?? "Pending"));
@@ -1265,7 +1273,7 @@ window.PlatformCommerce.onReady(function(){
               <div class="r-pending-action-row">
                 ${options.map(({ option, disabled, delta, priceLoading }) => {
                   const selected = option.key === pendingExpediteSelection && !disabled;
-                  return `<button type="button" class="r-pending-action${selected ? ' selected' : ''}" data-select-upgrade-expedite="${escapeHtml(option.key)}" aria-pressed="${selected ? 'true' : 'false'}" ${disabled ? 'disabled' : ''}><span class="r-pending-action-copy"><strong>${escapeHtml(option.exterior ? option.label : reportExpediteDurationLabel(option))}</strong><span>${escapeHtml(reportExpediteCustomerPromiseLabel(option))}</span></span>${pendingExpeditePriceHtml(delta, priceLoading)}</button>`;
+                  return `<button type="button" class="r-pending-action${selected ? ' selected' : ''}" data-select-upgrade-expedite="${escapeHtml(option.key)}" aria-pressed="${selected ? 'true' : 'false'}" ${disabled ? 'disabled' : ''}><span class="r-pending-action-copy"><strong>${escapeHtml(option.exterior ? exteriorDeliveryLabel(option.key, option.label) : reportExpediteDurationLabel(option))}</strong><span>${escapeHtml(reportExpediteCustomerPromiseLabel(option))}</span></span>${pendingExpeditePriceHtml(delta, priceLoading)}</button>`;
                 }).join('')}
               </div>
               ${selectedUpgrade ? `<button type="button" class="r-pending-expedite-confirm" data-confirm-upgrade-expedite="${escapeHtml(selectedUpgrade.option.key)}">${((v1) => globalThis.PlatformLanguage?.htmlText("measurements","m_83fc76d4bd7a18",`Expedite Report${v1}`,{v1}) ?? `Expedite Report${v1}`)(selectedUpgradeLabel ? ` - ${escapeHtml(selectedUpgradeLabel)}` : '')}</button>` : ''}
