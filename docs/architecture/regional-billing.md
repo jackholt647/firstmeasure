@@ -65,10 +65,30 @@ An unreachable check is "unknown" and leaves the frame to decide.
 
 `commerce/property-market.ts` resolves the actual order coordinates (or address)
 through server-side geocoding (Google with the configured Azure Maps fallback). Client `country` and `address_components`
-values cannot authorize domestic pricing. Successful results are cached for
-five minutes, with bounded in-memory storage; unavailable/unknown countries
-stop an order before charging. Multiple pins cannot combine domestic and
-international markets in one order.
+values cannot authorize domestic pricing. Successful country decisions persist
+in `commerce_property_countries` through `commerce/property-country-cache.ts`:
+shared PostgreSQL in the fleet, or `property_countries.sqlite` under the local
+FirstMeasure storage root. They do not expire with the price quote or a process
+restart. The key hashes the resolver version, data environment and exact numeric
+coordinates, or the trimmed case-insensitive address when coordinates are absent.
+Changed coordinates or an address-only input change require a new verification;
+client address text never aliases a coordinate result into the address cache.
+No raw address, coordinates, provider payload or credentials are stored here.
+
+A short, token-owned database lease coalesces cold misses across workers; no
+database connection or transaction is held while awaiting the provider. Failed
+lookups are not saved and an abandoned lease can be recovered after 60 seconds.
+Storage failure does not bypass the cache and generate uncontrolled paid calls.
+Unavailable/unknown countries stop an order before charging. Multiple pins
+cannot combine domestic and international markets in one order. A deliberate
+resolver-version bump invalidates prior decisions if country interpretation
+changes; there is no automatic time-based re-geocoding. Price and exchange-rate
+calculations remain fresh independently of this country fact.
+
+Regression: `tests/property-country-cache.test.ts` (also through
+`tests/run-embedded-postgres.mjs`) covers separate processes, restarts, concurrent
+misses, location changes and failed providers. Keep the property-market pricing
+and ordering suites green as well.
 
 Portal and public-API quotes and orders use the same pricing context. Portal
 quotes refresh on address/type/structure changes and discard stale responses.
