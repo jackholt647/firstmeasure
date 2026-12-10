@@ -3,8 +3,8 @@ import { badRequest } from "../platform/errors.js";
 import { countryCode, isDomesticCountry } from "./regions.js";
 import { reportPropertyCountry, reportEuroExchange, currentProfile, internationalReportMarket } from "./profile.js";
 import { exchangeEstimate } from "./exchange.js";
+import { cachedPropertyCountry } from "./property-country-cache.js";
 
-const cache = new Map<string, { country: string; expires: number }>();
 const object = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 export function countryFromGeocode(payload: unknown) {
   const data = object(payload);
@@ -52,8 +52,10 @@ export async function resolveReportPropertyCountry(input: Record<string, unknown
     throw badRequest("property_country_required", "Choose the property address before ordering a report.");
   }
   const cacheKey = hasCoordinates ? `coordinates:${lat},${lng}` : `address:${address.toLowerCase()}`;
-  const cached = cache.get(cacheKey);
-  if (cached && cached.expires > Date.now()) return cached.country;
+  return cachedPropertyCountry(cacheKey, () => lookupPropertyCountry(hasCoordinates, lat, lng, address));
+}
+
+async function lookupPropertyCountry(hasCoordinates: boolean, lat: number, lng: number, address: string): Promise<string> {
   const key = env.googleMapsApiKey;
   let country = "";
   if (key) {
@@ -77,8 +79,6 @@ export async function resolveReportPropertyCountry(input: Record<string, unknown
     } catch { /* Fail before charging; never guess the lower price. */ }
   }
   if (!country) throw badRequest("property_country_unavailable", "We could not verify the property's country. Check the address and try again.");
-  if (cache.size >= 1000) cache.delete(cache.keys().next().value!);
-  cache.set(cacheKey, { country, expires: Date.now() + 300000 });
   return country;
 }
 export async function withReportPropertyMarket<T>(input: Record<string, unknown>, callback: (country: string) => T, required = true): Promise<Awaited<T>> {
