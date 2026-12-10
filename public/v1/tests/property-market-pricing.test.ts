@@ -1,5 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+process.env.FIRSTMEASURE_STORAGE_ROOT = await mkdtemp(path.join(tmpdir(), 'property-market-pricing-'));
+process.env.FIRSTMEASURE_DATABASE_MODE = 'sqlite';
+process.env.PROVIDER_KEYS_PATH = path.join(process.env.FIRSTMEASURE_STORAGE_ROOT, 'no-provider-keys.json');
 process.env.GOOGLE_MAPS_API_KEY = 'fixture-not-a-real-key';
 const market = await import('../commerce/profile.js');
 const pricing = await import('../firstmeasure/pricing.js');
