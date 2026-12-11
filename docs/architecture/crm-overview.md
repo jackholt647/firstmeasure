@@ -32,6 +32,7 @@ overview: {
     kind: "pipeline" | "schedule" | "summary" | "list" | "automations";
     style: string;                  // per kind, see below; "" = the kind's default
     span: "full" | "half";          // full = the whole width, half = half of a row
+    minimized?: true;               // collapsed to its header bar (Minimize / Restore in its menu)
     options?: Record<string, unknown>; // per kind (e.g. list: columns; summary: stat keys)
   }>                                // max 12
 } // default { widgets: [] } = the default arrangement below
@@ -58,9 +59,24 @@ The agent (`crm/assistant.ts`) documents and validates `layout: "overview"` and
 Widgets fill rows: a full widget takes a row, two halves share one. The overview must work
 in a narrow panel (the docked assistant open on the left): it follows the panel's own width
 with container queries, and below ~620 px every widget is
-full width. The default arrangement fits a 1440×900 screen (and the same with the assistant docked) without
-scrolling the page: pipeline ~ 260 px, schedule ≤ 200 px, half widgets ~ 230 px (a 190 px body that scrolls on its
-own). Our styled controls only.
+full width.
+
+**Filling the height.** The overview fills the content area under the header exactly: no page scroll, no empty band.
+Rows share the height by what each widget **kind declares** in the registry (`height`), never by position:
+`{ grow: weight, min: px }` takes a share of what is left (`minmax(min, weight fr)` as the row's grid track), and a
+kind with no `height` keeps its natural height. Pipeline `{ grow: 2, min: 210 }`; summary and list `{ grow: 1,
+min: 110 }`; automations `{ grow: 1, min: 120 }`; schedule natural (~170 px). A row of two halves takes the larger
+weight and minimum of the two. The pipeline's stage rows stretch to the height they get (`--ov-fill`, at most 420 px
+a level; two chained levels share it), the list shows more rows and the summary tiles reflow. When the minimums do
+not fit (a short window), or the panel is narrow enough that halves stack (≤ 620 px), the overview falls back to
+natural heights and the page scrolls. Recomputed by a ResizeObserver on the content area; written only when it
+changes.
+
+**Minimize.** Every widget's ⋯ menu has Minimize / Restore, saved as `minimized: true` on the widget (an ordinary
+unsaved view change; the agent sets it the same way). A minimized widget is its header bar only: title, its key number
+(`key(ctx)` in the registry: summary "41 in this view", list "41 rows", pipeline "41 in the pipeline") and a restore
+chevron; its row keeps its natural height, so its share goes to the others. Two minimized halves are two header bars
+side by side. Collapse and expand fade the body (none with reduced motion). Our styled controls only.
 
 The CRM header above it is one row: the view picker, search, Filters (a button that drops the view's conditions down
 as a panel, a sheet on a phone; the one condition contract), the layout switch (Overview, List, Board), Display,
@@ -341,6 +357,7 @@ Widget registry (overview-ui defines it first, in its skeleton commit):
 ```js
 window.FirstMateCrmOverview.registerWidget(kind, {
   title: (L) => string, icon: 'fa-…', styles: [{ id, label }], defaultStyle,
+  height /* optional: { grow, min } shares the overview's height; none = natural */, key /* optional: (ctx) => text when minimized */,
   mount(host, ctx) { return { update(ctx), destroy() } }
 });
 // ctx: { orgId, view /* the draft */, result /* last /query result */, map /* last /map result or null */,
