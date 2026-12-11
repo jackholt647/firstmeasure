@@ -79,6 +79,12 @@ async function seed() {
     if (index % 3 === 1) await updateProjectData(orgId, projectId, (data) => ({ ...data, proposals: [{ proposal_id: `prop_${index}`, status: 'sent', total_cents: 1_200_000 + index * 50_000 }] }));
   }
   await drainWorkEvents();
+  // Two referral partners on the preset's Partner stage board (crm-overview.md, "Contact boards").
+  const { createContact } = await import('../contacts/records.js');
+  for (const [name, stage] of [['Rita Realtor', 'new_partner'], ['Ian Insurance', 'referring']]) {
+    const [first, ...rest] = name.split(' ');
+    await createContact(orgId, { name, first_name: first, last_name: rest.join(' '), tags: ['referral_partner'], custom_field_values: { partner_stage: stage } });
+  }
 }
 
 const HARNESS = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -212,6 +218,36 @@ test('the CRM overview: layout switch, default arrangement, widget menu, stage c
     assert.ok(laid[3].top > laid[2].top, 'the halves stack');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'nothing wider than the panel');
     await shot(page, 'ov-05-narrow');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('a contacts board grouped by Partner stage: the pipeline of partner stages, and a drag writes the contact field', async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+  try {
+    const { page, errors } = await openPage(browser, { width: 1280, height: 900 });
+    await pickView(page, 'Referral partners');
+    // The preset's board is an overview: its pipeline is the field's options, from /map.
+    await page.waitForSelector('.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-stage', { timeout: 20000 });
+    await settle(page);
+    const stages = await page.locator('.crm-ov-stage .crm-ov-stage-title').allInnerTexts();
+    assert.deepEqual(stages.map((t) => t.trim()), ['New partner', 'Introduced', 'Referring', 'Top partner', 'Dormant']);
+    await shot(page, 'ov-06-partners-overview');
+    // The board: drag Rita from New partner to Introduced; the contact's field is written with its revision.
+    await page.locator('.crm-head [data-layout="board"]').click();
+    await page.waitForSelector('.crm-board .crm-card[draggable="true"]', { timeout: 20000 });
+    await settle(page);
+    const card = page.locator('.crm-board .crm-col[data-col="new_partner"] .crm-card').filter({ hasText: 'Rita Realtor' });
+    await card.dragTo(page.locator('.crm-board .crm-col[data-col="introduced"] .crm-col-body'));
+    await page.waitForFunction(() => !!document.querySelector('.crm-board .crm-col[data-col="introduced"] .crm-card'), null, { timeout: 10000 });
+    await shot(page, 'ov-07-partner-dragged');
+    let stored = '';
+    for (let i = 0; i < 40 && stored !== 'introduced'; i++) {
+      const rows = (await inject('POST', `/v1/crm/organizations/${orgId}/query`, { collection: 'contacts', definition: { filter: { match: 'all', rules: [] }, group_by: '', layout: 'list' }, search: 'Rita', limit: 5 })).rows;
+      stored = String(rows.find((r) => r.name === 'Rita Realtor')?.['cf.partner_stage'] || '');
+      if (stored !== 'introduced') await page.waitForTimeout(250);
+    }
+    assert.equal(stored, 'introduced', 'the contact field was written');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
