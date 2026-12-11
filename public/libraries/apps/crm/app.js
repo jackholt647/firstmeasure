@@ -632,9 +632,13 @@
     let overview = null, overviewPending = null;
     function overviewLibrary(){
       if (window.FirstMateCrmOverview?.mount) return Promise.resolve();
+      // A CRM bundle (firstmate-apps-manifest.js), so on the portal it is already here at its own content version; this
+      // loads it where the app runs without the manifest, at its own version when the page lists one.
       if (!overviewPending) overviewPending = new Promise((resolve, reject) => {
         const tag = document.createElement('script');
-        tag.src = SCRIPT_SRC ? SCRIPT_SRC.replace(/app\.js(\?.*)?$/, 'overview.js$1') : '../libraries/apps/crm/overview.js';
+        const version = window.__FM_APP_FILES?.versions?.['libraries/apps/crm/overview.js'];
+        const base = SCRIPT_SRC ? SCRIPT_SRC.replace(/app\.js(\?.*)?$/, 'overview.js') : '../libraries/apps/crm/overview.js';
+        tag.src = version ? `${base}?v=${encodeURIComponent(version)}` : SCRIPT_SRC ? SCRIPT_SRC.replace(/app\.js(\?.*)?$/, 'overview.js$1') : base;
         tag.onload = () => resolve();
         tag.onerror = () => { overviewPending = null; reject(new Error(L('ov_missing', 'The overview could not be loaded.'))); };
         document.head.appendChild(tag);

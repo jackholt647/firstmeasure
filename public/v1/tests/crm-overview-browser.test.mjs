@@ -194,7 +194,8 @@ test('the CRM overview: layout switch, default arrangement, widget menu, stage c
     await page.locator('.crm-ov-menu [data-ov-style="flowchart"]').click();
     await page.waitForSelector('.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-node');
     assert.equal(await page.locator('.crm-ov-tile[data-ov-kind="pipeline"]').getAttribute('data-ov-style'), 'flowchart');
-    assert.ok(await page.locator('.crm-ov-flow .crm-ov-edge.is-order').count() >= 1, 'order edges join the nodes');
+    // Arrows are measured and drawn on the next frame.
+    await page.waitForSelector('.crm-ov-flow .crm-ov-edge.is-order', { state: 'attached', timeout: 5000 });
     await shot(page, 'ov-04-flowchart');
     // Move the list up beside nothing: list before summary.
     await page.locator('.crm-ov-tile[data-ov-kind="list"] [data-ov-menu]').click();

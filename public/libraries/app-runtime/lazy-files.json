@@ -191,6 +191,8 @@
   "libraries/apps/crew/today.js",
   "libraries/apps/crm/actions.js",
   "libraries/apps/crm/app.js",
+  "libraries/apps/crm/overview-schedule.js",
+  "libraries/apps/crm/overview.js",
   "libraries/apps/customer-portal/project.js",
   "libraries/apps/docs/project.js",
   "libraries/apps/documents/company.js",
