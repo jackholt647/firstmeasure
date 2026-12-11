@@ -129,6 +129,10 @@ function withHandoffs(raw) {
   });
   scope.exits.push({ from: scope.stages[scope.stages.length - 1].id, to: { kind: 'pipeline', id: 'test_install', label: 'Starts “Install”' }, refs: [], label: 'Starts Install' });
   scope.exits.push({ from: scope.stages[0].id, to: { kind: 'pipeline', id: 'test_service', label: 'Starts “Service”' }, refs: [], label: 'Starts Service' });
+  // The Lost lane (the server half is tests/crm-map.test.ts): an automated "lost" exit, which the lane replaces as a
+  // pill, and the last 30 days' losses by stage. Used as the server sends it once it does.
+  scope.exits.push({ from: scope.stages[0].id, to: { kind: 'lost', label: 'Lost' }, refs: ['test:marks-lost'], label: 'Lost' });
+  scope.lost ||= { window_days: 30, total: 5, value_cents: 1250000, by_stage: [{ stage_id: scope.stages[0].id, count: 3 }, { stage_id: scope.stages[1].id, count: 2 }], reasons: [{ label: 'Went with another company', count: 3 }, { label: 'Price', count: 2 }], refs: [] };
   map.linked = [...(map.linked || []), linked('test_install', 'Install', ['Order', 'Install', 'Inspect']), linked('test_service', 'Service', ['Visit', 'Report'])];
   return JSON.stringify(map);
 }
@@ -212,6 +216,27 @@ test('the CRM overview: layout switch, default arrangement, widget menu, stage c
     assert.ok(await page.locator('.crm-ov-row').count() >= 1, 'the list shows rows');
     await shot(page, 'ov-01-default');
 
+    // The Lost lane: along the bottom of the board, each stage's count under its column, no "lost" pill.
+    const lane = await page.locator('.crm-ov-tile[data-ov-kind="pipeline"]').evaluate((tile) => {
+      const board = tile.querySelector('.crm-ov-board').getBoundingClientRect(), strip = tile.querySelector('[data-ov-lane=""]')?.getBoundingClientRect();
+      const counts = [...tile.querySelectorAll('[data-ov-lost-stage]')].map((b) => {
+        const r = b.getBoundingClientRect(), stage = tile.querySelector(`[data-ov-stage="${CSS.escape(b.dataset.ovLostStage)}"]`).getBoundingClientRect();
+        return { n: b.textContent.trim(), under: r.left >= stage.left - 1 && r.right <= stage.right + 1 && r.top >= stage.bottom };
+      });
+      const label = tile.querySelector('[data-ov-lost=""]');
+      return { strip: !!strip && strip.bottom <= board.bottom && strip.top > board.top + board.height / 2, counts, label: label?.innerText.replace(/\s+/g, ' ').trim(), cut: label ? label.scrollWidth > label.clientWidth + 1 : true, pills: tile.querySelectorAll('[data-ov-exit^="lost:"]').length };
+    });
+    assert.deepEqual(lane, { strip: true, counts: [{ n: '−3', under: true }, { n: '−2', under: true }], label: 'Lost · last 30 days 5', cut: false, pills: 0 }, `the Lost lane: ${JSON.stringify(lane)}`);
+    await page.locator('[data-ov-lost=""]').hover();
+    await page.waitForSelector('.crm-ov-card .crm-ov-card-reasons');
+    const lostCard = await page.locator('.crm-ov-card').innerText();
+    assert.ok(/Went with another company/.test(lostCard) && /\$12,500/.test(lostCard), `the lane's card: count, value and reasons: ${lostCard}`);
+    assert.equal(await page.locator('.crm-ov-card [data-ov-card-rows]').count(), 1, 'Show these rows');
+    await shot(page, 'ov-01b-lost-card');
+    await page.locator('[data-ov-lost-stage]').first().hover();
+    await page.waitForFunction(() => /−?3/.test(document.querySelector('.crm-ov-card')?.innerText || '') && /Lost from/.test(document.querySelector('.crm-ov-card')?.innerText || ''));
+    await page.mouse.move(2, 2);
+
     // A stage's card on hover, with Show these rows narrowing the list widget.
     const stage = page.locator('.crm-ov-stage').first();
     const stageTitle = (await stage.locator('.crm-ov-stage-title').innerText()).trim();
@@ -253,6 +278,7 @@ test('the CRM overview: layout switch, default arrangement, widget menu, stage c
     }));
     assert.deepEqual(pills, { exits: exitsBefore, selected: 1, closes: 'true', fanout: pills.fanout, cut: [] }, `the exits once a hand-off is open: ${JSON.stringify(pills)}`);
     assert.ok(pills.fanout >= exitsBefore, 'one fan-out line per exit');
+    assert.equal(await page.locator('.crm-ov-board [data-ov-lane]').count(), 1, 'the opened pipeline is not a sales pipeline: no lane of its own');
     await shot(page, 'ov-02b-handoff-open');
     const other = page.locator('.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-exit-wrap:not(.is-selected) [data-ov-expand]');
     if (await other.count()) {
@@ -275,6 +301,9 @@ test('the CRM overview: layout switch, default arrangement, widget menu, stage c
     // Arrows are measured and drawn on the next frame.
     await page.waitForSelector('.crm-ov-flow .crm-ov-edge.is-order', { state: 'attached', timeout: 5000 });
     await shot(page, 'ov-04-flowchart');
+    // The flowchart has the same lane as a bottom rail, with a drop line from each stage that lost leads.
+    assert.equal(await page.locator('.crm-ov-flow [data-ov-lane=""]').count(), 1, 'the lane in the flowchart');
+    assert.equal(await page.locator('.crm-ov-flow .crm-ov-edge.is-drop').count(), 2, 'a drop line per stage with losses');
     // The flowchart opens a hand-off the same way.
     await page.locator('.crm-ov-tile[data-ov-kind="pipeline"] [data-ov-expand]').first().click();
     await page.waitForSelector('.crm-ov-flow.is-open [data-ov-seam]');

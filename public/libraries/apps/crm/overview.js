@@ -199,6 +199,40 @@
 .crm-ov-node.is-exit .crm-ov-node-title{color:inherit}
 .crm-ov-node:hover,.crm-ov-node:focus-visible,.crm-ov-node[aria-expanded="true"]{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--stage-color,#667085) 16%,transparent)}
 
+/* Lost: a thin red-tinted lane along the bottom, open from every stage (an exit, not a step). Its height comes out of
+   the stage columns, never added to the widget. Each stage's "lost from here" count sits under its column. */
+.crm-ov-board.has-lost{padding-bottom:34px}
+/* The flowchart's rail sits in the room under its centred nodes (none is added beside tall exits); the label starts it,
+   under the entry, so the exits never cover it. */
+.crm-ov-flow.has-lost{min-height:164px}
+.crm-ov-flow .crm-ov-lost-label{right:auto;left:-1px;justify-content:flex-start;border-radius:7px 0 0 7px}
+.crm-ov-lost{position:absolute;bottom:6px;left:0;width:0;height:22px;border:1px solid color-mix(in srgb,#d92d20 22%,transparent);border-radius:7px;background:color-mix(in srgb,#d92d20 6%,var(--fm-surface,#fff));z-index:1}
+.crm-ov-flow .crm-ov-lost{bottom:10px}
+.crm-ov-lost-label{position:absolute;top:-1px;right:-1px;bottom:-1px;display:inline-flex;align-items:center;justify-content:flex-end;gap:5px;max-width:100%;padding:0 9px;border:0;border-radius:0 7px 7px 0;background:none;font:inherit;font-size:11px;font-weight:800;color:#b42318;cursor:pointer;white-space:nowrap;overflow:hidden}
+.crm-ov-lost-label i{font-size:10px}
+.crm-ov-lost-label b{font-variant-numeric:tabular-nums}
+.crm-ov-lost-label .is-short{display:none}
+:is(.crm-ov-board,.crm-ov-flow).is-open .crm-ov-lost-label .is-full{display:none}
+:is(.crm-ov-board,.crm-ov-flow).is-open .crm-ov-lost-label .is-short{display:inline}
+.crm-ov-lost-col{position:absolute;top:0;bottom:0;left:0;display:flex;align-items:center;gap:4px;transform:translateX(-50%)}
+.crm-ov-lost-n{display:inline-flex;align-items:center;gap:3px;height:16px;padding:0 6px;border:0;border-radius:99px;background:color-mix(in srgb,#d92d20 13%,var(--fm-surface,#fff));font:inherit;font-size:10.5px;font-weight:800;color:#b42318;font-variant-numeric:tabular-nums;cursor:pointer;transition:transform .16s ease-out,background-color .16s ease-out}
+.crm-ov-lost-dot{width:6px;height:6px;border-radius:2px;background:var(--stage-color,#667085)}
+.crm-ov-lost-label:hover,.crm-ov-lost-label:focus-visible,.crm-ov-lost-label[aria-expanded="true"]{background:color-mix(in srgb,#d92d20 12%,var(--fm-surface,#fff));outline:none}
+.crm-ov-lost-n:hover,.crm-ov-lost-n:focus-visible,.crm-ov-lost-n[aria-expanded="true"]{background:color-mix(in srgb,#d92d20 24%,var(--fm-surface,#fff));outline:none;transform:translateY(-1px)}
+/* Room for the lane's label under the exits. */
+.crm-ov-board.has-lost:not(.is-open) .crm-ov-exits:not(.is-linked){min-width:140px}
+.crm-ov-edge.is-drop{stroke:#d92d20;stroke-width:1.2;stroke-dasharray:2 3;opacity:.3}
+@container crm-ov-pipe (max-width:760px){
+  .crm-ov-lost-label .is-full{display:none}
+  .crm-ov-lost-label .is-short{display:inline}
+  .crm-ov-board.has-lost:not(.is-open) .crm-ov-exits:not(.is-linked){min-width:72px}
+}
+.crm-ov-card-reasons{margin:8px 0 0}
+.crm-ov-card-reasons h6{margin:0 0 4px;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--crm-muted,#667085)}
+.crm-ov-card-reasons ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}
+.crm-ov-card-reasons li{display:flex;justify-content:space-between;gap:10px}
+.crm-ov-card-reasons li b{font-variant-numeric:tabular-nums;color:var(--fm-text,#101828)}
+
 /* Motion: quick and quiet, opacity and transform only (150–220 ms, ease-out); nothing with reduced motion. */
 .crm-ov-stage.fm-stage-col,.crm-ov-node,.crm-ov-exit,.crm-ov-expand,.crm-ov-entry{transition:transform .16s ease-out}
 .crm-ov-stage:hover,.crm-ov-node:hover,.crm-ov-exit:hover,.crm-ov-entry:hover{transform:translateY(-2px)}
@@ -449,6 +483,7 @@
         : model.automationCount ? `<p class="crm-ov-card-dim">${esc(l('ov_automation_count', '{n} automations', { n: model.automationCount }))}</p>` : `<p class="crm-ov-card-dim">${esc(l('ov_no_automations', 'No automations here'))}</p>`) : (model.automationCount ? `<p class="crm-ov-card-dim">${esc(l('ov_automation_count', '{n} automations', { n: model.automationCount }))}</p>` : '');
       card.innerHTML = `<div class="crm-ov-card-head"><span class="crm-ov-card-dot" style="--stage-color:${esc(safeColor(model.color))}"></span><b>${esc(model.title)}</b>${model.kindLabel ? `<span class="crm-ov-card-kind">${esc(model.kindLabel)}</span>` : ''}</div>
         ${stats.length ? `<dl class="crm-ov-card-stats">${stats.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>` : ''}
+        ${arr(model.reasons).length ? `<div class="crm-ov-card-reasons"><h6>${esc(l('ov_lost_reasons', 'Top reasons'))}</h6><ul>${arr(model.reasons).slice(0, 4).map((r) => `<li><span>${esc(r.label)}</span><b>${esc(Number(r.count || 0).toLocaleString())}</b></li>`).join('')}</ul></div>` : ''}
         ${autos}
         <div class="crm-ov-card-foot">${model.openAutomations ? `<button type="button" class="crm-btn small" data-ov-card-automations><i class="fas fa-bolt" aria-hidden="true"></i>${esc(l('ov_open_automations', 'Open in Automations'))}</button>` : ''}${model.showRows ? `<button type="button" class="crm-btn small" data-ov-card-rows><i class="fas fa-list" aria-hidden="true"></i>${esc(l('ov_show_rows', 'Show these rows'))}</button>` : ''}</div>`;
       card.querySelector('[data-ov-card-automations]')?.addEventListener('click', () => { close(); model.openAutomations(); });
@@ -534,10 +569,14 @@
     const hasEntry = (p) => !!p.entry && (Number(p.entry.count) > 0 || Number(p.entry.automations) > 0 || arr(p.edges).some((e) => !text(e.from)));
     const entryChip = (p) => Number(p.entry?.automations) ? `<span class="crm-ov-chip" title="${escHtml(ctx.L('ov_automation_count', '{n} automations', { n: p.entry.automations }))}"><i class="fas fa-bolt" aria-hidden="true"></i>${Number(p.entry.automations)}</span>` : '';
     const exitIcon = (kind) => ({ won: 'fa-trophy', lost: 'fa-circle-xmark', pipeline: 'fa-diagram-next', new_leads: 'fa-inbox', field: 'fa-tag' }[kind] || 'fa-arrow-right');
+    /** The pipeline's Lost lane (sales pipelines, from /map), or null. */
+    const lostOf = (p) => p && p.lost && typeof p.lost === 'object' ? p.lost : null;
     function exitsOf(p){
       const seen = new Map();
       for (const x of arr(p.exits)) {
         const to = obj(x.to), key = `${to.kind}:${text(to.id)}`;
+        // With a Lost lane, automated "lost" exits are the lane (their automations are in its card), not pills.
+        if (text(to.kind) === 'lost' && lostOf(p)) continue;
         if (!seen.has(key)) seen.set(key, { key, kind: text(to.kind), label: text(to.label), edges: [] });
         seen.get(key).edges.push(x);
       }
@@ -577,9 +616,26 @@
       const L = ctx.L, esc = escHtml;
       return `<div class="crm-ov-seam${flow ? ' crm-ov-fcol is-seam' : ''}" data-ov-seam><span class="crm-ov-seam-label"><i class="fas fa-diagram-next" aria-hidden="true"></i>${esc(L('ov_seam_pipeline', '{name} pipeline', { name: o.q.label }))}</span></div>`;
     }
+    /**
+     * The Lost lane of a pipeline: its label (the total) and, under each stage column, that stage's "lost from here"
+     * count (nothing where it is 0). Placed under the columns by drawArrows. `prefix` is "~" for the opened pipeline.
+     */
+    function laneHtml(p, prefix){
+      const lost = lostOf(p); if (!lost) return '';
+      const L = ctx.L, esc = escHtml;
+      const counts = new Map(arr(lost.by_stage).map((b) => [text(b.stage_id), Number(b.count) || 0]));
+      const days = Number(lost.window_days) || 30;
+      const full = L('ov_lost_lane', 'Lost · last {n} days', { n: days });
+      const n = (s) => counts.get(s.id) || 0;
+      const groups = columnsOf(p).map((stages, i) => {
+        const shown = stages.filter((s) => n(s) > 0);
+        return shown.length ? `<span class="crm-ov-lost-col" data-ov-lost-col="${prefix}${i}">${shown.map((s) => `<button type="button" class="crm-ov-lost-n" data-ov-lost-stage="${esc(prefix + s.id)}" style="--stage-color:${esc(safeColor(s.color))}" aria-haspopup="dialog" aria-label="${esc(L('ov_lost_from_n', '{n} lost from {stage}', { n: n(s), stage: s.title }))}">${shown.length > 1 ? '<span class="crm-ov-lost-dot" aria-hidden="true"></span>' : ''}−${esc(n(s).toLocaleString())}</button>`).join('')}</span>` : '';
+      }).join('');
+      return `<div class="crm-ov-lost${prefix ? ' is-linked' : ''}" data-ov-lane="${prefix}">${groups}<button type="button" class="crm-ov-lost-label" data-ov-lost="${prefix}" aria-haspopup="dialog" aria-label="${esc(`${full}: ${Number(lost.total || 0).toLocaleString()}`)}"><i class="fas fa-circle-xmark" aria-hidden="true"></i><span class="is-full">${esc(full)}</span><span class="is-short">${esc(L('ov_lost_short', 'Lost'))}</span><b>${esc(Number(lost.total || 0).toLocaleString())}</b></button></div>`;
+    }
     function boardStages(p, linked){
       const L = ctx.L, esc = escHtml;
-      return columnsOf(p).map((stages) => `<div class="crm-ov-col${stages.length > 2 ? ' is-crowded' : ''}${linked ? ' is-linked' : ''}">${stages.map((s) => `
+      return columnsOf(p).map((stages, i) => `<div class="crm-ov-col${stages.length > 2 ? ' is-crowded' : ''}${linked ? ' is-linked' : ''}" data-ov-col="${linked ? '~' : ''}${i}">${stages.map((s) => `
         <button type="button" class="crm-ov-stage fm-stage-col" data-ov-stage="${esc(s.id)}" style="--stage-color:${esc(safeColor(s.color))}" aria-haspopup="dialog">
           <span class="crm-ov-stage-title">${esc(s.title)}</span>
           <span class="crm-ov-stage-count">${linked && !Number(s.count) ? '' : esc(Number(s.count || 0).toLocaleString())}</span>
@@ -592,23 +648,26 @@
       const entry = hasEntry(p) ? `<div class="crm-ov-entry" data-ov-entry tabindex="0"><i class="fas fa-inbox" aria-hidden="true"></i><b>${esc(Number(p.entry.count || 0).toLocaleString())}</b><span>${esc(text(p.entry.label) || L('ov_new_leads', 'New leads'))}</span>${entryChip(p)}</div>` : '';
       const o = opened(p);
       const exits = exitsOf(p);
-      const caps = exits.length ? `<div class="crm-ov-exits">${exits.map((x) => exitHtml(p, x, false, '', x.key === o?.x.key)).join('')}</div>` : '';
-      const after = o ? `${seamHtml(o, false)}${boardStages(o.q, true)}${exitsOf(o.q).length ? `<div class="crm-ov-exits is-linked">${exitsOf(o.q).map((x) => exitHtml(o.q, x, false, '~')).join('')}</div>` : ''}` : '';
-      return `<div class="crm-ov-board-scroll"><div class="crm-ov-board${o ? ' is-open' : ''}">${entry}${boardStages(p, false)}${caps}${after}<svg class="crm-ov-arrows" aria-hidden="true"></svg></div></div>`;
+      // A pipeline with a Lost lane always has an exits column: the lane's label sits under it.
+      const caps = exits.length || lostOf(p) ? `<div class="crm-ov-exits">${exits.map((x) => exitHtml(p, x, false, '', x.key === o?.x.key)).join('')}</div>` : '';
+      const after = o ? `${seamHtml(o, false)}${boardStages(o.q, true)}${exitsOf(o.q).length || lostOf(o.q) ? `<div class="crm-ov-exits is-linked">${exitsOf(o.q).map((x) => exitHtml(o.q, x, false, '~')).join('')}</div>` : ''}` : '';
+      const lanes = `${laneHtml(p, '')}${o ? laneHtml(o.q, '~') : ''}`;
+      return `<div class="crm-ov-board-scroll"><div class="crm-ov-board${o ? ' is-open' : ''}${lanes ? ' has-lost' : ''}">${entry}${boardStages(p, false)}${caps}${after}${lanes}<svg class="crm-ov-arrows" aria-hidden="true"></svg></div></div>`;
     }
 
     function flowStages(p, linked){
       const esc = escHtml;
-      return columnsOf(p).map((stages) => `<div class="crm-ov-fcol${linked ? ' is-linked' : ''}">${stages.map((s) => `<button type="button" class="crm-ov-node" data-ov-stage="${esc(s.id)}" style="--stage-color:${esc(safeColor(s.color))}" aria-haspopup="dialog"><span class="crm-ov-node-title">${esc(s.title)}</span><b>${linked && !Number(s.count) ? '' : esc(Number(s.count || 0).toLocaleString())}</b>${obj(s.automations).total ? `<span class="crm-ov-node-auto"><i class="fas fa-bolt" aria-hidden="true"></i>${Number(s.automations.total)}</span>` : ''}</button>`).join('')}</div>`).join('');
+      return columnsOf(p).map((stages, i) => `<div class="crm-ov-fcol${linked ? ' is-linked' : ''}" data-ov-col="${linked ? '~' : ''}${i}">${stages.map((s) => `<button type="button" class="crm-ov-node" data-ov-stage="${esc(s.id)}" style="--stage-color:${esc(safeColor(s.color))}" aria-haspopup="dialog"><span class="crm-ov-node-title">${esc(s.title)}</span><b>${linked && !Number(s.count) ? '' : esc(Number(s.count || 0).toLocaleString())}</b>${obj(s.automations).total ? `<span class="crm-ov-node-auto"><i class="fas fa-bolt" aria-hidden="true"></i>${Number(s.automations.total)}</span>` : ''}</button>`).join('')}</div>`).join('');
     }
     function flowHtml(p){
       const L = ctx.L, esc = escHtml;
       const o = opened(p);
       const exits = exitsOf(p);
       const entry = hasEntry(p) ? `<div class="crm-ov-fcol"><div class="crm-ov-node is-entry" data-ov-entry tabindex="0"><span class="crm-ov-node-title">${esc(text(p.entry.label) || L('ov_new_leads', 'New leads'))}</span><b>${esc(Number(p.entry.count || 0).toLocaleString())}</b>${Number(p.entry.automations) ? `<span class="crm-ov-node-auto"><i class="fas fa-bolt" aria-hidden="true"></i>${Number(p.entry.automations)}</span>` : ''}</div></div>` : '';
-      const caps = exits.length ? `<div class="crm-ov-fcol is-exits">${exits.map((x) => exitHtml(p, x, true, '', x.key === o?.x.key)).join('')}</div>` : '';
-      const after = o ? `${seamHtml(o, true)}${flowStages(o.q, true)}${exitsOf(o.q).length ? `<div class="crm-ov-fcol is-exits is-linked">${exitsOf(o.q).map((x) => exitHtml(o.q, x, true, '~')).join('')}</div>` : ''}` : '';
-      return `<div class="crm-ov-flow-scroll"><div class="crm-ov-flow${o ? ' is-open' : ''}">${entry}${flowStages(p, false)}${caps}${after}<svg class="crm-ov-arrows" aria-hidden="true"></svg></div></div>`;
+      const caps = exits.length || lostOf(p) ? `<div class="crm-ov-fcol is-exits">${exits.map((x) => exitHtml(p, x, true, '', x.key === o?.x.key)).join('')}</div>` : '';
+      const after = o ? `${seamHtml(o, true)}${flowStages(o.q, true)}${exitsOf(o.q).length || lostOf(o.q) ? `<div class="crm-ov-fcol is-exits is-linked">${exitsOf(o.q).map((x) => exitHtml(o.q, x, true, '~')).join('')}</div>` : ''}` : '';
+      const lanes = `${laneHtml(p, '')}${o ? laneHtml(o.q, '~') : ''}`;
+      return `<div class="crm-ov-flow-scroll"><div class="crm-ov-flow${o ? ' is-open' : ''}${lanes ? ' has-lost' : ''}">${entry}${flowStages(p, false)}${caps}${after}${lanes}<svg class="crm-ov-arrows" aria-hidden="true"></svg></div></div>`;
     }
 
     /** Arrows between stages, measured once the columns are laid out (read, then write). */
@@ -675,6 +734,41 @@
         const pill = boxOf(`.crm-ov-exit-wrap.is-selected`), index = arr(p.exits).indexOf(o.x.edges[0]);
         (columnsOf(o.q)[0] || []).forEach((s) => carry(pill, boxOf(stageSel(s.id)), `x${index}`, `exit:${o.x.key}`, s.id));
       }
+      // Lost lanes: under the stage columns of their pipeline, from the first column to the end of its exits column;
+      // each count under its column. Measured here (read), written below with the arrows (write), only when changed.
+      const lanes = [];
+      for (const lane of surface.querySelectorAll('[data-ov-lane]')) {
+        const prefix = lane.dataset.ovLane, q = prefix ? o?.q : p;
+        if (!q) continue;
+        const cols = [...surface.querySelectorAll('[data-ov-col]')].filter((c) => c.dataset.ovCol.startsWith('~') === !!prefix);
+        const firstCol = cols.length ? boxOf(`[data-ov-col="${prefix}0"]`) : null;
+        const lastCol = cols.length ? boxOf(`[data-ov-col="${prefix}${cols.length - 1}"]`) : null;
+        const caps = boxOf(flow ? `.crm-ov-fcol.is-exits${prefix ? '.is-linked' : ':not(.is-linked)'}` : `.crm-ov-exits${prefix ? '.is-linked' : ':not(.is-linked)'}`);
+        if (!firstCol || !lastCol) continue;
+        // Board: from the first stage column to the end of the exits (the label under them). Flowchart: from the entry
+        // (the label under it) to the last stage column, clear of the exits.
+        const entry = flow && !prefix ? surface.querySelector('[data-ov-entry]')?.parentElement : null;
+        const start = entry ? { l: entry.offsetLeft, r: entry.offsetLeft + entry.offsetWidth } : null;
+        const left = start ? start.l : firstCol.l, right = flow ? lastCol.r : caps ? caps.r : lastCol.r;
+        const labelWidth = flow ? (start ? start.r - start.l : 0) : caps ? caps.r - caps.l : 0;
+        const groups = [...lane.querySelectorAll('[data-ov-lost-col]')].map((g) => ({ g, box: boxOf(`[data-ov-col="${g.dataset.ovLostCol}"]`) }));
+        lanes.push({ lane, left, width: right - left, label: labelWidth, groups });
+        if (flow) {
+          const counts = new Map(arr(lostOf(q)?.by_stage).map((b) => [text(b.stage_id), Number(b.count) || 0]));
+          const top = lane.offsetTop;
+          for (const s of arr(q.stages)) {
+            if (!(counts.get(s.id) > 0)) continue;
+            const b = boxOf(stageSel(s.id)); if (!b) continue;
+            paths.push(`<path class="crm-ov-edge is-drop" d="M${b.cx},${b.b} L${b.cx},${top}" data-from="${escHtml(s.id)}" data-to="lost"/>`);
+          }
+        }
+      }
+      const setStyle = (el, prop, value) => { if (el.style[prop] !== value) el.style[prop] = value; };
+      for (const { lane, left, width, label, groups } of lanes) {
+        setStyle(lane, 'left', `${left}px`); setStyle(lane, 'width', `${Math.max(0, width)}px`);
+        const tag = lane.querySelector('.crm-ov-lost-label'); if (tag) setStyle(tag, 'minWidth', label ? `${label}px` : '');
+        for (const { g, box } of groups) if (box) setStyle(g, 'left', `${box.cx - left}px`);
+      }
       // From the children's layout boxes, not scrollWidth: a stage still sliding in (a transform) would count there.
       let wide = surface.clientWidth, tall = surface.clientHeight;
       for (const child of surface.children) {
@@ -728,7 +822,7 @@
     /** Hovering a stage, exit, edge or the entry brings the arrows that touch it forward; the others dim. */
     function emphasize(el){
       const svg = host.querySelector('.crm-ov-arrows'); if (!svg) return;
-      const ids = !el ? [] : el.dataset.ovStage ? [el.dataset.ovStage] : el.dataset.ovExit ? [`exit:${el.dataset.ovExit}`] : el.dataset.ovEntry !== undefined ? ['entry'] : [];
+      const ids = !el ? [] : el.dataset.ovLostStage ? [el.dataset.ovLostStage.replace(/^~/, '')] : el.dataset.ovLost !== undefined ? ['lost'] : el.dataset.ovStage ? [el.dataset.ovStage] : el.dataset.ovExit ? [`exit:${el.dataset.ovExit}`] : el.dataset.ovEntry !== undefined ? ['entry'] : [];
       let any = false;
       for (const path of svg.querySelectorAll('.crm-ov-edge')) {
         const hot = el?.dataset.ovEdge ? path === el : ids.some((id) => path.dataset.from === id || path.dataset.to === id);
@@ -751,6 +845,25 @@
         const edge = q && (key.startsWith('x') ? arr(q.exits)[Number(key.slice(1))] : arr(q.edges)[Number(key.slice(1))]);
         return edge ? edgeModel(q, edge, key.startsWith('x')) : null;
       }
+      if (el.dataset.ovLost !== undefined || el.dataset.ovLostStage) {
+        const raw = el.dataset.ovLostStage || '', linked = (el.dataset.ovLost ?? raw).startsWith('~'), q = linked ? o?.q : p;
+        const lost = lostOf(q); if (!lost) return null;
+        const L = ctx.L, stageId = linked ? raw.slice(1) : raw, s = stageId ? stageById(q, stageId) : null;
+        const by = s ? arr(lost.by_stage).find((b) => text(b.stage_id) === s.id) || {} : null;
+        // The automations that mark leads lost: the lane's refs and those of the automated "lost" exits it replaces.
+        const refs = new Set([...arr(lost.refs), ...arr(q.exits).filter((x) => text(obj(x.to).kind) === 'lost').flatMap((x) => arr(x.refs))]);
+        const templateId = text(q.template_id);
+        return {
+          title: s ? L('ov_lost_from', 'Lost from {stage}', { stage: s.title }) : L('ov_lost_lane', 'Lost · last {n} days', { n: Number(lost.window_days) || 30 }),
+          color: s ? s.color : '#d92d20', kindLabel: L('ov_lost_kind', 'Lost'),
+          stats: [[L('ov_lost_count', 'Leads lost'), Number(s ? by.count : lost.total || 0).toLocaleString()], [L('ov_lost_value', 'Value lost'), money(s ? by.value_cents : lost.value_cents)]],
+          reasons: s ? arr(by.reasons) : arr(lost.reasons),
+          automationCount: refs.size,
+          loadEntries: ctx.map?.automations_visible && refs.size ? () => readInventory(ctx.orgId, templateId).then((entries) => entries.filter((e) => refs.has(e.ref))) : null,
+          openAutomations: refs.size ? () => ctx.openAutomations(templateId ? { template_id: templateId } : {}) : null,
+          showRows: () => ctx.showLost()
+        };
+      }
       if (el.dataset.ovEntry !== undefined) return { title: text(p.entry?.label) || ctx.L('ov_new_leads', 'New leads'), stats: [[ctx.L('ov_count', 'Rows'), Number(p.entry?.count || 0).toLocaleString()]],
         automationCount: Number(p.entry?.automations) || 0,
         loadEntries: ctx.map?.automations_visible && Number(p.entry?.automations) && p.kind === 'scope' ? () => readInventory(ctx.orgId, '').then((entries) => entries.filter((e) => text(obj(e.group).kind) === 'new_leads')) : null,
@@ -758,7 +871,7 @@
         showRows: () => ctx.showRows({ field: 'stage_id', value: '', label: text(p.entry?.label) || ctx.L('ov_new_leads', 'New leads') }) };
       return null;
     }
-    const hit = (event) => event.target.closest?.('[data-ov-stage], [data-ov-exit], [data-ov-edge], [data-ov-entry]');
+    const hit = (event) => event.target.closest?.('[data-ov-stage], [data-ov-exit], [data-ov-edge], [data-ov-entry], [data-ov-lost], [data-ov-lost-stage]');
     const hoverable = () => window.matchMedia?.('(hover: hover)').matches !== false;
     function onOver(event){ const el = hit(event); if (!el || !hoverable()) return; emphasize(el); card.keep(); const m = modelFor(el); if (m) card.open(el, m); }
     function onOut(event){ const el = hit(event); if (el && !el.contains(event.relatedTarget)) { if (!hit({ target: event.relatedTarget || host })) emphasize(null); card.soon(); } }
@@ -797,7 +910,7 @@
     let last = '';
     return {
       update(next){
-        const key = JSON.stringify([next.style, [...arr(next.map?.pipelines), ...arr(next.map?.linked)].map((p) => [p.id, p.stages.map((s) => [s.id, s.count, s.value_cents, s.avg_days_in_stage, s.column, s.automations]), p.edges, p.exits, p.entry]), pipelinesOf(next).map((p) => [p.id, p.stages.map((s) => [s.id, s.count, s.value_cents])])]);
+        const key = JSON.stringify([next.style, [...arr(next.map?.pipelines), ...arr(next.map?.linked)].map((p) => [p.id, p.stages.map((s) => [s.id, s.count, s.value_cents, s.avg_days_in_stage, s.column, s.automations]), p.edges, p.exits, p.entry, p.lost]), pipelinesOf(next).map((p) => [p.id, p.stages.map((s) => [s.id, s.count, s.value_cents])])]);
         ctx = next;
         if (key === last) { scheduleArrows(); return; }
         last = key; render();
@@ -942,7 +1055,10 @@
         head: body?.closest?.('.crm-ov-tile')?.querySelector('[data-ov-head]') || null,
         openDrawer: (id) => options.openDrawer(id), openAutomations: (scope) => options.openAutomations(scope),
         listActions: window.FirstMateListActions || null,
-        showRows: (patch) => showRows(patch), clearFocus: () => { focus = null; updateAll(); },
+        showRows: (patch) => showRows(patch),
+        // The leads lost lately: the "Lost in the last 30 days" view, or the same filter on this one.
+        showLost: () => options.showLost ? options.showLost() : showRows(null),
+        clearFocus: () => { focus = null; updateAll(); },
         refresh: () => options.refresh?.()
       };
     }

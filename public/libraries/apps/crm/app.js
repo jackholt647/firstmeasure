@@ -695,6 +695,12 @@
           const rule = text(patch?.value) ? { field: patch.field, operator: 'in', value: [patch.value] } : { field: patch.field, operator: 'is_missing' };
           def.layout = 'list'; def.filter = { ...(def.filter || { match:'all' }), match: def.filter?.match || 'all', rules: [...arr(def.filter?.rules), rule] };
         }),
+        // The pipeline's Lost lane: the "Lost in the last 30 days" view, or (without it) this view as that list.
+        showLost: () => {
+          const preset = state.views.find((v) => v.preset_key === 'lost_recently');
+          if (preset) return openView(preset.id);
+          return changeDraft((def) => { def.layout = 'list'; def.group_by = ''; def.filter = { match:'all', rules:[{ field:'state', operator:'in', value:['lost'] }, { field:'lost_at', operator:'after', value:'now-30d' }] }; });
+        },
         refresh: () => query({ quiet: true })
       });
       overview = { handle, content, node };
