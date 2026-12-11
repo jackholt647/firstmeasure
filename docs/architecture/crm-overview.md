@@ -142,10 +142,13 @@ arrows over the gaps; exits (won/lost/another pipeline) as end caps on the right
 **Flowchart style**: equal nodes joined by arrows, branching like a tree.
 
 **Opening a hand-off** (both styles): an exit to a pipeline the map has (`linked`, or another of the view's
-pipelines) carries an expand button. It draws that pipeline after this one in the same widget: a dashed seam
-labelled with its name (and a close button), then its stages and its own exits. The hand-off's arrow runs from the
-stage it leaves (the last one or one partway through) over the other exits into the seam. One is open at a time:
-another expand replaces it. It is a view-time toggle in the widget, never part of the saved view. Its stages show
+pipelines) carries an expand button (»). It draws that pipeline after this one in the same widget: a thin divider
+with "<name> pipeline" on top, then its stages and its own exits. Every exit stays in the list and is drawn the same
+way: the open one is selected (accent border and fill) and its » becomes the close button. A stage fans out to its
+exits with one solid curve and colour; only the open one carries on, dashed, from its pill across the divider into the
+opened pipeline's first stages. When space is tight (a hand-off open, or a narrow widget) an exit drops "Starts" and
+shows the pipeline's name; only then is the name ellipsized, and the full label stays in its aria-label and hover
+card. One is open at a time: another expand replaces it. It is a view-time toggle in the widget, never part of the saved view. Its stages show
 counts only when the view's rows are in them, and their cards and automations work as the first pipeline's do.
 
 **Hover / focus** on a stage: a card with count, value, average days, and its automations in plain

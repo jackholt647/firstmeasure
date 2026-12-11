@@ -94,9 +94,8 @@
   .crm-ov-stage.fm-stage-col{padding:9px 8px 8px}
   .crm-ov-stage-count{font-size:20px}
   .crm-ov-stage-title{font-size:11px}
-  .crm-ov-exits{min-width:0;max-width:120px}
-  .crm-ov-exit{height:auto;min-height:28px;padding:4px 8px 4px 7px;white-space:normal;line-height:1.2;font-size:11px;text-align:left}
-  .crm-ov-exit span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .crm-ov-exits{flex:0 0 auto;min-width:0;max-width:140px}
+  .crm-ov-exit{height:auto;min-height:28px;padding:4px 8px 4px 7px;line-height:1.2;font-size:11px;text-align:left}
 }
 .crm-ov-stage.fm-stage-col{flex:1 1 0;min-height:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;padding:12px 12px 10px;text-align:left;font:inherit;cursor:pointer;overflow:hidden}
 .crm-ov-stage:hover,.crm-ov-stage:focus-visible,.crm-ov-stage[aria-expanded="true"]{border-color:var(--stage-color,#667085);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--stage-color,#667085) 16%,transparent),0 10px 24px rgba(15,23,42,.08)}
@@ -119,37 +118,47 @@
 .crm-ov-arrows{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
 .crm-ov-exit-wrap{display:flex;align-items:stretch;min-width:0}
 .crm-ov-exit-wrap>.crm-ov-exit{flex:1 1 auto;min-width:0;border-radius:0;border-right:0}
-.crm-ov-exit-wrap>.crm-ov-exit span{overflow:hidden;text-overflow:ellipsis}
 .crm-ov-expand{flex:none;display:inline-grid;place-items:center;width:28px;min-height:30px;padding:0;border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:0 99px 99px 0;background:var(--fm-surface,#fff);color:var(--crm-muted,#667085);font-size:11px;cursor:pointer}
 .crm-ov-expand:hover,.crm-ov-expand:focus-visible{background:var(--crm-hover,#f2f4f7);color:var(--primary-readable,#b42318);outline:none}
 .crm-ov-exit-wrap.is-flow>.crm-ov-node.is-exit{border-radius:99px 0 0 99px;border-right:0;max-width:none;min-width:0}
 .crm-ov-exit-wrap.is-flow>.crm-ov-expand{min-height:36px}
-/* The seam between a pipeline and the one its hand-off opens: a dashed rule with the opened pipeline's name. */
-.crm-ov-seam{position:relative;flex:0 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:0 2px;z-index:1}
-.crm-ov-seam::before{content:'';position:absolute;top:0;bottom:0;left:50%;border-left:2px dashed color-mix(in srgb,var(--crm-accent-ink,#d93025) 45%,transparent)}
-.crm-ov-seam-label{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;max-width:96px;padding:6px 8px;border-radius:10px;background:var(--fm-surface,#fff);border:1px solid color-mix(in srgb,var(--crm-accent-ink,#d93025) 35%,transparent);color:var(--crm-accent-ink,#d93025);font-size:11px;font-weight:800;text-align:center;line-height:1.2}
-.crm-ov-seam-label span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.crm-ov-seam-close{position:relative;display:inline-grid;place-items:center;width:24px;height:24px;padding:0;border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:99px;background:var(--fm-surface,#fff);color:var(--crm-muted,#667085);font-size:11px;cursor:pointer}
-.crm-ov-seam-close:hover,.crm-ov-seam-close:focus-visible{background:var(--crm-hover,#f2f4f7);color:var(--fm-text,#101828);outline:none}
-.crm-ov-fcol.is-seam{flex:0 0 auto;min-width:0;align-self:stretch}
-.crm-ov-board.is-open{gap:8px}
+/* An exit's label. When space is tight a hand-off drops "Starts" and shows the pipeline's name; only then is the name
+   ellipsized (the full label is the pill's aria-label and its hover card). */
+.crm-ov-exit-full,.crm-ov-exit-short{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .crm-ov-exit-short{display:none}
-.crm-ov-board.is-open .crm-ov-exit-full{display:none}
-.crm-ov-board.is-open .crm-ov-exit-short{display:inline}
-.crm-ov-board.is-open .crm-ov-exit{height:auto;min-height:30px;padding:4px 8px 4px 7px;white-space:normal;line-height:1.2;font-size:11.5px}
-.crm-ov-board.is-open .crm-ov-exit-wrap>.crm-ov-exit span{overflow:visible;overflow-wrap:anywhere}
+:is(.crm-ov-board,.crm-ov-flow).is-open .crm-ov-exit-full:not(.is-only){display:none}
+:is(.crm-ov-board,.crm-ov-flow).is-open .crm-ov-exit-short{display:inline}
+:is(.crm-ov-board,.crm-ov-flow).is-open .crm-ov-exit-full.is-only{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+@container crm-ov-pipe (max-width:760px){
+  .crm-ov-exit-full:not(.is-only){display:none}
+  .crm-ov-exit-short{display:inline}
+  .crm-ov-exit-full.is-only{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+}
+/* The open hand-off's pill: selected, its » turned into the close button. It stays in the list with the others. */
+.crm-ov-exit-wrap.is-selected>:is(.crm-ov-exit,.crm-ov-node.is-exit,.crm-ov-expand){border-color:var(--crm-accent-ink,#d93025);background:color-mix(in srgb,var(--crm-accent-ink,#d93025) 7%,var(--fm-surface,#fff));color:var(--crm-accent-ink,#d93025)}
+.crm-ov-exit-wrap.is-selected>.crm-ov-expand:hover,.crm-ov-exit-wrap.is-selected>.crm-ov-expand:focus-visible{background:color-mix(in srgb,var(--crm-accent-ink,#d93025) 16%,var(--fm-surface,#fff))}
+.crm-ov-exit,.crm-ov-expand,.crm-ov-node.is-exit{transition:transform .16s ease-out,background-color .16s ease-out,border-color .16s ease-out}
+/* The seam: a thin divider between the two pipelines, the opened one's name on top of it. */
+.crm-ov-board.is-open,.crm-ov-flow.is-open{padding-top:22px}
+.crm-ov-seam{position:relative;flex:0 0 1px;align-self:stretch;width:1px;min-width:0;margin:0 6px;background:color-mix(in srgb,var(--crm-accent-ink,#d93025) 45%,transparent)}
+.crm-ov-seam-label{position:absolute;bottom:100%;left:0;display:inline-flex;align-items:center;gap:5px;margin-bottom:4px;padding-left:1px;white-space:nowrap;font-size:10.5px;font-weight:800;letter-spacing:.02em;color:var(--crm-accent-ink,#d93025);line-height:1.2}
+.crm-ov-seam-label i{font-size:9.5px}
+.crm-ov-fcol.is-seam{flex:0 0 1px;min-width:0;width:1px;align-self:stretch;gap:0}
+.crm-ov-board.is-open{gap:8px}
+.crm-ov-board.is-open .crm-ov-exit{height:auto;min-height:30px;padding:4px 8px 4px 7px;line-height:1.2;font-size:11.5px}
 .crm-ov-board.is-open .crm-ov-entry{padding:8px}
 /* A stage's name stays readable beside an opened pipeline: whole words on up to two lines. */
 .crm-ov-board.is-open .crm-ov-stage-title{font-size:11.5px;line-height:1.2;white-space:normal;hyphens:manual;overflow-wrap:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-height:2.4em}
-/* Two pipelines share the width: a column is as narrow as its longest word (names wrap, never split). */
+/* Two pipelines share the width: a column is as narrow as its longest word (names wrap, never split). The exits
+   column is as wide as its widest pill, so every pill has room for its pipeline's name. */
 .crm-ov-board.is-open .crm-ov-col{min-width:min-content}
-.crm-ov-board.is-open .crm-ov-exits{min-width:0;max-width:130px}
+.crm-ov-board.is-open .crm-ov-exits{flex:0 0 auto;min-width:0;max-width:150px;margin-left:10px}
 .crm-ov-board.is-open .crm-ov-stage.fm-stage-col{padding:10px 8px 8px}
 .crm-ov-flow.is-open{gap:26px}
 .crm-ov-flow.is-open .crm-ov-fcol:not(.is-seam){min-width:76px}
+.crm-ov-flow.is-open .crm-ov-fcol.is-exits{flex:0 0 auto;max-width:170px}
 .crm-ov-col.is-linked .crm-ov-stage,.crm-ov-fcol.is-linked .crm-ov-node{background:color-mix(in srgb,var(--stage-color,#667085) 4%,var(--fm-surface,#fff))}
 @container crm-ov-pipe (max-width:760px){
-  .crm-ov-seam-label{max-width:72px;padding:5px 6px;font-size:10.5px}
   .crm-ov-expand{width:24px}
 }
 .crm-ov-edge{fill:none;stroke-width:1.6}
@@ -158,6 +167,11 @@
 .crm-ov-edge.is-automatic:hover{stroke-width:3}
 .crm-ov-head.is-order{fill:var(--crm-line-strong,#c4cbd6)}
 .crm-ov-head.is-automatic{fill:var(--crm-accent-ink,#d93025)}
+/* A stage fanning out to its exits: one solid curve and colour for all of them. Only the open hand-off's continuation is
+   dashed (automatic). */
+.crm-ov-edge.is-fanout{stroke:var(--crm-faint,#98a2b3);pointer-events:stroke;cursor:pointer}
+.crm-ov-edge.is-fanout:hover,.crm-ov-edge.is-hot.is-fanout{stroke:var(--crm-muted,#667085);stroke-width:2.2}
+.crm-ov-head.is-fanout{fill:var(--crm-faint,#98a2b3)}
 .crm-ov-flow{position:relative;display:flex;align-items:center;gap:44px;min-width:min-content;padding:10px 4px}
 .crm-ov-fcol{display:flex;flex-direction:column;gap:14px;justify-content:center;flex:0 1 160px;min-width:84px}
 .crm-ov-fcol>.crm-ov-node{width:100%}
@@ -539,22 +553,27 @@
       return `<div class="crm-ov-empty"><i class="fas fa-diagram-next" aria-hidden="true"></i><p>${escHtml(contacts ? L('ov_group_for_pipeline', 'Group by a field to see a pipeline') : L('ov_no_pipeline', 'No pipeline for these rows yet'))}</p></div>`;
     }
 
-    /** An exit button; one that hands off to a pipeline the map has gets an expand button beside it. */
-    function exitHtml(p, x, flow, prefix = ''){
+    /**
+     * An exit pill. Every exit is drawn the same way, open or not. One that hands off to a pipeline the map has carries
+     * that pipeline's name as its short label (shown when space is tight: "Starts" goes first, then the name is
+     * ellipsized; the full label stays in the aria-label and the hover card) and a » that opens it after this one. The
+     * open one is selected, and its » closes it.
+     */
+    function exitHtml(p, x, flow, prefix = '', selected = false){
       const L = ctx.L, esc = escHtml;
       const target = prefix ? null : targetOf(p, x);
+      const title = target ? `<span class="crm-ov-exit-full">${esc(x.label)}</span><span class="crm-ov-exit-short">${esc(target.label)}</span>` : `<span class="crm-ov-exit-full is-only">${esc(x.label)}</span>`;
       const inner = flow
-        ? `<button type="button" class="crm-ov-node is-exit is-${esc(x.kind)}" data-ov-exit="${esc(prefix + x.key)}" aria-haspopup="dialog"><i class="fas ${exitIcon(x.kind)}" aria-hidden="true"></i><span class="crm-ov-node-title">${esc(x.label)}</span></button>`
-        : `<button type="button" class="crm-ov-exit is-${esc(x.kind)}" data-ov-exit="${esc(prefix + x.key)}" aria-haspopup="dialog"${target ? ` aria-label="${esc(x.label)}"` : ''}><i class="fas ${exitIcon(x.kind)}" aria-hidden="true"></i>${target ? `<span class="crm-ov-exit-full">${esc(x.label)}</span><span class="crm-ov-exit-short">${esc(target.label)}</span>` : `<span>${esc(x.label)}</span>`}</button>`;
+        ? `<button type="button" class="crm-ov-node is-exit is-${esc(x.kind)}" data-ov-exit="${esc(prefix + x.key)}" aria-haspopup="dialog" aria-label="${esc(x.label)}"><i class="fas ${exitIcon(x.kind)}" aria-hidden="true"></i><span class="crm-ov-node-title">${title}</span></button>`
+        : `<button type="button" class="crm-ov-exit is-${esc(x.kind)}" data-ov-exit="${esc(prefix + x.key)}" aria-haspopup="dialog" aria-label="${esc(x.label)}"><i class="fas ${exitIcon(x.kind)}" aria-hidden="true"></i>${title}</button>`;
       if (!target) return inner;
-      const label = L('ov_expand_pipeline', 'Show {name} after this', { name: target.label });
-      return `<span class="crm-ov-exit-wrap${flow ? ' is-flow' : ''}">${inner}<button type="button" class="crm-ov-expand" data-ov-expand="${esc(x.key)}" aria-expanded="false" aria-label="${esc(label)}" data-fm-tooltip="${esc(label)}"><i class="fas fa-angles-right" aria-hidden="true"></i></button></span>`;
+      const label = selected ? L('ov_collapse_pipeline', 'Close {name}', { name: target.label }) : L('ov_expand_pipeline', 'Show {name} after this', { name: target.label });
+      return `<span class="crm-ov-exit-wrap${flow ? ' is-flow' : ''}${selected ? ' is-selected' : ''}">${inner}<button type="button" class="crm-ov-expand" data-ov-expand="${esc(x.key)}" aria-expanded="${selected}" aria-label="${esc(label)}" data-fm-tooltip="${esc(label)}"><i class="fas ${selected ? 'fa-xmark' : 'fa-angles-right'}" aria-hidden="true"></i></button></span>`;
     }
-    /** The seam between a pipeline and the one it hands off to: the hand-off's name, and closing it. */
+    /** The seam between a pipeline and the one it hands off to: a thin divider, with the opened pipeline's name on top. */
     function seamHtml(o, flow){
       const L = ctx.L, esc = escHtml;
-      const close = L('ov_collapse_pipeline', 'Close {name}', { name: o.q.label });
-      return `<div class="crm-ov-seam${flow ? ' crm-ov-fcol is-seam' : ''}" data-ov-seam><span class="crm-ov-seam-label"><i class="fas fa-diagram-next" aria-hidden="true"></i><span>${esc(o.q.label)}</span></span><button type="button" class="crm-ov-seam-close" data-ov-collapse aria-label="${esc(close)}" data-fm-tooltip="${esc(close)}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>`;
+      return `<div class="crm-ov-seam${flow ? ' crm-ov-fcol is-seam' : ''}" data-ov-seam><span class="crm-ov-seam-label"><i class="fas fa-diagram-next" aria-hidden="true"></i>${esc(L('ov_seam_pipeline', '{name} pipeline', { name: o.q.label }))}</span></div>`;
     }
     function boardStages(p, linked){
       const L = ctx.L, esc = escHtml;
@@ -570,8 +589,8 @@
       const L = ctx.L, esc = escHtml;
       const entry = hasEntry(p) ? `<div class="crm-ov-entry" data-ov-entry tabindex="0"><i class="fas fa-inbox" aria-hidden="true"></i><b>${esc(Number(p.entry.count || 0).toLocaleString())}</b><span>${esc(text(p.entry.label) || L('ov_new_leads', 'New leads'))}</span>${entryChip(p)}</div>` : '';
       const o = opened(p);
-      const exits = exitsOf(p).filter((x) => !o || x.key !== o.x.key);
-      const caps = exits.length ? `<div class="crm-ov-exits">${exits.map((x) => exitHtml(p, x, false)).join('')}</div>` : '';
+      const exits = exitsOf(p);
+      const caps = exits.length ? `<div class="crm-ov-exits">${exits.map((x) => exitHtml(p, x, false, '', x.key === o?.x.key)).join('')}</div>` : '';
       const after = o ? `${seamHtml(o, false)}${boardStages(o.q, true)}${exitsOf(o.q).length ? `<div class="crm-ov-exits is-linked">${exitsOf(o.q).map((x) => exitHtml(o.q, x, false, '~')).join('')}</div>` : ''}` : '';
       return `<div class="crm-ov-board-scroll"><div class="crm-ov-board${o ? ' is-open' : ''}">${entry}${boardStages(p, false)}${caps}${after}<svg class="crm-ov-arrows" aria-hidden="true"></svg></div></div>`;
     }
@@ -583,9 +602,9 @@
     function flowHtml(p){
       const L = ctx.L, esc = escHtml;
       const o = opened(p);
-      const exits = exitsOf(p).filter((x) => !o || x.key !== o.x.key);
+      const exits = exitsOf(p);
       const entry = hasEntry(p) ? `<div class="crm-ov-fcol"><div class="crm-ov-node is-entry" data-ov-entry tabindex="0"><span class="crm-ov-node-title">${esc(text(p.entry.label) || L('ov_new_leads', 'New leads'))}</span><b>${esc(Number(p.entry.count || 0).toLocaleString())}</b>${Number(p.entry.automations) ? `<span class="crm-ov-node-auto"><i class="fas fa-bolt" aria-hidden="true"></i>${Number(p.entry.automations)}</span>` : ''}</div></div>` : '';
-      const caps = exits.length ? `<div class="crm-ov-fcol is-exits">${exits.map((x) => exitHtml(p, x, true)).join('')}</div>` : '';
+      const caps = exits.length ? `<div class="crm-ov-fcol is-exits">${exits.map((x) => exitHtml(p, x, true, '', x.key === o?.x.key)).join('')}</div>` : '';
       const after = o ? `${seamHtml(o, true)}${flowStages(o.q, true)}${exitsOf(o.q).length ? `<div class="crm-ov-fcol is-exits is-linked">${exitsOf(o.q).map((x) => exitHtml(o.q, x, true, '~')).join('')}</div>` : ''}` : '';
       return `<div class="crm-ov-flow-scroll"><div class="crm-ov-flow${o ? ' is-open' : ''}">${entry}${flowStages(p, false)}${caps}${after}<svg class="crm-ov-arrows" aria-hidden="true"></svg></div></div>`;
     }
@@ -621,11 +640,18 @@
         paths.push(`<path class="crm-ov-edge is-${kind}" d="${d}" marker-end="url(#crm-ov-head-${kind})"${key ? ` data-ov-edge="${escHtml(key)}"` : ''}${ends(from, to)}/>`);
       };
       const o = opened(p);
-      // Up from the stage, along the top of the board and down into the seam's label.
-      const over = (a, b, key, from) => {
+      // A stage fanning out to its exit pills: one curve and colour for every exit, from the stage's middle to each
+      // pill's middle, the head landing on the pill's edge.
+      const fan = (a, b, key, from, to) => {
         if (!a || !b) return;
-        const x1 = a.r, y1 = a.t + 14, x2 = b.l, y2 = b.cy, top = 3;
-        paths.push(`<path class="crm-ov-edge is-automatic is-handoff" d="M${x1},${y1} C${x1 + 14},${y1} ${x1 + 14},${top} ${x1 + 28},${top} L${x2 - 28},${top} C${x2 - 12},${top} ${x2 - 12},${y2} ${x2 - 2},${y2}" marker-end="url(#crm-ov-head-automatic)" data-ov-edge="${escHtml(key)}"${ends(from, 'seam')}/>`);
+        const x1 = a.r, y1 = a.cy, x2 = b.l - 1, y2 = b.cy, mx = x1 + Math.max(8, (x2 - x1) / 2);
+        paths.push(`<path class="crm-ov-edge is-fanout" d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}" marker-end="url(#crm-ov-head-fanout)" data-ov-edge="${escHtml(key)}"${ends(from, to)}/>`);
+      };
+      // The selected pill carrying on, dashed, across the divider into the first stages of the pipeline it opened.
+      const carry = (a, b, key, from, to) => {
+        if (!a || !b) return;
+        const x1 = a.r, y1 = a.cy, x2 = b.l, y2 = flow ? b.cy : Math.min(Math.max(a.cy, b.t + 14), b.b - 14), mx = (x1 + x2) / 2;
+        paths.push(`<path class="crm-ov-edge is-automatic is-handoff" d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2 - 2},${y2}" marker-end="url(#crm-ov-head-automatic)" data-ov-edge="${escHtml(key)}"${ends(from, to)}/>`);
       };
       const edgesOf = (q, prefix) => arr(q.edges).forEach((e, i) => {
         if (e.kind === 'order' && !flow) return;
@@ -635,9 +661,7 @@
       });
       const exitsTo = (q, prefix) => exitsOf(q).forEach((x) => x.edges.forEach((edge) => {
         const index = arr(q.exits).indexOf(edge);
-        // The open hand-off runs over the top of the other exits, across to the seam before the pipeline it opens.
-        if (!prefix && o && x.key === o.x.key) { over(boxOf(stageSel(edge.from)), boxOf('[data-ov-seam] .crm-ov-seam-label'), `x${index}`, edge.from); return; }
-        line(boxOf(stageSel(edge.from)), boxOf(`[data-ov-exit="${CSS.escape(prefix + x.key)}"]`), 'automatic', `${prefix}x${index}`, edge.from, `exit:${prefix + x.key}`);
+        fan(boxOf(stageSel(edge.from)), boxOf(`[data-ov-exit="${CSS.escape(prefix + x.key)}"]`), `${prefix}x${index}`, edge.from, `exit:${prefix + x.key}`);
       }));
       edgesOf(p, '');
       if (hasEntry(p)) { const first = columnsOf(p)[0] || []; if (flow) first.forEach((s) => line(boxOf('[data-ov-entry]'), boxOf(stageSel(s.id)), 'order', '', 'entry', s.id)); }
@@ -645,8 +669,9 @@
       if (o) {
         edgesOf(o.q, '~');
         exitsTo(o.q, '~');
-        // From the seam into the stages the opened pipeline starts with.
-        (columnsOf(o.q)[0] || []).forEach((s) => line(boxOf('[data-ov-seam]'), boxOf(stageSel(s.id)), 'order', '', 'seam', s.id));
+        // From the selected pill (its close button is its right end) into the stages the opened pipeline starts with.
+        const pill = boxOf(`.crm-ov-exit-wrap.is-selected`), index = arr(p.exits).indexOf(o.x.edges[0]);
+        (columnsOf(o.q)[0] || []).forEach((s) => carry(pill, boxOf(stageSel(s.id)), `x${index}`, `exit:${o.x.key}`, s.id));
       }
       // From the children's layout boxes, not scrollWidth: a stage still sliding in (a transform) would count there.
       let wide = surface.clientWidth, tall = surface.clientHeight;
@@ -655,7 +680,7 @@
         wide = Math.max(wide, child.offsetLeft + child.offsetWidth); tall = Math.max(tall, child.offsetTop + child.offsetHeight);
       }
       svg.setAttribute('width', String(wide)); svg.setAttribute('height', String(tall));
-      svg.innerHTML = `<defs>${['order', 'automatic'].map((k) => `<marker id="crm-ov-head-${k}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" class="crm-ov-head is-${k}"/></marker>`).join('')}</defs>${paths.join('')}`;
+      svg.innerHTML = `<defs>${['order', 'automatic', 'fanout'].map((k) => `<marker id="crm-ov-head-${k}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" class="crm-ov-head is-${k}"/></marker>`).join('')}</defs>${paths.join('')}`;
       // A hand-off just opened is scrolled into view when the two pipelines are wider than the widget.
       if (reveal) {
         reveal = false;
