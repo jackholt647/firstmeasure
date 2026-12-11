@@ -151,7 +151,14 @@
     }) || null) : listActionSurfaces;
 
     function normalizedDefinition(def = {}){
-      return { filter: def.filter || { match:'all', rules:[] }, sort: arr(def.sort), group_by: text(def.group_by), layout: text(def.layout) || 'list', columns: arr(def.columns) };
+      const widgets = arr(def.overview?.widgets);
+      return { filter: def.filter || { match:'all', rules:[] }, sort: arr(def.sort), group_by: text(def.group_by), layout: text(def.layout) || 'list', columns: arr(def.columns), ...(widgets.length ? { overview: { widgets } } : {}) };
+    }
+    /** What /query is sent: an overview reads its rows as a board does (grouped, up to 500); `overview` is the view's alone. */
+    function queryDefinition(definition, collection){
+      const { overview, ...rest } = definition;
+      const grouped = rest.layout === 'board' || rest.layout === 'overview';
+      return { ...rest, layout: rest.layout === 'overview' ? 'board' : rest.layout, ...(grouped && !rest.group_by ? { group_by: defaultGroup(collection) } : {}) };
     }
 
     // ---- Loading --------------------------------------------------------------
@@ -181,7 +188,8 @@
     }
 
     function blankDraft(collection){
-      return { id:'', name: L('untitled_view', 'New view'), collection, definition: { filter:{ match:'all', rules:[] }, sort:[], group_by:'', layout:'list', columns:[] } };
+      // A new view starts as an overview (docs/architecture/crm-overview.md).
+      return { id:'', name: L('untitled_view', 'New view'), collection, definition: { filter:{ match:'all', rules:[] }, sort:[], group_by:'', layout:'overview', columns:[] } };
     }
 
     async function loadCounts(){
@@ -215,7 +223,7 @@
       const layout = definition.layout;
       try {
         const result = await api().query(orgId, {
-          collection: draft.collection, definition: { ...definition, ...(layout === 'board' && !definition.group_by ? { group_by: defaultGroup(draft.collection) } : {}) },
+          collection: draft.collection, definition: queryDefinition(definition, draft.collection),
           search: state.search, offset: options.append ? state.offset : 0, limit: layout === 'list' ? 100 : 500
         });
         if (ticket !== state.sequence) return;
@@ -304,7 +312,8 @@
       const draft = state.draft; if (!draft) return;
       const def = normalizedDefinition(draft.definition);
       const info = collectionInfo(draft.collection);
-      const layouts = draft.collection === 'appointments' ? [['list', 'fa-list', L('list', 'List')], ['calendar', 'fa-calendar-day', L('agenda', 'Agenda')], ['board', 'fa-table-columns', L('board', 'Board')]] : [['list', 'fa-list', L('list', 'List')], ['board', 'fa-table-columns', L('board', 'Board')]];
+      const overviewLayout = ['overview', 'fa-chart-pie', L('ov_layout', 'Overview')];
+      const layouts = draft.collection === 'appointments' ? [['list', 'fa-list', L('list', 'List')], ['calendar', 'fa-calendar-day', L('agenda', 'Agenda')], ['board', 'fa-table-columns', L('board', 'Board')], overviewLayout] : [['list', 'fa-list', L('list', 'List')], ['board', 'fa-table-columns', L('board', 'Board')], overviewLayout];
       const total = state.result?.total;
       head.innerHTML = `
         ${titleHtml(draft.definition?.icon || info.icon || 'fa-list', draft.name, total == null ? '' : countLabel(draft.collection, total), aiTag(draft))}
@@ -395,6 +404,9 @@
       const content = host.querySelector('.crm-content'); if (!content) return;
       content.classList.remove('crm-fill');
       content.querySelector('.crm-loading')?.remove();
+      const isOverview = !state.error && !!state.result && normalizedDefinition(state.draft.definition).layout === 'overview';
+      if (!isOverview) destroyOverview();
+      if (isOverview) { renderOverview(content); renderBulkbar(); return; }
       if (state.error) { content.innerHTML = `<div class="crm-empty"><h3>${esc(L('query_failed_title', 'This view could not be loaded'))}</h3><p>${esc(state.error)}</p><button type="button" class="crm-btn" data-requery>${esc(L('try_again', 'Try again'))}</button></div>`; return; }
       const result = state.result; if (!result) { content.innerHTML = '<div class="crm-loading"></div>'; return; }
       const def = normalizedDefinition(state.draft.definition);
@@ -473,8 +485,16 @@
 
     // Board cards and columns are the shared stage board (GP-528, libraries/stage-board/stage-board.js, .fm-stage-*), the
     // same look and the same drag and drop as My Projects' Stages; crm.css "Board" keeps only what is the CRM's own.
+    /** Cards move on a board of stages, or of contacts grouped by a select field they can write (crm-overview.md, "Contact boards"). */
+    function boardMovable(){
+      const collection = state.draft?.collection;
+      if (collection === 'opportunities') return true;
+      if (collection !== 'contacts') return false;
+      const field = fieldByKey(normalizedDefinition(state.draft.definition).group_by);
+      return field?.type === 'select' && field.writable === true;
+    }
     function cardHtml(r, collection){
-      const draggable = collection === 'opportunities';
+      const draggable = boardMovable();
       const title = collection === 'contacts' ? r.name : collection === 'follow_ups' || collection === 'appointments' ? (r.contact_name || r.title) : (r.contact_name || r.title);
       const second = collection === 'opportunities' ? (r.title !== r.contact_name ? r.title : r.address) : collection === 'contacts' ? (r.phone || r.email) : (r.project_title || r.title);
       // A lead named by its address does not repeat the address under it.
@@ -504,7 +524,7 @@
         if (!groups.some((g) => !g.value) && result.rows.some((r) => !text(r.stage_id))) groups = [{ value:'', label:'', count:0, value_cents:0 }, ...groups];
       }
       const icon = fieldByKey(groupKey)?.type === 'user' ? 'fa-user' : groupKey === 'stage_id' ? 'fa-layer-group' : 'fa-tag';
-      const movable = state.draft.collection === 'opportunities';
+      const movable = boardMovable();
       const cols = groups.map((g) => {
         const rows = result.rows.filter((r) => value(r) === g.value);
         const label = g.value ? g.label : emptyGroupLabel(groupKey);
@@ -529,7 +549,7 @@
       const board = window.FirstMateStageBoard; if (!board) return;
       content.querySelectorAll('.crm-card[draggable="true"]').forEach((card) => board.bindCard(card, { payload: () => card.dataset.row, canStart: () => !state.moving }));
       content.querySelectorAll('.crm-col').forEach((col) => board.bindColumn(col, {
-        accepts: (rowId) => !!rowId && state.draft?.collection === 'opportunities',
+        accepts: (rowId) => !!rowId && boardMovable(),
         onDrop: (rowId) => { void moveCard(rowId, col.dataset.col); }
       }));
     }
@@ -541,7 +561,9 @@
       if (text(row[key]) === text(groupValue)) return;
       const [templateId, stageId] = text(groupValue).split(':');
       let refusal = '';
-      if (key === 'stage_id') { if (!templateId) refusal = L('cannot_unscope', 'A lead cannot be moved back to having no scope.'); }
+      const contactField = state.draft.collection === 'contacts' && boardMovable();
+      if (contactField) { /* the contact's own field, written below */ }
+      else if (key === 'stage_id') { if (!templateId) refusal = L('cannot_unscope', 'A lead cannot be moved back to having no scope.'); }
       else if (!(key.startsWith('cf.') && fieldByKey(key)?.type === 'user')) refusal = L('cannot_move', 'Cards on this board cannot be moved.');
       if (refusal) { toast(refusal, false); return; }
       const content = host.querySelector('.crm-content');
@@ -551,7 +573,8 @@
         apply: () => moveRowLocally(row, key, groupValue),
         render: () => renderView(),
         commit: async () => {
-          if (key === 'stage_id') {
+          if (contactField) await writeContactField(row.contact_id || row.id, key, groupValue);
+          else if (key === 'stage_id') {
             if (!row.plan_id || row.scope_template_id !== templateId) {
               const started = await window.PlatformAPI.scopes.startOnProject(orgId, row.project_id, templateId);
               const planId = text(started?.plan?.id);
@@ -583,6 +606,17 @@
         if (cents && to) to.value_cents = (Number(to.value_cents) || 0) - cents;
       };
     }
+    /** A contact's select field, through the contacts writer with the revision just read (a 409 says it changed elsewhere). */
+    async function writeContactField(contactId, key, value){
+      const contacts = window.PlatformAPI.contacts;
+      const read = await contacts.get(orgId, contactId);
+      const values = clone(obj(read?.contact?.custom_field_values));
+      const parts = (key.startsWith('cf.') ? key.slice(3) : key).split('.').filter(Boolean);
+      let node = values;
+      parts.slice(0, -1).forEach((part) => { node[part] = obj(node[part]); node = node[part]; });
+      if (value === '' || value == null) delete node[parts[parts.length - 1]]; else node[parts[parts.length - 1]] = value;
+      await contacts.update(orgId, contactId, { custom_field_values: values }, Number(read?.revision ?? read?.contact?.revision) || undefined);
+    }
     async function writeProjectField(projectId, path, value){
       const target = { scope:'project', organizationId: orgId, projectId };
       const read = await window.PlatformAPI.publication.read(orgId, { provider:'custom-fields-project', export:'contract', target });
@@ -592,6 +626,58 @@
       const written = await window.PlatformAPI.publication.invoke(orgId, 'custom-fields.project.write', target, { values:{ [path]: value }, expectedRevision: contract.value.recordRevision }, { idempotencyKey: uid() });
       const result = written.result || written;
       if (result.status && result.status !== 'succeeded') throw new Error(result.message || L('field_not_saved', 'The field could not be saved.'));
+    }
+
+    // ---- Overview (docs/architecture/crm-overview.md) -------------------------------------
+    // overview.js (with overview.css and the schedule widget) loads the first time an overview is shown.
+    let overview = null, overviewPending = null;
+    function overviewLibrary(){
+      if (window.FirstMateCrmOverview?.mount) return Promise.resolve();
+      if (!overviewPending) overviewPending = new Promise((resolve, reject) => {
+        const tag = document.createElement('script');
+        tag.src = SCRIPT_SRC ? SCRIPT_SRC.replace(/app\.js(\?.*)?$/, 'overview.js$1') : '../libraries/apps/crm/overview.js';
+        tag.onload = () => resolve();
+        tag.onerror = () => { overviewPending = null; reject(new Error(L('ov_missing', 'The overview could not be loaded.'))); };
+        document.head.appendChild(tag);
+      });
+      return overviewPending;
+    }
+    function renderOverview(content){
+      content.classList.add('crm-ov-host');
+      if (overview && overview.content === content && content.contains(overview.node)) {
+        overview.handle.update();
+        if (state.loading && !state.quietLoading) renderLoading();
+        return;
+      }
+      destroyOverview(); content.classList.add('crm-ov-host');
+      if (!window.FirstMateCrmOverview?.mount) {
+        content.innerHTML = '<div class="crm-loading"></div>';
+        overviewLibrary().then(() => { if (state.panel === 'view' && normalizedDefinition(state.draft?.definition).layout === 'overview') renderView(); },
+          (error) => { content.innerHTML = `<div class="crm-empty"><h3>${esc(error?.message || '')}</h3><button type="button" class="crm-btn" data-requery>${esc(L('try_again', 'Try again'))}</button></div>`; });
+        return;
+      }
+      const node = document.createElement('div');
+      node.className = 'crm-ov-mount';
+      content.replaceChildren(node);
+      const handle = window.FirstMateCrmOverview.mount(node, {
+        orgId, L, view: () => state.draft, result: () => state.result, search: () => state.search,
+        change: (widgets) => changeDraft((def) => { def.overview = { widgets }; }, { query: false }),
+        openDrawer: (rowId) => openDrawer(rowId),
+        openAutomations: (scope) => window.FirstMateCrmAutomations?.open?.(scope),
+        // With no list widget, Show these rows shows the view as a list filtered to them (an unsaved change).
+        showRows: (patch) => changeDraft((def) => {
+          const rule = text(patch?.value) ? { field: patch.field, operator: 'in', value: [patch.value] } : { field: patch.field, operator: 'is_missing' };
+          def.layout = 'list'; def.filter = { ...(def.filter || { match:'all' }), match: def.filter?.match || 'all', rules: [...arr(def.filter?.rules), rule] };
+        }),
+        refresh: () => query({ quiet: true })
+      });
+      overview = { handle, content, node };
+      if (state.loading && !state.quietLoading) renderLoading();
+    }
+    function destroyOverview(){
+      if (!overview) return;
+      try { overview.handle?.destroy?.(); } catch (_) { /* already gone */ }
+      overview.node.remove(); overview.content.classList.remove('crm-ov-host'); overview = null;
     }
 
     // ---- Events ----------------------------------------------------------------
@@ -952,7 +1038,12 @@
         if (!name) { error.hidden = false; nameInput.setAttribute('aria-invalid', 'true'); nameInput.focus(); return; }
         const button = el.querySelector('[data-nv-create]'); button.disabled = true;
         let view = null;
-        try { view = (await api().createView(orgId, { name, collection: chosen, definition: normalizedDefinition(blankDraft(chosen).definition), visibility:'private' })).view; }
+        const definition = normalizedDefinition(blankDraft(chosen).definition);
+        try { view = (await api().createView(orgId, { name, collection: chosen, definition, visibility:'private' }).catch((error) => {
+          // A server without the overview layout yet refuses it: the view starts as a list instead.
+          if (error?.status === 400) return api().createView(orgId, { name, collection: chosen, definition: { ...definition, layout: 'list' }, visibility:'private' });
+          throw error;
+        })).view; }
         catch (failure) { button.disabled = false; toast(failure?.message || L('save_failed', 'The view could not be saved.'), false); return; }
         closePop();
         await reloadViews();
@@ -1301,6 +1392,7 @@
 
     // ---- Panels: funnel, duplicates, sources, settings ------------------------------------
     function renderPanel(){
+      destroyOverview();
       fieldScope = null;
       host.querySelector('.crm-filterbar').hidden = true; host.querySelector('.crm-savebar').hidden = true; host.querySelector('.crm-bulkbar').hidden = true;
       const content = host.querySelector('.crm-content');
@@ -1907,7 +1999,7 @@
     const unregisterListHost = window.FirstMateLists?.registerHost?.({ isActive: () => host.isConnected && host.getClientRects().length > 0, open: (options) => openRunner(options) });
     const onListAction = () => loadLists();
     document.addEventListener('fm:list-actions:done', onListAction);
-    return { destroy(){ listActionSurfaces?.destroy(); closeWorklist(); unregisterListHost?.(); document.removeEventListener('fm:list-actions:done', onListAction); unregisterRoute?.(); window.removeEventListener('fm:app-subviews:updated', onSubviews); document.removeEventListener('keydown', onDocumentKey); document.removeEventListener('mousedown', onOutside, true); host.remove(); } };
+    return { destroy(){ destroyOverview(); listActionSurfaces?.destroy(); closeWorklist(); unregisterListHost?.(); document.removeEventListener('fm:list-actions:done', onListAction); unregisterRoute?.(); window.removeEventListener('fm:app-subviews:updated', onSubviews); document.removeEventListener('keydown', onDocumentKey); document.removeEventListener('mousedown', onOutside, true); host.remove(); } };
   }
 
   function ensureStyles(){
