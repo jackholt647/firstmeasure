@@ -1,3 +1,4 @@
+/* Change STYLE_REV in app.js (ensureStyles) with every edit here: this file is cached by app.js's version. */
 /* The CRM app (docs/architecture/crm.md, "The CRM app"). Scoped to .crm. */
 .crm{--crm-text:#101828;--crm-soft:#344054;--crm-muted:#667085;--crm-faint:#98a2b3;--crm-line:#eaecf0;--crm-line-strong:#d0d5dd;--crm-bg:#f9fafb;--crm-hover:#f2f4f7;--crm-accent:var(--primary,#d93025);--crm-accent-rgb:var(--primary-rgb,217,48,37);--crm-accent-ink:var(--primary-readable,var(--primary,#d93025));
   position:relative;display:grid;grid-template-columns:minmax(0,1fr);height:100%;min-height:560px;color:var(--crm-text);font-size:13px;line-height:1.45;background:var(--bg,#f0f2f5);font-family:inherit;box-sizing:border-box;overflow:hidden;overflow:clip}

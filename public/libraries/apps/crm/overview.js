@@ -133,8 +133,8 @@
 .crm-ov-seam-close:hover,.crm-ov-seam-close:focus-visible{background:var(--crm-hover,#f2f4f7);color:var(--fm-text,#101828);outline:none}
 .crm-ov-fcol.is-seam{flex:0 0 auto;min-width:0;align-self:stretch}
 .crm-ov-board.is-open{gap:10px}
-.crm-ov-board.is-open .crm-ov-col{min-width:64px}
-.crm-ov-board.is-open .crm-ov-exits{max-width:160px}
+.crm-ov-board.is-open .crm-ov-col{min-width:56px}
+.crm-ov-board.is-open .crm-ov-exits{max-width:150px}
 .crm-ov-board.is-open .crm-ov-stage.fm-stage-col{padding:10px 8px 8px}
 .crm-ov-flow.is-open{gap:26px}
 .crm-ov-flow.is-open .crm-ov-fcol:not(.is-seam){min-width:76px}

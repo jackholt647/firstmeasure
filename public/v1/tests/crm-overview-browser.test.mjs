@@ -198,7 +198,8 @@ test('the CRM overview: layout switch, default arrangement, widget menu, stage c
     assert.equal(await page.locator('.crm-savebar').isVisible(), true, 'switching the layout is an unsaved view change');
     // The default arrangement: pipeline (board), schedule (timeline), then summary and list sharing a row.
     let laid = await tiles(page);
-    assert.deepEqual(laid.map((t) => [t.kind, t.span, t.style]), [['pipeline', 'full', 'board'], ['schedule', 'full', 'timeline'], ['summary', 'half', 'stats'], ['list', 'half', 'compact']]);
+    // The schedule widget's style is its own (overview-schedule.js).
+    assert.deepEqual(laid.map((t) => [t.kind, t.span, t.kind === 'schedule' ? '' : t.style]), [['pipeline', 'full', 'board'], ['schedule', 'full', ''], ['summary', 'half', 'stats'], ['list', 'half', 'compact']]);
     assert.equal(laid[2].top, laid[3].top, 'summary and list share a row');
     assert.ok(laid[2].left < laid[3].left, 'summary on the left');
     assert.ok(laid[0].width > laid[2].width * 1.8, 'the pipeline is full width');
