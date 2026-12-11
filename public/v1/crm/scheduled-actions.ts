@@ -72,7 +72,7 @@ function fromRow(row: JsonObject): ScheduledAction {
 }
 
 /** A body that does not fit is a 400 that says what is wrong, never a 500. */
-function bodyOf<T>(schema: z.ZodType<T>, value: unknown): T {
+function bodyOf<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, value: unknown): T {
   const parsed = schema.safeParse(value ?? {});
   if (!parsed.success) { const issue = parsed.error.issues[0]; throw badRequest("crm_schedule_invalid", issue ? `${issue.path.join(".") || "body"}: ${issue.message}` : "Check the scheduled action.", { issues: parsed.error.issues }); }
   return parsed.data;
