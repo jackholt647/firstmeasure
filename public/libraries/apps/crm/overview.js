@@ -157,6 +157,8 @@
 .crm-ov-flow.is-open{gap:26px}
 .crm-ov-flow.is-open .crm-ov-fcol:not(.is-seam){min-width:76px}
 .crm-ov-flow.is-open .crm-ov-fcol.is-exits{flex:0 0 auto;max-width:170px}
+.crm-ov-flow.is-open .crm-ov-fcol:not(.is-seam,.is-exits){min-width:min-content}
+.crm-ov-flow.is-open .crm-ov-node:not(.is-exit,.is-entry) .crm-ov-node-title{white-space:normal;overflow-wrap:normal;hyphens:manual;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .crm-ov-col.is-linked .crm-ov-stage,.crm-ov-fcol.is-linked .crm-ov-node{background:color-mix(in srgb,var(--stage-color,#667085) 4%,var(--fm-surface,#fff))}
 @container crm-ov-pipe (max-width:760px){
   .crm-ov-expand{width:24px}
@@ -684,8 +686,9 @@
       // A hand-off just opened is scrolled into view when the two pipelines are wider than the widget.
       if (reveal) {
         reveal = false;
-        const scroller = surface.parentElement, seam = surface.querySelector('[data-ov-seam]');
-        if (seam && scroller && scroller.scrollWidth > scroller.clientWidth + 1) scroller.scrollLeft = Math.max(0, seam.offsetLeft - 16);
+        // From the exits: the selected pill, its line across the divider and the opened pipeline's first stages.
+        const scroller = surface.parentElement, from = surface.querySelector('.crm-ov-exit-wrap.is-selected')?.parentElement;
+        if (from && scroller && scroller.scrollWidth > scroller.clientWidth + 1) scroller.scrollLeft = Math.max(0, from.offsetLeft - 24);
       }
     }
     const scheduleArrows = () => { if (!raf) raf = requestAnimationFrame(drawArrows); };
