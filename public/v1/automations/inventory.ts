@@ -56,7 +56,15 @@ export type AutomationEntry = {
   edit: { where: EditWhere } & Record<string, string>;
   /** The revision of the store it lives in; PATCH sends it back as `expected_revision`. */
   revision: number;
+  /** Stage transitions this automation makes, derived from the declaration (docs/architecture/crm-overview.md,
+   * "Stage transitions"); absent when it moves nothing. Not a category: lists show these entries as before. */
+  moves?: AutomationMove[];
 };
+export type AutomationMoveTarget = {
+  kind: "stage" | "next_stage" | "won" | "lost" | "pipeline" | "new_leads" | "field";
+  template_id?: string; stage_id?: string; field_key?: string; value?: string; label: string;
+};
+export type AutomationMove = { from_stage_id?: string; to: AutomationMoveTarget };
 export type AutomationDetail = AutomationEntry & {
   raw: JsonObject;
   catalog: { actions: JsonObject[]; event: JsonObject | null };
@@ -434,6 +442,139 @@ async function writeTemplate(orgId: string, branchId: string, templateId: string
   await saveScopeTemplate(orgId, branchId, { ...definition, expected_version: revision }, { publicationAuthorId: author });
 }
 
+// ── Stage transitions ───────────────────────────────────────────────────────
+//
+// How the engine moves a lead between stages (work/service.ts recalculateWorkPlan, work/engine.ts
+// applyExternalTriggers): a stage is a node with children; it completes when its counted children are finished
+// (completion_mode all_children: every one completed, skipped or canceled; any_child: one completed or skipped;
+// background children never count). A stage readies when the nodes it `depends_on` are completed or skipped; a stage
+// with no depends_on readies with its phase. An external trigger acts on every open node of the project, blocked ones
+// in later stages too. So an event moves a lead out of a stage when it finishes every counted child (or the stage
+// itself), and the stages that depend on that one become the lead's next stage.
+
+const withMoves = (moves: AutomationMove[]) => moves.length ? { moves } : {};
+const TERMINAL_FOR_ALL = new Set(["completed", "skipped", "canceled"]);
+const TERMINAL_FOR_ANY = new Set(["completed", "skipped"]);
+
+/** Which stages an event, or finishing one node, moves a lead out of, and where to. */
+function stageFinishing(template: ScopeTemplate) {
+  const plan = object(template.definition.work_plan);
+  const stages: JsonObject[] = [];
+  const stageOf = new Map<string, JsonObject>();
+  const walk = (nodes: unknown, stage: JsonObject | null) => {
+    for (const node of array(nodes)) {
+      const own = isStage(node) ? node : stage;
+      if (isStage(node)) stages.push(node);
+      if (own) stageOf.set(text(node.id), own);
+      walk(node.children, own);
+    }
+  };
+  walk(plan.root_nodes, null);
+  const stageIds = new Set(stages.map((stage) => text(stage.id)));
+  const dependsOn = (node: JsonObject) => (Array.isArray(node.depends_on) ? node.depends_on : []).map(text);
+  const following = (stageId: string) => stages.filter((stage) => dependsOn(stage).includes(stageId));
+  // A stage finished by `direct` (a node the event or action finishes on its own), through its children's roll-up.
+  const finished = (node: JsonObject, direct: (node: JsonObject) => string): boolean => {
+    const how = direct(node);
+    if (how) return TERMINAL_FOR_ALL.has(how);
+    const counted = array(node.children).filter((child) => object(child.metadata).background !== true);
+    if (!counted.length) return false;
+    const mode = text(node.completion_mode) || "all_children";
+    if (mode === "any_child") return counted.some((child) => { const own = direct(child); return own ? TERMINAL_FOR_ANY.has(own) : finished(child, direct); });
+    if (mode !== "all_children") return false;
+    return counted.every((child) => finished(child, direct));
+  };
+  const movesOut = (stage: JsonObject): AutomationMove[] => {
+    const next = following(text(stage.id));
+    const label = next.length ? next.map((value) => `“${text(value.title) || text(value.id)}”`).join(" and ") : "the end of the pipeline";
+    return [{ from_stage_id: text(stage.id), to: { kind: "next_stage", template_id: template.id, label: `Moves to ${label}` } }];
+  };
+  return {
+    /** A trigger on `nodeId` listening for `event`: a move when that event finishes the node's stage. */
+    byEvent(nodeId: string, event: string): AutomationMove[] {
+      const stage = stageOf.get(nodeId);
+      if (!stage || !stageIds.has(text(stage.id))) return [];
+      const direct = (node: JsonObject) => {
+        const trigger = array(node.external_triggers).find((value) => text(value.event) === event && value.enabled !== false);
+        return trigger ? text(trigger.transition || "completed") : "";
+      };
+      return finished(stage, direct) ? movesOut(stage) : [];
+    },
+    /** An action that finishes `nodeId` (work.finishItem.v1): a move when that alone finishes its stage. */
+    byNode(nodeId: string): AutomationMove[] {
+      const stage = stageOf.get(nodeId);
+      if (!stage) return [];
+      return finished(stage, (node) => text(node.id) === nodeId ? "completed" : "") ? movesOut(stage) : [];
+    }
+  };
+}
+
+/** The actions a declaration runs, with their inputs, for moves read from actions. */
+function declaredActions(source: AutomationSource, raw: JsonObject): JsonObject[] {
+  if (source === "scope_binding") return [raw];
+  if (source === "org_rule") return [...(text(raw.automation) ? [{ automation: raw.automation, input: raw.input }] : []), ...array(raw.actions)];
+  if (source === "scope_sequence") return array(object(raw.sequence).steps).flatMap((step) => array(step.actions));
+  if (source === "flow_effect" || source === "connection") return [...(text(raw.automation) ? [raw] : []), ...array(raw.actions)];
+  return [];
+}
+
+/** The value a rule's conditions pin `contact.cf.<key>` to, if exactly one. */
+export function pinnedFieldValue(conditions: unknown, key: string): string {
+  const paths = new Set([`contact.cf.${key}`, `contact.custom_field_values.${key}`]);
+  const found: string[] = [];
+  const walk = (node: unknown) => {
+    const n = object(node);
+    if (Array.isArray(n.rules) || Array.isArray(n.conditions)) {
+      if (text(n.match) === "any") return;
+      for (const child of [...array(n.rules), ...array(n.conditions)]) walk(child);
+      return;
+    }
+    if (paths.has(text(n.field || n.path))) {
+      const op = text(n.operator || "equals");
+      if (op === "equals") found.push(text(n.value));
+      else if (op === "in" && Array.isArray(n.value) && n.value.length === 1) found.push(text(n.value[0]));
+    }
+  };
+  walk(conditions);
+  return found.length === 1 ? found[0]! : "";
+}
+export const contactFieldKey = (value: unknown) => text(value).replace(/^contact\./, "").replace(/^(cf|custom_field_values)\./, "");
+
+/** Moves read from the actions a declaration runs and from an explicit `moves_to`. */
+function actionMoves(entry: Omit<AutomationEntry, "ref">, raw: JsonObject): AutomationMove[] {
+  const from = entry.group.stage_id;
+  const at = (to: AutomationMoveTarget, fromStage = from): AutomationMove => ({ ...(fromStage ? { from_stage_id: fromStage } : {}), to });
+  const out: AutomationMove[] = [];
+  const actions = declaredActions(entry.source, raw);
+  const named = actions.length ? actions : entry.actions.map((action) => ({ automation: action.automation, input: {} }));
+  for (const action of named) {
+    const automation = text(action.automation), input = object(action.input);
+    if (automation === "sales.markWon.v1") out.push(at({ kind: "won", label: "Won" }));
+    else if (automation === "sales.markLost.v1") out.push(at({ kind: "lost", label: "Lost" }));
+    else if (automation === "scopes.activateTemplate.v1") {
+      const id = text(input.template_id);
+      out.push(at({ kind: "pipeline", ...(id ? { template_id: id } : {}), label: `Starts ${nameOf(id) ? `“${nameOf(id)}”` : id ? `“${id}”` : "another scope"}` }));
+    } else if (automation === "scopes.activateFromProposal.v1") out.push(at({ kind: "pipeline", label: "Starts the scopes sold on the proposal" }));
+    else if (automation === "contacts.startLead.v1") out.push(at({ kind: "new_leads", label: "Starts a new lead" }));
+    else if (automation === "contacts.setField.v1") {
+      const key = contactFieldKey(input.field), value = text(input.value);
+      if (!key) continue;
+      const pinned = pinnedFieldValue(object(action).conditions, key) || pinnedFieldValue(raw.conditions, key);
+      out.push(at({ kind: "field", field_key: key, ...(value ? { value } : {}), label: value ? `Sets ${key.replace(/[._]+/g, " ")} to “${value}”` : `Clears ${key.replace(/[._]+/g, " ")}` }, pinned || undefined));
+    }
+  }
+  // Custom code the inventory cannot read declares where it moves a row.
+  const explicit = object(raw.moves_to);
+  if (Object.keys(explicit).length) {
+    const templateId = text(explicit.template_id) || text(entry.edit.template_id), stageId = text(explicit.stage_id);
+    const fieldKey = contactFieldKey(explicit.field_key), value = text(explicit.value);
+    if (stageId) out.push(at({ kind: "stage", ...(templateId ? { template_id: templateId } : {}), stage_id: stageId, label: text(explicit.label) || `Moves to “${stageId}”` }));
+    else if (fieldKey) out.push(at({ kind: "field", field_key: fieldKey, ...(value ? { value } : {}), label: text(explicit.label) || `Sets ${fieldKey} to “${value}”` }, pinnedFieldValue(raw.conditions, fieldKey) || from));
+    else if (text(explicit.template_id)) out.push(at({ kind: "pipeline", template_id: text(explicit.template_id), label: text(explicit.label) || `Starts “${nameOf(text(explicit.template_id)) || text(explicit.template_id)}”` }));
+  }
+  return out;
+}
+
 function readScopeTemplateEntries(orgId: string, branchId: string, template: ScopeTemplate): Found[] {
   const found: Found[] = [];
   const prefix = scopeKey(branchId, template.id);
@@ -444,6 +585,7 @@ function readScopeTemplateEntries(orgId: string, branchId: string, template: Sco
   const location = { template_id: template.id, template_name: template.name, template_revision: template.version, branch_id: branchId };
   // CRM automations saved on every stage are one entry: the first node found speaks for all of them.
   const crmAllStages = new Map<string, Found>();
+  const finishing = stageFinishing(template);
 
   walkTemplate(template.definition, ({ node, nodeId, title, isPlan, stage }) => {
     const nodeLabel = isPlan ? `the ${template.name || "scope"}` : `“${title}”`;
@@ -468,7 +610,8 @@ function readScopeTemplateEntries(orgId: string, branchId: string, template: Sco
             words: words(when, [actionWords(automation, binding.input)], binding.conditions),
             trigger: { kind: hook.startsWith("on") ? "hook" : "event", event, label: when },
             actions: actionsOf([binding]), group: group(stage), topic: topicOf(automation), origin: originOf(node),
-            enabled: template.enabled && binding.enabled !== false, edit, revision: template.version
+            enabled: template.enabled && binding.enabled !== false, edit, revision: template.version,
+            ...withMoves(automation === "work.finishItem.v1" && !isPlan && text(object(binding.input).transition || "completed") !== "canceled" ? finishing.byNode(nodeId) : [])
           },
           raw: binding, location: { ...location, node_id: nodeId, node_title: title, hook, binding_id: id },
           write: (patch) => writeTemplate(orgId, branchId, template.id, template.version, (definition) => {
@@ -498,7 +641,8 @@ function readScopeTemplateEntries(orgId: string, branchId: string, template: Sco
           ...base("scope_trigger", `${prefix}:node:${nodeId}:trigger:${id}`, trigger),
           words: words(when, [`Mark ${nodeLabel} ${transition === "active" ? "started" : transition}`], trigger.conditions),
           trigger: { kind: "event", event, label: when }, actions: [], group: group(stage), topic: "pipeline", origin: originOf(node),
-          enabled: template.enabled && trigger.enabled !== false, edit, revision: template.version
+          enabled: template.enabled && trigger.enabled !== false, edit, revision: template.version,
+          ...withMoves(["completed", "skipped", "canceled"].includes(transition) ? finishing.byEvent(nodeId, event) : [])
         },
         raw: trigger, location: { ...location, node_id: nodeId, node_title: title, trigger_id: id },
         write: (patch) => { noSwitch(patch, "The engine runs every trigger on a work item; change the work item instead."); return writeTemplate(orgId, branchId, template.id, template.version, (definition) => {
@@ -957,6 +1101,10 @@ async function collectNamed(orgId: string, branchId: string, names: Names) {
   const flows = await guard("flow_effect", () => readFlowEntries(orgId));
   const connections = await guard("connection", () => readConnectionEntries(orgId));
   const found = [...scope, ...rules, ...intake, ...flows, ...connections];
+  for (const item of found) {
+    const moves = [...(item.entry.moves || []), ...actionMoves(item.entry, item.raw)];
+    if (moves.length) item.entry.moves = moves; else delete item.entry.moves;
+  }
   const refs = assignRefs(found.map((item) => item.entry.source_key));
   return { found: found.map((item, index) => ({ ...item, ref: refs[index]! })), errors };
 }
@@ -1023,6 +1171,12 @@ export async function readAutomationInventory(orgId: string, branchId = "default
     ...(errors.length ? { errors } : {}),
     generated_at: new Date().toISOString()
   };
+}
+
+/** Every active entry, refs assigned, with no counts or facets: for readers such as the CRM's pipeline map. */
+export async function readAutomationEntries(orgId: string, branchId = "default") {
+  const { found } = await collect(orgId, branchId || "default");
+  return filterEntries(found.map(entryOf));
 }
 
 function resolve(found: Array<Found & { ref: string }>, ref: string) {

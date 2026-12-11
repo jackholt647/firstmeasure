@@ -477,6 +477,11 @@ fill dictionary keys and do not invent names. Run
 
 ## CRM
 
+Read [CRM overview](docs/architecture/crm-overview.md) before changing the overview
+layout, its widgets, pipeline maps, stage transitions in the inventory, contact
+boards or scheduled actions. Transitions are derived from declarations, never a
+category; a contact board groups by an ordinary contact select field.
+
 Read [CRM](docs/architecture/crm.md) before changing CRM views, worklists, results,
 sources and spend, the funnel, cancellation windows, the CRM presets or the CRM app.
 The CRM adds no lead record: collections are read-only rows built from contacts,

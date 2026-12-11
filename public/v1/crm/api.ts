@@ -6,14 +6,14 @@ import type { JsonObject } from "../platform/storage.js";
 import { listNodeRecords } from "../work/storage.js";
 import { isFollowUpWorkNode } from "../work/followups.js";
 import { appointmentRows, contactRows, crmSources, followUpRows, opportunityRows, CRM_COLLECTIONS, type CrmCollection } from "./records.js";
-import { canManageSharedViews, collectionPermission, deleteView, listViews, readView, runQuery, saveView, setViewPreference, viewDefinitionSchema } from "./views.js";
+import { canManageSharedViews, collectionPermission, deleteView, listViews, matchingRows, readView, runQuery, saveView, setViewPreference, viewDefinitionSchema } from "./views.js";
 import { readSourceCatalog, saveSourceCatalog, listSpend, saveSpend, deleteSpend, withPaths } from "./sources.js";
 import { readFunnel, saveFunnel, projectMilestones, milestoneFields, funnelReport, type FunnelGroup } from "./funnel.js";
 import { recordResult, resultOutcomes, lastResults, projectResults } from "./results.js";
 import { cancelSaleInWindow, readRescission, saveRescission } from "./rescission.js";
 import { applyCrmPreset, ensureBaseViews, ensurePipelineViews, INDUSTRY_PACKS, isIndustryPack, sizeTier } from "./presets.js";
 import { readRouting, saveRouting, ROUTING_PROGRAM, SCORING_PROGRAM, ROUTING_FIELDS } from "./routing.js";
-import { readContactRules, saveContactRules } from "./contact-rules.js";
+import { contactRulesAsRules, readContactRules, saveContactRules } from "./contact-rules.js";
 import { ensureCrmConversation } from "./assistant.js";
 import { automationTotals, leadAutomationActivity } from "./automation-activity.js";
 import { rowAccess } from "./records.js";
@@ -63,6 +63,26 @@ export async function collectionFor(ctx: PlatformAuthContext | null, orgId: stri
   const result = await opportunityRows(src, ctx, { sources: new Map(withPaths(catalog.sources).map(s => [s.id, s])), touches, followUps, milestones, stageEntered });
   if (funnel) for (const m of funnel.milestones) result.fields.push({ key: `milestone.${m.id}`, label: m.label, term: m.term || undefined, type: "date", group: "funnel", groupable: false });
   return result;
+}
+
+/** The pipeline map of a view's rows: one collection read, one scope template read and one inventory read. */
+export async function readCrmMap(ctx: PlatformAuthContext, orgId: string, collection: CrmCollection, definition: JsonObject, search?: string) {
+  const { buildCrmMap } = await import("./map.js");
+  const { readAutomationEntries, pinnedFieldValue } = await import("../automations/inventory.js");
+  const { listScopeTemplates } = await import("../scopes/storage.js");
+  const { isSalesTemplate } = await import("../scopes/categories.js");
+  const [result, templates, entries, contactRules] = await Promise.all([
+    collectionFor(ctx, orgId, collection, { withMilestones: false }),
+    collection === "opportunities" ? listScopeTemplates(orgId, "default", { include_disabled: true }).catch(() => [] as JsonObject[]) : Promise.resolve([] as JsonObject[]),
+    readAutomationEntries(orgId, "default").catch(() => []),
+    collection === "contacts" ? readContactRules(orgId).then(contactRulesAsRules).catch(() => [] as JsonObject[]) : Promise.resolve([] as JsonObject[])
+  ]);
+  const { rows, definition: parsed } = matchingRows(result, { definition, search }, ctx);
+  return buildCrmMap({
+    collection, result, rows, definition: parsed, templates: templates as JsonObject[],
+    salesTemplateIds: (templates as JsonObject[]).filter(t => t.enabled !== false && isSalesTemplate(t.definition)).map(t => text(t.id)),
+    entries, contactRules, pinnedFieldValue, automationsVisible: hasPermission(ctx, "manage_company_settings")
+  });
 }
 
 /** Which projects one viewer may see, for reads that count across projects. */
@@ -142,6 +162,26 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     const definition = { ...(view?.definition || {}), ...(body.definition || {}) };
     const result = await collectionFor(ctx, orgId, collection, { withMilestones: await can(ctx, "crm.funnel").catch(() => false) });
     return { ok: true, collection, view_id: view?.id || "", ...runQuery(result, { definition, search: body.search, offset: body.offset, limit: body.limit }, ctx) };
+  });
+
+  /**
+   * The pipeline map for a view (docs/architecture/crm-overview.md, "Pipeline widget"): the same body and access as
+   * /query. Counts of automations are for anyone who can query the view; the refs on its arrows only for someone who
+   * can open the automations inventory (`automations_visible`).
+   */
+  app.post("/organizations/:orgId/map", async request => {
+    const orgId = param(request, "orgId");
+    const body = z.object({
+      collection: z.string().trim().max(40).optional(), view_id: z.string().trim().max(120).optional(),
+      definition: viewDefinitionSchema.partial().optional(), search: z.string().max(200).optional(),
+      offset: z.number().int().min(0).optional(), limit: z.number().int().min(1).max(1000).optional()
+    }).strict().parse(request.body ?? {});
+    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, capability: "crm.views" });
+    const view = body.view_id ? await readView(ctx, body.view_id) : null;
+    const collection = assertCollection(body.collection || view?.collection);
+    if (!hasPermission(ctx, collectionPermission(collection))) throw badRequest("crm_collection_denied", "You cannot see that collection.");
+    const definition = { ...(view?.definition || {}), ...(body.definition || {}) };
+    return { ...(await readCrmMap(ctx, orgId, collection, definition, body.search)), collection, view_id: view?.id || "" };
   });
 
   // ---- Results (worklists) ----
