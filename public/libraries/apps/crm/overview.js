@@ -346,7 +346,7 @@
       const autos = model.loadEntries ? (listed == null
         ? `<p class="crm-ov-card-dim"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> ${esc(l('ov_loading_automations', 'Loading automations'))}</p>`
         : listed.length ? `<ul class="crm-ov-card-autos">${listed.slice(0, 8).map((e) => { const line = entryLine(e); return `<li title="${esc(e.ref)}"><i class="fas ${isTransition(e) ? 'fa-right-long crm-ov-move' : esc(TOPIC_ICONS[e.topic] || 'fa-bolt')}" aria-hidden="true"></i><span><b>${esc(line.title)}</b>${line.detail ? `<small>${esc(line.detail)}</small>` : ''}</span></li>`; }).join('')}${listed.length > 8 ? `<li class="crm-ov-card-dim">${esc(l('ov_more_automations', '{n} more', { n: listed.length - 8 }))}</li>` : ''}</ul>`
-        : `<p class="crm-ov-card-dim">${esc(l('ov_no_automations', 'No automations here'))}</p>`) : (model.automationCount ? `<p class="crm-ov-card-dim">${esc(l('ov_automation_count', '{n} automations', { n: model.automationCount }))}</p>` : '');
+        : model.automationCount ? `<p class="crm-ov-card-dim">${esc(l('ov_automation_count', '{n} automations', { n: model.automationCount }))}</p>` : `<p class="crm-ov-card-dim">${esc(l('ov_no_automations', 'No automations here'))}</p>`) : (model.automationCount ? `<p class="crm-ov-card-dim">${esc(l('ov_automation_count', '{n} automations', { n: model.automationCount }))}</p>` : '');
       card.innerHTML = `<div class="crm-ov-card-head"><span class="crm-ov-card-dot" style="--stage-color:${esc(safeColor(model.color))}"></span><b>${esc(model.title)}</b>${model.kindLabel ? `<span class="crm-ov-card-kind">${esc(model.kindLabel)}</span>` : ''}</div>
         ${stats.length ? `<dl class="crm-ov-card-stats">${stats.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>` : ''}
         ${autos}
@@ -381,8 +381,10 @@
         title: s.title, color: s.color,
         stats: [[L('ov_count', 'Rows'), Number(s.count || 0).toLocaleString()], [L('ov_value', 'Value'), money(s.value_cents)], [L('ov_avg_days', 'Avg. days here'), s.avg_days_in_stage == null ? '' : L('ov_days', '{n} days', { n: s.avg_days_in_stage })]],
         automationCount: Number(obj(s.automations).total) || 0,
-        loadEntries: canSee && templateId ? () => readInventory(ctx.orgId, templateId).then((entries) => entries.filter((e) => text(obj(e.group).stage_id) === plainStage(templateId, s.id))) : null,
-        openAutomations: templateId ? () => ctx.openAutomations({ template_id: templateId, stage_id: s.id }) : null,
+        loadEntries: canSee && templateId ? () => readInventory(ctx.orgId, templateId).then((entries) => entries.filter((e) => text(obj(e.group).stage_id) === plainStage(templateId, s.id)))
+          // A field pipeline (contacts): the automations that move rows into or out of this stage, by their refs.
+          : canSee && p.kind === 'field' ? () => { const refs = new Set([...arr(p.edges), ...arr(p.exits)].filter((e) => e.from === s.id || e.to === s.id).flatMap((e) => arr(e.refs))); return refs.size ? readInventory(ctx.orgId, '').then((entries) => entries.filter((e) => refs.has(e.ref))) : Promise.resolve([]); } : null,
+        openAutomations: templateId ? () => ctx.openAutomations({ template_id: templateId, stage_id: s.id }) : p.kind === 'field' ? () => ctx.openAutomations({}) : null,
         showRows: () => ctx.showRows({ field: p.kind === 'field' ? p.field_key : 'stage_id', value: s.id, label: s.title })
       };
     }
@@ -397,7 +399,7 @@
         kindLabel: L('ov_automatic', 'Automatic'),
         stats: [[L('ov_automations', 'Automations'), refs.size || '']],
         loadEntries: ctx.map?.automations_visible && refs.size ? () => readInventory(ctx.orgId, templateId).then((entries) => entries.filter((e) => refs.has(e.ref))) : null,
-        openAutomations: templateId ? () => ctx.openAutomations({ template_id: templateId, stage_id: edge.from }) : null
+        openAutomations: templateId ? () => ctx.openAutomations({ template_id: templateId, stage_id: edge.from }) : p.kind === 'field' ? () => ctx.openAutomations({}) : null
       };
     }
 
