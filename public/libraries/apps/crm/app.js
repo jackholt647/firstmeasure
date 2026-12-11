@@ -2048,12 +2048,16 @@
     return { destroy(){ destroyOverview(); listActionSurfaces?.destroy(); closeWorklist(); unregisterListHost?.(); document.removeEventListener('fm:list-actions:done', onListAction); unregisterRoute?.(); window.removeEventListener('fm:app-subviews:updated', onSubviews); document.removeEventListener('keydown', onDocumentKey); document.removeEventListener('mousedown', onOutside, true); host.remove(); } };
   }
 
+  // crm.css rides on this script's version; this script only gets a new one when its own text changes. Change
+  // STYLE_REV with every crm.css edit, so the stylesheet's address changes with it and no browser keeps the old one.
+  const STYLE_REV = '20261211-r2';
   function ensureStyles(){
     if (document.getElementById('crm-app-styles')) return;
     const link = document.createElement('link');
     link.id = 'crm-app-styles'; link.rel = 'stylesheet';
     const script = SCRIPT_SRC || [...document.scripts].map((s) => s.src).find((s) => /\/apps\/crm\/app\.js/.test(s)) || '';
-    link.href = script ? script.replace(/app\.js(\?.*)?$/, 'crm.css$1') : '../libraries/apps/crm/crm.css';
+    const href = script ? script.replace(/app\.js(\?.*)?$/, 'crm.css$1') : '../libraries/apps/crm/crm.css';
+    link.href = `${href}${href.includes('?') ? '&' : '?'}s=${STYLE_REV}`;
     document.head.appendChild(link);
   }
 
