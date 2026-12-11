@@ -1,0 +1,216 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, readFile, readdir, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import test, { after, before } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+
+// The CRM Overview layout (docs/architecture/crm-overview.md) in a real browser against the real server: the layout
+// switch, the default arrangement, a widget's three-dot menu, the pipeline's card and the narrow panel. The server here
+// may not have /map yet: the pipeline then draws from the /query stage groups and never shows an error.
+// node --experimental-sqlite --import tsx --test tests/crm-overview-browser.test.mjs
+
+const PUBLIC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const ORIGIN = 'http://crm.test';
+const SHOTS = process.env.CRM_SCREENSHOTS || '';
+let app = null, storageRoot = '', session = null, orgId = '', userId = '';
+
+const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.html': 'text/html' };
+const cookieValue = (setCookie, name) => (Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : []).find((v) => v.startsWith(`${name}=`))?.split(';')[0].split('=').slice(1).join('=') || '';
+
+before(async () => {
+  storageRoot = await mkdtemp(path.join(os.tmpdir(), 'firstmate-crm-overview-browser-'));
+  Object.assign(process.env, {
+    NODE_ENV: 'test', PLATFORM_HEARTBEAT_DISABLED: '1', WORK_SCHEDULER_DISABLED: '1', FIRSTMEASURE_JOB_WORKERS: '0',
+    PLATFORM_STORAGE_ROOT: path.join(storageRoot, 'platform'), CRM_STORAGE_ROOT: path.join(storageRoot, 'crm'),
+    FIRSTMEASURE_STORAGE_ROOT: path.join(storageRoot, 'firstmeasure'), FIRSTMEASURE_INDEX_DB_PATH: path.join(storageRoot, 'firstmeasure', 'projects_index.sqlite'),
+    PRICEBOOK_STORAGE_ROOT: path.join(storageRoot, 'pricebook'), EMAIL_OUTBOUND_DISABLED: '1', V1_LOG_LEVEL: 'error', CORS_ALLOWED_ORIGINS: ORIGIN
+  });
+  // The platform's list actions are config library data (tools/list-actions/defaults), written as an operator does.
+  process.env.CONFIG_LIBRARY_SOURCE = 'store';
+  const { buildApp } = await import('../src/app.js');
+  app = await buildApp();
+  await app.ready();
+  const { saveEntry } = await import('../config-library/writes.js');
+  const defaults = path.resolve(PUBLIC, '../tools/list-actions/defaults');
+  for (const file of (await readdir(defaults)).filter((name) => name.endsWith('.json')).sort()) {
+    const data = JSON.parse(await readFile(path.join(defaults, file), 'utf8'));
+    await saveEntry({ kind: 'list_action', id: data.id, data }, { kind: 'person', id: 'operator@1m8.test' }, 'create');
+  }
+  const { nextTestPhone, enableExpandedPlatformFixture } = await import('./helpers/platform-fixture.js');
+  const suffix = Math.random().toString(36).slice(2, 8);
+  const registered = await app.inject({ method: 'POST', url: '/v1/platform/auth/register', payload: {
+    phone: nextTestPhone(), email: `owner-${suffix}@example.test`, password: 'correct horse battery staple', name: 'Dana Owner', company: 'Summit Roofing', organization_id: `org_crm_ov_${suffix}`
+  } });
+  assert.equal(registered.statusCode < 400, true, registered.body);
+  orgId = JSON.parse(registered.body).organization.id;
+  userId = JSON.parse(registered.body).user?.id || '';
+  session = { session: cookieValue(registered.headers['set-cookie'], 'fm_platform_session'), csrf: cookieValue(registered.headers['set-cookie'], 'fm_platform_session_csrf') };
+  await enableExpandedPlatformFixture(orgId, { 'apps.assistant': true });
+  await seed();
+});
+after(async () => {
+  if (app) await app.close();
+  await (await import('./helpers/platform-fixture.js')).closePlatformFixtureStores();
+  await (await import('../platform/sql_store.js')).closeSqlStoresForTests();
+  try { await rm(storageRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch (error) { if (!['EBUSY', 'EPERM'].includes(error?.code)) throw error; }
+});
+
+const inject = async (method, url, payload) => {
+  const response = await app.inject({ method, url, payload, headers: { cookie: `fm_platform_session=${session.session}; fm_platform_session_csrf=${session.csrf}`, 'x-platform-csrf': decodeURIComponent(session.csrf) } });
+  assert.ok(response.statusCode < 400, `${method} ${url}: ${response.statusCode} ${response.body}`);
+  return JSON.parse(response.body || 'null');
+};
+
+async function seed() {
+  const base = `/v1/crm/organizations/${orgId}`;
+  await inject('POST', `${base}/presets/apply`, { industry: 'roofing', employees: 30, capabilities: true });
+  const { receiveLead } = await import('../leads/receive.js');
+  const { drainWorkEvents } = await import('../work/engine.js');
+  const { updateProjectData } = await import('../platform/project_document_mutation.js');
+  const leads = [['Maria Gonzalez', 'insurance_roof_sale'], ['James Whitfield', 'insurance_roof_sale'], ['Priya Shah', 'sales_pipeline'], ['Tom Becker', ''], ['Alicia Moreno', 'sales_pipeline'], ['Greg Olsen', ''], ['Hannah Lee', 'insurance_roof_sale'], ['Robert King', 'sales_pipeline']];
+  for (const [index, [name, scope]] of leads.entries()) {
+    const projectId = `crm_ov_${index + 1}`;
+    const [first, ...rest] = name.split(' ');
+    await receiveLead(orgId, { project_id: projectId, source: { kind: 'web_form' }, address: `${100 + index} Oak St`, title: `${100 + index} Oak St`, contacts: [{ name, first_name: first, last_name: rest.join(' '), phone: `555-02${String(index).padStart(2, '0')}-${2000 + index * 37}`, email: `${first.toLowerCase()}@example.test` }] });
+    await drainWorkEvents();
+    if (scope && scope !== 'sales_pipeline') await inject('POST', `/v1/scopes/organizations/${orgId}/projects/${projectId}/scopes`, { template_id: scope }).catch(() => null);
+    if (index % 3 === 1) await updateProjectData(orgId, projectId, (data) => ({ ...data, proposals: [{ proposal_id: `prop_${index}`, status: 'sent', total_cents: 1_200_000 + index * 50_000 }] }));
+  }
+  await drainWorkEvents();
+}
+
+const HARNESS = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+<style>:root{--primary:#d93025;--primary-rgb:217,48,37}html,body{margin:0;height:100%;font-family:Inter,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#fff}#main{height:100vh}</style>
+<script>window.__APP={orgId:'__ORG__'};window.FirstMateEmbeddableApps={registerApp(def){window.__crm=def;}};</script>
+<script src="/libraries/platform-language/platform-language.js"></script>
+<script src="/libraries/platform-terminology/platform-terminology.js"></script>
+<script src="/libraries/platform-api/platform-api.js"></script>
+<script src="/libraries/project-trays/project-trays.js"></script>
+<script>
+// The shared assistant is on the page (FM-551); the CRM draws no AI chip or bar of its own for it (GP-362).
+window.PlatformAssistant={mountSurface(container,options){window.__agent=options;container.innerHTML='<div class="fma-drawer fma-embedded"><div class="fma-head"><span class="fma-head-title"></span><button type="button" data-fma="closeSurface">x</button></div><div class="fma-body"><div class="fma-stage"></div><div class="fma-composer"><textarea data-fma="input" placeholder="Ask"></textarea></div></div></div>';container.querySelector('[data-fma=closeSurface]').onclick=()=>options.onClose?.();return {ready:Promise.resolve(),refresh(){},destroy(){},endVoice(){}};}};
+</script>
+<script src="/libraries/conditions/conditions.js"></script>
+<script src="/libraries/app-runtime/slot-resolve.js"></script>
+<script src="/libraries/list-actions/list-actions.js?v=test"></script>
+<script src="/libraries/list-actions/handlers-core.js?v=test"></script>
+<script src="/libraries/list-actions/list-actions-editor.js?v=test"></script>
+<script src="/libraries/apps/crm/actions.js?v=test"></script>
+<script src="/libraries/list-actions/list-runner.js?v=test"></script>
+<script src="/libraries/list-actions/lists.js?v=test"></script>
+<script src="/libraries/stage-board/stage-board.js?v=test"></script>
+<script src="/libraries/app-runtime/app-chrome.js"></script>
+<script src="/libraries/apps/crm/app.js?v=test"></script>
+</head><body><div id="main"><div data-portal-loading>Loading CRM...</div></div><script>window.__mounted=window.__crm.mount({roots:{main:document.getElementById('main')},orgId:'__ORG__'});</script></body></html>`;
+
+async function openPage(browser, viewport, harness = HARNESS) {
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+  await context.addCookies([{ name: 'fm_platform_session', value: session.session, url: ORIGIN }, { name: 'fm_platform_session_csrf', value: session.csrf, url: ORIGIN }]);
+  await context.route('**/*', async (route) => {
+    const request = route.request(), url = new URL(request.url());
+    if (url.origin !== ORIGIN) return url.hostname.endsWith('cdnjs.cloudflare.com') ? route.continue().catch(() => route.abort()) : route.abort();
+    if (url.pathname === '/harness.html') return route.fulfill({ status: 200, contentType: 'text/html', body: harness.replaceAll('__ORG__', orgId) });
+    if (url.pathname.startsWith('/v1/')) {
+      const started = Date.now();
+      const response = await app.inject({ method: request.method(), url: url.pathname + url.search, payload: request.postData() || undefined, headers: { ...request.headers(), host: 'crm.test' } });
+      if (process.env.CRM_TIMING) console.log('TIMING', request.method(), url.pathname, response.statusCode, Date.now() - started, 'ms');
+      if (response.statusCode >= 400) console.log('API', request.method(), url.pathname + url.search, response.statusCode, response.body.slice(0, 400));
+      return route.fulfill({ status: response.statusCode, headers: { 'content-type': String(response.headers['content-type'] || 'application/json') }, body: response.body });
+    }
+    try { const body = await readFile(path.join(PUBLIC, decodeURIComponent(url.pathname))); return route.fulfill({ status: 200, contentType: TYPES[path.extname(url.pathname)] || 'application/octet-stream', body }); }
+    catch { return route.fulfill({ status: 404, body: '' }); }
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(`${ORIGIN}/harness.html`);
+  await page.waitForSelector('.crm-rail', { state: 'attached', timeout: 20000 });
+  await page.waitForSelector('.crm-content table, .crm-content .crm-empty, .crm-content .crm-board', { timeout: 20000 });
+  return { context, page, errors };
+}
+async function shot(page, name) {
+  if (!SHOTS) return;
+  await mkdir(SHOTS, { recursive: true });
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
+}
+/** The views menu (GP-360): it drops down from the header's title; there is no left column. */
+async function openMenu(page) {
+  if (!(await page.evaluate(() => document.querySelector('.crm').classList.contains('rail-open')))) await page.locator('.crm-view-pick').click();
+  await page.waitForFunction(() => document.querySelector('.crm').classList.contains('rail-open') && getComputedStyle(document.querySelector('.crm-rail')).visibility === 'visible');
+}
+async function pickView(page, name) {
+  await openMenu(page);
+  await page.locator('.crm-rail').getByText(name, { exact: true }).click();
+}
+const settle = (page) => page.waitForFunction(() => !document.querySelector('.crm-content .crm-loading'), null, { timeout: 20000 });
+const tiles = (page) => page.locator('.crm-ov-tile').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { kind: el.dataset.ovKind, span: el.dataset.ovSpan, style: el.dataset.ovStyle, top: Math.round(r.top), left: Math.round(r.left), width: Math.round(r.width) }; }));
+
+test('the CRM overview: layout switch, default arrangement, widget menu, stage card and a narrow panel', async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+  try {
+    const { page, errors } = await openPage(browser, { width: 1280, height: 900 });
+    await pickView(page, 'Pipeline');
+    await page.waitForSelector('.crm-board');
+    await settle(page);
+    // Overview sits beside List and Board.
+    assert.deepEqual(await page.locator('.crm-head .crm-seg [data-layout]').evaluateAll((els) => els.map((el) => el.dataset.layout)), ['list', 'board', 'overview']);
+    await page.locator('.crm-head [data-layout="overview"]').click();
+    await page.waitForSelector('.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-stage', { timeout: 20000 });
+    await settle(page);
+    assert.equal(await page.locator('.crm-head [data-layout="overview"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('.crm-savebar').isVisible(), true, 'switching the layout is an unsaved view change');
+    // The default arrangement: pipeline (board), schedule (timeline), then summary and list sharing a row.
+    let laid = await tiles(page);
+    assert.deepEqual(laid.map((t) => [t.kind, t.span, t.style]), [['pipeline', 'full', 'board'], ['schedule', 'full', 'timeline'], ['summary', 'half', 'stats'], ['list', 'half', 'compact']]);
+    assert.equal(laid[2].top, laid[3].top, 'summary and list share a row');
+    assert.ok(laid[2].left < laid[3].left, 'summary on the left');
+    assert.ok(laid[0].width > laid[2].width * 1.8, 'the pipeline is full width');
+    assert.ok(await page.locator('.crm-ov-stage').count() >= 2, 'stages from the stage groups');
+    assert.equal(await page.locator('.crm-ov-tile .crm-ov-stat').count() >= 3, true, 'the summary shows numbers');
+    assert.ok(await page.locator('.crm-ov-row').count() >= 1, 'the list shows rows');
+    await shot(page, 'ov-01-default');
+
+    // A stage's card on hover, with Show these rows narrowing the list widget.
+    const stage = page.locator('.crm-ov-stage').first();
+    const stageTitle = (await stage.locator('.crm-ov-stage-title').innerText()).trim();
+    await stage.hover();
+    await page.waitForSelector('.crm-ov-card');
+    assert.ok((await page.locator('.crm-ov-card').innerText()).includes(stageTitle), 'the card names the stage');
+    await shot(page, 'ov-02-stage-card');
+    await page.locator('.crm-ov-card [data-ov-card-rows]').click();
+    await page.waitForSelector('.crm-ov-focus');
+    assert.ok((await page.locator('.crm-ov-focus').innerText()).includes(stageTitle), 'the list shows that stage');
+    await page.locator('[data-ov-clear-focus]').click();
+    await page.waitForFunction(() => !document.querySelector('.crm-ov-focus'));
+
+    // The three-dot menu switches the pipeline to a flowchart.
+    await page.locator('.crm-ov-tile[data-ov-kind="pipeline"] [data-ov-menu]').click();
+    await page.waitForSelector('.crm-ov-menu [data-ov-style="flowchart"]');
+    await shot(page, 'ov-03-menu');
+    await page.locator('.crm-ov-menu [data-ov-style="flowchart"]').click();
+    await page.waitForSelector('.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-node');
+    assert.equal(await page.locator('.crm-ov-tile[data-ov-kind="pipeline"]').getAttribute('data-ov-style'), 'flowchart');
+    assert.ok(await page.locator('.crm-ov-flow .crm-ov-edge.is-order').count() >= 1, 'order edges join the nodes');
+    await shot(page, 'ov-04-flowchart');
+    // Move the list up beside nothing: list before summary.
+    await page.locator('.crm-ov-tile[data-ov-kind="list"] [data-ov-menu]').click();
+    await page.locator('.crm-ov-menu [data-ov-move="-1"]').click();
+    laid = await tiles(page);
+    assert.deepEqual(laid.map((t) => t.kind), ['pipeline', 'schedule', 'list', 'summary']);
+    assert.ok(laid[2].left < laid[3].left && laid[2].top === laid[3].top, 'the list now sits on the left of the pair');
+
+    // A narrow panel (the assistant docked on the left): every widget is full width, nothing wider than the page.
+    await page.setViewportSize({ width: 600, height: 900 });
+    await page.waitForTimeout(250);
+    laid = await tiles(page);
+    assert.ok(laid.every((t) => Math.abs(t.width - laid[0].width) < 2), `every widget full width: ${JSON.stringify(laid)}`);
+    assert.ok(laid[3].top > laid[2].top, 'the halves stack');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'nothing wider than the panel');
+    await shot(page, 'ov-05-narrow');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
