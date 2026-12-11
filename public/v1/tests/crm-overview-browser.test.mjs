@@ -468,6 +468,8 @@ test('the pipeline widget at each width, and a chain of hand-offs', async () => 
     await page.setViewportSize({ width: 1440, height: 900 });
     await pick('board');
     await page.mouse.move(2, 2);
+    // Back across once the widget is wide again (it went down at 450 and 600).
+    await page.waitForFunction((sel) => !document.querySelector(`${sel} .crm-ov-surface`).classList.contains('is-vertical'), TILE, { timeout: 3000 });
     await open(0, 'test_install');
     await open(1, 'test_warranty');
     const chain = await page.locator(TILE).evaluate((tile) => ({
