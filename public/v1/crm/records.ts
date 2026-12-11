@@ -265,6 +265,7 @@ export async function contactRows(src: CrmSources, ctx: PlatformAuthContext | nu
   const access = rowAccess(ctx);
   const scope = ctx ? branchScope(ctx) : null;
   const contacts = await listAllContacts(src.org, scope?.restricted_view ? scope.visible_branch_ids : null);
+  const custom = await contactFieldDefs(src.org, ctx);
   const projects = new Map(src.projects.map(p => [text(p.id), p]));
   const referred = new Map<string, number>();
   for (const p of src.projects) { const r = text(object(p.lead_source).referrer_contact_id); if (r) referred.set(r, (referred.get(r) || 0) + 1); }
@@ -290,7 +291,9 @@ export async function contactRows(src: CrmSources, ctx: PlatformAuthContext | nu
       next_appointment_at: nextAppointment,
       leads_referred: referred.get(c.id) || 0,
       value_won_cents: mine.filter(p => leadState(p) === "won").reduce((sum, p) => sum + proposalValue(p), 0),
-      ...Object.fromEntries(Object.entries(object(c.custom_field_values)).map(([k, v]) => [`cf.${k}`, flatFieldValue(v)]))
+      // The contact's revision, so a board writes a field with it (custom-fields.contact.write, expectedRevision).
+      revision: c.revision,
+      ...Object.fromEntries(Object.entries(object(c.custom_field_values)).filter(([k]) => !custom.hidden.has(k)).map(([k, v]) => [`cf.${k}`, flatFieldValue(v)]))
     });
   }
   const tagOptions = [...new Set(rows.flatMap(r => strings(r.tags)))].map(value => ({ value, label: value }));
@@ -314,9 +317,36 @@ export async function contactRows(src: CrmSources, ctx: PlatformAuthContext | nu
     { key: "next_appointment_at", label: "Next appointment", term: "crm.next_appointment", type: "date", groupable: false },
     { key: "last_activity_at", label: "Last activity", type: "date", column: true, groupable: false },
     { key: "created_at", label: "Created", type: "date", groupable: false },
-    { key: "address", label: "Address", type: "text", groupable: false }
+    { key: "address", label: "Address", type: "text", groupable: false },
+    ...custom.fields
   ];
   return { rows, fields, labels: {} };
+}
+
+/**
+ * The organization's own contact fields (Settings › Fields, entity contact) in the CRM's field shape, so views filter,
+ * group and show them. A select field is groupable and writable: a board of contacts grouped by it writes the field
+ * through the published custom-fields.contact.write action with the row's `revision`. Fields the viewer may not read
+ * (read_permission, private) are left out, values too.
+ */
+async function contactFieldDefs(org: string, ctx: PlatformAuthContext | null) {
+  const { definitions } = await import("../custom_fields/records.js");
+  const { hasPermission } = await import("../platform/auth.js");
+  const defs = (await definitions(org, "default", "contact").catch(() => [] as JsonObject[])).map(object);
+  const hidden = new Set<string>(), fields: CrmField[] = [];
+  for (const def of defs) {
+    const path = text(def.path || def.key);
+    if (!path || def.inferred === true || def.builtin === true || def.enabled === false) continue;
+    const gate = text(def.read_permission || (def.private === true ? "manage_company_settings" : ""));
+    if (gate && ctx && !hasPermission(ctx, gate)) { hidden.add(path); continue; }
+    const type = FIELD_TYPE[text(def.type)];
+    if (!type || type === "contact" || type === "user") continue;
+    const options = list(def.options || def.choices).map(o => typeof o === "string" ? { value: o, label: o } : { value: text(object(o).value ?? object(o).id ?? object(o).label), label: text(object(o).label ?? object(o).value), ...(text(object(o).color) ? { color: text(object(o).color) } : {}) }).filter(o => o.value);
+    const readOnly = def.read_only === true || !!def.calculation || text(def.type) === "formula";
+    fields.push({ key: `cf.${path}`, label: text(def.label) || path, type, group: "fields", ...(options.length ? { options } : {}),
+      groupable: ["select", "bool"].includes(type), ...(type === "select" && !readOnly ? { writable: true } : {}) });
+  }
+  return { fields, hidden };
 }
 
 export async function followUpRows(src: CrmSources, ctx: PlatformAuthContext | null): Promise<CollectionResult> {

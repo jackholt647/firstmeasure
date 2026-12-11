@@ -7,7 +7,8 @@
  *
  * Everything is written through the domains' own writers, as the launching owner: the people generator
  * (roofing-people.ts), scope templates and intake routing, the equipment registry, the price book setup and catalog,
- * pay sheets, the appointment types (the appointment setup, answered), every app setup marked finished, the document setup, the proposal delivery defaults, payment settings, default checklists and stats
+ * pay sheets, the appointment types (the appointment setup, answered), the CRM's referral partners board with a few
+ * synthetic partners, every app setup marked finished, the document setup, the proposal delivery defaults, payment settings, default checklists and stats
  * views, and the organization's time zone. It never turns on an app, capability or offer: what the organization has is the
  * launch's configuration (a test checks it). Texts and calls are set up only where the configuration has them. The merchant account and payments readiness are the payments demo's (demoPayments.ensureReady). Nothing is sent and nobody is invited.
  *
@@ -18,6 +19,7 @@ import type { PlatformAuthContext } from '../../platform/auth.js';
 import type { JsonObject } from '../../platform/storage.js';
 import { seedPeopleCompany } from '../roofing-people.js';
 import { installDemoBoard, type DemoStageKey } from './board.js';
+import { installDemoCrm } from './crm.js';
 import { installDemoDashboards } from './dashboards.js';
 import { installDemoDocuments } from './documents.js';
 import { installDemoEquipment } from './equipment.js';
@@ -90,6 +92,7 @@ export async function demoCompany(ctx: PlatformAuthContext, input: DemoCompanyIn
   await installDemoAppointments(ctx, trades);
   await installDemoAppSetups(ctx.orgId, ctx.userId);
   const dashboards = await installDemoDashboards(ctx.orgId, ctx.userId);
+  await installDemoCrm(ctx);
   return {
     profile, trades, timeZone, ownerId: ctx.userId,
     departments: { sales: ids.departments.get(DEMO_DEPARTMENT_IDS.sales) || DEMO_DEPARTMENT_IDS.sales, production: ids.departments.get(DEMO_DEPARTMENT_IDS.production) || DEMO_DEPARTMENT_IDS.production },

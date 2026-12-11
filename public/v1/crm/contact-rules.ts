@@ -20,7 +20,9 @@ const action = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("text"), text: z.string().trim().min(1).max(1600) }).strict(),
   z.object({ kind: z.literal("email"), subject: z.string().trim().min(1).max(300), text: z.string().trim().min(1).max(20000) }).strict(),
   z.object({ kind: z.literal("todo"), title: z.string().trim().min(1).max(300), message: words(4000), role_ids: ids, user_ids: ids, due_minutes: z.number().int().min(0).max(525600).default(0) }).strict(),
-  z.object({ kind: z.literal("lead"), summary: words(2000), source_kind: words(80), role: words(80) }).strict()
+  z.object({ kind: z.literal("lead"), summary: words(2000), source_kind: words(80), role: words(80) }).strict(),
+  /** Set a contact field (contacts.setField.v1): moves the contact on a board grouped by that field. `field` is cf.<path>. */
+  z.object({ kind: z.literal("field"), field: z.string().trim().regex(/^cf\.[A-Za-z0-9_.-]{1,160}$/), value: z.string().trim().max(400).default("") }).strict()
 ]);
 
 const trigger = z.object({
@@ -78,6 +80,7 @@ function ruleAction(entry: z.infer<typeof action>, index: number): JsonObject {
   if (entry.kind === "text") return { id: key, automation: "communications.sendSms.v1", input: { to: "{{contact.phone}}", text: entry.text }, conditions: { match: "all", rules: [{ field: "contact.phone", operator: "is_present" }] } };
   if (entry.kind === "email") return { id: key, automation: "communications.sendEmail.v1", input: { to: "{{contact.email}}", subject: entry.subject, text: entry.text }, conditions: { match: "all", rules: [{ field: "contact.email", operator: "is_present" }] } };
   if (entry.kind === "todo") return { id: key, automation: "work.createTodo.v1", input: { title: entry.title, message: entry.message, assigned_role_ids: entry.role_ids, assigned_user_ids: entry.user_ids, ...(entry.due_minutes ? { due_offset_minutes: entry.due_minutes } : {}) } };
+  if (entry.kind === "field") return { id: key, automation: "contacts.setField.v1", input: { field: entry.field.slice("cf.".length), value: entry.value } };
   return { id: key, automation: "contacts.startLead.v1", input: { summary: entry.summary, ...(entry.source_kind ? { source_kind: entry.source_kind } : {}), ...(entry.role ? { role: entry.role } : {}) } };
 }
 

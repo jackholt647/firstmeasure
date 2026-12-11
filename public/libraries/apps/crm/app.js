@@ -1886,10 +1886,12 @@
       const rules = settings.rules ||= [];
       const fieldsList = arr(loaded.fields), dateFields = arr(loaded.date_fields), roles = arr(loaded.roles), tags = arr(loaded.tags);
       const TRIGGERS = [['created', L('ct_created', 'A contact is created')], ['tagged', L('ct_tagged', 'A tag is added')], ['updated', L('ct_updated', 'A contact is changed')], ['merged', L('ct_merged', 'Two contacts are merged')], ['date', L('ct_date', 'A date on the contact')]];
-      const ACTIONS = [['text', L('ca_text', 'Text the contact')], ['email', L('ca_email', 'Email the contact')], ['todo', L('ca_todo', 'Create a to-do')], ['lead', L('ca_lead', 'Start a lead')]];
+      const ACTIONS = [['text', L('ca_text', 'Text the contact')], ['email', L('ca_email', 'Email the contact')], ['todo', L('ca_todo', 'Create a to-do')], ['lead', L('ca_lead', 'Start a lead')], ['field', L('ca_field', 'Set a contact field')]];
+      // Choice fields on the contact: setting one moves the contact on a board grouped by it (docs/architecture/crm-overview.md).
+      const choiceFields = fieldsList.filter((f) => f.key.startsWith('contact.cf.') && f.type === 'select').map((f) => ({ key: f.key.slice('contact.'.length), label: f.label, options: arr(f.options) }));
       const CHANGED = [['', L('any_field', 'Any field')], ['emails', L('email', 'Email')], ['phones', L('phone', 'Phone')], ['addresses', L('address', 'Address')], ['tags', L('tags', 'Tags')], ['name', L('name', 'Name')], ['company', L('company', 'Company')], ['birthday', L('birthday', 'Birthday')], ...fieldsList.filter((f) => f.key.startsWith('contact.cf.')).map((f) => [f.key.slice('contact.'.length), f.label])];
       const slug = (label, taken) => { let base = text(label).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'rule'; if (!/^[a-z0-9]/.test(base)) base = `r_${base}`; let id = base, n = 2; while (taken.includes(id)) id = `${base}_${n++}`; return id; };
-      const blankAction = (kind) => kind === 'text' ? { kind, text: L('ca_text_default', 'Hi {{contact.first_name}}, ') } : kind === 'email' ? { kind, subject: '', text: '' } : kind === 'todo' ? { kind, title: L('ca_todo_default', 'Call {{contact.name}}'), message: '', role_ids: [], user_ids: [], due_minutes: 0 } : { kind, summary: '', source_kind: '', role: '' };
+      const blankAction = (kind) => kind === 'text' ? { kind, text: L('ca_text_default', 'Hi {{contact.first_name}}, ') } : kind === 'email' ? { kind, subject: '', text: '' } : kind === 'todo' ? { kind, title: L('ca_todo_default', 'Call {{contact.name}}'), message: '', role_ids: [], user_ids: [], due_minutes: 0 } : kind === 'field' ? { kind, field: choiceFields[0]?.key || '', value: choiceFields[0]?.options[0]?.value || '' } : { kind, summary: '', source_kind: '', role: '' };
       const picker = (key, options, chosen, empty) => `<details class="crm-multi"><summary class="crm-btn small" style="width:100%;justify-content:space-between">${esc(arr(chosen).length ? arr(chosen).map((id) => options.find((o) => o.value === id)?.label || id).join(', ') : empty)}<i class="fas fa-caret-down"></i></summary><div class="crm-options">${options.map((o) => `<label class="crm-option"><input type="checkbox" data-cr-pick="${esc(key)}" value="${esc(o.value)}" ${arr(chosen).includes(o.value) ? 'checked' : ''}>${esc(o.label)}</label>`).join('') || `<p class="crm-dim">${esc(L('none_yet', 'None yet.'))}</p>`}</div></details>`;
       const conditionsText = (c) => { const list = arr(obj(c).rules); if (!list.length) return esc(L('every_contact', 'Every contact')); fieldScope = fieldsList; return list.map((x) => Array.isArray(x.rules) ? esc(L('a_group', '(a group of conditions)')) : ruleSummary(x)).join(` <span class="crm-dim">${esc(obj(c).match === 'any' ? L('or', 'or') : L('and', 'and'))}</span> `); };
       const triggerHtml = (rule, i) => {
@@ -1907,6 +1909,11 @@
         if (a.kind === 'text') return head + area('text', a.text, L('message', 'Message'));
         if (a.kind === 'email') return head + input('subject', a.subject, L('subject', 'Subject')) + area('text', a.text, L('message', 'Message'));
         if (a.kind === 'todo') return head + input('title', a.title, L('todo_title', 'What needs doing')) + `<div class="crm-frow" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr) 110px">${picker(`roles:${i}.${j}`, roles.map((r) => ({ value: r.id, label: r.label })), a.role_ids, L('roles', 'Roles…'))}${picker(`users:${i}.${j}`, people, a.user_ids, L('people', 'People…'))}<input type="number" min="0" data-cr-a="${i}.${j}.due_minutes" value="${esc(a.due_minutes || '')}" placeholder="${esc(L('due_minutes', 'Due in min'))}" aria-label="${esc(L('due_minutes', 'Due in minutes'))}"></div>`;
+        if (a.kind === 'field') {
+          if (!choiceFields.length) return head + `<p class="crm-dim">${esc(L('no_choice_fields', 'Add a choice field for contacts in Settings › Fields first.'))}</p>`;
+          const chosen = choiceFields.find((f) => f.key === a.field) || choiceFields[0];
+          return head + `<div class="crm-frow" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)"><select data-cr-a="${i}.${j}.field" aria-label="${esc(L('field', 'Field'))}">${choiceFields.map((f) => `<option value="${esc(f.key)}" ${f.key === chosen.key ? 'selected' : ''}>${esc(f.label)}</option>`).join('')}</select><select data-cr-a="${i}.${j}.value" aria-label="${esc(L('value', 'Value'))}"><option value="" ${!a.value ? 'selected' : ''}>${esc(L('clear_field', 'Clear it'))}</option>${chosen.options.map((o) => `<option value="${esc(o.value)}" ${o.value === a.value ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select></div>`;
+        }
         return head + input('summary', a.summary, L('lead_for', 'What the lead is for, such as Yearly service'));
       };
       const render = () => {
@@ -1942,6 +1949,12 @@
         if (d.crDir !== undefined) { const tr = rules[Number(d.crDir)].trigger; tr.offset_days = (t.value === 'before' ? -1 : 1) * Math.abs(tr.offset_days || 0); }
         if (d.crTrigger !== undefined) { const tr = rules[Number(d.crTrigger)].trigger; tr.kind = t.value; if (t.value === 'date' && !tr.date_field) tr.date_field = dateFields[0]?.key || 'birthday'; render(); }
         if (d.crAddAction !== undefined && t.value) { rules[Number(d.crAddAction)].actions.push(blankAction(t.value)); render(); }
+        if (d.crA !== undefined) {
+          const { action, key } = at(d.crA);
+          action[key] = t.value;
+          // A different field offers its own values: start from its first.
+          if (action.kind === 'field' && key === 'field') { action.value = choiceFields.find((f) => f.key === t.value)?.options[0]?.value || ''; render(); }
+        }
         if (d.crPick !== undefined) {
           const [kind, path] = d.crPick.split(':'); const { action } = at(`${path}.x`);
           const list = action[kind === 'roles' ? 'role_ids' : 'user_ids'] ||= [];

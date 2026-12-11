@@ -14,7 +14,7 @@ import { forbidden } from "../platform/errors.js";
 import { resolveOrganizationTimezone, zonedParts } from "../platform/timezone.js";
 import { validateConditions } from "../work/conditions.js";
 import { CRM_COLLECTIONS, type CollectionResult, type CrmCollection, type CrmField, type CrmRow } from "./records.js";
-import { collectionPermission, listViews, readView, runQuery, saveView, viewDefinitionSchema, type ViewDefinition } from "./views.js";
+import { collectionPermission, listViews, OVERVIEW_WIDGET_STYLES, readView, runQuery, saveView, viewDefinitionSchema, type ViewDefinition } from "./views.js";
 
 export const CRM_SUBJECT = "crm";
 const READ_PERMISSION = "view_projects|view_contacts";
@@ -37,11 +37,12 @@ const OPERATORS: Record<string, string[]> = {
   bool: ["equals"]
 };
 
-const GUIDE = `A CRM view is { collection, filter, sort, group_by, layout, columns } over one collection of read-only rows: opportunities (leads, open sales and won or lost ones, one row per project), contacts, follow_ups (open follow-up to-dos and call-list entries) and appointments.
+const GUIDE = `A CRM view is { collection, filter, sort, group_by, layout, columns, overview } over one collection of read-only rows: opportunities (leads, open sales and won or lost ones, one row per project), contacts, follow_ups (open follow-up to-dos and call-list entries) and appointments.
 
 - filter: the platform condition contract, { match: "all"|"any", rules: [...] }. A rule is { field, operator, value }; a rule may itself be a group { match, rules } to nest any/all. Use only field keys from crm_fields and the operators listed for the field's type.
 - Values: select fields take option values (not labels), usually with "in"/"not_in" and an array. Booleans use "equals" with "true" or "false". Dates take an ISO date or a relative time: "now", "now-7d", "now+30d", "now-12h" ("created in the last 30 days" is created_at after now-30d). Money fields hold cents: $5,000 is 500000. Person fields (type user) take user ids from the field's options; "$me" is whoever looks at the view, so one shared view works for every rep. "$my_branches" and "$my_departments" work the same way.
-- sort: up to 4 of { key, dir: "asc"|"desc" }. group_by: one groupable field key, or "". layout: "list" or "board" (a board needs group_by; stage_id for leads), and "calendar" (an agenda by day) for appointments only. columns: the field keys shown as list columns in order; [] means the collection's default columns.
+- sort: up to 4 of { key, dir: "asc"|"desc" }. group_by: one groupable field key, or "". layout: "list" or "board" (a board needs group_by; stage_id for leads), and "calendar" (an agenda by day) for appointments only, or "overview" (a dashboard of widgets about the view's rows; any collection). columns: the field keys shown as list columns in order; [] means the collection's default columns.
+- overview: { widgets: [{ id, kind, style, span, options }] }, up to 12, used when layout is "overview"; [] means the default arrangement (a board-style pipeline, a schedule timeline, then a summary and a compact list side by side). id: short and unique in the view ("w1"). kind and its styles: pipeline ("board" or "flowchart": the stages the rows move through, their automations and the automatic moves between them), schedule ("timeline" or "agenda": scheduled actions on the rows), summary ("stats"), list ("compact"), automations ("words": every automation touching the view's pipeline in plain English). span: "full" (the whole width) or "half". To "show this as a flowchart", set layout "overview" with a pipeline widget in style "flowchart" and keep the rest of the arrangement. A pipeline for contacts needs group_by on a contact choice field (such as a partner stage); for leads it is the rows' scopes.
 - A filter that matches nothing is not an error: check with crm_rows or crm_stats before you show it, and say so if nothing matches.`;
 
 export const crmInstructions = `## CRM
@@ -108,6 +109,14 @@ function definitionFrom(value: unknown, collection: CrmCollection, fields: CrmFi
   if (dropped.length) { definition.columns = definition.columns.filter(key => known.has(key)); warnings.push(`Left out unknown columns: ${dropped.join(", ")}.`); }
   if (definition.layout === "calendar" && collection !== "appointments") errors.push("layout: the agenda (calendar) is only for appointments.");
   if (definition.layout === "board" && !definition.group_by) definition.group_by = defaultGroup(collection);
+  for (const widget of definition.overview.widgets) {
+    const styles: readonly string[] = OVERVIEW_WIDGET_STYLES[widget.kind];
+    if (widget.style && !styles.includes(widget.style)) errors.push(`overview: a ${widget.kind} widget's style is one of ${styles.map(style => `"${style}"`).join(", ")}, not "${widget.style}".`);
+  }
+  if (definition.layout === "overview" && collection === "contacts" && definition.overview.widgets.some(widget => widget.kind === "pipeline")) {
+    const field = known.get(definition.group_by);
+    if (!field || field.type !== "select") warnings.push("The pipeline widget shows nothing until the view is grouped by a contact choice field (group_by).");
+  }
   return { definition, errors, warnings };
 }
 
@@ -311,7 +320,7 @@ function tool(name: string, description: string, properties: JsonObject, require
 
 const string = { type: "string" };
 const collectionArg = { type: "string", enum: CRM_COLLECTIONS, description: "opportunities (leads and sales), contacts, follow_ups or appointments." };
-const definitionArg = { type: "string", description: "The view as a JSON object string: { filter, sort, group_by, layout, columns }. See crm_fields for the format." };
+const definitionArg = { type: "string", description: "The view as a JSON object string: { filter, sort, group_by, layout, columns, overview }. See crm_fields for the format." };
 
 async function viewSummary(run: AgentRun, collection: CrmCollection, definition: ViewDefinition) {
   const { ctx, result } = await collectionOf(run, collection);
@@ -339,7 +348,7 @@ export const crmTools: AgentTool[] = [
     const ctx = auth(run);
     if (!(await can(ctx, "crm.views").catch(() => false))) return toolError("CRM views are turned off for this company.");
     const views = (await listViews(ctx)).filter(view => hasPermission(ctx, collectionPermission(view.collection)));
-    return { views: views.map(view => ({ view_id: view.id, name: view.name, collection: view.collection, pinned: view.pinned, hidden: view.hidden, editable: view.editable, shared: view.visibility !== "private", ai_generated: view.definition.origin === "ai", definition: { filter: view.definition.filter, sort: view.definition.sort, group_by: view.definition.group_by, layout: view.definition.layout, columns: view.definition.columns } })) };
+    return { views: views.map(view => ({ view_id: view.id, name: view.name, collection: view.collection, pinned: view.pinned, hidden: view.hidden, editable: view.editable, shared: view.visibility !== "private", ai_generated: view.definition.origin === "ai", definition: { filter: view.definition.filter, sort: view.definition.sort, group_by: view.definition.group_by, layout: view.definition.layout, columns: view.definition.columns, overview: view.definition.overview } })) };
   }),
   tool("crm_rows", "Fetch the rows of a collection that match a view definition (or a saved view), with the fields you ask for, to look at the data and decide. Returns the total, the summed value and up to 200 rows.", {
     collection: collectionArg,
@@ -393,7 +402,7 @@ export const crmTools: AgentTool[] = [
     const { collection, result } = await collectionOf(run, args.collection);
     const checked = definitionFrom(args.definition, collection, result.fields);
     if (checked.errors.length || !checked.definition) return toolError(...checked.errors);
-    const definition = { filter: checked.definition.filter, sort: checked.definition.sort, group_by: checked.definition.group_by, layout: checked.definition.layout, columns: checked.definition.columns };
+    const definition = { filter: checked.definition.filter, sort: checked.definition.sort, group_by: checked.definition.group_by, layout: checked.definition.layout, columns: checked.definition.columns, overview: checked.definition.overview };
     run.renders.splice(0, run.renders.length, ...run.renders.filter(render => asObject(render).type !== "crm_view"));
     run.renders.push({ type: "crm_view", collection, definition, title: cleanText(args.name).slice(0, 120) });
     return { ok: true, status: "shown", note: "The user sees it as an unsaved change of the view on screen, with Save and Discard.", ...(await viewSummary(run, collection, checked.definition)), ...(checked.warnings.length ? { notes: checked.warnings } : {}) };

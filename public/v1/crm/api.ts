@@ -374,10 +374,10 @@ export async function registerCrmAppApi(app: FastifyInstance) {
 
   app.post("/organizations/:orgId/presets/apply", async request => {
     const orgId = param(request, "orgId");
-    await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, permission: "manage_company_settings", capability: "crm.views" });
+    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, permission: "manage_company_settings", capability: "crm.views" });
     const body = object(request.body);
     if (!isIndustryPack(body.industry)) throw badRequest("crm_preset_unknown", "Choose one of the industry presets.");
-    return { ok: true, applied: await applyCrmPreset(orgId, { industry: body.industry, employees: Number(body.employees || 1), capabilities: body.capabilities === true }) };
+    return { ok: true, applied: await applyCrmPreset(orgId, { industry: body.industry, employees: Number(body.employees || 1), capabilities: body.capabilities === true, authorUserId: ctx.userId }) };
   });
 
   app.post("/organizations/:orgId/projects/:projectId/cancel-sale", async request => {

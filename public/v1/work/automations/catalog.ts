@@ -126,6 +126,10 @@ export const ACTION_CATALOG: Record<string, ActionCatalogEntry> = {
     address: template("Address", "Defaults to the contact's address."),
     notify: { type: ["boolean", "string"], title: "Send the new-lead notice", description: "false skips the notice the lead.received rules act on.", default: true }
   }) },
+  "contacts.setField.v1": { title: "Set a contact field", category: "pipeline", input_schema: schema({
+    field: { type: "string", title: "Field", description: "A contact field's path (Settings › Fields, contacts), such as partner_stage; cf. in front is allowed.", "x-control": "contact_field" },
+    value: template("Value", "The value to set; for a choice field, one of its options. Empty clears the field.")
+  }, ["field"]) },
   "punchlist.request.v1": { title: "Ask the customer for a punch list", category: "tasks", input_schema: schema({
     title: template("Heading", "Shown to the customer."), description: longText("Message", "Body copy shown to the customer."),
     instance_key: template("List key", "Distinguishes several lists on one project."),

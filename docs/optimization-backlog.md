@@ -451,7 +451,10 @@ contacts. (docs/architecture/contacts.md)
 of the organization, builds a row for each, then filters, sorts and groups in memory; the opportunities collection
 also reads every open actionable node for next follow-ups, every active node for days in stage, every result for last touch, and (`crm/funnel.ts`
 `projectMilestones`) every work event of the funnel's types, plus every node when a step names a scope step. The rail
-counts run one such query per pinned view, and the funnel report builds the whole opportunities collection.
+counts run one such query per pinned view, and the funnel report builds the whole opportunities collection. The
+overview's pipeline map (`POST .../map`, `crm/map.ts`) builds the collection once more per view drawn, and reads the
+whole automations inventory (every scope template, rule, flow and connection) to count automations per stage; the
+inventory is not cached between requests.
 
 **Where the change goes.** Keep the row builders as the one definition of a row, and make them incremental: a
 `crm_rows` table per collection refreshed from the domain events that change a row (project and plan writes,
