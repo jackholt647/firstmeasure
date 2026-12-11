@@ -1,9 +1,10 @@
 /* public/libraries/apps/crm/overview-schedule.js
  * The overview's schedule widget (docs/architecture/crm-overview.md, "Schedule widget and scheduled actions").
- * Styles: `timeline` (a horizontal axis from now through the next ~90 days, scrollable, one marker per scheduled action
- * with how many rows it reaches, contact date automations such as birthdays as light markers) and `agenda` (a list by
- * date). "Schedule an action" picks a list action of this view's menu that can run on its own, then what it says, a
- * date and time, once or every year. A marker opens a card to change, turn off or remove it.
+ * Styles: `week` (one week, Monday to Sunday, the full width of the widget; each scheduled action on its day, contact
+ * date automations such as birthdays as light chips; previous and next week and a date picker in the tile's own header
+ * row) and `agenda` (everything scheduled, by date). "Schedule an action" (also in the header row) picks a list action
+ * of this view's menu that can run on its own, then what it says, a date and time, once or every year. A chip opens a
+ * card to change, turn off or remove it.
  * Reads and writes `/v1/crm/organizations/:orgId/views/:viewId/scheduled-actions`; nothing runs from the browser:
  * the platform worker runs each one as whoever scheduled it.
  */
@@ -15,44 +16,55 @@
   const arr = (v) => Array.isArray(v) ? v : [];
   const obj = (v) => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
   const DAY = 86_400_000;
-  const RANGE_DAYS = 90;
+  // Contact dates (birthdays) are read this far ahead, so any week of the coming year shows them.
+  const DATES_DAYS = 370;
+  const PER_DAY = 3;
   const ACTION_ICONS = { text: 'fa-comment-sms', email: 'fa-envelope', todo: 'fa-square-check' };
   const T = (key, fallback) => (L) => L(key, fallback);
 
   // The styles live in this file, so they are always the version of the code that draws them.
   const STYLES = `
 .crm-sch{display:flex;flex-direction:column;gap:8px;min-width:0}
-.crm-sch-bar{display:flex;align-items:center;gap:8px;min-width:0}
-.crm-sch-reach{flex:1;min-width:0;color:var(--crm-muted,#667085);font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.crm-sch-loading{margin:24px 0;text-align:center;color:var(--crm-muted,#667085);font-size:13px}
-.crm-sch-empty{min-height:140px}
+.crm-sch-loading{margin:12px 0;text-align:center;color:var(--crm-muted,#667085);font-size:13px}
+.crm-sch-off{flex:none;padding:1px 6px;border-radius:99px;background:var(--fm-surface-muted,#f2f4f7);color:var(--crm-muted,#667085);font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.03em}
 .crm-sch-hint{margin:0;color:var(--crm-muted,#667085);font-size:12px}
 .crm-sch-link{border:0;background:none;padding:0;font:inherit;font-weight:800;color:var(--primary-readable,#d93025);cursor:pointer}
 .crm-sch-link:hover,.crm-sch-link:focus-visible{text-decoration:underline;outline:none}
 
-/* Timeline */
-.crm-sch-scroll{overflow-x:auto;overflow-y:hidden;touch-action:pan-x pan-y;scrollbar-width:thin;border:1px solid var(--crm-line,#eaecf0);border-radius:12px;background:var(--fm-surface-muted,#f9fafb)}
-.crm-sch-scroll:focus-visible{outline:2px solid var(--primary-readable,#d93025);outline-offset:2px}
-.crm-sch-track{position:relative;min-height:150px;padding-bottom:6px}
-.crm-sch-axis{position:relative;height:40px;border-bottom:1px solid var(--crm-line,#eaecf0)}
-.crm-sch-month{position:absolute;top:3px;padding-left:6px;border-left:2px solid var(--crm-line-strong,#d0d5dd);font-size:11px;font-weight:900;color:var(--fm-text,#101828);white-space:nowrap}
-.crm-sch-tick{position:absolute;bottom:0;height:6px;border-left:1px solid var(--crm-line-strong,#d0d5dd)}
-.crm-sch-tick small{position:absolute;bottom:4px;left:3px;font-size:10px;color:var(--crm-faint,#98a2b3);font-variant-numeric:tabular-nums}
-.crm-sch-now{position:absolute;top:40px;bottom:0;width:0;border-left:2px solid var(--primary-readable,#d93025);z-index:1}
-.crm-sch-now::before{content:"";position:absolute;top:-4px;left:-5px;width:8px;height:8px;border-radius:50%;background:var(--primary-readable,#d93025)}
-.crm-sch-lanes{position:relative;min-height:56px}
-.crm-sch-marker{position:absolute;z-index:2;display:flex;align-items:center;gap:8px;width:160px;height:34px;padding:0 8px;border:1px solid var(--crm-line-strong,#d0d5dd);border-left:3px solid var(--primary-readable,#d93025);border-radius:9px;background:var(--fm-surface,#fff);font:inherit;text-align:left;cursor:pointer;box-shadow:0 1px 2px rgba(16,24,40,.06)}
-.crm-sch-marker>i{flex:none;width:14px;text-align:center;font-size:12px;color:var(--primary-readable,#d93025)}
-.crm-sch-marker-text{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.15}
-.crm-sch-marker-text b{font-size:12px;color:var(--fm-text,#101828);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.crm-sch-marker-text small{font-size:10.5px;color:var(--crm-muted,#667085);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
-.crm-sch-marker:hover,.crm-sch-marker:focus-visible,.crm-sch-marker[aria-expanded="true"]{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--primary-readable,#d93025) 16%,transparent),0 8px 20px rgba(15,23,42,.08)}
-.crm-sch-marker.is-off{border-left-color:var(--crm-faint,#98a2b3);opacity:.7}
-.crm-sch-marker.is-off>i{color:var(--crm-faint,#98a2b3)}
-.crm-sch-off{flex:none;padding:1px 6px;border-radius:99px;background:var(--fm-surface-muted,#f2f4f7);color:var(--crm-muted,#667085);font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.03em}
-.crm-sch-dates{position:relative;height:22px;margin-top:4px;border-top:1px dashed var(--crm-line,#eaecf0)}
-.crm-sch-date{position:absolute;top:4px;display:inline-flex;align-items:center;gap:2px;font-size:10px;color:var(--crm-faint,#98a2b3);cursor:default}
-.crm-sch-date small{font-size:9.5px;font-weight:800;font-variant-numeric:tabular-nums}
+/* The controls in the tile's own header row */
+.crm-sch-head{display:flex;align-items:center;gap:2px;flex:none;min-width:0}
+.crm-sch-pick{position:relative;display:inline-flex}
+.crm-sch-range{font-variant-numeric:tabular-nums;font-weight:800;white-space:nowrap}
+.crm-sch-date-input{position:absolute;left:0;bottom:0;width:1px;height:1px;padding:0;border:0;opacity:0;pointer-events:none}
+.crm-sch-head .crm-sch-new{margin-left:6px}
+.crm-sch-head .crm-sch-new i{margin-right:5px}
+
+/* Week */
+.crm-sch-week{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-top:1px solid var(--crm-line,#eaecf0)}
+.crm-sch-wday{min-width:0;display:flex;flex-direction:column;gap:3px;min-height:108px;padding:6px 4px 4px;border-left:1px solid var(--crm-line,#eaecf0)}
+.crm-sch-wday:first-child{border-left:0;padding-left:0}
+.crm-sch-wday:last-child{padding-right:0}
+.crm-sch-wday-head{display:flex;align-items:baseline;gap:5px;padding:0 4px 2px;font-size:11px;font-weight:700;color:var(--crm-muted,#667085);white-space:nowrap}
+.crm-sch-wday-head b{font-size:13px;font-weight:800;color:var(--fm-text,#101828);font-variant-numeric:tabular-nums}
+.crm-sch-wday.is-today .crm-sch-wday-head b{padding:0 6px;border-radius:99px;background:var(--primary,#d93025);color:var(--on-primary,#fff)}
+.crm-sch-wday.is-past .crm-sch-wday-head{opacity:.6}
+.crm-sch-wday-items{display:flex;flex-direction:column;gap:3px;min-width:0}
+.crm-sch-chip{display:flex;align-items:center;gap:5px;width:100%;min-width:0;height:24px;padding:0 6px;border:0;border-radius:6px;background:color-mix(in srgb,var(--primary-readable,#d93025) 10%,var(--fm-surface,#fff));color:var(--fm-text,#101828);font:inherit;font-size:11.5px;font-weight:700;text-align:left;cursor:pointer}
+.crm-sch-chip>i{flex:none;font-size:10.5px;color:var(--primary-readable,#d93025)}
+.crm-sch-chip>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crm-sch-chip small{font-weight:600;color:var(--crm-muted,#667085);font-variant-numeric:tabular-nums}
+.crm-sch-chip:hover,.crm-sch-chip:focus-visible,.crm-sch-chip[aria-expanded="true"]{outline:none;box-shadow:0 0 0 2px color-mix(in srgb,var(--primary-readable,#d93025) 30%,transparent)}
+.crm-sch-chip.is-off,.crm-sch-chip.is-ran{background:var(--fm-surface-muted,#f2f4f7);color:var(--crm-muted,#667085)}
+.crm-sch-chip.is-off>i,.crm-sch-chip.is-ran>i{color:var(--crm-faint,#98a2b3)}
+.crm-sch-chip.is-off>span{text-decoration:line-through}
+.crm-sch-chip.is-light{background:none;border:1px dashed var(--crm-line-strong,#d0d5dd);color:var(--crm-muted,#667085);font-weight:600;cursor:default}
+.crm-sch-chip.is-light>i{color:var(--crm-faint,#98a2b3)}
+.crm-sch-chip.is-light:hover{box-shadow:none}
+.crm-sch-more{align-self:flex-start;border:0;background:none;padding:0 6px;font:inherit;font-size:11px;font-weight:800;color:var(--crm-muted,#667085);cursor:pointer}
+.crm-sch-more:hover,.crm-sch-more:focus-visible{color:var(--primary-readable,#d93025);outline:none}
+.crm-sch-daylist{display:flex;flex-direction:column;gap:4px}
+.crm-sch-daylist h4{margin:0 0 2px;font-size:12px;font-weight:800;color:var(--fm-text,#101828)}
+.crm-sch-error-line{display:flex;align-items:center;gap:8px;margin:0;color:#b42318;font-size:12px;font-weight:700}
 
 /* Agenda */
 .crm-sch-agenda{display:flex;flex-direction:column;gap:10px;max-height:260px;overflow:auto}
@@ -102,7 +114,16 @@
 .crm-sch-when{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:8px}
 .crm-sch-note{margin:0;color:var(--crm-muted,#667085);font-size:11.5px;line-height:1.4}
 .crm-sch-error{margin:0;color:#b42318;font-size:12px;font-weight:700}
-@container crm-ov (max-width:420px){.crm-sch-marker{width:136px}.crm-sch-reach{display:none}}
+@container crm-ov (max-width:520px){
+  .crm-sch-week{grid-template-columns:minmax(0,1fr)}
+  .crm-sch-wday{flex-direction:row;align-items:flex-start;gap:8px;min-height:0;padding:5px 0;border-left:0;border-top:1px solid var(--crm-line,#eaecf0)}
+  .crm-sch-wday:first-child{border-top:0}
+  .crm-sch-wday-head{flex:none;width:64px;padding-top:4px}
+  .crm-sch-wday-items{flex:1}
+  .crm-sch-head .crm-sch-new{margin-left:2px}
+  .crm-sch-head .crm-sch-new span{display:none}
+  .crm-sch-head .crm-sch-new i{margin-right:0}
+}
 @media (prefers-reduced-motion:reduce){.crm-sch *{transition:none!important}}
 `;
 
@@ -153,24 +174,44 @@
       .map((a) => ({ id: a.id, label: lib?.ui?.label ? lib.ui.label(a.label) : text(a.label?.fallback || a.label || a.id), icon: text(a.icon) || ACTION_ICONS[a.id] || 'fa-bolt' }));
   }
 
-  // ---- Lanes: markers that would overlap move down a row -----------------------------------------------------------
-  function lanes(items, width){
-    const ends = [];
-    return items.map((item) => {
-      let lane = ends.findIndex((end) => end + 8 <= item.x);
-      if (lane < 0) { lane = ends.length; ends.push(0); }
-      ends[lane] = item.x + width;
-      return { ...item, lane };
-    });
+  // ---- Weeks -------------------------------------------------------------------------------------------------------
+  const addDays = (ms, n) => { const d = new Date(ms); d.setDate(d.getDate() + n); return d.getTime(); };
+  /** Monday 00:00 (local) of the week that holds `ms`. */
+  const weekOf = (ms) => { const d = new Date(startOfDay(ms)); return addDays(d.getTime(), -((d.getDay() + 6) % 7)); };
+  function weekWords(start){
+    const end = addDays(start, 6), a = new Date(start), b = new Date(end), thisYear = new Date().getFullYear();
+    const year = b.getFullYear() !== thisYear ? `, ${b.getFullYear()}` : '';
+    if (a.getMonth() === b.getMonth()) return `${fmt(start, { month: 'short', day: 'numeric' })} – ${b.getDate()}${year}`;
+    return `${fmt(start, { month: 'short', day: 'numeric' })} – ${fmt(end, { month: 'short', day: 'numeric' })}${year}`;
+  }
+  /** When a scheduled action falls on a day of the week starting `start`: a one-off on its date, a yearly one on its
+   * month and day every year (the 29th of February is the 28th in other years, as the server runs it). */
+  function occurrences(item, start){
+    const end = addDays(start, 7);
+    const yearly = obj(obj(item.when).yearly);
+    if (Number(yearly.month)) {
+      const created = startOfDay(Date.parse(item.created_at) || 0);
+      const [h, m] = text(yearly.time || '09:00').split(':').map(Number);
+      const out = [];
+      for (const year of new Set([new Date(start).getFullYear(), new Date(end).getFullYear()])) {
+        const last = new Date(year, Number(yearly.month), 0).getDate();
+        const at = new Date(year, Number(yearly.month) - 1, Math.min(Number(yearly.day), last), h || 0, m || 0).getTime();
+        if (at >= start && at < end && startOfDay(at) >= created) out.push(at);
+      }
+      return out;
+    }
+    const at = Date.parse(obj(item.when).at);
+    return Number.isFinite(at) && at >= start && at < end ? [at] : [];
   }
 
   function mount(host, initial){
     ensureStyles();
-    let ctx = initial, state = { viewId: '', loading: false, error: '', items: [], dates: [], schedulable: [], userId: '', canShare: false };
+    let ctx = initial, state = { viewId: '', loading: false, error: '', items: [], dates: [], schedulable: [], userId: '', canShare: false, week: weekOf(Date.now()) };
     let loadSeq = 0, destroyed = false;
     const L = (...args) => ctx.L(...args), esc = (v) => ctx.esc(v);
     const ui = () => (ctx.listActions || window.FirstMateListActions)?.ui;
     const reach = () => Number(obj(ctx.result).total ?? arr(obj(ctx.result).rows).length) || 0;
+    const isWeek = () => ctx.style !== 'agenda';
 
     async function load(){
       const viewId = text(obj(ctx.view).id);
@@ -180,58 +221,93 @@
       state.loading = !state.items.length; state.error = '';
       render();
       try {
-        const answer = await request(`${base(ctx.orgId, viewId)}?dates=${RANGE_DAYS + 30}`);
+        const answer = await request(`${base(ctx.orgId, viewId)}?dates=${DATES_DAYS}`);
         if (seq !== loadSeq || destroyed) return;
         state = { ...state, loading: false, items: arr(answer.scheduled_actions), dates: arr(answer.contact_dates), schedulable: arr(answer.schedulable), userId: text(answer.user_id), canShare: !!answer.can_share };
       } catch (error) {
         if (seq !== loadSeq || destroyed) return;
-        // A server without scheduled actions yet (404) shows the empty state, never an error.
+        // A server without scheduled actions yet (404) is an empty week, never an error.
         state = { ...state, loading: false, items: [], dates: [], schedulable: [], error: error?.status === 404 ? '' : failure(error, L) };
       }
       render();
     }
 
-    const toolbar = () => `<div class="crm-sch-bar"><span class="crm-sch-reach">${esc(L('ov_sch_reach', 'Reaches {n} rows today', { n: reach().toLocaleString() }))}</span>${state.viewId && state.schedulable.length ? `<button type="button" class="crm-btn small" data-sch-new><i class="fas fa-plus" aria-hidden="true"></i>${esc(L('ov_sch_new', 'Schedule an action'))}</button>` : ''}</div>`;
     const icon = (item) => ACTION_ICONS[item.action_id] || 'fa-bolt';
     const statusBadge = (item) => !item.enabled ? `<span class="crm-sch-off">${esc(L('ov_sch_off', 'Off'))}</span>` : '';
 
-    function emptyHtml(message, iconName = 'fa-calendar-days'){
-      return `<div class="crm-ov-empty crm-sch-empty"><i class="fas ${iconName}" aria-hidden="true"></i><p>${esc(message)}</p></div>`;
+    // ---- The tile's header row: week paging, a date picker and "Schedule an action" -------------------------------
+    // The overview draws the header (title and the widget menu); this widget's controls sit in it, before the menu, so
+    // the widget has one header row. `ctx.head`, when the overview gives one, is the place for them.
+    const head = document.createElement('div');
+    head.className = 'crm-sch-head';
+    function placeHead(){
+      if (ctx.head instanceof Element) { if (head.parentNode !== ctx.head) ctx.head.appendChild(head); return true; }
+      const row = host.closest('.crm-ov-tile')?.querySelector('.crm-ov-tile-head');
+      if (!row) return false;
+      if (head.parentNode !== row) row.insertBefore(head, row.querySelector('.crm-ov-dots'));
+      return true;
+    }
+    function headHtml(){
+      const canNew = state.viewId && state.schedulable.length;
+      const newButton = canNew ? `<button type="button" class="crm-btn small crm-sch-new" data-sch-new title="${esc(L('ov_sch_new', 'Schedule an action'))}"><i class="fas fa-plus" aria-hidden="true"></i><span>${esc(L('ov_sch_new', 'Schedule an action'))}</span></button>` : '';
+      if (!isWeek() || !state.viewId) return newButton;
+      const thisWeek = state.week === weekOf(Date.now());
+      return `<button type="button" class="crm-btn icon ghost small" data-sch-week="-1" aria-label="${esc(L('ov_sch_prev_week', 'Previous week'))}" title="${esc(L('ov_sch_prev_week', 'Previous week'))}"><i class="fas fa-chevron-left" aria-hidden="true"></i></button>
+        <span class="crm-sch-pick"><button type="button" class="crm-btn ghost small crm-sch-range" data-sch-pick title="${esc(L('ov_sch_pick_week', 'Choose a week'))}">${esc(thisWeek ? L('ov_sch_this_week', 'This week') : weekWords(state.week))}</button><input type="date" class="crm-sch-date-input" tabindex="-1" aria-hidden="true" value="${esc(dayKey(state.week))}"></span>
+        <button type="button" class="crm-btn icon ghost small" data-sch-week="1" aria-label="${esc(L('ov_sch_next_week', 'Next week'))}" title="${esc(L('ov_sch_next_week', 'Next week'))}"><i class="fas fa-chevron-right" aria-hidden="true"></i></button>${newButton}`;
+    }
+    let headDrawn = '';
+    function renderHead(){
+      const html = headHtml();
+      if (!placeHead()) return html;
+      if (html !== headDrawn) { head.innerHTML = html; headDrawn = html; }
+      return '';
     }
 
-    function timelineHtml(){
-      const now = Date.now(), start = startOfDay(now), end = start + (RANGE_DAYS + 1) * DAY;
-      const width = Number(obj(ctx.size).width) || host.clientWidth || 600;
-      const perDay = Math.max(12, Math.min(28, Math.round(width / 40)));
-      const x = (ms) => Math.round((ms - start) / DAY * perDay);
-      const total = (RANGE_DAYS + 1) * perDay;
-      const upcoming = state.items.filter((item) => { const at = Date.parse(item.next_run_at); return Number.isFinite(at) && at < end; })
-        .sort((a, b) => Date.parse(a.next_run_at) - Date.parse(b.next_run_at));
-      const later = state.items.filter((item) => { const at = Date.parse(item.next_run_at); return Number.isFinite(at) && at >= end; }).length;
-      const placed = lanes(upcoming.map((item) => ({ item, x: Math.max(0, x(Date.parse(item.next_run_at))) })), 168);
-      const laneCount = Math.max(1, ...placed.map((p) => p.lane + 1));
-      const months = [], ticks = [];
-      for (let day = 0; day <= RANGE_DAYS; day++) {
-        const ms = start + day * DAY, d = new Date(ms);
-        if (d.getDate() === 1 || day === 0) months.push(`<span class="crm-sch-month" style="left:${x(ms)}px">${esc(fmt(ms, { month: 'short', ...(d.getFullYear() !== new Date(now).getFullYear() ? { year: 'numeric' } : {}) }))}</span>`);
-        if (d.getDay() === 1) ticks.push(`<span class="crm-sch-tick" style="left:${x(ms)}px"><small>${d.getDate()}</small></span>`);
+    // ---- One week ---------------------------------------------------------------------------------------------------
+    function dayEntries(start){
+      const byDay = new Map();
+      const add = (key, entry) => { if (!byDay.has(key)) byDay.set(key, []); byDay.get(key).push(entry); };
+      for (const item of state.items) for (const at of occurrences(item, start)) add(dayKey(at), { item, at });
+      const end = addDays(start, 7);
+      for (const m of state.dates) { const ms = fromDayKey(m.date); if (ms >= start && ms < end) add(m.date, { date: m, at: ms }); }
+      for (const list of byDay.values()) list.sort((a, b) => (a.date ? 1 : 0) - (b.date ? 1 : 0) || a.at - b.at);
+      return byDay;
+    }
+    function chipHtml(entry){
+      if (entry.date) {
+        const m = entry.date, n = Number(m.count) || 0;
+        return `<span class="crm-sch-chip is-light" title="${esc(L('ov_sch_contact_date', '{title}: {n} on {date}', { title: m.title, n: n.toLocaleString(), date: longDate(entry.at) }))}"><i class="fas fa-cake-candles" aria-hidden="true"></i><span>${esc(m.title)}${n > 1 ? ` <small>${n.toLocaleString()}</small>` : ''}</span></span>`;
       }
-      const dates = state.dates.filter((m) => { const ms = fromDayKey(m.date); return ms >= start && ms < end; });
-      const markers = placed.map(({ item, x: left, lane }) => {
-        const at = Date.parse(item.next_run_at);
-        return `<button type="button" class="crm-sch-marker${item.enabled ? '' : ' is-off'}" data-sch-item="${esc(item.id)}" style="left:${left}px;top:${8 + lane * 40}px" aria-haspopup="dialog" title="${esc(`${item.label} · ${longDate(at)} ${clock(at)}`)}">
-          <i class="fas ${icon(item)}" aria-hidden="true"></i><span class="crm-sch-marker-text"><b>${esc(item.label)}</b><small>${esc(longDate(at))}${item.enabled ? ` · ${esc(L('ov_sch_rows', '{n} rows', { n: reach().toLocaleString() }))}` : ''}</small></span>${statusBadge(item)}</button>`;
-      }).join('');
-      const light = dates.map((m) => `<span class="crm-sch-date" style="left:${x(fromDayKey(m.date)) + Math.round(perDay / 2) - 5}px" title="${esc(L('ov_sch_contact_date', '{title}: {n} on {date}', { title: m.title, n: Number(m.count).toLocaleString(), date: longDate(fromDayKey(m.date)) }))}"><i class="fas fa-cake-candles" aria-hidden="true"></i>${Number(m.count) > 1 ? `<small>${Number(m.count)}</small>` : ''}</span>`).join('');
-      const lanesHeight = 8 + laneCount * 40;
-      return `${toolbar()}<div class="crm-sch-scroll" tabindex="0" aria-label="${esc(L('ov_sch_timeline', 'Timeline of the next 90 days'))}"><div class="crm-sch-track" style="width:${total}px;--sch-lanes:${lanesHeight}px">
-          <div class="crm-sch-axis">${months.join('')}${ticks.join('')}</div>
-          <span class="crm-sch-now" style="left:${x(now)}px" title="${esc(L('ov_sch_now', 'Now'))}"></span>
-          <div class="crm-sch-lanes" style="height:${lanesHeight}px">${markers}</div>
-          ${light ? `<div class="crm-sch-dates">${light}</div>` : ''}
-        </div></div>
-        ${!upcoming.length ? `<p class="crm-sch-hint">${esc(state.items.length ? L('ov_sch_none_in_range', 'Nothing scheduled in the next 90 days.') : L('ov_sch_none', 'Nothing is scheduled for this view yet. Schedule a text, an email or a to-do for a date, once or every year.'))}</p>` : ''}
-        ${later ? `<p class="crm-sch-hint">${esc(L('ov_sch_later', '{n} more later', { n: later }))} <button type="button" class="crm-sch-link" data-sch-agenda>${esc(L('ov_sch_see_all', 'See all'))}</button></p>` : ''}`;
+      const { item, at } = entry;
+      const ran = !Date.parse(item.next_run_at) || at < Date.now();
+      const cls = !item.enabled ? ' is-off' : ran ? ' is-ran' : '';
+      const tip = `${item.label} · ${longDate(at)} ${clock(at)}${!item.enabled ? ` · ${L('ov_sch_off', 'Off')}` : ''}`;
+      return `<button type="button" class="crm-sch-chip${cls}" data-sch-item="${esc(item.id)}" aria-haspopup="dialog" title="${esc(tip)}"><i class="fas ${icon(item)}" aria-hidden="true"></i><span><small>${esc(clock(at))}</small> ${esc(item.label)}</span></button>`;
+    }
+    function weekHtml(){
+      const start = state.week, today = startOfDay(Date.now());
+      const byDay = dayEntries(start);
+      const days = [];
+      for (let i = 0; i < 7; i++) {
+        const ms = addDays(start, i), key = dayKey(ms), list = byDay.get(key) || [];
+        const shown = list.length > PER_DAY ? list.slice(0, PER_DAY - 1) : list;
+        const more = list.length - shown.length;
+        days.push(`<li class="crm-sch-wday${ms === today ? ' is-today' : ''}${ms < today ? ' is-past' : ''}" data-sch-day="${esc(key)}">
+          <div class="crm-sch-wday-head"><span>${esc(fmt(ms, { weekday: 'short' }))}</span><b>${new Date(ms).getDate()}</b></div>
+          <div class="crm-sch-wday-items">${shown.map(chipHtml).join('')}${more ? `<button type="button" class="crm-sch-more" data-sch-more="${esc(key)}">${esc(L('ov_sch_more', '+{n} more', { n: more }))}</button>` : ''}</div>
+        </li>`);
+      }
+      return `<ol class="crm-sch-week" aria-label="${esc(L('ov_sch_week_label', 'Week of {date}', { date: longDate(start) }))}">${days.join('')}</ol>`;
+    }
+    function openDay(anchor, key){
+      const lib = ui(); if (!lib) return;
+      const list = dayEntries(state.week).get(key) || [];
+      const el = lib.popover(anchor, `<div class="crm-sch-daylist"><h4>${esc(longDate(fromDayKey(key)))}</h4>${list.map(chipHtml).join('')}</div>`, { width: 280 });
+      el?.querySelectorAll('[data-sch-item]').forEach((button) => button.addEventListener('click', () => {
+        const item = state.items.find((entry) => entry.id === button.dataset.schItem);
+        lib.close(); if (item) openCard(anchor, item);
+      }));
     }
 
     function agendaHtml(){
@@ -243,15 +319,13 @@
         if (!groups.has(key)) groups.set(key, { items: [], dates: [] });
         groups.get(key).items.push(item);
       }
-      const end = startOfDay(Date.now()) + (RANGE_DAYS + 1) * DAY;
       for (const m of state.dates) {
-        if (fromDayKey(m.date) >= end) continue;
         if (!groups.has(m.date)) groups.set(m.date, { items: [], dates: [] });
         groups.get(m.date).dates.push(m);
       }
       const keys = [...groups.keys()].sort((a, b) => (a || '9999').localeCompare(b || '9999'));
-      if (!keys.length) return `${toolbar()}${emptyHtml(L('ov_sch_none', 'Nothing is scheduled for this view yet. Schedule a text, an email or a to-do for a date, once or every year.'))}`;
-      return `${toolbar()}<div class="crm-sch-agenda">${keys.map((key) => {
+      if (!keys.length) return '';
+      return `<div class="crm-sch-agenda">${keys.map((key) => {
         const group = groups.get(key);
         return `<section class="crm-sch-day"><h5>${esc(key ? longDate(fromDayKey(key)) : L('ov_sch_not_again', 'Not scheduled again'))}</h5><ul>
           ${group.items.map((item) => { const at = Date.parse(item.next_run_at); return `<li><button type="button" class="crm-sch-row${item.enabled ? '' : ' is-off'}" data-sch-item="${esc(item.id)}" aria-haspopup="dialog"><i class="fas ${icon(item)}" aria-hidden="true"></i><span class="crm-sch-row-text"><b>${esc(item.label)}</b><small>${esc(Number.isFinite(at) ? clock(at) : lastRunWords(item))}${obj(item.when).yearly ? ` · ${esc(L('ov_sch_yearly', 'Every year'))}` : ''}</small></span>${statusBadge(item)}</button></li>`; }).join('')}
@@ -272,15 +346,14 @@
 
     function render(){
       if (destroyed) return;
-      host.dataset.schStyle = ctx.style === 'agenda' ? 'agenda' : 'timeline';
+      host.dataset.schStyle = isWeek() ? 'week' : 'agenda';
+      // Without a header row to sit in (the widget drawn on its own), the controls come first in the body.
+      const inline = renderHead();
       let html;
-      if (!state.viewId) html = emptyHtml(L('ov_sch_save_first', 'Save this view to schedule actions on its rows.'));
-      else if (state.loading) html = `<p class="crm-sch-loading"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> ${esc(L('ov_sch_loading', 'Loading the schedule'))}</p>`;
-      else if (state.error) html = `${emptyHtml(state.error, 'fa-triangle-exclamation')}<div class="crm-ov-foot"><button type="button" class="crm-btn small" data-sch-retry>${esc(L('ov_sch_retry', 'Try again'))}</button></div>`;
-      else html = ctx.style === 'agenda' ? agendaHtml() : timelineHtml();
-      const scroll = host.querySelector('.crm-sch-scroll'), left = scroll ? scroll.scrollLeft : 0;
-      host.innerHTML = `<div class="crm-sch">${html}</div>`;
-      const next = host.querySelector('.crm-sch-scroll'); if (next && left) next.scrollLeft = left;
+      if (!state.viewId) html = `<p class="crm-sch-hint">${esc(L('ov_sch_save_first', 'Save this view to schedule actions on its rows.'))}</p>`;
+      else if (state.loading && !isWeek()) html = `<p class="crm-sch-loading"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> ${esc(L('ov_sch_loading', 'Loading the schedule'))}</p>`;
+      else html = `${state.error ? `<p class="crm-sch-error-line" role="alert"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i>${esc(state.error)} <button type="button" class="crm-sch-link" data-sch-retry>${esc(L('ov_sch_retry', 'Try again'))}</button></p>` : ''}${isWeek() ? weekHtml() : agendaHtml()}`;
+      host.innerHTML = `<div class="crm-sch">${inline ? `<div class="crm-sch-head">${inline}</div>` : ''}${html}</div>`;
     }
 
     // ---- The card on a marker ------------------------------------------------------------------------------------
@@ -429,15 +502,33 @@
       });
     }
 
-    host.addEventListener('click', (event) => {
-      const target = event.target.closest('[data-sch-new],[data-sch-item],[data-sch-retry],[data-sch-agenda]');
-      if (!target || !host.contains(target)) return;
+    function onClick(event){
+      const target = event.target.closest('[data-sch-new],[data-sch-item],[data-sch-retry],[data-sch-week],[data-sch-pick],[data-sch-more]');
+      if (!target || !(host.contains(target) || head.contains(target))) return;
       if (target.dataset.schNew !== undefined) return void openForm(target);
       if (target.dataset.schRetry !== undefined) return void load();
-      if (target.dataset.schAgenda !== undefined) { ctx = { ...ctx, style: 'agenda' }; return render(); }
+      if (target.dataset.schWeek !== undefined) { state.week = weekOf(addDays(state.week, 7 * Number(target.dataset.schWeek)) + DAY / 2); return render(); }
+      if (target.dataset.schPick !== undefined) {
+        const input = target.parentElement?.querySelector('.crm-sch-date-input');
+        if (!input) return;
+        input.value = dayKey(state.week);
+        try { input.showPicker(); } catch (_) { input.focus(); }
+        return;
+      }
+      if (target.dataset.schMore !== undefined) return openDay(target, target.dataset.schMore);
       const item = state.items.find((entry) => entry.id === target.dataset.schItem);
       if (item) openCard(target, item);
-    });
+    }
+    function onChange(event){
+      const input = event.target.closest?.('.crm-sch-date-input');
+      if (!input || !/^\d{4}-\d{2}-\d{2}$/.test(input.value)) return;
+      state.week = weekOf(fromDayKey(input.value));
+      render();
+    }
+    host.addEventListener('click', onClick);
+    head.addEventListener('click', onClick);
+    host.addEventListener('change', onChange);
+    head.addEventListener('change', onChange);
 
     load();
     return {
@@ -445,17 +536,17 @@
         const previous = ctx;
         ctx = next || ctx;
         if (text(obj(ctx.view).id) !== state.viewId) return void load();
-        // The row count, the style or the width changed: draw again from what is loaded (no request).
-        if (previous.style !== ctx.style || Number(obj(previous.result).total) !== Number(obj(ctx.result).total) || obj(previous.size).width !== obj(ctx.size).width) render();
+        // The style changed or the header row was drawn again: draw from what is loaded (no request).
+        if (previous.style !== ctx.style || !head.isConnected) render();
       },
-      destroy(){ destroyed = true; host.innerHTML = ''; }
+      destroy(){ destroyed = true; head.remove(); host.innerHTML = ''; }
     };
   }
 
   overview.registerWidget('schedule', {
     title: T('ov_w_schedule', 'Schedule'), icon: 'fa-calendar-days',
-    styles: [{ id: 'timeline', label: T('ov_style_timeline', 'Timeline') }, { id: 'agenda', label: T('ov_style_agenda', 'Agenda') }],
-    defaultStyle: 'timeline',
+    styles: [{ id: 'week', label: T('ov_style_week', 'Week') }, { id: 'agenda', label: T('ov_style_agenda', 'Agenda') }],
+    defaultStyle: 'week',
     mount
   });
 })();
