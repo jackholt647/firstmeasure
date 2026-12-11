@@ -489,6 +489,7 @@
       const p = current(); const surface = host.querySelector('.crm-ov-board, .crm-ov-flow'); const svg = surface?.querySelector('.crm-ov-arrows');
       if (!p || !svg) return;
       const flow = ctx.style === 'flowchart';
+      svg.setAttribute('width', '0'); svg.setAttribute('height', '0');
       const base = surface.getBoundingClientRect();
       const boxOf = (sel) => { const el = surface.querySelector(sel); if (!el) return null; const r = el.getBoundingClientRect(); return { l: r.left - base.left, r: r.right - base.left, t: r.top - base.top, b: r.bottom - base.top, cy: (r.top + r.bottom) / 2 - base.top, cx: (r.left + r.right) / 2 - base.left }; };
       const stageSel = (id) => `[data-ov-stage="${CSS.escape(id)}"]`;
