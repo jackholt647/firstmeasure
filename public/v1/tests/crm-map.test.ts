@@ -1,8 +1,11 @@
+import { nextTestPhone, enableExpandedPlatformFixture, closePlatformFixtureStores } from "./helpers/platform-fixture.js";
 import assert from "node:assert/strict";
-import test from "node:test";
-import { buildCrmMap, stageColumns, type MapInput } from "../crm/map.js";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test, { after, before } from "node:test";
+import type { MapInput } from "../crm/map.js";
 import type { AutomationEntry } from "../automations/inventory.js";
-import { viewDefinitionSchema } from "../crm/views.js";
 
 // The CRM overview's pipeline map (docs/architecture/crm-overview.md): columns as the engine readies stages,
 // counts over the view's rows, automation counts per stage and automatic edges from the inventory's moves.
@@ -20,7 +23,15 @@ const base = (over: Partial<MapInput>): MapInput => ({
   templates: [], salesTemplateIds: [], entries: [], automationsVisible: true, ...over
 });
 
-test("columns follow depends_on the way the engine readies stages", () => {
+// Modules load after before() points storage at a temporary folder: views.ts reads the storage root when imported.
+const mapModule = () => import("../crm/map.js");
+let buildCrmMap: typeof import("../crm/map.js").buildCrmMap;
+let stageColumns: typeof import("../crm/map.js").stageColumns;
+let viewDefinitionSchema: typeof import("../crm/views.js").viewDefinitionSchema;
+
+test("columns follow depends_on the way the engine readies stages", async () => {
+  ({ buildCrmMap, stageColumns } = await mapModule());
+  ({ viewDefinitionSchema } = await import("../crm/views.js"));
   const { column } = stageColumns([stage("a"), stage("b", ["a"]), stage("c", ["a"]), stage("d", ["b", "c"]), stage("e")]);
   assert.deepEqual(["a", "b", "c", "d", "e"].map(column), [0, 1, 1, 2, 0]);
 });
@@ -102,4 +113,174 @@ test("views accept the overview layout and its widgets; old views parse unchange
   assert.throws(() => viewDefinitionSchema.parse({ overview: { widgets: [{ id: "w1", kind: "list" }, { id: "w1", kind: "summary" }] } }));
   assert.throws(() => viewDefinitionSchema.parse({ overview: { widgets: Array.from({ length: 13 }, (_, i) => ({ id: `w${i}`, kind: "list" })) } }));
   assert.throws(() => viewDefinitionSchema.parse({ overview: { widgets: [], extra: 1 } }));
+});
+
+// ---- Through the server: the inventory's moves, the route, the preset and writing a contact field ----
+
+let app: any = null;
+let storageRoot = "";
+function readCookie(setCookie: string[] | string | undefined, name: string) {
+  const values = Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : [];
+  return values.find((value) => value.startsWith(`${name}=`))?.split(";")[0] || "";
+}
+function createSessionClient() {
+  let cookie = "", csrf = "";
+  const raw = async (method: string, url: string, payload?: unknown) => {
+    const response = await (app.inject as any)({ method, url, payload, headers: { ...(cookie ? { cookie } : {}), ...(csrf && !["GET", "HEAD"].includes(method.toUpperCase()) ? { "x-platform-csrf": csrf } : {}) } });
+    const setCookie = response.headers["set-cookie"];
+    const sessionCookie = readCookie(setCookie, "fm_platform_session"), csrfCookie = readCookie(setCookie, "fm_platform_session_csrf");
+    if (sessionCookie || csrfCookie) { cookie = [sessionCookie || "", csrfCookie || ""].filter(Boolean).join("; "); csrf = decodeURIComponent((csrfCookie || "").split("=")[1] || csrf); }
+    return response;
+  };
+  const request = async (method: string, url: string, payload?: unknown) => {
+    const response = await raw(method, url, payload);
+    assert.ok(response.statusCode < 400, `${method} ${url} failed: ${response.statusCode} ${response.body}`);
+    return response.body ? JSON.parse(response.body) : null;
+  };
+  return { request, raw };
+}
+
+before(async () => {
+  storageRoot = await mkdtemp(path.join(os.tmpdir(), "firstmate-crm-map-"));
+  Object.assign(process.env, {
+    NODE_ENV: "test", PLATFORM_HEARTBEAT_DISABLED: "1", WORK_SCHEDULER_DISABLED: "1", FIRSTMEASURE_JOB_WORKERS: "0",
+    PLATFORM_STORAGE_ROOT: path.join(storageRoot, "platform"), CRM_STORAGE_ROOT: path.join(storageRoot, "crm"),
+    FIRSTMEASURE_STORAGE_ROOT: path.join(storageRoot, "firstmeasure"), FIRSTMEASURE_INDEX_DB_PATH: path.join(storageRoot, "firstmeasure", "projects_index.sqlite"),
+    PRICEBOOK_STORAGE_ROOT: path.join(storageRoot, "pricebook"), EMAIL_OUTBOUND_DISABLED: "1", V1_LOG_LEVEL: "error"
+  });
+  const { buildApp } = await import("../src/app.js");
+  app = await buildApp();
+  await app.ready();
+});
+after(async () => {
+  if (app) await app.close();
+  await closePlatformFixtureStores();
+  await (await import("../platform/sql_store.js")).closeSqlStoresForTests();
+  if (storageRoot) await rm(storageRoot, { recursive: true, force: true }).catch(() => undefined);
+});
+
+async function register(client: ReturnType<typeof createSessionClient>) {
+  const suffix = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  const data = await client.request("POST", "/v1/platform/auth/register", {
+    phone: nextTestPhone(), email: `owner-${suffix}@example.test`, password: "correct horse battery staple",
+    name: "Owner User", company: "CRM Map Test Co", organization_id: `org_crmmap_${suffix}`
+  });
+  await enableExpandedPlatformFixture(data.organization.id, { "crm.views": true });
+  return { orgId: data.organization.id as string, userId: data.user?.id as string };
+}
+
+/** A sales pipeline in the shapes real templates use: one-child stages finished by an event, a stage whose two
+ * children both finish on one event, a stage an event finishes only partly, a won binding and a finishItem timer. */
+function salesTemplate() {
+  const task = (id: string, extra: Record<string, unknown> = {}) => ({ id, title: id, terminology_key: "work.task", ...extra });
+  return {
+    id: "map_sale", name: "Map Sale", category_ids: ["sales"],
+    work_plan: { title: "Map Sale", root_nodes: [{ id: "phase", title: "Sales", terminology_key: "work.phase", children: [
+      { id: "lead", title: "New lead", terminology_key: "work.stage", children: [task("contact", { external_triggers: [{ event: "project.event_scheduled", transition: "completed" }] })] },
+      { id: "visit", title: "Visit", terminology_key: "work.stage", depends_on: ["lead"], children: [
+        task("hold", { external_triggers: [{ event: "proposal.sent", transition: "completed" }] }),
+        task("done", { external_triggers: [{ event: "project.event.completed", transition: "completed" }, { event: "proposal.sent", transition: "skipped" }] })
+      ] },
+      { id: "claim", title: "Claim", terminology_key: "work.stage", depends_on: ["visit"], children: [
+        task("sign", { external_triggers: [{ event: "document.signed", transition: "completed" }] }), task("file", { depends_on: ["sign"] })
+      ] },
+      { id: "close", title: "Closing", terminology_key: "work.stage", depends_on: ["claim"], children: [
+        task("signed", { external_triggers: [{ event: "proposal.signed", transition: "completed" }], automation_bindings: { onCompleted: [{ id: "won", automation: "sales.markWon.v1", input: {}, title: "Count the sale won" }] } })
+      ] },
+      { id: "window", title: "Window", terminology_key: "work.stage", depends_on: ["close"], children: [
+        task("wait", { timers: [{ id: "closed", anchor: "ready", offset_minutes: 4320 }], automation_bindings: { onTimer: [{ id: "finish", automation: "work.finishItem.v1", input: { transition: "completed" } }] } })
+      ] }
+    ] }] }
+  };
+}
+
+test("the inventory derives stage transitions, and /map draws them", async () => {
+  const client = createSessionClient();
+  const { orgId, userId } = await register(client);
+  const { saveScopeTemplate } = await import("../scopes/storage.js");
+  await saveScopeTemplate(orgId, "default", salesTemplate() as any, { publicationAuthorId: userId });
+
+  const inventory = await client.request("GET", `/v1/automations/organizations/${orgId}/inventory?template_id=map_sale`);
+  const moves = (node: string, event?: string) => inventory.entries.filter((e: any) => e.edit.node_id === node && (!event || e.trigger.event === event)).flatMap((e: any) => e.moves || []);
+  // One child finished by the event: the stage moves on.
+  assert.deepEqual(moves("contact", "project.event_scheduled"), [{ from_stage_id: "lead", to: { kind: "next_stage", template_id: "map_sale", label: "Moves to “Visit”" } }]);
+  // proposal.sent finishes both children (one completed, one skipped): it moves on; the appointment alone does not.
+  assert.equal(moves("hold", "proposal.sent").length, 1);
+  assert.equal(moves("done", "proposal.sent").length, 1);
+  assert.equal(moves("done", "project.event.completed").length, 0);
+  // Signing finishes one child; the other waits for it and has no trigger: no move.
+  assert.equal(moves("sign").length, 0);
+  assert.deepEqual(moves("signed").map((m: any) => m.to.kind).sort(), ["next_stage", "won"]);
+  // A timer's finishItem on the window's only child moves the lead out of the last stage.
+  assert.deepEqual(moves("wait").map((m: any) => [m.from_stage_id, m.to.kind, m.to.label]), [["window", "next_stage", "Moves to the end of the pipeline"]]);
+
+  const map = await client.request("POST", `/v1/crm/organizations/${orgId}/map`, { collection: "opportunities", definition: { filter: { match: "all", rules: [{ field: "scope_template_id", operator: "in", value: ["map_sale"] }] }, layout: "overview" } });
+  assert.equal(map.automations_visible, true);
+  const pipeline = map.pipelines.find((p: any) => p.template_id === "map_sale");
+  assert.ok(pipeline, JSON.stringify(map));
+  assert.deepEqual(pipeline.stages.map((s: any) => [s.id, s.column]), [["map_sale:lead", 0], ["map_sale:visit", 1], ["map_sale:claim", 2], ["map_sale:close", 3], ["map_sale:window", 4]]);
+  const automatic = pipeline.edges.filter((e: any) => e.kind === "automatic").map((e: any) => `${e.from}>${e.to}:${e.refs.length}`);
+  assert.deepEqual(automatic, ["map_sale:lead>map_sale:visit:1", "map_sale:visit>map_sale:claim:2", "map_sale:close>map_sale:window:1"]);
+  assert.deepEqual(pipeline.exits.map((e: any) => [e.from, e.to.kind]), [["map_sale:close", "won"]]);
+  assert.ok(pipeline.stages.find((s: any) => s.id === "map_sale:close").automations.total >= 2);
+});
+
+test("the referral partners preset: a contact board, its automations, writing a field from the board and from a rule", async () => {
+  const client = createSessionClient();
+  const { orgId, userId } = await register(client);
+  const { installReferralPartners, PARTNER_TAG } = await import("../crm/presets.js");
+  assert.deepEqual(await installReferralPartners(orgId, userId), { field: true, rules: 3, views: 1 });
+  assert.deepEqual(await installReferralPartners(orgId, userId), { field: false, rules: 0, views: 0 }, "applying again adds nothing");
+
+  const { createContact, readContact } = await import("../contacts/records.js");
+  const partner = await createContact(orgId, { name: "Dana Realtor", phone: nextTestPhone(), tags: [PARTNER_TAG], custom_field_values: { partner_stage: "introduced" } });
+  await createContact(orgId, { name: "Not a partner", phone: nextTestPhone() });
+
+  const views = await client.request("GET", `/v1/crm/organizations/${orgId}/views`);
+  const board = views.views.find((v: any) => v.preset_key === "referral_partner_board");
+  assert.equal(board.name, "Referral partners");
+  assert.equal(board.definition.layout, "overview");
+  assert.equal(board.pinned, true);
+
+  const query = await client.request("POST", `/v1/crm/organizations/${orgId}/query`, { view_id: board.id });
+  assert.deepEqual(query.rows.map((r: any) => r.id), [partner.id]);
+  const field = query.fields.find((f: any) => f.key === "cf.partner_stage");
+  assert.equal(field.type, "select");
+  assert.equal(field.writable, true);
+  assert.equal(field.groupable, true);
+  assert.equal(query.rows[0].revision, partner.revision);
+  assert.equal(query.rows[0]["cf.partner_stage"], "introduced");
+
+  const map = await client.request("POST", `/v1/crm/organizations/${orgId}/map`, { view_id: board.id });
+  const [pipeline] = map.pipelines;
+  assert.equal(pipeline.id, "field:contacts:cf.partner_stage");
+  assert.deepEqual(pipeline.stages.map((s: any) => [s.id, s.count]), [["new_partner", 0], ["introduced", 1], ["referring", 0], ["top_partner", 0], ["dormant", 0]]);
+  assert.equal(pipeline.stages.find((s: any) => s.id === "introduced").automations.total, 1);
+  assert.equal(pipeline.stages.find((s: any) => s.id === "dormant").automations.total, 1);
+  assert.deepEqual(pipeline.edges.filter((e: any) => e.kind === "automatic").map((e: any) => `${e.from}>${e.to}`), [">new_partner"]);
+
+  // The board writes the field through the published contact field writer, with the row's revision.
+  const write = (revision: number, value: string) => client.raw("POST", `/v1/publication/organizations/${orgId}/actions/invoke`, {
+    action: "custom-fields.contact.write", version: "1", target: { scope: "organization", organizationId: orgId, id: partner.id },
+    input: { values: { partner_stage: value }, expectedRevision: revision }, idempotencyKey: `move-${revision}-${value}`
+  });
+  const moved = await write(partner.revision, "referring");
+  assert.equal(moved.statusCode, 200, moved.body);
+  assert.equal((await readContact(orgId, partner.id)).custom_field_values.partner_stage, "referring");
+  assert.ok((await write(partner.revision, "top_partner")).statusCode >= 400, "a stale revision is refused");
+
+  // contacts.setField.v1 sets the field on the event's contact.
+  const { registerBuiltinWorkAutomations } = await import("../work/automations/builtins.js");
+  try { registerBuiltinWorkAutomations(); } catch { /* registered by the app */ }
+  const { workAutomation } = await import("../work/registry.js");
+  const setField = workAutomation("contacts.setField.v1")!;
+  await setField({ event: { organization_id: orgId, type: "contact.updated" }, contact: { id: partner.id }, project: {}, plan: {}, node: {}, idempotencyKey: "k1" } as any, { field: "cf.partner_stage", value: "dormant" });
+  assert.equal((await readContact(orgId, partner.id)).custom_field_values.partner_stage, "dormant");
+  await assert.rejects(async () => await setField({ event: { organization_id: orgId }, contact: { id: partner.id }, project: {}, plan: {}, node: {}, idempotencyKey: "k2" } as any, { field: "no_such_field", value: "x" }));
+
+  // The contact automations' moves: the tag rule enters New partner from no stage.
+  const inventory = await client.request("GET", `/v1/automations/organizations/${orgId}/inventory?group=contacts`);
+  const tagged = inventory.entries.find((e: any) => e.title === "Start new referral partners");
+  assert.deepEqual(tagged.moves, [{ to: { kind: "field", field_key: "partner_stage", value: "new_partner", label: "Sets partner stage to “new_partner”" } }]);
+  assert.ok(inventory.entries.filter((e: any) => e.group.kind === "contacts").every((e: any) => e.title && e.description));
 });

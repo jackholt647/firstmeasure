@@ -215,6 +215,41 @@ async function startContactLead(context: WorkAutomationContext, input: JsonObjec
   return { project_id: projectId, created: true };
 }
 
+/**
+ * Sets one of the contact's own fields (docs/architecture/crm-overview.md, "Contact boards"): the event's contact, or
+ * the project's primary contact. A board of contacts grouped by a choice field moves the card. Writes through the
+ * contacts writer (updateContact), which validates the value against the field; a value it already has changes
+ * nothing and emits nothing, so a rule on the field's change does not run again.
+ */
+async function setContactField(context: WorkAutomationContext, input: JsonObject) {
+  const resolved = asObject(await resolveValue(input, context));
+  const organizationId = cleanText(context.event.organization_id);
+  const contact = asObject(context.contact);
+  let contactId = cleanText(contact.id);
+  if (!contactId && cleanText(context.event.project_id)) {
+    const { projectContactLinks } = await import("../../contacts/records.js");
+    const links = await projectContactLinks(organizationId, cleanText(context.event.project_id));
+    contactId = cleanText((links.find((link) => link.primary) || links[0])?.contact_id);
+  }
+  if (!contactId) throw new Error("Set a contact field needs a contact: use it on a contact event, or on a project with a contact.");
+  const path = cleanText(resolved.field).replace(/^contact\./, "").replace(/^(cf|custom_field_values)\./, "");
+  if (!path) throw new Error("Set a contact field needs the field to set.");
+  const { definitions } = await import("../../custom_fields/records.js");
+  const field = (await definitions(organizationId, "default", "contact")).map(asObject).find((def) => cleanText(def.path || def.key) === path);
+  if (!field || field.inferred === true || field.builtin === true) throw new Error(`There is no contact field called ${path}.`);
+  if (field.read_only === true || field.calculation || cleanText(field.type) === "formula" || field.enabled === false) throw new Error(`The contact field ${path} cannot be set.`);
+  const raw = resolved.value;
+  const value = raw === undefined || raw === null || cleanText(raw) === "" ? null : raw;
+  const nested: JsonObject = {};
+  const parts = path.split(".");
+  let node = nested;
+  for (const part of parts.slice(0, -1)) { node[part] = {}; node = node[part] as JsonObject; }
+  node[parts[parts.length - 1]!] = value;
+  const { updateContact } = await import("../../contacts/records.js");
+  const saved = await updateContact(organizationId, contactId, { custom_field_values: nested });
+  return { contact_id: saved.id, field: path, value, revision: saved.revision };
+}
+
 async function sendSms(context: WorkAutomationContext, input: JsonObject) {
   return await sendWorkCommunication("sms", "communications.sendSms.v1", context, input);
 }
@@ -1055,6 +1090,11 @@ export function registerBuiltinWorkAutomations() {
     description: "Starts a lead (a new project through receiveLead) for the event's contact.",
     inputSchema: { type: "object", additionalProperties: true, properties: { title: { type: "string" }, summary: { type: "string" }, source_kind: { type: "string" }, role: { type: "string" }, address: { type: "string" }, notify: { type: ["boolean", "string"] } } },
     input: { title: "Lead title; defaults to the contact's address or name.", summary: "What the lead is for.", source_kind: "How the lead arrived; defaults to contact_rule.", role: "The contact's role on the project.", address: "Defaults to the contact's address.", notify: "false to skip the new-lead notice." }
+  });
+  registerWorkAutomation("contacts.setField.v1", setContactField, {
+    description: "Sets one of the contact's own fields (the event's contact, or the project's primary contact); a contact board grouped by that field moves the card.",
+    inputSchema: { type: "object", additionalProperties: true, required: ["field"], properties: { field: { type: "string" }, value: {} } },
+    input: { field: "The contact field's path, such as partner_stage.", value: "The value to set; empty clears it." }
   });
   registerWorkAutomation("work.createTodo.v1", createTodo, {
     description: "Creates a standalone to-do (a hidden one-node work plan) assigned to users, roles, or resource groups.",

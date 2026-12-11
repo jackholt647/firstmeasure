@@ -46,7 +46,10 @@ organization's own data, like stage titles, and are not terminology keys.
 
 ## Views
 
-A **view** is `{collection, filter, sort, group_by, layout, columns}` plus who sees it.
+A **view** is `{collection, filter, sort, group_by, layout, columns, overview}` plus who sees it. `layout` is
+`list`, `board`, `calendar` (appointments) or `overview`, a dashboard of widgets about the view's rows (the pipeline
+they move through, scheduled actions, a summary, the rows) stored as `overview.widgets`; see
+[CRM overview](crm-overview.md), which also describes `POST .../map` (the pipeline map) and boards of contacts.
 
 **Collections** (`crm/records.ts`). Each is a list of flat rows built from the
 records, with a field catalog the browser shows as filters, columns and groups:
@@ -299,11 +302,22 @@ second pack adds its scopes and views only.
 
 | Pack | Adds |
 |---|---|
-| Roofing and exteriors | Insurance roof sale scope; canvassing, storm, lead vendors, yard signs, insurance agent sources; Lead, Inspection set, Inspected, Contingency signed, Won, Sale stands; federal cooling-off rule; Open claims view |
+| Roofing and exteriors | Insurance roof sale scope; canvassing, storm, lead vendors, yard signs, insurance agent sources; Lead, Inspection set, Inspected, Contingency signed, Won, Sale stands; federal cooling-off rule; Open claims view; referral partners (below) |
 | In-home sales | In-home sale scope (production after the window); events, canvassing, lead vendors, direct mail, TV and radio; Lead, Appointment set, Sat, Sold, Net sale; federal cooling-off rule; In the cancellation window view |
 | Home services and repair | Lead vendor, local services and yard sign sources; the default funnel |
 | Appointment businesses | Walk-in, online booking, social sources; New client, Booked, Visited; Due to rebook view |
 | Something else | The base views and sources |
+
+**Referral partners** (`installReferralPartners`, roofing and exteriors, and the Signup Suite's fully set up demo
+roofing company with five synthetic partners from `development/demo-company/crm.ts`): the contact choice field
+*Partner stage* (`partner_stage`: New partner, Introduced, Referring, Top partner, Dormant), the pinned contacts view
+**Referral partners** (key `referral_partner_board`: tag `referral_partner`, the default contact tag shown as
+Referral Partner; grouped by Partner stage; layout `overview`) and three contact automations, each with a title and
+description: *Start new referral partners* (tagged, no stage yet: set New partner and a welcome to-do), *Thank a
+partner for an introduction* and *Reconnect with a dormant partner* (to-dos when the stage changes to those). The
+field and the automations go in once, when the organization has no Partner stage field; the view by its key; the tag
+is put back in contact settings if it was removed. The base view that lists everyone who sent a lead (key
+`referral_partners`) is called **Who sent you leads** in new organizations; organizations that have it keep its name.
 
 Every pack also adds the common sources (Website with Google Ads and Facebook and
 Instagram under it, Phone call, Referral, Repeat customer). The industry scopes are
@@ -407,7 +421,11 @@ one organization rule with an id starting `contact_rule_`; saving replaces only 
   email the contact, create a to-do for roles or people (it opens the contact), or start a
   lead for the contact (`contacts.startLead.v1`: a new project through `receiveLead` with
   the existing contact, so intake routing, lead routing and `lead.received` run). Messages
-  use `{{contact.first_name}}` and any other contact field.
+  use `{{contact.first_name}}` and any other contact field. Or **set a contact field**
+  (`contacts.setField.v1`, `{ kind: "field", field: "cf.<path>", value }`): on a board of contacts grouped
+  by that field it moves the card, and the overview's pipeline draws it as an automatic move
+  ([CRM overview](crm-overview.md#contact-boards)). A value the contact already has changes nothing and
+  emits no `contact.updated`, so a rule on that field's change does not run again.
 
 The events and the engine side are in [contacts](contacts.md#contact-events) and
 [automation authoring](automation-authoring.md#rules-that-start-from-a-contact).

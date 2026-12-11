@@ -94,14 +94,36 @@ Reads `POST /v1/crm/organizations/:orgId/map` with the draft view
   none, the organization's sales pipelines. A view filtered to one pipeline shows one. Contacts:
   the field the view groups by when it is a select field, else none (the widget offers "Group by
   a field to see a pipeline"). Several pipelines: the widget shows one with a switcher (‹ name ›).
-- **Columns.** From the stages' `depends_on` as the engine readies them (a stage with none
-  follows the stage before it in the template's order, unless the template says they run
-  together). Stages in the same column are parallel.
+- **Columns.** From the stages' `depends_on` as the engine readies them
+  (`work/service.ts` `recalculateWorkPlan`): a stage readies when every node it depends on is completed or
+  skipped, and a stage with **no** `depends_on` readies as soon as its phase is active, beside every other such stage.
+  So a stage's column is one more than the furthest stage it waits for (`crm/map.ts` `stageColumns`), and stages
+  without `depends_on` are all in column 0. Every library sales template chains its stages with `depends_on`.
+  Stages in the same column are parallel.
 - **Order edges** are the template's own order; **automatic edges** come from stage transitions.
 - **Counts** of automations are per stage from the inventory (`group.stage_id`), for anyone who
   can query the view; the entries themselves (hover detail) come from
   `GET /v1/automations/organizations/:orgId/inventory?template_id&stage` and only when
   `automations_visible`.
+
+Built (`crm/map.ts`, route in `crm/api.ts`). `/v1/crm` is not a prefix the route access tables cover
+(`platform/security/route-access.ts`), so `/map` declares its access as `/query` does: `requirePlatformAuth` with the
+CRM app, `crm.views` and the collection's permission. One collection read, one scope template read (leads) or one
+contact rules read (contacts), and one inventory read (`readAutomationEntries`) per request; the full scans are in
+`docs/optimization-backlog.md` ("CRM views build every row on every query"). The response also carries `collection`
+and `view_id`. Details as built:
+
+- An edge's `label` is the automation's title (else its summary) when one automation makes it, else "n automations";
+  without `automations_visible` the labels are generic and `refs` empty.
+- An exit `pipeline` comes from `scopes.activateTemplate.v1` (with `id`) and `scopes.activateFromProposal.v1` (no id:
+  "the scopes sold on the proposal", which is how a sale reaches production).
+- `next_stage` from the last stage (nothing depends on it) draws no edge: the plan simply finishes.
+- **Field pipelines** (contacts grouped by a select field): stages are the options in order, `column` their index,
+  `depends_on` the option before, order edges between neighbours. `value_cents` sums the contacts' `value_won_cents`;
+  `avg_days_in_stage` is always `null` (when a field changed is not kept on the row). A stage's automation count is
+  the contact automations whose conditions pin the field to that value (`contact.cf.<field>` equals it).
+  An automatic edge from `""` means *from no value* (a rule that sets the field on a contact without one, such as on
+  tagging); `entry` counts the rows with no value and those automations, labelled "Not set".
 
 **Board style** (default): each stage is a full-height rounded column styled like a board column
 (coloured top border, `--stage-color`, the `fm-stage-*` look) with no cards: title, count, value,
@@ -138,6 +160,28 @@ A declaration may also carry an explicit `moves_to: { template_id?, stage_id?, f
 automation as a transition, and nothing is a separate category: the Automations app may filter on
 `moves` but lists them as before.
 
+**How the engine really moves a lead (checked 2026-12-10, built in `automations/inventory.ts` `stageFinishing`).**
+An external trigger is not a stage transition by itself: it moves one work item (`work/engine.ts`
+`applyExternalTriggers` transitions the node), and the stage moves only through the roll-up. A stage completes when
+its counted children are finished (`completion_mode` `all_children`: every child completed, skipped or canceled;
+`any_child`: one completed or skipped; `metadata.background` children never count), and the stages that
+`depends_on` it ready then. So the inventory marks a trigger `next_stage` (from its stage) only when **its event
+finishes the whole stage**: the trigger is on the stage itself, or every counted child (recursively) has a trigger on
+the same event with a finishing transition. Examples from the library: *Contact lead* is New lead's only child, so
+booking a sales appointment moves New lead on; `proposal.sent` completes one Appointment child and skips the other, so
+both triggers move Appointment on, while `project.event.completed` (one child of two) does not; in Insurance roof
+sale's Claim stage, signing the contingency finishes *Sign contingency* but *File claim* waits for it with no trigger,
+so signing does not move the lead. A `work.finishItem.v1` binding (as on a timer) counts the same way for the node it
+sits on. Triggers act on **every open node of the project, blocked ones in later stages too**: one `proposal.signed`
+can finish several stages ahead at once, and those stages roll through as soon as they ready. The map draws each as
+its own `next_stage` edge.
+
+What `moves` cannot detect: a trigger whose conditions never match (conditions are not evaluated); stages finished by
+hand (the board's drag, or a person ticking tasks); a stage moved by a person's manual stage set; custom code
+(`scope.code.run.v1`) unless it declares `moves_to`; organization rules (not contact automations) that act on a
+project's work through other actions; and a transition that needs two different events together (each alone does
+not finish the stage, so neither is marked).
+
 ## Contact boards
 
 A board of contacts (realtors and other referral partners, past customers) is a contacts view grouped
@@ -147,7 +191,13 @@ field (Settings › Fields, entity `contact`).
 - The `contacts` collection lists the organization's contact custom fields in its field catalog
   (select fields groupable and `writable`), so views filter, group and show them.
 - Dragging a card on such a board writes the field through the contacts writer, with the contact's
-  revision.
+  revision. As built: contacts rows carry `revision`, and the organization's own contact fields are in the
+  collection's field catalog as `cf.<path>` (choice fields `groupable` and `writable`; fields the viewer may not read
+  are left out with their values). The write is the published action
+  `POST /v1/publication/organizations/:orgId/actions/invoke` with
+  `{ action: "custom-fields.contact.write", version: "1", target: { scope: "organization", organizationId, id: <contact id> },
+  input: { values: { "<path>": value }, expectedRevision: row.revision }, idempotencyKey }` (needs `manage_projects`
+  and the field's own write gate; a stale revision is a 409).
 - **Automatic moves**: contact automations gain an action *Set a contact field*
   (`contacts.setField.v1`, catalog category `pipeline`, input `{ field, value }`), so a rule like
   "when tag Referral partner is added, set Partner stage to New partner" or "when Partner stage
@@ -160,6 +210,11 @@ field (Settings › Fields, entity `contact`).
 (tag *Referral partner*, grouped by Partner stage, layout `overview`, pinned) and two or three
 contact automations with titles and descriptions. Presets only add. The fully set up demo roofing
 company (Signup Suite master, preset `demo_roofing_company`) gets them, with a few sample partners.
+As built: `crm/presets.ts` `installReferralPartners` (see [CRM](crm.md#presets-and-size)); the tag is the default
+contact tag `referral_partner` (tags are stored by id); the view's key is `referral_partner_board`, since the base
+views already had `referral_partners` (everyone who sent a lead, now named *Who sent you leads* in new
+organizations). The demo company adds it in `development/demo-company/crm.ts`, which changes the master's generator
+version, so the next master is built with it.
 
 ## Schedule widget and scheduled actions
 

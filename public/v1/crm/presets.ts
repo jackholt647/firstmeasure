@@ -44,7 +44,7 @@ export const BASE_VIEWS: PresetView[] = [
   { key: "all_contacts", name: "All contacts", collection: "contacts", definition: { sort: [{ key: "last_activity_at", dir: "desc" }], icon: "fa-address-book" } },
   { key: "customers", name: "Customers", collection: "contacts", definition: {
     filter: all({ field: "customer", operator: "equals", value: true }), sort: [{ key: "last_activity_at", dir: "desc" }], icon: "fa-user-check" } },
-  { key: "referral_partners", name: "Referral partners", collection: "contacts", definition: {
+  { key: "referral_partners", name: "Who sent you leads", collection: "contacts", definition: {
     filter: all({ field: "leads_referred", operator: "greater_or_equal", value: 1 }), sort: [{ key: "leads_referred", dir: "desc" }],
     columns: ["name", "phone", "leads_referred", "value_won_cents", "last_activity_at"], icon: "fa-handshake", description: "Everyone who has sent you a lead." } }
 ];
@@ -131,6 +131,77 @@ const PACK_VIEWS: Record<string, PresetView[]> = {
   ]
 };
 
+// ---- Referral partners: a board of contacts by a contact choice field (docs/architecture/crm-overview.md) ----
+
+/** The contact tag (its id) partners carry; a default tag in contact settings (contacts/contracts.ts). */
+export const PARTNER_TAG = "referral_partner";
+export const PARTNER_FIELD = "partner_stage";
+export const PARTNER_STAGES = [
+  { value: "new_partner", label: "New partner", color: "#2563eb" },
+  { value: "introduced", label: "Introduced", color: "#7c3aed" },
+  { value: "referring", label: "Referring", color: "#16a34a" },
+  { value: "top_partner", label: "Top partner", color: "#d97706" },
+  { value: "dormant", label: "Dormant", color: "#667085" }
+];
+export const PARTNER_FIELD_DEFINITION: JsonObject = {
+  entity: "contact", path: PARTNER_FIELD, key: PARTNER_FIELD, type: "select", label: "Partner stage", options: PARTNER_STAGES,
+  required: false, enabled: true, location: "overview", order: 20,
+  description: "Where a referral partner (a realtor, an insurance agent, a property manager) is in your relationship with them."
+};
+export const PARTNER_VIEW: PresetView = { key: "referral_partner_board", name: "Referral partners", collection: "contacts", pinned: true, definition: {
+  filter: all({ field: "tags", operator: "contains", value: PARTNER_TAG }), group_by: `cf.${PARTNER_FIELD}`, layout: "overview",
+  sort: [{ key: "leads_referred", dir: "desc" }], columns: ["name", "phone", `cf.${PARTNER_FIELD}`, "leads_referred", "value_won_cents", "last_activity_at"],
+  icon: "fa-handshake", description: "Realtors and other partners tagged Referral Partner, by partner stage." } };
+const stageIs = (value: string) => ({ match: "all", rules: [{ field: `contact.cf.${PARTNER_FIELD}`, operator: "equals", value }] });
+/** Contact automations the preset adds (crm/contact-rules.ts shape); every one has a title and a description. */
+export const PARTNER_RULES: JsonObject[] = [
+  { id: "partner_new", title: "Start new referral partners", enabled: true,
+    description: "When someone is tagged Referral Partner and has no partner stage yet, put them in New partner so they show on the Referral partners board, and ask the owner to welcome them.",
+    trigger: { kind: "tagged", tag: PARTNER_TAG }, conditions: { match: "all", rules: [{ field: `contact.cf.${PARTNER_FIELD}`, operator: "is_missing" }] },
+    actions: [{ kind: "field", field: `cf.${PARTNER_FIELD}`, value: "new_partner" }, { kind: "todo", title: "Welcome {{contact.name}} as a referral partner", message: "Call to introduce yourself and how referrals work.", role_ids: ["manager"], due_minutes: 1440 }] },
+  { id: "partner_introduced", title: "Thank a partner for an introduction", enabled: true,
+    description: "When a partner moves to Introduced, make a to-do to thank them within two days.",
+    trigger: { kind: "updated", field: `cf.${PARTNER_FIELD}` }, conditions: stageIs("introduced"),
+    actions: [{ kind: "todo", title: "Thank {{contact.name}} for the introduction", message: "A call, a card or a small gift.", role_ids: ["manager"], due_minutes: 2880 }] },
+  { id: "partner_dormant", title: "Reconnect with a dormant partner", enabled: true,
+    description: "When a partner moves to Dormant, make a to-do to check in with them.",
+    trigger: { kind: "updated", field: `cf.${PARTNER_FIELD}` }, conditions: stageIs("dormant"),
+    actions: [{ kind: "todo", title: "Reconnect with {{contact.name}}", message: "It has been a while: ask how business is and what they need.", role_ids: ["manager"], due_minutes: 0 }] }
+];
+
+/**
+ * The referral partners preset: the Partner stage contact field, the Referral partners board (a contacts view grouped by
+ * it, as an overview) and its contact automations. Only adds: the field and rules go in once, when the organization
+ * has no Partner stage field yet (a rule someone deleted later stays deleted), and the view by its preset key.
+ */
+export async function installReferralPartners(orgId: string, authorUserId: string) {
+  const added = { field: false, rules: 0, views: 0 };
+  for (let attempt = 0; ; attempt++) {
+    const module = await readBranchModule(orgId, "default", "custom_fields").catch(error => { if (error instanceof PlatformError && error.statusCode === 404) return null; throw error; });
+    const data = (module?.data || {}) as JsonObject, fields = Array.isArray(data.fields) ? (data.fields as JsonObject[]) : [];
+    const retired = Array.isArray(data.retired_fields) ? (data.retired_fields as JsonObject[]) : [];
+    if ([...fields, ...retired].some(f => String(f.path || f.key) === PARTNER_FIELD && String(f.entity || "project") === "contact")) break;
+    try {
+      await saveBranchModule(orgId, "default", "custom_fields", { data: { ...data, fields: [...fields, PARTNER_FIELD_DEFINITION] }, metadata: (module?.metadata || {}) as JsonObject, expected_revision: Number(module?.revision || 0) }, { replace: true });
+      added.field = true;
+      break;
+    } catch (error) { if (!(error instanceof PlatformError) || error.code !== "revision_conflict" || attempt >= 2) throw error; }
+  }
+  // The tag is a default in contact settings; an organization that removed it gets it back, since the board needs it.
+  const { contactSettings, saveContactSettings } = await import("../contacts/service.js");
+  const settings = await contactSettings(orgId);
+  const tags = (Array.isArray(settings.tags) ? settings.tags : []) as JsonObject[];
+  if (!tags.some(tag => String(tag.id) === PARTNER_TAG)) await saveContactSettings(orgId, { ...settings, tags: [...tags, { id: PARTNER_TAG, label: "Referral Partner", enabled: true }] });
+  if (added.field) {
+    const { readContactRules, saveContactRules } = await import("./contact-rules.js");
+    const current = await readContactRules(orgId);
+    const missing = PARTNER_RULES.filter(rule => !current.rules.some(existing => existing.id === rule.id));
+    if (missing.length) { await saveContactRules(orgId, { ...current, rules: [...current.rules, ...missing] }, authorUserId); added.rules = missing.length; }
+  }
+  added.views = await installPresetViews(orgId, [PARTNER_VIEW]);
+  return added;
+}
+
 export const INDUSTRY_PACKS = {
   roofing: { label: "Roofing and exteriors", scopes: ["insurance_roof_sale"], description: "Inspections, insurance claims and contingency agreements, canvassing and storm leads, a cancellation window." },
   in_home: { label: "In-home sales", scopes: ["in_home_sale"], description: "Set, sit and sell at the table, with a cancellation window before production." },
@@ -210,7 +281,7 @@ export async function ensurePipelineViews(orgId: string, options: { force?: bool
  * organization does not have yet. With `capabilities`, also turns CRM features on or off for
  * the team size. Returns what it changed.
  */
-export async function applyCrmPreset(orgId: string, input: { industry: IndustryPack; employees?: number; capabilities?: boolean }) {
+export async function applyCrmPreset(orgId: string, input: { industry: IndustryPack; employees?: number; capabilities?: boolean; authorUserId?: string }) {
   const pack = input.industry;
   const added: JsonObject = { views: 0, sources: 0, funnel: false, rescission: false, scopes: [] as string[], capabilities: {} };
   added.views = Number(await installPresetViews(orgId, [...BASE_VIEWS, ...(PACK_VIEWS[pack] || [])]));
@@ -238,6 +309,9 @@ export async function applyCrmPreset(orgId: string, input: { industry: IndustryP
     await installLibraryScopeTemplate(orgId, "default", id);
     (added.scopes as string[]).push(id);
   }
+
+  // Roofing and exteriors work through realtors, insurance agents and property managers: their board.
+  if (pack === "roofing") added.referral_partners = await installReferralPartners(orgId, input.authorUserId || "");
 
   // Features follow the team size only when the person setting up asked for it.
   if (input.capabilities === true) {
