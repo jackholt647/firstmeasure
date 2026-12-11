@@ -40,8 +40,9 @@
 /* One row (title, search, Filters, layout, Display, Actions, ⋯, settings). Its buttons go to icons by the header's
    own width, not the screen's; when even icons do not fit, the title takes a line of its own. */
 .crm-head{display:flex;align-items:center;gap:10px 12px;padding:13px 22px 9px 17px;min-height:72px;flex-wrap:wrap;container-type:inline-size;container-name:crm-head}
-.crm-head-title{display:flex;flex:1 1 150px;min-width:0;max-width:max-content}
-.crm-head>.crm-search{flex:3 1 170px;max-width:380px;margin-left:auto}
+/* The title grows first, up to its whole name; the search takes what is left (to 380 px). */
+.crm-head-title{display:flex;flex:12 1 150px;min-width:0;max-width:max-content}
+.crm-head>.crm-search{flex:1 4 170px;max-width:380px;margin-left:auto}
 .crm-head>.crm-search[hidden]{display:none}
 .crm-head-actions .crm-filters-btn{position:relative}
 .crm-head-actions .crm-filters-btn.is-on{border-color:rgba(var(--crm-accent-rgb),.4);color:var(--crm-accent-ink);background:rgba(var(--crm-accent-rgb),.06)}

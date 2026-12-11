@@ -71,7 +71,7 @@
 .crm-ov-dots[aria-expanded="true"]{background:var(--crm-hover,#f2f4f7)}
 .crm-ov-tile-body{position:relative;flex:1 1 auto;min-height:0;padding:4px 14px 12px}
 /* A half widget has its own height and scrolls inside: its neighbour's content never stretches it. */
-.crm-ov-tile[data-ov-span="half"] .crm-ov-tile-body{flex:0 0 auto;height:190px;overflow:auto;overscroll-behavior:contain}
+.crm-ov-tile[data-ov-span="half"] .crm-ov-tile-body{flex:0 0 auto;height:176px;overflow:auto;overscroll-behavior:contain}
 @container crm-ov (max-width:620px){.crm-ov-tile[data-ov-span="half"] .crm-ov-tile-body{height:auto;max-height:260px}}
 .crm-ov-foot{display:flex;justify-content:center;padding:12px 0 0}
 .crm-ov-menu{position:absolute;z-index:45}
@@ -86,7 +86,7 @@
 .crm-ov-switch-name{min-width:0;font-weight:800;font-size:13px;color:var(--fm-text,#101828);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .crm-ov-switch-n{color:var(--crm-faint,#98a2b3);font-size:12px;font-variant-numeric:tabular-nums;margin-right:2px}
 .crm-ov-board-scroll,.crm-ov-flow-scroll{flex:1;overflow-x:auto;overflow-y:hidden;touch-action:pan-x pan-y;scrollbar-width:thin}
-.crm-ov-board{position:relative;display:flex;align-items:stretch;gap:22px;height:196px;min-width:min-content;padding:4px 2px 6px}
+.crm-ov-board{position:relative;display:flex;align-items:stretch;gap:22px;height:180px;min-width:min-content;padding:4px 2px 6px}
 .crm-ov-col{display:flex;flex-direction:column;gap:10px;flex:1 1 0;min-width:96px}
 @container crm-ov-pipe (max-width:760px){
   .crm-ov-board{height:180px;gap:12px}
@@ -132,8 +132,10 @@
 .crm-ov-seam-close{position:relative;display:inline-grid;place-items:center;width:24px;height:24px;padding:0;border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:99px;background:var(--fm-surface,#fff);color:var(--crm-muted,#667085);font-size:11px;cursor:pointer}
 .crm-ov-seam-close:hover,.crm-ov-seam-close:focus-visible{background:var(--crm-hover,#f2f4f7);color:var(--fm-text,#101828);outline:none}
 .crm-ov-fcol.is-seam{flex:0 0 auto;min-width:0;align-self:stretch}
-.crm-ov-board.is-open{gap:12px}
-.crm-ov-board.is-open .crm-ov-col{min-width:84px}
+.crm-ov-board.is-open{gap:10px}
+.crm-ov-board.is-open .crm-ov-col{min-width:64px}
+.crm-ov-board.is-open .crm-ov-exits{max-width:160px}
+.crm-ov-board.is-open .crm-ov-stage.fm-stage-col{padding:10px 8px 8px}
 .crm-ov-flow.is-open{gap:26px}
 .crm-ov-flow.is-open .crm-ov-fcol:not(.is-seam){min-width:76px}
 .crm-ov-col.is-linked .crm-ov-stage,.crm-ov-fcol.is-linked .crm-ov-node{background:color-mix(in srgb,var(--stage-color,#667085) 4%,var(--fm-surface,#fff))}
