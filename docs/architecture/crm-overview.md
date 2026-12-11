@@ -185,6 +185,14 @@ shows the pipeline's name; only then is the name ellipsized, and the full label 
 card. One is open at a time: another expand replaces it. It is a view-time toggle in the widget, never part of the saved view. Its stages show
 counts only when the view's rows are in them, and their cards and automations work as the first pipeline's do.
 
+**Lost lane** (sales pipelines with `lost` from `/map`): a thin red-tinted strip along the bottom, open from every
+stage, labelled "Lost · last 30 days" with the total; each stage's "lost from here" count sits under its column (none
+where it is 0). Its height comes out of the stage columns, never added to the widget. It replaces the automated "lost"
+exits as pills; their refs join the lane's in its card (count, value lost, top reasons, the automations that mark leads
+lost, Show these rows = the "Lost in the last 30 days" view). The flowchart draws it as a rail under the nodes, with a
+faint drop line from each stage that lost leads, the label under the entry. An opened hand-off gets its own lane only
+if it has `lost` (a sales pipeline).
+
 **Hover / focus** on a stage: a card with count, value, average days, and its automations in plain
 English (title or `words.summary`, transitions first, each with its ref on hover), "Open in
 Automations" (`FirstMateCrmAutomations.open({ template_id, stage_id })`) and "Show these rows"
