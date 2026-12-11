@@ -596,9 +596,10 @@
   function mountPipeline(host, initial){
     // `chain`: the hand-offs drawn open after the shown pipeline, one exit key per level (level k's exit opens level
     // k + 1). One choice per level; a view-time toggle, never saved. `down`: the stages run down the widget (narrow, or
-    // a level wider than the widget), decided from the widget's own width in drawArrows; `needed` is the width the
-    // widest level needed across, so it goes back across only once that fits again.
-    let ctx = initial, index = 0, raf = 0, chain = [], reveal = -1, down = false, needed = 0;
+    // a level wider than the widget), decided from the widget's own width in drawArrows; `downAt` is the width at which
+    // a level last did not fit across: it stays down at that width or less, and tries across again once wider (or
+    // after the levels change).
+    let ctx = initial, index = 0, raf = 0, chain = [], reveal = -1, down = false, downAt = 0;
     const NARROW = 560;
     const ctxRef = () => ctx;
     host.classList.add('crm-ov-pipeline');
@@ -802,15 +803,15 @@
       const segs = [...surface.children].filter((c) => c.classList.contains('crm-ov-seg'));
       const width = host.clientWidth;
       let nextDown = width <= NARROW;
-      // Down because it did not fit: back across once the width it needed is there (down only for narrowness: try).
-      if (!nextDown && down && needed) nextDown = width < needed;
+      // Down because a level did not fit: stay down until the widget is wider than it was then.
+      if (!nextDown && down && downAt && width <= downAt) nextDown = true;
       if (!nextDown && surface.classList.contains('is-vertical')) surface.classList.remove('is-vertical');
       if (!nextDown) {
         // A level wider than the widget even on a row of its own: the stages run down instead of scrolling sideways.
         // From its laid-out children (the lane and seam are placed, not laid out): an exits column at its natural width
         // can hold a level wider than its min-content.
         const room = surface.clientWidth - 4, widest = Math.max(0, ...segs.map((s) => Math.max(s.offsetWidth, ...[...s.children].filter((k) => !k.matches('.crm-ov-lost, .crm-ov-seam')).map((k) => k.offsetLeft + k.offsetWidth))));
-        if (widest > room) { nextDown = true; needed = widest + (width - room) + 2; }
+        if (widest > room) { nextDown = true; downAt = width; }
       }
       down = nextDown;
       toggle(surface, 'is-vertical', down);
@@ -1050,6 +1051,7 @@
     function render(fresh = -1){
       const list = pipelines();
       card.close(); closeMenu();
+      downAt = 0; // new levels: measure across again
       if (!list.length) { host.innerHTML = emptyHtml(); drawnStyle = ''; return; }
       const style = ctx.style === 'flowchart' ? 'flowchart' : 'board';
       const motion = !still();
