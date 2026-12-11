@@ -138,6 +138,22 @@ test("the pipelines a view's pipelines hand off to are linked, once each, withou
   assert.equal(buildCrmMap(base({ templates: [sale, roof], salesTemplateIds: ["sale", "roof"], entries })).linked.length, 0);
 });
 
+test("linked pipelines follow hand-offs at any depth, breadth first, none twice, at most six", () => {
+  const sale = template("sale", [stage("new"), stage("signed", ["new"])]);
+  // sale → roof → warranty → sale (a cycle), and from roof a long chain p1 → p2 → … → p6.
+  const chain = ["p1", "p2", "p3", "p4", "p5", "p6"];
+  const templates = [sale, template("roof", [stage("order")]), template("warranty", [stage("claim")]), ...chain.map(id => template(id, [stage("a")]))];
+  const hand = (ref: string, from: string, stageId: string, to: string) => entry(ref, { id: `pipeline:${from}`, stage_id: stageId }, { moves: [{ from_stage_id: stageId, to: { kind: "pipeline", template_id: to, label: `Starts ${to}` } }] });
+  const entries = [
+    hand("H-1", "sale", "signed", "roof"), hand("H-2", "roof", "order", "warranty"), hand("H-3", "warranty", "claim", "sale"), hand("H-4", "roof", "order", "p1"),
+    ...chain.slice(0, -1).map((id, i) => hand(`C-${i}`, id, "a", chain[i + 1]!))
+  ];
+  const map = buildCrmMap(base({ templates, salesTemplateIds: ["sale"], entries }));
+  assert.deepEqual(map.linked.map(p => p.template_id), ["roof", "warranty", "p1", "p2", "p3", "p4"]);
+  // The way back to the shown pipeline stays an exit of warranty; sale is never linked.
+  assert.deepEqual(map.linked.find(p => p.template_id === "warranty")!.exits.map(e => e.to.id), ["sale"]);
+});
+
 test("a contacts view grouped by a select field is a field pipeline; contact rules setting the field are its transitions", () => {
   const field = { key: "cf.partner_stage", label: "Partner stage", type: "select" as const, options: [{ value: "new", label: "New partner" }, { value: "introduced", label: "Introduced" }, { value: "referring", label: "Referring" }] };
   const rows = [{ id: "c1", "cf.partner_stage": "new" }, { id: "c2", "cf.partner_stage": "introduced" }, { id: "c3" }];

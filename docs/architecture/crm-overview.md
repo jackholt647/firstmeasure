@@ -99,8 +99,9 @@ Reads `POST /v1/crm/organizations/:orgId/map` with the draft view
       refs: string[];         // this pipeline's automations that mark lost (empty without automations_visible)
     };
   }>;
-  linked: Array<Pipeline>;     // scope pipelines the ones above hand off to (an exit { kind: "pipeline", id }), not
-                               // already among them; same shape, no entry, counts over the view's rows
+  linked: Array<Pipeline>;     // scope pipelines the ones above hand off to (an exit { kind: "pipeline", id }), and
+                               // those they hand off to in turn: breadth first, at most MAX_LINKED (6), none twice,
+                               // none already among them; same shape, no entry, counts over the view's rows
   automations_visible: boolean;  // false: counts only, the caller cannot open the inventory
 }
 ```
@@ -169,21 +170,36 @@ plus one plan and one node read per lost plan, on every `/map` of an opportuniti
 
 **Board style** (default): each stage is a full-height rounded column styled like a board column
 (coloured top border, `--stage-color`, the `fm-stage-*` look) with no cards: title, count, value,
-days in stage, and a row of small automation chips (count by topic). Stages in the same column
+days in stage and one ⚡ automations badge. Title, count and that footer are in normal flow, so nothing is drawn over
+anything else: a tile too narrow for its count shows it abbreviated ("1.2k"), one too low for its footer drops it, and
+a very small one is a single line (measured with the layout; classes written only when they change). Stages in the same column
 stack vertically with a gutter, so earlier stages are taller. Automatic edges are drawn as thin
 arrows over the gaps; exits (won/lost/another pipeline) as end caps on the right.
 
 **Flowchart style**: equal nodes joined by arrows, branching like a tree.
 
 **Opening a hand-off** (both styles): an exit to a pipeline the map has (`linked`, or another of the view's
-pipelines) carries an expand button (»). It draws that pipeline after this one in the same widget: a thin divider
-with "<name> pipeline" on top, then its stages and its own exits. Every exit stays in the list and is drawn the same
+pipelines) carries an expand button (»). It draws that pipeline after this one in the same widget as a new **level**:
+a thin divider with "<name> pipeline" on top, then its stages and its own exits, which open in turn, so a chain runs
+Sales → Roofing → Warranty. One choice per level: opening another exit at a level closes every level after it, and
+closing one closes those after it too. An exit to a pipeline already in the chain is a plain pill (no »), so a cycle
+ends. Every exit stays in the list and is drawn the same
 way: the open one is selected (accent border and fill) and its » becomes the close button. A stage fans out to its
 exits with one solid curve and colour; only the open one carries on, dashed, from its pill across the divider into the
 opened pipeline's first stages. When space is tight (a hand-off open, or a narrow widget) an exit drops "Starts" and
 shows the pipeline's name; only then is the name ellipsized, and the full label stays in its aria-label and hover
-card. One is open at a time: another expand replaces it. It is a view-time toggle in the widget, never part of the saved view. Its stages show
+card. The chain is a view-time toggle in the widget, never part of the saved view. Its stages show
 counts only when the view's rows are in them, and their cards and automations work as the first pipeline's do.
+
+**Widths** (from the widget's own width, container `crm-ov-pipe`, and measured in drawArrows): over 900 px the levels
+sit side by side with room; at 560–900 px the gutters and columns tighten and exits show their icon and pipeline name.
+A level that does not fit beside its parent wraps below it (the divider runs across the top of its row, and the dashed
+line runs from the selected pill round and down into it). At 560 px or less, or whenever one level does not fit across
+even on a row of its own, the stages run down the widget as rows (name, footer, count), each level's exits fold into
+one pill ("4 exits ▾") that opens a menu of them, and the Lost lane is a strip beside the rows. It goes back across
+only once the width it needed fits again. With more than one row the rows get lower; the widget is capped at 460 px
+and scrolls inside itself past that (two open levels fit a 1440×900 page). Sideways scrolling is the last resort.
+Lines that skip a column, and fans from a stage before the last column, run under the tiles, never across them.
 
 **Lost lane** (sales pipelines with `lost` from `/map`): a thin red-tinted strip along the bottom, open from every
 stage, labelled "Lost · last 30 days" with the total; each stage's "lost from here" count sits under its column (none
