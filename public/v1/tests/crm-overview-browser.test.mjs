@@ -153,7 +153,7 @@ async function pickView(page, name) {
   await page.locator('.crm-rail').getByText(name, { exact: true }).click();
 }
 const settle = (page) => page.waitForFunction(() => !document.querySelector('.crm-content .crm-loading'), null, { timeout: 20000 });
-const tiles = (page) => page.locator('.crm-ov-tile').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { kind: el.dataset.ovKind, span: el.dataset.ovSpan, style: el.dataset.ovStyle, top: Math.round(r.top), left: Math.round(r.left), width: Math.round(r.width) }; }));
+const tiles = (page) => page.locator('.crm-ov-tile').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { kind: el.dataset.ovKind, span: el.dataset.ovSpan, style: el.dataset.ovStyle, top: Math.round(r.top), left: Math.round(r.left), width: Math.round(r.width), height: Math.round(r.height) }; }));
 
 test('the CRM overview: layout switch, default arrangement, widget menu, stage card and a narrow panel', async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
@@ -175,6 +175,10 @@ test('the CRM overview: layout switch, default arrangement, widget menu, stage c
     assert.equal(laid[2].top, laid[3].top, 'summary and list share a row');
     assert.ok(laid[2].left < laid[3].left, 'summary on the left');
     assert.ok(laid[0].width > laid[2].width * 1.8, 'the pipeline is full width');
+    assert.ok(laid[2].height === laid[3].height && laid[3].height < 420, `half widgets keep their own height and the list scrolls inside: ${laid[2].height}, ${laid[3].height}`);
+    // The board's stage columns fill the widget's width.
+    const fill = await page.locator('.crm-ov-tile[data-ov-kind="pipeline"]').evaluate((tile) => { const body = tile.querySelector('.crm-ov-board').getBoundingClientRect(), cols = [...tile.querySelectorAll('.crm-ov-col, .crm-ov-exits, .crm-ov-entry')].map((c) => c.getBoundingClientRect()); return (Math.max(...cols.map((c) => c.right)) - body.left) / body.width; });
+    assert.ok(fill > 0.9, `the stage columns fill the width: ${fill}`);
     assert.ok(await page.locator('.crm-ov-stage').count() >= 2, 'stages from the stage groups');
     assert.equal(await page.locator('.crm-ov-tile .crm-ov-stat').count() >= 3, true, 'the summary shows numbers');
     assert.ok(await page.locator('.crm-ov-row').count() >= 1, 'the list shows rows');

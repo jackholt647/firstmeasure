@@ -67,11 +67,11 @@
 .crm-ov-tile-icon{width:24px;height:24px;flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:7px;background:var(--fm-surface-muted,#f2f4f7);color:var(--crm-muted,#667085);font-size:11px}
 .crm-ov-dots{color:var(--crm-muted,#667085)}
 .crm-ov-dots[aria-expanded="true"]{background:var(--crm-hover,#f2f4f7)}
-.crm-ov-tile-body{position:relative;flex:1;min-height:0;padding:4px 14px 14px}
-.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-tile-body{min-height:220px}
+.crm-ov-tile-body{position:relative;flex:1 1 auto;min-height:0;padding:4px 14px 14px}
 .crm-ov-tile[data-ov-kind="schedule"] .crm-ov-tile-body{min-height:180px}
-.crm-ov-tile[data-ov-span="half"] .crm-ov-tile-body{height:280px;overflow:auto}
-@container crm-ov (max-width:620px){.crm-ov-tile[data-ov-span="half"] .crm-ov-tile-body{height:auto;max-height:320px}}
+/* A half widget has its own height and scrolls inside: its neighbour's content never stretches it. */
+.crm-ov-tile[data-ov-span="half"] .crm-ov-tile-body{flex:0 0 auto;height:320px;overflow:auto;overscroll-behavior:contain}
+@container crm-ov (max-width:620px){.crm-ov-tile[data-ov-span="half"] .crm-ov-tile-body{height:auto;max-height:340px}}
 .crm-ov-foot{display:flex;justify-content:center;padding:12px 0 0}
 .crm-ov-menu{position:absolute;z-index:45}
 .crm-ov-menu .crm-ov-blank{visibility:hidden}
@@ -80,14 +80,23 @@
 .crm-ov-empty p{margin:0;max-width:340px}
 
 /* Pipeline: the switcher, the board style and the flowchart style */
-.crm-ov-pipeline{display:flex;flex-direction:column}
+.crm-ov-pipeline{display:flex;flex-direction:column;container-type:inline-size;container-name:crm-ov-pipe}
 .crm-ov-switch{display:flex;align-items:center;gap:4px;margin:-2px 0 8px;min-width:0}
 .crm-ov-switch-name{min-width:0;font-weight:800;font-size:13px;color:var(--fm-text,#101828);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .crm-ov-switch-n{color:var(--crm-faint,#98a2b3);font-size:12px;font-variant-numeric:tabular-nums;margin-right:2px}
 .crm-ov-board-scroll,.crm-ov-flow-scroll{flex:1;overflow-x:auto;overflow-y:hidden;touch-action:pan-x pan-y;scrollbar-width:thin}
 .crm-ov-board{position:relative;display:flex;align-items:stretch;gap:22px;height:260px;min-width:min-content;padding:4px 2px 6px}
-@container crm-ov (max-width:620px){.crm-ov-board{height:220px;gap:16px}}
-.crm-ov-col{display:flex;flex-direction:column;gap:10px;flex:1 0 128px;min-width:128px;max-width:320px}
+.crm-ov-col{display:flex;flex-direction:column;gap:10px;flex:1 1 0;min-width:96px}
+@container crm-ov-pipe (max-width:760px){
+  .crm-ov-board{height:210px;gap:12px}
+  .crm-ov-col{min-width:76px;gap:8px}
+  .crm-ov-stage.fm-stage-col{padding:9px 8px 8px}
+  .crm-ov-stage-count{font-size:20px}
+  .crm-ov-stage-title{font-size:11px}
+  .crm-ov-exits{min-width:0;max-width:120px}
+  .crm-ov-exit{height:auto;min-height:28px;padding:4px 8px 4px 7px;white-space:normal;line-height:1.2;font-size:11px;text-align:left}
+  .crm-ov-exit span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+}
 .crm-ov-stage.fm-stage-col{flex:1 1 0;min-height:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;padding:12px 12px 10px;text-align:left;font:inherit;cursor:pointer;overflow:hidden}
 .crm-ov-stage:hover,.crm-ov-stage:focus-visible,.crm-ov-stage[aria-expanded="true"]{border-color:var(--stage-color,#667085);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--stage-color,#667085) 16%,transparent),0 10px 24px rgba(15,23,42,.08)}
 .crm-ov-stage-title{max-width:100%;font-size:12px;font-weight:900;color:var(--fm-text,#1f2937);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -101,7 +110,7 @@
 .crm-ov-chip i{font-size:9px}
 .crm-ov-entry{flex:0 0 auto;align-self:center;display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 12px;border:1px dashed var(--crm-line-strong,#d0d5dd);border-radius:12px;color:var(--crm-muted,#667085);font-size:11px;font-weight:700;cursor:pointer;background:var(--fm-surface,#fff)}
 .crm-ov-entry b{font-size:18px;color:var(--fm-text,#101828)}
-.crm-ov-exits{flex:0 0 auto;display:flex;flex-direction:column;justify-content:center;gap:8px;min-width:96px}
+.crm-ov-exits{flex:0 1 auto;display:flex;flex-direction:column;justify-content:center;gap:8px;min-width:96px;max-width:220px}
 .crm-ov-exit{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px 0 10px;border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:0 99px 99px 0;border-left:3px solid #667085;background:var(--fm-surface,#fff);font:inherit;font-size:12px;font-weight:800;color:var(--crm-soft,#344054);cursor:pointer;white-space:nowrap}
 .crm-ov-exit.is-won{border-left-color:#079455;color:#067647}
 .crm-ov-exit.is-lost{border-left-color:#d92d20;color:#b42318}
@@ -113,13 +122,25 @@
 .crm-ov-edge.is-automatic:hover{stroke-width:3}
 .crm-ov-head.is-order{fill:var(--crm-line-strong,#c4cbd6)}
 .crm-ov-head.is-automatic{fill:var(--crm-accent-ink,#d93025)}
-.crm-ov-flow{position:relative;display:flex;align-items:center;gap:44px;min-width:min-content;min-height:220px;padding:10px 4px}
-.crm-ov-fcol{display:flex;flex-direction:column;gap:14px;justify-content:center}
+.crm-ov-flow{position:relative;display:flex;align-items:center;gap:44px;min-width:min-content;padding:10px 4px}
+.crm-ov-fcol{display:flex;flex-direction:column;gap:14px;justify-content:center;flex:0 1 160px;min-width:84px}
+.crm-ov-fcol>.crm-ov-node{width:100%}
+@container crm-ov-pipe (max-width:760px){
+  .crm-ov-flow{gap:22px}
+  .crm-ov-fcol{min-width:72px;gap:10px}
+  .crm-ov-node{padding:6px 8px 6px 9px;min-height:50px}
+  .crm-ov-node b{font-size:15px}
+  .crm-ov-node-title{font-size:11px}
+  .crm-ov-node.is-exit{padding:4px 10px;white-space:normal;line-height:1.2}
+  .crm-ov-node.is-exit .crm-ov-node-title{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .crm-ov-fcol.is-exits{min-width:104px}
+}
 .crm-ov-node{position:relative;z-index:1;display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:148px;min-height:58px;padding:8px 10px 8px 12px;border:1px solid var(--crm-line-strong,#d0d5dd);border-left:4px solid var(--stage-color,#667085);border-radius:10px;background:var(--fm-surface,#fff);font:inherit;text-align:left;cursor:pointer;box-shadow:0 1px 2px rgba(16,24,40,.05)}
 .crm-ov-node b{font-size:17px;font-weight:900;color:var(--fm-text,#101828);font-variant-numeric:tabular-nums}
 .crm-ov-node-title{max-width:100%;font-size:12px;font-weight:800;color:var(--crm-soft,#344054);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .crm-ov-node-auto{position:absolute;right:8px;bottom:8px;display:inline-flex;align-items:center;gap:3px;font-size:10.5px;font-weight:800;color:var(--crm-accent-ink,#d93025)}
 .crm-ov-node.is-entry{border-left-color:var(--crm-faint,#98a2b3);border-style:dashed;border-left-style:solid;cursor:pointer}
+.crm-ov-fcol>.crm-ov-node.is-exit{width:auto;max-width:100%}
 .crm-ov-node.is-exit{width:auto;min-height:36px;flex-direction:row;align-items:center;gap:6px;border-radius:99px;border-left-width:1px;padding:0 14px}
 .crm-ov-node.is-won{color:#067647;border-color:#75e0a7}
 .crm-ov-node.is-lost{color:#b42318;border-color:#fda29b}
@@ -414,6 +435,9 @@
       for (const s of arr(p.stages)) { const c = Number.isFinite(Number(s.column)) ? Number(s.column) : 0; cols.set(c, [...(cols.get(c) || []), s]); }
       return [...cols.entries()].sort((a, b) => a[0] - b[0]).map(([, stages]) => stages);
     }
+    /** The entry box (new leads before any stage; a field's "not set"): shown when it has rows, automations or an edge out. */
+    const hasEntry = (p) => !!p.entry && (Number(p.entry.count) > 0 || Number(p.entry.automations) > 0 || arr(p.edges).some((e) => !text(e.from)));
+    const entryChip = (p) => Number(p.entry?.automations) ? `<span class="crm-ov-chip" title="${escHtml(ctx.L('ov_automation_count', '{n} automations', { n: p.entry.automations }))}"><i class="fas fa-bolt" aria-hidden="true"></i>${Number(p.entry.automations)}</span>` : '';
     const exitIcon = (kind) => ({ won: 'fa-trophy', lost: 'fa-circle-xmark', pipeline: 'fa-diagram-next', new_leads: 'fa-inbox', field: 'fa-tag' }[kind] || 'fa-arrow-right');
     function exitsOf(p){
       const seen = new Map();
@@ -438,7 +462,7 @@
 
     function boardHtml(p){
       const L = ctx.L, esc = escHtml;
-      const entry = p.entry && (Number(p.entry.count) || arr(p.edges).some((e) => !text(e.from))) ? `<div class="crm-ov-entry" data-ov-entry tabindex="0"><i class="fas fa-inbox" aria-hidden="true"></i><b>${esc(Number(p.entry.count).toLocaleString())}</b><span>${esc(text(p.entry.label) || L('ov_new_leads', 'New leads'))}</span></div>` : '';
+      const entry = hasEntry(p) ? `<div class="crm-ov-entry" data-ov-entry tabindex="0"><i class="fas fa-inbox" aria-hidden="true"></i><b>${esc(Number(p.entry.count || 0).toLocaleString())}</b><span>${esc(text(p.entry.label) || L('ov_new_leads', 'New leads'))}</span>${entryChip(p)}</div>` : '';
       const cols = columnsOf(p).map((stages) => `<div class="crm-ov-col${stages.length > 2 ? ' is-crowded' : ''}">${stages.map((s) => `
         <button type="button" class="crm-ov-stage fm-stage-col" data-ov-stage="${esc(s.id)}" style="--stage-color:${esc(safeColor(s.color))}" aria-haspopup="dialog">
           <span class="crm-ov-stage-title">${esc(s.title)}</span>
@@ -455,8 +479,8 @@
       const L = ctx.L, esc = escHtml;
       const cols = columnsOf(p);
       const exits = exitsOf(p);
-      const entry = p.entry && Number(p.entry.count) ? `<div class="crm-ov-fcol"><div class="crm-ov-node is-entry" data-ov-entry tabindex="0"><i class="fas fa-inbox" aria-hidden="true"></i><span class="crm-ov-node-title">${esc(text(p.entry.label) || L('ov_new_leads', 'New leads'))}</span><b>${esc(Number(p.entry.count).toLocaleString())}</b></div></div>` : '';
-      return `<div class="crm-ov-flow-scroll"><div class="crm-ov-flow">${entry}${cols.map((stages) => `<div class="crm-ov-fcol">${stages.map((s) => `<button type="button" class="crm-ov-node" data-ov-stage="${esc(s.id)}" style="--stage-color:${esc(safeColor(s.color))}" aria-haspopup="dialog"><span class="crm-ov-node-title">${esc(s.title)}</span><b>${esc(Number(s.count || 0).toLocaleString())}</b>${obj(s.automations).total ? `<span class="crm-ov-node-auto"><i class="fas fa-bolt" aria-hidden="true"></i>${Number(s.automations.total)}</span>` : ''}</button>`).join('')}</div>`).join('')}${exits.length ? `<div class="crm-ov-fcol">${exits.map((x) => `<button type="button" class="crm-ov-node is-exit is-${esc(x.kind)}" data-ov-exit="${esc(x.key)}" aria-haspopup="dialog"><i class="fas ${exitIcon(x.kind)}" aria-hidden="true"></i><span class="crm-ov-node-title">${esc(x.label)}</span></button>`).join('')}</div>` : ''}<svg class="crm-ov-arrows" aria-hidden="true"></svg></div></div>`;
+      const entry = hasEntry(p) ? `<div class="crm-ov-fcol"><div class="crm-ov-node is-entry" data-ov-entry tabindex="0"><span class="crm-ov-node-title">${esc(text(p.entry.label) || L('ov_new_leads', 'New leads'))}</span><b>${esc(Number(p.entry.count || 0).toLocaleString())}</b>${Number(p.entry.automations) ? `<span class="crm-ov-node-auto"><i class="fas fa-bolt" aria-hidden="true"></i>${Number(p.entry.automations)}</span>` : ''}</div></div>` : '';
+      return `<div class="crm-ov-flow-scroll"><div class="crm-ov-flow">${entry}${cols.map((stages) => `<div class="crm-ov-fcol">${stages.map((s) => `<button type="button" class="crm-ov-node" data-ov-stage="${esc(s.id)}" style="--stage-color:${esc(safeColor(s.color))}" aria-haspopup="dialog"><span class="crm-ov-node-title">${esc(s.title)}</span><b>${esc(Number(s.count || 0).toLocaleString())}</b>${obj(s.automations).total ? `<span class="crm-ov-node-auto"><i class="fas fa-bolt" aria-hidden="true"></i>${Number(s.automations.total)}</span>` : ''}</button>`).join('')}</div>`).join('')}${exits.length ? `<div class="crm-ov-fcol is-exits">${exits.map((x) => `<button type="button" class="crm-ov-node is-exit is-${esc(x.kind)}" data-ov-exit="${esc(x.key)}" aria-haspopup="dialog"><i class="fas ${exitIcon(x.kind)}" aria-hidden="true"></i><span class="crm-ov-node-title">${esc(x.label)}</span></button>`).join('')}</div>` : ''}<svg class="crm-ov-arrows" aria-hidden="true"></svg></div></div>`;
     }
 
     /** Arrows between stages, measured once the columns are laid out (read, then write). */
@@ -482,7 +506,7 @@
         const from = text(e.from) ? boxOf(stageSel(e.from)) : boxOf('[data-ov-entry]');
         line(from, boxOf(stageSel(e.to)), e.kind === 'automatic' ? 'automatic' : 'order', e.kind === 'automatic' ? `e${i}` : '');
       });
-      if (p.entry && Number(p.entry.count)) { const first = columnsOf(p)[0] || []; if (flow) first.forEach((s) => line(boxOf('[data-ov-entry]'), boxOf(stageSel(s.id)), 'order', '')); }
+      if (hasEntry(p)) { const first = columnsOf(p)[0] || []; if (flow) first.forEach((s) => line(boxOf('[data-ov-entry]'), boxOf(stageSel(s.id)), 'order', '')); }
       exitsOf(p).forEach((x) => x.edges.forEach((edge) => {
         const index = arr(p.exits).indexOf(edge);
         line(boxOf(stageSel(edge.from)), boxOf(`[data-ov-exit="${CSS.escape(x.key)}"]`), 'automatic', `x${index}`);
@@ -506,7 +530,11 @@
       if (el.dataset.ovStage) { const s = stageById(p, el.dataset.ovStage); return s ? stageModel(p, s) : null; }
       if (el.dataset.ovExit) { const x = exitsOf(p).find((e) => e.key === el.dataset.ovExit); return x ? { ...edgeModel(p, { ...x.edges[0], refs: x.edges.flatMap((e) => arr(e.refs)) }, true), title: x.label, kindLabel: ctx.L('ov_exit', 'Leaves the pipeline') } : null; }
       if (el.dataset.ovEdge) { const key = el.dataset.ovEdge; const edge = key.startsWith('x') ? arr(p.exits)[Number(key.slice(1))] : arr(p.edges)[Number(key.slice(1))]; return edge ? edgeModel(p, edge, key.startsWith('x')) : null; }
-      if (el.dataset.ovEntry !== undefined) return { title: text(p.entry?.label) || ctx.L('ov_new_leads', 'New leads'), stats: [[ctx.L('ov_count', 'Rows'), Number(p.entry?.count || 0).toLocaleString()], [ctx.L('ov_automations', 'Automations'), Number(p.entry?.automations) || '']], showRows: () => ctx.showRows({ field: 'stage_id', value: '', label: text(p.entry?.label) || ctx.L('ov_new_leads', 'New leads') }) };
+      if (el.dataset.ovEntry !== undefined) return { title: text(p.entry?.label) || ctx.L('ov_new_leads', 'New leads'), stats: [[ctx.L('ov_count', 'Rows'), Number(p.entry?.count || 0).toLocaleString()]],
+        automationCount: Number(p.entry?.automations) || 0,
+        loadEntries: ctx.map?.automations_visible && Number(p.entry?.automations) && p.kind === 'scope' ? () => readInventory(ctx.orgId, '').then((entries) => entries.filter((e) => text(obj(e.group).kind) === 'new_leads')) : null,
+        openAutomations: p.kind === 'scope' ? () => ctx.openAutomations({}) : null,
+        showRows: () => ctx.showRows({ field: 'stage_id', value: '', label: text(p.entry?.label) || ctx.L('ov_new_leads', 'New leads') }) };
       return null;
     }
     const targetOf = (event) => event.target.closest?.('[data-ov-stage], [data-ov-exit], [data-ov-edge], [data-ov-entry]');
@@ -780,10 +808,10 @@
       const width = Math.min(240, host.width - 16);
       el.style.width = `${width}px`;
       el.style.left = `${Math.max(8, Math.min(a.right - host.left - width, host.width - width - 8))}px`;
-      el.style.top = `${a.bottom - host.top + root.scrollTop + 4}px`;
+      el.style.top = `${a.bottom - host.top + 4}px`;
       button.setAttribute('aria-expanded', 'true');
       menu = { el, button, widgetId };
-      setTimeout(() => el.querySelector('[aria-checked="true"], .crm-pop-item')?.focus(), 0);
+      setTimeout(() => el.querySelector('[aria-checked="true"], .crm-pop-item')?.focus({ preventScroll: true }), 0);
       el.addEventListener('click', (event) => {
         const b = event.target.closest('.crm-pop-item'); if (!b) return;
         const d = b.dataset, next = widgets();
