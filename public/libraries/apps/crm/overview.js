@@ -80,38 +80,66 @@
 .crm-ov-empty>i{font-size:20px;color:var(--crm-faint,#98a2b3)}
 .crm-ov-empty p{margin:0;max-width:340px}
 
-/* Pipeline: the switcher, the board style and the flowchart style */
-.crm-ov-pipeline{display:flex;flex-direction:column;container-type:inline-size;container-name:crm-ov-pipe}
+/* Pipeline: the switcher, the board style and the flowchart style. Laid out from the widget's own width:
+   over 900 px the levels sit side by side with room; 560-900 px the gutters tighten and exits show icon and pipeline
+   name; an opened level that does not fit wraps below its parent (a horizontal seam); at 560 px or less, or whenever a
+   pipeline does not fit across, its stages run down the widget and its exits fold into one menu (drawArrows decides,
+   "is-vertical"). Tiles never draw anything over their count: title, count and footer are in normal flow, and a tile
+   too small for its footer drops it ("is-short", measured). Sideways scrolling is the last resort. */
+.crm-ov-pipeline{position:relative;display:flex;flex-direction:column;container-type:inline-size;container-name:crm-ov-pipe}
 .crm-ov-switch{display:flex;align-items:center;gap:4px;margin:-2px 0 8px;min-width:0}
 .crm-ov-switch-name{min-width:0;font-weight:800;font-size:13px;color:var(--fm-text,#101828);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .crm-ov-switch-n{color:var(--crm-faint,#98a2b3);font-size:12px;font-variant-numeric:tabular-nums;margin-right:2px}
-.crm-ov-board-scroll,.crm-ov-flow-scroll{flex:1;overflow-x:auto;overflow-y:hidden;touch-action:pan-x pan-y;scrollbar-width:thin}
-.crm-ov-board{position:relative;display:flex;align-items:stretch;gap:22px;height:180px;min-width:min-content;padding:4px 2px 6px}
-.crm-ov-col{display:flex;flex-direction:column;gap:10px;flex:1 1 0;min-width:96px}
-@container crm-ov-pipe (max-width:760px){
-  .crm-ov-board{height:180px;gap:12px}
-  .crm-ov-col{min-width:76px;gap:8px}
-  .crm-ov-stage.fm-stage-col{padding:9px 8px 8px}
-  .crm-ov-stage-count{font-size:20px}
-  .crm-ov-stage-title{font-size:11px}
-  .crm-ov-exits{flex:0 0 auto;min-width:0;max-width:140px}
-  .crm-ov-exit{height:auto;min-height:28px;padding:4px 8px 4px 7px;line-height:1.2;font-size:11px;text-align:left}
+/* Two open levels fit; a third scrolls inside the widget, never the page. */
+.crm-ov-scroll{flex:1;max-height:460px;overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y;scrollbar-width:thin}
+.crm-ov-surface{--ov-gap:22px;--ov-col:96px;--ov-row:180px;position:relative;display:flex;flex-wrap:wrap;align-items:flex-start;column-gap:calc(var(--ov-gap) + 8px);row-gap:42px;padding:4px 2px 6px}
+.crm-ov-surface.is-open{padding-top:24px;--ov-gap:12px;--ov-col:72px}
+.crm-ov-surface.is-stacked{--ov-row:150px}
+.crm-ov-surface.is-stacked .crm-ov-exits{gap:4px}
+.crm-ov-surface.is-stacked .crm-ov-exit,.crm-ov-surface.is-stacked .crm-ov-expand{min-height:26px}
+@container crm-ov-pipe (max-width:900px){
+  .crm-ov-surface{--ov-gap:12px;--ov-col:80px}
+  .crm-ov-surface.is-open{--ov-col:72px}
 }
-.crm-ov-stage.fm-stage-col{flex:1 1 0;min-height:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;padding:12px 12px 10px;text-align:left;font:inherit;cursor:pointer;overflow:hidden}
+/* A level starts at its narrowest (so two share a row whenever both fit) and grows into the room left. */
+.crm-ov-seg{position:relative;display:flex;align-items:stretch;gap:var(--ov-gap);flex:1 1 auto;width:min-content;min-width:min-content}
+.crm-ov-board .crm-ov-seg{height:var(--ov-row)}
+.crm-ov-board .crm-ov-seg.has-lost{padding-bottom:34px}
+.crm-ov-flow .crm-ov-seg{align-items:center;gap:calc(var(--ov-gap) * 2);padding:6px 2px}
+.crm-ov-flow .crm-ov-seg.has-lost{min-height:164px;padding-bottom:34px}
+.crm-ov-col{display:flex;flex-direction:column;gap:10px;flex:1 1 0}
+.crm-ov-stage.fm-stage-col{flex:1 1 0;min-height:0;min-width:var(--ov-col);display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;padding:10px 10px 8px;text-align:left;font:inherit;cursor:pointer;overflow:hidden}
 .crm-ov-stage:hover,.crm-ov-stage:focus-visible,.crm-ov-stage[aria-expanded="true"]{border-color:var(--stage-color,#667085);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--stage-color,#667085) 16%,transparent),0 10px 24px rgba(15,23,42,.08)}
-.crm-ov-stage-title{max-width:100%;font-size:12px;font-weight:900;color:var(--fm-text,#1f2937);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.crm-ov-stage-count{font-size:26px;line-height:1.05;font-weight:900;color:var(--fm-text,#101828);font-variant-numeric:tabular-nums}
+/* A stage's name: whole words on up to two lines (a column is never narrower than its longest word). */
+.crm-ov-stage-title{max-width:100%;font-size:12px;font-weight:900;line-height:1.2;color:var(--fm-text,#1f2937);overflow:hidden;overflow-wrap:normal;hyphens:manual;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.crm-ov-stage-count{font-size:26px;line-height:1.05;font-weight:900;color:var(--fm-text,#101828);font-variant-numeric:tabular-nums;white-space:nowrap}
+.crm-ov-stage-count .is-abbr,.crm-ov-node b .is-abbr{display:none}
 .crm-ov-col.is-crowded .crm-ov-stage-count{font-size:18px}
-.crm-ov-stage-meta{display:flex;flex-wrap:wrap;gap:2px 10px;color:var(--crm-muted,#536071);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
-.crm-ov-stage-meta span{display:inline-flex;align-items:center;gap:4px}
-.crm-ov-stage-meta i{font-size:9px;color:var(--crm-faint,#98a2b3)}
-.crm-ov-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:auto;padding-top:4px}
+.crm-ov-stage-foot{display:flex;flex-wrap:wrap;align-items:center;gap:3px 8px;margin-top:auto;padding-top:2px;color:var(--crm-muted,#536071);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
+.crm-ov-stage-foot>span{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+.crm-ov-stage-foot i{font-size:9px;color:var(--crm-faint,#98a2b3)}
+.crm-ov-bolt{height:18px;padding:0 6px;border-radius:99px;background:color-mix(in srgb,var(--stage-color,#667085) 10%,var(--fm-surface,#fff));color:color-mix(in srgb,var(--stage-color,#667085) 75%,#101828)}
+.crm-ov-stage-foot .crm-ov-bolt i{color:inherit}
+/* Measured (drawArrows): a narrow tile abbreviates its count; a low one drops its footer; a tiny one is one line. */
+.crm-ov-stage.is-narrow .crm-ov-stage-count{font-size:20px}
+:is(.crm-ov-stage,.crm-ov-node).is-narrow .is-full{display:none}
+:is(.crm-ov-stage,.crm-ov-node).is-narrow .is-abbr{display:inline}
+.crm-ov-stage:is(.is-low,.is-tiny) .crm-ov-stage-foot{display:none}
+.crm-ov-stage.is-low .crm-ov-stage-count{font-size:20px}
+.crm-ov-stage.is-tiny{flex-direction:row;align-items:center;justify-content:space-between;gap:6px;padding:4px 8px}
+.crm-ov-stage.is-tiny .crm-ov-stage-title{-webkit-line-clamp:1}
+.crm-ov-stage.is-tiny .crm-ov-stage-count{font-size:15px}
+.crm-ov-entry{flex:0 0 auto;align-self:center;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 10px;border:1px dashed var(--crm-line-strong,#d0d5dd);border-radius:12px;color:var(--crm-muted,#667085);font-size:11px;font-weight:700;cursor:pointer;background:var(--fm-surface,#fff)}
+.crm-ov-entry b{font-size:18px;color:var(--fm-text,#101828)}
 .crm-ov-chip{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px;border-radius:99px;background:color-mix(in srgb,var(--stage-color,#667085) 10%,#fff);color:color-mix(in srgb,var(--stage-color,#667085) 75%,#101828);font-size:10.5px;font-weight:800}
 .crm-ov-chip i{font-size:9px}
-.crm-ov-entry{flex:0 0 auto;align-self:center;display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 12px;border:1px dashed var(--crm-line-strong,#d0d5dd);border-radius:12px;color:var(--crm-muted,#667085);font-size:11px;font-weight:700;cursor:pointer;background:var(--fm-surface,#fff)}
-.crm-ov-entry b{font-size:18px;color:var(--fm-text,#101828)}
+.crm-ov-col.is-linked .crm-ov-stage,.crm-ov-fcol.is-linked .crm-ov-node{background:color-mix(in srgb,var(--stage-color,#667085) 4%,var(--fm-surface,#fff))}
+
+/* Exits: a column of pills, or (down the widget) one pill that opens a menu of them. */
 .crm-ov-exits{flex:0 1 auto;display:flex;flex-direction:column;justify-content:center;gap:8px;min-width:96px;max-width:220px}
-.crm-ov-exit{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px 0 10px;border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:0 99px 99px 0;border-left:3px solid #667085;background:var(--fm-surface,#fff);font:inherit;font-size:12px;font-weight:800;color:var(--crm-soft,#344054);cursor:pointer;white-space:nowrap}
+.crm-ov-surface.is-open .crm-ov-exits{flex:0 0 auto;min-width:0;max-width:150px}
+@container crm-ov-pipe (max-width:900px){.crm-ov-exits{flex:0 0 auto;min-width:0;max-width:150px}}
+.crm-ov-exit{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:4px 12px 4px 10px;border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:0 99px 99px 0;border-left:3px solid #667085;background:var(--fm-surface,#fff);font:inherit;font-size:12px;font-weight:800;line-height:1.2;color:var(--crm-soft,#344054);cursor:pointer;white-space:nowrap;text-align:left}
 .crm-ov-exit.is-won{border-left-color:#079455;color:#067647}
 .crm-ov-exit.is-lost{border-left-color:#d92d20;color:#b42318}
 .crm-ov-exit:hover,.crm-ov-exit:focus-visible,.crm-ov-exit[aria-expanded="true"]{background:var(--crm-hover,#f2f4f7);outline:none}
@@ -126,107 +154,132 @@
    ellipsized (the full label is the pill's aria-label and its hover card). */
 .crm-ov-exit-full,.crm-ov-exit-short{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .crm-ov-exit-short{display:none}
-:is(.crm-ov-board,.crm-ov-flow).is-open .crm-ov-exit-full:not(.is-only){display:none}
-:is(.crm-ov-board,.crm-ov-flow).is-open .crm-ov-exit-short{display:inline}
-:is(.crm-ov-board,.crm-ov-flow).is-open .crm-ov-exit-full.is-only{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-@container crm-ov-pipe (max-width:760px){
+.crm-ov-surface.is-open .crm-ov-exit-full:not(.is-only){display:none}
+.crm-ov-surface.is-open .crm-ov-exit-short{display:inline}
+.crm-ov-surface.is-open .crm-ov-exit-full.is-only{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+@container crm-ov-pipe (max-width:900px){
   .crm-ov-exit-full:not(.is-only){display:none}
   .crm-ov-exit-short{display:inline}
   .crm-ov-exit-full.is-only{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-}
-/* The open hand-off's pill: selected, its » turned into the close button. It stays in the list with the others. */
-.crm-ov-exit-wrap.is-selected>:is(.crm-ov-exit,.crm-ov-node.is-exit,.crm-ov-expand){border-color:var(--crm-accent-ink,#d93025);background:color-mix(in srgb,var(--crm-accent-ink,#d93025) 7%,var(--fm-surface,#fff));color:var(--crm-accent-ink,#d93025)}
-.crm-ov-exit-wrap.is-selected>.crm-ov-expand:hover,.crm-ov-exit-wrap.is-selected>.crm-ov-expand:focus-visible{background:color-mix(in srgb,var(--crm-accent-ink,#d93025) 16%,var(--fm-surface,#fff))}
-.crm-ov-exit,.crm-ov-expand,.crm-ov-node.is-exit{transition:transform .16s ease-out,background-color .16s ease-out,border-color .16s ease-out}
-/* The seam: a thin divider between the two pipelines, the opened one's name on top of it. */
-.crm-ov-board.is-open,.crm-ov-flow.is-open{padding-top:22px}
-.crm-ov-seam{position:relative;flex:0 0 1px;align-self:stretch;width:1px;min-width:0;margin:0 6px;background:color-mix(in srgb,var(--crm-accent-ink,#d93025) 45%,transparent)}
-.crm-ov-seam-label{position:absolute;bottom:100%;left:0;display:inline-flex;align-items:center;gap:5px;margin-bottom:4px;padding-left:1px;white-space:nowrap;font-size:10.5px;font-weight:800;letter-spacing:.02em;color:var(--crm-accent-ink,#d93025);line-height:1.2}
-.crm-ov-seam-label i{font-size:9.5px}
-.crm-ov-fcol.is-seam{flex:0 0 1px;min-width:0;width:1px;align-self:stretch;gap:0}
-.crm-ov-board.is-open{gap:8px}
-.crm-ov-board.is-open .crm-ov-exit{height:auto;min-height:30px;padding:4px 8px 4px 7px;line-height:1.2;font-size:11.5px}
-.crm-ov-board.is-open .crm-ov-entry{padding:8px}
-/* A stage's name stays readable beside an opened pipeline: whole words on up to two lines. */
-.crm-ov-board.is-open .crm-ov-stage-title{font-size:11.5px;line-height:1.2;white-space:normal;hyphens:manual;overflow-wrap:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-height:2.4em}
-/* Two pipelines share the width: a column is as narrow as its longest word (names wrap, never split). The exits
-   column is as wide as its widest pill, so every pill has room for its pipeline's name. */
-.crm-ov-board.is-open .crm-ov-col{min-width:min-content}
-.crm-ov-board.is-open .crm-ov-exits{flex:0 0 auto;min-width:0;max-width:150px;margin-left:10px}
-.crm-ov-board.is-open .crm-ov-stage.fm-stage-col{padding:10px 8px 8px}
-.crm-ov-flow.is-open{gap:26px}
-.crm-ov-flow.is-open .crm-ov-fcol:not(.is-seam){min-width:76px}
-.crm-ov-flow.is-open .crm-ov-fcol.is-exits{flex:0 0 auto;max-width:170px}
-.crm-ov-flow.is-open .crm-ov-fcol:not(.is-seam,.is-exits){min-width:min-content}
-.crm-ov-flow.is-open .crm-ov-node:not(.is-exit,.is-entry) .crm-ov-node-title{white-space:normal;overflow-wrap:normal;hyphens:manual;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.crm-ov-col.is-linked .crm-ov-stage,.crm-ov-fcol.is-linked .crm-ov-node{background:color-mix(in srgb,var(--stage-color,#667085) 4%,var(--fm-surface,#fff))}
-@container crm-ov-pipe (max-width:760px){
+  .crm-ov-exit{font-size:11.5px;padding:4px 8px 4px 7px}
   .crm-ov-expand{width:24px}
 }
+/* An open hand-off's pill: selected, its » turned into the close button. It stays in the list with the others. */
+.crm-ov-exit-wrap.is-selected>:is(.crm-ov-exit,.crm-ov-node.is-exit,.crm-ov-expand),.crm-ov-xpill.is-selected{border-color:var(--crm-accent-ink,#d93025);background:color-mix(in srgb,var(--crm-accent-ink,#d93025) 7%,var(--fm-surface,#fff));color:var(--crm-accent-ink,#d93025)}
+.crm-ov-exit-wrap.is-selected>.crm-ov-expand:hover,.crm-ov-exit-wrap.is-selected>.crm-ov-expand:focus-visible{background:color-mix(in srgb,var(--crm-accent-ink,#d93025) 16%,var(--fm-surface,#fff))}
+.crm-ov-exit,.crm-ov-expand,.crm-ov-node.is-exit,.crm-ov-xpill{transition:transform .16s ease-out,background-color .16s ease-out,border-color .16s ease-out}
+.crm-ov-xpill{display:none;align-items:center;gap:7px;min-height:32px;max-width:100%;padding:4px 12px;border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:99px;background:var(--fm-surface,#fff);font:inherit;font-size:12px;font-weight:800;color:var(--crm-soft,#344054);cursor:pointer}
+.crm-ov-xpill>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crm-ov-xpill .fa-chevron-down{font-size:10px;color:var(--crm-muted,#667085)}
+.crm-ov-xpill:hover,.crm-ov-xpill:focus-visible,.crm-ov-xpill[aria-expanded="true"]{background:var(--crm-hover,#f2f4f7);outline:none}
+.crm-ov-xmenu{position:absolute;z-index:40;min-width:200px;max-width:min(300px,calc(100% - 16px));padding:4px;background:var(--fm-surface,#fff);border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:12px;box-shadow:0 16px 40px rgba(16,24,40,.18);animation:crm-ov-fade-in .15s ease-out both}
+.crm-ov-xmenu button{display:flex;align-items:center;gap:9px;width:100%;padding:8px 10px;border:0;border-radius:8px;background:none;font:inherit;font-size:12.5px;font-weight:700;color:var(--crm-soft,#344054);text-align:left;cursor:pointer}
+.crm-ov-xmenu button>span{flex:1;min-width:0}
+.crm-ov-xmenu button:hover,.crm-ov-xmenu button:focus-visible{background:var(--crm-hover,#f2f4f7);outline:none}
+.crm-ov-xmenu button[aria-checked="true"]{color:var(--crm-accent-ink,#d93025)}
+.crm-ov-xmenu .is-won{color:#067647}
+.crm-ov-xmenu .is-lost{color:#b42318}
+
+/* The seam before an opened level: a thin divider with "<name> pipeline" on it, beside its parent or (wrapped, or down
+   the widget) across the top of its own row. Absolutely placed, so it never changes what fits. */
+.crm-ov-seam{position:absolute;top:0;bottom:0;left:calc((var(--ov-gap) + 8px) / -2);width:1px;background:color-mix(in srgb,var(--crm-accent-ink,#d93025) 45%,transparent)}
+.crm-ov-seam-label{position:absolute;bottom:100%;left:0;display:inline-flex;align-items:center;gap:5px;margin-bottom:5px;white-space:nowrap;font-size:10.5px;font-weight:800;letter-spacing:.02em;color:var(--crm-accent-ink,#d93025);line-height:1.2}
+.crm-ov-seam-label i{font-size:9.5px}
+.crm-ov-seg.is-wrapped>.crm-ov-seam,.is-vertical .crm-ov-seam{top:-16px;bottom:auto;left:0;right:0;width:auto;height:1px}
+.is-vertical .crm-ov-seam-label{left:auto;right:0}
+
+/* Down the widget: each level a list, stage rows with name, footer and count; exits one pill at the end. */
+.crm-ov-surface.is-vertical{flex-direction:column;flex-wrap:nowrap;align-items:stretch;row-gap:42px;padding-left:16px}
+.is-vertical .crm-ov-seg{flex-direction:column;align-items:stretch;height:auto;width:auto;min-width:0;gap:6px;padding:0}
+.crm-ov-flow.is-vertical .crm-ov-seg{gap:16px}
+.is-vertical .crm-ov-seg.has-lost{padding:0 60px 0 0;min-height:0}
+.is-vertical :is(.crm-ov-col,.crm-ov-fcol){flex-direction:row;flex:none;gap:6px;width:100%;min-width:0}
+.is-vertical .crm-ov-stage.fm-stage-col{flex:1 1 0;min-width:0;min-height:42px;flex-direction:row;align-items:center;gap:8px;padding:7px 10px}
+.is-vertical .crm-ov-stage-title{flex:1 1 auto;min-width:0}
+.is-vertical .crm-ov-stage-foot{flex:none;flex-wrap:nowrap;margin:0;padding:0}
+.is-vertical .crm-ov-stage-count{flex:none;font-size:18px}
+.is-vertical .crm-ov-stage.is-narrow .crm-ov-stage-foot>:not(.crm-ov-bolt){display:none}
+.is-vertical .crm-ov-entry{align-self:stretch;flex-direction:row;gap:8px;padding:6px 10px}
+.is-vertical .crm-ov-entry b{font-size:15px}
+.is-vertical :is(.crm-ov-exits,.crm-ov-fcol.is-exits){flex-direction:row;flex-wrap:wrap;justify-content:flex-start;align-items:center;width:100%;min-width:0;max-width:none}
+.is-vertical [data-ov-exits]>:not(.crm-ov-xpill){display:none}
+.is-vertical .crm-ov-xpill{display:inline-flex}
+.is-vertical .crm-ov-fcol>.crm-ov-node{flex:1 1 0;width:auto;min-width:0;min-height:40px;flex-direction:row;align-items:center;gap:8px}
+.is-vertical .crm-ov-node .crm-ov-node-title{flex:1 1 auto}
+.is-vertical .crm-ov-node .crm-ov-node-row{width:auto}
+
 .crm-ov-edge{fill:none;stroke-width:1.6}
 .crm-ov-edge.is-order{stroke:var(--crm-line-strong,#c4cbd6)}
 .crm-ov-edge.is-automatic{stroke:var(--crm-accent-ink,#d93025);stroke-dasharray:5 4;pointer-events:stroke;cursor:pointer}
 .crm-ov-edge.is-automatic:hover{stroke-width:3}
 .crm-ov-head.is-order{fill:var(--crm-line-strong,#c4cbd6)}
 .crm-ov-head.is-automatic{fill:var(--crm-accent-ink,#d93025)}
-/* A stage fanning out to its exits: one solid curve and colour for all of them. Only the open hand-off's continuation is
+/* A stage fanning out to its exits: one solid curve and colour for all of them. Only an open hand-off's continuation is
    dashed (automatic). */
 .crm-ov-edge.is-fanout{stroke:var(--crm-faint,#98a2b3);pointer-events:stroke;cursor:pointer}
 .crm-ov-edge.is-fanout:hover,.crm-ov-edge.is-hot.is-fanout{stroke:var(--crm-muted,#667085);stroke-width:2.2}
 .crm-ov-head.is-fanout{fill:var(--crm-faint,#98a2b3)}
-.crm-ov-flow{position:relative;display:flex;align-items:center;gap:44px;min-width:min-content;padding:10px 4px}
-.crm-ov-fcol{display:flex;flex-direction:column;gap:14px;justify-content:center;flex:0 1 160px;min-width:84px}
-.crm-ov-fcol>.crm-ov-node{width:100%}
-@container crm-ov-pipe (max-width:760px){
-  .crm-ov-flow{gap:22px}
-  .crm-ov-fcol{min-width:72px;gap:10px}
+
+/* Flowchart nodes: title, then the count with its automations badge beside it (never over it). */
+/* A column is never narrower than its node, nor a node than its longest word. */
+.crm-ov-fcol{display:flex;flex-direction:column;gap:14px;justify-content:center;flex:0 1 160px}
+.crm-ov-fcol>.crm-ov-node{width:100%;min-width:84px}
+@container crm-ov-pipe (max-width:900px){
+  .crm-ov-fcol{gap:10px}
+  .crm-ov-fcol>.crm-ov-node{min-width:72px}
   .crm-ov-node{padding:6px 8px 6px 9px;min-height:50px}
   .crm-ov-node b{font-size:15px}
   .crm-ov-node-title{font-size:11px}
   .crm-ov-node.is-exit{padding:4px 10px;white-space:normal;line-height:1.2}
-  .crm-ov-node.is-exit .crm-ov-node-title{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  .crm-ov-fcol.is-exits{min-width:104px}
+  .crm-ov-fcol.is-exits{flex:0 0 auto;min-width:0;max-width:150px}
 }
-.crm-ov-node{position:relative;z-index:1;display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:148px;min-height:58px;padding:8px 10px 8px 12px;border:1px solid var(--crm-line-strong,#d0d5dd);border-left:4px solid var(--stage-color,#667085);border-radius:10px;background:var(--fm-surface,#fff);font:inherit;text-align:left;cursor:pointer;box-shadow:0 1px 2px rgba(16,24,40,.05)}
-.crm-ov-node b{font-size:17px;font-weight:900;color:var(--fm-text,#101828);font-variant-numeric:tabular-nums}
-.crm-ov-node-title{max-width:100%;font-size:12px;font-weight:800;color:var(--crm-soft,#344054);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.crm-ov-node-auto{position:absolute;right:8px;bottom:8px;display:inline-flex;align-items:center;gap:3px;font-size:10.5px;font-weight:800;color:var(--crm-accent-ink,#d93025)}
+.crm-ov-surface.is-open .crm-ov-fcol.is-exits{flex:0 0 auto;max-width:160px}
+.crm-ov-node{position:relative;z-index:1;display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:148px;min-width:72px;min-height:58px;padding:8px 10px 8px 12px;border:1px solid var(--crm-line-strong,#d0d5dd);border-left:4px solid var(--stage-color,#667085);border-radius:10px;background:var(--fm-surface,#fff);font:inherit;text-align:left;cursor:pointer;box-shadow:0 1px 2px rgba(16,24,40,.05)}
+.crm-ov-node b{font-size:17px;font-weight:900;color:var(--fm-text,#101828);font-variant-numeric:tabular-nums;white-space:nowrap}
+.crm-ov-node-title{max-width:100%;font-size:12px;font-weight:800;line-height:1.2;color:var(--crm-soft,#344054);overflow:hidden;overflow-wrap:normal;hyphens:manual;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.crm-ov-node-row{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;width:100%}
+.crm-ov-node-auto{display:inline-flex;align-items:center;gap:3px;margin-left:auto;font-size:10.5px;font-weight:800;color:var(--crm-accent-ink,#d93025);white-space:nowrap}
 .crm-ov-node.is-entry{border-left-color:var(--crm-faint,#98a2b3);border-style:dashed;border-left-style:solid;cursor:pointer}
 .crm-ov-fcol>.crm-ov-node.is-exit{width:auto;max-width:100%}
 .crm-ov-node.is-exit{width:auto;min-height:36px;flex-direction:row;align-items:center;gap:6px;border-radius:99px;border-left-width:1px;padding:0 14px}
+/* An exit's name wraps to two lines rather than being cut. */
+.crm-ov-node.is-exit{padding-top:4px;padding-bottom:4px;line-height:1.2}
+.crm-ov-node.is-exit :is(.crm-ov-exit-full,.crm-ov-exit-short){white-space:normal}
 .crm-ov-node.is-won{color:#067647;border-color:#75e0a7}
 .crm-ov-node.is-lost{color:#b42318;border-color:#fda29b}
 .crm-ov-node.is-exit .crm-ov-node-title{color:inherit}
 .crm-ov-node:hover,.crm-ov-node:focus-visible,.crm-ov-node[aria-expanded="true"]{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--stage-color,#667085) 16%,transparent)}
 
-/* Lost: a thin red-tinted lane along the bottom, open from every stage (an exit, not a step). Its height comes out of
-   the stage columns, never added to the widget. Each stage's "lost from here" count sits under its column. */
-.crm-ov-board.has-lost{padding-bottom:34px}
-/* The flowchart's rail sits in the room under its centred nodes (none is added beside tall exits); the label starts it,
-   under the entry, so the exits never cover it. */
-.crm-ov-flow.has-lost{min-height:164px}
+/* Lost: a thin red-tinted lane along the bottom of a level, open from every stage (an exit, not a step). Its height
+   comes out of the stage columns, never added to the widget. Each stage's "lost from here" count sits under its column;
+   down the widget the lane runs beside the stage rows instead. */
 .crm-ov-flow .crm-ov-lost-label{right:auto;left:-1px;justify-content:flex-start;border-radius:7px 0 0 7px}
-.crm-ov-lost{position:absolute;bottom:6px;left:0;width:0;height:22px;border:1px solid color-mix(in srgb,#d92d20 22%,transparent);border-radius:7px;background:color-mix(in srgb,#d92d20 6%,var(--fm-surface,#fff));z-index:1}
-.crm-ov-flow .crm-ov-lost{bottom:10px}
+.crm-ov-lost{position:absolute;bottom:4px;left:0;width:0;height:22px;border:1px solid color-mix(in srgb,#d92d20 22%,transparent);border-radius:7px;background:color-mix(in srgb,#d92d20 6%,var(--fm-surface,#fff));z-index:1}
+.crm-ov-flow .crm-ov-lost{bottom:6px}
 .crm-ov-lost-label{position:absolute;top:-1px;right:-1px;bottom:-1px;display:inline-flex;align-items:center;justify-content:flex-end;gap:5px;max-width:100%;padding:0 9px;border:0;border-radius:0 7px 7px 0;background:none;font:inherit;font-size:11px;font-weight:800;color:#b42318;cursor:pointer;white-space:nowrap;overflow:hidden}
 .crm-ov-lost-label i{font-size:10px}
 .crm-ov-lost-label b{font-variant-numeric:tabular-nums}
 .crm-ov-lost-label .is-short{display:none}
-:is(.crm-ov-board,.crm-ov-flow).is-open .crm-ov-lost-label .is-full{display:none}
-:is(.crm-ov-board,.crm-ov-flow).is-open .crm-ov-lost-label .is-short{display:inline}
+.crm-ov-surface.is-open .crm-ov-lost-label .is-full{display:none}
+.crm-ov-surface.is-open .crm-ov-lost-label .is-short{display:inline}
 .crm-ov-lost-col{position:absolute;top:0;bottom:0;left:0;display:flex;align-items:center;gap:4px;transform:translateX(-50%)}
 .crm-ov-lost-n{display:inline-flex;align-items:center;gap:3px;height:16px;padding:0 6px;border:0;border-radius:99px;background:color-mix(in srgb,#d92d20 13%,var(--fm-surface,#fff));font:inherit;font-size:10.5px;font-weight:800;color:#b42318;font-variant-numeric:tabular-nums;cursor:pointer;transition:transform .16s ease-out,background-color .16s ease-out}
 .crm-ov-lost-dot{width:6px;height:6px;border-radius:2px;background:var(--stage-color,#667085)}
 .crm-ov-lost-label:hover,.crm-ov-lost-label:focus-visible,.crm-ov-lost-label[aria-expanded="true"]{background:color-mix(in srgb,#d92d20 12%,var(--fm-surface,#fff));outline:none}
 .crm-ov-lost-n:hover,.crm-ov-lost-n:focus-visible,.crm-ov-lost-n[aria-expanded="true"]{background:color-mix(in srgb,#d92d20 24%,var(--fm-surface,#fff));outline:none;transform:translateY(-1px)}
 /* Room for the lane's label under the exits. */
-.crm-ov-board.has-lost:not(.is-open) .crm-ov-exits:not(.is-linked){min-width:140px}
+.crm-ov-board:not(.is-open) .crm-ov-seg.has-lost>.crm-ov-exits{min-width:140px}
 .crm-ov-edge.is-drop{stroke:#d92d20;stroke-width:1.2;stroke-dasharray:2 3;opacity:.3}
-@container crm-ov-pipe (max-width:760px){
+@container crm-ov-pipe (max-width:900px){
   .crm-ov-lost-label .is-full{display:none}
   .crm-ov-lost-label .is-short{display:inline}
-  .crm-ov-board.has-lost:not(.is-open) .crm-ov-exits:not(.is-linked){min-width:72px}
+  .crm-ov-board:not(.is-open) .crm-ov-seg.has-lost>.crm-ov-exits{min-width:72px}
 }
+.is-vertical .crm-ov-lost{left:auto;right:0;bottom:auto;width:52px;height:0}
+.is-vertical .crm-ov-lost-col{left:50%;top:0;bottom:auto;transform:translate(-50%,-50%)}
+.is-vertical .crm-ov-lost-label{top:auto;bottom:-1px;left:-1px;right:-1px;height:24px;justify-content:center;padding:0 4px;border-radius:0 0 7px 7px}
+.is-vertical .crm-ov-lost-label .is-full{display:none}
+.is-vertical .crm-ov-lost-label .is-short{display:inline}
 .crm-ov-card-reasons{margin:8px 0 0}
 .crm-ov-card-reasons h6{margin:0 0 4px;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--crm-muted,#667085)}
 .crm-ov-card-reasons ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}
@@ -240,15 +293,13 @@
 .crm-ov-edge{transition:opacity .16s ease-out}
 .crm-ov-arrows.has-hot .crm-ov-edge:not(.is-hot){opacity:.28}
 .crm-ov-edge.is-hot.is-automatic{stroke-width:2.4}
-/* From the seam's side: moving in from the right would widen the scroller while it runs. */
-@keyframes crm-ov-slide-in{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
 @keyframes crm-ov-fade-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 @keyframes crm-ov-grow{from{transform:scaleX(0)}to{transform:none}}
 @keyframes crm-ov-arrows-in{from{opacity:0}to{opacity:1}}
-.is-entering :is(.crm-ov-seam,.is-linked,.crm-ov-exits.is-linked,.crm-ov-fcol.is-exits.is-linked){animation:crm-ov-slide-in .22s ease-out both}
-.is-entering .is-linked{animation-delay:.04s}
+/* A level just opened rises into place (beside or below its parent alike) and its line grows; one closing fades. */
+.crm-ov-seg.is-new{animation:crm-ov-fade-in .22s ease-out both}
 .is-entering .crm-ov-edge.is-handoff{transform-box:fill-box;transform-origin:left center;animation:crm-ov-grow .22s ease-out both}
-.is-leaving :is(.crm-ov-seam,.is-linked){opacity:0;transform:translateX(10px);transition:opacity .14s ease-out,transform .14s ease-out}
+.crm-ov-seg.is-leaving{opacity:0;transform:translateY(4px);transition:opacity .14s ease-out,transform .14s ease-out}
 .is-leaving .crm-ov-edge.is-handoff{opacity:0}
 .is-restyled{animation:crm-ov-fade-in .2s ease-out both}
 .is-restyled>.crm-ov-arrows{animation:crm-ov-arrows-in .2s ease-out both}
@@ -500,29 +551,49 @@
    * arrows over the gaps, exits as end caps. flowchart: equal nodes joined by arrows.
    */
   function mountPipeline(host, initial){
-    // `open`: the hand-off (an exit to another pipeline) drawn open after this one. A view-time toggle, never saved.
-    let ctx = initial, index = 0, raf = 0, open = '', reveal = false;
+    // `chain`: the hand-offs drawn open after the shown pipeline, one exit key per level (level k's exit opens level
+    // k + 1). One choice per level; a view-time toggle, never saved. `down`: the stages run down the widget (narrow, or
+    // a level wider than the widget), decided from the widget's own width in drawArrows; `needed` is the width the
+    // widest level needed across, so it goes back across only once that fits again.
+    let ctx = initial, index = 0, raf = 0, chain = [], reveal = -1, down = false, needed = 0;
+    const NARROW = 560;
     const ctxRef = () => ctx;
     host.classList.add('crm-ov-pipeline');
     const card = cardController(host, ctxRef);
     const pipelines = () => pipelinesOf(ctx);
     const current = () => { const list = pipelines(); if (index >= list.length) index = 0; return list[index] || null; };
     const stageById = (p, id) => arr(p?.stages).find((s) => s.id === id) || null;
-    /** The pipeline an exit hands off to, when the map has it (`linked`, or another of the view's pipelines). */
-    function targetOf(p, x){
+    /** Level k's prefix on ids drawn in the widget ("" for the shown pipeline, "~k~" after it). */
+    const PRE = (k) => k ? `~${k}~` : '';
+    const parse = (v) => { const m = /^~(\d+)~([\s\S]*)$/.exec(String(v ?? '')); return m ? { level: Number(m[1]), rest: m[2] } : { level: 0, rest: String(v ?? '') }; };
+    /**
+     * The pipeline an exit hands off to, when the map has it (`linked`, or another of the view's pipelines) and it is
+     * not already in the chain (`seen`: template ids), so a cycle ends in a plain pill.
+     */
+    function targetOf(p, x, seen){
       if (x.kind !== 'pipeline') return null;
       const id = x.key.slice('pipeline:'.length);
-      return id ? [...arr(ctx.map?.linked), ...arr(ctx.map?.pipelines)].find((q) => q !== p && text(q.template_id) === id && arr(q.stages).length) || null : null;
+      if (!id || seen?.has(id)) return null;
+      return [...arr(ctx.map?.linked), ...arr(ctx.map?.pipelines)].find((q) => q !== p && text(q.template_id) === id && arr(q.stages).length) || null;
     }
-    /** The open hand-off of the shown pipeline: its exit and the pipeline drawn after it. */
-    function opened(p){
-      if (!open || !p) return null;
-      const x = exitsOf(p).find((e) => e.key === open);
-      const q = x && targetOf(p, x);
-      return q ? { x, q } : null;
+    /** The levels drawn: the shown pipeline, then each opened hand-off ({ p, x: the exit that opened it, prefix }). */
+    function levels(){
+      const p = current(); if (!p) return [];
+      const out = [{ p, x: null, prefix: '' }];
+      const seen = new Set([text(p.template_id)].filter(Boolean));
+      for (let k = 0; k < chain.length; k++) {
+        const from = out[k].p, x = exitsOf(from).find((e) => e.key === chain[k]);
+        const q = x && targetOf(from, x, seen);
+        if (!q) break;
+        seen.add(text(q.template_id));
+        out.push({ p: q, x, prefix: PRE(k + 1) });
+      }
+      return out;
     }
-    /** Which pipeline a stage belongs to: the shown one or the one opened after it. */
-    const ownerOf = (id) => { const p = current(); if (stageById(p, id)) return p; const o = opened(p); return o && stageById(o.q, id) ? o.q : null; };
+    /** The template ids of levels 0..k: an exit at level k to one of these has no expand. */
+    const seenUpTo = (lv, k) => new Set(lv.slice(0, k + 1).map((l) => text(l.p.template_id)).filter(Boolean));
+    /** Which pipeline a stage belongs to. */
+    const ownerOf = (id) => levels().find((l) => stageById(l.p, id))?.p || null;
 
     function stageModel(p, s){
       const L = ctx.L;
@@ -553,13 +624,12 @@
         openAutomations: templateId ? () => ctx.openAutomations({ template_id: templateId, stage_id: edge.from }) : p.kind === 'field' ? () => ctx.openAutomations({}) : null
       };
     }
+    const exitModel = (q, x) => ({ ...edgeModel(q, { ...x.edges[0], refs: x.edges.flatMap((e) => arr(e.refs)) }, true), title: x.label, kindLabel: ctx.L('ov_exit', 'Leaves the pipeline') });
 
-    function chips(s){
-      const by = obj(obj(s.automations).by_topic);
-      const keys = Object.keys(by).filter((k) => Number(by[k]) > 0);
-      if (!keys.length) return '';
-      return `<div class="crm-ov-chips">${keys.slice(0, 4).map((k) => `<span class="crm-ov-chip" title="${escHtml(ctx.L('ov_topic_count', '{n} {topic}', { n: by[k], topic: k }))}"><i class="fas ${escHtml(TOPIC_ICONS[k] || 'fa-bolt')}" aria-hidden="true"></i>${Number(by[k])}</span>`).join('')}</div>`;
-    }
+    /** A count, with its abbreviation ("1.2k") for a tile too narrow for it. */
+    const abbr = (n) => n < 1000 ? n.toLocaleString() : n < 1e4 ? `${(Math.floor(n / 100) / 10).toString()}k` : n < 1e6 ? `${Math.floor(n / 1000)}k` : `${(Math.floor(n / 1e5) / 10).toString()}M`;
+    const countHtml = (value, blankZero) => { const n = Number(value) || 0; if (blankZero && !n) return ''; return `<span class="is-full">${escHtml(n.toLocaleString())}</span><span class="is-abbr" aria-hidden="true">${escHtml(abbr(n))}</span>`; };
+    const bolt = (n, cls = 'crm-ov-bolt') => Number(n) ? `<span class="${cls}" title="${escHtml(ctx.L('ov_automation_count', '{n} automations', { n: Number(n) }))}"><i class="fas fa-bolt" aria-hidden="true"></i>${Number(n)}</span>` : '';
     function columnsOf(p){
       const cols = new Map();
       for (const s of arr(p.stages)) { const c = Number.isFinite(Number(s.column)) ? Number(s.column) : 0; cols.set(c, [...(cols.get(c) || []), s]); }
@@ -573,7 +643,7 @@
     const lostOf = (p) => p && p.lost && typeof p.lost === 'object' ? p.lost : null;
     function exitsOf(p){
       const seen = new Map();
-      for (const x of arr(p.exits)) {
+      for (const x of arr(p?.exits)) {
         const to = obj(x.to), key = `${to.kind}:${text(to.id)}`;
         // With a Lost lane, automated "lost" exits are the lane (their automations are in its card), not pills.
         if (text(to.kind) === 'lost' && lostOf(p)) continue;
@@ -595,30 +665,41 @@
     }
 
     /**
-     * An exit pill. Every exit is drawn the same way, open or not. One that hands off to a pipeline the map has carries
-     * that pipeline's name as its short label (shown when space is tight: "Starts" goes first, then the name is
-     * ellipsized; the full label stays in the aria-label and the hover card) and a » that opens it after this one. The
-     * open one is selected, and its » closes it.
+     * An exit pill. Every exit is drawn the same way, open or not. One that hands off to a pipeline the map has (and
+     * that is not already in the chain) carries that pipeline's name as its short label (shown when space is tight; the
+     * full label stays in the aria-label and the hover card) and a » that opens it after this level. The open one is
+     * selected, and its » closes it.
      */
-    function exitHtml(p, x, flow, prefix = '', selected = false){
-      const L = ctx.L, esc = escHtml;
-      const target = prefix ? null : targetOf(p, x);
+    function exitHtml(p, x, flow, k, selected, seen){
+      const L = ctx.L, esc = escHtml, prefix = PRE(k);
+      const target = targetOf(p, x, seen);
       const title = target ? `<span class="crm-ov-exit-full">${esc(x.label)}</span><span class="crm-ov-exit-short">${esc(target.label)}</span>` : `<span class="crm-ov-exit-full is-only">${esc(x.label)}</span>`;
       const inner = flow
         ? `<button type="button" class="crm-ov-node is-exit is-${esc(x.kind)}" data-ov-exit="${esc(prefix + x.key)}" aria-haspopup="dialog" aria-label="${esc(x.label)}"><i class="fas ${exitIcon(x.kind)}" aria-hidden="true"></i><span class="crm-ov-node-title">${title}</span></button>`
         : `<button type="button" class="crm-ov-exit is-${esc(x.kind)}" data-ov-exit="${esc(prefix + x.key)}" aria-haspopup="dialog" aria-label="${esc(x.label)}"><i class="fas ${exitIcon(x.kind)}" aria-hidden="true"></i>${title}</button>`;
       if (!target) return inner;
       const label = selected ? L('ov_collapse_pipeline', 'Close {name}', { name: target.label }) : L('ov_expand_pipeline', 'Show {name} after this', { name: target.label });
-      return `<span class="crm-ov-exit-wrap${flow ? ' is-flow' : ''}${selected ? ' is-selected' : ''}">${inner}<button type="button" class="crm-ov-expand" data-ov-expand="${esc(x.key)}" aria-expanded="${selected}" aria-label="${esc(label)}" data-fm-tooltip="${esc(label)}"><i class="fas ${selected ? 'fa-xmark' : 'fa-angles-right'}" aria-hidden="true"></i></button></span>`;
+      return `<span class="crm-ov-exit-wrap${flow ? ' is-flow' : ''}${selected ? ' is-selected' : ''}">${inner}<button type="button" class="crm-ov-expand" data-ov-expand="${esc(`${k}|${x.key}`)}" aria-expanded="${selected}" aria-label="${esc(label)}" data-fm-tooltip="${esc(label)}"><i class="fas ${selected ? 'fa-xmark' : 'fa-angles-right'}" aria-hidden="true"></i></button></span>`;
     }
-    /** The seam between a pipeline and the one it hands off to: a thin divider, with the opened pipeline's name on top. */
-    function seamHtml(o, flow){
+    /** A level's exits: its pills, and the one pill that stands for them all when the stages run down the widget. */
+    function exitsHtml(lv, k, flow){
+      const { p } = lv[k], exits = exitsOf(p);
+      // A pipeline with a Lost lane always has an exits column: the lane's label sits under it.
+      if (!exits.length && !lostOf(p)) return '';
+      const L = ctx.L, esc = escHtml, seen = seenUpTo(lv, k), sel = lv[k + 1] ? chain[k] : '';
+      const pills = exits.map((x) => exitHtml(p, x, flow, k, x.key === sel, seen)).join('');
+      const label = exits.every((x) => x.kind === 'pipeline') ? L('ov_handoffs_n', '{n} hand-offs', { n: exits.length }) : L('ov_exits_n', '{n} exits', { n: exits.length });
+      const menu = exits.length ? `<button type="button" class="crm-ov-xpill${sel ? ' is-selected' : ''}" data-ov-xmenu="${k}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(label)}"><i class="fas fa-diagram-next" aria-hidden="true"></i><span>${esc(label)}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></button>` : '';
+      return `<div class="${flow ? 'crm-ov-fcol is-exits' : 'crm-ov-exits'}${k ? ' is-linked' : ''}" data-ov-exits="${PRE(k)}">${pills}${menu}</div>`;
+    }
+    /** The seam before an opened level: a thin divider with "<name> pipeline" on it. */
+    function seamHtml(q){
       const L = ctx.L, esc = escHtml;
-      return `<div class="crm-ov-seam${flow ? ' crm-ov-fcol is-seam' : ''}" data-ov-seam><span class="crm-ov-seam-label"><i class="fas fa-diagram-next" aria-hidden="true"></i>${esc(L('ov_seam_pipeline', '{name} pipeline', { name: o.q.label }))}</span></div>`;
+      return `<div class="crm-ov-seam" data-ov-seam><span class="crm-ov-seam-label"><i class="fas fa-diagram-next" aria-hidden="true"></i>${esc(L('ov_seam_pipeline', '{name} pipeline', { name: q.label }))}</span></div>`;
     }
     /**
-     * The Lost lane of a pipeline: its label (the total) and, under each stage column, that stage's "lost from here"
-     * count (nothing where it is 0). Placed under the columns by drawArrows. `prefix` is "~" for the opened pipeline.
+     * The Lost lane of a level: its label (the total) and, under each stage column (beside each row, down the widget),
+     * that stage's "lost from here" count (nothing where it is 0). Placed by drawArrows.
      */
     function laneHtml(p, prefix){
       const lost = lostOf(p); if (!lost) return '';
@@ -633,74 +714,114 @@
       }).join('');
       return `<div class="crm-ov-lost${prefix ? ' is-linked' : ''}" data-ov-lane="${prefix}">${groups}<button type="button" class="crm-ov-lost-label" data-ov-lost="${prefix}" aria-haspopup="dialog" aria-label="${esc(`${full}: ${Number(lost.total || 0).toLocaleString()}`)}"><i class="fas fa-circle-xmark" aria-hidden="true"></i><span class="is-full">${esc(full)}</span><span class="is-short">${esc(L('ov_lost_short', 'Lost'))}</span><b>${esc(Number(lost.total || 0).toLocaleString())}</b></button></div>`;
     }
-    function boardStages(p, linked){
-      const L = ctx.L, esc = escHtml;
-      return columnsOf(p).map((stages, i) => `<div class="crm-ov-col${stages.length > 2 ? ' is-crowded' : ''}${linked ? ' is-linked' : ''}" data-ov-col="${linked ? '~' : ''}${i}">${stages.map((s) => `
+    /** A board tile: title, count, then a footer (value, days, one ⚡ badge) that wraps. Nothing is drawn over another. */
+    function boardStages(p, k){
+      const L = ctx.L, esc = escHtml, prefix = PRE(k);
+      return columnsOf(p).map((stages, i) => `<div class="crm-ov-col${stages.length > 2 ? ' is-crowded' : ''}${k ? ' is-linked' : ''}" data-ov-col="${prefix}${i}">${stages.map((s) => `
         <button type="button" class="crm-ov-stage fm-stage-col" data-ov-stage="${esc(s.id)}" style="--stage-color:${esc(safeColor(s.color))}" aria-haspopup="dialog">
           <span class="crm-ov-stage-title">${esc(s.title)}</span>
-          <span class="crm-ov-stage-count">${linked && !Number(s.count) ? '' : esc(Number(s.count || 0).toLocaleString())}</span>
-          <span class="crm-ov-stage-meta">${s.value_cents ? `<span>${esc(shortMoney(s.value_cents))}</span>` : ''}${s.avg_days_in_stage != null ? `<span><i class="fas fa-hourglass-half" aria-hidden="true"></i>${esc(L('ov_days_short', '{n}d', { n: s.avg_days_in_stage }))}</span>` : ''}</span>
-          ${chips(s)}
+          <span class="crm-ov-stage-count">${countHtml(s.count, k > 0)}</span>
+          <span class="crm-ov-stage-foot">${s.value_cents ? `<span>${esc(shortMoney(s.value_cents))}</span>` : ''}${s.avg_days_in_stage != null ? `<span><i class="fas fa-hourglass-half" aria-hidden="true"></i>${esc(L('ov_days_short', '{n}d', { n: s.avg_days_in_stage }))}</span>` : ''}${bolt(obj(s.automations).total)}</span>
         </button>`).join('')}</div>`).join('');
     }
-    function boardHtml(p){
-      const L = ctx.L, esc = escHtml;
-      const entry = hasEntry(p) ? `<div class="crm-ov-entry" data-ov-entry tabindex="0"><i class="fas fa-inbox" aria-hidden="true"></i><b>${esc(Number(p.entry.count || 0).toLocaleString())}</b><span>${esc(text(p.entry.label) || L('ov_new_leads', 'New leads'))}</span>${entryChip(p)}</div>` : '';
-      const o = opened(p);
-      const exits = exitsOf(p);
-      // A pipeline with a Lost lane always has an exits column: the lane's label sits under it.
-      const caps = exits.length || lostOf(p) ? `<div class="crm-ov-exits">${exits.map((x) => exitHtml(p, x, false, '', x.key === o?.x.key)).join('')}</div>` : '';
-      const after = o ? `${seamHtml(o, false)}${boardStages(o.q, true)}${exitsOf(o.q).length || lostOf(o.q) ? `<div class="crm-ov-exits is-linked">${exitsOf(o.q).map((x) => exitHtml(o.q, x, false, '~')).join('')}</div>` : ''}` : '';
-      const lanes = `${laneHtml(p, '')}${o ? laneHtml(o.q, '~') : ''}`;
-      return `<div class="crm-ov-board-scroll"><div class="crm-ov-board${o ? ' is-open' : ''}${lanes ? ' has-lost' : ''}">${entry}${boardStages(p, false)}${caps}${after}${lanes}<svg class="crm-ov-arrows" aria-hidden="true"></svg></div></div>`;
+    function flowStages(p, k){
+      const esc = escHtml, prefix = PRE(k);
+      return columnsOf(p).map((stages, i) => `<div class="crm-ov-fcol${k ? ' is-linked' : ''}" data-ov-col="${prefix}${i}">${stages.map((s) => `<button type="button" class="crm-ov-node" data-ov-stage="${esc(s.id)}" style="--stage-color:${esc(safeColor(s.color))}" aria-haspopup="dialog"><span class="crm-ov-node-title">${esc(s.title)}</span><span class="crm-ov-node-row"><b>${countHtml(s.count, k > 0)}</b>${bolt(obj(s.automations).total, 'crm-ov-node-auto')}</span></button>`).join('')}</div>`).join('');
+    }
+    function entryHtml(p, flow){
+      if (!hasEntry(p)) return '';
+      const L = ctx.L, esc = escHtml, label = text(p.entry.label) || L('ov_new_leads', 'New leads');
+      return flow
+        ? `<div class="crm-ov-fcol is-entry-col"><div class="crm-ov-node is-entry" data-ov-entry tabindex="0"><span class="crm-ov-node-title">${esc(label)}</span><span class="crm-ov-node-row"><b>${countHtml(p.entry.count)}</b>${bolt(p.entry.automations, 'crm-ov-node-auto')}</span></div></div>`
+        : `<div class="crm-ov-entry" data-ov-entry tabindex="0"><i class="fas fa-inbox" aria-hidden="true"></i><b>${esc(Number(p.entry.count || 0).toLocaleString())}</b><span>${esc(label)}</span>${entryChip(p)}</div>`;
+    }
+    /** Every level is a segment: (seam,) (entry,) stages, exits and its Lost lane. Segments wrap below one another. */
+    function surfaceHtml(flow, fresh){
+      const lv = levels();
+      const segs = lv.map((l, k) => `<div class="crm-ov-seg${lostOf(l.p) ? ' has-lost' : ''}${k === fresh ? ' is-new' : ''}" data-ov-level="${k}">${k ? seamHtml(l.p) : ''}${k ? '' : entryHtml(l.p, flow)}${flow ? flowStages(l.p, k) : boardStages(l.p, k)}${exitsHtml(lv, k, flow)}${laneHtml(l.p, l.prefix)}</div>`).join('');
+      const kind = flow ? 'flow' : 'board';
+      return `<div class="crm-ov-scroll crm-ov-${kind}-scroll"><div class="crm-ov-surface crm-ov-${kind}${lv.length > 1 ? ' is-open' : ''}${down ? ' is-vertical' : ''}${lv.some((l) => lostOf(l.p)) ? ' has-lost' : ''}">${segs}<svg class="crm-ov-arrows" aria-hidden="true"></svg></div></div>`;
     }
 
-    function flowStages(p, linked){
-      const esc = escHtml;
-      return columnsOf(p).map((stages, i) => `<div class="crm-ov-fcol${linked ? ' is-linked' : ''}" data-ov-col="${linked ? '~' : ''}${i}">${stages.map((s) => `<button type="button" class="crm-ov-node" data-ov-stage="${esc(s.id)}" style="--stage-color:${esc(safeColor(s.color))}" aria-haspopup="dialog"><span class="crm-ov-node-title">${esc(s.title)}</span><b>${linked && !Number(s.count) ? '' : esc(Number(s.count || 0).toLocaleString())}</b>${obj(s.automations).total ? `<span class="crm-ov-node-auto"><i class="fas fa-bolt" aria-hidden="true"></i>${Number(s.automations.total)}</span>` : ''}</button>`).join('')}</div>`).join('');
-    }
-    function flowHtml(p){
-      const L = ctx.L, esc = escHtml;
-      const o = opened(p);
-      const exits = exitsOf(p);
-      const entry = hasEntry(p) ? `<div class="crm-ov-fcol"><div class="crm-ov-node is-entry" data-ov-entry tabindex="0"><span class="crm-ov-node-title">${esc(text(p.entry.label) || L('ov_new_leads', 'New leads'))}</span><b>${esc(Number(p.entry.count || 0).toLocaleString())}</b>${Number(p.entry.automations) ? `<span class="crm-ov-node-auto"><i class="fas fa-bolt" aria-hidden="true"></i>${Number(p.entry.automations)}</span>` : ''}</div></div>` : '';
-      const caps = exits.length || lostOf(p) ? `<div class="crm-ov-fcol is-exits">${exits.map((x) => exitHtml(p, x, true, '', x.key === o?.x.key)).join('')}</div>` : '';
-      const after = o ? `${seamHtml(o, true)}${flowStages(o.q, true)}${exitsOf(o.q).length || lostOf(o.q) ? `<div class="crm-ov-fcol is-exits is-linked">${exitsOf(o.q).map((x) => exitHtml(o.q, x, true, '~')).join('')}</div>` : ''}` : '';
-      const lanes = `${laneHtml(p, '')}${o ? laneHtml(o.q, '~') : ''}`;
-      return `<div class="crm-ov-flow-scroll"><div class="crm-ov-flow${o ? ' is-open' : ''}${lanes ? ' has-lost' : ''}">${entry}${flowStages(p, false)}${caps}${after}${lanes}<svg class="crm-ov-arrows" aria-hidden="true"></svg></div></div>`;
+    const toggle = (el, cls, on) => { if (el && el.classList.contains(cls) !== on) el.classList.toggle(cls, on); };
+    const lows = new WeakMap();
+    /**
+     * Fits the widget to its width (reads, then writes only what changed): across or down; which levels wrapped below
+     * their parent; and each tile's size class (a narrow tile abbreviates its count, a low one drops its footer, a tiny
+     * one is a single line). A change here is followed by the arrows' own read of the settled layout.
+     */
+    function fit(surface){
+      const segs = [...surface.children].filter((c) => c.classList.contains('crm-ov-seg'));
+      const width = host.clientWidth;
+      let nextDown = width <= NARROW;
+      if (!nextDown && down) nextDown = !(needed && width >= needed);
+      if (!nextDown && surface.classList.contains('is-vertical')) surface.classList.remove('is-vertical');
+      if (!nextDown) {
+        // A level wider than the widget even on a row of its own: the stages run down instead of scrolling sideways.
+        // From its laid-out children (the lane and seam are placed, not laid out): an exits column at its natural width
+        // can hold a level wider than its min-content.
+        const room = surface.clientWidth - 4, widest = Math.max(0, ...segs.map((s) => Math.max(s.offsetWidth, ...[...s.children].filter((k) => !k.matches('.crm-ov-lost, .crm-ov-seam')).map((k) => k.offsetLeft + k.offsetWidth))));
+        if (widest > room) { nextDown = true; needed = widest + (width - room) + 2; }
+      }
+      down = nextDown;
+      toggle(surface, 'is-vertical', down);
+      let stacked = false;
+      segs.forEach((s, i) => { const wrapped = !down && i > 0 && s.offsetTop > segs[i - 1].offsetTop + 2; toggle(s, 'is-wrapped', wrapped); stacked ||= wrapped; });
+      toggle(surface, 'is-stacked', stacked);
+      for (const el of surface.querySelectorAll('.crm-ov-stage, .crm-ov-node:not(.is-exit)')) {
+        const node = el.classList.contains('crm-ov-node');
+        const chars = (el.querySelector('.is-full')?.textContent || '').length;
+        const w = el.clientWidth, h = el.clientHeight;
+        toggle(el, 'is-narrow', down ? !node && w < 230 : chars > 3 && w < chars * (node ? 11 : 16) + 24);
+        if (node) continue;
+        const tiny = !down && h < 50;
+        toggle(el, 'is-tiny', tiny);
+        const foot = el.querySelector('.crm-ov-stage-foot');
+        let low = false;
+        if (!down && !tiny && foot?.childElementCount) {
+          if (el.classList.contains('is-low')) low = h < (lows.get(el) || 0);
+          else { const r = el.getBoundingClientRect(), fb = foot.getBoundingClientRect(); low = fb.bottom > r.bottom - (el.offsetHeight - el.clientHeight) / 2 + 0.5; if (low) lows.set(el, fb.bottom - r.top + 10); }
+        }
+        toggle(el, 'is-low', low);
+      }
     }
 
-    /** Arrows between stages, measured once the columns are laid out (read, then write). */
+    /** Arrows between stages, measured once the levels are laid out (read, then write). */
     function drawArrows(){
       raf = 0;
-      const p = current(); const surface = host.querySelector('.crm-ov-board, .crm-ov-flow'); const svg = surface?.querySelector('.crm-ov-arrows');
-      if (!p || !svg) return;
+      const lv = levels(); const surface = host.querySelector('.crm-ov-surface'); const svg = surface?.querySelector('.crm-ov-arrows');
+      if (!lv.length || !svg) return;
       const flow = ctx.style === 'flowchart';
-      svg.setAttribute('width', '0'); svg.setAttribute('height', '0');
+      if (svg.getAttribute('width') !== '0') { svg.setAttribute('width', '0'); svg.setAttribute('height', '0'); }
+      fit(surface);
       const base = surface.getBoundingClientRect();
-      // Layout positions (offsets), not the drawn ones: a stage lifted on hover or a pipeline sliding in is measured
-      // where it lands.
-      const boxOf = (sel) => {
-        const el = surface.querySelector(sel); if (!el) return null;
+      // Layout positions (offsets), not the drawn ones: a stage lifted on hover or a level sliding in is measured where
+      // it lands.
+      const boxEl = (el) => {
+        if (!el) return null;
         let l = 0, t = 0, node = el;
         while (node && node !== surface) { l += node.offsetLeft; t += node.offsetTop; node = node.offsetParent; }
         if (node !== surface) { const r = el.getBoundingClientRect(); l = r.left - base.left; t = r.top - base.top; }
         const w = el.offsetWidth, h = el.offsetHeight;
+        if (!w && !h) return null;
         return { l, r: l + w, t, b: t + h, cy: t + h / 2, cx: l + w / 2 };
       };
+      const boxOf = (sel) => boxEl(surface.querySelector(sel));
       const stageSel = (id) => `[data-ov-stage="${CSS.escape(id)}"]`;
       const paths = [];
-      // Each path names its ends (`data-from`, `data-to`: a stage id, "entry", "seam" or "exit:<key>"), so hovering
+      // Each path names its ends (`data-from`, `data-to`: a stage id, "entry" or "exit:<prefixed key>"), so hovering
       // one of them brings its arrows forward.
       const ends = (from, to) => ` data-from="${escHtml(from)}" data-to="${escHtml(to)}"`;
       const line = (a, b, kind, key, from = '', to = '') => {
         if (!a || !b) return;
         let d;
         if (b.l >= a.r - 1) { const x1 = a.r, y1 = flow ? a.cy : Math.min(Math.max(a.cy, b.t + 14), b.b - 14), x2 = b.l, y2 = flow ? b.cy : Math.min(Math.max(b.cy, a.t + 14), a.b - 14); const mx = (x1 + x2) / 2; d = `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2 - 2},${y2}`; }
+        // Down the widget: the next row straight down; anything further round the left side.
+        else if (down && b.t >= a.b - 1 && b.t - a.b < 40) { const my = (a.b + b.t) / 2; d = `M${a.cx},${a.b} C${a.cx},${my} ${b.cx},${my} ${b.cx},${b.t - 2}`; }
+        else if (down) { const x = Math.min(a.l, b.l) - 12; d = `M${a.l},${a.cy} C${x},${a.cy} ${x},${b.cy} ${b.l - 2},${b.cy}`; }
         else { const x1 = a.cx, y1 = a.t, x2 = b.cx, y2 = b.t, top = Math.max(4, Math.min(y1, y2) - 16); d = `M${x1},${y1} C${x1},${top} ${x2},${top} ${x2},${y2 - 2}`; }
         paths.push(`<path class="crm-ov-edge is-${kind}" d="${d}" marker-end="url(#crm-ov-head-${kind})"${key ? ` data-ov-edge="${escHtml(key)}"` : ''}${ends(from, to)}/>`);
       };
-      const o = opened(p);
       // A stage fanning out to its exit pills: one curve and colour for every exit, from the stage's middle to each
       // pill's middle, the head landing on the pill's edge.
       const fan = (a, b, key, from, to) => {
@@ -708,54 +829,71 @@
         const x1 = a.r, y1 = a.cy, x2 = b.l - 1, y2 = b.cy, mx = x1 + Math.max(8, (x2 - x1) / 2);
         paths.push(`<path class="crm-ov-edge is-fanout" d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}" marker-end="url(#crm-ov-head-fanout)" data-ov-edge="${escHtml(key)}"${ends(from, to)}/>`);
       };
-      // The selected pill carrying on, dashed, across the divider into the first stages of the pipeline it opened.
+      // The selected pill carrying on, dashed, into the first stages of the level it opened: across the seam beside it;
+      // from its right end round and down to a level wrapped below; straight down when the stages run down.
       const carry = (a, b, key, from, to) => {
         if (!a || !b) return;
-        const x1 = a.r, y1 = a.cy, x2 = b.l, y2 = flow ? b.cy : Math.min(Math.max(a.cy, b.t + 14), b.b - 14), mx = (x1 + x2) / 2;
-        paths.push(`<path class="crm-ov-edge is-automatic is-handoff" d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2 - 2},${y2}" marker-end="url(#crm-ov-head-automatic)" data-ov-edge="${escHtml(key)}"${ends(from, to)}/>`);
+        let d;
+        if (b.l >= a.r - 1) { const x1 = a.r, y1 = a.cy, x2 = b.l, y2 = flow ? b.cy : Math.min(Math.max(a.cy, b.t + 14), b.b - 14), mx = (x1 + x2) / 2; d = `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2 - 2},${y2}`; }
+        // Down the widget: straight down from the pill into the stage below it (the seam's name is on the right).
+        else if (down) { const x = Math.min(Math.max(a.cx, b.l + 12), b.r - 12); d = `M${x},${a.b} V${b.t - 2}`; }
+        else {
+          const x = Math.min(a.r + 14, surface.clientWidth - 3), y = b.t - 8, r = 6;
+          d = `M${a.r},${a.cy} H${x - r} Q${x},${a.cy} ${x},${a.cy + r} V${y - r} Q${x},${y} ${x - r},${y} H${b.cx + r} Q${b.cx},${y} ${b.cx},${y + r} V${b.t - 2}`;
+        }
+        paths.push(`<path class="crm-ov-edge is-automatic is-handoff" d="${d}" marker-end="url(#crm-ov-head-automatic)" data-ov-edge="${escHtml(key)}"${ends(from, to)}/>`);
       };
-      const edgesOf = (q, prefix) => arr(q.edges).forEach((e, i) => {
-        if (e.kind === 'order' && !flow) return;
-        // An edge from "" starts before any stage (a field pipeline's "not set"): it leaves the entry.
-        const from = text(e.from) ? boxOf(stageSel(e.from)) : prefix ? null : boxOf('[data-ov-entry]');
-        line(from, boxOf(stageSel(e.to)), e.kind === 'automatic' ? 'automatic' : 'order', e.kind === 'automatic' ? `${prefix}e${i}` : '', text(e.from) || 'entry', e.to);
+      // A line that skips a column (or a fan from a stage before the last column) runs under the tiles it passes, never
+      // across them: down from its stage, along under the level, then up into its stage or round into its pill.
+      const under = (a, b, y, pill) => pill
+        ? `M${a.cx},${a.b} C${a.cx},${y} ${a.cx},${y} ${a.cx + 12},${y} H${b.l - 28} C${b.l - 8},${y} ${b.l - 12},${b.cy} ${b.l - 1},${b.cy}`
+        : `M${a.cx},${a.b} C${a.cx},${y} ${a.cx},${y} ${a.cx + 12},${y} H${b.cx - 12} C${b.cx},${y} ${b.cx},${y} ${b.cx},${b.b + 2}`;
+      lv.forEach(({ p, prefix }, k) => {
+        const cols = columnsOf(p), colOf = new Map(cols.flatMap((stages, i) => stages.map((s) => [s.id, i])));
+        const floor = Math.max(0, ...arr(p.stages).map((s) => boxOf(stageSel(s.id))?.b || 0)) + 5;
+        const skips = (from, to) => !down && colOf.has(from) && colOf.has(to) && colOf.get(to) - colOf.get(from) > 1;
+        arr(p.edges).forEach((e, i) => {
+          if (e.kind === 'order' && !flow) return;
+          // An edge from "" starts before any stage (a field pipeline's "not set"): it leaves the entry.
+          const from = text(e.from) ? boxOf(stageSel(e.from)) : k ? null : boxOf('[data-ov-entry]');
+          const kind = e.kind === 'automatic' ? 'automatic' : 'order', to = boxOf(stageSel(e.to));
+          if (from && to && skips(text(e.from), e.to)) paths.push(`<path class="crm-ov-edge is-${kind}" d="${under(from, to, floor)}" marker-end="url(#crm-ov-head-${kind})"${kind === 'automatic' ? ` data-ov-edge="${escHtml(`${prefix}e${i}`)}"` : ''}${ends(text(e.from), e.to)}/>`);
+          else line(from, to, kind, kind === 'automatic' ? `${prefix}e${i}` : '', text(e.from) || 'entry', e.to);
+        });
+        if (!k && flow && hasEntry(p)) (columnsOf(p)[0] || []).forEach((s) => line(boxOf('[data-ov-entry]'), boxOf(stageSel(s.id)), 'order', '', 'entry', s.id));
+        // Down the widget the exits are one pill: no fan.
+        if (!down) exitsOf(p).forEach((x) => x.edges.forEach((edge) => {
+          const a = boxOf(stageSel(edge.from)), b = boxOf(`[data-ov-exit="${CSS.escape(prefix + x.key)}"]`), key = `${prefix}x${arr(p.exits).indexOf(edge)}`;
+          if (a && b && colOf.get(edge.from) < cols.length - 1) paths.push(`<path class="crm-ov-edge is-fanout" d="${under(a, b, floor, true)}" marker-end="url(#crm-ov-head-fanout)" data-ov-edge="${escHtml(key)}"${ends(edge.from, `exit:${prefix + x.key}`)}/>`);
+          else fan(a, b, key, edge.from, `exit:${prefix + x.key}`);
+        }));
+        if (k) {
+          const before = lv[k - 1], exits = `[data-ov-exits="${CSS.escape(before.prefix)}"]`;
+          const pill = boxOf(down ? `${exits} .crm-ov-xpill` : `${exits} .crm-ov-exit-wrap.is-selected`), index = arr(before.p.exits).indexOf(lv[k].x.edges[0]);
+          (columnsOf(p)[0] || []).forEach((s) => carry(pill, boxOf(stageSel(s.id)), `${before.prefix}x${index}`, `exit:${before.prefix}${lv[k].x.key}`, s.id));
+        }
       });
-      const exitsTo = (q, prefix) => exitsOf(q).forEach((x) => x.edges.forEach((edge) => {
-        const index = arr(q.exits).indexOf(edge);
-        fan(boxOf(stageSel(edge.from)), boxOf(`[data-ov-exit="${CSS.escape(prefix + x.key)}"]`), `${prefix}x${index}`, edge.from, `exit:${prefix + x.key}`);
-      }));
-      edgesOf(p, '');
-      if (hasEntry(p)) { const first = columnsOf(p)[0] || []; if (flow) first.forEach((s) => line(boxOf('[data-ov-entry]'), boxOf(stageSel(s.id)), 'order', '', 'entry', s.id)); }
-      exitsTo(p, '');
-      if (o) {
-        edgesOf(o.q, '~');
-        exitsTo(o.q, '~');
-        // From the selected pill (its close button is its right end) into the stages the opened pipeline starts with.
-        const pill = boxOf(`.crm-ov-exit-wrap.is-selected`), index = arr(p.exits).indexOf(o.x.edges[0]);
-        (columnsOf(o.q)[0] || []).forEach((s) => carry(pill, boxOf(stageSel(s.id)), `x${index}`, `exit:${o.x.key}`, s.id));
-      }
-      // Lost lanes: under the stage columns of their pipeline, from the first column to the end of its exits column;
-      // each count under its column. Measured here (read), written below with the arrows (write), only when changed.
-      const lanes = [];
+      // Lost lanes, in their level's coordinates: under the stage columns (board: from the first column to the end of
+      // the exits, the label under them; flowchart: from the entry, the label under it, to the last stage column), or
+      // down the widget a strip beside the rows with each count level with its row. Written only when changed.
+      const setStyle = (el, prop, value) => { if (el.style[prop] !== value) el.style[prop] = value; };
+      const placed = [];
       for (const lane of surface.querySelectorAll('[data-ov-lane]')) {
-        const prefix = lane.dataset.ovLane, q = prefix ? o?.q : p;
-        if (!q) continue;
-        const cols = [...surface.querySelectorAll('[data-ov-col]')].filter((c) => c.dataset.ovCol.startsWith('~') === !!prefix);
-        const firstCol = cols.length ? boxOf(`[data-ov-col="${prefix}0"]`) : null;
-        const lastCol = cols.length ? boxOf(`[data-ov-col="${prefix}${cols.length - 1}"]`) : null;
-        const caps = boxOf(flow ? `.crm-ov-fcol.is-exits${prefix ? '.is-linked' : ':not(.is-linked)'}` : `.crm-ov-exits${prefix ? '.is-linked' : ':not(.is-linked)'}`);
-        if (!firstCol || !lastCol) continue;
-        // Board: from the first stage column to the end of the exits (the label under them). Flowchart: from the entry
-        // (the label under it) to the last stage column, clear of the exits.
-        const entry = flow && !prefix ? surface.querySelector('[data-ov-entry]')?.parentElement : null;
-        const start = entry ? { l: entry.offsetLeft, r: entry.offsetLeft + entry.offsetWidth } : null;
-        const left = start ? start.l : firstCol.l, right = flow ? lastCol.r : caps ? caps.r : lastCol.r;
-        const labelWidth = flow ? (start ? start.r - start.l : 0) : caps ? caps.r - caps.l : 0;
-        const groups = [...lane.querySelectorAll('[data-ov-lost-col]')].map((g) => ({ g, box: boxOf(`[data-ov-col="${g.dataset.ovLostCol}"]`) }));
-        lanes.push({ lane, left, width: right - left, label: labelWidth, groups });
+        const k = parse(lane.dataset.ovLane).level, q = lv[k]?.p, seg = lane.parentElement, sb = boxEl(seg);
+        if (!q || !sb) continue;
+        const n = columnsOf(q).length, prefix = PRE(k);
+        const first = boxOf(`[data-ov-col="${CSS.escape(`${prefix}0`)}"]`), last = boxOf(`[data-ov-col="${CSS.escape(`${prefix}${n - 1}`)}"]`);
+        if (!first || !last) continue;
+        const groups = [...lane.querySelectorAll('[data-ov-lost-col]')].map((g) => ({ g, box: boxOf(`[data-ov-col="${CSS.escape(g.dataset.ovLostCol)}"]`) }));
+        if (down) { placed.push({ lane, top: first.t - sb.t, height: last.b - first.t + 30, groups: groups.map(({ g, box }) => ({ g, top: box ? box.cy - first.t : null })) }); continue; }
+        const caps = boxEl(seg.querySelector(':scope > [data-ov-exits]'));
+        const entry = flow && !k ? boxEl(seg.querySelector(':scope > .is-entry-col')) : null;
+        const left = entry ? entry.l : first.l, right = flow ? last.r : caps ? caps.r : last.r;
+        const label = flow ? (entry ? entry.r - entry.l : 0) : caps ? caps.r - caps.l : 0;
+        placed.push({ lane, left: left - sb.l, width: right - left, label, groups: groups.map(({ g, box }) => ({ g, left: box ? box.cx - left : null })) });
         if (flow) {
           const counts = new Map(arr(lostOf(q)?.by_stage).map((b) => [text(b.stage_id), Number(b.count) || 0]));
-          const top = lane.offsetTop;
+          const top = sb.t + lane.offsetTop;
           for (const s of arr(q.stages)) {
             if (!(counts.get(s.id) > 0)) continue;
             const b = boxOf(stageSel(s.id)); if (!b) continue;
@@ -763,66 +901,117 @@
           }
         }
       }
-      const setStyle = (el, prop, value) => { if (el.style[prop] !== value) el.style[prop] = value; };
-      for (const { lane, left, width, label, groups } of lanes) {
-        setStyle(lane, 'left', `${left}px`); setStyle(lane, 'width', `${Math.max(0, width)}px`);
-        const tag = lane.querySelector('.crm-ov-lost-label'); if (tag) setStyle(tag, 'minWidth', label ? `${label}px` : '');
-        for (const { g, box } of groups) if (box) setStyle(g, 'left', `${box.cx - left}px`);
-      }
-      // From the children's layout boxes, not scrollWidth: a stage still sliding in (a transform) would count there.
+      // From the children's layout boxes, not scrollWidth: a level still sliding in (a transform) would count there.
       let wide = surface.clientWidth, tall = surface.clientHeight;
       for (const child of surface.children) {
         if (child === svg) continue;
         wide = Math.max(wide, child.offsetLeft + child.offsetWidth); tall = Math.max(tall, child.offsetTop + child.offsetHeight);
       }
+      for (const { lane, left, width, top, height, label, groups } of placed) {
+        setStyle(lane, 'left', down ? '' : `${left}px`); setStyle(lane, 'width', down ? '' : `${Math.max(0, width)}px`);
+        setStyle(lane, 'top', down ? `${top}px` : ''); setStyle(lane, 'height', down ? `${Math.max(0, height)}px` : '');
+        const tag = lane.querySelector('.crm-ov-lost-label'); if (tag) setStyle(tag, 'minWidth', !down && label ? `${label}px` : '');
+        for (const g of groups) { setStyle(g.g, 'left', down || g.left == null ? '' : `${g.left}px`); setStyle(g.g, 'top', down && g.top != null ? `${g.top}px` : ''); }
+      }
       svg.setAttribute('width', String(wide)); svg.setAttribute('height', String(tall));
       svg.innerHTML = `<defs>${['order', 'automatic', 'fanout'].map((k) => `<marker id="crm-ov-head-${k}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" class="crm-ov-head is-${k}"/></marker>`).join('')}</defs>${paths.join('')}`;
-      // A hand-off just opened is scrolled into view when the two pipelines are wider than the widget.
-      if (reveal) {
-        reveal = false;
-        // From the exits: the selected pill, its line across the divider and the opened pipeline's first stages.
-        const scroller = surface.parentElement, from = surface.querySelector('.crm-ov-exit-wrap.is-selected')?.parentElement;
-        if (from && scroller && scroller.scrollWidth > scroller.clientWidth + 1) scroller.scrollLeft = Math.max(0, from.offsetLeft - 24);
+      // A level just opened is scrolled into view when the widget scrolls (it is taller than its cap, or wider).
+      if (reveal >= 0) {
+        const scroller = surface.parentElement, seg = surface.querySelector(`.crm-ov-seg[data-ov-level="${reveal}"]`);
+        reveal = -1;
+        if (seg && scroller) {
+          if (scroller.scrollHeight > scroller.clientHeight + 1 && (seg.offsetTop < scroller.scrollTop || seg.offsetTop + Math.min(seg.offsetHeight, scroller.clientHeight) > scroller.scrollTop + scroller.clientHeight)) scroller.scrollTop = Math.max(0, seg.offsetTop - 34);
+          const from = surface.querySelector(`.crm-ov-seg[data-ov-level="${seg.dataset.ovLevel - 1}"] > [data-ov-exits]`);
+          if (from && scroller.scrollWidth > scroller.clientWidth + 1) scroller.scrollLeft = Math.max(0, from.offsetLeft + from.parentElement.offsetLeft - 24);
+        }
       }
     }
     const scheduleArrows = () => { if (!raf) raf = requestAnimationFrame(drawArrows); };
 
+    // ---- The exits menu (down the widget, a level's exits are one pill) ----------------------------------------------
+    let menu = null, menuFor = null;
+    function closeMenu(focus = false){
+      if (!menu) return;
+      menu.remove(); menu = null;
+      const btn = menuFor; menuFor = null;
+      btn?.setAttribute('aria-expanded', 'false');
+      if (focus) btn?.focus({ preventScroll: true });
+    }
+    function openMenu(btn){
+      const k = Number(btn.dataset.ovXmenu), lv = levels(), q = lv[k]?.p; if (!q) return;
+      if (menuFor === btn) { closeMenu(); return; }
+      closeMenu(); card.close();
+      const seen = seenUpTo(lv, k), sel = lv[k + 1] ? chain[k] : '', esc = escHtml, L = ctx.L;
+      menu = document.createElement('div');
+      menu.className = 'crm-ov-xmenu'; menu.setAttribute('role', 'menu'); menu.setAttribute('aria-label', btn.getAttribute('aria-label') || '');
+      menu.innerHTML = exitsOf(q).map((x) => {
+        const target = targetOf(q, x, seen), on = target && x.key === sel;
+        const role = target ? `role="menuitemcheckbox" aria-checked="${!!on}"` : 'role="menuitem"';
+        const hint = target ? (on ? L('ov_collapse_pipeline', 'Close {name}', { name: target.label }) : L('ov_expand_pipeline', 'Show {name} after this', { name: target.label })) : '';
+        return `<button type="button" ${role} data-ov-xitem="${esc(`${k}|${x.key}`)}" class="is-${esc(x.kind)}"${hint ? ` title="${esc(hint)}"` : ''}><i class="fas ${exitIcon(x.kind)}" aria-hidden="true"></i><span>${esc(x.label)}</span>${target ? `<i class="fas ${on ? 'fa-xmark' : 'fa-angles-down'}" aria-hidden="true"></i>` : ''}</button>`;
+      }).join('');
+      host.appendChild(menu);
+      menuFor = btn; btn.setAttribute('aria-expanded', 'true');
+      const h = host.getBoundingClientRect(), a = btn.getBoundingClientRect();
+      menu.style.left = `${Math.max(8, Math.min(a.left - h.left, h.width - menu.offsetWidth - 8))}px`;
+      menu.style.top = `${a.bottom - h.top + 4}px`;
+      menu.querySelector('button')?.focus({ preventScroll: true });
+    }
+    function onMenuKey(event){
+      const items = [...menu.querySelectorAll('button')], at = items.indexOf(document.activeElement);
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); items[(at + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus(); }
+      else if (event.key === 'Escape' || event.key === 'Tab') { if (event.key === 'Escape') event.preventDefault(); closeMenu(event.key === 'Escape'); }
+    }
+
     const still = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
     let drawnStyle = '', leaving = 0;
     /**
-     * `motion`: 'enter' when a hand-off just opened (its pipeline slides in and its line grows across); a change of
-     * style cross-fades. Opacity and transform only (CSS, "Motion"), none with reduced motion.
+     * `fresh`: the level that just opened (it rises into place and its line grows); a change of style cross-fades.
+     * Opacity and transform only (CSS, "Motion"), none with reduced motion.
      */
-    function render(motion = ''){
+    function render(fresh = -1){
       const list = pipelines();
-      card.close();
+      card.close(); closeMenu();
       if (!list.length) { host.innerHTML = emptyHtml(); drawnStyle = ''; return; }
-      const p = current();
       const style = ctx.style === 'flowchart' ? 'flowchart' : 'board';
-      host.innerHTML = `${switcherHtml(list)}${style === 'flowchart' ? flowHtml(p) : boardHtml(p)}`;
+      const motion = !still();
+      host.innerHTML = `${switcherHtml(list)}${surfaceHtml(style === 'flowchart', motion ? fresh : -1)}`;
       host.dataset.ovStyle = style;
-      const surface = host.querySelector('.crm-ov-board, .crm-ov-flow');
-      if (surface && !still()) {
-        const cls = motion === 'enter' ? 'is-entering' : drawnStyle && drawnStyle !== style ? 'is-restyled' : '';
+      const surface = host.querySelector('.crm-ov-surface');
+      if (surface && motion) {
+        const cls = fresh >= 0 ? 'is-entering' : drawnStyle && drawnStyle !== style ? 'is-restyled' : '';
         // Once played, so a later redraw of the arrows (a resize) does not play it again.
-        if (cls) { surface.classList.add(cls); setTimeout(() => surface.classList.remove(cls), 320); }
+        if (cls || fresh >= 0) setTimeout(() => { surface.classList.remove('is-entering', 'is-restyled'); surface.querySelector('.crm-ov-seg.is-new')?.classList.remove('is-new'); }, 320);
+        if (cls) surface.classList.add(cls);
       }
       drawnStyle = style;
       scheduleArrows();
     }
-    /** Closes the open hand-off: its pipeline fades out, then the widget redraws (at once with reduced motion). */
-    function leave(then){
-      const surface = host.querySelector('.crm-ov-board.is-open, .crm-ov-flow.is-open');
+    /** Levels from `k` on fade out, then the widget redraws (at once with reduced motion). */
+    function leave(k, then){
+      const segs = [...host.querySelectorAll('.crm-ov-seg')].filter((s) => Number(s.dataset.ovLevel) >= k);
       clearTimeout(leaving);
-      if (!surface || still()) { then(); return; }
-      surface.classList.remove('is-entering');
-      surface.classList.add('is-leaving');
+      if (!segs.length || still()) { then(); return; }
+      host.querySelector('.crm-ov-surface')?.classList.remove('is-entering');
+      for (const s of segs) { s.classList.remove('is-new'); s.classList.add('is-leaving'); }
+      for (const path of host.querySelectorAll('.crm-ov-edge.is-handoff')) {
+        const from = parse(String(path.dataset.from || '').replace(/^exit:/, '')).level;
+        if (from >= k - 1) path.style.opacity = '0';
+      }
       leaving = setTimeout(then, 150);
+    }
+    /** Opens (or, the open one, closes) the hand-off `key` at level `k`: one choice per level, later levels close. */
+    function choose(k, key){
+      const closing = chain[k] === key && levels().length > k + 1;
+      const next = closing ? chain.slice(0, k) : [...chain.slice(0, k), key];
+      const show = () => { chain = next; reveal = closing ? -1 : k + 1; render(closing ? -1 : k + 1); };
+      if (levels().length > k + 1) leave(k + 1, () => { show(); if (closing) host.querySelector(`[data-ov-expand="${CSS.escape(`${k}|${key}`)}"], [data-ov-xmenu="${k}"]`)?.focus({ preventScroll: true }); });
+      else show();
     }
     /** Hovering a stage, exit, edge or the entry brings the arrows that touch it forward; the others dim. */
     function emphasize(el){
       const svg = host.querySelector('.crm-ov-arrows'); if (!svg) return;
-      const ids = !el ? [] : el.dataset.ovLostStage ? [el.dataset.ovLostStage.replace(/^~/, '')] : el.dataset.ovLost !== undefined ? ['lost'] : el.dataset.ovStage ? [el.dataset.ovStage] : el.dataset.ovExit ? [`exit:${el.dataset.ovExit}`] : el.dataset.ovEntry !== undefined ? ['entry'] : [];
+      const ids = !el ? [] : el.dataset.ovLostStage ? [parse(el.dataset.ovLostStage).rest] : el.dataset.ovLost !== undefined ? ['lost'] : el.dataset.ovStage ? [el.dataset.ovStage] : el.dataset.ovExit ? [`exit:${el.dataset.ovExit}`] : el.dataset.ovEntry !== undefined ? ['entry'] : [];
       let any = false;
       for (const path of svg.querySelectorAll('.crm-ov-edge')) {
         const hot = el?.dataset.ovEdge ? path === el : ids.some((id) => path.dataset.from === id || path.dataset.to === id);
@@ -832,23 +1021,22 @@
       if (any !== svg.classList.contains('has-hot')) svg.classList.toggle('has-hot', any);
     }
     function modelFor(el){
-      const p = current(); if (!p) return null;
-      const o = opened(p);
+      const lv = levels(), p = lv[0]?.p; if (!p) return null;
       if (el.dataset.ovStage) { const owner = ownerOf(el.dataset.ovStage); const s = owner && stageById(owner, el.dataset.ovStage); return s ? stageModel(owner, s) : null; }
       if (el.dataset.ovExit) {
-        const linked = el.dataset.ovExit.startsWith('~'), q = linked ? o?.q : p, key = linked ? el.dataset.ovExit.slice(1) : el.dataset.ovExit;
-        const x = q && exitsOf(q).find((e) => e.key === key);
-        return x ? { ...edgeModel(q, { ...x.edges[0], refs: x.edges.flatMap((e) => arr(e.refs)) }, true), title: x.label, kindLabel: ctx.L('ov_exit', 'Leaves the pipeline') } : null;
+        const { level, rest } = parse(el.dataset.ovExit), q = lv[level]?.p;
+        const x = q && exitsOf(q).find((e) => e.key === rest);
+        return x ? exitModel(q, x) : null;
       }
       if (el.dataset.ovEdge) {
-        const linked = el.dataset.ovEdge.startsWith('~'), q = linked ? o?.q : p, key = linked ? el.dataset.ovEdge.slice(1) : el.dataset.ovEdge;
+        const { level, rest: key } = parse(el.dataset.ovEdge), q = lv[level]?.p;
         const edge = q && (key.startsWith('x') ? arr(q.exits)[Number(key.slice(1))] : arr(q.edges)[Number(key.slice(1))]);
         return edge ? edgeModel(q, edge, key.startsWith('x')) : null;
       }
       if (el.dataset.ovLost !== undefined || el.dataset.ovLostStage) {
-        const raw = el.dataset.ovLostStage || '', linked = (el.dataset.ovLost ?? raw).startsWith('~'), q = linked ? o?.q : p;
+        const { level, rest: stageId } = parse(el.dataset.ovLostStage ?? el.dataset.ovLost), q = lv[level]?.p;
         const lost = lostOf(q); if (!lost) return null;
-        const L = ctx.L, stageId = linked ? raw.slice(1) : raw, s = stageId ? stageById(q, stageId) : null;
+        const L = ctx.L, s = stageId ? stageById(q, stageId) : null;
         const by = s ? arr(lost.by_stage).find((b) => text(b.stage_id) === s.id) || {} : null;
         // The automations that mark leads lost: the lane's refs and those of the automated "lost" exits it replaces.
         const refs = new Set([...arr(lost.refs), ...arr(q.exits).filter((x) => text(obj(x.to).kind) === 'lost').flatMap((x) => arr(x.refs))]);
@@ -873,22 +1061,27 @@
     }
     const hit = (event) => event.target.closest?.('[data-ov-stage], [data-ov-exit], [data-ov-edge], [data-ov-entry], [data-ov-lost], [data-ov-lost-stage]');
     const hoverable = () => window.matchMedia?.('(hover: hover)').matches !== false;
-    function onOver(event){ const el = hit(event); if (!el || !hoverable()) return; emphasize(el); card.keep(); const m = modelFor(el); if (m) card.open(el, m); }
+    function onOver(event){ if (menu) return; const el = hit(event); if (!el || !hoverable()) return; emphasize(el); card.keep(); const m = modelFor(el); if (m) card.open(el, m); }
     function onOut(event){ const el = hit(event); if (el && !el.contains(event.relatedTarget)) { if (!hit({ target: event.relatedTarget || host })) emphasize(null); card.soon(); } }
-    function onFocus(event){ const el = hit(event); if (!el) return; emphasize(el); const m = modelFor(el); if (m) card.open(el, m); }
+    function onFocus(event){ if (event.target.closest('.crm-ov-xmenu')) return; const el = hit(event); if (!el) return; emphasize(el); const m = modelFor(el); if (m) card.open(el, m); }
     function onClick(event){
-      if (event.target.closest('[data-ov-prev]')) { const n = pipelines().length; index = (index - 1 + n) % n; open = ''; render(); return; }
-      if (event.target.closest('[data-ov-next]')) { index = (index + 1) % pipelines().length; open = ''; render(); return; }
-      const expand = event.target.closest('[data-ov-expand]');
-      // One hand-off open at a time: another one replaces it; the open one's button closes it.
-      if (expand) {
-        const next = open === expand.dataset.ovExpand ? '' : expand.dataset.ovExpand;
-        // Another hand-off: the open one fades out first, then the new one slides in.
-        const show = () => { open = next; reveal = !!open; render(open ? 'enter' : ''); };
-        if (open) leave(show); else show();
+      if (event.target.closest('[data-ov-prev]')) { const n = pipelines().length; index = (index - 1 + n) % n; chain = []; render(); return; }
+      if (event.target.closest('[data-ov-next]')) { index = (index + 1) % pipelines().length; chain = []; render(); return; }
+      const item = event.target.closest('[data-ov-xitem]');
+      if (item) {
+        const [k, ...rest] = item.dataset.ovXitem.split('|'), key = rest.join('|'), level = Number(k);
+        const q = levels()[level]?.p, x = q && exitsOf(q).find((e) => e.key === key), anchor = menuFor;
+        closeMenu();
+        if (!x) return;
+        if (item.getAttribute('role') === 'menuitemcheckbox') choose(level, key);
+        else if (anchor) card.open(anchor, exitModel(q, x));
         return;
       }
-      if (event.target.closest('[data-ov-collapse]')) { leave(() => { open = ''; render(); host.querySelector('[data-ov-expand]')?.focus({ preventScroll: true }); }); return; }
+      const xmenu = event.target.closest('[data-ov-xmenu]');
+      if (xmenu) { openMenu(xmenu); return; }
+      if (menu && !event.target.closest('.crm-ov-xmenu')) closeMenu();
+      const expand = event.target.closest('[data-ov-expand]');
+      if (expand) { const [k, ...rest] = expand.dataset.ovExpand.split('|'); choose(Number(k), rest.join('|')); return; }
       if (event.target.closest('.crm-ov-card')) return;
       const el = hit(event);
       if (!el) { card.close(); return; }
@@ -896,13 +1089,16 @@
       if (card.anchor === el && !hoverable()) { card.close(); return; }
       const m = modelFor(el); if (m) card.open(el, m);
     }
-    function onKey(event){ if (event.key === 'Escape' && card.anchor) { const a = card.anchor; card.close(); a.focus?.(); } }
+    function onKey(event){
+      if (menu && menu.contains(event.target)) { onMenuKey(event); return; }
+      if (event.key === 'Escape' && card.anchor) { const a = card.anchor; card.close(); a.focus?.(); }
+    }
     host.addEventListener('mouseover', onOver);
     host.addEventListener('mouseout', onOut);
     host.addEventListener('focusin', onFocus);
     host.addEventListener('click', onClick);
     host.addEventListener('keydown', onKey);
-    const outside = (event) => { if (!host.contains(event.target)) card.close(); };
+    const outside = (event) => { if (!host.contains(event.target)) { card.close(); closeMenu(); } };
     document.addEventListener('pointerdown', outside, true);
     const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(scheduleArrows) : null;
     resize?.observe(host);
@@ -915,7 +1111,12 @@
         if (key === last) { scheduleArrows(); return; }
         last = key; render();
       },
-      destroy(){ card.close(); clearTimeout(leaving); resize?.disconnect(); if (raf) cancelAnimationFrame(raf); document.removeEventListener('pointerdown', outside, true); host.innerHTML = ''; }
+      destroy(){
+        card.close(); closeMenu(); clearTimeout(leaving); resize?.disconnect(); if (raf) cancelAnimationFrame(raf); document.removeEventListener('pointerdown', outside, true);
+        // The host may be mounted again (another style): this widget's listeners leave with it.
+        for (const [type, fn] of [['mouseover', onOver], ['mouseout', onOut], ['focusin', onFocus], ['click', onClick], ['keydown', onKey]]) host.removeEventListener(type, fn);
+        host.innerHTML = '';
+      }
     };
   }
 

@@ -37,9 +37,11 @@ export type MapLost = {
 };
 /**
  * `linked`: the scope pipelines the view's pipelines hand off to (an exit `{ kind: "pipeline", id }`) that are not
- * among them, so the overview can open one beside the pipeline it follows. Their counts are over the view's rows, so
- * usually zero; they have no entry.
+ * among them, and those they hand off to in turn (breadth first, at most `MAX_LINKED`, none twice), so the overview can
+ * open a chain of them after the pipeline it follows. Their counts are over the view's rows, so usually zero; they have
+ * no entry.
  */
+export const MAX_LINKED = 6;
 export type CrmMap = { ok: true; pipelines: MapPipeline[]; linked: MapPipeline[]; automations_visible: boolean };
 
 export type MapInput = {
@@ -286,13 +288,17 @@ export function buildCrmMap(input: MapInput): CrmMap {
   const shown = new Set(pipelines.map(p => p.template_id).filter(Boolean));
   const byId = new Map(input.templates.map(template => [text(template.id), template]));
   const linked: MapPipeline[] = [];
-  for (const exit of pipelines.flatMap(p => p.exits)) {
+  // Breadth first: the shown pipelines' hand-offs, then theirs, until the cap.
+  const queue = pipelines.flatMap(p => p.exits);
+  for (let i = 0; i < queue.length && linked.length < MAX_LINKED; i++) {
+    const exit = queue[i]!;
     const id = exit.to.kind === "pipeline" ? text(exit.to.id) : "";
     const template = byId.get(id);
     if (!id || shown.has(id) || !template || !templateStages(template).length) continue;
     shown.add(id);
     const { entry: _entry, ...pipeline } = scopePipeline(template, input.rows, input.entries, input);
     linked.push(pipeline);
+    queue.push(...pipeline.exits);
   }
   return { ok: true, pipelines, linked, automations_visible: input.automationsVisible };
 }

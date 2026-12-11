@@ -15,6 +15,8 @@ const PUBLIC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..
 const ORIGIN = 'http://crm.test';
 const SHOTS = process.env.CRM_SCREENSHOTS || '';
 let app = null, storageRoot = '', session = null, orgId = '', userId = '';
+// Real three- and four-digit counts on the sales pipeline's stages (the widths test); the demo's own data stays as it is.
+let bigCounts = false;
 
 const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.html': 'text/html' };
 const cookieValue = (setCookie, name) => (Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : []).find((v) => v.startsWith(`${name}=`))?.split(';')[0].split('=').slice(1).join('=') || '';
@@ -132,8 +134,13 @@ function withHandoffs(raw) {
   // The Lost lane (the server half is tests/crm-map.test.ts): an automated "lost" exit, which the lane replaces as a
   // pill, and the last 30 days' losses by stage. Used as the server sends it once it does.
   scope.exits.push({ from: scope.stages[0].id, to: { kind: 'lost', label: 'Lost' }, refs: ['test:marks-lost'], label: 'Lost' });
-  scope.lost ||= { window_days: 30, total: 5, value_cents: 1250000, by_stage: [{ stage_id: scope.stages[0].id, count: 3 }, { stage_id: scope.stages[1].id, count: 2 }], reasons: [{ label: 'Went with another company', count: 3 }, { label: 'Price', count: 2 }], refs: [] };
-  map.linked = [...(map.linked || []), linked('test_install', 'Install', ['Order', 'Install', 'Inspect']), linked('test_service', 'Service', ['Visit', 'Report'])];
+  if (!Number(scope.lost?.total)) scope.lost = { window_days: 30, total: 5, value_cents: 1250000, by_stage: [{ stage_id: scope.stages[0].id, count: 3 }, { stage_id: scope.stages[1].id, count: 2 }], reasons: [{ label: 'Went with another company', count: 3 }, { label: 'Price', count: 2 }], refs: [] };
+  if (bigCounts) scope.stages.forEach((st, i) => { st.count = [150, 1240, 87, 312, 64, 9][i % 6]; st.value_cents = st.count * 1_450_000; st.avg_days_in_stage = 3 + i; st.automations = { total: 3 + i, by_topic: { messages: 2, tasks: 1 + i } }; });
+  // A chain: Install hands off to Warranty, and Warranty back to the sales pipeline (already shown: a plain pill).
+  const install = linked('test_install', 'Install', ['Order', 'Install', 'Inspect']), warranty = linked('test_warranty', 'Warranty', ['Registered', 'Claim']);
+  install.exits.push({ from: install.stages[2].id, to: { kind: 'pipeline', id: 'test_warranty', label: 'Starts “Warranty”' }, refs: [], label: 'Starts Warranty' });
+  warranty.exits.push({ from: warranty.stages[1].id, to: { kind: 'pipeline', id: scope.template_id, label: 'Starts “Sales”' }, refs: [], label: 'Starts Sales' });
+  map.linked = [...(map.linked || []), install, linked('test_service', 'Service', ['Visit', 'Report']), warranty];
   return JSON.stringify(map);
 }
 
@@ -168,6 +175,13 @@ async function shot(page, name) {
   await mkdir(SHOTS, { recursive: true });
   await page.waitForTimeout(250);
   await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
+}
+/** The pipeline widget alone (it may sit below the fold at a narrow width). */
+async function shotTile(page, name) {
+  if (!SHOTS) return;
+  await mkdir(SHOTS, { recursive: true });
+  await page.waitForTimeout(250);
+  await page.locator('.crm-ov-tile[data-ov-kind="pipeline"]').screenshot({ path: path.join(SHOTS, `${name}.png`) });
 }
 /** The views menu (GP-360): it drops down from the header's title; there is no left column. */
 async function openMenu(page) {
@@ -217,6 +231,7 @@ test('the CRM overview: layout switch, default arrangement, widget menu, stage c
     await shot(page, 'ov-01-default');
 
     // The Lost lane: along the bottom of the board, each stage's count under its column, no "lost" pill.
+    await page.waitForSelector('.crm-ov-tile[data-ov-kind="pipeline"] [data-ov-lane=""] [data-ov-lost-stage]', { timeout: 20000 });
     const lane = await page.locator('.crm-ov-tile[data-ov-kind="pipeline"]').evaluate((tile) => {
       const board = tile.querySelector('.crm-ov-board').getBoundingClientRect(), strip = tile.querySelector('[data-ov-lane=""]')?.getBoundingClientRect();
       const counts = [...tile.querySelectorAll('[data-ov-lost-stage]')].map((b) => {
@@ -364,4 +379,110 @@ test('a contacts board grouped by Partner stage: the pipeline of partner stages,
     assert.equal(stored, 'introduced', 'the contact field was written');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
+});
+
+// The pipeline widget at the widths it meets, with three- and four-digit counts: nothing in a tile overlaps or spills,
+// it never scrolls sideways, and it picks its layout from its own width (across with room; across with hand-offs
+// wrapping below; down the widget with the exits in one menu). Then a chain of hand-offs, one choice per level.
+test('the pipeline widget at each width, and a chain of hand-offs', async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+  bigCounts = true;
+  try {
+    const { page, errors } = await openPage(browser, { width: 1180, height: 900 });
+    await pickView(page, 'Pipeline');
+    await page.waitForSelector('.crm-board');
+    await settle(page);
+    await page.locator('.crm-head [data-layout="overview"]').click();
+    await page.waitForSelector('.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-stage', { timeout: 20000 });
+    await settle(page);
+    const TILE = '.crm-ov-tile[data-ov-kind="pipeline"]';
+    const report = () => page.locator(TILE).evaluate((tile) => {
+      const body = tile.querySelector('.crm-ov-tile-body'), scroll = tile.querySelector('.crm-ov-scroll'), surface = tile.querySelector('.crm-ov-surface');
+      const hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+      const overlaps = [];
+      for (const card of tile.querySelectorAll('.crm-ov-stage, .crm-ov-node')) {
+        const kids = [...card.querySelectorAll('.crm-ov-stage-title, .crm-ov-stage-count, .crm-ov-stage-foot > span, .crm-ov-node-title, .crm-ov-node b, .crm-ov-node-auto')].filter((k) => k.offsetWidth);
+        const box = card.getBoundingClientRect();
+        for (let i = 0; i < kids.length; i++) {
+          const a = kids[i].getBoundingClientRect();
+          if (a.right > box.right + 1 || a.bottom > box.bottom + 1) overlaps.push(`${card.textContent.trim().slice(0, 14)}: ${kids[i].className} spills`);
+          for (let j = i + 1; j < kids.length; j++) if (!kids[i].contains(kids[j]) && !kids[j].contains(kids[i]) && hit(a, kids[j].getBoundingClientRect())) overlaps.push(`${card.textContent.trim().slice(0, 14)}: ${kids[i].className} x ${kids[j].className}`);
+        }
+      }
+      const cut = [...tile.querySelectorAll('.crm-ov-stage-title, .crm-ov-node-title')].filter((t) => t.offsetWidth && t.scrollWidth > t.clientWidth + 1).map((t) => t.textContent.trim());
+      const segs = [...tile.querySelectorAll('.crm-ov-seg')];
+      return {
+        width: Math.round(body.getBoundingClientRect().width), sideways: scroll.scrollWidth - scroll.clientWidth, height: Math.round(tile.getBoundingClientRect().height),
+        down: surface.classList.contains('is-vertical'), wrapped: segs.filter((s) => s.classList.contains('is-wrapped')).length, levels: segs.length,
+        menus: [...tile.querySelectorAll('.crm-ov-xpill')].filter((b) => b.offsetWidth).length, overlaps, cut
+      };
+    });
+    const pick = async (style) => {
+      await page.locator(`${TILE} [data-ov-menu]`).click();
+      await page.locator(`.crm-ov-menu [data-ov-style="${style}"]`).click();
+      await page.waitForTimeout(200);
+    };
+    const open = async (level, id) => {
+      const down = await page.locator(`${TILE} .crm-ov-surface.is-vertical`).count();
+      if (down) { await page.locator(`${TILE} [data-ov-xmenu="${level}"]`).click(); await page.locator(`.crm-ov-xmenu [data-ov-xitem="${level}|pipeline:${id}"]`).click(); }
+      else await page.locator(`${TILE} [data-ov-expand="${level}|pipeline:${id}"]`).click();
+      await page.waitForSelector(`${TILE} .crm-ov-seg[data-ov-level="${level + 1}"]`);
+      await page.waitForTimeout(400);
+    };
+    const results = {};
+    for (const style of ['board', 'flowchart']) {
+      await page.setViewportSize({ width: 1180, height: 900 });
+      await pick(style);
+      for (const width of [1150, 950, 750, 600, 450]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.mouse.move(2, 2);
+        await page.waitForTimeout(250);
+        const closed = await report();
+        await shotTile(page, `w-${style}-${width}-closed`);
+        await open(0, 'test_install');
+        await page.mouse.move(2, 2);
+        const opened = await report();
+        await shotTile(page, `w-${style}-${width}-open`);
+        if (process.env.CRM_OV_MEASURE) console.log('MEASURE', style, width, JSON.stringify({ closed, opened }));
+        for (const [state, r] of [['closed', closed], ['open', opened]]) {
+          assert.deepEqual(r.overlaps, [], `${style} at ${width}, ${state}: nothing in a tile overlaps or spills`);
+          assert.deepEqual(r.cut, [], `${style} at ${width}, ${state}: no stage name cut`);
+          assert.ok(r.sideways <= 1, `${style} at ${width}, ${state}: no sideways scroll: ${JSON.stringify({ ...r, overlaps: undefined })}`);
+          assert.equal(r.menus > 0, r.down, `${style} at ${width}, ${state}: down the widget the exits are one menu`);
+        }
+        assert.equal(opened.levels, 2, 'the hand-off is open');
+        results[`${style}-${width}`] = [closed.down ? 'down' : 'across', opened.down ? 'down' : opened.wrapped ? 'wrapped' : 'beside'];
+        await page.locator(`${TILE} ${opened.down ? '[data-ov-xmenu="0"]' : '.crm-ov-exit-wrap.is-selected [data-ov-expand]'}`).click();
+        if (opened.down) await page.locator('.crm-ov-xmenu [data-ov-xitem="0|pipeline:test_install"]').click();
+        await page.waitForFunction((sel) => !document.querySelector(`${sel} .crm-ov-seg[data-ov-level="1"]`), TILE);
+      }
+    }
+    if (process.env.CRM_OV_MEASURE) console.log('LAYOUTS', JSON.stringify(results));
+    // Wide: across with room; narrow: down the widget.
+    assert.deepEqual(results['board-1150'][0], 'across');
+    assert.deepEqual(results['board-450'], ['down', 'down']);
+    assert.deepEqual(results['flowchart-450'], ['down', 'down']);
+
+    // A chain: Sales → Install → Warranty, each level with its own seam; Warranty's way back to Sales is a plain pill.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await pick('board');
+    await page.mouse.move(2, 2);
+    await open(0, 'test_install');
+    await open(1, 'test_warranty');
+    const chain = await page.locator(TILE).evaluate((tile) => ({
+      levels: tile.querySelectorAll('.crm-ov-seg').length, seams: [...tile.querySelectorAll('.crm-ov-seam-label')].map((s) => s.textContent.trim()),
+      cycle: !!tile.querySelector('[data-ov-exit^="~2~pipeline:"]') && !tile.querySelector('[data-ov-expand^="2|"]'),
+      handoffs: tile.querySelectorAll('.crm-ov-edge.is-handoff').length,
+      page: document.documentElement.scrollHeight <= innerHeight, sideways: tile.querySelector('.crm-ov-scroll').scrollWidth - tile.querySelector('.crm-ov-scroll').clientWidth
+    }));
+    assert.deepEqual({ ...chain, handoffs: chain.handoffs > 1 }, { levels: 3, seams: ['Install pipeline', 'Warranty pipeline'], cycle: true, handoffs: true, page: true, sideways: 0 }, `the chain: ${JSON.stringify(chain)}`);
+    await shot(page, 'w-chain-1440');
+    // Another choice at level 0 closes everything after it.
+    await open(0, 'test_service');
+    assert.deepEqual(await page.locator(`${TILE} .crm-ov-seam-label`).allInnerTexts(), ['Service pipeline'], 'one choice per level');
+    // Closing level 0's choice closes the chain.
+    await page.locator(`${TILE} .crm-ov-exit-wrap.is-selected [data-ov-expand]`).click();
+    await page.waitForFunction((sel) => document.querySelectorAll(`${sel} .crm-ov-seg`).length === 1, TILE);
+    assert.deepEqual(errors, []);
+  } finally { bigCounts = false; await browser.close(); }
 });
