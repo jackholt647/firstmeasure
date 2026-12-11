@@ -215,9 +215,9 @@
           ${!mine ? `<p class="crm-sch-card-dim">${esc(L('ov_sch_runs_as_other', 'It runs as the person who scheduled it.'))}</p>` : ''}
           <p class="crm-sch-error" role="alert" hidden></p>
           ${canChange ? `<div class="crm-sch-card-foot">
-            <button type="button" class="crm-btn small" data-sch-edit><i class="fas fa-pen" aria-hidden="true"></i>${esc(L('ov_sch_edit', 'Change'))}</button>
-            <button type="button" class="crm-btn small" data-sch-toggle>${esc(item.enabled ? L('ov_sch_turn_off', 'Turn off') : L('ov_sch_turn_on', 'Turn on'))}</button>
-            <button type="button" class="crm-btn small ghost crm-sch-danger" data-sch-delete><i class="fas fa-trash" aria-hidden="true"></i>${esc(L('ov_sch_delete', 'Delete'))}</button>
+            <button type="button" class="fla-btn fla-small" data-sch-edit><i class="fas fa-pen" aria-hidden="true"></i>${esc(L('ov_sch_edit', 'Change'))}</button>
+            <button type="button" class="fla-btn fla-small" data-sch-toggle>${esc(item.enabled ? L('ov_sch_turn_off', 'Turn off') : L('ov_sch_turn_on', 'Turn on'))}</button>
+            <button type="button" class="fla-btn fla-small crm-sch-danger" data-sch-delete><i class="fas fa-trash" aria-hidden="true"></i>${esc(L('ov_sch_delete', 'Delete'))}</button>
           </div>` : ''}
         </div>`, { width: 320 });
       if (!el) return;
@@ -311,7 +311,7 @@
             <label class="crm-sch-field"><span>${esc(L('ov_sch_time', 'Time'))}</span><input type="time" name="time" value="${esc(timeValue || '09:00')}" required></label></div>
           <p class="crm-sch-note">${esc(L('ov_sch_rows_note', 'It runs on the rows this view has then, as you, with what you may do then. Now that is {n} rows.', { n: reach().toLocaleString() }))}</p>
           <p class="crm-sch-error" role="alert" hidden></p>
-          <footer class="crm-sch-form-foot"><button type="button" class="crm-btn small" data-sch-cancel>${esc(L('ov_sch_cancel', 'Cancel'))}</button><button type="submit" class="crm-btn small primary">${esc(existing ? L('ov_sch_save', 'Save') : L('ov_sch_schedule', 'Schedule'))}</button></footer>
+          <footer class="crm-sch-form-foot"><button type="button" class="fla-btn fla-small" data-sch-cancel>${esc(L('ov_sch_cancel', 'Cancel'))}</button><button type="submit" class="fla-btn fla-small fla-primary">${esc(existing ? L('ov_sch_save', 'Save') : L('ov_sch_schedule', 'Schedule'))}</button></footer>
         </form>`;
       const form = el.querySelector('form');
       const errorBox = (message) => { const box = el.querySelector('.crm-sch-error'); box.textContent = message; box.hidden = !message; };
