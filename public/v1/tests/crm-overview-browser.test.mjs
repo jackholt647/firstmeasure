@@ -112,6 +112,27 @@ window.PlatformAssistant={mountSurface(container,options){window.__agent=options
 <script src="/libraries/apps/crm/app.js?v=test"></script>
 </head><body><div id="main"><div data-portal-loading>Loading CRM...</div></div><script>window.__mounted=window.__crm.mount({roots:{main:document.getElementById('main')},orgId:'__ORG__'});</script></body></html>`;
 
+/**
+ * The roofing preset's sales pipeline hands off to "the scopes sold on the proposal", which names no one pipeline, so
+ * the map's answer gets two named hand-offs (from the last stage, and from the first one partway through) and the
+ * pipelines they open, as `linked` (the server half is tests/crm-map.test.ts).
+ */
+function withHandoffs(raw) {
+  const map = JSON.parse(raw);
+  const scope = (map.pipelines || []).find((p) => p.kind === 'scope' && p.stages.length > 1);
+  if (!scope) return raw;
+  const linked = (id, label, titles) => ({
+    id: `pipeline:${id}`, kind: 'scope', label, template_id: id,
+    stages: titles.map((title, i) => ({ id: `${id}:s${i}`, title, color: ['#2563eb', '#7c3aed', '#059669'][i % 3], column: i, count: 0, value_cents: 0, avg_days_in_stage: null, automations: { total: i ? 0 : 1, by_topic: i ? {} : { messages: 1 } }, depends_on: i ? [`${id}:s${i - 1}`] : [] })),
+    edges: titles.slice(1).map((_, i) => ({ from: `${id}:s${i}`, to: `${id}:s${i + 1}`, kind: 'order', refs: [], label: '' })),
+    exits: [{ from: `${id}:s${titles.length - 1}`, to: { kind: 'won', label: 'Done' }, refs: [], label: 'Done' }]
+  });
+  scope.exits.push({ from: scope.stages[scope.stages.length - 1].id, to: { kind: 'pipeline', id: 'test_install', label: 'Starts “Install”' }, refs: [], label: 'Starts Install' });
+  scope.exits.push({ from: scope.stages[0].id, to: { kind: 'pipeline', id: 'test_service', label: 'Starts “Service”' }, refs: [], label: 'Starts Service' });
+  map.linked = [...(map.linked || []), linked('test_install', 'Install', ['Order', 'Install', 'Inspect']), linked('test_service', 'Service', ['Visit', 'Report'])];
+  return JSON.stringify(map);
+}
+
 async function openPage(browser, viewport, harness = HARNESS) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
   await context.addCookies([{ name: 'fm_platform_session', value: session.session, url: ORIGIN }, { name: 'fm_platform_session_csrf', value: session.csrf, url: ORIGIN }]);
@@ -124,7 +145,8 @@ async function openPage(browser, viewport, harness = HARNESS) {
       const response = await app.inject({ method: request.method(), url: url.pathname + url.search, payload: request.postData() || undefined, headers: { ...request.headers(), host: 'crm.test' } });
       if (process.env.CRM_TIMING) console.log('TIMING', request.method(), url.pathname, response.statusCode, Date.now() - started, 'ms');
       if (response.statusCode >= 400) console.log('API', request.method(), url.pathname + url.search, response.statusCode, response.body.slice(0, 400));
-      return route.fulfill({ status: response.statusCode, headers: { 'content-type': String(response.headers['content-type'] || 'application/json') }, body: response.body });
+      const body = url.pathname.endsWith('/map') && response.statusCode < 400 ? withHandoffs(response.body) : response.body;
+      return route.fulfill({ status: response.statusCode, headers: { 'content-type': String(response.headers['content-type'] || 'application/json') }, body });
     }
     try { const body = await readFile(path.join(PUBLIC, decodeURIComponent(url.pathname))); return route.fulfill({ status: 200, contentType: TYPES[path.extname(url.pathname)] || 'application/octet-stream', body }); }
     catch { return route.fulfill({ status: 404, body: '' }); }
@@ -162,8 +184,13 @@ test('the CRM overview: layout switch, default arrangement, widget menu, stage c
     await pickView(page, 'Pipeline');
     await page.waitForSelector('.crm-board');
     await settle(page);
-    // Overview sits beside List and Board.
-    assert.deepEqual(await page.locator('.crm-head .crm-seg [data-layout]').evaluateAll((els) => els.map((el) => el.dataset.layout)), ['list', 'board', 'overview']);
+    // Overview comes first, then List and Board.
+    assert.deepEqual(await page.locator('.crm-head .crm-seg [data-layout]').evaluateAll((els) => els.map((el) => el.dataset.layout)), ['overview', 'list', 'board']);
+    // One header row: the title, search, Filters, the layout switch, Display, Actions, the view menu.
+    const row = await page.evaluate(() => ['.crm-view-pick', '.crm-head > .crm-search', '[data-add-filter]', '.crm-head .crm-seg', '[data-display]', '[data-crm-actions] button', '[data-view-menu]'].map((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return [sel, Math.round(r.left), Math.round(r.top + r.height / 2)]; }));
+    assert.ok(row.every(([, , mid]) => Math.abs(mid - row[0][2]) <= 4), `one row: ${JSON.stringify(row)}`);
+    assert.ok(row.every(([, left], i) => i === 0 || left > row[i - 1][1]), `in order: ${JSON.stringify(row)}`);
+    assert.equal(await page.locator('.crm-filterbar, .crm-chips').count(), 0, 'no second row of filters');
     await page.locator('.crm-head [data-layout="overview"]').click();
     await page.waitForSelector('.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-stage', { timeout: 20000 });
     await settle(page);
@@ -196,6 +223,32 @@ test('the CRM overview: layout switch, default arrangement, widget menu, stage c
     assert.ok((await page.locator('.crm-ov-focus').innerText()).includes(stageTitle), 'the list shows that stage');
     await page.locator('[data-ov-clear-focus]').click();
     await page.waitForFunction(() => !document.querySelector('.crm-ov-focus'));
+    await page.mouse.move(2, 2);
+
+    // A hand-off to another pipeline opens it after this one: two boards with a seam, one open at a time.
+    const before = await page.locator('.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-stage').count();
+    const expanders = page.locator('.crm-ov-tile[data-ov-kind="pipeline"] [data-ov-expand]');
+    assert.ok(await expanders.count() >= 1, 'the sales pipeline hands off to another pipeline');
+    await expanders.first().click();
+    await page.waitForSelector('.crm-ov-tile[data-ov-kind="pipeline"] [data-ov-seam]');
+    const opened = await page.locator('.crm-ov-tile[data-ov-kind="pipeline"]').evaluate((tile) => {
+      const seam = tile.querySelector('[data-ov-seam]').getBoundingClientRect();
+      const linked = [...tile.querySelectorAll('.crm-ov-col.is-linked')].map((c) => c.getBoundingClientRect().left);
+      const own = [...tile.querySelectorAll('.crm-ov-col:not(.is-linked)')].map((c) => c.getBoundingClientRect().right);
+      return { seams: tile.querySelectorAll('[data-ov-seam]').length, linked: linked.length, after: linked.every((l) => l > seam.left), before: own.every((r) => r < seam.left) };
+    });
+    assert.deepEqual(opened, { seams: 1, linked: opened.linked, after: true, before: true }, `the opened pipeline sits after the seam: ${JSON.stringify(opened)}`);
+    assert.ok(opened.linked >= 1 && await page.locator('.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-stage').count() > before, 'its stages are drawn');
+    await page.waitForSelector('.crm-ov-board.is-open .crm-ov-edge.is-automatic', { state: 'attached', timeout: 5000 });
+    await shot(page, 'ov-02b-handoff-open');
+    if (await page.locator('.crm-ov-tile[data-ov-kind="pipeline"] [data-ov-expand]').count()) {
+      await page.locator('.crm-ov-tile[data-ov-kind="pipeline"] [data-ov-expand]').first().click();
+      await page.waitForTimeout(100);
+      assert.equal(await page.locator('[data-ov-seam]').count(), 1, 'another hand-off replaces the open one');
+    }
+    await page.locator('[data-ov-collapse]').click();
+    await page.waitForFunction(() => !document.querySelector('[data-ov-seam]'));
+    assert.equal(await page.locator('.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-stage').count(), before, 'closing it leaves the one pipeline');
 
     // The three-dot menu switches the pipeline to a flowchart.
     await page.locator('.crm-ov-tile[data-ov-kind="pipeline"] [data-ov-menu]').click();
@@ -207,6 +260,11 @@ test('the CRM overview: layout switch, default arrangement, widget menu, stage c
     // Arrows are measured and drawn on the next frame.
     await page.waitForSelector('.crm-ov-flow .crm-ov-edge.is-order', { state: 'attached', timeout: 5000 });
     await shot(page, 'ov-04-flowchart');
+    // The flowchart opens a hand-off the same way.
+    await page.locator('.crm-ov-tile[data-ov-kind="pipeline"] [data-ov-expand]').first().click();
+    await page.waitForSelector('.crm-ov-flow.is-open [data-ov-seam]');
+    assert.ok(await page.locator('.crm-ov-flow .crm-ov-fcol.is-linked .crm-ov-node').count() >= 1, 'the opened pipeline as nodes');
+    await shot(page, 'ov-04b-flowchart-handoff');
     // Move the list up beside nothing: list before summary.
     await page.locator('.crm-ov-tile[data-ov-kind="list"] [data-ov-menu]').click();
     await page.locator('.crm-ov-menu [data-ov-move="-1"]').click();

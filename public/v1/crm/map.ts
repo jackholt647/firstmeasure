@@ -26,7 +26,12 @@ export type MapPipeline = {
   stages: MapStage[]; edges: MapEdge[]; exits: MapExit[];
   entry?: { count: number; automations: number; label: string };
 };
-export type CrmMap = { ok: true; pipelines: MapPipeline[]; automations_visible: boolean };
+/**
+ * `linked`: the scope pipelines the view's pipelines hand off to (an exit `{ kind: "pipeline", id }`) that are not
+ * among them, so the overview can open one beside the pipeline it follows. Their counts are over the view's rows, so
+ * usually zero; they have no entry.
+ */
+export type CrmMap = { ok: true; pipelines: MapPipeline[]; linked: MapPipeline[]; automations_visible: boolean };
 
 export type MapInput = {
   collection: CrmCollection;
@@ -237,5 +242,16 @@ export function buildCrmMap(input: MapInput): CrmMap {
     const pipeline = fieldPipeline(input, input.definition.group_by);
     if (pipeline) pipelines.push(pipeline);
   }
-  return { ok: true, pipelines, automations_visible: input.automationsVisible };
+  const shown = new Set(pipelines.map(p => p.template_id).filter(Boolean));
+  const byId = new Map(input.templates.map(template => [text(template.id), template]));
+  const linked: MapPipeline[] = [];
+  for (const exit of pipelines.flatMap(p => p.exits)) {
+    const id = exit.to.kind === "pipeline" ? text(exit.to.id) : "";
+    const template = byId.get(id);
+    if (!id || shown.has(id) || !template || !templateStages(template).length) continue;
+    shown.add(id);
+    const { entry: _entry, ...pipeline } = scopePipeline(template, input.rows, input.entries, input);
+    linked.push(pipeline);
+  }
+  return { ok: true, pipelines, linked, automations_visible: input.automationsVisible };
 }

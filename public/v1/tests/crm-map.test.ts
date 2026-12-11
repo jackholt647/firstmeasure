@@ -80,6 +80,22 @@ test("which pipelines: the filter's, else the rows', else the sales pipelines", 
   assert.deepEqual(buildCrmMap(base({ templates: [a, b, c], rows: [], definition: { group_by: "stage_id", filter } })).pipelines.map(p => p.template_id), ["c"]);
 });
 
+test("the pipelines a view's pipelines hand off to are linked, once each, without an entry", () => {
+  const sale = template("sale", [stage("new"), stage("signed", ["new"])]);
+  const roof = template("roof", [stage("order"), stage("install", ["order"])]);
+  const entries = [
+    entry("H-1", { id: "pipeline:sale", stage_id: "signed" }, { moves: [{ from_stage_id: "signed", to: { kind: "pipeline", template_id: "roof", label: "Starts roof" } }] }),
+    entry("H-2", { id: "pipeline:sale", stage_id: "new" }, { moves: [{ from_stage_id: "new", to: { kind: "stage", template_id: "roof", stage_id: "order", label: "Starts roof" } }] }),
+    entry("H-3", { id: "pipeline:sale", stage_id: "new" }, { moves: [{ from_stage_id: "new", to: { kind: "pipeline", template_id: "gone", label: "Starts gone" } }] })
+  ];
+  const map = buildCrmMap(base({ templates: [sale, roof], salesTemplateIds: ["sale"], entries }));
+  assert.deepEqual(map.pipelines.map(p => p.template_id), ["sale"]);
+  assert.deepEqual(map.pipelines[0]!.exits.filter(e => e.to.kind === "pipeline").map(e => [e.from, e.to.id]), [["sale:signed", "roof"], ["sale:new", "roof"], ["sale:new", "gone"]]);
+  assert.deepEqual(map.linked.map(p => [p.id, p.stages.map(s => s.id), p.entry]), [["pipeline:roof", ["roof:order", "roof:install"], undefined]]);
+  // A target already shown is not linked again.
+  assert.equal(buildCrmMap(base({ templates: [sale, roof], salesTemplateIds: ["sale", "roof"], entries })).linked.length, 0);
+});
+
 test("a contacts view grouped by a select field is a field pipeline; contact rules setting the field are its transitions", () => {
   const field = { key: "cf.partner_stage", label: "Partner stage", type: "select" as const, options: [{ value: "new", label: "New partner" }, { value: "introduced", label: "Introduced" }, { value: "referring", label: "Referring" }] };
   const rows = [{ id: "c1", "cf.partner_stage": "new" }, { id: "c2", "cf.partner_stage": "introduced" }, { id: "c3" }];

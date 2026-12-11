@@ -74,7 +74,8 @@ export async function readCrmMap(ctx: PlatformAuthContext, orgId: string, collec
   const { isSalesTemplate } = await import("../scopes/categories.js");
   const [result, templates, entries, contactRules] = await Promise.all([
     collectionFor(ctx, orgId, collection, { withMilestones: false }),
-    collection === "opportunities" ? listScopeTemplates(orgId, "default", { include_disabled: true }).catch(() => [] as JsonObject[]) : Promise.resolve([] as JsonObject[]),
+    // Contacts read them too: a contact pipeline can hand off to a scope pipeline (the map's `linked`).
+    ["opportunities", "contacts"].includes(collection) ? listScopeTemplates(orgId, "default", { include_disabled: true }).catch(() => [] as JsonObject[]) : Promise.resolve([] as JsonObject[]),
     readAutomationEntries(orgId, "default").catch(() => []),
     collection === "contacts" ? readContactRules(orgId).then(contactRulesAsRules).catch(() => [] as JsonObject[]) : Promise.resolve([] as JsonObject[])
   ]);

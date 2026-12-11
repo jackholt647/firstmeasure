@@ -597,7 +597,7 @@ test('the CRM tab: no AI chip beside Filter, the assistant is the left column; v
     await settle(page);
     // The assistant is there (the shared one, stubbed above), but the filter row has no AI chip: search, then Filter.
     assert.equal(await page.locator('[data-ai-open], .crm-ai, .crm-agent-host').count(), 0, 'no AI chip and no CRM bar');
-    assert.deepEqual(await page.locator('.crm-filterbar > *').evaluateAll((els) => els.map((el) => el.className)), ['crm-chips', 'crm-chip add', 'crm-search']);
+    assert.equal(await page.locator('.crm-head > .crm-search').evaluate((el) => el.nextElementSibling.firstElementChild.matches('[data-add-filter]')), true, 'Filters right after the search, in the header');
     const box = (selector) => page.locator(selector).first().evaluate((el) => { const r = el.getBoundingClientRect(); return { top: r.top, left: r.left, right: r.right, bottom: r.bottom }; });
     const search = await box('.crm-search'), filter = await box('[data-add-filter]');
     assert.ok(filter.left >= search.right && Math.abs(search.top - filter.top) < 2 && filter.right <= 433, `search and Filter in one row: ${JSON.stringify({ search, filter })}`);
@@ -619,7 +619,8 @@ test('the CRM tab: no AI chip beside Filter, the assistant is the left column; v
     current = desk.page;
     await settle(desk.page);
     assert.equal(await desk.page.locator('[data-ai-open], .crm-ai, .crm-agent-host').count(), 0, 'no AI chip on a desktop');
-    assert.equal(await desk.page.locator('.crm-chips').evaluate((el) => el.nextElementSibling?.matches('[data-add-filter]')), true, 'Filter right after the chips');
+    const deskRow = await desk.page.evaluate(() => ['.crm-view-pick', '.crm-head > .crm-search', '[data-add-filter]', '[data-view-menu]'].map((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return Math.round(r.top + r.height / 2); }));
+    assert.ok(deskRow.every((mid) => Math.abs(mid - deskRow[0]) <= 4), `one header row on a desktop: ${deskRow}`);
     await shot(desk.page, '16-desktop-filter-row');
     assert.deepEqual([...errors, ...desk.errors], [], 'no page errors');
   } catch (error) {
