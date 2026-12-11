@@ -40,6 +40,8 @@
 .crm-sch-head .crm-sch-new i{margin-right:5px}
 
 /* Week */
+/* The widget is as tall as its week: no minimum height from the overview. */
+.crm-ov-tile[data-ov-kind="schedule"] .crm-ov-tile-body{min-height:0}
 .crm-sch-week{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-top:1px solid var(--crm-line,#eaecf0)}
 .crm-sch-wday{min-width:0;display:flex;flex-direction:column;gap:3px;min-height:108px;padding:6px 4px 4px;border-left:1px solid var(--crm-line,#eaecf0)}
 .crm-sch-wday:first-child{border-left:0;padding-left:0}
