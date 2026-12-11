@@ -132,10 +132,18 @@
 .crm-ov-seam-close{position:relative;display:inline-grid;place-items:center;width:24px;height:24px;padding:0;border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:99px;background:var(--fm-surface,#fff);color:var(--crm-muted,#667085);font-size:11px;cursor:pointer}
 .crm-ov-seam-close:hover,.crm-ov-seam-close:focus-visible{background:var(--crm-hover,#f2f4f7);color:var(--fm-text,#101828);outline:none}
 .crm-ov-fcol.is-seam{flex:0 0 auto;min-width:0;align-self:stretch}
-.crm-ov-board.is-open{gap:10px}
+.crm-ov-board.is-open{gap:8px}
+.crm-ov-exit-short{display:none}
+.crm-ov-board.is-open .crm-ov-exit-full{display:none}
+.crm-ov-board.is-open .crm-ov-exit-short{display:inline}
+.crm-ov-board.is-open .crm-ov-exit{height:auto;min-height:30px;padding:4px 8px 4px 7px;white-space:normal;line-height:1.2;font-size:11.5px}
+.crm-ov-board.is-open .crm-ov-exit-wrap>.crm-ov-exit span{overflow:visible;overflow-wrap:anywhere}
+.crm-ov-board.is-open .crm-ov-entry{padding:8px}
+/* A stage's name stays readable beside an opened pipeline: two lines, long words hyphenated, before any ellipsis. */
+.crm-ov-board.is-open .crm-ov-stage-title{font-size:11.5px;line-height:1.2;white-space:normal;hyphens:auto;-webkit-hyphens:auto;overflow-wrap:break-word;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-height:2.4em}
 /* Two pipelines share the width: a column's own content (its numbers, its chips) no longer sets how narrow it may be. */
 .crm-ov-board.is-open .crm-ov-col{min-width:56px;contain:inline-size}
-.crm-ov-board.is-open .crm-ov-exits{max-width:150px}
+.crm-ov-board.is-open .crm-ov-exits{min-width:0;max-width:130px}
 .crm-ov-board.is-open .crm-ov-stage.fm-stage-col{padding:10px 8px 8px}
 .crm-ov-flow.is-open{gap:26px}
 .crm-ov-flow.is-open .crm-ov-fcol:not(.is-seam){min-width:76px}
@@ -182,7 +190,8 @@
 .crm-ov-edge{transition:opacity .16s ease-out}
 .crm-ov-arrows.has-hot .crm-ov-edge:not(.is-hot){opacity:.28}
 .crm-ov-edge.is-hot.is-automatic{stroke-width:2.4}
-@keyframes crm-ov-slide-in{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+/* From the seam's side: moving in from the right would widen the scroller while it runs. */
+@keyframes crm-ov-slide-in{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
 @keyframes crm-ov-fade-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 @keyframes crm-ov-grow{from{transform:scaleX(0)}to{transform:none}}
 @keyframes crm-ov-arrows-in{from{opacity:0}to{opacity:1}}
@@ -536,7 +545,7 @@
       const target = prefix ? null : targetOf(p, x);
       const inner = flow
         ? `<button type="button" class="crm-ov-node is-exit is-${esc(x.kind)}" data-ov-exit="${esc(prefix + x.key)}" aria-haspopup="dialog"><i class="fas ${exitIcon(x.kind)}" aria-hidden="true"></i><span class="crm-ov-node-title">${esc(x.label)}</span></button>`
-        : `<button type="button" class="crm-ov-exit is-${esc(x.kind)}" data-ov-exit="${esc(prefix + x.key)}" aria-haspopup="dialog"><i class="fas ${exitIcon(x.kind)}" aria-hidden="true"></i><span>${esc(x.label)}</span></button>`;
+        : `<button type="button" class="crm-ov-exit is-${esc(x.kind)}" data-ov-exit="${esc(prefix + x.key)}" aria-haspopup="dialog"${target ? ` aria-label="${esc(x.label)}"` : ''}><i class="fas ${exitIcon(x.kind)}" aria-hidden="true"></i>${target ? `<span class="crm-ov-exit-full">${esc(x.label)}</span><span class="crm-ov-exit-short">${esc(target.label)}</span>` : `<span>${esc(x.label)}</span>`}</button>`;
       if (!target) return inner;
       const label = L('ov_expand_pipeline', 'Show {name} after this', { name: target.label });
       return `<span class="crm-ov-exit-wrap${flow ? ' is-flow' : ''}">${inner}<button type="button" class="crm-ov-expand" data-ov-expand="${esc(x.key)}" aria-expanded="false" aria-label="${esc(label)}" data-fm-tooltip="${esc(label)}"><i class="fas fa-angles-right" aria-hidden="true"></i></button></span>`;
@@ -639,7 +648,13 @@
         // From the seam into the stages the opened pipeline starts with.
         (columnsOf(o.q)[0] || []).forEach((s) => line(boxOf('[data-ov-seam]'), boxOf(stageSel(s.id)), 'order', '', 'seam', s.id));
       }
-      svg.setAttribute('width', String(surface.scrollWidth)); svg.setAttribute('height', String(surface.scrollHeight));
+      // From the children's layout boxes, not scrollWidth: a stage still sliding in (a transform) would count there.
+      let wide = surface.clientWidth, tall = surface.clientHeight;
+      for (const child of surface.children) {
+        if (child === svg) continue;
+        wide = Math.max(wide, child.offsetLeft + child.offsetWidth); tall = Math.max(tall, child.offsetTop + child.offsetHeight);
+      }
+      svg.setAttribute('width', String(wide)); svg.setAttribute('height', String(tall));
       svg.innerHTML = `<defs>${['order', 'automatic'].map((k) => `<marker id="crm-ov-head-${k}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" class="crm-ov-head is-${k}"/></marker>`).join('')}</defs>${paths.join('')}`;
       // A hand-off just opened is scrolled into view when the two pipelines are wider than the widget.
       if (reveal) {
