@@ -257,7 +257,6 @@
           <aside class="crm-rail" id="crm-views-menu" aria-label="${esc(L('crm_navigation', 'CRM views'))}"></aside>
           <section class="crm-main">
             <header class="crm-head" data-app-header></header>
-            <div class="crm-filterbar" role="toolbar" aria-label="${esc(L('filters', 'Filters'))}"></div>
             <div class="crm-savebar" hidden></div>
             <div class="crm-content" tabindex="-1"></div>
             <div class="crm-bulkbar" hidden></div>
@@ -301,30 +300,48 @@
       if (focusKey) rail.querySelector(focusKey)?.focus({ preventScroll:true });
     }
 
+    /**
+     * One header row: the title (the view picker), then search, Filters, the layout switch (Overview, List, Board),
+     * Display, Actions, the view menu and settings. The search field is drawn once and kept, so typing in it is never
+     * interrupted by a redraw; the title and the buttons are redrawn. On a narrow panel the buttons are icons
+     * (container width, crm.css); when even that does not fit, the title takes its own line.
+     */
     function renderHeader(){
       const head = host.querySelector('.crm-head'); if (!head) return;
+      if (!head.querySelector(':scope > .crm-head-title')) {
+        head.innerHTML = `<div class="crm-head-title"></div><label class="crm-search" hidden><i class="fas fa-magnifying-glass" aria-hidden="true"></i><input type="search" data-search aria-label="${esc(L('search_view', 'Search this view'))}" enterkeyhint="search"></label><div class="crm-head-actions"></div>`;
+      }
+      const titleSlot = head.querySelector(':scope > .crm-head-title'), search = head.querySelector(':scope > .crm-search'), actions = head.querySelector(':scope > .crm-head-actions');
       if (state.panel !== 'view') {
         const titles = { reports: term('crm.funnel', 'Funnel'), duplicates: L('duplicates', 'Duplicates'), sources: term('crm.sources', 'Sources') };
         const icons = { reports: 'fa-chart-bar', duplicates: 'fa-clone', sources: 'fa-sitemap' };
-        head.innerHTML = `${titleHtml(icons[state.panel] || 'fa-list', titles[state.panel] || '')}<div class="crm-head-actions crm-panel-actions">${settingsButton()}</div>`;
+        titleSlot.innerHTML = titleHtml(icons[state.panel] || 'fa-list', titles[state.panel] || '');
+        search.hidden = true;
+        actions.className = 'crm-head-actions crm-panel-actions';
+        actions.innerHTML = settingsButton();
         return;
       }
       const draft = state.draft; if (!draft) return;
       const def = normalizedDefinition(draft.definition);
       const info = collectionInfo(draft.collection);
       const overviewLayout = ['overview', 'fa-chart-pie', L('ov_layout', 'Overview')];
-      const layouts = draft.collection === 'appointments' ? [['list', 'fa-list', L('list', 'List')], ['calendar', 'fa-calendar-day', L('agenda', 'Agenda')], ['board', 'fa-table-columns', L('board', 'Board')], overviewLayout] : [['list', 'fa-list', L('list', 'List')], ['board', 'fa-table-columns', L('board', 'Board')], overviewLayout];
+      const layouts = draft.collection === 'appointments' ? [overviewLayout, ['list', 'fa-list', L('list', 'List')], ['calendar', 'fa-calendar-day', L('agenda', 'Agenda')], ['board', 'fa-table-columns', L('board', 'Board')]] : [overviewLayout, ['list', 'fa-list', L('list', 'List')], ['board', 'fa-table-columns', L('board', 'Board')]];
       const total = state.result?.total;
-      head.innerHTML = `
-        ${titleHtml(draft.definition?.icon || info.icon || 'fa-list', draft.name, total == null ? '' : countLabel(draft.collection, total), aiTag(draft))}
-        <div class="crm-head-actions">
+      titleSlot.innerHTML = titleHtml(draft.definition?.icon || info.icon || 'fa-list', draft.name, total == null ? '' : countLabel(draft.collection, total), aiTag(draft));
+      search.hidden = false;
+      const input = search.querySelector('input');
+      const placeholder = L('search_in_view', 'Search {name}', { name: draft.name });
+      if (input.placeholder !== placeholder) input.placeholder = placeholder;
+      if (document.activeElement !== input && input.value !== state.search) input.value = state.search;
+      actions.className = 'crm-head-actions';
+      actions.innerHTML = `
+          ${filtersButtonHtml()}
           <div class="crm-seg" role="group" aria-label="${esc(L('layout', 'Layout'))}">${layouts.map(([id, icon, label]) => `<button type="button" data-layout="${id}" aria-pressed="${def.layout === id}" title="${esc(label)}" aria-label="${esc(label)}"><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(label)}</span></button>`).join('')}</div>
-          <button type="button" class="crm-btn" data-display title="${esc(L('display', 'Display'))}"><i class="fas fa-sliders" aria-hidden="true"></i><span>${esc(L('display', 'Display'))}</span></button>
+          <button type="button" class="crm-btn" data-display title="${esc(L('display', 'Display'))}" aria-label="${esc(L('display', 'Display'))}"><i class="fas fa-sliders" aria-hidden="true"></i><span>${esc(L('display', 'Display'))}</span></button>
           <span class="crm-head-listactions" data-crm-actions></span>
           <button type="button" class="crm-btn icon" data-view-menu aria-label="${esc(L('view_options', 'View options'))}" title="${esc(L('view_options', 'View options'))}"><i class="fas fa-ellipsis"></i></button>
-          ${settingsButton()}
-        </div>`;
-      listActions()?.header(head.querySelector('[data-crm-actions]'));
+          ${settingsButton()}`;
+      listActions()?.header(actions.querySelector('[data-crm-actions]'));
     }
     /** CRM settings, at the right end of the header like Financials' and Scheduling's (GP-508; on a phone, in the views menu); not on a pinned view. */
     function settingsButton(){
@@ -367,17 +384,23 @@
       if (field?.type === 'money') return money(Number(value) * 100) || String(value);
       return String(value);
     }
+    /** Filters: a button that drops the view's conditions down as a panel (a sheet on a phone); its count is how many. */
+    function filtersButtonHtml(){
+      const rules = arr(normalizedDefinition(state.draft?.definition).filter.rules);
+      const label = L('ov_filters', 'Filters');
+      return `<button type="button" class="crm-btn crm-filters-btn${rules.length ? ' is-on' : ''}" data-add-filter aria-haspopup="dialog" aria-expanded="${state.pop?.filters ? 'true' : 'false'}" aria-label="${esc(rules.length ? L('ov_filters_n', 'Filters, {n} on', { n: rules.length }) : label)}" title="${esc(label)}"><i class="fas fa-filter" aria-hidden="true"></i><span>${esc(label)}</span>${rules.length ? `<b class="crm-filter-count">${rules.length}</b>` : ''}</button>`;
+    }
     function renderFilters(){
-      const bar = host.querySelector('.crm-filterbar'); if (!bar) return;
-      if (state.panel !== 'view' || !state.draft) { bar.innerHTML = ''; bar.hidden = true; return; }
-      bar.hidden = false;
-      const filter = normalizedDefinition(state.draft.definition).filter;
-      const rules = arr(filter.rules);
-      bar.innerHTML = `<div class="crm-chips${rules.length ? '' : ' is-empty'}">
-        ${rules.length > 1 ? `<button type="button" class="crm-match" data-filter-match title="${esc(L('match_hint', 'Whether a row must match every condition or any one'))}">${esc(filter.match === 'any' ? L('match_any', 'Any of') : L('match_all', 'All of'))} <i class="fas fa-caret-down"></i></button>` : ''}
-        ${rules.map((rule, i) => `<span class="crm-chip" data-edit-filter="${i}" role="button" tabindex="0"><span class="crm-chip-text">${rule.rules || rule.conditions ? esc(L('filter_group', '{n} conditions, {match}', { n: arr(rule.rules || rule.conditions).length, match: rule.match === 'any' ? L('any', 'any') : L('all', 'all') })) : ruleSummary(rule)}</span><button type="button" class="crm-chip-x" data-remove-filter="${i}" aria-label="${esc(L('remove_filter', 'Remove filter'))}"><i class="fas fa-xmark"></i></button></span>`).join('')}</div>
-        <button type="button" class="crm-chip add" data-add-filter title="${esc(L('add_filter', 'Add a filter'))}" aria-label="${esc(L('add_filter', 'Add a filter'))}"><i class="fas fa-plus" aria-hidden="true"></i><i class="fas fa-filter" aria-hidden="true"></i><span>${esc(L('filter', 'Filter'))}</span>${rules.length ? `<b class="crm-filter-count">${rules.length}</b>` : ''}</button>
-        <label class="crm-search"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><input type="search" data-search value="${esc(state.search)}" placeholder="${esc(L('search_in_view', 'Search {name}', { name: state.draft.name }))}" aria-label="${esc(L('search_view', 'Search this view'))}" enterkeyhint="search"></label>`;
+      const button = host.querySelector('.crm-head [data-add-filter]');
+      if (!button || state.panel !== 'view' || !state.draft) return;
+      button.outerHTML = filtersButtonHtml();
+    }
+    /** The Filters panel: every condition of the view, in the one condition contract (the filter editor). */
+    function openFiltersPanel(anchor, options = {}){
+      if (state.pop?.filters) { closePop(); renderFilters(); return; }
+      openFilterEditor(anchor, -1, options);
+      if (state.pop) state.pop.filters = true;
+      anchor.setAttribute('aria-expanded', 'true');
     }
 
     function renderSavebar(){
@@ -805,7 +828,7 @@
       if (d.viewMenu !== undefined) return openViewMenu(t);
       if (d.worklist !== undefined) return openWorklist();
       if (d.openList) { setRailOpen(false); return openRunner({ listKey: d.openList }); }
-      if (d.addFilter !== undefined) return openFieldPicker(t);
+      if (d.addFilter !== undefined) return openFiltersPanel(t);
       if (d.removeFilter !== undefined) { event.stopPropagation(); return changeDraft((def) => { def.filter = { ...def.filter, rules: arr(def.filter?.rules).filter((_, i) => i !== Number(d.removeFilter)) }; }); }
       if (d.editFilter !== undefined) return openFilterEditor(t, Number(d.editFilter));
       if (d.filterMatch !== undefined) return changeDraft((def) => { def.filter = { ...def.filter, match: def.filter?.match === 'any' ? 'all' : 'any' }; });
@@ -847,7 +870,7 @@
       else setTimeout(() => el.querySelector('[autofocus], input, select, button')?.focus(), 0);
       return el;
     }
-    function closePop(){ state.pop?.resize?.disconnect(); state.pop?.el.remove(); state.pop = null; }
+    function closePop(){ const filters = state.pop?.filters; state.pop?.resize?.disconnect(); state.pop?.el.remove(); state.pop = null; if (filters) host.querySelector('.crm-head [data-add-filter]')?.setAttribute('aria-expanded', 'false'); }
 
     function fieldOptionsHtml(selected, predicate = () => true){
       const groups = new Map();
@@ -1063,7 +1086,7 @@
         const filterButton = host.querySelector('[data-add-filter]');
         if (!filterButton || state.draft?.id !== view.id || !fields().length || state.pop) return;
         const info = collectionInfo(view.collection);
-        openFilterEditor(filterButton, 0, {
+        openFiltersPanel(filterButton, {
           title: L('nv_filters_title', 'Which {things} does {name} show?', { things: term(info.term, info.label).toLowerCase(), name: view.name }),
           filter: normalizedDefinition(state.draft.definition).filter,
           onApply: (filter) => { changeDraft((def) => { def.filter = filter; }); if (state.saved?.id === view.id) saveView(); }
@@ -1404,7 +1427,7 @@
     function renderPanel(){
       destroyOverview();
       fieldScope = null;
-      host.querySelector('.crm-filterbar').hidden = true; host.querySelector('.crm-savebar').hidden = true; host.querySelector('.crm-bulkbar').hidden = true;
+      host.querySelector('.crm-savebar').hidden = true; host.querySelector('.crm-bulkbar').hidden = true;
       const content = host.querySelector('.crm-content');
       content.classList.remove('crm-fill');
       content.innerHTML = '<div class="crm-loading"></div>';

@@ -52,8 +52,8 @@
   // the --fm-* tokens with the light colour as fallback; stages use the fm-stage look.
   const STYLES = `
 .crm-content.crm-ov-host{border:0;border-radius:0;background:none}
-.crm-ov{container-type:inline-size;container-name:crm-ov;position:relative;padding:2px 2px 16px;min-height:100%}
-.crm-ov-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:stretch}
+.crm-ov{container-type:inline-size;container-name:crm-ov;position:relative;padding:2px 2px 8px;min-height:100%}
+.crm-ov-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:stretch}
 .crm-ov-tile{grid-column:1/-1;display:flex;flex-direction:column;min-width:0;background:var(--fm-surface,#fff);border:1px solid var(--fm-border,#eaecf0);border-radius:14px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
 .crm-ov-tile[data-ov-span="half"]{grid-column:auto}
 .crm-ov-tile[data-ov-span="half"][data-ov-pair="left"]{grid-column:1}
@@ -62,16 +62,17 @@
   .crm-ov-grid{grid-template-columns:minmax(0,1fr);gap:12px}
   .crm-ov-tile[data-ov-span="half"],.crm-ov-tile[data-ov-span="half"][data-ov-pair]{grid-column:1/-1}
 }
-.crm-ov-tile-head{display:flex;align-items:center;gap:8px;padding:10px 8px 6px 14px;min-width:0}
+.crm-ov-tile-head{display:flex;align-items:center;gap:8px;padding:8px 8px 4px 14px;min-width:0}
 .crm-ov-tile-head h3{flex:1;min-width:0;margin:0;font-size:13px;font-weight:800;color:var(--fm-text,#101828);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .crm-ov-tile-icon{width:24px;height:24px;flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:7px;background:var(--fm-surface-muted,#f2f4f7);color:var(--crm-muted,#667085);font-size:11px}
 .crm-ov-dots{color:var(--crm-muted,#667085)}
+.crm-ov-tile-tools{flex:none;display:flex;align-items:center;gap:6px;min-width:0}
+.crm-ov-tile-tools:empty{display:none}
 .crm-ov-dots[aria-expanded="true"]{background:var(--crm-hover,#f2f4f7)}
-.crm-ov-tile-body{position:relative;flex:1 1 auto;min-height:0;padding:4px 14px 14px}
-.crm-ov-tile[data-ov-kind="schedule"] .crm-ov-tile-body{min-height:180px}
+.crm-ov-tile-body{position:relative;flex:1 1 auto;min-height:0;padding:4px 14px 12px}
 /* A half widget has its own height and scrolls inside: its neighbour's content never stretches it. */
-.crm-ov-tile[data-ov-span="half"] .crm-ov-tile-body{flex:0 0 auto;height:320px;overflow:auto;overscroll-behavior:contain}
-@container crm-ov (max-width:620px){.crm-ov-tile[data-ov-span="half"] .crm-ov-tile-body{height:auto;max-height:340px}}
+.crm-ov-tile[data-ov-span="half"] .crm-ov-tile-body{flex:0 0 auto;height:190px;overflow:auto;overscroll-behavior:contain}
+@container crm-ov (max-width:620px){.crm-ov-tile[data-ov-span="half"] .crm-ov-tile-body{height:auto;max-height:260px}}
 .crm-ov-foot{display:flex;justify-content:center;padding:12px 0 0}
 .crm-ov-menu{position:absolute;z-index:45}
 .crm-ov-menu .crm-ov-blank{visibility:hidden}
@@ -85,10 +86,10 @@
 .crm-ov-switch-name{min-width:0;font-weight:800;font-size:13px;color:var(--fm-text,#101828);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .crm-ov-switch-n{color:var(--crm-faint,#98a2b3);font-size:12px;font-variant-numeric:tabular-nums;margin-right:2px}
 .crm-ov-board-scroll,.crm-ov-flow-scroll{flex:1;overflow-x:auto;overflow-y:hidden;touch-action:pan-x pan-y;scrollbar-width:thin}
-.crm-ov-board{position:relative;display:flex;align-items:stretch;gap:22px;height:260px;min-width:min-content;padding:4px 2px 6px}
+.crm-ov-board{position:relative;display:flex;align-items:stretch;gap:22px;height:196px;min-width:min-content;padding:4px 2px 6px}
 .crm-ov-col{display:flex;flex-direction:column;gap:10px;flex:1 1 0;min-width:96px}
 @container crm-ov-pipe (max-width:760px){
-  .crm-ov-board{height:210px;gap:12px}
+  .crm-ov-board{height:180px;gap:12px}
   .crm-ov-col{min-width:76px;gap:8px}
   .crm-ov-stage.fm-stage-col{padding:9px 8px 8px}
   .crm-ov-stage-count{font-size:20px}
@@ -116,6 +117,30 @@
 .crm-ov-exit.is-lost{border-left-color:#d92d20;color:#b42318}
 .crm-ov-exit:hover,.crm-ov-exit:focus-visible,.crm-ov-exit[aria-expanded="true"]{background:var(--crm-hover,#f2f4f7);outline:none}
 .crm-ov-arrows{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.crm-ov-exit-wrap{display:flex;align-items:stretch;min-width:0}
+.crm-ov-exit-wrap>.crm-ov-exit{flex:1 1 auto;min-width:0;border-radius:0;border-right:0}
+.crm-ov-exit-wrap>.crm-ov-exit span{overflow:hidden;text-overflow:ellipsis}
+.crm-ov-expand{flex:none;display:inline-grid;place-items:center;width:28px;min-height:30px;padding:0;border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:0 99px 99px 0;background:var(--fm-surface,#fff);color:var(--crm-muted,#667085);font-size:11px;cursor:pointer}
+.crm-ov-expand:hover,.crm-ov-expand:focus-visible{background:var(--crm-hover,#f2f4f7);color:var(--primary-readable,#b42318);outline:none}
+.crm-ov-exit-wrap.is-flow>.crm-ov-node.is-exit{border-radius:99px 0 0 99px;border-right:0;max-width:none;min-width:0}
+.crm-ov-exit-wrap.is-flow>.crm-ov-expand{min-height:36px}
+/* The seam between a pipeline and the one its hand-off opens: a dashed rule with the opened pipeline's name. */
+.crm-ov-seam{position:relative;flex:0 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:0 2px;z-index:1}
+.crm-ov-seam::before{content:'';position:absolute;top:0;bottom:0;left:50%;border-left:2px dashed color-mix(in srgb,var(--crm-accent-ink,#d93025) 45%,transparent)}
+.crm-ov-seam-label{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;max-width:96px;padding:6px 8px;border-radius:10px;background:var(--fm-surface,#fff);border:1px solid color-mix(in srgb,var(--crm-accent-ink,#d93025) 35%,transparent);color:var(--crm-accent-ink,#d93025);font-size:11px;font-weight:800;text-align:center;line-height:1.2}
+.crm-ov-seam-label span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.crm-ov-seam-close{position:relative;display:inline-grid;place-items:center;width:24px;height:24px;padding:0;border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:99px;background:var(--fm-surface,#fff);color:var(--crm-muted,#667085);font-size:11px;cursor:pointer}
+.crm-ov-seam-close:hover,.crm-ov-seam-close:focus-visible{background:var(--crm-hover,#f2f4f7);color:var(--fm-text,#101828);outline:none}
+.crm-ov-fcol.is-seam{flex:0 0 auto;min-width:0;align-self:stretch}
+.crm-ov-board.is-open{gap:12px}
+.crm-ov-board.is-open .crm-ov-col{min-width:84px}
+.crm-ov-flow.is-open{gap:26px}
+.crm-ov-flow.is-open .crm-ov-fcol:not(.is-seam){min-width:76px}
+.crm-ov-col.is-linked .crm-ov-stage,.crm-ov-fcol.is-linked .crm-ov-node{background:color-mix(in srgb,var(--stage-color,#667085) 4%,var(--fm-surface,#fff))}
+@container crm-ov-pipe (max-width:760px){
+  .crm-ov-seam-label{max-width:72px;padding:5px 6px;font-size:10.5px}
+  .crm-ov-expand{width:24px}
+}
 .crm-ov-edge{fill:none;stroke-width:1.6}
 .crm-ov-edge.is-order{stroke:var(--crm-line-strong,#c4cbd6)}
 .crm-ov-edge.is-automatic{stroke:var(--crm-accent-ink,#d93025);stroke-dasharray:5 4;pointer-events:stroke;cursor:pointer}
@@ -147,6 +172,30 @@
 .crm-ov-node.is-exit .crm-ov-node-title{color:inherit}
 .crm-ov-node:hover,.crm-ov-node:focus-visible,.crm-ov-node[aria-expanded="true"]{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--stage-color,#667085) 16%,transparent)}
 
+/* Motion: quick and quiet, opacity and transform only (150–220 ms, ease-out); nothing with reduced motion. */
+.crm-ov-stage.fm-stage-col,.crm-ov-node,.crm-ov-exit,.crm-ov-expand,.crm-ov-entry{transition:transform .16s ease-out}
+.crm-ov-stage:hover,.crm-ov-node:hover,.crm-ov-exit:hover,.crm-ov-entry:hover{transform:translateY(-2px)}
+.crm-ov-expand:hover{transform:translateX(2px)}
+.crm-ov-edge{transition:opacity .16s ease-out}
+.crm-ov-arrows.has-hot .crm-ov-edge:not(.is-hot){opacity:.28}
+.crm-ov-edge.is-hot.is-automatic{stroke-width:2.4}
+@keyframes crm-ov-slide-in{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+@keyframes crm-ov-fade-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes crm-ov-grow{from{transform:scaleX(0)}to{transform:none}}
+@keyframes crm-ov-arrows-in{from{opacity:0}to{opacity:1}}
+.is-entering :is(.crm-ov-seam,.is-linked,.crm-ov-exits.is-linked,.crm-ov-fcol.is-exits.is-linked){animation:crm-ov-slide-in .22s ease-out both}
+.is-entering .is-linked{animation-delay:.04s}
+.is-entering .crm-ov-edge.is-handoff{transform-box:fill-box;transform-origin:left center;animation:crm-ov-grow .22s ease-out both}
+.is-leaving :is(.crm-ov-seam,.is-linked){opacity:0;transform:translateX(10px);transition:opacity .14s ease-out,transform .14s ease-out}
+.is-leaving .crm-ov-edge.is-handoff{opacity:0}
+.is-restyled{animation:crm-ov-fade-in .2s ease-out both}
+.is-restyled>.crm-ov-arrows{animation:crm-ov-arrows-in .2s ease-out both}
+.crm-ov-card{animation:crm-ov-fade-in .15s ease-out both}
+@media (prefers-reduced-motion:reduce){
+  .crm-ov-pipeline *,.crm-ov-card{animation:none!important;transition:none!important}
+  .crm-ov-stage:hover,.crm-ov-node:hover,.crm-ov-exit:hover,.crm-ov-entry:hover,.crm-ov-expand:hover{transform:none}
+}
+
 /* The hover / tap card */
 .crm-ov-card{position:absolute;z-index:30;max-height:340px;overflow:auto;padding:10px 12px;background:var(--fm-surface,#fff);border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:12px;box-shadow:0 16px 40px rgba(16,24,40,.18);font-size:12.5px;color:var(--crm-soft,#344054)}
 .crm-ov-card-head{display:flex;align-items:center;gap:8px}
@@ -167,8 +216,8 @@
 .crm-ov-card-foot{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:8px;border-top:1px solid var(--crm-line,#eaecf0)}
 
 /* Summary */
-.crm-ov-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-.crm-ov-stat{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--crm-line,#eaecf0);border-radius:12px;min-width:0}
+.crm-ov-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.crm-ov-stat{display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid var(--crm-line,#eaecf0);border-radius:12px;min-width:0}
 .crm-ov-stat-icon{width:32px;height:32px;flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:9px;background:var(--fm-surface-muted,#f2f4f7);color:var(--crm-muted,#667085)}
 .crm-ov-stat.is-won .crm-ov-stat-icon{background:#ecfdf3;color:#067647}
 .crm-ov-stat.is-lost .crm-ov-stat-icon{background:#fef3f2;color:#b42318}
@@ -178,7 +227,7 @@
 
 /* List */
 .crm-ov-rows{list-style:none;margin:0;padding:0}
-.crm-ov-row{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 8px;border:0;border-bottom:1px solid var(--crm-line,#eaecf0);background:none;font:inherit;text-align:left;cursor:pointer;border-radius:0}
+.crm-ov-row{display:flex;align-items:center;gap:10px;width:100%;min-height:38px;padding:4px 8px;border:0;border-bottom:1px solid var(--crm-line,#eaecf0);background:none;font:inherit;text-align:left;cursor:pointer;border-radius:0}
 .crm-ov-row:hover,.crm-ov-row:focus-visible{background:var(--crm-hover,#f2f4f7);outline:none}
 .crm-ov-row-text{flex:1;min-width:0;display:flex;flex-direction:column}
 .crm-ov-row-text b{font-size:13px;color:var(--fm-text,#101828);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -337,11 +386,13 @@
       const host = root.getBoundingClientRect(), a = anchorEl.getBoundingClientRect();
       const width = Math.min(300, host.width - 16);
       card.style.width = `${width}px`;
-      let left = a.left - host.left + a.width / 2 - width / 2;
+      // An exit's card opens to its left, level with it, so it never covers the exits (and their expand buttons)
+      // below; anything else, or an exit with no room to its left, opens below.
+      const beside = anchorEl.matches('[data-ov-exit]') && a.left - host.left >= width + 16;
+      let left = beside ? a.left - host.left - width - 8 : a.left - host.left + a.width / 2 - width / 2;
       left = Math.max(8, Math.min(left, host.width - width - 8));
       card.style.left = `${left}px`;
-      const below = a.bottom - host.top + 6;
-      card.style.top = `${below}px`;
+      card.style.top = `${beside ? a.top - host.top : a.bottom - host.top + 6}px`;
     }
     async function open(anchor, model){
       if (anchorEl === anchor && card) return;
@@ -386,13 +437,29 @@
    * arrows over the gaps, exits as end caps. flowchart: equal nodes joined by arrows.
    */
   function mountPipeline(host, initial){
-    let ctx = initial, index = 0, raf = 0;
+    // `open`: the hand-off (an exit to another pipeline) drawn open after this one. A view-time toggle, never saved.
+    let ctx = initial, index = 0, raf = 0, open = '', reveal = false;
     const ctxRef = () => ctx;
     host.classList.add('crm-ov-pipeline');
     const card = cardController(host, ctxRef);
     const pipelines = () => pipelinesOf(ctx);
     const current = () => { const list = pipelines(); if (index >= list.length) index = 0; return list[index] || null; };
     const stageById = (p, id) => arr(p?.stages).find((s) => s.id === id) || null;
+    /** The pipeline an exit hands off to, when the map has it (`linked`, or another of the view's pipelines). */
+    function targetOf(p, x){
+      if (x.kind !== 'pipeline') return null;
+      const id = x.key.slice('pipeline:'.length);
+      return id ? [...arr(ctx.map?.linked), ...arr(ctx.map?.pipelines)].find((q) => q !== p && text(q.template_id) === id && arr(q.stages).length) || null : null;
+    }
+    /** The open hand-off of the shown pipeline: its exit and the pipeline drawn after it. */
+    function opened(p){
+      if (!open || !p) return null;
+      const x = exitsOf(p).find((e) => e.key === open);
+      const q = x && targetOf(p, x);
+      return q ? { x, q } : null;
+    }
+    /** Which pipeline a stage belongs to: the shown one or the one opened after it. */
+    const ownerOf = (id) => { const p = current(); if (stageById(p, id)) return p; const o = opened(p); return o && stageById(o.q, id) ? o.q : null; };
 
     function stageModel(p, s){
       const L = ctx.L;
@@ -460,27 +527,55 @@
       return `<div class="crm-ov-empty"><i class="fas fa-diagram-next" aria-hidden="true"></i><p>${escHtml(contacts ? L('ov_group_for_pipeline', 'Group by a field to see a pipeline') : L('ov_no_pipeline', 'No pipeline for these rows yet'))}</p></div>`;
     }
 
-    function boardHtml(p){
+    /** An exit button; one that hands off to a pipeline the map has gets an expand button beside it. */
+    function exitHtml(p, x, flow, prefix = ''){
       const L = ctx.L, esc = escHtml;
-      const entry = hasEntry(p) ? `<div class="crm-ov-entry" data-ov-entry tabindex="0"><i class="fas fa-inbox" aria-hidden="true"></i><b>${esc(Number(p.entry.count || 0).toLocaleString())}</b><span>${esc(text(p.entry.label) || L('ov_new_leads', 'New leads'))}</span>${entryChip(p)}</div>` : '';
-      const cols = columnsOf(p).map((stages) => `<div class="crm-ov-col${stages.length > 2 ? ' is-crowded' : ''}">${stages.map((s) => `
+      const target = prefix ? null : targetOf(p, x);
+      const inner = flow
+        ? `<button type="button" class="crm-ov-node is-exit is-${esc(x.kind)}" data-ov-exit="${esc(prefix + x.key)}" aria-haspopup="dialog"><i class="fas ${exitIcon(x.kind)}" aria-hidden="true"></i><span class="crm-ov-node-title">${esc(x.label)}</span></button>`
+        : `<button type="button" class="crm-ov-exit is-${esc(x.kind)}" data-ov-exit="${esc(prefix + x.key)}" aria-haspopup="dialog"><i class="fas ${exitIcon(x.kind)}" aria-hidden="true"></i><span>${esc(x.label)}</span></button>`;
+      if (!target) return inner;
+      const label = L('ov_expand_pipeline', 'Show {name} after this', { name: target.label });
+      return `<span class="crm-ov-exit-wrap${flow ? ' is-flow' : ''}">${inner}<button type="button" class="crm-ov-expand" data-ov-expand="${esc(x.key)}" aria-expanded="false" aria-label="${esc(label)}" data-fm-tooltip="${esc(label)}"><i class="fas fa-angles-right" aria-hidden="true"></i></button></span>`;
+    }
+    /** The seam between a pipeline and the one it hands off to: the hand-off's name, and closing it. */
+    function seamHtml(o, flow){
+      const L = ctx.L, esc = escHtml;
+      const close = L('ov_collapse_pipeline', 'Close {name}', { name: o.q.label });
+      return `<div class="crm-ov-seam${flow ? ' crm-ov-fcol is-seam' : ''}" data-ov-seam><span class="crm-ov-seam-label"><i class="fas fa-diagram-next" aria-hidden="true"></i><span>${esc(o.q.label)}</span></span><button type="button" class="crm-ov-seam-close" data-ov-collapse aria-label="${esc(close)}" data-fm-tooltip="${esc(close)}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>`;
+    }
+    function boardStages(p, linked){
+      const L = ctx.L, esc = escHtml;
+      return columnsOf(p).map((stages) => `<div class="crm-ov-col${stages.length > 2 ? ' is-crowded' : ''}${linked ? ' is-linked' : ''}">${stages.map((s) => `
         <button type="button" class="crm-ov-stage fm-stage-col" data-ov-stage="${esc(s.id)}" style="--stage-color:${esc(safeColor(s.color))}" aria-haspopup="dialog">
           <span class="crm-ov-stage-title">${esc(s.title)}</span>
-          <span class="crm-ov-stage-count">${esc(Number(s.count || 0).toLocaleString())}</span>
+          <span class="crm-ov-stage-count">${linked && !Number(s.count) ? '' : esc(Number(s.count || 0).toLocaleString())}</span>
           <span class="crm-ov-stage-meta">${s.value_cents ? `<span>${esc(shortMoney(s.value_cents))}</span>` : ''}${s.avg_days_in_stage != null ? `<span><i class="fas fa-hourglass-half" aria-hidden="true"></i>${esc(L('ov_days_short', '{n}d', { n: s.avg_days_in_stage }))}</span>` : ''}</span>
           ${chips(s)}
         </button>`).join('')}</div>`).join('');
-      const exits = exitsOf(p);
-      const caps = exits.length ? `<div class="crm-ov-exits">${exits.map((x) => `<button type="button" class="crm-ov-exit is-${esc(x.kind)}" data-ov-exit="${esc(x.key)}" aria-haspopup="dialog"><i class="fas ${exitIcon(x.kind)}" aria-hidden="true"></i><span>${esc(x.label)}</span></button>`).join('')}</div>` : '';
-      return `<div class="crm-ov-board-scroll"><div class="crm-ov-board">${entry}${cols}${caps}<svg class="crm-ov-arrows" aria-hidden="true"></svg></div></div>`;
+    }
+    function boardHtml(p){
+      const L = ctx.L, esc = escHtml;
+      const entry = hasEntry(p) ? `<div class="crm-ov-entry" data-ov-entry tabindex="0"><i class="fas fa-inbox" aria-hidden="true"></i><b>${esc(Number(p.entry.count || 0).toLocaleString())}</b><span>${esc(text(p.entry.label) || L('ov_new_leads', 'New leads'))}</span>${entryChip(p)}</div>` : '';
+      const o = opened(p);
+      const exits = exitsOf(p).filter((x) => !o || x.key !== o.x.key);
+      const caps = exits.length ? `<div class="crm-ov-exits">${exits.map((x) => exitHtml(p, x, false)).join('')}</div>` : '';
+      const after = o ? `${seamHtml(o, false)}${boardStages(o.q, true)}${exitsOf(o.q).length ? `<div class="crm-ov-exits is-linked">${exitsOf(o.q).map((x) => exitHtml(o.q, x, false, '~')).join('')}</div>` : ''}` : '';
+      return `<div class="crm-ov-board-scroll"><div class="crm-ov-board${o ? ' is-open' : ''}">${entry}${boardStages(p, false)}${caps}${after}<svg class="crm-ov-arrows" aria-hidden="true"></svg></div></div>`;
     }
 
+    function flowStages(p, linked){
+      const esc = escHtml;
+      return columnsOf(p).map((stages) => `<div class="crm-ov-fcol${linked ? ' is-linked' : ''}">${stages.map((s) => `<button type="button" class="crm-ov-node" data-ov-stage="${esc(s.id)}" style="--stage-color:${esc(safeColor(s.color))}" aria-haspopup="dialog"><span class="crm-ov-node-title">${esc(s.title)}</span><b>${linked && !Number(s.count) ? '' : esc(Number(s.count || 0).toLocaleString())}</b>${obj(s.automations).total ? `<span class="crm-ov-node-auto"><i class="fas fa-bolt" aria-hidden="true"></i>${Number(s.automations.total)}</span>` : ''}</button>`).join('')}</div>`).join('');
+    }
     function flowHtml(p){
       const L = ctx.L, esc = escHtml;
-      const cols = columnsOf(p);
-      const exits = exitsOf(p);
+      const o = opened(p);
+      const exits = exitsOf(p).filter((x) => !o || x.key !== o.x.key);
       const entry = hasEntry(p) ? `<div class="crm-ov-fcol"><div class="crm-ov-node is-entry" data-ov-entry tabindex="0"><span class="crm-ov-node-title">${esc(text(p.entry.label) || L('ov_new_leads', 'New leads'))}</span><b>${esc(Number(p.entry.count || 0).toLocaleString())}</b>${Number(p.entry.automations) ? `<span class="crm-ov-node-auto"><i class="fas fa-bolt" aria-hidden="true"></i>${Number(p.entry.automations)}</span>` : ''}</div></div>` : '';
-      return `<div class="crm-ov-flow-scroll"><div class="crm-ov-flow">${entry}${cols.map((stages) => `<div class="crm-ov-fcol">${stages.map((s) => `<button type="button" class="crm-ov-node" data-ov-stage="${esc(s.id)}" style="--stage-color:${esc(safeColor(s.color))}" aria-haspopup="dialog"><span class="crm-ov-node-title">${esc(s.title)}</span><b>${esc(Number(s.count || 0).toLocaleString())}</b>${obj(s.automations).total ? `<span class="crm-ov-node-auto"><i class="fas fa-bolt" aria-hidden="true"></i>${Number(s.automations.total)}</span>` : ''}</button>`).join('')}</div>`).join('')}${exits.length ? `<div class="crm-ov-fcol is-exits">${exits.map((x) => `<button type="button" class="crm-ov-node is-exit is-${esc(x.kind)}" data-ov-exit="${esc(x.key)}" aria-haspopup="dialog"><i class="fas ${exitIcon(x.kind)}" aria-hidden="true"></i><span class="crm-ov-node-title">${esc(x.label)}</span></button>`).join('')}</div>` : ''}<svg class="crm-ov-arrows" aria-hidden="true"></svg></div></div>`;
+      const caps = exits.length ? `<div class="crm-ov-fcol is-exits">${exits.map((x) => exitHtml(p, x, true)).join('')}</div>` : '';
+      const after = o ? `${seamHtml(o, true)}${flowStages(o.q, true)}${exitsOf(o.q).length ? `<div class="crm-ov-fcol is-exits is-linked">${exitsOf(o.q).map((x) => exitHtml(o.q, x, true, '~')).join('')}</div>` : ''}` : '';
+      return `<div class="crm-ov-flow-scroll"><div class="crm-ov-flow${o ? ' is-open' : ''}">${entry}${flowStages(p, false)}${caps}${after}<svg class="crm-ov-arrows" aria-hidden="true"></svg></div></div>`;
     }
 
     /** Arrows between stages, measured once the columns are laid out (read, then write). */
@@ -491,46 +586,125 @@
       const flow = ctx.style === 'flowchart';
       svg.setAttribute('width', '0'); svg.setAttribute('height', '0');
       const base = surface.getBoundingClientRect();
-      const boxOf = (sel) => { const el = surface.querySelector(sel); if (!el) return null; const r = el.getBoundingClientRect(); return { l: r.left - base.left, r: r.right - base.left, t: r.top - base.top, b: r.bottom - base.top, cy: (r.top + r.bottom) / 2 - base.top, cx: (r.left + r.right) / 2 - base.left }; };
+      // Layout positions (offsets), not the drawn ones: a stage lifted on hover or a pipeline sliding in is measured
+      // where it lands.
+      const boxOf = (sel) => {
+        const el = surface.querySelector(sel); if (!el) return null;
+        let l = 0, t = 0, node = el;
+        while (node && node !== surface) { l += node.offsetLeft; t += node.offsetTop; node = node.offsetParent; }
+        if (node !== surface) { const r = el.getBoundingClientRect(); l = r.left - base.left; t = r.top - base.top; }
+        const w = el.offsetWidth, h = el.offsetHeight;
+        return { l, r: l + w, t, b: t + h, cy: t + h / 2, cx: l + w / 2 };
+      };
       const stageSel = (id) => `[data-ov-stage="${CSS.escape(id)}"]`;
       const paths = [];
-      const line = (a, b, kind, key) => {
+      // Each path names its ends (`data-from`, `data-to`: a stage id, "entry", "seam" or "exit:<key>"), so hovering
+      // one of them brings its arrows forward.
+      const ends = (from, to) => ` data-from="${escHtml(from)}" data-to="${escHtml(to)}"`;
+      const line = (a, b, kind, key, from = '', to = '') => {
         if (!a || !b) return;
         let d;
         if (b.l >= a.r - 1) { const x1 = a.r, y1 = flow ? a.cy : Math.min(Math.max(a.cy, b.t + 14), b.b - 14), x2 = b.l, y2 = flow ? b.cy : Math.min(Math.max(b.cy, a.t + 14), a.b - 14); const mx = (x1 + x2) / 2; d = `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2 - 2},${y2}`; }
         else { const x1 = a.cx, y1 = a.t, x2 = b.cx, y2 = b.t, top = Math.max(4, Math.min(y1, y2) - 16); d = `M${x1},${y1} C${x1},${top} ${x2},${top} ${x2},${y2 - 2}`; }
-        paths.push(`<path class="crm-ov-edge is-${kind}" d="${d}" marker-end="url(#crm-ov-head-${kind})"${key ? ` data-ov-edge="${escHtml(key)}"` : ''}/>`);
+        paths.push(`<path class="crm-ov-edge is-${kind}" d="${d}" marker-end="url(#crm-ov-head-${kind})"${key ? ` data-ov-edge="${escHtml(key)}"` : ''}${ends(from, to)}/>`);
       };
-      arr(p.edges).forEach((e, i) => {
+      const o = opened(p);
+      // Up from the stage, along the top of the board and down into the seam's label.
+      const over = (a, b, key, from) => {
+        if (!a || !b) return;
+        const x1 = a.r, y1 = a.t + 14, x2 = b.l, y2 = b.cy, top = 3;
+        paths.push(`<path class="crm-ov-edge is-automatic is-handoff" d="M${x1},${y1} C${x1 + 14},${y1} ${x1 + 14},${top} ${x1 + 28},${top} L${x2 - 28},${top} C${x2 - 12},${top} ${x2 - 12},${y2} ${x2 - 2},${y2}" marker-end="url(#crm-ov-head-automatic)" data-ov-edge="${escHtml(key)}"${ends(from, 'seam')}/>`);
+      };
+      const edgesOf = (q, prefix) => arr(q.edges).forEach((e, i) => {
         if (e.kind === 'order' && !flow) return;
         // An edge from "" starts before any stage (a field pipeline's "not set"): it leaves the entry.
-        const from = text(e.from) ? boxOf(stageSel(e.from)) : boxOf('[data-ov-entry]');
-        line(from, boxOf(stageSel(e.to)), e.kind === 'automatic' ? 'automatic' : 'order', e.kind === 'automatic' ? `e${i}` : '');
+        const from = text(e.from) ? boxOf(stageSel(e.from)) : prefix ? null : boxOf('[data-ov-entry]');
+        line(from, boxOf(stageSel(e.to)), e.kind === 'automatic' ? 'automatic' : 'order', e.kind === 'automatic' ? `${prefix}e${i}` : '', text(e.from) || 'entry', e.to);
       });
-      if (hasEntry(p)) { const first = columnsOf(p)[0] || []; if (flow) first.forEach((s) => line(boxOf('[data-ov-entry]'), boxOf(stageSel(s.id)), 'order', '')); }
-      exitsOf(p).forEach((x) => x.edges.forEach((edge) => {
-        const index = arr(p.exits).indexOf(edge);
-        line(boxOf(stageSel(edge.from)), boxOf(`[data-ov-exit="${CSS.escape(x.key)}"]`), 'automatic', `x${index}`);
+      const exitsTo = (q, prefix) => exitsOf(q).forEach((x) => x.edges.forEach((edge) => {
+        const index = arr(q.exits).indexOf(edge);
+        // The open hand-off runs over the top of the other exits, across to the seam before the pipeline it opens.
+        if (!prefix && o && x.key === o.x.key) { over(boxOf(stageSel(edge.from)), boxOf('[data-ov-seam] .crm-ov-seam-label'), `x${index}`, edge.from); return; }
+        line(boxOf(stageSel(edge.from)), boxOf(`[data-ov-exit="${CSS.escape(prefix + x.key)}"]`), 'automatic', `${prefix}x${index}`, edge.from, `exit:${prefix + x.key}`);
       }));
+      edgesOf(p, '');
+      if (hasEntry(p)) { const first = columnsOf(p)[0] || []; if (flow) first.forEach((s) => line(boxOf('[data-ov-entry]'), boxOf(stageSel(s.id)), 'order', '', 'entry', s.id)); }
+      exitsTo(p, '');
+      if (o) {
+        edgesOf(o.q, '~');
+        exitsTo(o.q, '~');
+        // From the seam into the stages the opened pipeline starts with.
+        (columnsOf(o.q)[0] || []).forEach((s) => line(boxOf('[data-ov-seam]'), boxOf(stageSel(s.id)), 'order', '', 'seam', s.id));
+      }
       svg.setAttribute('width', String(surface.scrollWidth)); svg.setAttribute('height', String(surface.scrollHeight));
       svg.innerHTML = `<defs>${['order', 'automatic'].map((k) => `<marker id="crm-ov-head-${k}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" class="crm-ov-head is-${k}"/></marker>`).join('')}</defs>${paths.join('')}`;
+      // A hand-off just opened is scrolled into view when the two pipelines are wider than the widget.
+      if (reveal) {
+        reveal = false;
+        const scroller = surface.parentElement, seam = surface.querySelector('[data-ov-seam]');
+        if (seam && scroller && scroller.scrollWidth > scroller.clientWidth + 1) scroller.scrollLeft = Math.max(0, seam.offsetLeft - 16);
+      }
     }
     const scheduleArrows = () => { if (!raf) raf = requestAnimationFrame(drawArrows); };
 
-    function render(){
+    const still = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+    let drawnStyle = '', leaving = 0;
+    /**
+     * `motion`: 'enter' when a hand-off just opened (its pipeline slides in and its line grows across); a change of
+     * style cross-fades. Opacity and transform only (CSS, "Motion"), none with reduced motion.
+     */
+    function render(motion = ''){
       const list = pipelines();
       card.close();
-      if (!list.length) { host.innerHTML = emptyHtml(); return; }
+      if (!list.length) { host.innerHTML = emptyHtml(); drawnStyle = ''; return; }
       const p = current();
-      host.innerHTML = `${switcherHtml(list)}${ctx.style === 'flowchart' ? flowHtml(p) : boardHtml(p)}`;
-      host.dataset.ovStyle = ctx.style === 'flowchart' ? 'flowchart' : 'board';
+      const style = ctx.style === 'flowchart' ? 'flowchart' : 'board';
+      host.innerHTML = `${switcherHtml(list)}${style === 'flowchart' ? flowHtml(p) : boardHtml(p)}`;
+      host.dataset.ovStyle = style;
+      const surface = host.querySelector('.crm-ov-board, .crm-ov-flow');
+      if (surface && !still()) {
+        const cls = motion === 'enter' ? 'is-entering' : drawnStyle && drawnStyle !== style ? 'is-restyled' : '';
+        // Once played, so a later redraw of the arrows (a resize) does not play it again.
+        if (cls) { surface.classList.add(cls); setTimeout(() => surface.classList.remove(cls), 320); }
+      }
+      drawnStyle = style;
       scheduleArrows();
+    }
+    /** Closes the open hand-off: its pipeline fades out, then the widget redraws (at once with reduced motion). */
+    function leave(then){
+      const surface = host.querySelector('.crm-ov-board.is-open, .crm-ov-flow.is-open');
+      clearTimeout(leaving);
+      if (!surface || still()) { then(); return; }
+      surface.classList.remove('is-entering');
+      surface.classList.add('is-leaving');
+      leaving = setTimeout(then, 150);
+    }
+    /** Hovering a stage, exit, edge or the entry brings the arrows that touch it forward; the others dim. */
+    function emphasize(el){
+      const svg = host.querySelector('.crm-ov-arrows'); if (!svg) return;
+      const ids = !el ? [] : el.dataset.ovStage ? [el.dataset.ovStage] : el.dataset.ovExit ? [`exit:${el.dataset.ovExit}`] : el.dataset.ovEntry !== undefined ? ['entry'] : [];
+      let any = false;
+      for (const path of svg.querySelectorAll('.crm-ov-edge')) {
+        const hot = el?.dataset.ovEdge ? path === el : ids.some((id) => path.dataset.from === id || path.dataset.to === id);
+        if (hot !== path.classList.contains('is-hot')) path.classList.toggle('is-hot', hot);
+        any ||= hot;
+      }
+      if (any !== svg.classList.contains('has-hot')) svg.classList.toggle('has-hot', any);
     }
     function modelFor(el){
       const p = current(); if (!p) return null;
-      if (el.dataset.ovStage) { const s = stageById(p, el.dataset.ovStage); return s ? stageModel(p, s) : null; }
-      if (el.dataset.ovExit) { const x = exitsOf(p).find((e) => e.key === el.dataset.ovExit); return x ? { ...edgeModel(p, { ...x.edges[0], refs: x.edges.flatMap((e) => arr(e.refs)) }, true), title: x.label, kindLabel: ctx.L('ov_exit', 'Leaves the pipeline') } : null; }
-      if (el.dataset.ovEdge) { const key = el.dataset.ovEdge; const edge = key.startsWith('x') ? arr(p.exits)[Number(key.slice(1))] : arr(p.edges)[Number(key.slice(1))]; return edge ? edgeModel(p, edge, key.startsWith('x')) : null; }
+      const o = opened(p);
+      if (el.dataset.ovStage) { const owner = ownerOf(el.dataset.ovStage); const s = owner && stageById(owner, el.dataset.ovStage); return s ? stageModel(owner, s) : null; }
+      if (el.dataset.ovExit) {
+        const linked = el.dataset.ovExit.startsWith('~'), q = linked ? o?.q : p, key = linked ? el.dataset.ovExit.slice(1) : el.dataset.ovExit;
+        const x = q && exitsOf(q).find((e) => e.key === key);
+        return x ? { ...edgeModel(q, { ...x.edges[0], refs: x.edges.flatMap((e) => arr(e.refs)) }, true), title: x.label, kindLabel: ctx.L('ov_exit', 'Leaves the pipeline') } : null;
+      }
+      if (el.dataset.ovEdge) {
+        const linked = el.dataset.ovEdge.startsWith('~'), q = linked ? o?.q : p, key = linked ? el.dataset.ovEdge.slice(1) : el.dataset.ovEdge;
+        const edge = q && (key.startsWith('x') ? arr(q.exits)[Number(key.slice(1))] : arr(q.edges)[Number(key.slice(1))]);
+        return edge ? edgeModel(q, edge, key.startsWith('x')) : null;
+      }
       if (el.dataset.ovEntry !== undefined) return { title: text(p.entry?.label) || ctx.L('ov_new_leads', 'New leads'), stats: [[ctx.L('ov_count', 'Rows'), Number(p.entry?.count || 0).toLocaleString()]],
         automationCount: Number(p.entry?.automations) || 0,
         loadEntries: ctx.map?.automations_visible && Number(p.entry?.automations) && p.kind === 'scope' ? () => readInventory(ctx.orgId, '').then((entries) => entries.filter((e) => text(obj(e.group).kind) === 'new_leads')) : null,
@@ -538,16 +712,26 @@
         showRows: () => ctx.showRows({ field: 'stage_id', value: '', label: text(p.entry?.label) || ctx.L('ov_new_leads', 'New leads') }) };
       return null;
     }
-    const targetOf = (event) => event.target.closest?.('[data-ov-stage], [data-ov-exit], [data-ov-edge], [data-ov-entry]');
+    const hit = (event) => event.target.closest?.('[data-ov-stage], [data-ov-exit], [data-ov-edge], [data-ov-entry]');
     const hoverable = () => window.matchMedia?.('(hover: hover)').matches !== false;
-    function onOver(event){ const el = targetOf(event); if (!el || !hoverable()) return; card.keep(); const m = modelFor(el); if (m) card.open(el, m); }
-    function onOut(event){ const el = targetOf(event); if (el && !el.contains(event.relatedTarget)) card.soon(); }
-    function onFocus(event){ const el = targetOf(event); if (!el) return; const m = modelFor(el); if (m) card.open(el, m); }
+    function onOver(event){ const el = hit(event); if (!el || !hoverable()) return; emphasize(el); card.keep(); const m = modelFor(el); if (m) card.open(el, m); }
+    function onOut(event){ const el = hit(event); if (el && !el.contains(event.relatedTarget)) { if (!hit({ target: event.relatedTarget || host })) emphasize(null); card.soon(); } }
+    function onFocus(event){ const el = hit(event); if (!el) return; emphasize(el); const m = modelFor(el); if (m) card.open(el, m); }
     function onClick(event){
-      if (event.target.closest('[data-ov-prev]')) { const n = pipelines().length; index = (index - 1 + n) % n; render(); return; }
-      if (event.target.closest('[data-ov-next]')) { index = (index + 1) % pipelines().length; render(); return; }
+      if (event.target.closest('[data-ov-prev]')) { const n = pipelines().length; index = (index - 1 + n) % n; open = ''; render(); return; }
+      if (event.target.closest('[data-ov-next]')) { index = (index + 1) % pipelines().length; open = ''; render(); return; }
+      const expand = event.target.closest('[data-ov-expand]');
+      // One hand-off open at a time: another one replaces it; the open one's button closes it.
+      if (expand) {
+        const next = open === expand.dataset.ovExpand ? '' : expand.dataset.ovExpand;
+        // Another hand-off: the open one fades out first, then the new one slides in.
+        const show = () => { open = next; reveal = !!open; render(open ? 'enter' : ''); };
+        if (open) leave(show); else show();
+        return;
+      }
+      if (event.target.closest('[data-ov-collapse]')) { leave(() => { open = ''; render(); host.querySelector('[data-ov-expand]')?.focus({ preventScroll: true }); }); return; }
       if (event.target.closest('.crm-ov-card')) return;
-      const el = targetOf(event);
+      const el = hit(event);
       if (!el) { card.close(); return; }
       // A tap opens the card (touch has no hover); a second tap on the same stage closes it.
       if (card.anchor === el && !hoverable()) { card.close(); return; }
@@ -567,12 +751,12 @@
     let last = '';
     return {
       update(next){
-        const key = JSON.stringify([next.style, next.map?.pipelines?.map((p) => [p.id, p.stages.map((s) => [s.id, s.count, s.value_cents, s.avg_days_in_stage, s.column, s.automations]), p.edges, p.exits, p.entry]), pipelinesOf(next).map((p) => [p.id, p.stages.map((s) => [s.id, s.count, s.value_cents])])]);
+        const key = JSON.stringify([next.style, [...arr(next.map?.pipelines), ...arr(next.map?.linked)].map((p) => [p.id, p.stages.map((s) => [s.id, s.count, s.value_cents, s.avg_days_in_stage, s.column, s.automations]), p.edges, p.exits, p.entry]), pipelinesOf(next).map((p) => [p.id, p.stages.map((s) => [s.id, s.count, s.value_cents])])]);
         ctx = next;
         if (key === last) { scheduleArrows(); return; }
         last = key; render();
       },
-      destroy(){ card.close(); resize?.disconnect(); if (raf) cancelAnimationFrame(raf); document.removeEventListener('pointerdown', outside, true); host.innerHTML = ''; }
+      destroy(){ card.close(); clearTimeout(leaving); resize?.disconnect(); if (raf) cancelAnimationFrame(raf); document.removeEventListener('pointerdown', outside, true); host.innerHTML = ''; }
     };
   }
 
@@ -708,6 +892,8 @@
       return {
         orgId: options.orgId, view: view(), result: options.result(), map, style: styleOf(w), span: w.span, options: obj(w.options), size: { width: Math.round(r.width), height: Math.round(r.height) },
         api: window.PlatformAPI, L, esc, focus,
+        // The widget's own controls in its header row, before the ⋯ menu (which stays last).
+        head: body?.closest?.('.crm-ov-tile')?.querySelector('[data-ov-head]') || null,
         openDrawer: (id) => options.openDrawer(id), openAutomations: (scope) => options.openAutomations(scope),
         listActions: window.FirstMateListActions || null,
         showRows: (patch) => showRows(patch), clearFocus: () => { focus = null; updateAll(); },
@@ -729,7 +915,7 @@
 
     function tileHtml(w){
       const def = registry.get(w.kind);
-      return `<header class="crm-ov-tile-head"><span class="crm-ov-tile-icon"><i class="fas ${esc(def?.icon || 'fa-square')}" aria-hidden="true"></i></span><h3>${esc(titleOf(w.kind))}</h3><button type="button" class="crm-btn icon ghost small crm-ov-dots" data-ov-menu="${esc(w.id)}" aria-haspopup="menu" aria-label="${esc(L('ov_widget_menu', '{name} options', { name: titleOf(w.kind) }))}" title="${esc(L('ov_widget_options', 'Widget options'))}"><i class="fas fa-ellipsis" aria-hidden="true"></i></button></header><div class="crm-ov-tile-body"></div>`;
+      return `<header class="crm-ov-tile-head"><span class="crm-ov-tile-icon"><i class="fas ${esc(def?.icon || 'fa-square')}" aria-hidden="true"></i></span><h3>${esc(titleOf(w.kind))}</h3><div class="crm-ov-tile-tools" data-ov-head></div><button type="button" class="crm-btn icon ghost small crm-ov-dots" data-ov-menu="${esc(w.id)}" aria-haspopup="menu" aria-label="${esc(L('ov_widget_menu', '{name} options', { name: titleOf(w.kind) }))}" title="${esc(L('ov_widget_options', 'Widget options'))}"><i class="fas fa-ellipsis" aria-hidden="true"></i></button></header><div class="crm-ov-tile-body"></div>`;
     }
     function render(){
       const list = widgets();

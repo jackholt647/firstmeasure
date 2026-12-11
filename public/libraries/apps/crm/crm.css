@@ -37,7 +37,22 @@
 .crm-main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relative}
 /* The header looks like the shared app header (app-slots.js, [data-app-header="shared"]: My Projects, My Contacts). */
 /* The picker's own 5px padding brings its tile to the shared header's 22px edge. */
-.crm-head{display:flex;align-items:center;justify-content:space-between;gap:12px 16px;padding:13px 22px 7px 17px;min-height:72px;flex-wrap:wrap}
+/* One row (title, search, Filters, layout, Display, Actions, ⋯, settings). Its buttons go to icons by the header's
+   own width, not the screen's; when even icons do not fit, the title takes a line of its own. */
+.crm-head{display:flex;align-items:center;gap:10px 12px;padding:13px 22px 9px 17px;min-height:72px;flex-wrap:wrap;container-type:inline-size;container-name:crm-head}
+.crm-head-title{display:flex;flex:1 1 150px;min-width:0;max-width:max-content}
+.crm-head>.crm-search{flex:3 1 170px;max-width:380px;margin-left:auto}
+.crm-head>.crm-search[hidden]{display:none}
+.crm-head-actions .crm-filters-btn{position:relative}
+.crm-head-actions .crm-filters-btn.is-on{border-color:rgba(var(--crm-accent-rgb),.4);color:var(--crm-accent-ink);background:rgba(var(--crm-accent-rgb),.06)}
+.crm-head-actions .crm-filters-btn .crm-filter-count{display:grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--crm-accent);color:var(--on-primary,#fff);font-size:11px;font-weight:800;line-height:1}
+@container crm-head (max-width:1100px){
+  .crm-head-actions{gap:6px}
+  .crm-head-actions .crm-btn{width:34px;padding:0}
+  .crm-head-actions .crm-btn>span,.crm-head-actions .crm-btn>.fla-caret,.crm-head-actions .crm-seg button>span{display:none}
+  .crm-head-actions .crm-seg button{width:34px;padding:0;justify-content:center}
+  .crm-head-actions .crm-filters-btn .crm-filter-count{position:absolute;top:-6px;right:-6px}
+}
 .crm-title{display:flex;align-items:center;gap:10px;min-width:0}
 .crm-title h2{margin:0;min-width:0;font:inherit}
 /* The title is the view picker: it opens the views menu (GP-360). */
@@ -58,7 +73,7 @@
 .crm-pick-line>.crm-pick-name{min-width:0}
 .crm-title .crm-count{color:#667085;font-weight:400;font-size:12px;letter-spacing:0;white-space:nowrap}
 .crm-phone-only{display:none!important}
-.crm-head-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.crm-head-actions{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;flex:none}
 .crm-btn{height:34px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 12px;border:1px solid var(--crm-line-strong);border-radius:8px;background:#fff;cursor:pointer;font-weight:700;font-size:13px;color:var(--crm-soft);white-space:nowrap}
 .crm-btn:hover{background:var(--crm-hover)}
 .crm-btn.primary{background:var(--crm-accent);border-color:var(--crm-accent);color:var(--on-primary,#fff)}
@@ -87,7 +102,7 @@
 .crm-ai-tag{flex:none;margin-left:6px;font-size:10.5px;color:var(--crm-accent-ink);opacity:.85}
 .crm-rail-item i.crm-ai-tag{width:auto;margin-left:-3px;font-size:10.5px;color:var(--crm-accent-ink)}
 .crm-match{border:0;background:none;color:var(--crm-muted);font-weight:700;font-size:12px;cursor:pointer;padding:0 4px}
-.crm-search{margin-left:auto;display:flex;align-items:center;gap:6px;height:30px;border:1px solid var(--crm-line-strong);border-radius:8px;padding:0 9px;background:#fff;min-width:200px}
+.crm-search{display:flex;align-items:center;gap:6px;height:34px;border:1px solid var(--crm-line-strong);border-radius:8px;padding:0 9px;background:#fff;min-width:0;box-sizing:border-box}
 .crm-search input{border:0;outline:0;background:none;font:inherit;width:100%;min-width:0}
 .crm-search i{color:var(--crm-faint)}
 .crm-savebar{display:flex;align-items:center;gap:8px;margin:0 22px 12px;padding:7px 8px 7px 12px;border:1px solid var(--crm-line-strong);background:#fff;border-radius:10px;font-size:12px;flex-wrap:wrap}
@@ -351,7 +366,8 @@ a.crm-btn{text-decoration:none}
   .crm-rail-foot{display:none}
   /* One row: the view picker, then icon controls. */
   .crm-main{background:var(--crm-bg)}
-  .crm-head{flex-wrap:nowrap;gap:8px;padding:10px 12px 8px}
+  .crm-head{gap:8px;padding:10px 12px 10px}
+  .crm-head-title{flex:1 1 100%;max-width:none}
   .crm-title{flex:1;min-width:0}
   .crm-title h2{flex:1;min-width:0;font-size:inherit;letter-spacing:0}
   .crm-view-pick,.crm-view-pick:hover,.crm-view-pick[aria-expanded="true"]{background:#fff}
@@ -373,19 +389,10 @@ a.crm-btn{text-decoration:none}
   .crm-seg{height:44px;border-radius:12px}
   .crm-seg button{width:40px;height:100%;padding:0;justify-content:center;font-size:15px}
   .crm-seg button[aria-pressed="true"]{background:rgba(var(--crm-accent-rgb),.1);color:var(--crm-accent-ink)}
-  /* The view's own search, plainly the CRM's: under the controls, beside Filter. Chips scroll sideways. */
-  .crm-filterbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:0 12px 10px}
-  .crm-search{order:1;grid-column:1;margin:0;min-width:0;height:44px;padding:0 12px;border-radius:12px;border-color:var(--crm-line-strong);background:#fff}
+  /* Under the picker: the search, then the icon buttons. */
+  .crm-head>.crm-search{flex:1 1 60px;max-width:none;margin:0;height:44px;padding:0 12px;border-radius:12px;border-color:var(--crm-line-strong);background:#fff}
   .crm-search i{font-size:14px}
-  .crm-filterbar .crm-chip.add{order:2;grid-column:2;position:relative;width:44px;height:44px;padding:0;justify-content:center;border-radius:12px;border-style:solid;background:#fff;color:var(--crm-soft);font-size:15px}
-  .crm-filterbar .crm-chip.add>span,.crm-filterbar .crm-chip.add .fa-plus{display:none}
-  .crm-filterbar .crm-chip.add .fa-filter{display:inline-block}
-  .crm-chip .crm-filter-count{display:grid;place-items:center;position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--crm-accent);color:var(--on-primary,#fff);font-size:11px;font-weight:800;line-height:1}
-  .crm-chips{order:3;grid-column:1/-1;display:flex;align-items:center;gap:6px;overflow-x:auto;margin:0 -12px;padding:0 12px;scrollbar-width:none;overscroll-behavior-x:contain}
-  .crm-chips::-webkit-scrollbar{display:none}
-  .crm-chips.is-empty{display:none}
-  .crm-chips .crm-chip{flex:none;height:32px;max-width:80%;background:#fff}
-  .crm-match{flex:none;height:32px}
+  .crm-head-actions .crm-filters-btn .crm-filter-count{position:absolute;top:-5px;right:-5px}
   .crm-savebar{margin:0 12px 10px;padding:8px;gap:6px;border-radius:12px}
   .crm-savebar span{flex:1 1 100%;min-width:0;padding:0 4px;font-size:12.5px}
   .crm-savebar .crm-btn{flex:1 1 auto;height:36px}

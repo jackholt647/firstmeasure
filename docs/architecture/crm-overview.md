@@ -58,8 +58,14 @@ The agent (`crm/assistant.ts`) documents and validates `layout: "overview"` and
 Widgets fill rows: a full widget takes a row, two halves share one. The overview must work
 in a narrow panel (the docked assistant open on the left): it follows the panel's own width
 with container queries, and below ~620 px every widget is
-full width. Heights: pipeline ~ 220–320 px, schedule ~ 180–240 px, half widgets ~ 280 px with
-their own scroll. Our styled controls only.
+full width. The default arrangement fits a 1440×900 screen (and the same with the assistant docked) without
+scrolling the page: pipeline ~ 260 px, schedule ≤ 200 px, half widgets ~ 230 px (a 190 px body that scrolls on its
+own). Our styled controls only.
+
+The CRM header above it is one row: the view picker, search, Filters (a button that drops the view's conditions down
+as a panel, a sheet on a phone; the one condition contract), the layout switch (Overview, List, Board), Display,
+Actions, the view menu and settings. Its buttons become icons when the header's own width is under ~1100 px; when
+even that does not fit, the picker takes a line of its own. Overview is the default layout of a new view.
 
 ## Pipeline widget
 
@@ -86,6 +92,8 @@ Reads `POST /v1/crm/organizations/:orgId/map` with the draft view
     exits: Array<{ from: string; to: { kind: "won" | "lost" | "pipeline" | "new_leads" | "field"; id?: string; label: string }; refs: string[]; label: string }>;
     entry?: { count: number; automations: number; label: string }; // new leads before any stage, opportunities only
   }>;
+  linked: Array<Pipeline>;     // scope pipelines the ones above hand off to (an exit { kind: "pipeline", id }), not
+                               // already among them; same shape, no entry, counts over the view's rows
   automations_visible: boolean;  // false: counts only, the caller cannot open the inventory
 }
 ```
@@ -132,6 +140,13 @@ stack vertically with a gutter, so earlier stages are taller. Automatic edges ar
 arrows over the gaps; exits (won/lost/another pipeline) as end caps on the right.
 
 **Flowchart style**: equal nodes joined by arrows, branching like a tree.
+
+**Opening a hand-off** (both styles): an exit to a pipeline the map has (`linked`, or another of the view's
+pipelines) carries an expand button. It draws that pipeline after this one in the same widget: a dashed seam
+labelled with its name (and a close button), then its stages and its own exits. The hand-off's arrow runs from the
+stage it leaves (the last one or one partway through) over the other exits into the seam. One is open at a time:
+another expand replaces it. It is a view-time toggle in the widget, never part of the saved view. Its stages show
+counts only when the view's rows are in them, and their cards and automations work as the first pipeline's do.
 
 **Hover / focus** on a stage: a card with count, value, average days, and its automations in plain
 English (title or `words.summary`, transitions first, each with its ref on hover), "Open in
