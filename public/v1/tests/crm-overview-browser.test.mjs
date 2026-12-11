@@ -228,6 +228,7 @@ test('the CRM overview: layout switch, default arrangement, widget menu, stage c
 
     // A hand-off to another pipeline opens it after this one: two boards with a seam, one open at a time.
     const before = await page.locator('.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-stage').count();
+    const exitsBefore = await page.locator('.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-exits:not(.is-linked) [data-ov-exit]').count();
     const expanders = page.locator('.crm-ov-tile[data-ov-kind="pipeline"] [data-ov-expand]');
     assert.ok(await expanders.count() >= 1, 'the sales pipeline hands off to another pipeline');
     await expanders.first().click();
@@ -240,14 +241,27 @@ test('the CRM overview: layout switch, default arrangement, widget menu, stage c
     });
     assert.deepEqual(opened, { seams: 1, linked: opened.linked, after: true, before: true }, `the opened pipeline sits after the seam: ${JSON.stringify(opened)}`);
     assert.ok(opened.linked >= 1 && await page.locator('.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-stage').count() > before, 'its stages are drawn');
-    await page.waitForSelector('.crm-ov-board.is-open .crm-ov-edge.is-automatic', { state: 'attached', timeout: 5000 });
+    await page.waitForSelector('.crm-ov-board.is-open .crm-ov-edge.is-handoff', { state: 'attached', timeout: 5000 });
+    // Every exit stays in the list, drawn the same way; the open one is selected and its » closes it.
+    const pills = await page.locator('.crm-ov-tile[data-ov-kind="pipeline"]').evaluate((tile) => ({
+      exits: tile.querySelectorAll('.crm-ov-exits:not(.is-linked) [data-ov-exit]').length,
+      selected: tile.querySelectorAll('.crm-ov-exit-wrap.is-selected').length,
+      closes: tile.querySelector('.crm-ov-exit-wrap.is-selected [data-ov-expand]')?.getAttribute('aria-expanded'),
+      fanout: tile.querySelectorAll('.crm-ov-edge.is-fanout').length,
+      // No label is cut to a fragment: a pill shows the whole pipeline name.
+      cut: [...tile.querySelectorAll('.crm-ov-exits:not(.is-linked) .crm-ov-exit-short')].filter((s) => s.offsetWidth && s.scrollWidth > s.clientWidth + 1).map((s) => s.textContent)
+    }));
+    assert.deepEqual(pills, { exits: exitsBefore, selected: 1, closes: 'true', fanout: pills.fanout, cut: [] }, `the exits once a hand-off is open: ${JSON.stringify(pills)}`);
+    assert.ok(pills.fanout >= exitsBefore, 'one fan-out line per exit');
     await shot(page, 'ov-02b-handoff-open');
-    if (await page.locator('.crm-ov-tile[data-ov-kind="pipeline"] [data-ov-expand]').count()) {
-      await page.locator('.crm-ov-tile[data-ov-kind="pipeline"] [data-ov-expand]').first().click();
-      await page.waitForTimeout(100);
+    const other = page.locator('.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-exit-wrap:not(.is-selected) [data-ov-expand]');
+    if (await other.count()) {
+      const key = await other.first().getAttribute('data-ov-expand');
+      await other.first().click();
+      await page.waitForSelector(`.crm-ov-exit-wrap.is-selected [data-ov-expand="${key}"]`);
       assert.equal(await page.locator('[data-ov-seam]').count(), 1, 'another hand-off replaces the open one');
     }
-    await page.locator('[data-ov-collapse]').click();
+    await page.locator('.crm-ov-exit-wrap.is-selected [data-ov-expand]').click();
     await page.waitForFunction(() => !document.querySelector('[data-ov-seam]'));
     assert.equal(await page.locator('.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-stage').count(), before, 'closing it leaves the one pipeline');
 
