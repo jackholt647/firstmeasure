@@ -139,10 +139,10 @@
 .crm-ov-board.is-open .crm-ov-exit{height:auto;min-height:30px;padding:4px 8px 4px 7px;white-space:normal;line-height:1.2;font-size:11.5px}
 .crm-ov-board.is-open .crm-ov-exit-wrap>.crm-ov-exit span{overflow:visible;overflow-wrap:anywhere}
 .crm-ov-board.is-open .crm-ov-entry{padding:8px}
-/* A stage's name stays readable beside an opened pipeline: two lines, long words hyphenated, before any ellipsis. */
-.crm-ov-board.is-open .crm-ov-stage-title{font-size:11.5px;line-height:1.2;white-space:normal;hyphens:auto;-webkit-hyphens:auto;overflow-wrap:break-word;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-height:2.4em}
-/* Two pipelines share the width: a column's own content (its numbers, its chips) no longer sets how narrow it may be. */
-.crm-ov-board.is-open .crm-ov-col{min-width:56px;contain:inline-size}
+/* A stage's name stays readable beside an opened pipeline: whole words on up to two lines. */
+.crm-ov-board.is-open .crm-ov-stage-title{font-size:11.5px;line-height:1.2;white-space:normal;hyphens:manual;overflow-wrap:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-height:2.4em}
+/* Two pipelines share the width: a column is as narrow as its longest word (names wrap, never split). */
+.crm-ov-board.is-open .crm-ov-col{min-width:min-content}
 .crm-ov-board.is-open .crm-ov-exits{min-width:0;max-width:130px}
 .crm-ov-board.is-open .crm-ov-stage.fm-stage-col{padding:10px 8px 8px}
 .crm-ov-flow.is-open{gap:26px}
