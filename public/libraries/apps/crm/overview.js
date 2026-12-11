@@ -92,6 +92,8 @@
 .crm-ov-switch-n{color:var(--crm-faint,#98a2b3);font-size:12px;font-variant-numeric:tabular-nums;margin-right:2px}
 /* Two open levels fit; a third scrolls inside the widget, never the page. */
 .crm-ov-scroll{flex:1;max-height:460px;overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y;scrollbar-width:thin}
+/* Down the widget it grows with its rows (the page scrolls, never a box inside it). */
+.crm-ov-scroll.is-down{max-height:none;overflow-y:hidden}
 .crm-ov-surface{--ov-gap:22px;--ov-col:96px;--ov-row:180px;position:relative;display:flex;flex-wrap:wrap;align-items:flex-start;column-gap:calc(var(--ov-gap) + 8px);row-gap:42px;padding:4px 2px 6px}
 .crm-ov-surface.is-open{padding-top:24px;--ov-gap:12px;--ov-col:72px}
 .crm-ov-surface.is-stacked{--ov-row:150px}
@@ -189,10 +191,10 @@
 .is-vertical .crm-ov-seam-label{left:auto;right:0}
 
 /* Down the widget: each level a list, stage rows with name, footer and count; exits one pill at the end. */
-.crm-ov-surface.is-vertical{flex-direction:column;flex-wrap:nowrap;align-items:stretch;row-gap:42px;padding-left:16px}
+.crm-ov-surface.is-vertical{flex-direction:column;flex-wrap:nowrap;align-items:stretch;row-gap:42px;padding-left:16px;padding-right:10px}
 .is-vertical .crm-ov-seg{flex-direction:column;align-items:stretch;height:auto;width:auto;min-width:0;gap:6px;padding:0}
 .crm-ov-flow.is-vertical .crm-ov-seg{gap:16px}
-.is-vertical .crm-ov-seg.has-lost{padding:0 60px 0 0;min-height:0}
+.is-vertical .crm-ov-seg.has-lost{padding:0 72px 0 0;min-height:0}
 .is-vertical :is(.crm-ov-col,.crm-ov-fcol){flex-direction:row;flex:none;gap:6px;width:100%;min-width:0}
 .is-vertical .crm-ov-stage.fm-stage-col{flex:1 1 0;min-width:0;min-height:42px;flex-direction:row;align-items:center;gap:8px;padding:7px 10px}
 .is-vertical .crm-ov-stage-title{flex:1 1 auto;min-width:0}
@@ -275,7 +277,7 @@
   .crm-ov-lost-label .is-short{display:inline}
   .crm-ov-board:not(.is-open) .crm-ov-seg.has-lost>.crm-ov-exits{min-width:72px}
 }
-.is-vertical .crm-ov-lost{left:auto;right:0;bottom:auto;width:52px;height:0}
+.is-vertical .crm-ov-lost{left:auto;right:0;bottom:auto;width:64px;height:0}
 .is-vertical .crm-ov-lost-col{left:50%;top:0;bottom:auto;transform:translate(-50%,-50%)}
 .is-vertical .crm-ov-lost-label{top:auto;bottom:-1px;left:-1px;right:-1px;height:24px;justify-content:center;padding:0 4px;border-radius:0 0 7px 7px}
 .is-vertical .crm-ov-lost-label .is-full{display:none}
@@ -765,6 +767,7 @@
       }
       down = nextDown;
       toggle(surface, 'is-vertical', down);
+      toggle(surface.parentElement, 'is-down', down);
       let stacked = false;
       segs.forEach((s, i) => { const wrapped = !down && i > 0 && s.offsetTop > segs[i - 1].offsetTop + 2; toggle(s, 'is-wrapped', wrapped); stacked ||= wrapped; });
       toggle(surface, 'is-stacked', stacked);
@@ -920,7 +923,9 @@
         const scroller = surface.parentElement, seg = surface.querySelector(`.crm-ov-seg[data-ov-level="${reveal}"]`);
         reveal = -1;
         if (seg && scroller) {
-          if (scroller.scrollHeight > scroller.clientHeight + 1 && (seg.offsetTop < scroller.scrollTop || seg.offsetTop + Math.min(seg.offsetHeight, scroller.clientHeight) > scroller.scrollTop + scroller.clientHeight)) scroller.scrollTop = Math.max(0, seg.offsetTop - 34);
+          // Down the widget the page scrolls to it; otherwise the widget does, when it is taller than its cap.
+          if (down) seg.scrollIntoView({ block: 'nearest', behavior: still() ? 'auto' : 'smooth' });
+          else if (scroller.scrollHeight > scroller.clientHeight + 1 && (seg.offsetTop < scroller.scrollTop || seg.offsetTop + Math.min(seg.offsetHeight, scroller.clientHeight) > scroller.scrollTop + scroller.clientHeight)) scroller.scrollTop = Math.max(0, seg.offsetTop - 34);
           const from = surface.querySelector(`.crm-ov-seg[data-ov-level="${seg.dataset.ovLevel - 1}"] > [data-ov-exits]`);
           if (from && scroller.scrollWidth > scroller.clientWidth + 1) scroller.scrollLeft = Math.max(0, from.offsetLeft + from.parentElement.offsetLeft - 24);
         }
