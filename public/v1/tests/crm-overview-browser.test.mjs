@@ -221,6 +221,14 @@ test('the CRM overview: layout switch, default arrangement, widget menu, stage c
     assert.ok(laid.every((t) => Math.abs(t.width - laid[0].width) < 2), `every widget full width: ${JSON.stringify(laid)}`);
     assert.ok(laid[3].top > laid[2].top, 'the halves stack');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'nothing wider than the panel');
+    // The arrows are redrawn for the narrower pipeline, so they no longer hold it at its wide size.
+    await page.waitForTimeout(250);
+    const pipeExtra = await page.evaluate(() => [...document.querySelectorAll('.crm-ov-flow, .crm-ov-board')].map((surface) => {
+      const left = surface.getBoundingClientRect().left;
+      const right = Math.max(...[...surface.children].filter((c) => !c.matches('svg')).map((c) => c.getBoundingClientRect().right - left));
+      return Number(surface.querySelector('.crm-ov-arrows')?.getAttribute('width') || 0) - right;
+    }));
+    assert.ok(pipeExtra.every((d) => d <= 12), `the arrows never hold the pipeline wider than its columns after a resize: ${pipeExtra}`);
     await shot(page, 'ov-05-narrow');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
