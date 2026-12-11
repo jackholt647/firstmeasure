@@ -71,6 +71,48 @@ test("a scope pipeline counts the view's rows and draws order and automatic edge
   assert.equal(hidden.pipelines[0]!.stages[0]!.automations.total, 2);
 });
 
+test("a sales pipeline gets a Lost lane by stage; other pipelines get none", async () => {
+  const { lostStage } = await import("../crm/lost.js");
+  const node = (template_node_id: string, status: string, from?: string, extra: Record<string, unknown> = {}) => ({
+    template_node_id, terminology_key: "work.stage", status, metadata: from ? { history: [{ from, to: "canceled" }] } : {}, ...extra
+  });
+  // The stage the loss canceled while active wins over one it canceled while ready; a manual stage wins over both.
+  assert.equal(lostStage({}, [node("new", "completed"), node("visit", "canceled", "active"), node("close", "canceled", "blocked")]), "visit");
+  assert.equal(lostStage({}, [node("new", "canceled", "ready"), node("visit", "canceled", "blocked")]), "new");
+  assert.equal(lostStage({ metadata: { manual_stage_override: { stage_id: "close" } } }, [node("new", "canceled", "active")]), "close");
+  // Lost after its last stage finished: the last finished stage. Nothing ran: unknown.
+  assert.equal(lostStage({}, [node("new", "completed"), node("visit", "skipped")]), "visit");
+  assert.equal(lostStage({}, [node("new", "canceled", "blocked")]), null);
+
+  const sale = template("sale", [stage("new"), stage("visit", ["new"])]), other = template("other", [stage("s1")]);
+  const loss = (template_id: string, stage_id: string | null, reason = "", value_cents = 100) => ({ plan_id: `p${Math.random()}`, project_id: "x", template_id, stage_id, reason, value_cents, at: "" });
+  const losses = [
+    loss("sale", "visit", "price"), loss("sale", "visit", "price", 300), loss("sale", "new", "not_interested"), loss("sale", null),
+    loss("sale", "gone_stage", "price"), loss("other", "s1", "price")
+  ];
+  const entries = [
+    entry("L-1", { id: "pipeline:sale", stage_id: "visit" }, { moves: [{ from_stage_id: "visit", to: { kind: "lost", label: "Lost" } }] }),
+    entry("L-2", { id: "pipeline:other", stage_id: "s1" }, { moves: [{ from_stage_id: "s1", to: { kind: "lost", label: "Lost" } }] })
+  ];
+  const map = buildCrmMap(base({ templates: [sale, other], salesTemplateIds: ["sale"], salesCategoryIds: ["sale"], losses, entries,
+    definition: { group_by: "", filter: { match: "all", rules: [{ field: "scope_template_id", operator: "in", value: ["sale", "other"] }] } } }));
+  const lane = map.pipelines.find(p => p.template_id === "sale")!.lost!;
+  assert.deepEqual(lane, {
+    window_days: 30, total: 5, value_cents: 700,
+    by_stage: [{ stage_id: "sale:new", count: 1, value_cents: 100 }, { stage_id: "sale:visit", count: 2, value_cents: 400 }, { stage_id: null, count: 2, value_cents: 200 }],
+    reasons: [{ reason: "price", label: "Price", count: 3 }, { reason: "not_interested", label: "Not interested", count: 1 }],
+    refs: ["L-1"]
+  });
+  // The automated lost exit stays as it was.
+  assert.deepEqual(map.pipelines.find(p => p.template_id === "sale")!.exits.map(e => [e.from, e.to.kind, e.refs]), [["sale:visit", "lost", ["L-1"]]]);
+  // Not a sales pipeline: no lane. No losses read (a contacts map): no lane either.
+  assert.equal("lost" in map.pipelines.find(p => p.template_id === "other")!, false);
+  assert.equal("lost" in buildCrmMap(base({ templates: [sale], rows: [{ id: "r", scope_template_id: "sale", stage_id: "sale:new" }], salesCategoryIds: ["sale"] })).pipelines[0]!, false);
+  // Refs hide with the inventory; counts stay.
+  const hidden = buildCrmMap(base({ templates: [sale], salesTemplateIds: ["sale"], salesCategoryIds: ["sale"], losses, entries, automationsVisible: false })).pipelines[0]!.lost!;
+  assert.deepEqual([hidden.total, hidden.refs], [5, []]);
+});
+
 test("which pipelines: the filter's, else the rows', else the sales pipelines", () => {
   const a = template("a", [stage("s1")]), b = template("b", [stage("s1")]), c = template("c", [stage("s1")]);
   const rows = [{ id: "p", scope_template_id: "b", stage_id: "b:s1" }];
@@ -239,6 +281,30 @@ test("the inventory derives stage transitions, and /map draws them", async () =>
   assert.deepEqual(automatic, ["map_sale:lead>map_sale:visit:1", "map_sale:visit>map_sale:claim:2", "map_sale:close>map_sale:window:1"]);
   assert.deepEqual(pipeline.exits.map((e: any) => [e.from, e.to.kind]), [["map_sale:close", "won"]]);
   assert.ok(pipeline.stages.find((s: any) => s.id === "map_sale:close").automations.total >= 2);
+  assert.deepEqual(pipeline.lost, { window_days: 30, total: 0, value_cents: 0, by_stage: [], reasons: [], refs: [] });
+
+  // Two leads lost: one from its first stage, one after it moved on to Visit. Read from the work events.
+  const { createProject } = await import("../projects/create.js");
+  const { listPlanRecords, listNodeRecords } = await import("../work/storage.js");
+  const { transitionWorkNode } = await import("../work/service.js");
+  const { setOpportunityOutcome } = await import("../work/opportunities.js");
+  const planOf = async (title: string) => {
+    const project = await createProject(orgId, { data: { title, scope_template_id: "map_sale" } });
+    const [plan] = await listPlanRecords(orgId, { project_id: project.id, sales: true });
+    assert.ok(plan, `no sales plan for ${title}`);
+    return plan!;
+  };
+  const first = await planOf("Lost early"), second = await planOf("Lost at the visit");
+  const contact = (await listNodeRecords(orgId, { plan_id: String(second.id) })).find(n => n.template_node_id === "contact")!;
+  await transitionWorkNode(orgId, String(contact.id), "completed", {});
+  assert.equal((await listNodeRecords(orgId, { plan_id: String(second.id) })).find(n => n.template_node_id === "visit")!.status, "active");
+  await setOpportunityOutcome(orgId, { plan_id: String(first.id), outcome: "lost", reason: "not_interested" });
+  await setOpportunityOutcome(orgId, { plan_id: String(second.id), outcome: "lost" });
+  const after = await client.request("POST", `/v1/crm/organizations/${orgId}/map`, { collection: "opportunities", definition: { filter: { match: "all", rules: [{ field: "scope_template_id", operator: "in", value: ["map_sale"] }] }, layout: "overview" } });
+  const lost = after.pipelines.find((p: any) => p.template_id === "map_sale").lost;
+  assert.equal(lost.total, 2);
+  assert.deepEqual(lost.by_stage.map((s: any) => [s.stage_id, s.count]), [["map_sale:lead", 1], ["map_sale:visit", 1]]);
+  assert.deepEqual(lost.reasons, [{ reason: "not_interested", label: "Not interested", count: 1 }]);
 });
 
 test("the referral partners preset: a contact board, its automations, writing a field from the board and from a rule", async () => {

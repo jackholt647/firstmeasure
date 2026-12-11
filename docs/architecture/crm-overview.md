@@ -91,6 +91,13 @@ Reads `POST /v1/crm/organizations/:orgId/map` with the draft view
     edges: Array<{ from: string; to: string; kind: "order" | "automatic"; refs: string[]; label: string }>;
     exits: Array<{ from: string; to: { kind: "won" | "lost" | "pipeline" | "new_leads" | "field"; id?: string; label: string }; refs: string[]; label: string }>;
     entry?: { count: number; automations: number; label: string }; // new leads before any stage, opportunities only
+    lost?: {                  // sales pipelines only (the template has the built-in `sales` category): the Lost lane
+      window_days: 30;
+      total: number; value_cents: number;     // sales plans of this template marked lost in the window
+      by_stage: Array<{ stage_id: string | null; count: number; value_cents: number }>; // stage order, null last
+      reasons: Array<{ reason: string; label: string; count: number }>;              // top 5 recorded reasons
+      refs: string[];         // this pipeline's automations that mark lost (empty without automations_visible)
+    };
   }>;
   linked: Array<Pipeline>;     // scope pipelines the ones above hand off to (an exit { kind: "pipeline", id }), not
                                // already among them; same shape, no entry, counts over the view's rows
@@ -132,6 +139,33 @@ and `view_id`. Details as built:
   the contact automations whose conditions pin the field to that value (`contact.cf.<field>` equals it).
   An automatic edge from `""` means *from no value* (a rule that sets the field on a contact without one, such as on
   tagging); `entry` counts the rows with no value and those automations, labelled "Not set".
+
+### Lost lane
+
+Losing a lead is a person's action from any stage of a sales pipeline (`sales.markLost.v1`, the leads list, a flow
+outcome), so the map carries a `lost` lane on every scope pipeline, in `pipelines` and `linked`, whose template has the
+built-in `sales` category; other pipelines and field pipelines have none (no switch). It is read, never stored
+(`crm/lost.ts`):
+
+- **Which losses.** The `opportunity.lost` work events of the last 30 days that name a plan
+  (`setOpportunityOutcome` emits one per sales plan it closes), latest per plan, whose plan is still lost. A lead lost
+  before it had any sales scope (no plan) is not in any pipeline and is not counted.
+- **Who sees them.** Only projects among the viewer's opportunity rows (branch and department access, `rowAccess`).
+  The view's own filter and search do not apply: a view usually shows open leads only.
+- **Which stage.** The event does not say, so it is worked out from the plan's stage state as the loss left it: the
+  plan's manual stage override when it has one (what the board showed); else the stage node the loss canceled while it
+  was `active`, else one it canceled while `ready`, read from the node's transition history (`metadata.history`, the
+  last entry `to: "canceled"`); else the last stage it completed or skipped (lost after the last stage). With none of
+  those, or a stage the template no longer has, it counts under `stage_id: null`, "stage unknown".
+- **Value** is the project's proposal value, as a stage's `value_cents`.
+- **Reasons**: the event's `reason` (else the plan's `outcome_reason`); the default `"lost"` is not a reason. The label
+  is the reason with `_` as spaces, capitalised. Top 5 by count.
+- **Refs**: this pipeline's inventory entries with a move to `lost`. The automated `lost` exits stay in `exits` as
+  before; the overview merges their refs into the lane.
+
+One `work_events` range read (the organization's events since the window start, by `work_events_org_created_idx`)
+plus one plan and one node read per lost plan, on every `/map` of an opportunities view
+(`docs/optimization-backlog.md`, "CRM views build every row on every query").
 
 **Board style** (default): each stage is a full-height rounded column styled like a board column
 (coloured top border, `--stage-color`, the `fm-stage-*` look) with no cards: title, count, value,
