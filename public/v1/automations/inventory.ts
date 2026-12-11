@@ -22,12 +22,12 @@ import { automationRulesAuthor, readAutomationRules, saveAutomationRules, LIBRAR
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
-export type AutomationSource = "scope_binding" | "scope_trigger" | "scope_timer" | "scope_sequence" | "org_rule" | "intake_routing" | "flow_effect" | "connection";
-export const AUTOMATION_SOURCES: readonly AutomationSource[] = ["scope_binding", "scope_trigger", "scope_timer", "scope_sequence", "org_rule", "intake_routing", "flow_effect", "connection"];
-export type GroupKind = "new_leads" | "pipeline" | "contacts" | "organization" | "flows" | "connections";
+export type AutomationSource = "scope_binding" | "scope_trigger" | "scope_timer" | "scope_sequence" | "org_rule" | "intake_routing" | "flow_effect" | "connection" | "scheduled_action";
+export const AUTOMATION_SOURCES: readonly AutomationSource[] = ["scope_binding", "scope_trigger", "scope_timer", "scope_sequence", "org_rule", "intake_routing", "flow_effect", "connection", "scheduled_action"];
+export type GroupKind = "new_leads" | "pipeline" | "contacts" | "organization" | "flows" | "connections" | "view";
 export type Topic = "messages" | "tasks" | "pipeline" | "notifications" | "payments" | "documents" | "feedback" | "other";
 export type Origin = "platform_default" | "crm" | "automations_hub" | "setup" | "assistant" | "person" | "unknown";
-export type EditWhere = "crm_automation" | "project_scopes" | "contact_automations" | "lead_routing" | "flows" | "connections" | "rules";
+export type EditWhere = "crm_automation" | "project_scopes" | "contact_automations" | "lead_routing" | "flows" | "connections" | "rules" | "crm_schedule";
 
 export type AutomationWords = { when: string; then: string[]; only_if: string; summary: string };
 export type AutomationEntry = {
@@ -1061,6 +1061,62 @@ async function readConnectionEntries(orgId: string): Promise<Found[]> {
   });
 }
 
+// ── Scheduled actions ───────────────────────────────────────────────────────
+
+/** The registered automation that does what each schedulable list action does, for its topic and catalog entry. */
+const SCHEDULED_ACTION_AUTOMATION: Record<string, string> = { text: "communications.sendSms.v1", email: "communications.sendEmail.v1", todo: "work.createTodo.v1" };
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+function clockWords(time: string) {
+  const [h, m] = time.split(":").map(Number) as [number, number];
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+}
+/** "On December 25, 2026 at 9:00 AM" or "Every year on December 25 at 9:00 AM", in the schedule's own zone. */
+export function scheduleWhenWords(when: JsonObject, timeZone: string) {
+  const yearly = object(when.yearly);
+  if (Number(yearly.month)) return `Every year on ${MONTHS[Number(yearly.month) - 1]} ${Number(yearly.day)} at ${clockWords(text(yearly.time) || "00:00")}`;
+  const at = new Date(text(when.at));
+  if (!Number.isFinite(at.getTime())) return "Once";
+  const zone = timeZone || "UTC";
+  try { return `On ${new Intl.DateTimeFormat("en-US", { timeZone: zone, month: "long", day: "numeric", year: "numeric" }).format(at)} at ${new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit" }).format(at)}`; }
+  catch { return `On ${at.toISOString().slice(0, 16).replace("T", " ")} UTC`; }
+}
+export function scheduledThen(actionId: string, input: JsonObject, viewName: string) {
+  const who = viewName ? `everyone in the view “${clip(viewName)}”` : "everyone in the view";
+  if (actionId === "text") return `Text ${who}${shown(input.template, ": ")}`;
+  if (actionId === "email") return `Email ${who}${shown(input.subject, ": ")}`;
+  if (actionId === "todo") return `Add a to-do about each of ${who}${shown(input.title, ": ")}`;
+  return `Run “${actionId}” on ${who}`;
+}
+
+/** Actions scheduled on CRM views (crm/scheduled-actions.ts); group = the view. Title, description and enabled write through its own writer. */
+async function readScheduledActionEntries(orgId: string): Promise<Found[]> {
+  const { scheduledActionsForInventory, describeScheduledAction } = await import("../crm/scheduled-actions.js");
+  return (await scheduledActionsForInventory(orgId)).map((item): Found => {
+    const when = scheduleWhenWords(item.when as unknown as JsonObject, item.time_zone);
+    const automation = SCHEDULED_ACTION_AUTOMATION[item.action_id] || "";
+    const viewGone = !item.view_name;
+    const done = !item.next_run_at && !!item.last_run;
+    return {
+      entry: {
+        ...base("scheduled_action", `scheduled_action:${item.id}`, item as unknown as JsonObject, { title: item.title || item.label }),
+        words: words(when, [scheduledThen(item.action_id, item.input, item.view_name)], {}),
+        trigger: { kind: "schedule", event: "", label: when },
+        actions: automation ? actionsOf([{ automation }]) : [],
+        group: { id: `view:${item.view_id}`, kind: "view", label: item.view_name || "A removed view" },
+        topic: automation ? topicOf(automation) : "other", origin: "person", enabled: item.enabled,
+        ...(viewGone ? { active: false, inactive_reason: "Its view was removed." } : done ? { active: false, inactive_reason: "It ran and is not scheduled again." } : {}),
+        edit: { where: "crm_schedule", view_id: item.view_id, schedule_id: item.id }, revision: item.revision
+      },
+      raw: { ...(item as unknown as JsonObject) }, location: { view_id: item.view_id, schedule_id: item.id, revision: item.revision },
+      write: async (patch, auth) => {
+        if (patch.explainer !== undefined) throw badRequest("automation_explainer_unsupported", "A scheduled action has no customer-facing words.");
+        if (patch.title !== undefined && !text(patch.title)) throw badRequest("automation_title_required", "A scheduled action needs a title.");
+        await describeScheduledAction(auth, item.id, item.revision, { title: patch.title, description: patch.description, enabled: patch.enabled });
+      }
+    };
+  });
+}
+
 // ── The inventory ───────────────────────────────────────────────────────────
 
 /** Every automation found for an organization and branch, refs assigned. Unreadable sources are reported, not fatal. */
@@ -1100,7 +1156,8 @@ async function collectNamed(orgId: string, branchId: string, names: Names) {
   const intake = await guard("intake_routing", () => readIntakeEntries(orgId, branchId, templateNames));
   const flows = await guard("flow_effect", () => readFlowEntries(orgId));
   const connections = await guard("connection", () => readConnectionEntries(orgId));
-  const found = [...scope, ...rules, ...intake, ...flows, ...connections];
+  const scheduled = await guard("scheduled_action", () => readScheduledActionEntries(orgId));
+  const found = [...scope, ...rules, ...intake, ...flows, ...connections, ...scheduled];
   for (const item of found) {
     const moves = [...(item.entry.moves || []), ...actionMoves(item.entry, item.raw)];
     if (moves.length) item.entry.moves = moves; else delete item.entry.moves;

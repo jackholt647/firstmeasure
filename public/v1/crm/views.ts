@@ -27,7 +27,7 @@ const parse = (value: unknown, fallback: unknown) => { try { return JSON.parse(t
 // schemaVersion with every table or column change, or Postgres hosts never run it.
 let database: SqlStore | undefined;
 export function crmViewStore() {
-  return database ??= openSqlStore({ id: "crm", filename: path.resolve(env.platformStorageRoot, "crm.sqlite"), schemaVersion: 1, initialize: async db => {
+  return database ??= openSqlStore({ id: "crm", filename: path.resolve(env.platformStorageRoot, "crm.sqlite"), schemaVersion: 2, initialize: async db => {
     await db.exec(`
       CREATE TABLE IF NOT EXISTS crm_views (
         organization_id TEXT NOT NULL, id TEXT NOT NULL, collection TEXT NOT NULL, name TEXT NOT NULL,
@@ -57,6 +57,16 @@ export function crmViewStore() {
         PRIMARY KEY (organization_id, id)
       );
       CREATE INDEX IF NOT EXISTS crm_results_project ON crm_results(organization_id, project_id, created_at);
+      CREATE TABLE IF NOT EXISTS crm_scheduled_actions (
+        organization_id TEXT NOT NULL, id TEXT NOT NULL, view_id TEXT NOT NULL, action_id TEXT NOT NULL,
+        input_json TEXT NOT NULL DEFAULT '{}', label TEXT NOT NULL DEFAULT '', when_json TEXT NOT NULL DEFAULT '{}', time_zone TEXT NOT NULL DEFAULT '',
+        enabled INTEGER NOT NULL DEFAULT 1, created_by TEXT NOT NULL DEFAULT '', revision INTEGER NOT NULL DEFAULT 1,
+        last_run_json TEXT NOT NULL DEFAULT '', next_run_at TEXT NOT NULL DEFAULT '', lease_until TEXT NOT NULL DEFAULT '',
+        title TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+        PRIMARY KEY (organization_id, id)
+      );
+      CREATE INDEX IF NOT EXISTS crm_scheduled_actions_due ON crm_scheduled_actions(enabled, next_run_at);
+      CREATE INDEX IF NOT EXISTS crm_scheduled_actions_view ON crm_scheduled_actions(organization_id, view_id);
     `);
   } });
 }
