@@ -1,6 +1,7 @@
 import type { JsonObject } from "../platform/storage.js";
 import type { AutomationEntry, AutomationMove } from "../automations/inventory.js";
 import type { CollectionResult, CrmCollection, CrmRow } from "./records.js";
+import type { LostRecord } from "./lost.js";
 
 // The pipeline map behind the CRM overview's pipeline widget (docs/architecture/crm-overview.md, "Pipeline widget").
 // What a view's rows move through: for leads, the scope templates of their plans, stage by stage, laid out in columns
@@ -25,6 +26,14 @@ export type MapPipeline = {
   id: string; kind: "scope" | "field"; label: string; template_id?: string; field_key?: string;
   stages: MapStage[]; edges: MapEdge[]; exits: MapExit[];
   entry?: { count: number; automations: number; label: string };
+  /** Sales pipelines only (built-in `sales` category): leads lost in the last `window_days`, by the stage they left. */
+  lost?: MapLost;
+};
+export type MapLost = {
+  window_days: number; total: number; value_cents: number;
+  by_stage: { stage_id: string | null; count: number; value_cents: number }[];
+  reasons: { reason: string; label: string; count: number }[];
+  refs: string[];
 };
 /**
  * `linked`: the scope pipelines the view's pipelines hand off to (an exit `{ kind: "pipeline", id }`) that are not
@@ -49,6 +58,11 @@ export type MapInput = {
   contactRules?: JsonObject[];
   pinnedFieldValue?: (conditions: unknown, key: string) => string;
   automationsVisible: boolean;
+  /** Ids of every template with the built-in `sales` category (enabled or not): only these get a Lost lane. */
+  salesCategoryIds?: string[];
+  /** Lost sales plans in the window (crm/lost.ts); without it no pipeline has a Lost lane. */
+  losses?: LostRecord[];
+  lostWindowDays?: number;
 };
 
 function tally(entries: AutomationEntry[]) {
@@ -174,7 +188,34 @@ function scopePipeline(template: JsonObject, rows: CrmRow[], entries: Automation
       };
     }),
     edges: [...order, ...edges], exits,
-    entry: { count: newLeads.length, automations: entries.filter(entry => entry.group.kind === "new_leads").length, label: "New leads" }
+    entry: { count: newLeads.length, automations: entries.filter(entry => entry.group.kind === "new_leads").length, label: "New leads" },
+    ...(input.losses && (input.salesCategoryIds || []).includes(templateId)
+      ? { lost: lostLane(templateId, stages.map(stage => text(stage.id)), input.losses, mine, input) } : {})
+  };
+}
+
+const reasonLabel = (reason: string) => { const words = reason.replace(/[_-]+/g, " ").trim(); return words.charAt(0).toUpperCase() + words.slice(1); };
+
+/** The Lost lane of one sales pipeline: losses by the stage they left (unknown stages last), top reasons, and the
+ * pipeline's automations that mark lost. A stage the template no longer has counts as unknown. */
+function lostLane(templateId: string, stageIds: string[], losses: LostRecord[], mine: AutomationEntry[], input: MapInput): MapLost {
+  const own = losses.filter(loss => loss.template_id === templateId);
+  const byStage = new Map<string | null, { count: number; value_cents: number }>();
+  for (const loss of own) {
+    const key = loss.stage_id && stageIds.includes(loss.stage_id) ? loss.stage_id : null;
+    const slot = byStage.get(key) || { count: 0, value_cents: 0 };
+    slot.count += 1; slot.value_cents += loss.value_cents || 0;
+    byStage.set(key, slot);
+  }
+  const reasons = new Map<string, number>();
+  for (const loss of own) if (loss.reason) reasons.set(loss.reason, (reasons.get(loss.reason) || 0) + 1);
+  return {
+    window_days: input.lostWindowDays ?? 30,
+    total: own.length,
+    value_cents: own.reduce((sum, loss) => sum + (loss.value_cents || 0), 0),
+    by_stage: [...stageIds, null].filter(id => byStage.has(id)).map(id => ({ stage_id: id === null ? null : `${templateId}:${id}`, ...byStage.get(id)! })),
+    reasons: [...reasons].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 5).map(([reason, count]) => ({ reason, label: reasonLabel(reason), count })),
+    refs: input.automationsVisible ? mine.filter(entry => (entry.moves || []).some(move => move.to.kind === "lost")).map(entry => entry.ref) : []
   };
 }
 

@@ -80,9 +80,16 @@ export async function readCrmMap(ctx: PlatformAuthContext, orgId: string, collec
     collection === "contacts" ? readContactRules(orgId).then(contactRulesAsRules).catch(() => [] as JsonObject[]) : Promise.resolve([] as JsonObject[])
   ]);
   const { rows, definition: parsed } = matchingRows(result, { definition, search }, ctx);
+  // The Lost lane counts every visible lead's loss, not only the view's rows: a view usually shows open leads.
+  const { recentLosses, LOST_WINDOW_DAYS } = await import("./lost.js");
+  const losses = collection === "opportunities"
+    ? await recentLosses(orgId, new Map(result.rows.map(row => [text(row.project_id), Number(row.value_cents) || 0])))
+    : undefined;
   return buildCrmMap({
     collection, result, rows, definition: parsed, templates: templates as JsonObject[],
     salesTemplateIds: (templates as JsonObject[]).filter(t => t.enabled !== false && isSalesTemplate(t.definition)).map(t => text(t.id)),
+    salesCategoryIds: (templates as JsonObject[]).filter(t => isSalesTemplate(t.definition)).map(t => text(t.id)),
+    losses, lostWindowDays: LOST_WINDOW_DAYS,
     entries, contactRules, pinnedFieldValue, automationsVisible: hasPermission(ctx, "manage_company_settings")
   });
 }

@@ -454,13 +454,15 @@ also reads every open actionable node for next follow-ups, every active node for
 counts run one such query per pinned view, and the funnel report builds the whole opportunities collection. The
 overview's pipeline map (`POST .../map`, `crm/map.ts`) builds the collection once more per view drawn, and reads the
 whole automations inventory (every scope template, rule, flow and connection) to count automations per stage; the
-inventory is not cached between requests.
+inventory is not cached between requests. Its Lost lane (`crm/lost.ts`) reads the organization's work events of the
+last 30 days (filtered to `opportunity.lost`), then each lost plan and its nodes one at a time.
 
 **Where the change goes.** Keep the row builders as the one definition of a row, and make them incremental: a
 `crm_rows` table per collection refreshed from the domain events that change a row (project and plan writes,
 `work_events`, results), with an index on the fields views filter and sort on most (state, stage, source, dates). A
 query whose filter only names indexed fields selects from the table; anything else falls back to today's scan. The
-milestone read becomes a per-project milestone table written when a matching work event is processed. Add a test that
+milestone read becomes a per-project milestone table written when a matching work event is processed; the Lost lane
+reads an index on `work_events(organization_id, type, created_at)` and the lost plans' stage nodes in one query. Add a test that
 runs every preset view both ways and compares rows.
 
 **Why it can wait.** Organizations on the platform have hundreds to a few thousand projects; a query takes tens of
