@@ -91,6 +91,8 @@ export const overviewWidgetSchema = z.object({
   /** Unknown styles fall back to the kind's default when drawn; stored as written. */
   style: z.string().trim().max(40).default(""),
   span: z.enum(["full", "half"]).default("full"),
+  /** Collapsed to its header bar; its height goes to the other rows. */
+  minimized: z.boolean().optional(),
   options: z.record(z.unknown()).optional()
 }).strict();
 export const overviewSchema = z.object({

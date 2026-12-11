@@ -221,7 +221,7 @@ test('the CRM overview: layout switch, default arrangement, widget menu, stage c
     assert.equal(laid[2].top, laid[3].top, 'summary and list share a row');
     assert.ok(laid[2].left < laid[3].left, 'summary on the left');
     assert.ok(laid[0].width > laid[2].width * 1.8, 'the pipeline is full width');
-    assert.ok(laid[2].height === laid[3].height && laid[3].height < 420, `half widgets keep their own height and the list scrolls inside: ${laid[2].height}, ${laid[3].height}`);
+    assert.ok(Math.abs(laid[2].height - laid[3].height) <= 1, `the halves of a row are one height: ${laid[2].height}, ${laid[3].height}`);
     // The board's stage columns fill the widget's width.
     const fill = await page.locator('.crm-ov-tile[data-ov-kind="pipeline"]').evaluate((tile) => { const body = tile.querySelector('.crm-ov-board').getBoundingClientRect(), cols = [...tile.querySelectorAll('.crm-ov-col, .crm-ov-exits, .crm-ov-entry')].map((c) => c.getBoundingClientRect()); return (Math.max(...cols.map((c) => c.right)) - body.left) / body.width; });
     assert.ok(fill > 0.9, `the stage columns fill the width: ${fill}`);
@@ -241,7 +241,8 @@ test('the CRM overview: layout switch, default arrangement, widget menu, stage c
       const label = tile.querySelector('[data-ov-lost=""]');
       return { strip: !!strip && strip.bottom <= board.bottom && strip.top > board.top + board.height / 2, counts, label: label?.innerText.replace(/\s+/g, ' ').trim(), cut: label ? label.scrollWidth > label.clientWidth + 1 : true, pills: tile.querySelectorAll('[data-ov-exit^="lost:"]').length };
     });
-    assert.deepEqual(lane, { strip: true, counts: [{ n: '−3', under: true }, { n: '−2', under: true }], label: 'Lost · last 30 days 5', cut: false, pills: 0 }, `the Lost lane: ${JSON.stringify(lane)}`);
+    assert.deepEqual(lane, { strip: true, counts: [{ n: '3', under: true }, { n: '2', under: true }], label: 'Lost · last 30 days 5', cut: false, pills: 0 }, `the Lost lane: ${JSON.stringify(lane)}`);
+    assert.equal(await page.locator(".crm-ov-lost-n i.fa-xmark").count(), 2, "each count is marked with a small ✕, not a minus sign");
     await page.locator('[data-ov-lost=""]').hover();
     await page.waitForSelector('.crm-ov-card .crm-ov-card-reasons');
     const lostCard = await page.locator('.crm-ov-card').innerText();
@@ -485,4 +486,79 @@ test('the pipeline widget at each width, and a chain of hand-offs', async () => 
     await page.waitForFunction((sel) => document.querySelectorAll(`${sel} .crm-ov-seg`).length === 1, TILE);
     assert.deepEqual(errors, []);
   } finally { bigCounts = false; await browser.close(); }
+});
+
+/** The overview's numbers: page scroll, the empty band under the last row, each tile's height. */
+const fillState = (page) => page.evaluate(() => {
+  const content = document.querySelector('.crm-content'), root = content.querySelector('.crm-ov'), c = content.getBoundingClientRect();
+  const tiles = [...root.querySelectorAll('.crm-ov-tile')].map((t) => ({ kind: t.dataset.ovKind, min: t.classList.contains('is-min'), h: Math.round(t.getBoundingClientRect().height), bottom: Math.round(t.getBoundingClientRect().bottom), key: t.querySelector('[data-ov-key]')?.textContent || '' }));
+  const foot = root.querySelector('.crm-ov-foot').getBoundingClientRect();
+  return { fill: root.classList.contains('is-fill'), scroll: content.scrollHeight - content.clientHeight, page: document.documentElement.scrollHeight - innerHeight, band: Math.round(c.bottom - foot.bottom), tiles };
+});
+
+test('the overview fills the height, and widgets minimize and restore', async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+  try {
+    const { page, errors } = await openPage(browser, { width: 1440, height: 900 });
+    await pickView(page, 'Pipeline');
+    await page.waitForSelector('.crm-board');
+    await settle(page);
+    await page.locator('.crm-head [data-layout="overview"]').click();
+    await page.waitForSelector('.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-stage', { timeout: 20000 });
+    await settle(page);
+    await page.waitForTimeout(400);
+    const by = (s, kind) => s.tiles.find((t) => t.kind === kind);
+    const check = async (label) => {
+      const s = await fillState(page);
+      if (process.env.CRM_OV_MEASURE) console.log('FILL', label, JSON.stringify(s));
+      return s;
+    };
+    let s = await check('1440');
+    assert.equal(s.fill, true, 'fills at 1440x900');
+    assert.ok(s.scroll <= 1 && s.page <= 1, `no page scroll: ${JSON.stringify(s)}`);
+    assert.ok(s.band <= 12, `no empty band at the bottom: ${s.band}`);
+    assert.ok(by(s, 'schedule').h <= 230, `the schedule stays compact: ${by(s, 'schedule').h}`);
+    assert.ok(by(s, 'pipeline').h > by(s, 'summary').h, 'the pipeline gets the most');
+    await shot(page, 'fill-1440');
+    const pipeBefore = by(s, 'pipeline').h;
+
+    // Minimize the summary and the list from their menus: header bars with a key number; the pipeline takes the height.
+    for (const kind of ['summary', 'list']) {
+      await page.locator(`.crm-ov-tile[data-ov-kind="${kind}"] [data-ov-menu]`).click();
+      await page.locator('.crm-ov-menu [data-ov-minimize="1"]').click();
+      await page.waitForSelector(`.crm-ov-tile[data-ov-kind="${kind}"].is-min`);
+    }
+    await page.waitForTimeout(400);
+    s = await check('1440-min');
+    assert.equal(await page.locator('.crm-savebar').isVisible(), true, 'minimizing is an unsaved view change');
+    assert.ok(by(s, 'summary').h <= 50 && by(s, 'list').h <= 50, `header bars only: ${JSON.stringify(s.tiles)}`);
+    assert.match(by(s, 'summary').key, /in this view/);
+    assert.match(by(s, 'list').key, /rows/);
+    assert.ok(by(s, 'pipeline').h > pipeBefore + 100, `the pipeline takes the freed height: ${pipeBefore} → ${by(s, 'pipeline').h}`);
+    assert.ok(s.scroll <= 1 && s.band <= 12, `still fills: ${JSON.stringify(s)}`);
+    await shot(page, 'fill-1440-min');
+    // The menu offers Restore; the chevron restores too.
+    await page.locator('.crm-ov-tile[data-ov-kind="summary"] [data-ov-menu]').click();
+    assert.equal(await page.locator('.crm-ov-menu [data-ov-minimize="0"]').count(), 1, 'Restore in the menu');
+    await page.keyboard.press('Escape');
+    await page.locator('.crm-ov-tile[data-ov-kind="summary"] [data-ov-restore]').click();
+    await page.waitForFunction(() => !document.querySelector('.crm-ov-tile[data-ov-kind="summary"]').classList.contains('is-min'));
+
+    // 1280x720 and a docked width, with the list still minimized.
+    for (const [w, h] of [[1280, 720], [1000, 900], [1280, 900]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.waitForTimeout(500);
+      s = await check(`${w}x${h}`);
+      if (s.fill) assert.ok(s.scroll <= 1 && s.band <= 12, `${w}x${h} fills: ${JSON.stringify(s)}`);
+      await shot(page, `fill-${w}x${h}`);
+    }
+    await page.locator('.crm-ov-tile[data-ov-kind="list"] [data-ov-restore]').click();
+    await page.waitForFunction(() => !document.querySelector('.crm-ov-tile.is-min'));
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.waitForTimeout(500);
+    s = await check('1280x720-open');
+    if (s.fill) assert.ok(s.scroll <= 1 && s.band <= 12, `1280x720 fills: ${JSON.stringify(s)}`);
+    await shot(page, 'fill-1280x720-open');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
 });

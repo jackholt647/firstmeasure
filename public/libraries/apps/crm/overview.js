@@ -43,7 +43,7 @@
   function widgetsOf(definition){
     const own = arr(obj(obj(definition).overview).widgets).filter((w) => KINDS.includes(text(w?.kind))).slice(0, MAX_WIDGETS);
     const list = own.length ? own : DEFAULT_WIDGETS;
-    return list.map((w, i) => ({ id: text(w.id) || `w${i + 1}`, kind: text(w.kind), style: text(w.style), span: w.span === 'half' ? 'half' : 'full', ...(w.options && typeof w.options === 'object' ? { options: w.options } : {}) }));
+    return list.map((w, i) => ({ id: text(w.id) || `w${i + 1}`, kind: text(w.kind), style: text(w.style), span: w.span === 'half' ? 'half' : 'full', ...(w.minimized === true ? { minimized: true } : {}), ...(w.options && typeof w.options === 'object' ? { options: w.options } : {}) }));
   }
 
   // ---- Styles and the schedule widget's file -------------------------------------------------------------------------
@@ -53,6 +53,28 @@
   const STYLES = `
 .crm-content.crm-ov-host{border:0;border-radius:0;background:none}
 .crm-ov{container-type:inline-size;container-name:crm-ov;position:relative;padding:2px 2px 8px;min-height:100%}
+/* Filling the height (set by the layout pass when the content area is tall enough): the rows share it by what each
+   widget kind declares (natural, or grow with a weight above a minimum); the page never scrolls. */
+.crm-ov.is-fill{display:flex;flex-direction:column;min-height:0}
+.crm-ov.is-fill>.crm-ov-grid{flex:1 1 0;min-height:0}
+.crm-ov.is-fill>.crm-ov-foot{padding-top:6px}
+.crm-ov.is-fill .crm-ov-tile{min-height:0;overflow:hidden}
+.crm-ov.is-fill .crm-ov-tile[data-ov-span="half"] .crm-ov-tile-body{flex:1 1 0;height:auto;min-height:0}
+.crm-ov.is-fill .crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-tile-body{display:flex;flex-direction:column}
+.crm-ov.is-fill .crm-ov-scroll{max-height:none;flex:1 1 0;min-height:0}
+/* Minimized: the header bar only, with the widget's key number and a restore chevron. */
+.crm-ov-tile.is-min{align-self:start}
+.crm-ov-tile.is-min>.crm-ov-tile-body,.crm-ov-tile.is-min [data-ov-head]{display:none}
+.crm-ov-tile.is-min .crm-ov-tile-head{padding-bottom:8px}
+.crm-ov-tile-key{display:none;flex:none;font-size:12px;font-weight:700;color:var(--crm-muted,#667085);font-variant-numeric:tabular-nums;white-space:nowrap}
+.crm-ov-tile.is-min .crm-ov-tile-key{display:inline}
+.crm-ov-restore{display:none}
+.crm-ov-tile.is-min .crm-ov-restore{display:inline-flex}
+.crm-ov-tile.is-min h3{flex:0 1 auto}
+.crm-ov-tile.is-min .crm-ov-tile-key{margin-right:auto}
+.crm-ov-tile.is-collapsing>.crm-ov-tile-body{opacity:0;transform:translateY(-4px);transition:opacity .14s ease-out,transform .14s ease-out}
+.crm-ov-tile.is-expanding>.crm-ov-tile-body{animation:crm-ov-fade-in .2s ease-out both}
+@media (prefers-reduced-motion:reduce){.crm-ov-tile.is-collapsing>.crm-ov-tile-body,.crm-ov-tile.is-expanding>.crm-ov-tile-body{animation:none;transition:none}}
 .crm-ov-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:stretch}
 .crm-ov-tile{grid-column:1/-1;display:flex;flex-direction:column;min-width:0;background:var(--fm-surface,#fff);border:1px solid var(--fm-border,#eaecf0);border-radius:14px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
 .crm-ov-tile[data-ov-span="half"]{grid-column:auto}
@@ -93,7 +115,7 @@
 /* Two open levels fit; a third scrolls inside the widget, never the page. */
 .crm-ov-scroll{flex:1;max-height:460px;overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y;scrollbar-width:thin}
 /* Down the widget it grows with its rows (the page scrolls, never a box inside it). */
-.crm-ov-scroll.is-down{max-height:none;overflow-y:hidden}
+.crm-ov:not(.is-fill) .crm-ov-scroll.is-down{max-height:none;overflow-y:hidden}
 .crm-ov-surface{--ov-gap:22px;--ov-col:96px;--ov-row:180px;position:relative;display:flex;flex-wrap:wrap;align-items:flex-start;column-gap:calc(var(--ov-gap) + 8px);row-gap:42px;padding:4px 2px 6px}
 .crm-ov-surface.is-open{padding-top:24px;--ov-gap:12px;--ov-col:72px}
 .crm-ov-surface.is-stacked{--ov-row:150px}
@@ -105,10 +127,11 @@
 }
 /* A level starts at its narrowest (so two share a row whenever both fit) and grows into the room left. */
 .crm-ov-seg{position:relative;display:flex;align-items:stretch;gap:var(--ov-gap);flex:1 1 auto;width:min-content;min-width:min-content}
-.crm-ov-board .crm-ov-seg{height:var(--ov-row)}
+.crm-ov-board .crm-ov-seg{height:var(--ov-fill,var(--ov-row))}
 .crm-ov-board .crm-ov-seg.has-lost{padding-bottom:34px}
 .crm-ov-flow .crm-ov-seg{align-items:center;gap:calc(var(--ov-gap) * 2);padding:6px 2px}
-.crm-ov-flow .crm-ov-seg.has-lost{min-height:164px;padding-bottom:34px}
+.crm-ov-flow .crm-ov-seg{min-height:var(--ov-fill,0px)}
+.crm-ov-flow .crm-ov-seg.has-lost{min-height:max(164px,var(--ov-fill,0px));padding-bottom:34px}
 .crm-ov-col{display:flex;flex-direction:column;gap:10px;flex:1 1 0}
 .crm-ov-stage.fm-stage-col{flex:1 1 0;min-height:0;min-width:var(--ov-col);display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;padding:10px 10px 8px;text-align:left;font:inherit;cursor:pointer;overflow:hidden}
 .crm-ov-stage:hover,.crm-ov-stage:focus-visible,.crm-ov-stage[aria-expanded="true"]{border-color:var(--stage-color,#667085);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--stage-color,#667085) 16%,transparent),0 10px 24px rgba(15,23,42,.08)}
@@ -266,6 +289,7 @@
 .crm-ov-surface.is-open .crm-ov-lost-label .is-short{display:inline}
 .crm-ov-lost-col{position:absolute;top:0;bottom:0;left:0;display:flex;align-items:center;gap:4px;transform:translateX(-50%)}
 .crm-ov-lost-n{display:inline-flex;align-items:center;gap:3px;height:16px;padding:0 6px;border:0;border-radius:99px;background:color-mix(in srgb,#d92d20 13%,var(--fm-surface,#fff));font:inherit;font-size:10.5px;font-weight:800;color:#b42318;font-variant-numeric:tabular-nums;cursor:pointer;transition:transform .16s ease-out,background-color .16s ease-out}
+.crm-ov-lost-n i{font-size:8.5px;opacity:.85}
 .crm-ov-lost-dot{width:6px;height:6px;border-radius:2px;background:var(--stage-color,#667085)}
 .crm-ov-lost-label:hover,.crm-ov-lost-label:focus-visible,.crm-ov-lost-label[aria-expanded="true"]{background:color-mix(in srgb,#d92d20 12%,var(--fm-surface,#fff));outline:none}
 .crm-ov-lost-n:hover,.crm-ov-lost-n:focus-visible,.crm-ov-lost-n[aria-expanded="true"]{background:color-mix(in srgb,#d92d20 24%,var(--fm-surface,#fff));outline:none;transform:translateY(-1px)}
@@ -331,14 +355,23 @@
 .crm-ov-card-foot{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:8px;border-top:1px solid var(--crm-line,#eaecf0)}
 
 /* Summary */
-.crm-ov-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.crm-ov-summary{container-type:inline-size;container-name:crm-ov-sum}
+.crm-ov-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;align-content:start}
 .crm-ov-stat{display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid var(--crm-line,#eaecf0);border-radius:12px;min-width:0}
 .crm-ov-stat-icon{width:32px;height:32px;flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:9px;background:var(--fm-surface-muted,#f2f4f7);color:var(--crm-muted,#667085)}
 .crm-ov-stat.is-won .crm-ov-stat-icon{background:#ecfdf3;color:#067647}
 .crm-ov-stat.is-lost .crm-ov-stat-icon{background:#fef3f2;color:#b42318}
 .crm-ov-stat-text{display:flex;flex-direction:column;min-width:0}
 .crm-ov-stat-text b{font-size:18px;font-weight:900;color:var(--fm-text,#101828);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.crm-ov-stat-text small{color:var(--crm-muted,#667085);font-size:11.5px;font-weight:700}
+.crm-ov-stat-text small{color:var(--crm-muted,#667085);font-size:11.5px;font-weight:700;line-height:1.25}
+/* A narrow summary: smaller tiles, no icon, so a label stays on its line. */
+@container crm-ov-sum (max-width:420px){
+  .crm-ov-stats{grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px}
+  .crm-ov-stat{padding:6px 9px;gap:0}
+  .crm-ov-stat-icon{display:none}
+  .crm-ov-stat-text b{font-size:16px}
+  .crm-ov-stat-text small{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
 
 /* List */
 .crm-ov-rows{list-style:none;margin:0;padding:0}
@@ -712,7 +745,7 @@
       const n = (s) => counts.get(s.id) || 0;
       const groups = columnsOf(p).map((stages, i) => {
         const shown = stages.filter((s) => n(s) > 0);
-        return shown.length ? `<span class="crm-ov-lost-col" data-ov-lost-col="${prefix}${i}">${shown.map((s) => `<button type="button" class="crm-ov-lost-n" data-ov-lost-stage="${esc(prefix + s.id)}" style="--stage-color:${esc(safeColor(s.color))}" aria-haspopup="dialog" aria-label="${esc(L('ov_lost_from_n', '{n} lost from {stage}', { n: n(s), stage: s.title }))}">${shown.length > 1 ? '<span class="crm-ov-lost-dot" aria-hidden="true"></span>' : ''}−${esc(n(s).toLocaleString())}</button>`).join('')}</span>` : '';
+        return shown.length ? `<span class="crm-ov-lost-col" data-ov-lost-col="${prefix}${i}">${shown.map((s) => `<button type="button" class="crm-ov-lost-n" data-ov-lost-stage="${esc(prefix + s.id)}" style="--stage-color:${esc(safeColor(s.color))}" aria-haspopup="dialog" aria-label="${esc(L('ov_lost_from_n', '{n} lost from {stage}', { n: n(s), stage: s.title }))}">${shown.length > 1 ? '<span class="crm-ov-lost-dot" aria-hidden="true"></span>' : ''}<i class="fas fa-xmark" aria-hidden="true"></i>${esc(n(s).toLocaleString())}</button>`).join('')}</span>` : '';
       }).join('');
       return `<div class="crm-ov-lost${prefix ? ' is-linked' : ''}" data-ov-lane="${prefix}">${groups}<button type="button" class="crm-ov-lost-label" data-ov-lost="${prefix}" aria-haspopup="dialog" aria-label="${esc(`${full}: ${Number(lost.total || 0).toLocaleString()}`)}"><i class="fas fa-circle-xmark" aria-hidden="true"></i><span class="is-full">${esc(full)}</span><span class="is-short">${esc(L('ov_lost_short', 'Lost'))}</span><b>${esc(Number(lost.total || 0).toLocaleString())}</b></button></div>`;
     }
@@ -756,7 +789,8 @@
       const segs = [...surface.children].filter((c) => c.classList.contains('crm-ov-seg'));
       const width = host.clientWidth;
       let nextDown = width <= NARROW;
-      if (!nextDown && down) nextDown = !(needed && width >= needed);
+      // Down because it did not fit: back across once the width it needed is there (down only for narrowness: try).
+      if (!nextDown && down && needed) nextDown = width < needed;
       if (!nextDown && surface.classList.contains('is-vertical')) surface.classList.remove('is-vertical');
       if (!nextDown) {
         // A level wider than the widget even on a row of its own: the stages run down instead of scrolling sideways.
@@ -771,6 +805,18 @@
       let stacked = false;
       segs.forEach((s, i) => { const wrapped = !down && i > 0 && s.offsetTop > segs[i - 1].offsetTop + 2; toggle(s, 'is-wrapped', wrapped); stacked ||= wrapped; });
       toggle(surface, 'is-stacked', stacked);
+      // Filling the overview's height: the rows share the scroller's height (never below a readable row).
+      const scroller = surface.parentElement, filling = !down && !!host.closest('.crm-ov.is-fill');
+      let fill = '';
+      if (filling) {
+        const tops = new Set(segs.map((s) => s.offsetTop)), rows = tops.size || 1;
+        const pad = parseFloat(getComputedStyle(surface).paddingTop) + parseFloat(getComputedStyle(surface).paddingBottom);
+        const each = (scroller.clientHeight - pad - (rows - 1) * 42) / rows;
+        // Never shorter than the exits need (they would be cut): the scroller scrolls on a short screen instead.
+        const exits = Math.max(0, ...segs.map((s) => [...s.querySelectorAll(':scope .crm-ov-exits')].reduce((m, e) => { const kids = [...e.children]; const shown = kids.filter((k) => k.offsetHeight > 0), cs = getComputedStyle(s); return Math.max(m, shown.reduce((h, k) => h + k.offsetHeight, 0) + Math.max(0, shown.length - 1) * (parseFloat(getComputedStyle(e).rowGap) || 0) + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom)); }, 0)));
+        fill = `${Math.round(Math.min(420, Math.max(rows > 1 ? 120 : 130, exits + 4, each)))}px`;
+      }
+      if (surface.style.getPropertyValue('--ov-fill') !== fill) { if (fill) surface.style.setProperty('--ov-fill', fill); else surface.style.removeProperty('--ov-fill'); }
       for (const el of surface.querySelectorAll('.crm-ov-stage, .crm-ov-node:not(.is-exit)')) {
         const node = el.classList.contains('crm-ov-node');
         const chars = (el.querySelector('.is-full')?.textContent || '').length;
@@ -793,7 +839,7 @@
     function drawArrows(){
       raf = 0;
       const lv = levels(); const surface = host.querySelector('.crm-ov-surface'); const svg = surface?.querySelector('.crm-ov-arrows');
-      if (!lv.length || !svg) return;
+      if (!lv.length || !svg || !host.clientWidth) return;
       const flow = ctx.style === 'flowchart';
       if (svg.getAttribute('width') !== '0') { svg.setAttribute('width', '0'); svg.setAttribute('height', '0'); }
       fit(surface);
@@ -1226,10 +1272,13 @@
   }
 
   const T = (key, fallback) => (L) => L(key, fallback);
-  registerWidget('pipeline', { title: T('ov_w_pipeline', 'Pipeline'), icon: 'fa-diagram-next', styles: [{ id: 'board', label: T('ov_style_board', 'Board') }, { id: 'flowchart', label: T('ov_style_flowchart', 'Flowchart') }], defaultStyle: 'board', mount: mountPipeline });
-  registerWidget('summary', { title: T('ov_w_summary', 'Summary'), icon: 'fa-gauge-high', styles: [{ id: 'stats', label: T('ov_style_stats', 'Numbers') }], defaultStyle: 'stats', mount: mountSummary });
-  registerWidget('list', { title: T('ov_w_list', 'List'), icon: 'fa-list', styles: [{ id: 'compact', label: T('ov_style_compact', 'Compact') }], defaultStyle: 'compact', mount: mountList });
-  registerWidget('automations', { title: T('ov_w_automations', 'Automations'), icon: 'fa-bolt', styles: [{ id: 'words', label: T('ov_style_words', 'In words') }], defaultStyle: 'words', mount: mountAutomations });
+  // height: how a widget shares the overview's height: { grow: weight, min: px } or { fixed: true } (its natural height).
+  // key(ctx): the number shown in its header bar when minimized.
+  const rowsKey = (ctx) => { const r = obj(ctx.result); return Number(r.total ?? arr(r.rows).length); };
+  registerWidget('pipeline', { title: T('ov_w_pipeline', 'Pipeline'), icon: 'fa-diagram-next', height: { grow: 2, min: 210 }, key: (ctx) => ctx.L('ov_key_in_pipeline', '{n} in the pipeline', { n: rowsKey(ctx).toLocaleString() }), styles: [{ id: 'board', label: T('ov_style_board', 'Board') }, { id: 'flowchart', label: T('ov_style_flowchart', 'Flowchart') }], defaultStyle: 'board', mount: mountPipeline });
+  registerWidget('summary', { title: T('ov_w_summary', 'Summary'), icon: 'fa-gauge-high', height: { grow: 1, min: 110 }, key: (ctx) => ctx.L('ov_key_in_view', '{n} in this view', { n: rowsKey(ctx).toLocaleString() }), styles: [{ id: 'stats', label: T('ov_style_stats', 'Numbers') }], defaultStyle: 'stats', mount: mountSummary });
+  registerWidget('list', { title: T('ov_w_list', 'List'), icon: 'fa-list', height: { grow: 1, min: 110 }, key: (ctx) => ctx.L('ov_key_rows', '{n} rows', { n: rowsKey(ctx).toLocaleString() }), styles: [{ id: 'compact', label: T('ov_style_compact', 'Compact') }], defaultStyle: 'compact', mount: mountList });
+  registerWidget('automations', { title: T('ov_w_automations', 'Automations'), icon: 'fa-bolt', height: { grow: 1, min: 120 }, styles: [{ id: 'words', label: T('ov_style_words', 'In words') }], defaultStyle: 'words', mount: mountAutomations });
 
   // ---- The overview: rows of widgets with their menus ------------------------------------------------------------------
   /**
@@ -1279,11 +1328,23 @@
       }
       options.showRows?.(patch);
     }
-    function change(next){ closeMenu(); options.change(next.map((w) => ({ id: w.id, kind: w.kind, style: w.style || '', span: w.span, ...(w.options ? { options: w.options } : {}) }))); }
+    function change(next){ closeMenu(); options.change(next.map((w) => ({ id: w.id, kind: w.kind, style: w.style || '', span: w.span, ...(w.minimized ? { minimized: true } : {}), ...(w.options ? { options: w.options } : {}) }))); }
+    /** Minimize or restore a widget: an ordinary view change; the body fades first (not with reduced motion). */
+    function setMinimized(id, on){
+      const next = widgets(), at = next.findIndex((x) => x.id === id); if (at < 0) return;
+      next[at] = { ...next[at], minimized: on };
+      if (!on) next[at] = Object.fromEntries(Object.entries(next[at]).filter(([k]) => k !== 'minimized'));
+      const tile = instances.get(id)?.tile;
+      const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+      if (on && tile && !still) { tile.classList.add('is-collapsing'); setTimeout(() => { tile.classList.remove('is-collapsing'); change(next); }, 140); return; }
+      if (!on && tile && !still) { expanding.add(id); }
+      change(next);
+    }
+    const expanding = new Set();
 
     function tileHtml(w){
       const def = registry.get(w.kind);
-      return `<header class="crm-ov-tile-head"><span class="crm-ov-tile-icon"><i class="fas ${esc(def?.icon || 'fa-square')}" aria-hidden="true"></i></span><h3>${esc(titleOf(w.kind))}</h3><div class="crm-ov-tile-tools" data-ov-head></div><button type="button" class="crm-btn icon ghost small crm-ov-dots" data-ov-menu="${esc(w.id)}" aria-haspopup="menu" aria-label="${esc(L('ov_widget_menu', '{name} options', { name: titleOf(w.kind) }))}" title="${esc(L('ov_widget_options', 'Widget options'))}"><i class="fas fa-ellipsis" aria-hidden="true"></i></button></header><div class="crm-ov-tile-body"></div>`;
+      return `<header class="crm-ov-tile-head"><span class="crm-ov-tile-icon"><i class="fas ${esc(def?.icon || 'fa-square')}" aria-hidden="true"></i></span><h3>${esc(titleOf(w.kind))}</h3><span class="crm-ov-tile-key" data-ov-key></span><div class="crm-ov-tile-tools" data-ov-head></div><button type="button" class="crm-btn icon ghost small crm-ov-restore" data-ov-restore="${esc(w.id)}" aria-label="${esc(L('ov_restore_name', 'Restore {name}', { name: titleOf(w.kind) }))}" title="${esc(L('ov_restore', 'Restore'))}"><i class="fas fa-chevron-down" aria-hidden="true"></i></button><button type="button" class="crm-btn icon ghost small crm-ov-dots" data-ov-menu="${esc(w.id)}" aria-haspopup="menu" aria-label="${esc(L('ov_widget_menu', '{name} options', { name: titleOf(w.kind) }))}" title="${esc(L('ov_widget_options', 'Widget options'))}"><i class="fas fa-ellipsis" aria-hidden="true"></i></button></header><div class="crm-ov-tile-body"></div>`;
     }
     function render(){
       const list = widgets();
@@ -1300,6 +1361,8 @@
           instances.set(w.id, inst);
         }
         inst.tile.dataset.ovKind = w.kind; inst.tile.dataset.ovSpan = w.span;
+        if (inst.tile.classList.contains('is-min') !== !!w.minimized) inst.tile.classList.toggle('is-min', !!w.minimized);
+        if (expanding.delete(w.id)) { inst.tile.classList.add('is-expanding'); setTimeout(() => inst.tile.classList.remove('is-expanding'), 220); }
         if (grid.children[i] !== inst.tile) grid.insertBefore(inst.tile, grid.children[i] || null);
         const style = styleOf(w);
         inst.tile.dataset.ovStyle = style;
@@ -1310,6 +1373,8 @@
         if (inst.handle && inst.style !== style) { try { inst.handle.destroy?.(); } catch (_) {} inst.handle = null; inst.body.innerHTML = ''; inst.body.className = 'crm-ov-tile-body'; }
         inst.style = style;
         const ctx = ctxFor(w, inst.body);
+        const keyEl = inst.tile.querySelector('[data-ov-key]'), key = w.minimized && registry.get(w.kind).key ? text(registry.get(w.kind).key(ctx)) : '';
+        if (keyEl && keyEl.textContent !== key) keyEl.textContent = key;
         try {
           if (!inst.handle) inst.handle = registry.get(w.kind).mount(inst.body, ctx) || {};
           else inst.handle.update?.(ctx);
@@ -1320,7 +1385,45 @@
       let open = false;
       for (const w of list) { const t = instances.get(w.id)?.tile; if (!t) continue; if (w.span === 'half') { t.dataset.ovPair = open ? 'right' : 'left'; open = !open; } else { delete t.dataset.ovPair; open = false; } }
       root.querySelector('[data-ov-add-bottom]').hidden = list.length >= MAX_WIDGETS;
+      scheduleRows();
     }
+
+    // ---- Sharing the height ----
+    // Rows follow the pairing above (a full widget, or two halves). Each row's track comes from what its widgets'
+    // kinds declare: a minimized row or a fixed widget keeps its natural height; a growing one gets
+    // minmax(min, weight fr). Below the room the minimums need, or in a narrow panel (halves stack), the overview falls
+    // back to natural heights and the page scrolls. Written only when it changes.
+    let rowsRaf = 0, rowsSig = '';
+    const scheduleRows = () => { if (!rowsRaf) rowsRaf = requestAnimationFrame(layoutRows); };
+    function layoutRows(){
+      rowsRaf = 0;
+      const list = widgets(), rows = [];
+      let open = false;
+      for (const w of list) { if (w.span === 'half' && open) { rows[rows.length - 1].push(w); open = false; } else { rows.push([w]); open = w.span === 'half'; } }
+      const gap = 12, foot = root.querySelector('.crm-ov-foot');
+      // The height is the scrolling content area's (the mount node itself is as tall as what it holds).
+      const box = frame(), style = getComputedStyle(root), avail = box.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - (foot?.hidden ? 0 : foot.offsetHeight + 8);
+      const narrow = grid.clientWidth <= 620;
+      let need = (rows.length - 1) * gap, grows = 0;
+      const tracks = rows.map((row) => {
+        const live = row.filter((w) => !w.minimized), heights = live.map((w) => obj(registry.get(w.kind)?.height)).filter((h) => Number(h.grow) > 0);
+        const natural = Math.max(0, ...row.map((w) => instances.get(w.id)?.tile.offsetHeight || 0));
+        if (!heights.length) { need += natural; return 'auto'; }
+        const min = Math.max(...heights.map((h) => Number(h.min) || 120)), weight = Math.max(...heights.map((h) => Number(h.grow)));
+        need += min; grows++;
+        return `minmax(${min}px, ${weight}fr)`;
+      });
+      const fill = !narrow && grows > 0 && avail >= need;
+      const next = fill ? JSON.stringify([tracks, Math.floor(avail)]) : '';
+      if (next === rowsSig) return;
+      rowsSig = next;
+      root.classList.toggle('is-fill', fill);
+      root.style.height = fill ? `${box.clientHeight}px` : '';
+      grid.style.gridTemplateRows = fill ? tracks.join(' ') : '';
+    }
+    const sizer = typeof ResizeObserver === 'function' ? new ResizeObserver(scheduleRows) : null;
+    const frame = () => host.closest('.crm-content') || host;
+    sizer?.observe(frame());
     function destroyInstance(id){ const inst = instances.get(id); if (!inst) return; try { inst.handle?.destroy?.(); } catch (_) {} inst.tile.remove(); instances.delete(id); }
     function updateAll(){ render(); }
 
@@ -1355,6 +1458,7 @@
           <h5>${esc(L('ov_arrange', 'Arrange'))}</h5>
           ${i > 0 ? item('data-ov-move="-1"', 'fa-arrow-up', L('ov_move_up', 'Move up')) : ''}
           ${i < list.length - 1 ? item('data-ov-move="1"', 'fa-arrow-down', L('ov_move_down', 'Move down')) : ''}
+          ${w.minimized ? item('data-ov-minimize="0"', 'fa-chevron-down', L('ov_restore', 'Restore')) : item('data-ov-minimize="1"', 'fa-chevron-up', L('ov_minimize', 'Minimize'))}
           ${list.length > 1 ? item('data-ov-remove', 'fa-trash-can', L('ov_remove', 'Remove')) : ''}
           ${list.length < MAX_WIDGETS ? `<h5>${esc(L('ov_add_widget', 'Add widget'))}</h5>${addItems}` : ''}`;
       } else el.innerHTML = `<h5>${esc(L('ov_add_widget', 'Add widget'))}</h5>${addItems}`;
@@ -1374,6 +1478,7 @@
         if (d.ovStyle) { next[at] = { ...next[at], style: d.ovStyle }; return change(next); }
         if (d.ovSpan) { next[at] = { ...next[at], span: d.ovSpan }; return change(next); }
         if (d.ovMove) { const to = at + Number(d.ovMove); const [x] = next.splice(at, 1); next.splice(to, 0, x); return change(next); }
+        if (d.ovMinimize) { closeMenu(); return setMinimized(widgetId, d.ovMinimize === '1'); }
         if (d.ovRemove !== undefined) { next.splice(at, 1); return change(next); }
         if (d.ovAdd) {
           const ids = new Set(next.map((x) => x.id)); let n = next.length + 1; while (ids.has(`w${n}`)) n++;
@@ -1392,6 +1497,8 @@
     root.addEventListener('click', (event) => {
       const dots = event.target.closest('[data-ov-menu]');
       if (dots) { if (menu?.widgetId === dots.dataset.ovMenu) closeMenu(); else openMenu(dots, dots.dataset.ovMenu); return; }
+      const restore = event.target.closest('[data-ov-restore]');
+      if (restore) { setMinimized(restore.dataset.ovRestore, false); return; }
       const add = event.target.closest('[data-ov-add-bottom]');
       if (add) { if (menu && !menu.widgetId) closeMenu(); else openMenu(add, ''); }
     });
@@ -1404,7 +1511,7 @@
       update(){ readMapIfNeeded(); render(); },
       /** The map is stale (a card moved, an automation changed). */
       invalidate(){ mapKey = ''; readMapIfNeeded(); },
-      destroy(){ closeMenu(); listeners.delete(onRegistered); document.removeEventListener('pointerdown', outside, true); for (const id of [...instances.keys()]) destroyInstance(id); root.remove(); }
+      destroy(){ closeMenu(); sizer?.disconnect(); if (rowsRaf) cancelAnimationFrame(rowsRaf); listeners.delete(onRegistered); document.removeEventListener('pointerdown', outside, true); for (const id of [...instances.keys()]) destroyInstance(id); root.remove(); }
     };
   }
 
