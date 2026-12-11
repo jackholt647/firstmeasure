@@ -75,7 +75,7 @@ async function emitDueNodeTimers(now: number) {
 }
 
 /** YYYY-MM-DD, MM-DD (yearly) or M/D[/YYYY] to [year, month, day]; year 0 when none is given. */
-function dateParts(value: string): [number, number, number] | null {
+export function dateParts(value: string): [number, number, number] | null {
   const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(value) || /^-{0,2}()(\d{1,2})-(\d{1,2})$/.exec(value);
   if (iso) return [Number(iso[1] || 0), Number(iso[2]), Number(iso[3])];
   const us = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/.exec(value);
@@ -212,6 +212,9 @@ export async function runWorkSchedulerTick(options: { cron?: boolean } = {}) {
     // Cron rules only need minute resolution — sweep every 12th tick (~60s).
     if (options.cron === true || tickCount % 12 === 0) {
       emitted += await emitDueCronRules().catch((error) => { console.error("work scheduler: cron rules failed", error); return 0; });
+      // CRM scheduled actions whose time has come run once each, as whoever scheduled them (crm/scheduled-actions.ts).
+      // Not awaited: a large run resolves thousands of rows and must not hold the due-work sweep; it guards itself.
+      void import("../crm/scheduled-actions.js").then((m) => m.sweepScheduledActions()).catch((error) => console.error("crm scheduled actions failed", error));
       // A person still on the clock long after a day's work gets one reminder per shift (workforce/crew_notifications.ts).
       await (await import("../workforce/crew_notifications.js")).remindLongShifts().catch((error) => console.error("crew clock reminders failed", error));
     }

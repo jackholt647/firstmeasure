@@ -16,6 +16,7 @@ import { readRouting, saveRouting, ROUTING_PROGRAM, SCORING_PROGRAM, ROUTING_FIE
 import { contactRulesAsRules, readContactRules, saveContactRules } from "./contact-rules.js";
 import { ensureCrmConversation } from "./assistant.js";
 import { automationTotals, leadAutomationActivity } from "./automation-activity.js";
+import { SCHEDULABLE_ACTIONS, upcomingContactDates, createScheduledAction, deleteScheduledAction, listOrganizationScheduledActions, listScheduledActions, updateScheduledAction } from "./scheduled-actions.js";
 import { rowAccess } from "./records.js";
 import { listDocuments, readDocument } from "../platform/storage.js";
 import { notFound } from "../platform/errors.js";
@@ -138,6 +139,40 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     const orgId = param(request, "orgId");
     const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, capability: "crm.views" });
     return { ok: true, ...(await setViewPreference(ctx, param(request, "viewId"), request.body)) };
+  });
+
+  // ---- Scheduled actions (docs/architecture/crm-overview.md, "Schedule widget and scheduled actions") ----
+  app.get("/organizations/:orgId/views/:viewId/scheduled-actions", async request => {
+    const orgId = param(request, "orgId");
+    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, capability: "crm.views" });
+    const viewId = param(request, "viewId"), scheduled = await listScheduledActions(ctx, viewId);
+    // `?dates=<days>` adds contact date automations (birthdays) that fall in the next days, for light markers.
+    const days = Math.min(400, Math.max(0, Number(object(request.query).dates) || 0));
+    const contactDates = days ? await upcomingContactDates(ctx, viewId, days).catch(() => []) : [];
+    return { ok: true, scheduled_actions: scheduled, contact_dates: contactDates, schedulable: SCHEDULABLE_ACTIONS, can_share: canManageSharedViews(ctx), user_id: ctx.userId };
+  });
+  app.post("/organizations/:orgId/views/:viewId/scheduled-actions", async (request, reply) => {
+    const orgId = param(request, "orgId");
+    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, capability: "crm.views" });
+    reply.code(201);
+    return { ok: true, scheduled_action: await createScheduledAction(ctx, param(request, "viewId"), request.body) };
+  });
+  app.patch("/organizations/:orgId/views/:viewId/scheduled-actions/:scheduleId", async request => {
+    const orgId = param(request, "orgId");
+    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, capability: "crm.views" });
+    return { ok: true, scheduled_action: await updateScheduledAction(ctx, param(request, "viewId"), param(request, "scheduleId"), request.body) };
+  });
+  app.delete("/organizations/:orgId/views/:viewId/scheduled-actions/:scheduleId", async request => {
+    const orgId = param(request, "orgId");
+    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, capability: "crm.views" });
+    const raw = text(object(request.query).expected_revision);
+    return { ok: true, ...(await deleteScheduledAction(ctx, param(request, "viewId"), param(request, "scheduleId"), raw ? Number(raw) : undefined)) };
+  });
+  app.get("/organizations/:orgId/scheduled-actions", async request => {
+    const orgId = param(request, "orgId");
+    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, capability: "crm.views" });
+    const query = object(request.query);
+    return { ok: true, scheduled_actions: await listOrganizationScheduledActions(ctx, { from: text(query.from), to: text(query.to) }) };
   });
 
   /** The person's private assistant conversation the CRM tab's AI bar used (crm/assistant.ts; no longer opened since GP-362). */

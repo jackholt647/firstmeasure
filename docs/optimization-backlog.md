@@ -1224,3 +1224,17 @@ project's portal request id on a per-project record when the portal send is reco
 
 **Why it can wait.** An organization asks for feedback at most once per project, so the collection grows with
 finished projects (hundreds), and the read runs once per portal view, not on a timer.
+
+## Schedule widget contact dates read the view and every contact
+
+**Today.** The CRM overview's schedule widget asks for contact date automations in range
+(`GET .../views/:viewId/scheduled-actions?dates=<days>`, `upcomingContactDates` in `crm/scheduled-actions.ts`): when
+the organization has a rule on a contact date, it reads the view's rows and every contact, then counts per day in code.
+It runs once each time the widget loads.
+
+**Where the change goes.** The same month-day index on contact dates as "Contact date rules read every contact", queried
+for the range and joined to the view's contact ids.
+
+**Why it can wait.** It runs only for organizations with a contact date rule, once per widget load, and reads what the
+view's own query already reads.
+
