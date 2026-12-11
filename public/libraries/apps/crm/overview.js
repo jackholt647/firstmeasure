@@ -56,7 +56,7 @@
 /* Filling the height (set by the layout pass when the content area is tall enough): the rows share it by what each
    widget kind declares (natural, or grow with a weight above a minimum); the page never scrolls. */
 .crm-ov.is-fill{display:flex;flex-direction:column;min-height:0}
-.crm-ov.is-fill>.crm-ov-grid{flex:1 1 0;min-height:0}
+.crm-ov.is-fill>.crm-ov-grid{flex:1 1 0;min-height:0;align-content:start}
 .crm-ov.is-fill>.crm-ov-foot{padding-top:6px}
 .crm-ov.is-fill .crm-ov-tile{min-height:0;overflow:hidden}
 .crm-ov.is-fill .crm-ov-tile[data-ov-span="half"] .crm-ov-tile-body{flex:1 1 0;height:auto;min-height:0}
@@ -364,6 +364,14 @@
 .crm-ov-stat-text{display:flex;flex-direction:column;min-width:0}
 .crm-ov-stat-text b{font-size:18px;font-weight:900;color:var(--fm-text,#101828);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .crm-ov-stat-text small{color:var(--crm-muted,#667085);font-size:11.5px;font-weight:700;line-height:1.25}
+/* Compact (chosen by the widget when the tiles do not fit its height): number over label, no icon box. */
+.crm-ov-stats.is-compact{grid-template-columns:repeat(var(--cols,6),minmax(0,1fr));gap:6px}
+.crm-ov-stats.is-compact .crm-ov-stat{padding:5px 8px;gap:0}
+.crm-ov-stats.is-compact .crm-ov-stat-icon{display:none}
+.crm-ov-stats.is-compact .crm-ov-stat-text b{font-size:16px;line-height:1.2}
+.crm-ov-stats.is-compact .crm-ov-stat-text small{font-size:11px;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.4em;hyphens:auto;overflow-wrap:anywhere}
+.crm-ov-stat-text .is-short,.crm-ov-stats.is-compact .crm-ov-stat-text .is-full{display:none}
+.crm-ov-stats.is-compact .crm-ov-stat-text .is-short{display:inline}
 /* A narrow summary: smaller tiles, no icon, so a label stays on its line. */
 @container crm-ov-sum (max-width:420px){
   .crm-ov-stats{grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px}
@@ -785,6 +793,11 @@
      * their parent; and each tile's size class (a narrow tile abbreviates its count, a low one drops its footer, a tiny
      * one is a single line). A change here is followed by the arrows' own read of the settled layout.
      */
+    /** The height a level's exits column needs (its pills and gaps, and the level's padding). */
+    function exitsNeed(s){
+      return [...s.querySelectorAll(':scope .crm-ov-exits')].reduce((m, e) => { const shown = [...e.children].filter((k) => k.offsetHeight > 0), cs = getComputedStyle(s); return Math.max(m, shown.reduce((h, k) => h + k.offsetHeight, 0) + Math.max(0, shown.length - 1) * (parseFloat(getComputedStyle(e).rowGap) || 0) + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom)); }, 0);
+    }
+    let wanted = 0;
     function fit(surface){
       const segs = [...surface.children].filter((c) => c.classList.contains('crm-ov-seg'));
       const width = host.clientWidth;
@@ -813,9 +826,23 @@
         const pad = parseFloat(getComputedStyle(surface).paddingTop) + parseFloat(getComputedStyle(surface).paddingBottom);
         const each = (scroller.clientHeight - pad - (rows - 1) * 42) / rows;
         // Never shorter than the exits need (they would be cut): the scroller scrolls on a short screen instead.
-        const exits = Math.max(0, ...segs.map((s) => [...s.querySelectorAll(':scope .crm-ov-exits')].reduce((m, e) => { const kids = [...e.children]; const shown = kids.filter((k) => k.offsetHeight > 0), cs = getComputedStyle(s); return Math.max(m, shown.reduce((h, k) => h + k.offsetHeight, 0) + Math.max(0, shown.length - 1) * (parseFloat(getComputedStyle(e).rowGap) || 0) + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom)); }, 0)));
+        const exits = Math.max(0, ...segs.map(exitsNeed));
         fill = `${Math.round(Math.min(420, Math.max(rows > 1 ? 120 : 130, exits + 4, each)))}px`;
       }
+      // What the levels can use at their natural row height (the overview caps the widget's growth at it).
+      let want = 0;
+      if (!down) {
+        const cs = getComputedStyle(surface), base = parseFloat(cs.getPropertyValue('--ov-row')) || 180, flowing = surface.classList.contains('crm-ov-flow');
+        const byRow = new Map();
+        for (const s of segs) {
+          let h;
+          if (flowing) { const r = s.getBoundingClientRect(); h = Math.max(0, ...[...s.children].filter((k) => !k.matches('svg, .crm-ov-lost, .crm-ov-seam')).map((k) => k.getBoundingClientRect().bottom - r.top)) + parseFloat(getComputedStyle(s).paddingBottom); h = Math.max(h, s.classList.contains('has-lost') ? 164 : 0); }
+          else h = Math.max(base, exitsNeed(s) + 4);
+          byRow.set(s.offsetTop, Math.max(byRow.get(s.offsetTop) || 0, h));
+        }
+        want = Math.ceil([...byRow.values()].reduce((n, h) => n + h, 0) + (byRow.size - 1) * 42 + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + host.clientHeight - scroller.clientHeight);
+      }
+      if (want !== wanted) { wanted = want; ctx.relayout?.(); }
       if (surface.style.getPropertyValue('--ov-fill') !== fill) { if (fill) surface.style.setProperty('--ov-fill', fill); else surface.style.removeProperty('--ov-fill'); }
       for (const el of surface.querySelectorAll('.crm-ov-stage, .crm-ov-node:not(.is-exit)')) {
         const node = el.classList.contains('crm-ov-node');
@@ -1156,6 +1183,8 @@
     render();
     let last = '';
     return {
+      /** The body height the levels can use (0 until measured, or running down the widget). */
+      preferredHeight: () => wanted,
       update(next){
         const key = JSON.stringify([next.style, [...arr(next.map?.pipelines), ...arr(next.map?.linked)].map((p) => [p.id, p.stages.map((s) => [s.id, s.count, s.value_cents, s.avg_days_in_stage, s.column, s.automations]), p.edges, p.exits, p.entry, p.lost]), pipelinesOf(next).map((p) => [p.id, p.stages.map((s) => [s.id, s.count, s.value_cents])])]);
         ctx = next;
@@ -1184,7 +1213,7 @@
       const autos = ctx.map ? arr(ctx.map.pipelines).reduce((n, p) => n + arr(p.stages).reduce((m, s) => m + (Number(obj(s.automations).total) || 0), 0) + (Number(obj(p.entry).automations) || 0), 0) : null;
       const out = [
         { icon: 'fa-list', label: L('ov_stat_rows', 'In this view'), value: Number(result.total ?? rows.length).toLocaleString() },
-        ...(value ? [{ icon: 'fa-dollar-sign', label: L('ov_stat_value', 'Value'), value: money(value) }] : []),
+        ...(value ? [{ icon: 'fa-dollar-sign', label: L('ov_stat_value', 'Value'), value: money(value), short: shortMoney(value) }] : []),
         { icon: 'fa-seedling', label: L('ov_stat_new', 'New in 30 days'), value: recent('created_at').toLocaleString() }
       ];
       if (collection === 'opportunities') {
@@ -1198,10 +1227,33 @@
     function render(){
       const list = stats();
       const key = JSON.stringify(list); if (key === last) return; last = key;
-      host.innerHTML = `<div class="crm-ov-stats">${list.map((s) => `<div class="crm-ov-stat${s.tone ? ` is-${s.tone}` : ''}"><span class="crm-ov-stat-icon"><i class="fas ${s.icon}" aria-hidden="true"></i></span><span class="crm-ov-stat-text"><b>${escHtml(s.value)}</b><small>${escHtml(s.label)}</small></span></div>`).join('')}</div>`;
+      host.innerHTML = `<div class="crm-ov-stats">${list.map((s) => `<div class="crm-ov-stat${s.tone ? ` is-${s.tone}` : ''}"><span class="crm-ov-stat-icon"><i class="fas ${s.icon}" aria-hidden="true"></i></span><span class="crm-ov-stat-text"><b>${s.short ? `<span class="is-full">${escHtml(s.value)}</span><span class="is-short">${escHtml(s.short)}</span>` : escHtml(s.value)}</b><small>${escHtml(s.label)}</small></span></div>`).join('')}</div>`;
+      sig = ''; arrange();
     }
+    // Every number is shown at the height the widget gets, by reflowing, never by scrolling inside: the tiles with
+    // icons when they fit, otherwise compact stats (number over label) in as few rows as the width allows.
+    const COMPACT_MIN = 76, COMPACT_GAP = 6;
+    let sig = '', compactTile = 44, minWanted = 0;
+    const pad = () => { const cs = getComputedStyle(host); return { x: parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight), y: parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) }; };
+    const compactCols = (width, n) => Math.max(1, Math.min(n, Math.floor((width + COMPACT_GAP) / (COMPACT_MIN + COMPACT_GAP))));
+    function arrange(){
+      const grid = host.querySelector('.crm-ov-stats'); if (!grid || !host.clientWidth) return;
+      const n = grid.children.length, p = pad(), width = host.clientWidth - p.x, height = host.clientHeight - p.y;
+      const key = [n, Math.round(width), Math.round(height)].join(); if (key === sig) return; sig = key;
+      // Try the tiles with icons; compact when they do not fit the height.
+      if (grid.classList.contains('is-compact')) { grid.classList.remove('is-compact'); grid.style.removeProperty('--cols'); }
+      let compact = grid.scrollHeight > height + 1;
+      const cols = compactCols(width, n);
+      if (compact) { grid.classList.add('is-compact'); grid.style.setProperty('--cols', String(cols)); compactTile = grid.firstElementChild?.offsetHeight || compactTile; }
+      // The least height the compact layout needs at this width: the overview's minimum for this widget.
+      const rows = Math.ceil(n / compactCols(width, n));
+      const want = Math.ceil(p.y + rows * compactTile + (rows - 1) * COMPACT_GAP);
+      if (want !== minWanted) { minWanted = want; ctx.relayout?.(); }
+    }
+    const sizer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => arrange()) : null;
+    sizer?.observe(host);
     render();
-    return { update(next){ ctx = next; render(); }, destroy(){ host.innerHTML = ''; } };
+    return { minHeight: () => minWanted, update(next){ ctx = next; render(); arrange(); }, destroy(){ sizer?.disconnect(); host.innerHTML = ''; } };
   }
 
   // ---- List widget ---------------------------------------------------------------------------------------------------
@@ -1275,7 +1327,7 @@
   // height: how a widget shares the overview's height: { grow: weight, min: px } or { fixed: true } (its natural height).
   // key(ctx): the number shown in its header bar when minimized.
   const rowsKey = (ctx) => { const r = obj(ctx.result); return Number(r.total ?? arr(r.rows).length); };
-  registerWidget('pipeline', { title: T('ov_w_pipeline', 'Pipeline'), icon: 'fa-diagram-next', height: { grow: 2, min: 210 }, key: (ctx) => ctx.L('ov_key_in_pipeline', '{n} in the pipeline', { n: rowsKey(ctx).toLocaleString() }), styles: [{ id: 'board', label: T('ov_style_board', 'Board') }, { id: 'flowchart', label: T('ov_style_flowchart', 'Flowchart') }], defaultStyle: 'board', mount: mountPipeline });
+  registerWidget('pipeline', { title: T('ov_w_pipeline', 'Pipeline'), icon: 'fa-diagram-next', height: { grow: 2, min: 195 }, key: (ctx) => ctx.L('ov_key_in_pipeline', '{n} in the pipeline', { n: rowsKey(ctx).toLocaleString() }), styles: [{ id: 'board', label: T('ov_style_board', 'Board') }, { id: 'flowchart', label: T('ov_style_flowchart', 'Flowchart') }], defaultStyle: 'board', mount: mountPipeline });
   registerWidget('summary', { title: T('ov_w_summary', 'Summary'), icon: 'fa-gauge-high', height: { grow: 1, min: 110 }, key: (ctx) => ctx.L('ov_key_in_view', '{n} in this view', { n: rowsKey(ctx).toLocaleString() }), styles: [{ id: 'stats', label: T('ov_style_stats', 'Numbers') }], defaultStyle: 'stats', mount: mountSummary });
   registerWidget('list', { title: T('ov_w_list', 'List'), icon: 'fa-list', height: { grow: 1, min: 110 }, key: (ctx) => ctx.L('ov_key_rows', '{n} rows', { n: rowsKey(ctx).toLocaleString() }), styles: [{ id: 'compact', label: T('ov_style_compact', 'Compact') }], defaultStyle: 'compact', mount: mountList });
   registerWidget('automations', { title: T('ov_w_automations', 'Automations'), icon: 'fa-bolt', height: { grow: 1, min: 120 }, styles: [{ id: 'words', label: T('ov_style_words', 'In words') }], defaultStyle: 'words', mount: mountAutomations });
@@ -1314,6 +1366,8 @@
         // The leads lost lately: the "Lost in the last 30 days" view, or the same filter on this one.
         showLost: () => options.showLost ? options.showLost() : showRows(null),
         clearFocus: () => { focus = null; updateAll(); },
+        // The widget's wanted heights changed (preferredHeight / minHeight on its handle): share the height again.
+        relayout: () => scheduleRows(),
         refresh: () => options.refresh?.()
       };
     }
@@ -1404,16 +1458,44 @@
       // The height is the scrolling content area's (the mount node itself is as tall as what it holds).
       const box = frame(), style = getComputedStyle(root), avail = box.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - (foot?.hidden ? 0 : foot.offsetHeight + 8);
       const narrow = grid.clientWidth <= 620;
-      let need = (rows.length - 1) * gap, grows = 0;
-      const tracks = rows.map((row) => {
-        const live = row.filter((w) => !w.minimized), heights = live.map((w) => obj(registry.get(w.kind)?.height)).filter((h) => Number(h.grow) > 0);
-        const natural = Math.max(0, ...row.map((w) => instances.get(w.id)?.tile.offsetHeight || 0));
-        if (!heights.length) { need += natural; return 'auto'; }
-        const min = Math.max(...heights.map((h) => Number(h.min) || 120)), weight = Math.max(...heights.map((h) => Number(h.grow)));
-        need += min; grows++;
-        return `minmax(${min}px, ${weight}fr)`;
+      // Each growing row: its minimum (the kind's, or more when the widget says its compact layout needs more), its
+      // weight, and its cap (what its content can use, when the widget says; the rest goes to the other rows).
+      let fixed = (rows.length - 1) * gap;
+      const spec = rows.map((row) => {
+        const live = row.filter((w) => !w.minimized && Number(obj(registry.get(w.kind)?.height).grow) > 0);
+        if (!live.length) { fixed += Math.max(0, ...row.map((w) => instances.get(w.id)?.tile.offsetHeight || 0)); return null; }
+        let min = 0, cap = 0, weight = 0;
+        for (const w of live) {
+          const h = obj(registry.get(w.kind).height), inst = instances.get(w.id);
+          const over = inst ? inst.tile.offsetHeight - inst.body.offsetHeight : 0;
+          const wantMin = Number(inst?.handle?.minHeight?.()) || 0, wantMax = Number(inst?.handle?.preferredHeight?.()) || 0;
+          min = Math.max(min, Number(h.min) || 120, wantMin ? Math.ceil(over + wantMin) : 0);
+          cap = Math.max(cap, wantMax ? Math.ceil(over + wantMax) : Infinity);
+          weight = Math.max(weight, Number(h.grow));
+        }
+        return { min, cap: Math.max(cap, min), weight, h: min, done: false };
       });
-      const fill = !narrow && grows > 0 && avail >= need;
+      const grows = spec.filter(Boolean), free = avail - fixed;
+      const fill = !narrow && grows.length > 0 && free >= grows.reduce((n, s) => n + s.min, 0);
+      if (fill) {
+        // Share by weight; a row that would go below its minimum or above its cap is held there and the rest shared again.
+        for (let round = 0; round <= grows.length; round++) {
+          const open = grows.filter((s) => !s.done), left = free - grows.filter((s) => s.done).reduce((n, s) => n + s.h, 0);
+          const weights = open.reduce((n, s) => n + s.weight, 0);
+          if (!open.length) break;
+          let held = false;
+          for (const s of open) {
+            s.h = left * s.weight / weights;
+            if (s.h < s.min) { s.h = s.min; s.done = held = true; } else if (s.h > s.cap) { s.h = s.cap; s.done = held = true; }
+          }
+          if (!held) break;
+        }
+        // Everything capped: what is left still goes to the rows (by weight), never to an empty band.
+        const spare = free - grows.reduce((n, s) => n + s.h, 0), weights = grows.reduce((n, s) => n + s.weight, 0);
+        if (spare > 1) for (const s of grows) s.h += spare * s.weight / weights;
+        let used = 0; grows.forEach((s, i) => { s.h = i === grows.length - 1 ? Math.floor(free - used) : Math.floor(s.h); used += s.h; });
+      }
+      const tracks = spec.map((s) => s ? `${s.h}px` : 'auto');
       const next = fill ? JSON.stringify([tracks, Math.floor(avail)]) : '';
       if (next === rowsSig) return;
       rowsSig = next;

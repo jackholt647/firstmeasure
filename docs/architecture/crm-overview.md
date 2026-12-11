@@ -63,11 +63,17 @@ full width.
 
 **Filling the height.** The overview fills the content area under the header exactly: no page scroll, no empty band.
 Rows share the height by what each widget **kind declares** in the registry (`height`), never by position:
-`{ grow: weight, min: px }` takes a share of what is left (`minmax(min, weight fr)` as the row's grid track), and a
-kind with no `height` keeps its natural height. Pipeline `{ grow: 2, min: 210 }`; summary and list `{ grow: 1,
-min: 110 }`; automations `{ grow: 1, min: 120 }`; schedule natural (~170 px). A row of two halves takes the larger
-weight and minimum of the two. The pipeline's stage rows stretch to the height they get (`--ov-fill`, at most 420 px
-a level; two chained levels share it), the list shows more rows and the summary tiles reflow. When the minimums do
+`{ grow: weight, min: px }` takes a share of what is left by weight, and a kind with no `height` keeps its natural
+height. Pipeline `{ grow: 2, min: 195 }`; summary and list `{ grow: 1, min: 110 }`; automations `{ grow: 1, min: 120 }`;
+schedule natural (~170 px). A row of two halves takes the larger weight and minimum of the two. A widget's handle may
+say more: `preferredHeight()` caps its growth at what its content can use (the pipeline: its levels at their natural
+row height, so its columns are not stretched empty; the rest goes to the other rows), and `minHeight()` raises its
+minimum to what its compact layout needs (the summary). Rows get px tracks, shared by weight between their minimum and
+cap; when every growing row is capped, what is left is still shared. A widget that changes those calls
+`ctx.relayout()`. The pipeline's stage rows stretch to the height they get (`--ov-fill`, at most 420 px a level).
+The **summary** always shows all of its numbers by reflowing, never by scrolling inside: the tiles with icons when they
+fit its height, otherwise compact stats (number over label, short money, no icon) in as few rows as its width allows
+(one row of 6 or 7 on a half of a wide screen). When the minimums do
 not fit (a short window), or the panel is narrow enough that halves stack (≤ 620 px), the overview falls back to
 natural heights and the page scrolls. Recomputed by a ResizeObserver on the content area; written only when it
 changes.

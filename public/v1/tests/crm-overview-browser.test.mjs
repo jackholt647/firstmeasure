@@ -493,7 +493,10 @@ const fillState = (page) => page.evaluate(() => {
   const content = document.querySelector('.crm-content'), root = content.querySelector('.crm-ov'), c = content.getBoundingClientRect();
   const tiles = [...root.querySelectorAll('.crm-ov-tile')].map((t) => ({ kind: t.dataset.ovKind, min: t.classList.contains('is-min'), h: Math.round(t.getBoundingClientRect().height), bottom: Math.round(t.getBoundingClientRect().bottom), key: t.querySelector('[data-ov-key]')?.textContent || '' }));
   const foot = root.querySelector('.crm-ov-foot').getBoundingClientRect();
-  return { fill: root.classList.contains('is-fill'), scroll: content.scrollHeight - content.clientHeight, page: document.documentElement.scrollHeight - innerHeight, band: Math.round(c.bottom - foot.bottom), tiles };
+  const sum = root.querySelector('.crm-ov-tile[data-ov-kind="summary"]:not(.is-min) .crm-ov-tile-body'), listBody = root.querySelector('.crm-ov-tile[data-ov-kind="list"]:not(.is-min) .crm-ov-tile-body');
+  const summary = sum ? { inner: sum.scrollHeight - sum.clientHeight, compact: !!sum.querySelector('.crm-ov-stats.is-compact'), hidden: [...sum.querySelectorAll('.crm-ov-stat')].filter((s) => s.getBoundingClientRect().bottom > sum.getBoundingClientRect().bottom + 1).length } : null;
+  const listRows = listBody ? [...listBody.querySelectorAll('.crm-ov-row')].filter((r) => r.getBoundingClientRect().bottom <= listBody.getBoundingClientRect().bottom + 1).length : 0;
+  return { summary, listRows, fill: root.classList.contains('is-fill'), scroll: content.scrollHeight - content.clientHeight, page: document.documentElement.scrollHeight - innerHeight, band: Math.round(c.bottom - foot.bottom), tiles };
 });
 
 test('the overview fills the height, and widgets minimize and restore', async () => {
@@ -518,7 +521,12 @@ test('the overview fills the height, and widgets minimize and restore', async ()
     assert.ok(s.scroll <= 1 && s.page <= 1, `no page scroll: ${JSON.stringify(s)}`);
     assert.ok(s.band <= 12, `no empty band at the bottom: ${s.band}`);
     assert.ok(by(s, 'schedule').h <= 230, `the schedule stays compact: ${by(s, 'schedule').h}`);
-    assert.ok(by(s, 'pipeline').h > by(s, 'summary').h, 'the pipeline gets the most');
+    // The pipeline grows only as far as its levels can use (nothing scrolls inside it); the halves get the rest.
+    const pipeInner = await page.evaluate(() => { const sc = document.querySelector('.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-scroll'); return sc.scrollHeight - sc.clientHeight; });
+    assert.ok(pipeInner <= 1, `the pipeline shows all of its levels: ${pipeInner}`);
+    assert.ok(by(s, 'summary').h > 200, `the halves get what the pipeline cannot use: ${by(s, 'summary').h}`);
+    assert.deepEqual([s.summary.inner <= 1, s.summary.hidden], [true, 0], `every summary number shows, no scrolling inside: ${JSON.stringify(s.summary)}`);
+    assert.ok(s.listRows >= 4, `the list gets the room the pipeline cannot use: ${s.listRows} rows`);
     await shot(page, 'fill-1440');
     const pipeBefore = by(s, 'pipeline').h;
 
@@ -550,6 +558,7 @@ test('the overview fills the height, and widgets minimize and restore', async ()
       await page.waitForTimeout(500);
       s = await check(`${w}x${h}`);
       if (s.fill) assert.ok(s.scroll <= 1 && s.band <= 12, `${w}x${h} fills: ${JSON.stringify(s)}`);
+      if (s.fill && s.summary) assert.deepEqual([s.summary.inner <= 1, s.summary.hidden], [true, 0], `${w}x${h}: every summary number shows: ${JSON.stringify(s.summary)}`);
       await shot(page, `fill-${w}x${h}`);
     }
     await page.locator('.crm-ov-tile[data-ov-kind="list"] [data-ov-restore]').click();
