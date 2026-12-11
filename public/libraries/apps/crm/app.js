@@ -793,7 +793,14 @@
       if (d.openView) return openView(d.openView);
       if (d.openPanel) return openPanel(d.openPanel);
       if (d.newView !== undefined) return openNewView(t);
-      if (d.layout) return changeDraft((def) => { def.layout = d.layout; if (d.layout === 'board' && !def.group_by) def.group_by = defaultGroup(state.draft.collection); if (d.layout === 'calendar') def.sort = [{ key:'start_at', dir:'asc' }]; });
+      if (d.layout) {
+        // Board and overview read the same rows (queryDefinition): switching between them reuses the result.
+        const before = JSON.stringify(queryDefinition(normalizedDefinition(state.draft.definition), state.draft.collection));
+        const apply = (def) => { def.layout = d.layout; if (d.layout === 'board' && !def.group_by) def.group_by = defaultGroup(state.draft.collection); if (d.layout === 'calendar') def.sort = [{ key:'start_at', dir:'asc' }]; };
+        const next = clone(state.draft.definition); apply(next);
+        const same = state.result && !state.error && before === JSON.stringify(queryDefinition(normalizedDefinition(next), state.draft.collection));
+        return changeDraft(apply, { query: !same });
+      }
       if (d.display !== undefined) return openDisplay(t);
       if (d.viewMenu !== undefined) return openViewMenu(t);
       if (d.worklist !== undefined) return openWorklist();
