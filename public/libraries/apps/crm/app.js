@@ -573,7 +573,7 @@
         apply: () => moveRowLocally(row, key, groupValue),
         render: () => renderView(),
         commit: async () => {
-          if (contactField) await writeContactField(row.contact_id || row.id, key, groupValue);
+          if (contactField) await writeContactField(row, key, groupValue);
           else if (key === 'stage_id') {
             if (!row.plan_id || row.scope_template_id !== templateId) {
               const started = await window.PlatformAPI.scopes.startOnProject(orgId, row.project_id, templateId);
@@ -606,16 +606,15 @@
         if (cents && to) to.value_cents = (Number(to.value_cents) || 0) - cents;
       };
     }
-    /** A contact's select field, through the contacts writer with the revision just read (a 409 says it changed elsewhere). */
-    async function writeContactField(contactId, key, value){
-      const contacts = window.PlatformAPI.contacts;
-      const read = await contacts.get(orgId, contactId);
-      const values = clone(obj(read?.contact?.custom_field_values));
-      const parts = (key.startsWith('cf.') ? key.slice(3) : key).split('.').filter(Boolean);
-      let node = values;
-      parts.slice(0, -1).forEach((part) => { node[part] = obj(node[part]); node = node[part]; });
-      if (value === '' || value == null) delete node[parts[parts.length - 1]]; else node[parts[parts.length - 1]] = value;
-      await contacts.update(orgId, contactId, { custom_field_values: values }, Number(read?.revision ?? read?.contact?.revision) || undefined);
+    /** A contact's select field, through the published contact field writer with the row's revision (crm-overview.md, "Contact boards"). */
+    async function writeContactField(row, key, value){
+      const path = key.startsWith('cf.') ? key.slice(3) : key;
+      const target = { scope:'organization', organizationId: orgId, id: text(row.contact_id || row.id) };
+      const written = await window.PlatformAPI.publication.invoke(orgId, 'custom-fields.contact.write', target, { values:{ [path]: value === '' ? null : value }, expectedRevision: Number(row.revision) || undefined }, { version:'1', idempotencyKey: uid() });
+      const result = written?.result || written;
+      if (result?.status && result.status !== 'succeeded') throw new Error(result.message || L('field_not_saved', 'The field could not be saved.'));
+      const revision = Number(result?.revision ?? result?.value?.revision);
+      if (revision) row.revision = revision;
     }
     async function writeProjectField(projectId, path, value){
       const target = { scope:'project', organizationId: orgId, projectId };

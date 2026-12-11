@@ -234,7 +234,7 @@
       const L = ctx.L;
       const refs = new Set(arr(edge.refs));
       const templateId = text(p.template_id);
-      const from = stageById(p, edge.from)?.title || '';
+      const from = stageById(p, edge.from)?.title || text(p.entry?.label) || ctx.L('not_set', 'Not set');
       const to = exit ? text(obj(edge.to).label) : stageById(p, edge.to)?.title || '';
       return {
         title: text(edge.label) || L('ov_edge_title', '{from} → {to}', { from, to }), color: stageById(p, edge.from)?.color,
@@ -280,7 +280,7 @@
 
     function boardHtml(p){
       const L = ctx.L, esc = escHtml;
-      const entry = p.entry && Number(p.entry.count) ? `<div class="crm-ov-entry" data-ov-entry tabindex="0"><i class="fas fa-inbox" aria-hidden="true"></i><b>${esc(Number(p.entry.count).toLocaleString())}</b><span>${esc(text(p.entry.label) || L('ov_new_leads', 'New leads'))}</span></div>` : '';
+      const entry = p.entry && (Number(p.entry.count) || arr(p.edges).some((e) => !text(e.from))) ? `<div class="crm-ov-entry" data-ov-entry tabindex="0"><i class="fas fa-inbox" aria-hidden="true"></i><b>${esc(Number(p.entry.count).toLocaleString())}</b><span>${esc(text(p.entry.label) || L('ov_new_leads', 'New leads'))}</span></div>` : '';
       const cols = columnsOf(p).map((stages) => `<div class="crm-ov-col${stages.length > 2 ? ' is-crowded' : ''}">${stages.map((s) => `
         <button type="button" class="crm-ov-stage fm-stage-col" data-ov-stage="${esc(s.id)}" style="--stage-color:${esc(safeColor(s.color))}" aria-haspopup="dialog">
           <span class="crm-ov-stage-title">${esc(s.title)}</span>
@@ -320,7 +320,9 @@
       };
       arr(p.edges).forEach((e, i) => {
         if (e.kind === 'order' && !flow) return;
-        line(boxOf(stageSel(e.from)), boxOf(stageSel(e.to)), e.kind === 'automatic' ? 'automatic' : 'order', e.kind === 'automatic' ? `e${i}` : '');
+        // An edge from "" starts before any stage (a field pipeline's "not set"): it leaves the entry.
+        const from = text(e.from) ? boxOf(stageSel(e.from)) : boxOf('[data-ov-entry]');
+        line(from, boxOf(stageSel(e.to)), e.kind === 'automatic' ? 'automatic' : 'order', e.kind === 'automatic' ? `e${i}` : '');
       });
       if (p.entry && Number(p.entry.count)) { const first = columnsOf(p)[0] || []; if (flow) first.forEach((s) => line(boxOf('[data-ov-entry]'), boxOf(stageSel(s.id)), 'order', '')); }
       exitsOf(p).forEach((x) => x.edges.forEach((edge) => {
