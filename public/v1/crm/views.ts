@@ -62,11 +62,43 @@ export function crmViewStore() {
 }
 
 const sortSchema = z.object({ key: z.string().trim().min(1).max(200), dir: z.enum(["asc", "desc"]).default("asc") }).strict();
+/** The overview's widget kinds and the styles each draws (docs/architecture/crm-overview.md). "" = the kind's default. */
+export const OVERVIEW_WIDGET_STYLES = {
+  pipeline: ["board", "flowchart"], schedule: ["timeline", "agenda"], summary: ["stats"], list: ["compact"], automations: ["words"]
+} as const;
+export type OverviewWidgetKind = keyof typeof OVERVIEW_WIDGET_STYLES;
+export const OVERVIEW_WIDGET_KINDS = Object.keys(OVERVIEW_WIDGET_STYLES) as OverviewWidgetKind[];
+/** An empty `widgets` list means this arrangement; it is never stored until someone changes it. */
+export const DEFAULT_OVERVIEW_WIDGETS = [
+  { id: "w1", kind: "pipeline", style: "board", span: "full" },
+  { id: "w2", kind: "schedule", style: "timeline", span: "full" },
+  { id: "w3", kind: "summary", style: "stats", span: "half" },
+  { id: "w4", kind: "list", style: "compact", span: "half" }
+] as const;
+export const overviewWidgetSchema = z.object({
+  id: z.string().trim().regex(/^[A-Za-z0-9_-]{1,40}$/),
+  kind: z.enum(OVERVIEW_WIDGET_KINDS as [OverviewWidgetKind, ...OverviewWidgetKind[]]),
+  /** Unknown styles fall back to the kind's default when drawn; stored as written. */
+  style: z.string().trim().max(40).default(""),
+  span: z.enum(["full", "half"]).default("full"),
+  options: z.record(z.unknown()).optional()
+}).strict();
+export const overviewSchema = z.object({
+  widgets: z.array(overviewWidgetSchema).max(12).default([])
+}).strict().superRefine((value, issue) => {
+  const seen = new Set<string>();
+  for (const widget of value.widgets) {
+    if (seen.has(widget.id)) issue.addIssue({ code: z.ZodIssueCode.custom, message: `Two widgets are called "${widget.id}".`, path: ["widgets"] });
+    seen.add(widget.id);
+  }
+});
 export const viewDefinitionSchema = z.object({
   filter: z.object({}).passthrough().default({ match: "all", rules: [] }),
   sort: z.array(sortSchema).max(4).default([]),
   group_by: z.string().trim().max(200).default(""),
-  layout: z.enum(["list", "board", "calendar"]).default("list"),
+  layout: z.enum(["list", "board", "calendar", "overview"]).default("list"),
+  /** The overview layout's widgets (docs/architecture/crm-overview.md); kept when the layout changes. */
+  overview: overviewSchema.default({ widgets: [] }),
   columns: z.array(z.string().trim().min(1).max(200)).max(40).default([]),
   search: z.string().max(200).default(""),
   description: z.string().max(1000).default(""),
@@ -267,15 +299,23 @@ function comparable(field: CrmField | undefined, value: unknown) {
 
 export type QueryInput = { definition: Partial<ViewDefinition>; search?: string; offset?: number; limit?: number };
 
-export function runQuery(result: CollectionResult, input: QueryInput, ctx: PlatformAuthContext | null) {
+/** The rows a view keeps (its filter and search), unsorted, with the parsed definition. */
+export function matchingRows(result: CollectionResult, input: Pick<QueryInput, "definition" | "search">, ctx: PlatformAuthContext | null) {
   const definition = viewDefinitionSchema.parse({ ...input.definition, search: input.search ?? input.definition.search ?? "" });
   assertFilter(definition);
   const filter = resolveRelativeValues(definition.filter, ctx);
-  const fields = new Map(result.fields.map(f => [f.key, f]));
   const needle = definition.search.toLowerCase();
   const textKeys = result.fields.filter(f => f.type === "text").map(f => f.key);
   let rows = result.rows.filter(row => evaluateConditions(filter, nestRow(row), { caseInsensitive: true, payloadFallback: false }));
   if (needle) rows = rows.filter(row => textKeys.some(key => text(row[key]).toLowerCase().includes(needle)));
+  return { rows, definition };
+}
+
+export function runQuery(result: CollectionResult, input: QueryInput, ctx: PlatformAuthContext | null) {
+  const matched = matchingRows(result, input, ctx);
+  const definition = matched.definition;
+  const fields = new Map(result.fields.map(f => [f.key, f]));
+  let rows = matched.rows;
   const sort = definition.sort.length ? definition.sort : [{ key: result.fields.find(f => f.type === "date")?.key || "id", dir: "desc" as const }];
   rows = [...rows].sort((a, b) => {
     for (const s of sort) {
