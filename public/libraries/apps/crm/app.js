@@ -849,7 +849,9 @@
       closePop();
       const el = document.createElement('div');
       el.className = 'crm-pop'; el.setAttribute('role', options.role || 'dialog'); el.innerHTML = html;
-      const within = layer(); within.appendChild(el);
+      // First in its layer: the docked assistant moves what follows the app's header over by its width, and a popover
+      // placed against its anchor must not move with it. Its z-index keeps it on top.
+      const within = layer(); within.prepend(el);
       const a = anchor.getBoundingClientRect(), h = within.getBoundingClientRect();
       const width = Math.min(options.width || 300, h.width - 24);
       el.style.width = `${width}px`;
