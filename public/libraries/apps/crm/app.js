@@ -335,9 +335,8 @@
       if (document.activeElement !== input && input.value !== state.search) input.value = state.search;
       actions.className = 'crm-head-actions';
       actions.innerHTML = `
-          ${filtersButtonHtml()}
+          ${viewButtonHtml()}
           <div class="crm-seg" role="group" aria-label="${esc(L('layout', 'Layout'))}">${layouts.map(([id, icon, label]) => `<button type="button" data-layout="${id}" aria-pressed="${def.layout === id}" title="${esc(label)}" aria-label="${esc(label)}"><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(label)}</span></button>`).join('')}</div>
-          <button type="button" class="crm-btn" data-display title="${esc(L('display', 'Display'))}" aria-label="${esc(L('display', 'Display'))}"><i class="fas fa-sliders" aria-hidden="true"></i><span>${esc(L('display', 'Display'))}</span></button>
           <span class="crm-head-listactions" data-crm-actions></span>
           <button type="button" class="crm-btn icon" data-view-menu aria-label="${esc(L('view_options', 'View options'))}" title="${esc(L('view_options', 'View options'))}"><i class="fas fa-ellipsis"></i></button>
           ${settingsButton()}`;
@@ -384,16 +383,44 @@
       if (field?.type === 'money') return money(Number(value) * 100) || String(value);
       return String(value);
     }
-    /** Filters: a button that drops the view's conditions down as a panel (a sheet on a phone); its count is how many. */
-    function filtersButtonHtml(){
+    /**
+     * View: one header button for how the view looks (Filters, Display and, on an overview, its widgets). It carries
+     * the number of filters on; narrow, it is an icon with that number.
+     */
+    function viewButtonHtml(){
       const rules = arr(normalizedDefinition(state.draft?.definition).filter.rules);
-      const label = L('ov_filters', 'Filters');
-      return `<button type="button" class="crm-btn crm-filters-btn${rules.length ? ' is-on' : ''}" data-add-filter aria-haspopup="dialog" aria-expanded="${state.pop?.filters ? 'true' : 'false'}" aria-label="${esc(rules.length ? L('ov_filters_n', 'Filters, {n} on', { n: rules.length }) : label)}" title="${esc(label)}"><i class="fas fa-filter" aria-hidden="true"></i><span>${esc(label)}</span>${rules.length ? `<b class="crm-filter-count">${rules.length}</b>` : ''}</button>`;
+      const label = L('ov_view', 'View');
+      return `<button type="button" class="crm-btn crm-filters-btn crm-view-btn${rules.length ? ' is-on' : ''}" data-view-pop aria-haspopup="menu" aria-expanded="${state.pop?.filters || state.pop?.viewPop ? 'true' : 'false'}" aria-label="${esc(rules.length ? L('ov_view_filters_n', 'View, {n} filters on', { n: rules.length }) : label)}" title="${esc(label)}"><i class="fas fa-sliders" aria-hidden="true"></i><span>${esc(label)}</span>${rules.length ? `<b class="crm-filter-count">${rules.length}</b>` : ''}</button>`;
     }
     function renderFilters(){
-      const button = host.querySelector('.crm-head [data-add-filter]');
+      const button = host.querySelector('.crm-head [data-view-pop]');
       if (!button || state.panel !== 'view' || !state.draft) return;
-      button.outerHTML = filtersButtonHtml();
+      button.outerHTML = viewButtonHtml();
+    }
+    /** The filters panel from the View button (F, the command menu, a new view). */
+    function openFilters(options){ const button = host.querySelector('.crm-head [data-view-pop]'); if (button) openFiltersPanel(button, options); }
+    /** The View menu: Filters, Display and (on an overview) Widgets › Edit layout and Add widget. */
+    function openViewPop(anchor){
+      if (state.pop?.viewPop || state.pop?.filters) { closePop(); renderFilters(); return; }
+      const def = normalizedDefinition(state.draft.definition), n = arr(def.filter.rules).length;
+      const widgets = def.layout === 'overview' && typeof overview?.handle?.edit === 'function';
+      const item = (action, icon, label, hint = '') => `<button type="button" class="crm-pop-item" role="menuitem" data-vp="${action}"><i class="fas ${icon}" aria-hidden="true"></i><span class="crm-vp-label">${esc(label)}</span>${hint ? `<span class="crm-pop-hint">${esc(hint)}</span>` : ''}</button>`;
+      const el = openPop(anchor, `<h5>${esc(L('ov_filters', 'Filters'))}</h5>
+        ${item('filters', 'fa-filter', n ? L('ov_filters_on', '{n} on: change', { n }) : L('ov_add_filters', 'Filter the rows'), 'F')}
+        <h5>${esc(L('display', 'Display'))}</h5>
+        ${item('display', 'fa-table-columns', L('ov_display_options', 'Group, sort and columns'))}
+        ${widgets ? `<h5>${esc(L('ov_widgets', 'Widgets'))}</h5>${item('edit', 'fa-pen-ruler', L('dash_edit_layout', 'Edit layout'))}${item('add', 'fa-plus', L('dash_add_widget', 'Add widget'))}` : ''}`, { width: 260, alignRight: true, role: 'menu' });
+      state.pop.viewPop = true;
+      anchor.setAttribute('aria-expanded', 'true');
+      el.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-vp]'); if (!b) return;
+        const action = b.dataset.vp; closePop();
+        const button = host.querySelector('.crm-head [data-view-pop]') || anchor;
+        if (action === 'filters') return openFiltersPanel(button);
+        if (action === 'display') return openDisplay(button);
+        if (action === 'edit') return overview?.handle?.edit(true);
+        if (action === 'add') return overview?.handle?.openLibrary();
+      });
     }
     /** The Filters panel: every condition of the view, in the one condition contract (the filter editor). */
     function openFiltersPanel(anchor, options = {}){
@@ -653,19 +680,26 @@
     // ---- Overview (docs/architecture/crm-overview.md) -------------------------------------
     // overview.js (with overview.css and the schedule widget) loads the first time an overview is shown.
     let overview = null, overviewPending = null;
-    function overviewLibrary(){
-      if (window.FirstMateCrmOverview?.mount) return Promise.resolve();
-      // A CRM bundle (firstmate-apps-manifest.js), so on the portal it is already here at its own content version; this
-      // loads it where the app runs without the manifest, at its own version when the page lists one.
-      if (!overviewPending) overviewPending = new Promise((resolve, reject) => {
+    /** One file of the app's, at its own version when the page lists one, else next to this script (with its ?v=). */
+    function loadScript(path){
+      return new Promise((resolve, reject) => {
         const tag = document.createElement('script');
-        const version = window.__FM_APP_FILES?.versions?.['libraries/apps/crm/overview.js'];
-        const base = SCRIPT_SRC ? SCRIPT_SRC.replace(/app\.js(\?.*)?$/, 'overview.js') : '../libraries/apps/crm/overview.js';
-        tag.src = version ? `${base}?v=${encodeURIComponent(version)}` : SCRIPT_SRC ? SCRIPT_SRC.replace(/app\.js(\?.*)?$/, 'overview.js$1') : base;
+        const version = window.__FM_APP_FILES?.versions?.[`libraries/${path}`];
+        const rel = path.startsWith('apps/crm/') ? path.slice('apps/crm/'.length) : `../../${path}`; // from libraries/apps/crm/
+        const base = SCRIPT_SRC ? SCRIPT_SRC.replace(/app\.js(\?.*)?$/, rel) : `../libraries/${path}`;
+        tag.src = version ? `${base}?v=${encodeURIComponent(version)}` : SCRIPT_SRC ? SCRIPT_SRC.replace(/app\.js(\?.*)?$/, `${rel}$1`) : base;
         tag.onload = () => resolve();
-        tag.onerror = () => { overviewPending = null; reject(new Error(L('ov_missing', 'The overview could not be loaded.'))); };
+        tag.onerror = () => reject(new Error(L('ov_missing', 'The overview could not be loaded.')));
         document.head.appendChild(tag);
       });
+    }
+    function overviewLibrary(){
+      if (window.FirstMateCrmOverview?.mount && window.FirstMateDashboard?.mount) return Promise.resolve();
+      // CRM bundles (firstmate-apps-manifest.js), so on the portal they are already here at their own content versions;
+      // this loads them where the app runs without the manifest: the shared dashboard first, then the overview.
+      if (!overviewPending) overviewPending = (window.FirstMateDashboard?.mount ? Promise.resolve() : loadScript('platform-dashboard/dashboard.js'))
+        .then(() => window.FirstMateCrmOverview?.mount ? null : loadScript('apps/crm/overview.js'))
+        .catch((error) => { overviewPending = null; throw error; });
       return overviewPending;
     }
     function renderOverview(content){
@@ -676,7 +710,7 @@
         return;
       }
       destroyOverview(); content.classList.add('crm-ov-host');
-      if (!window.FirstMateCrmOverview?.mount) {
+      if (!window.FirstMateCrmOverview?.mount || !window.FirstMateDashboard?.mount) {
         content.innerHTML = '<div class="crm-loading"></div>';
         overviewLibrary().then(() => { if (state.panel === 'view' && normalizedDefinition(state.draft?.definition).layout === 'overview') renderView(); },
           (error) => { content.innerHTML = `<div class="crm-empty"><h3>${esc(error?.message || '')}</h3><button type="button" class="crm-btn" data-requery>${esc(L('try_again', 'Try again'))}</button></div>`; });
@@ -775,7 +809,7 @@
       if ((event.ctrlKey || event.metaKey || event.altKey) && event.key.toLowerCase() !== 'k') return;
       if (state.worklist) { worklistKey(event); return; }
       if (event.key === '/') { event.preventDefault(); host.querySelector('[data-search]')?.focus(); }
-      else if (event.key === 'f') { event.preventDefault(); host.querySelector('[data-add-filter]')?.click(); }
+      else if (event.key === 'f') { event.preventDefault(); openFilters(); }
       else if (event.key === 'j' || event.key === 'k') { event.preventDefault(); stepRow(event.key === 'j' ? 1 : -1); }
       else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); openCommand(); }
     }
@@ -831,6 +865,7 @@
         return changeDraft(apply, { query: !same });
       }
       if (d.display !== undefined) return openDisplay(t);
+      if (d.viewPop !== undefined) return openViewPop(t);
       if (d.viewMenu !== undefined) return openViewMenu(t);
       if (d.worklist !== undefined) return openWorklist();
       if (d.openList) { setRailOpen(false); return openRunner({ listKey: d.openList }); }
@@ -878,7 +913,7 @@
       else setTimeout(() => el.querySelector('[autofocus], input, select, button')?.focus(), 0);
       return el;
     }
-    function closePop(){ const filters = state.pop?.filters; state.pop?.resize?.disconnect(); state.pop?.el.remove(); state.pop = null; if (filters) host.querySelector('.crm-head [data-add-filter]')?.setAttribute('aria-expanded', 'false'); }
+    function closePop(){ const filters = state.pop?.filters, viewPop = state.pop?.viewPop; state.pop?.resize?.disconnect(); state.pop?.el.remove(); state.pop = null; if (filters || viewPop) host.querySelector('.crm-head [data-view-pop]')?.setAttribute('aria-expanded', 'false'); }
 
     function fieldOptionsHtml(selected, predicate = () => true){
       const groups = new Map();
@@ -1091,7 +1126,7 @@
         await openView(view.id);
         loadCounts();
         // The new view lists everything until it has filters: open the filter editor on it straight away.
-        const filterButton = host.querySelector('[data-add-filter]');
+        const filterButton = host.querySelector('.crm-head [data-view-pop]');
         if (!filterButton || state.draft?.id !== view.id || !fields().length || state.pop) return;
         const info = collectionInfo(view.collection);
         openFiltersPanel(filterButton, {
@@ -1136,7 +1171,7 @@
         ...state.views.map((v) => ({ label: v.name, hint: term(collectionInfo(v.collection).term, collectionInfo(v.collection).label), run: () => openView(v.id) })),
         ...(feature('funnel') ? [{ label: term('crm.funnel', 'Funnel'), hint: L('insights', 'Insights'), run: () => openPanel('reports') }] : []),
         { label: L('duplicates', 'Duplicates'), hint: L('insights', 'Insights'), run: () => openPanel('duplicates') },
-        ...(state.panel === 'view' ? [{ label: L('add_filter', 'Add a filter'), hint: 'F', run: () => host.querySelector('[data-add-filter]')?.click() }, { label: term('crm.worklist', 'Work this list'), hint: '', run: () => openWorklist() }] : [])
+        ...(state.panel === 'view' ? [{ label: L('add_filter', 'Add a filter'), hint: 'F', run: () => openFilters() }, { label: term('crm.worklist', 'Work this list'), hint: '', run: () => openWorklist() }] : [])
       ];
       const el = openPop(anchor, `<input type="search" data-pop-filter placeholder="${esc(L('command', 'Go to a view or run a command'))}" aria-label="${esc(L('command', 'Go to a view or run a command'))}" autofocus><div class="crm-options" style="margin-top:6px">${items.map((it, i) => `<button type="button" class="crm-pop-item" data-pick-field="${i}" data-cmd="${i}">${esc(it.label)}<span class="crm-pop-hint">${esc(it.hint)}</span></button>`).join('')}</div>`, { width: 420 });
       el.style.left = `${Math.max(12, (host.clientWidth - 420) / 2)}px`; el.style.top = '64px';

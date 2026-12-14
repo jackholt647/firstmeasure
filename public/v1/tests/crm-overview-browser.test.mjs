@@ -181,7 +181,7 @@ async function shotTile(page, name) {
   if (!SHOTS) return;
   await mkdir(SHOTS, { recursive: true });
   await page.waitForTimeout(250);
-  await page.locator('.crm-ov-tile[data-ov-kind="pipeline"]').screenshot({ path: path.join(SHOTS, `${name}.png`) });
+  await page.locator('.fmd-tile[data-kind="pipeline"]').screenshot({ path: path.join(SHOTS, `${name}.png`) });
 }
 /** The views menu (GP-360): it drops down from the header's title; there is no left column. */
 async function openMenu(page) {
@@ -193,7 +193,7 @@ async function pickView(page, name) {
   await page.locator('.crm-rail').getByText(name, { exact: true }).click();
 }
 const settle = (page) => page.waitForFunction(() => !document.querySelector('.crm-content .crm-loading'), null, { timeout: 20000 });
-const tiles = (page) => page.locator('.crm-ov-tile').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { kind: el.dataset.ovKind, span: el.dataset.ovSpan, style: el.dataset.ovStyle, top: Math.round(r.top), left: Math.round(r.left), width: Math.round(r.width), height: Math.round(r.height) }; }));
+const tiles = (page) => page.locator('.fmd-tile').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { kind: el.dataset.kind, span: el.dataset.span, style: el.dataset.style, top: Math.round(r.top), left: Math.round(r.left), width: Math.round(r.width), height: Math.round(r.height) }; }));
 
 test('the CRM overview: layout switch, default arrangement, widget menu, stage card and a narrow panel', async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
@@ -204,35 +204,36 @@ test('the CRM overview: layout switch, default arrangement, widget menu, stage c
     await settle(page);
     // Overview comes first, then List and Board.
     assert.deepEqual(await page.locator('.crm-head .crm-seg [data-layout]').evaluateAll((els) => els.map((el) => el.dataset.layout)), ['overview', 'list', 'board']);
-    // One header row: the title, search, Filters, the layout switch, Display, Actions, the view menu.
-    const row = await page.evaluate(() => ['.crm-view-pick', '.crm-head > .crm-search', '[data-add-filter]', '.crm-head .crm-seg', '[data-display]', '[data-crm-actions] button', '[data-view-menu]'].map((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return [sel, Math.round(r.left), Math.round(r.top + r.height / 2)]; }));
+    // One header row: the title, search, View (filters, display, widgets), the layout switch, Actions, the view menu.
+    assert.equal(await page.locator('.crm-head [data-display], .crm-head [data-add-filter]').count(), 0, 'View replaces Filters and Display');
+    const row = await page.evaluate(() => ['.crm-view-pick', '.crm-head > .crm-search', '[data-view-pop]', '.crm-head .crm-seg', '[data-crm-actions] button', '[data-view-menu]'].map((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return [sel, Math.round(r.left), Math.round(r.top + r.height / 2)]; }));
     assert.ok(row.every(([, , mid]) => Math.abs(mid - row[0][2]) <= 4), `one row: ${JSON.stringify(row)}`);
     assert.ok(row.every(([, left], i) => i === 0 || left > row[i - 1][1]), `in order: ${JSON.stringify(row)}`);
     assert.equal(await page.locator('.crm-filterbar, .crm-chips').count(), 0, 'no second row of filters');
     await page.locator('.crm-head [data-layout="overview"]').click();
-    await page.waitForSelector('.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-stage', { timeout: 20000 });
+    await page.waitForSelector('.fmd-tile[data-kind="pipeline"] .crm-ov-stage', { timeout: 20000 });
     await settle(page);
     assert.equal(await page.locator('.crm-head [data-layout="overview"]').getAttribute('aria-pressed'), 'true');
     assert.equal(await page.locator('.crm-savebar').isVisible(), true, 'switching the layout is an unsaved view change');
     // The default arrangement: pipeline (board), schedule (timeline), then summary and list sharing a row.
     let laid = await tiles(page);
     // The schedule widget's style is its own (overview-schedule.js).
-    assert.deepEqual(laid.map((t) => [t.kind, t.span, t.kind === 'schedule' ? '' : t.style]), [['pipeline', 'full', 'board'], ['schedule', 'full', ''], ['summary', 'half', 'stats'], ['list', 'half', 'compact']]);
+    assert.deepEqual(laid.map((t) => [t.kind, t.span, t.kind === 'schedule' ? '' : t.style]), [['pipeline', '12', 'board'], ['schedule', '12', ''], ['summary', '6', 'stats'], ['list', '6', 'compact']]);
     assert.equal(laid[2].top, laid[3].top, 'summary and list share a row');
     assert.ok(laid[2].left < laid[3].left, 'summary on the left');
     assert.ok(laid[0].width > laid[2].width * 1.8, 'the pipeline is full width');
     assert.ok(Math.abs(laid[2].height - laid[3].height) <= 1, `the halves of a row are one height: ${laid[2].height}, ${laid[3].height}`);
     // The board's stage columns fill the widget's width.
-    const fill = await page.locator('.crm-ov-tile[data-ov-kind="pipeline"]').evaluate((tile) => { const body = tile.querySelector('.crm-ov-board').getBoundingClientRect(), cols = [...tile.querySelectorAll('.crm-ov-col, .crm-ov-exits, .crm-ov-entry')].map((c) => c.getBoundingClientRect()); return (Math.max(...cols.map((c) => c.right)) - body.left) / body.width; });
+    const fill = await page.locator('.fmd-tile[data-kind="pipeline"]').evaluate((tile) => { const body = tile.querySelector('.crm-ov-board').getBoundingClientRect(), cols = [...tile.querySelectorAll('.crm-ov-col, .crm-ov-exits, .crm-ov-entry')].map((c) => c.getBoundingClientRect()); return (Math.max(...cols.map((c) => c.right)) - body.left) / body.width; });
     assert.ok(fill > 0.9, `the stage columns fill the width: ${fill}`);
     assert.ok(await page.locator('.crm-ov-stage').count() >= 2, 'stages from the stage groups');
-    assert.equal(await page.locator('.crm-ov-tile .crm-ov-stat').count() >= 3, true, 'the summary shows numbers');
+    assert.equal(await page.locator('.fmd-tile .crm-ov-stat').count() >= 3, true, 'the summary shows numbers');
     assert.ok(await page.locator('.crm-ov-row').count() >= 1, 'the list shows rows');
     await shot(page, 'ov-01-default');
 
     // The Lost lane: along the bottom of the board, each stage's count under its column, no "lost" pill.
-    await page.waitForSelector('.crm-ov-tile[data-ov-kind="pipeline"] [data-ov-lane=""] [data-ov-lost-stage]', { timeout: 20000 });
-    const lane = await page.locator('.crm-ov-tile[data-ov-kind="pipeline"]').evaluate((tile) => {
+    await page.waitForSelector('.fmd-tile[data-kind="pipeline"] [data-ov-lane=""] [data-ov-lost-stage]', { timeout: 20000 });
+    const lane = await page.locator('.fmd-tile[data-kind="pipeline"]').evaluate((tile) => {
       const board = tile.querySelector('.crm-ov-board').getBoundingClientRect(), strip = tile.querySelector('[data-ov-lane=""]')?.getBoundingClientRect();
       const counts = [...tile.querySelectorAll('[data-ov-lost-stage]')].map((b) => {
         const r = b.getBoundingClientRect(), stage = tile.querySelector(`[data-ov-stage="${CSS.escape(b.dataset.ovLostStage)}"]`).getBoundingClientRect();
@@ -268,23 +269,23 @@ test('the CRM overview: layout switch, default arrangement, widget menu, stage c
     await page.mouse.move(2, 2);
 
     // A hand-off to another pipeline opens it after this one: two boards with a seam, one open at a time.
-    const before = await page.locator('.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-stage').count();
-    const exitsBefore = await page.locator('.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-exits:not(.is-linked) [data-ov-exit]').count();
-    const expanders = page.locator('.crm-ov-tile[data-ov-kind="pipeline"] [data-ov-expand]');
+    const before = await page.locator('.fmd-tile[data-kind="pipeline"] .crm-ov-stage').count();
+    const exitsBefore = await page.locator('.fmd-tile[data-kind="pipeline"] .crm-ov-exits:not(.is-linked) [data-ov-exit]').count();
+    const expanders = page.locator('.fmd-tile[data-kind="pipeline"] [data-ov-expand]');
     assert.ok(await expanders.count() >= 1, 'the sales pipeline hands off to another pipeline');
     await expanders.first().click();
-    await page.waitForSelector('.crm-ov-tile[data-ov-kind="pipeline"] [data-ov-seam]');
-    const opened = await page.locator('.crm-ov-tile[data-ov-kind="pipeline"]').evaluate((tile) => {
+    await page.waitForSelector('.fmd-tile[data-kind="pipeline"] [data-ov-seam]');
+    const opened = await page.locator('.fmd-tile[data-kind="pipeline"]').evaluate((tile) => {
       const seam = tile.querySelector('[data-ov-seam]').getBoundingClientRect();
       const linked = [...tile.querySelectorAll('.crm-ov-col.is-linked')].map((c) => c.getBoundingClientRect().left);
       const own = [...tile.querySelectorAll('.crm-ov-col:not(.is-linked)')].map((c) => c.getBoundingClientRect().right);
       return { seams: tile.querySelectorAll('[data-ov-seam]').length, linked: linked.length, after: linked.every((l) => l > seam.left), before: own.every((r) => r < seam.left) };
     });
     assert.deepEqual(opened, { seams: 1, linked: opened.linked, after: true, before: true }, `the opened pipeline sits after the seam: ${JSON.stringify(opened)}`);
-    assert.ok(opened.linked >= 1 && await page.locator('.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-stage').count() > before, 'its stages are drawn');
+    assert.ok(opened.linked >= 1 && await page.locator('.fmd-tile[data-kind="pipeline"] .crm-ov-stage').count() > before, 'its stages are drawn');
     await page.waitForSelector('.crm-ov-board.is-open .crm-ov-edge.is-handoff', { state: 'attached', timeout: 5000 });
     // Every exit stays in the list, drawn the same way; the open one is selected and its » closes it.
-    const pills = await page.locator('.crm-ov-tile[data-ov-kind="pipeline"]').evaluate((tile) => ({
+    const pills = await page.locator('.fmd-tile[data-kind="pipeline"]').evaluate((tile) => ({
       exits: tile.querySelectorAll('.crm-ov-exits:not(.is-linked) [data-ov-exit]').length,
       selected: tile.querySelectorAll('.crm-ov-exit-wrap.is-selected').length,
       closes: tile.querySelector('.crm-ov-exit-wrap.is-selected [data-ov-expand]')?.getAttribute('aria-expanded'),
@@ -296,7 +297,7 @@ test('the CRM overview: layout switch, default arrangement, widget menu, stage c
     assert.ok(pills.fanout >= exitsBefore, 'one fan-out line per exit');
     assert.equal(await page.locator('.crm-ov-board [data-ov-lane]').count(), 1, 'the opened pipeline is not a sales pipeline: no lane of its own');
     await shot(page, 'ov-02b-handoff-open');
-    const other = page.locator('.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-exit-wrap:not(.is-selected) [data-ov-expand]');
+    const other = page.locator('.fmd-tile[data-kind="pipeline"] .crm-ov-exit-wrap:not(.is-selected) [data-ov-expand]');
     if (await other.count()) {
       const key = await other.first().getAttribute('data-ov-expand');
       await other.first().click();
@@ -305,15 +306,15 @@ test('the CRM overview: layout switch, default arrangement, widget menu, stage c
     }
     await page.locator('.crm-ov-exit-wrap.is-selected [data-ov-expand]').click();
     await page.waitForFunction(() => !document.querySelector('[data-ov-seam]'));
-    assert.equal(await page.locator('.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-stage').count(), before, 'closing it leaves the one pipeline');
+    assert.equal(await page.locator('.fmd-tile[data-kind="pipeline"] .crm-ov-stage').count(), before, 'closing it leaves the one pipeline');
 
     // The three-dot menu switches the pipeline to a flowchart.
-    await page.locator('.crm-ov-tile[data-ov-kind="pipeline"] [data-ov-menu]').click();
-    await page.waitForSelector('.crm-ov-menu [data-ov-style="flowchart"]');
+    await page.locator('.fmd-tile[data-kind="pipeline"] [data-fmd-menu]').click();
+    await page.waitForSelector('.fmd-menu [data-fmd-style="flowchart"]');
     await shot(page, 'ov-03-menu');
-    await page.locator('.crm-ov-menu [data-ov-style="flowchart"]').click();
-    await page.waitForSelector('.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-node');
-    assert.equal(await page.locator('.crm-ov-tile[data-ov-kind="pipeline"]').getAttribute('data-ov-style'), 'flowchart');
+    await page.locator('.fmd-menu [data-fmd-style="flowchart"]').click();
+    await page.waitForSelector('.fmd-tile[data-kind="pipeline"] .crm-ov-node');
+    assert.equal(await page.locator('.fmd-tile[data-kind="pipeline"]').getAttribute('data-style'), 'flowchart');
     // Arrows are measured and drawn on the next frame.
     await page.waitForSelector('.crm-ov-flow .crm-ov-edge.is-order', { state: 'attached', timeout: 5000 });
     await shot(page, 'ov-04-flowchart');
@@ -321,13 +322,14 @@ test('the CRM overview: layout switch, default arrangement, widget menu, stage c
     assert.equal(await page.locator('.crm-ov-flow [data-ov-lane=""]').count(), 1, 'the lane in the flowchart');
     assert.equal(await page.locator('.crm-ov-flow .crm-ov-edge.is-drop').count(), 2, 'a drop line per stage with losses');
     // The flowchart opens a hand-off the same way.
-    await page.locator('.crm-ov-tile[data-ov-kind="pipeline"] [data-ov-expand]').first().click();
+    await page.locator('.fmd-tile[data-kind="pipeline"] [data-ov-expand]').first().click();
     await page.waitForSelector('.crm-ov-flow.is-open [data-ov-seam]');
     assert.ok(await page.locator('.crm-ov-flow .crm-ov-fcol.is-linked .crm-ov-node').count() >= 1, 'the opened pipeline as nodes');
     await shot(page, 'ov-04b-flowchart-handoff');
     // Move the list up beside nothing: list before summary.
-    await page.locator('.crm-ov-tile[data-ov-kind="list"] [data-ov-menu]').click();
-    await page.locator('.crm-ov-menu [data-ov-move="-1"]').click();
+    await page.locator('.fmd-tile[data-kind="list"] [data-fmd-menu]').click();
+    await page.locator('.fmd-menu [data-fmd-move="-1"]').click();
+    await page.waitForTimeout(260); // the others ease into their new places
     laid = await tiles(page);
     assert.deepEqual(laid.map((t) => t.kind), ['pipeline', 'schedule', 'list', 'summary']);
     assert.ok(laid[2].left < laid[3].left && laid[2].top === laid[3].top, 'the list now sits on the left of the pair');
@@ -358,7 +360,7 @@ test('a contacts board grouped by Partner stage: the pipeline of partner stages,
     const { page, errors } = await openPage(browser, { width: 1280, height: 900 });
     await pickView(page, 'Referral partners');
     // The preset's board is an overview: its pipeline is the field's options, from /map.
-    await page.waitForSelector('.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-stage', { timeout: 20000 });
+    await page.waitForSelector('.fmd-tile[data-kind="pipeline"] .crm-ov-stage', { timeout: 20000 });
     await settle(page);
     const stages = await page.locator('.crm-ov-stage .crm-ov-stage-title').allInnerTexts();
     assert.deepEqual(stages.map((t) => t.trim()), ['New partner', 'Introduced', 'Referring', 'Top partner', 'Dormant']);
@@ -394,11 +396,11 @@ test('the pipeline widget at each width, and a chain of hand-offs', async () => 
     await page.waitForSelector('.crm-board');
     await settle(page);
     await page.locator('.crm-head [data-layout="overview"]').click();
-    await page.waitForSelector('.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-stage', { timeout: 20000 });
+    await page.waitForSelector('.fmd-tile[data-kind="pipeline"] .crm-ov-stage', { timeout: 20000 });
     await settle(page);
-    const TILE = '.crm-ov-tile[data-ov-kind="pipeline"]';
+    const TILE = '.fmd-tile[data-kind="pipeline"]';
     const report = () => page.locator(TILE).evaluate((tile) => {
-      const body = tile.querySelector('.crm-ov-tile-body'), scroll = tile.querySelector('.crm-ov-scroll'), surface = tile.querySelector('.crm-ov-surface');
+      const body = tile.querySelector('.fmd-body'), scroll = tile.querySelector('.crm-ov-scroll'), surface = tile.querySelector('.crm-ov-surface');
       const hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
       const overlaps = [];
       for (const card of tile.querySelectorAll('.crm-ov-stage, .crm-ov-node')) {
@@ -419,8 +421,8 @@ test('the pipeline widget at each width, and a chain of hand-offs', async () => 
       };
     });
     const pick = async (style) => {
-      await page.locator(`${TILE} [data-ov-menu]`).click();
-      await page.locator(`.crm-ov-menu [data-ov-style="${style}"]`).click();
+      await page.locator(`${TILE} [data-fmd-menu]`).click();
+      await page.locator(`.fmd-menu [data-fmd-style="${style}"]`).click();
       await page.waitForTimeout(200);
     };
     const open = async (level, id) => {
@@ -493,9 +495,9 @@ test('the pipeline widget at each width, and a chain of hand-offs', async () => 
 /** The overview's numbers: page scroll, the empty band under the last row, each tile's height. */
 const fillState = (page) => page.evaluate(() => {
   const content = document.querySelector('.crm-content'), root = content.querySelector('.crm-ov'), c = content.getBoundingClientRect();
-  const tiles = [...root.querySelectorAll('.crm-ov-tile')].map((t) => ({ kind: t.dataset.ovKind, min: t.classList.contains('is-min'), h: Math.round(t.getBoundingClientRect().height), bottom: Math.round(t.getBoundingClientRect().bottom), key: t.querySelector('[data-ov-key]')?.textContent || '' }));
-  const foot = root.querySelector('.crm-ov-foot').getBoundingClientRect();
-  const sum = root.querySelector('.crm-ov-tile[data-ov-kind="summary"]:not(.is-min) .crm-ov-tile-body'), listBody = root.querySelector('.crm-ov-tile[data-ov-kind="list"]:not(.is-min) .crm-ov-tile-body');
+  const tiles = [...root.querySelectorAll('.fmd-tile')].map((t) => ({ kind: t.dataset.kind, min: t.classList.contains('is-min'), h: Math.round(t.getBoundingClientRect().height), bottom: Math.round(t.getBoundingClientRect().bottom), key: t.querySelector('[data-fmd-key]')?.textContent || '' }));
+  const foot = root.querySelector('.fmd-grid').getBoundingClientRect();
+  const sum = root.querySelector('.fmd-tile[data-kind="summary"]:not(.is-min) .fmd-body'), listBody = root.querySelector('.fmd-tile[data-kind="list"]:not(.is-min) .fmd-body');
   const summary = sum ? { inner: sum.scrollHeight - sum.clientHeight, compact: !!sum.querySelector('.crm-ov-stats.is-compact'), hidden: [...sum.querySelectorAll('.crm-ov-stat')].filter((s) => s.getBoundingClientRect().bottom > sum.getBoundingClientRect().bottom + 1).length } : null;
   const listRows = listBody ? [...listBody.querySelectorAll('.crm-ov-row')].filter((r) => r.getBoundingClientRect().bottom <= listBody.getBoundingClientRect().bottom + 1).length : 0;
   return { summary, listRows, fill: root.classList.contains('is-fill'), scroll: content.scrollHeight - content.clientHeight, page: document.documentElement.scrollHeight - innerHeight, band: Math.round(c.bottom - foot.bottom), tiles };
@@ -509,7 +511,7 @@ test('the overview fills the height, and widgets minimize and restore', async ()
     await page.waitForSelector('.crm-board');
     await settle(page);
     await page.locator('.crm-head [data-layout="overview"]').click();
-    await page.waitForSelector('.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-stage', { timeout: 20000 });
+    await page.waitForSelector('.fmd-tile[data-kind="pipeline"] .crm-ov-stage', { timeout: 20000 });
     await settle(page);
     await page.waitForTimeout(400);
     const by = (s, kind) => s.tiles.find((t) => t.kind === kind);
@@ -524,7 +526,7 @@ test('the overview fills the height, and widgets minimize and restore', async ()
     assert.ok(s.band <= 12, `no empty band at the bottom: ${s.band}`);
     assert.ok(by(s, 'schedule').h <= 230, `the schedule stays compact: ${by(s, 'schedule').h}`);
     // The pipeline grows only as far as its levels can use (nothing scrolls inside it); the halves get the rest.
-    const pipeInner = await page.evaluate(() => { const sc = document.querySelector('.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-scroll'); return sc.scrollHeight - sc.clientHeight; });
+    const pipeInner = await page.evaluate(() => { const sc = document.querySelector('.fmd-tile[data-kind="pipeline"] .crm-ov-scroll'); return sc.scrollHeight - sc.clientHeight; });
     assert.ok(pipeInner <= 1, `the pipeline shows all of its levels: ${pipeInner}`);
     assert.ok(by(s, 'summary').h > 200, `the halves get what the pipeline cannot use: ${by(s, 'summary').h}`);
     assert.deepEqual([s.summary.inner <= 1, s.summary.hidden], [true, 0], `every summary number shows, no scrolling inside: ${JSON.stringify(s.summary)}`);
@@ -534,9 +536,9 @@ test('the overview fills the height, and widgets minimize and restore', async ()
 
     // Minimize the summary and the list from their menus: header bars with a key number; the pipeline takes the height.
     for (const kind of ['summary', 'list']) {
-      await page.locator(`.crm-ov-tile[data-ov-kind="${kind}"] [data-ov-menu]`).click();
-      await page.locator('.crm-ov-menu [data-ov-minimize="1"]').click();
-      await page.waitForSelector(`.crm-ov-tile[data-ov-kind="${kind}"].is-min`);
+      await page.locator(`.fmd-tile[data-kind="${kind}"] [data-fmd-menu]`).click();
+      await page.locator('.fmd-menu [data-fmd-minimize="1"]').click();
+      await page.waitForSelector(`.fmd-tile[data-kind="${kind}"].is-min`);
     }
     await page.waitForTimeout(400);
     s = await check('1440-min');
@@ -548,11 +550,11 @@ test('the overview fills the height, and widgets minimize and restore', async ()
     assert.ok(s.scroll <= 1 && s.band <= 12, `still fills: ${JSON.stringify(s)}`);
     await shot(page, 'fill-1440-min');
     // The menu offers Restore; the chevron restores too.
-    await page.locator('.crm-ov-tile[data-ov-kind="summary"] [data-ov-menu]').click();
-    assert.equal(await page.locator('.crm-ov-menu [data-ov-minimize="0"]').count(), 1, 'Restore in the menu');
+    await page.locator('.fmd-tile[data-kind="summary"] [data-fmd-menu]').click();
+    assert.equal(await page.locator('.fmd-menu [data-fmd-minimize="0"]').count(), 1, 'Restore in the menu');
     await page.keyboard.press('Escape');
-    await page.locator('.crm-ov-tile[data-ov-kind="summary"] [data-ov-restore]').click();
-    await page.waitForFunction(() => !document.querySelector('.crm-ov-tile[data-ov-kind="summary"]').classList.contains('is-min'));
+    await page.locator('.fmd-tile[data-kind="summary"] [data-fmd-restore]').click();
+    await page.waitForFunction(() => !document.querySelector('.fmd-tile[data-kind="summary"]').classList.contains('is-min'));
 
     // 1280x720 and a docked width, with the list still minimized.
     for (const [w, h] of [[1280, 720], [1000, 900], [1280, 900]]) {
@@ -563,8 +565,8 @@ test('the overview fills the height, and widgets minimize and restore', async ()
       if (s.fill && s.summary) assert.deepEqual([s.summary.inner <= 1, s.summary.hidden], [true, 0], `${w}x${h}: every summary number shows: ${JSON.stringify(s.summary)}`);
       await shot(page, `fill-${w}x${h}`);
     }
-    await page.locator('.crm-ov-tile[data-ov-kind="list"] [data-ov-restore]').click();
-    await page.waitForFunction(() => !document.querySelector('.crm-ov-tile.is-min'));
+    await page.locator('.fmd-tile[data-kind="list"] [data-fmd-restore]').click();
+    await page.waitForFunction(() => !document.querySelector('.fmd-tile.is-min'));
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.waitForTimeout(500);
     s = await check('1280x720-open');
@@ -578,8 +580,8 @@ test('the overview fills the height, and widgets minimize and restore', async ()
 const watchLayout = (page, ms) => page.evaluate((ms) => new Promise((resolve) => {
   const seen = new Map(), changes = {}, end = performance.now() + ms;
   const tick = () => {
-    for (const t of document.querySelectorAll('.crm-ov-tile')) {
-      const k = t.dataset.ovKind, h = Math.round(t.getBoundingClientRect().height);
+    for (const t of document.querySelectorAll('.fmd-tile')) {
+      const k = t.dataset.kind, h = Math.round(t.getBoundingClientRect().height);
       if (seen.has(k) && seen.get(k) !== h) (changes[k] ||= []).push(`${seen.get(k)}→${h}`);
       seen.set(k, h);
     }
@@ -597,27 +599,93 @@ test('the overview settles: no tile changes height more than once after load or 
     await page.waitForSelector('.crm-board');
     await settle(page);
     await page.locator('.crm-head [data-layout="overview"]').click();
-    await page.waitForSelector('.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-stage', { timeout: 20000 });
+    await page.waitForSelector('.fmd-tile[data-kind="pipeline"] .crm-ov-stage', { timeout: 20000 });
     for (const style of ['flowchart', 'board']) {
-      await page.locator('.crm-ov-tile[data-ov-kind="pipeline"] [data-ov-menu]').click();
-      await page.locator(`.crm-ov-menu [data-ov-style="${style}"]`).click();
-      await page.waitForSelector(`.crm-ov-tile[data-ov-kind="pipeline"][data-ov-style="${style}"]`);
+      await page.locator('.fmd-tile[data-kind="pipeline"] [data-fmd-menu]').click();
+      await page.locator(`.fmd-menu [data-fmd-style="${style}"]`).click();
+      await page.waitForSelector(`.fmd-tile[data-kind="pipeline"][data-style="${style}"]`);
       await page.setViewportSize({ width: 1264, height: 900 });
       const sizes = process.env.CRM_OV_PROBE ? [700, 740, 780, 820, 860].flatMap((h) => [1180, 1220, 1264, 1320].map((w) => [`${w}x${h}`, { width: w, height: h }])) : [['load', null], ['resize', { width: 1300, height: 880 }], ['1180x820 (flickered)', { width: 1180, height: 820 }], ['1180x860 (flickered)', { width: 1180, height: 860 }], ['resize back', { width: 1264, height: 900 }], ['pointer resting on a stage (its card open)', 'hover']];
       for (const [label, size] of sizes) {
-        if (size === 'hover') await page.locator('.crm-ov-tile[data-ov-kind="pipeline"] :is(.crm-ov-stage, .crm-ov-node:not(.is-exit))').nth(1).hover();
+        if (size === 'hover') await page.locator('.fmd-tile[data-kind="pipeline"] :is(.crm-ov-stage, .crm-ov-node:not(.is-exit))').nth(1).hover();
         else if (size) await page.setViewportSize(size);
         await page.waitForTimeout(300);
         const changes = await watchLayout(page, 2000);
         if (process.env.CRM_OV_MEASURE) console.log('SETTLE', style, label, JSON.stringify(changes));
         if (!process.env.CRM_OV_PROBE) assert.ok(Object.values(changes).every((list) => list.length <= 1), `${style} after ${label}: a tile changed height more than once: ${JSON.stringify(changes)}`);
       }
-      assert.equal(await page.evaluate(() => document.querySelector('.crm-ov').dataset.ovHeld || ''), '', `${style}: the layout settled on its own (the guard against two passes undoing each other never tripped)`);
-      const state = await page.locator('.crm-ov-tile[data-ov-kind="pipeline"]').evaluate((tile) => { const sc = tile.querySelector('.crm-ov-scroll'); return { inner: sc.scrollHeight - sc.clientHeight, sideways: sc.scrollWidth - sc.clientWidth, h: Math.round(tile.getBoundingClientRect().height) }; });
+      assert.equal(await page.evaluate(() => document.querySelector('.crm-ov').dataset.fmdHeld || ''), '', `${style}: the layout settled on its own (the guard against two passes undoing each other never tripped)`);
+      const state = await page.locator('.fmd-tile[data-kind="pipeline"]').evaluate((tile) => { const sc = tile.querySelector('.crm-ov-scroll'); return { inner: sc.scrollHeight - sc.clientHeight, sideways: sc.scrollWidth - sc.clientWidth, h: Math.round(tile.getBoundingClientRect().height) }; });
       if (process.env.CRM_OV_MEASURE) console.log('SETTLED', style, JSON.stringify(state));
       assert.deepEqual([state.inner <= 1, state.sideways <= 1], [true, true], `${style}: the pipeline gets the height its stages need, no scrollbars: ${JSON.stringify(state)}`);
       await shot(page, `settle-${style}`);
     }
     assert.deepEqual(errors, []);
   } finally { bigCounts = false; await browser.close(); }
+});
+
+test('View › Edit layout: insert from the library, resize with the neighbour, and the summary\'s settings', async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+  try {
+    const { page, errors } = await openPage(browser, { width: 1440, height: 900 });
+    await pickView(page, 'Pipeline');
+    await page.waitForSelector('.crm-board');
+    await settle(page);
+    await page.locator('.crm-head [data-layout="overview"]').click();
+    await page.waitForSelector('.fmd-tile[data-kind="pipeline"] .crm-ov-stage', { timeout: 20000 });
+    await settle(page);
+    // One View button: Filters, Display and the overview's widgets.
+    await page.locator('.crm-head [data-view-pop]').click();
+    await page.waitForSelector('.crm-pop [data-vp="edit"]');
+    assert.deepEqual(await page.locator('.crm-pop [data-vp]').evaluateAll((els) => els.map((el) => el.dataset.vp)), ['filters', 'display', 'edit', 'add']);
+    await shot(page, 'ov-10-view-menu');
+    await page.locator('.crm-pop [data-vp="edit"]').click();
+    await page.waitForSelector('.crm-ov.is-editing .fmd-gap');
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => { const c = document.querySelector('.crm-content'); return c.scrollHeight - c.clientHeight; }), 0, 'edit mode still fits the height');
+    await shot(page, 'ov-11-edit');
+    // The gap beside the summary shows its line and "+".
+    const span = (kind) => page.locator(`.fmd-tile[data-kind="${kind}"]`).getAttribute('data-span');
+    const sumBox = await page.locator('.fmd-tile[data-kind="summary"]').boundingBox();
+    await page.mouse.move(sumBox.x + sumBox.width + 6, sumBox.y + sumBox.height / 2);
+    await page.waitForTimeout(200);
+    await shot(page, 'ov-12-gap');
+    // Resize: the summary's right edge two columns left snaps to 4; the list takes the room.
+    const edge = await page.locator('.fmd-tile[data-kind="summary"] [data-fmd-resize]').boundingBox();
+    const col = await page.$eval('.fmd-grid', (g) => (g.clientWidth - 11 * 12) / 12 + 12);
+    await page.mouse.move(edge.x + 4, edge.y + edge.height / 2); await page.mouse.down();
+    await page.mouse.move(edge.x + 4 - col * 1.7, edge.y + edge.height / 2, { steps: 6 });
+    assert.equal(await page.locator('.fmd-tile[data-kind="summary"] .fmd-size').textContent(), '4 / 12');
+    await shot(page, 'ov-13-resize');
+    await page.mouse.up();
+    await page.waitForTimeout(260);
+    assert.deepEqual([await span('summary'), await span('list')], ['4', '8']);
+    assert.equal(await page.locator('.crm-savebar').isVisible(), true, 'an unsaved view change');
+    // The library: add an automations widget at the end.
+    await page.locator('.crm-ov [data-fmd-add]').click();
+    await page.waitForSelector('.fmd-lib .fmd-card[data-fmd-kind="automations"]');
+    await page.locator('.fmd-lib .fmd-card[data-fmd-kind="automations"]').click();
+    await page.waitForTimeout(250);
+    await shot(page, 'ov-14-library');
+    await page.locator('.fmd-lib [data-fmd-lib-add]').click();
+    await page.waitForSelector('.fmd-tile[data-kind="automations"]');
+    await page.locator('.crm-ov [data-fmd-done]').click();
+    assert.equal(await page.locator('.crm-ov.is-editing').count(), 0);
+    // The summary's settings: which numbers, in which order.
+    const before = await page.locator('.fmd-tile[data-kind="summary"] .crm-ov-stat').count();
+    await page.locator('.fmd-tile[data-kind="summary"] [data-fmd-menu]').click();
+    await page.locator('.fmd-menu [data-fmd-settings]').click();
+    await page.waitForSelector('.fmd-settings .fmd-choice[data-value="new"]');
+    await page.locator('.fmd-settings .fmd-choice[data-value="new"] input').click();
+    await page.waitForFunction(() => document.querySelector('.fmd-settings .fmd-choice[data-value="value"] [data-fmd-up]') && !document.querySelector('.fmd-settings .fmd-choice[data-value="value"] [data-fmd-up]').disabled);
+    await page.locator('.fmd-settings .fmd-choice[data-value="value"] [data-fmd-up]').click();
+    await page.waitForTimeout(150);
+    await shot(page, 'ov-15-summary-settings');
+    const labels = await page.locator('.fmd-tile[data-kind="summary"] .crm-ov-stat small').allTextContents();
+    assert.equal(labels.length, before - 1, 'one number fewer');
+    assert.equal(labels[0], 'Value', 'Value first');
+    assert.equal(labels.includes('New in 30 days'), false);
+    await page.keyboard.press('Escape');
+    assert.deepEqual(errors, [], 'no page errors');
+  } finally { await browser.close(); }
 });
