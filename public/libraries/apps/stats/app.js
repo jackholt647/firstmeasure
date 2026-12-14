@@ -201,24 +201,16 @@
       .st-body{flex:1;min-height:0;display:flex;}
       .st-main{flex:1;min-width:0;overflow:auto;padding:16px 40px 32px 32px;}
       .st-banner{display:flex;align-items:center;gap:10px;padding:10px 14px;margin-bottom:14px;border:1px solid #fedf89;background:#fffaeb;color:#93370d;border-radius:10px;font-weight:600;}
-      /* Consecutive same-size widgets group into auto-fit grid rows, so any
-         count works: a wrapped card keeps the exact same track width as its
-         row-mates instead of stretching or orphaning. */
-      .st-grid{display:flex;flex-direction:column;gap:20px;}
-      .st-row-sm{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:20px;}
-      .st-row-sm > .st-card:only-child{max-width:360px;}
-      .st-row-md{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:20px;}
-      /* Cards are soft panels on the white surface, roomy inside (GP-316). */
-      .st-card{background:#f9fafb;border-radius:14px;box-shadow:inset 0 0 0 1px rgba(16,24,40,.05);padding:18px 22px;min-width:0;box-sizing:border-box;display:flex;flex-direction:column;transition:box-shadow .2s ease;}
-      .st-card:hover{box-shadow:inset 0 0 0 1px rgba(16,24,40,.09);}
-      .st-card-title{font-size:12px;font-weight:700;color:#667085;text-transform:uppercase;letter-spacing:.06em;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:24px;}
-      .st-card-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+      /* The dashboard is the shared renderer (platform-dashboard, docs/architecture/dashboards.md); Stats draws the bodies. */
+      .st-dash .st-wbody{min-width:0;}
+      .st-dash .st-wbody-scroll,.fmd-standalone .st-wbody-scroll{max-height:420px;overflow:auto;overscroll-behavior:contain;}
+      .st-dash .fmd-tools .st-period{margin:0;}
       /* A card's period (GP-487): quiet until wanted; a period of its own shows by name. */
       .st-period{flex:none;display:inline-flex;align-items:center;gap:5px;height:24px;max-width:60%;margin:-4px -8px -4px 0;padding:0 8px;border:0;border-radius:7px;background:transparent;color:#98a2b3;font:inherit;font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;cursor:pointer;opacity:.75;-webkit-tap-highlight-color:transparent;transition:background .15s ease,color .15s ease,opacity .15s ease;}
       .st-period span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
       .st-period .st-period-caret{font-size:9px;transition:transform .15s ease;}
       .st-period.own{color:#475467;opacity:1;}
-      .st-card:hover .st-period,.st-period:focus-visible,.st-period[aria-expanded="true"]{opacity:1;}
+      .fmd-tile:hover .st-period,.st-period:focus-visible,.st-period[aria-expanded="true"]{opacity:1;}
       .st-period:hover,.st-period[aria-expanded="true"]{background:#eaecf0;color:#344054;}
       .st-period[aria-expanded="true"] .st-period-caret{transform:rotate(180deg);}
       @media (hover:none){.st-period{opacity:1;}}
@@ -319,7 +311,6 @@
       .st-preset-item .name{font-weight:700;color:#101828;}
       .st-preset-item .desc{font-size:12px;color:#667085;}
       @media (max-width:900px){.st-top{padding:12px 16px;}.st-main{padding:14px 16px 28px;}.st-ws .fma-ws-agent{padding:0 8px;}.st-ws .fma-ws-compose{padding:8px 12px 14px;}}
-      @media (max-width:640px){.st-row-sm{grid-template-columns:repeat(2,1fr);}.st-row-sm > .st-card:only-child{max-width:none;}}
       /* Phone: the title and the assistant on the first row; the dropdown takes what the controls leave on the second; the list spans the row. */
       @media (max-width:640px){
         .st-top{position:relative;flex-wrap:wrap;gap:8px 6px;padding:10px 12px;}
@@ -818,6 +809,158 @@
     return { queries, mapping };
   }
 
+  // ── Dashboard kinds (docs/architecture/dashboards.md) ─────────────────────
+  // Each Stats chart type is a kind of the shared dashboard renderer: its library card (title, thumbnail, width), its
+  // settings, its "not set up" state, and a body drawn by Stats' own renderers at the tile's pixel width.
+
+  const APP_SCRIPT = document.currentScript?.src || '';
+  const T = (key, fallback, vars) => String(globalThis.PlatformLanguage?.text?.('stats', key, fallback, vars) ?? fallback).replace(/\{(\w+)\}/g, (_, name) => object(vars)[name] ?? '');
+  const dashL = (key, fallback, vars) => String(globalThis.PlatformLanguage?.text?.('dashboard', key, fallback, vars) ?? fallback ?? key).replace(/\{(\w+)\}/g, (_, name) => object(vars)[name] ?? '');
+  const hasMetric = (widget) => array(object(widget).metrics).length > 0 || Object.keys(object(object(widget).metric)).length > 0;
+  const hashOf = (html) => {
+    let hash = 5381;
+    for (let index = 0; index < html.length; index += 1) hash = ((hash << 5) + hash + html.charCodeAt(index)) | 0;
+    return `${(hash >>> 0).toString(36)}${html.length.toString(36)}`;
+  };
+
+  const KIND_META = {
+    kpi: { label: 'Number', icon: 'fa-hashtag', description: 'One number, with its change or a goal', span: 3 },
+    progress: { label: 'Goal progress', icon: 'fa-bullseye', description: 'A number against its goal', span: 3 },
+    line: { label: 'Line chart', icon: 'fa-chart-line', description: 'A trend over time', span: 6 },
+    area: { label: 'Area chart', icon: 'fa-chart-area', description: 'A trend with its volume filled in', span: 6 },
+    bar: { label: 'Bar chart', icon: 'fa-chart-column', description: 'Compare groups or periods', span: 6 },
+    stacked_bar: { label: 'Stacked bars', icon: 'fa-chart-simple', description: 'Each bar split into its parts', span: 6 },
+    donut: { label: 'Donut', icon: 'fa-chart-pie', description: 'Shares of a whole', span: 4 },
+    table: { label: 'Table', icon: 'fa-table', description: 'Rows and columns to read side by side', span: 6 },
+    leaderboard: { label: 'Leaderboard', icon: 'fa-trophy', description: 'People or groups ranked', span: 4 },
+    funnel: { label: 'Funnel', icon: 'fa-filter', description: 'Steps and how many make it through', span: 6 },
+    heatmap: { label: 'Heatmap', icon: 'fa-table-cells', description: 'Two breakdowns, shaded by value', span: 6 }
+  };
+  const STATS_KIND_IDS = Object.keys(KIND_META);
+  const KIND_LABEL = Object.fromEntries(STATS_KIND_IDS.map((id) => [id, KIND_META[id].label]));
+  const FORMAT_LABELS = { number: 'Number', money: 'Money', percent: 'Percent', days: 'Days', hours: 'Hours', decimal: 'Decimal' };
+  const SCROLLING_KINDS = new Set(['table', 'leaderboard', 'heatmap', 'funnel']);
+  const GOAL_KINDS = new Set(['kpi', 'progress', 'line', 'area', 'bar']);
+
+  // The widget library's pictures of each Stats kind (docs/architecture/dashboards.md): small SVGs in the page's
+  // colours, animated by the library (CSS on [data-thumb-anim] parts).
+  const THUMB = (inner) => `<svg viewBox="0 0 120 72" class="st-thumb" aria-hidden="true">${inner}</svg>`;
+  const STATS_THUMBNAILS = {
+    kpi: THUMB('<rect x="14" y="16" width="44" height="6" rx="3" fill="#d0d5dd"/><rect x="14" y="30" width="70" height="18" rx="4" fill="#175cd3" data-thumb-anim="grow-x"/><rect x="14" y="54" width="30" height="5" rx="2.5" fill="#12b76a"/>'),
+    progress: THUMB('<rect x="14" y="18" width="50" height="14" rx="4" fill="#175cd3"/><rect x="14" y="42" width="92" height="8" rx="4" fill="#eaecf0"/><rect x="14" y="42" width="62" height="8" rx="4" fill="#12b76a" data-thumb-anim="grow-x"/>'),
+    line: THUMB('<path d="M10 58 L34 44 L56 50 L80 26 L108 16" fill="none" stroke="#175cd3" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" data-thumb-anim="draw"/><line x1="10" y1="62" x2="110" y2="62" stroke="#eaecf0" stroke-width="2"/>'),
+    area: THUMB('<path d="M10 58 L34 42 L56 48 L80 26 L108 18 L108 62 L10 62Z" fill="#175cd3" opacity=".18"/><path d="M10 58 L34 42 L56 48 L80 26 L108 18" fill="none" stroke="#175cd3" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" data-thumb-anim="draw"/>'),
+    bar: THUMB(['32,30', '24,46', '18,22', '28,38', '14,14'].map((pair, index) => { const [height] = pair.split(','); const h = 62 - Number(height) - 6; return `<rect x="${14 + index * 20}" y="${62 - h}" width="13" height="${h}" rx="2" fill="#175cd3" data-thumb-anim="grow-y" style="--i:${index}"/>`; }).join('')),
+    stacked_bar: THUMB([[22, 14], [30, 12], [18, 18], [26, 16], [34, 10]].map(([low, high], index) => `<g data-thumb-anim="grow-y" style="--i:${index}"><rect x="${14 + index * 20}" y="${62 - low}" width="13" height="${low}" fill="#175cd3"/><rect x="${14 + index * 20}" y="${62 - low - high}" width="13" height="${high}" rx="2" fill="#7cd4fd"/></g>`).join('')),
+    donut: THUMB('<circle cx="60" cy="36" r="22" fill="none" stroke="#eaecf0" stroke-width="11"/><circle cx="60" cy="36" r="22" fill="none" stroke="#175cd3" stroke-width="11" stroke-dasharray="80 139" transform="rotate(-90 60 36)" data-thumb-anim="spin"/><circle cx="60" cy="36" r="22" fill="none" stroke="#7cd4fd" stroke-width="11" stroke-dasharray="34 139" stroke-dashoffset="-80" transform="rotate(-90 60 36)"/>'),
+    table: THUMB([0, 1, 2, 3].map((row) => `<rect x="12" y="${12 + row * 13}" width="52" height="6" rx="3" fill="${row ? '#d0d5dd' : '#98a2b3'}"/><rect x="74" y="${12 + row * 13}" width="34" height="6" rx="3" fill="${row ? '#175cd3' : '#98a2b3'}" data-thumb-anim="fade" style="--i:${row}"/>`).join('')),
+    leaderboard: THUMB([86, 66, 48, 30].map((width, row) => `<circle cx="16" cy="${15 + row * 14}" r="4" fill="#98a2b3"/><rect x="26" y="${12 + row * 14}" width="${width}" height="7" rx="3.5" fill="#175cd3" opacity="${1 - row * 0.18}" data-thumb-anim="grow-x" style="--i:${row}"/>`).join('')),
+    funnel: THUMB([96, 74, 52, 32].map((width, row) => `<rect x="${60 - width / 2}" y="${10 + row * 14}" width="${width}" height="10" rx="3" fill="#175cd3" opacity="${1 - row * 0.2}" data-thumb-anim="grow-x" style="--i:${row}"/>`).join('')),
+    heatmap: THUMB(Array.from({ length: 18 }, (_, index) => { const opacity = [0.15, 0.4, 0.8, 0.25, 0.6, 1, 0.3, 0.9, 0.5][index % 9]; return `<rect x="${14 + (index % 6) * 16}" y="${12 + Math.floor(index / 6) * 16}" width="13" height="13" rx="2" fill="#175cd3" opacity="${opacity}" data-thumb-anim="fade" style="--i:${index % 6}"/>`; }).join(''))
+  };
+
+  // The settings panel: what a person may change by hand. What a widget shows (its metric) is the assistant's.
+  function kindSettings(widget){
+    const type = clean(widget.kind || widget.type);
+    const fields = [
+      { key: 'title', type: 'text', label: T('m_stdash_title', 'Title'), placeholder: KIND_META[type]?.label || '' },
+      { key: 'kind', type: 'select', label: T('m_stdash_type', 'Chart type'), options: STATS_KIND_IDS.map((id) => ({ value: id, label: T(`m_stdash_kind_${id}`, KIND_META[id].label) })) },
+      { key: 'format', type: 'select', label: T('m_stdash_format', 'Format'), options: Object.keys(FORMAT_LABELS).map((value) => ({ value, label: T(`m_stdash_fmt_${value}`, FORMAT_LABELS[value]) })) }
+    ];
+    if (hasMetric(widget)) {
+      fields.push({ key: 'time_preset', type: 'select', label: T('m_stdash_period', 'Period'), options: [{ value: '', label: globalThis.PlatformLanguage?.text("stats","m_8212469476b4d3","Same as dashboard") ?? "Same as dashboard" }, ...PERIODS.map((key) => ({ value: key, label: periodLabel(key) }))] });
+    }
+    if (GOAL_KINDS.has(type)) fields.push({ key: 'goal', type: 'number', label: T('m_stdash_goal', 'Goal') });
+    if (type === 'kpi' || type === 'progress') fields.push({ key: 'unit', type: 'text', label: T('m_stdash_unit', 'Unit'), placeholder: T('m_stdash_unit_hint', 'jobs, leads, hours') });
+    return fields;
+  }
+
+  // The number a minimized KPI shows in its header.
+  function kindKey(ctx){
+    const type = clean(ctx.widget?.type || ctx.kind);
+    if (type !== 'kpi' && type !== 'progress') return '';
+    const data = object(object(ctx.statsData)[clean(ctx.id)]);
+    const first = Object.values(data)[0];
+    if (!Array.isArray(first)) return '';
+    return formatValue(first.reduce((sum, row) => sum + (Number(row?.value) || 0), 0), clean(ctx.widget?.format) || 'number');
+  }
+
+  function mountKind(host, initial){
+    let ctx = initial, drawn = '', width = 0;
+    const contentWidth = () => {
+      const style = getComputedStyle(host);
+      return Math.max(0, host.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0));
+    };
+    const draw = () => {
+      const widget = { ...object(ctx.widget), type: clean(ctx.kind || object(ctx.widget).type) };
+      const head = ctx.head;
+      if (head && typeof ctx.periodButton === 'function') {
+        const button = ctx.periodButton(widget);
+        if (head.dataset.stHead !== hashOf(button)) { head.innerHTML = button; head.dataset.stHead = hashOf(button); }
+      }
+      const data = object(object(ctx.statsData)[clean(ctx.id)]);
+      width = contentWidth() || Number(ctx.width) || 0;
+      const html = ctx.statsLoading && !Object.keys(data).length
+        ? `<div class="st-empty">${(globalThis.PlatformLanguage?.htmlText("stats","m_d2da77452877dd","Loading…") ?? "Loading…")}</div>`
+        : renderWidgetBody(widget, data, ctx.statsLabels || { users: new Map(), templates: new Map() }, width);
+      const next = `<div class="st-wbody${SCROLLING_KINDS.has(widget.type) ? ' st-wbody-scroll' : ''}">${html}</div>`;
+      if (next === drawn) return;
+      drawn = next;
+      host.innerHTML = next;
+    };
+    draw();
+    return {
+      update(next){ ctx = next; draw(); },
+      // Charts are drawn at a pixel width: draw again when it moves enough to matter.
+      resize(){ if (Math.abs(contentWidth() - width) >= 8) draw(); },
+      destroy(){ host.innerHTML = ''; drawn = ''; }
+    };
+  }
+
+  let kindsRegistry = null;
+  function statsKinds(){
+    if (kindsRegistry) return kindsRegistry;
+    kindsRegistry = window.FirstMateDashboard.registry();
+    for (const id of STATS_KIND_IDS) {
+      const meta = KIND_META[id];
+      kindsRegistry.register(id, {
+        title: () => T(`m_stdash_kind_${id}`, meta.label),
+        icon: meta.icon,
+        description: () => T(`m_stdash_desc_${id}`, meta.description),
+        thumbnail: STATS_THUMBNAILS[id],
+        span: meta.span,
+        minSpan: 3,
+        key: kindKey,
+        settings: (widget) => kindSettings(widget),
+        unbound: (widget, ctx) => hasMetric(widget) ? null : {
+          icon: 'fa-wand-magic-sparkles',
+          title: T('m_stdash_unbound_title', 'Not set up yet'),
+          text: T('m_stdash_unbound_text', 'Tell the assistant what this {what} should show.', { what: meta.label.toLowerCase() }),
+          action: typeof ctx?.setUp === 'function'
+            ? { label: T('m_stdash_unbound_action', 'Ask the assistant to set this up'), icon: 'fa-wand-magic-sparkles', run: () => ctx.setUp({ ...object(widget), type: id }) }
+            : undefined
+        },
+        mount: mountKind
+      });
+    }
+    return kindsRegistry;
+  }
+
+  // The portal loads the dashboard library with Stats (its manifest bundles); a page that did not gets it here.
+  let dashboardLoad = null;
+  function loadDashboardLibrary(){
+    if (window.FirstMateDashboard) return Promise.resolve();
+    if (dashboardLoad) return dashboardLoad;
+    dashboardLoad = new Promise((resolve) => {
+      const script = document.createElement('script');
+      script.src = new URL('../../platform-dashboard/dashboard.js', APP_SCRIPT || window.location.href).href;
+      script.onload = () => resolve();
+      script.onerror = () => { dashboardLoad = null; resolve(); };
+      document.head.appendChild(script);
+    });
+    return dashboardLoad;
+  }
+
   // ── The app ──────────────────────────────────────────────────────────────
 
   function createApp(context){
@@ -979,6 +1122,7 @@
               <div class="st-views" data-st="views"></div>
               <div class="st-controls">
                 <button type="button" class="st-view-pick st-range-pick" data-st="range" aria-haspopup="menu" aria-expanded="false" aria-label="${(globalThis.PlatformLanguage?.htmlText("stats","m_7bae24f08527ba","Time period") ?? "Time period")}"><span class="st-pick-name"></span><i class="fas fa-chevron-down st-pick-caret" aria-hidden="true"></i></button>
+                <button type="button" class="st-btn icon" data-st="edit-layout" hidden aria-pressed="false" title="${esc(T('m_stdash_edit_layout', 'Edit layout'))}" aria-label="${esc(T('m_stdash_edit_layout', 'Edit layout'))}"><i class="fas fa-table-cells-large"></i></button>
                 <button class="st-btn icon st-gear" data-st="edit-view" title="${(globalThis.PlatformLanguage?.htmlText("stats","m_551e1ad0a3a732","View settings") ?? "View settings")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("stats","m_551e1ad0a3a732","View settings") ?? "View settings")}"><i class="fas fa-gear"></i></button>
               </div>
             </div>
@@ -991,8 +1135,8 @@
       renderRangeSelect();
       buildAssistant();
       renderMain();
-      watchWidth();
       root.querySelector('[data-st="edit-view"]')?.addEventListener('click', () => openViewModal(activeView()));
+      root.querySelector('[data-st="edit-layout"]')?.addEventListener('click', () => { if (dash) dash.edit(!dash.editing()); });
       root.querySelector('[data-st="range"]')?.addEventListener('click', (event) => {
         const anchor = event.currentTarget;
         if (periodMenu?.anchor === anchor) { closePeriodMenu(); return; }
@@ -1217,104 +1361,150 @@
       }
     }
 
-    // Charts are drawn for the dashboard's width: draw them again when it changes (the assistant opens or closes, the
-    // divider is dragged, the window is resized), once it settles.
-    let widthObserver = null, drawnWidth = 0, widthTimer = null;
-    function watchWidth(){
-      const main = root.querySelector('[data-st="main"]');
-      if (!main || typeof ResizeObserver !== 'function') return;
-      widthObserver?.disconnect();
-      drawnWidth = main.clientWidth;
-      widthObserver = new ResizeObserver(() => {
-        clearTimeout(widthTimer);
-        widthTimer = setTimeout(() => { if (!state.destroyed && Math.abs(main.clientWidth - drawnWidth) > 40) renderMain(); }, 200);
-      });
-      widthObserver.observe(main);
+    // ── The dashboard (docs/architecture/dashboards.md) ──────────────────────
+    // The view's widgets are drawn by the shared dashboard renderer (platform-dashboard), as the CRM overview is: rows
+    // on a 12-column grid, minimize, the ⋯ menu, settings, edit mode and the widget library. Stats supplies its kinds
+    // (STATS_KINDS, one per chart type, drawn by Stats' own renderers) and owns the data and the saving: a layout
+    // change is saved through the view, as the assistant's update_widget writes it. A widget's type is its kind.
+    let dash = null, dashViewId = null, dashHost = null;
+    const toDashWidget = (widget) => ({ ...object(widget), kind: clean(object(widget).type) });
+    const fromDashWidget = (widget) => {
+      const { kind, ...rest } = object(widget);
+      const next = { ...rest, type: clean(kind) || clean(rest.type) };
+      if (!clean(next.style)) delete next.style;
+      if (next.minimized !== true) delete next.minimized;
+      // "Same as dashboard" in its settings: the widget follows the view's period again, as set_widget_period does.
+      if (next.time_preset === '') return followDashboard(next);
+      return next;
+    };
+
+    // A card's period (GP-487): its own shows by name; one following the dashboard is a quiet calendar icon.
+    const periodButton = (widget) => {
+      const period = clean(widget.id) && hasMetric(widget) ? widgetPeriod(widget, currentRange()) : null;
+      if (!period) return '';
+      const label = periodLabel(period.key);
+      const tip = period.own ? label : `${(globalThis.PlatformLanguage?.text("stats","m_8212469476b4d3","Same as dashboard") ?? "Same as dashboard")} · ${esc(periodLabel(period.key))}`;
+      return `<button type="button" class="st-period${period.own ? ' own' : ''}" data-st-period="${esc(widget.id)}" aria-haspopup="menu" aria-expanded="false" title="${esc(tip)}" aria-label="${(globalThis.PlatformLanguage?.htmlText("stats","m_7bae24f08527ba","Time period") ?? "Time period")}: ${esc(label)}">`
+        + (period.own ? `<span>${esc(label)}</span>` : '<i class="fas fa-calendar-days" aria-hidden="true"></i>')
+        + '<i class="fas fa-chevron-down st-period-caret" aria-hidden="true"></i></button>';
+    };
+
+    // "Ask the assistant to set this up": the assistant opens with the widget's id in the composer, highlighted as context.
+    let highlighted = [];
+    async function askToSetUp(widget){
+      if (!workspace || !assistantOn()) {
+        showToast(T('m_stdash_noassist', 'Turn the assistant on in Settings to set up widgets by asking.'), 'error');
+        return;
+      }
+      highlighted = [clean(widget.id)];
+      setChatOpen(true);
+      const surface = workspace.surface;
+      if (!surface) return;
+      await Promise.resolve(surface.ready).catch(() => null);
+      if (state.destroyed || workspace.surface !== surface) return;
+      const what = KIND_LABEL[clean(widget.type)]?.toLowerCase() || 'widget';
+      surface.setDraft?.(T('m_stdash_setup_draft', 'Set up the new {what} ({id}) to show ', { what, id: clean(widget.id) }));
     }
 
-    // GP-409: the dashboard is patched, never replaced: blocks and cards are matched by key, a card carries a
-    // signature of its markup and is opaque to the patch, so an unchanged chart stays the same node and a changed one
-    // is swapped whole. When the markup is what was drawn last, nothing is touched.
-    let drawnMain = null;
-    const mainKey = (node) => node.dataset?.widgetId ?? node.dataset?.stBlock ?? null;
-    const signature = (html) => {
-      let hash = 5381;
-      for (let index = 0; index < html.length; index += 1) hash = ((hash << 5) + hash + html.charCodeAt(index)) | 0;
-      return `${(hash >>> 0).toString(36)}${html.length.toString(36)}`;
-    };
-    function drawMain(main, html){
-      const held = drawnMain && drawnMain.main === main && drawnMain.first === main.firstChild;
-      if (held && drawnMain.html === html) return;
-      const patch = window.PlatformUI?.patchChildren;
-      if (held && patch) patch(main, html, { key: mainKey });
-      else main.innerHTML = html;
-      drawnMain = { main, html, first: main.firstChild };
+    // Layout changes save through the view, one at a time; numbers are read again when what a widget asks for changed.
+    let layoutSave = Promise.resolve();
+    function onDashChange(nextWidgets, { action } = {}){
+      const view = activeView();
+      if (!view) return;
+      const previous = view.definition;
+      const before = JSON.stringify(widgetQueries(view, currentRange()).queries);
+      const definition = { ...object(previous), widgets: nextWidgets.map(fromDashWidget) };
+      view.definition = definition;
+      dash?.update();
+      if (JSON.stringify(widgetQueries(view, currentRange()).queries) !== before) loadWidgetData({ background: true });
+      layoutSave = layoutSave.catch(() => {}).then(async () => {
+        if (view.definition !== definition) return;
+        try {
+          const saved = await api.views.save(state.orgId, view.id, { title: view.title, description: view.description, icon: view.icon, color: view.color, definition });
+          if (saved?.view && view.definition === definition) Object.assign(view, saved.view);
+        } catch (error) {
+          if (view.definition !== definition) return;
+          view.definition = previous;
+          dash?.update();
+          showToast(clean(error && error.message) || T('m_stdash_save_failed', 'Could not save the layout.'), (globalThis.PlatformLanguage?.text("stats","m_7e784f9b5540ab","error") ?? "error"));
+        }
+      });
+    }
+
+    function syncEditButton(){
+      const button = root.querySelector('[data-st="edit-layout"]');
+      if (!button) return;
+      const on = !!dash?.editing?.();
+      button.setAttribute('aria-pressed', String(on));
+      button.classList.toggle('primary', on);
+      button.hidden = !activeView() || !window.FirstMateDashboard;
+    }
+
+    function mountDashboard(main){
+      const view = activeView();
+      if (!window.FirstMateDashboard || !main) return null;
+      if (dash && dashViewId === clean(view?.id) && dashHost?.isConnected) return dash;
+      dash?.destroy();
+      dashHost = main.querySelector('[data-st="dash"]');
+      if (!dashHost) return null;
+      dashViewId = clean(view?.id);
+      dash = window.FirstMateDashboard.mount(dashHost, {
+        kinds: statsKinds(),
+        className: 'st-dash',
+        widgets: () => array(object(activeView()?.definition).widgets).map(toDashWidget),
+        onChange: onDashChange,
+        context: () => ({ statsData: state.widgetData, statsLoading: state.loading, statsLabels: state.labels, periodButton, setUp: askToSetUp }),
+        L: dashL,
+        max: 24,
+        library: STATS_KIND_IDS,
+        // Ids the assistant can be told about: the kind and a number ("table_2").
+        newId: (list) => {
+          const ids = new Set(list.map((widget) => clean(widget.id)));
+          let n = list.length + 1;
+          while (ids.has(`widget_${n}`)) n += 1;
+          return `widget_${n}`;
+        },
+        onEdit: () => { syncEditButton(); renderMain(); }
+      });
+      syncEditButton();
+      return dash;
     }
 
     function renderMain(){
       const main = root.querySelector('[data-st="main"]');
       if (!main) return;
+      if (!main.querySelector('[data-st="dash"]')) {
+        main.innerHTML = '<div data-st-block="banner"></div><div data-st-block="empty"></div><div data-st="dash"></div>';
+        dash?.destroy(); dash = null;
+      }
       const view = activeView();
+      const bannerEl = main.querySelector('[data-st-block="banner"]'), emptyEl = main.querySelector('[data-st-block="empty"]');
       const banner = state.sync && state.sync.backfill_done === false
-        ? `<div class="st-banner" data-st-block="banner"><i class="fas fa-rotate fa-spin"></i>${(globalThis.PlatformLanguage?.htmlText("stats","m_254672ac54bfa8"," Building your stats warehouse — numbers may be incomplete for a minute…") ?? " Building your stats warehouse — numbers may be incomplete for a minute…")}</div>`
+        ? `<div class="st-banner"><i class="fas fa-rotate fa-spin"></i>${(globalThis.PlatformLanguage?.htmlText("stats","m_254672ac54bfa8"," Building your stats warehouse — numbers may be incomplete for a minute…") ?? " Building your stats warehouse — numbers may be incomplete for a minute…")}</div>`
         : '';
-      if (!view) {
-        drawMain(main, String(banner) + "<div class=\"st-empty-view\"><h3>" + (globalThis.PlatformLanguage?.htmlText("stats","m_cd4d9d5b397b33","No stats views yet") ?? "No stats views yet") + "</h3><p>" + (globalThis.PlatformLanguage?.htmlText("stats","m_e7c73800d52870","Create a view or ask the assistant to build one for you.") ?? "Create a view or ask the assistant to build one for you.") + "</p></div>");
+      if (bannerEl.innerHTML !== banner) bannerEl.innerHTML = banner;
+      const widgets = array(object(view?.definition).widgets);
+      const editing = !!dash?.editing?.();
+      const empty = !view
+        ? "<div class=\"st-empty-view\"><h3>" + (globalThis.PlatformLanguage?.htmlText("stats","m_cd4d9d5b397b33","No stats views yet") ?? "No stats views yet") + "</h3><p>" + (globalThis.PlatformLanguage?.htmlText("stats","m_e7c73800d52870","Create a view or ask the assistant to build one for you.") ?? "Create a view or ask the assistant to build one for you.") + "</p></div>"
+        : !widgets.length && !editing
+          ? ("<div class=\"st-empty-view\"><h3>" + ((v1) => globalThis.PlatformLanguage?.htmlText("stats","m_02ca24837389af",`${v1} is empty`,{v1}) ?? `${v1} is empty`)(esc(view.title)) + "</h3>")
+            + `<p>${(globalThis.PlatformLanguage?.htmlText("stats","m_c52e1e28af7e4e","Open the assistant and describe what you want to see — it will build the widgets for you.") ?? "Open the assistant and describe what you want to see — it will build the widgets for you.")}</p>`
+            + (window.FirstMateDashboard ? `<button type="button" class="st-btn" data-st="add-first"><i class="fas fa-plus"></i>${esc(T('m_stdash_add_widget', 'Add a widget'))}</button>` : '') + '</div>'
+          : '';
+      if (emptyEl.innerHTML !== empty) {
+        emptyEl.innerHTML = empty;
+        emptyEl.querySelector('[data-st="add-first"]')?.addEventListener('click', () => { mountDashboard(main)?.edit(true); dash?.openLibrary(); });
+      }
+      if (!view) { dash?.destroy(); dash = null; dashViewId = null; syncEditButton(); return; }
+      if (!window.FirstMateDashboard) {
+        main.querySelector('[data-st="dash"]').innerHTML = `<div class="st-empty">${(globalThis.PlatformLanguage?.htmlText("stats","m_d2da77452877dd","Loading…") ?? "Loading…")}</div>`;
+        loadDashboardLibrary().then(() => { if (!state.destroyed) { main.querySelector('[data-st="dash"]').innerHTML = ''; renderMain(); } });
         return;
       }
-      const widgets = array(object(view.definition).widgets);
-      if (!widgets.length) {
-        drawMain(main, (String(banner) + "<div class=\"st-empty-view\"><h3>" + ((v1) => globalThis.PlatformLanguage?.htmlText("stats","m_02ca24837389af",`${v1} is empty`,{v1}) ?? `${v1} is empty`)(esc(view.title)) + "</h3>")
-          + `<p>${(globalThis.PlatformLanguage?.htmlText("stats","m_c52e1e28af7e4e","Open the assistant and describe what you want to see — it will build the widgets for you.") ?? "Open the assistant and describe what you want to see — it will build the widgets for you.")}</p></div>`);
-        return;
-      }
-      // The width a chart gets: the dashboard's, less its padding, shared by the cards in its row, less a card's padding.
-      drawnWidth = main.clientWidth;
-      const style = getComputedStyle(main);
-      const inner = main.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
-      // A card's period (GP-487): its own shows by name; one following the dashboard is a quiet calendar icon.
-      const periodButton = (widget) => {
-        const period = clean(widget.id) ? widgetPeriod(widget, currentRange()) : null;
-        if (!period) return '';
-        const label = periodLabel(period.key);
-        const tip = period.own ? label : `${(globalThis.PlatformLanguage?.text("stats","m_8212469476b4d3","Same as dashboard") ?? "Same as dashboard")} · ${esc(periodLabel(period.key))}`;
-        return `<button type="button" class="st-period${period.own ? ' own' : ''}" data-st-period="${esc(widget.id)}" aria-haspopup="menu" aria-expanded="false" title="${esc(tip)}" aria-label="${(globalThis.PlatformLanguage?.htmlText("stats","m_7bae24f08527ba","Time period") ?? "Time period")}: ${esc(label)}">`
-          + (period.own ? `<span>${esc(label)}</span>` : '<i class="fas fa-calendar-days" aria-hidden="true"></i>')
-          + '<i class="fas fa-chevron-down st-period-caret" aria-hidden="true"></i></button>';
-      };
-      // A card's key is its widget's id (its place in the view when it has none).
-      const cardKey = (widget) => clean(widget.id) || `#${widgets.indexOf(widget)}`;
-      const cardHtml = (widget, perRow = 1) => {
-        const data = object(state.widgetData[clean(widget.id)]);
-        const body = state.loading && !Object.keys(data).length
-          ? `<div class="st-empty">${(globalThis.PlatformLanguage?.htmlText("stats","m_d2da77452877dd","Loading…") ?? "Loading…")}</div>`
-          : renderWidgetBody(widget, data, state.labels, inner > 0 ? (inner - (perRow - 1) * 20) / perRow - 44 : 0);
-        const content = `<div class="st-card-title"><span class="st-card-name">${esc(widget.title || '')}</span>${periodButton(widget)}</div>${body}`;
-        return `<div class="st-card ${esc(clean(widget.size) || 'md')}" data-widget-id="${esc(cardKey(widget))}" data-card-sig="${signature(content)}" data-patch-opaque>${content}</div>`;
-      };
-      // Group consecutive sm/md widgets into shared auto-fit rows; lg/xl
-      // widgets each take their own full-width block.
-      const blocks = [];
-      let run = null;
-      widgets.forEach((widget) => {
-        // Views now save a 12-column span (stats/layout.ts); size is the older form.
-        const span = Number(widget.span);
-        const size = clean(widget.size) || (span > 0 ? (span <= 3 ? 'sm' : span <= 6 ? 'md' : 'lg') : 'md');
-        const tier = size === 'sm' ? 'sm' : size === 'md' ? 'md' : 'full';
-        if (tier === 'full') {
-          run = null;
-          blocks.push({ tier, items: [widget] });
-          return;
-        }
-        if (!run || run.tier !== tier) {
-          run = { tier, items: [] };
-          blocks.push(run);
-        }
-        run.items.push(widget);
-      });
-      drawMain(main, `${banner}<div class="st-grid" data-st-block="grid">${blocks.map((block) => block.tier === 'full'
-        ? cardHtml(block.items[0])
-        : `<div class="st-row-${block.tier}" data-st-block="row:${esc(cardKey(block.items[0]))}">${block.items.map((widget) => cardHtml(widget, Math.max(1, Math.min(block.items.length, Math.floor((inner + 20) / (block.tier === 'sm' ? 200 : 360)))))).join('')}</div>`).join('')}</div>`);
+      if (!mountDashboard(main)) return;
+      dash.update();
+      syncEditButton();
     }
 
     // ── View modal ─────────────────────────────────────────────────────────
@@ -1525,7 +1715,8 @@
         ...(statsAgentOnly() ? { capability: 'platform.stats_agent' } : {}),
         conversations: false,
         intro: true,
-        getContext: () => ({ surface: 'stats', view_id: mountedViewId || undefined }),
+        // A widget the person asked to have set up is highlighted as context for that message (stats/assistant.ts).
+        getContext: () => ({ surface: 'stats', view_id: mountedViewId || undefined, ...(highlighted.length ? { highlighted_widgets: highlighted } : {}) }),
         loadContext: async () => {
           const { thread } = await api.conversation(state.orgId, { view_id: viewId });
           return { main_thread: thread, threads: [thread], agents: [], dashboard: [] };
@@ -1533,6 +1724,7 @@
         // A turn may have changed the views: read them and their numbers again.
         onTurn: (phase) => {
           if (phase !== 'done' || state.destroyed) return;
+          highlighted = [];
           void loadViews().then(() => { renderShell(); return loadWidgetData(); }).catch(() => {});
         }
       });
@@ -1622,8 +1814,7 @@
         tip.remove();
         if (state.syncPollTimer) clearTimeout(state.syncPollTimer);
         if (refreshTimer) clearTimeout(refreshTimer);
-        clearTimeout(widthTimer);
-        widthObserver?.disconnect();
+        dash?.destroy();
         refreshEvents.forEach((name) => window.removeEventListener(name, onExternalRefresh));
         document.removeEventListener('click', onDocumentClick);
         document.removeEventListener('keydown', onKeyDown, true);

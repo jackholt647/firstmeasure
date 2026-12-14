@@ -83,7 +83,7 @@ test("the Stats tour is valid library data on the tab's own hooks, and replays f
 test("the Stats assistant is the core assistant in the standard workspace, laid out as the calculations editor", () => {
   // GP-311: the conversation on the left, the dashboard on the right; open until closed, and opened for the tour.
   assert.match(source, /PlatformAssistant\.workspace\(body, \{ side: 'left'/);
-  assert.match(source, /localStorage\.getItem\('fm_stats_chat'\) !== '0'/);
+  assert.match(source, /recall\('fm_stats_chat'\) !== '0'/);
   assert.match(source, /'fm:guides:playing'/);
   assert.equal(/class="st-msg[ "]|\.st-msg\{|st-composer textarea\{/.test(source), false, "no chat look of its own");
   // GP-316: one white surface told apart only by room (no grey behind the dashboard, no line under the header).
@@ -95,9 +95,10 @@ test("the Stats assistant is the core assistant in the standard workspace, laid 
   const mount = source.slice(source.indexOf("workspace.mount({"), source.indexOf("loadContext:", source.indexOf("workspace.mount({")));
   assert.match(mount, /intro: true/);
   assert.ok(source.includes(".st-ws .fma-msgs > .fma-replies:not(.fma-upload + .fma-replies){margin-top:auto;}"));
-  // Charts are drawn for the card's width, about CHART_HEIGHT tall, so a view fits without scrolling.
+  // Charts are drawn for the tile's width, about CHART_HEIGHT tall, so a view fits without scrolling; the shared
+  // dashboard (platform-dashboard) tells each kind when its width changes.
   assert.match(source, /height = chartHeight\(chartWidth\)/);
-  assert.match(source, /new ResizeObserver\(/);
+  assert.match(source, /resize\(\)\{ if \(Math\.abs\(contentWidth\(\) - width\) >= 8\) draw\(\); \}/);
 });
 
 test("a fresh organization's people get the Stats tour where Stats is on, and not where it is off", async () => {
