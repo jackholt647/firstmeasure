@@ -492,22 +492,12 @@
 
   // ---- The hover card (stages and edges) ----------------------------------------------------------------------------
   function cardController(root, ctxRef){
-    let card = null, anchorEl = null, hideTimer = 0, ticket = 0;
+    // The card is drawn in the dashboard's popover layer (FirstMateDashboard.popover), above every tile, so it is never
+    // cut off by the pipeline's tile.
+    let card = null, anchorEl = null, pop = null, hideTimer = 0, ticket = 0;
     const L = () => ctxRef().L;
-    function close(){ clearTimeout(hideTimer); card?.remove(); card = null; anchorEl?.removeAttribute('aria-expanded'); anchorEl = null; }
-    function place(){
-      if (!card || !anchorEl) return;
-      const host = root.getBoundingClientRect(), a = anchorEl.getBoundingClientRect();
-      const width = Math.min(300, host.width - 16);
-      card.style.width = `${width}px`;
-      // An exit's card opens to its left, level with it, so it never covers the exits (and their expand buttons)
-      // below; anything else, or an exit with no room to its left, opens below.
-      const beside = anchorEl.matches('[data-ov-exit]') && a.left - host.left >= width + 16;
-      let left = beside ? a.left - host.left - width - 8 : a.left - host.left + a.width / 2 - width / 2;
-      left = Math.max(8, Math.min(left, host.width - width - 8));
-      card.style.left = `${left}px`;
-      card.style.top = `${beside ? a.top - host.top : a.bottom - host.top + 6}px`;
-    }
+    function close(){ clearTimeout(hideTimer); pop?.close(); }
+    const place = () => pop?.place();
     async function open(anchor, model){
       if (anchorEl === anchor && card) return;
       close();
@@ -516,10 +506,17 @@
       card.className = 'crm-ov-card'; card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', model.title);
       card.addEventListener('mouseenter', () => clearTimeout(hideTimer));
       card.addEventListener('mouseleave', () => soon());
-      root.appendChild(card);
       const mine = ++ticket;
       draw(model, null);
-      place();
+      // An exit's card opens to its left, level with it, so it never covers the exits (and their expand buttons) below;
+      // anything else, or an exit with no room to its left, opens below.
+      const beside = anchor.matches('[data-ov-exit]');
+      const opened = pop = window.FirstMateDashboard.popover(anchor, card, { width: 300, from: root, placement: beside ? 'left' : 'below', align: beside ? 'start' : 'center', gap: beside ? 8 : 6, onClose: (reason) => {
+        if (pop !== opened) return;
+        const a = anchorEl; a?.removeAttribute('aria-expanded');
+        clearTimeout(hideTimer); card = null; anchorEl = null; pop = null;
+        if (reason === 'escape' && a?.isConnected) a.focus?.({ preventScroll: true });
+      } });
       if (model.loadEntries) {
         const entries = await model.loadEntries();
         if (mine === ticket && card) { draw(model, entries); place(); }
@@ -973,12 +970,12 @@
     const scheduleArrows = () => { if (!raf) raf = requestAnimationFrame(drawArrows); };
 
     // ---- The exits menu (down the widget, a level's exits are one pill) ----------------------------------------------
-    let menu = null, menuFor = null;
+    // Drawn in the dashboard's popover layer, above every tile; its clicks and keys come back to this widget's handlers.
+    let menu = null, menuFor = null, menuPop = null;
     function closeMenu(focus = false){
       if (!menu) return;
-      menu.remove(); menu = null;
-      const btn = menuFor; menuFor = null;
-      btn?.setAttribute('aria-expanded', 'false');
+      const btn = menuFor;
+      menuPop?.close();
       if (focus) btn?.focus({ preventScroll: true });
     }
     function openMenu(btn){
@@ -994,11 +991,15 @@
         const hint = target ? (on ? L('ov_collapse_pipeline', 'Close {name}', { name: target.label }) : L('ov_expand_pipeline', 'Show {name} after this', { name: target.label })) : '';
         return `<button type="button" ${role} data-ov-xitem="${esc(`${k}|${x.key}`)}" class="is-${esc(x.kind)}"${hint ? ` title="${esc(hint)}"` : ''}><i class="fas ${exitIcon(x.kind)}" aria-hidden="true"></i><span>${esc(x.label)}</span>${target ? `<i class="fas ${on ? 'fa-xmark' : 'fa-angles-down'}" aria-hidden="true"></i>` : ''}</button>`;
       }).join('');
-      host.appendChild(menu);
+      menu.addEventListener('click', onClick);
+      menu.addEventListener('keydown', onMenuKey);
       menuFor = btn; btn.setAttribute('aria-expanded', 'true');
-      const h = host.getBoundingClientRect(), a = btn.getBoundingClientRect();
-      menu.style.left = `${Math.max(8, Math.min(a.left - h.left, h.width - menu.offsetWidth - 8))}px`;
-      menu.style.top = `${a.bottom - h.top + 4}px`;
+      const opened = menuPop = window.FirstMateDashboard.popover(btn, menu, { from: host, align: 'start', onClose: (reason) => {
+        if (menuPop !== opened) return;
+        const b = menuFor; b?.setAttribute('aria-expanded', 'false');
+        menu = null; menuFor = null; menuPop = null;
+        if (reason === 'escape' && b?.isConnected) b.focus({ preventScroll: true });
+      } });
       menu.querySelector('button')?.focus({ preventScroll: true });
     }
     function onMenuKey(event){
@@ -1135,7 +1136,6 @@
       const m = modelFor(el); if (m) card.open(el, m);
     }
     function onKey(event){
-      if (menu && menu.contains(event.target)) { onMenuKey(event); return; }
       if (event.key === 'Escape' && card.anchor) { const a = card.anchor; card.close(); a.focus?.(); }
     }
     host.addEventListener('mouseover', onOver);
@@ -1143,8 +1143,6 @@
     host.addEventListener('focusin', onFocus);
     host.addEventListener('click', onClick);
     host.addEventListener('keydown', onKey);
-    const outside = (event) => { if (!host.contains(event.target)) { card.close(); closeMenu(); } };
-    document.addEventListener('pointerdown', outside, true);
     const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(scheduleArrows) : null;
     resize?.observe(host);
     render();
@@ -1159,7 +1157,7 @@
         last = key; render();
       },
       destroy(){
-        card.close(); closeMenu(); clearTimeout(leaving); resize?.disconnect(); if (raf) cancelAnimationFrame(raf); document.removeEventListener('pointerdown', outside, true);
+        card.close(); closeMenu(); clearTimeout(leaving); resize?.disconnect(); if (raf) cancelAnimationFrame(raf);
         // The host may be mounted again (another style): this widget's listeners leave with it.
         for (const [type, fn] of [['mouseover', onOver], ['mouseout', onOut], ['focusin', onFocus], ['click', onClick], ['keydown', onKey]]) host.removeEventListener(type, fn);
         host.innerHTML = '';

@@ -261,6 +261,13 @@ test('the CRM overview: layout switch, default arrangement, widget menu, stage c
     await page.waitForSelector('.crm-ov-card');
     assert.ok((await page.locator('.crm-ov-card').innerText()).includes(stageTitle), 'the card names the stage');
     await shot(page, 'ov-02-stage-card');
+    // Drawn in the dashboard's popover layer: whole, and in front of the tile below the pipeline (Jack: cut off at the tile's edge).
+    await page.waitForTimeout(200);
+    assert.deepEqual(await page.locator('.crm-ov-card').evaluate((card) => {
+      const r = card.getBoundingClientRect(), tile = document.querySelector('.fmd-tile[data-kind="pipeline"]').getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.bottom - 3);
+      return { layer: !!card.closest('.fmd-layer'), whole: card.scrollHeight <= card.clientHeight + 1 || r.height >= 200, front: card.contains(hit), border: getComputedStyle(card).borderTopColor !== 'rgba(0, 0, 0, 0)', past: r.bottom > tile.bottom };
+    }), { layer: true, whole: true, front: true, border: true, past: true }, 'the stage card is above the next tile');
     await page.locator('.crm-ov-card [data-ov-card-rows]').click();
     await page.waitForSelector('.crm-ov-focus');
     assert.ok((await page.locator('.crm-ov-focus').innerText()).includes(stageTitle), 'the list shows that stage');
@@ -620,6 +627,23 @@ test('the overview settles: no tile changes height more than once after load or 
       assert.deepEqual([state.inner <= 1, state.sideways <= 1], [true, true], `${style}: the pipeline gets the height its stages need, no scrollbars: ${JSON.stringify(state)}`);
       await shot(page, `settle-${style}`);
     }
+    // Idle costs nothing (Jack: the CRM open slowed his computer): with the pointer away and nothing changing, 3 s change
+    // nothing on the page, run no long task and ask for no frames or timers.
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(600);
+    const idle = await page.evaluate(async () => {
+      let mutations = 0, longtasks = 0, frames = 0, timers = 0;
+      const mo = new MutationObserver((records) => { mutations += records.length; });
+      mo.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+      let po = null; try { po = new PerformanceObserver((list) => { longtasks += list.getEntries().length; }); po.observe({ type: 'longtask' }); } catch (_) {}
+      const raf = window.requestAnimationFrame, st = window.setTimeout;
+      window.requestAnimationFrame = (cb) => { frames++; return raf.call(window, cb); };
+      window.setTimeout = (cb, ms, ...rest) => { timers++; return st.call(window, cb, ms, ...rest); };
+      await new Promise((resolve) => st.call(window, resolve, 3000));
+      window.requestAnimationFrame = raf; window.setTimeout = st; mo.disconnect(); po?.disconnect();
+      return { mutations, longtasks, frames, timers, animations: document.getAnimations().filter((a) => a.playState === 'running').length };
+    });
+    assert.deepEqual(idle, { mutations: 0, longtasks: 0, frames: 0, timers: 0, animations: 0 }, `3 s idle on the overview: ${JSON.stringify(idle)}`);
     assert.deepEqual(errors, []);
   } finally { bigCounts = false; await browser.close(); }
 });

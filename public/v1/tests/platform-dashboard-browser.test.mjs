@@ -224,3 +224,52 @@ test('bands: a narrow panel stacks, a mid one keeps nothing under half; a resize
   assert.deepEqual(page.errors, []);
   await page.close();
 });
+
+test('popovers: drawn above every tile, flip at the bottom, take the host\'s tokens, and close on Escape, outside and scroll', async () => {
+  const page = await open(1280, 900);
+  // A drop-down from the bottom of the first widget: in a tile it would be cut off at the tile's edge.
+  const placed = await page.evaluate(() => {
+    document.getElementById('dash').style.setProperty('--host-ink', 'rgb(1, 2, 3)');
+    const probe = document.querySelector('.fmd-tile[data-fmd-widget="w1"] .probe');
+    const el = document.createElement('div'); el.className = 'drop'; el.style.cssText = 'width:220px;background:#fff;color:var(--host-ink)'; el.style.height = `${probe.closest('.fmd-tile').offsetHeight}px`;
+    window.whyClosed = [];
+    window.pop = FirstMateDashboard.popover(probe, el, { from: document.getElementById('dash'), onClose: (why) => window.whyClosed.push(why) });
+    const r = el.getBoundingClientRect(), tile = probe.closest('.fmd-tile').getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.bottom - 4);
+    return { inLayer: !!el.closest('.fmd-layer'), past: r.bottom > tile.bottom, top: hit === el, ink: getComputedStyle(el).color, open: window.pop.open };
+  });
+  assert.deepEqual(placed, { inLayer: true, past: true, top: true, ink: 'rgb(1, 2, 3)', open: true }, 'above the next tile, not clipped, with the host\'s tokens');
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await page.evaluate(() => [window.pop.open, document.querySelectorAll('.fmd-layer .drop').length, window.whyClosed]), [false, 0, ['escape']]);
+  // Near the bottom of the window it opens above its anchor.
+  const flipped = await page.evaluate(() => {
+    const a = document.createElement('button'); a.textContent = 'x'; a.style.cssText = 'position:fixed;left:40px;bottom:20px'; document.body.appendChild(a);
+    const el = document.createElement('div'); el.style.cssText = 'width:200px;height:200px;background:#fff';
+    window.pop = FirstMateDashboard.popover(a, el, { onClose: (why) => window.whyClosed.push(why) });
+    return [el.dataset.fmdPlaced, Math.round(el.getBoundingClientRect().bottom) <= Math.round(a.getBoundingClientRect().top)];
+  });
+  assert.deepEqual(flipped, ['above', true]);
+  await page.mouse.click(900, 40);
+  assert.equal(await page.evaluate(() => window.pop.open), false, 'a press outside closes it');
+  // A scroll outside closes a menu; a panel opened with scroll: 'follow' moves with its anchor.
+  await page.evaluate(() => {
+    document.getElementById('dash').style.minHeight = '2000px';
+    const probe = document.querySelector('.fmd-tile[data-fmd-widget="w1"] .probe');
+    window.menuPop = FirstMateDashboard.popover(probe, Object.assign(document.createElement('div'), { textContent: 'menu' }), { onClose: (why) => window.whyClosed.push(why) });
+    window.panel = FirstMateDashboard.popover(probe, Object.assign(document.createElement('div'), { textContent: 'panel' }), { scroll: 'follow' });
+    window.panelTop = window.panel.el.getBoundingClientRect().top;
+    document.getElementById('frame').scrollTop = 50;
+  });
+  await page.waitForTimeout(100);
+  const after = await page.evaluate(() => [window.menuPop.open, window.panel.open, Math.round(window.panelTop - window.panel.el.getBoundingClientRect().top)]);
+  assert.deepEqual(after, [false, true, 50]);
+  // The library's own ⋯ menu is drawn in the layer too.
+  await page.evaluate(() => { window.panel.close(); document.getElementById('dash').style.minHeight = ''; document.getElementById('frame').scrollTop = 0; });
+  await page.locator('.fmd-tile[data-fmd-widget="w3"] [data-fmd-menu]').click();
+  assert.equal(await page.locator('.fmd-layer .fmd-menu').count(), 1, 'the ⋯ menu is in the layer');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.fmd-menu').count(), 0);
+  assert.equal(await page.evaluate(() => document.activeElement?.matches('.fmd-tile[data-fmd-widget="w3"] [data-fmd-menu]')), true, 'Escape returns focus to ⋯');
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});

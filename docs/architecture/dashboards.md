@@ -20,7 +20,7 @@ itself; the dashboard does not replace that runtime.
 - `id` stable for the life of the widget (the library makes one for a widget it adds; `newId(list)` overrides).
   Changing a widget's kind or style keeps its id.
 - `span` columns, 1..12. `"full"` and `"half"` (views saved before columns) are read as 12 and 6
-  (`FirstMateDashboard.span(value)`). Stats' sizes are sm 3, md 6, lg 9, xl 12.
+  (`FirstMateDashboard.span(value)`). Stats' sizes are sm 3, md 6, lg 12, xl 12 (`stats/layout.ts` `SIZE_SPANS`; lg always drew full width).
 - `style` one of the kind's styles; unknown falls back to the kind's default.
 - `minimized` the header bar only, with the kind's key number and a restore chevron.
 - `title` optional; shown instead of the kind's title.
@@ -161,6 +161,30 @@ edit mode.
 Motion respects `prefers-reduced-motion`. Colours are the `--fm-*` tokens with the light colour as fallback; the
 accent is `--primary-readable`.
 
+## Menus, drop-downs and hover cards
+
+A tile clips what it holds (it must, so rows can share the height), so nothing a widget opens is drawn inside its
+tile. Every menu, drop-down, picker and hover card goes through the **popover layer**:
+
+```js
+const pop = FirstMateDashboard.popover(anchor, el, {
+  placement: 'below',   // 'below' | 'above' | 'left' | 'right': preferred side; flips when the other has more room
+  align: 'start',       // 'start' | 'center' | 'end' along the anchor
+  width: 280,           // optional, px (at most the window less 16 px)
+  from: hostElement,    // whose custom properties (the host's tokens, e.g. --crm-*) it carries; default the anchor
+  scroll: 'close',      // or 'follow' for a panel the person works in (it moves with its anchor)
+  onClose(reason) {}    // 'outside' | 'escape' | 'scroll' | 'resize' | 'close'
+});
+pop.place(); pop.close(); pop.open;
+```
+
+It draws `el` in one fixed layer on the page (`.fmd-layer`, above every tile and below full-screen windows), next to
+its anchor and inside the window; when neither side has room it scrolls inside. A press outside it and its anchor,
+Escape (the newest popover first), a scroll outside it and a window resize close it, unless `dismiss: false`. Since
+the element is no longer inside the widget, its clicks and keys do not bubble to the widget: listen on the element.
+Its own CSS must not depend on an ancestor (use the carried tokens with a fallback). The library's ⋯ menu and
+settings panel, the CRM pipeline's stage, edge and Lost cards and its exits menu all use it.
+
 ## The assistant
 
 A host's agent tools edit the same definition the editor writes (the CRM's `crm_update_view`, Stats'
@@ -175,5 +199,5 @@ an app that draws a dashboard lists it first in its manifest `bundles`.
 
 `public/v1/tests/platform-dashboard-browser.test.mjs` (the library on its own: rows, fill, no remount, move,
 insert from the library, resize with snap, remove, settings, minimize, read-only, a standalone tile, bands, no
-loops) and each host's own browser tests (`tests/crm-overview-browser.test.mjs`). `DASH_SCREENSHOTS=<dir>` saves
+loops, popovers above tiles) and each host's own browser tests (`tests/crm-overview-browser.test.mjs`). `DASH_SCREENSHOTS=<dir>` saves
 pictures.
