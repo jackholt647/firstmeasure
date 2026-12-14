@@ -80,17 +80,19 @@ export type OverviewWidgetKind = keyof typeof OVERVIEW_WIDGET_STYLES;
 export const OVERVIEW_WIDGET_KINDS = Object.keys(OVERVIEW_WIDGET_STYLES) as OverviewWidgetKind[];
 /** An empty `widgets` list means this arrangement; it is never stored until someone changes it. */
 export const DEFAULT_OVERVIEW_WIDGETS = [
-  { id: "w1", kind: "pipeline", style: "board", span: "full" },
-  { id: "w2", kind: "schedule", style: "timeline", span: "full" },
-  { id: "w3", kind: "summary", style: "stats", span: "half" },
-  { id: "w4", kind: "list", style: "compact", span: "half" }
+  { id: "w1", kind: "pipeline", style: "board", span: 12 },
+  { id: "w2", kind: "schedule", style: "timeline", span: 12 },
+  { id: "w3", kind: "summary", style: "stats", span: 6 },
+  { id: "w4", kind: "list", style: "compact", span: 6 }
 ] as const;
 export const overviewWidgetSchema = z.object({
   id: z.string().trim().regex(/^[A-Za-z0-9_-]{1,40}$/),
   kind: z.enum(OVERVIEW_WIDGET_KINDS as [OverviewWidgetKind, ...OverviewWidgetKind[]]),
   /** Unknown styles fall back to the kind's default when drawn; stored as written. */
   style: z.string().trim().max(40).default(""),
-  span: z.enum(["full", "half"]).default("full"),
+  /** Columns of 12 (docs/architecture/dashboards.md); views saved before columns say "full" (12) or "half" (6). */
+  span: z.union([z.enum(["full", "half"]), z.number().int().min(1).max(12)]).default(12)
+    .transform(value => value === "full" ? 12 : value === "half" ? 6 : value),
   /** Collapsed to its header bar; its height goes to the other rows. */
   minimized: z.boolean().optional(),
   options: z.record(z.unknown()).optional()

@@ -805,7 +805,9 @@
       const w = Math.min(width, host.width - 16);
       el.style.width = `${w}px`;
       el.style.left = `${Math.max(8, Math.min(a.right - host.left - w, host.width - w - 8))}px`;
-      el.style.top = `${a.bottom - host.top + 4}px`;
+      // Below its button; above it when it would run past the dashboard's bottom (it must never make the page scroll).
+      const below = a.bottom - host.top + 4, tall = el.offsetHeight;
+      el.style.top = `${below + tall <= host.height - 4 || a.top - host.top - tall - 4 < 4 ? below : a.top - host.top - tall - 4}px`;
     }
     const SIZES = () => [[12, L('dash_size_full', 'Full width')], [9, L('dash_size_three_quarters', 'Three quarters')], [8, L('dash_size_two_thirds', 'Two thirds')], [6, L('dash_size_half', 'Half')], [4, L('dash_size_third', 'A third')], [3, L('dash_size_quarter', 'A quarter')]];
     function openMenu(button, id){

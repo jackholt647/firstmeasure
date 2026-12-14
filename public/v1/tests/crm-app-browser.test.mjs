@@ -468,7 +468,7 @@ test('the CRM tab: views, filters, the board, the drawer, a worklist, reports, s
     await shot(phone.page, '11-phone-list');
     const box = (selector) => phone.page.locator(selector).first().evaluate((el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height }; });
     assert.equal(await phone.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'nothing wider than the phone');
-    assert.equal(await phone.page.locator('.crm-head [data-display]').isVisible(), false, 'Display moves into the view menu');
+    assert.equal(await phone.page.locator('.crm-head [data-display]').isVisible(), false, 'Display is in the View menu');
     assert.equal(await phone.page.locator('.crm-head .crm-seg button span').first().isVisible(), false, 'icons, not words');
     const picker = await box('.crm-view-pick'), more = await box('[data-view-menu]'), search = await box('.crm-search');
     assert.ok(Math.abs(picker.top - more.top) < 2, 'the picker and the controls share one row');
@@ -506,9 +506,11 @@ test('the CRM tab: views, filters, the board, the drawer, a worklist, reports, s
     await phone.page.waitForFunction(() => !document.querySelector('.crm').classList.contains('rail-open'));
     await settle(phone.page);
     // The filter count badge (FM-496): the accent's on-colour, not the chip's dark label colour.
-    assert.deepEqual(await phone.page.locator('[data-add-filter] .crm-filter-count').evaluate((el) => { const s = getComputedStyle(el); return { display: s.display, color: s.color }; }), { display: 'grid', color: 'rgb(255, 255, 255)' }, 'white count on the red filter badge');
-    await phone.page.locator('[data-add-filter]').click();
-    await phone.page.waitForSelector('.crm-pop');
+    assert.deepEqual(await phone.page.locator('[data-view-pop] .crm-filter-count').evaluate((el) => { const s = getComputedStyle(el); return { display: s.display, color: s.color }; }), { display: 'grid', color: 'rgb(255, 255, 255)' }, 'white count on the red filter badge');
+    // View opens its menu; Filters in it opens the filters.
+    await phone.page.locator('[data-view-pop]').click();
+    await phone.page.locator('.crm-pop [data-vp="filters"]').click();
+    await phone.page.waitForSelector('.crm-pop .crm-frow');
     await phone.page.waitForTimeout(350);
     const sheet = await box('.crm-pop');
     assert.ok(Math.abs(sheet.bottom - 844) < 2, `a filter opens as a sheet from the bottom: ${JSON.stringify(sheet)}`);
@@ -597,9 +599,9 @@ test('the CRM tab: no AI chip beside Filter, the assistant is the left column; v
     await settle(page);
     // The assistant is there (the shared one, stubbed above), but the filter row has no AI chip: search, then Filter.
     assert.equal(await page.locator('[data-ai-open], .crm-ai, .crm-agent-host').count(), 0, 'no AI chip and no CRM bar');
-    assert.equal(await page.locator('.crm-head > .crm-search').evaluate((el) => el.nextElementSibling.firstElementChild.matches('[data-add-filter]')), true, 'Filters right after the search, in the header');
+    assert.equal(await page.locator('.crm-head > .crm-search').evaluate((el) => el.nextElementSibling.firstElementChild.matches('[data-view-pop]')), true, 'View (with the filters) right after the search, in the header');
     const box = (selector) => page.locator(selector).first().evaluate((el) => { const r = el.getBoundingClientRect(); return { top: r.top, left: r.left, right: r.right, bottom: r.bottom }; });
-    const search = await box('.crm-search'), filter = await box('[data-add-filter]');
+    const search = await box('.crm-search'), filter = await box('[data-view-pop]');
     assert.ok(filter.left >= search.right && Math.abs(search.top - filter.top) < 2 && filter.right <= 433, `search and Filter in one row: ${JSON.stringify({ search, filter })}`);
     // A view the AI made carries the magic tag in the views list and by the title.
     assert.equal(await page.locator(`.crm-rail [data-open-view="${made.id}"] .crm-ai-tag`).count(), 1, 'the magic tag in the views list');
@@ -619,7 +621,7 @@ test('the CRM tab: no AI chip beside Filter, the assistant is the left column; v
     current = desk.page;
     await settle(desk.page);
     assert.equal(await desk.page.locator('[data-ai-open], .crm-ai, .crm-agent-host').count(), 0, 'no AI chip on a desktop');
-    const deskRow = await desk.page.evaluate(() => ['.crm-view-pick', '.crm-head > .crm-search', '[data-add-filter]', '[data-view-menu]'].map((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return Math.round(r.top + r.height / 2); }));
+    const deskRow = await desk.page.evaluate(() => ['.crm-view-pick', '.crm-head > .crm-search', '[data-view-pop]', '[data-view-menu]'].map((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return Math.round(r.top + r.height / 2); }));
     assert.ok(deskRow.every((mid) => Math.abs(mid - deskRow[0]) <= 4), `one header row on a desktop: ${deskRow}`);
     await shot(desk.page, '16-desktop-filter-row');
     assert.deepEqual([...errors, ...desk.errors], [], 'no page errors');

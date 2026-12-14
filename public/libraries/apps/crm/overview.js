@@ -1,11 +1,11 @@
 /* public/libraries/apps/crm/overview.js
- * The CRM's Overview layout (docs/architecture/crm-overview.md): a view's widgets in rows (a full widget takes a row,
- * two halves share one), each with a three-dot menu (style, size, move, remove, add). Changing a widget is an ordinary
+ * The CRM's Overview (docs/architecture/crm-overview.md): a view's widgets on the shared dashboard
+ * (docs/architecture/dashboards.md), which draws the grid, the menus and edit mode. Changing a widget is an ordinary
  * unsaved view change, made through the app's draft. Widgets register with
- * `window.FirstMateCrmOverview.registerWidget(kind, { title, icon, styles, defaultStyle, mount })`; this file registers
- * pipeline, summary, list and automations; overview-schedule.js (the schedule widget) is a CRM bundle loaded beside it.
- * It reads `/query` (the app's own result), `POST /v1/crm/organizations/:orgId/map` and the automations inventory, and
- * writes nothing of its own: a contact board's drag goes through the contacts writer in app.js.
+ * `window.FirstMateCrmOverview.registerWidget(kind, { title, icon, styles, defaultStyle, height, key, settings, mount })`;
+ * this file registers pipeline, summary, list and automations; overview-schedule.js (the schedule widget) is a CRM
+ * bundle loaded beside it. It reads `/query` (the app's own result), `POST /v1/crm/organizations/:orgId/map` and the
+ * automations inventory, and writes nothing of its own: a contact board's drag goes through the contacts writer in app.js.
  */
 (function(){
   'use strict';
@@ -15,15 +15,19 @@
   const arr = (v) => Array.isArray(v) ? v : [];
   const obj = (v) => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
   const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  /** A label read in the person's language when drawn. */
+  const T = (key, fallback) => (L) => L(key, fallback);
   const MAX_WIDGETS = 12;
   const KINDS = ['pipeline', 'schedule', 'summary', 'list', 'automations'];
   /** The default arrangement (an empty `widgets`); the agent computes the same from the contract. */
   const DEFAULT_WIDGETS = Object.freeze([
-    { id: 'w1', kind: 'pipeline', style: 'board', span: 'full' },
-    { id: 'w2', kind: 'schedule', style: 'timeline', span: 'full' },
-    { id: 'w3', kind: 'summary', style: 'stats', span: 'half' },
-    { id: 'w4', kind: 'list', style: 'compact', span: 'half' }
+    { id: 'w1', kind: 'pipeline', style: 'board', span: 12 },
+    { id: 'w2', kind: 'schedule', style: 'timeline', span: 12 },
+    { id: 'w3', kind: 'summary', style: 'stats', span: 6 },
+    { id: 'w4', kind: 'list', style: 'compact', span: 6 }
   ]);
+  /** A widget's width in columns (1..12); views saved before columns say "full" (12) or "half" (6). */
+  const spanOf = (v) => { if (v === 'half') return 6; if (v === 'full') return 12; const n = Math.round(Number(v)); return Number.isFinite(n) && n >= 1 ? Math.min(12, n) : 12; };
 
   // ---- The registry ----------------------------------------------------------------------------------------------
   const registry = new Map();
@@ -34,16 +38,11 @@
     registry.set(id, { styles: [], defaultStyle: '', icon: 'fa-square', ...definition, kind: id });
     for (const fn of listeners) { try { fn(id); } catch (_) { /* one overview failing never stops another */ } }
   }
-  const styleOf = (widget) => {
-    const def = registry.get(widget.kind); if (!def) return text(widget.style);
-    const ids = arr(def.styles).map((s) => s.id);
-    return ids.includes(text(widget.style)) ? text(widget.style) : (def.defaultStyle || ids[0] || '');
-  };
   /** The widgets a definition shows: its own, else the default arrangement; unknown kinds and extras dropped. */
   function widgetsOf(definition){
     const own = arr(obj(obj(definition).overview).widgets).filter((w) => KINDS.includes(text(w?.kind))).slice(0, MAX_WIDGETS);
     const list = own.length ? own : DEFAULT_WIDGETS;
-    return list.map((w, i) => ({ id: text(w.id) || `w${i + 1}`, kind: text(w.kind), style: text(w.style), span: w.span === 'half' ? 'half' : 'full', ...(w.minimized === true ? { minimized: true } : {}), ...(w.options && typeof w.options === 'object' ? { options: w.options } : {}) }));
+    return list.map((w, i) => ({ id: text(w.id) || `w${i + 1}`, kind: text(w.kind), style: text(w.style), span: spanOf(w.span), ...(w.minimized === true ? { minimized: true } : {}), ...(w.options && typeof w.options === 'object' ? { options: w.options } : {}) }));
   }
 
   // ---- Styles and the schedule widget's file -------------------------------------------------------------------------
@@ -52,53 +51,11 @@
   // the --fm-* tokens with the light colour as fallback; stages use the fm-stage look.
   const STYLES = `
 .crm-content.crm-ov-host{border:0;border-radius:0;background:none}
-.crm-ov{container-type:inline-size;container-name:crm-ov;position:relative;padding:2px 2px 8px;min-height:100%}
-/* Filling the height (set by the layout pass when the content area is tall enough): the rows share it by what each
-   widget kind declares (natural, or grow with a weight above a minimum); the page never scrolls. */
-.crm-ov.is-fill{display:flex;flex-direction:column;min-height:0}
-.crm-ov.is-fill>.crm-ov-grid{flex:1 1 0;min-height:0;align-content:start}
-.crm-ov.is-fill>.crm-ov-foot{padding-top:6px}
-.crm-ov.is-fill .crm-ov-tile{min-height:0;overflow:hidden}
-.crm-ov.is-fill .crm-ov-tile[data-ov-span="half"] .crm-ov-tile-body{flex:1 1 0;height:auto;min-height:0}
-.crm-ov.is-fill .crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-tile-body{display:flex;flex-direction:column}
+/* The grid, tiles, minimize, menus and edit mode are the dashboard library's (docs/architecture/dashboards.md); the root
+   is ".fmd.crm-ov" and each tile ".fmd-tile[data-kind]". What is here is how the CRM's own widgets sit in a tile. */
+.crm-ov.is-fill .fmd-tile[data-kind="pipeline"]>.fmd-body{display:flex;flex-direction:column;overflow:hidden}
 .crm-ov.is-fill .crm-ov-scroll{max-height:none;flex:1 1 0;min-height:0}
 .crm-ov.is-fill .crm-ov-scroll:not(.is-down){scrollbar-gutter:stable}
-/* Minimized: the header bar only, with the widget's key number and a restore chevron. */
-.crm-ov-tile.is-min{align-self:start}
-.crm-ov-tile.is-min>.crm-ov-tile-body,.crm-ov-tile.is-min [data-ov-head]{display:none}
-.crm-ov-tile.is-min .crm-ov-tile-head{padding-bottom:8px}
-.crm-ov-tile-key{display:none;flex:none;font-size:12px;font-weight:700;color:var(--crm-muted,#667085);font-variant-numeric:tabular-nums;white-space:nowrap}
-.crm-ov-tile.is-min .crm-ov-tile-key{display:inline}
-.crm-ov-restore{display:none}
-.crm-ov-tile.is-min .crm-ov-restore{display:inline-flex}
-.crm-ov-tile.is-min h3{flex:0 1 auto}
-.crm-ov-tile.is-min .crm-ov-tile-key{margin-right:auto}
-.crm-ov-tile.is-collapsing>.crm-ov-tile-body{opacity:0;transform:translateY(-4px);transition:opacity .14s ease-out,transform .14s ease-out}
-.crm-ov-tile.is-expanding>.crm-ov-tile-body{animation:crm-ov-fade-in .2s ease-out both}
-@media (prefers-reduced-motion:reduce){.crm-ov-tile.is-collapsing>.crm-ov-tile-body,.crm-ov-tile.is-expanding>.crm-ov-tile-body{animation:none;transition:none}}
-.crm-ov-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:stretch}
-.crm-ov-tile{grid-column:1/-1;display:flex;flex-direction:column;min-width:0;background:var(--fm-surface,#fff);border:1px solid var(--fm-border,#eaecf0);border-radius:14px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
-.crm-ov-tile[data-ov-span="half"]{grid-column:auto}
-.crm-ov-tile[data-ov-span="half"][data-ov-pair="left"]{grid-column:1}
-.crm-ov-tile[data-ov-span="half"][data-ov-pair="right"]{grid-column:2}
-@container crm-ov (max-width:620px){
-  .crm-ov-grid{grid-template-columns:minmax(0,1fr);gap:12px}
-  .crm-ov-tile[data-ov-span="half"],.crm-ov-tile[data-ov-span="half"][data-ov-pair]{grid-column:1/-1}
-}
-.crm-ov-tile-head{display:flex;align-items:center;gap:8px;padding:8px 8px 4px 14px;min-width:0}
-.crm-ov-tile-head h3{flex:1;min-width:0;margin:0;font-size:13px;font-weight:800;color:var(--fm-text,#101828);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.crm-ov-tile-icon{width:24px;height:24px;flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:7px;background:var(--fm-surface-muted,#f2f4f7);color:var(--crm-muted,#667085);font-size:11px}
-.crm-ov-dots{color:var(--crm-muted,#667085)}
-.crm-ov-tile-tools{flex:none;display:flex;align-items:center;gap:6px;min-width:0}
-.crm-ov-tile-tools:empty{display:none}
-.crm-ov-dots[aria-expanded="true"]{background:var(--crm-hover,#f2f4f7)}
-.crm-ov-tile-body{position:relative;flex:1 1 auto;min-height:0;padding:4px 14px 12px}
-/* A half widget has its own height and scrolls inside: its neighbour's content never stretches it. */
-.crm-ov-tile[data-ov-span="half"] .crm-ov-tile-body{flex:0 0 auto;height:176px;overflow:auto;overscroll-behavior:contain}
-@container crm-ov (max-width:620px){.crm-ov-tile[data-ov-span="half"] .crm-ov-tile-body{height:auto;max-height:260px}}
-.crm-ov-foot{display:flex;justify-content:center;padding:12px 0 0}
-.crm-ov-menu{position:absolute;z-index:45}
-.crm-ov-menu .crm-ov-blank{visibility:hidden}
 .crm-ov-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:120px;height:100%;text-align:center;color:var(--crm-muted,#667085);font-size:13px}
 .crm-ov-empty>i{font-size:20px;color:var(--crm-faint,#98a2b3)}
 .crm-ov-empty p{margin:0;max-width:340px}
@@ -1211,6 +1168,15 @@
   }
 
   // ---- Summary widget --------------------------------------------------------------------------------------------------
+  /** The summary's numbers, in the order shown unless the widget's options.stats chooses and orders them. */
+  const SUMMARY_STATS = [
+    { id: 'rows', label: T('ov_stat_rows', 'In this view') }, { id: 'value', label: T('ov_stat_value', 'Value') },
+    { id: 'new', label: T('ov_stat_new', 'New in 30 days') }, { id: 'won', label: T('ov_stat_won', 'Won in 30 days') },
+    { id: 'lost', label: T('ov_stat_lost', 'Lost in 30 days') }, { id: 'days', label: T('ov_stat_days', 'Avg. days in stage') },
+    { id: 'automations', label: T('ov_stat_automations', 'Automations') }
+  ];
+  /** What a list row shows besides its name, unless the widget's options.parts chooses. */
+  const LIST_PARTS = [{ id: 'sub', label: T('ov_part_sub', 'Address or phone') }, { id: 'stage', label: T('ov_part_stage', 'Stage') }, { id: 'value', label: T('ov_part_value', 'Value') }];
   function mountSummary(host, initial){
     let ctx = initial, last = '';
     host.classList.add('crm-ov-summary');
@@ -1222,17 +1188,19 @@
       const days = rows.map((r) => r.days_in_stage).filter((d) => d != null && Number.isFinite(Number(d))).map(Number);
       const autos = ctx.map ? arr(ctx.map.pipelines).reduce((n, p) => n + arr(p.stages).reduce((m, s) => m + (Number(obj(s.automations).total) || 0), 0) + (Number(obj(p.entry).automations) || 0), 0) : null;
       const out = [
-        { icon: 'fa-list', label: L('ov_stat_rows', 'In this view'), value: Number(result.total ?? rows.length).toLocaleString() },
-        ...(value ? [{ icon: 'fa-dollar-sign', label: L('ov_stat_value', 'Value'), value: money(value), short: shortMoney(value) }] : []),
-        { icon: 'fa-seedling', label: L('ov_stat_new', 'New in 30 days'), value: recent('created_at').toLocaleString() }
+        { id: 'rows', icon: 'fa-list', label: L('ov_stat_rows', 'In this view'), value: Number(result.total ?? rows.length).toLocaleString() },
+        ...(value ? [{ id: 'value', icon: 'fa-dollar-sign', label: L('ov_stat_value', 'Value'), value: money(value), short: shortMoney(value) }] : []),
+        { id: 'new', icon: 'fa-seedling', label: L('ov_stat_new', 'New in 30 days'), value: recent('created_at').toLocaleString() }
       ];
       if (collection === 'opportunities') {
-        out.push({ icon: 'fa-trophy', label: L('ov_stat_won', 'Won in 30 days'), value: recent('won_at').toLocaleString(), tone: 'won' });
-        out.push({ icon: 'fa-circle-xmark', label: L('ov_stat_lost', 'Lost in 30 days'), value: recent('lost_at').toLocaleString(), tone: 'lost' });
+        out.push({ id: 'won', icon: 'fa-trophy', label: L('ov_stat_won', 'Won in 30 days'), value: recent('won_at').toLocaleString(), tone: 'won' });
+        out.push({ id: 'lost', icon: 'fa-circle-xmark', label: L('ov_stat_lost', 'Lost in 30 days'), value: recent('lost_at').toLocaleString(), tone: 'lost' });
       }
-      if (days.length) out.push({ icon: 'fa-hourglass-half', label: L('ov_stat_days', 'Avg. days in stage'), value: L('ov_days', '{n} days', { n: Math.round(days.reduce((a, b) => a + b, 0) / days.length) }) });
-      if (autos != null) out.push({ icon: 'fa-bolt', label: L('ov_stat_automations', 'Automations'), value: autos.toLocaleString() });
-      return out;
+      if (days.length) out.push({ id: 'days', icon: 'fa-hourglass-half', label: L('ov_stat_days', 'Avg. days in stage'), value: L('ov_days', '{n} days', { n: Math.round(days.reduce((a, b) => a + b, 0) / days.length) }) });
+      if (autos != null) out.push({ id: 'automations', icon: 'fa-bolt', label: L('ov_stat_automations', 'Automations'), value: autos.toLocaleString() });
+      // Chosen in the widget's settings: only these, in this order (a number this view cannot show is left out).
+      const chosen = Array.isArray(obj(ctx.options).stats) ? obj(ctx.options).stats.map(text) : null;
+      return chosen ? chosen.map((id) => out.find((s) => s.id === id)).filter(Boolean) : out;
     }
     function render(){
       const list = stats();
@@ -1289,12 +1257,13 @@
       const opt = arr(field?.options).find((o) => o.value === value);
       return opt ? `<span class="crm-pill" style="color:${escHtml(safeColor(opt.color))};background:${escHtml(safeColor(opt.color))}14"><span class="dot"></span>${escHtml(opt.label)}</span>` : '';
     }
+    const shows = (part) => { const parts = obj(ctx.options).parts; return !Array.isArray(parts) || parts.includes(part); };
     function render(){
       const L = ctx.L, rows = rowsOf();
-      const key = JSON.stringify([ctx.focus, rows.slice(0, 200).map((r) => [r.id, r.revision, r.updated_at, r.title, r.name, r.stage_id, r.value_cents])]);
+      const key = JSON.stringify([ctx.focus, obj(ctx.options).parts, rows.slice(0, 200).map((r) => [r.id, r.revision, r.updated_at, r.title, r.name, r.stage_id, r.value_cents])]);
       if (key === last) return; last = key;
       const focus = ctx.focus ? `<div class="crm-ov-focus"><span>${escHtml(L('ov_showing', 'Showing {name}', { name: ctx.focus.label }))}</span><button type="button" class="crm-btn icon ghost small" data-ov-clear-focus aria-label="${escHtml(L('ov_show_all', 'Show all rows'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>` : '';
-      host.innerHTML = `${focus}${rows.length ? `<ul class="crm-ov-rows">${rows.slice(0, 200).map((r) => { const p = primary(r); return `<li><button type="button" class="crm-ov-row" data-ov-row="${escHtml(r.id)}"><span class="crm-ov-row-text"><b>${escHtml(p.title)}</b>${p.sub ? `<small>${escHtml(p.sub)}</small>` : ''}</span>${pill(r)}${r.value_cents ? `<span class="crm-ov-row-value">${escHtml(shortMoney(r.value_cents))}</span>` : ''}</button></li>`; }).join('')}</ul>${rows.length > 200 ? `<p class="crm-ov-card-dim crm-ov-more">${escHtml(L('ov_more_rows', '{n} more in the list', { n: rows.length - 200 }))}</p>` : ''}` : `<div class="crm-ov-empty"><p>${escHtml(L('nothing_here', 'Nothing here yet'))}</p></div>`}`;
+      host.innerHTML = `${focus}${rows.length ? `<ul class="crm-ov-rows">${rows.slice(0, 200).map((r) => { const p = primary(r); return `<li><button type="button" class="crm-ov-row" data-ov-row="${escHtml(r.id)}"><span class="crm-ov-row-text"><b>${escHtml(p.title)}</b>${p.sub && shows('sub') ? `<small>${escHtml(p.sub)}</small>` : ''}</span>${shows('stage') ? pill(r) : ''}${r.value_cents && shows('value') ? `<span class="crm-ov-row-value">${escHtml(shortMoney(r.value_cents))}</span>` : ''}</button></li>`; }).join('')}</ul>${rows.length > 200 ? `<p class="crm-ov-card-dim crm-ov-more">${escHtml(L('ov_more_rows', '{n} more in the list', { n: rows.length - 200 }))}</p>` : ''}` : `<div class="crm-ov-empty"><p>${escHtml(L('nothing_here', 'Nothing here yet'))}</p></div>`}`;
     }
     host.addEventListener('click', (event) => {
       const row = event.target.closest('[data-ov-row]'); if (row) { ctx.openDrawer(row.dataset.ovRow); return; }
@@ -1333,203 +1302,90 @@
     return { update(next){ ctx = next; render(); }, destroy(){ ticket++; host.innerHTML = ''; } };
   }
 
-  const T = (key, fallback) => (L) => L(key, fallback);
   // height: how a widget shares the overview's height: { grow: weight, min: px } or { fixed: true } (its natural height).
   // key(ctx): the number shown in its header bar when minimized.
   const rowsKey = (ctx) => { const r = obj(ctx.result); return Number(r.total ?? arr(r.rows).length); };
-  registerWidget('pipeline', { title: T('ov_w_pipeline', 'Pipeline'), icon: 'fa-diagram-next', height: { grow: 2, min: 195 }, key: (ctx) => ctx.L('ov_key_in_pipeline', '{n} in the pipeline', { n: rowsKey(ctx).toLocaleString() }), styles: [{ id: 'board', label: T('ov_style_board', 'Board') }, { id: 'flowchart', label: T('ov_style_flowchart', 'Flowchart') }], defaultStyle: 'board', mount: mountPipeline });
-  registerWidget('summary', { title: T('ov_w_summary', 'Summary'), icon: 'fa-gauge-high', height: { grow: 1, min: 110 }, key: (ctx) => ctx.L('ov_key_in_view', '{n} in this view', { n: rowsKey(ctx).toLocaleString() }), styles: [{ id: 'stats', label: T('ov_style_stats', 'Numbers') }], defaultStyle: 'stats', mount: mountSummary });
-  registerWidget('list', { title: T('ov_w_list', 'List'), icon: 'fa-list', height: { grow: 1, min: 110 }, key: (ctx) => ctx.L('ov_key_rows', '{n} rows', { n: rowsKey(ctx).toLocaleString() }), styles: [{ id: 'compact', label: T('ov_style_compact', 'Compact') }], defaultStyle: 'compact', mount: mountList });
-  registerWidget('automations', { title: T('ov_w_automations', 'Automations'), icon: 'fa-bolt', height: { grow: 1, min: 120 }, styles: [{ id: 'words', label: T('ov_style_words', 'In words') }], defaultStyle: 'words', mount: mountAutomations });
+  // Library cards: a small drawing of each kind, in the brand colour (currentColor) on the card's grey.
+  const svg = (body) => `<svg viewBox="0 0 160 84" fill="none" aria-hidden="true">${body}</svg>`;
+  const box = (x, y, w, h, o = 1) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="currentColor" opacity="${o}"/>`;
+  const THUMBS = {
+    board: svg(`${box(12, 20, 30, 44, .9)}${box(50, 20, 30, 44, .6)}${box(88, 20, 30, 44, .4)}${box(126, 20, 22, 44, .25)}`),
+    flowchart: svg(`${box(10, 32, 26, 20, .9)}<path d="M36 42h16M80 42h16M124 42h12" stroke="currentColor" stroke-width="2.5" opacity=".5"/>${box(52, 32, 28, 20, .6)}${box(96, 32, 28, 20, .4)}<circle cx="142" cy="42" r="7" fill="currentColor" opacity=".25"/>`),
+    timeline: svg(`<path d="M12 62h136" stroke="currentColor" stroke-width="2" opacity=".3"/>${[0, 1, 2, 3, 4, 5, 6].map((i) => `<path d="M${16 + i * 21} 18v40" stroke="currentColor" stroke-width="1" opacity=".18"/>`).join('')}${box(20, 24, 34, 10, .8)}${box(62, 38, 40, 10, .5)}${box(98, 26, 30, 10, .35)}`),
+    stats: svg(`${[0, 1, 2].map((i) => `${box(12 + i * 48, 20, 40, 44, .14)}${box(20 + i * 48, 30, 22, 9, .85 - i * .2)}${box(20 + i * 48, 46, 16, 5, .35)}`).join('')}`),
+    compact: svg(`${[0, 1, 2, 3].map((i) => `${box(14, 14 + i * 15, 70, 7, .7 - i * .1)}${box(118, 14 + i * 15, 28, 7, .3)}`).join('')}`),
+    words: svg(`${[0, 1, 2].map((i) => `<path d="M14 ${20 + i * 22}h4" stroke="currentColor" stroke-width="4" opacity=".7"/>${box(26, 16 + i * 22, 100 - i * 18, 8, .45)}`).join('')}`)
+  };
+  const thumb = (fallback) => (style) => THUMBS[style] || THUMBS[fallback];
+  registerWidget('pipeline', { title: T('ov_w_pipeline', 'Pipeline'), description: T('ov_d_pipeline', 'Where the rows are, stage by stage, and where they go next'), icon: 'fa-diagram-next', span: 12, minSpan: 6, thumbnail: thumb('board'), height: { grow: 2, min: 195 }, key: (ctx) => ctx.L('ov_key_in_pipeline', '{n} in the pipeline', { n: rowsKey(ctx).toLocaleString() }), styles: [{ id: 'board', label: T('ov_style_board', 'Board') }, { id: 'flowchart', label: T('ov_style_flowchart', 'Flowchart') }], defaultStyle: 'board', mount: mountPipeline });
+  registerWidget('summary', { title: T('ov_w_summary', 'Summary'), description: T('ov_d_summary', 'The numbers for this view'), icon: 'fa-gauge-high', span: 6, minSpan: 3, thumbnail: thumb('stats'), height: { grow: 1, min: 110 }, key: (ctx) => ctx.L('ov_key_in_view', '{n} in this view', { n: rowsKey(ctx).toLocaleString() }), styles: [{ id: 'stats', label: T('ov_style_stats', 'Numbers') }], defaultStyle: 'stats',
+    settings: { fields: [{ key: 'options.stats', type: 'list', label: T('ov_set_stats', 'Numbers to show'), choices: SUMMARY_STATS.map((s) => ({ value: s.id, label: s.label })) }] }, mount: mountSummary });
+  registerWidget('list', { title: T('ov_w_list', 'List'), description: T('ov_d_list', 'The rows themselves; a stage you pick narrows it'), icon: 'fa-list', span: 6, minSpan: 3, thumbnail: thumb('compact'), height: { grow: 1, min: 110 }, key: (ctx) => ctx.L('ov_key_rows', '{n} rows', { n: rowsKey(ctx).toLocaleString() }), styles: [{ id: 'compact', label: T('ov_style_compact', 'Compact') }], defaultStyle: 'compact',
+    settings: { fields: [{ key: 'options.parts', type: 'list', label: T('ov_set_parts', 'Each row shows'), choices: LIST_PARTS.map((s) => ({ value: s.id, label: s.label })) }] }, mount: mountList });
+  registerWidget('automations', { title: T('ov_w_automations', 'Automations'), description: T('ov_d_automations', 'What runs on these rows, in words'), icon: 'fa-bolt', span: 6, minSpan: 4, thumbnail: thumb('words'), height: { grow: 1, min: 120 }, styles: [{ id: 'words', label: T('ov_style_words', 'In words') }], defaultStyle: 'words', mount: mountAutomations });
 
   // ---- The overview: rows of widgets with their menus ------------------------------------------------------------------
   /**
    * mount(host, options) → { update(), destroy() }. options: { orgId, L, view() (the draft), result(), change(widgets),
    * openDrawer(id), openAutomations(scope), listActions, showRows(patch), refresh() }.
    */
+  /**
+   * The overview is a dashboard (docs/architecture/dashboards.md): the library draws the grid, shares the height and
+   * owns the menus and edit mode; this supplies the CRM's kinds and their data, and hands changes to the app's draft.
+   */
+  const SPAN_DEFAULT = { pipeline: 12, schedule: 12 };
+  const adapted = new Map();
+  /** The CRM's registry seen as dashboard kinds (a widget file registered later is picked up). */
+  const crmKinds = {
+    get(kind){
+      const def = registry.get(text(kind)); if (!def) return null;
+      let a = adapted.get(def);
+      // The schedule widget's file says no more than its title and styles: its card gets a drawing and a line here.
+      if (!a) { a = { span: SPAN_DEFAULT[def.kind] || 6, ...(def.kind === 'schedule' ? { minSpan: 6, thumbnail: () => THUMBS.timeline, description: T('ov_d_schedule', 'What is scheduled for these rows this week') } : {}), ...def }; adapted.set(def, a); }
+      return a;
+    },
+    has: (kind) => registry.has(text(kind)),
+    list(){ return KINDS.filter((k) => registry.has(k)).map((k) => crmKinds.get(k)); },
+    onChange(fn){ listeners.add(fn); return () => listeners.delete(fn); }
+  };
+  /** A widget as it is saved: the fields the contract knows, span as columns. */
+  const saved = (w) => ({ id: w.id, kind: w.kind, style: text(w.style), span: spanOf(w.span), ...(w.minimized ? { minimized: true } : {}), ...(w.options && typeof w.options === 'object' && Object.keys(w.options).length ? { options: w.options } : {}) });
+
   function mount(host, options){
     ensureStyles();
     loadSchedule();
-    const L = options.L, esc = escHtml;
-    const instances = new Map(); // id -> { kind, style, handle, body, tile }
-    let map = null, mapKey = '', mapTicket = 0, focus = null, menu = null;
-    const root = document.createElement('div');
-    root.className = 'crm-ov';
-    root.innerHTML = `<div class="crm-ov-grid"></div><div class="crm-ov-foot"><button type="button" class="crm-btn small ghost" data-ov-add-bottom><i class="fas fa-plus" aria-hidden="true"></i>${esc(L('ov_add_widget', 'Add widget'))}</button></div>`;
-    host.replaceChildren(root);
-    const grid = root.querySelector('.crm-ov-grid');
+    const L = options.L;
+    let map = null, mapKey = '', mapTicket = 0, focus = null;
     const view = () => obj(options.view());
     const widgets = () => widgetsOf(view().definition);
-    const titleOf = (kind) => { const def = registry.get(kind); return def ? (typeof def.title === 'function' ? def.title(L) : text(def.title) || kind) : kind; };
-    const labelOf = (style) => typeof style.label === 'function' ? style.label(L) : text(style.label) || style.id;
-
-    function ctxFor(w, body){
-      const r = body?.getBoundingClientRect?.() || { width: 0, height: 0 };
-      return {
-        orgId: options.orgId, view: view(), result: options.result(), map, style: styleOf(w), span: w.span, options: obj(w.options), size: { width: Math.round(r.width), height: Math.round(r.height) },
-        api: window.PlatformAPI, L, esc, focus,
-        // The widget's own controls in its header row, before the ⋯ menu (which stays last).
-        head: body?.closest?.('.crm-ov-tile')?.querySelector('[data-ov-head]') || null,
+    if (!window.FirstMateDashboard?.mount) { host.innerHTML = `<div class="crm-ov-empty"><p>${escHtml(L('ov_widget_failed', 'This widget could not be shown.'))}</p></div>`; return { update(){}, invalidate(){}, edit(){}, destroy(){ host.innerHTML = ''; } }; }
+    const dash = window.FirstMateDashboard.mount(host, {
+      kinds: crmKinds, widgets, L, className: 'crm-ov', max: MAX_WIDGETS, library: KINDS,
+      frame: () => host.closest('.crm-content'),
+      onChange: (next) => options.change(next.map(saved)),
+      onEdit: (on) => options.onEdit?.(on),
+      context: () => ({
+        orgId: options.orgId, view: view(), result: options.result(), map, api: window.PlatformAPI, focus,
         openDrawer: (id) => options.openDrawer(id), openAutomations: (scope) => options.openAutomations(scope),
         listActions: window.FirstMateListActions || null,
         showRows: (patch) => showRows(patch),
         // The leads lost lately: the "Lost in the last 30 days" view, or the same filter on this one.
         showLost: () => options.showLost ? options.showLost() : showRows(null),
-        clearFocus: () => { focus = null; updateAll(); },
-        // The widget's wanted heights changed (preferredHeight / minHeight on its handle): share the height again.
-        relayout: () => scheduleRows('widget'),
+        clearFocus: () => { focus = null; dash.update(); },
         refresh: () => options.refresh?.()
-      };
-    }
+      })
+    });
     /** Show these rows: the list widget narrows to them; with no list widget the view's list does. */
     function showRows(patch){
-      if (widgets().some((w) => w.kind === 'list')) {
+      const list = widgets().find((w) => w.kind === 'list');
+      if (list) {
         focus = patch && text(patch.field) ? { field: text(patch.field), value: text(patch.value), label: text(patch.label) } : null;
-        updateAll();
-        const list = [...instances.values()].find((i) => i.kind === 'list');
-        list?.tile.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        dash.update();
+        dash.tile(list.id)?.el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
         return;
       }
       options.showRows?.(patch);
     }
-    function change(next){ closeMenu(); options.change(next.map((w) => ({ id: w.id, kind: w.kind, style: w.style || '', span: w.span, ...(w.minimized ? { minimized: true } : {}), ...(w.options ? { options: w.options } : {}) }))); }
-    /** Minimize or restore a widget: an ordinary view change; the body fades first (not with reduced motion). */
-    function setMinimized(id, on){
-      const next = widgets(), at = next.findIndex((x) => x.id === id); if (at < 0) return;
-      next[at] = { ...next[at], minimized: on };
-      if (!on) next[at] = Object.fromEntries(Object.entries(next[at]).filter(([k]) => k !== 'minimized'));
-      const tile = instances.get(id)?.tile;
-      const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
-      if (on && tile && !still) { tile.classList.add('is-collapsing'); setTimeout(() => { tile.classList.remove('is-collapsing'); change(next); }, 140); return; }
-      if (!on && tile && !still) { expanding.add(id); }
-      change(next);
-    }
-    const expanding = new Set();
-
-    function tileHtml(w){
-      const def = registry.get(w.kind);
-      return `<header class="crm-ov-tile-head"><span class="crm-ov-tile-icon"><i class="fas ${esc(def?.icon || 'fa-square')}" aria-hidden="true"></i></span><h3>${esc(titleOf(w.kind))}</h3><span class="crm-ov-tile-key" data-ov-key></span><div class="crm-ov-tile-tools" data-ov-head></div><button type="button" class="crm-btn icon ghost small crm-ov-restore" data-ov-restore="${esc(w.id)}" aria-label="${esc(L('ov_restore_name', 'Restore {name}', { name: titleOf(w.kind) }))}" title="${esc(L('ov_restore', 'Restore'))}"><i class="fas fa-chevron-down" aria-hidden="true"></i></button><button type="button" class="crm-btn icon ghost small crm-ov-dots" data-ov-menu="${esc(w.id)}" aria-haspopup="menu" aria-label="${esc(L('ov_widget_menu', '{name} options', { name: titleOf(w.kind) }))}" title="${esc(L('ov_widget_options', 'Widget options'))}"><i class="fas fa-ellipsis" aria-hidden="true"></i></button></header><div class="crm-ov-tile-body"></div>`;
-    }
-    function render(){
-      const list = widgets();
-      const seen = new Set();
-      // Tiles keep their nodes (and the widget its state) while their kind and style stay; order follows the list.
-      list.forEach((w, i) => {
-        seen.add(w.id);
-        let inst = instances.get(w.id);
-        if (inst && inst.kind !== w.kind) { destroyInstance(w.id); inst = null; }
-        if (!inst) {
-          const tile = document.createElement('section');
-          tile.className = 'crm-ov-tile'; tile.dataset.ovWidget = w.id; tile.innerHTML = tileHtml(w);
-          inst = { kind: w.kind, style: null, handle: null, tile, body: tile.querySelector('.crm-ov-tile-body') };
-          instances.set(w.id, inst);
-        }
-        inst.tile.dataset.ovKind = w.kind; inst.tile.dataset.ovSpan = w.span;
-        if (inst.tile.classList.contains('is-min') !== !!w.minimized) inst.tile.classList.toggle('is-min', !!w.minimized);
-        if (expanding.delete(w.id)) { inst.tile.classList.add('is-expanding'); setTimeout(() => inst.tile.classList.remove('is-expanding'), 220); }
-        if (grid.children[i] !== inst.tile) grid.insertBefore(inst.tile, grid.children[i] || null);
-        const style = styleOf(w);
-        inst.tile.dataset.ovStyle = style;
-        // A tile drawn before its widget's file registered gets its title and icon once it has.
-        if (registry.has(w.kind) && !inst.titled) { inst.titled = true; const head = inst.tile.querySelector('.crm-ov-tile-head'); const fresh = document.createElement('div'); fresh.innerHTML = tileHtml(w); head.replaceWith(fresh.firstElementChild); }
-        if (!registry.has(w.kind)) { if (!inst.waiting) { inst.body.innerHTML = `<div class="crm-ov-empty"><p>${esc(L('ov_widget_loading', 'Loading…'))}</p></div>`; inst.waiting = true; } return; }
-        inst.waiting = false;
-        if (inst.handle && inst.style !== style) { try { inst.handle.destroy?.(); } catch (_) {} inst.handle = null; inst.body.innerHTML = ''; inst.body.className = 'crm-ov-tile-body'; }
-        inst.style = style;
-        const ctx = ctxFor(w, inst.body);
-        const keyEl = inst.tile.querySelector('[data-ov-key]'), key = w.minimized && registry.get(w.kind).key ? text(registry.get(w.kind).key(ctx)) : '';
-        if (keyEl && keyEl.textContent !== key) keyEl.textContent = key;
-        try {
-          if (!inst.handle) inst.handle = registry.get(w.kind).mount(inst.body, ctx) || {};
-          else inst.handle.update?.(ctx);
-        } catch (error) { inst.body.innerHTML = `<div class="crm-ov-empty"><p>${esc(L('ov_widget_failed', 'This widget could not be shown.'))}</p></div>`; console.warn('[crm overview]', w.kind, error); }
-      });
-      for (const id of [...instances.keys()]) if (!seen.has(id)) destroyInstance(id);
-      // Halves pair left to right in order; a full widget breaks the pairing.
-      let open = false;
-      for (const w of list) { const t = instances.get(w.id)?.tile; if (!t) continue; if (w.span === 'half') { t.dataset.ovPair = open ? 'right' : 'left'; open = !open; } else { delete t.dataset.ovPair; open = false; } }
-      root.querySelector('[data-ov-add-bottom]').hidden = list.length >= MAX_WIDGETS;
-      scheduleRows();
-    }
-
-    // ---- Sharing the height ----
-    // Rows follow the pairing above (a full widget, or two halves). Each row's track comes from what its widgets'
-    // kinds declare: a minimized row or a fixed widget keeps its natural height; a growing one gets
-    // minmax(min, weight fr). Below the room the minimums need, or in a narrow panel (halves stack), the overview falls
-    // back to natural heights and the page scrolls. Written only when it changes.
-    // What may ask for a pass: the content area's size (the observer), the widgets drawn again (render), or a widget
-    // whose wanted heights changed (relayout). A pass that would undo the one before it (A→B→A) is kept and the overview
-    // stops listening to widgets until the content area's size or the widgets change: it never flickers.
-    let rowsRaf = 0, rowsSig = '', recent = [], frozen = false, widgetsKey = '', onlyWidgets = true;
-    const scheduleRows = (reason = 'render') => {
-      if (reason === 'frame') frozen = false;
-      if (reason === 'render') { const key = JSON.stringify(widgets().map((w) => [w.id, w.kind, w.span, !!w.minimized])); if (key !== widgetsKey) { widgetsKey = key; frozen = false; } }
-      if (reason === 'widget' && frozen) return;
-      if (reason !== 'widget') onlyWidgets = false;
-      if (!rowsRaf) rowsRaf = requestAnimationFrame(layoutRows);
-    };
-    function layoutRows(){
-      rowsRaf = 0;
-      // Only passes widgets alone asked for are judged: a resize or a widget drawn again may change the layout back.
-      if (!onlyWidgets) recent = [];
-      onlyWidgets = true;
-      const list = widgets(), rows = [];
-      let open = false;
-      for (const w of list) { if (w.span === 'half' && open) { rows[rows.length - 1].push(w); open = false; } else { rows.push([w]); open = w.span === 'half'; } }
-      const gap = 12, foot = root.querySelector('.crm-ov-foot');
-      // The height is the scrolling content area's (the mount node itself is as tall as what it holds).
-      const box = frame(), style = getComputedStyle(root), avail = box.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - (foot?.hidden ? 0 : foot.offsetHeight + 8);
-      const narrow = grid.clientWidth <= 620;
-      // Each growing row: its minimum (the kind's, or more when the widget says its compact layout needs more), its
-      // weight, and its cap (what its content can use, when the widget says; the rest goes to the other rows).
-      let fixed = (rows.length - 1) * gap;
-      const spec = rows.map((row) => {
-        const live = row.filter((w) => !w.minimized && Number(obj(registry.get(w.kind)?.height).grow) > 0);
-        if (!live.length) { fixed += Math.max(0, ...row.map((w) => instances.get(w.id)?.tile.offsetHeight || 0)); return null; }
-        let min = 0, cap = 0, weight = 0;
-        for (const w of live) {
-          const h = obj(registry.get(w.kind).height), inst = instances.get(w.id);
-          const over = inst ? inst.tile.offsetHeight - inst.body.offsetHeight : 0;
-          const wantMin = Number(inst?.handle?.minHeight?.()) || 0, wantMax = Number(inst?.handle?.preferredHeight?.()) || 0;
-          min = Math.max(min, Number(h.min) || 120, wantMin ? Math.ceil(over + wantMin) : 0);
-          cap = Math.max(cap, wantMax ? Math.ceil(over + wantMax) : Infinity);
-          weight = Math.max(weight, Number(h.grow));
-        }
-        return { min, cap: Math.max(cap, min), weight, h: min, done: false };
-      });
-      const grows = spec.filter(Boolean), free = avail - fixed;
-      const fill = !narrow && grows.length > 0 && free >= grows.reduce((n, s) => n + s.min, 0);
-      if (fill) {
-        // Every row starts at its minimum. A row whose content says how much it can use (the pipeline) gets that first,
-        // as far as the others' minimums allow; the rest is shared by weight among the rows that can use any height.
-        let left = free - grows.reduce((n, s) => n + s.min, 0);
-        for (const s of grows) if (Number.isFinite(s.cap)) { const more = Math.max(0, Math.min(s.cap - s.min, left)); s.h = s.min + more; left -= more; }
-        const open = grows.filter((s) => !Number.isFinite(s.cap)), share = open.length ? open : grows;
-        const weights = share.reduce((n, s) => n + s.weight, 0);
-        // Nothing open: what is left still goes to the rows (by weight), never to an empty band.
-        if (left > 1) for (const s of share) s.h += left * s.weight / weights;
-        let used = 0; grows.forEach((s, i) => { s.h = i === grows.length - 1 ? Math.floor(free - used) : Math.floor(s.h); used += s.h; });
-      }
-      const tracks = spec.map((s) => s ? `${s.h}px` : 'auto');
-      const next = fill ? JSON.stringify([tracks, Math.floor(avail)]) : '';
-      if (next === rowsSig) return;
-      const now = performance.now();
-      recent = recent.filter((r) => now - r.at < 1500);
-      if (recent.length >= 2 && recent[recent.length - 2].sig === next) { frozen = true; recent = []; root.dataset.ovHeld = '1'; console.warn('[crm overview] layout held: two passes undid each other'); }
-      recent.push({ sig: next, at: now });
-      rowsSig = next;
-      root.classList.toggle('is-fill', fill);
-      root.style.height = fill ? `${box.clientHeight}px` : '';
-      grid.style.gridTemplateRows = fill ? tracks.join(' ') : '';
-    }
-    // Only the content area's own size: widgets' sizes (which this pass sets) never start one.
-    let frameSize = '';
-    const sizer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { const b = frame(), size = `${b.clientWidth}x${b.clientHeight}`; if (size === frameSize) return; frameSize = size; scheduleRows('frame'); }) : null;
-    const frame = () => host.closest('.crm-content') || host;
-    sizer?.observe(frame());
-    function destroyInstance(id){ const inst = instances.get(id); if (!inst) return; try { inst.handle?.destroy?.(); } catch (_) {} inst.tile.remove(); instances.delete(id); }
-    function updateAll(){ render(); }
-
     // The map is read again only when what it depends on changes (collection, filter, grouping, search).
     function readMapIfNeeded(){
       const v = view(); if (!v.collection) return;
@@ -1538,83 +1394,16 @@
       const key = JSON.stringify([body, obj(options.result()).total]);
       if (key === mapKey) return; mapKey = key;
       const mine = ++mapTicket;
-      readMap(options.orgId, { ...body, ...(v.id ? { view_id: v.id } : {}) }).then((result) => { if (mine !== mapTicket) return; map = result; render(); });
+      readMap(options.orgId, { ...body, ...(v.id ? { view_id: v.id } : {}) }).then((result) => { if (mine !== mapTicket) return; map = result; dash.update(); });
     }
-
-    // ---- The three-dot menu ----
-    function closeMenu(){ if (!menu) return; menu.el.remove(); menu.button?.setAttribute('aria-expanded', 'false'); menu = null; }
-    function openMenu(button, widgetId){
-      closeMenu();
-      const list = widgets(); const i = list.findIndex((w) => w.id === widgetId); const w = list[i];
-      const def = w ? registry.get(w.kind) : null;
-      const el = document.createElement('div');
-      el.className = 'crm-pop crm-ov-menu'; el.setAttribute('role', 'menu');
-      const item = (attrs, icon, label, extra = '') => `<button type="button" class="crm-pop-item" role="menuitem" ${attrs}><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(label)}</span>${extra}</button>`;
-      const addItems = KINDS.map((k) => item(`data-ov-add="${k}"`, registry.get(k)?.icon || 'fa-square', titleOf(k))).join('');
-      if (w) {
-        const styles = arr(def?.styles);
-        const current = styleOf(w);
-        el.innerHTML = `${styles.length > 1 ? `<h5>${esc(L('ov_style', 'Style'))}</h5>${styles.map((s) => item(`data-ov-style="${esc(s.id)}" role="menuitemradio" aria-checked="${s.id === current}"`, s.id === current ? 'fa-check' : 'fa-circle crm-ov-blank', labelOf(s))).join('')}` : ''}
-          <h5>${esc(L('ov_size', 'Size'))}</h5>
-          ${item(`data-ov-span="full" role="menuitemradio" aria-checked="${w.span === 'full'}"`, w.span === 'full' ? 'fa-check' : 'fa-circle crm-ov-blank', L('ov_full_width', 'Full width'))}
-          ${item(`data-ov-span="half" role="menuitemradio" aria-checked="${w.span === 'half'}"`, w.span === 'half' ? 'fa-check' : 'fa-circle crm-ov-blank', L('ov_half_width', 'Half width'))}
-          <h5>${esc(L('ov_arrange', 'Arrange'))}</h5>
-          ${i > 0 ? item('data-ov-move="-1"', 'fa-arrow-up', L('ov_move_up', 'Move up')) : ''}
-          ${i < list.length - 1 ? item('data-ov-move="1"', 'fa-arrow-down', L('ov_move_down', 'Move down')) : ''}
-          ${w.minimized ? item('data-ov-minimize="0"', 'fa-chevron-down', L('ov_restore', 'Restore')) : item('data-ov-minimize="1"', 'fa-chevron-up', L('ov_minimize', 'Minimize'))}
-          ${list.length > 1 ? item('data-ov-remove', 'fa-trash-can', L('ov_remove', 'Remove')) : ''}
-          ${list.length < MAX_WIDGETS ? `<h5>${esc(L('ov_add_widget', 'Add widget'))}</h5>${addItems}` : ''}`;
-      } else el.innerHTML = `<h5>${esc(L('ov_add_widget', 'Add widget'))}</h5>${addItems}`;
-      root.appendChild(el);
-      const host = root.getBoundingClientRect(), a = button.getBoundingClientRect();
-      const width = Math.min(240, host.width - 16);
-      el.style.width = `${width}px`;
-      el.style.left = `${Math.max(8, Math.min(a.right - host.left - width, host.width - width - 8))}px`;
-      el.style.top = `${a.bottom - host.top + 4}px`;
-      button.setAttribute('aria-expanded', 'true');
-      menu = { el, button, widgetId };
-      setTimeout(() => el.querySelector('[aria-checked="true"], .crm-pop-item')?.focus({ preventScroll: true }), 0);
-      el.addEventListener('click', (event) => {
-        const b = event.target.closest('.crm-pop-item'); if (!b) return;
-        const d = b.dataset, next = widgets();
-        const at = next.findIndex((x) => x.id === widgetId);
-        if (d.ovStyle) { next[at] = { ...next[at], style: d.ovStyle }; return change(next); }
-        if (d.ovSpan) { next[at] = { ...next[at], span: d.ovSpan }; return change(next); }
-        if (d.ovMove) { const to = at + Number(d.ovMove); const [x] = next.splice(at, 1); next.splice(to, 0, x); return change(next); }
-        if (d.ovMinimize) { closeMenu(); return setMinimized(widgetId, d.ovMinimize === '1'); }
-        if (d.ovRemove !== undefined) { next.splice(at, 1); return change(next); }
-        if (d.ovAdd) {
-          const ids = new Set(next.map((x) => x.id)); let n = next.length + 1; while (ids.has(`w${n}`)) n++;
-          const added = { id: `w${n}`, kind: d.ovAdd, style: registry.get(d.ovAdd)?.defaultStyle || '', span: d.ovAdd === 'pipeline' || d.ovAdd === 'schedule' ? 'full' : 'half' };
-          if (at >= 0) next.splice(at + 1, 0, added); else next.push(added);
-          return change(next);
-        }
-      });
-      el.addEventListener('keydown', (event) => {
-        const items = [...el.querySelectorAll('.crm-pop-item')]; const k = items.indexOf(document.activeElement);
-        if (event.key === 'ArrowDown') { event.preventDefault(); items[(k + 1) % items.length]?.focus(); }
-        else if (event.key === 'ArrowUp') { event.preventDefault(); items[(k - 1 + items.length) % items.length]?.focus(); }
-        else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); const b = menu?.button; closeMenu(); b?.focus(); }
-      });
-    }
-    root.addEventListener('click', (event) => {
-      const dots = event.target.closest('[data-ov-menu]');
-      if (dots) { if (menu?.widgetId === dots.dataset.ovMenu) closeMenu(); else openMenu(dots, dots.dataset.ovMenu); return; }
-      const restore = event.target.closest('[data-ov-restore]');
-      if (restore) { setMinimized(restore.dataset.ovRestore, false); return; }
-      const add = event.target.closest('[data-ov-add-bottom]');
-      if (add) { if (menu && !menu.widgetId) closeMenu(); else openMenu(add, ''); }
-    });
-    const outside = (event) => { if (menu && !menu.el.contains(event.target) && !event.target.closest?.('[data-ov-menu], [data-ov-add-bottom]')) closeMenu(); };
-    document.addEventListener('pointerdown', outside, true);
-    const onRegistered = () => render();
-    listeners.add(onRegistered);
-    render(); readMapIfNeeded();
+    readMapIfNeeded();
     return {
-      update(){ readMapIfNeeded(); render(); },
+      update(){ readMapIfNeeded(); dash.update(); },
       /** The map is stale (a card moved, an automation changed). */
       invalidate(){ mapKey = ''; readMapIfNeeded(); },
-      destroy(){ closeMenu(); sizer?.disconnect(); if (rowsRaf) cancelAnimationFrame(rowsRaf); listeners.delete(onRegistered); document.removeEventListener('pointerdown', outside, true); for (const id of [...instances.keys()]) destroyInstance(id); root.remove(); }
+      /** Edit mode (View › Edit layout): move, resize, add and remove widgets. */
+      edit: (on) => dash.edit(on), editing: () => dash.editing(), openLibrary: () => dash.openLibrary(),
+      destroy(){ dash.destroy(); }
     };
   }
 

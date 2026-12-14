@@ -15,7 +15,7 @@ Built by three sessions (see *Who owns what*).
 |---|---|
 | **view** | A saved CRM view (`crm/views.ts`). Its layout is `list`, `board`, `calendar` (appointments) or `overview`. |
 | **overview** | A layout: widgets in rows, stored on the view as `definition.overview`. |
-| **widget** | One tile of an overview: a `kind` and a `style`. Every widget has a three-dot menu (style, size, remove, move). |
+| **widget** | One tile of an overview: a `kind` and a `style`, drawn by the shared [dashboard](dashboards.md). Every widget has a ⋯ menu (style, size, minimize, settings, move, edit layout, remove). |
 | **pipeline** | What a view's rows move through. For projects, a scope template with stages. For contacts, a select field on the contact whose options are the stages (see *Contact boards*). |
 | **stage transition** | An automation that moves a row from one stage to another, to another pipeline, or out (won, lost). Detected from the declaration, never a category someone picks. |
 | **scheduled action** | A list action (text, email, to-do, tag, …) set to run on a view's rows at a date and time, once or every year. |
@@ -31,9 +31,9 @@ overview: {
     id: string;                     // stable within the view, e.g. "w1"
     kind: "pipeline" | "schedule" | "summary" | "list" | "automations";
     style: string;                  // per kind, see below; "" = the kind's default
-    span: "full" | "half";          // full = the whole width, half = half of a row
+    span: number;                   // columns of 12; "full"/"half" (saved before columns) are read as 12/6
     minimized?: true;               // collapsed to its header bar (Minimize / Restore in its menu)
-    options?: Record<string, unknown>; // per kind (e.g. list: columns; summary: stat keys)
+    options?: Record<string, unknown>; // summary: { stats: [ids in order] }; list: { parts: ["sub","stage","value"] }
   }>                                // max 12
 } // default { widgets: [] } = the default arrangement below
 ```
@@ -41,9 +41,9 @@ overview: {
 An empty `widgets` means the **default arrangement** (computed in the browser and by the
 agent from the same constant, never stored until someone changes it):
 
-1. `pipeline`, `board` style, full
-2. `schedule`, `timeline` style, full
-3. `summary`, half · `list`, half (summary on the left)
+1. `pipeline`, `board` style, 12
+2. `schedule`, `timeline` style, 12
+3. `summary`, 6 · `list`, 6 (summary on the left)
 
 Styles: `pipeline`: `board` (default) or `flowchart`; `schedule`: `timeline` (default) or
 `agenda`; `summary`: `stats`; `list`: `compact`; `automations`: `words`. Unknown styles fall
@@ -56,10 +56,21 @@ The agent (`crm/assistant.ts`) documents and validates `layout: "overview"` and
 
 ## Layout of the overview
 
-Widgets fill rows: a full widget takes a row, two halves share one. The overview must work
-in a narrow panel (the docked assistant open on the left): it follows the panel's own width
-with container queries, and below ~620 px every widget is
-full width.
+The overview is a host of the shared dashboard ([dashboards](dashboards.md)): `overview.js` registers the CRM's kinds
+and gives them the view, the result and the map through the dashboard's `context`; the library draws the 12-column
+grid, shares the height, minimizes, and owns the ⋯ menu, the settings panel, edit mode and the widget library. There
+is no grid, menu or height code in `overview.js`. Every change the library hands back is an ordinary unsaved view
+change (`definition.overview.widgets`).
+
+Widgets fill rows while their spans fit in 12. The overview must work in a narrow panel (the docked assistant open on
+the left): it follows the panel's own width, and below ~620 px every widget is full width.
+
+**Editing the layout.** The header's **View** button (Filters, Display and, on an overview, Widgets › Edit layout and
+Add widget) or a widget's ⋯ › Edit layout starts edit mode: drag to move, drag a right edge to resize (snapping to
+3, 4, 6, 8, 9, 12 with the row's neighbour giving or taking the room), insert at a gap from the widget library, remove,
+Done. **Settings** (⋯ › Settings…): the summary chooses which numbers it shows and their order (`options.stats`:
+rows, value, new, won, lost, days, automations); the list chooses what each row shows besides its name
+(`options.parts`: sub, stage, value). The assistant writes the same fields with `crm_save_view`.
 
 **Filling the height.** The overview fills the content area under the header exactly: no page scroll, no empty band.
 Rows share the height by what each widget **kind declares** in the registry (`height`), never by position:
@@ -80,7 +91,7 @@ scrollbars (the pipeline's scroller keeps a stable gutter) or anything drawn ove
 two would chase each other and the overview would flicker. A pass runs only when the content area's size changes, the
 widgets are drawn again, or a widget's reported heights change; if passes asked for by widgets alone would undo each
 other (A→B→A), the overview keeps the layout and stops listening to widgets until the content area or the widgets
-change (`data-ov-held` marks it; the browser test fails on it). The browser test watches every tile's height for 2 s
+change (`data-fmd-held` marks it; the browser test fails on it). The browser test watches every tile's height for 2 s
 after load, after resizes and with the pointer resting on a stage, with real scrollbars.
 When the minimums do
 not fit (a short window), or the panel is narrow enough that halves stack (≤ 620 px), the overview falls back to
@@ -93,9 +104,9 @@ unsaved view change; the agent sets it the same way). A minimized widget is its 
 chevron; its row keeps its natural height, so its share goes to the others. Two minimized halves are two header bars
 side by side. Collapse and expand fade the body (none with reduced motion). Our styled controls only.
 
-The CRM header above it is one row: the view picker, search, Filters (a button that drops the view's conditions down
-as a panel, a sheet on a phone; the one condition contract), the layout switch (Overview, List, Board), Display,
-Actions, the view menu and settings. Its buttons become icons when the header's own width is under ~1100 px; when
+The CRM header above it is one row: the view picker, search, View (a menu: Filters, which drops the view's conditions
+down as a panel, a sheet on a phone, in the one condition contract; Display; and the overview's widgets; it carries
+the number of filters on), the layout switch (Overview, List, Board), Actions, the view menu and settings. Its buttons become icons when the header's own width is under ~1100 px; when
 even that does not fit, the picker takes a line of its own. Overview is the default layout of a new view.
 
 ## Pipeline widget
@@ -373,11 +384,12 @@ Widget registry (overview-ui defines it first, in its skeleton commit):
 window.FirstMateCrmOverview.registerWidget(kind, {
   title: (L) => string, icon: 'fa-…', styles: [{ id, label }], defaultStyle,
   height /* optional: { grow, min } shares the overview's height; none = natural */, key /* optional: (ctx) => text when minimized */,
+  description, thumbnail, span, minSpan, settings /* the dashboard kind fields (dashboards.md) */,
   mount(host, ctx) { return { update(ctx), destroy() } }
 });
-// ctx: { orgId, view /* the draft */, result /* last /query result */, map /* last /map result or null */,
-//        style, span, size: { width, height }, api, L, esc, openDrawer(rowId), openAutomations(scope),
-//        listActions /* FirstMateListActions */, showRows(filterPatch), refresh() }
+// ctx: the dashboard's (widget, style, span as columns, options, width, size, head, L, esc, relayout, change) plus
+//      { orgId, view /* the draft */, result /* last /query result */, map /* last /map result or null */, api,
+//        openDrawer(rowId), openAutomations(scope), listActions /* FirstMateListActions */, showRows(filterPatch), refresh() }
 ```
 
 Each session commits on its own branch from `claude/crm-overview-20261210`, rebases on
