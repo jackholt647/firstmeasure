@@ -101,6 +101,42 @@ test('rows from spans, fill height, unbound state, and updates never remount', a
   await page.close();
 });
 
+test('destroy is final: a late update() mounts nothing, observes nothing and leaves no listener (no instances pile up)', async () => {
+  const page = await open();
+  await page.evaluate(() => {
+    const live = window.liveRO = new Set();
+    const RO = window.ResizeObserver;
+    window.ResizeObserver = class extends RO { observe(t){ live.add(this); return super.observe(t); } disconnect(){ live.delete(this); return super.disconnect(); } };
+    const add = document.addEventListener.bind(document), rem = document.removeEventListener.bind(document);
+    window.docListeners = new Set();
+    document.addEventListener = (type, fn, o) => { window.docListeners.add(fn); return add(type, fn, o); };
+    document.removeEventListener = (type, fn, o) => { window.docListeners.delete(fn); return rem(type, fn, o); };
+  });
+  // Mount and destroy 5 times, each time with a host's late answer calling update() after destroy (a fetch that
+  // landed after the person left the overview).
+  const after = await page.evaluate(async () => {
+    const D = window.FirstMateDashboard, kinds = D.registry();
+    window.mounts = {};
+    kinds.register('late', { title: 'Late', span: 12, mount(host){ window.mounts.late = (window.mounts.late || 0) + 1; const ro = new ResizeObserver(() => {}); ro.observe(host); return { destroy(){ ro.disconnect(); } }; } });
+    for (let k = 0; k < 5; k++) {
+      const el = document.createElement('div'); document.body.appendChild(el);
+      const dash = D.mount(el, { kinds, widgets: () => [{ id: 'x', kind: 'late', span: 12 }] });
+      await new Promise((r) => requestAnimationFrame(r));
+      dash.destroy();
+      dash.update(); dash.relayout(); dash.edit(true); dash.openLibrary(); dash.openSettings('x'); dash.destroy();
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+    return { mounts: window.mounts.late, observers: window.liveRO.size, listeners: window.docListeners.size, layers: document.querySelectorAll('.fmd-layer').length, grids: document.querySelectorAll('.fmd').length };
+  });
+  assert.equal(after.mounts, 5, 'each mount drew its widget once; update() after destroy mounted nothing');
+  assert.equal(after.observers, 0, 'no ResizeObserver is left observing');
+  assert.equal(after.listeners, 0, 'no document listener is left behind');
+  assert.ok(after.layers <= 1, 'one popover layer at most');
+  assert.equal(after.grids, 1, 'only the harness dashboard is on the page');
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
 test('edit mode: drag to move, gap insert from the library, resize with snap, remove, Done', async () => {
   const page = await open();
   await page.evaluate(() => window.dash.edit(true));
