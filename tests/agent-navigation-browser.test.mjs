@@ -82,7 +82,8 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewp
     const panel = document.getElementById('tab_company_settings');
     if (panel.dataset.drawn) return;
     panel.dataset.drawn = '1';
-    panel.innerHTML = '<div class="cs-wrap"><nav class="cs-tabs">' + [['my_settings','My Settings'],['forms','Forms and Workflows'],['lead_import','Lead Import'],['configuration','Configuration']].map(([id, title]) => '<button class="cs-tab" data-settings-section="' + id + '">' + title + '</button>').join('') + '</nav>'
+    // Configuration sits below the fold of a long, scrolling category column, as many categories do on dev.
+    panel.innerHTML = '<div class="cs-wrap"><nav class="cs-tabs" style="display:flex;flex-direction:column;max-height:300px;overflow:auto">' + [['my_settings','My Settings'],['forms','Forms and Workflows'],['lead_import','Lead Import'],['configuration','Configuration']].map(([id, title]) => (id === 'configuration' ? '<div style="flex:none;height:1200px"></div>' : '') + '<button class="cs-tab" data-settings-section="' + id + '">' + title + '</button>').join('') + '</nav>'
       + '<div class="cs-subtabs-slot" data-settings-subtabs-slot hidden></div>'
       + ['my_settings','forms','lead_import','configuration','project_scopes'].map((id) => '<div class="cs-pane" data-settings-pane="' + id + '">' + id + '</div>').join('') + '</div>';
     const pane = (id) => panel.querySelector('[data-settings-pane="' + id + '"]');
