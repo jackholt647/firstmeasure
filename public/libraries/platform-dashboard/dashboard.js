@@ -133,6 +133,10 @@
 .fmd-btn.is-small{height:28px;padding:0 10px;font-size:12px}
 /* Menus and the settings panel */
 .fmd-pop{position:absolute;z-index:45;min-width:220px;max-width:min(360px,calc(100% - 16px));background:var(--fm-elevated,#fff);border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:12px;box-shadow:var(--fm-shadow-lg,0 18px 50px rgba(16,24,40,.18));padding:6px;animation:fmd-pop .14s ease-out both}
+/* The popover layer: every menu, drop-down and hover card a widget opens is drawn here, above every tile. */
+.fmd-layer{position:fixed;top:0;left:0;width:0;height:0;z-index:2147482985;font-size:13px;line-height:1.45;color:var(--fm-text,#101828)}
+.fmd-layer *,.fmd-layer *::before,.fmd-layer *::after{box-sizing:border-box}
+.fmd-layer button{font:inherit;color:inherit}
 @keyframes fmd-pop{from{opacity:0;transform:translateY(-4px) scale(.98)}to{opacity:1;transform:none}}
 .fmd-pop h5{margin:6px 8px 2px;font-size:10.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--fm-text-4,#98a2b3)}
 .fmd-item{display:flex;align-items:center;gap:10px;width:100%;min-height:32px;padding:5px 9px;border:0;border-radius:8px;background:none;color:var(--fm-text-2,#344054);font:inherit;font-size:13px;text-align:left;cursor:pointer}
@@ -798,16 +802,15 @@
     let flipNext = false;
 
     // ---- The ⋯ menu and the settings panel ----
-    function closeMenu(){ if (!menu) return; menu.el.remove(); menu.button?.setAttribute('aria-expanded', 'false'); menu = null; }
-    function popAt(el, anchor, width){
-      root.appendChild(el);
-      const host = root.getBoundingClientRect(), a = anchor.getBoundingClientRect();
-      const w = Math.min(width, host.width - 16);
-      el.style.width = `${w}px`;
-      el.style.left = `${Math.max(8, Math.min(a.right - host.left - w, host.width - w - 8))}px`;
-      // Below its button; above it when it would run past the dashboard's bottom (it must never make the page scroll).
-      const below = a.bottom - host.top + 4, tall = el.offsetHeight;
-      el.style.top = `${below + tall <= host.height - 4 || a.top - host.top - tall - 4 < 4 ? below : a.top - host.top - tall - 4}px`;
+    function closeMenu(){ menu?.pop?.close(); }
+    /** Menus and the settings panel are drawn in the popover layer, so a tile never cuts them off. */
+    function popAt(el, anchor, width, scroll = 'close'){
+      const pop = popover(anchor, el, { width, align: 'end', from: root, scroll, onClose: (reason) => {
+        if (menu?.pop !== pop) return;
+        const b = menu.button; b?.setAttribute('aria-expanded', 'false'); menu = null;
+        if (reason === 'escape' && b?.isConnected) b.focus({ preventScroll: true });
+      } });
+      return pop;
     }
     const SIZES = () => [[12, L('dash_size_full', 'Full width')], [9, L('dash_size_three_quarters', 'Three quarters')], [8, L('dash_size_two_thirds', 'Two thirds')], [6, L('dash_size_half', 'Half')], [4, L('dash_size_third', 'A third')], [3, L('dash_size_quarter', 'A quarter')]];
     function openMenu(button, id){
@@ -827,9 +830,9 @@
         ${i < list.length - 1 ? item('data-fmd-move="1"', 'fa-arrow-down', L('dash_move_down', 'Move down')) : ''}
         ${editing ? '' : item('data-fmd-edit', 'fa-pen-ruler', L('dash_edit_layout', 'Edit layout'))}
         ${list.length > 1 ? item('data-fmd-remove-item', 'fa-trash-can', L('dash_remove', 'Remove'), ' is-danger') : ''}`;
-      popAt(el, button, 240);
+      const pop = popAt(el, button, 240);
       button.setAttribute('aria-expanded', 'true');
-      menu = { el, button, id };
+      menu = { el, button, id, pop };
       setTimeout(() => el.querySelector('[aria-checked="true"], .fmd-item')?.focus({ preventScroll: true }), 0);
       el.addEventListener('click', (event) => {
         const b = event.target.closest('.fmd-item'); if (!b) return;
@@ -904,8 +907,9 @@
         const f = el._fields[Number(listEl.dataset.fmdList)]; apply((x) => setPath(x, f.key, readList(listEl))); requestAnimationFrame(draw);
       });
       el.addEventListener('keydown', (event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMenu(); anchor?.focus?.(); } });
-      popAt(el, anchor && root.contains(anchor) ? anchor : inst?.tile.querySelector('[data-fmd-menu]') || root, 320);
-      menu = { el, button: anchor, id, settings: true };
+      // The panel stays open while the person changes things, so it follows its widget when the page scrolls.
+      const pop = popAt(el, anchor && root.contains(anchor) ? anchor : inst?.tile.querySelector('[data-fmd-menu]') || root, 320, 'follow');
+      menu = { el, button: anchor, id, settings: true, pop };
       setTimeout(() => el.querySelector('input, select, button')?.focus({ preventScroll: true }), 0);
     }
     const readList = (listEl) => [...listEl.querySelectorAll('.fmd-choice')].filter((c) => c.querySelector('input').checked).map((c) => c.dataset.value);
@@ -1007,8 +1011,6 @@
       if (event.target.closest('[data-fmd-add]')) { openLibrary({ index: current().length, mode: 'row' }); return; }
       if (event.target.closest('[data-fmd-done]')) { setEditing(false); }
     });
-    const outside = (event) => { if (menu && !menu.el.contains(event.target) && !event.target.closest?.('[data-fmd-menu]')) closeMenu(); };
-    document.addEventListener('pointerdown', outside, true);
     const onKey = (event) => { if (event.key === 'Escape' && editing && !menu && !lib && !drag && !sizing && root.contains(document.activeElement)) setEditing(false); };
     document.addEventListener('keydown', onKey);
 
@@ -1042,7 +1044,7 @@
       flipNext = false;
       render(); observeBodies();
       if (before) { layoutRows(true); flip(before); }
-      if (menu?.settings && !root.contains(menu.el)) root.appendChild(menu.el);
+      if (menu?.settings) menu.pop.place();
     }
     update();
     return {
@@ -1057,12 +1059,118 @@
       destroy(){
         closeMenu(); closeLibrary(true); sizer?.disconnect(); bodies.disconnect(); unregister?.();
         if (rowsRaf) cancelAnimationFrame(rowsRaf);
-        document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', onKey);
+        closeMenu(); document.removeEventListener('keydown', onKey);
         for (const id of [...instances.keys()]) destroyInstance(id);
         root.remove();
       }
     };
   }
 
-  window.FirstMateDashboard = Object.freeze({ mount, tile, registry, placeholder, span, pack, resizeIn, bandOf, COLS, STOPS, BANDS: Object.freeze({ stack: STACK_AT, mid: MID_AT }) });
+  // ---- The popover layer ----------------------------------------------------------------------------------------
+  /**
+   * popover(anchor, el, options): draws `el` in one fixed layer on the page, above every tile, next to `anchor`, so a
+   * widget's menu, drop-down or hover card is never cut off by its tile (tiles clip what they hold). Every kind and host
+   * opens its menus through this; never position one inside a tile.
+   *   placement: 'below' (default) | 'above' | 'left' | 'right': the side it prefers; it flips to the other side when
+   *              that has more room, and when neither side fits it scrolls inside (max-height).
+   *   align:     'start' (default) | 'center' | 'end': along the anchor (left edges, centres, right edges; for left and
+   *              right, top edges).
+   *   width:     px (at most the viewport less 16 px); otherwise the element's own width.
+   *   gap:       px between the anchor and the popover (default 4).
+   *   from:      the element whose custom properties (colours, tokens) it takes with it (default the anchor).
+   *   dismiss:   false to close it only through the handle (default: a press outside it and its anchor, Escape, a
+   *              scroll outside it or a window resize close it).
+   *   scroll:    'close' (default) or 'follow': a panel the person works in (settings) moves with its anchor instead.
+   *   onClose(reason): after it closes: 'outside' | 'escape' | 'scroll' | 'resize' | 'close'.
+   * Returns { el, place(), close(), get open }. place() puts it next to its anchor again (after its content changed).
+   */
+  let layer = null;
+  const openPopovers = [];
+  function layerEl(){
+    if (layer?.isConnected) return layer;
+    ensureStyles();
+    layer = document.createElement('div'); layer.className = 'fmd-layer';
+    document.body.appendChild(layer);
+    return layer;
+  }
+  /** The custom properties set between the page and `from` (the host's tokens), copied onto the popover. */
+  function carryVars(from, el){
+    if (!from?.isConnected) return;
+    const mine = getComputedStyle(from), page = getComputedStyle(document.body);
+    for (let i = 0; i < mine.length; i++) {
+      const name = mine[i]; if (!name.startsWith('--')) continue;
+      const value = mine.getPropertyValue(name);
+      if (value !== page.getPropertyValue(name)) el.style.setProperty(name, value);
+    }
+  }
+  function popover(anchor, el, opts = {}){
+    const M = 8, gap = Number.isFinite(opts.gap) ? opts.gap : 4;
+    let open = true;
+    carryVars(opts.from || anchor, el);
+    el.style.position = 'fixed'; el.style.zIndex = '1';
+    layerEl().appendChild(el);
+    function place(){
+      if (!open || !anchor?.isConnected) return;
+      const vw = window.innerWidth, vh = window.innerHeight, a = anchor.getBoundingClientRect();
+      if (opts.width) el.style.width = `${Math.min(opts.width, vw - 2 * M)}px`;
+      el.style.maxHeight = '';
+      const w = el.offsetWidth, h = el.offsetHeight, align = opts.align || 'start';
+      let side = opts.placement || 'below';
+      if (side === 'left' || side === 'right') {
+        const room = { left: a.left - gap - M, right: vw - a.right - gap - M };
+        const other = side === 'left' ? 'right' : 'left';
+        if (w > room[side]) side = w <= room[other] ? other : 'below';
+        if (side === 'left' || side === 'right') {
+          const top = align === 'center' ? a.top + a.height / 2 - h / 2 : align === 'end' ? a.bottom - h : a.top;
+          el.style.left = `${side === 'left' ? a.left - gap - w : a.right + gap}px`;
+          el.style.top = `${Math.max(M, Math.min(top, vh - h - M))}px`;
+          if (h > vh - 2 * M) { el.style.maxHeight = `${vh - 2 * M}px`; el.style.overflow = 'auto'; el.style.top = `${M}px`; }
+          return;
+        }
+      }
+      const room = { below: vh - a.bottom - gap - M, above: a.top - gap - M };
+      const other = side === 'above' ? 'below' : 'above';
+      if (h > room[side] && room[other] > room[side]) side = other;
+      const fit = Math.max(80, room[side]);
+      if (h > fit) { el.style.maxHeight = `${fit}px`; el.style.overflow = 'auto'; }
+      const tall = Math.min(h, fit);
+      const left = align === 'center' ? a.left + a.width / 2 - w / 2 : align === 'end' ? a.right - w : a.left;
+      el.style.left = `${Math.max(M, Math.min(left, vw - w - M))}px`;
+      el.style.top = `${side === 'below' ? a.bottom + gap : a.top - gap - tall}px`;
+      el.dataset.fmdPlaced = side;
+    }
+    const onDown = (event) => { if (!el.contains(event.target) && !anchor?.contains?.(event.target)) close('outside'); };
+    const onKey = (event) => { if (event.key === 'Escape' && openPopovers[openPopovers.length - 1] === handle) { event.preventDefault(); event.stopPropagation(); close('escape'); } };
+    let follow = 0;
+    const onScroll = (event) => {
+      if (event.target instanceof Node && el.contains(event.target)) return;
+      if (opts.scroll !== 'follow') { close('scroll'); return; }
+      if (!follow) follow = requestAnimationFrame(() => { follow = 0; place(); });
+    };
+    const onResize = () => { if (opts.scroll === 'follow') place(); else close('resize'); };
+    function close(reason = 'close'){
+      if (!open) return;
+      open = false;
+      const at = openPopovers.indexOf(handle); if (at >= 0) openPopovers.splice(at, 1);
+      document.removeEventListener('pointerdown', onDown, true);
+      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onResize);
+      if (follow) cancelAnimationFrame(follow);
+      el.remove();
+      try { opts.onClose?.(reason); } catch (error) { console.error(error); }
+    }
+    const handle = { el, place, close: () => close('close'), get open(){ return open; } };
+    openPopovers.push(handle);
+    if (opts.dismiss !== false) {
+      document.addEventListener('pointerdown', onDown, true);
+      document.addEventListener('keydown', onKey, true);
+      document.addEventListener('scroll', onScroll, true);
+      window.addEventListener('resize', onResize);
+    }
+    place();
+    return handle;
+  }
+
+  window.FirstMateDashboard = Object.freeze({ mount, tile, registry, placeholder, span, pack, resizeIn, bandOf, popover, COLS, STOPS, BANDS: Object.freeze({ stack: STACK_AT, mid: MID_AT }) });
 })();
