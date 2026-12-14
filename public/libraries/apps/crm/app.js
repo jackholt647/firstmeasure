@@ -390,7 +390,7 @@
     function viewButtonHtml(){
       const rules = arr(normalizedDefinition(state.draft?.definition).filter.rules);
       const label = L('ov_view', 'View');
-      return `<button type="button" class="crm-btn crm-filters-btn crm-view-btn${rules.length ? ' is-on' : ''}" data-view-pop aria-haspopup="menu" aria-expanded="${state.pop?.filters || state.pop?.viewPop ? 'true' : 'false'}" aria-label="${esc(rules.length ? L('ov_view_filters_n', 'View, {n} filters on', { n: rules.length }) : label)}" title="${esc(label)}"><i class="fas fa-sliders" aria-hidden="true"></i><span>${esc(label)}</span>${rules.length ? `<b class="crm-filter-count">${rules.length}</b>` : ''}</button>`;
+      return `<button type="button" class="crm-btn crm-filters-btn crm-view-btn${rules.length ? ' is-on' : ''}" data-view-pop aria-haspopup="menu" aria-expanded="${state.pop?.filters || state.pop?.viewPop ? 'true' : 'false'}" aria-label="${esc(rules.length ? (rules.length === 1 ? L('ov_view_filter_one', 'View, 1 filter on') : L('ov_view_filters_n', 'View, {n} filters on', { n: rules.length })) : label)}" title="${esc(label)}"><i class="fas fa-sliders" aria-hidden="true"></i><span>${esc(label)}</span>${rules.length ? `<b class="crm-filter-count">${rules.length}</b>` : ''}</button>`;
     }
     function renderFilters(){
       const button = host.querySelector('.crm-head [data-view-pop]');
@@ -406,7 +406,7 @@
       const widgets = def.layout === 'overview' && typeof overview?.handle?.edit === 'function';
       const item = (action, icon, label, hint = '') => `<button type="button" class="crm-pop-item" role="menuitem" data-vp="${action}"><i class="fas ${icon}" aria-hidden="true"></i><span class="crm-vp-label">${esc(label)}</span>${hint ? `<span class="crm-pop-hint">${esc(hint)}</span>` : ''}</button>`;
       const el = openPop(anchor, `<h5>${esc(L('ov_filters', 'Filters'))}</h5>
-        ${item('filters', 'fa-filter', n ? L('ov_filters_on', '{n} on: change', { n }) : L('ov_add_filters', 'Filter the rows'), 'F')}
+        ${item('filters', 'fa-filter', n ? (n === 1 ? L('ov_filter_on_one', '1 filter on') : L('ov_filters_on_n', '{n} filters on', { n })) : L('ov_add_filters', 'Filter the rows'), 'F')}
         <h5>${esc(L('display', 'Display'))}</h5>
         ${item('display', 'fa-table-columns', L('ov_display_options', 'Group, sort and columns'))}
         ${widgets ? `<h5>${esc(L('ov_widgets', 'Widgets'))}</h5>${item('edit', 'fa-pen-ruler', L('dash_edit_layout', 'Edit layout'))}${item('add', 'fa-plus', L('dash_add_widget', 'Add widget'))}` : ''}`, { width: 260, alignRight: true, role: 'menu' });
