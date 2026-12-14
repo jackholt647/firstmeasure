@@ -93,6 +93,25 @@ parameterized SQL. No caller-supplied SQL ever runs.
 - Time presets resolve relative ranges (`this_month`, `last_30_days`, …) to
   concrete dates before hashing, so equivalent requests share cache entries.
 
+## Dashboard layout (`layout.ts`)
+
+A view's `widgets` array is its dashboard, in order, on the shared 12-column
+grid (docs/architecture/dashboards.md). Each widget has `span` (1–12 columns)
+and, when folded to its title bar, `minimized: true`. Views saved before the
+grid have `size`: it is still read (sm → 3, md → 6, lg and xl → 12, as they
+drew), and every save writes `span` and drops `size` (normalized in
+`storage.ts` on read and write, so every path — the HTTP API, the assistant's
+tools, presets — sees spans).
+
+A widget may be **unbound**: a type with no `metric`/`metrics` yet, as when
+someone adds a table from the widget library by hand. It saves, draws as "not
+set up", and the assistant binds it in place with `update_widget` ("I just
+added a table, make it show X"). The Stats page conversation's prompt lists
+each widget with its type, columns, minimized and NOT SET UP state.
+`update_widget` also resizes (`span`), minimizes and moves widgets
+(`before_widget_id`, `after_widget_id`, `position`), keeping every field it
+is not given; a new metric is run against the warehouse before it is saved.
+
 ## Endpoints
 
 - `GET  /organizations/:orgId/schema` — field catalog, templates, users,

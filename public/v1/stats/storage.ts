@@ -14,6 +14,7 @@ import type { SQLInputValue } from "node:sqlite";
 import { openSqlStore, type SqlStore } from "../platform/sql_store.js";
 
 import { env } from "../src/config/env.js";
+import { normalizeDefinitionLayout } from "./layout.js";
 
 export type JsonObject = Record<string, unknown>;
 
@@ -513,7 +514,7 @@ function viewFromRow(row: unknown) {
     description: cleanText(value.description),
     sort_order: Number(value.sort_order || 0),
     preset_id: cleanText(value.preset_id),
-    definition: asObject(parseJson(value.definition_json)),
+    definition: normalizeDefinitionLayout(asObject(parseJson(value.definition_json))),
     created_by_user_id: cleanText(value.created_by_user_id),
     created_at: cleanText(value.created_at),
     updated_at: cleanText(value.updated_at)
@@ -536,7 +537,7 @@ export async function saveViewRecord(orgId: string, input: JsonObject) {
   const id = cleanText(input.id) || `stats_view_${randomUUID().replace(/-/g, "")}`;
   const existing = (await readViewRecord(orgId, id));
   const now = nowIso();
-  const definition = asObject(input.definition);
+  const definition = normalizeDefinitionLayout(asObject(input.definition));
   const sortOrder = input.sort_order !== undefined
     ? Math.max(0, Math.floor(Number(input.sort_order) || 0))
     : existing

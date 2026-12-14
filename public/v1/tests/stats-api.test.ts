@@ -327,6 +327,88 @@ test("views seed from presets, validate widgets, and support CRUD", async () => 
   assert.ok(!afterDelete.views.some((view: any) => view.id === viewId));
 });
 
+// The shared dashboard grid (docs/architecture/dashboards.md): widgets take a 12-column span (legacy sizes still read),
+// can be minimized, can be added unbound by hand, and the assistant binds, resizes and moves them by id.
+test("views keep a 12-column layout, save unbound widgets, and the assistant binds, resizes and moves a widget by id", async () => {
+  const client = createSessionClient();
+  const { orgId } = await register(client);
+  await seedOrganization(orgId);
+  await client.request("POST", `/v1/stats/organizations/${orgId}/sync`);
+
+  // Presets and old views with `size` read as spans; saves write span and drop size.
+  const seeded = await client.request("GET", `/v1/stats/organizations/${orgId}/views`);
+  const sales = seeded.views.find((view: any) => view.preset_id === "sales_overview");
+  const byId = (view: any, id: string) => view.definition.widgets.find((widget: any) => widget.id === id);
+  assert.equal(byId(sales, "leads").span, 3);
+  assert.equal(byId(sales, "lead_trend").span, 12);
+  assert.equal(byId(sales, "reps").span, 6);
+  assert.ok(sales.definition.widgets.every((widget: any) => widget.size === undefined));
+
+  const sold = { source: "projects", agg: "count", filters: [{ field: "sold_at", op: "is_set" }], time: { field: "sold_at" } };
+  const created = await client.request("POST", `/v1/stats/organizations/${orgId}/views`, {
+    title: "Layout", definition: { title: "Layout", widgets: [
+      { id: "old", type: "kpi", title: "Old size", size: "sm", metric: sold },
+      { id: "wide", type: "bar", title: "Wide", span: 8, minimized: true, metric: { ...sold, group_by: "source" } },
+      // Added by hand from the library: a type and no metric yet.
+      { id: "table_1", type: "table", title: "", span: 4 }
+    ] }
+  });
+  const viewId = created.view.id as string;
+  assert.deepEqual(created.view.definition.widgets.map((widget: any) => [widget.id, widget.span, widget.size, widget.minimized]), [["old", 3, undefined, undefined], ["wide", 8, undefined, true], ["table_1", 4, undefined, undefined]]);
+  assert.equal(created.view.definition.widgets[2].metric, undefined);
+
+  for (const [bad, message] of [[{ span: 13 }, /span is a whole number/], [{ span: 2.5 }, /span is a whole number/], [{ minimized: "yes" }, /minimized is true or false/], [{ size: "huge" }, /unknown size/]] as const) {
+    const refused = await client.raw("PUT", `/v1/stats/organizations/${orgId}/views/${viewId}`, { title: "Layout", definition: { title: "Layout", widgets: [{ id: "x", type: "kpi", title: "X", metric: sold, ...bad }] } });
+    assert.equal(refused.statusCode, 400);
+    assert.ok(refused.data.details.errors.some((text: string) => message.test(text)), JSON.stringify(refused.data.details.errors));
+  }
+
+  const { statsTools, describeWidgetLayout } = await import("../stats/assistant.js");
+  const tool = (name: string) => statsTools().find((entry) => entry.name === name)!;
+  const run = { orgId, agentId: "stats", subjectId: viewId, userId: "", scratch: {}, changeLog: [] as string[], renders: [] } as any;
+  assert.match(describeWidgetLayout(created.view.definition.widgets[2]), /table_1.*4\/12 columns.*NOT SET UP/);
+  assert.match(describeWidgetLayout(created.view.definition.widgets[1]), /8\/12 columns, minimized/);
+
+  // add_widget_to_view never adds an unbound widget: the hand-added one is bound in place instead.
+  assert.match(JSON.stringify(await tool("add_widget_to_view").execute(run, { widget: JSON.stringify({ type: "table", title: "Empty" }) })), /update_widget/);
+  // A bad metric is refused before anything is saved.
+  const refused = await tool("update_widget").execute(run, { widget_id: "table_1", changes: JSON.stringify({ metric: { source: "projects", agg: "sum", measure: "nope" } }) }) as any;
+  assert.equal(refused.ok, false);
+
+  // "I just created a new table, can you make it show jobs by source?" — bound, titled and moved first, in one call.
+  const bound = await tool("update_widget").execute(run, {
+    widget_id: "table_1", position: 0,
+    changes: JSON.stringify({ title: "Projects by source", format: "number", metric: { source: "projects", agg: "count", group_by: "source", time: { field: "created_at" } } })
+  }) as any;
+  assert.equal(bound.ok, true, JSON.stringify(bound));
+  assert.equal(bound.set_up, true);
+  assert.ok(Array.isArray(bound.data["Projects by source"]) || Object.keys(bound.data).length === 1);
+  let view = (await client.request("GET", `/v1/stats/organizations/${orgId}/views/${viewId}`)).view;
+  assert.deepEqual(view.definition.widgets.map((widget: any) => widget.id), ["table_1", "old", "wide"]);
+  assert.equal(byId(view, "table_1").metric.group_by, "source");
+  assert.equal(byId(view, "table_1").span, 4, "binding keeps its width");
+
+  // Resize, restore and move after another widget; every other field stays.
+  assert.equal((await tool("update_widget").execute(run, { widget_id: "wide", changes: JSON.stringify({ span: 12, minimized: false }), before_widget_id: "table_1" }) as any).ok, true);
+  assert.equal((await tool("update_widget").execute(run, { widget_id: "old", after_widget_id: "wide" }) as any).ok, true);
+  view = (await client.request("GET", `/v1/stats/organizations/${orgId}/views/${viewId}`)).view;
+  assert.deepEqual(view.definition.widgets.map((widget: any) => widget.id), ["wide", "old", "table_1"]);
+  assert.equal(byId(view, "wide").span, 12);
+  assert.equal(byId(view, "wide").minimized, undefined);
+  assert.equal(byId(view, "wide").metric.group_by, "source");
+
+  // Unknown fields, bad spans and unknown anchors are refused; metric: null unbinds it again.
+  assert.match(JSON.stringify(await tool("update_widget").execute(run, { widget_id: "old", changes: JSON.stringify({ id: "renamed" }) })), /cannot change id/);
+  assert.equal((await tool("update_widget").execute(run, { widget_id: "old", changes: JSON.stringify({ span: 0 }) }) as any).ok, false);
+  assert.match(JSON.stringify(await tool("update_widget").execute(run, { widget_id: "old", before_widget_id: "nope" })), /No widget 'nope'/);
+  assert.equal((await tool("update_widget").execute(run, { widget_id: "table_1", changes: JSON.stringify({ metric: null }) }) as any).set_up, false);
+  view = (await client.request("GET", `/v1/stats/organizations/${orgId}/views/${viewId}`)).view;
+  assert.equal(byId(view, "table_1").metric, undefined);
+  assert.equal(byId(view, "table_1").title, "Projects by source");
+  // Rendering an unbound widget says what it needs.
+  assert.match(JSON.stringify(await tool("render_widget").execute(run, { widget: JSON.stringify({ type: "table", title: "x" }) })), /no metric yet/);
+});
+
 // GP-538: the warehouse mirrors schedule events and who was on them (crews, people, subcontractors), payments and
 // documents, finds projects written without a work event, counts its own rows, and the views take any period and the
 // new widget types.
@@ -552,7 +634,7 @@ test("stats is part of the global assistant: the Stats tab conversation renders 
     assert.deepEqual(result.assistant_message.data.suggested_replies, ["Add it to the Sales dashboard"]);
 
     const tools = (mock.calls[0] as any).tools.map((tool: any) => tool.name);
-    for (const name of ["get_stats_schema", "render_widget", "list_views", "read_view", "save_view", "add_widget_to_view", "set_widget_period", "create_view_from_preset", "delete_view", "run_stats_queries"]) {
+    for (const name of ["get_stats_schema", "render_widget", "list_views", "read_view", "save_view", "add_widget_to_view", "update_widget", "set_widget_period", "create_view_from_preset", "delete_view", "run_stats_queries"]) {
       assert.ok(tools.includes(name), `the assistant has ${name}`);
     }
     const systemText = String((mock.calls[0] as any).input[0].content);

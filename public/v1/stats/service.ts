@@ -6,6 +6,7 @@ import { listDocuments } from "../platform/storage.js";
 import { resolveOrganizationStructure } from '../workforce/organization-structure.js';
 import { getWorkDatabase } from "../work/storage.js";
 import { describeStatsFields, isTimePreset, statsSources, validateMetricSpec, TIME_PRESETS } from "./metrics.js";
+import { GRID_COLUMNS, isBound, parseSpan, SIZE_SPANS } from "./layout.js";
 import { METRIC_PRESETS, VIEW_PRESETS, viewPreset } from "./presets.js";
 import {
   deleteViewRecord,
@@ -23,7 +24,7 @@ import {
 export const WIDGET_TYPES = ["kpi", "line", "area", "bar", "stacked_bar", "donut", "table", "leaderboard", "funnel", "heatmap", "progress"] as const;
 export const WIDGET_SIZES = ["sm", "md", "lg", "xl"] as const;
 export const WIDGET_FORMATS = ["number", "money", "percent", "days", "hours", "decimal"] as const;
-const MAX_WIDGETS = 24;
+export const MAX_WIDGETS = 24;
 
 function cleanText(value: unknown) {
   return String(value ?? "").trim();
@@ -90,6 +91,9 @@ export async function statsSchema(orgId: string) {
     fields: describeStatsFields(),
     widget_types: [...WIDGET_TYPES],
     widget_sizes: [...WIDGET_SIZES],
+    // The dashboard grid (docs/architecture/dashboards.md): a widget's span is 1..12 columns; legacy sizes read as these.
+    grid_columns: GRID_COLUMNS,
+    size_spans: SIZE_SPANS,
     widget_formats: [...WIDGET_FORMATS],
     time_presets: [...TIME_PRESETS],
     data_sources: statsSources(),
@@ -131,8 +135,12 @@ export function validateViewDefinition(definitionValue: unknown) {
       errors.push(`${label}: unknown widget type '${cleanText(widget.type)}'. Use: ${WIDGET_TYPES.join(", ")}.`);
     }
     if (widget.size !== undefined && !WIDGET_SIZES.includes(cleanText(widget.size) as never)) {
-      errors.push(`${label}: unknown size '${cleanText(widget.size)}'.`);
+      errors.push(`${label}: unknown size '${cleanText(widget.size)}'. Use span (1-${GRID_COLUMNS} columns) instead.`);
     }
+    if (widget.span !== undefined && widget.span !== null && parseSpan(widget.span) === null) {
+      errors.push(`${label}: span is a whole number of columns from 1 to ${GRID_COLUMNS} (12 is the whole row, 6 half, 4 a third, 3 a quarter).`);
+    }
+    if (widget.minimized !== undefined && widget.minimized !== null && typeof widget.minimized !== "boolean") errors.push(`${label}: minimized is true or false.`);
     if (widget.format !== undefined && !WIDGET_FORMATS.includes(cleanText(widget.format) as never)) {
       errors.push(`${label}: unknown format '${cleanText(widget.format)}'.`);
     }
@@ -148,8 +156,8 @@ export function validateViewDefinition(definitionValue: unknown) {
       if (role && role !== "detail") errors.push(`${label}: a metric's role is 'detail' (shown on hover only) or left out.`);
     }
     const series = asArray(widget.metrics);
-    const specs = series.length ? series.map((entry) => asObject(entry).spec) : widget.metric !== undefined ? [widget.metric] : [];
-    if (!specs.length) errors.push(`${label}: needs a 'metric' spec (or a 'metrics' array of {key, spec}).`);
+    // An unbound widget (a type with no metric yet, added by hand from the library) saves and shows "not set up".
+    const specs = !isBound(widget) ? [] : series.length ? series.map((entry) => asObject(entry).spec) : [widget.metric];
     for (const spec of specs) {
       try {
         validateMetricSpec(spec);

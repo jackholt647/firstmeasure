@@ -1,7 +1,7 @@
 // Stats in the global assistant (GP-312, docs/architecture/global-assistant.md, "Stats").
 //
 // There is no separate stats agent any more: the stats tools are the assistant's everywhere (get_stats_schema,
-// render_widget, list_views, read_view, save_view, add_widget_to_view, set_widget_period, create_view_from_preset, delete_view; the
+// render_widget, list_views, read_view, save_view, add_widget_to_view, update_widget, set_widget_period, create_view_from_preset, delete_view; the
 // assistant's own run_stats_queries runs the queries), under the person's own view_stats / manage_stats. The Stats
 // tab talks to the same assistant in the person's private `stats:<viewId>` conversation (`stats` with no view in
 // focus), whose prompt section is what the stats analyst's system prompt said: the role, the view in focus, the
@@ -29,6 +29,7 @@ import {
 import { can, hasPermission, requireCapability, requirePlatformAuth, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden, notFound } from "../platform/errors.js";
 import { applyTimePreset, executeMetricSpec, isTimePreset, TIME_PRESETS, validateMetricSpec } from "./metrics.js";
+import { GRID_COLUMNS, isBound, normalizeWidgetLayout, widgetSpan } from "./layout.js";
 import { createViewFromPreset, statsSchema, validateViewDefinition, WIDGET_TYPES } from "./service.js";
 import { statsSyncStatus } from "./sync.js";
 import { deleteViewRecord, listViewRecords, readViewRecord, saveViewRecord, warehouseCoverage } from "./storage.js";
@@ -119,6 +120,7 @@ type StatsRender = { widget: JsonObject; data: Record<string, JsonObject[]> };
 async function executeStatsWidget(orgId: string, raw: JsonObject): Promise<StatsRender | string> {
   const type = cleanText(raw.type);
   if (!WIDGET_TYPES.includes(type as never)) return `Unknown widget type '${type}'. Use: ${WIDGET_TYPES.join(", ")}.`;
+  if (!isBound(raw)) return "This widget has no metric yet: give it a 'metric' spec (or 'metrics' [{key, spec}]).";
   const series = asArray(raw.metrics);
   const specs = series.length
     ? series.map((entry) => ({ key: cleanText(asObject(entry).key) || "Series", spec: asObject(entry).spec }))
@@ -231,6 +233,21 @@ export function statsVisualization(render: StatsRender): JsonObject | string {
 
 // ── Tools ──────────────────────────────────────────────────────────────────
 
+/** One line per widget for the agent: id, type, title, columns, minimized, and whether it is set up yet. */
+export function describeWidgetLayout(raw: unknown) {
+  const widget = asObject(raw);
+  const flags = [`${cleanText(widget.type) || "?"}`, `${widgetSpan(widget)}/${GRID_COLUMNS} columns`];
+  if (widget.minimized === true) flags.push("minimized");
+  if (!isBound(widget)) flags.push("NOT SET UP: no metric yet");
+  return `${cleanText(widget.title) || "(untitled)"} [${cleanText(widget.id)}] (${flags.join(", ")})`;
+}
+
+/** The widgets with no metric yet, for the agent to notice (a table added by hand). */
+const unboundWidgets = (definition: JsonObject) => asArray(definition.widgets).map(asObject).filter((widget) => !isBound(widget)).map((widget) => cleanText(widget.id));
+
+/** Fields of a widget the agent may change in place with update_widget (null removes one). */
+const UPDATABLE_FIELDS = ["title", "type", "format", "metric", "metrics", "span", "minimized", "goal", "unit", "compare", "subtitle", "time_preset"] as const;
+
 /** The stats tools. `legacyRenders`: the old stats agent's `{ widget, data }` renders, which its Stats tab chat draws. */
 export function statsTools(options: { gate?: AgentTool["gate"]; legacyRenders?: boolean } = {}): AgentTool[] {
   const read = (tool: AgentTool): AgentTool => ({ permission: READ_PERMISSION, publication: { effect: "read" as const }, ...(options.gate ? { gate: options.gate } : {}), ...tool });
@@ -306,6 +323,7 @@ export function statsTools(options: { gate?: AgentTool["gate"]; legacyRenders?: 
         const validation = validateViewDefinition(definition);
         if (!validation.ok) return { ok: false, errors: validation.errors };
         if (viewId) await recordViewBaseline(run, viewId);
+        const unbound = unboundWidgets(definition);
         const saved = await saveViewRecord(run.orgId, {
           id: viewId,
           title: definition.title,
@@ -319,25 +337,28 @@ export function statsTools(options: { gate?: AgentTool["gate"]; legacyRenders?: 
         if (!viewId) recordViewBaselineAsNew(run, savedId);
         touchView(run, savedId);
         run.changeLog.push(cleanText(args.change_note) || `Updated dashboard view '${cleanText(definition.title)}'.`);
-        return { ok: true, view_id: savedId };
+        return { ok: true, view_id: savedId, ...(unbound.length ? { not_set_up: unbound, note: "These widgets have no metric yet and show 'not set up' on the dashboard." } : {}) };
       }
     }),
     write({
       name: "add_widget_to_view",
       description: "Add one widget (the same object render_widget takes) to a stats dashboard view, or replace the widget with the same id: \"send it to the stats page\". Defaults to the view in focus; otherwise pass view_id from list_views. Keeps every other widget.",
-      parameters: { type: "object", properties: { view_id: { type: "string" }, widget: { type: "string", description: "The widget as a JSON string: {id?, type, title, size?, format, metric | metrics}." } }, required: ["widget"], additionalProperties: false },
+      parameters: { type: "object", properties: { view_id: { type: "string" }, widget: { type: "string", description: `The widget as a JSON string: {id?, type, title, span? (1-${GRID_COLUMNS} columns), format, metric | metrics}.` } }, required: ["widget"], additionalProperties: false },
       async execute(run, args) {
         const viewId = cleanText(args.view_id) || focusedViewId(run);
         if (!viewId) return toolError("view_id is required: call list_views and pick the dashboard (or create one with save_view).");
         const view = await readViewRecord(run.orgId, viewId);
         if (!view) return toolError("That view was not found.");
         const widget = parseJsonArg(args.widget, "widget");
+        if (!isBound(widget)) return toolError("The widget needs a 'metric' spec (or 'metrics'). To set up a widget already on the dashboard, use update_widget with its id.");
         const definition = JSON.parse(JSON.stringify(asObject(view.definition))) as JsonObject;
         const widgets = asArray(definition.widgets).map(asObject);
         const id = cleanText(widget.id) || (cleanText(widget.title).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40) || "widget");
         const unique = widgets.some((entry) => cleanText(entry.id) === id) && !cleanText(widget.id) ? `${id}_${widgets.length + 1}` : id;
-        const next = { ...widget, id: unique };
         const index = widgets.findIndex((entry) => cleanText(entry.id) === unique);
+        // Replacing a widget keeps where it is and how wide, unless the new one says otherwise.
+        const placed = index >= 0 ? { ...(widgets[index]?.span !== undefined ? { span: widgets[index]?.span } : {}), ...(widgets[index]?.minimized === true ? { minimized: true } : {}) } : {};
+        const next = normalizeWidgetLayout({ ...placed, ...widget, id: unique });
         if (index >= 0) widgets[index] = next; else widgets.push(next);
         const candidate = { ...definition, title: cleanText(definition.title) || view.title, widgets };
         const validation = validateViewDefinition(candidate);
@@ -350,6 +371,82 @@ export function statsTools(options: { gate?: AgentTool["gate"]; legacyRenders?: 
         touchView(run, viewId);
         run.changeLog.push(`${index >= 0 ? "Updated" : "Added"} '${cleanText(widget.title) || unique}' on the '${view.title}' dashboard.`);
         return { ok: true, view_id: viewId, view_title: view.title, widget_id: unique, replaced: index >= 0 };
+      }
+    }),
+    write({
+      name: "update_widget",
+      description: `Change one widget already on a dashboard, by its id, keeping every field you do not pass: set up a widget that is not set up yet ("I just added a table, make it show X": give it metric or metrics, and a title and format), change what it shows, its title, type or format, resize it (span: 1-${GRID_COLUMNS} columns of the dashboard's grid; 12 the whole row, 6 half, 4 a third, 3 a quarter), minimize or restore it, or move it (before_widget_id, after_widget_id, or position: 0 is first). A field set to null is removed (metric: null unbinds it). Defaults to the view in focus. Read the view first for the ids; a widget marked NOT SET UP is one waiting to be bound.`,
+      parameters: {
+        type: "object",
+        properties: {
+          view_id: { type: "string" },
+          widget_id: { type: "string" },
+          changes: { type: "string", description: `The fields to change as a JSON string, any of: ${UPDATABLE_FIELDS.join(", ")}. Leave it out (or {}) to only move it.` },
+          before_widget_id: { type: "string", description: "Move it just before this widget." },
+          after_widget_id: { type: "string", description: "Move it just after this widget." },
+          position: { type: "number", description: "Move it to this place in the dashboard's order (0 is first)." },
+          change_note: { type: "string", description: "One plain-language sentence describing the change." }
+        },
+        required: ["widget_id"],
+        additionalProperties: false
+      },
+      async execute(run, args) {
+        const viewId = cleanText(args.view_id) || focusedViewId(run);
+        if (!viewId) return toolError("view_id is required: call list_views and pick the dashboard.");
+        const view = await readViewRecord(run.orgId, viewId);
+        if (!view) return toolError("That view was not found.");
+        const definition = JSON.parse(JSON.stringify(asObject(view.definition))) as JsonObject;
+        const widgets = asArray(definition.widgets).map(asObject);
+        const widgetId = cleanText(args.widget_id);
+        const index = widgets.findIndex((entry) => cleanText(entry.id) === widgetId);
+        if (index < 0) return toolError(`No widget '${widgetId}' on that view. Its widgets: ${widgets.map(describeWidgetLayout).join("; ") || "(none)"}.`);
+        const changes = args.changes === undefined || args.changes === null || cleanText(args.changes) === "" ? {} : parseJsonArg(args.changes, "changes");
+        const unknown = Object.keys(changes).filter((key) => !(UPDATABLE_FIELDS as readonly string[]).includes(key));
+        if (unknown.length) return toolError(`update_widget cannot change ${unknown.join(", ")}. It changes: ${UPDATABLE_FIELDS.join(", ")}.`);
+        const next: JsonObject = { ...(widgets[index] as JsonObject) };
+        for (const [key, value] of Object.entries(changes)) {
+          if (value === null) delete next[key]; else next[key] = value;
+        }
+        // A new metric replaces the series and the other way round: a widget shows one or the other.
+        if (changes.metric !== undefined && changes.metric !== null && changes.metrics === undefined) delete next.metrics;
+        if (changes.metrics !== undefined && changes.metrics !== null && changes.metric === undefined) delete next.metric;
+        if (changes.span !== undefined) delete next.size;
+        const updated = normalizeWidgetLayout(next);
+        widgets.splice(index, 1);
+        let target = index;
+        const anchorId = cleanText(args.before_widget_id) || cleanText(args.after_widget_id);
+        if (anchorId) {
+          const anchor = widgets.findIndex((entry) => cleanText(entry.id) === anchorId);
+          if (anchor < 0) return toolError(`No widget '${anchorId}' to move it beside. Its widgets: ${widgets.map((entry) => cleanText(entry.id)).join(", ")}.`);
+          target = cleanText(args.before_widget_id) ? anchor : anchor + 1;
+        } else if (args.position !== undefined && args.position !== null && cleanText(args.position) !== "") {
+          const position = Number(args.position);
+          if (!Number.isFinite(position)) return toolError("position is a number: 0 is first.");
+          target = Math.max(0, Math.min(widgets.length, Math.floor(position)));
+        }
+        widgets.splice(target, 0, updated);
+        const candidate = { ...definition, title: cleanText(definition.title) || view.title, widgets };
+        const validation = validateViewDefinition(candidate);
+        if (!validation.ok) return { ok: false, errors: validation.errors };
+        // A widget being bound is checked against the warehouse first, so the dashboard never saves one that fails.
+        let preview: JsonObject | null = null;
+        if (isBound(updated) && (changes.metric !== undefined || changes.metrics !== undefined || changes.time_preset !== undefined || changes.type !== undefined)) {
+          const rendered = await executeStatsWidget(run.orgId, updated);
+          if (typeof rendered === "string") return { ok: false, errors: [rendered] };
+          preview = JSON.parse(truncateJson(rendered.data, 8_000));
+        }
+        await recordViewBaseline(run, viewId);
+        await saveViewRecord(run.orgId, {
+          id: viewId, title: view.title, icon: view.icon, color: view.color, description: view.description,
+          sort_order: view.sort_order, preset_id: view.preset_id, definition: candidate
+        });
+        touchView(run, viewId);
+        const title = cleanText(updated.title) || widgetId;
+        run.changeLog.push(cleanText(args.change_note) || `Changed '${title}' on the '${view.title}' dashboard.`);
+        return {
+          ok: true, view_id: viewId, widget_id: widgetId, position: target, span: updated.span, minimized: updated.minimized === true,
+          set_up: isBound(updated), ...(preview ? { data: preview } : {})
+        };
       }
     }),
     write({
@@ -418,7 +515,7 @@ export function statsTools(options: { gate?: AgentTool["gate"]; legacyRenders?: 
 
 /** What every assistant conversation knows about stats (the DSL and fields are in the assistant manifest). */
 export const statsInstructions = `## Stats and dashboards
-You can answer with live numbers anywhere, not only on the Stats page. run_stats_queries runs metric specs; get_stats_schema gives ids, labels, metric presets and view presets. render_widget shows a stats chart or table in this chat: a widget is { type: kpi|line|area|bar|stacked_bar|donut|table|leaderboard|funnel|heatmap|progress, title, format: number|money|percent|days|hours|decimal, size?: sm|md|lg|xl, time_preset?: <any period, e.g. last_17_days>, goal?, compare?, metric: <spec> } (or metrics: [{ key, spec }] for several series); time series need time.bucket, breakdowns group_by (a second one split_by). The warehouse holds projects, the activity log, schedule events, who was assigned to what (crews, people, subcontractors), payments, invoices, expenses, documents, labor, materials, time clock, payroll, tasks, stages, calls, messages, photos, contacts, reviews and checklists: never refuse a stat before checking them; refuse only when no source has the data, and then say what is missing and offer the closest stat. time_preset is the widget's own period on a dashboard (over the view's period; leave it out to follow the view): to change one stat's period ("show revenue for the last 12 months, keep the rest on this week"), set it with set_widget_period (the widget's id from read_view). The Stats page's dashboards are views: list_views, read_view, add_widget_to_view (puts one widget on a dashboard, "send it to the stats page"), save_view (a complete definition { title, icon, color, description, time_default, widgets }), create_view_from_preset and delete_view. When asked to build a stat and send it to the stats page, render it here first, then add it with add_widget_to_view and attach a button to the Stats tab with suggest_navigation (tab 'stats'). The rendered widget is the answer: never repeat its numbers as a markdown table. Name it in the person's own words. Offering to keep it, pick the dashboard whose subject matches (list_views: sales stats on the sales dashboard, crews and jobs on production, money on financial), offer it in bold as your last line and give that yes as a report_result suggested reply ("Add it to the Sales dashboard"). Only change a dashboard when the user asked for it or said yes.`;
+You can answer with live numbers anywhere, not only on the Stats page. run_stats_queries runs metric specs; get_stats_schema gives ids, labels, metric presets and view presets. render_widget shows a stats chart or table in this chat: a widget is { type: kpi|line|area|bar|stacked_bar|donut|table|leaderboard|funnel|heatmap|progress, title, format: number|money|percent|days|hours|decimal, span?: 1-12 (columns of the dashboard's 12-column grid: 12 the whole row, 6 half, 4 a third, 3 a quarter), time_preset?: <any period, e.g. last_17_days>, goal?, compare?, metric: <spec> } (or metrics: [{ key, spec }] for several series); time series need time.bucket, breakdowns group_by (a second one split_by). The warehouse holds projects, the activity log, schedule events, who was assigned to what (crews, people, subcontractors), payments, invoices, expenses, documents, labor, materials, time clock, payroll, tasks, stages, calls, messages, photos, contacts, reviews and checklists: never refuse a stat before checking them; refuse only when no source has the data, and then say what is missing and offer the closest stat. time_preset is the widget's own period on a dashboard (over the view's period; leave it out to follow the view): to change one stat's period ("show revenue for the last 12 months, keep the rest on this week"), set it with set_widget_period (the widget's id from read_view). The Stats page's dashboards are views: list_views, read_view, add_widget_to_view (puts one widget on a dashboard, "send it to the stats page"), update_widget (changes one widget in place by id: sets up a widget someone added by hand that is not set up yet, "make the new table show X"; resizes it with span, moves it with before_widget_id / after_widget_id / position, minimizes it; keeps every field it is not given), save_view (a complete definition { title, icon, color, description, time_default, widgets }), create_view_from_preset and delete_view. When asked to build a stat and send it to the stats page, render it here first, then add it with add_widget_to_view and attach a button to the Stats tab with suggest_navigation (tab 'stats'). The rendered widget is the answer: never repeat its numbers as a markdown table. Name it in the person's own words. Offering to keep it, pick the dashboard whose subject matches (list_views: sales stats on the sales dashboard, crews and jobs on production, money on financial), offer it in bold as your last line and give that yes as a report_result suggested reply ("Add it to the Sales dashboard"). Only change a dashboard when the user asked for it or said yes.`;
 
 async function organizationName(orgId: string) {
   try {
@@ -440,11 +537,10 @@ export async function statsConversationContext(ctx: PlatformAuthContext | null, 
   if (viewId) {
     const view = await readViewRecord(ctx.orgId, viewId);
     if (view) {
-      const widgets = asArray(asObject(view.definition).widgets).map((raw) => {
-        const widget = asObject(raw);
-        return `${cleanText(widget.title) || "(untitled)"} [${cleanText(widget.id)}]`;
-      });
-      focusSummary = `The dashboard view in focus is "${view.title}" (id ${view.id}). Its current widgets: ${widgets.join(", ") || "(none yet)"}. read_view and add_widget_to_view default to it.`;
+      const widgets = asArray(asObject(view.definition).widgets).map(describeWidgetLayout);
+      const unbound = unboundWidgets(asObject(view.definition));
+      focusSummary = `The dashboard view in focus is "${view.title}" (id ${view.id}). Its current widgets, in order on its ${GRID_COLUMNS}-column grid: ${widgets.join("; ") || "(none yet)"}. read_view, add_widget_to_view and update_widget default to it.`
+        + (unbound.length ? ` ${unbound.length === 1 ? `Widget ${unbound[0]} was` : `Widgets ${unbound.join(", ")} were`} added by hand and ${unbound.length === 1 ? "is" : "are"} not set up yet: when the user says "the new table" (or chart) they mean ${unbound.length === 1 ? "it" : "the one of that type"}. Bind it with update_widget; if what it should show is not obvious from what they said, ask.` : "");
     } else {
       focusSummary = `The dashboard view ${viewId} no longer exists; ask which dashboard they mean.`;
     }
@@ -474,6 +570,7 @@ When the navigation metadata has highlighted_widgets, those are the ids of the d
 - When numbers deserve a visual (trends, comparisons, breakdowns), show them with render_widget right in the conversation — a chart beats prose. Show each answer ONCE: the rendered widget is the answer, so never repeat its numbers as a markdown table or a list in your reply. Pick the one shape that reads best (a bar chart or leaderboard for people and other groups, a line for trends; a table widget only when several columns must be read side by side). Title the widget, and open your reply, with the person's own words for the stat ("Here's net sales per lead issued for each salesperson over the last 30 days"), then at most one or two sentences: the standout and anything you assumed.
 - Money values come back in integer cents: divide by 100 and speak in dollars.
 - When you answer something that is NOT already on one of their dashboards, offer to add it, as the last line of your reply, in bold, naming the dashboard it belongs on. Choose that dashboard first: call list_views and match the stat's subject to the dashboard's (leads, sales, reps, close rates, sold value → the sales dashboard; jobs, crews, installs, schedule → production; money, cash, invoices, margin → financial), whichever exists; if none fits, offer a new dashboard named for it. Write it like "**Want me to add this to your Sales dashboard?**" and ALWAYS pass report_result suggested_replies with the yes in the person's voice ("Add it to the Sales dashboard"), another plausible dashboard when there is one, and "Not now". Only save after they say yes.
+- People arrange dashboards by hand too: they add widgets from the library (a new one has a type and no metric, marked NOT SET UP), drag them and change their widths. "I just added a table, can you make it show X?" means bind that widget with update_widget (its id, metric or metrics, a title and format), never a new widget. Resize ("make it half width" = span 6, "full width" = 12, "a third" = 4) and move ("put it first", "next to revenue") with update_widget too.
 - When editing views: read the current definition first, keep existing widgets unless asked to remove them, give widgets stable ids, and submit the COMPLETE definition to save_view (or one widget to add_widget_to_view). Validation errors tell you exactly what to fix — iterate until the save succeeds. If you cannot succeed after a few attempts, call report_result with status "failed" (your changes will be reverted) and explain simply.
 - If the warehouse is still building its first snapshot, say numbers may be incomplete for another minute or two.
 - Never refuse a stat the warehouse can answer. Crews, people and subcontractors, any rolling or custom period, comparisons, breakdowns by weekday or hour, leaderboards, pivots and new views with new widgets are all expressible: build them. Refuse only when no source holds the data, and then name exactly what is missing and offer the closest stat that exists.
