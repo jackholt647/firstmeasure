@@ -138,11 +138,22 @@ need `manage_projects|manage_company_settings`. Org gate: capability
 
 - `public/libraries/stats-api/stats-api.js` — `window.StatsAPI`.
 - `public/libraries/apps/stats/app.js` — the portal tab (`portal.stats`):
-  view pills, widget grid (hand-rolled SVG: kpi/line/area/bar/stacked_bar/
-  donut/table/leaderboard/funnel/heatmap/progress; tables pivot on
-  `split_by`, a kpi with `compare` shows the change, `goal` a progress bar),
-  view editor modal, and the assistant chat drawer that renders the agent's
-  inline widgets with the same renderer.
+  view picker, period, and the open view drawn by the shared dashboard
+  renderer (`public/libraries/platform-dashboard/dashboard.js`,
+  docs/architecture/dashboards.md), as the CRM overview is. Stats registers
+  one dashboard kind per widget type (kpi/progress/line/area/bar/stacked_bar/
+  donut/table/leaderboard/funnel/heatmap) with its library thumbnail, default
+  width, settings (title, chart type, format, period, goal, unit), the number
+  shown when minimized, and the "not set up" state of an unbound widget, whose
+  button opens the assistant with the widget's id in the composer (and as
+  `highlighted_widgets`). The bodies are Stats' own hand-rolled SVG renderers,
+  drawn at the tile's width (tables pivot on `split_by`, a kpi with `compare`
+  shows the change, `goal` a progress bar or target line); the widget's period
+  button sits in its header. "Edit layout" (beside the view gear) turns on the
+  library's edit mode: move, insert from the widget library, resize on the 12
+  columns, minimize and remove; every change is saved through the view (the
+  widget's `type` is the library's `kind`). The assistant chat drawer renders
+  the agent's inline widgets as assistant panels.
 
 ## Tests
 
@@ -151,4 +162,7 @@ rolling windows, offsets, date parts, pivots, medians, transforms) on SQLite and
 with `TEST_POSTGRES_URL`, PostgreSQL.
 `npm run test:stats` (see `tests/stats-api.test.ts`; the agent turn is tested
 with a scripted OpenAI mock). `npm run test:stats:frontend` syntax-checks the
-browser bundles.
+browser bundles. `tests/stats-dashboard-browser.test.mjs` draws the Stats tab
+on the dashboard renderer against a stubbed API (spans, renderers, the period
+in the header, not set up, Edit layout: add a table, minimize, change a type,
+each saved through the view; a narrow panel stacks).

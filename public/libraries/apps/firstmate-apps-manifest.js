@@ -590,7 +590,8 @@
       },
       bundles: [
         versionedBundle('../stats-api/stats-api.js', '20260722-stats-v10'),
-        versionedBundle('stats/app.js', '20261207-gp620')
+        versionedBundle('../platform-dashboard/dashboard.js', '20261214-dashboard'),
+        versionedBundle('stats/app.js', '20261214-dashboard')
       ]
     },
     {
