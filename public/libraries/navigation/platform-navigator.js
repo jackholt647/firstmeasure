@@ -93,6 +93,19 @@
     return !!rect && rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.right > 0 && rect.top < root.innerHeight && rect.left < root.innerWidth;
   }
 
+  /** Drawn on the page, though maybe scrolled out of view (a long column): press() scrolls it in first. */
+  function drawn(element){
+    if (!element?.isConnected) return false;
+    const view = element.ownerDocument?.defaultView || root;
+    for (let node = element; node && node.nodeType === 1; node = node.parentElement) {
+      if (node.hidden || node.inert) return false;
+      const style = view.getComputedStyle(node);
+      if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
+    }
+    const rect = element.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  }
+
   async function bringIntoView(element){
     const rect = topRect(element);
     if (!rect) return;
@@ -741,7 +754,7 @@
     const slot = panel.querySelector('[data-settings-subtabs-slot]:not([hidden])');
     const pane = panel.querySelector('[data-settings-pane].active');
     const rows = [...(slot ? slot.querySelectorAll('button,[role=tab]') : []), ...(pane ? pane.querySelectorAll('button,[role=tab]') : [])];
-    return rows.filter((button) => navValues(button).length && visible(button));
+    return rows.filter((button) => navValues(button).length && drawn(button));
   }
   function settingsSubtab(view, title){
     const buttons = settingsSubtabs();
@@ -775,20 +788,22 @@
     if (!panel) return { ok: false, reason: 'settings_did_not_open' };
     const categoryButton = (id) => [...panel.querySelectorAll(`[data-settings-section="${cssEscape(id)}"]`)].find((node) => node.isConnected) || null;
     if (activeSettingsSection() !== sectionId) {
-      const own = categoryButton(sectionId);
+      // The category column draws as Settings opens; a category below its fold is scrolled to, then pressed.
+      const own = await until(() => { const button = categoryButton(sectionId); return button && drawn(button) ? button : null; }, 2500, 60) || categoryButton(sectionId);
       // A category drawn inside another (Project Scopes in Configuration): its parent's button, then its own sub-tab.
       const parentId = clean(entry?.parent);
       const parent = !own && parentId ? categoryButton(parentId) : null;
       if (!own && !parent && !panel.querySelector(`[data-settings-pane="${cssEscape(sectionId)}"]`)) return { ok: false, reason: 'settings_unavailable' };
       if (parent && activeSettingsSection() !== parentId) {
-        if (visible(parent)) await press(parent, { hint: 'inline' });
+        const shown = !!(await until(() => drawn(parent), 2500, 60));
+        if (shown) await press(parent, { hint: 'inline' });
         else routeSettings({ sub: parentId });
         await until(() => activeSettingsSection() === parentId, 3000);
-        steps.push({ step: 'settings_section', section: parentId, via: visible(parent) ? 'category' : 'route' });
+        steps.push({ step: 'settings_section', section: parentId, via: shown ? 'category' : 'route' });
         if (stopped()) return { ok: false, reason: 'interrupted' };
       }
       const button = own || await until(() => settingsSubtab(sectionId, entry?.title), 2000, 60);
-      const pressable = button && visible(button);
+      const pressable = button && drawn(button);
       if (pressable) await press(button, { hint: 'inline' });
       else routeSettings({ sub: sectionId });
       const ok = await until(() => activeSettingsSection() === sectionId, 4000);
