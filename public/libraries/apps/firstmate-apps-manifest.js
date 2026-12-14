@@ -110,7 +110,7 @@
         { id: 'tiles', label: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","subview_projects_tiles","Tiles") ?? "Tiles"), icon: 'fa-grip', route: { projectView: 'tiles' } },
         { id: 'map', label: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","subview_projects_map","Map") ?? "Map"), icon: 'fa-map-location-dot', route: { projectView: 'map' }, requires: { appFlags: [['apps', 'project_map']] } }
       ],
-      bundles: [versionedBundle('../stage-board/stage-board.js', '20261205-gp528'), versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), versionedBundle('projects/map-view.js', '20261207-gp583'), versionedBundle('projects/viewer.js', '20261207-gp583')]
+      bundles: [versionedBundle('../stage-board/stage-board.js', '20261214-nolift'), versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), versionedBundle('projects/map-view.js', '20261207-gp583'), versionedBundle('projects/viewer.js', '20261207-gp583')]
     },
     {
       id: 'portal.crm',
@@ -128,7 +128,7 @@
       // Its saved views are pinnable subviews, declared by crm/app.js from the organization's views (GP-508).
       dynamicSubviews: true,
       access: { capability: 'apps.crm' },
-      bundles: [versionedBundle('../stage-board/stage-board.js', '20261205-gp528'), bookingBundle, versionedBundle('crm/actions.js', '20261205-list-actions-fixes'), versionedBundle('../platform-dashboard/dashboard.js', '20261214-dashboard'), versionedBundle('crm/overview.js', '20261214-dashboard'), versionedBundle('crm/overview-schedule.js', '20261211-overview'), versionedBundle('crm/app.js', '20261211-overview')]
+      bundles: [versionedBundle('../stage-board/stage-board.js', '20261214-nolift'), bookingBundle, versionedBundle('crm/actions.js', '20261205-list-actions-fixes'), versionedBundle('../platform-dashboard/dashboard.js', '20261214-dashboard'), versionedBundle('crm/overview.js', '20261214-dashboard'), versionedBundle('crm/overview-schedule.js', '20261211-overview'), versionedBundle('crm/app.js', '20261211-overview')]
     },
     {
       id: 'portal.contacts',

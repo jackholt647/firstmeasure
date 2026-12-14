@@ -38,7 +38,7 @@
 .fm-stage-empty{margin:auto;padding:22px 10px;text-align:center;color:#98a2b3;font-size:12px;font-weight:900;line-height:1.35}
 .fm-stage-empty i{display:block;margin-bottom:8px;color:#c7ced8}
 .fm-stage-card{appearance:none;flex:none;display:flex;flex-direction:column;gap:4px;padding:8px 10px;border:1px solid rgba(15,23,42,.08);border-radius:10px;background:#fff;box-shadow:0 6px 14px rgba(15,23,42,.045);cursor:pointer;text-align:left;transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease,opacity .16s ease}
-.fm-stage-card:hover{transform:translateY(-2px);border-color:rgba(var(--primary-rgb,217,48,37),.26);box-shadow:0 14px 28px rgba(15,23,42,.1)}
+.fm-stage-card:hover{border-color:rgba(var(--primary-rgb,217,48,37),.26);box-shadow:0 14px 28px rgba(15,23,42,.1)}
 .fm-stage-card[draggable="true"]{cursor:grab}
 .fm-stage-card[draggable="true"]:active{cursor:grabbing}
 .fm-stage-card.is-dragging{opacity:.42;transform:scale(.98)}
