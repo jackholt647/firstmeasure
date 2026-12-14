@@ -233,7 +233,7 @@ export const feedbackTools: AgentTool[] = [
       const { settings, revision } = await readFeedbackSettings(ctx.orgId, branchOf(run));
       if (!revision) { await writeFeedbackSettings(ctx.orgId, branchOf(run), { ...settings, source: "assistant" }); await markFeedbackSetupDone(ctx); }
     }
-    if (!before.enabled) return toolError("Feedback requests are turned off for this company (Settings > Feedback). Ask whether to turn them on (feedback_settings_save enabled) before sending.");
+    if (!before.enabled) return toolError("Feedback requests are turned off for this company (the Feedback app's settings). Ask whether to turn them on (feedback_settings_save enabled) before sending.");
     const result = await invokeAction(userPublicationContext(ctx, { mode: "command", executionKind: "agent", projectId }), { action: "feedback.project.request", target: { scope: "project", organizationId: ctx.orgId, projectId } },
       { ...(Array.isArray(args.channels) ? { channels: args.channels } : {}), resend: args.resend === true }, { idempotencyKey: `assistant:feedback:${projectId}:${Date.now()}` }) as { value?: unknown };
     const value = asObject(result?.value);

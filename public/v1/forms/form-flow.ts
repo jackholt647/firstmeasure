@@ -1,5 +1,5 @@
 // The form builder (GP-584, config `flow_template/form_build`, docs/architecture/forms.md "The form builder"): a website
-// form opened from Settings › Forms and Leads is an agentic workspace about that form (subject `form`, one conversation
+// form opened from Settings › Forms and Workflows is an agentic workspace about that form (subject `form`, one conversation
 // per form): the conversation on the left, and beside it the form's own widgets, drawn by the forms settings library
 // (apps/settings/forms.js): the live preview, and Build, Style, Pricing and Settings each beside the preview, and the
 // submissions. The agent builds and changes the form with the shared assistant's forms_* tools (forms/assistant.ts); the

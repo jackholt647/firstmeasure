@@ -73,14 +73,14 @@ registerAgenticSubflow("payments", async (run, input): Promise<AgenticSubflow | 
   const start = async (turn: AgentRun) => {
     await startPaymentsSetup(userPublicationContext(turn.ctx!, { executionKind: "agent", mode: "command" }));
     turn.changeLog.push("Started your payment setup.");
-    if (!(await flowHasWidget(turn, PAYMENTS_WIDGET))) return { content: "Great. Open Settings, Payments, and fill out the application there; tell me when you're done.", done: "settings" };
+    if (!(await flowHasWidget(turn, PAYMENTS_WIDGET))) return { content: "Great. Open Settings, Money, Payments, and fill out the application there; tell me when you're done.", done: "settings" };
     const next = await agenticSubflow(turn, "payments", { ...input, stage: "form" });
     if (next) startAgenticSubflow(turn, next); else replyOptions(turn, [DONE, SKIP], "Or ask me anything about it...");
     pushWidgetRender(turn, { widget: PAYMENTS_WIDGET, open: true });
     return { content: "Great, let me load up the payments form. This is the setup for payments through our partner: fill out the form, submit it, add your bank account, and we'll go from there." };
   };
   const remind = { label: REMIND, answer: async (turn: AgentRun) => {
-    const made = await remindTomorrow(turn, "Set Up Payments", "Remind the person, in one or two friendly sentences, to finish setting up payments so customers can pay proposals and invoices online, and say they can do it in Settings, Payments or by asking you.");
+    const made = await remindTomorrow(turn, "Set Up Payments", "Remind the person, in one or two friendly sentences, to finish setting up payments so customers can pay proposals and invoices online, and say they can do it in Settings, Money, Payments or by asking you.");
     const reaches = (made.notifications as JsonObject | undefined)?.on !== false;
     return { content: `Okay, I'll remind you tomorrow morning to set up payments.${reaches ? "" : " Your notifications are off, though, so you'll only see it here: turn them on in Settings, Notifications to get it on your phone."} For now I'll send ${about} without the payment link.`, done: "reminded" };
   } };

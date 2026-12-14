@@ -53,7 +53,7 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewp
   <div class="fm-link active" data-tab="viewer"><div class="tx">My Projects</div></div>
   <div class="fm-link" data-tab="scheduling"><div class="tx">Scheduling</div></div>
   <div class="fm-link" data-tab="contacts"><div class="tx">My Contacts</div></div>
-</div></aside>
+</div><div class="sidebar-launchers"><button type="button" class="sidebar-launcher-icon" data-tab="company_settings" aria-label="Settings">⚙</button></div></aside>
 <main class="main"><div id="mainPanels">
   <section class="fm-tabpanel active" id="tab_viewer"><h2>My Projects</h2>
     <app-slot data-slot="projects.header.end"><button data-slot-item="views">Views</button><button data-slot-item="manage_view">Manage view</button></app-slot>
@@ -61,17 +61,58 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewp
   </section>
   <section class="fm-tabpanel" id="tab_scheduling"><h2>Scheduling</h2></section>
   <section class="fm-tabpanel" id="tab_contacts"><h2>Contacts</h2></section>
+  <section class="fm-tabpanel" id="tab_company_settings"></section>
 </div></main>
 <script>
   window.__clicks = [];
-  const tabs = [['viewer','portal.viewer','My Projects'],['scheduling','portal.scheduling','Scheduling'],['contacts','portal.contacts','My Contacts']];
+  const tabs = [['viewer','portal.viewer','My Projects'],['scheduling','portal.scheduling','Scheduling'],['contacts','portal.contacts','My Contacts'],['company_settings','portal.company_settings','Settings']];
   let activeId = 'viewer';
   function activateTab(id){
     activeId = id;
     document.querySelectorAll('.fm-link').forEach((el) => el.classList.toggle('active', el.dataset.tab === id));
     document.querySelectorAll('.fm-tabpanel').forEach((el) => el.classList.toggle('active', el.id === 'tab_' + id));
   }
-  document.querySelectorAll('.fm-link').forEach((link) => link.addEventListener('click', () => { window.__clicks.push({ what: 'link:' + link.dataset.tab, at: performance.now() }); activateTab(link.dataset.tab); }));
+  document.querySelectorAll('.fm-link, .sidebar-launcher-icon').forEach((link) => link.addEventListener('click', () => { window.__clicks.push({ what: 'link:' + link.dataset.tab, at: performance.now() }); activateTab(link.dataset.tab); if (link.dataset.tab === 'company_settings') drawSettings(); }));
+
+  // Settings (GP-627), as company.js draws it: categories in its own column, a category's sub-tabs copied into the
+  // sub-tab row, and the settings search's map of both. Drawn when Settings first opens.
+  const settingsRoute = { sub: 'my_settings', settingsView: '' };
+  Portal.navigation.read = () => ({ tab: activeId, ...settingsRoute });
+  function drawSettings(){
+    const panel = document.getElementById('tab_company_settings');
+    if (panel.dataset.drawn) return;
+    panel.dataset.drawn = '1';
+    panel.innerHTML = '<div class="cs-wrap"><nav class="cs-tabs">' + [['my_settings','My Settings'],['forms','Forms and Workflows'],['lead_import','Lead Import'],['configuration','Configuration']].map(([id, title]) => '<button class="cs-tab" data-settings-section="' + id + '">' + title + '</button>').join('') + '</nav>'
+      + '<div class="cs-subtabs-slot" data-settings-subtabs-slot hidden></div>'
+      + ['my_settings','forms','lead_import','configuration','project_scopes'].map((id) => '<div class="cs-pane" data-settings-pane="' + id + '">' + id + '</div>').join('') + '</div>';
+    const pane = (id) => panel.querySelector('[data-settings-pane="' + id + '"]');
+    function show(id, view){
+      settingsRoute.sub = id; settingsRoute.settingsView = view || '';
+      panel.querySelectorAll('[data-settings-pane]').forEach((node) => node.classList.toggle('active', node.dataset.settingsPane === id));
+      panel.querySelectorAll('[data-settings-section]').forEach((node) => node.classList.toggle('active', node.dataset.settingsSection === id || (id === 'project_scopes' && node.dataset.settingsSection === 'configuration')));
+      const slot = panel.querySelector('[data-settings-subtabs-slot]');
+      const nested = id === 'configuration' || id === 'project_scopes';
+      slot.hidden = !nested;
+      // Sub-tabs draw a moment after the category, as the real ones do.
+      slot.innerHTML = '';
+      if (nested) setTimeout(() => {
+        slot.innerHTML = '<nav class="fm-settings-subtabs"><button data-configuration-view="custom_fields">Custom Fields</button><button data-configuration-view="terminology">Terminology</button><button data-configuration-section="project_scopes">Project Scopes</button></nav>';
+        slot.querySelectorAll('button').forEach((button) => {
+          button.setAttribute('aria-selected', String(button.dataset.configurationView === settingsRoute.settingsView || button.dataset.configurationSection === id));
+          button.addEventListener('click', () => { window.__clicks.push({ what: 'subtab:' + (button.dataset.configurationView || button.dataset.configurationSection), at: performance.now() }); if (button.dataset.configurationSection) show(button.dataset.configurationSection); else show('configuration', button.dataset.configurationView); });
+        });
+      }, 120);
+    }
+    panel.querySelectorAll('[data-settings-section]').forEach((button) => button.addEventListener('click', () => { window.__clicks.push({ what: 'section:' + button.dataset.settingsSection, at: performance.now() }); show(button.dataset.settingsSection, button.dataset.settingsSection === 'configuration' ? 'custom_fields' : ''); }));
+    show('my_settings');
+  }
+  window.FirstMateSettingsSearch = { sections: () => [
+    { id: 'my_settings', title: 'My Settings', about: 'Personal preferences for your account.', views: [] },
+    { id: 'forms', title: 'Forms and Workflows', about: 'Website forms, call scripts and staff workflows.', views: [] },
+    { id: 'lead_import', title: 'Lead Import', about: 'The lead inbox and lead services that bring in new leads.', views: [] },
+    { id: 'configuration', title: 'Configuration', about: 'Manage shared settings, insights, and app access.', views: [{ id: 'custom_fields', title: 'Custom Fields' }, { id: 'terminology', title: 'Terminology' }] },
+    { id: 'project_scopes', title: 'Project Scopes', about: 'Choose project scopes.', parent: 'configuration', views: [] }
+  ] };
   Portal.tabs = { activateTab, list: () => tabs.map(([id, app_id, title]) => ({ id, app_id, title, placement: 'sidebar', active: id === activeId })), get activeId(){ return activeId; } };
 
   // Project windows: the window manager's own controller around a same-origin frame.
@@ -113,7 +154,7 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewp
   window.__guides = { held: 0, released: [] };
   window.FirstMateGuides = { defer(){ window.__guides.held += 1; return { release(options){ window.__guides.released.push(options); } }; } };
   window.__presses = [];
-  addEventListener('fm:navigator:press', (event) => window.__presses.push({ id: event.detail.id, phase: event.detail.phase, hint: event.detail.hint, at: event.detail.at, reduced: !!event.detail.reducedMotion, what: event.detail.element.dataset.tab || event.detail.element.dataset.id || event.detail.element.dataset.windowAction || event.detail.element.className }));
+  addEventListener('fm:navigator:press', (event) => window.__presses.push({ id: event.detail.id, phase: event.detail.phase, hint: event.detail.hint, at: event.detail.at, reduced: !!event.detail.reducedMotion, what: event.detail.element.dataset.tab || event.detail.element.dataset.settingsSection || event.detail.element.dataset.configurationView || event.detail.element.dataset.configurationSection || event.detail.element.dataset.id || event.detail.element.dataset.windowAction || event.detail.element.className }));
 </script>
 <script src="/platform-navigator.js"></script>
 </body></html>`;
@@ -275,6 +316,38 @@ test('a walking route keeps at least a second between clicks and holds a step\'s
   assert.deepEqual((await page.evaluate(() => window.PlatformNavigator.context().last)).route, { step: 3, of: 3 });
 });
 
+// GP-627: Settings is driven as a person would: the gear, the category, the sub-tab, each click a second apart, and the
+// assistant's routes walk even for one place.
+test('goes to a Settings category and sub-tab, pressing the gear, the category and the sub-tab a second apart', async (t) => {
+  const page = await open(t);
+  const results = await page.evaluate(() => window.PlatformNavigator.playRenders([{ type: 'platform_navigate', pace: 'jump', steps: [{ target: { settings: { section: 'configuration', view: 'terminology' } } }] }]));
+  assert.equal(results[0].arrived, true, JSON.stringify(results));
+  assert.deepEqual(results[0].where.settings, { section: 'configuration', view: 'terminology' });
+  assert.deepEqual(results[0].steps.map((step) => [step.step, step.via]), [['open_app', 'left_column'], ['settings_section', 'category'], ['settings_view', 'subtab']]);
+  const clicks = await page.evaluate(() => window.__clicks.map((click) => click.what));
+  assert.deepEqual(clicks, ['link:company_settings', 'section:configuration', 'subtab:terminology']);
+  const pressed = await acts(page);
+  assert.deepEqual(pressed.map((entry) => entry.what), ['company_settings', 'configuration', 'terminology']);
+  pressed.slice(1).forEach((entry, index) => assert.ok(entry.at - pressed[index].at >= 1000, `click ${index + 2} came ${entry.at - pressed[index].at} ms after the one before`));
+  // A name the person sees works too; already in Settings, only the category is pressed.
+  await page.evaluate(() => { window.__presses.length = 0; window.__clicks.length = 0; });
+  const forms = await go(page, { settings: { section: 'Forms and Workflows' } });
+  assert.equal(forms.arrived, true);
+  assert.deepEqual(await page.evaluate(() => window.__clicks.map((click) => click.what)), ['section:forms']);
+  assert.equal(await page.evaluate(() => document.querySelector('[data-settings-pane].active').dataset.settingsPane), 'forms');
+});
+
+test('a Settings category drawn inside another is reached through its parent; one the person lacks says why', async (t) => {
+  const page = await open(t);
+  const nested = await go(page, { settings: { section: 'project_scopes' } });
+  assert.equal(nested.arrived, true, JSON.stringify(nested));
+  assert.deepEqual(await page.evaluate(() => window.__clicks.map((click) => click.what)), ['link:company_settings', 'section:configuration', 'subtab:project_scopes']);
+  const missing = await go(page, { settings: { section: 'payroll' } });
+  assert.equal(missing.arrived, false);
+  assert.equal(missing.reason, 'settings_unavailable');
+  assert.equal(await page.evaluate(() => window.PlatformNavigator.describe('settings_unavailable')), 'That part of Settings is not one you have.');
+});
+
 test('a route of several places walks by default; a jump has no gap; renders from before routes play as one walk', async (t) => {
   const page = await open(t);
   await route(page, [{ target: { app: 'scheduling' } }, { target: { app: 'contacts' } }], { pace: 'jump' });
@@ -325,7 +398,11 @@ test('context() carries where the person is, their apps and the open project\'s 
   await go(page, { project_id: 'project_1' });
   const context = await page.evaluate(() => window.PlatformNavigator.context());
   assert.equal(context.where.project.id, 'project_1');
-  assert.deepEqual(context.apps.map((app) => app.id), ['viewer', 'scheduling', 'contacts']);
+  assert.deepEqual(context.apps.map((app) => app.id), ['viewer', 'scheduling', 'contacts', 'company_settings']);
+  // The Settings map goes with every turn, so the assistant names categories as they are now (GP-627).
+  assert.deepEqual(context.settings.map((section) => section.title), ['My Settings', 'Forms and Workflows', 'Lead Import', 'Configuration', 'Project Scopes']);
+  assert.equal(context.settings[1].about, 'Website forms, call scripts and staff workflows.');
+  assert.deepEqual(context.settings[3].views, [{ id: 'custom_fields', title: 'Custom Fields' }, { id: 'terminology', title: 'Terminology' }]);
   assert.deepEqual(context.project_tabs.map((tab) => tab.id), ['map', 'materials', 'photos']);
   assert.deepEqual(context.trays, ['notes', 'activity']);
   assert.equal(context.last.arrived, true);

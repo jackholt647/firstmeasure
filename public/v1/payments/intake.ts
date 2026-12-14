@@ -336,7 +336,7 @@ export async function paymentIntakeConfig(orgId: string, contactRefValue: unknow
 
 /**
  * The refund policy every checkout shows next to the pay button. Each branch
- * can write its own in Settings, Payments; without one the customer is told
+ * can write its own in Settings, Money, Payments; without one the customer is told
  * refunds follow their agreement and who to contact.
  */
 export async function refundPolicyText(orgId: string, branchId = "default") {
