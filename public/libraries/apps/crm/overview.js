@@ -78,7 +78,7 @@
 .crm-ov-surface.is-open{padding-top:24px;--ov-gap:12px;--ov-col:72px}
 .crm-ov-surface.is-stacked{--ov-row:150px}
 .crm-ov-surface.is-stacked .crm-ov-exits{gap:4px}
-.crm-ov-surface.is-stacked .crm-ov-exit,.crm-ov-surface.is-stacked .crm-ov-expand{min-height:26px}
+.crm-ov-surface.is-stacked .crm-ov-exit{min-height:26px}
 @container crm-ov-pipe (max-width:900px){
   .crm-ov-surface{--ov-gap:12px;--ov-col:80px}
   .crm-ov-surface.is-open{--ov-col:72px}
@@ -128,11 +128,10 @@
 .crm-ov-exit:hover,.crm-ov-exit:focus-visible,.crm-ov-exit[aria-expanded="true"]{background:var(--crm-hover,#f2f4f7);outline:none}
 .crm-ov-arrows{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
 .crm-ov-exit-wrap{display:flex;align-items:stretch;min-width:0}
-.crm-ov-exit-wrap>.crm-ov-exit{flex:1 1 auto;min-width:0;border-radius:0;border-right:0}
-.crm-ov-expand{flex:none;display:inline-grid;place-items:center;width:28px;min-height:30px;padding:0;border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:0 99px 99px 0;background:var(--fm-surface,#fff);color:var(--crm-muted,#667085);font-size:11px;cursor:pointer}
-.crm-ov-expand:hover,.crm-ov-expand:focus-visible{background:var(--crm-hover,#f2f4f7);color:var(--primary-readable,#b42318);outline:none}
-.crm-ov-exit-wrap.is-flow>.crm-ov-node.is-exit{border-radius:99px 0 0 99px;border-right:0;max-width:none;min-width:0}
-.crm-ov-exit-wrap.is-flow>.crm-ov-expand{min-height:36px}
+.crm-ov-exit-wrap>:is(.crm-ov-exit,.crm-ov-node.is-exit){flex:1 1 auto;min-width:0;max-width:none}
+/* A hand-off is one button: its label, then » (× when open) at the right; the whole pill opens or closes the pipeline. */
+.crm-ov-exit-go{flex:none;margin-left:auto;padding-left:2px;font-size:10px;color:var(--crm-muted,#667085)}
+:is(.crm-ov-exit,.crm-ov-node.is-exit):is(:hover,:focus-visible) .crm-ov-exit-go{color:var(--primary-readable,#b42318)}
 /* An exit's label. When space is tight a hand-off drops "Starts" and shows the pipeline's name; only then is the name
    ellipsized (the full label is the pill's aria-label and its hover card). */
 .crm-ov-exit-full,.crm-ov-exit-short{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -145,12 +144,12 @@
   .crm-ov-exit-short{display:inline}
   .crm-ov-exit-full.is-only{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
   .crm-ov-exit{font-size:11.5px;padding:4px 8px 4px 7px}
-  .crm-ov-expand{width:24px}
 }
 /* An open hand-off's pill: selected, its » turned into the close button. It stays in the list with the others. */
-.crm-ov-exit-wrap.is-selected>:is(.crm-ov-exit,.crm-ov-node.is-exit,.crm-ov-expand),.crm-ov-xpill.is-selected{border-color:var(--crm-accent-ink,#d93025);background:color-mix(in srgb,var(--crm-accent-ink,#d93025) 7%,var(--fm-surface,#fff));color:var(--crm-accent-ink,#d93025)}
-.crm-ov-exit-wrap.is-selected>.crm-ov-expand:hover,.crm-ov-exit-wrap.is-selected>.crm-ov-expand:focus-visible{background:color-mix(in srgb,var(--crm-accent-ink,#d93025) 16%,var(--fm-surface,#fff))}
-.crm-ov-exit,.crm-ov-expand,.crm-ov-node.is-exit,.crm-ov-xpill{transition:transform .16s ease-out,background-color .16s ease-out,border-color .16s ease-out}
+.crm-ov-exit-wrap.is-selected>:is(.crm-ov-exit,.crm-ov-node.is-exit),.crm-ov-xpill.is-selected{border-color:var(--crm-accent-ink,#d93025);background:color-mix(in srgb,var(--crm-accent-ink,#d93025) 7%,var(--fm-surface,#fff));color:var(--crm-accent-ink,#d93025)}
+.crm-ov-exit-wrap.is-selected .crm-ov-exit-go{color:inherit}
+.crm-ov-exit-wrap.is-selected>:is(.crm-ov-exit,.crm-ov-node.is-exit):is(:hover,:focus-visible){background:color-mix(in srgb,var(--crm-accent-ink,#d93025) 16%,var(--fm-surface,#fff))}
+.crm-ov-exit,.crm-ov-node.is-exit,.crm-ov-xpill{transition:transform .16s ease-out,background-color .16s ease-out,border-color .16s ease-out}
 .crm-ov-xpill{display:none;align-items:center;gap:7px;min-height:32px;max-width:100%;padding:4px 12px;border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:99px;background:var(--fm-surface,#fff);font:inherit;font-size:12px;font-weight:800;color:var(--crm-soft,#344054);cursor:pointer}
 .crm-ov-xpill>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .crm-ov-xpill .fa-chevron-down{font-size:10px;color:var(--crm-muted,#667085)}
@@ -271,9 +270,8 @@
 .crm-ov-card-reasons li b{font-variant-numeric:tabular-nums;color:var(--fm-text,#101828)}
 
 /* Motion: quick and quiet, opacity and transform only (150–220 ms, ease-out); nothing with reduced motion. */
-.crm-ov-stage.fm-stage-col,.crm-ov-node,.crm-ov-exit,.crm-ov-expand,.crm-ov-entry{transition:transform .16s ease-out}
+.crm-ov-stage.fm-stage-col,.crm-ov-node,.crm-ov-exit,.crm-ov-entry{transition:transform .16s ease-out}
 .crm-ov-stage:hover,.crm-ov-node:hover,.crm-ov-exit:hover,.crm-ov-entry:hover{transform:translateY(-2px)}
-.crm-ov-expand:hover{transform:translateX(2px)}
 .crm-ov-edge{transition:opacity .16s ease-out}
 .crm-ov-arrows.has-hot .crm-ov-edge:not(.is-hot){opacity:.28}
 .crm-ov-edge.is-hot.is-automatic{stroke-width:2.4}
@@ -290,7 +288,7 @@
 .crm-ov-card{animation:crm-ov-fade-in .15s ease-out both}
 @media (prefers-reduced-motion:reduce){
   .crm-ov-pipeline *,.crm-ov-card{animation:none!important;transition:none!important}
-  .crm-ov-stage:hover,.crm-ov-node:hover,.crm-ov-exit:hover,.crm-ov-entry:hover,.crm-ov-expand:hover{transform:none}
+  .crm-ov-stage:hover,.crm-ov-node:hover,.crm-ov-exit:hover,.crm-ov-entry:hover{transform:none}
 }
 
 /* The hover / tap card */
@@ -666,19 +664,20 @@
     /**
      * An exit pill. Every exit is drawn the same way, open or not. One that hands off to a pipeline the map has (and
      * that is not already in the chain) carries that pipeline's name as its short label (shown when space is tight; the
-     * full label stays in the aria-label and the hover card) and a » that opens it after this level. The open one is
-     * selected, and its » closes it.
+     * full label stays in the hover card) and a » at its right; the whole pill opens that pipeline after this level. No
+     * icon, so the pills stay narrow. The open one is selected, and its » turns to × and the pill closes it.
      */
     function exitHtml(p, x, flow, k, selected, seen){
       const L = ctx.L, esc = escHtml, prefix = PRE(k);
       const target = targetOf(p, x, seen);
       const title = target ? `<span class="crm-ov-exit-full">${esc(x.label)}</span><span class="crm-ov-exit-short">${esc(target.label)}</span>` : `<span class="crm-ov-exit-full is-only">${esc(x.label)}</span>`;
+      const go = target ? `<i class="fas ${selected ? 'fa-xmark' : 'fa-angles-right'} crm-ov-exit-go" aria-hidden="true"></i>` : '';
+      const label = !target ? x.label : selected ? L('ov_collapse_pipeline', 'Close {name}', { name: target.label }) : L('ov_expand_pipeline', 'Show {name} after this', { name: target.label });
+      const act = target ? `data-ov-expand="${esc(`${k}|${x.key}`)}" aria-expanded="${selected}"` : 'aria-haspopup="dialog"';
       const inner = flow
-        ? `<button type="button" class="crm-ov-node is-exit is-${esc(x.kind)}" data-ov-exit="${esc(prefix + x.key)}" aria-haspopup="dialog" aria-label="${esc(x.label)}"><i class="fas ${exitIcon(x.kind)}" aria-hidden="true"></i><span class="crm-ov-node-title">${title}</span></button>`
-        : `<button type="button" class="crm-ov-exit is-${esc(x.kind)}" data-ov-exit="${esc(prefix + x.key)}" aria-haspopup="dialog" aria-label="${esc(x.label)}"><i class="fas ${exitIcon(x.kind)}" aria-hidden="true"></i>${title}</button>`;
-      if (!target) return inner;
-      const label = selected ? L('ov_collapse_pipeline', 'Close {name}', { name: target.label }) : L('ov_expand_pipeline', 'Show {name} after this', { name: target.label });
-      return `<span class="crm-ov-exit-wrap${flow ? ' is-flow' : ''}${selected ? ' is-selected' : ''}">${inner}<button type="button" class="crm-ov-expand" data-ov-expand="${esc(`${k}|${x.key}`)}" aria-expanded="${selected}" aria-label="${esc(label)}" data-fm-tooltip="${esc(label)}"><i class="fas ${selected ? 'fa-xmark' : 'fa-angles-right'}" aria-hidden="true"></i></button></span>`;
+        ? `<button type="button" class="crm-ov-node is-exit is-${esc(x.kind)}" data-ov-exit="${esc(prefix + x.key)}" ${act} aria-label="${esc(label)}"><span class="crm-ov-node-title">${title}</span>${go}</button>`
+        : `<button type="button" class="crm-ov-exit is-${esc(x.kind)}" data-ov-exit="${esc(prefix + x.key)}" ${act} aria-label="${esc(label)}">${title}${go}</button>`;
+      return target ? `<span class="crm-ov-exit-wrap${flow ? ' is-flow' : ''}${selected ? ' is-selected' : ''}">${inner}</span>` : inner;
     }
     /** A level's exits: its pills, and the one pill that stands for them all when the stages run down the widget. */
     function exitsHtml(lv, k, flow){
@@ -1127,7 +1126,7 @@
       if (xmenu) { openMenu(xmenu); return; }
       if (menu && !event.target.closest('.crm-ov-xmenu')) closeMenu();
       const expand = event.target.closest('[data-ov-expand]');
-      if (expand) { const [k, ...rest] = expand.dataset.ovExpand.split('|'); choose(Number(k), rest.join('|')); return; }
+      if (expand) { card.close(); const [k, ...rest] = expand.dataset.ovExpand.split('|'); choose(Number(k), rest.join('|')); return; }
       if (event.target.closest('.crm-ov-card')) return;
       const el = hit(event);
       if (!el) { card.close(); return; }
