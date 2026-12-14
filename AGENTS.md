@@ -497,6 +497,17 @@ rules routes and adds no editor engine. Run `tests/crm-views.test.ts`,
 `tests/crm-automations-browser.test.mjs` and `tests/crm-app-browser.test.mjs`
 for changes here.
 
+## Dashboards
+
+Read [dashboards](docs/architecture/dashboards.md) before drawing widgets in a grid, changing a dashboard's
+layout, height sharing, widget menu, settings panel, edit mode or widget library, or adding a dashboard to an app.
+There is one renderer, `public/libraries/platform-dashboard/dashboard.js`; the CRM overview and Stats are hosts
+that supply kinds (`registry().register(kind, { mount, height, styles, settings, unbound, thumbnail })`) and save
+what `onChange` hands back. Never write a second grid, drag, resize or widget menu in an app. `span` is columns
+(1..12; saved `full`/`half` read as 12/6), and every change returns the whole widget with the host's own fields
+untouched. Same layout redrawn must not recreate a tile. Run `tests/platform-dashboard-browser.test.mjs` in
+`public/v1`, and the host's browser tests, for changes here.
+
 ## List actions
 
 Read [list actions](docs/architecture/list-actions.md) before adding something that

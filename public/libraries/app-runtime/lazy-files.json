@@ -316,6 +316,7 @@
   "libraries/payments-widgets/payments-widgets.js",
   "libraries/payroll-api/payroll-api.js",
   "libraries/platform-assistant/platform-assistant.js",
+  "libraries/platform-dashboard/dashboard.js",
   "libraries/platform-latest-write/platform-latest-write.js",
   "libraries/platform-qr/platform-qr.js",
   "libraries/platform-realtime/platform-realtime.js",
