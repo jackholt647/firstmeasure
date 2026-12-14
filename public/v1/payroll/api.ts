@@ -143,7 +143,8 @@ export const registerPayrollApi: FastifyPluginAsync = async (app) => {
     const orgId = getParam(request.params, "orgId");
     const context = await requirePayrollRead(request, orgId);
     const query = queryObject(request);
-    return { ok: true, ...scopedUpcoming(await payrollDashboard(orgId, query), payeeScope(context, query)) };
+    const scope = payeeScope(context, query);
+    return { ok: true, ...scopedUpcoming(await payrollDashboard(orgId, query, scope), scope) };
   });
 
   app.get("/organizations/:orgId/earnings/me", async (request) => {
@@ -402,7 +403,7 @@ export const registerPayrollApi: FastifyPluginAsync = async (app) => {
     const orgId = getParam(request.params, "orgId");
     const context = await requirePayrollRead(request, orgId);
     const query = queryObject(request), scope = payeeScope(context, query);
-    return { ok: true, batches: (await listPayrollBatches(orgId, query)).map((batch) => scopedBatch(batch, scope)) };
+    return { ok: true, batches: (await listPayrollBatches(orgId, { ...query, without_entries: true })).map((batch) => scopedBatch(batch, scope)) };
   });
 
   app.post("/organizations/:orgId/batches", async (request, reply) => {

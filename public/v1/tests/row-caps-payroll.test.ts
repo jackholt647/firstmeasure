@@ -180,6 +180,11 @@ test("pay run lists read their items and entries in three queries", async () => 
     }
     assert.deepEqual(await store.readPayrollBatch(org, batch.id), batch, "one run reads the same as it does in the list");
   }
+  // GP-634: a list of runs keeps who is paid what and counts the earnings behind each item instead of carrying them.
+  const summaries = await counted(() => store.listPayrollBatches(org, { limit: 500, without_entries: true }));
+  assert.equal(summaries.queries, 3);
+  assert.deepEqual(summaries.result.map((batch) => batch.items.map((item) => [item.id, item.entries.length, item.entry_count])),
+    listed.result.map((batch) => batch.items.map((item) => [item.id, 0, item.entries.length])));
   const headers = await counted(() => store.listPayrollBatches(org, { limit: 500, headers_only: true }));
   assert.equal(headers.queries, 1);
   assert.deepEqual(headers.result.map((batch) => [batch.id, batch.items.length]), listed.result.map((batch) => [batch.id, 0]));

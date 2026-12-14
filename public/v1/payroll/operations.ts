@@ -6,7 +6,7 @@ import { getWorkforceDatabase, listAssignmentGroups } from '../workforce/storage
 import { listOrganizationConnections } from '../connections/storage.js';
 import { asArray, asObject, cleanText, listPayrollBatches, listPayrollSchedules, readPayrollBatch, type JsonObject } from './storage.js';
 import { forbidden } from '../platform/errors.js';
-import { payeeScope, assertPayeeManageable } from './payee-scope.js';
+import { payeeScope, assertPayeeManageable, scopedBatch, type PayeeScope } from './payee-scope.js';
 import { readCrewTimeShift } from '../workforce/crew_storage.js';
 import { upcomingPayroll, createPayrollBatch, patchPayrollBatchItem, applyPayrollBatchAction } from './service.js';
 import { assertBillsUnpaid, reimbursementEntriesPaidElsewhere, routesForSchedule, settleReimbursementsPaidInPayables, syncPayRunBills, withPaymentRoutes } from './payables.js';
@@ -17,8 +17,15 @@ import { refreshOrganizationEarnings } from './pay-refresh.js';
 export async function upcomingWithRoutes(orgId:string,options:JsonObject={}){
   return withPaymentRoutes(orgId,await upcomingPayroll(orgId,options));
 }
-export async function payrollDashboard(orgId:string,options:JsonObject={}){
-  return {...await upcomingWithRoutes(orgId,options),history:await listPayrollBatches(orgId,{...options,limit:Number(options.history_limit||100)})};
+/**
+ * Upcoming pay dates plus recent pay runs. The runs are headers (dates, status, totals and `item_count`, with `items`
+ * empty), worked out from the payees `scope` shows: who was paid what is one run's read (payroll.batch.read). A list of
+ * runs with every payee and earning they pay outgrew what a read may return (GP-634).
+ */
+export async function payrollDashboard(orgId:string,options:JsonObject={},scope?:PayeeScope){
+  const runs=await listPayrollBatches(orgId,{...options,limit:Number(options.history_limit||100),without_entries:true});
+  const history=runs.map(run=>{const shown=scope?scopedBatch(run,scope):run;return {...shown,items:[],item_count:asArray(shown.items).length};});
+  return {...await upcomingWithRoutes(orgId,options),history};
 }
 export async function payrollContractors(orgId:string){
   const users:JsonObject[]=(await listDocuments(orgId,'users')).map(row=>({id:row.id,...asObject(row.data)})),connections=await listOrganizationConnections(orgId);

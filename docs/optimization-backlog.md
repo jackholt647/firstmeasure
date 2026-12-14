@@ -1243,3 +1243,17 @@ for the range and joined to the view's contact ids.
 **Why it can wait.** It runs only for organizations with a contact date rule, once per widget load, and reads what the
 view's own query already reads.
 
+
+## Payroll's Past list reads 100 runs with every payee
+
+**Today.** Payroll › Pay runs › Past reads `payroll.batches.list` with `limit: 100`. Since GP-634 the list leaves out
+each item's allocated earnings (`entries`, counted in `entry_count`; an opened run reads `payroll.batch.read`), which
+was nearly all of its size, but it still carries every payee item of every run to show one row per run with a
+people count. An organization paying a few hundred people weekly would bring the list back toward the publication
+limit (100,000 nodes).
+
+**Where the change goes.** Have Past page the runs (`batches` already has a paged `list`) or read headers with an item
+count, as `payroll.dashboard`'s `history` does, and let an opened run read its items.
+
+**Why it can wait.** Items are about twenty values each; the largest dev demo organization's 39 runs are a few
+thousand nodes without their earnings.
