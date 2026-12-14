@@ -62,6 +62,7 @@
 .crm-ov.is-fill .crm-ov-tile[data-ov-span="half"] .crm-ov-tile-body{flex:1 1 0;height:auto;min-height:0}
 .crm-ov.is-fill .crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-tile-body{display:flex;flex-direction:column}
 .crm-ov.is-fill .crm-ov-scroll{max-height:none;flex:1 1 0;min-height:0}
+.crm-ov.is-fill .crm-ov-scroll:not(.is-down){scrollbar-gutter:stable}
 /* Minimized: the header bar only, with the widget's key number and a restore chevron. */
 .crm-ov-tile.is-min{align-self:start}
 .crm-ov-tile.is-min>.crm-ov-tile-body,.crm-ov-tile.is-min [data-ov-head]{display:none}
@@ -830,18 +831,25 @@
         const exits = Math.max(0, ...segs.map(exitsNeed));
         fill = `${Math.round(Math.min(420, Math.max(rows > 1 ? 120 : 130, exits + 4, each)))}px`;
       }
-      // What the levels can use at their natural row height (the overview caps the widget's growth at it).
+      // What the levels can use at their natural row height (the overview caps the widget's growth at it). Measured so
+      // that it never depends on the height the widget was given or on its own scrollbars, or the two would chase each
+      // other: rows from the levels' natural heights (the flowchart measured without the height it was given), the
+      // body's padding and other children, and a sideways scrollbar only when the levels are wider than the scroller
+      // (its width does not change with height: the scroller keeps a stable gutter).
       let want = 0;
       if (!down) {
         const cs = getComputedStyle(surface), base = parseFloat(cs.getPropertyValue('--ov-row')) || 180, flowing = surface.classList.contains('crm-ov-flow');
+        const given = flowing ? surface.style.getPropertyValue('--ov-fill') : '';
+        if (given) surface.style.removeProperty('--ov-fill');
         const byRow = new Map();
         for (const s of segs) {
-          let h;
-          if (flowing) { const r = s.getBoundingClientRect(); h = Math.max(0, ...[...s.children].filter((k) => !k.matches('svg, .crm-ov-lost, .crm-ov-seam')).map((k) => k.getBoundingClientRect().bottom - r.top)) + parseFloat(getComputedStyle(s).paddingBottom); h = Math.max(h, s.classList.contains('has-lost') ? 164 : 0); }
-          else h = Math.max(base, exitsNeed(s) + 4);
+          const h = flowing ? Math.max(s.offsetHeight, s.classList.contains('has-lost') ? 164 : 0) : Math.max(base, exitsNeed(s) + 4);
           byRow.set(s.offsetTop, Math.max(byRow.get(s.offsetTop) || 0, h));
         }
-        want = Math.ceil([...byRow.values()].reduce((n, h) => n + h, 0) + (byRow.size - 1) * 42 + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + host.clientHeight - scroller.clientHeight);
+        if (given) surface.style.setProperty('--ov-fill', given);
+        const hs = getComputedStyle(host), others = [...host.children].filter((k) => k !== scroller && !/^(absolute|fixed)$/.test(getComputedStyle(k).position)).reduce((n, k) => n + k.offsetHeight, 0); // in-flow only: never the hover card
+        const sideways = scroller.scrollWidth > scroller.clientWidth + 1 ? scroller.offsetHeight - scroller.clientHeight - (parseFloat(getComputedStyle(scroller).borderTopWidth) || 0) - (parseFloat(getComputedStyle(scroller).borderBottomWidth) || 0) : 0;
+        want = Math.ceil([...byRow.values()].reduce((n, h) => n + h, 0) + (byRow.size - 1) * 42 + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + parseFloat(hs.paddingTop) + parseFloat(hs.paddingBottom) + others + sideways);
       }
       if (want !== wanted) { wanted = want; ctx.relayout?.(); }
       if (surface.style.getPropertyValue('--ov-fill') !== fill) { if (fill) surface.style.setProperty('--ov-fill', fill); else surface.style.removeProperty('--ov-fill'); }
@@ -1369,7 +1377,7 @@
         showLost: () => options.showLost ? options.showLost() : showRows(null),
         clearFocus: () => { focus = null; updateAll(); },
         // The widget's wanted heights changed (preferredHeight / minHeight on its handle): share the height again.
-        relayout: () => scheduleRows(),
+        relayout: () => scheduleRows('widget'),
         refresh: () => options.refresh?.()
       };
     }
@@ -1449,10 +1457,22 @@
     // kinds declare: a minimized row or a fixed widget keeps its natural height; a growing one gets
     // minmax(min, weight fr). Below the room the minimums need, or in a narrow panel (halves stack), the overview falls
     // back to natural heights and the page scrolls. Written only when it changes.
-    let rowsRaf = 0, rowsSig = '';
-    const scheduleRows = () => { if (!rowsRaf) rowsRaf = requestAnimationFrame(layoutRows); };
+    // What may ask for a pass: the content area's size (the observer), the widgets drawn again (render), or a widget
+    // whose wanted heights changed (relayout). A pass that would undo the one before it (A→B→A) is kept and the overview
+    // stops listening to widgets until the content area's size or the widgets change: it never flickers.
+    let rowsRaf = 0, rowsSig = '', recent = [], frozen = false, widgetsKey = '', onlyWidgets = true;
+    const scheduleRows = (reason = 'render') => {
+      if (reason === 'frame') frozen = false;
+      if (reason === 'render') { const key = JSON.stringify(widgets().map((w) => [w.id, w.kind, w.span, !!w.minimized])); if (key !== widgetsKey) { widgetsKey = key; frozen = false; } }
+      if (reason === 'widget' && frozen) return;
+      if (reason !== 'widget') onlyWidgets = false;
+      if (!rowsRaf) rowsRaf = requestAnimationFrame(layoutRows);
+    };
     function layoutRows(){
       rowsRaf = 0;
+      // Only passes widgets alone asked for are judged: a resize or a widget drawn again may change the layout back.
+      if (!onlyWidgets) recent = [];
+      onlyWidgets = true;
       const list = widgets(), rows = [];
       let open = false;
       for (const w of list) { if (w.span === 'half' && open) { rows[rows.length - 1].push(w); open = false; } else { rows.push([w]); open = w.span === 'half'; } }
@@ -1480,32 +1500,31 @@
       const grows = spec.filter(Boolean), free = avail - fixed;
       const fill = !narrow && grows.length > 0 && free >= grows.reduce((n, s) => n + s.min, 0);
       if (fill) {
-        // Share by weight; a row that would go below its minimum or above its cap is held there and the rest shared again.
-        for (let round = 0; round <= grows.length; round++) {
-          const open = grows.filter((s) => !s.done), left = free - grows.filter((s) => s.done).reduce((n, s) => n + s.h, 0);
-          const weights = open.reduce((n, s) => n + s.weight, 0);
-          if (!open.length) break;
-          let held = false;
-          for (const s of open) {
-            s.h = left * s.weight / weights;
-            if (s.h < s.min) { s.h = s.min; s.done = held = true; } else if (s.h > s.cap) { s.h = s.cap; s.done = held = true; }
-          }
-          if (!held) break;
-        }
-        // Everything capped: what is left still goes to the rows (by weight), never to an empty band.
-        const spare = free - grows.reduce((n, s) => n + s.h, 0), weights = grows.reduce((n, s) => n + s.weight, 0);
-        if (spare > 1) for (const s of grows) s.h += spare * s.weight / weights;
+        // Every row starts at its minimum. A row whose content says how much it can use (the pipeline) gets that first,
+        // as far as the others' minimums allow; the rest is shared by weight among the rows that can use any height.
+        let left = free - grows.reduce((n, s) => n + s.min, 0);
+        for (const s of grows) if (Number.isFinite(s.cap)) { const more = Math.max(0, Math.min(s.cap - s.min, left)); s.h = s.min + more; left -= more; }
+        const open = grows.filter((s) => !Number.isFinite(s.cap)), share = open.length ? open : grows;
+        const weights = share.reduce((n, s) => n + s.weight, 0);
+        // Nothing open: what is left still goes to the rows (by weight), never to an empty band.
+        if (left > 1) for (const s of share) s.h += left * s.weight / weights;
         let used = 0; grows.forEach((s, i) => { s.h = i === grows.length - 1 ? Math.floor(free - used) : Math.floor(s.h); used += s.h; });
       }
       const tracks = spec.map((s) => s ? `${s.h}px` : 'auto');
       const next = fill ? JSON.stringify([tracks, Math.floor(avail)]) : '';
       if (next === rowsSig) return;
+      const now = performance.now();
+      recent = recent.filter((r) => now - r.at < 1500);
+      if (recent.length >= 2 && recent[recent.length - 2].sig === next) { frozen = true; recent = []; root.dataset.ovHeld = '1'; console.warn('[crm overview] layout held: two passes undid each other'); }
+      recent.push({ sig: next, at: now });
       rowsSig = next;
       root.classList.toggle('is-fill', fill);
       root.style.height = fill ? `${box.clientHeight}px` : '';
       grid.style.gridTemplateRows = fill ? tracks.join(' ') : '';
     }
-    const sizer = typeof ResizeObserver === 'function' ? new ResizeObserver(scheduleRows) : null;
+    // Only the content area's own size: widgets' sizes (which this pass sets) never start one.
+    let frameSize = '';
+    const sizer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { const b = frame(), size = `${b.clientWidth}x${b.clientHeight}`; if (size === frameSize) return; frameSize = size; scheduleRows('frame'); }) : null;
     const frame = () => host.closest('.crm-content') || host;
     sizer?.observe(frame());
     function destroyInstance(id){ const inst = instances.get(id); if (!inst) return; try { inst.handle?.destroy?.(); } catch (_) {} inst.tile.remove(); instances.delete(id); }

@@ -573,3 +573,51 @@ test('the overview fills the height, and widgets minimize and restore', async ()
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+/** Every tile's height on every frame for ms: how many times each one changed. */
+const watchLayout = (page, ms) => page.evaluate((ms) => new Promise((resolve) => {
+  const seen = new Map(), changes = {}, end = performance.now() + ms;
+  const tick = () => {
+    for (const t of document.querySelectorAll('.crm-ov-tile')) {
+      const k = t.dataset.ovKind, h = Math.round(t.getBoundingClientRect().height);
+      if (seen.has(k) && seen.get(k) !== h) (changes[k] ||= []).push(`${seen.get(k)}→${h}`);
+      seen.set(k, h);
+    }
+    if (performance.now() < end) requestAnimationFrame(tick); else resolve(changes);
+  };
+  tick();
+}), ms);
+
+test('the overview settles: no tile changes height more than once after load or a resize', async () => {
+  bigCounts = true;
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, ignoreDefaultArgs: ['--hide-scrollbars'] }); // real scrollbars: their size is what loops
+  try {
+    const { page, errors } = await openPage(browser, { width: 1264, height: 900 });
+    await pickView(page, 'Pipeline');
+    await page.waitForSelector('.crm-board');
+    await settle(page);
+    await page.locator('.crm-head [data-layout="overview"]').click();
+    await page.waitForSelector('.crm-ov-tile[data-ov-kind="pipeline"] .crm-ov-stage', { timeout: 20000 });
+    for (const style of ['flowchart', 'board']) {
+      await page.locator('.crm-ov-tile[data-ov-kind="pipeline"] [data-ov-menu]').click();
+      await page.locator(`.crm-ov-menu [data-ov-style="${style}"]`).click();
+      await page.waitForSelector(`.crm-ov-tile[data-ov-kind="pipeline"][data-ov-style="${style}"]`);
+      await page.setViewportSize({ width: 1264, height: 900 });
+      const sizes = process.env.CRM_OV_PROBE ? [700, 740, 780, 820, 860].flatMap((h) => [1180, 1220, 1264, 1320].map((w) => [`${w}x${h}`, { width: w, height: h }])) : [['load', null], ['resize', { width: 1300, height: 880 }], ['1180x820 (flickered)', { width: 1180, height: 820 }], ['1180x860 (flickered)', { width: 1180, height: 860 }], ['resize back', { width: 1264, height: 900 }], ['pointer resting on a stage (its card open)', 'hover']];
+      for (const [label, size] of sizes) {
+        if (size === 'hover') await page.locator('.crm-ov-tile[data-ov-kind="pipeline"] :is(.crm-ov-stage, .crm-ov-node:not(.is-exit))').nth(1).hover();
+        else if (size) await page.setViewportSize(size);
+        await page.waitForTimeout(300);
+        const changes = await watchLayout(page, 2000);
+        if (process.env.CRM_OV_MEASURE) console.log('SETTLE', style, label, JSON.stringify(changes));
+        if (!process.env.CRM_OV_PROBE) assert.ok(Object.values(changes).every((list) => list.length <= 1), `${style} after ${label}: a tile changed height more than once: ${JSON.stringify(changes)}`);
+      }
+      assert.equal(await page.evaluate(() => document.querySelector('.crm-ov').dataset.ovHeld || ''), '', `${style}: the layout settled on its own (the guard against two passes undoing each other never tripped)`);
+      const state = await page.locator('.crm-ov-tile[data-ov-kind="pipeline"]').evaluate((tile) => { const sc = tile.querySelector('.crm-ov-scroll'); return { inner: sc.scrollHeight - sc.clientHeight, sideways: sc.scrollWidth - sc.clientWidth, h: Math.round(tile.getBoundingClientRect().height) }; });
+      if (process.env.CRM_OV_MEASURE) console.log('SETTLED', style, JSON.stringify(state));
+      assert.deepEqual([state.inner <= 1, state.sideways <= 1], [true, true], `${style}: the pipeline gets the height its stages need, no scrollbars: ${JSON.stringify(state)}`);
+      await shot(page, `settle-${style}`);
+    }
+    assert.deepEqual(errors, []);
+  } finally { bigCounts = false; await browser.close(); }
+});

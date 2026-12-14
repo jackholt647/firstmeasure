@@ -73,7 +73,16 @@ cap; when every growing row is capped, what is left is still shared. A widget th
 `ctx.relayout()`. The pipeline's stage rows stretch to the height they get (`--ov-fill`, at most 420 px a level).
 The **summary** always shows all of its numbers by reflowing, never by scrolling inside: the tiles with icons when they
 fit its height, otherwise compact stats (number over label, short money, no icon) in as few rows as its width allows
-(one row of 6 or 7 on a half of a wide screen). When the minimums do
+(one row of 6 or 7 on a half of a wide screen).
+**Settling.** A row whose widget says what it can use (the pipeline) gets that before the others grow above their
+minimum; the rest is shared by weight. What a widget reports never depends on the height it was given, its own
+scrollbars (the pipeline's scroller keeps a stable gutter) or anything drawn over it (the hover card): otherwise the
+two would chase each other and the overview would flicker. A pass runs only when the content area's size changes, the
+widgets are drawn again, or a widget's reported heights change; if passes asked for by widgets alone would undo each
+other (A→B→A), the overview keeps the layout and stops listening to widgets until the content area or the widgets
+change (`data-ov-held` marks it; the browser test fails on it). The browser test watches every tile's height for 2 s
+after load, after resizes and with the pointer resting on a stage, with real scrollbars.
+When the minimums do
 not fit (a short window), or the panel is narrow enough that halves stack (≤ 620 px), the overview falls back to
 natural heights and the page scrolls. Recomputed by a ResizeObserver on the content area; written only when it
 changes.
