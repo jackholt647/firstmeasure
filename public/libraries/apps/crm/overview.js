@@ -773,7 +773,8 @@
       let stacked = false;
       segs.forEach((s, i) => { const wrapped = !down && i > 0 && s.offsetTop > segs[i - 1].offsetTop + 2; toggle(s, 'is-wrapped', wrapped); stacked ||= wrapped; });
       toggle(surface, 'is-stacked', stacked);
-      // Filling the overview's height: the rows share the scroller's height (never below a readable row).
+      // Filling the overview's height: the rows share all of the scroller's height (never below a readable row), so the
+      // Lost lane sits at the widget's bottom however tall the widget is.
       const scroller = surface.parentElement, filling = !down && !!host.closest('.crm-ov.is-fill');
       let fill = '';
       if (filling) {
@@ -782,7 +783,7 @@
         const each = (scroller.clientHeight - pad - (rows - 1) * 42) / rows;
         // Never shorter than the exits need (they would be cut): the scroller scrolls on a short screen instead.
         const exits = Math.max(0, ...segs.map(exitsNeed));
-        fill = `${Math.round(Math.min(420, Math.max(rows > 1 ? 120 : 130, exits + 4, each)))}px`;
+        fill = `${Math.round(Math.max(rows > 1 ? 120 : 130, exits + 4, each))}px`;
       }
       // What the levels can use at their natural row height (the overview caps the widget's growth at it). Measured so
       // that it never depends on the height the widget was given or on its own scrollbars, or the two would chase each

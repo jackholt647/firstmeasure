@@ -176,6 +176,8 @@
 .fmd-tile.is-dragging{z-index:20;box-shadow:var(--fm-shadow-lg,0 18px 50px rgba(16,24,40,.18));cursor:grabbing;transition:box-shadow .14s ease-out}
 .fmd-tile.is-settling{transition:transform .2s cubic-bezier(.2,.8,.2,1)}
 .fmd-tile.is-flip{transition:transform .2s cubic-bezier(.2,.8,.2,1)}
+.fmd-tile.is-morph{transform-origin:0 0;overflow:hidden;z-index:2}
+.fmd-tile.is-morph>*{transform-origin:0 0}
 .fmd-drop{position:absolute;z-index:1;border:2px dashed color-mix(in srgb,var(--fmd-accent) 55%,transparent);border-radius:14px;background:color-mix(in srgb,var(--fmd-accent) 5%,transparent);pointer-events:none;transition:left .16s ease-out,top .16s ease-out,width .16s ease-out,height .16s ease-out}
 .fmd-tile.is-entering{animation:fmd-enter .26s cubic-bezier(.2,.8,.2,1) both}
 @keyframes fmd-enter{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
@@ -186,7 +188,7 @@
 .fmd-gap::before{content:"";position:absolute;border-radius:3px;background:var(--fmd-accent);opacity:0;transition:opacity .14s ease-out,transform .18s cubic-bezier(.2,.8,.2,1)}
 .fmd-gap.is-v::before{width:3px;top:6px;bottom:6px;left:calc(50% - 1.5px);transform:scaleY(.2)}
 .fmd-gap.is-h::before{height:3px;left:6px;right:6px;top:calc(50% - 1.5px);transform:scaleX(.2)}
-.fmd-gap>span{position:relative;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:99px;background:var(--fmd-accent);color:var(--on-primary,#fff);font-size:11px;box-shadow:0 4px 12px rgba(16,24,40,.18);opacity:0;transform:scale(.6);transition:opacity .14s ease-out,transform .18s cubic-bezier(.2,.8,.2,1)}
+.fmd-gap>span{position:relative;translate:var(--fmd-dx,0px) var(--fmd-dy,0px);width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:99px;background:var(--fmd-accent);color:var(--on-primary,#fff);font-size:11px;box-shadow:0 4px 12px rgba(16,24,40,.18);opacity:0;transform:scale(.6);transition:opacity .14s ease-out,transform .18s cubic-bezier(.2,.8,.2,1)}
 .fmd-gap:hover::before,.fmd-gap:focus-visible::before,.fmd-gap.is-on::before{opacity:1;transform:none}
 .fmd-gap:hover>span,.fmd-gap:focus-visible>span,.fmd-gap.is-on>span{opacity:1;transform:none}
 .fmd-gap:focus-visible{outline:none}
@@ -358,7 +360,7 @@
     const listNow = () => preview || current();
     const defOf = (kind) => kinds.get(kind);
     const titleOf = (w) => text(w.title) || labelText(defOf(w.kind)?.title, L) || w.kind;
-    const change = (next, action) => { if (!menu?.settings) closeMenu(); options.onChange?.(next.map((w) => ({ ...w })), { action }); };
+    const change = (next, action) => { if (!menu?.settings) closeMenu(); if (/^(add|remove|minimize|restore)$/.test(action)) flipNext = true; options.onChange?.(next.map((w) => ({ ...w })), { action }); };
     const newId = (list) => {
       if (typeof options.newId === 'function') return options.newId(list);
       const ids = new Set(list.map((w) => w.id)); let n = list.length + 1; while (ids.has(`w${n}`)) n++; return `w${n}`;
@@ -464,6 +466,7 @@
         const a = before.get(id); if (!a) continue;
         const b = slot(inst.tile);
         const dx = a.left - b.left, dy = a.top - b.top;
+        if (a.width > 0 && a.height > 0 && b.width > 0 && b.height > 0 && (Math.abs(a.width - b.width) >= 1 || Math.abs(a.height - b.height) >= 1)) { morph(inst.tile, dx, dy, a.width / b.width, a.height / b.height); continue; }
         if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
         const t = inst.tile;
         t.classList.remove('is-flip');
@@ -472,6 +475,27 @@
         t.classList.add('is-flip'); t.style.transform = '';
         clearTimeout(t._flip); t._flip = setTimeout(() => t.classList.remove('is-flip'), 220);
       }
+    }
+    /**
+     * A tile that changed size as well as place: drawn at once at its new size (its widget lays out once, for the size
+     * it keeps), and eased there from the old box. The tile is scaled from its old box to its new one and its contents
+     * scaled back by exactly the inverse each step, so text never stretches; 220 ms ease-out, then nothing is left
+     * running (finite Web Animations, no fill).
+     */
+    function morph(t, dx, dy, sx, sy){
+      t._morph?.forEach((x) => x.cancel());
+      t.classList.remove('is-flip'); t.style.transform = '';
+      const steps = 10, ease = (p) => 1 - Math.pow(1 - p, 3), box = [], back = [];
+      for (let i = 0; i <= steps; i++) {
+        const e = ease(i / steps), x = sx + (1 - sx) * e, y = sy + (1 - sy) * e;
+        box.push({ transform: `translate(${dx * (1 - e)}px, ${dy * (1 - e)}px) scale(${x}, ${y})` });
+        back.push({ transform: `scale(${1 / x}, ${1 / y})` });
+      }
+      const timing = { duration: 220, easing: 'linear' };
+      t.classList.add('is-morph');
+      const anims = [t.animate(box, timing), ...[...t.children].map((k) => k.animate(back, timing))];
+      t._morph = anims;
+      anims[0].finished.catch(() => {}).then(() => { if (t._morph === anims) { t._morph = null; t.classList.remove('is-morph'); } });
     }
     /** Draw a provisional order or set of widths (a drag in progress), easing the others into place. */
     function showPreview(next, skip){
@@ -589,7 +613,8 @@
       if (list.length >= max) { gapsLayer.replaceChildren(); return; }
       const rows = pack(list, band), out = [];
       const pad = 14;
-      const boxes = rows.map((row) => row.items.map((it) => ({ it, r: instances.get(it.widget.id)?.tile.getBoundingClientRect() })).filter((x) => x.r));
+      // Where the layout puts the tiles (offsets), never where an animation draws them this frame.
+      const boxes = rows.map((row) => row.items.map((it) => { const t = instances.get(it.widget.id)?.tile; return { it, r: t && slot(t) }; }).filter((x) => x.r));
       const gridBox = grid.getBoundingClientRect();
       boxes.forEach((row, ri) => {
         if (!row.length) return;
@@ -608,7 +633,12 @@
         }
         if (ri === boxes.length - 1) out.push({ cls: 'is-h', left: gridBox.left - base.left, top: bottom - base.top, width: gridBox.width, height: pad, at: list.length, mode: 'row', label: L('dash_insert_row', 'Add a row here') });
       });
-      const html = out.map((g) => `<button type="button" class="fmd-gap ${g.cls}" style="left:${Math.round(g.left)}px;top:${Math.round(g.top)}px;width:${Math.round(g.width)}px;height:${Math.round(g.height)}px" data-fmd-gap="${g.at}" data-fmd-gap-mode="${g.mode}" data-fmd-gap-row="${g.row ?? ''}" aria-label="${esc(g.label)}" title="${esc(g.label)}"><span><i class="fas fa-plus" aria-hidden="true"></i></span></button>`).join('');
+      // The + is centred on its gap, moved in just enough that all of it is inside the dashboard: at an outer edge the
+      // gap is narrower than the button, and the dashboard (and the scroller around it) would cut it off.
+      const W = root.clientWidth, H = root.clientHeight, R = 13;
+      const into = (c, size) => size > 2 * R ? Math.min(Math.max(c, R), size - R) - c : 0;
+      for (const g of out) { g.dx = Math.round(into(g.left + g.width / 2, W)); g.dy = Math.round(into(g.top + g.height / 2, H)); }
+      const html = out.map((g) => `<button type="button" class="fmd-gap ${g.cls}" style="left:${Math.round(g.left)}px;top:${Math.round(g.top)}px;width:${Math.round(g.width)}px;height:${Math.round(g.height)}px${g.dx ? `;--fmd-dx:${g.dx}px` : ''}${g.dy ? `;--fmd-dy:${g.dy}px` : ''}" data-fmd-gap="${g.at}" data-fmd-gap-mode="${g.mode}" data-fmd-gap-row="${g.row ?? ''}" aria-label="${esc(g.label)}" title="${esc(g.label)}"><span><i class="fas fa-plus" aria-hidden="true"></i></span></button>`).join('');
       if (gapsLayer.innerHTML !== html) gapsLayer.innerHTML = html;
     }
 
