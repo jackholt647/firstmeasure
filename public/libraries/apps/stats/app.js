@@ -1284,7 +1284,7 @@
       const menu = periodMenu;
       if (!menu) return;
       periodMenu = null;
-      menu.el.remove();
+      if (menu.pop) menu.pop.close(); else menu.el.remove();
       menu.anchor.setAttribute('aria-expanded', 'false');
       if (focusAnchor && menu.anchor.isConnected) menu.anchor.focus?.();
     }
@@ -1310,18 +1310,34 @@
         + '<div class="st-menu-sep"></div>'
         + item('all_time', periodLabel('all_time'))
         + (current && current !== 'view' && !PERIODS.includes(current) ? item(current, periodLabel(current)) : '');
-      shell.appendChild(el);
-      // Under the button, its right edges lined up, inside the shell; above it when there is more room there.
-      const box = shell.getBoundingClientRect(), at = anchor.getBoundingClientRect();
-      const below = box.bottom - at.bottom - 12, above = at.top - box.top - 12;
-      const up = el.offsetHeight > below && above > below;
-      el.style.maxHeight = `${Math.max(160, up ? above : below)}px`;
-      el.style.left = `${Math.max(8, Math.min(box.width - el.offsetWidth - 8, at.right - box.left - el.offsetWidth))}px`;
-      el.style.right = 'auto';
-      if (up) { el.style.top = 'auto'; el.style.bottom = `${box.bottom - at.top + 6}px`; el.style.transformOrigin = 'bottom right'; }
-      else el.style.top = `${at.bottom - box.top + 6}px`;
-      anchor.setAttribute('aria-expanded', 'true');
-      periodMenu = { el, anchor };
+      // Above every dashboard tile, in the shared popover layer (docs/architecture/dashboards.md, "Menus, drop-downs and
+      // hover cards"): a widget clips what it holds, so its period menu is never drawn inside it.
+      const layer = window.FirstMateDashboard?.popover;
+      if (layer) {
+        el.style.right = 'auto';
+        el.style.maxWidth = 'calc(100vw - 16px)';
+        const pop = layer(anchor, el, { placement: 'below', align: 'end', gap: 6, from: shell, onClose: (reason) => {
+          if (periodMenu?.el !== el) return;
+          periodMenu = null;
+          anchor.setAttribute('aria-expanded', 'false');
+          if (reason === 'escape' && anchor.isConnected) anchor.focus?.();
+        } });
+        anchor.setAttribute('aria-expanded', 'true');
+        periodMenu = { el, anchor, pop };
+      } else {
+        shell.appendChild(el);
+        // Under the button, its right edges lined up, inside the shell; above it when there is more room there.
+        const box = shell.getBoundingClientRect(), at = anchor.getBoundingClientRect();
+        const below = box.bottom - at.bottom - 12, above = at.top - box.top - 12;
+        const up = el.offsetHeight > below && above > below;
+        el.style.maxHeight = `${Math.max(160, up ? above : below)}px`;
+        el.style.left = `${Math.max(8, Math.min(box.width - el.offsetWidth - 8, at.right - box.left - el.offsetWidth))}px`;
+        el.style.right = 'auto';
+        if (up) { el.style.top = 'auto'; el.style.bottom = `${box.bottom - at.top + 6}px`; el.style.transformOrigin = 'bottom right'; }
+        else el.style.top = `${at.bottom - box.top + 6}px`;
+        anchor.setAttribute('aria-expanded', 'true');
+        periodMenu = { el, anchor };
+      }
       el.addEventListener('click', (event) => {
         const choice = event.target.closest?.('[data-period]');
         if (!choice) return;
