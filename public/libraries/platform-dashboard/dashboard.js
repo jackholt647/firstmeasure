@@ -380,7 +380,12 @@
     }
 
     // ---- Drawing ----
+    // A destroyed dashboard draws nothing again: a host's late answer (a fetch that lands after the person left) calling
+    // update() would otherwise mount every widget once more into the removed grid, observers and listeners included,
+    // and nothing would ever destroy them.
+    let destroyed = false;
     function render(){
+      if (destroyed) return;
       const list = listNow();
       const seen = new Set();
       list.forEach((w, i) => {
@@ -484,6 +489,7 @@
     // chase each other; passes asked for by widgets alone that undo each other (A→B→A) are held (data-fmd-held).
     let rowsRaf = 0, rowsSig = '', recent = [], frozen = false, widgetsKey = '', onlyWidgets = true;
     const scheduleRows = (reason = 'render') => {
+      if (destroyed) return;
       if (reason === 'frame') frozen = false;
       if (reason === 'render') { const key = JSON.stringify(listNow().map((w) => [w.id, w.kind, span(w.span), !!w.minimized])); if (key !== widgetsKey) { widgetsKey = key; frozen = false; } }
       if (reason === 'widget' && frozen) return;
@@ -1040,6 +1046,7 @@
     const unregister = kinds.onChange?.(() => update());
 
     function update(){
+      if (destroyed) return;
       const before = flipNext || editing ? rects() : null;
       flipNext = false;
       render(); observeBodies();
@@ -1049,14 +1056,17 @@
     update();
     return {
       update,
-      edit: (on) => setEditing(on),
+      edit: (on) => { if (!destroyed) setEditing(on); },
       editing: () => editing,
-      openLibrary: (at) => openLibrary(at || { index: current().length, mode: 'row' }),
-      openSettings: (id) => { const t = instances.get(id)?.tile; if (t) openSettings(t.querySelector('[data-fmd-menu]') || t, id); },
+      openLibrary: (at) => destroyed ? undefined : openLibrary(at || { index: current().length, mode: 'row' }),
+      openSettings: (id) => { if (destroyed) return; const t = instances.get(id)?.tile; if (t) openSettings(t.querySelector('[data-fmd-menu]') || t, id); },
       relayout: () => scheduleRows('widget'),
       tile: (id) => { const inst = instances.get(id); return inst ? { el: inst.tile, body: inst.body, handle: inst.ctl?.handle || null } : null; },
       band: () => band,
+      destroyed: () => destroyed,
       destroy(){
+        if (destroyed) return;
+        destroyed = true;
         closeMenu(); closeLibrary(true); sizer?.disconnect(); bodies.disconnect(); unregister?.();
         if (rowsRaf) cancelAnimationFrame(rowsRaf);
         closeMenu(); document.removeEventListener('keydown', onKey);

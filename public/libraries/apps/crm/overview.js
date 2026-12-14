@@ -1401,7 +1401,8 @@
       invalidate(){ mapKey = ''; readMapIfNeeded(); },
       /** Edit mode (View › Edit layout): move, resize, add and remove widgets. */
       edit: (on) => dash.edit(on), editing: () => dash.editing(), openLibrary: () => dash.openLibrary(),
-      destroy(){ dash.destroy(); }
+      // A map still on its way is dropped with it.
+      destroy(){ mapTicket++; dash.destroy(); }
     };
   }
 
