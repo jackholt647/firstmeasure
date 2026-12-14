@@ -2425,10 +2425,25 @@
   /** A reply's platform_navigate renders: a route's `steps` (GP-558), or one `target` from before routes. */
   function navigationRenders(renders){ return array(renders).filter(render => render?.type === 'platform_navigate' && (render.target || array(render.steps).length)); }
   function routeSteps(renders){ return renders.flatMap(render => array(render.steps).length ? array(render.steps) : [{ target:render.target }]); }
+  /**
+   * How long a reply stays still before its route plays (GP-627): long enough to read what it says about where it is
+   * going, about a quarter second a word, between 1.2 and 6 seconds. A replay from Go there has nothing to read.
+   */
+  function readingTime(text){
+    const words = clean(text).split(/\s+/).filter(Boolean).length;
+    return words ? Math.min(6000, Math.max(1200, 600 + words * 240)) : 0;
+  }
   async function playNavigation(renders, options = {}){
     const list = navigationRenders(renders);
     if (!list.length) return [];
     let results = [];
+    const hold = readingTime(options.read);
+    if (hold) {
+      const thread = state.threadId;
+      await new Promise(resolve => setTimeout(resolve, hold));
+      // The person moved on meanwhile (another conversation, or this one closed for good): the way is not shown.
+      if (disposed || state.threadId !== thread) return [];
+    }
     // On a phone the assistant covers the page: it steps aside (the conversation is kept) so the person sees the way.
     // Not during a voice call, which closing would end.
     let stepped = false;
@@ -2923,7 +2938,7 @@
         for (const file of typed?.files || []) attachments.push((await window.AssistantAPI.upload(call.orgId,call.threadId,file)).attachment.media_id);
         const result = await window.AssistantAPI.send(call.orgId, call.threadId, {message,intent:'voice',attachments,ui_context:widgetUiContext()}, {signal:AbortSignal.timeout(AGENT_TIMEOUT_MS)});
         for(const action of array(result.actions))if(action.kind==='project_tray')runNavigationAction(action);
-        void playNavigation(result.assistant_message?.data?.renders);
+        void playNavigation(result.assistant_message?.data?.renders, { read:result.assistant_message?.content });
         if (state.threadId === call.threadId) {
           const data = await window.AssistantAPI.thread(call.orgId, call.threadId);
           if (state.threadId !== call.threadId) return;
@@ -3565,7 +3580,7 @@
       updateComposer();
       if (array(object(state.messages.at(-1)?.data).renders).some(render => render.type === 'appointment_booking')) openAppointmentBooking();
       if (array(object(state.messages.at(-1)?.data).renders).some(render => render.type === 'payment_setup')) openPaymentSetup();
-      if (clean(state.messages.at(-1)?.role) === 'assistant') { const reply = state.messages.at(-1); void followConversation(reply, playNavigation(object(reply.data).renders)); }
+      if (clean(state.messages.at(-1)?.role) === 'assistant') { const reply = state.messages.at(-1); void followConversation(reply, playNavigation(object(reply.data).renders, { read:reply.content })); }
       // The assistant started an agentic flow (GP-342, agentic_flow_start): its workspace opens over the page.
       if (clean(state.messages.at(-1)?.role) === 'assistant') { const started = array(object(state.messages.at(-1)?.data).renders).find(render => render?.type === 'agentic_flow_open' && render.flow); if (started) void openAgenticFlow(started); }
       // The assistant moved itself (platform_move_assistant, GP-338): slide across now.
