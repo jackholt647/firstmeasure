@@ -128,7 +128,7 @@
       // Its saved views are pinnable subviews, declared by crm/app.js from the organization's views (GP-508).
       dynamicSubviews: true,
       access: { capability: 'apps.crm' },
-      bundles: [versionedBundle('../stage-board/stage-board.js', '20261214-nolift'), bookingBundle, versionedBundle('crm/actions.js', '20261205-list-actions-fixes'), versionedBundle('../platform-dashboard/dashboard.js', '20261214-final-destroy'), versionedBundle('crm/overview.js', '20261214-final-destroy'), versionedBundle('crm/overview-schedule.js', '20261211-overview'), versionedBundle('crm/app.js', '20261214-counts-after')]
+      bundles: [versionedBundle('../stage-board/stage-board.js', '20261214-nolift'), bookingBundle, versionedBundle('crm/actions.js', '20261205-list-actions-fixes'), versionedBundle('../platform-dashboard/dashboard.js', '20261214-final-destroy'), versionedBundle('crm/overview.js', '20261214-final-destroy'), versionedBundle('crm/overview-schedule.js', '20261211-overview'), versionedBundle('crm/app.js', '20261214-counts-endpoint')]
     },
     {
       id: 'portal.contacts',
