@@ -195,6 +195,39 @@ test('edit mode: drag to move, gap insert from the library, resize with snap, re
   await page.close();
 });
 
+test('edit mode: the + of every gap is whole inside the dashboard, and a removal eases the others to their new size, then stops', async () => {
+  const page = await open(1280, 700);
+  // One row left, as after removing the others: its gaps are the dashboard's outer edges.
+  await page.evaluate(() => { window.widgets = window.widgets.filter((w) => w.id === 'w1' || w.id === 'w3'); window.dash.update(); window.dash.edit(true); });
+  await page.waitForSelector('.fmd.is-editing .fmd-gap');
+  await page.waitForTimeout(300);
+  const cut = await page.evaluate(() => {
+    const root = document.querySelector('.fmd').getBoundingClientRect(), frame = document.getElementById('frame').getBoundingClientRect();
+    return [...document.querySelectorAll('.fmd-gap')].map((g) => { const r = g.querySelector('span').getBoundingClientRect(); return { gap: g.dataset.fmdGap + g.dataset.fmdGapMode + g.className, r: [r.left, r.top, r.right, r.bottom].map(Math.round), out: r.left < Math.max(root.left, frame.left) - 0.5 || r.top < Math.max(root.top, frame.top) - 0.5 || r.right > Math.min(root.right, frame.right) + 0.5 || r.bottom > Math.min(root.bottom, frame.bottom) + 0.5 }; }).filter((x) => x.out);
+  });
+  assert.deepEqual(cut, [], 'no + is cut by the dashboard or its scroller');
+  assert.equal(await page.$eval('#frame', (f) => f.scrollHeight <= f.clientHeight + 1), true, 'the + never makes the page scroll');
+  // Remove w3: w1 grows into its row, eased (scaled from its old box, its contents scaled back), and then nothing runs.
+  const before = await page.$eval('[data-fmd-widget="w1"]', (t) => t.offsetHeight);
+  await page.click('[data-fmd-widget="w3"] [data-fmd-remove]');
+  await page.waitForFunction(() => document.querySelector('[data-fmd-widget="w1"]').getAnimations().length > 0, null, { timeout: 1000 });
+  const mid = await page.$eval('[data-fmd-widget="w1"]', (t) => ({ drawn: t.getBoundingClientRect().height, laid: t.offsetHeight, inner: t.querySelector('.fmd-body').getAnimations().length }));
+  assert.ok(mid.laid > before + 50, 'w1 takes the removed row at once');
+  assert.ok(mid.drawn < mid.laid - 1, 'and is drawn easing toward it');
+  assert.equal(mid.inner, 1, 'its contents are scaled back');
+  await page.waitForTimeout(400);
+  assert.equal(await page.evaluate(() => document.getAnimations().length), 0, 'nothing keeps running');
+  assert.equal(await page.$eval('[data-fmd-widget="w1"]', (t) => Math.round(t.getBoundingClientRect().height) === t.offsetHeight && !t.classList.contains('is-morph')), true);
+  // Reduced motion: no easing at all.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.evaluate(() => { window.widgets = [...window.widgets, { id: 'w9', kind: 'kpi', span: 12 }]; window.dash.update(); });
+  await page.click('[data-fmd-widget="w9"] [data-fmd-remove]');
+  await page.waitForFunction(() => !window.widgets.some((w) => w.id === 'w9'));
+  assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
 test('the menu: settings fields, minimize and restore, move, size; read-only and a standalone tile', async () => {
   const page = await open();
   await page.click('[data-fmd-widget="w3"] [data-fmd-menu]');
