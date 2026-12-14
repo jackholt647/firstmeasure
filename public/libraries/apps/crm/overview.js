@@ -327,7 +327,7 @@
 .crm-ov-stats.is-compact .crm-ov-stat{padding:5px 8px;gap:0}
 .crm-ov-stats.is-compact .crm-ov-stat-icon{display:none}
 .crm-ov-stats.is-compact .crm-ov-stat-text b{font-size:16px;line-height:1.2}
-.crm-ov-stats.is-compact .crm-ov-stat-text small{font-size:11px;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.4em;hyphens:auto;overflow-wrap:anywhere}
+.crm-ov-stats.is-compact .crm-ov-stat-text small{font-size:11px;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.4em;hyphens:auto;overflow-wrap:break-word}
 .crm-ov-stat-text .is-short,.crm-ov-stats.is-compact .crm-ov-stat-text .is-full{display:none}
 .crm-ov-stats.is-compact .crm-ov-stat-text .is-short{display:inline}
 /* A narrow summary: smaller tiles, no icon, so a label stays on its line. */
@@ -1210,7 +1210,7 @@
     }
     // Every number is shown at the height the widget gets, by reflowing, never by scrolling inside: the tiles with
     // icons when they fit, otherwise compact stats (number over label) in as few rows as the width allows.
-    const COMPACT_MIN = 76, COMPACT_GAP = 6;
+    const COMPACT_MIN = 88, COMPACT_GAP = 6; // room for a long one-word label such as "Automations" without breaking it
     let sig = '', compactTile = 44, minWanted = 0;
     const pad = () => { const cs = getComputedStyle(host); return { x: parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight), y: parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) }; };
     const compactCols = (width, n) => Math.max(1, Math.min(n, Math.floor((width + COMPACT_GAP) / (COMPACT_MIN + COMPACT_GAP))));
