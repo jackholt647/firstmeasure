@@ -21,11 +21,17 @@ const text = (value: unknown, max = 160) => cleanText(value).slice(0, max);
 const list = (value: unknown, max: number) => (Array.isArray(value) ? value : []).slice(0, max);
 
 type AppEntry = { id: string; app_id?: string; title: string };
+/** A Settings category (GP-627): its current name, what it is for, the category it is drawn in, and its sub-tabs. */
+export type SettingsEntry = { id: string; title: string; about?: string; parent?: string; views?: { id: string; title: string }[] };
+/** The app every Settings category lives in. */
+export const SETTINGS_APP = "company_settings";
 export type NavigationSnapshot = {
-  where: { app: string | null; project: { id: string; tab: string | null; tray: string | null; minimized: boolean } | null; minimized_projects: string[]; modals: string[] };
+  where: { app: string | null; settings?: { section: string; view?: string }; project: { id: string; tab: string | null; tray: string | null; minimized: boolean } | null; minimized_projects: string[]; modals: string[] };
   apps: AppEntry[];
   project_tabs: { id: string; title: string }[];
   trays: string[];
+  /** Settings' categories and sub-tabs this person has, from the page's settings index (GP-627). */
+  settings?: SettingsEntry[];
   /** Labelled controls on screen the assistant may point at (GP-326): a selector that finds each, its name and icon. */
   points: { selector: string; label: string; icon?: string }[];
   /** How the last route ended; `route` is the step it ended on when it had several (GP-558). */
@@ -48,13 +54,21 @@ export function sanitizeNavigationContext(value: unknown): NavigationSnapshot | 
     const source = asObject(input);
     const out: JsonObject = {};
     for (const key of ["app", "project_id", "tab", "tray"]) if (text(source[key])) out[key] = text(source[key]);
+    const settings = asObject(source.settings);
+    if (text(settings.section, 80)) out.settings = { section: text(settings.section, 80), ...(text(settings.view, 80) ? { view: text(settings.view, 80) } : {}) };
     const focus = asObject(source.focus);
     if (text(focus.slot) || text(focus.selector)) out.focus = { ...(text(focus.slot) ? { slot: text(focus.slot) } : {}), ...(text(focus.item_id) ? { item_id: text(focus.item_id) } : {}), ...(text(focus.selector) ? { selector: text(focus.selector, 200) } : {}) };
     return out;
   };
+  const whereSettings = asObject(where.settings);
+  const settings = list(raw.settings, 48).map((entry) => asObject(entry)).map((entry): SettingsEntry => {
+    const views = list(entry.views, 16).map((view) => asObject(view)).map((view) => ({ id: text(view.id, 80), title: text(view.title, 60) })).filter((view) => view.id && view.title);
+    return { id: text(entry.id, 80), title: text(entry.title, 60), ...(text(entry.about, 140) ? { about: text(entry.about, 140) } : {}), ...(text(entry.parent, 80) ? { parent: text(entry.parent, 80) } : {}), ...(views.length ? { views } : {}) };
+  }).filter((entry) => entry.id && entry.title);
   return {
     where: {
       app: text(where.app, 80) || null,
+      ...(text(whereSettings.section, 80) ? { settings: { section: text(whereSettings.section, 80), ...(text(whereSettings.view, 80) ? { view: text(whereSettings.view, 80) } : {}) } } : {}),
       project: project ? { id: text(project.id), tab: text(project.tab, 80) || null, tray: text(project.tray, 80) || null, minimized: project.minimized === true } : null,
       minimized_projects: list(where.minimized_projects, 12).map((id) => text(id)).filter(Boolean),
       modals: list(where.modals, 6).map((label) => text(label, 80)).filter(Boolean)
@@ -62,6 +76,7 @@ export function sanitizeNavigationContext(value: unknown): NavigationSnapshot | 
     apps: list(raw.apps, 48).map((app) => asObject(app)).map((app) => ({ id: text(app.id, 80), ...(text(app.app_id, 80) ? { app_id: text(app.app_id, 80) } : {}), title: text(app.title, 60) })).filter((app) => app.id),
     project_tabs: list(raw.project_tabs, 24).map((tab) => asObject(tab)).map((tab) => ({ id: text(tab.id, 80), title: text(tab.title, 60) })).filter((tab) => tab.id),
     trays: list(raw.trays, 16).map((tray) => text(tray, 80)).filter(Boolean),
+    ...(settings.length ? { settings } : {}),
     points: list(raw.points, 40).map((point) => asObject(point)).map((point) => ({ selector: text(point.selector, 200), label: text(point.label, 60), ...(text(point.icon, 40) ? { icon: text(point.icon, 40) } : {}) })).filter((point) => point.selector && point.label),
     ...(last ? { last: { target: target(last.target), arrived: last.arrived === true, ...(text(last.reason, 60) ? { reason: text(last.reason, 60) } : {}), ...(routeAt(last.route) ? { route: routeAt(last.route)! } : {}), ...(text(last.at, 40) ? { at: text(last.at, 40) } : {}) } } : {})
   };
@@ -75,6 +90,17 @@ function navigationContext(run: AgentRun): NavigationContext {
 
 const lower = (value: unknown) => cleanText(value).toLowerCase();
 
+/** A Settings category by id or by the name the person sees; a view of it by id or name. */
+export function matchSettings(entries: SettingsEntry[], section: string, view = ""): { section: SettingsEntry; view?: { id: string; title: string } } | { missing: "section" | "view" } {
+  const wanted = lower(section);
+  const found = entries.find((entry) => lower(entry.id) === wanted) || entries.find((entry) => lower(entry.title) === wanted);
+  if (!found) return { missing: "section" };
+  if (!cleanText(view)) return { section: found };
+  const name = lower(view);
+  const match = (found.views || []).find((entry) => lower(entry.id) === name) || (found.views || []).find((entry) => lower(entry.title) === name);
+  return match ? { section: found, view: match } : { missing: "view" };
+}
+
 /** The page's tab for an app id ("portal.scheduling"), tab id ("scheduling") or the name the person sees. */
 export function matchApp(apps: AppEntry[], wanted: string): AppEntry | null {
   const value = lower(wanted), bare = value.replace(/^portal\./, "");
@@ -85,12 +111,14 @@ export function matchApp(apps: AppEntry[], wanted: string): AppEntry | null {
 }
 
 const REASON_TEXT: Record<string, string> = {
-  no_target: "Give at least one of app, project_id, tab, tray or focus.",
+  no_target: "Give at least one of app, settings, project_id, tab, tray or focus.",
   app_unavailable: "This person does not have that app here. Do not open it another way; tell them, and name the apps they do have if it helps.",
   project_not_found: "That project was not found. Look it up with search_platform first.",
   no_project_open: "A tab or tray needs a project: pass project_id, or the person must have one open (going to another app minimizes it).",
   tab_unavailable: "That tab is not in this project window for this person.",
   tray_unavailable: "That tray is not in this project window for this person.",
+  settings_unavailable: "That is not a Settings category this person has. Use an id or title from ui_context.navigation.settings, exactly as listed; never guess a name.",
+  settings_view_unavailable: "That category has no such sub-tab. Use a view id or title listed under it in ui_context.navigation.settings, or go to the category alone.",
   unknown_slot: "That slot is not declared. Slot ids are listed in docs/architecture/slots.md.",
   not_a_point: "That is not one of the things on screen. Point only at a selector from ui_context.navigation.points (or a step of ui_context.tutorial).",
   too_many_steps: `A route holds at most ${MAX_ROUTE_STEPS} steps per reply.`
@@ -98,7 +126,7 @@ const REASON_TEXT: Record<string, string> = {
 const cannot = (reason: string, extra: JsonObject = {}) => ({ arrived: false, reason, message: REASON_TEXT[reason] || reason, ...extra });
 
 /** Where the person will be as a route plays: the snapshot, moved step by step (the page's own rules, below). */
-type RouteState = { app: string | null; project: { id: string; tab: string | null; tray: string | null; minimized: boolean } | null; snapshotProjectId: string };
+type RouteState = { app: string | null; settings?: { section: string; view?: string } | null; project: { id: string; tab: string | null; tray: string | null; minimized: boolean } | null; snapshotProjectId: string };
 
 /**
  * Checks one place of a route from `state` (where the earlier steps left the person) and moves `state` there.
@@ -108,6 +136,9 @@ async function checkStep(run: AgentRun, ui: NavigationContext, state: RouteState
   const raw = asObject(rawTarget);
   const target: JsonObject = {};
   for (const key of ["app", "project_id", "tab", "tray"]) if (text(raw[key])) target[key] = text(raw[key]);
+  let settingsIn = typeof raw.settings === "string" ? { section: raw.settings } : asObject(raw.settings);
+  // A Settings category named as an app ("Forms and Workflows") is that category, not a missing app.
+  if (!text(settingsIn.section) && text(raw.app) && ui?.settings?.length && !matchApp(ui.apps || [], text(raw.app)) && !("missing" in matchSettings(ui.settings, text(raw.app)))) settingsIn = { section: text(raw.app) };
   const focusIn = asObject(raw.focus && typeof raw.focus === "object" ? raw.focus : rawFocus);
   const project = state.project && !state.project.minimized ? state.project : null;
   const plan: string[] = [];
@@ -134,10 +165,46 @@ async function checkStep(run: AgentRun, ui: NavigationContext, state: RouteState
     if (!listed) return cannot("not_a_point", { points: (ui?.points || []).slice(0, 40) });
     target.focus = { selector };
   }
+  // A place in Settings (GP-627): its category and sub-tab, checked against the page's own map. It is Settings, not
+  // another app or a project.
+  let settingsWords = "";
+  if (text(settingsIn.section, 80)) {
+    const entries = ui?.settings || [];
+    const section = text(settingsIn.section, 80), view = text(settingsIn.view, 80);
+    if (entries.length) {
+      const found = matchSettings(entries, section, view);
+      if ("missing" in found) {
+        const listed = entries.map((entry) => ({ id: entry.id, title: entry.title, ...(entry.views?.length ? { views: entry.views.map((item) => item.title) } : {}) }));
+        return found.missing === "section" ? cannot("settings_unavailable", { settings: listed }) : cannot("settings_view_unavailable", { views: (matchSettings(entries, section) as { section: SettingsEntry }).section.views || [] });
+      }
+      target.settings = { section: found.section.id, ...(found.view ? { view: found.view.id } : {}) };
+      const parent = found.section.parent ? entries.find((entry) => entry.id === found.section.parent) : null;
+      settingsWords = [parent?.title, found.section.title, found.view?.title].filter(Boolean).join(" › ");
+    } else {
+      target.settings = { section, ...(view ? { view } : {}) };
+      settingsWords = [section, view].filter(Boolean).join(" › ");
+    }
+    // Settings is the place: not another app, a project or a button on the screen the person is leaving.
+    delete target.app; delete target.project_id; delete target.tab; delete target.tray; delete target.focus;
+  }
   if (!Object.keys(target).length) return cannot("no_target");
 
   const apps = (ui?.apps || []) as AppEntry[];
   let appTitle = "";
+  if (target.settings) {
+    const app = apps.length ? matchApp(apps, SETTINGS_APP) : null;
+    if (apps.length && !app) return cannot("app_unavailable", { apps: apps.map((entry) => entry.title).slice(0, 30) });
+    if (project) plan.push("minimize the open project window (kept, restorable)");
+    if (state.app !== SETTINGS_APP) plan.push("open Settings");
+    const at = state.settings;
+    const settingsTarget = asObject(target.settings);
+    if (!at || at.section !== settingsTarget.section) plan.push(`click ${settingsWords.split(" › ").slice(0, settingsTarget.view ? -1 : undefined).join(", then ")}`);
+    if (settingsTarget.view && (at?.section !== settingsTarget.section || at?.view !== settingsTarget.view)) plan.push(`click the ${settingsWords.split(" › ").at(-1)} sub-tab`);
+    state.app = SETTINGS_APP;
+    state.settings = { section: cleanText(settingsTarget.section), ...(cleanText(settingsTarget.view) ? { view: cleanText(settingsTarget.view) } : {}) };
+    if (state.project) state.project.minimized = true;
+    return { target, plan };
+  }
   if (target.app) {
     if (apps.length) {
       const app = matchApp(apps, cleanText(target.app));
@@ -169,7 +236,7 @@ async function checkStep(run: AgentRun, ui: NavigationContext, state: RouteState
   if (target.focus) plan.push("point at the button");
 
   // Where this step leaves the person, for the next one.
-  if (target.app) state.app = cleanText(target.app);
+  if (target.app) { state.app = cleanText(target.app); if (state.app !== SETTINGS_APP) state.settings = null; }
   if (target.project_id || target.tab || target.tray) {
     if (!state.project || state.project.id !== projectId) state.project = { id: projectId, tab: null, tray: null, minimized: false };
     state.project.minimized = false;
@@ -187,13 +254,23 @@ const wait = (value: unknown) => {
 const FOCUS_SCHEMA = { type: "object", properties: { slot: { type: "string" }, item_id: { type: "string" }, selector: { type: "string" } }, additionalProperties: false };
 const TARGET_SCHEMA = {
   type: "object",
-  properties: { app: { type: "string" }, project_id: { type: "string" }, tab: { type: "string" }, tray: { type: "string" }, focus: FOCUS_SCHEMA },
+  properties: {
+    app: { type: "string" },
+    settings: {
+      type: "object",
+      description: "A place in Settings: section is a category id from ui_context.navigation.settings (\"forms\" is Forms and Workflows), view one of its sub-tab ids. Opens Settings and clicks the category, then the sub-tab.",
+      properties: { section: { type: "string" }, view: { type: "string" } },
+      required: ["section"],
+      additionalProperties: false
+    },
+    project_id: { type: "string" }, tab: { type: "string" }, tray: { type: "string" }, focus: FOCUS_SCHEMA
+  },
   additionalProperties: false
 };
 
 export const navigationTools: AgentTool[] = [{
   name: "platform_navigate",
-  description: "Drive the person's screen to a place, visibly: open an app from the left column, open a project, switch its tab or tray, and point at a button (focus). Each click is highlighted before it happens; a project window in the way is minimized, never closed. Use when they ask to go somewhere, to do something 'in the tab', or to be shown where something is. A place (target, or each step's target): app (an id or the name they see, from ui_context.navigation.apps), project_id, tab (a project window tab id: map, photos, materials, money, schedule, documents...), tray (notes, activity, todo, agent...), focus ({slot, item_id} for a button in a slot, which also takes them to the slot's app; or {selector} for anything on screen now, from ui_context.navigation.points or a step of ui_context.tutorial). For several places in a row, write the whole route as steps (in order, each with an optional wait_ms to stay there before the next) in ONE call: the reply gets one 'Go there' that replays it. pace: 'walk' (at least 1 s between clicks, so they can watch; the default for a route) or 'jump' (straight there, no pauses but your own waits; the default for one place). No limit on how many tabs or apps a route visits. It plays when your reply arrives; ui_context.navigation.last on the next turn says how it ended.",
+  description: "Drive the person's screen to a place, visibly: open an app from the left column, open a Settings category and sub-tab, open a project, switch its tab or tray, and point at a button (focus). Each click is highlighted before it happens, at least 1 s after the one before, so they can watch and learn the way; a project window in the way is minimized, never closed. Use when they ask to go somewhere, to do something 'in the tab', or to be shown where something is. A place (target, or each step's target): app (an id or the name they see, from ui_context.navigation.apps), settings ({section, view?}: a category of Settings and optionally one of its sub-tabs, ids from ui_context.navigation.settings, where each category's title, purpose and sub-tabs are listed; use it for anything in Settings, never app), project_id, tab (a project window tab id: map, photos, materials, money, schedule, documents...), tray (notes, activity, todo, agent...), focus ({slot, item_id} for a button in a slot, which also takes them to the slot's app; or {selector} for anything on screen now, from ui_context.navigation.points or a step of ui_context.tutorial). For several places in a row, write the whole route as steps (in order, each with an optional wait_ms to stay there before the next) in ONE call: the reply gets one 'Go there' that replays it. No limit on how many tabs or apps a route visits. It plays once the person has had time to read your reply; ui_context.navigation.last on the next turn says how it ended.",
   parameters: {
     type: "object",
     properties: {
@@ -209,8 +286,7 @@ export const navigationTools: AgentTool[] = [{
           required: ["target"],
           additionalProperties: false
         }
-      },
-      pace: { type: "string", enum: ["walk", "jump"], description: "walk: at least 1 s between clicks, for 'click through', 'show me the way', 'walk me through'. jump: straight there, for 'open…'. Default: walk for a route of several steps, jump for one place." }
+      }
     },
     additionalProperties: false
   },
@@ -224,6 +300,7 @@ export const navigationTools: AgentTool[] = [{
     const earlier = asArray(existing?.steps).map(asObject);
     const state: RouteState = {
       app: text(where.app, 80) || null,
+      settings: where.settings ? { section: cleanText(asObject(where.settings).section), ...(cleanText(asObject(where.settings).view) ? { view: cleanText(asObject(where.settings).view) } : {}) } : null,
       project: project ? { id: cleanText(project.id), tab: cleanText(project.tab) || null, tray: cleanText(project.tray) || null, minimized: project.minimized === true } : null,
       snapshotProjectId: cleanText(project?.id)
     };
@@ -245,8 +322,8 @@ export const navigationTools: AgentTool[] = [{
     }
 
     const route = [...earlier, ...steps];
-    // Several places, or a second call in the same reply, walk; one place asked once goes straight there unless told.
-    const pace = existing || route.length > 1 ? (args.pace === "jump" && !existing ? "jump" : "walk") : (args.pace === "walk" ? "walk" : "jump");
+    // Every route walks (GP-627): at least 1 s from one click to the next, so the person sees the way and learns it.
+    const pace = "walk";
     const last = route[route.length - 1]!;
     const render: JsonObject = { type: "platform_navigate", id: cleanText(existing?.id) || `navigate_${run.renders.length + 1}`, target: asObject(last.target), steps: route, pace, ...(text(last.label, 80) ? { label: text(last.label, 80) } : {}) };
     if (existing) run.renders.splice(run.renders.indexOf(existing), 1, render);
@@ -259,7 +336,7 @@ export const navigationTools: AgentTool[] = [{
       route: { steps: route.length, pace },
       message: existing
         ? "Added to this reply's route (it plays as one, with one 'Go there'). Next time, put every step in one call."
-        : "The page plays this as your reply arrives, highlighting each click. Say where you are taking them in present tense (\"Opening Scheduling…\"), not that they have arrived. If it cannot arrive, the page says why, and the next turn's ui_context.navigation.last has the outcome."
+        : "The page plays this once the person has had a moment to read your reply, highlighting each click, one a second. Say where you are taking them in present tense, using the names on screen (\"Opening Settings › Forms and Workflows…\"), not that they have arrived. If it cannot arrive, the page says why, and the next turn's ui_context.navigation.last has the outcome."
     };
   }
 }];
@@ -272,10 +349,11 @@ Pick from what the person asked, not from what is possible:
 Never navigate unasked, and never navigate to answer a question you can answer in words.
 
 ### Routes and pacing
-One platform_navigate call is one route, and the reply gets one "Go there" that replays all of it. Going through several places ("go to Financials, then Stats, then back here") is ONE call with steps in order; there is no limit on how many tabs or apps a route visits. Pick the pace from how they asked:
-- **jump** ("open Scheduling", "take me to Kevin's project"): straight there, no pauses.
-- **walk** ("click through", "walk me through", "show me how to get there", several places in a row): at least 1 s between clicks so they can watch. A route of several steps walks unless you say jump.
-Add your own waits with a step's wait_ms (how long to stay there before the next step): "wait 3 seconds on Contacts" is wait_ms 3000 on that step. You may also go somewhere, do work there with your tools, and navigate again in a later call of the same reply; it is added to the same route. ui_context.navigation says where the person is now (where), the apps they have (apps), the open project's tabs and trays, and how the last navigation ended (last). Only those apps exist for this person: never open one that is not listed. To point at a button without opening anything else, use focus {slot, item_id}; a button you just made in a slot is shown this way.
+One platform_navigate call is one route, and the reply gets one "Go there" that replays all of it. Going through several places ("go to Financials, then Stats, then back here") is ONE call with steps in order; there is no limit on how many tabs or apps a route visits. The page waits until the person has had time to read your reply, then plays the route with every click highlighted and at least 1 s after the one before, so they see where each click goes and learn the way. Say in your reply where you are taking them, with the names they will see.
+Add your own waits with a step's wait_ms (how long to stay there before the next step): "wait 3 seconds on Contacts" is wait_ms 3000 on that step. You may also go somewhere, do work there with your tools, and navigate again in a later call of the same reply; it is added to the same route. ui_context.navigation says where the person is now (where), the apps they have (apps), the open project's tabs and trays, Settings' categories with what each is for and their sub-tabs (settings), and how the last navigation ended (last). Only those apps exist for this person: never open one that is not listed. To point at a button without opening anything else, use focus {slot, item_id}; a button you just made in a slot is shown this way.
+
+### Settings
+Settings is one app with categories (Company, Money, Forms and Workflows, Lead Import, Scheduling, People, Configuration...) and, in some, sub-tabs. ui_context.navigation.settings lists the ones this person has, with their current names, what each is for (about) and their sub-tabs (views). To take them somewhere in Settings, use target.settings {section, view?} with ids from that list: it opens Settings and clicks the category, then the sub-tab. Pick the category from its title and about, never from memory: names change, and an old name sends the person to the wrong place (website forms, booking forms and call scripts are in Forms and Workflows; the lead inbox and lead services are in Lead Import). Name the category exactly as listed in your reply. When nothing listed fits, say so rather than guess.
 
 ## Pointing at things on screen
 ui_context.navigation.points lists the labelled controls on the person's screen now (selector, label, icon). Whenever you talk about one of them ("the gear", "where do I pick the period?", "you can click here", "I can do it for you, or press this"), point at it: platform_navigate with target.focus {selector} copied exactly from points, and a short label. Pointing is not navigating: it opens nothing, so do it whenever it helps the person find what you mention. Match what they say to a point by its label or icon (a gear icon is "the gear"). Never invent a selector.`;

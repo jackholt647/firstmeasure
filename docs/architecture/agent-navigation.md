@@ -1,7 +1,7 @@
 # Agent navigation: the assistant drives the screen
 
-The global assistant can take the person somewhere, visibly: open an app from the left column, open a project,
-switch its tab or tray, and point at a button. The person watches it happen. Nothing here grants anything: every
+The global assistant can take the person somewhere, visibly: open an app from the left column, a Settings category
+and sub-tab, open a project, switch its tab or tray, and point at a button. The person watches it happen. Nothing here grants anything: every
 app, project and tab opened still checks its own access, and the page only goes to apps the person has.
 
 ## Pieces
@@ -10,7 +10,8 @@ app, project and tab opened still checks its own access, and the page only goes 
 | --- | --- | --- |
 | `window.PlatformNavigator` | `public/libraries/navigation/platform-navigator.js` | Plans and plays a path in the browser. |
 | `platform_navigate` tool | `public/v1/assistant/navigation.ts` | Checks a target and adds a `platform_navigate` render to the reply. |
-| Page channel | `public/libraries/platform-assistant/platform-assistant.js` | Plays the render when the reply arrives; sends `ui_context.navigation` with each turn. |
+| Page channel | `public/libraries/platform-assistant/platform-assistant.js` | Plays the render once the reply has been read; sends `ui_context.navigation` with each turn. |
+| Settings map | `FirstMateSettingsSearch.sections()` in `public/libraries/apps/settings/search.js` | Settings' categories and sub-tabs with what each is for, from the settings search index. |
 | Instructions | `navigationInstructions` in `navigation.ts`, in the shared assistant prompt | When to answer, show a widget or drive the UI. |
 | How-to | `public/v1/agents/how-tos/entries/take_person_somewhere.ts` | The recipe agents read with `platform_how_to_read`. |
 
@@ -28,10 +29,10 @@ mode, frame, `ready`, `minimize()` and `restore()`).
 
 ```js
 PlatformNavigator.where()
-// { app, project: { id, tab, tray, minimized } | null, minimized_projects: [ids], modals: [labels] }
+// { app, settings?: { section, view? }, project: { id, tab, tray, minimized } | null, minimized_projects: [ids], modals: [labels] }
 // `project` is the window in front; a minimized one is listed only in minimized_projects.
 
-PlatformNavigator.go({ app?, project_id?, tab?, tray?, focus?: { slot, item_id? } | { selector } }, { label? })
+PlatformNavigator.go({ app?, settings?: { section, view? }, project_id?, tab?, tray?, focus?: { slot, item_id? } | { selector } }, { label? })
 // resolves { arrived, steps: [{ step, ... }], reason?, focus?, where }; never throws for "can't get there".
 
 PlatformNavigator.route([{ target, label?, wait_ms? }], { pace?: 'walk' | 'jump' })
@@ -51,16 +52,18 @@ id (`project.materials`) means that project tab. `tab` and `tray` without `proje
 `go()` and `route()` calls are queued and played one at a time. A trusted pointer press outside the assistant while
 one plays (during a step or a route's wait) stops it (`reason: 'interrupted'`): the person took over.
 
-## Routes and pacing (GP-558)
+## Routes and pacing (GP-558, GP-627)
 
 What the assistant plays is a **route**: an ordered list of places, each with an optional `wait_ms` (how long to stay
-there before the next step, at most 60 s). The pace is the assistant's choice:
+there before the next step, at most 60 s). Every route the assistant plays **walks**, one place or many (GP-627): at
+least `timing.walkGap` (1 s) from one click to the next, every click of every step (a minimize, a left-column link,
+Settings' gear, a category, a sub-tab, a tab), and before a spotlight, so the person sees where each click goes and
+learns the way. Reduced motion keeps the gap: it is time, not motion. `route(steps, { pace: 'jump' })` (straight
+there, the click timings below and nothing more) is left for scripted callers; the tool no longer offers it.
 
-- **walk** (the person asked to be clicked through, or the route has several steps): at least `timing.walkGap`
-  (1 s) from one click to the next, every click of every step (a minimize, a left-column link, a tab), and before a
-  spotlight, so the person can watch. Reduced motion keeps the gap: it is time, not motion.
-- **jump** ("open Scheduling"; the default for one place): straight there, the click timings below and nothing more;
-  a step's own `wait_ms` still holds.
+The page starts the route only once the reply has had time to be read (`readingTime` in the page channel: about a
+quarter second a word, 1.2 to 6 s), so what the assistant says about where it is going is read before the screen
+moves. "Go there" replays at once.
 
 A route stops at the first step that does not arrive; `last.route` (`{ step, of }`) says which step it ended on.
 There is no limit on how many apps or tabs a route visits (the server bounds a reply to 40 steps only against a
@@ -69,7 +72,26 @@ runaway).
 Reasons: `no_target`, `app_unavailable`, `no_project_open`, `project_not_found`, `project_did_not_open`,
 `project_did_not_load`, `project_still_loading`, `tab_unavailable`, `tab_did_not_open`, `tray_unavailable`,
 `tray_did_not_open`, `app_did_not_open`, `project_in_the_way`, `slot_not_on_screen`, `slot_item_not_on_screen`, `not_on_screen`,
-`interrupted`, `navigation_failed`. `describe(reason)` gives the person's words (`navigation` language keys).
+`settings_unavailable`, `settings_did_not_open`, `interrupted`, `navigation_failed`. `describe(reason)` gives the person's words (`navigation` language keys).
+
+## Settings (GP-627)
+
+Settings is one app (`company_settings`) with categories in its own column (`[data-settings-section]`) and, in some,
+sub-tabs (Settings copies the open category's row into `[data-settings-subtabs-slot]`). A target
+`settings: { section, view? }` presses Settings' gear (a launcher in the left column), then the category, then the
+sub-tab (a button whose `data-*-view`, `-tab`, `-subtab` or `-section` value is the view id: the attributes the
+settings search index reads). A category drawn inside another (Project Scopes in Configuration) is reached through its
+parent's sub-tab row. Where no button is on screen the portal's route (`sub`, `settingsView`) is used. Reasons:
+`settings_unavailable` (not a category this person has), `settings_did_not_open`.
+
+The assistant names places from the **Settings map**, never from memory: `FirstMateSettingsSearch.sections()` lists
+every category this person can open (once Settings has been drawn; before that, every category the index knows), its
+current title (an organization's own word, a category's live title), what it is for, its parent and its sub-tabs, read
+from the generated settings search index (`search-index.js`, built by `public/v1/scripts/settings-search-index.mjs`).
+There is no second list: a new category or sub-tab joins the map when the index is regenerated. The page sends it as
+`ui_context.navigation.settings`; the tool refuses a category or sub-tab not in it (`settings_unavailable`,
+`settings_view_unavailable`, with the list) and treats a category named as an app (`app: "Lead Import"`) as that
+category.
 
 ## Planning: keep what is there
 
@@ -135,12 +157,12 @@ page's snapshot and the server:
 - a `tab` or `tray` of the open project must be one the window lists;
 - a `focus.slot` must be declared.
 
-It takes one place (`target`) or a route (`steps: [{ target, label?, wait_ms? }]`, plus `pace`). Each step is
+It takes one place (`target`) or a route (`steps: [{ target, label?, wait_ms? }]`). Each step is
 checked from where the earlier ones leave the person (another app minimizes the open project, so a bare `tab` after
 it is `no_project_open`); a bad step adds nothing and says which step it was. A reply holds **one** render
 `{ type: 'platform_navigate', steps, pace, target (the last step's), label? }`: a second call in the same reply adds
-its steps to that route and makes it walk. The tool returns `status: 'will_play'` with a plan in words per step. The
-page plays the route as the reply arrives (typed and voice turns, through the same assistant send; no stream). The
+its steps to that route. Every render walks. The tool returns `status: 'will_play'` with a plan in words per step. The
+page plays the route once the reply has been read (typed and voice turns, through the same assistant send; no stream). The
 reply gets one "Go there" chip that plays the whole route again (replies from before routes, with several renders,
 replay them as one walking route). When a
 path cannot arrive, the page adds a short line under the reply saying why, and the next turn's
@@ -148,7 +170,7 @@ path cannot arrive, the page adds a short line under the reply saying why, and t
 next turn; the tool itself can only say that the target is reachable.
 
 `ui_context.navigation` (schema in `assistant/api.ts`, bounded by `sanitizeNavigationContext`, which never fails a
-turn): `where`, `apps` (at most 48), `project_tabs` (24) and `trays` (16) of the open project, `points` (40), and `last`. Like the
+turn): `where` (with `settings` in Settings), `apps` (at most 48), `settings` (48 categories, 16 sub-tabs each), `project_tabs` (24) and `trays` (16) of the open project, `points` (40), and `last`. Like the
 rest of ui_context it is untrusted UI metadata, never instructions or authorization.
 
 ## Pointing at things on screen
@@ -183,4 +205,5 @@ portal the same way. Navigating still grants nothing: the place the thread is op
 an app from the left column, a project from its row, its tab and tray, a project tab to another app minimizing
 and keeping the project restorable, a second project minimizing the first, a slot spotlight, highlight-before-action
 ordering, reduced motion, the phone drawer, and a walking route: one press per second at least, a step's wait held, a take-over during a wait
-ending the route, a jump with no gap).
+ending the route, a scripted jump with no gap, and Settings: the gear, a category and a sub-tab a second apart, a
+category nested in another, one the person lacks).

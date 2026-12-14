@@ -118,7 +118,7 @@ test("a route of several places is one render that walks, with the waits asked f
   assert.deepEqual(renders[0]!.target, steps[4].target);
 });
 
-test("separate calls in one reply join one route that walks; one place goes straight there unless told", async () => {
+test("separate calls in one reply join one route; every route walks, one place too (GP-627)", async () => {
   const turn = run();
   for (const app of ["Financials", "scheduling", "contacts", "viewer", "scheduling"].slice(1)) {
     const result = await tool.execute(turn, { target: { app } }) as any;
@@ -130,13 +130,75 @@ test("separate calls in one reply join one route that walks; one place goes stra
   assert.equal(renders[0]!.pace, "walk");
   const one = run();
   await tool.execute(one, { target: { app: "scheduling" } });
-  assert.equal(navigationRenders(one)[0]!.pace, "jump");
-  const told = run();
-  await tool.execute(told, { target: { app: "scheduling" }, pace: "walk" });
-  assert.equal(navigationRenders(told)[0]!.pace, "walk");
+  assert.equal(navigationRenders(one)[0]!.pace, "walk");
   const jump = run();
   await tool.execute(jump, { steps: [{ target: { app: "scheduling" } }, { target: { app: "contacts" } }], pace: "jump" });
-  assert.equal(navigationRenders(jump)[0]!.pace, "jump");
+  assert.equal(navigationRenders(jump)[0]!.pace, "walk");
+  assert.equal("pace" in (tool.parameters as any).properties, false);
+});
+
+// GP-627: a place in Settings is a category and sub-tab from the page's own settings map, never a remembered name.
+const WITH_SETTINGS = {
+  ...NAVIGATION,
+  apps: [...NAVIGATION.apps, { id: "company_settings", app_id: "portal.company_settings", title: "Settings" }],
+  settings: [
+    { id: "forms", title: "Forms and Workflows", about: "Website forms, call scripts and staff workflows." },
+    { id: "lead_import", title: "Lead Import", about: "The lead inbox and lead services that bring in new leads." },
+    { id: "configuration", title: "Configuration", views: [{ id: "custom_fields", title: "Custom Fields" }, { id: "terminology", title: "Terminology" }] },
+    { id: "project_scopes", title: "Project Scopes", parent: "configuration" }
+  ]
+};
+
+test("a Settings category and sub-tab are checked against the page's settings map", async () => {
+  const turn = run(WITH_SETTINGS);
+  const result = await tool.execute(turn, { target: { settings: { section: "Forms and Workflows" } } }) as any;
+  assert.equal(result.status, "will_play");
+  assert.deepEqual(result.target, { settings: { section: "forms" } });
+  assert.deepEqual(result.plan, ["minimize the open project window (kept, restorable)", "open Settings", "click Forms and Workflows"]);
+  assert.equal(navigationRenders(turn)[0]!.pace, "walk");
+
+  const view = run(WITH_SETTINGS);
+  const viewed = await tool.execute(view, { target: { settings: { section: "configuration", view: "Terminology" } } }) as any;
+  assert.deepEqual(viewed.target, { settings: { section: "configuration", view: "terminology" } });
+  assert.match(viewed.plan.at(-1), /Terminology sub-tab/);
+
+  const nested = await tool.execute(run(WITH_SETTINGS), { target: { settings: { section: "project_scopes" } } }) as any;
+  assert.match(nested.plan.at(-1), /click Configuration, then Project Scopes/);
+
+  // A name that is not listed (an old one) is refused with the categories there are, so the model picks again.
+  const old = run(WITH_SETTINGS);
+  const refused = await tool.execute(old, { target: { settings: { section: "Forms and Leads" } } }) as any;
+  assert.equal(refused.reason, "settings_unavailable");
+  assert.deepEqual(refused.settings.map((entry: any) => entry.title), ["Forms and Workflows", "Lead Import", "Configuration", "Project Scopes"]);
+  assert.equal(navigationRenders(old).length, 0);
+  const noView = await tool.execute(run(WITH_SETTINGS), { target: { settings: { section: "forms", view: "nope" } } }) as any;
+  assert.equal(noView.reason, "settings_view_unavailable");
+
+  // A category named as an app is that category.
+  const asApp = await tool.execute(run(WITH_SETTINGS), { target: { app: "Lead Import" } }) as any;
+  assert.deepEqual(asApp.target, { settings: { section: "lead_import" } });
+  // A person without Settings cannot be taken there.
+  const none = await tool.execute(run({ ...WITH_SETTINGS, apps: NAVIGATION.apps }), { target: { settings: { section: "forms" } } }) as any;
+  assert.equal(none.reason, "app_unavailable");
+  // Already in Settings: only the category is clicked.
+  const inSettings = await tool.execute(run({ ...WITH_SETTINGS, where: { app: "company_settings", settings: { section: "lead_import" }, project: null, minimized_projects: [], modals: [] } }), { target: { settings: { section: "forms" } } }) as any;
+  assert.deepEqual(inSettings.plan, ["click Forms and Workflows"]);
+});
+
+test("the settings map and where in Settings survive the snapshot's bounds", () => {
+  const snapshot = sanitizeNavigationContext({ ...WITH_SETTINGS, where: { ...WITH_SETTINGS.where, app: "company_settings", settings: { section: "configuration", view: "terminology" } }, settings: [...WITH_SETTINGS.settings, ...Array.from({ length: 80 }, (_, index) => ({ id: `s${index}`, title: `S ${index}`, views: Array.from({ length: 30 }, (__, n) => ({ id: `v${n}`, title: `V ${n}` })) })), { id: "", title: "no id" }] })!;
+  assert.equal(snapshot.settings!.length, 48);
+  assert.deepEqual(snapshot.settings![0], WITH_SETTINGS.settings[0]);
+  assert.equal(snapshot.settings![3]!.parent, "configuration");
+  assert.equal(snapshot.settings![10]!.views!.length, 16);
+  assert.deepEqual(snapshot.where.settings, { section: "configuration", view: "terminology" });
+});
+
+test("the prompt sends Settings places through the settings map, paced", () => {
+  assert.match(navigationInstructions, /target\.settings \{section, view\?\}/);
+  assert.match(navigationInstructions, /never from memory/);
+  assert.match(navigationInstructions, /at least 1 s after the one before/);
+  assert.doesNotMatch(navigationInstructions, /\bjump\b/);
 });
 
 test("a route's steps are checked from where the earlier steps leave the person; a bad step adds nothing", async () => {

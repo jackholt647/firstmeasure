@@ -49,11 +49,11 @@ export type PaymentsReadiness = {
 const MESSAGES: Record<PaymentsNotReadyReason, string> = {
   money_off: "Money is not turned on for this organization.",
   take_payment_off: "Taking payments is turned off for this organization.",
-  online_processing_off: "Online payments are not set up yet. Finish payment setup in Settings, Payments.",
-  no_merchant_account: "Online payments are not set up yet. Finish payment setup in Settings, Payments.",
+  online_processing_off: "Online payments are not set up yet. Finish payment setup in Settings, Money, Payments.",
+  no_merchant_account: "Online payments are not set up yet. Finish payment setup in Settings, Money, Payments.",
   provider_unavailable: "Online payments are not available right now. Contact support if this continues.",
-  not_approved: "Online payments start once the merchant account is approved. Check the application in Settings, Payments.",
-  processing_disabled: "Payment processing is paused for this merchant account. Check Settings, Payments."
+  not_approved: "Online payments start once the merchant account is approved. Check the application in Settings, Money, Payments.",
+  processing_disabled: "Payment processing is paused for this merchant account. Check Settings, Money, Payments."
 };
 
 /** The mock simulator never stands in for real processing on production data. */

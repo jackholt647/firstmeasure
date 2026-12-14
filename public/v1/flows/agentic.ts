@@ -695,7 +695,7 @@ export const agenticFlowTools: AgentTool[] = [
       if (!flow) return toolError(`"${cleanText(args.flow)}" is not an agentic flow here.`);
       const kind = flow.definition.agent!.subject || "none";
       if (kind === "document") return toolError("This flow works on a document: open it from that document.");
-      if (kind === "form") return toolError("This flow works on a website form: it opens from Settings, Forms and Leads.");
+      if (kind === "form") return toolError("This flow works on a website form: it opens from Settings › Forms and Workflows.");
       const project = kind === "project" && cleanText(args.project_id) ? await visibleProject(run.ctx, cleanText(args.project_id)) : null;
       if (cleanText(args.project_id) && kind === "project" && !project) return toolError("That project was not found, or you may not see it.");
       if (kind === "project" && !project && !ensuresProject(flow.definition)) return toolError("This flow needs a project: find it first (search_platform) and pass project_id.");

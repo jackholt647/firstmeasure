@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { LibraryKind } from "../contracts.js";
 
 /**
- * Lead sources (docs/architecture/lead-import.md, "Sources"): the tiles of Settings › Forms and Leads › Lead import,
+ * Lead sources (docs/architecture/lead-import.md, "Sources"): the tiles of Settings › Lead Import,
  * one entry per kind of source a company can add (Google Local Services Ads, the lead inbox, a provider set up as a
  * connection, a plain webhook or API). Read by `lead-import.sources` (leads/sources.ts), which adds what the
  * organization has connected; each tile is also the widget `leads.source` the assistant can show on its own.

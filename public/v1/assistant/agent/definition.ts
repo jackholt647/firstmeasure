@@ -104,10 +104,10 @@ function messagingAllowed(run: AgentRun) {
 }
 
 function scopeDisabled(area: string) {
-  return `Access to ${area} is turned off in this company's assistant settings. Tell the customer an admin can re-enable it under Company Settings → AI Assistant.`;
+  return `Access to ${area} is turned off in this company's assistant settings. Tell the customer an admin can re-enable it under Settings › AI Agents.`;
 }
 
-const ACTIONS_DISABLED = "Assistant actions are turned off for this company (Company Settings → AI Assistant, and the Assistant Actions feature toggle). You can look things up but not change them.";
+const ACTIONS_DISABLED = "Assistant actions are turned off for this company (Settings › AI Agents, and the Assistant Actions feature toggle). You can look things up but not change them.";
 
 function looseCtx(run: AgentRun): Record<string, unknown> {
   return { userId: run.userId, branchId: run.branchId, user: { id: run.userId } };
@@ -672,7 +672,7 @@ const TOOLS: AgentTool[] = [
     allowSystem: true,
     gate: (run) => messagingAllowed(run)
       ? true
-      : "Customer messaging by the assistant is turned off for this company (Company Settings → AI Assistant, and the Assistant Customer Messaging feature). Draft the message for the customer to send themselves instead.",
+      : "Customer messaging by the assistant is turned off for this company (Settings › AI Agents, and the Assistant Customer Messaging feature). Draft the message for the customer to send themselves instead.",
     async execute(run, args) {
       let recipients: unknown = [];
       try {
