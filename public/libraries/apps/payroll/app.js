@@ -534,6 +534,27 @@
 
     function rerenderModal(){ openModal?.refresh?.(); }
     let openModal = null;
+    /*
+     * A pay run opened from Past. The list says who was paid what but not the earnings each person was paid from
+     * (GP-634: a list carrying them all was refused as too large), so the run reads itself once per revision and is
+     * drawn from the list until it has.
+     */
+    const runDetails = new Map();
+    function historyRun(id, listed){
+      const want = num(listed?.revision);
+      let entry = runDetails.get(id);
+      if (!entry || entry.for !== want) {
+        entry = { for:want, batch:entry?.batch || null };
+        runDetails.set(id, entry);
+        const asked = entry;
+        Promise.resolve(window.PayrollAPI?.batches?.get?.(state.orgId, id)).then((result) => {
+          if (runDetails.get(id) !== asked || !result?.batch) return;
+          asked.batch = result.batch;
+          rerenderModal();
+        }).catch(() => {});
+      }
+      return entry.batch && num(entry.batch.revision) >= want ? entry.batch : listed;
+    }
 
     // -- Loading --
     async function guarded(read){ try { return { value:await read() }; } catch (error) { return { error:clean(error?.message) || t('unavailable', 'This could not be loaded.') }; } }
@@ -740,7 +761,7 @@
       if (!modalKit) return;
       let current = source;
       const live = () => {
-        if (current.fromHistory) return arr(state.data.batches).find((batch) => batch.id === current.batch.id) ? { batch:arr(state.data.batches).find((batch) => batch.id === current.batch.id), fromHistory:true } : current;
+        if (current.fromHistory) return { batch:historyRun(current.batch.id, arr(state.data.batches).find((batch) => batch.id === current.batch.id) || current.batch), fromHistory:true };
         const occurrence = findOccurrence(current.key);
         return occurrence ? { key:current.key, occurrence, batch:occurrence.batch } : current;
       };
@@ -781,6 +802,7 @@
         onClose(){ openModal = null; }
       });
       openModal = { refresh(){ current = live(); modal.refreshSummary(); Object.entries(panels).forEach(([id, panel]) => ({ people:drawPeople, export:drawExport, approval:drawApproval })[id]?.(panel)); } };
+      if (current.fromHistory) current = live();
 
       function drawPeople(panel){
         const { batch } = current;
@@ -2166,7 +2188,9 @@
       const host = root.querySelector('[data-payroll-host]');
       if (!view) { host.innerHTML = `<div class="fmp-state" style="padding:48px;text-align:center;color:#667085">${esc(t('not_available', 'Nothing in Payroll is available to you here.'))}</div>`; return; }
       const inside = { ...context, payrollWorkspace:true, payrollFocus:focus };
-      if (window.FirstMateWidgets?.mount) widget = window.FirstMateWidgets.mount(host, { id:widgetFor(view, context), version:'1', target:{ scope:'organization', organizationId:orgId } }, { ...inside, surface:'dashboard' });
+      // The view reads what it draws itself; the widget's declared source (the whole payroll dashboard) is not read for it (GP-634).
+      const id = widgetFor(view, context);
+      if (window.FirstMateWidgets?.mount) widget = window.FirstMateWidgets.mount(host, { id, version:'1', target:{ scope:'organization', organizationId:orgId } }, { ...inside, surface:'dashboard', data:{ [id]:null } });
       else widget = createApp({ ...inside, root:host, roots:{ main:host }, params:{ ...context.params, standalone:view } });
     }
     const click = (event) => {

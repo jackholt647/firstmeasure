@@ -200,6 +200,12 @@ test('off-cycle payments subtract from the next pay run, exports follow Gusto an
       const scoped = runs.find((row: any) => row.id === batch.id);
       assert.deepEqual(scoped.items.map((item: any) => item.payee.id).sort(), ['acme_roofing', 'alice']);
       assert.equal(scoped.branch_view.hidden_payee_count, 1); assert.equal(scoped.total_cents, 99200 + 81500);
+      // GP-634: lists of runs leave each item's earnings to the run's own read; the dashboard's runs are headers, scoped the same way.
+      assert.ok(scoped.items.every((item: any) => Array.isArray(item.entries) && item.entries.length === 0 && Number.isInteger(item.entry_count)));
+      const opened = (await read(userPublicationContext(local), 'batch', { id: batch.id })).value;
+      assert.deepEqual(opened.items.map((item: any) => item.entries.length), opened.items.map((item: any) => scoped.items.find((row: any) => row.id === item.id).entry_count));
+      const header = (await read(userPublicationContext(local), 'dashboard')).value.history.find((row: any) => row.id === batch.id);
+      assert.deepEqual(header.items, []); assert.equal(header.item_count, 2); assert.equal(header.total_cents, 99200 + 81500);
       assert.equal((await read(userPublicationContext(local), 'off_cycle_payments')).value.some((row: any) => row.payee.id === 'bob'), false);
       await assert.rejects(run(userPublicationContext(local, { mode: 'command' }), 'payroll.offCycle.record', { payee: { type: 'organization_user', id: 'bob' }, kind: 'hourly', amount_cents: 100, paid_on: day(-1) }), /cannot manage/);
       await assert.rejects(run(userPublicationContext(local, { mode: 'command' }), 'payroll.batch.action', { action: 'void' }, batch.id), /branches you do not manage/);

@@ -716,10 +716,10 @@ function batchItemView(rowValue: unknown) {
 
 const BATCH_READ_CHUNK = 500;
 type BatchItemEntry = ReturnType<typeof ledgerEntryView> & { allocation_cents: number };
-type BatchItem = ReturnType<typeof batchItemView> & { entries: BatchItemEntry[] };
+type BatchItem = ReturnType<typeof batchItemView> & { entries: BatchItemEntry[]; entry_count?: number };
 
 /** Items and their ledger entries for many pay runs in two queries per 500 ids, instead of one per run and per item. */
-async function withPayrollBatchItems(orgId: string, batches: ReturnType<typeof batchView>[]) {
+async function withPayrollBatchItems(orgId: string, batches: ReturnType<typeof batchView>[], withoutEntries = false) {
   type Item = BatchItem;
   const itemsByBatch = new Map<string, Item[]>();
   const itemsById = new Map<string, Item>();
@@ -735,6 +735,17 @@ async function withPayrollBatchItems(orgId: string, batches: ReturnType<typeof b
     }
   }
   const itemIds = [...itemsById.keys()];
+  if (withoutEntries) {
+    // A list of runs (GP-634): each item says how many earnings it pays; the earnings themselves are read with the one run.
+    for (let start = 0; start < itemIds.length; start += BATCH_READ_CHUNK) {
+      const chunk = itemIds.slice(start, start + BATCH_READ_CHUNK);
+      const rows = await getPayrollDatabase().prepare(`SELECT batch_item_id, COUNT(*) AS entry_count FROM payroll_allocations
+        WHERE organization_id=? AND batch_item_id IN (${chunk.map(() => "?").join(",")}) GROUP BY batch_item_id`).all(orgId, ...chunk);
+      for (const row of rows) { const value = asObject(row); const item = itemsById.get(cleanText(value.batch_item_id)); if (item) item.entry_count = Number(value.entry_count || 0); }
+    }
+    for (const item of itemsById.values()) item.entry_count ??= 0;
+    return batches.map((batch) => ({ ...batch, items: itemsByBatch.get(batch.id) || [] }));
+  }
   for (let start = 0; start < itemIds.length; start += BATCH_READ_CHUNK) {
     const chunk = itemIds.slice(start, start + BATCH_READ_CHUNK);
     const rows = await getPayrollDatabase().prepare(`SELECT l.*, a.applied_cents AS allocation_cents, a.batch_item_id AS allocation_batch_item_id
@@ -755,7 +766,12 @@ export async function readPayrollBatch(orgId: string, batchId: string) {
   return (await withPayrollBatchItems(orgId, [batchView(row)]))[0]!;
 }
 
-/** Pay runs, newest pay date first. `headers_only` skips the items and their entries (`items` is then empty) for callers that read totals and dates only. */
+/**
+ * Pay runs, newest pay date first. `headers_only` skips the items and their entries (`items` is then empty) for
+ * callers that read totals and dates only. `without_entries` keeps the items
+ * (who is paid what) but not the earnings each one pays (`entries` is empty, `entry_count` says how many): a list of
+ * runs carrying every allocation outgrows what a read may return (GP-634); read one run for its earnings.
+ */
 export async function listPayrollBatches(orgId: string, options: JsonObject = {}) {
   const conditions = ["organization_id=?"];
   const params: SQLInputValue[] = [orgId];
@@ -767,7 +783,7 @@ export async function listPayrollBatches(orgId: string, options: JsonObject = {}
   params.push(limit, Math.max(0, Math.floor(Number(options.offset || 0))));
   const batches = (await getPayrollDatabase().prepare(`SELECT * FROM payroll_batches WHERE ${conditions.join(" AND ")} ORDER BY pay_date DESC, created_at DESC, id DESC LIMIT ? OFFSET ?`).all(...params)).map(batchView);
   if (options.headers_only === true) return batches.map((batch) => ({ ...batch, items: [] as BatchItem[] }));
-  return withPayrollBatchItems(orgId, batches);
+  return withPayrollBatchItems(orgId, batches, options.without_entries === true);
 }
 
 export async function readPayrollBatchItem(orgId: string, batchId: string, itemId: string) {
