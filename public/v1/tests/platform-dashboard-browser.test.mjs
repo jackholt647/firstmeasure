@@ -1,0 +1,226 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import test, { after, before } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+
+// The shared dashboard renderer (docs/architecture/dashboards.md) on its own: kinds supplied by the page, no server.
+// node --test tests/platform-dashboard-browser.test.mjs   (CHROME_PATH, DASH_SCREENSHOTS=<dir> for pictures)
+
+const PUBLIC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const SHOTS = process.env.DASH_SCREENSHOTS || '';
+
+const HARNESS = `<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+<style>:root{--primary:#d93025;--primary-rgb:217,48,37}html,body{margin:0;height:100%;font-family:Inter,Arial,sans-serif}#frame{height:100vh;overflow:auto}</style>
+<script src="/libraries/platform-dashboard/dashboard.js"></script></head><body><div id="frame"><div id="dash"></div></div>
+<script>
+const D = window.FirstMateDashboard;
+const kinds = D.registry();
+window.mounts = {}; window.updates = {}; window.resizes = {};
+const svg = (d) => '<svg viewBox="0 0 120 60"><path d="' + d + '" fill="none" stroke="currentColor" stroke-width="3"/></svg>';
+function simple(kind, extra = {}){
+  kinds.register(kind, { title: kind[0].toUpperCase() + kind.slice(1), icon: 'fa-chart-line', description: 'A ' + kind, thumbnail: (style) => svg(style === 'b' ? 'M10 50 L60 10 L110 50' : 'M10 30 L110 30'),
+    styles: [{ id: 'a', label: 'Plain' }, { id: 'b', label: 'Peaks' }], defaultStyle: 'a', span: 6,
+    key: (ctx) => '7 things',
+    mount(host, ctx){
+      window.mounts[ctx.id] = (window.mounts[ctx.id] || 0) + 1;
+      host.innerHTML = '<div class="probe">' + ctx.kind + ' ' + ctx.style + ' ' + JSON.stringify(ctx.options) + '</div>';
+      return { update(next){ window.updates[next.id] = (window.updates[next.id] || 0) + 1; host.querySelector('.probe').textContent = next.kind + ' ' + next.style + ' ' + JSON.stringify(next.options); },
+               resize(size){ window.resizes[ctx.id] = size.width; } };
+    }, ...extra });
+}
+simple('line', { height: { grow: 1, min: 160 } });
+simple('kpi');
+simple('table', { height: { grow: 1, min: 120 }, settings: { fields: [
+  { key: 'title', type: 'text', label: 'Title' },
+  { key: 'format', type: 'select', label: 'Format', options: [{ value: 'number', label: 'Number' }, { value: 'money', label: 'Money' }] },
+  { key: 'options.stats', type: 'list', label: 'Show', choices: [{ value: 'a', label: 'Alpha' }, { value: 'b', label: 'Beta' }, { value: 'c', label: 'Gamma', default: false }] }
+] } });
+simple('donut', { unbound: (w) => w.metric ? null : { icon: 'fa-wand-magic-sparkles', title: 'Not set up', text: 'Ask the assistant to set this up.', action: { label: 'Ask the assistant', icon: 'fa-sparkles', run: () => { window.asked = w.id; } } } });
+window.widgets = [
+  { id: 'w1', kind: 'line', span: 12, metric: 'm1' },
+  { id: 'w2', kind: 'kpi', span: 6, metric: 'm2' },
+  { id: 'w3', kind: 'table', span: 'half', metric: 'm3', time_preset: 'last_30' },
+  { id: 'w4', kind: 'donut', span: 4 }
+];
+window.changes = [];
+window.dash = D.mount(document.getElementById('dash'), { kinds, widgets: () => window.widgets, frame: () => document.getElementById('frame'),
+  onChange(next, info){ window.changes.push(info.action); window.widgets = next; window.dash.update(); } });
+</script></body></html>`;
+
+let browser;
+before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true }); });
+after(async () => { await browser?.close(); });
+
+async function open(width = 1280, height = 900){
+  const page = await browser.newPage({ viewport: { width, height } });
+  const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+  await page.route('**/*', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.hostname === 'cdnjs.cloudflare.com') return route.fulfill({ status: 200, contentType: 'text/css', body: '' });
+    if (url.pathname === '/h.html') return route.fulfill({ status: 200, contentType: 'text/html', body: HARNESS });
+    try { return route.fulfill({ status: 200, contentType: 'application/javascript', body: await readFile(path.join(PUBLIC, url.pathname)) }); }
+    catch { return route.fulfill({ status: 404, body: '' }); }
+  });
+  await page.goto('http://dash.test/h.html');
+  await page.waitForSelector('.fmd-tile[data-fmd-widget="w4"] .fmd-placeholder');
+  page.errors = errors;
+  return page;
+}
+const boxes = (page) => page.$$eval('.fmd-tile', (ts) => ts.map((t) => { const r = t.getBoundingClientRect(); return { id: t.dataset.fmdWidget, x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; }));
+const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }); };
+
+test('rows from spans, fill height, unbound state, and updates never remount', async () => {
+  const page = await open();
+  const b = await boxes(page);
+  const by = Object.fromEntries(b.map((x) => [x.id, x]));
+  assert.equal(by.w2.y, by.w3.y, 'a 6 and a "half" share a row');
+  assert.ok(by.w4.y > by.w2.y, 'the 4 starts the next row');
+  assert.ok(Math.abs(by.w4.w - by.w1.w) < 2, 'alone on its row, a part-width widget stretches to fill it');
+  assert.deepEqual(page.errors, []);
+  await page.waitForSelector('.fmd.is-fill', { timeout: 2000 }); // rows share the height
+  const frameH = await page.$eval('#frame', (f) => f.scrollHeight - f.clientHeight);
+  assert.ok(frameH <= 1, 'the page does not scroll when it fills');
+  // The unbound placeholder and its action.
+  await page.click('.fmd-tile[data-fmd-widget="w4"] [data-fmd-placeholder-action]');
+  assert.equal(await page.evaluate(() => window.asked), 'w4');
+  // Same layout again: no tile or body is rebuilt.
+  await page.evaluate(() => { window.tileRef = document.querySelector('[data-fmd-widget="w1"]'); window.bodyRef = window.tileRef.querySelector('.probe'); window.dash.update(); window.dash.update(); });
+  assert.deepEqual(await page.evaluate(() => [document.querySelector('[data-fmd-widget="w1"]') === window.tileRef, window.tileRef.contains(window.bodyRef), window.mounts.w1, window.updates.w1 >= 2]), [true, true, 1, true]);
+  // A kind's width reaches it.
+  assert.ok(await page.evaluate(() => window.resizes.w1 > 1000));
+  // Unknown fields survive a style change from the menu.
+  await page.click('[data-fmd-widget="w3"] [data-fmd-menu]');
+  await page.click('.fmd-menu [data-fmd-style="b"]');
+  const w3 = await page.evaluate(() => window.widgets.find((w) => w.id === 'w3'));
+  assert.deepEqual([w3.style, w3.metric, w3.time_preset], ['b', 'm3', 'last_30']);
+  assert.equal(await page.evaluate(() => window.mounts.w3), 2, 'a new style mounts the kind again (its own drawing)');
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test('edit mode: drag to move, gap insert from the library, resize with snap, remove, Done', async () => {
+  const page = await open();
+  await page.evaluate(() => window.dash.edit(true));
+  await page.waitForSelector('.fmd.is-editing .fmd-gap');
+  await page.waitForTimeout(300); // the tiles ease into their edit-mode places
+  await shot(page, 'dash-edit');
+  // Move: drag w4 (row 3) above w2.
+  const grip = await page.$('[data-fmd-widget="w4"] [data-fmd-grip]');
+  const g = await grip.boundingBox();
+  const w2 = (await boxes(page)).find((x) => x.id === 'w2');
+  await page.mouse.move(g.x + 5, g.y + 5); await page.mouse.down();
+  await page.mouse.move(g.x + 20, g.y - 40, { steps: 4 });
+  await page.mouse.move(w2.x + 20, w2.y + w2.h / 2, { steps: 8 });
+  await page.waitForTimeout(80);
+  assert.ok(await page.$('.fmd-drop'), 'a drop place shows while dragging');
+  await page.mouse.up();
+  assert.deepEqual(await page.evaluate(() => window.widgets.map((w) => w.id)), ['w1', 'w4', 'w2', 'w3']);
+  assert.equal(await page.evaluate(() => window.changes.at(-1)), 'move');
+  // Insert: the gap after w1's row opens the library; pick two kinds, one with another style.
+  const gap = await page.$('.fmd-gap.is-h[data-fmd-gap="1"]');
+  await gap.hover(); await page.waitForTimeout(60);
+  await shot(page, 'dash-gap');
+  await gap.click();
+  await page.waitForSelector('.fmd-lib');
+  await page.click('.fmd-card[data-fmd-kind="kpi"]');
+  await page.click('.fmd-card[data-fmd-kind="line"] [data-fmd-card-style="b"]');
+  assert.equal(await page.$eval('[data-fmd-lib-add]', (b) => b.textContent.trim()), 'Add 2 widgets');
+  await shot(page, 'dash-library');
+  await page.click('[data-fmd-lib-add]');
+  const after = await page.evaluate(() => window.widgets.map((w) => [w.kind, w.span, w.style || '']));
+  assert.deepEqual(after.slice(1, 3), [['kpi', 6, 'a'], ['line', 6, 'b']], 'two new widgets share a new row at the gap');
+  const ids = await page.evaluate(() => window.widgets.map((w) => w.id));
+  assert.equal(new Set(ids).size, ids.length, 'new ids are unique');
+  // Resize: drag w2's edge left; it snaps and its neighbour takes the room.
+  // w4 (4) and w2 (6) share a row since the move.
+  const pair = () => page.evaluate(() => ['w4', 'w2'].map((id) => window.widgets.find((w) => w.id === id).span));
+  assert.deepEqual(await pair(), [4, 6]);
+  const edge = await (await page.$('[data-fmd-widget="w2"] [data-fmd-resize]')).boundingBox();
+  const col = await page.$eval('.fmd-grid', (gr) => (gr.clientWidth - 11 * 12) / 12 + 12);
+  await page.mouse.move(edge.x + 4, edge.y + edge.height / 2); await page.mouse.down();
+  await page.mouse.move(edge.x + 4 - col * 1.6, edge.y + edge.height / 2, { steps: 6 });
+  assert.match(await page.$eval('[data-fmd-widget="w2"] .fmd-size', (s) => s.textContent), /^4 \/ 12$/);
+  await shot(page, 'dash-resize');
+  await page.mouse.up();
+  assert.deepEqual(await pair(), [6, 4], 'snapped to 4; the neighbour (w4, to its left) took the room');
+  // Keyboard resize on the edge: right arrow goes to the next stop.
+  await page.focus('[data-fmd-widget="w2"] [data-fmd-resize]'); await page.keyboard.press('ArrowRight');
+  assert.deepEqual(await pair(), [4, 6]);
+  // Remove, then Done.
+  await page.click('[data-fmd-widget="w4"] [data-fmd-remove]');
+  await page.waitForFunction(() => !window.widgets.some((w) => w.id === 'w4'));
+  await page.click('[data-fmd-done]');
+  assert.equal(await page.$eval('.fmd', (r) => r.classList.contains('is-editing')), false);
+  assert.equal(await page.$$eval('.fmd-gap', (g) => g.length), 0);
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test('the menu: settings fields, minimize and restore, move, size; read-only and a standalone tile', async () => {
+  const page = await open();
+  await page.click('[data-fmd-widget="w3"] [data-fmd-menu]');
+  await page.click('.fmd-menu [data-fmd-settings]');
+  await page.waitForSelector('.fmd-settings');
+  await page.fill('.fmd-settings input[type=text]', 'Top reps'); await page.press('.fmd-settings input[type=text]', 'Tab');
+  await page.selectOption('.fmd-settings select', 'money');
+  // Turn Gamma on, then move it to the top.
+  await page.click('.fmd-choice[data-value="c"] input');
+  await page.waitForFunction(() => document.querySelector('.fmd-choice[data-value="c"] [data-fmd-up]') && !document.querySelector('.fmd-choice[data-value="c"] [data-fmd-up]').disabled);
+  await page.click('.fmd-choice[data-value="c"] [data-fmd-up]');
+  await page.waitForTimeout(50);
+  await page.click('.fmd-choice[data-value="c"] [data-fmd-up]');
+  await shot(page, 'dash-settings');
+  const w3 = await page.evaluate(() => window.widgets.find((w) => w.id === 'w3'));
+  assert.deepEqual([w3.title, w3.format, w3.options.stats, w3.metric, w3.id], ['Top reps', 'money', ['c', 'a', 'b'], 'm3', 'w3']);
+  assert.equal(await page.$eval('[data-fmd-widget="w3"] h3', (h) => h.textContent), 'Top reps');
+  assert.ok(await page.$('.fmd-settings'), 'the panel stays open while changing');
+  await page.keyboard.press('Escape');
+  // Minimize and restore.
+  await page.click('[data-fmd-widget="w1"] [data-fmd-menu]');
+  await page.click('.fmd-menu [data-fmd-minimize="1"]');
+  await page.waitForFunction(() => window.widgets[0].minimized === true);
+  await page.waitForSelector('[data-fmd-widget="w1"].is-min');
+  assert.equal(await page.$eval('[data-fmd-widget="w1"] .fmd-key', (k) => k.textContent), '7 things');
+  await page.click('[data-fmd-widget="w1"] [data-fmd-restore]');
+  await page.waitForFunction(() => !window.widgets[0].minimized);
+  // Move down and a size.
+  await page.click('[data-fmd-widget="w1"] [data-fmd-menu]');
+  await page.click('.fmd-menu [data-fmd-move="1"]');
+  assert.equal(await page.evaluate(() => window.widgets[1].id), 'w1');
+  await page.click('[data-fmd-widget="w1"] [data-fmd-menu]');
+  await page.click('.fmd-menu [data-fmd-span="9"]');
+  assert.equal(await page.evaluate(() => window.widgets[1].span), 9);
+  // Read-only: no menu, no edit.
+  await page.evaluate(() => { window.dash.destroy(); window.ro = FirstMateDashboard.mount(document.getElementById('dash'), { kinds: FirstMateDashboard.registry(), widgets: () => [], readOnly: true }); window.ro.edit(true); });
+  assert.equal(await page.$$eval('.fmd.is-editing, [data-fmd-menu]', (x) => x.length), 0);
+  // A standalone tile: same chrome, no menu or edit controls.
+  await page.evaluate(() => { const el = document.createElement('div'); el.id = 'solo'; el.style.width = '400px'; document.body.appendChild(el); const k = FirstMateDashboard.registry(); k.register('kpi', { title: 'Revenue', icon: 'fa-dollar-sign', mount(h, c){ h.textContent = 'solo ' + c.width; } }); FirstMateDashboard.tile(el, { kind: k.get('kpi'), widget: { id: 'x', kind: 'kpi', title: 'Closed this month' } }); });
+  assert.deepEqual(await page.$eval('#solo', (s) => [s.querySelector('h3').textContent, !!s.querySelector('[data-fmd-menu], [data-fmd-grip]'), /^solo \d+/.test(s.querySelector('.fmd-body').textContent)]), ['Closed this month', false, true]);
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test('bands: a narrow panel stacks, a mid one keeps nothing under half; a resize never loops', async () => {
+  const page = await open(1280, 900);
+  await page.evaluate(() => { window.passes = 0; new MutationObserver(() => window.passes++).observe(document.querySelector('.fmd-grid'), { attributes: true, attributeFilter: ['style'] }); });
+  await page.setViewportSize({ width: 800, height: 900 });
+  await page.waitForTimeout(150);
+  let b = Object.fromEntries((await boxes(page)).map((x) => [x.id, x]));
+  assert.equal(await page.$eval('.fmd', (r) => r.classList.contains('is-mid')), true);
+  assert.equal(b.w2.y, b.w3.y, 'halves still share a row at 800');
+  await page.setViewportSize({ width: 560, height: 900 });
+  await page.waitForTimeout(150);
+  b = Object.fromEntries((await boxes(page)).map((x) => [x.id, x]));
+  assert.ok(b.w3.y > b.w2.y && Math.abs(b.w3.w - b.w2.w) < 2, 'stacked: everything full width');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.waitForTimeout(400);
+  const settled = await page.evaluate(() => window.passes);
+  await page.waitForTimeout(800);
+  assert.equal(await page.evaluate(() => window.passes), settled, 'nothing changes once settled');
+  assert.equal(await page.$eval('.fmd', (r) => r.dataset.fmdHeld || ''), '');
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});

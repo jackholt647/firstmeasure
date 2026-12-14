@@ -1,0 +1,1066 @@
+/* public/libraries/platform-dashboard/dashboard.js
+ * The one dashboard renderer (docs/architecture/dashboards.md): a definition's widgets drawn on a 12-column grid, rows
+ * sharing the available height, minimize, a ⋯ menu per widget (style, size, minimize, settings, move, remove), edit
+ * mode (move by drag, insert at gaps, resize the width with the row's neighbours, remove, Done) and the widget library.
+ * Hosts (the CRM overview, Stats) supply the kinds and own the data and the saving: every change goes to
+ * `onChange(nextWidgets)`. Nothing here reads or writes the server.
+ *
+ *   const kinds = FirstMateDashboard.registry();
+ *   kinds.register('summary', { title, icon, description, thumbnail, styles, defaultStyle, span, minSpan, height,
+ *                               key, settings, unbound, mount });
+ *   const dash = FirstMateDashboard.mount(element, { kinds, widgets: () => list, onChange, context, frame, L });
+ *   dash.update(); dash.edit(true); dash.openLibrary(); dash.destroy();
+ */
+(function(){
+  'use strict';
+  if (window.FirstMateDashboard?.mount) return;
+
+  const COLS = 12;
+  const STOPS = [3, 4, 6, 8, 9, 12];
+  const STACK_AT = 620, MID_AT = 900, GAP = 12;
+  const text = (v) => String(v ?? '').trim();
+  const arr = (v) => Array.isArray(v) ? v : [];
+  const obj = (v) => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  const still = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+  const plainL = (key, fallback, vars) => String(fallback ?? key).replace(/\{(\w+)\}/g, (_, k) => vars?.[k] ?? '');
+
+  /** A widget's width in columns: 1..12; "full" is 12 and "half" is 6 (views saved before columns). */
+  function span(value){
+    if (value === 'full') return COLS;
+    if (value === 'half') return 6;
+    const n = Math.round(Number(value));
+    return Number.isFinite(n) && n >= 1 ? Math.min(COLS, n) : COLS;
+  }
+  const bandOf = (width) => width <= STACK_AT ? 'stack' : width <= MID_AT ? 'mid' : 'wide';
+  /** The width a widget is drawn at in a band: everything full width when stacked; nothing under half when mid. */
+  const effective = (s, band) => band === 'stack' ? COLS : band === 'mid' && s < 6 ? 6 : s;
+
+  /**
+   * Rows from the order and the spans: widgets join a row while its spans fit in 12. Each row is drawn filling the
+   * width (auto-fit): a row whose spans add up to less is stretched in proportion, so a removed or minimized
+   * neighbour's room goes to the others. Returns [{ items: [{ widget, index, start, cols }] }].
+   */
+  function pack(list, band){
+    const rows = [];
+    let row = null, sum = 0;
+    list.forEach((widget, index) => {
+      const s = effective(span(widget.span), band);
+      if (!row || sum + s > COLS) { row = { items: [] }; rows.push(row); sum = 0; }
+      row.items.push({ widget, index, want: s }); sum += s;
+    });
+    for (const r of rows) {
+      const total = r.items.reduce((n, it) => n + it.want, 0);
+      const exact = r.items.map((it) => it.want * COLS / total);
+      const cols = exact.map(Math.floor);
+      let left = COLS - cols.reduce((n, c) => n + c, 0);
+      exact.map((e, i) => [e - Math.floor(e), i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left > 0) { cols[i]++; left--; } });
+      let start = 1;
+      r.items.forEach((it, i) => { it.cols = cols[i]; it.start = start; start += cols[i]; });
+    }
+    return rows;
+  }
+
+  /** Set a widget's span; its right neighbour on the row (else its left one) gives or takes the difference. */
+  function resizeIn(list, id, next, kinds){
+    const out = list.map((w) => ({ ...w }));
+    const at = out.findIndex((w) => w.id === id); if (at < 0) return out;
+    const minOf = (w) => Math.max(1, Math.min(COLS, Number(kinds?.get?.(w.kind)?.minSpan) || 2));
+    next = Math.max(minOf(out[at]), Math.min(COLS, Math.round(next)));
+    const row = pack(out, 'wide').find((r) => r.items.some((it) => it.widget.id === id));
+    const items = row ? row.items : [];
+    const me = items.findIndex((it) => it.widget.id === id);
+    const old = span(out[at].span);
+    const neighbour = items[me + 1] || items[me - 1];
+    if (neighbour && items.length > 1) {
+      const n = out[neighbour.index], room = span(n.span) + old - next;
+      const clamped = Math.max(minOf(n), Math.min(COLS, room));
+      next = old + span(n.span) - clamped;
+      next = Math.max(minOf(out[at]), Math.min(COLS, next));
+      out[neighbour.index] = { ...n, span: clamped };
+    }
+    out[at] = { ...out[at], span: next };
+    return out;
+  }
+
+  // ---- Styles ------------------------------------------------------------------------------------------------------
+  const STYLES = `
+.fmd,.fmd-pop,.fmd-lib{--fmd-accent:var(--primary-readable,var(--primary,#d93025))}
+.fmd{container-type:inline-size;container-name:fmd;position:relative;padding:2px 2px 8px;min-height:100%;box-sizing:border-box}
+.fmd *,.fmd *::before,.fmd *::after{box-sizing:border-box}
+.fmd-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:${GAP}px;align-items:stretch}
+.fmd.is-fill{display:flex;flex-direction:column;min-height:0}
+.fmd.is-fill>.fmd-grid{flex:1 1 0;min-height:0;align-content:start}
+.fmd-tile{position:relative;display:flex;flex-direction:column;min-width:0;background:var(--fm-surface,#fff);border:1px solid var(--fm-border,#e4e7ec);border-radius:14px;box-shadow:var(--fm-shadow-sm,0 1px 2px rgba(16,24,40,.06))}
+.fmd.is-fill .fmd-tile{min-height:0;overflow:hidden}
+.fmd-head{display:flex;align-items:center;gap:8px;padding:8px 8px 4px 14px;min-width:0}
+.fmd-head h3{flex:1;min-width:0;margin:0;font-size:13px;font-weight:800;color:var(--fm-text,#101828);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fmd-icon{width:24px;height:24px;flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:7px;background:var(--fm-surface-3,#f2f4f7);color:var(--fm-text-3,#667085);font-size:11px}
+.fmd-tools{flex:none;display:flex;align-items:center;gap:6px;min-width:0}
+.fmd-tools:empty{display:none}
+.fmd-ib{flex:none;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:8px;background:none;color:var(--fm-text-3,#667085);cursor:pointer;font:inherit;font-size:13px;transition:background-color .14s ease-out,color .14s ease-out}
+.fmd-ib:hover,.fmd-ib:focus-visible,.fmd-ib[aria-expanded="true"]{background:var(--fm-hover,rgba(16,24,40,.05));color:var(--fm-text,#101828);outline:none}
+.fmd-body{position:relative;flex:1 1 auto;min-height:0;padding:4px 14px 12px}
+.fmd.is-fill .fmd-tile.is-grow>.fmd-body{flex:1 1 0;height:auto;min-height:0;overflow:auto;overscroll-behavior:contain}
+/* Not filling: a widget that shares its row keeps a height of its own and scrolls inside, so a neighbour never
+   stretches it; stacked, a part-width widget is capped. */
+.fmd:not(.is-fill) .fmd-tile.is-shared.is-grow>.fmd-body{flex:0 0 auto;height:var(--fmd-h,176px);overflow:auto;overscroll-behavior:contain}
+.fmd.is-stack:not(.is-fill) .fmd-tile.is-part.is-grow>.fmd-body{height:auto;max-height:260px;overflow:auto}
+/* Minimized: the header bar only, with the widget's key number and a restore chevron. */
+.fmd-tile.is-min{align-self:start}
+.fmd-tile.is-min>.fmd-body,.fmd-tile.is-min .fmd-tools{display:none}
+.fmd-tile.is-min .fmd-head{padding-bottom:8px}
+.fmd-key{display:none;flex:none;font-size:12px;font-weight:700;color:var(--fm-text-3,#667085);font-variant-numeric:tabular-nums;white-space:nowrap}
+.fmd-tile.is-min .fmd-key{display:inline;margin-right:auto}
+.fmd-tile.is-min h3{flex:0 1 auto}
+.fmd-restore,.fmd-grip,.fmd-x{display:none}
+.fmd-tile.is-min .fmd-restore{display:inline-flex}
+.fmd-tile.is-collapsing>.fmd-body{opacity:0;transform:translateY(-4px);transition:opacity .14s ease-out,transform .14s ease-out}
+.fmd-tile.is-expanding>.fmd-body{animation:fmd-in .2s ease-out both}
+@keyframes fmd-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+/* The standard empty / not set up state. */
+.fmd-placeholder{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:110px;height:100%;padding:10px;text-align:center;color:var(--fm-text-3,#667085);font-size:13px}
+.fmd-placeholder>i{font-size:20px;color:var(--fm-text-4,#98a2b3)}
+.fmd-placeholder b{color:var(--fm-text-2,#344054);font-size:13px}
+.fmd-placeholder p{margin:0;max-width:340px}
+.fmd-btn{height:32px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 12px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:8px;background:var(--fm-surface,#fff);color:var(--fm-text-2,#344054);font:inherit;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;transition:background-color .14s ease-out,transform .14s ease-out}
+.fmd-btn:hover{background:var(--fm-surface-2,#f8fafc)}
+.fmd-btn.is-primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
+.fmd-btn.is-primary:hover{filter:brightness(.95)}
+.fmd-btn.is-primary:disabled{opacity:.5;cursor:default;filter:none}
+.fmd-btn.is-ghost{border-color:transparent;background:none}
+.fmd-btn.is-ghost:hover{background:var(--fm-hover,rgba(16,24,40,.05))}
+.fmd-btn.is-small{height:28px;padding:0 10px;font-size:12px}
+/* Menus and the settings panel */
+.fmd-pop{position:absolute;z-index:45;min-width:220px;max-width:min(360px,calc(100% - 16px));background:var(--fm-elevated,#fff);border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:12px;box-shadow:var(--fm-shadow-lg,0 18px 50px rgba(16,24,40,.18));padding:6px;animation:fmd-pop .14s ease-out both}
+@keyframes fmd-pop{from{opacity:0;transform:translateY(-4px) scale(.98)}to{opacity:1;transform:none}}
+.fmd-pop h5{margin:6px 8px 2px;font-size:10.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--fm-text-4,#98a2b3)}
+.fmd-item{display:flex;align-items:center;gap:10px;width:100%;min-height:32px;padding:5px 9px;border:0;border-radius:8px;background:none;color:var(--fm-text-2,#344054);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.fmd-item>i{width:14px;text-align:center;color:var(--fm-text-3,#667085)}
+.fmd-item:hover,.fmd-item:focus-visible{background:var(--fm-hover,rgba(16,24,40,.05));outline:none}
+.fmd-item.is-danger{color:var(--fm-danger,#b42318)}.fmd-item.is-danger>i{color:inherit}
+.fmd-blank{visibility:hidden}
+.fmd-settings{width:320px;padding:12px}
+.fmd-settings>header{display:flex;align-items:center;gap:8px;margin:0 0 8px}
+.fmd-settings>header b{flex:1;font-size:13px;color:var(--fm-text,#101828)}
+.fmd-field{display:flex;flex-direction:column;gap:4px;margin:0 0 10px;font-size:12px;font-weight:700;color:var(--fm-text-2,#344054)}
+.fmd-field input[type=text],.fmd-field input[type=number],.fmd-field select{height:32px;padding:0 9px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:8px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:13px;font-weight:500}
+.fmd-field.is-toggle{flex-direction:row;align-items:center;gap:8px;font-weight:600}
+.fmd-choices{display:flex;flex-direction:column;gap:2px;border:1px solid var(--fm-border,#e4e7ec);border-radius:9px;padding:4px}
+.fmd-choice{display:flex;align-items:center;gap:8px;min-height:30px;padding:2px 4px 2px 8px;border-radius:7px;font-weight:600;transition:background-color .14s ease-out}
+.fmd-choice:hover{background:var(--fm-surface-2,#f8fafc)}
+.fmd-choice span{flex:1;min-width:0}
+.fmd-choice.is-off span{color:var(--fm-text-4,#98a2b3)}
+.fmd-choice .fmd-ib{width:24px;height:24px;font-size:11px}
+/* Edit mode */
+.fmd-editbar{display:none;align-items:center;gap:8px;margin:0 0 10px;padding:6px 8px 6px 14px;border:1px dashed color-mix(in srgb,var(--fmd-accent) 45%,transparent);border-radius:12px;background:color-mix(in srgb,var(--fmd-accent) 5%,var(--fm-surface,#fff));font-size:12.5px;color:var(--fm-text-2,#344054)}
+.fmd-editbar b{flex:1;font-weight:700}
+.fmd.is-editing>.fmd-editbar{display:flex}
+.fmd.is-editing{padding:2px 14px 16px}
+.fmd.is-editing .fmd-tile{outline:1.5px dashed color-mix(in srgb,var(--fmd-accent) 38%,transparent);outline-offset:3px}
+.fmd.is-editing .fmd-grip,.fmd.is-editing .fmd-x{display:inline-flex}
+.fmd-grip{cursor:grab;touch-action:none;margin-left:-8px}
+.fmd-grip:active{cursor:grabbing}
+.fmd-x:hover{color:var(--fm-danger,#b42318);background:var(--fm-danger-soft,#fef3f2)}
+.fmd-size{display:none;position:absolute;right:8px;bottom:8px;z-index:3;padding:2px 8px;border-radius:99px;background:var(--fm-text,#101828);color:var(--fm-surface,#fff);font-size:11px;font-weight:800;font-variant-numeric:tabular-nums}
+.fmd-tile.is-resizing .fmd-size{display:block}
+.fmd-resize{display:none;position:absolute;top:10px;bottom:10px;right:-4px;width:9px;z-index:4;cursor:ew-resize;touch-action:none;border:0;padding:0;background:none}
+.fmd-resize::after{content:"";position:absolute;left:3px;top:50%;width:3px;height:34px;transform:translateY(-50%);border-radius:3px;background:var(--fm-border-strong,#d0d5dd);transition:background-color .14s ease-out,height .14s ease-out}
+.fmd-resize:hover::after,.fmd-resize:focus-visible::after,.fmd-tile.is-resizing .fmd-resize::after{background:var(--fmd-accent);height:56px}
+.fmd-resize:focus-visible{outline:none}
+.fmd.is-editing:not(.is-stack) .fmd-resize{display:block}
+.fmd-tile.is-dragging{z-index:20;box-shadow:var(--fm-shadow-lg,0 18px 50px rgba(16,24,40,.18));cursor:grabbing;transition:box-shadow .14s ease-out}
+.fmd-tile.is-settling{transition:transform .2s cubic-bezier(.2,.8,.2,1)}
+.fmd-tile.is-flip{transition:transform .2s cubic-bezier(.2,.8,.2,1)}
+.fmd-drop{position:absolute;z-index:1;border:2px dashed color-mix(in srgb,var(--fmd-accent) 55%,transparent);border-radius:14px;background:color-mix(in srgb,var(--fmd-accent) 5%,transparent);pointer-events:none;transition:left .16s ease-out,top .16s ease-out,width .16s ease-out,height .16s ease-out}
+.fmd-tile.is-entering{animation:fmd-enter .26s cubic-bezier(.2,.8,.2,1) both}
+@keyframes fmd-enter{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+.fmd-tile.is-leaving{opacity:0;transform:scale(.95);transition:opacity .16s ease-out,transform .16s ease-out}
+/* Insertion points between and beside widgets */
+.fmd-gaps{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:6}
+.fmd-gap{position:absolute;pointer-events:auto;display:flex;align-items:center;justify-content:center;border:0;padding:0;background:none;cursor:copy}
+.fmd-gap::before{content:"";position:absolute;border-radius:3px;background:var(--fmd-accent);opacity:0;transition:opacity .14s ease-out,transform .18s cubic-bezier(.2,.8,.2,1)}
+.fmd-gap.is-v::before{width:3px;top:6px;bottom:6px;left:calc(50% - 1.5px);transform:scaleY(.2)}
+.fmd-gap.is-h::before{height:3px;left:6px;right:6px;top:calc(50% - 1.5px);transform:scaleX(.2)}
+.fmd-gap>span{position:relative;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:99px;background:var(--fmd-accent);color:var(--on-primary,#fff);font-size:11px;box-shadow:0 4px 12px rgba(16,24,40,.18);opacity:0;transform:scale(.6);transition:opacity .14s ease-out,transform .18s cubic-bezier(.2,.8,.2,1)}
+.fmd-gap:hover::before,.fmd-gap:focus-visible::before,.fmd-gap.is-on::before{opacity:1;transform:none}
+.fmd-gap:hover>span,.fmd-gap:focus-visible>span,.fmd-gap.is-on>span{opacity:1;transform:none}
+.fmd-gap:focus-visible{outline:none}
+.fmd.is-busy .fmd-gaps{display:none}
+/* The widget library */
+.fmd-scrim{position:fixed;inset:0;z-index:2147482990;background:transparent}
+.fmd-lib{position:fixed;z-index:2147482991;display:flex;flex-direction:column;max-height:calc(100vh - 32px);background:var(--fm-elevated,#fff);border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:16px;box-shadow:var(--fm-shadow-lg,0 18px 50px rgba(16,24,40,.18));animation:fmd-lib .2s cubic-bezier(.2,.8,.2,1) both;font-size:13px;color:var(--fm-text,#101828)}
+@keyframes fmd-lib{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+.fmd-lib.is-closing{animation:fmd-lib-out .14s ease-in both}
+@keyframes fmd-lib-out{to{opacity:0;transform:translateY(6px) scale(.98)}}
+.fmd-lib>header{display:flex;align-items:center;gap:8px;padding:12px 12px 8px 16px}
+.fmd-lib>header b{flex:1;font-size:14px}
+.fmd-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;padding:4px 16px 12px;overflow:auto}
+.fmd-card{position:relative;display:flex;flex-direction:column;gap:6px;padding:8px;border:1.5px solid var(--fm-border,#e4e7ec);border-radius:12px;background:var(--fm-surface,#fff);text-align:left;font:inherit;color:inherit;cursor:pointer;transition:border-color .14s ease-out,transform .14s ease-out,box-shadow .14s ease-out}
+.fmd-card:hover,.fmd-card:focus-visible{border-color:var(--fm-border-strong,#d0d5dd);transform:translateY(-1px);box-shadow:var(--fm-shadow-sm,0 1px 2px rgba(16,24,40,.06));outline:none}
+.fmd-card.is-picked{border-color:var(--fmd-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--fmd-accent) 14%,transparent)}
+.fmd-thumb{height:84px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--fm-surface-2,#f8fafc);overflow:hidden;color:var(--fmd-accent)}
+.fmd-thumb svg{width:100%;height:100%}
+.fmd-card b{font-size:13px}
+.fmd-card small{color:var(--fm-text-3,#667085);font-size:11.5px;line-height:1.35}
+.fmd-check{position:absolute;top:8px;right:8px;width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;border-radius:99px;background:var(--fmd-accent);color:var(--on-primary,#fff);font-size:10px;opacity:0;transform:scale(.6);transition:opacity .14s ease-out,transform .16s cubic-bezier(.2,.8,.2,1)}
+.fmd-card.is-picked .fmd-check{opacity:1;transform:none}
+.fmd-styles{display:flex;gap:4px;flex-wrap:wrap}
+.fmd-style{height:22px;padding:0 8px;border:1px solid var(--fm-border,#e4e7ec);border-radius:99px;background:none;font:inherit;font-size:11px;font-weight:700;color:var(--fm-text-3,#667085);cursor:pointer}
+.fmd-style[aria-pressed="true"]{border-color:var(--fmd-accent);color:var(--fmd-accent);background:color-mix(in srgb,var(--fmd-accent) 7%,transparent)}
+.fmd-lib>footer{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:10px 16px 14px;border-top:1px solid var(--fm-border,#e4e7ec)}
+.fmd-lib>footer span{flex:1;color:var(--fm-text-3,#667085);font-size:12px}
+@media (prefers-reduced-motion:reduce){.fmd *,.fmd-lib,.fmd-pop{animation:none!important;transition:none!important}}
+`;
+  function ensureStyles(){
+    if (document.getElementById('fmd-styles')) return;
+    const style = document.createElement('style');
+    style.id = 'fmd-styles'; style.textContent = STYLES;
+    document.head.appendChild(style);
+  }
+
+  // ---- The kind registry ------------------------------------------------------------------------------------------
+  /** A host's kinds. register(kind, def); get(kind); list(); onChange(fn) (a kind registered later, e.g. a lazy file). */
+  function registry(){
+    const kinds = new Map(), listeners = new Set();
+    return {
+      register(kind, def = {}){
+        const id = text(kind); if (!id || typeof def.mount !== 'function') return;
+        kinds.set(id, { styles: [], defaultStyle: '', icon: 'fa-square', ...def, kind: id });
+        for (const fn of listeners) { try { fn(id); } catch (_) { /* one host failing never stops another */ } }
+      },
+      get: (kind) => kinds.get(text(kind)) || null,
+      has: (kind) => kinds.has(text(kind)),
+      list: () => [...kinds.values()],
+      onChange(fn){ listeners.add(fn); return () => listeners.delete(fn); }
+    };
+  }
+  const labelText = (value, L) => typeof value === 'function' ? text(value(L)) : text(value);
+  const styleIds = (def) => arr(def?.styles).map((s) => s.id);
+  function styleOf(def, widget){
+    if (!def) return text(widget.style);
+    const ids = styleIds(def);
+    return ids.includes(text(widget.style)) ? text(widget.style) : (def.defaultStyle || ids[0] || '');
+  }
+  const thumbnailOf = (def, style, L) => typeof def?.thumbnail === 'function' ? String(def.thumbnail(style, L) || '') : String(def?.thumbnail || '');
+  /** Read and write a field path such as "title" or "options.stats" on a copy of a widget (unknown fields kept). */
+  const getPath = (o, path) => text(path).split('.').reduce((v, k) => (v == null ? v : v[k]), o);
+  function setPath(o, path, value){
+    const keys = text(path).split('.'), out = { ...o };
+    let at = out;
+    keys.forEach((k, i) => {
+      if (i === keys.length - 1) { if (value === undefined) delete at[k]; else at[k] = value; return; }
+      at[k] = { ...obj(at[k]) }; at = at[k];
+    });
+    return out;
+  }
+
+  // ---- The standard empty / not-set-up state ------------------------------------------------------------------------
+  /** placeholder(el, { icon, title, text, action: { label, icon, run } }): draws the shared empty state into el. */
+  function placeholder(el, spec = {}){
+    const action = spec.action && typeof spec.action.run === 'function' ? spec.action : null;
+    el.innerHTML = `<div class="fmd-placeholder"><i class="fas ${esc(spec.icon || 'fa-wand-magic-sparkles')}" aria-hidden="true"></i>${spec.title ? `<b>${esc(spec.title)}</b>` : ''}${spec.text ? `<p>${esc(spec.text)}</p>` : ''}${action ? `<button type="button" class="fmd-btn is-small" data-fmd-placeholder-action>${action.icon ? `<i class="fas ${esc(action.icon)}" aria-hidden="true"></i>` : ''}${esc(action.label)}</button>` : ''}</div>`;
+    if (action) el.querySelector('[data-fmd-placeholder-action]').addEventListener('click', () => action.run());
+  }
+
+  // ---- One tile's chrome -----------------------------------------------------------------------------------------
+  function headHtml(def, widget, L, { menu = true, edit = true } = {}){
+    const title = text(widget.title) || labelText(def?.title, L) || widget.kind;
+    return `<header class="fmd-head">${edit ? `<button type="button" class="fmd-ib fmd-grip" data-fmd-grip aria-label="${esc(L('dash_move_name', 'Move {name}', { name: title }))}" title="${esc(L('dash_drag_to_move', 'Drag to move'))}"><i class="fas fa-grip-vertical" aria-hidden="true"></i></button>` : ''}<span class="fmd-icon"><i class="fas ${esc(def?.icon || 'fa-square')}" aria-hidden="true"></i></span><h3>${esc(title)}</h3><span class="fmd-key" data-fmd-key></span><div class="fmd-tools" data-fmd-head></div>${menu ? `<button type="button" class="fmd-ib fmd-restore" data-fmd-restore aria-label="${esc(L('dash_restore_name', 'Restore {name}', { name: title }))}" title="${esc(L('dash_restore', 'Restore'))}"><i class="fas fa-chevron-down" aria-hidden="true"></i></button><button type="button" class="fmd-ib fmd-dots" data-fmd-menu aria-haspopup="menu" aria-expanded="false" aria-label="${esc(L('dash_widget_menu', '{name} options', { name: title }))}" title="${esc(L('dash_widget_options', 'Widget options'))}"><i class="fas fa-ellipsis" aria-hidden="true"></i></button>` : ''}${edit ? `<button type="button" class="fmd-ib fmd-x" data-fmd-remove aria-label="${esc(L('dash_remove_name', 'Remove {name}', { name: title }))}" title="${esc(L('dash_remove', 'Remove'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : ''}</header><div class="fmd-body"></div>${edit ? `<button type="button" class="fmd-resize" data-fmd-resize aria-label="${esc(L('dash_resize_name', 'Width of {name}', { name: title }))}" title="${esc(L('dash_drag_to_resize', 'Drag to change the width'))}"></button><span class="fmd-size" aria-hidden="true"></span>` : ''}`;
+  }
+
+  /**
+   * Draws a widget's body: the kind's mount, or its not-set-up state. Shared by the dashboard and a standalone tile.
+   * Returns { sync(ctx) } which mounts, updates or swaps to the placeholder as the widget changes.
+   */
+  function bodyController(body, def){
+    let handle = null, mode = '', style = null;
+    return {
+      get handle(){ return handle; },
+      sync(ctx){
+        const unbound = typeof def?.unbound === 'function' ? def.unbound(ctx.widget, ctx) : null;
+        if (unbound) {
+          if (handle) { try { handle.destroy?.(); } catch (_) {} handle = null; }
+          const key = JSON.stringify([unbound.icon, unbound.title, unbound.text, unbound.action?.label]);
+          if (mode !== key) { mode = key; placeholder(body, unbound); }
+          return;
+        }
+        if (mode && mode !== 'mounted') { body.innerHTML = ''; }
+        if (handle && style !== ctx.style) { try { handle.destroy?.(); } catch (_) {} handle = null; body.innerHTML = ''; body.className = 'fmd-body'; }
+        mode = 'mounted'; style = ctx.style;
+        try {
+          if (!handle) handle = def.mount(body, ctx) || {};
+          else handle.update?.(ctx);
+        } catch (error) {
+          handle = null; mode = 'failed';
+          placeholder(body, { icon: 'fa-triangle-exclamation', text: ctx.L('dash_widget_failed', 'This widget could not be shown.') });
+          console.warn('[dashboard]', ctx.widget?.kind, error);
+        }
+      },
+      resize(size){ try { handle?.resize?.(size); } catch (_) {} },
+      destroy(){ try { handle?.destroy?.(); } catch (_) {} handle = null; }
+    };
+  }
+
+  /**
+   * tile(element, { kind, widget, context, L }): one widget with the dashboard's chrome, outside a dashboard (a chat
+   * message), with no menu or edit controls. Returns { update(widget, context), destroy() }.
+   */
+  function tile(element, options = {}){
+    ensureStyles();
+    const L = options.L || plainL;
+    let widget = { ...obj(options.widget) }, context = obj(options.context);
+    const def = options.kind;
+    const wrap = document.createElement('div');
+    wrap.className = 'fmd fmd-standalone';
+    const section = document.createElement('section');
+    section.className = 'fmd-tile'; section.dataset.kind = widget.kind || '';
+    section.innerHTML = headHtml(def, widget, L, { menu: false, edit: false });
+    wrap.appendChild(section); element.replaceChildren(wrap);
+    const body = section.querySelector('.fmd-body'), ctl = bodyController(body, def);
+    const ctx = () => { const r = body.getBoundingClientRect(); return { ...context, widget, id: widget.id, kind: widget.kind, style: styleOf(def, widget), span: span(widget.span), options: obj(widget.options), size: { width: Math.round(r.width), height: Math.round(r.height) }, width: Math.round(r.width), head: section.querySelector('[data-fmd-head]'), L, esc, editing: false, relayout(){}, change(){}, placeholder: (spec) => placeholder(body, spec) }; };
+    ctl.sync(ctx());
+    let lastWidth = 0;
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { const w = Math.round(body.clientWidth); if (w === lastWidth) return; lastWidth = w; ctl.resize({ width: w, height: Math.round(body.clientHeight) }); }) : null;
+    ro?.observe(body);
+    return {
+      update(nextWidget, nextContext){ if (nextWidget) widget = { ...obj(nextWidget) }; if (nextContext) context = obj(nextContext); ctl.sync(ctx()); },
+      destroy(){ ro?.disconnect(); ctl.destroy(); wrap.remove(); }
+    };
+  }
+
+  // ---- The dashboard ---------------------------------------------------------------------------------------------
+  /**
+   * mount(element, options) → { update(), edit(on), editing(), openLibrary(at), relayout(), tile(id), destroy() }
+   * options: kinds (a registry), widgets() (the current list), onChange(nextWidgets, { action }), context(widget)
+   * (host fields merged into each widget's ctx), frame() (the scrolling area whose height the rows share; none: natural
+   * heights), L(key, fallback, vars), readOnly, max (widgets, default 24), newId(list), className, onEdit(on),
+   * library (kind ids offered; default every registered kind).
+   */
+  function mount(element, options = {}){
+    ensureStyles();
+    const kinds = options.kinds || registry();
+    const L = typeof options.L === 'function' ? options.L : plainL;
+    const max = Number(options.max) || 24;
+    const readOnly = options.readOnly === true;
+    const instances = new Map(); // id -> { kind, tile, body, ctl, titled }
+    let editing = false, menu = null, preview = null, band = 'wide', lastRects = new Map();
+    const root = document.createElement('div');
+    root.className = `fmd${options.className ? ` ${options.className}` : ''}`;
+    root.innerHTML = `<div class="fmd-editbar" role="toolbar" aria-label="${esc(L('dash_editing', 'Editing the layout'))}"><i class="fas fa-pen-ruler" aria-hidden="true"></i><b>${esc(L('dash_editing_hint', 'Drag to move, drag an edge to resize, or add widgets between them.'))}</b><button type="button" class="fmd-btn is-small" data-fmd-add><i class="fas fa-plus" aria-hidden="true"></i>${esc(L('dash_add_widget', 'Add widget'))}</button><button type="button" class="fmd-btn is-small is-primary" data-fmd-done>${esc(L('dash_done', 'Done'))}</button></div><div class="fmd-grid"></div><div class="fmd-gaps"></div>`;
+    element.replaceChildren(root);
+    const grid = root.querySelector('.fmd-grid'), gapsLayer = root.querySelector('.fmd-gaps');
+    const current = () => arr(typeof options.widgets === 'function' ? options.widgets() : options.widgets).map((w) => ({ ...w }));
+    const listNow = () => preview || current();
+    const defOf = (kind) => kinds.get(kind);
+    const titleOf = (w) => text(w.title) || labelText(defOf(w.kind)?.title, L) || w.kind;
+    const change = (next, action) => { if (!menu?.settings) closeMenu(); options.onChange?.(next.map((w) => ({ ...w })), { action }); };
+    const newId = (list) => {
+      if (typeof options.newId === 'function') return options.newId(list);
+      const ids = new Set(list.map((w) => w.id)); let n = list.length + 1; while (ids.has(`w${n}`)) n++; return `w${n}`;
+    };
+
+    function ctxFor(w, inst){
+      const r = inst.body.getBoundingClientRect();
+      const def = defOf(w.kind);
+      return {
+        ...obj(typeof options.context === 'function' ? options.context(w) : options.context),
+        widget: w, id: w.id, kind: w.kind, style: styleOf(def, w), span: span(w.span), options: obj(w.options),
+        size: { width: Math.round(r.width), height: Math.round(r.height) }, width: Math.round(r.width),
+        head: inst.tile.querySelector('[data-fmd-head]'), L, esc, editing,
+        relayout: () => scheduleRows('widget'),
+        /** A widget changes its own fields (merged; unknown fields kept). */
+        change: (patch) => { const list = current(), at = list.findIndex((x) => x.id === w.id); if (at < 0) return; list[at] = { ...list[at], ...obj(patch) }; change(list, 'widget'); },
+        placeholder: (spec) => placeholder(inst.body, spec)
+      };
+    }
+
+    // ---- Drawing ----
+    function render(){
+      const list = listNow();
+      const seen = new Set();
+      list.forEach((w, i) => {
+        seen.add(w.id);
+        let inst = instances.get(w.id);
+        if (inst && inst.kind !== w.kind) { destroyInstance(w.id); inst = null; }
+        const def = defOf(w.kind);
+        if (!inst) {
+          const tileEl = document.createElement('section');
+          tileEl.className = 'fmd-tile'; tileEl.dataset.fmdWidget = w.id;
+          tileEl.innerHTML = headHtml(def, w, L, { menu: !readOnly, edit: !readOnly });
+          inst = { kind: w.kind, tile: tileEl, body: tileEl.querySelector('.fmd-body'), ctl: null, titled: !!def, title: titleOf(w) };
+          instances.set(w.id, inst);
+          if (entering.delete(w.id) && !still()) { tileEl.classList.add('is-entering'); setTimeout(() => tileEl.classList.remove('is-entering'), 300); }
+        }
+        const t = inst.tile;
+        if (t.dataset.kind !== w.kind) t.dataset.kind = w.kind;
+        const style = styleOf(def, w);
+        if (t.dataset.style !== style) t.dataset.style = style;
+        const s = String(span(w.span)); if (t.dataset.span !== s) t.dataset.span = s;
+        if (t.classList.contains('is-min') !== !!w.minimized) t.classList.toggle('is-min', !!w.minimized);
+        if (t.classList.contains('is-grow') !== Number(obj(def?.height).grow) > 0) t.classList.toggle('is-grow', Number(obj(def?.height).grow) > 0);
+        if (expanding.delete(w.id)) { t.classList.add('is-expanding'); setTimeout(() => t.classList.remove('is-expanding'), 220); }
+        if (grid.children[i] !== t) grid.insertBefore(t, grid.children[i] || null);
+        // A tile drawn before its kind registered, or retitled, gets its chrome once (the body is kept).
+        const title = titleOf(w);
+        if ((def && !inst.titled) || inst.title !== title) {
+          inst.titled = !!def; inst.title = title;
+          const fresh = document.createElement('div'); fresh.innerHTML = headHtml(def, w, L, { menu: !readOnly, edit: !readOnly });
+          t.querySelector('.fmd-head').replaceWith(fresh.querySelector('.fmd-head'));
+        }
+        if (!def) { if (!inst.waiting) { placeholder(inst.body, { icon: 'fa-hourglass', text: L('dash_widget_loading', 'Loading…') }); inst.waiting = true; } return; }
+        if (inst.waiting) { inst.waiting = false; inst.body.innerHTML = ''; }
+        if (!inst.ctl) inst.ctl = bodyController(inst.body, def);
+        const ctx = ctxFor(w, inst);
+        const keyEl = t.querySelector('[data-fmd-key]'), key = w.minimized && typeof def.key === 'function' ? text(def.key(ctx)) : '';
+        if (keyEl && keyEl.textContent !== key) keyEl.textContent = key;
+        inst.ctl.sync(ctx);
+      });
+      for (const id of [...instances.keys()]) if (!seen.has(id)) destroyInstance(id);
+      place(list);
+      scheduleRows('render');
+    }
+    function destroyInstance(id){ const inst = instances.get(id); if (!inst) return; inst.ctl?.destroy(); bodies.unobserve?.(inst.body); inst.tile.remove(); instances.delete(id); }
+
+    /** Grid positions from the packing (written only when they change); bands from the dashboard's own width. */
+    function place(list){
+      const width = root.clientWidth || element.clientWidth || 0;
+      const nextBand = width ? bandOf(width) : band;
+      if (nextBand !== band || !root.classList.contains(`is-${band}`)) {
+        root.classList.remove('is-stack', 'is-mid', 'is-wide'); band = nextBand; root.classList.add(`is-${band}`);
+      }
+      pack(list, band).forEach((row, r) => {
+        for (const it of row.items) {
+          const t = instances.get(it.widget.id)?.tile; if (!t) continue;
+          const col = `${it.start} / span ${it.cols}`, rowPos = String(r + 1);
+          if (t.style.gridColumn !== col) t.style.gridColumn = col;
+          if (t.style.gridRow !== rowPos) t.style.gridRow = rowPos;
+          const shared = row.items.length > 1, part = span(it.widget.span) < COLS;
+          if (t.classList.contains('is-shared') !== shared) t.classList.toggle('is-shared', shared);
+          if (t.classList.contains('is-part') !== part) t.classList.toggle('is-part', part);
+          const h = `${Math.max(176, Number(obj(defOf(it.widget.kind)?.height).min) || 0)}px`;
+          if (t.style.getPropertyValue('--fmd-h') !== h) t.style.setProperty('--fmd-h', h);
+        }
+      });
+    }
+
+    // ---- FLIP: the others ease to their new places ----
+    // Where tiles are drawn now (animations included) and where the layout puts them (offsets: no transforms).
+    function rects(){ const out = new Map(); for (const [id, inst] of instances) out.set(id, inst.tile.getBoundingClientRect()); return out; }
+    function slot(t){ const base = root.getBoundingClientRect(); const left = base.left + t.offsetLeft, top = base.top + t.offsetTop; return { left, top, right: left + t.offsetWidth, bottom: top + t.offsetHeight, width: t.offsetWidth, height: t.offsetHeight }; }
+    function flip(before, skip){
+      if (still()) return;
+      for (const [id, inst] of instances) {
+        if (id === skip) continue;
+        const a = before.get(id); if (!a) continue;
+        const b = slot(inst.tile);
+        const dx = a.left - b.left, dy = a.top - b.top;
+        if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+        const t = inst.tile;
+        t.classList.remove('is-flip');
+        t.style.transform = `translate(${dx}px, ${dy}px)`;
+        t.getBoundingClientRect();
+        t.classList.add('is-flip'); t.style.transform = '';
+        clearTimeout(t._flip); t._flip = setTimeout(() => t.classList.remove('is-flip'), 220);
+      }
+    }
+    /** Draw a provisional order or set of widths (a drag in progress), easing the others into place. */
+    function showPreview(next, skip){
+      const before = rects();
+      preview = next;
+      render(); layoutRows(true);
+      flip(before, skip);
+    }
+
+    // ---- Sharing the height (docs/architecture/dashboards.md, "Height") ----
+    // Rows follow the packing. A growing row's widget gets at least its minimum (the kind's, or what its compact layout
+    // needs: handle.minHeight()), at most what its content can use (handle.preferredHeight()) first, and the rest of
+    // the height is shared by weight. Natural heights (the page scrolls) when the minimums do not fit or the panel is
+    // stacked. What a widget reports must not depend on the height it was given or its own scrollbars, or the two would
+    // chase each other; passes asked for by widgets alone that undo each other (A→B→A) are held (data-fmd-held).
+    let rowsRaf = 0, rowsSig = '', recent = [], frozen = false, widgetsKey = '', onlyWidgets = true;
+    const scheduleRows = (reason = 'render') => {
+      if (reason === 'frame') frozen = false;
+      if (reason === 'render') { const key = JSON.stringify(listNow().map((w) => [w.id, w.kind, span(w.span), !!w.minimized])); if (key !== widgetsKey) { widgetsKey = key; frozen = false; } }
+      if (reason === 'widget' && frozen) return;
+      if (reason !== 'widget') onlyWidgets = false;
+      if (!rowsRaf) rowsRaf = requestAnimationFrame(() => layoutRows());
+    };
+    const frame = () => typeof options.frame === 'function' ? options.frame() : null;
+    /**
+     * A widget's own height whatever its row gives it now (a tile is stretched to its row, or squeezed while the
+     * rows are being shared): its chrome plus its body's content, read from where the content ends.
+     */
+    function naturalHeight(inst){
+      if (!inst) return 0;
+      const t = inst.tile, body = inst.body;
+      if (t.classList.contains('is-min') || body.offsetParent === null) return t.offsetHeight;
+      return Math.ceil(t.offsetHeight - body.offsetHeight + contentHeight(body));
+    }
+    /** Where an element's content ends (its in-flow children, its padding, its min-height); the shared placeholder fills
+     *  whatever it is given, so its own content is read instead. */
+    function contentHeight(el){
+      const cs = getComputedStyle(el);
+      let end = 0;
+      for (const k of el.children) {
+        const ks = getComputedStyle(k);
+        if (ks.position === 'absolute' || ks.position === 'fixed' || ks.display === 'none') continue;
+        const h = k.classList.contains('fmd-placeholder') ? contentHeight(k) : k.offsetHeight;
+        end = Math.max(end, (k.offsetParent === el ? k.offsetTop : k.offsetTop - el.offsetTop) + h + (parseFloat(ks.marginBottom) || 0));
+      }
+      if (el.classList.contains('fmd-placeholder')) {
+        // A flex column: its children's heights, the gaps and the padding.
+        const kids = [...el.children].filter((k) => getComputedStyle(k).display !== 'none');
+        end = kids.reduce((n, k) => n + k.offsetHeight, 0) + Math.max(0, kids.length - 1) * (parseFloat(cs.rowGap) || 0) + (parseFloat(cs.paddingTop) || 0);
+      }
+      return Math.max(end + (parseFloat(cs.paddingBottom) || 0), parseFloat(cs.minHeight) || 0);
+    }
+    function layoutRows(now){
+      if (rowsRaf) { cancelAnimationFrame(rowsRaf); rowsRaf = 0; }
+      // While a drag or resize is in progress the rows keep their heights, so what is under the pointer stays put;
+      // they are shared again once it ends.
+      if (drag || sizing) return;
+      if (!onlyWidgets || now) recent = [];
+      onlyWidgets = true;
+      const list = listNow(), box = frame();
+      const rows = pack(list, band);
+      let fill = false, tracks = [];
+      if (box && band !== 'stack') {
+        const style = getComputedStyle(root), bar = root.querySelector('.fmd-editbar');
+        const avail = box.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - (editing && bar ? bar.offsetHeight + 10 : 0);
+        let fixed = (rows.length - 1) * GAP;
+        const spec = rows.map((row) => {
+          const live = row.items.map((it) => it.widget).filter((w) => !w.minimized && Number(obj(defOf(w.kind)?.height).grow) > 0);
+          if (!live.length) { const h = Math.max(0, ...row.items.map((it) => naturalHeight(instances.get(it.widget.id)))); fixed += h; return { natural: h }; }
+          let min = 0, cap = 0, weight = 0;
+          for (const w of live) {
+            const h = obj(defOf(w.kind).height), inst = instances.get(w.id), handle = inst?.ctl?.handle;
+            const over = inst ? inst.tile.offsetHeight - inst.body.offsetHeight : 0;
+            const wantMin = Number(handle?.minHeight?.()) || 0, wantMax = Number(handle?.preferredHeight?.()) || 0;
+            min = Math.max(min, Number(h.min) || 120, wantMin ? Math.ceil(over + wantMin) : 0);
+            cap = Math.max(cap, wantMax ? Math.ceil(over + wantMax) : Infinity);
+            weight = Math.max(weight, Number(h.grow));
+          }
+          return { min, cap: Math.max(cap, min), weight, h: min };
+        });
+        const grows = spec.filter((s) => !s.natural), free = avail - fixed;
+        fill = grows.length > 0 && free >= grows.reduce((n, s) => n + s.min, 0);
+        if (fill) {
+          // Every row starts at its minimum; a row that says what it can use gets that first, as far as the others'
+          // minimums allow; the rest is shared by weight among the rows that can use any height.
+          let left = free - grows.reduce((n, s) => n + s.min, 0);
+          for (const s of grows) if (Number.isFinite(s.cap)) { const more = Math.max(0, Math.min(s.cap - s.min, left)); s.h = s.min + more; left -= more; }
+          const open = grows.filter((s) => !Number.isFinite(s.cap)), share = open.length ? open : grows;
+          const weights = share.reduce((n, s) => n + s.weight, 0);
+          if (left > 1) for (const s of share) s.h += left * s.weight / weights;
+          let used = 0; grows.forEach((s, i) => { s.h = i === grows.length - 1 ? Math.floor(free - used) : Math.floor(s.h); used += s.h; });
+          tracks = spec.map((s) => `${s.natural ?? s.h}px`);
+        }
+        var height = box.clientHeight;
+      }
+      const next = fill ? JSON.stringify([tracks, height]) : '';
+      if (next !== rowsSig) {
+        const at = performance.now();
+        recent = recent.filter((r) => at - r.at < 1500);
+        if (recent.length >= 2 && recent[recent.length - 2].sig === next) { frozen = true; recent = []; root.dataset.fmdHeld = '1'; console.warn('[dashboard] layout held: two passes undid each other'); }
+        recent.push({ sig: next, at });
+        rowsSig = next;
+        root.classList.toggle('is-fill', fill);
+        root.style.height = fill ? `${height}px` : '';
+        grid.style.gridTemplateRows = fill ? tracks.join(' ') : '';
+      }
+      if (editing) drawGaps();
+    }
+
+    // ---- Edit mode: insertion points ----
+    function drawGaps(){
+      if (!editing || readOnly || preview) { gapsLayer.replaceChildren(); return; }
+      const base = root.getBoundingClientRect(), list = current();
+      if (list.length >= max) { gapsLayer.replaceChildren(); return; }
+      const rows = pack(list, band), out = [];
+      const pad = 14;
+      const boxes = rows.map((row) => row.items.map((it) => ({ it, r: instances.get(it.widget.id)?.tile.getBoundingClientRect() })).filter((x) => x.r));
+      const gridBox = grid.getBoundingClientRect();
+      boxes.forEach((row, ri) => {
+        if (!row.length) return;
+        const top = Math.min(...row.map((x) => x.r.top)), bottom = Math.max(...row.map((x) => x.r.bottom));
+        // Above the row (a new row), across the whole width.
+        const above = ri === 0 ? top - base.top - pad : (top - base.top) - GAP;
+        out.push({ cls: 'is-h', left: gridBox.left - base.left, top: above, width: gridBox.width, height: ri === 0 ? pad : GAP, at: row[0].it.index, mode: 'row', label: L('dash_insert_row', 'Add a row here') });
+        // Beside: before each widget and after the last (when the panel lets widgets sit side by side).
+        if (band !== 'stack') {
+          row.forEach((x, i) => {
+            const left = i === 0 ? gridBox.left - base.left - pad : x.r.left - base.left - GAP;
+            out.push({ cls: 'is-v', left, top: top - base.top, width: i === 0 ? pad : GAP, height: bottom - top, at: x.it.index, mode: 'beside', row: ri, label: L('dash_insert_beside', 'Add a widget here') });
+          });
+          const last = row[row.length - 1];
+          out.push({ cls: 'is-v', left: last.r.right - base.left, top: top - base.top, width: pad, height: bottom - top, at: last.it.index + 1, mode: 'beside', row: ri, label: L('dash_insert_beside', 'Add a widget here') });
+        }
+        if (ri === boxes.length - 1) out.push({ cls: 'is-h', left: gridBox.left - base.left, top: bottom - base.top, width: gridBox.width, height: pad, at: list.length, mode: 'row', label: L('dash_insert_row', 'Add a row here') });
+      });
+      const html = out.map((g) => `<button type="button" class="fmd-gap ${g.cls}" style="left:${Math.round(g.left)}px;top:${Math.round(g.top)}px;width:${Math.round(g.width)}px;height:${Math.round(g.height)}px" data-fmd-gap="${g.at}" data-fmd-gap-mode="${g.mode}" data-fmd-gap-row="${g.row ?? ''}" aria-label="${esc(g.label)}" title="${esc(g.label)}"><span><i class="fas fa-plus" aria-hidden="true"></i></span></button>`).join('');
+      if (gapsLayer.innerHTML !== html) gapsLayer.innerHTML = html;
+    }
+
+    /** Insert picked widgets at a place: a new row (each shares it), or beside widgets (the row's widths make room). */
+    function insertAt(picked, at){
+      const list = current();
+      const room = Math.max(0, max - list.length);
+      const adds = picked.slice(0, room).map((p) => {
+        const def = defOf(p.kind);
+        const w = { id: '', kind: p.kind, span: span(def?.span ?? COLS), ...(p.style ? { style: p.style } : {}), ...obj(typeof def?.create === 'function' ? def.create(p) : null) };
+        return w;
+      });
+      if (!adds.length) return;
+      for (const w of adds) { w.id = newId([...list, ...adds.filter((x) => x.id)]); entering.add(w.id); }
+      const index = Math.max(0, Math.min(list.length, Number(at?.index ?? list.length)));
+      if (at?.mode === 'beside') {
+        const rows = pack(list, 'wide');
+        const row = rows[Number(at.row)] || rows.find((r) => r.items.some((it) => it.index === index || it.index === index - 1));
+        const members = row ? row.items.map((it) => it.widget) : [];
+        const total = members.length + adds.length;
+        if (members.length && total <= 4) {
+          // Everyone on the row shares its 12 columns: the new ones an equal share, the others in proportion.
+          const each = Math.max(2, Math.round(COLS / total));
+          const rest = COLS - each * adds.length;
+          const sum = members.reduce((n, w) => n + span(w.span), 0) || 1;
+          let given = 0;
+          members.forEach((w, i) => {
+            const s = i === members.length - 1 ? rest - given : Math.max(2, Math.round(span(w.span) * rest / sum));
+            given += s;
+            const at2 = list.findIndex((x) => x.id === w.id); list[at2] = { ...list[at2], span: Math.max(2, s) };
+          });
+          adds.forEach((w) => { w.span = each; });
+        }
+      } else if (adds.length > 1) {
+        const each = Math.max(2, Math.floor(COLS / Math.min(adds.length, 4)));
+        adds.forEach((w) => { w.span = each; });
+      } else adds[0].span = COLS;
+      list.splice(index, 0, ...adds);
+      change(list, 'add');
+    }
+
+    // ---- Edit mode: drag to move ----
+    let drag = null;
+    function startDrag(event, id){
+      const inst = instances.get(id); if (!inst || event.button > 0) return;
+      event.preventDefault();
+      closeMenu();
+      const r = slot(inst.tile);
+      drag = { id, x: event.clientX, y: event.clientY, slot: { left: r.left, top: r.top }, order: current(), moved: false, pointer: event.pointerId, el: event.currentTarget };
+      try { drag.el.setPointerCapture(event.pointerId); } catch (_) {}
+      inst.tile.classList.add('is-dragging'); root.classList.add('is-busy');
+      gapsLayer.replaceChildren();
+      drop = document.createElement('div'); drop.className = 'fmd-drop'; root.appendChild(drop);
+      placeDrop();
+    }
+    let drop = null;
+    function placeDrop(){
+      if (!drag || !drop) return;
+      const base = root.getBoundingClientRect(), r = slot(instances.get(drag.id).tile);
+      Object.assign(drop.style, { left: `${r.left - base.left}px`, top: `${r.top - base.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+      drag.slotNow = { left: r.left, top: r.top };
+    }
+    function moveDrag(event){
+      if (!drag) return;
+      const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+      if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+      drag.moved = true;
+      // Where would it land: before or after the tile under the pointer (by x in a row, by y across rows).
+      const list = preview || drag.order;
+      let target = null;
+      for (const [id, inst] of instances) {
+        if (id === drag.id) continue;
+        const r = slot(inst.tile);
+        if (event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom) { target = { id, r }; break; }
+      }
+      if (target) {
+        // Before or after the tile under the pointer: by x when it is on the dragged tile's row, else by y. The middle
+        // half of a tile decides nothing, and a move that would undo the last one waits until the pointer has gone
+        // 32 px further: a preview reflows the rows, so without these the order would flip back and forth.
+        const sameRow = Math.abs(target.r.top - (drag.slotNow?.top ?? drag.slot.top)) < 4 && band !== 'stack';
+        const f = sameRow ? (event.clientX - target.r.left) / target.r.width : (event.clientY - target.r.top) / target.r.height;
+        if (f < 0.25 || f > 0.75) {
+          const next = list.filter((w) => w.id !== drag.id), me = list.find((w) => w.id === drag.id);
+          next.splice(next.findIndex((w) => w.id === target.id) + (f > 0.75 ? 1 : 0), 0, me);
+          const key = next.map((w) => w.id).join(), now = list.map((w) => w.id).join();
+          const undo = drag.prev === key && Math.hypot(event.clientX - drag.lastX, event.clientY - drag.lastY) < 32;
+          if (key !== now && !undo) {
+            drag.prev = now; drag.lastX = event.clientX; drag.lastY = event.clientY;
+            showPreview(next, drag.id); placeDrop();
+          }
+        }
+      }
+      const t = instances.get(drag.id).tile, place0 = drag.slotNow || drag.slot;
+      t.style.transform = `translate(${event.clientX - drag.x - (place0.left - drag.slot.left)}px, ${event.clientY - drag.y - (place0.top - drag.slot.top)}px)`;
+    }
+    function endDrag(cancel){
+      if (!drag) return;
+      const d = drag; drag = null;
+      try { d.el.releasePointerCapture(d.pointer); } catch (_) {}
+      const inst = instances.get(d.id);
+      const next = preview; preview = null;
+      drop?.remove(); drop = null;
+      root.classList.remove('is-busy');
+      if (inst) {
+        const t = inst.tile;
+        t.classList.remove('is-dragging');
+        if (!still()) { t.classList.add('is-settling'); setTimeout(() => t.classList.remove('is-settling'), 220); }
+        t.style.transform = '';
+      }
+      if (!cancel && next && next.map((w) => w.id).join() !== d.order.map((w) => w.id).join()) change(next, 'move');
+      else render();
+    }
+
+    // ---- Edit mode: drag an edge to resize ----
+    let sizing = null;
+    function startResize(event, id){
+      const inst = instances.get(id); if (!inst || event.button > 0 || band === 'stack') return;
+      event.preventDefault(); closeMenu();
+      const gridWidth = grid.clientWidth, col = (gridWidth - GAP * (COLS - 1)) / COLS + GAP;
+      const list = current(), w = list.find((x) => x.id === id);
+      sizing = { id, x: event.clientX, col, start: span(w.span), base: list, last: span(w.span), el: event.currentTarget, pointer: event.pointerId };
+      try { sizing.el.setPointerCapture(event.pointerId); } catch (_) {}
+      inst.tile.classList.add('is-resizing'); root.classList.add('is-busy'); gapsLayer.replaceChildren();
+      badge(inst, sizing.start);
+    }
+    const badge = (inst, n) => { const b = inst.tile.querySelector('.fmd-size'); if (b) b.textContent = `${n} / ${COLS}`; };
+    function snap(n){
+      const near = STOPS.find((s) => Math.abs(s - n) <= 0.35);
+      return near ?? Math.round(n);
+    }
+    function moveResize(event){
+      if (!sizing) return;
+      const raw = sizing.start + (event.clientX - sizing.x) / sizing.col;
+      const n = Math.max(1, Math.min(COLS, snap(raw)));
+      if (n === sizing.last) return;
+      const next = resizeIn(sizing.base, sizing.id, n, kinds);
+      const mine = span(next.find((x) => x.id === sizing.id)?.span);
+      if (mine === sizing.last) return;
+      sizing.last = mine;
+      showPreview(next, null);
+      const inst = instances.get(sizing.id); if (inst) badge(inst, mine);
+    }
+    function endResize(cancel){
+      if (!sizing) return;
+      const s = sizing; sizing = null;
+      try { s.el.releasePointerCapture(s.pointer); } catch (_) {}
+      instances.get(s.id)?.tile.classList.remove('is-resizing'); root.classList.remove('is-busy');
+      const next = preview; preview = null;
+      if (!cancel && next && s.last !== s.start) change(next, 'resize'); else render();
+    }
+    root.addEventListener('pointermove', (event) => { if (drag) moveDrag(event); else if (sizing) moveResize(event); });
+    root.addEventListener('pointerup', () => { if (drag) endDrag(false); else if (sizing) endResize(false); });
+    root.addEventListener('pointercancel', () => { if (drag) endDrag(true); else if (sizing) endResize(true); });
+    root.addEventListener('pointerdown', (event) => {
+      if (!editing || readOnly) return;
+      const tileEl = event.target.closest('.fmd-tile'); if (!tileEl) return;
+      if (event.target.closest('[data-fmd-grip]')) startDrag(event, tileEl.dataset.fmdWidget);
+      else if (event.target.closest('[data-fmd-resize]')) startResize(event, tileEl.dataset.fmdWidget);
+    });
+    // Keyboard: the grip moves with the arrow keys, the edge resizes with left and right.
+    root.addEventListener('keydown', (event) => {
+      if (!editing) return;
+      const tileEl = event.target.closest('.fmd-tile'); if (!tileEl) return;
+      const id = tileEl.dataset.fmdWidget, list = current(), at = list.findIndex((w) => w.id === id);
+      if (event.target.closest('[data-fmd-grip]') && /^Arrow/.test(event.key)) {
+        event.preventDefault();
+        const to = at + (event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1);
+        if (to < 0 || to >= list.length) return;
+        const [w] = list.splice(at, 1); list.splice(to, 0, w); change(list, 'move');
+        requestAnimationFrame(() => instances.get(id)?.tile.querySelector('[data-fmd-grip]')?.focus());
+      } else if (event.target.closest('[data-fmd-resize]') && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+        event.preventDefault();
+        const cur = span(list[at].span), stopsDown = STOPS.filter((s) => s < cur), stopsUp = STOPS.filter((s) => s > cur);
+        const n = event.key === 'ArrowLeft' ? (stopsDown[stopsDown.length - 1] ?? cur) : (stopsUp[0] ?? cur);
+        if (n !== cur) { change(resizeIn(list, id, n, kinds), 'resize'); requestAnimationFrame(() => instances.get(id)?.tile.querySelector('[data-fmd-resize]')?.focus()); }
+      }
+    });
+
+    // ---- Minimize, remove ----
+    const expanding = new Set(), entering = new Set();
+    function setMinimized(id, on){
+      const list = current(), at = list.findIndex((x) => x.id === id); if (at < 0) return;
+      const next = { ...list[at] }; if (on) next.minimized = true; else delete next.minimized;
+      list[at] = next;
+      const t = instances.get(id)?.tile;
+      if (on && t && !still()) { t.classList.add('is-collapsing'); setTimeout(() => { t.classList.remove('is-collapsing'); change(list, 'minimize'); }, 140); return; }
+      if (!on && t && !still()) expanding.add(id);
+      change(list, on ? 'minimize' : 'restore');
+    }
+    function remove(id){
+      const list = current().filter((x) => x.id !== id);
+      const t = instances.get(id)?.tile;
+      if (t && !still()) { t.classList.add('is-leaving'); setTimeout(() => change(list, 'remove'), 160); return; }
+      change(list, 'remove');
+    }
+    /** Changes made by the host land with the others easing into place (edit mode or a size change). */
+    let flipNext = false;
+
+    // ---- The ⋯ menu and the settings panel ----
+    function closeMenu(){ if (!menu) return; menu.el.remove(); menu.button?.setAttribute('aria-expanded', 'false'); menu = null; }
+    function popAt(el, anchor, width){
+      root.appendChild(el);
+      const host = root.getBoundingClientRect(), a = anchor.getBoundingClientRect();
+      const w = Math.min(width, host.width - 16);
+      el.style.width = `${w}px`;
+      el.style.left = `${Math.max(8, Math.min(a.right - host.left - w, host.width - w - 8))}px`;
+      el.style.top = `${a.bottom - host.top + 4}px`;
+    }
+    const SIZES = () => [[12, L('dash_size_full', 'Full width')], [9, L('dash_size_three_quarters', 'Three quarters')], [8, L('dash_size_two_thirds', 'Two thirds')], [6, L('dash_size_half', 'Half')], [4, L('dash_size_third', 'A third')], [3, L('dash_size_quarter', 'A quarter')]];
+    function openMenu(button, id){
+      closeMenu();
+      const list = current(), i = list.findIndex((w) => w.id === id), w = list[i]; if (!w) return;
+      const def = defOf(w.kind);
+      const el = document.createElement('div');
+      el.className = 'fmd-pop fmd-menu'; el.setAttribute('role', 'menu');
+      const item = (attrs, icon, label, cls = '') => `<button type="button" class="fmd-item${cls}" role="menuitem" ${attrs}><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(label)}</span></button>`;
+      const styles = arr(def?.styles), cur = styleOf(def, w), s = span(w.span);
+      el.innerHTML = `${styles.length > 1 ? `<h5>${esc(L('dash_style', 'Style'))}</h5>${styles.map((st) => item(`data-fmd-style="${esc(st.id)}" role="menuitemradio" aria-checked="${st.id === cur}"`, st.id === cur ? 'fa-check' : 'fa-circle fmd-blank', labelText(st.label, L) || st.id)).join('')}` : ''}
+        ${band !== 'stack' ? `<h5>${esc(L('dash_size', 'Size'))}</h5>${SIZES().filter(([n]) => n >= (Number(def?.minSpan) || 1)).map(([n, label]) => item(`data-fmd-span="${n}" role="menuitemradio" aria-checked="${n === s}"`, n === s ? 'fa-check' : 'fa-circle fmd-blank', label)).join('')}` : ''}
+        <h5>${esc(L('dash_widget', 'Widget'))}</h5>
+        ${w.minimized ? item('data-fmd-minimize="0"', 'fa-chevron-down', L('dash_restore', 'Restore')) : item('data-fmd-minimize="1"', 'fa-chevron-up', L('dash_minimize', 'Minimize'))}
+        ${def?.settings ? item('data-fmd-settings', 'fa-sliders', L('dash_settings', 'Settings…')) : ''}
+        ${i > 0 ? item('data-fmd-move="-1"', 'fa-arrow-up', L('dash_move_up', 'Move up')) : ''}
+        ${i < list.length - 1 ? item('data-fmd-move="1"', 'fa-arrow-down', L('dash_move_down', 'Move down')) : ''}
+        ${editing ? '' : item('data-fmd-edit', 'fa-pen-ruler', L('dash_edit_layout', 'Edit layout'))}
+        ${list.length > 1 ? item('data-fmd-remove-item', 'fa-trash-can', L('dash_remove', 'Remove'), ' is-danger') : ''}`;
+      popAt(el, button, 240);
+      button.setAttribute('aria-expanded', 'true');
+      menu = { el, button, id };
+      setTimeout(() => el.querySelector('[aria-checked="true"], .fmd-item')?.focus({ preventScroll: true }), 0);
+      el.addEventListener('click', (event) => {
+        const b = event.target.closest('.fmd-item'); if (!b) return;
+        const d = b.dataset, next = current(), at = next.findIndex((x) => x.id === id);
+        if (d.fmdStyle) { next[at] = { ...next[at], style: d.fmdStyle }; return change(next, 'style'); }
+        if (d.fmdSpan) { flipNext = true; return change(resizeIn(next, id, Number(d.fmdSpan), kinds), 'resize'); }
+        if (d.fmdMinimize) { closeMenu(); return setMinimized(id, d.fmdMinimize === '1'); }
+        if (d.fmdSettings !== undefined) { const anchor = menu.button; closeMenu(); return openSettings(anchor, id); }
+        if (d.fmdMove) { flipNext = true; const to = at + Number(d.fmdMove); const [x] = next.splice(at, 1); next.splice(to, 0, x); return change(next, 'move'); }
+        if (d.fmdEdit !== undefined) { closeMenu(); return setEditing(true); }
+        if (d.fmdRemoveItem !== undefined) { closeMenu(); return remove(id); }
+      });
+      el.addEventListener('keydown', (event) => {
+        const items = [...el.querySelectorAll('.fmd-item')]; const k = items.indexOf(document.activeElement);
+        if (event.key === 'ArrowDown') { event.preventDefault(); items[(k + 1) % items.length]?.focus(); }
+        else if (event.key === 'ArrowUp') { event.preventDefault(); items[(k - 1 + items.length) % items.length]?.focus(); }
+        else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); const b = menu?.button; closeMenu(); b?.focus(); }
+      });
+    }
+
+    /**
+     * Settings: the kind's fields ({ key, type: text|number|select|toggle|list, label, options|choices, placeholder })
+     * or settings(widget, ctx) returning them, drawn here; each change goes to onChange at once (the host's unsaved
+     * bar or save takes it from there). A kind may draw its own form instead: settings.render(el, widget, apply).
+     */
+    function openSettings(anchor, id){
+      closeMenu();
+      const list = current(), w = list.find((x) => x.id === id); if (!w) return;
+      const def = defOf(w.kind), inst = instances.get(id);
+      const el = document.createElement('div');
+      el.className = 'fmd-pop fmd-settings'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', L('dash_settings_name', '{name} settings', { name: titleOf(w) }));
+      el.dataset.fmdSettingsFor = id;
+      const apply = (patchFn) => { const now = current(), at = now.findIndex((x) => x.id === id); if (at < 0) return; now[at] = patchFn(now[at]); change(now, 'settings'); };
+      const spec = def?.settings;
+      el.innerHTML = `<header><b>${esc(L('dash_settings_name', '{name} settings', { name: titleOf(w) }))}</b><button type="button" class="fmd-ib" data-fmd-close aria-label="${esc(L('dash_close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></header><div class="fmd-settings-body"></div>`;
+      const bodyEl = el.querySelector('.fmd-settings-body');
+      const draw = () => {
+        const now = current().find((x) => x.id === id) || w;
+        if (typeof spec?.render === 'function') { spec.render(bodyEl, now, (next) => apply(() => ({ ...next, id }))); return; }
+        const fields = arr(typeof spec === 'function' ? spec(now, inst ? ctxFor(now, inst) : {}) : typeof spec?.fields === 'function' ? spec.fields(now, inst ? ctxFor(now, inst) : {}) : spec?.fields || spec);
+        bodyEl.innerHTML = fields.map((f, fi) => {
+          const value = getPath(now, f.key), label = esc(labelText(f.label, L));
+          if (f.type === 'toggle') return `<label class="fmd-field is-toggle"><input type="checkbox" data-fmd-field="${fi}" ${value === true || (value === undefined && f.default === true) ? 'checked' : ''}>${label}</label>`;
+          if (f.type === 'select') return `<label class="fmd-field">${label}<select data-fmd-field="${fi}">${arr(f.options).map((o) => `<option value="${esc(o.value)}" ${String(value ?? f.default ?? '') === String(o.value) ? 'selected' : ''}>${esc(labelText(o.label, L))}</option>`).join('')}</select></label>`;
+          if (f.type === 'list') {
+            const choices = arr(f.choices), on = Array.isArray(value) ? value.filter((v) => choices.some((c) => c.value === v)) : choices.filter((c) => c.default !== false).map((c) => c.value);
+            const order = [...on, ...choices.map((c) => c.value).filter((v) => !on.includes(v))];
+            return `<div class="fmd-field">${label}<div class="fmd-choices" data-fmd-list="${fi}">${order.map((v, k) => { const c = choices.find((x) => x.value === v); const isOn = on.includes(v); return `<div class="fmd-choice${isOn ? '' : ' is-off'}" data-value="${esc(v)}"><input type="checkbox" ${isOn ? 'checked' : ''} aria-label="${esc(labelText(c.label, L))}"><span>${esc(labelText(c.label, L))}</span><button type="button" class="fmd-ib" data-fmd-up ${k === 0 || !isOn ? 'disabled' : ''} aria-label="${esc(L('dash_move_up', 'Move up'))}"><i class="fas fa-arrow-up" aria-hidden="true"></i></button><button type="button" class="fmd-ib" data-fmd-down ${k >= on.length - 1 || !isOn ? 'disabled' : ''} aria-label="${esc(L('dash_move_down', 'Move down'))}"><i class="fas fa-arrow-down" aria-hidden="true"></i></button></div>`; }).join('')}</div></div>`;
+          }
+          return `<label class="fmd-field">${label}<input type="${f.type === 'number' ? 'number' : 'text'}" data-fmd-field="${fi}" value="${esc(value ?? '')}" placeholder="${esc(labelText(f.placeholder, L))}"></label>`;
+        }).join('') || `<p class="fmd-placeholder">${esc(L('dash_no_settings', 'Nothing to set here.'))}</p>`;
+        el._fields = fields;
+      };
+      draw();
+      el.addEventListener('change', (event) => {
+        const input = event.target.closest('[data-fmd-field]');
+        if (input) {
+          const f = el._fields[Number(input.dataset.fmdField)];
+          const value = f.type === 'toggle' ? input.checked : f.type === 'number' ? (input.value === '' ? undefined : Number(input.value)) : input.value === '' && f.type !== 'select' ? undefined : input.value;
+          apply((x) => setPath(x, f.key, value));
+          return;
+        }
+        const listEl = event.target.closest('[data-fmd-list]');
+        if (listEl) { const f = el._fields[Number(listEl.dataset.fmdList)]; apply((x) => setPath(x, f.key, readList(listEl))); requestAnimationFrame(draw); }
+      });
+      el.addEventListener('click', (event) => {
+        if (event.target.closest('[data-fmd-close]')) { closeMenu(); anchor?.focus?.(); return; }
+        const b = event.target.closest('[data-fmd-up], [data-fmd-down]'); if (!b) return;
+        const row = b.closest('.fmd-choice'), listEl = b.closest('[data-fmd-list]');
+        if (b.dataset.fmdUp !== undefined && row.previousElementSibling) row.parentElement.insertBefore(row, row.previousElementSibling);
+        else if (b.dataset.fmdDown !== undefined && row.nextElementSibling) row.parentElement.insertBefore(row.nextElementSibling, row);
+        const f = el._fields[Number(listEl.dataset.fmdList)]; apply((x) => setPath(x, f.key, readList(listEl))); requestAnimationFrame(draw);
+      });
+      el.addEventListener('keydown', (event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMenu(); anchor?.focus?.(); } });
+      popAt(el, anchor && root.contains(anchor) ? anchor : inst?.tile.querySelector('[data-fmd-menu]') || root, 320);
+      menu = { el, button: anchor, id, settings: true };
+      setTimeout(() => el.querySelector('input, select, button')?.focus({ preventScroll: true }), 0);
+    }
+    const readList = (listEl) => [...listEl.querySelectorAll('.fmd-choice')].filter((c) => c.querySelector('input').checked).map((c) => c.dataset.value);
+
+    // ---- The widget library ----
+    let lib = null;
+    function openLibrary(at){
+      closeLibrary(true); closeMenu();
+      const offered = arr(typeof options.library === 'function' ? options.library() : options.library).length ? arr(typeof options.library === 'function' ? options.library() : options.library).map(defOf).filter(Boolean) : kinds.list();
+      const picked = new Map(); // kind -> style
+      const scrim = document.createElement('div'); scrim.className = 'fmd-scrim';
+      const el = document.createElement('div');
+      el.className = 'fmd-lib'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', L('dash_library', 'Add widgets'));
+      const r = element.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight;
+      const width = Math.min(760, Math.max(300, Math.min(r.width, vw) - 32));
+      const left = Math.max(16, Math.min(vw - width - 16, Math.max(r.left, 0) + (Math.min(r.right, vw) - Math.max(r.left, 0) - width) / 2));
+      Object.assign(el.style, { width: `${width}px`, left: `${left}px`, top: `${Math.max(16, Math.min(Math.max(r.top, 0) + 16, vh / 4))}px` });
+      const card = (def) => {
+        const styles = arr(def.styles), title = labelText(def.title, L), desc = labelText(def.description, L);
+        const style = def.defaultStyle || styles[0]?.id || '';
+        return `<div class="fmd-card" role="button" tabindex="0" aria-pressed="false" data-fmd-kind="${esc(def.kind)}" data-fmd-pick-style="${esc(style)}"><span class="fmd-check"><i class="fas fa-check" aria-hidden="true"></i></span><span class="fmd-thumb" data-fmd-thumb>${thumbnailOf(def, style, L) || `<i class="fas ${esc(def.icon || 'fa-square')}" style="font-size:26px" aria-hidden="true"></i>`}</span><b>${esc(title)}</b>${desc ? `<small>${esc(desc)}</small>` : ''}${styles.length > 1 ? `<span class="fmd-styles" role="group" aria-label="${esc(L('dash_style', 'Style'))}">${styles.map((s) => `<button type="button" class="fmd-style" data-fmd-card-style="${esc(s.id)}" aria-pressed="${s.id === style}">${esc(labelText(s.label, L) || s.id)}</button>`).join('')}</span>` : ''}</div>`;
+      };
+      el.innerHTML = `<header><b>${esc(L('dash_library', 'Add widgets'))}</b><button type="button" class="fmd-ib" data-fmd-lib-close aria-label="${esc(L('dash_close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></header><div class="fmd-cards">${offered.map(card).join('')}</div><footer><span data-fmd-lib-count></span><button type="button" class="fmd-btn is-ghost" data-fmd-lib-close>${esc(L('dash_cancel', 'Cancel'))}</button><button type="button" class="fmd-btn is-primary" data-fmd-lib-add disabled>${esc(L('dash_add', 'Add'))}</button></footer>`;
+      document.body.append(scrim, el);
+      const sync = () => {
+        const n = picked.size, room = Math.max(0, max - current().length);
+        el.querySelector('[data-fmd-lib-count]').textContent = n > room ? L('dash_room_for', 'Room for {n} more', { n: room }) : n ? L('dash_n_picked', '{n} picked', { n }) : L('dash_pick_some', 'Pick one or more');
+        const add = el.querySelector('[data-fmd-lib-add]');
+        add.disabled = !n || !room;
+        add.textContent = n > 1 ? L('dash_add_n', 'Add {n} widgets', { n: Math.min(n, room) }) : L('dash_add_widget', 'Add widget');
+      };
+      sync();
+      const toggle = (c) => {
+        const kind = c.dataset.fmdKind;
+        if (picked.has(kind)) picked.delete(kind); else picked.set(kind, c.dataset.fmdPickStyle);
+        c.classList.toggle('is-picked', picked.has(kind)); c.setAttribute('aria-pressed', String(picked.has(kind)));
+        sync();
+      };
+      el.addEventListener('click', (event) => {
+        if (event.target.closest('[data-fmd-lib-close]')) return closeLibrary();
+        const st = event.target.closest('[data-fmd-card-style]');
+        if (st) {
+          const c = st.closest('.fmd-card'), def = defOf(c.dataset.fmdKind);
+          c.dataset.fmdPickStyle = st.dataset.fmdCardStyle;
+          c.querySelectorAll('[data-fmd-card-style]').forEach((b) => b.setAttribute('aria-pressed', String(b === st)));
+          const th = thumbnailOf(def, st.dataset.fmdCardStyle, L); if (th) c.querySelector('[data-fmd-thumb]').innerHTML = th;
+          if (picked.has(c.dataset.fmdKind)) picked.set(c.dataset.fmdKind, st.dataset.fmdCardStyle); else toggle(c);
+          return;
+        }
+        const c = event.target.closest('.fmd-card'); if (c) return toggle(c);
+        if (event.target.closest('[data-fmd-lib-add]')) {
+          const chosen = [...picked].map(([kind, style]) => ({ kind, style }));
+          closeLibrary();
+          insertAt(chosen, at);
+        }
+      });
+      el.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeLibrary(); }
+        else if ((event.key === 'Enter' || event.key === ' ') && event.target.classList?.contains('fmd-card')) { event.preventDefault(); toggle(event.target); }
+      });
+      scrim.addEventListener('pointerdown', () => closeLibrary());
+      lib = { el, scrim, back: document.activeElement };
+      gapsLayer.querySelectorAll('.fmd-gap').forEach((g) => g.classList.toggle('is-on', String(g.dataset.fmdGap) === String(at?.index) && g.dataset.fmdGapMode === at?.mode && String(g.dataset.fmdGapRow) === String(at?.row ?? '')));
+      setTimeout(() => el.querySelector('.fmd-card')?.focus({ preventScroll: true }), 0);
+    }
+    function closeLibrary(now){
+      if (!lib) return;
+      const l = lib; lib = null;
+      gapsLayer.querySelectorAll('.fmd-gap.is-on').forEach((g) => g.classList.remove('is-on'));
+      l.scrim.remove();
+      if (now || still()) l.el.remove(); else { l.el.classList.add('is-closing'); setTimeout(() => l.el.remove(), 140); }
+      if (l.back && document.contains(l.back)) l.back.focus?.({ preventScroll: true });
+    }
+
+    // ---- Edit mode on and off ----
+    function setEditing(on){
+      on = !!on && !readOnly;
+      if (on === editing) return;
+      const before = rects();
+      editing = on;
+      root.classList.toggle('is-editing', on);
+      closeMenu();
+      if (!on) { gapsLayer.replaceChildren(); closeLibrary(true); }
+      render(); layoutRows(true);
+      flip(before);
+      options.onEdit?.(on);
+      if (on) setTimeout(() => root.querySelector('[data-fmd-done]')?.focus({ preventScroll: true }), 0);
+    }
+
+    // ---- Events ----
+    root.addEventListener('click', (event) => {
+      const tileEl = event.target.closest('.fmd-tile'), id = tileEl?.dataset.fmdWidget;
+      const dots = event.target.closest('[data-fmd-menu]');
+      if (dots && id) { if (menu?.id === id && !menu.settings) closeMenu(); else openMenu(dots, id); return; }
+      if (event.target.closest('[data-fmd-restore]') && id) { setMinimized(id, false); return; }
+      if (event.target.closest('[data-fmd-remove]') && id) { remove(id); return; }
+      const gap = event.target.closest('[data-fmd-gap]');
+      if (gap) { openLibrary({ index: Number(gap.dataset.fmdGap), mode: gap.dataset.fmdGapMode, row: gap.dataset.fmdGapRow === '' ? undefined : Number(gap.dataset.fmdGapRow) }); return; }
+      if (event.target.closest('[data-fmd-add]')) { openLibrary({ index: current().length, mode: 'row' }); return; }
+      if (event.target.closest('[data-fmd-done]')) { setEditing(false); }
+    });
+    const outside = (event) => { if (menu && !menu.el.contains(event.target) && !event.target.closest?.('[data-fmd-menu]')) closeMenu(); };
+    document.addEventListener('pointerdown', outside, true);
+    const onKey = (event) => { if (event.key === 'Escape' && editing && !menu && !lib && !drag && !sizing && root.contains(document.activeElement)) setEditing(false); };
+    document.addEventListener('keydown', onKey);
+
+    // Sizes: the frame's (rows share its height) and the dashboard's own width (bands); bodies' widths for kinds that
+    // draw at a pixel width (resize(size) on their handle). A widget's own size, which this sets, never starts a pass.
+    let frameSize = '', rootWidth = 0;
+    const sizer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+      const b = frame(), size = b ? `${b.clientWidth}x${b.clientHeight}` : '';
+      const w = Math.round(root.clientWidth);
+      if (size === frameSize && w === rootWidth) return;
+      const widthChanged = w !== rootWidth;
+      frameSize = size; rootWidth = w;
+      if (widthChanged) { const before = rects(); place(listNow()); if (editing) flip(before); }
+      scheduleRows('frame');
+    }) : null;
+    sizer?.observe(root);
+    const observedFrame = frame(); if (observedFrame) sizer?.observe(observedFrame);
+    const widths = new WeakMap();
+    const bodies = typeof ResizeObserver === 'function' ? new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const body = entry.target, w = Math.round(body.clientWidth);
+        if (widths.get(body) === w) continue; widths.set(body, w);
+        for (const inst of instances.values()) if (inst.body === body) inst.ctl?.resize({ width: w, height: Math.round(body.clientHeight) });
+      }
+    }) : { observe(){}, unobserve(){}, disconnect(){} };
+    const observeBodies = () => { for (const inst of instances.values()) if (!inst.observed) { inst.observed = true; bodies.observe(inst.body); } };
+    const unregister = kinds.onChange?.(() => update());
+
+    function update(){
+      const before = flipNext || editing ? rects() : null;
+      flipNext = false;
+      render(); observeBodies();
+      if (before) { layoutRows(true); flip(before); }
+      if (menu?.settings && !root.contains(menu.el)) root.appendChild(menu.el);
+    }
+    update();
+    return {
+      update,
+      edit: (on) => setEditing(on),
+      editing: () => editing,
+      openLibrary: (at) => openLibrary(at || { index: current().length, mode: 'row' }),
+      openSettings: (id) => { const t = instances.get(id)?.tile; if (t) openSettings(t.querySelector('[data-fmd-menu]') || t, id); },
+      relayout: () => scheduleRows('widget'),
+      tile: (id) => { const inst = instances.get(id); return inst ? { el: inst.tile, body: inst.body, handle: inst.ctl?.handle || null } : null; },
+      band: () => band,
+      destroy(){
+        closeMenu(); closeLibrary(true); sizer?.disconnect(); bodies.disconnect(); unregister?.();
+        if (rowsRaf) cancelAnimationFrame(rowsRaf);
+        document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', onKey);
+        for (const id of [...instances.keys()]) destroyInstance(id);
+        root.remove();
+      }
+    };
+  }
+
+  window.FirstMateDashboard = Object.freeze({ mount, tile, registry, placeholder, span, pack, resizeIn, bandOf, COLS, STOPS, BANDS: Object.freeze({ stack: STACK_AT, mid: MID_AT }) });
+})();
