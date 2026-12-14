@@ -205,7 +205,30 @@
     root.Portal.navigation.navigate({tab:'company_settings',sub:item.section,settingsView:item.view||'',settingsEntity:'',scopeTemplateView:'',workflow:'',workflow_step:''},{source:options.source||'settings-search',ownedKeys:['tab','sub','settingsView','settingsEntity','scopeTemplateView','workflow','workflow_step']});
     setTimeout(reveal,0);return true;
   }
-  root.FirstMateSettingsSearch={get catalog(){return sourceEntries();},search,open,extract,attach,normalize,
+  /**
+   * The Settings map (GP-627): every category this person can open, its purpose and its sub-tabs, from the same index the
+   * search reads (current names: an organization's own word for a page, a category's live title once Settings is
+   * drawn). The assistant gets it as ui_context.navigation.settings and the navigator drives to { section, view }.
+   */
+  function sections(){
+    const out=new Map();
+    for(const original of sourceEntries()){
+      if(original.kind!=='section'&&original.kind!=='view')continue;
+      if(attachment&&!attachment.sections.has(original.section))continue;
+      if(excluded(original))continue;
+      const item=localized(original);
+      if(!out.has(item.section))out.set(item.section,{id:item.section,title:clean(item.tab),about:'',views:[]});
+      const section=out.get(item.section);
+      if(item.kind==='section'){section.title=clean(item.tab||item.title);section.about=clean(item.description);continue;}
+      if(item.view&&!section.views.some(view=>view.id===item.view))section.views.push({id:item.view,title:clean(item.title)});
+    }
+    // Live categories the generated index does not know yet (a page added since it was built).
+    if(attachment)for(const [id,section] of attachment.sections)if(!out.has(id))out.set(id,{id,title:clean(section.title),about:clean(section.subtitle),views:[]});
+    // A category drawn inside another (Project Scopes in Configuration) names it.
+    if(attachment)for(const section of out.values()){const parent=clean(attachment.sections.get(section.id)?.parent);if(parent&&attachment.sections.has(parent))section.parent=parent;}
+    return [...out.values()].filter(section=>section.title);
+  }
+  root.FirstMateSettingsSearch={get catalog(){return sourceEntries();},search,open,extract,attach,normalize,sections,
     registerDestination(section,resolve){destinations.set(section,resolve);notify();return()=>{if(destinations.get(section)===resolve)destinations.delete(section);};},
     registerExclusion(hide){exclusions.add(hide);notify();return()=>{exclusions.delete(hide);notify();};},
     subscribe(fn){subscriptions.add(fn);return()=>subscriptions.delete(fn);}};

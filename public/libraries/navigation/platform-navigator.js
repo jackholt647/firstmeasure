@@ -6,9 +6,11 @@
  * only switches the tab or tray.
  *
  *   where()                 the current state: { app, project, minimized_projects, modals }
- *   go(target, opts)        plays a path; resolves { arrived, steps, reason? } and never throws for "can't get there"
- *   route(steps, opts)      plays several places in order (GP-558): opts.pace 'walk' keeps at least 1 s between clicks,
- *                           a step's wait_ms holds there before the next; resolves one result per step played
+ *   go(target, opts)        plays a path; resolves { arrived, steps, reason? } and never throws for "can't get there".
+ *                           target.settings { section, view? } opens Settings and clicks its category and sub-tab (GP-627)
+ *   route(steps, opts)      plays several places in order (GP-558): every click at least 1 s after the one before
+ *                           (walk; opts.pace 'jump' only for callers that ask), a step's wait_ms holds there before the
+ *                           next; resolves one result per step played
  *   press(element, opts)    the highlight, then the action (opts.hint 'covers' | 'inline')
  *   spotlight(target, opts) points at a place without clicking (a slot item, a selector or an element)
  *   context()               a bounded snapshot sent with assistant turns (ui_context.navigation), with the labelled
@@ -46,8 +48,9 @@
     appear: 190, press: 130, actCovers: 330, actInline: 150, fade: 240,
     reduced: { actCovers: 220, actInline: 0, fade: 120 },
     settle: 90, spotlight: 6500,
-    // A route that walks (GP-558): at least this long from one click to the next, so the person can watch. Not motion,
-    // so reduced motion keeps it. A step's own wait is capped like the server's.
+    // A route that walks (GP-558): at least this long from one click to the next, so the person can watch. Every route
+    // the assistant plays walks, one place or many (GP-627). Not motion, so reduced motion keeps it. A step's own wait is
+    // capped like the server's.
     walkGap: 1000, maxWait: 60000
   };
 
@@ -422,8 +425,11 @@
     const modals = [...doc.querySelectorAll('[data-fm-modal-top]')]
       .filter((node) => !node.matches('.fm-project-window-layer') && visible(node))
       .map((node) => clean(node.getAttribute('aria-label') || node.id) || 'dialog').slice(0, 6);
+    const app = activeApp() || null;
+    const settings = app === SETTINGS_APP ? settingsWhere() : null;
     return {
-      app: activeApp() || null,
+      app,
+      ...(settings ? { settings } : {}),
       project: current ? { id: current.projectId, tab: projectTab(current) || null, tray: projectTray(current) || null, minimized: current.mode === 'minimized' } : null,
       minimized_projects: wins.filter((win) => win.mode === 'minimized').map((win) => win.projectId).filter(Boolean),
       modals
@@ -487,6 +493,8 @@
       apps: portalTabs().slice(0, 48).map((tab) => ({ id: tab.id, ...(tab.app_id ? { app_id: tab.app_id } : {}), title: clean(tab.title).slice(0, 60) })),
       project_tabs: current ? projectTabButtons(current).slice(0, 24).map((button) => ({ id: projectTabId(button), title: clean(button.getAttribute('aria-label') || button.textContent).slice(0, 60) })) : [],
       trays: current ? trayButtons(current).slice(0, 16).map((button) => clean(button.dataset.tray)) : [],
+      // Settings' categories and sub-tabs, with what each is for (GP-627), when this person has Settings.
+      ...(findApp(SETTINGS_APP) ? { settings: settingsMap().slice(0, 48).map((section) => ({ id: section.id, title: clean(section.title).slice(0, 60), ...(clean(section.about) ? { about: clean(section.about).slice(0, 140) } : {}), ...(section.parent ? { parent: section.parent } : {}), ...(section.views?.length ? { views: section.views.slice(0, 16).map((view) => ({ id: view.id, title: clean(view.title).slice(0, 60) })) } : {}) })) } : {}),
       points: points(),
       ...(lastResult ? { last: lastResult } : {})
     };
@@ -527,7 +535,8 @@
   function normalize(target = {}){
     const out = {
       app: clean(target.app), project_id: clean(target.project_id || target.projectId), tab: clean(target.tab).replace(/^project[.:]/, ''), tray: clean(target.tray),
-      focus: target.focus && typeof target.focus === 'object' ? target.focus : null
+      focus: target.focus && typeof target.focus === 'object' ? target.focus : null,
+      settings: settingsTarget(target.settings)
     };
     const slot = clean(out.focus?.slot);
     if (slot && !out.app && !out.tab) {
@@ -668,7 +677,10 @@
 
   async function openApp(tab, steps){
     if (activeApp() === tab.id) return { ok: true };
-    let link = [...doc.querySelectorAll(`#sidebarMainLinks .fm-link[data-tab="${cssEscape(tab.id)}"], .fm-link[data-tab="${cssEscape(tab.id)}"]`)].find((node) => node.isConnected) || null;
+    // A left-column link, or a launcher of the left column's icon row (Settings' gear).
+    const id = cssEscape(tab.id);
+    let link = [...doc.querySelectorAll(`#sidebarMainLinks .fm-link[data-tab="${id}"], .fm-link[data-tab="${id}"], .sidebar-launcher-icon[data-tab="${id}"], #mainSidebar button[data-tab="${id}"]`)].find((node) => node.isConnected && visible(node))
+      || [...doc.querySelectorAll(`.fm-link[data-tab="${id}"], .sidebar-launcher-icon[data-tab="${id}"]`)].find((node) => node.isConnected) || null;
     // On a phone the left column is a drawer: open it first.
     if (link && !visible(link) && phone()) {
       const menu = doc.getElementById('mobMenuBtn');
@@ -695,6 +707,109 @@
     await until(() => !doc.querySelector(`#tab_${cssEscape(tab.id)} > .fm-tab-loading`), 6000, 80);
     await sleep(TIMING.settle);
     return { ok: true };
+  }
+
+  // ── Settings (GP-627) ─────────────────────────────────────────────────────
+  // Settings is one app (tab company_settings) with categories in its own left column ([data-settings-section]) and,
+  // in some categories, a row of sub-tabs (drawn in [data-settings-subtabs-slot]). The map of both, with what each is
+  // for, is the settings search index (FirstMateSettingsSearch.sections()); the assistant names a place from it.
+
+  const SETTINGS_APP = 'company_settings';
+  const NAV_ATTRIBUTE = /^data-(?:[\w-]+-)?(?:view|subtab|subtab-value|tab|section)$/;
+  function settingsMap(){
+    try { const list = root.FirstMateSettingsSearch?.sections?.(); return Array.isArray(list) ? list : []; } catch (_) { return []; }
+  }
+  function settingsTarget(value){
+    if (!value) return null;
+    const raw = typeof value === 'string' ? { section: value } : (typeof value === 'object' ? value : {});
+    const section = clean(raw.section || raw.id), view = clean(raw.view);
+    return section ? { section, ...(view ? { view } : {}) } : null;
+  }
+  function settingsPanel(){ return doc.getElementById(`tab_${SETTINGS_APP}`) || doc.querySelector('.cs-wrap')?.closest('.fm-tabpanel') || null; }
+  function activeSettingsSection(){ return clean(settingsPanel()?.querySelector('[data-settings-pane].active')?.dataset.settingsPane); }
+  /** A category of the map by id or by the name the person sees. */
+  function findSettingsSection(value){
+    const wanted = lower(value);
+    const map = settingsMap();
+    return map.find((section) => lower(section.id) === wanted) || map.find((section) => lower(section.title) === wanted) || null;
+  }
+  function navValues(button){ return [...(button?.attributes || [])].filter((attribute) => NAV_ATTRIBUTE.test(attribute.name)).map((attribute) => attribute.value); }
+  /** The sub-tab buttons on screen: the row Settings draws over the category, else the open category's own tabs. */
+  function settingsSubtabs(){
+    const panel = settingsPanel();
+    if (!panel) return [];
+    const slot = panel.querySelector('[data-settings-subtabs-slot]:not([hidden])');
+    const pane = panel.querySelector('[data-settings-pane].active');
+    const rows = [...(slot ? slot.querySelectorAll('button,[role=tab]') : []), ...(pane ? pane.querySelectorAll('button,[role=tab]') : [])];
+    return rows.filter((button) => navValues(button).length && visible(button));
+  }
+  function settingsSubtab(view, title){
+    const buttons = settingsSubtabs();
+    const wanted = lower(view), words = lower(title);
+    return buttons.find((button) => navValues(button).some((value) => lower(value) === wanted))
+      || buttons.find((button) => [lower(button.getAttribute('aria-label')), lower(button.textContent)].some((text) => text && (text === wanted || (words && text === words))))
+      || null;
+  }
+  function settingsRouteView(){ try { return clean(root.Portal?.navigation?.read?.().settingsView); } catch (_) { return ''; } }
+  function settingsWhere(){
+    const section = activeSettingsSection();
+    if (!section) return null;
+    const view = settingsRouteView() || clean(settingsSubtabs().find(selected)?.getAttribute('data-configuration-view') || '');
+    return { section, ...(view ? { view } : {}) };
+  }
+  function settingsViewOpen(view, title){
+    if (lower(settingsRouteView()) === lower(view)) return true;
+    const button = settingsSubtab(view, title);
+    return !!button && selected(button);
+  }
+
+  /** Clicks Settings' category, then its sub-tab. Settings itself is already open. */
+  async function openSettings(target, steps, stopped){
+    // Settings draws itself when it opens.
+    await until(() => settingsPanel()?.querySelector('[data-settings-section], [data-settings-pane]'), 6000, 80);
+    const entry = findSettingsSection(target.section);
+    const sectionId = clean(entry?.id || target.section);
+    const view = entry?.views?.find((item) => lower(item.id) === lower(target.view) || lower(item.title) === lower(target.view)) || null;
+    const viewId = clean(view?.id || target.view), viewTitle = clean(view?.title);
+    const panel = settingsPanel();
+    if (!panel) return { ok: false, reason: 'settings_did_not_open' };
+    const categoryButton = (id) => [...panel.querySelectorAll(`[data-settings-section="${cssEscape(id)}"]`)].find((node) => node.isConnected) || null;
+    if (activeSettingsSection() !== sectionId) {
+      const own = categoryButton(sectionId);
+      // A category drawn inside another (Project Scopes in Configuration): its parent's button, then its own sub-tab.
+      const parentId = clean(entry?.parent);
+      const parent = !own && parentId ? categoryButton(parentId) : null;
+      if (!own && !parent && !panel.querySelector(`[data-settings-pane="${cssEscape(sectionId)}"]`)) return { ok: false, reason: 'settings_unavailable' };
+      if (parent && activeSettingsSection() !== parentId) {
+        if (visible(parent)) await press(parent, { hint: 'inline' });
+        else routeSettings({ sub: parentId });
+        await until(() => activeSettingsSection() === parentId, 3000);
+        steps.push({ step: 'settings_section', section: parentId, via: visible(parent) ? 'category' : 'route' });
+        if (stopped()) return { ok: false, reason: 'interrupted' };
+      }
+      const button = own || await until(() => settingsSubtab(sectionId, entry?.title), 2000, 60);
+      const pressable = button && visible(button);
+      if (pressable) await press(button, { hint: 'inline' });
+      else routeSettings({ sub: sectionId });
+      const ok = await until(() => activeSettingsSection() === sectionId, 4000);
+      steps.push({ step: 'settings_section', section: sectionId, via: pressable ? (own ? 'category' : 'subtab') : 'route', ok: !!ok });
+      if (!ok) return { ok: false, reason: 'settings_did_not_open' };
+      await sleep(TIMING.settle);
+    }
+    if (!viewId || stopped()) return stopped() ? { ok: false, reason: 'interrupted' } : { ok: true };
+    if (settingsViewOpen(viewId, viewTitle)) return { ok: true };
+    // A category's sub-tabs can draw a moment after it opens.
+    const button = await until(() => settingsSubtab(viewId, viewTitle), 3000, 80);
+    if (button) await press(button, { hint: 'inline' });
+    else routeSettings({ sub: sectionId, settingsView: viewId });
+    const ok = await until(() => settingsViewOpen(viewId, viewTitle), 4000);
+    steps.push({ step: 'settings_view', section: sectionId, view: viewId, via: button ? 'subtab' : 'route', ok: !!ok });
+    // A sub-tab pressed that keeps no route of its own still arrived: the press was the person's own control.
+    return ok || button ? { ok: true } : { ok: false, reason: 'settings_did_not_open' };
+  }
+  function routeSettings(params){
+    const next = { tab: SETTINGS_APP, sub: params.sub, settingsView: params.settingsView || '', settingsEntity: '' };
+    try { root.Portal?.navigation?.navigate?.(next, { source: 'agent-navigator', ownedKeys: ['tab', 'sub', 'settingsView', 'settingsEntity'] }); } catch (_) {}
   }
 
   // ── go() ─────────────────────────────────────────────────────────────────
@@ -724,7 +839,7 @@
       emit('done', result);
       return result;
     };
-    if (!target.app && !target.project_id && !target.tab && !target.tray && !target.focus) return finish(false, 'no_target');
+    if (!target.app && !target.project_id && !target.tab && !target.tray && !target.focus && !target.settings) return finish(false, 'no_target');
     clearSpotlight();
     running = true;
     // A route's later steps keep a take-over that happened between steps.
@@ -767,6 +882,17 @@
           const tray = await switchTray(opened.win, target.tray, steps);
           if (!tray.ok) return finish(false, tray.reason);
         }
+      } else if (target.settings) {
+        // Settings, then its category, then its sub-tab: each pressed as the person would (GP-627).
+        const tab = findApp(SETTINGS_APP);
+        if (!tab) return finish(false, 'app_unavailable');
+        if (!(await clearProjects(steps))) return finish(false, 'project_in_the_way');
+        if (stopped()) return finish(false, 'interrupted');
+        const app = await openApp(tab, steps);
+        if (!app.ok) return finish(false, app.reason);
+        if (stopped()) return finish(false, 'interrupted');
+        const opened = await openSettings(target.settings, steps, stopped);
+        if (!opened.ok) return finish(false, opened.reason);
       } else if (target.app) {
         const tab = findApp(target.app);
         if (!tab) return finish(false, 'app_unavailable');
@@ -805,8 +931,8 @@
   // ── route(): several places in order (GP-558) ────────────────────────────
 
   /**
-   * Plays `steps` = [{ target, label?, wait_ms? }] in order, queued like go(). opts.pace: 'walk' keeps at least
-   * TIMING.walkGap between clicks; 'jump' (the default for one step) goes straight there. A step's wait_ms holds there
+   * Plays `steps` = [{ target, label?, wait_ms? }] in order, queued like go(). opts.pace: 'walk' (the default) keeps at
+   * least TIMING.walkGap between clicks; 'jump' goes straight there. A step's wait_ms holds there
    * before the next step. Stops at the first step that does not arrive, or when the person takes over (a press
    * outside the assistant, during a step or a wait). Resolves one go() result per step played.
    */
@@ -819,7 +945,8 @@
   async function playRoute(steps, opts){
     const list = (Array.isArray(steps) ? steps : []).filter((step) => step && typeof step.target === 'object');
     const results = [];
-    const walk = opts.pace === 'walk' || (opts.pace !== 'jump' && list.length > 1);
+    // Every click at least walkGap after the one before, one place or many (GP-627); 'jump' only when a caller asks.
+    const walk = opts.pace !== 'jump';
     paceGap = walk ? TIMING.walkGap : 0; lastActAt = 0;
     routing = true; interrupted = false;
     try {
@@ -857,8 +984,8 @@
     const list = (Array.isArray(renders) ? renders : []).filter((render) => render?.type === 'platform_navigate');
     const steps = list.flatMap((render) => Array.isArray(render.steps) && render.steps.length ? render.steps : (render.target ? [{ target: render.target, label: render.label }] : []));
     if (!steps.length) return [];
-    const pace = list.find((render) => render.pace)?.pace;
-    return route(steps, { pace: list.length > 1 ? 'walk' : pace });
+    // The assistant's routes always walk, so the person sees every click and learns the way (GP-627).
+    return route(steps, { pace: 'walk' });
   }
 
   // Why a go() did not arrive, in the person's words (shown under the assistant's reply).
@@ -874,6 +1001,8 @@
     tab_did_not_open: () => globalThis.PlatformLanguage?.text("navigation","reason_tab_did_not_open","That tab did not open.") ?? "That tab did not open.",
     tray_unavailable: () => globalThis.PlatformLanguage?.text("navigation","reason_tray_unavailable","That tray is not in this project window.") ?? "That tray is not in this project window.",
     tray_did_not_open: () => globalThis.PlatformLanguage?.text("navigation","reason_tray_did_not_open","That tray did not open.") ?? "That tray did not open.",
+    settings_unavailable: () => globalThis.PlatformLanguage?.text("navigation","reason_settings_unavailable","That part of Settings is not one you have.") ?? "That part of Settings is not one you have.",
+    settings_did_not_open: () => globalThis.PlatformLanguage?.text("navigation","reason_settings_did_not_open","That part of Settings did not open.") ?? "That part of Settings did not open.",
     project_in_the_way: () => globalThis.PlatformLanguage?.text("navigation","reason_project_in_the_way","The open project could not be put away.") ?? "The open project could not be put away.",
     app_did_not_open: () => globalThis.PlatformLanguage?.text("navigation","reason_app_did_not_open","The app did not open.") ?? "The app did not open.",
     slot_not_on_screen: () => globalThis.PlatformLanguage?.text("navigation","reason_slot_not_on_screen","That place is not on screen.") ?? "That place is not on screen.",
