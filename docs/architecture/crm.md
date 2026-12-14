@@ -100,8 +100,8 @@ preferences, source spend and results. Every organization gets the base views
 answers `{ counts: { <view id>: total } }` for the rail, building each collection once for all of them (the same
 total `/query` gives, with the same access; a view the caller cannot read is left out). `/query`, `/counts` and
 `/map` send a `Server-Timing` header with the time of each read (projects, plans, nodes, milestones, rows), for
-profiling on any host. Projects are read with only the fields the CRM uses and reused per organization while
-unchanged (`crm/project-source.ts`); what is still read in full is in `docs/optimization-backlog.md`.
+profiling on any host. Projects are read with only the fields the CRM uses, and on PostgreSQL only the projects
+written since the last read are read again (`crm/project-source.ts`); what is still read in full is in `docs/optimization-backlog.md`.
 
 ## Actions on a list
 

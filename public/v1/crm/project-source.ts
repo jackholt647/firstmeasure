@@ -1,4 +1,4 @@
-import { collectionFingerprint, listDocumentFields, type JsonObject } from "../platform/storage.js";
+import { listDocumentFields, listDocumentStamps, readDocumentFieldsStamped, type JsonObject } from "../platform/storage.js";
 
 // The projects the CRM's collections are built from (crm/records.ts `crmSources`), read once per change rather than
 // once per request (docs/architecture/crm.md, "Views"; docs/optimization-backlog.md, "CRM views build every row on
@@ -6,9 +6,11 @@ import { collectionFingerprint, listDocumentFields, type JsonObject } from "../p
 //
 // - Only the fields the row builders and the access check read are fetched (CRM_PROJECT_FIELDS), not whole project
 //   documents with their reports and measurements.
-// - On PostgreSQL the list is kept per organization and reused while the collection's fingerprint is unchanged (any
-//   write, insert or delete of a project changes it: storage_postgres.ts `collectionFingerprint`). The fingerprint is
-//   read before the documents, so a write landing in between only makes the next request read again.
+// - On PostgreSQL each organization's projects are kept with the write stamp they were read at. Every request reads
+//   only the ids and stamps (storage `listDocumentStamps`), then re-reads just the projects whose stamp changed, in one
+//   query; a project that is gone is dropped. Each document carries the stamp it was read with, so a write landing
+//   between the two reads is simply read again next time. The list is in the stamps' order (newest first), as
+//   listDocuments gives it.
 // - The documents are shared between requests: the row builders only read them.
 //
 // A row builder that starts reading another project field must add it here, or it reads nothing.
@@ -27,19 +29,21 @@ export const CRM_PROJECT_FIELDS = [
 ];
 
 const KEPT = 8;
-const cache = new Map<string, { fingerprint: string; documents: Array<{ id: string; data: JsonObject }> }>();
+type Kept = Map<string, { stamp: string; document: { id: string; data: JsonObject } }>;
+const cache = new Map<string, Kept>();
 
 export async function crmProjectDocuments(org: string) {
-  const fingerprint = await collectionFingerprint(org, "projects");
-  const cached = fingerprint === null ? undefined : cache.get(org);
-  if (cached && cached.fingerprint === fingerprint) {
-    cache.delete(org); cache.set(org, cached);
-    return cached.documents;
+  const stamps = await listDocumentStamps(org, "projects");
+  if (stamps === null) return listDocumentFields(org, "projects", CRM_PROJECT_FIELDS);
+  const kept: Kept = cache.get(org) || new Map();
+  cache.delete(org); cache.set(org, kept);
+  while (cache.size > KEPT) cache.delete(cache.keys().next().value!);
+  const changed = stamps.filter(entry => kept.get(entry.id)?.stamp !== entry.stamp).map(entry => entry.id);
+  for (let i = 0; i < changed.length; i += 500) {
+    for (const row of await readDocumentFieldsStamped(org, "projects", changed.slice(i, i + 500), CRM_PROJECT_FIELDS)) kept.set(row.key, { stamp: row.stamp, document: row.document });
   }
-  const documents = await listDocumentFields(org, "projects", CRM_PROJECT_FIELDS);
-  if (fingerprint !== null) {
-    cache.delete(org); cache.set(org, { fingerprint, documents });
-    while (cache.size > KEPT) cache.delete(cache.keys().next().value!);
-  }
-  return documents;
+  const present = new Set(stamps.map(entry => entry.id));
+  for (const id of kept.keys()) if (!present.has(id)) kept.delete(id);
+  // A project removed between the two reads has no document: it is left out, as a fresh read would.
+  return stamps.flatMap(entry => { const hit = kept.get(entry.id); return hit ? [hit.document] : []; });
 }
