@@ -1297,7 +1297,9 @@
       const blocks = [];
       let run = null;
       widgets.forEach((widget) => {
-        const size = clean(widget.size) || 'md';
+        // Views now save a 12-column span (stats/layout.ts); size is the older form.
+        const span = Number(widget.span);
+        const size = clean(widget.size) || (span > 0 ? (span <= 3 ? 'sm' : span <= 6 ? 'md' : 'lg') : 'md');
         const tier = size === 'sm' ? 'sm' : size === 'md' ? 'md' : 'full';
         if (tier === 'full') {
           run = null;
