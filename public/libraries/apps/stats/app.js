@@ -204,7 +204,9 @@
       /* The dashboard is the shared renderer (platform-dashboard, docs/architecture/dashboards.md); Stats draws the bodies. */
       .st-dash .st-wbody{min-width:0;}
       .st-dash .st-wbody-scroll,.fmd-standalone .st-wbody-scroll{max-height:420px;overflow:auto;overscroll-behavior:contain;}
-      .st-dash .fmd-tools .st-period{margin:0;}
+      /* A widget's own period shares the header with its title: it truncates first, and never takes more than 40%. */
+      .st-dash .fmd-tools{flex:0 1 auto;min-width:30px;max-width:40%;}
+      .st-dash .fmd-tools .st-period{margin:0;max-width:100%;}
       /* A card's period (GP-487): quiet until wanted; a period of its own shows by name. */
       .st-period{flex:none;display:inline-flex;align-items:center;gap:5px;height:24px;max-width:60%;margin:-4px -8px -4px 0;padding:0 8px;border:0;border-radius:7px;background:transparent;color:#98a2b3;font:inherit;font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;cursor:pointer;opacity:.75;-webkit-tap-highlight-color:transparent;transition:background .15s ease,color .15s ease,opacity .15s ease;}
       .st-period span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
