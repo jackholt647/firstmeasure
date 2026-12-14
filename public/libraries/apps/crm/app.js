@@ -192,12 +192,27 @@
       return { id:'', name: L('untitled_view', 'New view'), collection, definition: { filter:{ match:'all', rules:[] }, sort:[], group_by:'', layout:'overview', columns:[] } };
     }
 
+    // Each count reads the whole collection on the server, so the counts wait for the open view's rows and then go one
+    // at a time, each after any view the person opened meanwhile: a click never queues behind the sidebar's numbers.
+    let countsRun = 0;
     async function loadCounts(){
+      const run = ++countsRun;
       const pinned = state.views.filter((v) => v.pinned).slice(0, 20);
-      await Promise.all(pinned.map(async (view) => {
+      for (const view of pinned) {
+        while (state.loading && state.pending) await state.pending;
+        if (run !== countsRun) return;
+        // The open view's own query already counted it.
+        if (view.id === state.draft?.id && state.counts[view.id] != null && !state.search) continue;
         try { const r = await api().query(orgId, { view_id: view.id, limit: 1, definition:{ group_by:'' } }); state.counts[view.id] = r.total; } catch { /* a count that fails stays blank */ }
-      }));
-      renderRail();
+        if (run !== countsRun) return;
+        showCount(view.id);
+      }
+    }
+    /** A count that arrived: only its number changes, never the rail (incremental-refresh.md). */
+    function showCount(id){
+      const el = host.querySelector(`.crm-rail [data-open-view="${CSS.escape(id)}"] .crm-rail-count`);
+      const value = String(state.counts[id] ?? '');
+      if (!el) renderRail(); else if (el.textContent !== value) el.textContent = value;
     }
 
     function openView(id, options = {}){
@@ -218,6 +233,7 @@
     async function query(options = {}){
       const draft = state.draft; if (!draft) return;
       const ticket = ++state.sequence;
+      let settled; state.pending = new Promise((resolve) => { settled = resolve; });
       state.loading = true; state.quietLoading = !!options.quiet; if (!options.quiet) renderLoading();
       const definition = normalizedDefinition(draft.definition);
       const layout = definition.layout;
@@ -232,12 +248,13 @@
         state.result = result; state.resultCollection = draft.collection; state.error = '';
         // Filter chips name fields by label, which arrive with the first result of a collection.
         if (fieldsChanged) renderFilters();
-        if (draft.id && !state.search && same(normalizedDefinition(state.saved?.definition), definition)) { state.counts[draft.id] = result.total; renderRail(); }
+        if (draft.id && !state.search && same(normalizedDefinition(state.saved?.definition), definition)) { state.counts[draft.id] = result.total; showCount(draft.id); }
       } catch (error) {
         if (ticket !== state.sequence) return;
         state.error = error?.message || L('query_failed', 'This view could not be loaded.');
       } finally {
         if (ticket === state.sequence) { state.loading = false; renderView(); }
+        settled();
       }
     }
     const defaultGroup = (collection) => collection === 'opportunities' ? 'stage_id' : collection === 'contacts' ? 'state' : collection === 'follow_ups' ? 'list_key' : 'type';
