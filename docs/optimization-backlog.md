@@ -452,8 +452,8 @@ link and user of the organization, then filters, sorts and groups in memory. Wha
 `tests/crm-scale-bench.test.ts` at 430 leads, and on dev with the routes' `Server-Timing` header):
 
 - Projects are read with only the fields the CRM uses (`crm/project-source.ts` `CRM_PROJECT_FIELDS`, not whole
-  documents with their reports) and, on PostgreSQL, reused per organization while the collection's fingerprint
-  (`collectionFingerprint`: a hash of every id and `updated_at`) is unchanged.
+  documents with their reports) and, on PostgreSQL, kept per organization with each project's write stamp: a request
+  reads the ids and stamps (`listDocumentStamps`) and re-reads only the projects that changed.
 - The funnel's milestones and the Lost lane read `work_events` through `work_events_org_type_idx`
   (`organization_id, type, created_at`) instead of every event of the organization.
 - The opportunities collection reads only open nodes that can be follow-ups and active nodes that can be stages

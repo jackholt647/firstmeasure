@@ -665,16 +665,28 @@ export async function listDocumentsAcrossOrganizations(collectionValue: string, 
   return result.rows.map((row) => ({ orgId: row.organization_id, document: asObject(row.document) }));
 }
 /**
- * A value that changes whenever any document of the collection is written, added or removed: the count and a hash of
- * every (id, updated_at). Every document write sets `updated_at = now()` (a new value per transaction), so an unchanged
- * fingerprint means the documents are as they were. One read of the rows' keys; no document is read.
+ * Every document id of the collection with its write stamp (`updated_at` in microseconds), newest first, as
+ * listDocuments orders them. Every document write sets `updated_at = now()`, a new value per transaction, so a reader
+ * that kept documents with the stamp they were read at knows exactly which changed. No document is read.
  */
-export async function collectionFingerprint(orgId: string, collectionValue: string) {
+export async function listDocumentStamps(orgId: string, collectionValue: string) {
   await ensurePostgresPlatformStorage();
   const collection = assertCollection(collectionValue);
-  const result = await queryPostgres<{ fingerprint: string }>(`SELECT count(*)::text || ':' || COALESCE(md5(string_agg(d.id || '@' || d.updated_at::text, ',' ORDER BY d.id)), '') AS fingerprint
-    FROM platform_documents d WHERE d.organization_id = $1 AND d.collection = $2`, [sanitizeId(orgId, "organization_id"), collection]);
-  return String(result.rows[0]?.fingerprint ?? "");
+  const result = await queryPostgres<{ id: string; stamp: string }>(`SELECT d.id, (extract(epoch FROM d.updated_at) * 1000000)::bigint::text AS stamp
+    FROM platform_documents d WHERE d.organization_id = $1 AND d.collection = $2 ORDER BY d.updated_at DESC`, [sanitizeId(orgId, "organization_id"), collection]);
+  return result.rows.map((row) => ({ id: String(row.id), stamp: String(row.stamp) }));
+}
+/** Named documents with only `id` and the named top-level `data` fields (as listDocumentFields), each with its stamp. */
+export async function readDocumentFieldsStamped(orgId: string, collectionValue: string, documentIds: string[], fields: string[]) {
+  await ensurePostgresPlatformStorage();
+  const collection = assertCollection(collectionValue);
+  if (!documentIds.length) return [];
+  const result = await queryPostgres<{ key: string; stamp: string; document: JsonObject }>(`SELECT d.id AS key, (extract(epoch FROM d.updated_at) * 1000000)::bigint::text AS stamp,
+      jsonb_build_object('id', d.document->'id', 'data',
+        COALESCE((SELECT jsonb_object_agg(key, value) FROM jsonb_each(d.document->'data') WHERE key = ANY($4::text[])), '{}'::jsonb)) AS document
+    FROM platform_documents d WHERE d.organization_id = $1 AND d.collection = $2 AND d.id = ANY($3::text[])`,
+  [sanitizeId(orgId, "organization_id"), collection, documentIds, fields]);
+  return result.rows.map((row) => ({ key: String(row.key), stamp: String(row.stamp), document: asObject(row.document) as { id: string; data: JsonObject } }));
 }
 /** listDocuments with only `id` and the named top-level `data` fields; absent fields are left out. */
 export async function listDocumentFields(orgId: string, collectionValue: string, fields: string[]) {
