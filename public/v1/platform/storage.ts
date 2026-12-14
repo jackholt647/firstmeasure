@@ -1362,6 +1362,16 @@ export async function listDocumentsAcrossOrganizations(collectionValue: string, 
  * The collection's documents with only `id` and the named `data` fields, in listDocuments order. For per-request
  * readers of large collections (auth reads every user of the organization): Postgres sends only those fields.
  */
+/**
+ * On PostgreSQL, a value that changes whenever any document of the collection is written, added or removed (see
+ * storage_postgres.ts); a reader may reuse what it built from the collection while it is unchanged. Null on local
+ * files, where there is nothing to compare: read the documents.
+ */
+export async function collectionFingerprint(orgId: string, collectionValue: string): Promise<string | null> {
+  if (!isFirstMeasurePostgresEnabled()) return null;
+  return (await postgresStorage()).collectionFingerprint(orgId, collectionValue);
+}
+
 export async function listDocumentFields(orgId: string, collectionValue: string, fields: string[]): Promise<Array<{ id: string; data: JsonObject }>> {
   if (isFirstMeasurePostgresEnabled()) {
     const load = async () => (await postgresStorage()).listDocumentFields(orgId, collectionValue, fields) as Promise<Array<{ id: string; data: JsonObject }>>;

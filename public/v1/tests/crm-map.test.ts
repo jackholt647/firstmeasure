@@ -216,7 +216,16 @@ function createSessionClient() {
 
 before(async () => {
   storageRoot = await mkdtemp(path.join(os.tmpdir(), "firstmate-crm-map-"));
+  // Runs on SQLite by default and on PostgreSQL through tests/run-embedded-postgres.mjs, which sets TEST_POSTGRES_URL
+  // (there the CRM's project list is reused while unchanged: crm/project-source.ts).
+  const postgresUrl = String(process.env.TEST_POSTGRES_URL || "");
+  if (postgresUrl) {
+    const pg = (await import("pg")).default;
+    const db = new pg.Client({ connectionString: postgresUrl });
+    await db.connect(); await db.query("DROP SCHEMA IF EXISTS public CASCADE"); await db.query("CREATE SCHEMA public"); await db.end();
+  }
   Object.assign(process.env, {
+    FIRSTMEASURE_DATABASE_MODE: postgresUrl ? "postgres" : "local", DATABASE_URL: postgresUrl, POSTGRES_POOL_MAX: "4", POSTGRES_AUTO_MIGRATE: "false",
     NODE_ENV: "test", PLATFORM_HEARTBEAT_DISABLED: "1", WORK_SCHEDULER_DISABLED: "1", FIRSTMEASURE_JOB_WORKERS: "0",
     PLATFORM_STORAGE_ROOT: path.join(storageRoot, "platform"), CRM_STORAGE_ROOT: path.join(storageRoot, "crm"),
     FIRSTMEASURE_STORAGE_ROOT: path.join(storageRoot, "firstmeasure"), FIRSTMEASURE_INDEX_DB_PATH: path.join(storageRoot, "firstmeasure", "projects_index.sqlite"),
@@ -230,6 +239,7 @@ after(async () => {
   if (app) await app.close();
   await closePlatformFixtureStores();
   await (await import("../platform/sql_store.js")).closeSqlStoresForTests();
+  if (process.env.TEST_POSTGRES_URL) await (await import("../src/database/postgres.js")).closePostgresPools().catch(() => undefined);
   if (storageRoot) await rm(storageRoot, { recursive: true, force: true }).catch(() => undefined);
 });
 
@@ -381,4 +391,57 @@ test("the referral partners preset: a contact board, its automations, writing a 
   const tagged = inventory.entries.find((e: any) => e.title === "Start new referral partners");
   assert.deepEqual(tagged.moves, [{ to: { kind: "field", field_key: "partner_stage", value: "new_partner", label: "Sets partner stage to “new_partner”" } }]);
   assert.ok(inventory.entries.filter((e: any) => e.group.kind === "contacts").every((e: any) => e.title && e.description));
+});
+
+test("collections built from the CRM's project fields equal those built from whole projects; counts equal /query totals", async () => {
+  const client = createSessionClient();
+  const { orgId, userId } = await register(client);
+  const { saveScopeTemplate } = await import("../scopes/storage.js");
+  await saveScopeTemplate(orgId, "default", salesTemplate() as any, { publicationAuthorId: userId });
+  const { createProject } = await import("../projects/create.js");
+  const { upsertDocument, readDocument, listDocuments } = await import("../platform/storage.js");
+  const records = await import("../crm/records.js");
+  // Projects with the fields rows read, and others they do not (a report), some won, lost, merged or in departments.
+  for (let i = 0; i < 6; i++) {
+    const project = await createProject(orgId, { data: { title: `Lead ${i}`, scope_template_id: "map_sale" } });
+    const data = (await readDocument(orgId, "projects", project.id)).data as Record<string, unknown>;
+    await upsertDocument(orgId, "projects", { id: project.id, data: {
+      ...data, address: `${i} Elm St`, customer_name: `Customer ${i}`, customer_phone: `+1513555010${i}`, tags: ["hail", `t${i}`],
+      department_ids: i % 2 ? ["dept_a"] : [], lead_source: { kind: "web_form", source_id: "src_web", referrer_contact_id: i === 1 ? "contact_x" : "" },
+      events: [{ id: `ev${i}`, title: "Inspection", event_type_default_id: "sales_appointment", start_at: new Date(Date.now() + (i - 3) * 86_400_000).toISOString(), status: "scheduled" }],
+      proposals: i === 2 ? [{ id: "pr1", status: "signed", total_cents: 1234500 }] : [], won_at: i === 2 ? new Date().toISOString() : "",
+      lost_at: i === 3 ? new Date().toISOString() : "", lost_reason: i === 3 ? "price" : "", merged_into: i === 5 ? "project_other" : "",
+      custom_field_values: { roof: { layers: i } }, custom_field_schema: { fields: [{ path: "roof.layers", label: "Layers", type: "number" }] },
+      feedback: i === 4 ? { rating: 5 } : {}, firstmeasure: { report: Array.from({ length: 50 }, (_, n) => ({ n })) }
+    } });
+  }
+  const src = await records.crmSources(orgId);
+  const whole = { ...src, projects: (await listDocuments(orgId, "projects")).map(d => ({ id: String(d.id), ...(d.data as object) })) };
+  assert.ok(JSON.stringify(src.projects).length < JSON.stringify(whole.projects).length, "only the CRM's fields are read");
+  for (const build of ["opportunityRows", "contactRows", "followUpRows", "appointmentRows"] as const) {
+    assert.deepEqual(await records[build](src, null), await records[build](whole, null), build);
+  }
+
+  const views = (await client.request("GET", `/v1/crm/organizations/${orgId}/views`)).views as any[];
+  const pinned = views.filter(v => v.pinned);
+  assert.ok(pinned.length >= 2);
+  const { counts } = await client.request("POST", `/v1/crm/organizations/${orgId}/counts`, { view_ids: [...pinned.map(v => v.id), "view_missing"] });
+  for (const view of pinned) {
+    const { total } = await client.request("POST", `/v1/crm/organizations/${orgId}/query`, { view_id: view.id, limit: 1, definition: { group_by: "" } });
+    assert.equal(counts[view.id], total, view.name);
+  }
+  assert.equal("view_missing" in counts, false);
+
+  // Built twice with nothing written: the same rows. After a write: the write shows (on PostgreSQL the project list is
+  // reused while its fingerprint is unchanged).
+  const query = () => client.request("POST", `/v1/crm/organizations/${orgId}/query`, { collection: "opportunities", limit: 100 });
+  const first = await query();
+  assert.deepEqual((await query()).rows, first.rows);
+  const target = first.rows.find((row: any) => row.title === "Lead 0");
+  const data = (await readDocument(orgId, "projects", target.project_id)).data as Record<string, unknown>;
+  await upsertDocument(orgId, "projects", { id: target.project_id, data: { ...data, title: "Lead 0 renamed" } });
+  assert.equal((await query()).rows.find((row: any) => row.project_id === target.project_id).title, "Lead 0 renamed");
+  const { deleteDocument } = await import("../platform/storage.js");
+  await deleteDocument(orgId, "projects", target.project_id);
+  assert.equal((await query()).rows.some((row: any) => row.project_id === target.project_id), false);
 });

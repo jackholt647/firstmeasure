@@ -5,6 +5,7 @@ import { isFollowUpWorkNode } from "../work/followups.js";
 import { isIntakePlan } from "../work/opportunities.js";
 import { listAllContactLinks, listAllContacts } from "../contacts/records.js";
 import { customFieldValueAtPath } from "../custom_fields/service.js";
+import { crmProjectDocuments } from "./project-source.js";
 import { hasResourcePermission } from "../workforce/department-access.js";
 import { branchScope } from "../workforce/branch-scope.js";
 
@@ -108,9 +109,10 @@ async function stageCatalog(org: string, plans: JsonObject[]) {
 }
 
 /** Shared context the collections read once per query. */
-export async function crmSources(org: string) {
+export async function crmSources(org: string, timing?: { time<T>(label: string, work: Promise<T>): Promise<T> }) {
+  const time = <T>(label: string, work: Promise<T>) => timing ? timing.time(label, work) : work;
   const [projects, plans, links, people] = await Promise.all([
-    listDocuments(org, "projects"), listPlanRecords(org, {}), listAllContactLinks(org), users(org)
+    time("projects", crmProjectDocuments(org)), time("plans", listPlanRecords(org, {})), time("contact_links", listAllContactLinks(org)), time("users", users(org))
   ]);
   const plansByProject = new Map<string, JsonObject[]>();
   for (const plan of plans) plansByProject.set(text(plan.project_id), [...(plansByProject.get(text(plan.project_id)) || []), plan]);
@@ -353,7 +355,7 @@ export async function followUpRows(src: CrmSources, ctx: PlatformAuthContext | n
   const access = rowAccess(ctx);
   const projects = new Map(src.projects.map(p => [text(p.id), p]));
   const now = Date.now(), rows: CrmRow[] = [];
-  const nodes = (await listNodeRecords(src.org, { actionable: true, open_only: true })).filter(isFollowUpWorkNode)
+  const nodes = (await listNodeRecords(src.org, { actionable: true, open_only: true, metadata_contains: "follow_up" })).filter(isFollowUpWorkNode)
     .filter(n => ["ready", "active", "pending"].includes(text(n.status)));
   for (const node of nodes) {
     const project = projects.get(text(node.project_id)) || {};

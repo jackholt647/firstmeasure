@@ -44,13 +44,37 @@ async function features(ctx: PlatformAuthContext) {
   return Object.fromEntries(keys.map((key, i) => [key.replace(/^crm\./, "").replace(/^scheduling\./, ""), values[i] === true]));
 }
 
+/**
+ * How long each read of a CRM request took, sent back as a `Server-Timing` header so the time can be told apart on
+ * any host (browser devtools, or `performance.getEntriesByType("resource")[n].serverTiming`). Durations only.
+ */
+export class CrmTiming {
+  private entries: Array<[string, number]> = [];
+  private readonly started = performance.now();
+  async time<T>(label: string, work: Promise<T> | (() => Promise<T>)): Promise<T> {
+    const t0 = performance.now();
+    try { return await (typeof work === "function" ? work() : work); }
+    finally { this.entries.push([label, performance.now() - t0]); }
+  }
+  header() {
+    const parts = this.entries.map(([label, ms]) => `${label.replace(/[^A-Za-z0-9_-]/g, "_")};dur=${ms.toFixed(1)}`);
+    return [...parts, `total;dur=${(performance.now() - this.started).toFixed(1)}`].join(", ");
+  }
+}
+
 /** The rows of one collection, for one viewer. */
-export async function collectionFor(ctx: PlatformAuthContext | null, orgId: string, collection: CrmCollection, options: { withMilestones?: boolean } = {}) {
-  const src = await crmSources(orgId);
-  if (collection === "contacts") return contactRows(src, ctx);
-  if (collection === "follow_ups") return followUpRows(src, ctx);
-  if (collection === "appointments") return appointmentRows(src, ctx);
-  const [catalog, touches, nodes, active] = await Promise.all([readSourceCatalog(orgId), lastResults(orgId), listNodeRecords(orgId, { actionable: true, open_only: true }), listNodeRecords(orgId, { status: "active" })]);
+export async function collectionFor(ctx: PlatformAuthContext | null, orgId: string, collection: CrmCollection, options: { withMilestones?: boolean; timing?: CrmTiming } = {}) {
+  const timing = options.timing || new CrmTiming();
+  const src = await timing.time("sources", crmSources(orgId, timing));
+  if (collection === "contacts") return timing.time("contact_rows", contactRows(src, ctx));
+  if (collection === "follow_ups") return timing.time("follow_up_rows", followUpRows(src, ctx));
+  if (collection === "appointments") return timing.time("appointment_rows", appointmentRows(src, ctx));
+  const [catalog, touches, nodes, active] = await Promise.all([
+    timing.time("source_catalog", readSourceCatalog(orgId)), timing.time("last_results", lastResults(orgId)),
+    // Only follow-up nodes and stage nodes are used below: the SQL narrows to rows that can be one, the filters decide.
+    timing.time("open_nodes", listNodeRecords(orgId, { actionable: true, open_only: true, metadata_contains: "follow_up" })),
+    timing.time("active_nodes", listNodeRecords(orgId, { status: "active", terminology_contains: "stage" }))
+  ]);
   // When each plan reached the stage it is in (days in stage, GP-521), keyed by plan and stage.
   const stageEntered = new Map<string, string>();
   for (const node of active) if (text(node.terminology_key).endsWith("stage") && text(node.started_at || node.ready_at)) stageEntered.set(`${text(node.plan_id)}:${text(node.template_node_id)}`, text(node.started_at || node.ready_at));
@@ -59,31 +83,31 @@ export async function collectionFor(ctx: PlatformAuthContext | null, orgId: stri
     const at = text(node.due_at), projectId = text(node.project_id);
     if (projectId && at && (!followUps.get(projectId) || at < followUps.get(projectId)!)) followUps.set(projectId, at);
   }
-  const funnel = options.withMilestones !== false ? await readFunnel(orgId) : null;
-  const milestones = funnel ? milestoneFields(await projectMilestones(orgId, funnel)) : undefined;
-  const result = await opportunityRows(src, ctx, { sources: new Map(withPaths(catalog.sources).map(s => [s.id, s])), touches, followUps, milestones, stageEntered });
+  const funnel = options.withMilestones !== false ? await timing.time("funnel", readFunnel(orgId)) : null;
+  const milestones = funnel ? milestoneFields(await timing.time("milestones", projectMilestones(orgId, funnel))) : undefined;
+  const result = await timing.time("opportunity_rows", opportunityRows(src, ctx, { sources: new Map(withPaths(catalog.sources).map(s => [s.id, s])), touches, followUps, milestones, stageEntered }));
   if (funnel) for (const m of funnel.milestones) result.fields.push({ key: `milestone.${m.id}`, label: m.label, term: m.term || undefined, type: "date", group: "funnel", groupable: false });
   return result;
 }
 
 /** The pipeline map of a view's rows: one collection read, one scope template read and one inventory read. */
-export async function readCrmMap(ctx: PlatformAuthContext, orgId: string, collection: CrmCollection, definition: JsonObject, search?: string) {
+export async function readCrmMap(ctx: PlatformAuthContext, orgId: string, collection: CrmCollection, definition: JsonObject, search?: string, timing = new CrmTiming()) {
   const { buildCrmMap } = await import("./map.js");
   const { readAutomationEntries, pinnedFieldValue } = await import("../automations/inventory.js");
   const { listScopeTemplates } = await import("../scopes/storage.js");
   const { isSalesTemplate } = await import("../scopes/categories.js");
   const [result, templates, entries, contactRules] = await Promise.all([
-    collectionFor(ctx, orgId, collection, { withMilestones: false }),
+    collectionFor(ctx, orgId, collection, { withMilestones: false, timing }),
     // Contacts read them too: a contact pipeline can hand off to a scope pipeline (the map's `linked`).
     ["opportunities", "contacts"].includes(collection) ? listScopeTemplates(orgId, "default", { include_disabled: true }).catch(() => [] as JsonObject[]) : Promise.resolve([] as JsonObject[]),
-    readAutomationEntries(orgId, "default").catch(() => []),
+    timing.time("automation_entries", readAutomationEntries(orgId, "default").catch(() => [])),
     collection === "contacts" ? readContactRules(orgId).then(contactRulesAsRules).catch(() => [] as JsonObject[]) : Promise.resolve([] as JsonObject[])
   ]);
   const { rows, definition: parsed } = matchingRows(result, { definition, search }, ctx);
   // The Lost lane counts every visible lead's loss, not only the view's rows: a view usually shows open leads.
   const { recentLosses, LOST_WINDOW_DAYS } = await import("./lost.js");
   const losses = collection === "opportunities"
-    ? await recentLosses(orgId, new Map(result.rows.map(row => [text(row.project_id), Number(row.value_cents) || 0])))
+    ? await timing.time("losses", () => recentLosses(orgId, new Map(result.rows.map(row => [text(row.project_id), Number(row.value_cents) || 0]))))
     : undefined;
   return buildCrmMap({
     collection, result, rows, definition: parsed, templates: templates as JsonObject[],
@@ -191,7 +215,7 @@ export async function registerCrmAppApi(app: FastifyInstance) {
   });
 
   /** Rows of a collection through a saved view, a definition sent by the browser (an unsaved change), or both. */
-  app.post("/organizations/:orgId/query", async request => {
+  app.post("/organizations/:orgId/query", async (request, reply) => {
     const orgId = param(request, "orgId");
     const body = z.object({
       collection: z.string().trim().max(40).optional(), view_id: z.string().trim().max(120).optional(),
@@ -203,8 +227,36 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     const collection = assertCollection(body.collection || view?.collection);
     if (!hasPermission(ctx, collectionPermission(collection))) throw badRequest("crm_collection_denied", "You cannot see that collection.");
     const definition = { ...(view?.definition || {}), ...(body.definition || {}) };
-    const result = await collectionFor(ctx, orgId, collection, { withMilestones: await can(ctx, "crm.funnel").catch(() => false) });
-    return { ok: true, collection, view_id: view?.id || "", ...runQuery(result, { definition, search: body.search, offset: body.offset, limit: body.limit }, ctx) };
+    const timing = new CrmTiming();
+    const result = await collectionFor(ctx, orgId, collection, { withMilestones: await can(ctx, "crm.funnel").catch(() => false), timing });
+    const answer = { ok: true, collection, view_id: view?.id || "", ...runQuery(result, { definition, search: body.search, offset: body.offset, limit: body.limit }, ctx) };
+    reply.header("Server-Timing", timing.header());
+    return answer;
+  });
+
+  /**
+   * How many rows each of several saved views has (the rail's counts), building each collection once for all of them.
+   * A count is the `total` /query gives for that view, with the same access; a view the caller cannot read or whose
+   * collection they cannot see is left out.
+   */
+  app.post("/organizations/:orgId/counts", async (request, reply) => {
+    const orgId = param(request, "orgId");
+    const body = z.object({ view_ids: z.array(z.string().trim().min(1).max(120)).max(40) }).strict().parse(request.body ?? {});
+    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, capability: "crm.views" });
+    const timing = new CrmTiming();
+    const withMilestones = await can(ctx, "crm.funnel").catch(() => false);
+    const views = (await Promise.all([...new Set(body.view_ids)].map(id => readView(ctx, id).catch(() => null))))
+      .filter((view): view is NonNullable<typeof view> => !!view && hasPermission(ctx, collectionPermission(view.collection)));
+    const built = new Map<string, Promise<Awaited<ReturnType<typeof collectionFor>>>>();
+    const counts: Record<string, number> = {};
+    for (const view of views) {
+      const collection = assertCollection(view.collection);
+      if (!built.has(collection)) built.set(collection, collectionFor(ctx, orgId, collection, { withMilestones, timing }));
+      try { counts[view.id] = matchingRows(await built.get(collection)!, { definition: view.definition }, ctx).rows.length; }
+      catch { /* a view whose filter no longer parses has no count, as its /query fails */ }
+    }
+    reply.header("Server-Timing", timing.header());
+    return { ok: true, counts };
   });
 
   /**
@@ -212,7 +264,7 @@ export async function registerCrmAppApi(app: FastifyInstance) {
    * /query. Counts of automations are for anyone who can query the view; the refs on its arrows only for someone who
    * can open the automations inventory (`automations_visible`).
    */
-  app.post("/organizations/:orgId/map", async request => {
+  app.post("/organizations/:orgId/map", async (request, reply) => {
     const orgId = param(request, "orgId");
     const body = z.object({
       collection: z.string().trim().max(40).optional(), view_id: z.string().trim().max(120).optional(),
@@ -224,7 +276,10 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     const collection = assertCollection(body.collection || view?.collection);
     if (!hasPermission(ctx, collectionPermission(collection))) throw badRequest("crm_collection_denied", "You cannot see that collection.");
     const definition = { ...(view?.definition || {}), ...(body.definition || {}) };
-    return { ...(await readCrmMap(ctx, orgId, collection, definition, body.search)), collection, view_id: view?.id || "" };
+    const timing = new CrmTiming();
+    const map = await readCrmMap(ctx, orgId, collection, definition, body.search, timing);
+    reply.header("Server-Timing", timing.header());
+    return { ...map, collection, view_id: view?.id || "" };
   });
 
   // ---- Results (worklists) ----
