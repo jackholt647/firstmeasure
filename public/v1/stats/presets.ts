@@ -4,6 +4,7 @@
 // built from them. Both are enumerated to the settings UI and into the stats
 // agent's manifest so it can cite and instantiate them.
 
+import { normalizeWidgetLayout } from "./layout.js";
 import type { JsonObject } from "./storage.js";
 
 export type MetricPreset = {
@@ -201,7 +202,7 @@ export const METRIC_PRESETS: MetricPreset[] = [
 ];
 
 function widget(input: JsonObject): JsonObject {
-  return { id: String(input.id), size: "md", ...input };
+  return normalizeWidgetLayout({ id: String(input.id), size: "md", ...input });
 }
 
 export const VIEW_PRESETS: ViewPreset[] = [

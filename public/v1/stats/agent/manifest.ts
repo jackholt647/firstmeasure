@@ -122,7 +122,9 @@ A dashboard view definition:
   "time_default": "this_month",
   "widgets": [
     { "id": "stable_id", "type": "kpi|line|area|bar|stacked_bar|donut|table|leaderboard|funnel|heatmap|progress",
-      "size": "sm|md|lg|xl", "title": "...", "format": "number|money|percent|days|hours|decimal",
+      "span": 6,                            // columns of the 12-column grid: 12 whole row, 6 half, 4 third, 3 quarter
+      "minimized": false,                   // shown as its title bar only
+      "title": "...", "format": "number|money|percent|days|hours|decimal",
       "time_preset": "last_12_months",
       "goal": 100000,                       // progress (and kpi): the target, in the metric's units (cents for money)
       "compare": true,                      // kpi with two metrics: the second is the comparison (shows the change)
@@ -130,6 +132,8 @@ A dashboard view definition:
       "metric": { ...spec... } }
   ]
 }
+A widget with a type and no metric is "not set up" (someone added it by hand from the widget library): set it up
+with update_widget by its id rather than adding another. The order of "widgets" is the order on the dashboard.
 Multi-series charts may use "metrics": [{ "key": "Sold", "spec": {...}, "format": "money" }, ...]
 instead of "metric" (format per series: a money column beside a count column).
 Every chart shows a hover card with each metric's value at that point. A metric
