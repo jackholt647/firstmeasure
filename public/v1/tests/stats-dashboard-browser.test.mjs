@@ -137,6 +137,35 @@ test('Edit layout: add a table from the library, minimize and change a type, eac
   await page.close();
 });
 
+test('a widget\'s period menu opens above the tiles in the shared popover layer and saves its pick', async () => {
+  const page = await open(1280, 700);
+  await page.click('.fmd-tile[data-fmd-widget="reps"] [data-st-period="reps"]');
+  await page.waitForSelector('.fmd-layer .st-period-pop');
+  const placed = await page.evaluate(() => {
+    const pop = document.querySelector('.st-period-pop'), tile = document.querySelector('.fmd-tile[data-fmd-widget="reps"]');
+    const p = pop.getBoundingClientRect(), t = tile.getBoundingClientRect();
+    const top = document.elementFromPoint(p.left + p.width / 2, p.top + Math.min(20, p.height / 2));
+    return { inLayer: !!pop.closest('.fmd-layer'), inTile: tile.contains(pop), width: Math.round(p.width), onTop: pop.contains(top), within: p.right <= innerWidth && p.bottom <= innerHeight && p.left >= 0 && p.top >= 0, tileBottom: t.bottom };
+  });
+  assert.equal(placed.inLayer, true);
+  assert.equal(placed.inTile, false, 'never inside the tile that would clip it');
+  assert.ok(placed.width > 150, 'it has its own width');
+  assert.equal(placed.onTop, true, 'drawn over the widgets');
+  assert.equal(placed.within, true, 'inside the window');
+  await shot(page, 'stats-dash-period-menu');
+  await page.click('.st-period-pop [data-period="last_month"]');
+  await page.waitForFunction(() => window.saves.some((save) => save.definition.widgets.find((w) => w.id === 'reps')?.time_preset === 'last_month'));
+  assert.equal(await page.$('.st-period-pop'), null, 'the pick closes it');
+  // Escape closes it too.
+  await page.click('.fmd-tile[data-fmd-widget="leads"] [data-st-period="leads"]');
+  await page.waitForSelector('.fmd-layer .st-period-pop');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.$('.st-period-pop'), null);
+  assert.equal(await page.getAttribute('[data-st-period="leads"]', 'aria-expanded'), 'false');
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
 test('a narrow panel stacks every widget', async () => {
   const page = await open(560, 900);
   const by = await boxes(page);
