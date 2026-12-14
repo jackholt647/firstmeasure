@@ -447,26 +447,35 @@ contacts. (docs/architecture/contacts.md)
 
 ## CRM views build every row on every query
 
-**Today.** A CRM query (`crm/records.ts`, `crm/views.ts` `runQuery`) reads every project, plan, contact link and user
-of the organization, builds a row for each, then filters, sorts and groups in memory; the opportunities collection
-also reads every open actionable node for next follow-ups, every active node for days in stage, every result for last touch, and (`crm/funnel.ts`
-`projectMilestones`) every work event of the funnel's types, plus every node when a step names a scope step. The rail
-counts run one such query per pinned view, and the funnel report builds the whole opportunities collection. The
+**Today.** A CRM query (`crm/records.ts`, `crm/views.ts` `runQuery`) builds a row for every project, plan, contact
+link and user of the organization, then filters, sorts and groups in memory. What was cut on 2026-12-14 (measured with
+`tests/crm-scale-bench.test.ts` at 430 leads, and on dev with the routes' `Server-Timing` header):
+
+- Projects are read with only the fields the CRM uses (`crm/project-source.ts` `CRM_PROJECT_FIELDS`, not whole
+  documents with their reports) and, on PostgreSQL, reused per organization while the collection's fingerprint
+  (`collectionFingerprint`: a hash of every id and `updated_at`) is unchanged.
+- The funnel's milestones and the Lost lane read `work_events` through `work_events_org_type_idx`
+  (`organization_id, type, created_at`) instead of every event of the organization.
+- The opportunities collection reads only open nodes that can be follow-ups and active nodes that can be stages
+  (`metadata_contains` / `terminology_contains`, a superset the code still filters).
+- The rail's counts are one request (`POST .../counts`) that builds each collection once for every pinned view.
+- The Lost lane reads its lost plans and their nodes in one query each.
+
+Still full reads on every query: every plan, contact link and user; every open follow-up node; every result for last
+touch; every work event of the funnel's types (now by index); every node when a funnel step names a scope step. The
 overview's pipeline map (`POST .../map`, `crm/map.ts`) builds the collection once more per view drawn, and reads the
 whole automations inventory (every scope template, rule, flow and connection) to count automations per stage; the
-inventory is not cached between requests. Its Lost lane (`crm/lost.ts`) reads the organization's work events of the
-last 30 days (filtered to `opportunity.lost`), then each lost plan and its nodes one at a time.
+inventory is not cached between requests.
 
 **Where the change goes.** Keep the row builders as the one definition of a row, and make them incremental: a
 `crm_rows` table per collection refreshed from the domain events that change a row (project and plan writes,
 `work_events`, results), with an index on the fields views filter and sort on most (state, stage, source, dates). A
 query whose filter only names indexed fields selects from the table; anything else falls back to today's scan. The
-milestone read becomes a per-project milestone table written when a matching work event is processed; the Lost lane
-reads an index on `work_events(organization_id, type, created_at)` and the lost plans' stage nodes in one query. Add a test that
+milestone read becomes a per-project milestone table written when a matching work event is processed. Add a test that
 runs every preset view both ways and compares rows.
 
-**Why it can wait.** Organizations on the platform have hundreds to a few thousand projects; a query takes tens of
-milliseconds there. Worth doing when a view takes over half a second, starting with the rail counts.
+**Why it can wait.** After the cuts above a query at 430 leads is dominated by the remaining reads (see the bench).
+Worth doing when an organization passes a few thousand leads or a view takes over half a second on dev again.
 (docs/architecture/crm.md, "Views")
 
 ## Sticker hover copies the wall edits

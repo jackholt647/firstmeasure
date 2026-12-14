@@ -96,6 +96,13 @@ preferences, source spend and results. Every organization gets the base views
 (`crm/presets.ts`, `BASE_VIEWS`) on first load; presets install views by a stable
 `preset_key`, never overwrite one, and a preset view someone deleted stays deleted.
 
+**Reading views.** `POST .../query` answers one view (rows, groups, total); `POST .../counts` with `{ view_ids }`
+answers `{ counts: { <view id>: total } }` for the rail, building each collection once for all of them (the same
+total `/query` gives, with the same access; a view the caller cannot read is left out). `/query`, `/counts` and
+`/map` send a `Server-Timing` header with the time of each read (projects, plans, nodes, milestones, rows), for
+profiling on any host. Projects are read with only the fields the CRM uses and reused per organization while
+unchanged (`crm/project-source.ts`); what is still read in full is in `docs/optimization-backlog.md`.
+
 ## Actions on a list
 
 The CRM is built around one idea: take a set of leads or contacts and do something

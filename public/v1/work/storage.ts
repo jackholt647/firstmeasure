@@ -50,7 +50,7 @@ export function getWorkDatabase() {
   const nextPath = resolvedDatabasePath();
   if (database && databasePath === nextPath) return database;
   void closeWorkDatabase();
-  database = openSqlStore({ id: "work", schemaVersion: 7, filename: nextPath, initialize: initializeSchema });
+  database = openSqlStore({ id: "work", schemaVersion: 8, filename: nextPath, initialize: initializeSchema });
   databasePath = nextPath;
   return database;
 }
@@ -299,6 +299,9 @@ async function initializeSchema(db: SqlStore) {
     (await db.exec("CREATE INDEX IF NOT EXISTS work_events_inflight_idx ON work_events(organization_id) WHERE status = 'processing'"));
   }
   (await db.exec("CREATE INDEX IF NOT EXISTS work_events_org_created_idx ON work_events(organization_id, created_at DESC)"));
+  // Reads of one kind of event across a company (the CRM funnel's milestones, the overview's Lost lane) come off this
+  // index instead of reading every event the company has had.
+  (await db.exec("CREATE INDEX IF NOT EXISTS work_events_org_type_idx ON work_events(organization_id, type, created_at)"));
   (await db.exec("CREATE INDEX IF NOT EXISTS work_events_plan_idx ON work_events(organization_id, plan_id, created_at DESC) WHERE plan_id IS NOT NULL"));
   (await db.exec("CREATE INDEX IF NOT EXISTS work_events_node_idx ON work_events(organization_id, node_id, created_at DESC) WHERE node_id IS NOT NULL"));
   // stats/sync.ts reads MAX(event_sequence) and the next page after a cursor per
@@ -494,6 +497,12 @@ export async function listNodeRecords(orgId: string, options: JsonObject = {}) {
   if (options.actionable === true) where.push("actionable = 1");
   if (options.show_in_todo_list === true) where.push("show_in_todo_list = 1");
   if (options.open_only === true) where.push("status NOT IN ('completed','skipped','canceled')");
+  // Narrowing hints: only rows whose stored text contains the value (a superset the caller still filters exactly).
+  for (const [column, value] of [["metadata_json", options.metadata_contains], ["terminology_key", options.terminology_contains]] as const) {
+    if (!cleanText(value)) continue;
+    where.push(`${column} LIKE ?`);
+    params.push(`%${cleanText(value)}%`);
+  }
   return (await getWorkDatabase().prepare(`SELECT * FROM work_nodes WHERE ${where.join(" AND ")} ORDER BY depth ASC, sort_order ASC, created_at ASC`).all(...params)).map(nodeFromRow);
 }
 

@@ -664,6 +664,18 @@ export async function listDocumentsAcrossOrganizations(collectionValue: string, 
     JOIN platform_organizations o ON o.id = d.organization_id WHERE ${where} ORDER BY d.updated_at DESC`, values);
   return result.rows.map((row) => ({ orgId: row.organization_id, document: asObject(row.document) }));
 }
+/**
+ * A value that changes whenever any document of the collection is written, added or removed: the count and a hash of
+ * every (id, updated_at). Every document write sets `updated_at = now()` (a new value per transaction), so an unchanged
+ * fingerprint means the documents are as they were. One read of the rows' keys; no document is read.
+ */
+export async function collectionFingerprint(orgId: string, collectionValue: string) {
+  await ensurePostgresPlatformStorage();
+  const collection = assertCollection(collectionValue);
+  const result = await queryPostgres<{ fingerprint: string }>(`SELECT count(*)::text || ':' || COALESCE(md5(string_agg(d.id || '@' || d.updated_at::text, ',' ORDER BY d.id)), '') AS fingerprint
+    FROM platform_documents d WHERE d.organization_id = $1 AND d.collection = $2`, [sanitizeId(orgId, "organization_id"), collection]);
+  return String(result.rows[0]?.fingerprint ?? "");
+}
 /** listDocuments with only `id` and the named top-level `data` fields; absent fields are left out. */
 export async function listDocumentFields(orgId: string, collectionValue: string, fields: string[]) {
   await ensurePostgresPlatformStorage();

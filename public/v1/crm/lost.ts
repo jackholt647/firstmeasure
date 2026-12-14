@@ -1,5 +1,5 @@
 import type { JsonObject } from "../platform/storage.js";
-import { getWorkDatabase, listNodeRecords, readPlanRecord } from "../work/storage.js";
+import { getWorkDatabase, nodeFromRow, planFromRow } from "../work/storage.js";
 
 // Lost leads for the CRM overview's Lost lane (docs/architecture/crm-overview.md, "Lost lane"). A loss is the
 // `opportunity.lost` work event `setOpportunityOutcome` emits for each sales plan it closes; nothing is stored for the
@@ -40,8 +40,8 @@ export function lostStage(plan: JsonObject, nodes: JsonObject[]): string | null 
 
 /**
  * Sales plans marked lost in the last `days` days, one record per plan, for projects `valueOf` knows (the viewer's
- * visible opportunity rows: branch and department access). Reads the window's `opportunity.lost` events, then each
- * lost plan and its nodes.
+ * visible opportunity rows: branch and department access). Reads the window's `opportunity.lost` events, then the lost
+ * plans and their nodes in one read each.
  */
 export async function recentLosses(orgId: string, valueOf: Map<string, number>, options: { days?: number; now?: number } = {}): Promise<LostRecord[]> {
   const since = new Date((options.now ?? Date.now()) - (options.days ?? LOST_WINDOW_DAYS) * DAY).toISOString();
@@ -49,15 +49,27 @@ export async function recentLosses(orgId: string, valueOf: Map<string, number>, 
     WHERE organization_id=? AND type='opportunity.lost' AND created_at>=? AND plan_id IS NOT NULL AND plan_id<>'' ORDER BY created_at`).all(orgId, since) as JsonObject[];
   const latest = new Map<string, JsonObject>();
   for (const event of events) if (valueOf.has(text(event.project_id))) latest.set(text(event.plan_id), event);
-  const records = await Promise.all([...latest.values()].map(async (event): Promise<LostRecord | null> => {
-    const plan = await readPlanRecord(orgId, text(event.plan_id));
+  // The lost plans and their stage nodes, each in one read (in chunks, to bound the statement).
+  const ids = [...latest.keys()];
+  const plans = new Map<string, JsonObject>(), nodesByPlan = new Map<string, JsonObject[]>();
+  for (let i = 0; i < ids.length; i += 500) {
+    const chunk = ids.slice(i, i + 500), marks = chunk.map(() => "?").join(",");
+    for (const row of await getWorkDatabase().prepare(`SELECT * FROM work_plans WHERE organization_id=? AND id IN (${marks})`).all(orgId, ...chunk)) {
+      const plan = planFromRow(row); plans.set(text(plan.id), plan);
+    }
+    for (const row of await getWorkDatabase().prepare(`SELECT * FROM work_nodes WHERE organization_id=? AND plan_id IN (${marks}) ORDER BY depth ASC, sort_order ASC, created_at ASC`).all(orgId, ...chunk)) {
+      const node = nodeFromRow(row); nodesByPlan.set(text(node.plan_id), [...(nodesByPlan.get(text(node.plan_id)) || []), node]);
+    }
+  }
+  const records = [...latest.values()].map((event): LostRecord | null => {
+    const plan = plans.get(text(event.plan_id));
     if (!plan || plan.sales !== true || text(plan.outcome) !== "lost" || !text(plan.template_id)) return null;
     const reason = text(parse(event.payload_json).reason || plan.outcome_reason);
     return {
       plan_id: text(plan.id), project_id: text(event.project_id), template_id: text(plan.template_id),
-      stage_id: lostStage(plan, await listNodeRecords(orgId, { plan_id: text(plan.id) })),
+      stage_id: lostStage(plan, nodesByPlan.get(text(plan.id)) || []),
       reason: reason === "lost" ? "" : reason, value_cents: valueOf.get(text(event.project_id)) || 0, at: text(event.created_at)
     };
-  }));
+  });
   return records.filter((record): record is LostRecord => !!record);
 }
