@@ -202,14 +202,17 @@
         while (state.loading && state.pending) await state.pending;
         if (run !== countsRun || !pinned.length) return;
         let counts = null;
-        try { counts = (await api().counts(orgId, pinned.map((v) => v.id)))?.counts || {}; } catch { return; /* counts that fail stay blank */ }
+        // A failed /counts (an older server, a hiccup) falls back to one /query per view below.
+        try { counts = (await api().counts(orgId, pinned.map((v) => v.id)))?.counts || {}; } catch { counts = null; }
         if (run !== countsRun) return;
-        for (const view of pinned) {
-          // The open view's own query is newer than this answer when it landed meanwhile.
-          if (view.id === state.draft?.id && state.loading) continue;
-          if (Number.isFinite(counts[view.id])) { state.counts[view.id] = counts[view.id]; showCount(view.id); }
+        if (counts) {
+          for (const view of pinned) {
+            // The open view's own query is newer than this answer when it landed meanwhile.
+            if (view.id === state.draft?.id && state.loading) continue;
+            if (Number.isFinite(counts[view.id])) { state.counts[view.id] = counts[view.id]; showCount(view.id); }
+          }
+          return;
         }
-        return;
       }
       for (const view of pinned) {
         while (state.loading && state.pending) await state.pending;
