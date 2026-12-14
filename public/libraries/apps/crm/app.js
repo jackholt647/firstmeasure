@@ -192,12 +192,25 @@
       return { id:'', name: L('untitled_view', 'New view'), collection, definition: { filter:{ match:'all', rules:[] }, sort:[], group_by:'', layout:'overview', columns:[] } };
     }
 
-    // Each count reads the whole collection on the server, so the counts wait for the open view's rows and then go one
-    // at a time, each after any view the person opened meanwhile: a click never queues behind the sidebar's numbers.
+    // The counts wait for the open view's rows, so a click never queues behind the sidebar's numbers, and then come in
+    // one request (/counts builds each collection once). A view left out of the answer keeps a blank count.
     let countsRun = 0;
     async function loadCounts(){
       const run = ++countsRun;
       const pinned = state.views.filter((v) => v.pinned).slice(0, 20);
+      if (api().counts) {
+        while (state.loading && state.pending) await state.pending;
+        if (run !== countsRun || !pinned.length) return;
+        let counts = null;
+        try { counts = (await api().counts(orgId, pinned.map((v) => v.id)))?.counts || {}; } catch { return; /* counts that fail stay blank */ }
+        if (run !== countsRun) return;
+        for (const view of pinned) {
+          // The open view's own query is newer than this answer when it landed meanwhile.
+          if (view.id === state.draft?.id && state.loading) continue;
+          if (Number.isFinite(counts[view.id])) { state.counts[view.id] = counts[view.id]; showCount(view.id); }
+        }
+        return;
+      }
       for (const view of pinned) {
         while (state.loading && state.pending) await state.pending;
         if (run !== countsRun) return;

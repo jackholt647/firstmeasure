@@ -1060,6 +1060,8 @@
     deleteView(orgId, viewId){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/views/${enc(viewId)}`), { method:'DELETE' }); },
     setViewPreference(orgId, viewId, preference = {}){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/views/${enc(viewId)}/preference`), { method:'PUT', body:preference }); },
     query(orgId, body = {}){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/query`), { method:'POST', body }); },
+    /* How many rows each saved view has (the views menu's numbers): one request, each collection built once. */
+    counts(orgId, viewIds = []){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/counts`), { method:'POST', body:{ view_ids: viewIds } }); },
     /* The person's private assistant conversation behind the CRM tab's magic button (FM-551). */
     assistantConversation(orgId){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/assistant/conversation`), { method:'POST', body:{} }); },
     recordResult(orgId, result = {}){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/results`), { method:'POST', body:result }); },
