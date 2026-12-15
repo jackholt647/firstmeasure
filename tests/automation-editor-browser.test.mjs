@@ -586,3 +586,32 @@ test('lead routing in a window: open({ target: { source_id } }) is the form alon
     assert.match(await page.locator('.fmae-overlay .fmae-solo-head h2').innerText(), /Lead routing/);
   });
 });
+
+test('lead routing: what happens next (the organization rules on lead.received for this source), each opening by its ref', async () => {
+  const rules = [
+    { ref: 'A-X1', title: 'Assign web leads to Dana', enabled: true, words: { when: 'When a new lead arrives', then: ['Assign it to Dana'] }, edit: { where: 'rules', rule_id: 'r1' }, match: 'this_source' },
+    { ref: 'A-T2', title: '', enabled: false, words: { when: 'When a new lead arrives', then: ['Tag it storm'] }, edit: { where: 'rules', rule_id: 'r2' }, match: 'every_source' }
+  ];
+  await routingPage({ width: 1280, height: 900 }, async (page) => {
+    await mountRouting(page);
+    await page.waitForSelector('#popover [data-ae-r-next]');
+    const items = (await page.locator('#popover [data-ae-r-open]').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
+    assert.deepEqual(items, ['Assign web leads to Dana When a new lead arrives: Assign it to Dana', 'When a new lead arrives: Tag it storm off Every source']);
+    await shot(page, 'routing-next');
+    // By default it opens the editor by ref, over the page.
+    await page.click('#popover [data-ae-r-open="A-X1"]');
+    await page.waitForSelector('.fmae-overlay [data-ae-summary]');
+    assert.match(await page.locator('.fmae-overlay [data-ae-summary]').innerText(), /Reminder text/);
+  }, { routing: ROUTING({ rules }) });
+  await routingPage({ width: 1280, height: 900 }, async (page) => {
+    await page.evaluate(() => {
+      window.__opened = [];
+      const host = document.createElement('div'); host.id = 'popover'; document.body.appendChild(host);
+      window.FirstMateAutomationEditor.mount(host, { organizationId: 'org_test', compact: true, agent: false, target: { source_id: 'src_free' }, onOpenAutomation: (ref) => window.__opened.push(ref) });
+    });
+    await page.waitForSelector('#popover [data-ae-r-next]');
+    await page.click('#popover [data-ae-r-open="A-T2"]');
+    assert.deepEqual(await page.evaluate(() => window.__opened), ['A-T2'], 'a host opens it its own way');
+    assert.equal(await page.locator('.fmae-overlay').count(), 0);
+  }, { routing: ROUTING({ rules }) });
+});
