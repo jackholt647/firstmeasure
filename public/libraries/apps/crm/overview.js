@@ -491,9 +491,10 @@
   const isTransition = (entry) => arr(entry.moves).length > 0;
 
   // ---- The hover card (stages and edges) ----------------------------------------------------------------------------
-  /** Where a card or menu may be drawn: the CRM's content (below its header), then the whole CRM app, never the
-   * portal's side bar or a docked assistant beside it; the window when the overview is hosted elsewhere. */
-  const boundsOf = (el) => { const content = el.closest('.crm-content'); return [content, content?.closest('.crm-main')?.parentElement].filter(Boolean); };
+  /** Where a card or menu may be drawn: the CRM's content (below its header), then its main column with the header;
+   * never the portal's side bar, the CRM's rail (where the assistant docks) or its record drawer; the window when the
+   * overview is hosted elsewhere. */
+  const boundsOf = (el) => { const content = el.closest('.crm-content'); return [content, content?.closest('.crm-main')].filter(Boolean); };
 
   function cardController(root, ctxRef){
     // The card is drawn in the dashboard's popover layer (FirstMateDashboard.popover), above every tile, so it is never
