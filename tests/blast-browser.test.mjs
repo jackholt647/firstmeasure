@@ -69,15 +69,15 @@ ${agent ? '<script src="/libraries/doc-markdown/firstmate-markdown.js"></script>
 <script src="/libraries/blast/blast.js"></script>
 </head><body></body></html>`;
 
-function server({ setup = 'ready' } = {}){
-  const log = { recipients: [], conversations: [], runs: [], audience: [], control: [] };
+function server({ setup = 'ready', schedule = false } = {}){
+  const log = { recipients: [], conversations: [], runs: [], audience: [], control: [], actions: [] };
   const json = (status, body) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
   let reports = 0, audienceCount = 0;
   return {
     log,
     handle(request){
       const url = new URL(request.url()), p = url.pathname, method = request.method();
-      if (p === '/v1/comms/organizations/org_test/blast/setup') return json(200, { ok: true, channel: url.searchParams.get('channel'), status: setup, reason: setup === 'ready' ? '' : 'no_line', senders: setup === 'ready' ? [{ id: 'line1', label: 'Main line', address: '+15135550100' }] : [] });
+      if (p === '/v1/comms/organizations/org_test/blast/setup') return json(200, { ok: true, channel: url.searchParams.get('channel'), status: setup, schedule, reason: setup === 'ready' ? '' : 'no_line', senders: setup === 'ready' ? [{ id: 'line1', label: 'Main line', address: '+15135550100' }] : [] });
       if (p === '/v1/comms/organizations/org_test/blast/recipients') {
         const body = request.postDataJSON(); log.recipients.push(body);
         const seen = new Set();
@@ -90,6 +90,7 @@ function server({ setup = 'ready' } = {}){
         });
         return json(200, { ok: true, channel: body.channel, recipients });
       }
+      if (p === '/v1/crm/organizations/org_test/schedule-actions' && method === 'POST') { log.actions.push(request.postDataJSON()); return json(200, { ok: true, action: { id: 'sact_1' } }); }
       if (p === '/v1/flows/organizations/org_test/agentic/blast/conversation') { log.conversations.push(request.postDataJSON()); return json(200, { ok: true, thread: { id: 'thr_bl', title: 'Text blast' }, flow: FLOW }); }
       const run = p.match(/^\/v1\/comms\/organizations\/org_test\/list-email\/runs\/([^/]+)(\/[a-z]+)?$/);
       if (run) {
@@ -195,6 +196,9 @@ test('a text blast: who is left out and why, unticking, the phone bubble, and th
     await page.click(`${F} [data-bl-send]`);
     assert.match(await page.locator(`${F} [data-bl-error]`).innerText(), /contact\.first_name/);
     await page.fill(`${F} [data-bl-body]`, 'Hi {{first_name}}, storm crews are nearby this week.');
+    // Until scheduled blasts live on schedule events, it sends now only.
+    assert.equal(await page.locator(`${F} [data-bl-mode]`).count(), 0);
+    assert.equal(await page.locator(`${F} [data-bl-now]`).count(), 1);
     // Send: confirm first, then the broadcast with only the ticked people.
     assert.match(await page.locator(`${F} [data-bl-send]`).innerText(), /Text 2 people/);
     await page.click(`${F} [data-bl-send]`);
@@ -217,7 +221,7 @@ test('a text blast: who is left out and why, unticking, the phone bubble, and th
   });
 });
 
-test('an email blast: subject, body and the unsubscribe footer in the preview, scheduled for later through the email run', async () => {
+test('an email blast: subject, body and the unsubscribe footer in the preview, scheduled on a schedule event (the one clock)', async () => {
   await withPage({ width: 1280, height: 860 }, async (page, api) => {
     await openBlast(page, 'email', { agent: false });
     await page.waitForSelector(`${F} [data-bl-count]`);
@@ -244,12 +248,16 @@ test('an email blast: subject, body and the unsubscribe footer in the preview, s
     assert.equal(api.log.runs.length, 1);
     assert.equal(api.log.runs[0].subject, 'After the storm, {{first_name}}');
     assert.match(api.log.runs[0].footer, /stop getting marketing email/);
-    assert.equal(Date.parse(api.log.runs[0].scheduled_for), Date.parse(new Date(at).toISOString()));
+    assert.equal(api.log.runs[0].scheduled_for, '', 'the writer never gets a time: the event is the clock');
     assert.deepEqual(api.log.audience[0].contacts.map((c) => c.contact_id), ['c_ann', 'c_bob', 'c_di']);
-    assert.deepEqual(api.log.control.map((c) => c.action), ['start']);
-    assert.equal((await page.evaluate(() => window.__result)).status, 'scheduled');
+    assert.deepEqual(api.log.control, [], 'prepared, not started');
+    assert.equal(api.log.actions.length, 1);
+    assert.deepEqual({ ...api.log.actions[0], label: undefined }, { type_id: 'marketing_email', label: undefined, input: {}, audience: { kind: 'broadcast', channel: 'email', run_id: api.log.runs[0].id }, start_at: new Date(at).toISOString(), repeat: null });
+    const scheduled = await page.evaluate(() => window.__result);
+    assert.equal(scheduled.status, 'scheduled');
+    assert.equal(scheduled.id, api.log.runs[0].id);
     assert.equal(await page.evaluate(() => window.__invokes.length), 0, 'no text was involved');
-  });
+  }, { schedule: true });
 });
 
 test('needs setup: nothing opens and the result says so, for the menu\'s Set up pill', async () => {

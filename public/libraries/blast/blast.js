@@ -32,7 +32,8 @@
   if (root.FirstMateBlast) return;
   const SCRIPT_SRC = document.currentScript?.src || '';
   const FLOW_ID = 'blast', WIDGET = 'blast', DRAFT_RENDER = 'blast_draft';
-  const FLOWS_VERSION = '20261215-blast1';
+  const FLOWS_VERSION = '20261215-ae4';  // fast open, preload and onError (docs/architecture/flows.md, "Fast open")
+  const SCHEDULE_TYPES = { sms: 'marketing_text', email: 'marketing_email' };
   const MERGE_FIELDS = ['first_name', 'last_name', 'name', 'company_name'];
   const SMS_MAX = 1600, SUBJECT_MAX = 300, EMAIL_MAX = 20000, CHUNK = 500;
   const text = (v) => String(v ?? '').trim();
@@ -134,7 +135,7 @@
   async function check({ channel, organizationId, orgId } = {}){
     const org = text(organizationId || orgId || root.__APP?.userOrgId || root.__APP?.orgId);
     const ch = channel === 'email' ? 'email' : 'sms';
-    try { const answer = await comms(org, `/blast/setup?channel=${ch}`); return { status: text(answer.status) || 'ready', reason: text(answer.reason), channel: ch, senders: arr(answer.senders) }; }
+    try { const answer = await comms(org, `/blast/setup?channel=${ch}`); if (answer.status === 'ready') void preload(org); return { status: text(answer.status) || 'ready', reason: text(answer.reason), channel: ch, senders: arr(answer.senders), schedule: answer.schedule === true }; }
     catch (error) { if ([401, 403].includes(Number(error?.status))) return { status: 'not_allowed', reason: 'permission', channel: ch, senders: [] }; throw error; }
   }
   async function loadRecipients(orgId, channel, subjects){
@@ -143,34 +144,33 @@
     return mergeRecipients(parts);
   }
   /**
-   * Sends (or schedules) one blast through the existing writer and resolves to `{ id, kind }`. Only `contacts` (the ticked
-   * people) are added. A draft that fails before it starts is canceled, so nothing half-made is left behind.
+   * Sends (or schedules) one blast through the existing writer and resolves to `{ id, kind, event_id? }`. Only `contacts`
+   * (the ticked people) are added. Now: the draft is written and started. At a time: the draft is written and left
+   * unstarted (the writer never gets a time) and a schedule action event is made whose sweep starts it when it comes due
+   * (docs/architecture/schedule-events.md: the event is the one clock, so moving or deleting it moves or cancels the
+   * send). A draft that fails before it starts or is scheduled is canceled, so nothing half-made is left behind.
    */
   async function launch({ orgId, channel, contacts, message, scheduledFor, sender, label }){
     const id = `bl${uid()}`.slice(0, 40);
-    if (channel === 'sms') {
-      let revision = 0;
-      try {
-        const saved = await invoke(orgId, 'phone-marketing.broadcast.save', id, { label, sender_identity_id: sender.id, template: message.body, ...(sender.schedule ? { schedule: sender.schedule } : {}), timezone_mode: 'contact', unknown_timezone: 'fallback', scheduled_for: scheduledFor || '', revision });
-        revision = saved.revision;
-        for (const part of chunked(contacts)) revision = (await invoke(orgId, 'phone-marketing.broadcast.audience.add', id, { contacts: part, revision })).revision;
-        await invoke(orgId, 'phone-marketing.broadcast.control', id, { action: 'start', revision, confirmed: true });
-        return { id, kind: 'text' };
-      } catch (error) {
-        if (revision) void invoke(orgId, 'phone-marketing.broadcast.control', id, { action: 'cancel', revision, confirmed: true }).catch(() => {});
-        throw error;
-      }
-    }
-    const runPath = (suffix = '') => `/list-email/runs/${enc(id)}${suffix}`;
+    const sms = channel === 'sms', runPath = (suffix = '') => `/list-email/runs/${enc(id)}${suffix}`;
+    const control = (action, revision) => sms ? invoke(orgId, 'phone-marketing.broadcast.control', id, { action, revision, confirmed: true }) : comms(orgId, runPath('/control'), { method: 'POST', body: { action, revision, confirmed: true } });
     let revision = 0;
     try {
-      const saved = await comms(orgId, runPath(), { method: 'PUT', body: { label, subject: message.subject, body: message.body, footer: L('email_footer', 'To stop getting marketing email from us, use this link:'), scheduled_for: scheduledFor || '', revision } });
-      revision = saved.run.revision;
-      for (const part of chunked(contacts)) revision = (await comms(orgId, runPath('/audience'), { method: 'POST', body: { contacts: part, revision } })).revision;
-      await comms(orgId, runPath('/control'), { method: 'POST', body: { action: 'start', revision, confirmed: true } });
-      return { id, kind: 'email' };
+      if (sms) {
+        revision = (await invoke(orgId, 'phone-marketing.broadcast.save', id, { label, sender_identity_id: sender.id, template: message.body, ...(sender.schedule ? { schedule: sender.schedule } : {}), timezone_mode: 'contact', unknown_timezone: 'fallback', scheduled_for: '', revision })).revision;
+        for (const part of chunked(contacts)) revision = (await invoke(orgId, 'phone-marketing.broadcast.audience.add', id, { contacts: part, revision })).revision;
+      } else {
+        revision = (await comms(orgId, runPath(), { method: 'PUT', body: { label, subject: message.subject, body: message.body, footer: L('email_footer', 'To stop getting marketing email from us, use this link:'), scheduled_for: '', revision } })).run.revision;
+        for (const part of chunked(contacts)) revision = (await comms(orgId, runPath('/audience'), { method: 'POST', body: { contacts: part, revision } })).revision;
+      }
+      if (scheduledFor) {
+        const made = await api().request(v1(`crm/organizations/${enc(orgId)}/schedule-actions`), { method: 'POST', body: { type_id: SCHEDULE_TYPES[channel], label, input: {}, audience: { kind: 'broadcast', channel, run_id: id }, start_at: scheduledFor, repeat: null } });
+        return { id, kind: sms ? 'text' : 'email', event_id: text(made?.action?.id || made?.id) };
+      }
+      await control('start', revision);
+      return { id, kind: sms ? 'text' : 'email' };
     } catch (error) {
-      if (revision) void comms(orgId, runPath('/control'), { method: 'POST', body: { action: 'cancel', revision, confirmed: true } }).catch(() => {});
+      if (revision) void Promise.resolve(control('cancel', revision)).catch(() => {});
       throw error;
     }
   }
@@ -307,7 +307,7 @@
     const state = {
       channel, rows: [], unticked: new Set(), listOpen: false, outOpen: false, loading: true, error: '', note: '',
       message: { subject: '', body: '' }, previewAt: 0, when: { mode: 'now', at: '' }, senders: arr(options.senders), senderId: '',
-      phase: 'compose', launched: null, progress: null, sendError: '', destroyed: false
+      phase: 'compose', launched: null, progress: null, sendError: '', destroyed: false, canSchedule: options.schedule === true
     };
     state.senderId = text(state.senders[0]?.id);
     let settle; const result = new Promise((resolve) => { settle = resolve; });
@@ -375,10 +375,10 @@
       const local = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
       return `<section class="fmbl-card" data-bl-when aria-labelledby="fmblWhen">
         <div class="fmbl-card-head"><h3 id="fmblWhen">${esc(L('when', 'When'))}</h3></div>
-        <div class="fmbl-when" role="group" aria-labelledby="fmblWhen">
+        ${state.canSchedule ? `<div class="fmbl-when" role="group" aria-labelledby="fmblWhen">
           <button type="button" class="fmbl-seg" data-bl-mode="now" aria-pressed="${state.when.mode === 'now'}" ${locked ? 'disabled' : ''}><i class="fas fa-paper-plane" aria-hidden="true"></i>${esc(L('now', 'Send now'))}</button>
           <button type="button" class="fmbl-seg" data-bl-mode="later" aria-pressed="${state.when.mode === 'later'}" ${locked ? 'disabled' : ''}><i class="fas fa-clock" aria-hidden="true"></i>${esc(L('later', 'Schedule'))}</button>
-        </div>
+        </div>` : `<p class="fmbl-note" data-bl-now><i class="fas fa-paper-plane" aria-hidden="true"></i> ${esc(L('now_only', 'It goes out as soon as you press Send.'))}</p>`}
         ${state.when.mode === 'later' ? `<label class="fmbl-field">${esc(L('at', 'Date and time'))}<input type="datetime-local" data-bl-at min="${local(min)}" value="${esc(state.when.at)}" ${locked ? 'disabled' : ''}></label>` : ''}
         ${isSms ? `<p class="fmbl-note">${esc(L('sms_rules', 'Texts go out at the pace your line allows, during your sending hours.'))}</p>` : ''}
       </section>`;
@@ -401,7 +401,7 @@
     function progressHtml(){
       const launched = state.launched, p = state.progress;
       if (launched?.scheduledFor && Date.parse(launched.scheduledFor) > Date.now() && !(p && (p.sent || p.failed))) {
-        return `<section class="fmbl-card" data-bl-progress><p class="fmbl-progress" data-bl-scheduled><i class="fas fa-clock" aria-hidden="true"></i> ${esc(L('scheduled', 'Scheduled for {time}', { time: dateTime(launched.scheduledFor) }))}</p><p class="fmbl-note">${esc(L('scheduled_note', '{people} will get it then. You can see it under Past sends.', { people: people(launched.recipients) }))}</p></section>`;
+        return `<section class="fmbl-card" data-bl-progress><p class="fmbl-progress" data-bl-scheduled><i class="fas fa-clock" aria-hidden="true"></i> ${esc(L('scheduled', 'Scheduled for {time}', { time: dateTime(launched.scheduledFor) }))}</p><p class="fmbl-note">${esc(L('scheduled_note_event', '{people} will get it then. It is on the schedule: move or delete it there to change or cancel it.', { people: people(launched.recipients) }))}</p></section>`;
       }
       const total = p?.total || launched?.recipients || 0, sent = p?.sent || 0, failed = p?.failed || 0, skipped = p?.skipped || 0;
       const pct = (n) => total ? Math.min(100, Math.round((n / total) * 100)) : 0;
@@ -456,7 +456,7 @@
       if (b.hasAttribute('data-bl-list')) { state.listOpen = !state.listOpen; draw(); return; }
       if (b.hasAttribute('data-bl-out-toggle')) { state.outOpen = !state.outOpen; draw(); return; }
       if (b.hasAttribute('data-bl-prev') || b.hasAttribute('data-bl-next')) { const n = included().length; state.previewAt = (state.previewAt + (b.hasAttribute('data-bl-next') ? 1 : -1) + n) % n; redrawLive(); return; }
-      if (b.dataset.blMode) { state.when.mode = b.dataset.blMode === 'later' ? 'later' : 'now'; state.error = ''; draw(); if (state.when.mode === 'later') el.querySelector('[data-bl-at]')?.focus(); return; }
+      if (b.dataset.blMode && state.canSchedule) { state.when.mode = b.dataset.blMode === 'later' ? 'later' : 'now'; state.error = ''; draw(); if (state.when.mode === 'later') el.querySelector('[data-bl-at]')?.focus(); return; }
       if (b.hasAttribute('data-bl-send')) { askToSend(); return; }
       if (b.hasAttribute('data-bl-back')) { state.phase = 'compose'; state.sendError = ''; draw(); return; }
       if (b.hasAttribute('data-bl-go')) { void send(); }
@@ -554,10 +554,11 @@
   }
   const needPlayer = () => need('flows/agentic.js', () => !!root.FirstMateAgenticFlow?.open, FLOWS_VERSION).then(() => root.FirstMateAgenticFlow);
   const isNarrow = (el) => (el?.getBoundingClientRect?.().width || root.innerWidth) < 720;
-  async function agentAvailable(orgId, key){
-    if (!root.PlatformAssistant?.workspace || !root.PlatformAPI?.request) return false;
-    try { await root.PlatformAPI.request(v1(`flows/organizations/${enc(orgId)}/agentic/${FLOW_ID}/conversation`), { method: 'POST', body: { blast_key: key } }); return true; }
-    catch (_) { return false; }
+  /** Gets a blast ready to open at once (the player and the flow); a menu calls it when Text or Email becomes likely. */
+  function preload(orgId){
+    orgId = text(orgId || root.__APP?.userOrgId || root.__APP?.orgId);
+    if (!orgId || !root.PlatformAssistant?.workspace) return Promise.resolve();
+    return needPlayer().then((Flow) => Flow?.preload?.(orgId, FLOW_ID)).then(() => undefined, () => undefined);
   }
   const titleOf = (channel) => channel === 'email' ? L('title_email', 'Email blast') : L('title_sms', 'Text blast');
 
@@ -566,29 +567,31 @@
     const orgId = text(options.organizationId || options.orgId || root.__APP?.userOrgId || root.__APP?.orgId);
     if (!orgId) throw new Error('An organization is required.');
     const channel = options.channel === 'email' ? 'email' : 'sms';
-    let form = null, player = null, watch = null, destroyed = false, settle;
+    let form = null, player = null, watch = null, destroyed = false, failedOver = false, settle;
     const result = new Promise((resolve) => { settle = resolve; });
     const adopt = (f) => { form = f; f.result.then((r) => settle(r)); };
-    const solo = (headed, extra) => {
+    /** The form alone: a new one, or (`body` given) the one already drawn, moved out of a player that could not open. */
+    const solo = (headed, extra, body = null) => {
       const box = document.createElement('div');
       box.className = 'fmbl-solo';
       if (headed) box.innerHTML = `<div class="fmbl-solo-head"><h2>${esc(titleOf(channel))}</h2>${close ? `<button type="button" class="fmbl-btn is-link" data-bl-close aria-label="${esc(L('close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : ''}</div>`;
-      const body = document.createElement('div');
+      const fresh = !body;
+      body = body || document.createElement('div');
       box.append(body); el.replaceChildren(box);
       box.querySelector('[data-bl-close]')?.addEventListener('click', () => close?.());
-      adopt(createForm(body, { ...options, ...extra }));
+      if (fresh) adopt(createForm(body, { ...options, ...extra })); else form?.refresh();
     };
     const start = async () => {
       // Not set up: nothing is drawn; the caller's Set up pill runs the channel's setup flow (this flow never sets up).
       const setup = options.setup || await check({ channel, organizationId: orgId });
       if (destroyed) return;
       if (setup.status !== 'ready') { settle({ status: setup.status === 'not_allowed' ? 'not_allowed' : 'needs_setup', channel, reason: text(setup.reason) }); return; }
-      const extra = { senders: arr(setup.senders) };
+      const extra = { senders: arr(setup.senders), schedule: setup.schedule === true };
       const key = `${channel}.${shortId()}`;
-      if (options.agent === false || !(await agentAvailable(orgId, key).catch(() => false))) { if (!destroyed) solo(inSheet, extra); return; }
-      if (destroyed) return;
+      if (options.agent === false || !root.PlatformAssistant?.workspace) { if (!destroyed) solo(inSheet, extra); return; }
       const Flow = await needPlayer().catch(() => null);
       if (!Flow || destroyed) { if (!destroyed) solo(inSheet, extra); return; }
+      if (destroyed) return;
       const box = document.createElement('div');
       let say = null;
       adopt(createForm(box, { ...options, ...extra }, { say: (message, context) => say?.(message, context) }));
@@ -611,6 +614,8 @@
             const render = arr(message?.data?.renders).find((r) => r?.type === DRAFT_RENDER);
             if (render) setTimeout(() => form?.applyDraft(render.draft, render.note), 0);
           },
+          // No flow here, or no assistant: the same form alone, with what was already typed.
+          onError(){ if (destroyed || failedOver) return; failedOver = true; watch?.disconnect(); const was = player; player = null; try { was?.close?.({ quiet: true }); } catch (_) {} delete el.dataset.blLayout; solo(inSheet, extra, box); },
           onClose(){ if (!destroyed && player) close?.(); }
         });
       };
@@ -619,7 +624,7 @@
       let wide = !isNarrow(el);
       play(wide);
       if (typeof ResizeObserver === 'function') {
-        watch = new ResizeObserver(() => { const now = !isNarrow(el); if (now !== wide && !destroyed) { wide = now; play(wide); } });
+        watch = new ResizeObserver(() => { const now = !isNarrow(el); if (now !== wide && !destroyed && !failedOver) { wide = now; play(wide); } });
         watch.observe(el);
       }
     };
@@ -707,7 +712,7 @@
   if (!register()) document.addEventListener('DOMContentLoaded', register, { once: true });
 
   root.FirstMateBlast = Object.freeze({
-    open, mount, check,
+    open, mount, check, preload,
     model: Object.freeze({ renderMerge, unknownMergeFields, smsCount, subjectsOf, mergeRecipients, chosen, exclusions, problemOf, progressOf, launch, MERGE_FIELDS })
   });
 })();

@@ -12,7 +12,9 @@ its own box is 720 px or wider the conversation is on one side and the form on t
 from the start; narrower, the form is drawn inside the conversation (a bottom tray on a
 phone). The box's own width decides, never the screen's; a switch reopens the player around
 the same form, so nothing typed is lost. Without the assistant or the flow the same form
-opens alone.
+opens alone. It opens with the player's fast open (`fast: true`, `onError` falls back to the
+form alone, `?v=20261215-ae4` or later); `FirstMateBlast.preload(orgId)` (called by `check`)
+loads the player and the flow so the first open is instant.
 
 ## API (`public/libraries/blast/blast.js`, `window.FirstMateBlast`)
 
@@ -102,8 +104,17 @@ then writes through the existing writers, with only the ticked people:
 - **Email**: the email run (`PUT .../list-email/runs/:id`, `POST .../audience`,
   `POST .../control` `start`); progress from `GET .../report`.
 
-A scheduled blast is the writer's own `scheduled_for`: the engine holds it and starts it at
-that time. Consent, sending hours, pacing, opt-outs and delivery limits stay the engines'.
+**Scheduling is on schedule events** ([schedule events](schedule-events.md), "Action
+events and layers"): the event is the one clock. Schedule writes the draft and its audience
+with no time and no start, then a schedule action (`POST /v1/crm/organizations/:org/schedule-actions`,
+type `marketing_text` / `marketing_email`, audience `{ kind: "broadcast", channel, run_id }`).
+When it comes due the sweep calls `launchPreparedBlast(ctx, channel, runId, { idempotencyKey })`
+(`comms/blast.ts`) as the planner: it starts the draft through the writer's own start, and a
+draft that already left draft is never started again. Deleting the event calls
+`abandonPreparedBlast`, which cancels a draft that has not started. The writer's own
+`scheduled_for` is never used, so a moved or deleted event can never leave a second clock
+behind. Until the sweep knows the broadcast audience, `BLAST_SCHEDULE_ON_EVENTS` is false,
+the setup route answers `schedule: false`, and the form sends now only. Consent, sending hours, pacing, opt-outs and delivery limits stay the engines'.
 After Send the form shows "38 of 42 sent", a bar, and failures and skips with their
 reasons, read every 3 seconds while it is open; closing it does not stop the send. A draft
 that fails before it starts is canceled.
@@ -114,4 +125,5 @@ that fails before it starts is canceled.
 and its access, the fill tool) and `tests/blast-browser.test.mjs` (recipients and
 unticking, the phone bubble and segments, the text send path and progress, an email
 scheduled with its footer, needs setup, the agent beside the form at 1440, the phone tray
-at 375; every send stubbed).
+at 375; every send stubbed) and `public/v1/tests/blast-send.test.ts` (recipients from real
+records, setup, a prepared draft started once by its event or abandoned; delivery captured).
