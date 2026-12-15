@@ -7,11 +7,18 @@
  * inventory entry ({ trigger, topic, words: { then } }); both read the same.
  *
  *   FirstMateAutomationMarks.trigger(a) -> key        enter | delivered | viewed | signed | reply | timer | schedule |
- *                                                       arrives | exit | event
- *   FirstMateAutomationMarks.topic(a)   -> key        text | email | call | task | notify | document | payment | move |
- *                                                       feedback | post | other
- *   FirstMateAutomationMarks.html(a, L) -> '<span class="fam-marks">…</span>' (two marks, trigger then topic)
- *   FirstMateAutomationMarks.mark('trigger'|'topic', key, L) -> one mark
+ *                                                       arrives | form | done | exit | event
+ *   FirstMateAutomationMarks.topic(a)   -> key        text | email | call | todo | task | notify | document | payment |
+ *                                                       move | feedback | post | other
+ *   FirstMateAutomationMarks.html(a, L, { tips }) -> '<span class="fam-marks">…</span>' (two marks, trigger then topic;
+ *                                                       with tips, each mark's tooltip says this automation's own when
+ *                                                       and what, else the mark's kind)
+ *   FirstMateAutomationMarks.mark('trigger'|'topic', key, L, title?) -> one mark
+ *   FirstMateAutomationMarks.name(a)     -> what it acts on, by its own name: a to-do's title, a notice's title (the
+ *                                          first quoted name in its words), else its title, else its first action
+ *   FirstMateAutomationMarks.whenTip(a, L) / whatTip(a, L) -> 'Triggers 14 days after …' / 'Adds a to-do: …'
+ *   FirstMateAutomationMarks.sentence(a, L) -> the whole of it in one sentence ('After 14 days: adds a to-do “…”')
+ * A to-do is put on someone's list (`todo`, its own mark), never work done by itself.
  *   FirstMateAutomationMarks.legend(L)  -> [{ group: 'trigger'|'topic', title, items: [{ key, icon, label }] }]
  *   FirstMateAutomationMarks.legendHtml(L) -> the legend drawn
  * Labels are language keys (`am_*`) with English fallbacks.
@@ -21,7 +28,7 @@
   if (window.FirstMateAutomationMarks) return;
   const text = (v) => String(v ?? '').trim();
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
-  const plain = (L) => typeof L === 'function' ? L : (_key, fallback) => fallback;
+  const plain = (L) => typeof L === 'function' ? L : (_key, fallback, p) => String(fallback).replace(/\{(\w+)\}/g, (m, k) => (p && p[k] != null ? p[k] : m));
 
   // What starts it. Order is the legend's order.
   const TRIGGERS = {
@@ -33,6 +40,8 @@
     timer: { icon: 'fa-hourglass-half', label: ['am_t_timer', 'A timer or wait'] },
     schedule: { icon: 'fa-calendar-days', label: ['am_t_schedule', 'A schedule'] },
     arrives: { icon: 'fa-inbox', label: ['am_t_arrives', 'A lead arrives'] },
+    form: { icon: 'fa-rectangle-list', label: ['am_t_form', 'A form or flow is finished'] },
+    done: { icon: 'fa-circle-check', label: ['am_t_done', 'A work item is completed'] },
     exit: { icon: 'fa-right-from-bracket', label: ['am_t_exit', 'Leaving the stage, or a move'] },
     event: { icon: 'fa-bolt', label: ['am_t_event', 'Something else happens'] }
   };
@@ -41,7 +50,8 @@
     text: { icon: 'fa-comment-sms', label: ['am_a_text', 'Text message'] },
     email: { icon: 'fa-envelope', label: ['am_a_email', 'Email'] },
     call: { icon: 'fa-phone', label: ['am_a_call', 'Call'] },
-    task: { icon: 'fa-list-check', label: ['am_a_task', 'Task'] },
+    todo: { icon: 'fa-clipboard-list', label: ['am_a_todo', 'Adds a to-do'] },
+    task: { icon: 'fa-calendar-plus', label: ['am_a_sched_work', 'Schedules work'] },
     notify: { icon: 'fa-bell', label: ['am_a_notify', 'Notify someone'] },
     document: { icon: 'fa-file-lines', label: ['am_a_document', 'Document'] },
     payment: { icon: 'fa-credit-card', label: ['am_a_payment', 'Payment'] },
@@ -58,6 +68,9 @@
     if (kind === 'timer') return 'timer';
     if (kind === 'schedule') return 'schedule';
     if (kind === 'routing' || event === 'lead.received') return 'arrives';
+    // A work item's own timer, or its due date (`onTimer`, `onDue` bindings are hooks, not timer entries).
+    if (/\.(timer|due)$/.test(event)) return 'timer';
+    if (kind === 'outcome' || /^flow\.run\.|^forms?\./.test(event)) return 'form';
     const doc = /document|proposal|estimate|contract|agreement|esign/.test(event);
     if (doc && /sign/.test(event)) return 'signed';
     if (doc && /view|open/.test(event)) return 'viewed';
@@ -65,21 +78,46 @@
     if (/repl(y|ied)|inbound|message\.received|\.received$/.test(event) || /\brepl(y|ies|ied)\b/.test(label)) return 'reply';
     if (a?.phase === 'enter' || kind === 'sequence') return 'enter';
     if (a?.phase === 'exit' || (Array.isArray(a?.moves) && a.moves.length)) return 'exit';
+    if (/^work\.(node|plan)\.(completed|skipped)$/.test(event)) return 'done';
     return 'event';
   }
   /** What it does: the inventory's topic, a message read from its words (text, email or call). */
   function topic(a){
     const t = text(a?.topic), words = thenWords(a);
+    if (t === 'tasks' && /\bto-?do\b/.test(words)) return 'todo';
     if (t === 'messages') return /\bcall\b|phone/.test(words) ? 'call' : /e-?mail/.test(words) ? 'email' : 'text';
     return { tasks: 'task', notifications: 'notify', documents: 'document', payments: 'payment', pipeline: 'move', feedback: 'feedback' }[t]
       || (/\bcall\b/.test(words) ? 'call' : /e-?mail/.test(words) ? 'email' : /\btext\b|sms/.test(words) ? 'text' : 'other');
   }
-  function mark(group, key, L){
+  function mark(group, key, L, title){
     const l = plain(L), table = group === 'topic' ? TOPICS : TRIGGERS, def = table[key] || (group === 'topic' ? TOPICS.other : TRIGGERS.event);
-    const label = l(def.label[0], def.label[1]);
+    const label = text(title) || l(def.label[0], def.label[1]);
     return `<span class="fam-mark is-${group} is-${esc(key)}" title="${esc(label)}"><i class="fas ${def.icon}" aria-hidden="true"></i><span class="fam-sr">${esc(label)}</span></span>`;
   }
-  const html = (a, L) => `<span class="fam-marks">${mark('trigger', trigger(a), L)}${mark('topic', topic(a), L)}</span>`;
+  const thenList = (a) => (Array.isArray(a?.then) ? a.then : Array.isArray(a?.words?.then) ? a.words.then : []).map(text).filter(Boolean);
+  const whenOf = (a) => text(a?.when) || text(a?.words?.when) || text(a?.trigger?.label);
+  const lowerFirst = (s) => s ? s[0].toLowerCase() + s.slice(1) : s;
+  /** Its own name: what the first action names in quotes (a to-do's or a notice's title), else its title, else the action. */
+  function name(a){
+    const first = thenList(a)[0] || '', quoted = first.match(/“([^”]+)”/);
+    // A text's quoted words are its message, not its name: it is who it goes to.
+    if (topic(a) === 'text' && quoted) return first.slice(0, quoted.index).trim();
+    return text(quoted?.[1]) || text(a?.title) || first || whenOf(a);
+  }
+  /** One action in words, a to-do as what it is: put on a list, not done. */
+  const actionWords = (s, L) => { const l = plain(L), m = s.match(/^Create the to-do\s*(.*)$/i); return m ? `${l('am_adds_todo', 'adds a to-do')}${m[1] ? ` ${m[1]}` : ''}` : lowerFirst(s); };
+  function whenTip(a, L){ const l = plain(L), w = whenOf(a); return w ? l('am_triggers', 'Triggers {when}', { when: lowerFirst(w) }) : l(TRIGGERS[trigger(a)]?.label[0] || 'am_t_event', TRIGGERS[trigger(a)]?.label[1] || 'Something else happens'); }
+  function whatTip(a, L){
+    const l = plain(L), key = topic(a), def = TOPICS[key] || TOPICS.other, n = name(a), first = thenList(a)[0] || '';
+    if (key === 'todo') return n && n !== first ? l('am_adds_todo_named', 'Adds a to-do: {name}', { name: n }) : l(def.label[0], def.label[1]);
+    return first || l(def.label[0], def.label[1]);
+  }
+  function sentence(a, L){
+    const w = whenOf(a), then = thenList(a).map((s) => actionWords(s, L));
+    const out = then.length ? then.join(', then ') : '';
+    return w && out ? `${w}: ${out}` : w || out || text(a?.title);
+  }
+  const html = (a, L, o) => `<span class="fam-marks">${mark('trigger', trigger(a), L, o?.tips ? whenTip(a, L) : '')}${mark('topic', topic(a), L, o?.tips ? whatTip(a, L) : '')}</span>`;
   function legend(L){
     const l = plain(L), list = (table) => Object.entries(table).map(([key, def]) => ({ key, icon: def.icon, label: l(def.label[0], def.label[1]) }));
     return [{ group: 'trigger', title: l('am_legend_when', 'When it runs'), items: list(TRIGGERS) }, { group: 'topic', title: l('am_legend_what', 'What it does'), items: list(TOPICS) }];
@@ -94,6 +132,9 @@
 .fam-mark.is-topic{background:color-mix(in srgb,var(--fam-tint,#667085) 14%,var(--fm-surface,#fff));color:color-mix(in srgb,var(--fam-tint,#667085) 80%,var(--fm-text,#101828))}
 .fam-mark.is-text,.fam-mark.is-email,.fam-mark.is-call{--fam-tint:#1570ef}
 .fam-mark.is-task{--fam-tint:#6941c6}
+/* A to-do goes on someone's list: outlined, dashed, with a plus, unlike anything done by itself (filled). */
+.fam-mark.is-todo{--fam-tint:#6941c6;position:relative;background:var(--fm-surface,#fff);border:1px dashed color-mix(in srgb,var(--fam-tint) 70%,transparent);color:var(--fam-tint)}
+.fam-mark.is-todo::after{content:'+';position:absolute;right:-4px;top:-5px;width:10px;height:10px;border-radius:50%;background:var(--fam-tint);color:#fff;font:800 9px/10px system-ui,sans-serif;text-align:center}
 .fam-mark.is-notify{--fam-tint:#dc6803}
 .fam-mark.is-document{--fam-tint:#0e9384}
 .fam-mark.is-payment{--fam-tint:#079455}
@@ -109,5 +150,5 @@
     if (document.getElementById('fam-styles')) return;
     const style = document.createElement('style'); style.id = 'fam-styles'; style.textContent = STYLES; document.head.appendChild(style);
   }
-  window.FirstMateAutomationMarks = Object.freeze({ trigger, topic, mark, html, legend, legendHtml, ensureStyles, TRIGGERS: Object.freeze(Object.keys(TRIGGERS)), TOPICS: Object.freeze(Object.keys(TOPICS)) });
+  window.FirstMateAutomationMarks = Object.freeze({ trigger, topic, mark, html, name, whenTip, whatTip, sentence, legend, legendHtml, ensureStyles, TRIGGERS: Object.freeze(Object.keys(TRIGGERS)), TOPICS: Object.freeze(Object.keys(TOPICS)) });
 })();
