@@ -383,8 +383,9 @@
 .crm-ov-src-row b{margin-right:auto;font-size:16px;font-weight:900;color:var(--fm-text,#101828);font-variant-numeric:tabular-nums}
 .crm-ov-src-row b .is-abbr{display:none}
 .crm-ov-src-to{font-size:10.5px;color:var(--crm-muted,#667085)}
-.crm-ov-src.is-group .crm-ov-src-title>span,.crm-ov-src.is-more .crm-ov-src-title>span{font-weight:700}
-.crm-ov-src.is-more{border-style:dotted}
+/* An overflow row ("+3 more"): muted, dotted, a stacked icon; the lead total stays on the right. */
+.crm-ov-src.is-group,.crm-ov-src.is-more{border-style:dotted;background:var(--fm-surface-2,#f9fafb)}
+.crm-ov-src.is-group .crm-ov-src-title,.crm-ov-src.is-more .crm-ov-src-title{color:var(--crm-muted,#667085);font-weight:600}
 .crm-ov-card-members{list-style:none;margin:6px 0 2px;padding:0;display:flex;flex-direction:column;gap:2px;max-height:260px;overflow:auto}
 .crm-ov-card-members li{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:12px}
 .crm-ov-card-members li>span{display:flex;flex-direction:column;min-width:0;flex:1}
@@ -950,24 +951,31 @@
     }
     /** How many rows the first level's source column has room for (Infinity: every source; fitBoards sets it). */
     let srcRows = Infinity;
-    const routeOf = (s) => { const to = obj(s.to); return `${text(to.kind)}|${text(to.id)}|${s.routed ? 1 : 0}`; };
+    // Grouped by where they go (routed or by default alike): a group says one place.
+    const routeOf = (s) => { const to = obj(s.to); return `${text(to.kind)}|${text(to.id)}`; };
     /**
      * The source rows drawn: every source while they fit; else the largest first, one per row, and the rest grouped by
      * where they go (one row and one arrow per route, at the bottom); else as many as fit and "+N more". The counts on
      * the rows always add up to the sources'.
      */
+    /** An overflow row's label: always "+N more" first, never a source's name; "→ <where>" when they all go one place. */
+    function moreLabel(p, members, to){
+      const n = members.length, t = obj(to);
+      const where = !to ? '' : text(t.kind === 'stage' ? stageById(p, text(t.id))?.title : t.kind === 'pipeline' ? pipelineName(t.id) : ctx.L('ov_new_leads', 'New leads'));
+      return where ? ctx.L('ov_sources_more_to', '+{n} more → {where}', { n, where }) : ctx.L('ov_sources_more', '+{n} more', { n });
+    }
     function shownSources(p, k){
       const all = sourcesOf(p, k);
       if (!Number.isFinite(srcRows) || all.length <= srcRows) return all;
       const entry = all.filter((s) => s.entry), list = all.filter((s) => !s.entry).sort((a, b) => (Number(b.count) || 0) - (Number(a.count) || 0));
       const room = Math.max(2, srcRows - entry.length), sum = (xs) => xs.reduce((n, s) => n + (Number(s.count) || 0), 0);
-      const group = (members, r) => ({ key: `sg:${r}`, group: true, members, label: members.map((m) => m.label).join(', '), count: sum(members), to: members[0].to, routed: members[0].routed, channel: '', automation_list: [] });
+      const group = (members, r) => ({ key: `sg:${r}`, group: true, members, label: moreLabel(p, members, members[0].to), count: sum(members), to: members[0].to, routed: members.every((m) => m.routed), channel: '', automation_list: [] });
       for (let keep = Math.min(list.length, room); keep >= 0; keep--) {
         const rest = list.slice(keep), routes = [...new Set(rest.map(routeOf))];
         if (keep + routes.length <= room) return [...list.slice(0, keep), ...routes.map((r) => { const m = rest.filter((s) => routeOf(s) === r); return m.length === 1 ? m[0] : group(m, r); }), ...entry];
       }
       const keep = room - 1, rest = list.slice(keep);
-      return [...list.slice(0, keep), { key: 'sm:more', more: true, members: rest, label: ctx.L('ov_sources_more', '+{n} more', { n: rest.length }), count: sum(rest), channel: '', automation_list: [] }, ...entry];
+      return [...list.slice(0, keep), { key: 'sm:more', more: true, members: rest, label: moreLabel(p, rest, null), count: sum(rest), channel: '', automation_list: [] }, ...entry];
     }
     /** A sales pipeline's won stage (Signed, /map's `won_stage_id`): it stands with the outcomes, over Lost. */
     const wonStageOf = (p) => { const id = text(p?.won_stage_id); return id ? stageById(p, id) : null; };
@@ -1100,9 +1108,9 @@
     function sourceHtml(s){
       const L = ctx.L, esc = escHtml, n = arr(s.automation_list).length || Number(s.automations) || 0;
       const to = obj(s.to), away = !s.entry && to.kind === 'pipeline' ? pipelineName(to.id) : '';
-      const icon = s.entry ? 'fa-inbox' : s.more ? 'fa-ellipsis' : s.group ? 'fa-layer-group' : s.kind === 'none' ? 'fa-circle-question' : CHANNEL_ICONS[text(s.channel)] || 'fa-arrow-right-to-bracket';
+      const icon = s.entry ? 'fa-inbox' : s.more || s.group ? 'fa-layer-group' : s.kind === 'none' ? 'fa-circle-question' : CHANNEL_ICONS[text(s.channel)] || 'fa-arrow-right-to-bracket';
       const attr = s.entry ? 'data-ov-entry' : `data-ov-source="${esc(s.key)}"`;
-      return `<button type="button" class="crm-ov-src${s.entry ? ' is-entry' : ''}${s.group ? ' is-group' : ''}${s.more ? ' is-more' : ''}" ${attr} data-ov-board="${esc(s.key)}" data-ov-count="${Number(s.count) || 0}"${s.group ? ` title="${esc(s.label)}"` : ''} aria-haspopup="dialog"><span class="crm-ov-src-title"><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(s.label)}</span></span><span class="crm-ov-src-row"><b>${countHtml(s.count)}</b>${bolt(n)}</span>${away ? `<span class="crm-ov-src-to">${esc(L('ov_source_to', 'To {name}', { name: away }))}</span>` : ''}</button>`;
+      return `<button type="button" class="crm-ov-src${s.entry ? ' is-entry' : ''}${s.group ? ' is-group' : ''}${s.more ? ' is-more' : ''}" ${attr} data-ov-board="${esc(s.key)}" data-ov-count="${Number(s.count) || 0}" aria-haspopup="dialog"><span class="crm-ov-src-title"><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(s.label)}</span></span><span class="crm-ov-src-row"><b>${countHtml(s.count)}</b>${bolt(n)}</span>${away ? `<span class="crm-ov-src-to">${esc(L('ov_source_to', 'To {name}', { name: away }))}</span>` : ''}</button>`;
     }
     const outcomeIcon = (o) => o.kind === 'cancelled' ? 'fa-ban' : isEnd(o) ? exitIcon(o.kind) : faIcon(o.icon, o.kind === 'pipeline' ? pipelineIcon(o.pipeline_id) : exitIcon(o.kind));
     function outcomeLabel(p, o){
@@ -1386,7 +1394,7 @@
       // Only a catalog source's rows can be picked out (the rows carry its id).
       const rowsOf = (x) => x.kind === 'catalog' && text(x.id) ? () => ctx.showRows({ field: 'source_id', value: text(x.id), label: x.label }) : null;
       if (s.group || s.more) return {
-        title: s.more ? s.label : L('ov_sources_group', '{n} sources', { n: s.members.length }), kindLabel: L('ov_source', 'Lead source'), color: '#98a2b3',
+        title: s.label, kindLabel: L('ov_source', 'Lead source'), color: '#98a2b3',
         stats: [[L('ov_count', 'Rows'), Number(s.count || 0).toLocaleString()], ...(s.group ? [[s.routed ? L('ov_source_routed', 'Routed to') : L('ov_source_goes', 'Goes to'), whereOf(s)]] : [])],
         members: s.members.map((m) => ({ label: m.label, count: Number(m.count) || 0, where: whereOf(m), showRows: rowsOf(m) }))
       };
