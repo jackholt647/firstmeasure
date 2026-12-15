@@ -781,7 +781,7 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
 });
 
 // Edit mode (docs/architecture/crm-overview.md "Editing a pipeline"): shown only where /map says the pipeline is
-// editable, on by default, off and on from the ⋯ menu; the gap + inserts a stage (asking about the leads already in
+// editable, off until turned on from the ⋯ menu, then off again; the gap + inserts a stage (asking about the leads already in
 // the pipeline), and the boards glide to the map read again; parallel stages share a column.
 test('the pipeline boards: edit mode', async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
@@ -817,8 +817,17 @@ test('the pipeline boards: edit mode', async () => {
     }
     Object.assign(EDIT, { editable: true, parallel: true });
     const { page, errors } = await open();
-    // On by default; parallel stages share a column, each with its own arrow in.
-    assert.equal(await page.locator(`${TILE} [data-ov-edit="on"]`).count(), 1, 'editable: on by default');
+    // Off until the person turns it on (Edit pipeline in the ⋯ menu): no +, and no Stage group in a stage's menu.
+    assert.equal(await page.locator(`${TILE} [data-ov-edit="off"]`).count(), 1, 'editable: off at first');
+    assert.equal(await page.locator(`${TILE} .crm-ov-gap, ${TILE} [data-ov-parallel]`).count(), 0, 'no edit tools at first');
+    await page.locator(`${TILE} .crm-ov-bd[data-ov-stage] .fm-stage-menu [data-fla-button]`).first().click();
+    await page.waitForSelector('.fla-pop [data-fla-run], .fla-pop [data-fla-section]', { timeout: 5000 });
+    assert.equal(await page.locator('.fla-pop [data-fla-section="stage"]').count(), 0, 'no Stage group before edit mode');
+    await page.keyboard.press('Escape');
+    await page.locator(`${TILE} [data-fmd-menu]`).click();
+    await page.locator('.fmd-menu [role^="menuitem"]', { hasText: 'Edit pipeline' }).click();
+    await page.waitForSelector(`${TILE} [data-ov-edit="on"]`, { timeout: 3000 });
+    // Parallel stages share a column, each with its own arrow in.
     const shared = await page.locator(`${TILE} .crm-ov-bseg[data-ov-level="0"] .crm-ov-bcol`).evaluateAll((cols) => cols.map((c) => c.querySelectorAll(':scope > .crm-ov-bd[data-ov-stage]').length));
     assert.ok(shared.includes(2), `two parallel stages in one column: ${JSON.stringify(shared)}`);
     assert.ok(await page.locator(`${TILE} .crm-ov-gap`).count() >= 2 && await page.locator(`${TILE} [data-ov-parallel]`).count() >= 2, 'gaps and parallel +');
@@ -910,6 +919,86 @@ test('the pipeline boards: edit mode', async () => {
   } finally { Object.assign(EDIT, { editable: false, parallel: false, added: [], calls: [] }); await browser.close(); }
 });
 
+// A click on a board opens its popover beside it (Jack, 2026-12-15): a stage's automations, an outcome's where from and
+// where next, a source's routing; on the side with more room; one at a time; outside or Escape closes; a click on one of
+// the board's own controls (an automation row, the stage menu) is that control's, not the popover's.
+test('the pipeline boards: a click opens a board\'s popover', async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+  const TILE = '.fmd-tile[data-kind="pipeline"]';
+  try {
+    Object.assign(EDIT, { editable: false, parallel: false, added: [], calls: [] });
+    const { page, errors } = await openPage(browser, { width: 2000, height: 1150 }, HARNESS, { boards: true });
+    await pickView(page, 'Pipeline');
+    await page.waitForSelector('.crm-board');
+    await settle(page);
+    await page.locator('.crm-head [data-layout="overview"]').click();
+    await page.waitForSelector(`${TILE} .crm-ov-bd`, { timeout: 20000 });
+    await settle(page);
+    await page.waitForTimeout(600);
+    const pops = () => page.locator('.fmd-layer .crm-ov-pop').count();
+    const placed = () => page.locator('.fmd-layer .crm-ov-pop').evaluate((el) => el.dataset.fmdPlaced);
+    const stages = page.locator(`${TILE} .crm-ov-bseg[data-ov-level="0"] .crm-ov-bd[data-ov-stage]`);
+    // A stage: its automations by phase, and Show these rows; on its right (more room), its board and lines forward.
+    const first = stages.first(), title = (await first.locator('[data-stage-title]').innerText()).trim();
+    await first.locator('.crm-ov-bd-stats').click();
+    await page.waitForSelector('.fmd-layer .crm-ov-pop', { timeout: 3000 });
+    assert.match(await page.locator('.crm-ov-pop h4').innerText(), new RegExp(title));
+    assert.ok(await page.locator('.crm-ov-pop [data-ov-pop-auto], .crm-ov-pop .crm-ov-bd-none').count() >= 1, 'its automations');
+    assert.equal(await placed(), 'right', 'the first stage: on its right');
+    assert.equal(await first.evaluate((el) => el.classList.contains('is-open')), true, 'its board is marked');
+    assert.equal(await page.locator(`${TILE} .crm-ov-boards.has-hot, ${TILE} svg.has-hot, ${TILE} .has-hot`).count() >= 1, true, 'its lines forward');
+    await shot(page, 'boards-pop-stage');
+    // Another board: still one popover; the last stage opens on its left.
+    const last = stages.last();
+    await last.locator('.crm-ov-bd-stats').click();
+    await page.waitForTimeout(250);
+    assert.equal(await pops(), 1, 'one at a time');
+    assert.equal(await placed(), 'left', 'the last stage: on its left');
+    // Escape closes; outside closes.
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+    assert.equal(await pops(), 0, 'Escape closes');
+    await first.locator('.crm-ov-bd-stats').click();
+    await page.waitForSelector('.fmd-layer .crm-ov-pop');
+    await page.mouse.click(4, 600);
+    await page.waitForTimeout(200);
+    assert.equal(await pops(), 0, 'outside closes');
+    // Show these rows narrows the list widget.
+    await first.locator('.crm-ov-bd-stats').click();
+    await page.locator('.crm-ov-pop [data-ov-pop-rows]').click();
+    await page.waitForSelector('.crm-ov-focus', { timeout: 5000 });
+    assert.ok((await page.locator('.crm-ov-focus').innerText()).includes(title), 'the list shows that stage');
+    await page.locator('[data-ov-clear-focus]').click();
+    await page.waitForFunction(() => !document.querySelector('.crm-ov-focus'));
+    // A control on the board is the control's: the stage menu opens its menu, no popover.
+    await first.locator('.fm-stage-menu [data-fla-button]').click();
+    await page.waitForTimeout(300);
+    assert.equal(await pops(), 0, 'the stage menu is not a popover click');
+    await page.keyboard.press('Escape');
+    // A hand-off: where its leads come from, and Open <pipeline>.
+    const hand = page.locator(`${TILE} .crm-ov-bseg[data-ov-level="0"] .crm-ov-bd.is-outcome.is-pipeline`).first();
+    await hand.locator('.crm-ov-bd-head').click({ position: { x: 12, y: 8 } });
+    await page.waitForSelector('.fmd-layer .crm-ov-pop', { timeout: 3000 });
+    const handText = await page.locator('.crm-ov-pop').innerText();
+    assert.ok(/Leads come here from/i.test(handText), `a hand-off's popover: ${handText}`);
+    await shot(page, 'boards-pop-handoff');
+    if (await page.locator('.crm-ov-pop [data-ov-pop-open]').count()) {
+      await page.locator('.crm-ov-pop [data-ov-pop-open]').click();
+      await page.waitForSelector(`${TILE} .crm-ov-bseg[data-ov-level="1"]`, { timeout: 5000 });
+    }
+    // A lead source: where its leads go.
+    await page.keyboard.press('Escape');
+    const src = page.locator(`${TILE} .crm-ov-bseg[data-ov-level="0"] .crm-ov-src[data-ov-source]`).first();
+    await src.click();
+    await page.waitForSelector('.fmd-layer .crm-ov-pop', { timeout: 3000 });
+    assert.ok(await page.locator('.crm-ov-pop .crm-ov-pop-note, .crm-ov-pop [data-ov-pop-form]').count() >= 1, 'where its leads go');
+    assert.equal(await placed(), 'right', 'a source: on its right');
+    await shot(page, 'boards-pop-source');
+    await page.keyboard.press('Escape');
+    assert.deepEqual(errors, []);
+  } finally { Object.assign(EDIT, { editable: false, parallel: false, added: [], calls: [] }); await browser.close(); }
+});
+
 // The phone layout (a widget under 560 px wide): one column down the page, nothing sideways and nothing scrolling inside
 // the widget; sources one grouped panel; parallel boards tiled at most three a row in as few rows as can be; cards as
 // trays.
@@ -968,7 +1057,11 @@ test('the pipeline boards: the phone layout', async () => {
         assert.equal(await page.locator('.crm-ov-card, .fmd-layer .fmd-pop').count(), 0, 'no card on a tap');
       }
       if (n === 4) {
-        // Edit mode on a phone: every + is shown (no hover), and one puts a placeholder board in the column.
+        // Edit mode on a phone (turned on from the ⋯ menu): every + is shown (no hover), and one puts a placeholder board in the column.
+        await page.locator(`${TILE} [data-fmd-menu]`).click();
+        await page.locator('.fmd-menu [role^="menuitem"]', { hasText: 'Edit pipeline' }).click();
+        await page.waitForSelector(`${TILE} [data-ov-edit="on"]`, { timeout: 3000 });
+        await page.waitForTimeout(400);
         const tools = await page.evaluate((T) => { const ph = document.querySelector(T).querySelector('.crm-ov-phone'); return { ins: ph.querySelectorAll('.crm-ov-pins[data-ov-insert]').length, par: ph.querySelectorAll('.crm-ov-ppar[data-ov-parallel]').length, names: ph.querySelectorAll('.fm-stage-menu [data-fla-button]').length }; }, TILE);
         assert.ok(tools.ins >= 2 && tools.par >= 2 && tools.names >= 3, `phone edit tools: ${JSON.stringify(tools)}`);
         await page.locator(`${TILE} .crm-ov-pins`).first().click();
