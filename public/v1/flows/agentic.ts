@@ -42,7 +42,7 @@ import { createSharedThread, findSharedThread, sharedThreadLock } from "../assis
 export const AGENTIC_SUBJECT = "agentic-flow:";
 const ID = /^[a-z0-9][a-z0-9_.:-]{0,159}$/i;
 
-type Subject = { document_id?: string; project_id?: string; contact_id?: string; form_id?: string };
+type Subject = { document_id?: string; project_id?: string; contact_id?: string; form_id?: string; automation_key?: string };
 /**
  * The flow needs a project before its work (GP-342): `agent.ensure` names `"project"`, on a flow about a project, or about
  * a document (GP-512: its draft is made on the project once it is picked).
@@ -72,6 +72,13 @@ export function agenticSubject(flow: FlowDefinition & { id?: string }, flowId: s
   let record = kind === "document" ? cleanText(subject.document_id) : kind === "project" ? cleanText(subject.project_id) : kind === "form" ? cleanText(subject.form_id) : "";
   if (record && !ID.test(record)) throw badRequest("agentic_flow_subject_invalid", "That record id is not valid.");
   if (kind === "none" && flow.agent?.widgets.some(w=>w.source==="social_post") && cleanText(userId)) record = personalRecord(cleanText(userId));
+  // The automation editor (docs/architecture/automation-editor.md): the person's own conversation about one automation,
+  // `<user id>.<key>` (an inventory ref, or a new automation's key), never shared.
+  if (kind === "automation") {
+    const key = cleanText(subject.automation_key);
+    if (key && (!ID.test(key) || !cleanText(userId))) throw badRequest("agentic_flow_subject_invalid", "That automation key is not valid.");
+    record = key ? `${cleanText(userId)}.${key}` : "";
+  }
   if (!record && ensuresProject(flow) && cleanText(userId)) record = personalRecord(cleanText(userId), cleanText(subject.contact_id));
   if (kind !== "none" && !record) throw badRequest("agentic_flow_subject_required", `This flow works on a ${kind}: say which.`);
   return `${AGENTIC_SUBJECT}${flowId}${record ? `:${record}` : ""}`;
@@ -217,7 +224,7 @@ export function agenticOpeningLines(ctx: PlatformAuthContext, flowId: string, su
  * What a domain adds to the flow's prompt on every turn (GP-342: the report order's project, its address and report, and
  * what the company may order). `record` is the conversation's record ("" or a personal one before a project is picked).
  */
-type About = { project_id?: string; contact_id?: string; document_id?: string; form_id?: string };
+type About = { project_id?: string; contact_id?: string; document_id?: string; form_id?: string; automation_key?: string };
 const CONTEXTS = new Map<string, (ctx: PlatformAuthContext, about: About) => Promise<string>>();
 export function registerAgenticContext(flowId: string, context: (ctx: PlatformAuthContext, about: About) => Promise<string>) { CONTEXTS.set(flowId, context); }
 /**
@@ -230,6 +237,7 @@ export function agenticAbout(flow: FlowDefinition, record: string): About {
   if (flow.agent?.subject === "document" && record) return { document_id: record };
   // GP-584: the form builder's conversation is about one website form.
   if (flow.agent?.subject === "form" && record) return { form_id: record };
+  if (flow.agent?.subject === "automation" && record) return { automation_key: record.slice(record.indexOf(".") + 1) };
   return flow.agent?.subject === "project" && record ? { project_id: record } : {};
 }
 export const AGENTIC_REOPEN_SOURCE = "agentic_flow_reopen";
@@ -411,6 +419,12 @@ const safeJson = (value: unknown) => { try { return JSON.parse(String(value || "
 async function requireConversationAccess(ctx: PlatformAuthContext, flow: AgenticFlow, record: string) {
   if (flow.definition.agent?.widgets.some(w=>w.source==="social_post") && flow.definition.agent.subject==="none" &&
       personalParts(record)?.userId!==ctx.userId) throw forbidden("private_post_thread");
+  // The automation editor's conversation: the person's own, and only for those who may change automations.
+  if (flow.definition.agent!.subject === "automation") {
+    if (!hasPermission(ctx, "manage_company_settings")) throw forbidden("permission_denied", "Company settings permission is required.");
+    if (record && !record.startsWith(`${ctx.userId}.`)) throw forbidden("permission_denied", "This conversation is someone else's.");
+    return;
+  }
   // A form's conversation (GP-584) is for those who may change the company's forms, about a form of this organization.
   if (flow.definition.agent!.subject === "form" && record) {
     if (!hasPermission(ctx, "manage_company_settings")) throw forbidden("permission_denied", "Company settings permission is required.");
@@ -447,7 +461,7 @@ export async function agenticFlowConversationContext(ctx: PlatformAuthContext | 
   await requireConversationAccess(ctx, flow, parsed.record);
   const personal = isPersonalRecord(parsed.record);
   const [noun, idKey] = agent.subject === "document" ? ["the document", "document_id"] : agent.subject === "form" ? ["the website form", "form_id"] : ["the project", "project_id"];
-  const record = parsed.record && !personal ? `\nThis conversation is about ${noun} ${parsed.record}: pass that id (${idKey}) to tools that need it.` : "";
+  const record = agent.subject === "automation" ? "" : parsed.record && !personal ? `\nThis conversation is about ${noun} ${parsed.record}: pass that id (${idKey}) to tools that need it.` : "";
   // Ensuring a project (GP-342): before it has one, finding it is the first thing to do.
   const projectFirst = ensuresProject(flow.definition) && (personal || !parsed.record) ? `
 
@@ -488,7 +502,7 @@ Answered so far in this flow:
 ${answeredSteps.join("\n")}` : run ? "\nNo step of this flow is answered yet." : ""}` : "";
   return `## ${agent.title || flow.definition.name} (an agentic flow)
 You are the left side of the "${agent.title || flow.definition.name}" workspace (flow ${flow.id}, version ${flow.version}). The right side shows one widget at a time; its header lists the widgets opened so far. There are no step numbers: never mention steps, say what you are doing. On a phone (the navigation metadata says layout: phone) there is no right side: every widget is drawn in the conversation under your message and the document opens full screen, so never say where a widget is on the screen ("on the right", "on the left"): name it ("pick one from the list", "the measurements").${record}${domain ? `\n${domain}` : ""}${projectFirst}
-${personal ? "This conversation is personal to the person using this flow." : `This conversation is kept with what the flow sets and shared by everyone in the company who opens it: earlier messages may be someone else's, and a "How can I help you ..." line, or your last question said again right after itself, means it was opened again, so pick up from what was done.`}
+${agent.subject === "automation" ? `This conversation is this person's own, about this one automation: a "How can I help you ..." line, or your last question said again right after itself, means it was opened again, so pick up from what was done.` : personal ? "This conversation is personal to the person using this flow." : `This conversation is kept with what the flow sets and shared by everyone in the company who opens it: earlier messages may be someone else's, and a "How can I help you ..." line, or your last question said again right after itself, means it was opened again, so pick up from what was done.`}
 ${agent.instructions}
 
 Steps to work through with the person, in order (skip what they do not need, go back when they ask):
@@ -700,6 +714,7 @@ export const agenticFlowTools: AgentTool[] = [
       const kind = flow.definition.agent!.subject || "none";
       if (kind === "document") return toolError("This flow works on a document: open it from that document.");
       if (kind === "form") return toolError("This flow works on a website form: it opens from Settings › Forms and Workflows.");
+      if (kind === "automation") return toolError("This flow edits one automation: it opens from that automation (the CRM pipeline, or Automations).");
       const project = kind === "project" && cleanText(args.project_id) ? await visibleProject(run.ctx, cleanText(args.project_id)) : null;
       if (cleanText(args.project_id) && kind === "project" && !project) return toolError("That project was not found, or you may not see it.");
       if (kind === "project" && !project && !ensuresProject(flow.definition)) return toolError("This flow needs a project: find it first (search_platform) and pass project_id.");

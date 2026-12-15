@@ -1,0 +1,270 @@
+// The automation editor (docs/architecture/automation-editor.md) in Chromium: the real editor, the real flow player
+// (libraries/flows/agentic.js), the real assistant library and the real CRM automation model and marks, against stubbed
+// routes (scope templates, instances preview, inventory, rules, the flow and its conversation) and a stub assistant
+// server. Covers: create in the conversation with the agent on, a preset, an agent-filled draft (the model stubbed),
+// the push question answered No and Yes, editing an existing automation, read-only, the form alone without the agent,
+// and the phone's bottom tray. Set AUTOMATION_EDITOR_SCREENSHOTS to a folder to keep screenshots.
+// node --test tests/automation-editor-browser.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile, mkdir } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const { chromium } = createRequire(new URL('../public/v1/package.json', import.meta.url))('playwright-core');
+const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const PUBLIC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../public');
+const ORIGIN = 'http://fm.test';
+const SHOTS = process.env.AUTOMATION_EDITOR_SCREENSHOTS || '';
+const FLOW_ENTRY = JSON.parse(await readFile(new URL('../public/v1/tests/fixtures/automation-edit-flow.json', import.meta.url), 'utf8'));
+const FLOW = { id: 'automation_edit', version: 1, name: FLOW_ENTRY.definition.name, agent: FLOW_ENTRY.definition.agent, steps: FLOW_ENTRY.definition.steps.map((s) => ({ id: s.id, title: s.title })) };
+const TYPES = { '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json' };
+
+const existing = { id: 'auto_appointment_x1', title: 'Reminder text', description: 'Texts a reminder.', terminology_key: 'work.task', actionable: false, show_in_todo_list: false,
+  metadata: { background: true, crm_automation: { id: 'x1', all_stages: false } }, external_triggers: [],
+  sequence: { enabled: true, steps: [{ id: 's1', actions: [{ id: 'a1', automation: 'communications.sendSms.v1', input: { to: '{{project.contacts.0.phone}}', text: 'See you soon' } }] }] } };
+const TEMPLATE = () => ({ id: 'tpl_sales', name: 'Sales', version: 4, enabled: true, category_ids: ['sales'], definition: { category_ids: ['sales'], work_plan: { root_nodes: [{ id: 'sales', title: 'Sales', children: [
+  { id: 'new', title: 'New', terminology_key: 'work.stage', children: [] },
+  { id: 'appointment', title: 'Appointment', terminology_key: 'work.stage', children: [structuredClone(existing)] },
+  { id: 'proposal', title: 'Proposal', terminology_key: 'work.stage', children: [] }
+] }] } } });
+const ENTRY = { ref: 'A-X1', source: 'scope_sequence', title: 'Reminder text', description: 'Texts a reminder.', description_source: 'description', revision: 4, enabled: true,
+  words: { when: 'When a lead enters Appointment', then: ['Text the customer “See you soon”'], summary: '' }, trigger: { kind: 'sequence' }, topic: 'messages',
+  group: { id: 'pipeline:tpl_sales', kind: 'pipeline', label: 'Sales', stage_id: 'appointment', stage_title: 'Appointment' },
+  edit: { where: 'crm_automation', template_id: 'tpl_sales', node_id: 'auto_appointment_x1', crm_automation_id: 'x1' } };
+
+const PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<style>html,body{margin:0;height:100%;font-family:system-ui,sans-serif;background:#f0f2f5}</style>
+<script>
+  window.Portal = { appFlags: { current: () => ({}), has: () => true } };
+  window.__APP = { orgId: 'org_test' };
+  window.__saved = []; window.__sent = []; window.__replies = [];
+  const req = async (url, options = {}) => {
+    const res = await fetch(url, { method: options.method || 'GET', headers: { 'content-type': 'application/json' }, body: options.body ? JSON.stringify(options.body) : undefined });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) { const error = new Error(body.message || body.error || 'failed'); error.status = res.status; throw error; }
+    return body;
+  };
+  const scopes = (org, branch, rest = '') => location.origin + '/v1/scopes/organizations/' + org + '/branches/' + (branch || 'default') + '/templates' + rest;
+  window.PlatformAPI = { request: req, scopes: { list: (org, branch) => req(scopes(org, branch, '?include_disabled=1')), save: (org, branch, id, body) => req(scopes(org, branch, '/' + id), { method: 'PUT', body }) } };
+  const THREAD = { id: 'thr_ae', title: 'New automation' };
+  window.__messages = [{ id: 'o1', role: 'assistant', content: ${JSON.stringify(FLOW_ENTRY.definition.agent.opening[0].content)}, data: { source: 'agentic_flow_opening', flow_id: 'automation_edit', suggested_replies: ['Text new leads right away'], renders: [{ type: 'agentic_widget', widget: 'automation', inline: true }] } }];
+  window.AssistantAPI = {
+    context: async () => ({ main_thread: null, threads: [], agents: [], dashboard: [] }),
+    thread: async () => ({ thread: THREAD, messages: JSON.parse(JSON.stringify(window.__messages)) }),
+    send: async (org, thread, body) => {
+      window.__sent.push(body);
+      const reply = window.__replies.shift() || { id: 'r' + window.__sent.length, role: 'assistant', content: 'Okay.', data: {} };
+      window.__messages.push({ id: 'u' + window.__sent.length, role: 'user', content: body.message, data: {} }, reply);
+      return { assistant_message: reply, thread: THREAD };
+    }
+  };
+</script>
+<script src="/libraries/doc-markdown/firstmate-markdown.js"></script>
+<script src="/libraries/platform-assistant/platform-assistant.js"></script>
+<script src="/libraries/automation-editor/automation-editor.js"></script>
+</head><body></body></html>`;
+
+function server({ instances = 3, inventory = 200, conversation = 200 } = {}){
+  let template = TEMPLATE();
+  const log = { puts: [], patches: [], conversations: [] };
+  const json = (status, body) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
+  return {
+    log,
+    handle(request){
+      const url = new URL(request.url()), p = url.pathname, method = request.method();
+      if (p === '/v1/flows/organizations/org_test/agentic/automation_edit/conversation') { log.conversations.push(request.postDataJSON()); return conversation === 200 ? json(200, { ok: true, thread: { id: 'thr_ae', title: 'New automation' }, flow: FLOW }) : json(conversation, { error: 'not_found' }); }
+      if (p === '/v1/flows/organizations/org_test/flows/automation_edit') return json(200, { ok: true, flow: { id: 'automation_edit', definition: FLOW_ENTRY.definition } });
+      if (p === '/v1/scopes/organizations/org_test/branches/default/templates') return json(200, { templates: [template] });
+      if (p === '/v1/scopes/organizations/org_test/branches/default/templates/tpl_sales' && method === 'PUT') {
+        const body = request.postDataJSON(); log.puts.push(body);
+        const { apply_to_instances, expected_version, ...definition } = body;
+        template = { ...template, version: template.version + 1, definition };
+        return json(200, { ok: true, template, ...(apply_to_instances === 'open' ? { instances: { updated: instances } } : {}) });
+      }
+      if (p === '/v1/scopes/organizations/org_test/branches/default/templates/tpl_sales/instances') return json(200, { ok: true, open_instances: instances, needing_update: 1, instances: Array.from({ length: instances }, (_, i) => ({ plan_id: 'p' + i, title: 'Lead ' + (i + 1) })) });
+      if (p === '/v1/work/organizations/org_test/branches/default/automation-rules') return json(200, { rules: [], revision: 1 });
+      if (p === '/v1/automations/organizations/org_test/inventory/A-X1') return inventory === 200 ? json(200, { entry: ENTRY }) : json(inventory, { error: 'automations_denied' });
+      if (p === '/v1/automations/organizations/org_test/inventory') return json(200, { entries: [{ ...ENTRY, ref: 'A-NEW1', edit: { ...ENTRY.edit, crm_automation_id: '__any__' } }] });
+      return json(404, { error: 'not_found' });
+    }
+  };
+}
+
+async function withPage(viewport, run, options = {}){
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
+  const api = server(options);
+  try {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.route('**/*', async (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin !== ORIGIN) return url.hostname.endsWith('cdnjs.cloudflare.com') ? route.continue().catch(() => route.abort()) : route.abort();
+      if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: PAGE });
+      if (url.pathname.startsWith('/v1/')) return route.fulfill(api.handle(route.request()));
+      try { return route.fulfill({ contentType: TYPES[path.extname(url.pathname)] || 'application/octet-stream', body: await readFile(path.join(PUBLIC, decodeURIComponent(url.pathname))) }); }
+      catch { return route.fulfill({ status: 404, body: '' }); }
+    });
+    await page.goto(`${ORIGIN}/`);
+    await run(page, api);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+}
+const shot = async (page, name) => { if (!SHOTS) return; await mkdir(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }); };
+const openNew = (page, extra = {}) => page.evaluate((extra) => { window.__onSaved = []; window.__editor = window.FirstMateAutomationEditor.open({ organizationId: 'org_test', target: { scope_template_id: 'tpl_sales', stage_id: 'proposal' }, onSaved: (r) => window.__onSaved.push(r), ...extra }); }, extra);
+const form = ".fmaf .fmaf-live .fmae";
+const send = async (page, value) => { const box = page.locator('.fma-ws-compose textarea, .fma-ws-compose input').first(); await box.click(); await box.fill(value); await page.keyboard.press('Enter'); };
+const savedNode = (body, id) => body.work_plan.root_nodes[0].children.flatMap((stage) => stage.children.map((child) => ({ stage: stage.id, child }))).find((entry) => entry.child.metadata?.crm_automation?.id === id);
+
+test('create with the agent on: the form is in the conversation, a preset fills it, the agent fills it, and saving asks about existing leads (No)', async () => {
+  await withPage({ width: 1440, height: 900 }, async (page, api) => {
+    await openNew(page);
+    await page.waitForSelector(`${form} [data-ae-summary]`);
+    assert.deepEqual(api.log.conversations[0].automation_key.split('.').slice(0, 3), ['new', 'tpl_sales', 'proposal'], 'a new automation gets a conversation of its own');
+    // No divider: the form is drawn in the conversation, nothing beside it.
+    assert.equal(await page.locator('.fmaf.is-inchat').count(), 1);
+    assert.match(await page.locator(`${form} [data-ae-where]`).innerText(), /In/);
+    assert.equal(await page.locator(`${form} [data-ae-summary] .fam-marks .fam-mark`).count(), 2, 'trigger and action icons');
+    assert.ok(await page.locator(`${form} [data-ae-preset]`).count() >= 3, 'preset automations');
+    assert.ok(await page.locator(`${form} [data-ae-trigger="enter"]`).count(), 'preset triggers');
+    await shot(page, 'desktop-new');
+    // A preset.
+    await page.click(`${form} [data-ae-preset="follow_up_cadence"]`);
+    assert.equal(await page.inputValue(`${form} [data-ae-title]`), 'Follow up until they reply');
+    assert.equal(await page.locator(`${form} [data-ae-step]`).count(), 3);
+    assert.equal(await page.isChecked(`${form} [data-ae-reply]`), true);
+    // The agent (its model stubbed): a reply carrying the draft render fills the form.
+    await page.evaluate(() => window.__replies.push({ id: 'r1', role: 'assistant', content: 'I set it to text them the next morning.', data: { renders: [
+      { type: 'automation_draft', note: 'I assumed a text.', draft: { title: 'Next day text', description: 'Texts the customer a day after the proposal stage starts.', trigger: 'wait', steps: [{ wait: { value: 1, unit: 'days' }, actions: [{ type: 'text', text: 'Hi {{contact.first_name}}, any questions about the proposal?' }] }] } },
+      { type: 'agentic_widget', widget: 'automation', inline: true }] } }));
+    await send(page, 'text them a day later asking if they have questions');
+    await page.waitForFunction(() => document.querySelector('.fmaf .fmaf-live .fmae [data-ae-title]')?.value === 'Next day text');
+    const sent = await page.evaluate(() => window.__sent[0]);
+    assert.equal(sent.ui_context.ae_mode, 'new');
+    assert.equal(sent.ui_context.ae_template_id, 'tpl_sales');
+    assert.equal(sent.ui_context.ae_stage_id, 'proposal');
+    assert.ok(sent.ui_context.ae_draft.length <= 200);
+    assert.equal(await page.locator(`${form} [data-ae-step]`).count(), 1);
+    assert.equal(await page.inputValue(`${form} [data-ae-wait="0"]`), '1');
+    assert.match(await page.locator(`${form} [data-ae-note]`).innerText(), /assumed a text/);
+    await shot(page, 'desktop-agent-filled');
+    // Save: asks first; No is the default.
+    await page.click(`${form} [data-ae-save]`);
+    await page.waitForSelector(`${form} [data-ae-ask]`);
+    assert.match(await page.locator(`${form} [data-ae-ask] h4`).innerText(), /3 leads already in this pipeline/);
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset.aePush), 'no', 'No has the focus');
+    await shot(page, 'desktop-push-question');
+    await page.click(`${form} [data-ae-push="no"]`);
+    await page.waitForSelector(`${form} [data-ae-saved]`);
+    assert.equal(api.log.puts.length, 1);
+    assert.equal(api.log.puts[0].apply_to_instances, undefined, 'No: not pushed');
+    assert.equal(api.log.puts[0].expected_version, 4);
+    const saved = savedNode(api.log.puts[0], api.log.puts[0].work_plan.root_nodes[0].children[2].children[0].metadata.crm_automation.id);
+    assert.equal(saved.stage, 'proposal');
+    assert.equal(saved.child.title, 'Next day text');
+    assert.equal(saved.child.description, 'Texts the customer a day after the proposal stage starts.');
+    assert.deepEqual(saved.child.sequence.steps[0].wait, { days: 1 });
+    assert.equal(saved.child.sequence.steps[0].actions[0].automation, 'communications.sendSms.v1');
+    assert.ok(savedNode(api.log.puts[0], 'x1'), 'the other automation is kept');
+    const result = await page.evaluate(() => window.__onSaved[0]);
+    assert.equal(result.pushed, false);
+    assert.equal(result.template_id, 'tpl_sales');
+    assert.equal(result.stage_id, 'proposal');
+    // The person says it in the conversation, so the agent knows.
+    await page.waitForFunction(() => window.__sent.some((body) => /saved it/i.test(body.message)));
+  });
+});
+
+test('push to existing leads: Yes sends apply_to_instances open', async () => {
+  await withPage({ width: 1280, height: 860 }, async (page, api) => {
+    await openNew(page);
+    await page.waitForSelector(`${form} [data-ae-preset]`);
+    await page.click(`${form} [data-ae-preset="welcome_text"]`);
+    await page.click(`${form} [data-ae-save]`);
+    await page.waitForSelector(`${form} [data-ae-push-list] li`);
+    await page.click(`${form} [data-ae-push="yes"]`);
+    await page.waitForSelector(`${form} [data-ae-saved]`);
+    assert.equal(api.log.puts[0].apply_to_instances, 'open');
+    const result = await page.evaluate(() => window.__onSaved[0]);
+    assert.equal(result.pushed, true);
+    assert.equal(result.updated, 3);
+  });
+});
+
+test('no open leads: it saves without asking', async () => {
+  await withPage({ width: 1280, height: 860 }, async (page, api) => {
+    await openNew(page, { agent: false });
+    await page.waitForSelector('.fmae-solo .fmae [data-ae-preset]');
+    await page.click('.fmae [data-ae-preset="call_list_now"]');
+    await page.click('.fmae [data-ae-save]');
+    await page.waitForSelector('.fmae [data-ae-saved]');
+    assert.equal(api.log.puts.length, 1);
+    assert.equal(api.log.puts[0].apply_to_instances, undefined);
+  }, { instances: 0 });
+});
+
+test('edit an existing automation by ref: the saved one is drawn, changed and saved in place', async () => {
+  await withPage({ width: 1280, height: 860 }, async (page, api) => {
+    await page.evaluate((entry) => { window.__editor = window.FirstMateAutomationEditor.open({ organizationId: 'org_test', target: { ref: 'A-X1' }, entry }); }, ENTRY);
+    await page.waitForSelector(`${form} [data-ae-title]`);
+    assert.equal(api.log.conversations[0].automation_key, 'A-X1', 'the person\'s conversation about that automation');
+    assert.equal(await page.inputValue(`${form} [data-ae-title]`), 'Reminder text');
+    assert.equal(await page.inputValue(`${form} textarea[data-ae-field="0.0.text"]`), 'See you soon');
+    assert.equal(await page.locator(`${form} [data-ae-preset]`).count(), 0, 'presets are for new ones');
+    await page.fill(`${form} textarea[data-ae-field="0.0.text"]`, 'See you tomorrow');
+    await page.click(`${form} [data-ae-save]`);
+    await page.click(`${form} [data-ae-push="no"]`);
+    await page.waitForSelector(`${form} [data-ae-saved]`);
+    const saved = savedNode(api.log.puts[0], 'x1');
+    assert.equal(saved.stage, 'appointment');
+    assert.equal(saved.child.id, 'auto_appointment_x1');
+    assert.equal(saved.child.sequence.steps[0].actions[0].input.text, 'See you tomorrow');
+    assert.equal(saved.child.sequence.steps[0].actions[0].input.to, '{{project.contacts.0.phone}}', 'what the form does not edit is kept');
+    assert.equal(api.log.puts[0].work_plan.root_nodes[0].children.flatMap((s) => s.children).length, 1, 'changed in place, not copied');
+  });
+});
+
+test('read only: without company settings access the row is shown, nothing can be changed and the agent is not opened', async () => {
+  await withPage({ width: 1280, height: 860 }, async (page, api) => {
+    await page.evaluate((entry) => { window.FirstMateAutomationEditor.open({ organizationId: 'org_test', target: { ref: 'A-X1' }, entry: { ...entry, when: entry.words.when, then: entry.words.then, phase: 'enter' }, agent: false }); }, ENTRY);
+    await page.waitForSelector('.fmae [data-ae-readonly]');
+    assert.match(await page.locator('.fmae [data-ae-summary]').innerText(), /See you soon/);
+    assert.equal(await page.locator('.fmae input, .fmae textarea, .fmae select, .fmae [data-ae-save]').count(), 0);
+    assert.equal(api.log.conversations.length, 0);
+    await shot(page, 'desktop-read-only');
+  }, { inventory: 403 });
+});
+
+test('without the agent (no flow here) the same form opens alone', async () => {
+  await withPage({ width: 1280, height: 860 }, async (page) => {
+    await openNew(page);
+    await page.waitForSelector('.fmae-solo .fmae [data-ae-summary]');
+    assert.equal(await page.locator('.fmaf').count(), 0);
+    await page.click('.fmae-solo [data-ae-close]');
+    assert.equal(await page.locator('[data-fmae-overlay]').count(), 0);
+  }, { conversation: 404 });
+});
+
+test('a phone: a bottom tray, the form in the chat', async () => {
+  await withPage({ width: 390, height: 844 }, async (page) => {
+    await openNew(page);
+    await page.waitForSelector(`${form} [data-ae-summary]`);
+    const box = await page.locator('.fmae-sheet').boundingBox();
+    assert.equal(Math.round(box.x), 0);
+    assert.equal(Math.round(box.width), 390);
+    assert.ok(Math.abs(box.y + box.height - 844) <= 1, 'rises from the bottom');
+    assert.ok(box.height < 844, 'a tray, not the whole screen');
+    assert.equal(await page.locator('.fmae-grab').isVisible(), true);
+    assert.equal(await page.locator('.fmaf.is-phone').count(), 1);
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+    assert.ok(wide, 'no sideways scroll');
+    await shot(page, 'phone-tray');
+    // A desktop overlay is a window.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const desk = await page.locator('.fmae-sheet').boundingBox();
+    assert.ok(desk.width <= 780 && desk.y > 0, 'a window on a desktop');
+  });
+});

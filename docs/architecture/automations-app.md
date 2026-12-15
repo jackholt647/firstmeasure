@@ -205,7 +205,8 @@ All three need `manage_company_settings` (`public/v1/automations/assistant.ts`);
 say to give every automation they create or change a title and a description, and that refs name entries.
 
 Changing what an automation does still goes through the existing tools (scope
-template edits, rule saves). The app sends the refs a person selected as
+template edits, rule saves). The [automation editor](automation-editor.md) is the one UI for making or
+changing a single automation with the agent; it saves through those same writers. The app sends the refs a person selected as
 context, so "this one" means the selected entry.
 
 ## The app
