@@ -130,7 +130,7 @@ export type MapInput = {
   sources?: { id: string; label: string; path_label?: string; channel: string; active: boolean }[];
   /** Intake routing for a lead from a source: the matching rule, else the default (scopes/router.ts). */
   intake?: {
-    rule(context: JsonObject): { id: string; entry: string; template_id: string } | null;
+    rule(context: JsonObject): { id: string; entry: string; template_id: string; stage_id?: string } | null;
     fallback: { entry: string; template_id?: string };
   };
   /** Whether the viewer may edit scope pipelines' stages. */
@@ -379,8 +379,9 @@ function sourceBoards(templateId: string, stages: JsonObject[], column: (id: str
   if (!input.intake || !stages.length) return [];
   const intake = input.intake;
   const first = stages.find(stage => column(text(stage.id)) === 0) || stages[0]!;
-  const target = (entry: string, to: string | undefined): MapSource["to"] => entry === "unscoped" || !text(to) ? { kind: "new_leads" }
-    : text(to) === templateId ? { kind: "stage", id: `${templateId}:${text(first.id)}` } : { kind: "pipeline", id: text(to) };
+  // A rule may name the stage a lead enters at (scopes/router.ts enterAtStage): its arrow lands there, a middle stage.
+  const target = (entry: string, to: string | undefined, stage = ""): MapSource["to"] => entry === "unscoped" || !text(to) ? { kind: "new_leads" }
+    : text(to) === templateId ? { kind: "stage", id: `${templateId}:${stages.some(item => text(item.id) === stage) ? stage : text(first.id)}` } : { kind: "pipeline", id: text(to) };
   const fallback = target(intake.fallback.entry, intake.fallback.template_id);
   const routing = entries.filter(entry => entry.source === "intake_routing" && (text(entry.edit.branch_id) || "default") === "default");
   const catalog = new Map((input.sources || []).map(source => [source.id, source]));
@@ -404,7 +405,7 @@ function sourceBoards(templateId: string, stages: JsonObject[], column: (id: str
   const boards: MapSource[] = [];
   for (const [id, found] of buckets) {
     const rule = found.kind === "none" ? null : intake.rule(found.context);
-    const to = rule ? target(rule.entry, rule.template_id) : fallback;
+    const to = rule ? target(rule.entry, rule.template_id, text(rule.stage_id)) : fallback;
     if (!found.count && !(rule && to.kind === "stage")) continue;
     const deciding = routing.filter(entry => rule ? text(entry.edit.rule_id) === rule.id : !text(entry.edit.rule_id));
     const source = catalog.get(id);

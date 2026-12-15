@@ -62,7 +62,7 @@ function formulaMatchesProject(value: unknown, project: JsonObject) {
 }
 
 export const MANUAL_TEMPLATE_ID = "manual";
-type IntakeEntry = { entry: "scope"; template_id: string } | { entry: "unscoped" };
+type IntakeEntry = { entry: "scope"; template_id: string; stage_id?: string } | { entry: "unscoped" };
 
 function normalizeEntry(value: unknown) {
   return cleanText(value) === "unscoped" ? "unscoped" : "scope";
@@ -117,7 +117,10 @@ function normalizeRouting(value: unknown) {
         conditions: asArray(asObject(rule.formula).conditions).map(normalizeClause).filter((clause) => clause.field)
       },
       entry: normalizeEntry(rule.entry),
-      template_id: cleanText(rule.template_id)
+      template_id: cleanText(rule.template_id),
+      // The stage of that scope the lead enters at (a free inspection skips the first call): the stages before it are
+      // skipped when the scope starts. Empty enters at the start.
+      ...(cleanText(rule.stage_id) && normalizeEntry(rule.entry) === "scope" ? { stage_id: cleanText(rule.stage_id) } : {})
     }))
     // Settings groups scopes by their categories (scopes/categories.ts); routing no longer stores groups.
   };
@@ -157,7 +160,8 @@ export async function saveIntakeRouting(orgId: string, branchId: string, value: 
 /** Where a lead enters: the first enabled matching rule, else the default. */
 export function resolveIntakeEntry(routing: JsonObject, project: JsonObject): IntakeEntry {
   const rule = matchIntakeRule(routing, project);
-  if (rule) return cleanText(rule.entry) === "unscoped" ? { entry: "unscoped" } : { entry: "scope", template_id: cleanText(rule.template_id) };
+  if (rule) return cleanText(rule.entry) === "unscoped" ? { entry: "unscoped" }
+    : { entry: "scope", template_id: cleanText(rule.template_id), ...(cleanText(rule.stage_id) ? { stage_id: cleanText(rule.stage_id) } : {}) };
   return defaultIntakeEntry(routing);
 }
 
@@ -203,7 +207,44 @@ export async function routeNewLead(orgId: string, projectValue: JsonObject) {
     console.warn("[intake] entry scope unavailable; the lead stays unscoped", { orgId, projectId, template_id: entry.template_id });
     return null;
   }
-  return await startEntryScope(orgId, projectId, branchId, template, { project_created_at: cleanText(project.created_at), intake_routing: true });
+  const started = await startEntryScope(orgId, projectId, branchId, template, { project_created_at: cleanText(project.created_at), intake_routing: true });
+  if (entry.stage_id) await enterAtStage(orgId, started.plan as JsonObject, template, entry.stage_id);
+  return started;
+}
+
+/**
+ * A routing rule's entry stage: every stage the target waits for, directly or through others, is skipped with its
+ * open work (reason `intake_routing`), so the target is where the lead starts. A stage that is not in the scope, or
+ * that the lead already passed, changes nothing. Skipped stages' completion bindings do not run; they were not done.
+ */
+async function enterAtStage(orgId: string, plan: JsonObject, template: JsonObject, stageId: string) {
+  const planId = cleanText(plan?.id);
+  if (!planId) return;
+  const stages = new Map<string, JsonObject>();
+  const visit = (nodes: unknown[]) => nodes.map(asObject).forEach((node) => {
+    if (cleanText(node.terminology_key).endsWith("stage")) stages.set(cleanText(node.id), node);
+    visit(asArray(node.children));
+  });
+  visit(asArray(asObject(asObject(template.definition).work_plan).root_nodes));
+  if (!stages.has(stageId)) { console.warn("[intake] entry stage is not in the scope; the lead starts at the beginning", { orgId, planId, stage_id: stageId }); return; }
+  const before = new Set<string>();
+  const walk = (id: string) => asArray(stages.get(id)?.depends_on).map(cleanText).forEach((dep) => { if (stages.has(dep) && !before.has(dep)) { before.add(dep); walk(dep); } });
+  walk(stageId);
+  if (!before.size) return;
+  const { listNodeRecords } = await import("../work/storage.js");
+  const { transitionWorkNode, recalculateWorkPlan } = await import("../work/service.js");
+  const records = await listNodeRecords(orgId, { plan_id: planId });
+  const open = (node: JsonObject) => !["completed", "skipped", "canceled"].includes(cleanText(node.status));
+  const byId = new Map(records.map((node) => [cleanText(node.id), node]));
+  const insideSkipped = (node: JsonObject): boolean => {
+    for (let parent = byId.get(cleanText(node.parent_id)); parent; parent = byId.get(cleanText(parent.parent_id))) if (before.has(cleanText(parent.template_node_id))) return true;
+    return false;
+  };
+  // Work inside a skipped stage first (deepest first), then the stages.
+  const targets = [...records.filter((node) => open(node) && insideSkipped(node)).sort((a, b) => Number(b.depth || 0) - Number(a.depth || 0)),
+    ...records.filter((node) => open(node) && before.has(cleanText(node.template_node_id)))];
+  for (const node of targets) await transitionWorkNode(orgId, cleanText(node.id), "skipped", { reason: "intake_routing" });
+  await recalculateWorkPlan(orgId, planId);
 }
 
 /** The entry plan of a new project, from intake routing or a project made by hand. */
