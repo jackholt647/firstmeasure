@@ -195,6 +195,7 @@ test("a source's fields: its form's questions from the form definition, lead sou
   await saveRecord(orgId, "forms", "form_inspect", { name: "Free roof inspection", branch_id: "default", definition: { steps: [{ id: "s1", title: "", items: [
     { id: "i1", kind: "select", param: "roof_age", label: "How old is the roof?", options: [{ value: "under_10", label: "Under 10 years" }, { value: "over_20", label: "Over 20 years" }] },
     { id: "i2", kind: "boolean", param: "leak", label: "Is it leaking?" },
+    { id: "i4", kind: "number", param: "roof_age_years", label: "Roof age", unit: "years" },
     { id: "i3", kind: "content", label: "Thanks" }
   ] }] } });
   const { receiveLead } = await import("../leads/receive.js");
@@ -208,6 +209,7 @@ test("a source's fields: its form's questions from the form definition, lead sou
     options: [{ value: "under_10", label: "Under 10 years" }, { value: "over_20", label: "Over 20 years" }], samples: ["over_20"] });
   assert.deepEqual([(byKey.get("form_submission.answers.leak") as any).type, (byKey.get("form_submission.answers.leak") as any).samples], ["boolean", ["true"]]);
   assert.ok(!byKey.has("form_submission.answers.undefined"), "content blocks are not fields");
+  assert.deepEqual([(byKey.get("form_submission.answers.roof_age_years") as any).type, (byKey.get("form_submission.answers.roof_age_years") as any).unit], ["number", "years"]);
   assert.deepEqual((byKey.get("lead_source.utm_source") as any).samples, ["google"]);
   assert.deepEqual((byKey.get("lead_source.form_name") as any).samples, ["Free roof inspection"]);
 });
