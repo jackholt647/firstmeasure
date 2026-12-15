@@ -60,7 +60,14 @@ export type MapOutcome = {
   /** A hand-off's are its pipeline's; won, lost and cancelled carry a fixed meaning ("won", "lost", "cancelled"),
    * which the overview draws in its own colours. */
   color: string; icon: string;
+  /** A hand-off (`kind: "pipeline"`) only: where that pipeline's own ends land on this map (one level), e.g. an
+   * insurance claim's Approved to this map's Roofing hand-off and its Denied to this map's Lost. Ends that land on
+   * nothing shown here are left out. */
+  exits?: OutcomeExit[];
+  /** A hand-off only: the pipeline just finishes (no hand-offs, no won or lost of its own), e.g. Repair. */
+  closes?: boolean;
 };
+export type OutcomeExit = { to: { kind: "outcome" | "stage"; id: string }; via: "handoff" | "lost" | "won"; label: string; count_30d?: number };
 export type MapEdge = { from: string; to: string; kind: "order" | "automatic"; refs: string[]; label: string };
 export type MapExit = { from: string; to: { kind: "won" | "lost" | "pipeline" | "new_leads" | "field"; id?: string; label: string }; refs: string[]; label: string };
 export type MapPipeline = {
@@ -671,5 +678,59 @@ export function buildCrmMap(input: MapInput): CrmMap {
     linked.push(pipeline);
     queue.push(...pipeline.exits);
   }
+  // Where each hand-off pipeline's own ends land on the map of the pipeline that hands off to it.
+  const built = new Map(linked.map(pipeline => [text(pipeline.template_id), pipeline]));
+  const handOff = (id: string) => {
+    if (!built.has(id)) { const template = byId.get(id); built.set(id, template && templateStages(template).length ? scopePipeline(template, input.rows, input.entries, input) : null as never); }
+    return built.get(id) || null;
+  };
+  for (const pipeline of [...pipelines, ...linked]) for (const outcome of pipeline.outcomes) {
+    if (outcome.kind !== "pipeline" || !text(outcome.pipeline_id)) continue;
+    const target = handOff(text(outcome.pipeline_id));
+    if (!target) continue;
+    Object.assign(outcome, handOffEnds(pipeline, target, byId.get(text(outcome.pipeline_id))!));
+  }
   return { ok: true, pipelines, linked, automations_visible: input.automationsVisible };
+}
+
+/** One level: the ends of `target` (a pipeline `from` hands off to) that land on `from`'s own map. */
+function handOffEnds(from: MapPipeline, target: MapPipeline, template: JsonObject): { exits: OutcomeExit[]; closes: boolean } {
+  const exits: OutcomeExit[] = [];
+  const add = (exit: OutcomeExit) => { if (!exits.some(item => item.to.kind === exit.to.kind && item.to.id === exit.to.id && item.via === exit.via)) exits.push(exit); };
+  let ends = 0;
+  const canceled = object(object(object(object(template.definition).work_plan).metadata).canceled_column);
+  for (const end of target.outcomes) {
+    if (end.kind === "pipeline") {
+      ends++;
+      const id = text(end.pipeline_id);
+      const shown = from.outcomes.find(item => item.kind === "pipeline" && text(item.pipeline_id) === id);
+      if (shown) add({ to: { kind: "outcome", id: shown.id }, via: "handoff", label: end.label });
+      // Back into the pipeline that handed off: its first stage.
+      else if (id === text(from.template_id) && from.stages[0]) add({ to: { kind: "stage", id: from.stages[0].id }, via: "handoff", label: end.label });
+    } else if (end.kind === "lost" || end.kind === "cancelled") {
+      ends++;
+      const lost = from.outcomes.find(item => item.kind === "lost");
+      // A board's own name for its lost column (an insurance claim's "Denied") is the label.
+      if (lost) add({ to: { kind: "outcome", id: lost.id }, via: "lost", label: text(canceled.title) || end.label, ...(end.count ? { count_30d: end.count } : {}) });
+    } else if (end.kind === "won") {
+      ends++;
+      const won = from.outcomes.find(item => item.kind === "won");
+      if (won) add({ to: { kind: "outcome", id: won.id }, via: "won", label: end.label, ...(end.count ? { count_30d: end.count } : {}) });
+      else if (from.won_stage_id) add({ to: { kind: "stage", id: from.won_stage_id }, via: "won", label: end.label });
+    }
+  }
+  // A won stage found by marking won is an end too; one found by handing off is that hand-off.
+  if (target.won_stage_id && target.won_stage_by === "marks_won") {
+    ends++;
+    const won = from.outcomes.find(item => item.kind === "won");
+    if (won) add({ to: { kind: "outcome", id: won.id }, via: "won", label: "Won" });
+    else if (from.won_stage_id) add({ to: { kind: "stage", id: from.won_stage_id }, via: "won", label: "Won" });
+  }
+  // A lost column of its own (no Lost outcome, e.g. outside a leads view): still a lost end.
+  if (text(canceled.title) && !target.outcomes.some(end => end.kind === "lost" || end.kind === "cancelled")) {
+    ends++;
+    const lost = from.outcomes.find(item => item.kind === "lost");
+    if (lost) add({ to: { kind: "outcome", id: lost.id }, via: "lost", label: text(canceled.title) });
+  }
+  return { exits, closes: ends === 0 };
 }
