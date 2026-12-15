@@ -1,0 +1,263 @@
+{
+  "name": "Automation editor (agent)",
+  "description": "Make or change one automation with the agent: say what should happen and it fills the form; the person saves it.",
+  "category": "Workflows",
+  "sort_order": 72,
+  "plays": true,
+  "definition": {
+    "schema_version": 2,
+    "name": "Automation",
+    "description": "Make or change one automation with the agent beside the form.",
+    "icon": "fa-bolt",
+    "color": "#7c3aed",
+    "kind": "agentic",
+    "audience": "staff",
+    "style": {
+      "id": "agentic_workspace",
+      "params": {
+        "container": "host",
+        "chat_side": "left",
+        "chat_width": 40
+      }
+    },
+    "start": "describe",
+    "steps": [
+      {
+        "id": "describe",
+        "title": "Say what should happen",
+        "blocks": [],
+        "agent": {
+          "say": [],
+          "instructions": "Find out when it should run and what it should do. Fill the form with automation_editor_fill as soon as you can reasonably assume the rest.",
+          "widgets": [
+            "automation"
+          ]
+        },
+        "next": "review"
+      },
+      {
+        "id": "review",
+        "title": "Check it and save",
+        "blocks": [],
+        "agent": {
+          "say": [],
+          "instructions": "Change what the person asks. They press Save in the form; never say it is saved before they do.",
+          "widgets": [
+            "automation"
+          ]
+        },
+        "next": null
+      }
+    ],
+    "outcomes": [],
+    "entry": {},
+    "agent": {
+      "title": "Automation",
+      "icon": "fa-bolt",
+      "instructions": "You help the person make or change ONE automation in the form drawn in this conversation. Fill it with automation_editor_fill from what they say: a short title, a plain-English description, when it runs (entering the stage, some time after entering, or a cadence of steps), and what each step does (a text, an email, a call list, a to-do). Use the presets when one fits. Keep every reply to one or two short lines. Never say where the form is on the screen.",
+      "open": "automation",
+      "opening": [
+        {
+          "content": "Tell me what should happen, or pick a preset in the form. For example: \"text them a reminder the day after they enter\".",
+          "suggested_replies": [
+            "Text new leads right away",
+            "Follow up until they reply",
+            "Remind the team to call tomorrow"
+          ],
+          "composer_placeholder": "What should happen?",
+          "widgets": [
+            "automation"
+          ]
+        }
+      ],
+      "widgets": [
+        {
+          "id": "automation",
+          "source": "host",
+          "label": "Automation",
+          "icon": "fa-bolt",
+          "size": "normal",
+          "description": "The automation form: where it applies (pipeline and stage), when it runs, each step and what it does, the plain English and the trigger and action icons. The person saves it.",
+          "config": {
+            "presets": {
+              "triggers": [
+                {
+                  "id": "enter",
+                  "label": "When a lead enters",
+                  "icon": "fa-right-to-bracket"
+                },
+                {
+                  "id": "wait",
+                  "label": "A day after it enters",
+                  "icon": "fa-hourglass-half",
+                  "wait": {
+                    "value": 1,
+                    "unit": "days"
+                  }
+                },
+                {
+                  "id": "cadence",
+                  "label": "A cadence until they reply",
+                  "icon": "fa-reply",
+                  "wait": {
+                    "value": 2,
+                    "unit": "days"
+                  },
+                  "stop_on_reply": true
+                },
+                {
+                  "id": "new_lead",
+                  "label": "When a new lead arrives",
+                  "icon": "fa-inbox",
+                  "trigger": "new_lead"
+                }
+              ],
+              "automations": [
+                {
+                  "id": "welcome_text",
+                  "title": "Text them right away",
+                  "description": "Texts the customer as soon as the lead enters the stage, so they hear from us within minutes.",
+                  "trigger": "enter",
+                  "steps": [
+                    {
+                      "wait": {
+                        "value": 0,
+                        "unit": "days"
+                      },
+                      "actions": [
+                        {
+                          "type": "text",
+                          "text": "Hi {{contact.first_name}}, thanks for reaching out! We will be in touch shortly."
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "next_day_reminder",
+                  "title": "Remind the team the next day",
+                  "description": "If the lead is still in this stage a day later, adds a to-do so someone follows up.",
+                  "trigger": "wait",
+                  "steps": [
+                    {
+                      "wait": {
+                        "value": 1,
+                        "unit": "days"
+                      },
+                      "actions": [
+                        {
+                          "type": "todo",
+                          "title": "Follow up with {{contact.name}}"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "follow_up_cadence",
+                  "title": "Follow up until they reply",
+                  "description": "Texts now, emails two days later and adds them to the call list after four days, and stops as soon as the customer replies.",
+                  "trigger": "enter",
+                  "stop_on_reply": true,
+                  "steps": [
+                    {
+                      "wait": {
+                        "value": 0,
+                        "unit": "days"
+                      },
+                      "actions": [
+                        {
+                          "type": "text",
+                          "text": "Hi {{contact.first_name}}, just checking in. Any questions we can answer?"
+                        }
+                      ]
+                    },
+                    {
+                      "wait": {
+                        "value": 2,
+                        "unit": "days"
+                      },
+                      "actions": [
+                        {
+                          "type": "email",
+                          "subject": "Still interested?",
+                          "text": "Hi {{contact.first_name}},\n\nWe wanted to follow up. Reply here or give us a call whenever suits you."
+                        }
+                      ]
+                    },
+                    {
+                      "wait": {
+                        "value": 2,
+                        "unit": "days"
+                      },
+                      "actions": [
+                        {
+                          "type": "call_list",
+                          "list_title": "Follow-up calls"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "call_list_now",
+                  "title": "Add them to the call list",
+                  "description": "Puts the lead on the follow-up call list as soon as it enters the stage.",
+                  "trigger": "enter",
+                  "steps": [
+                    {
+                      "wait": {
+                        "value": 0,
+                        "unit": "days"
+                      },
+                      "actions": [
+                        {
+                          "type": "call_list",
+                          "list_title": "Follow-up calls"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "new_lead_text",
+                  "title": "Text every new lead",
+                  "description": "Texts the customer the moment a new lead arrives, before it is in any pipeline.",
+                  "trigger": "new_lead",
+                  "steps": [
+                    {
+                      "wait": {
+                        "value": 0,
+                        "unit": "days"
+                      },
+                      "actions": [
+                        {
+                          "type": "text",
+                          "text": "Hi {{contact.first_name}}, thanks for contacting us! We will reach out shortly."
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "ensure": [],
+      "subject": "automation"
+    },
+    "metadata": {
+      "code_files": [
+        {
+          "label": "The editor widget",
+          "path": "public/libraries/automation-editor/automation-editor.js"
+        },
+        {
+          "label": "The agent tool and context",
+          "path": "public/v1/automations/editor.ts"
+        }
+      ]
+    }
+  }
+}

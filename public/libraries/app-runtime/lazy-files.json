@@ -283,6 +283,7 @@
   "libraries/audio-notes/audio-notes.js",
   "libraries/audio-player/audio-player.js",
   "libraries/audio-structure/audio-structure.js",
+  "libraries/automation-editor/automation-editor.js",
   "libraries/automation-marks/marks.js",
   "libraries/brand-colorize/brand-colorize.js",
   "libraries/brand-kit/brand-kit.js",
