@@ -15,7 +15,8 @@ const list = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
 const isStage = (node: JsonObject) => text(node.terminology_key).endsWith("stage");
 
 export type MapStage = {
-  id: string; title: string; color: string; column: number;
+  /** `color` and `icon`: the stage's own, else its pipeline's (`MapPipeline.color`/`icon`). */
+  id: string; title: string; color: string; icon: string; column: number;
   count: number; value_cents: number; avg_days_in_stage: number | null;
   automations: { total: number; by_topic: Record<string, number> };
   /** Every automation acting in this stage, in phase order (enter, during, exit) then title; empty when
@@ -31,9 +32,14 @@ export type MapAutomation = {
   ref: string; title: string; when: string; then: string[]; phase: MapPhase;
   trigger: { kind: string; event: string; label: string }; topic: string; enabled: boolean; edit: Record<string, string>;
 };
-/** A lead source as an entry board before the first stage: its open leads in the view and where its leads go. */
+/**
+ * A lead source as an entry board before the first stage: its open leads in the view and where its leads go. `kind`
+ * says where the board comes from: a catalog source (`id` is its id), a source the catalog does not know, named from
+ * the leads' own data (`raw`, `id` is `raw:<lead_source.kind>`), leads with no source data (`none`), or the boards past
+ * the cap folded together (`other`). The boards' counts always add up to the pipeline's open leads.
+ */
 export type MapSource = {
-  id: string; label: string; channel: string; count: number;
+  id: string; kind: "catalog" | "raw" | "none" | "other"; label: string; channel: string; count: number;
   to: { kind: "stage" | "pipeline" | "new_leads"; id?: string };
   /** Whether a routing rule sends this source's leads (`to`), rather than routing's default. */
   routed: boolean;
@@ -48,11 +54,16 @@ export type MapOutcome = {
   auto_from: string[];
   refs: string[]; automation_list: MapAutomation[];
   pipeline_id?: string; field_key?: string; window_days?: number;
+  /** A hand-off's are its pipeline's; won, lost and cancelled carry a fixed meaning ("won", "lost", "cancelled"),
+   * which the overview draws in its own colours. */
+  color: string; icon: string;
 };
 export type MapEdge = { from: string; to: string; kind: "order" | "automatic"; refs: string[]; label: string };
 export type MapExit = { from: string; to: { kind: "won" | "lost" | "pipeline" | "new_leads" | "field"; id?: string; label: string }; refs: string[]; label: string };
 export type MapPipeline = {
-  id: string; kind: "scope" | "field"; label: string; template_id?: string; field_key?: string;
+  /** `color` and `icon`: the scope template's own (set in the scope editor; library scopes bring theirs), else a
+   * colour from MAP_PALETTE keyed by template id and a generic icon. Field pipelines take the field's. */
+  id: string; kind: "scope" | "field"; label: string; template_id?: string; field_key?: string; color: string; icon: string;
   stages: MapStage[]; edges: MapEdge[]; exits: MapExit[];
   entry?: { count: number; automations: number; label: string };
   /** Lead sources before the first stage (scope pipelines; at most MAX_SOURCES, the most leads first). */
@@ -120,6 +131,33 @@ export type MapInput = {
   /** The automation a cancellation-window step runs. */
   rescissionAutomation?: string;
 };
+
+/**
+ * Fallback colours for a scope template that has none of its own (a template's colour and icon are data: set in the
+ * scope editor, and library scopes bring theirs). None is near Lost's red or the won green, and they are far apart so
+ * two hand-offs side by side never share one (`distinctLooks`).
+ */
+export const MAP_PALETTE = ["#2563eb", "#7c3aed", "#0891b2", "#c026d3", "#ea580c", "#4f46e5", "#ca8a04", "#db2777", "#0284c7", "#9333ea"];
+export const MAP_DEFAULT_ICON = "fa-diagram-project";
+const hashOf = (value: string) => { let hash = 0; for (const char of value) hash = (hash * 31 + char.charCodeAt(0)) >>> 0; return hash; };
+type Look = { color: string; icon: string; own_color: boolean };
+/** A template's colour and icon: its own (on the template, or its definition), else the fallbacks. */
+function templateLook(template: JsonObject | undefined, id: string): Look {
+  const definition = object(template?.definition);
+  const color = text(template?.color || definition.color || object(definition.metadata).color);
+  const icon = text(template?.icon || definition.icon || object(definition.metadata).icon);
+  return { color: color || MAP_PALETTE[hashOf(id) % MAP_PALETTE.length]!, icon: icon || MAP_DEFAULT_ICON, own_color: !!color };
+}
+/** Hand-offs side by side: a fallback colour a sibling already has moves on to the next free one in the palette. */
+function distinctLooks(outcomes: MapOutcome[], looks: Map<string, Look>) {
+  const used = new Set(outcomes.filter(outcome => outcome.kind === "pipeline" && looks.get(text(outcome.pipeline_id))?.own_color).map(outcome => outcome.color));
+  for (const outcome of outcomes) {
+    if (outcome.kind !== "pipeline" || looks.get(text(outcome.pipeline_id))?.own_color) continue;
+    let index = Math.max(0, MAP_PALETTE.indexOf(outcome.color));
+    for (let tries = 0; used.has(outcome.color) && tries < MAP_PALETTE.length; tries++) outcome.color = MAP_PALETTE[++index % MAP_PALETTE.length]!;
+    used.add(outcome.color);
+  }
+}
 
 const PHASES: MapPhase[] = ["enter", "during", "exit"];
 /** Automations whose effect, when the inventory derives a move from them, is that move: the map draws it. */
@@ -283,15 +321,18 @@ function scopePipeline(template: JsonObject, rows: CrmRow[], entries: Automation
   const byStage = new Map<string, CrmRow[]>();
   for (const row of rows) if (text(row.scope_template_id) === templateId) byStage.set(text(row.stage_id), [...(byStage.get(text(row.stage_id)) || []), row]);
   const newLeads = rows.filter(row => !text(row.stage_id) && text(row.state) === "new_lead");
+  const look = templateLook(template, templateId);
   const wonPick = wonStageOf(stages, mine, (input.salesCategoryIds || []).includes(templateId));
   const wonStage = wonPick?.id || "";
   const won = wonIn30Days(rows, templateId, input);
   return {
     id: `pipeline:${templateId}`, kind: "scope", label: text(template.name || object(template.definition).name) || templateId, template_id: templateId,
+    color: look.color, icon: look.icon,
     stages: stages.map(stage => {
       const id = text(stage.id);
       return {
-        id: rowId(id), title: text(stage.title) || id, color: text(stage.color || object(stage.metadata).color), column: column(id),
+        id: rowId(id), title: text(stage.title) || id, color: text(stage.color || object(stage.metadata).color) || look.color,
+        icon: text(stage.icon || object(stage.metadata).icon) || look.icon, column: column(id),
         ...stats(byStage.get(rowId(id)) || [], "value_cents"),
         // Counted as listed: an entry that is only an arrow is neither a row nor in the ⚡ count.
         automations: tally(listed(mine.filter(entry => entry.group.stage_id === id))),
@@ -312,44 +353,74 @@ function scopePipeline(template: JsonObject, rows: CrmRow[], entries: Automation
 
 const OPEN_STATES = new Set(["new_lead", "open"]);
 
+const humanize = (value: string) => { const words = value.replace(/[_-]+/g, " ").trim(); return words.charAt(0).toUpperCase() + words.slice(1); };
+
 /**
- * The source boards before a scope pipeline's first stage. A source's count is the view's open leads it was stamped
- * with (receiveLead stamps the first source whose rules match, crm/sources.ts) that are in this pipeline or still new
- * leads. Where its leads go is intake routing run on the source (scopes/router.ts, the one condition contract): the
- * first rule that matches a lead carrying it, else routing's default. A source with no open leads shows only when a
- * rule sends it into this pipeline.
+ * The source boards before a scope pipeline's first stage, counting the view's open leads (`new_lead` or `open`) that
+ * are in this pipeline or still new leads, so the boards add up to them. A lead counts on its catalog source (the one
+ * `receiveLead` stamped, matched by the catalog's rules: the one condition contract). A lead with no catalog source
+ * counts on a board named from its own data (`lead_source.kind`, labelled by its `lead_source.label`), and one with no
+ * source data on "No source". Where a board's leads go is intake routing run on a lead carrying that source
+ * (scopes/router.ts): the first rule that matches, else routing's default. A catalog source with no open leads shows
+ * only when a rule sends it into this pipeline. Past MAX_SOURCES the smallest boards fold into "Other".
  */
 function sourceBoards(templateId: string, stages: JsonObject[], column: (id: string) => number, rows: CrmRow[], entries: AutomationEntry[], input: MapInput): MapSource[] {
-  if (!input.sources?.length || !input.intake || !stages.length) return [];
+  if (!input.intake || !stages.length) return [];
+  const intake = input.intake;
   const first = stages.find(stage => column(text(stage.id)) === 0) || stages[0]!;
   const target = (entry: string, to: string | undefined): MapSource["to"] => entry === "unscoped" || !text(to) ? { kind: "new_leads" }
     : text(to) === templateId ? { kind: "stage", id: `${templateId}:${text(first.id)}` } : { kind: "pipeline", id: text(to) };
+  const fallback = target(intake.fallback.entry, intake.fallback.template_id);
   const routing = entries.filter(entry => entry.source === "intake_routing" && (text(entry.edit.branch_id) || "default") === "default");
-  const counts = new Map<string, number>();
+  const catalog = new Map((input.sources || []).map(source => [source.id, source]));
+  // Every open lead in one bucket: its catalog source, its own kind, or none.
+  type Bucket = { kind: MapSource["kind"]; key: string; count: number; labels: Map<string, number>; context: JsonObject };
+  const buckets = new Map<string, Bucket>();
+  const bucket = (id: string, make: () => Omit<Bucket, "count" | "labels">) => { const found = buckets.get(id) || { ...make(), count: 0, labels: new Map() }; buckets.set(id, found); return found; };
+  for (const source of catalog.values()) if (source.active) bucket(source.id, () => ({ kind: "catalog", key: source.id,
+    context: { source: source.id, lead_source: { source_id: source.id, source_path: source.path_label || source.label, source_channel: source.channel } } }));
   for (const row of rows) {
     if (!OPEN_STATES.has(text(row.state)) || (text(row.state) !== "new_lead" && text(row.scope_template_id) !== templateId)) continue;
-    const id = text(row.source_id);
-    if (id) counts.set(id, (counts.get(id) || 0) + 1);
+    const sourceId = text(row.source_id), kind = text(row.source_kind) || text(row.source_provider);
+    const found = catalog.has(sourceId)
+      ? bucket(sourceId, () => { const source = catalog.get(sourceId)!; return { kind: "catalog", key: sourceId, context: { source: sourceId, lead_source: { source_id: sourceId, source_path: source.path_label || source.label, source_channel: source.channel } } }; })
+      : kind ? bucket(`raw:${kind}`, () => ({ kind: "raw", key: kind, context: { source: kind, lead_source: { kind, provider: text(row.source_provider), label: text(row.source_label) } } }))
+      : bucket("none", () => ({ kind: "none", key: "", context: {} }));
+    found.count++;
+    const label = text(row.source_label);
+    if (label && found.kind === "raw") found.labels.set(label, (found.labels.get(label) || 0) + 1);
   }
   const boards: MapSource[] = [];
-  for (const source of input.sources) {
-    const count = counts.get(source.id) || 0;
-    if (!source.active && !count) continue;
-    const label = source.path_label || source.label;
-    const rule = input.intake.rule({ source: source.id, lead_source: { source_id: source.id, source_path: label, source_channel: source.channel } });
-    const to = rule ? target(rule.entry, rule.template_id) : target(input.intake.fallback.entry, input.intake.fallback.template_id);
-    if (!count && !(rule && to.kind === "stage")) continue;
+  for (const [id, found] of buckets) {
+    const rule = found.kind === "none" ? null : intake.rule(found.context);
+    const to = rule ? target(rule.entry, rule.template_id) : fallback;
+    if (!found.count && !(rule && to.kind === "stage")) continue;
     const deciding = routing.filter(entry => rule ? text(entry.edit.rule_id) === rule.id : !text(entry.edit.rule_id));
+    const source = catalog.get(id);
+    const label = found.kind === "catalog" ? (source!.path_label || source!.label)
+      : found.kind === "none" ? "No source"
+      : [...found.labels].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] || humanize(found.key);
     boards.push({
-      id: source.id, label, channel: source.channel, count, to, routed: !!rule,
+      id, kind: found.kind, label, channel: source?.channel || "", count: found.count, to, routed: !!rule,
       refs: input.automationsVisible ? deciding.map(entry => entry.ref) : [],
       // The routing entry is the arrow from the board (it only starts a pipeline or leaves a new lead): refs only.
       automation_list: []
     });
   }
-  return boards.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)).slice(0, MAX_SOURCES);
+  // Most leads first; "No source" after the named boards with leads.
+  boards.sort((a, b) => b.count - a.count || Number(a.kind === "none") - Number(b.kind === "none") || a.label.localeCompare(b.label));
+  if (boards.length <= MAX_SOURCES) return boards;
+  const kept = boards.slice(0, MAX_SOURCES - 1), folded = boards.slice(MAX_SOURCES - 1);
+  return [...kept, { id: "other", kind: "other", label: "Other", channel: "", count: folded.reduce((sum, board) => sum + board.count, 0),
+    to: fallback, routed: false, refs: [], automation_list: [] }];
 }
 
+/** A hand-off takes its pipeline's colour and icon; won, lost and cancelled name their meaning, drawn by the overview. */
+function outcomeLook(kind: MapOutcome["kind"], id: string, input: MapInput): { color: string; icon: string } {
+  if (kind === "pipeline") { const look = templateLook(input.templates.find(item => text(item.id) === id), id || "pipeline"); return { color: look.color, icon: look.icon }; }
+  if (kind === "won" || kind === "lost" || kind === "cancelled") return { color: kind, icon: kind };
+  return { color: "", icon: "" };
+}
 const pipelineName = (input: MapInput, id: string) => { const template = input.templates.find(item => text(item.id) === id); return template ? text(template.name || object(template.definition).name) : ""; };
 
 /** Outcomes from a pipeline's exits (won, lost, pipelines, fields; a move back to new leads is not an end). */
@@ -363,7 +434,8 @@ function exitOutcomes(exits: MapExit[], entries: AutomationEntry[], input: MapIn
     const outcome = byKey.get(key) || {
       id: `${pipelineId ? `${pipelineId}>` : ""}${kind}${id ? `:${id}` : ""}`, kind, label: kind === "won" ? "Won" : kind === "lost" ? "Lost" : kind === "pipeline" && id ? pipelineName(input, id) || exit.to.label : exit.to.label,
       ...measure(kind, id), from: [], auto_from: [], refs: [], automation_list: [],
-      ...(kind === "pipeline" && id ? { pipeline_id: id } : {}), ...(kind === "field" && id ? { field_key: id } : {})
+      ...(kind === "pipeline" && id ? { pipeline_id: id } : {}), ...(kind === "field" && id ? { field_key: id } : {}),
+      ...outcomeLook(kind, id, input)
     };
     if (!outcome.from.includes(exit.from)) { outcome.from.push(exit.from); outcome.auto_from.push(exit.from); }
     for (const ref of exit.refs) if (!outcome.refs.includes(ref)) outcome.refs.push(ref);
@@ -437,7 +509,7 @@ function scopeOutcomes(template: JsonObject, stages: JsonObject[], column: (id: 
   const windowDays = input.lostWindowDays ?? 30;
   const ensure = (kind: "won" | "lost", label: string) => {
     let outcome = outcomes.find(item => item.kind === kind);
-    if (!outcome) { outcome = { id: `${pipelineId}>${kind}`, kind, label, ...measure(kind, ""), from: [], auto_from: [], refs: [], automation_list: [] }; outcomes.push(outcome); }
+    if (!outcome) { outcome = { id: `${pipelineId}>${kind}`, kind, label, ...measure(kind, ""), from: [], auto_from: [], refs: [], automation_list: [], ...outcomeLook(kind, "", input) }; outcomes.push(outcome); }
     outcome.window_days = windowDays;
     // By hand: a sale is marked won or lost from any stage; once it is won (the won stage and after) it is not lost by
     // hand, only by an automation that moves there.
@@ -454,11 +526,14 @@ function scopeOutcomes(template: JsonObject, stages: JsonObject[], column: (id: 
     outcomes.push({
       id: `${pipelineId}>cancelled`, kind: "cancelled", label: "Cancelled", ...sum(losses.filter(isCancelled)),
       from: cancelStages.map(rowId), auto_from: [], refs: input.automationsVisible ? starting.map(entry => entry.ref) : [],
-      automation_list: automationList(starting, () => "enter", input.automationsVisible), window_days: windowDays
+      automation_list: automationList(starting, () => "enter", input.automationsVisible), window_days: windowDays,
+      ...outcomeLook("cancelled", "", input)
     });
   }
   const rank: Record<MapOutcome["kind"], number> = { won: 0, cancelled: 1, lost: 2, pipeline: 3, field: 4 };
-  return outcomes.sort((a, b) => rank[a.kind] - rank[b.kind]);
+  const sorted = outcomes.sort((a, b) => rank[a.kind] - rank[b.kind]);
+  distinctLooks(sorted, new Map(sorted.filter(item => item.kind === "pipeline").map(item => [text(item.pipeline_id), templateLook(input.templates.find(t => text(t.id) === text(item.pipeline_id)), text(item.pipeline_id))])));
+  return sorted;
 }
 
 const reasonLabel = (reason: string) => { const words = reason.replace(/[_-]+/g, " ").trim(); return words.charAt(0).toUpperCase() + words.slice(1); };
@@ -518,9 +593,9 @@ function fieldPipeline(input: MapInput, key: string): MapPipeline | null {
   const byValue = new Map<string, CrmRow[]>();
   for (const row of input.rows) { const v = text(Array.isArray(row[key]) ? (row[key] as unknown[])[0] : row[key]); byValue.set(v, [...(byValue.get(v) || []), row]); }
   return {
-    id: `field:${input.collection}:${key}`, kind: "field", label: field.label, field_key: key,
+    id: `field:${input.collection}:${key}`, kind: "field", label: field.label, field_key: key, color: "", icon: "",
     stages: options.map((option, index) => ({
-      id: option.value, title: option.label, color: text(option.color), column: index,
+      id: option.value, title: option.label, color: text(option.color), icon: "", column: index,
       ...stats(byValue.get(option.value) || [], input.collection === "contacts" ? "value_won_cents" : "value_cents"),
       avg_days_in_stage: null,
       automations: tally(listed(contactEntries.filter(entry => stageOf(entry) === option.value))),

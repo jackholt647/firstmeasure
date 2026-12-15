@@ -188,6 +188,62 @@ test("sources are entry boards routed by intake routing; counts are the view's o
   assert.deepEqual(hidden.sources.map(s => [s.id, s.count, s.refs.length, s.automation_list.length]), [["web", 2, 0, 0], ["phone", 1, 0, 0], ["ads", 0, 0, 0]]);
 });
 
+test("source boards add up: catalog sources, kinds the catalog does not know, no source, and Other past the cap", () => {
+  const sale = template("sale", [stage("new"), stage("visit", ["new"])]);
+  const lead = (id: string, extra: Record<string, unknown>) => ({ id, scope_template_id: "sale", stage_id: "sale:new", state: "open", ...extra });
+  const rows = [
+    lead("g", { source_id: "lsa", source_kind: "connection_lead", source_provider: "google_lsa" }),
+    ...[1, 2, 3].map(n => lead(`r${n}`, { source_kind: "referral", source_label: "Referral" })),
+    lead("r4", { source_kind: "referral", source_label: "Friend" }),
+    ...[1, 2].map(n => lead(`s${n}`, { source_kind: "yard_sign" })),
+    lead("x", {}),
+    { id: "n", scope_template_id: "", stage_id: "", state: "new_lead", source_kind: "storm", source_label: "Storm / insurance" }
+  ];
+  const sources = [{ id: "lsa", label: "Google LSA", channel: "paid", active: true }];
+  // Referral leads start the sale pipeline by a rule on their kind (the condition contract, on the lead's own data).
+  const intake = { rule: (context: any) => context.lead_source?.kind === "referral" ? { id: "refs", entry: "scope", template_id: "sale" } : null, fallback: { entry: "unscoped", template_id: "" } };
+  const one = (over: Partial<MapInput> = {}) => buildCrmMap(base({ rows, templates: [sale], salesTemplateIds: ["sale"], sources, intake, ...over })).pipelines[0]!;
+  const boards = one().sources;
+  assert.deepEqual(boards.map(b => [b.id, b.kind, b.label, b.count, b.to.kind, b.routed]), [
+    ["raw:referral", "raw", "Referral", 4, "stage", true],
+    ["raw:yard_sign", "raw", "Yard sign", 2, "new_leads", false],
+    ["lsa", "catalog", "Google LSA", 1, "new_leads", false],
+    ["raw:storm", "raw", "Storm / insurance", 1, "new_leads", false],
+    ["none", "none", "No source", 1, "new_leads", false]
+  ]);
+  // They add up to the open leads in the pipeline and the new leads.
+  assert.equal(boards.reduce((sum, b) => sum + b.count, 0), 9);
+  // Past the cap the smallest fold into Other, and the total stays.
+  const many = Array.from({ length: 12 }, (_v, n) => lead(`m${n}`, { source_kind: `kind_${String(n).padStart(2, "0")}` }));
+  const capped = one({ rows: [...rows, ...many] }).sources;
+  assert.equal(capped.length, 8);
+  assert.deepEqual(capped.at(-1)!.id, "other");
+  assert.equal(capped.reduce((sum, b) => sum + b.count, 0), 9 + 12);
+});
+
+test("pipelines, stages and hand-offs carry a colour and an icon: their own, else distinct fallbacks", async () => {
+  const { MAP_PALETTE, MAP_DEFAULT_ICON } = await mapModule();
+  const sale = { ...template("sale", [stage("new", undefined, { metadata: { color: "#123456" } }), stage("signed", ["new"], { icon: "fa-pen" })]), color: "#175cd3", icon: "fa-handshake" };
+  const own = { ...template("roofing", [stage("build")]), color: "#0891b2", icon: "fa-house-chimney" };
+  const ids = ["a_scope", "b_scope", "c_scope", "d_scope"];
+  const bare = ids.map(id => template(id, [stage("x")]));
+  const entries = [own, ...bare].map(t => entry(`H-${t.id}`, { id: "pipeline:sale", stage_id: "signed" }, { moves: [{ from_stage_id: "signed", to: { kind: "pipeline", template_id: t.id, label: "Starts" } }] }));
+  const pipeline = buildCrmMap(base({ templates: [sale, own, ...bare], salesTemplateIds: ["sale"], salesCategoryIds: ["sale"], entries })).pipelines[0]!;
+  assert.deepEqual([pipeline.color, pipeline.icon], ["#175cd3", "fa-handshake"]);
+  // A stage's own colour or icon, else its pipeline's.
+  assert.deepEqual(pipeline.stages.map(s => [s.color, s.icon]), [["#123456", "fa-handshake"], ["#175cd3", "fa-pen"]]);
+  const handoffs = pipeline.outcomes.filter(o => o.kind === "pipeline");
+  assert.deepEqual([handoffs[0]!.color, handoffs[0]!.icon], ["#0891b2", "fa-house-chimney"]);
+  // Templates with none: palette colours, never two alike side by side (and none of them the own one), generic icon.
+  const colours = handoffs.map(o => o.color);
+  assert.equal(new Set(colours).size, colours.length);
+  for (const o of handoffs.slice(1)) { assert.ok(MAP_PALETTE.includes(o.color)); assert.equal(o.icon, MAP_DEFAULT_ICON); }
+  // Deterministic: the same map gives the same colours.
+  assert.deepEqual(buildCrmMap(base({ templates: [sale, own, ...bare], salesTemplateIds: ["sale"], salesCategoryIds: ["sale"], entries })).pipelines[0]!.outcomes.map(o => o.color), pipeline.outcomes.map(o => o.color));
+  // Won, lost and cancelled name their meaning.
+  assert.deepEqual(pipeline.outcomes.filter(o => o.kind === "lost").map(o => [o.color, o.icon]), [["lost", "lost"]]);
+});
+
 test("outcomes: the won stage is the won end; lost before it; cancelled with a cancellation window; hand-offs", () => {
   const rescind = { automation_bindings: { onReady: [{ id: "r", automation: "sales.startRescission.v1", input: {} }] } };
   const sale = template("sale", [stage("new"), stage("close", ["new"]), stage("window", ["close"], rescind)]);
