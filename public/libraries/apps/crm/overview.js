@@ -498,7 +498,8 @@
     const L = () => ctxRef().L;
     function close(){ clearTimeout(hideTimer); pop?.close(); }
     const place = () => pop?.place();
-    async function open(anchor, model){
+    /** point: the pointer ({ x, y }) when a hover opened it: a tall tile's card opens next to it. */
+    async function open(anchor, model, point){
       if (anchorEl === anchor && card) return;
       close();
       anchorEl = anchor; anchor.setAttribute('aria-expanded', 'true');
@@ -511,7 +512,7 @@
       // An exit's card opens to its left, level with it, so it never covers the exits (and their expand buttons) below;
       // anything else, or an exit with no room to its left, opens below.
       const beside = anchor.matches('[data-ov-exit]');
-      const opened = pop = window.FirstMateDashboard.popover(anchor, card, { width: 300, from: root, placement: beside ? 'left' : 'below', align: beside ? 'start' : 'center', gap: beside ? 8 : 6, onClose: (reason) => {
+      const opened = pop = window.FirstMateDashboard.popover(anchor, card, { width: 300, from: root, placement: beside ? 'left' : 'below', align: beside ? 'start' : 'center', gap: beside ? 8 : 6, point, onClose: (reason) => {
         if (pop !== opened) return;
         const a = anchorEl; a?.removeAttribute('aria-expanded');
         clearTimeout(hideTimer); card = null; anchorEl = null; pop = null;
@@ -1109,7 +1110,7 @@
     }
     const hit = (event) => event.target.closest?.('[data-ov-stage], [data-ov-exit], [data-ov-edge], [data-ov-entry], [data-ov-lost], [data-ov-lost-stage]');
     const hoverable = () => window.matchMedia?.('(hover: hover)').matches !== false;
-    function onOver(event){ if (menu) return; const el = hit(event); if (!el || !hoverable()) return; emphasize(el); card.keep(); const m = modelFor(el); if (m) card.open(el, m); }
+    function onOver(event){ if (menu) return; const el = hit(event); if (!el || !hoverable()) return; emphasize(el); card.keep(); const m = modelFor(el); if (m) card.open(el, m, { x: event.clientX, y: event.clientY }); }
     function onOut(event){ const el = hit(event); if (el && !el.contains(event.relatedTarget)) { if (!hit({ target: event.relatedTarget || host })) emphasize(null); card.soon(); } }
     function onFocus(event){ if (event.target.closest('.crm-ov-xmenu')) return; const el = hit(event); if (!el) return; emphasize(el); const m = modelFor(el); if (m) card.open(el, m); }
     function onClick(event){
@@ -1135,7 +1136,7 @@
       if (!el) { card.close(); return; }
       // A tap opens the card (touch has no hover); a second tap on the same stage closes it.
       if (card.anchor === el && !hoverable()) { card.close(); return; }
-      const m = modelFor(el); if (m) card.open(el, m);
+      const m = modelFor(el); if (m) card.open(el, m, event.detail ? { x: event.clientX, y: event.clientY } : undefined);
     }
     function onKey(event){
       if (event.key === 'Escape' && card.anchor) { const a = card.anchor; card.close(); a.focus?.(); }

@@ -1117,8 +1117,14 @@
    * popover(anchor, el, options): draws `el` in one fixed layer on the page, above every tile, next to `anchor`, so a
    * widget's menu, drop-down or hover card is never cut off by its tile (tiles clip what they hold). Every kind and host
    * opens its menus through this; never position one inside a tile.
-   *   placement: 'below' (default) | 'above' | 'left' | 'right': the side it prefers; it flips to the other side when
-   *              that has more room, and when neither side fits it scrolls inside (max-height).
+   *   placement: 'below' (default) | 'above' | 'left' | 'right': the side it prefers. It goes on the first side where
+   *              all of it fits: the preferred one, its opposite, then the two across (below, above, right, left for a
+   *              popover that prefers below). When none fits it takes the side with the most room and scrolls inside
+   *              (max-height), and failing that it is clamped into the window (8 px margin) and scrolls: it is always
+   *              wholly on screen.
+   *   point:     { x, y } (a pointer): for an anchor taller than half the window, the popover is placed against that
+   *              height of it rather than its whole box (without one, against its top), so a hover card on a tall tile
+   *              opens next to the pointer instead of off the window.
    *   align:     'start' (default) | 'center' | 'end': along the anchor (left edges, centres, right edges; for left and
    *              right, top edges).
    *   width:     px (at most the viewport less 16 px); otherwise the element's own width.
@@ -1155,34 +1161,50 @@
     carryVars(opts.from || anchor, el);
     el.style.position = 'fixed'; el.style.zIndex = '1';
     layerEl().appendChild(el);
+    const SIDES = { below: ['below', 'above', 'right', 'left'], above: ['above', 'below', 'right', 'left'], right: ['right', 'left', 'below', 'above'], left: ['left', 'right', 'below', 'above'] };
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
     function place(){
       if (!open || !anchor?.isConnected) return;
-      const vw = window.innerWidth, vh = window.innerHeight, a = anchor.getBoundingClientRect();
+      const vw = window.innerWidth, vh = window.innerHeight, box = anchor.getBoundingClientRect();
       if (opts.width) el.style.width = `${Math.min(opts.width, vw - 2 * M)}px`;
-      el.style.maxHeight = '';
-      const w = el.offsetWidth, h = el.offsetHeight, align = opts.align || 'start';
-      let side = opts.placement || 'below';
-      if (side === 'left' || side === 'right') {
-        const room = { left: a.left - gap - M, right: vw - a.right - gap - M };
-        const other = side === 'left' ? 'right' : 'left';
-        if (w > room[side]) side = w <= room[other] ? other : 'below';
-        if (side === 'left' || side === 'right') {
-          const top = align === 'center' ? a.top + a.height / 2 - h / 2 : align === 'end' ? a.bottom - h : a.top;
-          el.style.left = `${side === 'left' ? a.left - gap - w : a.right + gap}px`;
-          el.style.top = `${Math.max(M, Math.min(top, vh - h - M))}px`;
-          if (h > vh - 2 * M) { el.style.maxHeight = `${vh - 2 * M}px`; el.style.overflow = 'auto'; el.style.top = `${M}px`; }
-          return;
-        }
+      el.style.maxHeight = ''; el.style.overflow = '';
+      const w = Math.min(el.offsetWidth, vw - 2 * M), h = el.offsetHeight, align = opts.align || 'start';
+      // What it is placed against: the anchor's box, or for an anchor taller than half the window (a stage tile that
+      // fills the widget) the height of the pointer, or its top, seen in the window.
+      let a = box;
+      if (box.height > vh / 2) {
+        const y = clamp(Number.isFinite(opts.point?.y) ? opts.point.y : Math.max(box.top, 0) + 24, Math.max(box.top, M), Math.min(box.bottom, vh - M));
+        a = { left: box.left, right: box.right, width: box.width, top: y - 12, bottom: y + 12, height: 24 };
       }
-      const room = { below: vh - a.bottom - gap - M, above: a.top - gap - M };
-      const other = side === 'above' ? 'below' : 'above';
-      if (h > room[side] && room[other] > room[side]) side = other;
-      const fit = Math.max(80, room[side]);
-      if (h > fit) { el.style.maxHeight = `${fit}px`; el.style.overflow = 'auto'; }
-      const tall = Math.min(h, fit);
-      const left = align === 'center' ? a.left + a.width / 2 - w / 2 : align === 'end' ? a.right - w : a.left;
-      el.style.left = `${Math.max(M, Math.min(left, vw - w - M))}px`;
-      el.style.top = `${side === 'below' ? a.bottom + gap : a.top - gap - tall}px`;
+      const room = { below: vh - a.bottom - gap - M, above: a.top - gap - M, right: vw - a.right - gap - M, left: a.left - gap - M };
+      const fits = (side) => side === 'below' || side === 'above' ? h <= room[side] : w <= room[side] && h <= vh - 2 * M;
+      const order = SIDES[opts.placement] || SIDES.below;
+      let side = order.find(fits), cap = 0;
+      if (!side) {
+        // Nothing fits whole: the side with the most room that can still show a useful part, scrolling inside; across
+        // (it then covers none of the anchor) when below and above are both short.
+        const up = room.above > room.below ? 'above' : 'below', across = room.right >= room.left ? 'right' : 'left';
+        if (room[up] >= 160) { side = up; cap = room[up]; }
+        else if (w <= room[across]) { side = across; cap = vh - 2 * M; }
+        else side = 'clamp';
+      }
+      let left, top;
+      if (side === 'below' || side === 'above') {
+        const tall = cap ? Math.min(h, cap) : h;
+        left = align === 'center' ? a.left + a.width / 2 - w / 2 : align === 'end' ? a.right - w : a.left;
+        top = side === 'below' ? a.bottom + gap : a.top - gap - tall;
+      } else if (side === 'left' || side === 'right') {
+        left = side === 'left' ? a.left - gap - w : a.right + gap;
+        top = align === 'center' ? a.top + a.height / 2 - h / 2 : align === 'end' ? a.bottom - h : a.top;
+      } else {
+        // Clamped into the window: over the anchor's lower part when it can, so its top (its label) stays in view.
+        cap = vh - 2 * M; left = a.left; top = a.bottom + gap;
+      }
+      if (cap && h > cap) { el.style.maxHeight = `${cap}px`; el.style.overflow = 'auto'; }
+      const drawn = Math.min(h, cap || h, vh - 2 * M);
+      if (drawn < h && !cap) { el.style.maxHeight = `${drawn}px`; el.style.overflow = 'auto'; }
+      el.style.left = `${clamp(left, M, vw - w - M)}px`;
+      el.style.top = `${clamp(top, M, vh - drawn - M)}px`;
       el.dataset.fmdPlaced = side;
     }
     const onDown = (event) => { if (!el.contains(event.target) && !anchor?.contains?.(event.target)) close('outside'); };

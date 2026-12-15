@@ -311,6 +311,30 @@ test('bands: a narrow panel stacks, a mid one keeps nothing under half; a resize
   await page.close();
 });
 
+test('popovers: always wholly in the window, even against an anchor taller than it, beside the pointer when given', async () => {
+  const page = await open(1280, 800);
+  const cases = await page.evaluate(() => {
+    const vw = innerWidth, vh = innerHeight, out = {};
+    const inside = (r) => r.left >= 7.5 && r.top >= 7.5 && r.right <= vw - 7.5 && r.bottom <= vh - 7.5;
+    const card = (h, w = 300) => { const el = document.createElement('div'); el.style.cssText = `width:${w}px;background:#fff`; el.innerHTML = `<div style="height:${h}px"></div>`; return el; };
+    const tall = (style) => { const a = document.createElement('div'); a.style.cssText = 'position:fixed;' + style; document.body.appendChild(a); return a; };
+    const run = (name, a, el, opts) => { const pop = FirstMateDashboard.popover(a, el, opts); const r = el.getBoundingClientRect(); out[name] = { inside: inside(r), side: el.dataset.fmdPlaced, top: Math.round(r.top), left: Math.round(r.left), h: Math.round(r.height), scrolls: el.scrollHeight > el.clientHeight + 1 }; pop.close(); a.remove(); };
+    // Taller than the window, reaching above and below it (a stage tile that fills the widget, scrolled).
+    run('pointer', tall('left:300px;top:-200px;width:180px;height:1400px'), card(240), { placement: 'below', align: 'center', point: { x: 390, y: 400 } });
+    run('no pointer', tall('left:300px;top:60px;width:180px;height:1400px'), card(240), { placement: 'below', align: 'center' });
+    run('right edge', tall('right:0;top:20px;width:150px;height:760px'), card(240), { placement: 'below', align: 'center', point: { x: 1200, y: 700 } });
+    // Nothing fits on any side: clamped into the window and scrolls inside.
+    run('too tall', tall('left:0;top:0;width:1280px;height:800px'), card(2000, 600), { placement: 'below' });
+    return out;
+  });
+  for (const [name, c] of Object.entries(cases)) assert.equal(c.inside, true, `${name}: wholly in the window: ${JSON.stringify(c)}`);
+  assert.ok(Math.abs(cases.pointer.top - 412) <= 8, `below the pointer, not off the window: ${JSON.stringify(cases.pointer)}`);
+  assert.equal(cases['no pointer'].side, 'below', 'against the tile\'s top, below it');
+  assert.equal(cases['too tall'].scrolls, true, 'scrolls inside when it cannot fit');
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
 test('popovers: drawn above every tile, flip at the bottom, take the host\'s tokens, and close on Escape, outside and scroll', async () => {
   const page = await open(1280, 900);
   // A drop-down from the bottom of the first widget: in a tile it would be cut off at the tile's edge.
