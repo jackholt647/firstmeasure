@@ -1,5 +1,6 @@
 // Settings › API & agents (libraries/apps/settings/api-agents.js, docs/architecture/api-access.md): make a key, copy it
-// and its setup, revoke with confirmation, the administrators' view of everyone's connections, and who-to-ask notices.
+// and its setup, revoke with confirmation, one list (everyone's connections for administrators, GP-647), and who-to-ask
+// notices.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, mkdir } from 'node:fs/promises';
@@ -24,7 +25,7 @@ function fixture(options = {}) {
 }
 
 async function open(state, viewport = { width: 1100, height: 900 }) {
-  const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   const context = await browser.newContext({ viewport });
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: ORIGIN });
   const page = await context.newPage();
@@ -70,19 +71,23 @@ async function open(state, viewport = { width: 1100, height: 900 }) {
 }
 
 test('make a key, see it once with the agent setup, copy it, then revoke it after confirming', async () => {
-  const state = fixture();
+  const state = fixture({ is_admin: false });
   const { browser, page, errors } = await open(state);
   try {
-    await page.getByText('What a connected agent can do', { exact: true }).waitFor();
-    await page.getByText('Send texts, emails or calls.', { exact: true }).waitFor();
+    // What an agent may and may not do is a row of short chips, with the detail in each tooltip.
+    await page.locator('[data-api-rules]').getByText('No texts, emails or calls', { exact: true }).waitFor();
+    assert.equal(await page.locator('[data-api-rules] [title="Send texts, emails or calls."]').count(), 1);
+    assert.equal(await page.getByRole('tab').count(), 0, 'one page, no tabs');
     // Only active keys show at first; the expired one is behind a link.
+    await page.locator('[data-api-empty]').waitFor();
     assert.equal(await page.locator('[data-connection="conn_old"]').count(), 0);
     await page.getByRole('button', { name: 'Show revoked and expired (1)' }).click();
     await page.locator('[data-connection="conn_old"][data-status="expired"]').waitFor();
-    // Bob's key is not in My keys.
+    // Someone else's key is not in a non-administrator's list, and there is no person column.
     assert.equal(await page.locator('[data-connection="conn_bob"]').count(), 0);
+    assert.equal(await page.locator('[data-person]').count(), 0);
 
-    await page.getByRole('button', { name: 'New key' }).click();
+    await page.getByRole('button', { name: 'New key' }).first().click();
     await page.getByRole('button', { name: 'Create key' }).click();
     await page.getByText('Give the key a name.', { exact: true }).waitFor();
     await page.getByLabel('Name', { exact: true }).fill('Codex on my desktop');
@@ -121,7 +126,7 @@ test('make a key, see it once with the agent setup, copy it, then revoke it afte
     await page.getByRole('button', { name: 'Done' }).click();
     assert.equal(await page.locator('[data-api-key]').count(), 0, 'the key is never shown again');
     const row = page.locator('[data-connection="conn_new"]');
-    await row.getByText('Read & make changes', { exact: true }).waitFor();
+    await row.locator('[role="cell"]').getByText('Read & make changes', { exact: true }).waitFor();
     await row.getByRole('button', { name: /Revoke/ }).click();
     await page.getByText('Revoke “Codex on my desktop”?', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Cancel' }).click();
@@ -131,7 +136,7 @@ test('make a key, see it once with the agent setup, copy it, then revoke it afte
     await page.getByText('“Codex on my desktop” was revoked.', { exact: true }).waitFor();
     assert.deepEqual(state.writes.filter((w) => w.method === 'DELETE').map((w) => [w.id, w.csrf]), [['conn_new', 'csrf-fixture']]);
     // Revoked and expired keys are already shown (opened above), so the key stays in the list, marked.
-    await page.locator('[data-connection="conn_new"][data-status="revoked"]').getByText('Revoked', { exact: true }).waitFor();
+    await page.locator('[data-connection="conn_new"][data-status="revoked"] [role="cell"]').getByText('Revoked', { exact: true }).waitFor();
 
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no sideways scroll on a phone');
@@ -140,24 +145,32 @@ test('make a key, see it once with the agent setup, copy it, then revoke it afte
   } finally { await browser.close(); }
 });
 
-test('administrators see everyone’s connections with names and can revoke anyone’s', async () => {
+test('administrators see everyone’s connections in the same list, with whose each is, and can revoke anyone’s', async () => {
   const state = fixture();
   const { browser, page, errors } = await open(state);
   try {
-    await page.getByRole('tab', { name: 'Everyone’s connections' }).click();
-    const bob = page.locator('[data-connections="everyone"] [data-connection="conn_bob"]');
-    await bob.getByText('Bob Builder', { exact: true }).waitFor();
-    await bob.getByText('Read & make changes', { exact: true }).waitFor();
-    assert.equal(await page.getByRole('button', { name: 'New key' }).count(), 0, 'keys are made in My keys');
+    const bob = page.locator('[data-connections] [data-connection="conn_bob"]');
+    await bob.locator('[data-person]').getByText('Bob Builder', { exact: true }).waitFor();
+    await bob.locator('[role="cell"]').getByText('Read & make changes', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('tab').count(), 0, 'one page, no tabs');
+    await page.getByText('Everyone in your organization', { exact: true }).waitFor();
+    // Administrators make their own keys from the same list; theirs read "You".
+    await page.getByRole('button', { name: 'New key' }).click();
+    await page.getByLabel('Name', { exact: true }).fill('Admin Claude');
+    await page.getByRole('button', { name: 'Create key' }).click();
+    await page.locator('[data-api-created]').waitFor();
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.locator('[data-connection="conn_new"][data-mine] [data-person]').getByText('You', { exact: true }).waitFor();
     await page.screenshot({ path: shot('everyone-desktop'), fullPage: true });
     await bob.getByRole('button', { name: /Revoke/ }).click();
     await page.getByText(/This connection belongs to Bob Builder/).waitFor();
     await page.getByRole('button', { name: 'Revoke key' }).click();
     await page.getByText('“Bob’s Cursor” was revoked.', { exact: true }).waitFor();
     assert.equal(await page.locator('[data-connection="conn_bob"]').count(), 0, 'a revoked connection leaves the active list');
-    assert.deepEqual(state.writes.map((w) => [w.method, w.id]), [['DELETE', 'conn_bob']]);
-    await page.getByRole('tab', { name: 'My keys' }).click();
-    await page.getByRole('button', { name: 'New key' }).waitFor();
+    assert.deepEqual(state.writes.filter((w) => w.method === 'DELETE').map((w) => w.id), ['conn_bob']);
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no sideways scroll on a phone');
+    await page.screenshot({ path: shot('everyone-mobile'), fullPage: true });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -167,7 +180,7 @@ test('without write permission keys are read only; without connect permission or
     const state = fixture({ may_write: false, is_admin: false });
     const { browser, page, errors } = await open(state);
     try {
-      assert.equal(await page.getByRole('tab', { name: 'Everyone’s connections' }).count(), 0);
+      assert.equal(await page.locator('[data-person]').count(), 0);
       await page.getByRole('button', { name: 'New key' }).click();
       await page.locator('[data-read-only-note]').waitFor();
       assert.equal(await page.getByLabel(/Read and make changes/).count(), 0);
