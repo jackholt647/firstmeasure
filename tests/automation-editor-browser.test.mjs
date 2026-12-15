@@ -235,14 +235,34 @@ test('edit an existing automation by ref: the saved one is drawn, changed and sa
   });
 });
 
-test('read only: without company settings access the row is shown, nothing can be changed and the agent is not opened', async () => {
-  await withPage({ width: 1280, height: 860 }, async (page, api) => {
-    await page.evaluate((entry) => { window.FirstMateAutomationEditor.open({ organizationId: 'org_test', target: { ref: 'A-X1' }, entry: { ...entry, when: entry.words.when, then: entry.words.then, phase: 'enter' }, agent: false }); }, ENTRY);
-    await page.waitForSelector('.fmae [data-ae-readonly]');
-    assert.match(await page.locator('.fmae [data-ae-summary]').innerText(), /See you soon/);
-    assert.equal(await page.locator('.fmae input, .fmae textarea, .fmae select, .fmae [data-ae-save]').count(), 0);
-    assert.equal(api.log.conversations.length, 0);
+test('read only is what the server says: a host\'s readOnly never locks out someone who may change it (an Overview with edit mode off)', async () => {
+  await withPage({ width: 1440, height: 900 }, async (page, api) => {
+    await page.evaluate((entry) => { window.FirstMateAutomationEditor.open({ organizationId: 'org_test', target: { ref: 'A-X1' }, entry, readOnly: true }); }, ENTRY);
+    await page.waitForSelector(`${form} [data-ae-title]`);
+    assert.equal(await page.locator(`${form} [data-ae-readonly]`).count(), 0);
+    assert.equal(await page.locator(`${form} [data-ae-save]`).count(), 1, 'editable');
+    assert.equal(api.log.conversations.length, 1, 'with the agent');
+  });
+});
+
+test('read only: without company settings access it is the same window with the agent, the form locked, nothing filled', async () => {
+  await withPage({ width: 1440, height: 900 }, async (page, api) => {
+    await page.evaluate((entry) => { window.FirstMateAutomationEditor.open({ organizationId: 'org_test', target: { ref: 'A-X1' }, entry: { ...entry, when: entry.words.when, then: entry.words.then, phase: 'enter' } }); }, ENTRY);
+    await page.waitForSelector(`[data-ae-layout=side] ${form} [data-ae-readonly]`);
+    assert.equal(api.log.conversations.length, 1, 'the agent, to explain it');
+    assert.match(await page.locator(`${form} [data-ae-summary]`).innerText(), /See you soon/);
+    assert.equal(await page.locator(`${form} input, ${form} textarea, ${form} select, ${form} [data-ae-save]`).count(), 0);
     await shot(page, 'desktop-read-only');
+  }, { inventory: 403 });
+  // Without the agent (no flow, no access to it): the form alone, as tall as it is, never a near-empty window.
+  await withPage({ width: 1440, height: 900 }, async (page, api) => {
+    await page.evaluate((entry) => { window.FirstMateAutomationEditor.open({ organizationId: 'org_test', target: { ref: 'A-X1' }, entry: { ...entry, when: entry.words.when, then: entry.words.then, phase: 'enter' }, agent: false }); }, ENTRY);
+    await page.waitForSelector('.fmae-solo [data-ae-readonly]');
+    const sheet = await page.locator('.fmae-sheet').boundingBox(), solo = await page.locator('.fmae-solo').boundingBox();
+    assert.ok(sheet.height < 360 && Math.abs(sheet.height - solo.height) <= 4, `sized to its content, got ${sheet.height} for ${solo.height}`);
+    assert.ok(sheet.width <= 641, `a narrow window, got ${sheet.width}`);
+    assert.equal(api.log.conversations.length, 0);
+    await shot(page, 'desktop-read-only-alone');
   }, { inventory: 403 });
 });
 

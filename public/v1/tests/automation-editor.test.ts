@@ -53,7 +53,7 @@ test("a draft is checked: action kinds, waits, conditions in the one contract, n
   assert.equal(lead.draft.all_stages, false);
 });
 
-test("the conversation is the person's own, about one automation, for those who may change automations", async () => {
+test("the conversation is the person's own, about one automation, for those who may change automations or see leads", async () => {
   await import("../src/app.js").catch(() => null);
   const platform = await import("../platform/storage.js");
   await platform.createOrganization({ id: ORG, name: "Automation editor" });
@@ -76,7 +76,13 @@ test("the conversation is the person's own, about one automation, for those who 
   assert.match(prompt, /this person's own, about this one automation/);
   assert.doesNotMatch(prompt, /shared by everyone in the company/);
   await assert.rejects(() => agentic.agenticFlowConversationContext(person("someone"), String(thread.subject_id)), /someone else's/);
-  await assert.rejects(() => agentic.agenticFlowConversationContext(person("viewer", { view_projects: true }), String(thread.subject_id)), /Company settings permission/);
+  // Someone who may see leads gets their own, to ask about it read only; someone who may not, none.
+  const viewer = person("viewer", { view_projects: true });
+  const theirs = await agentic.ensureAgenticFlowConversation(viewer, "automation_edit", { automation_key: "A-7K3Q" });
+  assert.equal(theirs.thread.subject_id, "agentic-flow:automation_edit:viewer.A-7K3Q");
+  assert.match(await agentic.agenticFlowConversationContext(viewer, String(theirs.thread.subject_id)), /In read_only mode/);
+  await assert.rejects(() => agentic.agenticFlowConversationContext(viewer, String(thread.subject_id)), /someone else's/);
+  await assert.rejects(() => agentic.agenticFlowConversationContext(person("nobody", { view_contacts: true }), "agentic-flow:automation_edit:nobody.A-7K3Q"), /Project access is required/);
   // Starting it from the global assistant is refused: it opens from the automation.
   const start = agentic.agenticFlowTools.find((tool) => tool.name === "agentic_flow_start")!;
   const refused: any = await start.execute(run(owner, "main"), { flow: "automation_edit" });
@@ -93,6 +99,8 @@ test("automation_editor_fill hands the form a checked draft and saves nothing", 
   const subject = "agentic-flow:automation_edit:owner.new.tpl.stage.abc";
   const inEditor = run(owner, subject);
   assert.equal(fill.gate!(inEditor), true);
+  // A read-only editor (the person may only look) is never filled, in the flow either.
+  assert.match(String(fill.gate!({ ...run(owner, subject), input: { ui_context: { surface: "agentic_flow", ae_mode: "read_only" } } } as any)), /only for the automation editor/);
   const result: any = await fill.execute(inEditor, { title: "Text right away", description: "Texts new appointments.", trigger: "enter", steps: [{ actions: [{ type: "text", text: "Hi!" }] }], note: "I assumed a text." });
   assert.equal(result.ok, true);
   const draft = inEditor.renders.find((render: any) => render.type === "automation_draft");
