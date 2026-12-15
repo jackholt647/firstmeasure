@@ -464,7 +464,8 @@ was there before it. `GET /v1/crm/organizations/:orgId/config/:kind/versions` an
     (`outcome`), a work item completed or skipped, or leaving the stage or a move. It is read from
     `trigger.kind`/`event`, then `phase`; only what none of these is keeps "Something else happens".
   - **Action** (filled, tinted): text, email, call, scheduling work, notify, document, payment, pipeline move or
-    feedback. It is read from `topic`; a message's text, email or call comes from its `then` words. A to-do is put on
+    feedback, or a list change (adding to or removing from a call list). It is read from `topic`; a message's text, email
+    or call comes from its `then` words. A to-do is put on
     someone's list, never done by itself: its own mark (outlined, dashed, with a plus) and "Adds a to-do".
   - Labels are `am_*` language keys. The widget's ⋯ menu has a **Legend** (the dashboard's `menu` hook) that shows
     the marks and what the arrows mean.
