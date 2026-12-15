@@ -102,7 +102,8 @@ nothing polls. Pages subscribe with `PlatformRealtime.subscribe(orgId, "canvassi
 
 The app gate is who may canvass (see the doors, record knocks, promote, set appointments). `manage_canvassing` is
 the manager's: edit or archive anyone's door, territories. `manage_company_settings`: outcomes and the branch
-switch. The Canvasser persona has the app and neither of the others.
+switch. The Canvasser persona (`canvasser` in `factoryPersonaDefinitions`, GP-641; [sales app](sales-app.md),
+"Canvasser") has the app, Canvassing as its phone's home app, and neither of the others.
 
 ## The browser
 
