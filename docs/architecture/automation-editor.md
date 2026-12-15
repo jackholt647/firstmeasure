@@ -8,8 +8,12 @@ automation rows) is the first host; anything else can open it.
 It is not a new runtime. It is the agentic flow `automation_edit` (config
 library `flow_template`, data) played by the one agentic flow player
 (`libraries/flows/agentic.js`), with the form as that flow's host widget
-`automation`, drawn inside the conversation (`inChat`), with no divider between
-the chat and the form.
+`automation`. Where the editor's own box is 720 px or wider the conversation is
+on one side and the form on the other, shown from the start (`open`); narrower,
+the form is drawn inside the conversation (`inChat`, as on a phone). The box's
+own width decides (measured once it is laid out, watched afterwards), never the
+screen's; a switch reopens the player around the same form, so nothing typed is
+lost.
 
 ## API
 
@@ -26,8 +30,9 @@ FirstMateAutomationEditor.open({
 FirstMateAutomationEditor.mount(element, sameOptions) // in place, no modal
 ```
 
-`open` is a window on a desktop and a bottom tray under 720 px (the panel's
-own width, a container query). It is registered with `Portal.modals` and
+`open` is a window `min(1200px, 92%)` wide and 86% tall where the overlay is
+720 px or wider, and a bottom tray below that (a container query on the
+overlay). It is registered with `Portal.modals` and
 closes on Escape or a tap outside. Styles come from `--ae-*` variables, which
 fall back to the `--fm-*` tokens, so a host restyles it by setting either.
 

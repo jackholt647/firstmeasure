@@ -1,8 +1,8 @@
 /* libraries/automation-editor/automation-editor.js
  * The automation editor (docs/architecture/automation-editor.md): make or change ONE automation, with the agent on by
  * default. It is the agentic flow `automation_edit` (config library `flow_template/automation_edit`) played by the one flow
- * player (libraries/flows/agentic.js) with its host widget `automation` drawn in the conversation (`inChat`), so there is no
- * divider between the chat and the form. Without the assistant, without the flow, or for someone who may not change
+ * player (libraries/flows/agentic.js) with its host widget `automation`: beside the conversation when the editor's own box is
+ * 720px or wider, in the conversation (`inChat`) when narrower, switching as the box changes. Without the assistant, without the flow, or for someone who may not change
  * automations, the same form is drawn alone.
  *
  *   FirstMateAutomationEditor.open({ organizationId, branchId?, target, entry?, readOnly?, agent?, style?, onSaved?, onClose? })
@@ -192,15 +192,17 @@
 .fmae-frame{height:100%;display:flex;align-items:flex-end;justify-content:center}
 .fmae-sheet{width:100%;height:92%;display:flex;flex-direction:column;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);border-radius:18px 18px 0 0;box-shadow:0 -12px 40px rgba(16,24,40,.25);overflow:hidden;padding-bottom:env(safe-area-inset-bottom,0);transform:translateY(16px);opacity:0;transition:transform .2s ease,opacity .2s ease}
 .fmae-overlay.is-open .fmae-sheet{transform:none;opacity:1}
+@media(prefers-reduced-motion:reduce){.fmae-sheet{transition:none}}
 .fmae-grab{flex:none;width:40px;height:4px;border-radius:2px;background:var(--fm-border,#d0d5dd);margin:8px auto 2px}
 .fmae-sheet-body{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
 .fmae-sheet-body>.fmae-solo{overflow:auto;padding:14px 16px 18px}
 .fmae-solo-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 .fmae-solo-head h2{margin:0;font-size:16px;flex:1}
 .fmae-sheet-body>.fmaf{flex:1;min-height:0}
+[data-ae-layout=side] .fmaf .fmaf-chips,[data-ae-layout=side] .fmaf .fma-wcard{display:none}  /* one widget, already beside the chat */
 @container fmae-overlay (min-width:720px){
   .fmae-frame{align-items:center;padding:24px}
-  .fmae-sheet{width:min(780px,100%);height:min(820px,calc(100% - 48px));border-radius:18px;box-shadow:0 24px 60px rgba(16,24,40,.3);padding-bottom:0}
+  .fmae-sheet{width:min(1200px,92cqw);height:min(86cqh,calc(100% - 48px));border-radius:18px;box-shadow:0 24px 60px rgba(16,24,40,.3);padding-bottom:0}
   .fmae-grab{display:none}
 }
 `;
@@ -562,7 +564,7 @@
           ae_presets: cut(state.presets.automations.map((p) => text(p.title)).join(', '))
         };
       },
-      refresh(){ draw(); },
+      refresh(){ if (state.form || state.kind === 'readonly') draw(); },  // still loading: the loading line stays
       destroy(){ state.destroyed = true; el.innerHTML = ''; el.classList.remove('fmae'); }
     };
   }
@@ -584,7 +586,7 @@
     const orgId = text(options.organizationId || options.orgId || root.__APP?.userOrgId || root.__APP?.orgId);
     if (!orgId) throw new Error('An organization is required.');
     const target = obj(options.target);
-    let form = null, player = null, destroyed = false;
+    let form = null, player = null, watch = null, destroyed = false;
     const solo = (headed) => {
       const box = document.createElement('div');
       box.className = 'fmae-solo';
@@ -601,27 +603,47 @@
       if (destroyed) return;
       const Flow = await needPlayer().catch(() => null);
       if (!Flow || destroyed) { if (!destroyed) solo(inSheet); return; }
-      el.replaceChildren();
-      player = Flow.open(el, {
-        orgId, flowId: FLOW_ID, subject: { automation_key: key }, inChat: true, phone: isNarrow(el),
-        title: text(target.ref) ? L('ae_title_edit', 'Automation') : L('ae_title_new', 'New automation'),
-        widgets: { [WIDGET]: {
-          label: L('ae_widget', 'Automation'), size: 'normal', phone: 'inline',
-          mount(host, ctx){ const box = document.createElement('div'); host.replaceChildren(box); form = createForm(box, options, ctx); return { refresh(){ form?.refresh(); }, destroy(){ form?.destroy(); box.remove(); } }; }
-        } },
-        getContext: () => form?.context?.() || {},
-        onReply(message){
-          const render = arr(message?.data?.renders).find((r) => r?.type === DRAFT_RENDER);
-          if (render) setTimeout(() => form?.applyDraft(render.draft, render.note), 0);
-        },
-        onClose(){ if (!destroyed) close?.(); }
-      });
+      // One form for the whole visit: a layout switch moves it, so what the person typed stays.
+      const box = document.createElement('div');
+      let say = null;
+      form = createForm(box, options, { say: (message) => say?.(message) });
+      const play = (wide) => {
+        if (destroyed) return;
+        if (player) { const old = player; player = null; try { old.close({ quiet: true }); } catch (_) {} }
+        el.replaceChildren();
+        el.dataset.aeLayout = wide ? 'side' : 'chat';
+        // Wide (the box's own width, docs/architecture/automation-editor.md): the conversation on one side and the form
+        // on the other, the form shown from the start. Narrow: the form in the conversation, as on a phone.
+        player = Flow.open(el, {
+          orgId, flowId: FLOW_ID, subject: { automation_key: key }, inChat: !wide, phone: !wide, ...(wide ? { open: WIDGET } : {}),
+          title: text(target.ref) ? L('ae_title_edit', 'Automation') : L('ae_title_new', 'New automation'),
+          widgets: { [WIDGET]: {
+            label: L('ae_widget', 'Automation'), size: 'normal', phone: 'inline',
+            mount(host, ctx){ say = ctx?.say ? (message) => ctx.say(message) : null; host.replaceChildren(box); return { refresh(){ form?.refresh(); }, destroy(){ if (box.parentNode === host) box.remove(); } }; }
+          } },
+          getContext: () => form?.context?.() || {},
+          onReply(message){
+            const render = arr(message?.data?.renders).find((r) => r?.type === DRAFT_RENDER);
+            if (render) setTimeout(() => form?.applyDraft(render.draft, render.note), 0);
+          },
+          onClose(){ if (!destroyed && player) close?.(); }
+        });
+      };
+      // Laid out first, then measured: the box's own width decides, and a later change across it switches the layout.
+      await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+      if (destroyed) return;
+      let wide = !isNarrow(el);
+      play(wide);
+      if (typeof ResizeObserver === 'function') {
+        watch = new ResizeObserver(() => { const now = !isNarrow(el); if (now !== wide && !destroyed) { wide = now; play(wide); } });
+        watch.observe(el);
+      }
     };
     start().catch((error) => { if (!destroyed) el.innerHTML = `<p class="fmae-error" role="alert">${esc(text(error?.message) || L('ae_load_failed', 'The automation editor could not be loaded.'))}</p>`; });
     return {
       refresh(){ form?.refresh(); },
       get form(){ return form; },
-      destroy(){ destroyed = true; try { player?.close?.({ quiet: true }); } catch (_) {} form?.destroy?.(); el.replaceChildren(); }
+      destroy(){ destroyed = true; watch?.disconnect(); const was = player; player = null; try { was?.close?.({ quiet: true }); } catch (_) {} form?.destroy?.(); el.replaceChildren(); delete el.dataset.aeLayout; }
     };
   }
 

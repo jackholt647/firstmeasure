@@ -120,17 +120,17 @@ async function withPage(viewport, run, options = {}){
 }
 const shot = async (page, name) => { if (!SHOTS) return; await mkdir(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }); };
 const openNew = (page, extra = {}) => page.evaluate((extra) => { window.__onSaved = []; window.__editor = window.FirstMateAutomationEditor.open({ organizationId: 'org_test', target: { scope_template_id: 'tpl_sales', stage_id: 'proposal' }, onSaved: (r) => window.__onSaved.push(r), ...extra }); }, extra);
-const form = ".fmaf .fmaf-live .fmae";
+const form = ".fmaf .fmae";
 const send = async (page, value) => { const box = page.locator('.fma-ws-compose textarea, .fma-ws-compose input').first(); await box.click(); await box.fill(value); await page.keyboard.press('Enter'); };
 const savedNode = (body, id) => body.work_plan.root_nodes[0].children.flatMap((stage) => stage.children.map((child) => ({ stage: stage.id, child }))).find((entry) => entry.child.metadata?.crm_automation?.id === id);
 
-test('create with the agent on: the form is in the conversation, a preset fills it, the agent fills it, and saving asks about existing leads (No)', async () => {
+test('create with the agent on: the form beside the conversation, a preset fills it, the agent fills it, and saving asks about existing leads (No)', async () => {
   await withPage({ width: 1440, height: 900 }, async (page, api) => {
     await openNew(page);
     await page.waitForSelector(`${form} [data-ae-summary]`);
     assert.deepEqual(api.log.conversations[0].automation_key.split('.').slice(0, 3), ['new', 'tpl_sales', 'proposal'], 'a new automation gets a conversation of its own');
-    // No divider: the form is drawn in the conversation, nothing beside it.
-    assert.equal(await page.locator('.fmaf.is-inchat').count(), 1);
+    // A desktop: the form beside the conversation, shown from the start.
+    assert.equal(await page.locator('[data-ae-layout=side] .fmaf:not(.is-inchat):not(.is-phone)').count(), 1);
     assert.match(await page.locator(`${form} [data-ae-where]`).innerText(), /In/);
     assert.equal(await page.locator(`${form} [data-ae-summary] .fam-marks .fam-mark`).count(), 2, 'trigger and action icons');
     assert.ok(await page.locator(`${form} [data-ae-preset]`).count() >= 3, 'preset automations');
@@ -146,7 +146,7 @@ test('create with the agent on: the form is in the conversation, a preset fills 
       { type: 'automation_draft', note: 'I assumed a text.', draft: { title: 'Next day text', description: 'Texts the customer a day after the proposal stage starts.', trigger: 'wait', steps: [{ wait: { value: 1, unit: 'days' }, actions: [{ type: 'text', text: 'Hi {{contact.first_name}}, any questions about the proposal?' }] }] } },
       { type: 'agentic_widget', widget: 'automation', inline: true }] } }));
     await send(page, 'text them a day later asking if they have questions');
-    await page.waitForFunction(() => document.querySelector('.fmaf .fmaf-live .fmae [data-ae-title]')?.value === 'Next day text');
+    await page.waitForFunction(() => document.querySelector('.fmaf .fmae [data-ae-title]')?.value === 'Next day text');
     const sent = await page.evaluate(() => window.__sent[0]);
     assert.equal(sent.ui_context.ae_mode, 'new');
     assert.equal(sent.ui_context.ae_template_id, 'tpl_sales');
@@ -254,10 +254,11 @@ test('without the agent (no flow here) the same form opens alone', async () => {
   }, { conversation: 404 });
 });
 
-test('a phone: a bottom tray, the form in the chat', async () => {
+test('a phone: a bottom tray, the form in the chat, and a layout switch keeps what was typed', async () => {
   await withPage({ width: 390, height: 844 }, async (page) => {
     await openNew(page);
     await page.waitForSelector(`${form} [data-ae-summary]`);
+    await page.waitForSelector('.fmae-overlay.is-open');
     const box = await page.locator('.fmae-sheet').boundingBox();
     assert.equal(Math.round(box.x), 0);
     assert.equal(Math.round(box.width), 390);
@@ -268,9 +269,35 @@ test('a phone: a bottom tray, the form in the chat', async () => {
     const wide = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
     assert.ok(wide, 'no sideways scroll');
     await shot(page, 'phone-tray');
-    // A desktop overlay is a window.
+    // Typed on the phone, then the screen gets wide: the same form moves beside the conversation, with what was typed.
+    await page.fill(`${form} [data-ae-title]`, 'Typed on a phone');
     await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForSelector('[data-ae-layout=side] .fmaf:not(.is-phone) .fmae [data-ae-summary]');
+    assert.equal(await page.locator(`${form} [data-ae-title]`).inputValue(), 'Typed on a phone');
     const desk = await page.locator('.fmae-sheet').boundingBox();
-    assert.ok(desk.width <= 780 && desk.y > 0, 'a window on a desktop');
+    assert.ok(desk.width > 1100 && desk.y > 0, 'a wide window on a desktop');
+    // And narrow again: back in the conversation, still with it.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForSelector('[data-ae-layout=chat] .fmaf.is-phone .fmae [data-ae-summary]');
+    assert.equal(await page.locator(`${form} [data-ae-title]`).inputValue(), 'Typed on a phone');
   });
 });
+
+for (const [width, height] of [[1440, 900], [1920, 1080]]) {
+  test(`a desktop ${width}x${height}: a wide window, the conversation on one side and the form on the other`, async () => {
+    await withPage({ width, height }, async (page) => {
+      await openNew(page);
+      await page.waitForSelector('[data-ae-layout=side] .fmaf:not(.is-phone):not(.is-inchat) .fmae [data-ae-summary]');
+      const sheet = await page.locator('.fmae-sheet').boundingBox();
+      assert.ok(Math.abs(sheet.width - Math.min(1200, width * 0.92)) <= 2, `min(1200px, 92vw) wide, got ${sheet.width}`);
+      assert.ok(Math.abs(sheet.height - Math.min(height * 0.86, height - 48)) <= 2, `86vh tall, got ${sheet.height}`);
+      const formBox = await page.locator(form).boundingBox();
+      const compose = await page.locator('.fmaf .fma-ws-compose').first().boundingBox();
+      assert.ok(compose && formBox, 'both drawn');
+      const sideBySide = formBox.x >= compose.x + compose.width - 1 || compose.x >= formBox.x + formBox.width - 1;
+      assert.ok(sideBySide, `the form beside the conversation (form x ${formBox.x}, compose x ${compose.x} w ${compose.width})`);
+      assert.equal(await page.locator('.fmaf .fma-msgs .fmae').count(), 0, 'not in the conversation');
+      await shot(page, `desktop-${width}`);
+    });
+  });
+}
