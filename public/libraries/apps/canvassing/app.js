@@ -825,7 +825,16 @@
         if (!wasOpen) { void element.offsetWidth; element.classList.add('is-open'); }
         else if ((swapping || wasOpen) && !reducedMotion()) { body.classList.remove('is-swapping'); void body.offsetWidth; body.classList.add('is-swapping'); }
       }
-      const panel = { key, element, body, win, onClose, handle: null };
+      // A door's title is its address (GP-657): the street, with the town under it; set again when the address is found.
+      const titleEl = phone ? element.querySelector('h2') : $('[data-cv-panel-title]');
+      titleEl.classList.remove('cv-door-title');
+      const setTitle = (main, sub = '') => {
+        if (S.panel !== panel) return;
+        titleEl.classList.add('cv-door-title');
+        const html = `<span class="cv-title-main">${esc(main)}</span>${sub ? `<span class="cv-title-sub">${esc(sub)}</span>` : ''}`;
+        if (titleEl.innerHTML !== html) titleEl.innerHTML = html;
+      };
+      const panel = { key, element, body, win, onClose, handle: null, setTitle };
       S.panel = panel;
       panel.handle = render(body) || null;
       syncInsets();
@@ -913,7 +922,7 @@
         icon: door.id ? 'fa-door-closed' : 'fa-map-pin',
         // On a phone a new door's sheet is short and leaves the map above it, so the dropped pin can be dragged.
         inline: !door.id && isPhone(),
-        render: (body) => { S.current.sheet = NS.KnockSheet.render(body, sheetContext()); return S.current.sheet; },
+        render: (body) => { S.current.sheet = NS.KnockSheet.render(body, { ...sheetContext(), onTitle: (main, sub) => S.panel?.setTitle?.(main, sub) }); return S.current.sheet; },
         onClose: (closeOptions) => {
           const wasId = S.current?.door?.id;
           S.current = null;
@@ -1033,7 +1042,6 @@
             if (S.current === current && !current.door.id) {
               current.door = { ...current.door, ...saved }; S.panel.key = `door:${saved.id}`; current.knocksLoaded = true;
               routeDoor(saved.id);
-              $('[data-cv-panel-title]').textContent = L('m_46d0d436a9d811', 'Door');
               $('[data-cv-panel-icon]').innerHTML = icon('fa-door-closed');
               current.sheet?.update(sheetContext());
             }
