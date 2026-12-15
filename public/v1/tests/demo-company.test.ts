@@ -87,13 +87,24 @@ test("a fully set up roofing company: two departments, a Sales board and a board
   const scopes = await import("../scopes/storage.js");
   const enabled = (await scopes.listScopeTemplates(org, "default")).map((row: any) => row.id);
   assert.deepEqual(company.productionBoards, { roofing: "demo_roofing", gutters: "demo_gutters", siding: "demo_siding" });
-  assert.deepEqual([...enabled].sort(), [company.boardId, "demo_gutters", "demo_roofing", "demo_siding"].sort());
+  assert.deepEqual([...enabled].sort(), [company.boardId, "demo_gutters", "demo_roofing", "demo_siding", "insurance_claim", "repair"].sort());
   const { templateCategoryIds } = await import("../scopes/categories.js");
   const sales = (await scopes.readScopeTemplate(org, "default", company.boardId)) as any;
   assert.deepEqual([sales.name, templateCategoryIds(sales.definition)], ["Sales", ["sales"]]);
   const signedStage = sales.definition.work_plan.root_nodes[0].children.at(-1);
   assert.deepEqual(signedStage.automation_bindings.onCompleted.map((b: any) => [b.automation, b.input.template_id, b.conditions.rules[0].value]),
-    [["scopes.activateTemplate.v1", "demo_roofing", "Roofing"], ["scopes.activateTemplate.v1", "demo_gutters", "Gutters"], ["scopes.activateTemplate.v1", "demo_siding", "Siding"]]);
+    [["scopes.activateTemplate.v1", "demo_roofing", "Roofing"], ["scopes.activateTemplate.v1", "demo_gutters", "Gutters"], ["scopes.activateTemplate.v1", "demo_siding", "Siding"], ["scopes.activateTemplate.v1", "repair", "Repair"]]);
+  // Leaving part-way (development/demo-company/exits.ts): the visit's or the proposal's result can send a lead to an
+  // insurance claim (which ends on Roofing) or a repair; free inspection leads enter at Appointment.
+  const [, appointmentStage, proposalStage] = sales.definition.work_plan.root_nodes[0].children;
+  for (const node of [appointmentStage, proposalStage]) assert.deepEqual(node.automation_bindings.onCompleted.map((b: any) => b.input.template_id), ["insurance_claim", "repair"]);
+  assert.deepEqual(signedStage.external_triggers.map((t: any) => [t.event, t.transition]), [["crm.disposition.recorded", "skipped"]]);
+  const claim = (await scopes.readScopeTemplate(org, "default", "insurance_claim")) as any;
+  assert.deepEqual([templateCategoryIds(claim.definition), claim.definition.work_plan.root_nodes[0].children.at(-1).automation_bindings.onCompleted[0].input.template_id], [["sales"], "demo_roofing"]);
+  assert.deepEqual((await (await import("../scopes/router.js")).readIntakeRouting(org, "default")).rules.map((r: any) => [r.id, r.template_id, r.stage_id]), [["free_inspection_to_appointment", company.boardId, "demo_appointment"]]);
+  const { readWorkConfiguration } = await import("../work/config.js");
+  const resultOutcomes = ((await readWorkConfiguration(org, "default")) as any).follow_ups.outcomes.map((o: any) => [o.id, o.action]);
+  assert.deepEqual(resultOutcomes.filter((o: string[]) => o[1] === "none"), [["insurance_claim", "none"], ["small_repair", "none"]]);
   for (const id of ["demo_roofing", "demo_gutters", "demo_siding"]) {
     const board = (await scopes.readScopeTemplate(org, "default", id)) as any;
     assert.deepEqual([templateCategoryIds(board.definition), board.definition.work_plan.root_nodes[0].children.map((s: any) => s.title)], [["production"], ["Pre-production", "Scheduled", "In production", "Completed", "Closed out"]]);
