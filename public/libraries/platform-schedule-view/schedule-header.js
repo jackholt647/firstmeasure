@@ -86,15 +86,36 @@
     .psh-pop>button:hover{background:#f2f4f7}
     .psh-pop>hr{width:100%;margin:4px 0;border:0;border-top:1px solid rgba(15,23,42,.08)}
     .psh-view-short{display:none}
+    /* A host's dropdown of its own settings (menuHtml): headed sections of checkable rows, and a row for a control. */
+    .psh-menu>summary.active{border-color:color-mix(in srgb,var(--primary,#d93025) 40%,#fff);color:var(--primary-readable,var(--primary,#d93025))}
+    .psh-menu.left>.psh-pop{right:auto;left:0}
+    .psh-pop-head{padding:8px 10px 3px;color:#667085;font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+    .psh-pop-head:first-child{padding-top:4px}
+    .psh-pop>button>.fas:not(.fa-check){width:14px;text-align:center;color:#667085}
+    .psh-pop>button[aria-checked="true"]{color:#101828}
+    .psh-check.radio{border-radius:50%}
+    .psh-pop-row{display:flex;align-items:center;gap:8px;min-height:36px;padding:0 10px}
+    .psh-pop-row .psh-zoom{flex:1}
+    /* The timeline's zoom (zoomHtml): a slider and Fit, beside the title. */
+    .psh-zoom{display:inline-flex;align-items:center;gap:8px;flex:none;height:32px;padding:0 3px 0 10px;border:1px solid rgba(15,23,42,.12);border-radius:9px;background:#fff;color:#667085}
+    .psh-zoom>i{font-size:12px}
+    .psh-zoom-slider{width:120px;min-width:0;margin:0;accent-color:var(--primary,#d93025);cursor:pointer}
+    .psh-pop-row .psh-zoom-slider{flex:1;width:auto}
+    .psh-zoom-fit{display:inline-flex;align-items:center;height:26px;padding:0 9px;border:0;border-radius:7px;background:transparent;color:#475467;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+    .psh-zoom-fit:hover{background:#f2f4f7;color:#101828}
+    .psh-zoom-fit[aria-pressed="true"]{background:color-mix(in srgb,var(--primary,#d93025) 10%,#fff);color:var(--primary-readable,var(--primary,#d93025))}
+    .psh-zoom :is(input,button):focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
     /* The header narrows with its pane (a docked assistant, a project window): words give way to short forms, then to icons. */
     @container psh (max-width:1180px){.psh-view-long{display:none}.psh-view-short{display:inline}}
     @container psh (max-width:980px){.psh-label{display:none}.psh-menu>summary .fa-chevron-down{display:none}:is(.psh-btn,.psh-menu>summary).labelled{width:32px;padding:0}}
     @container psh (max-width:900px){.psh-new .psh-new-label{display:none}.psh-new{width:32px;padding:0}.psh-heading{flex-basis:160px}}
-    @container psh (max-width:760px){.psh-title{font-size:16px}}
+    @container psh (max-width:760px){.psh-title{font-size:16px}.psh-zoom-slider{width:84px}.psh-zoom>i{display:none}}
     /* Phone: the same controls after the shared phone toolbar. */
     .psh-phone-tools{display:inline-flex;align-items:center;gap:2px;flex:none}
     .psh-phone-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;border:0;border-radius:8px;background:transparent;color:#344054;font:inherit;font-size:14px;cursor:pointer;-webkit-tap-highlight-color:transparent}
-    .psh-phone-btn[aria-pressed="true"]{background:color-mix(in srgb,var(--primary,#d93025) 10%,#fff);color:var(--primary-readable,var(--primary,#d93025))}
+    .psh-menu>summary.psh-phone-btn{width:34px;height:34px;min-width:34px;padding:0;border:0;border-radius:8px;background:transparent;font-size:14px}
+    .psh-phone-tools .psh-pop{position:fixed;top:auto;right:8px;left:8px;margin-top:6px;min-width:0;max-width:420px;margin-left:auto}
+    .psh-phone-btn.active,.psh-phone-btn[aria-pressed="true"]{background:color-mix(in srgb,var(--primary,#d93025) 10%,#fff);color:var(--primary-readable,var(--primary,#d93025))}
     .psh-phone-new{position:relative;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;margin-left:2px;border:0;border-radius:9px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:14px;cursor:pointer}
     /* The right-hand column's head and the phone sheet. */
     .psh-column-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:32px;padding:0 2px 0 4px;color:#667085;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
@@ -172,6 +193,32 @@
     const tip = toggle.title || label;
     return `<button type="button" class="psh-btn labelled psh-toggle" aria-pressed="${toggle.on ? 'true' : 'false'}" aria-label="${esc(tip)}" title="${esc(tip)}"${attrs(toggle.attrs)}>${icon(toggle.icon)}<span class="psh-label">${esc(label)}</span></button>`;
   }
+  /* A dropdown of the host's own settings (GP-645: the Timeline's Group by and Items shown). Its open state survives
+   * the host's redraws like the department menu; the rows inside carry the host's attributes and the host binds them.
+   * options: { key, label, summary, icon, active, phone, align:'left', body } */
+  function menuHtml(options = {}){
+    install(document);
+    const key = options.key || 'menu';
+    const label = options.label || '';
+    const summary = options.phone
+      ? `<summary class="psh-phone-btn${options.active ? ' active' : ''}" aria-label="${esc(label)}" title="${esc(label)}">${icon(options.icon)}</summary>`
+      : `<summary class="labelled${options.active ? ' active' : ''}" aria-label="${esc(label)}" title="${esc(label)}">${icon(options.icon)}<span class="psh-label">${esc(options.summary || label)}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></summary>`;
+    return `<details class="psh-menu${options.align === 'left' ? ' left' : ''}" data-psh-menu="${esc(key)}"${openMenus.has(key) ? ' open' : ''}>${summary}<div class="psh-pop" role="group" aria-label="${esc(label)}">${options.body || ''}</div></details>`;
+  }
+  /* The rows of a menuHtml body: a heading, then checkable rows ({ label, icon, on, attrs, title }); radio:true for a
+   * pick-one list. */
+  function menuSectionHtml(section = {}){
+    const role = section.radio ? 'menuitemradio' : 'menuitemcheckbox';
+    return `${section.title ? `<div class="psh-pop-head">${esc(section.title)}</div>` : ''}${(section.items || []).map((item) => `<button type="button" role="${role}" aria-checked="${item.on ? 'true' : 'false'}"${attrs(item.attrs)}${item.title ? ` title="${esc(item.title)}"` : ''}><span class="psh-check${section.radio ? ' radio' : ''}" aria-hidden="true"><i class="fas fa-check"></i></span>${icon(item.icon)}<span>${esc(item.label)}</span></button>`).join('')}`;
+  }
+  /* A timeline's zoom: a 0..100 slider and a Fit button, both carrying the host's attributes (GP-645).
+   * options: { value, label, sliderAttrs, fit:{ label, on, attrs, title } } */
+  function zoomHtml(options = {}){
+    install(document);
+    const label = options.label || '';
+    const fit = options.fit ? `<button type="button" class="psh-zoom-fit" aria-pressed="${options.fit.on ? 'true' : 'false'}"${options.fit.title ? ` title="${esc(options.fit.title)}"` : ''}${attrs(options.fit.attrs)}>${esc(options.fit.label || 'Fit')}</button>` : '';
+    return `<span class="psh-zoom" role="group" aria-label="${esc(label)}"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><input type="range" class="psh-zoom-slider" min="0" max="100" step="1" value="${esc(Math.round(Number(options.value) || 0))}" aria-label="${esc(label)}"${attrs(options.sliderAttrs)}>${fit}</span>`;
+  }
   // The project version's "Show other projects" toggle, declared by the host into the header's toggle slot.
   function otherProjectsToggle(options = {}){
     const on = options.on !== false;
@@ -197,6 +244,7 @@
 
   /* The desktop header.
    * options: { className, attributes, icon, title, titleLong, titleClass, statusHtml,
+   *   headingHtml (host controls drawn after the title, top left: the Timeline's zoom),
    *   nav:{ prev, today, next } (attribute strings), views:[{ id, label, short, active, attrs }],
    *   extraHtml (a host group drawn after the views: Routing's target, Timeline's Add section),
    *   surfaces:[{ id, label, icon, active, attrs }] (drawn when more than one),
@@ -228,7 +276,7 @@
     ].filter(Boolean).join('');
     const titleLong = options.titleLong || options.title || '';
     return `<div class="psh${options.className ? ` ${esc(options.className)}` : ''}" data-schedule-header${attrs(options.attributes)}>
-      <div class="psh-heading">${options.icon === false ? '' : `<span class="psh-icon" aria-hidden="true"><i class="fas ${esc(options.icon || 'fa-calendar-days')}"></i></span>`}<h2 class="psh-title${options.titleClass ? ` ${esc(options.titleClass)}` : ''}" title="${esc(titleLong)}">${esc(options.title || '')}</h2>${options.statusHtml ? `<div class="psh-status">${options.statusHtml}</div>` : ''}</div>
+      <div class="psh-heading">${options.icon === false ? '' : `<span class="psh-icon" aria-hidden="true"><i class="fas ${esc(options.icon || 'fa-calendar-days')}"></i></span>`}<h2 class="psh-title${options.titleClass ? ` ${esc(options.titleClass)}` : ''}" title="${esc(titleLong)}">${esc(options.title || '')}</h2>${options.headingHtml || ''}${options.statusHtml ? `<div class="psh-status">${options.statusHtml}</div>` : ''}</div>
       <div class="psh-tools">${tools}</div>
     </div>`;
   }
@@ -262,5 +310,5 @@
     return `<div class="psh-sheet-backdrop${options.closing ? ' closing' : ''}"${attrs(options.backdropAttrs)}><section class="psh-sheet${options.className ? ` ${esc(options.className)}` : ''}" role="dialog" aria-label="${esc(options.label || title)}"${attrs(options.attributes)}><div class="psh-sheet-grip" aria-hidden="true"></div><div class="psh-sheet-head"><strong>${esc(title)}</strong><button type="button" class="psh-sheet-close"${attrs(options.closeAttrs)} aria-label="${esc(words.close())}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div><div class="psh-sheet-body">${options.body || `<p class="psh-empty">${esc(words.nothingToPlace())}</p>`}</div></section></div>`;
   }
 
-  window.PlatformScheduleHeader = { html, phoneToolsHtml, columnHeadHtml, sheetHtml, otherProjectsToggle, install, words };
+  window.PlatformScheduleHeader = { html, phoneToolsHtml, columnHeadHtml, sheetHtml, menuHtml, menuSectionHtml, zoomHtml, otherProjectsToggle, install, words };
 })();
