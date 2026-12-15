@@ -8,7 +8,7 @@
  *
  *   FirstMateAutomationMarks.trigger(a) -> key        enter | delivered | viewed | signed | reply | timer | schedule |
  *                                                       arrives | form | done | exit | event
- *   FirstMateAutomationMarks.topic(a)   -> key        text | email | call | todo | task | notify | document | payment |
+ *   FirstMateAutomationMarks.topic(a)   -> key        text | email | call | todo | list | task | notify | document | payment |
  *                                                       move | feedback | post | other
  *   FirstMateAutomationMarks.html(a, L, { tips }) -> '<span class="fam-marks">…</span>' (two marks, trigger then topic;
  *                                                       with tips, each mark's tooltip says this automation's own when
@@ -51,6 +51,7 @@
     email: { icon: 'fa-envelope', label: ['am_a_email', 'Email'] },
     call: { icon: 'fa-phone', label: ['am_a_call', 'Call'] },
     todo: { icon: 'fa-clipboard-list', label: ['am_a_todo', 'Adds a to-do'] },
+    list: { icon: 'fa-list-ul', label: ['am_a_list', 'Adds to or removes from a list'] },
     task: { icon: 'fa-calendar-plus', label: ['am_a_sched_work', 'Schedules work'] },
     notify: { icon: 'fa-bell', label: ['am_a_notify', 'Notify someone'] },
     document: { icon: 'fa-file-lines', label: ['am_a_document', 'Document'] },
@@ -85,6 +86,7 @@
   function topic(a){
     const t = text(a?.topic), words = thenWords(a);
     if (t === 'tasks' && /\bto-?do\b/.test(words)) return 'todo';
+    if (/^(add to|remove from) (the |every )?(call )?lists?\b/.test(words)) return 'list';
     if (t === 'messages') return /\bcall\b|phone/.test(words) ? 'call' : /e-?mail/.test(words) ? 'email' : 'text';
     return { tasks: 'task', notifications: 'notify', documents: 'document', payments: 'payment', pipeline: 'move', feedback: 'feedback' }[t]
       || (/\bcall\b/.test(words) ? 'call' : /e-?mail/.test(words) ? 'email' : /\btext\b|sms/.test(words) ? 'text' : 'other');
@@ -132,6 +134,7 @@
 .fam-mark.is-topic{background:color-mix(in srgb,var(--fam-tint,#667085) 14%,var(--fm-surface,#fff));color:color-mix(in srgb,var(--fam-tint,#667085) 80%,var(--fm-text,#101828))}
 .fam-mark.is-text,.fam-mark.is-email,.fam-mark.is-call{--fam-tint:#1570ef}
 .fam-mark.is-task{--fam-tint:#6941c6}
+.fam-mark.is-list{--fam-tint:#475467}
 /* A to-do goes on someone's list: outlined, dashed, with a plus, unlike anything done by itself (filled). */
 .fam-mark.is-todo{--fam-tint:#6941c6;position:relative;background:var(--fm-surface,#fff);border:1px dashed color-mix(in srgb,var(--fam-tint) 70%,transparent);color:var(--fam-tint)}
 .fam-mark.is-todo::after{content:'+';position:absolute;right:-4px;top:-5px;width:10px;height:10px;border-radius:50%;background:var(--fam-tint);color:#fff;font:800 9px/10px system-ui,sans-serif;text-align:center}
