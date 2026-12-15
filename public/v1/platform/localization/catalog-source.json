@@ -25931,6 +25931,7 @@
     "new_key": "New key",
     "mine_empty": "You have no keys yet. Make one for each agent or program you connect.",
     "everyone_empty": "Nobody in your organization has connected an agent yet.",
+    "none_active": "No active keys or connections.",
     "col_name": "Name",
     "col_person": "Person",
     "col_client": "Agent",

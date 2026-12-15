@@ -42,6 +42,7 @@
     new_key: 'New key',
     mine_empty: 'You have no keys yet. Make one for each agent or program you connect.',
     everyone_empty: 'Nobody in your organization has connected an agent yet.',
+    none_active: 'No active keys or connections.',
     col_name: 'Name',
     col_person: 'Person',
     col_client: 'Agent',
@@ -351,7 +352,7 @@
       const inactive = list.length - activeOnes.length;
       const shown = state.showInactive[which] ? list : activeOnes;
       const header = `<div class="fmapi-row header${withPerson ? ' with-person' : ''}" role="row">${withPerson ? `<div role="columnheader">${H('col_person')}</div>` : ''}<div role="columnheader">${H('col_name')}</div><div role="columnheader">${H('col_client')}</div><div role="columnheader">${H('col_access')}</div><div role="columnheader">${H('col_created')}</div><div role="columnheader">${H('col_expires')}</div><div role="columnheader">${H('col_last_used')}</div><div></div></div>`;
-      const body = shown.length ? shown.map((c) => rowHtml(c, withPerson)).join('') : `<div class="fmapi-empty">${H(which === 'mine' ? 'mine_empty' : 'everyone_empty')}</div>`;
+      const body = shown.length ? shown.map((c) => rowHtml(c, withPerson)).join('') : `<div class="fmapi-empty">${H(inactive ? 'none_active' : which === 'mine' ? 'mine_empty' : 'everyone_empty')}</div>`;
       const toggle = inactive ? `<button type="button" class="fmapi-link" data-action="toggle-inactive" data-which="${which}">${state.showInactive[which] ? H('hide_inactive') : H('show_inactive', { count: inactive })}</button>` : '';
       return `<div class="fmapi-table" role="table" data-connections="${which}">${shown.length ? header : ''}${body}</div>${toggle ? `<div>${toggle}</div>` : ''}`;
     }
