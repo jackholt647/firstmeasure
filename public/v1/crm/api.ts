@@ -466,11 +466,19 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     await requirePlatformAuth(request, { app: CRM_APP, orgId, permission: "manage_company_settings", capability: "crm.sources" });
     return { ok: true, ...(await (await import("./source-routing.js")).sourceFields(orgId, param(request, "sourceId"))) };
   });
-  app.put("/organizations/:orgId/sources/:sourceId/routing", async request => {
+  app.put("/organizations/:orgId/sources/:sourceId/routing", async (request, reply) => {
     const orgId = param(request, "orgId");
     // The permission that edits intake routing (scopes/api.ts).
     const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, permission: "manage_company_settings", capability: "crm.sources" });
-    return { ok: true, routing: await (await import("./source-routing.js")).saveSourceRouting(ctx, param(request, "sourceId"), request.body ?? {}) };
+    try {
+      return { ok: true, routing: await (await import("./source-routing.js")).saveSourceRouting(ctx, param(request, "sourceId"), request.body ?? {}) };
+    } catch (error) {
+      // Refusals the form acts on carry their details (the shared rule's id, every error, the current revision).
+      const failure = error as { code?: string; message?: string; statusCode?: number; details?: JsonObject };
+      if (!["routing_changed", "routing_rule_shared", "source_routing_invalid", "routing_split_any"].includes(String(failure.code))) throw error;
+      const status = Number(failure.statusCode) || (failure.code === "source_routing_invalid" || failure.code === "routing_split_any" ? 400 : 409);
+      return reply.code(status).send({ ok: false, statusCode: status, code: failure.code, message: failure.message, details: failure.details || {} });
+    }
   });
   app.put("/organizations/:orgId/sources", async request => {
     const orgId = param(request, "orgId");
