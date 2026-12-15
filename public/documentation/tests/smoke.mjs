@@ -170,7 +170,7 @@ test("the install page and root llms.txt lead an agent to the install guide, fro
   assert.match(script, /shared\.installs\(/);
   assert.match(script, /cursorInstallLink\(origin\)/);
   const llms = await readFile(path.resolve(docsRoot, "..", "llms.txt"), "utf8");
-  assert.match(llms, /^# FirstMate\n\n> /);
+  assert.match(llms, /^# FirstMate\r?\n\r?\n> /);
   assert.ok(llms.indexOf("/v1/api/install.md") < llms.indexOf("/v1/api/llms.txt"), "llms.txt points to the install guide first");
   assert.match(llms, /\/v1\/api\/mcp/);
   assert.match(llms, /Settings › API & agents/);

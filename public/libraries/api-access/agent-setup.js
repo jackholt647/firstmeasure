@@ -64,6 +64,7 @@
     setup_curl: 'Test with curl',
     setup_curl_1: 'Start a session. This should answer with FirstMate’s server details.',
     setup_curl_2: 'List the tools your agent will see.',
+    setup_curl_3: 'Read your company’s name: this calls one tool, as an agent would.',
     setup_keep_secret: 'Keep the key private: anyone with it can act as you in FirstMate.',
     setup_chatgpt_2: 'ChatGPT cannot use a key. Add FirstMate as a custom MCP server in ChatGPT and sign in with FirstMate instead, or use the key with another agent or your own program.',
     install_claude_code_1: 'Run this in a terminal (or, as Claude Code, run it yourself). Add --scope user to use FirstMate in every project, or --scope project to share it in .mcp.json.',
@@ -99,9 +100,11 @@
     const headers = `  -H "Authorization: Bearer ${key}" \\\n  -H "Content-Type: application/json" \\\n  -H "Accept: application/json, text/event-stream"`;
     const initialize = { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: CURL_PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: 'curl', version: '1.0' } } };
     const list = { jsonrpc: '2.0', id: 2, method: 'tools/list' };
+    const read = { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'firstmate_read', arguments: { id: 'organization.profile' } } };
     return [
       { text: T('setup_curl_1'), language: 'bash', code: `curl -sS ${url} \\\n${headers} \\\n  -d ${shellQuote(JSON.stringify(initialize))}` },
-      { text: T('setup_curl_2'), language: 'bash', code: `curl -sS ${url} \\\n${headers} \\\n  -H "MCP-Protocol-Version: ${CURL_PROTOCOL_VERSION}" \\\n  -d ${shellQuote(JSON.stringify(list))}` }
+      { text: T('setup_curl_2'), language: 'bash', code: `curl -sS ${url} \\\n${headers} \\\n  -H "MCP-Protocol-Version: ${CURL_PROTOCOL_VERSION}" \\\n  -d ${shellQuote(JSON.stringify(list))}` },
+      { text: T('setup_curl_3'), language: 'bash', code: `curl -sS ${url} \\\n${headers} \\\n  -H "MCP-Protocol-Version: ${CURL_PROTOCOL_VERSION}" \\\n  -d ${shellQuote(JSON.stringify(read))}` }
     ];
   }
 

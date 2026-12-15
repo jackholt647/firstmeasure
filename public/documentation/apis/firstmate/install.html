@@ -26,8 +26,8 @@
         <section class="hero compact"><p class="eyebrow">FirstMate API</p><h1>Install the FirstMate MCP server</h1><p class="hero-copy">One command or one setting in your agent, then you approve the connection in your browser. Agents: read the <a href="https://app.1m8.ai/v1/api/install.md" data-origin-link>Markdown version</a>.</p></section>
         <div class="content">
           <section class="section" id="server"><h2>The server</h2>
-            <div class="field"><label for="fmServerUrl">Server URL</label><code class="base-url" id="fmServerUrl" data-mcp-url>https://app.1m8.ai/v1/api/mcp</code></div>
-            <p>It is a remote MCP server over Streamable HTTP, named <code>firstmate</code>. Most clients sign in with FirstMate: your browser opens FirstMate, you see what the agent may do, and you choose <strong>Allow</strong>. An agent can add the server for you, but only you can approve it.</p>
+            <div class="field"><label for="fmServerUrl">Server URL</label><code class="base-url" id="fmServerUrl" data-mcp-url>https://&lt;this site&gt;/v1/api/mcp</code></div>
+            <p>The server is <code>/v1/api/mcp</code> on the same address as this page (in production, <code>https://app.1m8.ai/v1/api/mcp</code>). It is a remote MCP server over Streamable HTTP, named <code>firstmate</code>. Most clients sign in with FirstMate: your browser opens FirstMate, you see what the agent may do, and you choose <strong>Allow</strong>. An agent can add the server for you, but only you can approve it.</p>
             <p>If your client cannot sign in this way, use a key instead. Make one in FirstMate under <strong>Settings › API &amp; agents</strong>, and see <a href="connect.html">Connect your agent</a> for each client's key setup.</p>
           </section>
           <section class="section" id="install"><h2>Install</h2>
@@ -49,7 +49,7 @@
         </div>
       </div>
       <aside class="right-rail">
-        <div class="rail-card"><h2>MCP server</h2><code class="base-url" data-mcp-url>https://app.1m8.ai/v1/api/mcp</code><p>One URL for every agent. Send your key as <code>Authorization: Bearer fmpk_...</code>.</p><a class="button primary" href="connect.html">Connect your agent</a></div>
+        <div class="rail-card"><h2>MCP server</h2><code class="base-url" data-mcp-url>https://&lt;this site&gt;/v1/api/mcp</code><p>One URL for every agent. Send your key as <code>Authorization: Bearer fmpk_...</code>.</p><a class="button primary" href="connect.html">Connect your agent</a></div>
         <div class="rail-card"><h2>It acts as you</h2><p>A connection can do what its person can do in FirstMate, and nothing more. Revoke the key and it stops at once.</p><a class="button" href="keys.html">Keys and permissions</a></div>
         <div class="rail-card"><h2>For agents</h2><p>Point an agent at <a href="https://app.1m8.ai/v1/api/llms.txt" data-origin-link>llms.txt</a> for a plain-text guide (<a href="https://app.1m8.ai/v1/api/llms-full.txt" data-origin-link>llms-full.txt</a> lists every operation), or at the <a href="https://app.1m8.ai/v1/api/reference?summary=1" data-origin-link>reference as JSON</a>.</p></div>
       </aside>

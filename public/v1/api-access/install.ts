@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 type Step = { text: string; code?: string; language?: string; link?: string };
 type Install = { id: string; title: string; who: "agent" | "person"; steps: Step[]; signIn: Step[]; key: Step[] };
 type AgentSetup = {
+  setups(input: { client: string; origin: string }): { id: string; steps: Step[] }[];
   installs(input: { origin: string }): Install[];
   mcpUrl(origin: string): string;
   cursorInstallLink(origin: string): string;
@@ -78,7 +79,7 @@ export function installMarkdown(origin: string) {
       "",
       ...steps(entry.signIn),
       "",
-      ...(entry.key.length ? ["With a key instead (only if the person gives you one):", "", ...steps(entry.key), ""] : [])
+      ...(entry.key.length ? ["With a key instead (only if the person gives you one):", "", ...steps(entry.key), ...(entry.id === "claude-code" ? ["With a key, use the default (local) or user scope, never --scope project: project scope writes the key into .mcp.json, which is usually committed. To share a project setup, use the .mcp.json form that reads ${FIRSTMATE_API_KEY} from the environment: " + `${docs}/connect.html#client=claude-code`] : []), ""] : [])
     ]),
     ...byPerson.flatMap((entry) => [
       `## ${entry.title} {#${entry.id}}`,
@@ -91,7 +92,11 @@ export function installMarkdown(origin: string) {
     ]),
     "## Check it works",
     "",
-    "Once connected, call the `firstmate_search` tool with `company profile`, then `firstmate_read` on `organization.profile`; the result names the company. If a tool answers 401, the sign-in was not finished or the key is wrong, expired or revoked.",
+    "Once connected, call the `firstmate_read` tool with id `organization.profile` (the organization's id and name); the result names the company. If a tool answers 401, the sign-in was not finished or the key is wrong, expired or revoked.",
+    "",
+    "Your own session will not list a server added during it until the client restarts. To check at once, call the server over HTTP with a key (the person's key from Settings › API & agents; replace fmpk_YOUR_KEY):",
+    "",
+    ...steps(setup.setups({ client: "other", origin }).find((entry) => entry.id === "curl")?.steps || []),
     "",
     "## More",
     "",
