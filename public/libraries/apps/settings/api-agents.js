@@ -177,7 +177,7 @@
 .fmapi .fmapi-cell[data-label]::before{content:attr(data-label) ': ';color:#667085;font-size:12px}
 .fmapi .fmapi-name{font-weight:600}
 .fmapi .fmapi-prefix{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;color:#667085;margin-left:6px}
-.fmapi .fmapi-pill{display:inline-block;border-radius:999px;padding:1px 8px;font-size:12px;font-weight:600;background:#f2f4f7;color:#344054;white-space:nowrap}
+.fmapi .fmapi-pill{display:inline-block;max-width:100%;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:600;line-height:1.5;background:#f2f4f7;color:#344054}
 .fmapi .fmapi-pill.write{background:#fef0c7;color:#93370d}
 .fmapi .fmapi-pill.off{background:#f2f4f7;color:#98a2b3}
 .fmapi .fmapi-actions{display:flex;justify-content:flex-start}
@@ -216,8 +216,8 @@
   .fmapi .fmapi-access{grid-template-columns:1fr 1fr}
 }
 @container fmapi (min-width:820px){
-  .fmapi .fmapi-row{grid-template-columns:minmax(150px,2fr) minmax(80px,1fr) minmax(110px,1.2fr) minmax(90px,1fr) minmax(90px,1fr) minmax(80px,1fr) 92px}
-  .fmapi .fmapi-row.with-person{grid-template-columns:minmax(120px,1.4fr) minmax(130px,1.8fr) minmax(76px,1fr) minmax(110px,1.2fr) minmax(90px,1fr) minmax(90px,1fr) minmax(80px,1fr) 92px}
+  .fmapi .fmapi-row{grid-template-columns:minmax(150px,2fr) minmax(80px,1fr) minmax(150px,1.3fr) minmax(90px,1fr) minmax(90px,1fr) minmax(80px,1fr) 92px}
+  .fmapi .fmapi-row.with-person{grid-template-columns:minmax(110px,1.3fr) minmax(130px,1.8fr) minmax(70px,.9fr) minmax(110px,1.3fr) minmax(90px,1fr) minmax(90px,1fr) minmax(80px,1fr) 92px}
   .fmapi .fmapi-row.header{display:grid}
   .fmapi .fmapi-cell[data-label]::before{content:none}
   .fmapi .fmapi-actions{justify-content:flex-end}
