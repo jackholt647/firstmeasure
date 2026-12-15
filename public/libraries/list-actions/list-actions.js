@@ -58,7 +58,7 @@
   }
 
   // ---- Readiness: is what an action needs set up (a text line, email) ----------------
-  // `fn({ action, orgId })` resolves `{ ready: boolean, experience? }`. Registered by the library that owns the action
+  // `fn({ action, orgId, count? })` resolves `{ ready: boolean, experience? }`. Registered by the library that owns the action
   // (messaging.js for text). The server already marks an action whose feature is off (`unavailable: "setup"`); this
   // is for what only the browser can tell (no line this person may text from). Answers are kept for half a minute.
   const readiness = new Map(), readyAnswers = new Map();
@@ -69,11 +69,16 @@
     return () => { if (readiness.get(key) === fn) readiness.delete(key); };
   }
   /** What an action needs set up first: `{ experience }`, or null when it is ready (or nobody can tell). */
-  async function setupNeeded(action, orgId){
+  async function setupNeeded(action, orgId, count){
     const declared = text(obj(action?.setup).experience);
     if (action?.unavailable === 'setup') return { experience: declared };
     const check = readiness.get(text(action?.id));
     if (!check) return null;
+    // A run on a known number of subjects asks with that number (one text opens the ordinary conversation).
+    if (Number.isFinite(count)) {
+      const answer = obj(await Promise.resolve(check({ action, orgId, count })).catch(() => null));
+      return answer.ready === false ? { experience: text(answer.experience) || declared } : null;
+    }
     const key = `${text(orgId)}|${action.id}`, cached = readyAnswers.get(key);
     if (cached && Date.now() - cached.at < 30000) return cached.need;
     const answer = obj(await Promise.resolve(check({ action, orgId })).catch(() => null));
@@ -291,12 +296,6 @@
     if (!action) { toast(L('unknown_action', 'That action is no longer available.'), false); return false; }
     let handler = handlerFor(action);
     if (!handler || (action.unavailable && action.unavailable !== 'setup')) { toast(unavailable(action) || L('not_available', 'Not available yet'), false); return false; }
-    // Not set up yet (no text line, email off): the setup plays first, and the same run carries on when it is done.
-    const need = options.skipSetup ? null : await setupNeeded(action, orgId);
-    if (need) {
-      if (!(await setUp(action, orgId, need))) return false;
-      return run(action.id, { ...options, orgId, skipSetup: true });
-    }
     const anchor = options.anchor || null;
     anchor?.setAttribute?.('aria-busy', 'true');
     let subjects;
@@ -307,6 +306,12 @@
     if (!subjects.length && obj(action.run).kind !== 'coming_soon') { toast(L('no_subjects', 'There is nothing here this can be done to.'), false); return false; }
     const why = unavailable(action, subjects.length);
     if (why) { toast(why, false); return false; }
+    // Not set up yet (no text line, email off): the setup plays first, and the same run carries on when it is done.
+    const need = options.skipSetup ? null : await setupNeeded(action, orgId, subjects.length);
+    if (need) {
+      if (!(await setUp(action, orgId, need))) return false;
+      return run(action.id, { ...options, orgId, subjects, skipSetup: true });
+    }
     let result;
     try { result = await handler({ action, subjects, scope: obj(options.scope), orgId, anchor, context: obj(options.context), ui }); }
     catch (error) { toast(error?.message || L('action_failed', 'That did not work.'), false); return false; }
