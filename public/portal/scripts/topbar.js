@@ -1296,7 +1296,14 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     return input?.closest?.('.platform-search')?.querySelector?.('.ptb-search-results') || $('#platformSearchResults');
   }
 
+  function cancelSearch(){
+    clearTimeout(searchTimer);
+    searchSequence++;
+    searchRequest?.abort();
+  }
+
   function closeSearchResults(){
+    cancelSearch();
     document.querySelectorAll('.ptb-search-results.visible').forEach((box) => box.classList.remove('visible'));
   }
 
@@ -1428,11 +1435,15 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     const style = document.createElement('style');
     style.id = 'ptbSearchPhotoStyles';
     style.textContent = `
-      .ptb-search-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;padding:8px 10px 10px;border-bottom:1px solid #eaecf0}
+      .platform-topbar .platform-search{width:min(660px,46vw);min-width:0}
+      .ptb-search-item.ptb-photo-more{justify-content:space-between;font-size:13px;font-weight:700;background:transparent;color:inherit}
+      .ptb-photo-more span{color:var(--primary-readable,var(--primary,#d93025))}
+      .ptb-search-photos{display:grid;max-height:210px;overflow:auto;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;padding:8px 10px 10px;border-bottom:1px solid #eaecf0}
       .ptb-search-item.ptb-search-photo{display:flex;flex-direction:column;align-items:stretch;gap:4px;min-width:0;padding:0;border-radius:10px;overflow:hidden;background:#f2f4f7}
-      .ptb-search-item.ptb-search-photo img{display:block;width:100%;aspect-ratio:1;object-fit:cover;background:#eaecf0}
+      .ptb-search-item.ptb-search-photo img{display:block;width:100%;height:clamp(50px,7vw,92px);object-fit:cover;background:#eaecf0}
       .ptb-search-item.ptb-search-photo span{padding:0 6px 6px;font-size:11px;font-weight:700;color:#475467;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .ptb-search-item.ptb-search-photo:hover,.ptb-search-item.ptb-search-photo:focus-visible{background:#eaecf0}
+      .mobile-platform-search .ptb-search-item.ptb-search-photo img{height:62px}
       .mobile-platform-search .ptb-search-photos{grid-template-columns:repeat(3,minmax(0,1fr));padding:8px 12px 12px}
     `;
     document.head.appendChild(style);
@@ -1606,25 +1617,54 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     });
   }
 
+  async function showPhotoSearch(query, input){
+    const organization = orgId();
+    closeSearchResults();
+    try {
+      if (!window.Portal.PhotoFeed?.openPhotoSearch) await window.FirstMateEmbeddableApps.prepare('portal.photos_feed');
+      if (organization !== orgId()) return;
+      window.Portal.PhotoFeed.openPhotoSearch({
+        query,
+        search:(text, options) => window.FirstMateArtifactSearch.searchPhotos(text, { ...options, orgId:organization }),
+        open:openSearchResult
+      });
+    } catch {
+      window.Portal.ui?.showToast?.('Photo search', 'Could not open photo search. Try again.');
+      input.focus();
+    }
+  }
+
+  function renderPhotoPreview(list, input, query, photos){
+    if (!photos.length) return;
+    const group = document.createElement('section');
+    group.className = 'ptb-photo-preview';
+    group.innerHTML = `<button type="button" class="ptb-search-item ptb-photo-more" aria-haspopup="dialog">
+      Photos<span>See more photos &rarr;</span></button>
+      <div class="ptb-search-photos">${photos.map((result, index) => {
+        const label = [result.title, result.subtitle].filter(Boolean).join(' / ');
+        return `<button type="button" class="ptb-search-item ptb-search-photo" data-photo-index="${index}" aria-label="${escapeHtml(label)}">
+          <img src="${escapeHtml(result.raw?.thumb_url || '')}" alt="" decoding="async">
+          <span>${escapeHtml(result.subtitle || result.title)}</span>
+        </button>`;
+      }).join('')}</div>`;
+    group.querySelector('.ptb-photo-more').onclick = () => showPhotoSearch(query, input);
+    group.querySelectorAll('[data-photo-index]').forEach(button => {
+      button.onclick = () => {
+        closeSearchResults();
+        openSearchResult(photos[button.dataset.photoIndex]);
+      };
+    });
+    list.prepend(group);
+    list.querySelector('.ptb-empty,.ptb-search-offers-label')?.remove();
+  }
+
   function renderSearchResults(input, box, results = []){
     if (!box) return;
     searchResultCache.clear();
     const query = cleanText(input?.value);
     const offerCreate = !!query && enabledSearchTypes.has('project')
       && !results.some((result) => cleanText(result.type || 'project') === 'project');
-    // Photos found by what is in them lead the list as a strip of thumbnails (FirstMateArtifactSearch.searchPhotos).
-    const photos = results.filter((result) => cleanText(result.type) === 'photo');
-    if (photos.length) ensureSearchPhotoStyles();
-    const photoHtml = photos.length ? `<div class="ptb-search-photos" role="group" aria-label="${escapeHtml(resultLabel('photo'))}">${photos.map((result, index) => {
-      const key = `photo:${result.id || index}`;
-      searchResultCache.set(key, result);
-      const label = [result.title, result.subtitle].filter(Boolean).join(' · ');
-      return `<button type="button" class="ptb-search-item ptb-search-photo" data-search-result="${escapeHtml(key)}" aria-label="${escapeHtml(label)}">
-          <img src="${escapeHtml(result.raw?.thumb_url || '')}" alt="" loading="lazy" decoding="async">
-          <span>${escapeHtml(result.subtitle || result.title)}</span>
-        </button>`;
-    }).join('')}</div>` : '';
-    const html = photoHtml + results.filter((result) => cleanText(result.type) !== 'photo').map((result, index) => {
+    const html = results.map((result, index) => {
       const requestedType = cleanText(result.type);
       const type = window.FirstMateArtifactSearch?.type?.(requestedType) ? requestedType : 'project';
       const key = `${type}:${result.id || index}`;
@@ -1642,10 +1682,10 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     const offerBlock = offers
       ? `${html ? '' : `<div class="ptb-search-offers-label">${empty}</div>`}<div class="ptb-search-offers" role="group" aria-label="${(globalThis.PlatformLanguage?.htmlText("platform","search_offers_label","Start something new") ?? "Start something new")}">${offers}</div>`
       : '';
-    box.innerHTML = `${searchFiltersHtml()}<div class="ptb-search-result-list">${html}${offerBlock}${html || offers ? '' : `<div class="ptb-empty">${empty}</div>`}</div>`;
-    box.classList.add('visible');
-    bindSearchFilters(box, input);
-    bindSearchKeyboard(box, input);
+    const list = box.querySelector('.ptb-search-result-list');
+    const hasPhotos = !!list.querySelector('.ptb-photo-preview');
+    list.querySelector('.ptb-text-results').innerHTML = `${html}${offerBlock}${html || offers || hasPhotos ? '' : `<div class="ptb-empty">${empty}</div>`}`;
+    if (hasPhotos) list.querySelector('.ptb-search-offers-label')?.remove();
     box.querySelectorAll('[data-search-offer]').forEach((button) => button.addEventListener('click', (event) => {
       event.preventDefault();
       runSearchOffer(button.dataset.searchOffer, query, button);
@@ -1690,9 +1730,19 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     await window.FirstMateArtifactSearch?.loadOffered?.({ orgId:orgId(), branchId:branchId() });
     if (sequence !== searchSequence) return;
     const offered = (type) => window.FirstMateArtifactSearch?.offered?.(type) === true;
-    box.innerHTML =(String(searchFiltersHtml()) + "<div class=\"ptb-search-result-list\"><div class=\"ptb-empty\">" + (globalThis.PlatformLanguage?.htmlText("platform","m_1868baee889a75","Searching...") ?? "Searching...") + "</div></div>");
+    box.innerHTML = `${searchFiltersHtml()}<div class="ptb-search-result-list"><div class="ptb-text-results"><div class="ptb-empty">${globalThis.PlatformLanguage?.htmlText("platform","m_1868baee889a75","Searching...") ?? "Searching..."}</div></div></div>`;
     box.classList.add('visible');
+    box.scrollTop = 0;
     bindSearchFilters(box, input);
+    bindSearchKeyboard(box, input);
+    if (query.length >= 2 && enabledSearchTypes.has('photo') && offered('photo') && window.FirstMateArtifactSearch?.searchPhotos) {
+      const list = box.querySelector('.ptb-search-result-list');
+      window.FirstMateArtifactSearch.searchPhotos(query, {
+        orgId:orgId(), limit:6, signal:searchRequest?.signal
+      }).then(photos => {
+        if (sequence === searchSequence) renderPhotoPreview(list, input, query, photos.slice(0, 6));
+      }).catch(() => {});
+    }
     const platformTypes = ['project','contact'].filter((type) => enabledSearchTypes.has(type) && offered(type));
     const artifactPromise = window.FirstMateArtifactSearch?.search?.(query, {
       orgId:orgId(), branchId:branchId(), types:[...enabledSearchTypes].filter((type) => offered(type) && !platformTypes.includes(type)), limit:100
@@ -1719,18 +1769,7 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     if (sequence !== searchSequence) return;
     const textResults = [...platformResults, ...artifactResults];
     renderSearchResults(input, box, textResults);
-    // Photos come from a server search of what is in them: asked once typing pauses, added when they arrive.
-    if (enabledSearchTypes.has('photo') && offered('photo') && window.FirstMateArtifactSearch?.searchPhotos) {
-      await new Promise((resolve) => setTimeout(resolve, 250));
-      if (sequence !== searchSequence) return;
-      const photos = await window.FirstMateArtifactSearch.searchPhotos(query, {
-        orgId:orgId(), ...(searchRequest ? { signal: searchRequest.signal } : {})
-      }).catch(() => []);
-      if (sequence !== searchSequence || !photos.length) return;
-      const focused = box.contains(document.activeElement) ? document.activeElement?.dataset?.searchResult : '';
-      renderSearchResults(input, box, [...photos, ...textResults]);
-      if (focused) box.querySelector(`[data-search-result="${CSS.escape(focused)}"]`)?.focus();
-    }
+
   }
 
   function activeNotificationHtml(item){
@@ -1948,9 +1987,10 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
       return;
     }
     setTopbarVisible(true);
+    ensureSearchPhotoStyles();
     document.querySelectorAll('[data-platform-search-input]').forEach((search) => {
       search.addEventListener('input', () => {
-        clearTimeout(searchTimer);
+        cancelSearch();
         searchTimer = setTimeout(() => runSearch(search).catch(() => null), 120);
       });
       search.addEventListener('focus', () => {
