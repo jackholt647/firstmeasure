@@ -320,12 +320,15 @@ catalog source, or excluding this kind, is not its. Its label is its leads' most
 raw source out of a shared rule adds `lead_source.kind` `not_equals` the kind, which also leaves out catalog leads of
 that kind. The `other` board (past the cap) has no routing of its own and lists its folded boards in `members`, each
 with its `routing_ref`. "No source" has none. A source with no rule reads the organization's default ("it starts
-“Sales”"), and its first save writes its own rule.
+“Sales” at “First call”"), and its first save writes its own rule.
 
 - `GET /v1/crm/organizations/:orgId/sources/:sourceId/routing` returns `{routing}`:
   - `source`, `revision` (intake routing's), `routing_on`, `trigger`;
   - `branches[{rule_id, title, description?, enabled, when, then: {entry, template_id?, stage_id?, template_name, stage_title}, shared, other_sources?, english}]`.
     `when` is the rule's conditions without the source clause, in the one condition contract, or `null`;
+    The stage is never blank: `then.entry_stage_id` and `stage_title` name where the leads land, the pipeline's first
+    stage (the first that waits on no other) when the rule names none; `stage_id` stays as the rule has it, so a
+    branch sent back unchanged is unchanged;
   - `default`: the source's own (`from: "source"`) or the organization's (`from: "organization"`, `shared: true`);
   - `english`;
   - `unsupported: ["assignee", "tags"]` (also `supports: {assignee: false, tags: false}`). Who a new lead is assigned

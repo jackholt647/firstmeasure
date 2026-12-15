@@ -115,7 +115,7 @@ test("a source's routing reads as one automation: ordered branches, shared rules
   ], "the missed-calls rule never runs for this source: its own default comes first");
   assert.deepEqual(routing.branches[0].when, { match: "all", rules: [{ field: "form_submission.answers.leak", operator: "equals", value: "yes" }] });
   assert.deepEqual([routing.default.from, routing.default.rule_id, routing.default.then.stage_title], ["source", "r_inspect_default", "Call"]);
-  assert.match(routing.english, /^When a new lead arrives from “Free inspection”: If .+, it starts “Fix”\. If .+, it starts “Sale” at “Visit”\. Otherwise it starts “Sale” at “Call”\.$/);
+  assert.match(routing.english, /^When a new lead arrives from “Free inspection”: If .+, it starts “Fix” at “Scheduled”\. If .+, it starts “Sale” at “Visit”\. Otherwise it starts “Sale” at “Call”\.$/);
   // A source with no rules of its own: the shared rule, the organization's rule for every source, then the organization's default.
   const mailer = (await client.request("GET", `${api}/sources/mailer/routing`)).routing;
   assert.deepEqual(mailer.branches.map((b: any) => [b.rule_id, b.shared]), [["r_shared", true], ["r_calls", true]]);
@@ -257,7 +257,8 @@ test("a source the catalog does not know (raw:<kind>) has routing too: read from
   assert.deepEqual(read.source, { id: "raw:referral", label: "Referral", channel: "" });
   assert.deepEqual(read.branches, [], "rules naming catalog sources or other kinds are not this source's");
   assert.equal(read.default.from, "organization");
-  assert.equal(read.english, "When a new lead arrives from “Referral”: it starts “Sale”.");
+  assert.equal(read.english, "When a new lead arrives from “Referral”: it starts “Sale” at “Call”.", "a rule with no stage names the first one");
+  assert.deepEqual([read.default.then.stage_id, read.default.then.entry_stage_id, read.default.then.stage_title], [undefined, "call", "Call"]);
   assert.equal((await client.request("GET", `${path}/fields`)).recent_leads, 1);
 
   const inspectBefore = (await client.request("GET", `${api}/sources/inspect/routing`)).routing.branches.map((b: any) => b.rule_id);
