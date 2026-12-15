@@ -76,7 +76,9 @@ export const followUpQuickOptionSchema = jsonObjectSchema.extend({
 export const followUpOutcomeSchema = jsonObjectSchema.extend({
   id: z.string().trim().min(1).max(120),
   label: z.string().trim().min(1).max(120),
-  action: z.enum(["reschedule", "scheduled", "lost"]),
+  // `none` only records the result: what follows is the organization's scopes and rules, which see it as
+  // `crm.disposition.recorded` (a result that hands a lead to another pipeline, say).
+  action: z.enum(["reschedule", "scheduled", "lost", "none"]),
   color: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   stage_id: z.string().trim().max(180).optional()
 }).passthrough();

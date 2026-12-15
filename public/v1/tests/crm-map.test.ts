@@ -687,6 +687,80 @@ test("editing a pipeline's stages from the map: permission, revision, push to ru
   assert.equal((await viewer.raw("GET", `${base}/instances`)).statusCode, 403);
 });
 
+test("a result leaves a pipeline at a middle stage for another, and a routing rule enters a lead at a middle stage", async () => {
+  const client = createSessionClient();
+  const { orgId, userId } = await register(client);
+  const exits = ["insurance_claim", "small_repair"];
+  const exitRule = (status: string[]) => ({ match: "all", rules: [{ field: "payload.outcome_id", operator: "in", value: exits }, { field: "event.project_id", operator: "is_present" }, { field: "node.status", operator: "in", value: status }] });
+  const leave = (completes: boolean) => [
+    ...(completes ? [{ id: "exit_leaves", event: "crm.disposition.recorded", transition: "completed", conditions: exitRule(["ready", "active"]) }] : []),
+    { id: "exit_skips", event: "crm.disposition.recorded", transition: "skipped", conditions: exitRule(["blocked", "pending"]) }];
+  const handOff = (where: string) => ["insurance_claim:claim", "small_repair:fix"].map(pair => { const [outcome, template] = pair.split(":"); return {
+    id: `${where}_${template}`, automation: "scopes.activateTemplate.v1", input: { template_id: template, instance_key: "x" },
+    conditions: { match: "all", rules: [{ field: "payload.outcome_id", operator: "equals", value: outcome }] } }; });
+  const node = (id: string, deps: string[] = [], extra: Record<string, unknown> = {}) => ({ id, title: id, terminology_key: "work.stage", completion_mode: "manual", ...(deps.length ? { depends_on: deps } : {}), ...extra });
+  const sale = { id: "exit_sale", name: "Sale", category_ids: ["sales"], work_plan: { root_nodes: [{ id: "phase", title: "Sale", terminology_key: "work.phase", completion_mode: "all_children", children: [
+    node("call"),
+    node("visit", ["call"], { external_triggers: leave(true), automation_bindings: { onCompleted: handOff("visit") } }),
+    node("quote", ["visit"], { external_triggers: leave(true), automation_bindings: { onCompleted: handOff("quote") } }),
+    node("signed", ["quote"], { external_triggers: leave(false) })
+  ] }] } };
+  const simple = (id: string) => ({ id, name: id, work_plan: { root_nodes: [{ id: `${id}_phase`, title: id, terminology_key: "work.phase", completion_mode: "all_children", children: [node(`${id}_one`), node(`${id}_two`, [`${id}_one`])] }] } });
+  const { saveScopeTemplate } = await import("../scopes/storage.js");
+  for (const template of [simple("claim"), simple("fix"), sale]) await saveScopeTemplate(orgId, "default", template as any, { publicationAuthorId: userId });
+  const config = (await client.request("GET", `/v1/work/organizations/${orgId}/branches/default/config`)).configuration;
+  await client.request("PUT", `/v1/work/organizations/${orgId}/branches/default/config`, { ...config, follow_ups: { ...config.follow_ups,
+    outcomes: [...config.follow_ups.outcomes, { id: "insurance_claim", label: "Insurance claim", action: "none" }, { id: "small_repair", label: "Small repair", action: "none" }] } });
+  const { createProject } = await import("../projects/create.js");
+  const { listPlanRecords, listNodeRecords } = await import("../work/storage.js");
+  const { transitionWorkNode } = await import("../work/service.js");
+  const { drainWorkEvents } = await import("../work/engine.js");
+  const state = async (projectId: string) => {
+    await drainWorkEvents(); await drainWorkEvents();
+    const plans = await listPlanRecords(orgId, { project_id: projectId });
+    const salePlan = plans.find(plan => plan.template_id === "exit_sale")!;
+    const nodes = await listNodeRecords(orgId, { plan_id: String(salePlan.id) });
+    return { sale: String(salePlan.status), stages: Object.fromEntries(nodes.filter(n => String(n.terminology_key).endsWith("stage")).map(n => [n.template_node_id, n.status])),
+      others: plans.filter(plan => plan.template_id !== "exit_sale").map(plan => plan.template_id).sort() };
+  };
+  const finish = async (projectId: string, stageId: string) => {
+    const [plan] = await listPlanRecords(orgId, { project_id: projectId });
+    const stage = (await listNodeRecords(orgId, { plan_id: String(plan!.id) })).find(n => n.template_node_id === stageId)!;
+    await transitionWorkNode(orgId, String(stage.id), "completed", {});
+  };
+
+  // At the visit, "Insurance claim": the visit finishes, the rest of the sale is skipped, the claim starts.
+  const one = await createProject(orgId, { data: { title: "Hail claim", scope_template_id: "exit_sale" } });
+  await finish(one.id, "call");
+  await client.request("POST", `/v1/crm/organizations/${orgId}/results`, { project_id: one.id, outcome_id: "insurance_claim", disposition: "met", channel: "visit" });
+  assert.deepEqual(await state(one.id), { sale: "completed", stages: { call: "completed", visit: "completed", quote: "skipped", signed: "skipped" }, others: ["claim"] });
+
+  // At the quote, "Small repair": the quote finishes, signing is skipped, the repair starts.
+  const two = await createProject(orgId, { data: { title: "Small leak", scope_template_id: "exit_sale" } });
+  await finish(two.id, "call"); await finish(two.id, "visit");
+  await client.request("POST", `/v1/crm/organizations/${orgId}/results`, { project_id: two.id, outcome_id: "small_repair", disposition: "answered" });
+  assert.deepEqual(await state(two.id), { sale: "completed", stages: { call: "completed", visit: "completed", quote: "completed", signed: "skipped" }, others: ["fix"] });
+
+  // Any other result changes nothing.
+  const three = await createProject(orgId, { data: { title: "Still deciding", scope_template_id: "exit_sale" } });
+  await finish(three.id, "call");
+  await client.request("POST", `/v1/crm/organizations/${orgId}/results`, { project_id: three.id, outcome_id: "follow_up", follow_up_at: new Date(Date.now() + 86400000).toISOString() });
+  assert.deepEqual((await state(three.id)).stages, { call: "completed", visit: "ready", quote: "blocked", signed: "blocked" });
+
+  // Routing: a lead from the free inspection form enters at the visit; the call is skipped.
+  const { readIntakeRouting, saveIntakeRouting } = await import("../scopes/router.js");
+  const routing = await readIntakeRouting(orgId, "default");
+  await saveIntakeRouting(orgId, "default", { ...routing, default_template_id: "exit_sale", routing_mode: "formula", expected_revision: routing.revision, rules: [
+    { id: "inspection", title: "Free inspections skip the call", entry: "scope", template_id: "exit_sale", stage_id: "visit", formula: { match: "all", conditions: [{ field: "lead_source.form_name", operator: "equals", value: "Free roof inspection" }] } }] });
+  assert.equal((await readIntakeRouting(orgId, "default")).rules[0]!.stage_id, "visit", "the entry stage is kept");
+  const { receiveLead } = await import("../leads/receive.js");
+  const inspected = await receiveLead(orgId, { source: { kind: "web_form", provider: "Web form", form_name: "Free roof inspection" } as any, address: "9 Oak St", contacts: [{ name: "Ivy Inspect", phone: nextTestPhone() }] }) as any;
+  const plain = await receiveLead(orgId, { source: { kind: "web_form", provider: "Web form", form_name: "Contact us" } as any, address: "10 Oak St", contacts: [{ name: "Pat Plain", phone: nextTestPhone() }] }) as any;
+  const projectOf = (result: any) => String(result.project?.id || result.project_id);
+  assert.deepEqual((await state(projectOf(inspected))).stages, { call: "skipped", visit: "ready", quote: "blocked", signed: "blocked" });
+  assert.deepEqual((await state(projectOf(plain))).stages, { call: "ready", visit: "blocked", quote: "blocked", signed: "blocked" });
+});
+
 test("the referral partners preset: a contact board, its automations, writing a field from the board and from a rule", async () => {
   const client = createSessionClient();
   const { orgId, userId } = await register(client);
