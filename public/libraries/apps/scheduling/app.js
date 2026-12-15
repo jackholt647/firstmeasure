@@ -1226,6 +1226,77 @@
     const has = window.Portal?.appFlags?.has;
     return typeof has === 'function' ? has('scheduling', 'routing') !== false : true;
   }
+  /* GP-638: Calendar, Routing and Gantt (Timeline) are Scheduling's sub-tabs (docs/architecture/app-groups-and-headers.md):
+   * More apps lists them under Scheduling, to open or pin each to the left column. A sub-tab's id is its scheduleView
+   * value; `calendar` opens the calendar at the person's last range (day, 4 day, week or month). A view pinned on its
+   * own is its own app (left-column-pins.js, GP-474): opened from its pin Scheduling shows it alone, titled with its
+   * name and with no view switch; otherwise Scheduling leaves it out of the switch, its default and its remembered
+   * view until it is unpinned. Crew's Schedule tab has no sub-tabs. */
+  const SCHEDULING_APP_ID = 'portal.scheduling';
+  const CALENDAR_VIEWS = ['day', '4day', 'week', 'month'];
+  const SCHEDULE_SURFACES = ['calendar', 'appointment_schedule', 'gantt'];
+  let calendarRangeSeen = false;
+  const leftColumnPins = () => window.FirstMateLeftColumnPins;
+  const scheduleTerm = (key, fallback) => window.Portal?.terminology?.get?.(key, fallback) || fallback;
+  function routingViewLabel(){
+    return scheduleTerm('scheduling.routing_view', window.PlatformScheduling?.labelFor?.(schedulingConfig, 'ui', 'routing_mode') || 'Routing');
+  }
+  function scheduleSurfaceOf(view){
+    return view === 'appointment_schedule' || view === 'gantt' ? view : 'calendar';
+  }
+  function scheduleSurfaceEnabled(surface){
+    if (surface === 'appointment_schedule') return routingViewEnabled();
+    if (surface === 'gantt') return ganttViewEnabled();
+    return surface === 'calendar';
+  }
+  // Scheduling's views as sub-tabs, in the order the person gave them in More apps.
+  function scheduleSurfaceItems(){
+    const items = [
+      { id:'calendar', title:scheduleTerm('scheduling.calendar_view', 'Calendar'), icon:'fa-calendar-days' },
+      { id:'appointment_schedule', title:routingViewLabel(), icon:'fa-route' },
+      { id:'gantt', title:scheduleTerm('scheduling.gantt_view', 'Timeline'), icon:'fa-chart-gantt' }
+    ].filter((item) => scheduleSurfaceEnabled(item.id));
+    return leftColumnPins()?.orderSubviews ? leftColumnPins().orderSubviews(SCHEDULING_APP_ID, items) : items;
+  }
+  if (!crewMode) window.AppChrome?.registerSubtabs?.(SCHEDULING_APP_ID, { param:'scheduleView', icon:'fa-calendar-days', items:() => scheduleSurfaceItems() });
+  // The view this tab shows alone because it was opened from its pin, else ''.
+  function standaloneScheduleSurface(route){
+    if (crewMode) return '';
+    const id = clean(leftColumnPins()?.standalone?.(SCHEDULING_APP_ID, route));
+    return SCHEDULE_SURFACES.includes(id) && scheduleSurfaceEnabled(id) ? id : '';
+  }
+  // Views pinned on their own, left out of the switch; none while one stands alone, and never every view.
+  function pinnedOutScheduleSurfaces(){
+    if (crewMode || standaloneScheduleSurface()) return new Set();
+    const out = new Set([...(leftColumnPins()?.pinnedOut?.(SCHEDULING_APP_ID) || [])].filter((id) => SCHEDULE_SURFACES.includes(id)));
+    return SCHEDULE_SURFACES.some((id) => scheduleSurfaceEnabled(id) && !out.has(id)) ? out : new Set();
+  }
+  function scheduleSurfaceShown(surface){
+    const alone = standaloneScheduleSurface();
+    return scheduleSurfaceEnabled(surface) && (alone ? surface === alone : !pinnedOutScheduleSurfaces().has(surface));
+  }
+  // The calendar range to open Calendar on: the one on screen, else the person's last.
+  function calendarRange(){
+    if (CALENDAR_VIEWS.includes(viewMode)) return viewMode;
+    if (calendarRangeSeen) return lastCalendarView;
+    const prefs = schedulePreferences();
+    return [clean(prefs.calendar_view), clean(prefs.view)].find((view) => CALENDAR_VIEWS.includes(view)) || (isMobileScheduleLayout() ? '4day' : lastCalendarView);
+  }
+  // A scheduleView value as a view: `calendar` is the calendar at its range.
+  function scheduleViewFromRoute(value){
+    const view = clean(value);
+    return view === 'calendar' ? calendarRange() : view;
+  }
+  // The view to show when the one asked for is not offered here: the standalone view, else the remembered view, else
+  // the first view the switch shows.
+  function fallbackScheduleView(){
+    const alone = standaloneScheduleSurface();
+    if (alone) return alone === 'calendar' ? calendarRange() : alone;
+    const remembered = clean(schedulePreferences().view);
+    if (scheduleViewAllowed(remembered)) return remembered;
+    const first = scheduleSurfaceItems().find((item) => scheduleSurfaceShown(item.id))?.id || 'calendar';
+    return first === 'calendar' ? calendarRange() : first;
+  }
   function travelTimeEnabled(){
     const has = window.Portal?.appFlags?.has;
     return typeof has === 'function' ? has('scheduling', 'travel_time') !== false : true;
@@ -1302,7 +1373,8 @@
   function scheduleViewAllowed(view = ''){
     return ['day','4day','week','month','appointment_schedule','gantt'].includes(view)
       && (view !== 'gantt' || ganttViewEnabled())
-      && (view !== 'appointment_schedule' || routingViewEnabled());
+      && (view !== 'appointment_schedule' || routingViewEnabled())
+      && scheduleSurfaceShown(scheduleSurfaceOf(view));
   }
   /* GP-354: the layout follows the app's own width, not the window's: the
    * docked assistant narrows the tab without resizing the window. It is
@@ -1398,6 +1470,8 @@
       ownedKeys = ownedKeys.filter((key) => CREW_ROUTE_KEYS.includes(key));
       if (!ownedKeys.length) return;
     }
+    // Calendar standing alone keeps `calendar` in the route (its pin's route), whatever its range.
+    if (CALENDAR_VIEWS.includes(patch.scheduleView) && standaloneScheduleSurface() === 'calendar') patch = { ...patch, scheduleView:'calendar' };
     window.Portal?.navigation?.write?.({ tab:SCHEDULE_TAB, ...patch }, {
       history:options.history || 'replace',
       source:options.source || 'scheduling',
@@ -7087,7 +7161,8 @@
       const shown = routeDate(parsed || shownScheduleDate());
       if (shown !== rawDate) patch.date = shown;
     }
-    if (clean(route.scheduleView) && clean(route.scheduleView) !== viewMode) patch.scheduleView = viewMode;
+    const routeView = clean(route.scheduleView);
+    if (routeView && routeView !== viewMode && !(routeView === 'calendar' && standaloneScheduleSurface() === 'calendar' && CALENDAR_VIEWS.includes(viewMode))) patch.scheduleView = viewMode;
     if (clean(route.scheduleType) && !scheduleTypesFromRoute(route.scheduleType)) patch.scheduleType = scheduleTypeRouteValue();
     if (clean(route.day) && !parseRouteDate(route.day)) patch.day = null;
     if (!Object.keys(patch).length) return;
@@ -11517,10 +11592,9 @@
     }).join('')}</div>`;
   }
   function toolbarHtml(){
-    const routingLabel = window.Portal?.terminology?.get?.(
-      'scheduling.routing_view',
-      window.PlatformScheduling?.labelFor?.(schedulingConfig, 'ui', 'routing_mode') || 'Routing'
-    ) || 'Routing';
+    const routingLabel = routingViewLabel();
+    // GP-638: the views offered here (a view pinned on its own is left out; one standing alone is the only one).
+    const calendarShown = scheduleSurfaceShown('calendar');
     // Category filters are checkable chips, visually distinct from the view
     // switch, and shown in every view so the header never shifts.
     const typeChip = (type, label, on) => `<button type="button" class="dash-type-chip ${type} ${on ? 'active' : ''}" data-schedule-type-toggle="${type}" aria-pressed="${on ? 'true' : 'false'}"><span class="dash-type-chip-box" aria-hidden="true"><i class="fas fa-check"></i></span>${escapeHtml(label)}</button>`;
@@ -11532,12 +11606,14 @@
       </span>` : '';
     const today = new Date();
     const mobileViewChoices = [
-      ...(routingViewEnabled() ? [['appointment_schedule', routingLabel, 'fa-route']] : []),
-      ...(ganttViewEnabled() ? [['gantt', window.Portal?.terminology?.get?.('scheduling.gantt_view', 'Timeline') || 'Timeline', 'fa-chart-gantt']] : []),
-      ['day', window.Portal?.terminology?.get?.('scheduling.day_view', 'Day') || 'Day', 'fa-calendar-day'],
-      ['4day', isMobileScheduleLayout() ? '3 Day' : (window.Portal?.terminology?.get?.('scheduling.four_day_view', '4 Day') || '4 Day'), 'fa-calendar-week'],
-      ['week', window.Portal?.terminology?.get?.('scheduling.week_view', 'Week') || 'Week', 'fa-table-columns'],
-      ['month', window.Portal?.terminology?.get?.('scheduling.month_view', 'Month') || 'Month', 'fa-calendar-days']
+      ...(scheduleSurfaceShown('appointment_schedule') ? [['appointment_schedule', routingLabel, 'fa-route']] : []),
+      ...(scheduleSurfaceShown('gantt') ? [['gantt', window.Portal?.terminology?.get?.('scheduling.gantt_view', 'Timeline') || 'Timeline', 'fa-chart-gantt']] : []),
+      ...(calendarShown ? [
+        ['day', window.Portal?.terminology?.get?.('scheduling.day_view', 'Day') || 'Day', 'fa-calendar-day'],
+        ['4day', isMobileScheduleLayout() ? '3 Day' : (window.Portal?.terminology?.get?.('scheduling.four_day_view', '4 Day') || '4 Day'), 'fa-calendar-week'],
+        ['week', window.Portal?.terminology?.get?.('scheduling.week_view', 'Week') || 'Week', 'fa-table-columns'],
+        ['month', window.Portal?.terminology?.get?.('scheduling.month_view', 'Month') || 'Month', 'fa-calendar-days']
+      ] : [])
     ];
     const setupPending = appointmentSetupPending();
     const appointmentButton = canEditSchedule() && window.Portal?.appFlags?.has?.('scheduling', 'appointment_slots') !== false;
@@ -11596,26 +11672,33 @@
     // GP-479: one header for this tab and the project window's Schedule tab (PlatformScheduleHeader). Every
     // control keeps its data attribute, bound below as before.
     const terminology = (key, fallback) => window.Portal?.terminology?.get?.(key, fallback) || fallback;
-    const calendarViews = ['day', '4day', 'week', 'month'];
-    if (calendarViews.includes(viewMode)) lastCalendarView = viewMode;
-    const surfaces = [
-      { id:'calendar', label:terminology('scheduling.calendar_view', 'Calendar'), icon:'fa-calendar-days', active:calendarViews.includes(viewMode), attrs:`data-dash-view="${escapeHtml(lastCalendarView)}"` },
-      ...(routingViewEnabled() ? [{ id:'routing', label:routingLabel, icon:'fa-route', active:viewMode === 'appointment_schedule', attrs:'data-dash-view="appointment_schedule"' }] : []),
-      ...(ganttViewEnabled() ? [{ id:'gantt', label:terminology('scheduling.gantt_view', 'Timeline'), icon:'fa-chart-gantt', active:viewMode === 'gantt', attrs:'data-dash-view="gantt"' }] : [])
-    ];
+    if (CALENDAR_VIEWS.includes(viewMode)) { lastCalendarView = viewMode; calendarRangeSeen = true; }
+    // The view switch is Scheduling's sub-tabs (GP-638), in the person's order; it is drawn with more than one.
+    const surfaces = scheduleSurfaceItems().filter((item) => scheduleSurfaceShown(item.id)).map((item) => ({
+      id:item.id === 'appointment_schedule' ? 'routing' : item.id,
+      label:item.title,
+      icon:item.icon,
+      active:scheduleSurfaceOf(viewMode) === item.id,
+      attrs:`data-dash-view="${escapeHtml(item.id === 'calendar' ? lastCalendarView : item.id)}"`
+    }));
+    // Standing alone from its pin, the view is titled with its name (Routing's title already starts with it).
+    const alone = standaloneScheduleSurface();
+    const aloneItem = alone ? scheduleSurfaceItems().find((item) => item.id === alone) : null;
+    const shownTitle = visibleTitle();
     const headerHtml = window.PlatformScheduleHeader?.html?.({
       className:'dash-toolbar',
       attributes:'data-app-header',
-      title:visibleTitle(),
+      ...(aloneItem ? { icon:aloneItem.icon } : {}),
+      title:aloneItem && !shownTitle.startsWith(aloneItem.title) ? `${aloneItem.title} · ${shownTitle}` : shownTitle,
       titleClass:'dash-title',
       statusHtml:`${viewOnlyNote}${filterIndicator}${refreshingNote}`,
       nav:{ prev:'data-dash-nav="-1"', today:'data-dash-today', next:'data-dash-nav="1"' },
-      views:[
+      views:(calendarShown ? [
         ['day', terminology('scheduling.day_view', 'Day'), 'D'],
         ['4day', terminology('scheduling.four_day_view', '4 Day'), '4D'],
         ['week', terminology('scheduling.week_view', 'Week'), 'W'],
         ['month', terminology('scheduling.month_view', 'Month'), 'M']
-      ].map(([id, label, short]) => ({ id, label, short, active:viewMode === id, attrs:`data-dash-view="${id}"` })),
+      ] : []).map(([id, label, short]) => ({ id, label, short, active:viewMode === id, attrs:`data-dash-view="${id}"` })),
       extraHtml:viewMode !== 'appointment_schedule' ? displayButtons : '',
       surfaces,
       departments:departmentChips ? { key:'scheduling-departments', items:departmentFilterItems(), extraHtml:departmentGroupButtonsHtml() } : null,
@@ -12098,7 +12181,8 @@
     }));
     bound.all('[data-schedule-settings]').forEach((btn) => btn.addEventListener('click', () => openSchedulingSettings()));
     bound.all('[data-dash-view]').forEach((btn) => btn.addEventListener('click', () => {
-      const nextView = btn.dataset.dashView || 'week';
+      const nextView = scheduleViewFromRoute(btn.dataset.dashView || 'week');
+      if (!scheduleViewAllowed(nextView)) return;
       const enteringSchedule = viewMode !== 'appointment_schedule' && nextView === 'appointment_schedule';
       viewMode = nextView;
       // Every view (Routing included) keeps the date being looked at.
@@ -12107,7 +12191,9 @@
       // Entering Month shows today's week again (a fresh Month view).
       if (nextView === 'month') scrollMonthToToday._key = '';
       scheduleStateTouched = true;
-      persistSchedulePreference({ view:viewMode });
+      // The calendar's range is remembered for Calendar (GP-638); a view standing alone from its pin is never
+      // remembered as the view Scheduling opens on.
+      persistSchedulePreference({ ...(standaloneScheduleSurface() ? {} : { view:viewMode }), ...(CALENDAR_VIEWS.includes(viewMode) ? { calendar_view:viewMode } : {}) });
       mobileViewMenuOpen = false;
       mobileMonthMenuOpen = false;
       mobileScheduleMenuOpen = false;
@@ -12881,9 +12967,7 @@
       if (!defaultViewApplied) {
         defaultViewApplied = true;
         const configuredDefault = String(schedulingConfig?.scheduling?.default_view || '').trim();
-        if (!routeSpecifiedView && ['day','4day','week','month','appointment_schedule','gantt'].includes(configuredDefault)
-          && (configuredDefault !== 'gantt' || ganttViewEnabled())
-          && (configuredDefault !== 'appointment_schedule' || routingViewEnabled())) {
+        if (!routeSpecifiedView && scheduleViewAllowed(configuredDefault)) {
           viewMode = configuredDefault;
         }
       }
@@ -12991,9 +13075,10 @@
     const prefs = schedulePreferences();
     if (typeof prefs.rail_open === 'boolean' && railChoice === null) railChoice = prefs.rail_open;
     restoreHiddenDepartments(prefs);
-    routeNamedView = scheduleViewAllowed(route.scheduleView);
+    const routeNamedValue = scheduleViewFromRoute(route.scheduleView);
+    routeNamedView = scheduleViewAllowed(routeNamedValue);
     if (routeNamedView) {
-      viewMode = route.scheduleView;
+      viewMode = routeNamedValue;
       routeSpecifiedView = true;
     } else {
       // No view in the link: reopen the view this person used last.
@@ -13005,6 +13090,11 @@
       } else if (isMobileScheduleLayout()) {
         // Nothing chosen yet: a phone starts on three days.
         viewMode = '4day';
+      }
+      // A view pinned on its own, or one standing alone from its pin, decides what is shown (GP-638).
+      if (!scheduleViewAllowed(viewMode)) {
+        viewMode = fallbackScheduleView();
+        routeSpecifiedView = true;
       }
     }
     const routeDateValue = parseRouteDate(route.date);
@@ -13080,13 +13170,16 @@
         // Returning through the left nav (?tab=scheduling): keep what is on
         // screen and put it back in the URL.
         activeDayModal?.close?.({ fromRoute:true });
+        // The view on screen may be pinned on its own now (opening Scheduling itself leaves a pinned view): GP-638.
+        if (!scheduleViewAllowed(viewMode)) viewMode = fallbackScheduleView();
         setTimeout(() => syncScheduleRoute({ scheduleView:viewMode, date:routeDate(), scheduleType:scheduleTypeRouteValue() }, { history:'replace', source:'schedule-restore', ownedKeys:['scheduleView','date','scheduleType'] }), 0);
         render();
         return;
       }
       const shownBefore = `${viewMode}|${routeDate(shownScheduleDate())}`;
-      const routeViewValid = ['day','4day','week','month','appointment_schedule','gantt'].includes(route.scheduleView) && scheduleViewAllowed(route.scheduleView);
-      const routeView = routeViewValid ? route.scheduleView : (clean(route.scheduleView) ? 'week' : viewMode);
+      const routeNamed = scheduleViewFromRoute(route.scheduleView);
+      const routeViewValid = ['day','4day','week','month','appointment_schedule','gantt'].includes(routeNamed) && scheduleViewAllowed(routeNamed);
+      const routeView = routeViewValid ? routeNamed : (clean(route.scheduleView) ? (scheduleViewAllowed('week') ? 'week' : fallbackScheduleView()) : (scheduleViewAllowed(viewMode) ? viewMode : fallbackScheduleView()));
       const nextRouteDate = parseRouteDate(route.date);
       // Back/Forward with unsaved edits in the editor asks BEFORE the
       // calendar moves; "Keep editing" puts the history back on the range
@@ -13222,6 +13315,16 @@
     pendingScheduleFocus = event?.detail || storedScheduleFocus();
     if (allEvents.length && applyScheduleFocus(pendingScheduleFocus)) render();
     else scheduleLoad();
+  });
+  // GP-638: a view pinned or unpinned, or opened from or left for its pin: leave a view that is not offered here now
+  // for one that is, and redraw the switch.
+  if (!crewMode) window.addEventListener('fm:app-subviews:updated', () => {
+    if (!rootEl?.isConnected || window.Portal?.navigation?.read?.()?.tab !== SCHEDULE_TAB) return;
+    const before = viewMode;
+    if (!scheduleViewAllowed(viewMode)) viewMode = fallbackScheduleView();
+    if (viewMode === 'gantt' && before !== 'gantt') pendingGanttScrollDate = { date:anchorDate, fraction:0.25 };
+    if (viewMode !== before || standaloneScheduleSurface() === 'calendar') syncScheduleRoute({ scheduleView:viewMode }, { history:'replace', source:'schedule-pins', ownedKeys:['scheduleView'] });
+    render();
   });
   window.addEventListener('fm:app-flags:updated', () => syncSchedulingTab().catch(() => null));
   window.addEventListener('fm:capabilities:updated', () => syncSchedulingTab().catch(() => null));
