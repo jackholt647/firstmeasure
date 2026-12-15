@@ -3,6 +3,7 @@ import { authorizePublication } from "./context.js";
 import { badRequest, PlatformError } from "../errors.js";
 import { contentHash, jsonClone, readPointer, validateJson } from "./validation.js";
 import { publishedDataPermission } from "./permission-bundles.js";
+import { pointerPath, redactSensitive, redactsSensitive } from "./sensitive.js";
 /** For trusted publication-layer consumers in this directory; callers authorize the reference themselves. */
 export function resolveDataExport(ref: SourceRef) { return resolve(ref); }
 
@@ -78,12 +79,20 @@ export async function readPublishedData(ctx:PublicationContext,ref:SourceRef):Pr
     validateJson(exported.schema,whole,"source export");
     const revision=result.revision||`sha256:${contentHash(whole)}`;
     if(ref.revision&&ref.revision!==revision)return {status:"error",code:"source_revision_unavailable",message:"The requested source revision is unavailable."};
-    const value=readPointer(whole,ref.path);
-    if(value===undefined)return {status:"missing",code:"source_path_missing",message:"The published field is absent."};
-    return {status:"ready",value,source:{...jsonClone(ref),version:provider.version,revision},schemaVersion:exported.schemaVersion,capturedAt:new Date().toISOString(),provenance:jsonClone(result.provenance||{})};
+    if(readPointer(whole,ref.path)===undefined)return {status:"missing",code:"source_path_missing",message:"The published field is absent."};
+    // An outside connection never receives fields marked sensitive (sensitive.ts); it is told which were left out.
+    let withheld:string[]=[],shown=whole;
+    if(redactsSensitive(ctx)){
+      const redacted=redactSensitive(exported.schema,whole);shown=redacted.value;
+      const prefix=pointerPath(ref.path);
+      withheld=redacted.withheld.filter(path=>!prefix||path===prefix||path.startsWith(`${prefix}.`)||path.startsWith(`${prefix}[]`)||prefix.startsWith(`${path}.`)||prefix.startsWith(`${path}[]`)||path==="(whole value)");
+    }
+    const value=readPointer(shown,ref.path);
+    if(value===undefined)return {status:"denied",code:"source_field_sensitive",message:`This field is sensitive and is not shared with connected agents or programs. The person can see it in FirstMate.`};
+    return {status:"ready",value,source:{...jsonClone(ref),version:provider.version,revision},schemaVersion:exported.schemaVersion,capturedAt:new Date().toISOString(),provenance:jsonClone(result.provenance||{}),...(withheld.length?{withheld}:{})};
   }catch(error){return failure(error);}
 }
-export async function listPublishedData(ctx:PublicationContext,ref:SourceRef,page:{limit?:number;cursor?:string}={}):Promise<{status:"ready";items:unknown[];nextCursor?:string}|Exclude<DataResult,{status:"ready"}>>{
+export async function listPublishedData(ctx:PublicationContext,ref:SourceRef,page:{limit?:number;cursor?:string}={}):Promise<{status:"ready";items:unknown[];nextCursor?:string;withheld?:string[]}|Exclude<DataResult,{status:"ready"}>>{
   try{
     if(ref.provider.startsWith('external.')) await (await import('../../integrations/publication.js')).loadConnectionPublications(ctx.organizationId);
     const {exported}=resolve(ref);await authorizeSource(ctx,ref);
@@ -96,6 +105,11 @@ export async function listPublishedData(ctx:PublicationContext,ref:SourceRef,pag
     if(result.items.length>limit)throw badRequest("source_page_overflow","Provider exceeded its page limit.");
     const itemSchema=exported.listItemSchema||(exported.schema.type==="array"?exported.schema.items as JsonSchema:exported.schema);
     for(const item of result.items)validateJson(itemSchema,item,"listed source item");
+    if(redactsSensitive(ctx)){
+      const withheld=new Set<string>();
+      const items=result.items.map(item=>{const redacted=redactSensitive(itemSchema,item);redacted.withheld.forEach(path=>withheld.add(path));return redacted.value;});
+      return {status:"ready",...jsonClone({...result,items}),...(withheld.size?{withheld:[...withheld]}:{})};
+    }
     return {status:"ready",...jsonClone(result)};
   }catch(error){return failure(error);}
 }

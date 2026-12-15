@@ -63,7 +63,72 @@ A new action with effect `external` must be classified in `exposure.ts`; startup
 (`assertExposureClassified`). This is how a new sending or charging action cannot reach outside agents by accident.
 
 Data reads follow the person, with one more rule: fields marked sensitive in a provider's schema
-(`"x-fm-sensitive": true`) are removed from what a connection reads (see "Build status").
+(`"x-fm-sensitive": true`) are removed from what a connection reads (see "Sensitive fields").
+
+## Sensitive fields
+
+Jack, 2026-12-14: connections get read-only access to sensitive data, and never the values themselves of account
+numbers, tax ids, credentials and the like. Card numbers are never stored at all (Forward's element takes them,
+docs/architecture/payments.md); this covers everything else.
+
+- **The marker.** A property in a data export's schema, a list item schema or an action's output schema carries
+  `"x-fm-sensitive": true`, or a reason string (`"x-fm-sensitive": "bank account"`). It is a plain JSON Schema
+  annotation: the validator ignores it, and it shows in `firstmate_describe`, so an agent can see in advance which
+  fields it will not get. For a schema built elsewhere (zod, a shared constant), `markSensitive(schema, { "rows[].rate_cents":
+  "pay rate" })` returns a marked copy and fails at startup when a path no longer exists.
+- **Redaction** (`platform/publication/sensitive.ts`). When the publication context is `client`, `readPublishedData`,
+  `listPublishedData` and `invokeAction` remove marked properties, at any depth (inside arrays and nested objects),
+  before the value leaves the publication layer. The result carries `withheld`, the paths removed (`bank_account_number`,
+  `payees[].tax_id`), so the agent can tell its person the value exists and where to look. A read whose value path
+  points into a withheld field is `denied` with `source_field_sensitive`. People, the in-app assistant, automations,
+  modules, frozen bindings and action receipts are unchanged: the receipt keeps the whole output and a replay is
+  redacted again. App Studio apps can opt in later through `redactsSensitive(ctx)`.
+- **Open parts.** A schema cannot mark what it does not declare: custom field values, `metadata` blobs, document
+  params, `additionalProperties: true`. There, a key whose whole name is plainly a secret or an identifier (`ssn`,
+  `tax_id`, `ein`, `account_number`, `routing_number`, `iban`, `card_number`, `cvv`, `password`, `secret`, `*_secret`,
+  `api_key`, `access_token`, `refresh_token`, `private_key`, `passport_number`, `drivers_license`, `date_of_birth`, in
+  snake or camel case) is withheld for connections too. Declared properties follow only their marks.
+- **The check.** `tests/api-sensitive-fields.test.ts` lists every declared property in every export and action output
+  whose name contains `ssn`, `tax_id`, `ein`, `account_number`, `routing_number`, `password`, `secret`, `token` or
+  `api_key`, and fails unless it is marked or listed in `SENSITIVE_NAME_ALLOWED` (sensitive.ts) with the reason. The
+  allow list is empty today.
+
+### Audit, 2026-12-14
+
+Every export and action output schema was listed after `initializePublication()` (97 providers, 263 exports, 361
+action versions) and their declared property names searched for account, card, tax, government id, credential,
+token, signature, pay and earnings terms; the exports whose schemas are open were read in the code.
+
+The published catalog was already careful: no export or output declares a bank or card account number, a routing
+number, a tax id, SSN or EIN, a government id, a password, a secret, a token, an API key or an OAuth credential. Lead
+import says it never publishes credentials; `widget-objects.secure-entry` publishes only `available: true`; payroll
+artifact and call recording links are signed-in routes, not bearer links; `documents.signed` publishes a signed
+snapshot's parameters, never the signature image or the signing ledger. So the marks added are:
+
+| Export / action | Field | Why |
+|---|---|---|
+| `pay-sheets.catalog` | `[].entries[].rate_cents`, `[].entries[].minimum_cents`, `[].equipment[].rate_cents` | What one assignee is paid, readable with `view_materials` (not a payroll permission) |
+| `pay-sheets.sheet.save` (output) | `entries[].rate_cents`, `entries[].minimum_cents`, `equipment[].rate_cents` | The same sheet, returned after saving |
+| `workforce-setup.status` | `assignees[].pay` | Each crew's or subcontractor's method and rate |
+| Any open part of any export (custom fields, metadata, document params) | keys named as above | Values nobody can mark ahead of time |
+
+Left readable on purpose: payroll and payments exports (Jack: read-only, not hidden; none of them carries an account
+number), job-level labor totals (`pay-sheets.evaluation`, `labor-commitments.project`, `labor-completion.*`,
+`project-closeout.*`), which are job costing rather than one person's rate, and contact `birthday`, which is ordinary
+CRM data.
+
+For Jack:
+
+1. **Pay sheets.** Withholding the rates means a connected agent cannot review or copy an assignee's pay sheet, and
+   `labor.setup.apply`'s output (an open object) still echoes the pay the caller sent. The code calls crew pay
+   "commercial" (it is mostly subcontractor and crew piece rates); if that is how you see it, remove the three marks
+   and the one on `workforce-setup.status`.
+2. **Job-level labor totals** show what a crew earns on a job, so a rate can be worked out from them. Left readable.
+3. **Custom fields.** A company can make a user field called "SSN" or "Bank account" (a `text` field). The open-part
+   rule catches names like `ssn` and `bank_account_number`, but not `social` or `w9`. A "sensitive" switch on a custom
+   field definition would close this; not built.
+4. **Selections** (`select.ts`, used by bindings) are not redacted, and a filter on a withheld field would reveal it
+   by its result. No connection can reach them today; App Studio should be redacted there before it opts in.
 
 ## Credentials
 
@@ -154,7 +219,7 @@ build apps through a connection instead of a per-app key.
 |---|---|
 | This document, exposure table, client context, keys, HTTP and MCP routes | Core build, this session |
 | Lifecycle metadata, catalog snapshot, changelog | Planned |
-| Sensitive field marker and provider audit | Planned |
+| Sensitive field marker, redaction and provider audit | Live on dev (see "Sensitive fields") |
 | Settings > API & agents, administrator view of every connection | Planned |
 | OAuth 2.1 authorization server and consent screen | Planned |
 | Customer and agent documentation | Planned |
@@ -165,5 +230,6 @@ build apps through a connection instead of a per-app key.
 - `public/v1/api-access/`: keys and connections (`keys.ts`), the organization policy (`policy.ts`), the shared
   operations (`operations.ts`), MCP (`mcp.ts`), routes (`api.ts`, `route-access.ts`).
 - `public/v1/platform/publication/exposure.ts`: the exposure table.
-- Tests: `tests/api-access.test.ts`, `tests/api-access-mcp.test.ts`, and `tests/route-access.test.ts` for route
-  declarations.
+- `public/v1/platform/publication/sensitive.ts`: the sensitive marker, redaction and the name check.
+- Tests: `tests/api-access.test.ts`, `tests/api-access-mcp.test.ts`, `tests/api-sensitive-fields.test.ts`, and
+  `tests/route-access.test.ts` for route declarations.
