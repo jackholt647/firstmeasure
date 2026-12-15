@@ -734,8 +734,12 @@ ignored while a field has focus and when the key press belongs to anything outsi
 Jack, 2026-12-15. When the Pipeline widget itself is narrower than 560 px (its own width, measured, with 16 px of
 hysteresis; never the screen's), the boards run **down the page**: nothing scrolls sideways and nothing scrolls inside
 the widget, which asks the dashboard for its whole height (the page scrolls).
-- **Sources** are one panel at the top, grouped by where they go (the collapsed form's grouping, drawn larger), each
-  group a two-column list; one arrow per group into the stage it feeds.
+- **Sources** are bundled by where they go: one block per destination (GP-673, Jack 2026-12-15), every source that
+  goes there in it, with no "To <stage>" title (its arrow says where it goes); a list in two columns when the block
+  has its row to itself, one when it shares it. A block stands where one of its sources was placed by hand ("Placing
+  boards by hand", so a source placed beside a stage takes the others that go to the same place with it); else, when
+  it feeds a stage past the first column, in the column just before that stage, in line with what else feeds it;
+  else in the sources row at the top. Each block is its own board (`ps:<level>:<route>`) with one arrow.
 - Each **stage column** is a row; boards that stand side by side (parallel stages, Signed beside Lost, the hand-offs)
   are tiled at most three a row in as few rows as can be, as even as can be (4: 2+2; 7: 3+2+2).
 - Boards with no automations (Lost, hand-offs, an empty stage outside edit mode) are **thin**: name, count and ».

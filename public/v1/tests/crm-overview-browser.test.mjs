@@ -21,7 +21,7 @@ let bigCounts = false;
 let SOURCE_COUNT = 8, sourceTotal = 0;
 /** Edit mode in the harness's map: `editable`, two parallel stages, stages the stubbed stage writer added; its calls.
  * handoffs: how many hand-off boards the sales pipeline has (3 without extra exits). */
-const EDIT = { editable: false, parallel: false, added: [], calls: [], handoffs: 3, fail: '', revision: 5, restores: [], restoreFail: '', impact: null, links: false };
+const EDIT = { editable: false, parallel: false, added: [], calls: [], handoffs: 3, fail: '', revision: 5, restores: [], restoreFail: '', impact: null, links: false, deepSource: false };
 /**
  * The Pipeline widget's "Open hand-offs" choice, through its ⋯ menu (a section like Style and Size); returns the
  * section's items as [label, hint].
@@ -176,6 +176,8 @@ function withHandoffs(raw) {
     scope.sources.length = Math.min(scope.sources.length, SOURCE_COUNT);
     for (let i = 0; scope.sources.length < SOURCE_COUNT; i++) scope.sources.push({ ...first, kind: 'catalog', id: `test${i}`, label: names[i % names.length], count: i + 1, routed: i % 3 === 0 ? !first.routed : !!first.routed });
     sourceTotal = scope.sources.reduce((n, s) => n + (Number(s.count) || 0), 0);
+    // GP-673: two sources that skip the first stage (Door knocking straight to Appointment).
+    if (EDIT.deepSource) for (const s of scope.sources.slice(-2)) s.to = { kind: 'stage', id: scope.stages[1].id, label: scope.stages[1].title };
   }
   const signed = scope.stages[scope.stages.length - 1], before = scope.stages.slice(0, -1).map((x) => x.id);
   scope.won_stage_id = signed.id;
@@ -1283,7 +1285,7 @@ test('the pipeline boards: a click opens a board\'s popover', async () => {
 });
 
 // The phone layout (a widget under 560 px wide): one column down the page, nothing sideways and nothing scrolling inside
-// the widget; sources one grouped panel; parallel boards tiled at most three a row in as few rows as can be; cards as
+// the widget; sources a block per destination; parallel boards tiled at most three a row in as few rows as can be; cards as
 // trays.
 test('the pipeline boards: the phone layout', async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
@@ -1307,7 +1309,7 @@ test('the pipeline boards: the phone layout', async () => {
         return {
           page: document.documentElement.scrollWidth - innerWidth, tile: t.scrollWidth - t.clientWidth,
           inner: Math.max(...[...t.querySelectorAll('*')].map((e) => getComputedStyle(e).overflowY !== 'visible' && e.clientHeight > 2 ? e.scrollHeight - e.clientHeight : 0)),
-          handoffRows: rows, groups: phone.querySelectorAll('.crm-ov-psrc-group').length, sum: items.reduce((n, e) => n + Number(e.dataset.ovCount), 0),
+          handoffRows: rows, groups: phone.querySelectorAll('.crm-ov-psrc').length, titles: phone.querySelectorAll('.crm-ov-psrc h6').length, sum: items.reduce((n, e) => n + Number(e.dataset.ovCount), 0),
           outside: boards.filter((r) => r.left < -1 || r.right > innerWidth + 1).length, clipped: Math.round(phone.getBoundingClientRect().bottom - t.getBoundingClientRect().bottom), phoneH: phone.offsetHeight, tileH: t.offsetHeight, arrows: phone.querySelectorAll('.crm-ov-arrows .crm-ov-phead').length
         };
       }, TILE);
@@ -1324,7 +1326,7 @@ test('the pipeline boards: the phone layout', async () => {
         await page.waitForTimeout(400);
       }
       assert.ok(got.inner <= 1, `no scrolling inside the widget: ${JSON.stringify(got)}`);
-      assert.ok(got.groups >= 1 && got.sum === sourceTotal && got.arrows >= 3, `sources grouped, arrows drawn: ${JSON.stringify(got)}`);
+      assert.ok(got.groups >= 1 && got.titles === 0 && got.sum === sourceTotal && got.arrows >= 3, `sources bundled, no "To …" titles, arrows drawn: ${JSON.stringify(got)}`);
       if (n === 7) {
         // GP-669: a hand-off opened from the first of its rows carries on round the edge, never through the boards
         // below it; no phone line crosses a board.
@@ -1356,11 +1358,12 @@ test('the pipeline boards: the phone layout', async () => {
         await page.locator(`${TILE} .crm-ov-phone [data-ov-stage] .crm-ov-bd-head`).first().click();
         await page.waitForTimeout(300);
         assert.equal(await page.locator('.crm-ov-card, .fmd-layer .fmd-pop').count(), 0, 'no card on a tap');
-        // GP-670: a source placed by hand in the first stage's column (desktop "Placing boards by hand") is a source tile
-        // in that stage's row: dashed like every source, out of the panel, its own line's start, and a tap opens its tray.
+        // GP-670, GP-673: a source placed by hand in the first stage's column (desktop "Placing boards by hand") takes its
+        // bundle (every source that goes to the same place) into that stage's row: one dashed block, out of the sources
+        // row, its own line's start, and a tap on a source opens its tray.
         const where = await page.evaluate((T) => {
           const ph = document.querySelector(T).querySelector('.crm-ov-phone'), src = [...ph.querySelectorAll('.crm-ov-psrc [data-ov-source]')].pop();
-          return { template: ph.querySelector('.crm-ov-plevel[data-ov-level="0"]').dataset.ovSeg.split('|').slice(1).join('|'), source: src.dataset.ovSource, label: src.querySelector('span').textContent, stage: ph.querySelector('.crm-ov-prow:not(.is-sources) [data-ov-board^="st:"]').dataset.ovBoard };
+          return { template: ph.querySelector('.crm-ov-plevel[data-ov-level="0"]').dataset.ovSeg.split('|').slice(1).join('|'), source: src.dataset.ovSource, label: src.querySelector('span').textContent, bundle: src.closest('[data-ov-board]').dataset.ovBoard, size: src.closest('.crm-ov-psrc').querySelectorAll('[data-ov-source]').length, stage: ph.querySelector('.crm-ov-prow:not(.is-sources) [data-ov-board^="st:"]').dataset.ovBoard };
         }, TILE);
         const def = { filter: { match: 'all', rules: [] }, sort: [{ key: 'created_at', dir: 'desc' }], group_by: 'stage_id', layout: 'overview', columns: [], search: '', description: '',
           overview: { widgets: [{ id: 'w1', kind: 'pipeline', style: 'board', span: 12, options: { layout: { [where.template]: { [where.stage]: { c: 1, o: 0 }, [where.source]: { c: 1, o: 1 } } } } }] } };
@@ -1368,19 +1371,45 @@ test('the pipeline boards: the phone layout', async () => {
         assert.equal(made.statusCode, 201, made.body);
         const placed = await openPage(browser, { width: 375, height: 812 }, HARNESS, { boards: true });
         await pickView(placed.page, 'GP-670 placed source');
-        await placed.page.waitForSelector(`${TILE} .crm-ov-phone .crm-ov-prow > .crm-ov-src`, { timeout: 20000 });
+        await placed.page.waitForSelector(`${TILE} .crm-ov-phone .crm-ov-prow:not(.is-sources) > .crm-ov-psrc`, { timeout: 20000 });
         await placed.page.waitForTimeout(500);
         const tile = await placed.page.evaluate(([T, w]) => {
-          const ph = document.querySelector(T).querySelector('.crm-ov-phone'), el = ph.querySelector('.crm-ov-prow > .crm-ov-src'), row = el.parentElement;
-          return { key: el.dataset.ovBoard, dashed: getComputedStyle(el).borderLeftStyle, withStage: !!row.querySelector(`[data-ov-board="${w.stage}"]`), inPanel: !!ph.querySelector(`.crm-ov-psrc [data-ov-source="${w.source}"]`), outcomes: ph.querySelectorAll(`.crm-ov-bd.is-outcome[data-ov-board="oc:${w.source}"], .crm-ov-bd.is-outcome[data-ov-outcome="undefined"]`).length };
+          const ph = document.querySelector(T).querySelector('.crm-ov-phone'), el = ph.querySelector(`[data-ov-board="${w.bundle}"]`), row = el.parentElement;
+          return { dashed: getComputedStyle(el).borderLeftStyle, withStage: !!row.querySelector(`[data-ov-board="${w.stage}"]`), size: el.querySelectorAll('[data-ov-source]').length, has: !!el.querySelector(`[data-ov-source="${w.source}"]`), blocks: ph.querySelectorAll(`.crm-ov-psrc`).length, outcomes: ph.querySelectorAll(`.crm-ov-bd.is-outcome[data-ov-outcome="undefined"]`).length };
         }, [TILE, where]);
-        assert.deepEqual(tile, { key: where.source, dashed: 'dashed', withStage: true, inPanel: false, outcomes: 0 }, `the placed source is a source tile beside its stage: ${JSON.stringify(tile)}`);
-        await placed.page.locator(`${TILE} .crm-ov-prow > .crm-ov-src`).click();
+        assert.deepEqual(tile, { dashed: 'dashed', withStage: true, size: where.size, has: true, blocks: 1, outcomes: 0 }, `the placed source's bundle is one block beside its stage: ${JSON.stringify(tile)}`);
+        await placed.page.locator(`${TILE} [data-ov-board="${where.bundle}"] [data-ov-source="${where.source}"]`).click();
         await placed.page.waitForSelector('.fmd-layer .crm-ov-pop', { timeout: 5000 });
         assert.match(await placed.page.locator('.fmd-layer .crm-ov-pop h4').first().textContent(), new RegExp(where.label), 'a tap opens the source\'s tray');
         await shot(placed.page, 'phone-placed-source');
         assert.deepEqual(placed.errors, []);
         await placed.page.close();
+        // GP-673: sources that go to different places are separate blocks with no "To …" title; one that skips the first
+        // stage stands in line with that stage (in its row), its arrow into the stage it feeds.
+        EDIT.deepSource = true;
+        try {
+          const deep = await openPage(browser, { width: 375, height: 812 }, HARNESS, { boards: true });
+          await pickView(deep.page, 'Pipeline');
+          await deep.page.waitForSelector('.crm-board');
+          await settle(deep.page);
+          await deep.page.locator('.crm-head [data-layout="overview"]').click();
+          await deep.page.waitForSelector(`${TILE} .crm-ov-phone .crm-ov-prow:not(.is-sources) > .crm-ov-psrc`, { timeout: 20000 });
+          await deep.page.waitForTimeout(700);
+          const blocks = await deep.page.evaluate((T) => {
+            const ph = document.querySelector(T).querySelector('.crm-ov-phone'), svg = ph.querySelector('.crm-ov-arrows').getBoundingClientRect();
+            const heads = [...ph.querySelectorAll('.crm-ov-arrows .crm-ov-phead')].map((h) => h.getBoundingClientRect()).map((r) => ({ x: (r.left + r.right) / 2, y: r.bottom }));
+            const second = ph.querySelectorAll('.crm-ov-prow:not(.is-sources)')[1]?.querySelector('[data-ov-board^="st:"]')?.getBoundingClientRect();
+            return {
+              list: [...ph.querySelectorAll('.crm-ov-psrc')].map((b) => ({ top: !!b.closest('.is-sources'), withStage: !!b.parentElement.querySelector('[data-ov-board^="st:"]'), n: b.querySelectorAll('[data-ov-source]').length })),
+              titles: ph.querySelectorAll('.crm-ov-psrc h6').length, sum: [...ph.querySelectorAll('.crm-ov-psrc [data-ov-count]')].reduce((n, e) => n + Number(e.dataset.ovCount), 0),
+              into: !!second && heads.some((h) => Math.abs(h.y - second.top) < 4 && h.x > second.left && h.x < second.right)
+            };
+          }, TILE);
+          if (SHOTS) await shot(deep.page, 'phone-source-blocks');
+          assert.deepEqual(blocks, { list: [{ top: true, withStage: false, n: SOURCE_COUNT - 2 }, { top: false, withStage: true, n: 2 }], titles: 0, sum: sourceTotal, into: true }, `a block per destination: ${JSON.stringify(blocks)}`);
+          assert.deepEqual(deep.errors, []);
+          await deep.page.close();
+        } finally { EDIT.deepSource = false; }
       }
       if (n === 4) {
         // Edit mode on a phone (turned on from the ⋯ menu): every + is shown (no hover), and one puts a placeholder board in the column.

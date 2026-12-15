@@ -439,11 +439,12 @@
 .crm-ov-phone .crm-ov-prow>.crm-ov-src .crm-ov-src-title{font-size:12.5px}
 .crm-ov-phone .crm-ov-prow>.crm-ov-src .crm-ov-src-title>span{white-space:normal;overflow-wrap:break-word}
 .crm-ov-psrc{border:1px dashed var(--crm-line-strong,#d0d5dd);border-radius:12px;padding:8px 10px;background:var(--fm-surface,#fff)}
-.crm-ov-psrc-group+.crm-ov-psrc-group{margin-top:10px;padding-top:8px;border-top:1px solid var(--crm-line,#eaecf0)}
-.crm-ov-psrc h6{display:flex;align-items:center;gap:6px;margin:0 0 4px;font-size:11.5px;font-weight:800;color:var(--crm-muted,#667085)}
-.crm-ov-psrc h6 b{margin-left:auto;color:var(--fm-text,#101828)}
 .crm-ov-psrc b .is-abbr{display:none}
 .crm-ov-psrc ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 14px}
+/* A bundle sharing its row (beside a stage or another bundle): one column, names may wrap. */
+.crm-ov-psrc.is-narrow{padding:6px 8px;min-width:0}
+.crm-ov-psrc.is-narrow ul{grid-template-columns:minmax(0,1fr)}
+.crm-ov-psrc.is-narrow li button{font-size:12.5px;gap:5px}
 .crm-ov-psrc li button{display:flex;align-items:center;gap:6px;width:100%;border:0;background:none;font:inherit;font-size:13px;padding:4px 0;color:var(--fm-text,#101828);cursor:pointer;text-align:left;min-height:32px}
 .crm-ov-psrc li button>i{color:var(--crm-muted,#667085);font-size:11px;width:14px}
 .crm-ov-psrc li button>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1302,18 +1303,30 @@
       return Array.from({ length: rows }, (_, i) => base + (i < extra ? 1 : 0));
     }
     /**
-     * The lead sources as one panel: grouped by where they go, each a two-column list; one arrow per group. A source
-     * placed by hand in a stage's column (`tiled`) is drawn there as its own tile, not here too; a panel of one group
-     * has no "To <stage>" header, its arrow says where it goes (GP-670).
+     * A bundle of lead sources that all go to one place (GP-673): one block, a list of the sources (two columns when it
+     * has the row to itself), its own board and its own arrow. No "To <stage>" title: the arrow says where it goes.
      */
-    function phoneSourcesHtml(p, k, tiled = new Set()){
-      const L = ctx.L, esc = escHtml, list = sourcesOf(p, k).filter((s) => !s.entry && !tiled.has(s.key));
-      if (!list.length) return '';
-      const groups = new Map();
-      for (const s of list) { const r = routeOf(s); groups.set(r, [...(groups.get(r) || []), s]); }
-      const where = (to) => { const t = obj(to); return text(t.kind === 'stage' ? stageById(p, text(t.id))?.title : t.kind === 'pipeline' ? pipelineName(t.id) : L('ov_new_leads', 'New leads')); };
-      const sum = (xs) => xs.reduce((n, s) => n + (Number(s.count) || 0), 0);
-      return `<div class="crm-ov-psrc" data-ov-board="ps:${k}" aria-label="${esc(L('ov_sources', 'Lead sources'))}">${[...groups.entries()].map(([r, members]) => `<div class="crm-ov-psrc-group" data-ov-psrc="${esc(r)}">${groups.size > 1 ? `<h6><i class="fas fa-arrow-right-to-bracket" aria-hidden="true"></i><span>${esc(L('ov_sources_to', 'To {name}', { name: where(members[0].to) }))}</span><b>${countHtml(sum(members))}</b></h6>` : ''}<ul>${members.map((s) => `<li><button type="button" data-ov-source="${esc(s.key)}" data-ov-count="${Number(s.count) || 0}"><i class="fas ${s.kind === 'none' ? 'fa-circle-question' : CHANNEL_ICONS[text(s.channel)] || 'fa-arrow-right-to-bracket'}" aria-hidden="true"></i><span>${esc(s.label)}</span><b>${countHtml(s.count)}</b></button></li>`).join('')}</ul></div>`).join('')}</div>`;
+    function phoneSourcesHtml(b, narrow){
+      const L = ctx.L, esc = escHtml;
+      return `<div class="crm-ov-psrc${narrow ? ' is-narrow' : ''}" data-ov-board="${esc(b.key)}" data-ov-psrc="${esc(b.route)}" aria-label="${esc(L('ov_sources', 'Lead sources'))}"><ul>${b.members.map((s) => `<li><button type="button" data-ov-source="${esc(s.key)}" data-ov-count="${Number(s.count) || 0}"><i class="fas ${s.kind === 'none' ? 'fa-circle-question' : CHANNEL_ICONS[text(s.channel)] || 'fa-arrow-right-to-bracket'}" aria-hidden="true"></i><span>${esc(s.label)}</span><b>${countHtml(s.count)}</b></button></li>`).join('')}</ul></div>`;
+    }
+    /**
+     * The lead sources bundled by where they go (GP-673): one block per destination, every source that goes there in it,
+     * wherever each was drawn. A block stands where one of its sources was placed by hand (desktop "Placing boards by
+     * hand"); else, when it feeds a stage past the first column, in the column just before that stage (in line with
+     * what else feeds it); else in the sources row at the top. Returns the blocks and where each goes.
+     */
+    function phoneSourceBundles(p, k, g, lead, keyOf){
+      const list = sourcesOf(p, k).filter((s) => !s.entry), by = new Map();
+      for (const s of list) { const r = routeOf(s); if (!by.has(r)) by.set(r, { key: `ps:${k}:${r}`, route: r, members: [] }); by.get(r).members.push(s); }
+      const colOf = (key) => g.groups.findIndex((c) => c.some((x) => keyOf(x) === key));
+      for (const b of by.values()) {
+        const placed = b.members.find((s) => { const i = colOf(s.key); return i >= 0 && g.groups[i] !== lead; });
+        if (placed) { b.col = colOf(placed.key); b.anchor = placed.key; continue; }
+        const to = obj(b.members[0].to), di = to.kind === 'stage' ? colOf(`st:${PRE(k)}${text(to.id)}`) : -1;
+        b.col = di > 0 && g.groups[di - 1] !== lead ? di - 1 : -1;
+      }
+      return [...by.values()];
     }
     /**
      * Every level down the page: the sources panel, then each stage column as a row (parallel stages side by side,
@@ -1324,12 +1337,19 @@
       const lv = levels(); autoRows = []; plans = []; phoneRows = [];
       const parts = lv.map((l, k) => {
         const p = l.p, g = graphOf(p, k), rows = [], ends = endsOf(lv, k, g);
-        // The first column's sources are the panel; one placed by hand in a stage's column is a tile in that row.
+        // The sources, bundled by where they go: a block per destination, in the sources row or in a stage's column.
         const lead = g.groups[0]?.[0]?.kind === 'source' ? g.groups[0] : [];
-        const tiled = new Set(g.groups.flat().filter((x) => x.kind === 'source' && !lead.includes(x)).map((x) => x.it.key));
-        const src = phoneSourcesHtml(p, k, tiled);
-        if (src) rows.push({ keys: [`ps:${k}`], html: `<div class="crm-ov-prow is-sources" style="--n:1">${src}</div>` });
+        const keyOf = (x) => x.kind === 'bundle' ? x.it.key : x.kind === 'source' ? x.it.key : x.kind === 'stage' ? `st:${PRE(k)}${x.it.id}` : `oc:${PRE(k)}${x.it.id}`;
+        const bundles = phoneSourceBundles(p, k, g, lead, keyOf);
+        const top = bundles.filter((b) => b.col < 0);
+        let at0 = 0;
+        for (const n of tileRows(top.length)) {
+          const items = top.slice(at0, at0 + n); at0 += n;
+          rows.push({ cont: at0 > n, keys: items.map((b) => b.key), html: `<div class="crm-ov-prow is-sources" style="--n:${n}">${items.map((b) => phoneSourcesHtml(b, n > 1)).join('')}</div>` });
+        }
+        let narrow = false;
         const boardOf = (x) => {
+          if (x.kind === 'bundle') return phoneSourcesHtml(x.it, narrow);
           if (x.kind === 'source') return sourceHtml(x.it);
           if (x.kind === 'stage') {
             const s = x.it, thin = !(Number(obj(s.automations).total) || arr(s.automation_list).length) && !canEdit(p);
@@ -1338,11 +1358,17 @@
           }
           return outcomeHtml(lv, k, x.it, ends.get(`oc:${PRE(k)}${x.it.id}`)).replace('class="crm-ov-bd', 'class="crm-ov-bd is-thin');
         };
-        const keyOf = (x) => x.kind === 'source' ? x.it.key : x.kind === 'stage' ? `st:${PRE(k)}${x.it.id}` : `oc:${PRE(k)}${x.it.id}`;
         const ed = canEdit(p), firstStage = (c) => c?.find((x) => x.kind === 'stage' && !x.it.draft)?.it;
         const plus = '<span><i class="fas fa-plus" aria-hidden="true"></i></span>';
         g.groups.forEach((all, i) => {
-          const c = all === lead ? all.filter((x) => x.kind !== 'source') : all;
+          // Each source stands in its bundle: the bundle where its anchor was placed, those in line with a later stage after.
+          const c = [];
+          for (const x of all) {
+            if (x.kind !== 'source') { c.push(x); continue; }
+            const b = bundles.find((y) => y.anchor && y.anchor === x.it.key);
+            if (b) c.push(item('bundle', b));
+          }
+          for (const b of bundles) if (b.col === i && !b.anchor) c.push(item('bundle', b));
           if (!c.length) return;
           // Edit mode: the + above a stage column's first row inserts a stage before it (as the desktop gap does).
           const after = firstStage(g.groups[i - 1]), before = firstStage(c), insLabel = escHtml(ctx.L('ov_insert_stage', 'Add a stage here'));
@@ -1356,11 +1382,14 @@
               const label = escHtml(ctx.L('ov_parallel_stage', 'Add a stage beside {name}', { name: x.it.title }));
               return `<button type="button" class="crm-ov-ppar" style="left:calc(${(100 / n).toFixed(3)}% * ${j} + 2px)" data-ov-parallel="${escHtml(`${k}|${x.it.id}`)}" aria-label="${label}" title="${label}">${plus}</button>`;
             }).join('') : '';
+            narrow = n > 1;
             rows.push({ cont: sub++ > 0, keys: items.map(keyOf), html: `<div class="crm-ov-prow" style="--n:${n}">${sub === 1 ? ins : ''}${items.map(boardOf).join('')}${par}</div>` });
           }
         });
-        // The arrows: the graph's edges, the panel's sources' as the panel's.
-        const edges = g.edges.map((e) => ({ ...e, from: tiled.has(e.from) ? e.from : e.from.startsWith('sr:') || e.from.startsWith('sg:') || e.from.startsWith('sm:') || e.from === 'entry' ? `ps:${k}` : e.from }));
+        // The arrows: the graph's edges, a source's as its bundle's (New leads' as the bundle that goes there).
+        const bundleOf = new Map(bundles.flatMap((b) => b.members.map((s) => [s.key, b.key])));
+        const fromOf = (f) => bundleOf.get(f) || (f === 'entry' ? bundles.find((b) => b.route.startsWith('new_leads|'))?.key || bundles.find((b) => b.col < 0)?.key || f : f.startsWith('sg:') ? bundles.find((b) => `sg:${b.route}` === f)?.key || f : f);
+        const edges = g.edges.map((e) => ({ ...e, from: fromOf(e.from) }));
         phoneRows.push({ k, rows: rows.map((r) => r.keys), cont: rows.map((r) => !!r.cont), edges });
         return `${k ? seamHtml(p) : ''}<div class="crm-ov-plevel" data-ov-level="${k}" data-ov-seg="${escHtml(`${k}|${text(p.template_id) || p.id}`)}">${rows.map((r) => r.html).join('')}</div>`;
       });
