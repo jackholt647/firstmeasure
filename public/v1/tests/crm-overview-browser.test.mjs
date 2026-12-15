@@ -138,6 +138,8 @@ function withHandoffs(raw) {
   // Won and lost in the window, as the server counts them from the records (the Summary must show the same).
   // The won stage (Signed), as the server sends it: won_stage_id, `won` on that stage, no Won outcome, and Lost reached
   // from the stages before it.
+  // Many sources (as a real intake has): they go slim before the overview has to scroll.
+  if (Array.isArray(scope.sources) && scope.sources.length) { const first = scope.sources[0]; for (const [i, label] of ['Referral', 'Google', 'Angi', 'Door knocking', 'Facebook', 'Google LSA', 'Other'].entries()) scope.sources.push({ ...first, key: `source:test${i}`, id: `test${i}`, label, count: i + 1 }); }
   const signed = scope.stages[scope.stages.length - 1], before = scope.stages.slice(0, -1).map((x) => x.id);
   scope.won_stage_id = signed.id;
   signed.won = { count_30d: 4, value_cents: 0 };
@@ -564,7 +566,9 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
       const sel = page.locator('.fmd-settings select');
       const labels = await sel.evaluate((s) => [...s.options].map((o) => o.textContent));
       await sel.selectOption(value);
-      await page.keyboard.press('Escape');
+      await page.locator('.fmd-settings [data-fmd-close]').click();
+      await page.waitForSelector('.fmd-settings', { state: 'detached', timeout: 3000 });
+      await page.mouse.move(2, 2);
       await page.waitForTimeout(700);
       return labels;
     };

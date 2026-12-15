@@ -383,6 +383,11 @@
 .crm-ov-src-row b{margin-right:auto;font-size:16px;font-weight:900;color:var(--fm-text,#101828);font-variant-numeric:tabular-nums}
 .crm-ov-src-row b .is-abbr{display:none}
 .crm-ov-src-to{font-size:10.5px;color:var(--crm-muted,#667085)}
+.crm-ov-bseg.is-slim-src .crm-ov-src{flex-direction:row;align-items:center;gap:6px;min-height:28px;padding:3px 8px}
+.crm-ov-bseg.is-slim-src .crm-ov-src-title{flex:1 1 auto}
+.crm-ov-bseg.is-slim-src .crm-ov-src-row{width:auto;flex:none}
+.crm-ov-bseg.is-slim-src .crm-ov-src-row b{font-size:13px;margin-right:0}
+.crm-ov-bseg.is-slim-src .crm-ov-src-row .crm-ov-bolt,.crm-ov-bseg.is-slim-src .crm-ov-src-to{display:none}
 /* The routed arrows: a colour per destination, by hand dashed and lighter; hovering a board brings its own forward. */
 .crm-ov-bedge{fill:none;stroke-width:1.6;transition:opacity .16s ease-out}
 .crm-ov-bedge.is-order{opacity:.7}
@@ -981,7 +986,7 @@
      * automations scrolling inside it; a stage with its header and a row), so a stack is never cut or spilled when
      * levels share the overview's height, and the boards shrink before the page has to scroll. */
     function levelMinHeight(g){
-      const each = (x) => x.kind === 'source' ? 58 : x.kind === 'stage' ? 96 : 34;
+      const each = (x) => x.kind === 'source' ? 28 : x.kind === 'stage' ? 96 : 34;
       return Math.ceil(Math.max(110, ...g.groups.map((c) => c.reduce((h, x) => h + each(x), 0) + (c.length - 1) * 8)));
     }
     /** Boards, unless the widget is phone-narrow (TILES_BELOW): wider chains scroll sideways inside the widget. */
@@ -1132,6 +1137,9 @@
         // Outcomes go slim when full ones (54 px each, a won stage above them 140) would not fit the height this level gets.
         const full = Math.max(0, ...[...s.querySelectorAll(':scope > .is-outcomes')].map((c) => { const n = c.childElementCount, won = c.querySelector(':scope > .is-won') ? 1 : 0; return (n - won) * 54 + won * 140 + Math.max(0, n - 1) * 8; }));
         toggle(s, 'is-slim', full > 0 && (given || parseFloat(sc.getPropertyValue('--bd-h')) || 0) < full);
+        // Sources go slim (label and count on one line) the same way, when full ones (62 px each) would not fit.
+        const nSrc = s.querySelector(':scope > .is-sources')?.childElementCount || 0;
+        toggle(s, 'is-slim-src', nSrc > 0 && (given || parseFloat(sc.getPropertyValue('--bd-h')) || 0) < nSrc * 62 + (nSrc - 1) * 8);
         if (s.style.getPropertyValue('--bd-fillh') !== value) { if (value) s.style.setProperty('--bd-fillh', value); else s.style.removeProperty('--bd-fillh'); }
       }
     }
