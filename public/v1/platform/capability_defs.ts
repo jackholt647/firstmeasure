@@ -1307,6 +1307,40 @@ const definitions: CapabilityDefinition[] = [
     label: "Portal Payments",
     description: "Customers can pay through the customer portal."
   },
+  // Customer financing (docs/architecture/financing.md): placements that lead homeowners to the FirstMate financing
+  // page, which lists the config library's financing offers (Upstart's personal loan and HELOC to start).
+  {
+    key: "financing.offers",
+    kind: "feature",
+    icon: "fa-hand-holding-dollar",
+    category: "Sales & Customers",
+    label: "Customer Financing",
+    description: "Homeowners can see financing options (FirstMate's financing page with its lending partners) from the places turned on below."
+  },
+  {
+    key: "financing.portal",
+    kind: "feature",
+    parent: "financing.offers",
+    requires: ["platform.customer_portal"],
+    label: "Financing in the Customer Portal",
+    description: "A financing card with its disclosures on the customer portal's overview."
+  },
+  {
+    key: "financing.documents",
+    kind: "feature",
+    parent: "financing.offers",
+    requires: ["platform.documents"],
+    label: "Financing on Documents",
+    description: "The Financing block for documents: a QR code when printed, a button when viewed online, with its disclosures."
+  },
+  {
+    key: "financing.email",
+    kind: "feature",
+    parent: "financing.offers",
+    requires: ["platform.documents"],
+    label: "Financing in Document Emails",
+    description: "Document emails end with a line linking to the financing options, with its disclosures."
+  },
   {
     key: "customer_portal.guest_links",
     kind: "feature",

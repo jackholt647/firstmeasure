@@ -3086,6 +3086,25 @@
     }
     return steps;
   }
+  // Customer financing (docs/architecture/financing.md): the company's financing card, with every lending partner's
+  // disclosure beside it. It links to the FirstMate financing page, never to a lender directly.
+  function financingCardHtml(){
+    const financing = state.payload?.financing && typeof state.payload.financing === 'object' ? state.payload.financing : null;
+    const url = cleanText(financing?.url);
+    if (!financing || !/^https?:\/\//i.test(url)) return '';
+    const disclosures = (Array.isArray(financing.disclosures) ? financing.disclosures : []).map(cleanText).filter(Boolean);
+    return `
+      <section class="cp-financing" aria-label="${escapeHtml(financing.headline)}">
+        <span class="cp-financing-icon" aria-hidden="true"><i class="fa-solid fa-hand-holding-dollar"></i></span>
+        <div class="cp-financing-copy">
+          <strong>${escapeHtml(financing.headline)}</strong>
+          ${cleanText(financing.body) ? `<p>${escapeHtml(financing.body)}</p>` : ''}
+          <a class="cp-financing-button" href="${escapeHtml(url)}" target="_blank" rel="noopener">${escapeHtml(financing.cta)}</a>
+          ${disclosures.length ? `<div class="cp-financing-disclosures">${disclosures.map((text) => `<p>${escapeHtml(text)}</p>`).join('')}</div>` : ''}
+        </div>
+      </section>
+    `;
+  }
   function overviewPanel(payload, orgName){
     const steps = overviewSteps(payload, orgName);
     const firstOpen = steps.find((step) => !step.complete && !step.disabled)?.id || '';
@@ -3106,6 +3125,7 @@
             </button>
           `).join('')}
         </div>
+        ${financingCardHtml()}
       </aside>
     `;
   }

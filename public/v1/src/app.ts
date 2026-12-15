@@ -25,6 +25,7 @@ import { registerSlotsApi } from "../platform/slots/api.js";
 import { registerListActionsApi } from "../platform/list-actions/api.js";
 import { registerReadsApi } from "../platform/reads.js";
 import { registerPublicLinksApi } from "../public-links/api.js";
+import { registerFinancingApi } from "../financing/api.js";
 import { registerPayrollApi } from "../payroll/api.js";
 import { registerAssigneeTrackingPayrollRoutes, registerAssigneeTrackingPersonRoutes } from "../assignee-tracking/api.js";
 import { registerMessagingApi } from "../messaging/api.js";
@@ -300,6 +301,7 @@ export async function buildApp() {
   void app.register(registerPublicationApi, { prefix: "/v1/publication" });
   void app.register(registerDocumentModuleRoutes, { prefix: "/v1/document-modules" });
   void app.register(registerPublicLinksApi);
+  void app.register(registerFinancingApi, { prefix: "/v1/financing" });
   void app.register(registerAudioNotesApi, { prefix: "/v1/audio-notes" });
   void app.register(registerAgentsApi, { prefix: "/v1/agents" });
   void app.register(registerAppointmentsApi, { prefix: "/v1/appointments" });

@@ -2913,3 +2913,14 @@ html:root .cp-doc-stage .fmdoc-page { border-radius: 6px; box-shadow: 0 1px 2px 
   html:root .cp-payment-table .row { padding: 12px 14px; }
   html:root .cp-doc-card.active { box-shadow: inset 0 0 0 1px var(--cp-primary); }
 }
+
+/* Customer financing (docs/architecture/financing.md) */
+.cp-financing{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;margin-top:14px;padding:14px;border:1px solid var(--cp-border,#e3e6eb);border-radius:14px;background:var(--cp-panel,#fff)}
+.cp-financing-icon{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:color-mix(in srgb,var(--cp-primary,#2563eb) 12%,transparent);color:var(--cp-primary,#2563eb);font-size:18px}
+.cp-financing-copy{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.cp-financing-copy strong{font-size:15px;line-height:1.3}
+.cp-financing-copy>p{margin:0;color:var(--cp-muted,#5d6676);font-size:13px;line-height:1.4}
+.cp-financing-button{display:inline-block;margin-top:6px;padding:8px 14px;border-radius:9px;background:var(--cp-primary,#2563eb);color:#fff;font-weight:700;font-size:13px;text-decoration:none}
+.cp-financing-button:hover{filter:brightness(.95)}
+.cp-financing-disclosures{margin-top:8px;display:grid;gap:4px}
+.cp-financing-disclosures p{margin:0;color:var(--cp-muted,#5d6676);font-size:11px;line-height:1.4}

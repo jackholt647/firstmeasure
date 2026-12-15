@@ -415,6 +415,17 @@ checkout (`prepareCheckout`), and every Forward write carries an idempotency
 key a retry reuses. The simulator never runs on production data. Run
 `npm run test:payments` for changes here.
 
+## Customer financing
+
+Read [financing](docs/architecture/financing.md) before changing financing
+offers, the financing page or its placements (portal card, the `doc.financing`
+document block, the email line). Every placement links to the FirstMate
+financing page, never to a lender, and prints each active offer's disclosure
+beside it, always visible. Offers and their copy are config library data
+(`financing_offer`, `financing_placement`), using only the provider's approved
+copy. Nothing about the homeowner is sent to a provider. Run
+`tests/financing.test.ts` for changes here.
+
 ## Contacts, leads and opportunities
 
 Read [contacts](docs/architecture/contacts.md) and
