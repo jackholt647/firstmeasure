@@ -300,6 +300,50 @@ above stays. Nothing is per trade or per organization; it comes from the scopes,
   marks won) on this map's won end. Ends that land on nothing shown are left out. `closes: true` when it has no ends
   at all (Repair just finishes).
 
+### Routing by source
+
+Clicking a source board opens "what happens to a new lead from this source", read and written as one automation
+(`crm/source-routing.ts`). It is a view over intake routing, the rules `receiveLead` runs in order, and adds no
+storage. A rule relates to a source through its `lead_source.source_id` clause (`equals`/`in`):
+
+- **own**: it names only this source;
+- **shared**: it also names other sources, or none (it applies to every source);
+- **none**: it names others only.
+
+The source's own rule with no other condition is its **default**, and rules after it never run for it.
+
+- `GET /v1/crm/organizations/:orgId/sources/:sourceId/routing` returns `{routing}`:
+  - `source`, `revision` (intake routing's), `routing_on`, `trigger`;
+  - `branches[{rule_id, title, description?, enabled, when, then: {entry, template_id?, stage_id?, template_name, stage_title}, shared, other_sources?, english}]`.
+    `when` is the rule's conditions without the source clause, in the one condition contract, or `null`;
+  - `default`: the source's own (`from: "source"`) or the organization's (`from: "organization"`, `shared: true`);
+  - `english`;
+  - `unsupported: ["assignee", "tags"]`. Who a new lead is assigned to and its tags are organization rules on
+    `lead.received`, not routing.
+- `GET …/sources/:sourceId/fields` returns `{fields[{key, label, type, group, options?, form_id?, samples}], forms, tags, recent_leads}`.
+  The fields come from three places:
+  - a website form's questions (`form_submission.answers.<param>`), from the definitions of the forms the source
+    matches by `lead_source.form_name` or `form_id`;
+  - the `lead_source` and provider fields its recent leads carry;
+  - their tags.
+  Samples come from the 25 most recent leads.
+- `PUT …/sources/:sourceId/routing {branches, default, split?, expected_revision}` saves through `saveIntakeRouting`,
+  so it gets version history (`config/routing`). Stale → 409 `routing_changed`.
+  - Own rules are rewritten in the branches' order: after the kept shared rule before them, else where the source's
+    first rule was.
+  - Shared rules saved back unchanged stay where they are.
+  - Changing or dropping a shared rule needs `split: true`, else 409 `routing_rule_shared`. The source gets its own
+    copy, and the shared rule stops matching it: its source list loses this source, or a rule for every source gains
+    `not_equals`.
+  - A rule that matches "any" of its conditions cannot be split.
+  - `when` joins the source clause with "all", so an "any" with more than one rule is refused.
+  - Permission: `manage_company_settings` with `crm.sources`.
+- The assistant's `source_routing_fill` (`crm/source-routing-agent.ts`) checks a draft the same way and pushes the
+  render `{type: "source_routing_draft", source_id, draft, note?}`. It only works while the popover says so in
+  `ui_context.source_routing.sr_source_id`, and it saves nothing.
+- `/map` gives each catalog source board `routing_ref: {source_id, rule_id}` (the rule deciding its leads now; `""` is
+  the default).
+
 ### Editing stages from the map
 
 A scope pipeline's stages are the template's stage nodes; the order is their `depends_on` graph (a stage readies when
