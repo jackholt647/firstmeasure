@@ -54,6 +54,7 @@
     ["API Catalog", "Catalog", "apis/index.html", "Public API FirstMeasure"],
     ["Libraries", "SDK Catalog", "libraries/index.html", "HTTP curl JavaScript clients"],
     ["FirstMate API", "FirstMate API", "apis/firstmate/index.html", "agents MCP Claude Codex Cursor Antigravity ChatGPT acts as you overview"],
+    ["Install the MCP server", "FirstMate API", "apis/firstmate/install.html", "install MCP server command claude mcp add codex mcp add Add to Cursor Antigravity agy sign in OAuth allow"],
     ["Connect your agent", "FirstMate API", "apis/firstmate/connect.html", "setup Claude Code Desktop claude.ai Codex Cursor Antigravity ChatGPT MCP URL key connector"],
     ["Keys and permissions", "FirstMate API", "apis/firstmate/keys.html", "fmpk key read write scope revoke administrator roles permission switch"],
     ["What agents cannot do", "FirstMate API", "apis/firstmate/limits.html", "restricted payments payroll send text email signature support"],

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "ai.1m8/firstmate",
+  "title": "FirstMate",
+  "description": "Run a home-improvement or trades business in FirstMate: projects, leads, schedules, documents.",
+  "version": "1.0.0",
+  "websiteUrl": "https://app.1m8.ai/documentation/apis/firstmate/index.html",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://app.1m8.ai/v1/api/mcp"
+    }
+  ]
+}

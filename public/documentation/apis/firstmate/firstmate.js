@@ -117,7 +117,7 @@
       const children = [el("h3", { text: entry.title })];
       if (entry.id === "chatgpt") {
         children.push(el("div", { className: oauthLive ? "callout success" : "callout warning", text: oauthLive
-          ? "Connect with FirstMate sign-in is available. Add the server URL as a custom MCP server and choose OAuth."
+          ? "ChatGPT signs in with FirstMate instead of a key. Add the server URL as a custom MCP server and choose OAuth; see Install the MCP server."
           : "ChatGPT connects only with a sign-in, not a key. Connect with FirstMate sign-in is not available yet." }));
       }
       const steps = el("ol", { className: "client-steps" });
@@ -128,6 +128,9 @@
       }
       for (const text of extra.notes || []) steps.append(el("li", { text }));
       children.push(steps, ...(extra.blocks ? extra.blocks({ url: mcpUrl, key: key() }) : []).map((block) => codeBlock(block.label, block.text)));
+      if (entry.id === "cursor" && typeof shared.cursorInstallLink === "function") {
+        children.push(el("p", { text: "Or install it with a click and sign in with FirstMate instead of a key:" }), cursorButton(shared.cursorInstallLink(origin)));
+      }
       if (extra.source) children.push(el("p", { className: "download-note" }, ["Checked against ", el("a", { href: extra.source, rel: "noopener", target: "_blank", text: entry.title + " documentation" }), " on " + (extras.checked || "") + "."]));
       children.push(el("p", { className: "download-note", text: shared.keepSecret() }));
       panel.replaceChildren(...children);
@@ -154,17 +157,78 @@
     }
     render();
 
-    // Connect with FirstMate sign-in shows itself here once the server publishes OAuth metadata for the MCP server.
-    fetch("/.well-known/oauth-protected-resource/v1/api/mcp", { headers: { Accept: "application/json" } })
+    // Connect with FirstMate sign-in shows itself here once the server publishes OAuth metadata for the MCP server
+    // (the copy under /v1 reaches the API on every host, whatever the web server does with /.well-known).
+    fetch("/v1/api/oauth/protected-resource", { headers: { Accept: "application/json" } })
       .then((response) => (response.ok ? response.json() : null))
       .then((metadata) => {
         if (!metadata || !Array.isArray(metadata.authorization_servers) || !metadata.authorization_servers.length) return;
         oauthLive = true;
         const status = byId("oauthStatus");
-        if (status) status.textContent = "Clients that support it, such as ChatGPT and Claude, can connect with a FirstMate sign-in instead of a key: add the server URL as a custom connector and choose to sign in. FirstMate shows what the agent may do and asks you to approve it.";
+        if (status) status.replaceChildren("Clients that support it, such as ChatGPT, Claude, Codex and Cursor, can connect with a FirstMate sign-in instead of a key. FirstMate shows what the agent may do and asks you to approve it. ", el("a", { href: "install.html", text: "Install the MCP server" }), " has the steps.");
         render();
       })
       .catch(() => {});
+  }
+
+  /** Cursor's own "Add to Cursor" link: opens Cursor, which asks the person before it installs the server. */
+  function cursorButton(link) {
+    return el("p", { className: "cursor-install" }, [
+      el("a", { className: "button primary", href: link, text: "Add to Cursor" }),
+      el("span", { className: "field-help", text: " Opens Cursor, which asks you before it adds the server. Then sign in next to firstmate in Cursor Settings › MCP." })
+    ]);
+  }
+
+  // ------------------------------------------------------------------ Install: the sign-in setup for each client
+  function setupInstall() {
+    const tabs = byId("installTabs");
+    const panel = byId("installPanel");
+    if (!tabs || !panel) return;
+    const shared = window.FirstMateAgentSetup;
+    if (!shared || typeof shared.installs !== "function") { panel.replaceChildren(note("The setup could not be loaded. Reload the page.", "error")); return; }
+    const entries = shared.installs({ origin });
+    const ids = entries.map((entry) => entry.id);
+    let selected = (location.hash.match(/client=([a-z-]+)/) || [])[1];
+    if (!ids.includes(selected)) selected = ids[0];
+    const stepList = (steps) => {
+      const list = el("ol", { className: "client-steps" });
+      for (const step of steps) {
+        const item = el("li", { text: step.text });
+        if (step.code) item.append(codeBlock(step.language || "text", step.code));
+        if (step.link) item.append(cursorButton(step.link));
+        list.append(item);
+      }
+      return list;
+    };
+    function render() {
+      const entry = entries.find((item) => item.id === selected);
+      tabs.querySelectorAll("[role=tab]").forEach((tab) => {
+        const active = tab.dataset.client === selected;
+        tab.setAttribute("aria-selected", String(active));
+        tab.tabIndex = active ? 0 : -1;
+      });
+      const children = [el("h3", { text: entry.title })];
+      children.push(el("p", { className: "download-note", text: entry.who === "agent"
+        ? "You can run this yourself, or ask your agent to. Either way, you approve the sign-in."
+        : "Only you can add this, in the app. An agent cannot add a connector for you." }));
+      children.push(el("h4", { text: "Add the server" }), stepList(entry.steps));
+      children.push(el("h4", { text: "Sign in" }), stepList(entry.signIn));
+      if (entry.key && entry.key.length) {
+        children.push(el("p", { className: "download-note" }, ["Prefer a key? See ", el("a", { href: "connect.html#client=" + entry.id, text: entry.title + " with a key" }), "."]));
+      }
+      panel.replaceChildren(...children);
+      panel.setAttribute("aria-labelledby", "itab-" + entry.id);
+    }
+    tabs.replaceChildren(...entries.map((entry) => el("button", {
+      className: "tab", type: "button", role: "tab", id: "itab-" + entry.id, "data-client": entry.id, "aria-controls": "installPanel", text: entry.title,
+      onclick: () => { selected = entry.id; history.replaceState(null, "", "#client=" + entry.id); render(); }
+    })));
+    tabs.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+      selected = ids[(ids.indexOf(selected) + (event.key === "ArrowRight" ? 1 : ids.length - 1)) % ids.length];
+      render(); byId("itab-" + selected).focus();
+    });
+    render();
   }
 
   // ------------------------------------------------------------------ Limits: the restricted list, live
@@ -340,6 +404,7 @@
   fillOrigins();
   setupTools();
   setupConnect();
+  setupInstall();
   setupRestricted();
   setupReference();
   setupChangelog();

@@ -237,3 +237,7 @@ table.facts th { width: 150px; white-space: nowrap; }
   body[data-page^="fm-"] .right-rail { position: static; height: auto; border-top: 1px solid var(--line); border-left: 0; padding: 24px 28px 50px; }
   body[data-page^="fm-"] .right-rail .rail-card { max-width: 940px; }
 }
+
+/* FirstMate API install page */
+.tab-panel h4 { margin: 18px 0 6px; font-size: 14px; }
+.cursor-install { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 0; }
