@@ -424,7 +424,14 @@
 /* The phone layout (widget narrower than 560 px): one column down the page, arrows top to bottom. */
 .crm-ov-phone{position:relative;display:flex;flex-direction:column;gap:28px;padding:2px 2px 8px 12px}
 .crm-ov-plevel{display:flex;flex-direction:column;gap:28px;position:relative;z-index:1}
-.crm-ov-prow{display:grid;grid-template-columns:repeat(var(--n,1),minmax(0,1fr));gap:8px;align-items:start}
+.crm-ov-prow{display:grid;grid-template-columns:repeat(var(--n,1),minmax(0,1fr));gap:8px;align-items:start;position:relative}
+/* Edit mode on a phone: no hover, so the +s are always shown, at the row's edges clear of the arrows (which leave
+   from the boards' middles). Insert sits in the gap above a stage row at the right; parallel under a stage at its left. */
+.crm-ov-pins,.crm-ov-ppar{position:absolute;z-index:3;width:28px;height:28px;display:flex;align-items:center;justify-content:center;border:0;padding:0;background:none;cursor:copy;--ov-accent:var(--primary-readable,var(--primary,#d93025))}
+.crm-ov-pins{top:-14px;right:2px;transform:translateY(-50%)}
+.crm-ov-ppar{bottom:-14px;transform:translateY(50%)}
+.crm-ov-pins>span,.crm-ov-ppar>span{width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;border-radius:99px;background:var(--ov-accent);color:var(--on-primary,#fff);font-size:10px;box-shadow:0 0 0 2px var(--fm-surface,#fff),0 0 0 3px rgba(16,24,40,.1)}
+.crm-ov-ppar>span{background:var(--fm-surface,#fff);color:var(--ov-accent);box-shadow:0 0 0 1.5px var(--ov-accent)}
 .crm-ov-phone .crm-ov-bd{flex:none;min-height:0;min-width:0}
 .crm-ov-phone .crm-ov-bd.is-thin .crm-ov-bd-list{display:none}
 .crm-ov-phone .crm-ov-bd.is-thin .crm-ov-bd-head,.crm-ov-phone .crm-ov-bd.is-outcome .crm-ov-bd-head{padding:6px 8px}
@@ -594,14 +601,13 @@
     } catch (_) { return null; }
   }
   /**
-   * A change to a pipeline's stages (insert, parallel, rename, remove; docs/architecture/crm-overview.md "Editing a
-   * pipeline"). With `preview: true` it writes nothing and says how many leads already in the pipeline it would touch.
+   * A change to a pipeline's stages (`{op: insert_after|insert_before|add_parallel|rename|remove, stage_id,
+   * expected_revision, title?, apply_to_instances: none|open}`; docs/architecture/crm-overview.md "Editing stages from
+   * the map"). stageLeads: the leads already running it (`open`), for "Also apply to the N leads…".
    */
-  async function stageWrite(orgId, body){
-    const api = window.PlatformAPI?.crm;
-    if (typeof api?.stages === 'function') return api.stages(orgId, body);
-    return request(`/crm/organizations/${encodeURIComponent(orgId)}/map/stages`, { method: 'POST', body });
-  }
+  const pipelinePath = (orgId, templateId) => `/crm/organizations/${encodeURIComponent(orgId)}/pipelines/${encodeURIComponent(templateId)}`;
+  function stageWrite(orgId, templateId, body){ return request(`${pipelinePath(orgId, templateId)}/stages`, { method: 'POST', body }); }
+  function stageLeads(orgId, templateId){ return request(`${pipelinePath(orgId, templateId)}/instances`); }
   const inventoryCache = new Map();
   /** The inventory entries of one pipeline (or every one for ''), cached for a minute. Only when automations_visible. */
   function readInventory(orgId, templateId){
@@ -1287,14 +1293,25 @@
           return outcomeHtml(lv, k, x.it).replace('class="crm-ov-bd', 'class="crm-ov-bd is-thin');
         };
         const keyOf = (x) => x.kind === 'stage' ? `st:${PRE(k)}${x.it.id}` : `oc:${PRE(k)}${x.it.id}`;
-        for (const c of g.groups) {
-          if (c[0]?.kind === 'source') continue;
+        const ed = canEdit(p), firstStage = (c) => c?.find((x) => x.kind === 'stage')?.it;
+        const plus = '<span><i class="fas fa-plus" aria-hidden="true"></i></span>';
+        g.groups.forEach((c, i) => {
+          if (c[0]?.kind === 'source') return;
+          // Edit mode: the + above a stage column's first row inserts a stage before it (as the desktop gap does).
+          const after = firstStage(g.groups[i - 1]), before = firstStage(c), insLabel = escHtml(ctx.L('ov_insert_stage', 'Add a stage here'));
+          const ins = ed && i && (after || before) ? `<button type="button" class="crm-ov-pins" data-ov-insert="${escHtml([k, text(after?.id), text(before?.id)].join('|'))}" aria-label="${insLabel}" title="${insLabel}">${plus}</button>` : '';
           let at = 0, sub = 0;
           for (const n of tileRows(c.length)) {
             const items = c.slice(at, at + n); at += n;
-            rows.push({ cont: sub++ > 0, keys: items.map(keyOf), html: `<div class="crm-ov-prow" style="--n:${n}">${items.map(boardOf).join('')}</div>` });
+            // ... and the + under each stage adds one beside it.
+            const par = ed ? items.map((x, j) => {
+              if (x.kind !== 'stage' || x.it === g.won) return '';
+              const label = escHtml(ctx.L('ov_parallel_stage', 'Add a stage beside {name}', { name: x.it.title }));
+              return `<button type="button" class="crm-ov-ppar" style="left:calc(${(100 / n).toFixed(3)}% * ${j} + 2px)" data-ov-parallel="${escHtml(`${k}|${x.it.id}`)}" aria-label="${label}" title="${label}">${plus}</button>`;
+            }).join('') : '';
+            rows.push({ cont: sub++ > 0, keys: items.map(keyOf), html: `<div class="crm-ov-prow" style="--n:${n}">${sub === 1 ? ins : ''}${items.map(boardOf).join('')}${par}</div>` });
           }
-        }
+        });
         // The arrows: the graph's edges, the sources' as one panel's.
         const edges = g.edges.map((e) => ({ ...e, from: e.from.startsWith('sr:') || e.from.startsWith('sg:') || e.from.startsWith('sm:') || e.from === 'entry' ? `ps:${k}` : e.from }));
         phoneRows.push({ k, rows: rows.map((r) => r.keys), cont: rows.map((r) => !!r.cont), edges });
@@ -2070,9 +2087,9 @@
       const t = event.target;
       if (t.closest('[data-ov-rename]')) { card.close(); return true; }
       const ins = t.closest('[data-ov-insert]');
-      if (ins) { const [k, after, before] = ins.dataset.ovInsert.split('|'); askName(ins, Number(k), after ? { op: 'insert', after_stage_id: after } : { op: 'insert', before_stage_id: before }); return true; }
+      if (ins) { const [k, after, before] = ins.dataset.ovInsert.split('|'); askName(ins, Number(k), after ? { op: 'insert_after', stage_id: after } : { op: 'insert_before', stage_id: before }); return true; }
       const par = t.closest('[data-ov-parallel]');
-      if (par) { const [k, id] = par.dataset.ovParallel.split('|'); askName(par, Number(k), { op: 'parallel', beside_stage_id: id }); return true; }
+      if (par) { const [k, id] = par.dataset.ovParallel.split('|'); askName(par, Number(k), { op: 'add_parallel', stage_id: id }); return true; }
       const del = t.closest('[data-ov-remove]');
       if (del) { const [k, id] = del.dataset.ovRemove.split('|'); askRemove(del, Number(k), id); return true; }
       const add = t.closest('[data-ov-add-auto]');
@@ -2110,7 +2127,7 @@
     }
     function askName(anchor, k, op){
       const L = ctx.L, esc = escHtml;
-      ask(anchor, `<h4>${esc(op.op === 'parallel' ? L('ov_parallel_title', 'New stage beside this one') : L('ov_insert_title', 'New stage'))}</h4><input type="text" data-ov-ask-name placeholder="${esc(L('ov_stage_name', 'Stage name'))}" aria-label="${esc(L('ov_stage_name', 'Stage name'))}"><div class="crm-ov-ask-actions"><button type="button" data-ov-ask-no>${esc(L('ov_cancel', 'Cancel'))}</button><button type="button" class="is-primary" data-ov-ask-yes>${esc(L('ov_add_stage', 'Add stage'))}</button></div>`, (el, finish) => {
+      ask(anchor, `<h4>${esc(op.op === 'add_parallel' ? L('ov_parallel_title', 'New stage beside this one') : L('ov_insert_title', 'New stage'))}</h4><input type="text" data-ov-ask-name placeholder="${esc(L('ov_stage_name', 'Stage name'))}" aria-label="${esc(L('ov_stage_name', 'Stage name'))}"><div class="crm-ov-ask-actions"><button type="button" data-ov-ask-no>${esc(L('ov_cancel', 'Cancel'))}</button><button type="button" class="is-primary" data-ov-ask-yes>${esc(L('ov_add_stage', 'Add stage'))}</button></div>`, (el, finish) => {
         const input = el.querySelector('[data-ov-ask-name]'), go = () => { const title = input.value.trim(); if (title) finish(title); else input.focus(); };
         el.querySelector('[data-ov-ask-yes]').addEventListener('click', go);
         el.querySelector('[data-ov-ask-no]').addEventListener('click', () => finish(null));
@@ -2134,10 +2151,11 @@
     async function write(anchor, k, op){
       const L = ctx.L, esc = escHtml, p = levels()[k]?.p, template_id = text(p?.template_id);
       if (!p || !template_id) return false;
-      const body = { template_id, ...op };
       let preview = null;
-      try { preview = await stageWrite(ctx.orgId, { ...body, preview: true }); } catch (_) { preview = null; }
-      const n = Number(preview?.leads_affected) || 0;
+      try { preview = await stageLeads(ctx.orgId, template_id); } catch (_) { preview = null; }
+      const n = Number(preview?.open) || 0;
+      const leadName = (x) => text(x?.title || x?.project_title || x?.name || x?.label);
+      preview = { summary: [...arr(preview?.instances), ...arr(preview?.results)].map(leadName).filter(Boolean) };
       let apply = false;
       if (n > 0) {
         const choice = await ask(anchor, `<h4>${esc(L('ov_apply_title', 'Also apply to the {n} leads already in this pipeline?', { n }))}</h4>${arr(preview.summary).length ? `<ul>${arr(preview.summary).slice(0, 8).map((x) => `<li>${esc(text(x))}</li>`).join('')}</ul>` : ''}<label><input type="checkbox" data-ov-ask-apply><span>${esc(L('ov_apply_existing', 'Apply to the {n} leads already here', { n }))}</span></label><p>${esc(L('ov_apply_hint', 'Otherwise only leads that arrive from now on are affected.'))}</p><div class="crm-ov-ask-actions"><button type="button" data-ov-ask-no>${esc(L('ov_cancel', 'Cancel'))}</button><button type="button" class="is-primary" data-ov-ask-yes>${esc(L('ov_save', 'Save'))}</button></div>`, (el, finish) => {
@@ -2149,8 +2167,10 @@
         apply = !!choice.apply;
       }
       try {
-        await stageWrite(ctx.orgId, { ...body, apply_to_existing: apply });
+        await stageWrite(ctx.orgId, template_id, { ...op, expected_revision: Number(p.revision) || 0, apply_to_instances: apply ? 'open' : 'none' });
       } catch (error) {
+        // Someone else changed the pipeline since it was read (409 pipeline_changed): show it as it is now.
+        if (error?.status === 409 || /pipeline_changed/.test(text(error?.code || error?.error))) reread();
         await ask(anchor, `<h4>${esc(L('ov_edit_failed', 'That change was not saved'))}</h4><p class="crm-ov-ask-err">${esc(text(error?.message) || L('ov_edit_failed_body', 'Try again in a moment.'))}</p><div class="crm-ov-ask-actions"><button type="button" class="is-primary" data-ov-ask-yes>${esc(L('ov_ok', 'OK'))}</button></div>`, (el, finish) => el.querySelector('[data-ov-ask-yes]').addEventListener('click', () => finish(true)));
         return false;
       }

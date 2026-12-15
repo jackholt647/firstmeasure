@@ -144,13 +144,13 @@ function withHandoffs(raw) {
   const scope = (map.pipelines || []).find((p) => p.kind === 'scope' && p.stages.length > 1);
   if (!scope) return raw;
   // Edit mode (EDIT): who may edit, two stages in one column, and the stages the stubbed writer added.
-  if (EDIT.editable) scope.editable = true;
+  scope.editable = !!EDIT.editable;
   if (EDIT.parallel && scope.stages.length > 3) scope.stages[2].column = scope.stages[1].column;
   for (const add of EDIT.added) {
     const at = scope.stages.findIndex((s) => s.id === add.after);
     const col = Number(scope.stages[at]?.column) || 0;
-    if (add.op === 'insert') scope.stages.forEach((s) => { if (Number(s.column) > col) s.column = Number(s.column) + 1; });
-    scope.stages.splice(at + 1, 0, { ...scope.stages[at], id: add.id, title: add.title, column: add.op === 'insert' ? col + 1 : col, count: 0, automation_list: [], automations: { total: 0, by_topic: {} } });
+    if (add.op !== 'add_parallel') scope.stages.forEach((s) => { if (Number(s.column) > col) s.column = Number(s.column) + 1; });
+    scope.stages.splice(at + 1, 0, { ...scope.stages[at], id: add.id, title: add.title, column: add.op !== 'add_parallel' ? col + 1 : col, count: 0, automation_list: [], automations: { total: 0, by_topic: {} } });
   }
   const linked = (id, label, titles) => ({
     id: `pipeline:${id}`, kind: 'scope', label, template_id: id,
@@ -200,12 +200,13 @@ async function openPage(browser, viewport, harness = HARNESS, { boards = false }
     const request = route.request(), url = new URL(request.url());
     if (url.origin !== ORIGIN) return url.hostname.endsWith('cdnjs.cloudflare.com') ? route.continue().catch(() => route.abort()) : route.abort();
     if (url.pathname === '/harness.html') return route.fulfill({ status: 200, contentType: 'text/html', body: harness.replaceAll('__ORG__', orgId) });
-    // The stage writer (crm/overview.js stageWrite), stubbed: a preview touches 3 leads; a write adds the stage.
-    if (url.pathname.endsWith('/map/stages')) {
-      const body = JSON.parse(request.postData() || '{}'); EDIT.calls.push(body);
-      if (body.preview) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ leads_affected: 3, summary: ['3 leads in Proposal'] }) });
-      if (body.op === 'insert' || body.op === 'parallel') EDIT.added.push({ op: body.op, after: body.after_stage_id || body.beside_stage_id, id: `test:new${EDIT.added.length}`, title: body.title });
-      return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
+    // The stage writer (crm/overview.js stageWrite, the server's is tests/crm-map.test.ts), stubbed: 3 leads are
+    // running the pipeline; a write adds the stage.
+    if (/\/pipelines\/[^/]+\/instances$/.test(url.pathname)) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, open: 3, instances: [{ title: 'Lead A' }, { title: 'Lead B' }, { title: 'Lead C' }] }) });
+    if (/\/pipelines\/[^/]+\/stages$/.test(url.pathname)) {
+      const body = JSON.parse(request.postData() || '{}'); EDIT.calls.push({ ...body, template: url.pathname.split('/').at(-2) });
+      if (/^insert_|^add_parallel$/.test(body.op)) EDIT.added.push({ op: body.op, after: body.stage_id, id: `test:new${EDIT.added.length}`, title: body.title });
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, stage_id: 'x', revision: 2 }) });
     }
     if (url.pathname.startsWith('/v1/')) {
       const started = Date.now();
@@ -846,8 +847,8 @@ test('the pipeline boards: edit mode', async () => {
     await shot(page, 'boards-edit-apply');
     await page.locator('.crm-ov-ask [data-ov-ask-yes]').click();
     await page.waitForFunction((T) => [...document.querySelectorAll(`${T} [data-ov-rename]`)].some((i) => i.value === 'Survey'), TILE, { timeout: 8000 });
-    const writes = EDIT.calls.filter((c) => !c.preview);
-    assert.deepEqual(writes.map((c) => [c.op, c.title, c.apply_to_existing, !!c.template_id, !!(c.after_stage_id || c.before_stage_id)]), [['insert', 'Survey', false, true, true]], `the write: ${JSON.stringify(EDIT.calls)}`);
+    const writes = EDIT.calls;
+    assert.deepEqual(writes.map((c) => [c.op, c.title, c.apply_to_instances, !!c.template, !!c.stage_id, Number.isInteger(c.expected_revision)]), [['insert_after', 'Survey', 'none', true, true, true]], `the write: ${JSON.stringify(EDIT.calls)}`);
     // Off from the menu: the tools go, the boards stay.
     await page.locator(`${TILE} [data-fmd-menu]`).click();
     await page.locator('.fmd-menu [role^="menuitem"]', { hasText: 'Done editing' }).click();
@@ -866,7 +867,7 @@ test('the pipeline boards: the phone layout', async () => {
   const TILE = '.fmd-tile[data-kind="pipeline"]';
   try {
     for (const n of [3, 4, 7]) {
-      EDIT.handoffs = n;
+      EDIT.handoffs = n; EDIT.editable = n === 4;
       const { page, errors } = await openPage(browser, { width: 375, height: 812 }, HARNESS, { boards: true });
       await pickView(page, 'Pipeline');
       await page.waitForSelector('.crm-board');
@@ -914,10 +915,20 @@ test('the pipeline boards: the phone layout', async () => {
         await shot(page, 'phone-menu');
         await page.keyboard.press('Escape');
       }
+      if (n === 4) {
+        // Edit mode on a phone: every + is shown (no hover), and one opens its panel as a tray.
+        const tools = await page.evaluate((T) => { const ph = document.querySelector(T).querySelector('.crm-ov-phone'); return { ins: ph.querySelectorAll('.crm-ov-pins[data-ov-insert]').length, par: ph.querySelectorAll('.crm-ov-ppar[data-ov-parallel]').length, names: ph.querySelectorAll('[data-ov-rename]').length }; }, TILE);
+        assert.ok(tools.ins >= 2 && tools.par >= 2 && tools.names >= 3, `phone edit tools: ${JSON.stringify(tools)}`);
+        await page.locator(`${TILE} .crm-ov-pins`).first().click();
+        await page.waitForSelector('.fmd-tray input', { timeout: 5000 });
+        await page.waitForTimeout(400);
+        await shot(page, 'phone-edit-insert');
+        await page.keyboard.press('Escape');
+      }
       assert.deepEqual(errors, []);
       await page.close();
     }
-  } finally { EDIT.handoffs = 3; await browser.close(); }
+  } finally { EDIT.handoffs = 3; EDIT.editable = false; await browser.close(); }
 });
 
 // Sources never make the pipeline scroll (3, 8 and 15 of them in a short widget) and their rows add up; every hand-off

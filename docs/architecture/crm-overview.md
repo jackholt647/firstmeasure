@@ -506,12 +506,13 @@ In edit mode, on the boards of an editable pipeline:
   (`FirstMateAutomationEditor.open`, `automation-editor.js`) for that stage; clicking an automation row opens the same
   editor on it (`target: { ref }`). Without the editor on the page, Automations opens instead.
 
-Every stage change goes through one writer, `POST /v1/crm/organizations/:orgId/map/stages` with `{ template_id, op:
-insert | parallel | rename | remove, ... }` (`stageWrite`, or `PlatformAPI.crm.stages`). It is asked first with
-`preview: true` (writes nothing; says `leads_affected` and a short `summary`); when leads already in the pipeline would
-be affected the person is asked "Also apply to the N leads already in this pipeline?", **No unless ticked**, and the
-answer is sent as `apply_to_existing`. The automation editor asks the same question for its own saves. After any save
-the map is read again (`ctx.reloadMap`) and the boards glide to their new places.
+Every stage change goes through the one stage writer, `POST …/pipelines/:templateId/stages` ("Editing stages from the
+map" above; `stageWrite`): the + between boards sends `insert_after` (or `insert_before` before the first stage), the +
+under a board `add_parallel`, with the pipeline's `revision` as `expected_revision` (a 409 reads the map again).
+First `GET …/instances` says how many leads are running the pipeline (`open`); when there are any the person is asked
+"Also apply to the N leads already in this pipeline?", **No unless ticked**, sent as `apply_to_instances` (`none` or
+`open`). The automation editor asks the same question for its own saves. After any save the map is read again
+(`ctx.reloadMap`) and the boards glide to their new places. On a phone (below) the +s are always shown, at the rows' edges.
 
 ### Phone layout
 
