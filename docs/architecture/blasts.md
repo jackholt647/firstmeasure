@@ -13,7 +13,7 @@ from the start; narrower, the form is drawn inside the conversation (a bottom tr
 phone). The box's own width decides, never the screen's; a switch reopens the player around
 the same form, so nothing typed is lost. Without the assistant or the flow the same form
 opens alone. It opens with the player's fast open (`fast: true`, `onError` falls back to the
-form alone, `?v=20261215-ae4` or later); `FirstMateBlast.preload(orgId)` (called by `check`)
+form alone, `?v=20261215-bl1` or later: that is the first that sends `blast_key`); `FirstMateBlast.preload(orgId)` (called by `check`)
 loads the player and the flow so the first open is instant.
 
 ## API (`public/libraries/blast/blast.js`, `window.FirstMateBlast`)

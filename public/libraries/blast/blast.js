@@ -32,7 +32,7 @@
   if (root.FirstMateBlast) return;
   const SCRIPT_SRC = document.currentScript?.src || '';
   const FLOW_ID = 'blast', WIDGET = 'blast', DRAFT_RENDER = 'blast_draft';
-  const FLOWS_VERSION = '20261215-ae4';  // fast open, preload and onError (docs/architecture/flows.md, "Fast open")
+  const FLOWS_VERSION = '20261215-bl1';  // fast open, preload and onError (docs/architecture/flows.md, "Fast open")
   const SCHEDULE_TYPES = { sms: 'marketing_text', email: 'marketing_email' };
   const MERGE_FIELDS = ['first_name', 'last_name', 'name', 'company_name'];
   const SMS_MAX = 1600, SUBJECT_MAX = 300, EMAIL_MAX = 20000, CHUNK = 500;

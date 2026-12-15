@@ -31,7 +31,7 @@
   if (root.FirstMateAutomationEditor) return;
   const SCRIPT_SRC = document.currentScript?.src || '';
   const FLOW_ID = 'automation_edit', WIDGET = 'automation', DRAFT_RENDER = 'automation_draft';
-  const FLOWS_VERSION = '20261215-ae4', CRM_VERSION = '20261215-ae1', MARKS_VERSION = '20261215-boards10';
+  const FLOWS_VERSION = '20261215-bl1', CRM_VERSION = '20261215-ae1', MARKS_VERSION = '20261215-boards10';
   const text = (v) => String(v ?? '').trim();
   const arr = (v) => Array.isArray(v) ? v : [];
   const obj = (v) => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
