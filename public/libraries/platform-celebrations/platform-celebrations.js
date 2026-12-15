@@ -113,19 +113,6 @@
     });
   }
 
-  // One struck bell: a note to act on now (a new lead), distinct from the two-note indicator every notification plays.
-  function playDingSound(){
-    playTone({
-      volume: 0.26,
-      duration: 1.6,
-      notes: [
-        { freq: 1318.51, at: 0, len: 1.45, gain: 0.95 },
-        { freq: 2637.02, at: 0, len: 0.7, gain: 0.32 },
-        { freq: 3951.07, at: 0, len: 0.28, gain: 0.14 }
-      ]
-    });
-  }
-
   function playLargeSound(){
     playTone({
       volume: 0.30,
@@ -231,7 +218,7 @@
     return deviceAllowed(notificationCelebration(notification).devices);
   }
 
-  const SOUNDS = { indicator: playIndicatorSound, ding: playDingSound, chime: playSmallSound };
+  const SOUNDS = { indicator: playIndicatorSound, ding: playIndicatorSound, chime: playSmallSound };
   function sound(name = 'indicator'){
     const play = SOUNDS[clean(name).toLowerCase()] || playIndicatorSound;
     play();
