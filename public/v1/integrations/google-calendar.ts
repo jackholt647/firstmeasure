@@ -368,7 +368,8 @@ export function sampleClient(org: string, acctValue: Obj): CalendarClient {
     },
     async patch(_id, eventId, event) {
       const existing = await read(org, SAMPLE_KIND, `${acct}:${eventId}`);
-      if (!existing || existing.status === "cancelled") throw new GoogleCalendarError(404, "notFound");
+      // Like Google, a deleted event comes back when it is patched to confirmed (the sync re-adds one that way).
+      if (!existing || existing.status === "cancelled" && event.status !== "confirmed") throw new GoogleCalendarError(404, "notFound");
       return strip(await sampleWrite(org, acct, eventId, { ...strip(existing), ...event }));
     },
     async remove(_id, eventId) {

@@ -221,6 +221,9 @@ test("what to share: action events go out by their schedule layer, marketing is 
   assert.deepEqual(changed.account.layers, { marketing: true, sales: false });
   await owner.request("POST", `${base(orgId)}/sync`, {});
   assert.deepEqual(await titles(), ["marketing_mine"], "the next sync takes the sales action off and puts marketing on");
+  await owner.request("PATCH", base(orgId), { layers: { sales: true } });
+  const back = await owner.request("POST", `${base(orgId)}/sync`, {});
+  assert.deepEqual(await titles(), ["marketing_mine", "sales_mine"], `switched back on, the sales action returns: ${JSON.stringify(back.account.notices)}`);
 
   await assert.rejects(owner.request("PATCH", base(orgId), { layers: { nonsense: true } }), /schedule layer|400/);
 });
