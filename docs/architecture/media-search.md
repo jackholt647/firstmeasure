@@ -40,16 +40,20 @@ minute doubling to fifteen. A photo that cannot be read or embedded is `failed` 
 
 `GET /v1/platform/organizations/:orgId/media/search?q=&project_id=&limit=` (`media-search/routes.ts`; Photos Feed or
 Project Photos app). The words are embedded (remembered for 30 minutes) and compared with the organization's or
-project's vectors exactly (`docs/optimization-backlog.md`, "Photo search scans an organization's vectors"). A match
-clears a floor and is near the best one (`relevantMatches`). Only photos this person may see in the Photos app come
+project's vectors exactly (`docs/optimization-backlog.md`, "Photo search scans an organization's vectors"). Among the 200 nearest candidates, a match
+clears a floor and is near the best one or has the query as an exact AI keyword (`relevantMatches`).
+The bounded keyword check catches details in a wider shot without changing similarity scores. Only photos this person may see in the Photos app come
 back: the Feed's own source check (`resolveFeedSource`), the project's photo list (trash and "delete forever" are kept
 there, not on the media), a project search only for a project they may see, and someone limited to their assigned
 projects sees only those (and no unpaired photos). Where search cannot run it answers `available: false` with a
 `reason` (`unavailable`: no pgvector; `not_configured`: no key) and the browser keeps its text match.
 
-In the browser, the top bar's `photo` result type (`FirstMateArtifactSearch.searchPhotos`) shows matches as a strip of
-thumbnails above the other results once typing pauses; a project photo opens in its project's Photos tab, an unpaired
-one in the Feed. The search source is offered only when the organization has indexed photos
+In the browser, the top bar's `photo` result type (`FirstMateArtifactSearch.searchPhotos`) requests up to 30 matches
+in parallel with the text results after a 120 ms pause and at least two characters. The preview shows three rows of thumbnails with its own scroll area.
+**See more** overlays the lower right corner and opens
+the Feed's standalone mosaic with the same words and up to 100 ranked matches. Changing the words searches
+the organization again. Project and upload date filters narrow those returned matches locally. Selecting a
+project photo opens its project's Photos tab, and an unpaired photo opens in the Feed. The search source is offered only when the organization has indexed photos
 (`platform/search/result-types.ts`). The Feed and a project's Photos tab (`routeScope: 'project'`) add the server's matches to
 their text match (`photoContentSearch` in `photos/feed.js`).
 

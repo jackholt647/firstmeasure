@@ -204,3 +204,21 @@ test("a match clears the floor and is near the best one", () => {
   assert.deepEqual(relevantMatches(rows).map((row) => row.score), [0.44, 0.41]);
   assert.deepEqual(relevantMatches([{ score: 0.28 }, { score: 0.27 }]), [], "nothing looks like the words");
 });
+
+test("an exact visual keyword rescues a detail below the similarity cutoff, subject to the same access checks", async () => {
+  resetIndexPauseForTests();
+  const { rows, read, store } = library();
+  const embedder = fakeEmbedder("keyword-test");
+  embedder.embedText = async () => conceptVector("truck"); // Deliberately unrelated to every indexed photo.
+  await indexMediaTick({ store, embedder, read });
+  const find = (scope = access(), projectId = "p1") => searchPhotos(ctx, { query:"Window", projectId }, { store, embedder, access:scope });
+  assert.deepEqual((await find()).results, []);
+  // Descriptions arrive after the vector. No re-embedding needed.
+  rows[0]!.document.metadata = { project_id:"p1", ai_keywords:["window"] };
+  rows[1]!.document.metadata = { project_id:"p1", ai_keywords:["window trim"] };
+  assert.deepEqual((await find()).results.map(r => r.media_id), ["m_dumpster"]);
+  assert.deepEqual((await find(access(), "")).results.map(r => r.media_id), ["m_dumpster"]);
+  assert.deepEqual((await find(access(), "p2")).results, []);
+  assert.deepEqual((await find(access({ hidden:["m_dumpster"] }))).results, []);
+  assert.deepEqual((await find(access({ trashed:["m_dumpster"] }))).results, []);
+});

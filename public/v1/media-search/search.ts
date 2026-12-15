@@ -28,9 +28,9 @@ const CANDIDATES = 200;
 const QUERY_CACHE_MS = 30 * 60_000;
 const QUERY_CACHE_SIZE = 1000;
 
-export function relevantMatches<T extends { score: number }>(rows: T[]) {
+export function relevantMatches<T extends { score: number; keywordMatch?: boolean }>(rows: T[]) {
   const best = rows.reduce((top, row) => Math.max(top, row.score), -1);
-  return rows.filter((row) => row.score >= MATCH_FLOOR && row.score >= best - MATCH_WINDOW);
+  return rows.filter((row) => row.keywordMatch || (row.score >= MATCH_FLOOR && row.score >= best - MATCH_WINDOW));
 }
 
 const queryVectors = new Map<string, { at: number; vector: Promise<number[]> }>();
@@ -122,7 +122,7 @@ export async function searchPhotos(ctx: PlatformAuthContext, input: { query: unk
   if (!index.indexed) return { available: true, query, project_id: projectId, results: [], index };
 
   const vector = await queryVector(embedder, query);
-  const nearest = relevantMatches(await store.nearest(ctx.orgId, embedder.model, vector, { projectId, limit: CANDIDATES }));
+  const nearest = relevantMatches(await store.nearest(ctx.orgId, embedder.model, vector, { projectId, limit: CANDIDATES, keyword: query.toLowerCase() }));
   const assigned = await access.assignedProjectIds(ctx);
   const visible = await Promise.all(nearest.map(async (match: NearestMedia): Promise<PhotoSearchResult | null> => {
     try {

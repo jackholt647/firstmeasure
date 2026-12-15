@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import {readFile,mkdir} from 'node:fs/promises';
 import {chromium} from 'playwright-core';
 
-test('feed layouts, upload collages, comments, reactions and mobile controls',async()=>{
- const browser=await chromium.launch({executablePath:process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
- try{
+async function openFeed(browser) {
   const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('http://feed.test/**',r=>r.fulfill({contentType:r.request().url().endsWith('.svg')?'image/svg+xml':'text/html',body:r.request().url().endsWith('.svg')?'<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600"><rect width="900" height="600" fill="#87a5b8"/><path d="M0 430L350 80L650 380L900 180V600H0" fill="#365d71"/></svg>':'<html><body></body></html>'}));
+  await page.route('http://feed.test/libraries/**/*.js*',async route=>{
+   const asset = new URL(route.request().url()).pathname;
+   return route.fulfill({contentType:'text/javascript',body:await readFile(new URL('../..'+asset,import.meta.url),'utf8')});
+  });
   await page.route('http://feed.test/libraries/gif-picker/giphy-sdk.js*',r=>r.fulfill({contentType:'text/javascript',body:`export class GiphyFetch { constructor(key){this.key=key} async trending(){return {data:[]}} async search(){return {data:[]}} } export function renderGrid(options,container){const button=document.createElement('button');button.type='button';button.textContent='Choose birthday GIF';button.onclick=event=>options.onGifClick({id:'birthday123',title:'Birthday GIF',images:{fixed_width:{url:'https://media1.giphy.com/media/birthday123/giphy.gif',width:'200',height:'150'}}},event);container.append(button);return()=>button.remove();}`}));
   await page.route('http://feed.test/libraries/platform-widgets/pickers.js*',async r=>r.fulfill({contentType:'text/javascript',body:await readFile(process.env.PICKERS_BROWSER_SCRIPT || new URL('../../libraries/platform-widgets/pickers.js',import.meta.url),'utf8')}));
   // GP-519: the Shown menu's presets come from the config library.
@@ -24,6 +26,7 @@ test('feed layouts, upload collages, comments, reactions and mobile controls',as
    window.Portal={cfg:window.__APP,util:{escapeHtml:esc,injectCSS:(id,css)=>{const style=document.createElement('style');style.textContent=css;document.head.append(style);}},ui:{showToast:()=>{}},apps:{registerPortalApp:app=>window.feedApp=app},tabs:{renderTabs:()=>{}},appFlags:{has:()=>true,load:async()=>{}},navigation:{read:()=>({}),replace:()=>{}},routeState:{get:()=>({})},modules:{request:{openProject:async(project,options)=>{window.lastOpenedProject={project,options};}}}};
    const uploadedAt=new Date().toISOString();
    const photos=Array.from({length:20},(_,i)=>({id:'photo'+i,media_id:'photo'+i,src:'/photo.svg',thumb:'/photo.svg',uploaded_at:uploadedAt,uploaded_by_user_id:'sam',uploaded_by_name:'Sam Rivera',metadata:{upload_batch_id:'batch-today'}}));
+   Object.assign(photos[0],{kind:'media_reference',content_type:'image/jpeg',media_type:'photo'});
    photos[1].variants=['original'];
    const projects=[{id:'project',data:{id:'project',title:'Oak Street renovation',address:'104 Oak Street',photos,documents:[{id:'contract',type:'contract',type_label:'Document',title:'Roof replacement agreement',total_cents:2450000,created_at:'2026-09-29T13:00:00Z',metadata:{uploaded_by_user_id:'sam'}}]}}];
    const events=[...Array.from({length:5},(_,i)=>({id:'event'+i,type:'project.created',project_id:'project',actor_user_id:'sam',created_at:'2026-09-29T12:00:00Z',payload:{title:'Site visit confirmed'}})),{id:'appointment',type:'project.event_scheduled',project_id:'project',actor_user_id:'sam',created_at:uploadedAt,payload:{event_type_default_id:'sales_appointment',event:{id:'real-appointment',title:'Roof inspection and estimate',event_type_default_id:'sales_appointment'}}},{id:'stage-change',type:'work.plan.stage_manually_set',project_id:'project',actor_user_id:'sam',created_at:uploadedAt,payload:{from_stage_title:'New Lead',to_stage_title:'Pending Deposit'}},{id:'proposal-sent',type:'document.sent',project_id:'project',actor_user_id:'sam',created_at:uploadedAt,payload:{document_type:'proposal'}},{id:'proposal-viewed',type:'document.viewed',project_id:'project',actor_user_id:'sam',created_at:uploadedAt,payload:{document_type:'proposal'}},{id:'fake-signature',type:'document.signed',project_id:'project',created_at:uploadedAt,payload:{title:'Invented signature',synthetic:true}},{id:'fake-note',type:'note.created',project_id:'project',actor_user_id:'sam',created_at:uploadedAt,payload:{title:'Invented title',actor_name:'Wrong person',synthetic:true}},{id:'workflow-start',type:'work.plan.started',project_id:'project',created_at:uploadedAt}];
@@ -42,10 +45,30 @@ test('feed layouts, upload collages, comments, reactions and mobile controls',as
     const catalog=window.ChannelsAPI.feed.catalog;
     window.ChannelsAPI.feed.catalog=async()=>{const data=await catalog();data.manual_posts[0].attachments=Array.from({length:8},(_,index)=>({id:`attached-${index}`,media_id:`post-image-${index}`,file_name:`Post image ${index+1}`,content_type:'image/png'}));return data;};
   });
-  for(const file of ['platform-tags/platform-tags.js','channels-ui/channels-ui.js','audio-notes/audio-notes.js','apps/photos/feed.js'])await page.addScriptTag({content:await readFile(file==='apps/photos/feed.js' && process.env.FEED_BROWSER_SCRIPT ? process.env.FEED_BROWSER_SCRIPT : file==='channels-ui/channels-ui.js' && process.env.CHANNELS_BROWSER_SCRIPT ? process.env.CHANNELS_BROWSER_SCRIPT : file==='audio-notes/audio-notes.js' && process.env.AUDIO_BROWSER_SCRIPT ? process.env.AUDIO_BROWSER_SCRIPT : file==='platform-tags/platform-tags.js' && process.env.TAGS_BROWSER_SCRIPT ? process.env.TAGS_BROWSER_SCRIPT : new URL(`../../libraries/${file}`,import.meta.url),'utf8')});
+  for(const file of ['platform-tags/platform-tags.js','channels-ui/channels-ui.js','audio-player/audio-player.js','audio-notes/audio-notes.js','apps/photos/feed.js'])await page.addScriptTag({content:await readFile(file==='apps/photos/feed.js' && process.env.FEED_BROWSER_SCRIPT ? process.env.FEED_BROWSER_SCRIPT : file==='channels-ui/channels-ui.js' && process.env.CHANNELS_BROWSER_SCRIPT ? process.env.CHANNELS_BROWSER_SCRIPT : file==='audio-notes/audio-notes.js' && process.env.AUDIO_BROWSER_SCRIPT ? process.env.AUDIO_BROWSER_SCRIPT : file==='platform-tags/platform-tags.js' && process.env.TAGS_BROWSER_SCRIPT ? process.env.TAGS_BROWSER_SCRIPT : new URL(`../../libraries/${file}`,import.meta.url),'utf8')});
   await page.waitForFunction(()=>window.feedApp);
   await page.evaluate(()=>window.feedApp.mount(document.querySelector('#feed')));
   await page.waitForFunction(()=>document.querySelectorAll('.pf-feed-card').length>=10).catch(async error=>{throw new Error(`${error.message}; page errors: ${errors.join(' | ')}; feed: ${(await page.locator('#feed').textContent()).slice(0,400)}`);});
+  return {page,errors};
+}
+
+test('Photos & videos keeps project image references and their thumbnails',async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+ try {
+  const {page,errors}=await openFeed(browser);
+  await page.locator('[data-feed-shown]').click();
+  await page.locator('[data-feed-preset="media"]').click();
+  const thumbnail=page.locator('.pf-feed-media-card[data-feed-open-photo="project::photo0"] .pf-thumb img');
+  await thumbnail.waitFor({state:'visible',timeout:3000});
+  assert.equal(await thumbnail.count(),1);
+  assert.deepEqual(errors,[]);
+ } finally {await browser.close();}
+});
+
+test('feed layouts, upload collages, comments, reactions and mobile controls',async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+ try{
+  const {page,errors}=await openFeed(browser);
   assert.equal(await page.locator('.pf-search').count(),0);
   assert.equal(await page.locator('[data-feed-department]').count(),0);
   assert.equal(await page.locator('[data-feed-scope],.pf-feed-scope-menu').count(),0,'no separate Show menu (GP-233)');
@@ -104,9 +127,9 @@ test('feed layouts, upload collages, comments, reactions and mobile controls',as
   await page.waitForFunction(()=>{const images=[...document.querySelectorAll('.pf-feed-list-media img')].filter(i=>['photo1','photo2'].includes(i.dataset.markupThumbnailMediaId));return images.length===2&&images.every(i=>i.complete&&i.naturalWidth>0);});
   assert.ok((await page.locator('.pf-feed-list-media img[data-markup-thumbnail-media-id=photo2]').getAttribute('src')).endsWith('/photo.svg'),'a missing thumbnail stays on its working original after re-rendering');
   assert.ok((await page.locator('.pf-feed-list-media img[data-markup-thumbnail-media-id=photo1]').getAttribute('src')).endsWith('/photo.svg'),'small photos without thumbnail variants use their original');
-  assert.equal(await page.getByRole('button',{name:'Filter',exact:true}).count(),1);
-  await page.getByRole('button',{name:'Filter',exact:true}).click();
-  assert.equal(await page.locator('.pf-shown-head strong').textContent(),'Filters');
+  assert.equal(await page.locator('[data-feed-shown]').count(),1);
+  await page.locator('[data-feed-shown]').click();
+  assert.equal(await page.locator('.pf-shown-head strong').textContent(),'Shown in the feed');
   assert.deepEqual(await page.locator('.pf-shown-section-head strong').allTextContents(),['Activity from'],'the only section is Activity from (GP-233)');
   assert.equal(await page.locator('[data-feed-filter-group="activity"][data-feed-filter-id]').count()>0,true);
   assert.equal(await page.getByText('Media tags',{exact:true}).count(),0);
@@ -115,14 +138,14 @@ test('feed layouts, upload collages, comments, reactions and mobile controls',as
   await page.locator('.pf-title').click();
   assert.equal(await page.locator('[data-feed-shown-menu]').count(),0,'clicking outside closes Filters');
   assert.equal(await page.locator('[data-feed-shown]').getAttribute('aria-expanded'),'false');
-  await page.getByRole('button',{name:'Filter',exact:true}).click();
+  await page.locator('[data-feed-shown]').click();
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('[data-feed-shown-menu]').count(),0,'Escape closes Filters');
-  await page.getByRole('button',{name:'Filter',exact:true}).click();
+  await page.locator('[data-feed-shown]').click();
   await page.getByRole('button',{name:'Close',exact:true}).click();
   // GP-61: photos and videos are their own Media filter, apart from Uploads (other files).
   const photoRows=()=>page.locator('.pf-feed-list-row',{hasText:'uploaded 20 photos'}).count();
-  await page.getByRole('button',{name:'Filter',exact:true}).click();
+  await page.locator('[data-feed-shown]').click();
   assert.equal((await page.locator('[data-feed-filter-group="activity"][data-feed-filter-id="media"]').textContent()).trim(),'Media');
   await page.locator('[data-feed-filter-id="uploads"]').click();
   assert.equal(await photoRows(),1,'hiding Uploads keeps photos');
