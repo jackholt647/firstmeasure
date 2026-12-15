@@ -95,7 +95,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticFlow?.version) return;
-  const VERSION = '20261205-gp531';
+  const VERSION = '20261215-social';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -181,7 +181,10 @@
   const loadSupplierSources = () => supplierLoading ||= script(`agentic-supplier-widgets.js?v=${VERSION}`, () => !!root.FirstMateAgenticSupplierWidgets)
     .catch((error) => { supplierLoading = null; throw error; });
   // Which file draws each on-demand source.
-  const SOURCE_FILES = { step:loadSources, setup_step:loadSources, guided_step:loadSources, automations:loadSources, project_picker:loadSources, payments_setup:loadSources, report_order:loadOrderSources, report_status:loadOrderSources, invoice:loadInvoiceSources, document:loadDocumentSources, feedback:loadFeedbackSources, suppliers:loadSupplierSources };
+  let socialLoading;
+  const loadSocial = () => socialLoading ||= script('agentic-social-post.js?v='+VERSION, () => !!root.FirstMateSocialPost)
+    .catch(error => { socialLoading=null; throw error; });
+  const SOURCE_FILES = { social_post:loadSocial, step:loadSources, setup_step:loadSources, guided_step:loadSources, automations:loadSources, project_picker:loadSources, payments_setup:loadSources, report_order:loadOrderSources, report_status:loadOrderSources, invoice:loadInvoiceSources, document:loadDocumentSources, feedback:loadFeedbackSources, suppliers:loadSupplierSources };
   // The files of every source a flow declares, loaded before its conversation is drawn (GP-364): its cards are the
   // source's own from the first message, never the plain card while the file is still on its way.
   const preloadSources = (flow) => Promise.all([...new Set((flow?.agent?.widgets || []).map((widget) => text(widget?.source)))]
@@ -827,6 +830,7 @@
     // ---- Drawing a widget in its pane.
     const mountCtx = (ref, render, pane) => ({
       orgId, subject:{ ...subject }, flow:state.flow, widget:ref, render:render || null, conversation:state.answer, element:pane,
+      initialDate:options.initialDate,
       // A phone (GP-366): `inline`, drawn in the conversation (compact, the chat's width), else the full-screen pane.
       phone, inline:inChat && 'fmaLive' in pane.dataset,
       // A widget's own button ({ icon, label, title?, confirm?, go?, run }): on a phone the pane's, floating in it, left of the
@@ -1102,6 +1106,8 @@
           getContext:() => {
             let extra = {};
             try { extra = options.getContext?.() || {}; } catch (_) {}
+            const pane=state.panes.get(state.current);
+            if (pane?.ref?.source==='social_post') Object.assign(extra,pane.handle?.context?.() || {});
             // `tab`: the flow is where the person is, so the frame's project tab offers none of its questions here.
             return { surface:'agentic_flow', tab:`agentic.${flowId}`.slice(0, 80), flow_id:flowId, ...subject, widget:state.current, widgets_open:state.opened.join(',').slice(0, 200), ...(phone ? { layout:'phone' } : {}), ...extra, ...(state.sayContext || {}) };
           },
