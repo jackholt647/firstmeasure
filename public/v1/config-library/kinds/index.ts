@@ -44,6 +44,7 @@ import { leadSourceKind } from "./lead_source.js";
 import { financingOfferKind } from "./financing_offer.js";
 import { financingPlacementKind } from "./financing_placement.js";
 import { quickbooksDefaultsKind } from "./quickbooks_defaults.js";
+import { scheduleLayerKind } from "./schedule_layer.js";
 
 /**
  * Every config library kind, registered once. One import and one call per kind file; a kind's file belongs to the
@@ -98,4 +99,5 @@ export function registerAllLibraryKinds() {
   registerLibraryKind(financingOfferKind);
   registerLibraryKind(financingPlacementKind);
   registerLibraryKind(quickbooksDefaultsKind);
+  registerLibraryKind(scheduleLayerKind);
 }

@@ -9,7 +9,7 @@
  *   FirstMateAutomationMarks.trigger(a) -> key        enter | delivered | viewed | signed | reply | timer | schedule |
  *                                                       arrives | exit | event
  *   FirstMateAutomationMarks.topic(a)   -> key        text | email | call | task | notify | document | payment | move |
- *                                                       feedback | other
+ *                                                       feedback | post | other
  *   FirstMateAutomationMarks.html(a, L) -> '<span class="fam-marks">…</span>' (two marks, trigger then topic)
  *   FirstMateAutomationMarks.mark('trigger'|'topic', key, L) -> one mark
  *   FirstMateAutomationMarks.legend(L)  -> [{ group: 'trigger'|'topic', title, items: [{ key, icon, label }] }]
@@ -47,6 +47,7 @@
     payment: { icon: 'fa-credit-card', label: ['am_a_payment', 'Payment'] },
     move: { icon: 'fa-diagram-next', label: ['am_a_move', 'Pipeline move'] },
     feedback: { icon: 'fa-star', label: ['am_a_feedback', 'Feedback'] },
+    post: { icon: 'fa-bullhorn', label: ['am_a_post', 'Post'] },
     other: { icon: 'fa-gear', label: ['am_a_other', 'Other'] }
   };
   const thenWords = (a) => (Array.isArray(a?.then) ? a.then : Array.isArray(a?.words?.then) ? a.words.then : []).map(text).join(' ').toLowerCase();

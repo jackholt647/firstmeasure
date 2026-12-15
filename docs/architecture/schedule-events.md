@@ -357,6 +357,38 @@ one-line chip shows the count and the badge icon; a timed chip gives the faces a
 line of their own. While placing, the draft chip and the placement banner show
 the draft's warnings as the save would find them.
 
+## Action events and layers
+
+Not every event is work. A **schedule layer** (config library kind `schedule_layer`, entries
+`sales` and `marketing`) groups event types such as "Text the leads" or "Social media post", each
+with a colour, an automation mark (its icon), the action it runs (`text`, `email`, `todo`, `post`)
+and who it may reach (`view`, `project`, `none`). Change them on dev with the config library CLI.
+An organization may limit a layer to departments (`PUT /v1/crm/organizations/:orgId/schedule-layers/:layerId`,
+company settings); its events then carry those `department_ids`, so the ordinary department rule
+decides who sees them.
+
+An **action event** is an ordinary event of such a type: in `calendar_events` when it reaches a
+view's rows or no one, in `project.events` when it is for one lead. It carries
+`event_type_default_id` (the type), `schedule_layer`, `kind: "scheduled_action"`, its colour and
+`action_ref: { id, action, paused }`. **What runs is not on the event**: `action_ref.id` names a
+`schedule_actions` row (the list action, its input, its audience and who planned it), written only
+by `scheduling/actions.ts`. Moving or deleting the event anywhere (Scheduling, a drag, Google)
+moves or cancels the run; no event edit can change what is sent or as whom.
+
+- **Repeating** is the event model's recurrence: a `recurrence_series` whose template carries the
+  `action_ref`; each occurrence is a concrete event, kept on the schedule 400 days ahead by the
+  sweep. Moving one occurrence is an exception on that event only.
+- **Running**: the platform worker's minute sweep (`runDueActionEvents`) reads, for each
+  organization with planned actions, the schedule over the last day and an hour (the event index),
+  and runs each due action event once ([optimization backlog](../optimization-backlog.md#the-scheduled-action-sweep-reads-a-day-of-schedule-per-organization-every-minute)): a claim per event id (`schedule_action_runs`), then the list
+  action's unattended path as the planner, with their access as it is then
+  (`crm/scheduled-actions.ts`). The run is written on the event (`action_run`). An event more than a
+  day late is skipped, never sent. A `post` has no social connection yet: its planner gets a to-do
+  with the post's text.
+- Who may plan or change one: what running it by hand needs, plus company settings for a shared
+  view and managing the project for one lead; only the planner or someone with company settings
+  changes or deletes it.
+
 ## Google Calendar
 
 A person's events can be kept in step with a Google calendar, both ways; edits from Google come in through the

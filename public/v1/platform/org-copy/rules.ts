@@ -115,6 +115,9 @@ export const TABLE_RULES: Record<string, TableRule> = {
   // Contacts, CRM, stats.
   ...group(copy(), ["contacts", "contact_points", "contact_branches", "contact_links", "contact_merges", "contact_duplicates", "crm_views", "crm_view_prefs", "crm_source_spend", "crm_results", "crm_call_lists", "crm_call_list_entries", "crm_call_entry_sources", "stats_projects", "stats_sync_state", "stats_views", "stats_events", "stats_agent_threads", "stats_agent_messages"]),
   crm_scheduled_actions: { copy: "skip", why: "Texts, emails and to-dos the source scheduled for its own views; a copy schedules its own, so nothing the source planned is sent from a copy." },
+  schedule_actions: { copy: "skip", why: "What the source's scheduled action events run, as the person who planned them; a copy plans its own, so nothing the source planned is sent from a copy." },
+  schedule_action_runs: { copy: "skip", why: "Which of the source's action events already ran; a record of sends, not configuration." },
+  schedule_layer_settings: { copy: "skip", why: "Department limits on schedule layers name the source's own departments; a copy starts with every layer open to its schedule." },
   commerce_property_countries: { copy: "global", why: "A platform-wide cache of property countries keyed by address; it holds no organization's rows." },
   stats_query_cache: { copy: "skip", why: WHY.cache },
   stats_records: { copy: "skip", why: WHY.cache },

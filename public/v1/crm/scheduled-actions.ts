@@ -1,115 +1,33 @@
-import { randomBytes } from "node:crypto";
 import { z } from "zod";
-import { backgroundAuthContext, can, hasPermission, type PlatformAuthContext } from "../platform/auth.js";
-import { PlatformError, badRequest, conflict, forbidden, notFound } from "../platform/errors.js";
+import { can, hasPermission, type PlatformAuthContext } from "../platform/auth.js";
+import { PlatformError, badRequest, forbidden } from "../platform/errors.js";
 import type { JsonObject } from "../platform/storage.js";
-import { resolveOrganizationTimezone, safeTimezone, zonedInstant, zonedParts } from "../platform/timezone.js";
-import { collectionPermission, crmViewStore, readView, runQuery, type CrmView } from "./views.js";
+import { resolveOrganizationTimezone } from "../platform/timezone.js";
+import { collectionPermission, readView, runQuery, type CrmView } from "./views.js";
 
-// Scheduled actions (docs/architecture/crm-overview.md, "Schedule widget and scheduled actions"): one list action
-// run on a view's rows at a date and time, once or every year. It runs on the platform worker as its creator, with
-// that person's access as it is then, through the action's unattended path: the same engines, caps, opt-outs and
-// sending hours as a run someone clicks. Nothing here sends anything itself.
+// The unattended paths of list actions (docs/architecture/schedule-events.md, "Action events and layers"): what a
+// scheduled action event runs at its time, on the platform worker, as its creator with that person's access as it is
+// then. The same engines, caps, opt-outs and sending hours as a run someone clicks; nothing here sends anything itself.
+// The events, their schedule and the worker are scheduling/actions.ts.
 
 const text = (value: unknown) => String(value ?? "").trim();
 const object = (value: unknown): JsonObject => value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : {};
-const parse = (value: unknown, fallback: unknown) => { try { return JSON.parse(text(value)) ?? fallback; } catch { return fallback; } };
-const nowIso = () => new Date().toISOString();
-const id = (prefix: string) => `${prefix}_${randomBytes(9).toString("base64url").replace(/[^a-zA-Z0-9]/g, "x")}`;
 
-/** A run more than this late is skipped, not sent: a Merry Christmas text does not go out on January 3. */
-export const LATE_LIMIT_MS = 24 * 3_600_000;
-/** How long a worker holds a run it claimed before another may take it (a crash mid-run). */
-const LEASE_MS = 30 * 60_000;
-const MAX_PER_VIEW = 50;
 /** The rows a run reaches at most; the engines' own limits (50,000 texts, 10,000 emails) still apply. */
 const MAX_ROWS = 50_000;
 
-// ---- Shape --------------------------------------------------------------------------------------------------------
-
-const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a time like 09:00.");
-export const whenSchema = z.union([
-  z.object({ at: z.string().datetime({ offset: true }) }).strict(),
-  z.object({ yearly: z.object({ month: z.number().int().min(1).max(12), day: z.number().int().min(1).max(31), time: hhmm }).strict() }).strict()
-]);
-export type ScheduleWhen = z.infer<typeof whenSchema>;
-
-const createSchema = z.object({
-  action_id: z.string().trim().min(1).max(160),
-  input: z.record(z.unknown()).default({}),
-  label: z.string().trim().min(1).max(160),
-  when: whenSchema,
-  time_zone: z.string().trim().max(80).default(""),
-  enabled: z.boolean().default(true),
-  title: z.string().trim().max(300).default(""),
-  description: z.string().trim().max(4000).default("")
-}).strict();
-const patchSchema = z.object({
-  input: z.record(z.unknown()).optional(),
-  label: z.string().trim().min(1).max(160).optional(),
-  when: whenSchema.optional(),
-  time_zone: z.string().trim().max(80).optional(),
-  enabled: z.boolean().optional(),
-  title: z.string().trim().max(300).optional(),
-  description: z.string().trim().max(4000).optional(),
-  expected_revision: z.number().int().positive()
-}).strict();
-
-export type LastRun = { at: string; for: string; status: "done" | "skipped" | "failed"; done: number; failed: number; skipped: number; reason: string; reasons: Record<string, number>; ref: string };
-export type ScheduledAction = {
-  id: string; view_id: string; action_id: string; input: JsonObject; label: string; when: ScheduleWhen; time_zone: string;
-  enabled: boolean; created_by: string; revision: number; last_run: LastRun | null; next_run_at: string;
-  title: string; description: string; created_at: string; updated_at: string;
-};
-
-function fromRow(row: JsonObject): ScheduledAction {
-  return {
-    id: text(row.id), view_id: text(row.view_id), action_id: text(row.action_id), input: object(parse(row.input_json, {})), label: text(row.label),
-    when: parse(row.when_json, {}) as ScheduleWhen, time_zone: text(row.time_zone), enabled: Number(row.enabled) === 1, created_by: text(row.created_by),
-    revision: Number(row.revision || 1), last_run: (parse(row.last_run_json, null) as LastRun | null) || null, next_run_at: text(row.next_run_at),
-    title: text(row.title), description: text(row.description), created_at: text(row.created_at), updated_at: text(row.updated_at)
-  };
-}
-
 /** A body that does not fit is a 400 that says what is wrong, never a 500. */
-function bodyOf<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, value: unknown): T {
+export function bodyOf<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, value: unknown): T {
   const parsed = schema.safeParse(value ?? {});
-  if (!parsed.success) { const issue = parsed.error.issues[0]; throw badRequest("crm_schedule_invalid", issue ? `${issue.path.join(".") || "body"}: ${issue.message}` : "Check the scheduled action.", { issues: parsed.error.issues }); }
+  if (!parsed.success) { const issue = parsed.error.issues[0]; throw badRequest("schedule_action_invalid", issue ? `${issue.path.join(".") || "body"}: ${issue.message}` : "Check the scheduled action.", { issues: parsed.error.issues }); }
   return parsed.data;
-}
-
-// ---- When it runs -------------------------------------------------------------------------------------------------
-
-const daysIn = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
-
-/**
- * The first time this schedule runs after `after`: a one-off's own instant (or nothing once it is past), a yearly
- * one's next month/day/time in its zone. A day past the end of a month (February 29) is that month's last day.
- */
-export function nextRunAt(when: ScheduleWhen, timeZone: string, after: Date): string {
-  if ("at" in when) { const at = Date.parse(when.at); return Number.isFinite(at) && at > after.getTime() ? new Date(at).toISOString() : ""; }
-  const { month, day, time } = when.yearly;
-  const [hour, minute] = time.split(":").map(Number) as [number, number];
-  const startYear = zonedParts(after, timeZone).year;
-  for (let year = startYear; year <= startYear + 2; year++) {
-    const instant = zonedInstant(year, month, Math.min(day, daysIn(year, month)), hour, minute, timeZone);
-    if (instant.getTime() > after.getTime()) return instant.toISOString();
-  }
-  return "";
-}
-
-/** A one-off is due once, at its time; it may be saved for any future time. */
-function firstRunAt(when: ScheduleWhen, timeZone: string) {
-  const next = nextRunAt(when, timeZone, new Date());
-  if (!next) throw badRequest("crm_schedule_past", "Choose a time in the future.");
-  return next;
 }
 
 // ---- Unattended paths ---------------------------------------------------------------------------------------------
 
-type Subject = { type: "project"; project_id: string; contact_id?: string } | { type: "contact"; contact_id: string };
-type RunOutcome = { done: number; failed: number; skipped: number; reasons: Record<string, number>; ref: string; reason?: string };
-type Runner = {
+export type Subject = { type: "project"; project_id: string; contact_id?: string } | { type: "contact"; contact_id: string };
+export type RunOutcome = { done: number; failed: number; skipped: number; reasons: Record<string, number>; ref: string; reason?: string };
+export type Runner = {
   /** What one run needs in `input`; parsed when saved and again before each run. */
   input: z.ZodType<JsonObject>;
   /** May this person run it by hand? Throws a 403 (or 400) when not. Run at save and at every run. */
@@ -138,6 +56,7 @@ const sum = (reasons: Record<string, number>) => Object.values(reasons).reduce((
 const textInput = z.object({ sender_identity_id: z.string().trim().regex(/^[a-zA-Z0-9_-]{1,180}$/), template: z.string().trim().min(1).max(1600) }).strict();
 const emailInput = z.object({ subject: z.string().trim().min(1).max(300), body: z.string().trim().min(1).max(20_000), footer: z.string().trim().max(600).default("") }).strict();
 const todoInput = z.object({ title: z.string().trim().min(1).max(160), who: z.string().trim().max(200).regex(/^(|user:.+|role:.+)$/).default(""), due_days: z.number().int().min(0).max(365).optional() }).strict();
+const postInput = z.object({ text: z.string().trim().min(1).max(5000), channels: z.array(z.string().trim().min(1).max(40)).max(10).default([]) }).strict();
 const PLACEHOLDERS = /\{\{\s*(?!(?:name|first_name|last_name|company_name)\s*\}\})[^}]*\}\}/;
 
 /** The line a text goes from, checked as the person: registered, active and one they may use. */
@@ -243,14 +162,30 @@ export const UNATTENDED: Record<string, Runner> = {
     }
   }
 };
+/**
+ * A post (a marketing layer type). FirstMate has no social connection yet, so at its time the person who planned it
+ * gets a to-do with the post's text, to publish it themselves. A connection that posts replaces this run.
+ */
+const POST: Runner = {
+  input: postInput as unknown as z.ZodType<JsonObject>,
+  async check(ctx) { if (!hasPermission(ctx, "manage_projects")) throw forbidden("schedule_post_denied", "You need permission to manage projects to plan a post, because its reminder is a to-do."); },
+  async run(ctx, _subjects, input, runKey, label) {
+    const { createTodo } = await import("../work/todos.js");
+    const where = (Array.isArray(input.channels) ? input.channels : []).map(text).filter(Boolean).join(", ");
+    await createTodo(ctx.orgId, { id: `${runKey}_post`.slice(0, 160), title: `Post: ${label}`.slice(0, 160), body: `${text(input.text)}${where ? `\n\nWhere: ${where}` : ""}`, assigned_user_ids: [ctx.userId] }, ctx);
+    return { done: 1, failed: 0, skipped: 0, reasons: {}, ref: runKey };
+  }
+};
+
 export const SCHEDULABLE_ACTIONS = Object.freeze(Object.keys(UNATTENDED));
 
 // ---- Who may ------------------------------------------------------------------------------------------------------
 
-const isShared = (view: CrmView) => view.visibility !== "private";
+export const isShared = (view: CrmView) => view.visibility !== "private";
 
 /** The action as this person's catalog has it, and its unattended path; a 400 or 403 when it cannot be scheduled. */
-async function schedulable(ctx: PlatformAuthContext, actionId: string) {
+export async function schedulable(ctx: PlatformAuthContext, actionId: string) {
+  if (actionId === "post") return POST;
   const runner = UNATTENDED[actionId];
   if (!runner) throw badRequest("crm_schedule_action_unattended", "This action cannot run on its own, so it cannot be scheduled.");
   const { listActionCatalog } = await import("../platform/list-actions/service.js");
@@ -258,121 +193,6 @@ async function schedulable(ctx: PlatformAuthContext, actionId: string) {
   if (!action) throw forbidden("crm_schedule_action_unavailable", "This action is not available to you.");
   if (action.unavailable) throw forbidden("crm_schedule_action_unavailable", "You do not have permission to run this action.");
   return runner;
-}
-
-/** Saving one needs what running the action by hand needs, and for a shared view, managing company settings. */
-async function assertMaySchedule(ctx: PlatformAuthContext, view: CrmView, actionId: string, input: JsonObject) {
-  if (!hasPermission(ctx, collectionPermission(view.collection))) throw forbidden("crm_collection_denied", "You cannot see that collection.");
-  if (isShared(view) && !hasPermission(ctx, "manage_company_settings")) throw forbidden("crm_schedule_shared_denied", "Only someone who manages company settings can schedule an action on a shared view.");
-  const runner = await schedulable(ctx, actionId);
-  const parsed = runner.input.safeParse(input);
-  if (!parsed.success) throw badRequest("crm_schedule_input_invalid", parsed.error.issues[0]?.message || "Check what this action needs.", { issues: parsed.error.issues });
-  await runner.check(ctx, parsed.data);
-  return parsed.data;
-}
-/** Changing or removing one: whoever it runs as, or someone who manages company settings. */
-function assertMayChange(ctx: PlatformAuthContext, item: ScheduledAction) {
-  if (item.created_by !== ctx.userId && !hasPermission(ctx, "manage_company_settings")) throw forbidden("crm_schedule_change_denied", "Only the person who scheduled this, or someone who manages company settings, can change it.");
-}
-
-// ---- Store --------------------------------------------------------------------------------------------------------
-
-async function readRow(orgId: string, scheduleId: string) {
-  const row = await crmViewStore().prepare("SELECT * FROM crm_scheduled_actions WHERE organization_id=? AND id=?").get(orgId, text(scheduleId));
-  return row ? fromRow(row) : null;
-}
-
-export async function listScheduledActions(ctx: PlatformAuthContext, viewId: string) {
-  const view = await readView(ctx, viewId);
-  if (!hasPermission(ctx, collectionPermission(view.collection))) throw forbidden("crm_collection_denied", "You cannot see that collection.");
-  const rows = await crmViewStore().prepare("SELECT * FROM crm_scheduled_actions WHERE organization_id=? AND view_id=? ORDER BY next_run_at='' , next_run_at, created_at").all(ctx.orgId, view.id);
-  return rows.map(fromRow);
-}
-
-/** Every scheduled action on a view this person can see, due between `from` and `to` (ISO; either may be empty). */
-export async function listOrganizationScheduledActions(ctx: PlatformAuthContext, range: { from?: string; to?: string } = {}) {
-  const rows = (await crmViewStore().prepare("SELECT * FROM crm_scheduled_actions WHERE organization_id=? ORDER BY next_run_at").all(ctx.orgId)).map(fromRow);
-  const from = text(range.from), to = text(range.to), views = new Map<string, string | null>();
-  const out: Array<ScheduledAction & { view_name: string }> = [];
-  for (const item of rows) {
-    if (from && (!item.next_run_at || item.next_run_at < from)) continue;
-    if (to && item.next_run_at > to) continue;
-    if (!views.has(item.view_id)) {
-      // A view this person cannot see (or whose rows they may not see) hides its schedules.
-      const view = await readView(ctx, item.view_id).catch(() => null);
-      views.set(item.view_id, view && hasPermission(ctx, collectionPermission(view.collection)) ? view.name : null);
-    }
-    const name = views.get(item.view_id);
-    if (name !== null && name !== undefined) out.push({ ...item, view_name: name });
-  }
-  return out;
-}
-
-export async function createScheduledAction(ctx: PlatformAuthContext, viewId: string, value: unknown) {
-  const body = bodyOf(createSchema, value);
-  const view = await readView(ctx, viewId);
-  const input = await assertMaySchedule(ctx, view, body.action_id, body.input);
-  const timeZone = safeTimezone(body.time_zone, "") || await resolveOrganizationTimezone(ctx.orgId, ctx.branchId || "default");
-  const next = firstRunAt(body.when, timeZone);
-  const db = crmViewStore();
-  const count = object(await db.prepare("SELECT COUNT(*) AS total FROM crm_scheduled_actions WHERE organization_id=? AND view_id=?").get(ctx.orgId, view.id));
-  if (Number(count.total) >= MAX_PER_VIEW) throw badRequest("crm_schedule_limit", `A view can have at most ${MAX_PER_VIEW} scheduled actions.`);
-  const scheduleId = id("sched"), at = nowIso();
-  // Every automation gets a plain-English description (docs/architecture/automations-app.md); one is written when none is sent.
-  const { scheduleWhenWords, scheduledThen } = await import("../automations/inventory.js");
-  const description = body.description || `${scheduledThen(body.action_id, input, view.name)}. ${scheduleWhenWords(body.when as unknown as JsonObject, timeZone)}.`;
-  await db.prepare(`INSERT INTO crm_scheduled_actions (organization_id,id,view_id,action_id,input_json,label,when_json,time_zone,enabled,created_by,revision,last_run_json,next_run_at,lease_until,title,description,created_at,updated_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,1,'',?,'',?,?,?,?)`).run(ctx.orgId, scheduleId, view.id, body.action_id, JSON.stringify(input), body.label, JSON.stringify(body.when), timeZone,
-    body.enabled ? 1 : 0, ctx.userId, next, body.title || body.label, description, at, at);
-  return (await readRow(ctx.orgId, scheduleId))!;
-}
-
-async function readForView(ctx: PlatformAuthContext, viewId: string, scheduleId: string) {
-  const view = await readView(ctx, viewId);
-  const item = await readRow(ctx.orgId, scheduleId);
-  if (!item || item.view_id !== view.id) throw notFound("crm_schedule_not_found", "That scheduled action no longer exists.");
-  return { view, item };
-}
-
-export async function updateScheduledAction(ctx: PlatformAuthContext, viewId: string, scheduleId: string, value: unknown) {
-  const patch = bodyOf(patchSchema, value);
-  const { view, item } = await readForView(ctx, viewId, scheduleId);
-  assertMayChange(ctx, item);
-  if (patch.expected_revision !== item.revision) throw conflict("crm_schedule_changed", "This scheduled action changed since it was read. Reload it.", { revision: item.revision });
-  const changesWhat = patch.input !== undefined || patch.when !== undefined || patch.time_zone !== undefined || (patch.enabled === true && !item.enabled);
-  // Whoever changes what it does, or switches it back on, is who it runs as from then on, with their access checked now.
-  const input = changesWhat ? await assertMaySchedule(ctx, view, item.action_id, patch.input ?? item.input) : item.input;
-  const when = patch.when ?? item.when;
-  const timeZone = patch.time_zone !== undefined ? (safeTimezone(patch.time_zone, "") || item.time_zone) : item.time_zone;
-  const enabled = patch.enabled ?? item.enabled;
-  const next = patch.when !== undefined || patch.time_zone !== undefined ? firstRunAt(when, timeZone) : item.next_run_at;
-  const result = await crmViewStore().prepare(`UPDATE crm_scheduled_actions SET input_json=?, label=?, when_json=?, time_zone=?, enabled=?, created_by=?, next_run_at=?, title=?, description=?, revision=revision+1, updated_at=?
-    WHERE organization_id=? AND id=? AND revision=?`).run(JSON.stringify(input), patch.label ?? item.label, JSON.stringify(when), timeZone, enabled ? 1 : 0,
-    changesWhat ? ctx.userId : item.created_by, next, patch.title ?? item.title, patch.description ?? item.description, nowIso(), ctx.orgId, item.id, item.revision);
-  if (!result.changes) throw conflict("crm_schedule_changed", "This scheduled action changed since it was read. Reload it.");
-  return (await readRow(ctx.orgId, item.id))!;
-}
-
-export async function deleteScheduledAction(ctx: PlatformAuthContext, viewId: string, scheduleId: string, expectedRevision?: number) {
-  const { item } = await readForView(ctx, viewId, scheduleId);
-  assertMayChange(ctx, item);
-  if (expectedRevision !== undefined && expectedRevision !== item.revision) throw conflict("crm_schedule_changed", "This scheduled action changed since it was read. Reload it.", { revision: item.revision });
-  await crmViewStore().prepare("DELETE FROM crm_scheduled_actions WHERE organization_id=? AND id=?").run(ctx.orgId, item.id);
-  return { deleted: item.id };
-}
-
-/** The automations inventory reads these (automations/inventory.ts, source `scheduled_action`). */
-export async function scheduledActionsForInventory(orgId: string) {
-  const db = crmViewStore();
-  const rows = (await db.prepare("SELECT * FROM crm_scheduled_actions WHERE organization_id=? ORDER BY created_at").all(orgId)).map(fromRow);
-  const names = new Map((await db.prepare("SELECT id,name,deleted_at FROM crm_views WHERE organization_id=?").all(orgId)).map(row => [text(row.id), text(row.deleted_at) ? "" : text(row.name)]));
-  return rows.map(item => ({ ...item, view_name: names.get(item.view_id) || "" }));
-}
-/** The inventory's writer for title, description and enabled; the same revision check as PATCH. */
-export async function describeScheduledAction(auth: PlatformAuthContext, scheduleId: string, revision: number, patch: { title?: string; description?: string; enabled?: boolean }) {
-  const item = await readRow(auth.orgId, scheduleId);
-  if (!item) throw notFound("automation_not_found", "This scheduled action is no longer there.");
-  return updateScheduledAction(auth, item.view_id, item.id, { ...patch, expected_revision: revision });
 }
 
 // ---- Contact dates in range (the schedule widget's light markers) ---------------------------------------------------
@@ -426,7 +246,7 @@ export async function upcomingContactDates(ctx: PlatformAuthContext, viewId: str
 // ---- Running ------------------------------------------------------------------------------------------------------
 
 /** Every row of the view as this person sees it now, as subjects (apps/crm/actions.js subjectOf). */
-async function viewSubjects(ctx: PlatformAuthContext, view: CrmView): Promise<Subject[]> {
+export async function viewSubjects(ctx: PlatformAuthContext, view: CrmView): Promise<Subject[]> {
   const { collectionFor } = await import("./api.js");
   const result = await collectionFor(ctx, ctx.orgId, view.collection, { withMilestones: await can(ctx, "crm.funnel").catch(() => false) });
   const subjects: Subject[] = [];
@@ -440,73 +260,4 @@ async function viewSubjects(ctx: PlatformAuthContext, view: CrmView): Promise<Su
     if (offset + 1000 >= page.total) break;
   }
   return subjects;
-}
-
-/** Why a run did not happen, as a skipped last run. */
-class Skip extends Error {}
-
-/** Runs one claimed schedule as its creator. Never throws: what happened is the last run. */
-async function runOne(orgId: string, item: ScheduledAction, dueAt: string, now: Date): Promise<LastRun> {
-  const base = { at: now.toISOString(), for: dueAt, done: 0, failed: 0, skipped: 0, reasons: {}, ref: "" };
-  try {
-    if (now.getTime() - Date.parse(dueAt) > LATE_LIMIT_MS) throw new Skip("It was more than a day late, so it was not run.");
-    let ctx: PlatformAuthContext;
-    try { ctx = await backgroundAuthContext(orgId, item.created_by); }
-    catch { throw new Skip("The person who scheduled it no longer has an account here."); }
-    if (!await can(ctx, "crm.views").catch(() => false)) throw new Skip("The CRM is not available to the person who scheduled it.");
-    let view: CrmView;
-    try { view = await readView(ctx, item.view_id); } catch { throw new Skip("The view no longer exists, or the person who scheduled it can no longer see it."); }
-    if (!hasPermission(ctx, collectionPermission(view.collection))) throw new Skip("The person who scheduled it can no longer see these rows.");
-    if (isShared(view) && !hasPermission(ctx, "manage_company_settings")) throw new Skip("The person who scheduled it no longer manages company settings, which a shared view needs.");
-    let runner: Runner, input: JsonObject;
-    try {
-      runner = await schedulable(ctx, item.action_id);
-      input = runner.input.parse(item.input);
-      await runner.check(ctx, input);
-    } catch (error) {
-      if (error instanceof PlatformError || error instanceof z.ZodError) throw new Skip(error instanceof PlatformError && error.message ? `The action can no longer run: ${error.message}` : "The action can no longer run as it was saved.");
-      throw error;
-    }
-    const subjects = await viewSubjects(ctx, view);
-    if (!subjects.length) return { ...base, status: "skipped", reason: "The view had no rows." };
-    const runKey = `crm-sched-${item.id}-${Date.parse(dueAt).toString(36)}`.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 120);
-    const outcome = await runner.run(ctx, subjects, input, runKey, item.label);
-    return { ...base, ...outcome, status: outcome.done ? (outcome.failed ? "failed" : "done") : outcome.failed ? "failed" : "skipped", reason: outcome.reason || "" };
-  } catch (error) {
-    if (error instanceof Skip) return { ...base, status: "skipped", reason: error.message };
-    console.error("crm scheduled action failed", { organization_id: orgId, id: item.id, error: error instanceof Error ? error.message : String(error) });
-    return { ...base, status: "failed", reason: error instanceof PlatformError && error.message ? error.message : "It could not run. Try again or change it." };
-  }
-}
-
-/**
- * Runs every enabled schedule whose time has come, each once: a worker claims it by its revision and due time
- * before running, then records the run and moves `next_run_at` on (a yearly one to next year, a one-off to none).
- * Called from the work scheduler's minute sweep (work/scheduler.ts) on the platform worker.
- */
-export async function runDueScheduledActions(now = new Date()) {
-  const db = crmViewStore();
-  const at = now.toISOString();
-  const due = (await db.prepare("SELECT * FROM crm_scheduled_actions WHERE enabled=1 AND next_run_at<>'' AND next_run_at<=? AND (lease_until='' OR lease_until<?) ORDER BY next_run_at LIMIT 50").all(at, at));
-  let ran = 0;
-  for (const row of due) {
-    const orgId = text(row.organization_id), item = fromRow(row), dueAt = item.next_run_at;
-    const claim = await db.prepare("UPDATE crm_scheduled_actions SET lease_until=? WHERE organization_id=? AND id=? AND revision=? AND next_run_at=? AND enabled=1 AND (lease_until='' OR lease_until<?)")
-      .run(new Date(now.getTime() + LEASE_MS).toISOString(), orgId, item.id, item.revision, dueAt, at);
-    if (!claim.changes) continue;
-    const lastRun = await runOne(orgId, item, dueAt, now);
-    const next = nextRunAt(item.when, item.time_zone, new Date(Math.max(now.getTime(), Date.parse(dueAt))));
-    await db.prepare("UPDATE crm_scheduled_actions SET last_run_json=?, next_run_at=?, lease_until='', revision=revision+1, updated_at=? WHERE organization_id=? AND id=?")
-      .run(JSON.stringify(lastRun), next, nowIso(), orgId, item.id);
-    ran++;
-  }
-  return ran;
-}
-
-let sweeping = false;
-/** One sweep at a time in this process; the claim keeps two processes off one schedule. */
-export async function sweepScheduledActions() {
-  if (sweeping) return 0;
-  sweeping = true;
-  try { return await runDueScheduledActions(); } finally { sweeping = false; }
 }

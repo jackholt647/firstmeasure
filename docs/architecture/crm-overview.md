@@ -523,30 +523,26 @@ version, so the next master is built with it.
 
 ## Schedule widget and scheduled actions
 
-A scheduled action runs one list action on a view's rows at a time:
+A scheduled action is an **action event** on the one schedule
+([schedule events](schedule-events.md#action-events-and-layers)): a text, email or to-do for the
+leads of a view, one lead, or a social media post, at a date and time, once or repeating. The
+event types are config library data (kind `schedule_layer`); Scheduling shows them as layers.
 
-```ts
-{ id, view_id, action_id, input, label,                   // label: "Merry Christmas text"
-  when: { at: string /* ISO */ } | { yearly: { month: 1..12, day: 1..31, time: "HH:MM" } },
-  time_zone: string,                                        // the organization's by default
-  enabled: boolean, created_by: string, revision: number,
-  last_run?: { at, done, failed, skipped }, next_run_at: string }
-```
-
-- Stored in the CRM SQL store (new table, bump the store's `schemaVersion`). Routes under
-  `/v1/crm/organizations/:orgId/views/:viewId/scheduled-actions` (GET list, POST, PATCH with
-  `expected_revision`, DELETE), declared in the CRM access table; creating one needs what running
-  the action by hand needs plus `manage_company_settings` for a shared view.
-- It runs on the platform worker at `next_run_at`, as its creator with **fresh authorization**
-  (the creator's current access, the rows the view gives them then), through the list action's
-  unattended handler, with the same caps, opt-outs and quiet hours as a clicked run. A view or
-  action that no longer exists, or a creator who lost access, skips the run and says why.
-- The automations inventory lists each one (source `scheduled_action`, group = the view), with
-  title, description and words like any other entry.
-- **Schedule widget**: a horizontal time axis (now → the next ~90 days, scrollable; `agenda` style
-  is a list by date) with the view's scheduled actions as markers, the count of rows each would
-  reach today, and contact date automations that fall in range (birthdays) as light markers.
-  "Schedule an action" opens the list action picker for this view plus a date/time and once/yearly.
+- **Schedule widget** (`libraries/apps/crm/overview-schedule.js`): a mini week calendar, Monday to
+  Sunday. Click a day (or its +) to place an action: pick what (the layers' types, each with its
+  automation mark and colour), what it says, the time and how often. Drag an item to another day to
+  move it (one occurrence of a repeating one); click it to change, pause or delete it. Previous and
+  next week slide; a swipe or a sideways trackpad scroll pages; the range opens a date picker;
+  "Repeating" in the header row plans a repeating one. Contact date automations of the view's rows
+  (birthdays) are light chips. The `agenda` style lists the next four weeks.
+- Actions placed here reach everyone in **this view** (its rows when it runs); a post reaches no one.
+  An action for one lead is placed from the lead and sits on its project.
+- Routes: `GET /v1/crm/organizations/:orgId/schedule-actions?from&until` (at most 62 days;
+  `view_id` + `dates=<days>` adds contact dates), `POST`, `PATCH /:actionId` (with
+  `expected_revision`; `start_at`, plus `event_id` to move one occurrence), `DELETE /:actionId`;
+  `GET /schedule-layers`, `PUT /schedule-layers/:layerId` (departments; company settings).
+- The automations inventory lists each one (source `scheduled_action`, group = its view, or
+  "Scheduled actions" for a post), with title, description and words like any other entry.
 
 ## Summary, list and automations widgets
 

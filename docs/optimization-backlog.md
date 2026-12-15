@@ -1273,7 +1273,7 @@ finished projects (hundreds), and the read runs once per portal view, not on a t
 ## Schedule widget contact dates read the view and every contact
 
 **Today.** The CRM overview's schedule widget asks for contact date automations in range
-(`GET .../views/:viewId/scheduled-actions?dates=<days>`, `upcomingContactDates` in `crm/scheduled-actions.ts`): when
+(`GET .../schedule-actions?view_id=&dates=<days>`, `upcomingContactDates` in `crm/scheduled-actions.ts`): when
 the organization has a rule on a contact date, it reads the view's rows and every contact, then counts per day in code.
 It runs once each time the widget loads.
 
@@ -1283,6 +1283,19 @@ for the range and joined to the view's contact ids.
 **Why it can wait.** It runs only for organizations with a contact date rule, once per widget load, and reads what the
 view's own query already reads.
 
+
+## The scheduled action sweep reads a day of schedule per organization every minute
+
+**Today.** `runDueActionEvents` (`scheduling/actions.ts`, [schedule events](architecture/schedule-events.md#action-events-and-layers))
+runs each minute on the platform worker and, for every organization with a planned action, reads the schedule over the
+last day and an hour through `readScheduleRange`. With the event index complete that is a small indexed read; before the
+backfill (and on file storage) it reads every project of those organizations.
+
+**Where the change goes.** A due-time column on the index rows for action events (or a per-organization next-due time
+kept by the sweep), so organizations with nothing due are skipped without a read.
+
+**Why it can wait.** Only organizations that planned an action are read, dev and production run the index, and the read
+is the same range read the calendar uses.
 
 ## Payroll's Past list reads 100 runs with every payee
 
