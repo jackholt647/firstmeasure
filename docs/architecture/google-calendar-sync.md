@@ -57,6 +57,14 @@ and nothing in.
   **Google Calendar API** enabled, the scopes `calendar.app.created` and `userinfo.email` on its consent screen, and
   the redirect URI `<origin>/v1/integrations/google-calendar/oauth/callback`. Without them Settings offers only the
   sample calendar (development hosts) or says sign-in is not set up.
+- **Google Cloud is set up once for every host (2026-12-14).** Project `firstmate-493422`, OAuth client "FirstMate
+  Client" (the one Gmail uses): Calendar API on; both scopes declared (non-sensitive, so no scope review and no user
+  cap); redirect URIs registered for `https://app.1m8.ai` and `https://dev.1m8.ai`; audience External, publishing
+  status In production; branding home `https://1m8.ai/`, privacy `/privacy/`, terms `/terms/`. A host needs only
+  server config: copy `gmail_client_id` and `gmail_client_secret` (collection `server_config` in
+  `internal_documents`) from production host to host, never through a terminal or chat, and set
+  `CONNECTIONS_PUBLIC_ORIGIN`. Dev got its copy this way on 2026-12-14. A new public origin (another host name) is the
+  only change that needs Google Cloud again: its callback must be added to the client.
 - **Sample calendar** (development and test hosts only): stands in for Google with its ids, `updated`, sync tokens and
   deleted events, stored beside the account. Its view in Settings plays the part of Google Calendar: add, change or
   delete an event there, then **Sync now**.
