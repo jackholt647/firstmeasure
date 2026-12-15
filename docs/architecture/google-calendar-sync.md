@@ -37,6 +37,19 @@ writers.
 - **Deleted, cancelled, unscheduled or unassigned here** removes it from Google. An event that only ages out of the
   range stays in Google as it was.
 
+## What to share
+
+Planned actions (scheduled texts, emails, to-dos and posts; [schedule events](schedule-events.md), "Action events
+and layers") belong to a schedule layer. A connection has one switch per layer, chosen when connecting and changed
+later in Settings › Connections, kept on the connection as `layers` (`{ sales: true, marketing: false }`). A layer
+the person never chose uses its config library default, `google_calendar` on the `schedule_layer` entry: `follow`
+shares it by the connection's own choice, `off` keeps it out. Marketing is `off`; sales actions `follow`.
+
+An action event is assigned to nobody, so with "Events I'm on" it is the person's when they planned it
+(`created_by_user_id`); with "Every event I can see" every shared one goes, within the person's departments. Events
+that are not actions are not affected. A change applies on the next sync (the settings page starts one): events no
+longer shared are taken off the Google calendar, as when someone is taken off an event.
+
 ## Conflicts and refusals
 
 Each link keeps a hash of the payload we last wrote (`ours`) and of the editable fields Google last had (`pushed`), so

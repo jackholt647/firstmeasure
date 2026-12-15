@@ -36,6 +36,12 @@ const schema = z.object({
   icon: z.string().regex(/^fa-(solid|regular|brands) fa-[a-z0-9-]{1,40}$/),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   order: z.number().int().min(0).max(1000).default(100),
+  /**
+   * Whether a new Google Calendar connection shares this layer's events (integrations/google-calendar.ts): `follow`
+   * shares them by the connection's own choice (events I'm on, or every event I can see), `off` keeps them out until
+   * the person switches the layer on in Settings › Connections.
+   */
+  google_calendar: z.enum(["follow", "off"]).default("follow"),
   types: z.array(typeSchema).min(1).max(20)
 }).strict();
 export type ScheduleLayer = z.infer<typeof schema>;

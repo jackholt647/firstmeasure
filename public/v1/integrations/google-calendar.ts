@@ -83,7 +83,7 @@ const SCHEDULE_MANAGE = "manage_schedule|manage_projects";
 export function publicAccount(account: Obj) {
   return {
     id: account.id, revision: account.revision, mode: account.mode, status: account.status, enabled: account.enabled === true,
-    events: account.events === "all" ? "all" : "mine", googleEmail: account.googleEmail || "", calendarName: account.calendarName || "",
+    events: account.events === "all" ? "all" : "mine", layers: layerChoices(account), googleEmail: account.googleEmail || "", calendarName: account.calendarName || "",
     calendarUrl: account.calendarId && account.mode === "google" ? `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(text(account.calendarId))}` : "",
     lastSyncAt: account.lastSyncAt || "", nextSyncAt: account.nextSyncAt || "", lastError: account.lastError || "",
     counts: object(account.counts), notices: Array.isArray(account.notices) ? account.notices.slice(-10) : [], connectedAt: account.connectedAt || ""
@@ -98,13 +98,45 @@ async function requireOwnAccount(ctx: PlatformAuthContext) {
   return found;
 }
 
-export async function calendarState(ctx: PlatformAuthContext) {
-  const config = await googleCalendarConfig(), account = await ownAccount(ctx);
-  return { configured: { oauth: config.oauthConfigured }, samplesAllowed: samplesAllowed(), canSyncAll: hasPermission(ctx, SCHEDULE_VIEW), canEdit: hasPermission(ctx, SCHEDULE_MANAGE), account: account ? publicAccount(account) : null };
+// ── Schedule layers (docs/architecture/google-calendar-sync.md, "What to share") ─────────────────────────────────
+// Action events (scheduled texts, emails, to-dos, posts) belong to a schedule layer. A connection keeps the person's
+// own on/off per layer in `layers`; a layer they never chose uses its library default (`google_calendar`: follow
+// shares it like any event, off keeps it out). A change reaches Google on the next sync: an event no longer shared is
+// taken off the calendar there, like one no longer assigned to them.
+
+async function scheduleLayerList() {
+  const { libraryEntries } = await import("../config-library/library.js");
+  const { SCHEDULE_LAYER } = await import("../config-library/kinds/schedule_layer.js");
+  return libraryEntries<Obj>(SCHEDULE_LAYER)
+    .map((entry) => ({ id: entry.id, title: text(entry.data.title), icon: text(entry.data.icon), color: text(entry.data.color), order: Number(entry.data.order ?? 100), shared_by_default: entry.data.google_calendar !== "off" }))
+    .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+}
+function layerChoices(account: Obj): Record<string, boolean> {
+  const out: Record<string, boolean> = {};
+  for (const [id, on] of Object.entries(object(account.layers))) if (typeof on === "boolean") out[id] = on;
+  return out;
+}
+/** The layers whose events this connection shares. */
+async function sharedLayers(account: Obj) {
+  const choices = layerChoices(account);
+  return new Set((await scheduleLayerList()).filter((layer) => choices[layer.id] ?? layer.shared_by_default).map((layer) => layer.id));
+}
+async function checkedLayers(raw: Record<string, boolean> | undefined) {
+  if (!raw) return undefined;
+  const known = new Set((await scheduleLayerList()).map((layer) => layer.id));
+  const unknown = Object.keys(raw).filter((id) => !known.has(id));
+  if (unknown.length) throw badRequest("google_calendar_layer", `There is no schedule layer ${unknown.join(", ")}.`);
+  return raw;
 }
 
-const connectSchema = z.object({ mode: z.enum(["google", "sample"]).default("google"), events: z.enum(["mine", "all"]).default("mine") }).strict();
-const updateSchema = z.object({ events: z.enum(["mine", "all"]).optional(), enabled: z.boolean().optional(), expectedRevision: z.number().int().optional() }).strict();
+export async function calendarState(ctx: PlatformAuthContext) {
+  const config = await googleCalendarConfig(), account = await ownAccount(ctx);
+  return { configured: { oauth: config.oauthConfigured }, samplesAllowed: samplesAllowed(), layers: await scheduleLayerList(), canSyncAll: hasPermission(ctx, SCHEDULE_VIEW), canEdit: hasPermission(ctx, SCHEDULE_MANAGE), account: account ? publicAccount(account) : null };
+}
+
+const layersSchema = z.record(z.string().regex(/^[a-z][a-z0-9_]{1,59}$/), z.boolean());
+const connectSchema = z.object({ mode: z.enum(["google", "sample"]).default("google"), events: z.enum(["mine", "all"]).default("mine"), layers: layersSchema.optional() }).strict();
+const updateSchema = z.object({ events: z.enum(["mine", "all"]).optional(), layers: layersSchema.optional(), enabled: z.boolean().optional(), expectedRevision: z.number().int().optional() }).strict();
 
 export async function connectCalendar(ctx: PlatformAuthContext, raw: unknown) {
   const input = connectSchema.parse(raw ?? {});
@@ -120,7 +152,8 @@ export async function connectCalendar(ctx: PlatformAuthContext, raw: unknown) {
     throw conflict("google_calendar_connected", "Disconnect your current calendar first.");
   }
   const key = newId("gcal"), time = now();
-  const base: Obj = { mode: input.mode, owner: ctx.userId, branchId: text(ctx.branchId) || "default", events: input.events, connectedAt: time, counts: {}, notices: [],
+  const layers = await checkedLayers(input.layers) || {};
+  const base: Obj = { mode: input.mode, owner: ctx.userId, branchId: text(ctx.branchId) || "default", events: input.events, layers, connectedAt: time, counts: {}, notices: [],
     status: input.mode === "sample" ? "active" : "authorizing", enabled: input.mode === "sample", nextSyncAt: time };
   if (input.mode === "sample") Object.assign(base, { calendarId: `sample_${key}`, calendarName: await calendarTitle(ctx.orgId), googleEmail: "sample@calendar.invalid" });
   const saved = await save(ctx.orgId, GOOGLE_CALENDAR_KIND, key, base, 0);
@@ -132,8 +165,9 @@ export async function updateCalendar(ctx: PlatformAuthContext, raw: unknown) {
   const current = await requireOwnAccount(ctx);
   if (input.events === "all" && !hasPermission(ctx, SCHEDULE_VIEW)) throw forbidden("google_calendar_all", "Only people who can see the whole schedule can sync every event.");
   if (input.enabled && current.status !== "active") throw conflict("google_calendar_not_ready", "Finish signing in to Google first.");
+  const layers = await checkedLayers(input.layers);
   const { id: key, revision, ...rest } = current;
-  return publicAccount(await save(ctx.orgId, GOOGLE_CALENDAR_KIND, text(key), { ...rest, ...(input.events ? { events: input.events } : {}), ...(input.enabled !== undefined ? { enabled: input.enabled } : {}), nextSyncAt: now() }, input.expectedRevision ?? Number(revision)));
+  return publicAccount(await save(ctx.orgId, GOOGLE_CALENDAR_KIND, text(key), { ...rest, ...(input.events ? { events: input.events } : {}), ...(layers ? { layers: { ...layerChoices(current), ...layers } } : {}), ...(input.enabled !== undefined ? { enabled: input.enabled } : {}), nextSyncAt: now() }, input.expectedRevision ?? Number(revision)));
 }
 
 /** Stops syncing and forgets the Google tokens. The calendar stays in the person's Google account; they can delete it there. */
@@ -444,12 +478,22 @@ async function ourEvents(org: string, acct: Obj, ctx: PlatformAuthContext): Prom
   const from = Date.now() - PAST_DAYS * 86_400_000, until = Date.now() + FUTURE_DAYS * 86_400_000;
   const range = await readScheduleRange(org, from, until);
   const all = acct.events === "all" && hasPermission(ctx, SCHEDULE_VIEW);
-  let mine: (event: Obj) => boolean = () => true;
+  let assigned: (event: Obj) => boolean = () => true;
   if (!all) {
     const { activeResourceGroupIdsForUser } = await import("../workforce/assignment_scope.js");
     const keys = new Set([`organization_user:${text(acct.owner).toLowerCase()}`, ...[...await activeResourceGroupIdsForUser(org, text(acct.owner)).catch(() => new Set<string>())].map(id => `resource_group:${id.toLowerCase()}`)]);
-    mine = event => eventAssigneeKeys(event).some(key => keys.has(key));
+    assigned = event => eventAssigneeKeys(event).some(key => keys.has(key));
   }
+  // An action event (a scheduled text, email, to-do or post) goes out only when its layer is shared, and is the
+  // person's own when they planned it: it is assigned to nobody.
+  const layers = await sharedLayers(acct);
+  const owner = text(acct.owner).toLowerCase();
+  const mine = (event: Obj) => {
+    const layer = text(event.schedule_layer);
+    if (!layer) return assigned(event);
+    if (!layers.has(layer)) return false;
+    return all || text(event.created_by_user_id).toLowerCase() === owner || assigned(event);
+  };
   const out = new Map<string, OurEvent>();
   for (const project of range.projects) {
     const data = object(project.data);
