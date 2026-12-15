@@ -1,11 +1,11 @@
 {
   "kind": "capability_defaults",
   "id": "platform",
-  "revision": 3,
-  "sha256": "8bb8f66261a0a828d4704ca052c5d1cdf159cb9c250e5399e742b629bc284743",
+  "revision": 4,
+  "sha256": "62db4e216060e3ea1ea00712f1ecab6818fa0b07b574377f4f65e7bc16f34e79",
   "title": "Capability defaults",
-  "updated_at": "2026-11-03T22:44:19.023Z",
-  "updated_by": "key:ck_7897b5259beb4fa3 agents:jack-pc",
+  "updated_at": "2026-12-15T01:54:28.525Z",
+  "updated_by": "agent: Google Calendar sync (Jack, 2026-12-14)",
   "data": {
     "values": {
       "platform.collaboration": true,
@@ -25,6 +25,7 @@
       "platform.my_settings": false,
       "platform.left_column_settings": false,
       "platform.connections": false,
+      "platform.google_calendar": true,
       "platform.company_extended_palette": false,
       "platform.company_business_address": false,
       "platform.company_advanced_logos": false,

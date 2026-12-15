@@ -357,6 +357,11 @@ one-line chip shows the count and the badge icon; a timed chip gives the faces a
 line of their own. While placing, the draft chip and the placement banner show
 the draft's warnings as the save would find them.
 
+## Google Calendar
+
+A person's events can be kept in step with a Google calendar, both ways; edits from Google come in through the
+writers above as that person. See [Google Calendar sync](google-calendar-sync.md).
+
 ## Not built
 
 No screen lets someone accept a roster warning: a save keeps

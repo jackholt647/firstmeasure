@@ -670,6 +670,10 @@ export function startIntegrationScheduler() {
   let polling=false;
   const lsaTimer=setInterval(()=>{if(polling)return;polling=true;void runPlatformTask("google-lsa",60000,async()=>(await import("./google-lsa.js")).googleLsaTick()).catch(()=>undefined).finally(()=>{polling=false;});},60000);
   lsaTimer.unref();
+  // Google Calendar two-way sync (google-calendar.ts): due accounts, a few per tick.
+  let calendars=false;
+  const calendarTimer=setInterval(()=>{if(calendars)return;calendars=true;void runPlatformTask("google-calendar",30000,async()=>(await import("./google-calendar.js")).googleCalendarTick()).catch(()=>undefined).finally(()=>{calendars=false;});},30000);
+  calendarTimer.unref();
   let importing=false;
   const leadTimer=setInterval(()=>{if(importing)return;importing=true;void runPlatformTask("integration-leads",5000,integrationLeadTick).catch(()=>undefined).finally(()=>{importing=false;});},5000);
   leadTimer.unref();
@@ -680,6 +684,7 @@ export function startIntegrationScheduler() {
     clearInterval(syncTimer);
     clearInterval(leadTimer);
     clearInterval(lsaTimer);
+    clearInterval(calendarTimer);
   };
 }
 

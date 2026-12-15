@@ -706,6 +706,15 @@ with capacity from the assignee's units; what an overlap does (`warn`, `block`,
 `tests/schedule-events.test.ts` and `tests/scheduling-event-writes.test.ts` for
 changes here.
 
+## Google Calendar sync
+
+Read [Google Calendar sync](docs/architecture/google-calendar-sync.md) before
+changing how schedule events reach Google Calendar or come back from it. It is
+per person, behind `platform.google_calendar`, in Settings › Connections. Edits
+from Google go through the ordinary event writers as that person, never around
+them; FirstMate only touches the calendar it made (`calendar.app.created`). Run
+`tests/google-calendar.test.ts` for changes here.
+
 ## Automations
 
 Read [automation authoring](docs/architecture/automation-authoring.md) before

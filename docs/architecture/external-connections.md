@@ -34,6 +34,9 @@ and `integration-descriptions` lanes. Sync rotates through due resources in boun
 batches so slow provider I/O cannot hold up event-driven automations. Single-host development uses the same
 leased jobs through a local timer; web-only cluster hosts do not start it.
 
+Built-in connections that need the platform's own OAuth client or domain writers are host adapters beside this
+layer: Google Local Services Ads ([lead import](lead-import.md)) and [Google Calendar sync](google-calendar-sync.md).
+
 ## Definition, installation and credentials are separate
 
 - **Connector version:** immutable, content-addressed instructions for requests,

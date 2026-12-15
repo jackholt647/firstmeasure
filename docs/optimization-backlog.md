@@ -20,6 +20,22 @@ obligations the same way.
 **Why it can wait.** It runs once per project opened, not on a timer, and an organization's obligations and legacy
 proposals are a few hundred rows.
 
+## Google Calendar sync reconciles a year of schedule on every pass
+
+**Today.** Each sync of one person's Google Calendar (`syncAccount` in `integrations/google-calendar.ts`) reads the
+schedule range from a week back to a year ahead (`readScheduleRange`), maps every event to its Google payload and
+compares hashes with the stored links, which it lists from the organization's `google-calendar-link` objects. It runs
+every two minutes per connected person. Our own changes reach Google only on that pass, so they take up to two
+minutes. Google's changes are read with a sync token (only what changed), but also on that timer, not pushed.
+
+**Where the change goes.** Mark an account dirty from the event writers (or the schedule index's write) for the people
+on the changed event and push only those events; keep links in a table indexed by account; subscribe to Google push
+notifications (`events.watch`) so Google's edits arrive at once and the timer becomes a fallback.
+
+**Why it can wait.** The range read uses the schedule event index, a person is on a few hundred events a year, and
+writes to Google happen only for events whose payload changed. Organizations syncing every event for many people
+would be the first to need it.
+
 ## A lowered owner lists their organization's users on each request
 
 **Today.** `restoreOwnerWithoutSuperAdmin` in `platform/auth.ts` (FM-353) lists the organization's users on every

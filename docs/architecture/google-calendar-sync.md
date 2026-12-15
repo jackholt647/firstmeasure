@@ -1,0 +1,80 @@
+# Google Calendar sync
+
+Each person can keep their FirstMate schedule and a Google calendar in step, both ways. It is a built-in connection
+in **Settings › Connections** (the Google Calendar card), behind the organization switch `platform.google_calendar`
+(on by default, under `platform.connections`, which must be on for the Connections tab to show). The code is
+`public/v1/integrations/google-calendar.ts`; the card and its view are in `libraries/apps/settings/connections.js`
+(`mountGoogleCalendar`). It is a host adapter like Google Local Services Ads ([external connections](external-connections.md)),
+not a tenant-authored connector: it uses the platform's Google OAuth client and writes through the schedule's own
+writers.
+
+## What it does
+
+- **One connection per person.** Anyone in an organization with the switch can connect their own Google account; no
+  company permission is needed, because it only shows them what they can already see and changes only what they can
+  already change. A person chooses **Events I'm on** (default) or, if they may see the schedule
+  (`manage_schedule|manage_projects|view_projects`), **Every event I can see** (with the calendar's department rule).
+- **Its own calendar.** On sign-in FirstMate makes a calendar named after the company (`<Company> (FirstMate)`) in the
+  person's Google account. The scope is `calendar.app.created`: FirstMate can see and change only calendars it made,
+  never the person's other calendars. Disconnecting forgets the tokens; the calendar stays in Google until they
+  delete it there. Reconnecting reuses it if Google still has it.
+- **Out.** Every event in range (a week back to a year ahead) that the person is on (directly, through
+  `assigned_user_ids`, or through an active group they are a member of) is written as a Google event that wraps ours:
+  the title, time and notes (`description`/`notes`) are the editable part; the location is the project's address; the
+  description adds, below a `──────── FirstMate ────────` line, the project, customer, type, people, equipment, the
+  list it is for and a link that opens the project. Our ids are kept in the event's private extended properties. Google
+  event ids are derived from the account and our event, so a retried insert finds the first.
+- **In.** The platform worker reads the calendar's changes with a sync token. A change to an event's title, time
+  (including all-day, in the organization's local days) or the notes above the line is written back through
+  `saveProjectScheduleEvent` or `saveCalendarEventDocument` as the person, inside
+  `withChangeSource({ kind: "person", tool: "google_calendar" })`. Permissions, department rules, locks, overlap and
+  roster checks, project history, confirmations and notifications therefore apply exactly as for a change made in
+  FirstMate. Location and the text below the line are ours and are rewritten on the next push.
+- **Made in Google.** An event added to the calendar in Google becomes a floating calendar event assigned to the
+  person (`source: "google_calendar"`), and is then wrapped like any other. Repeating Google events are not brought in.
+- **Deleted in Google.** One that was made in Google is cancelled here. One of ours only leaves that calendar (its link
+  is marked `removed_in_google` and it is not put back); the job stays on the schedule.
+- **Deleted, cancelled, unscheduled or unassigned here** removes it from Google. An event that only ages out of the
+  range stays in Google as it was.
+
+## Conflicts and refusals
+
+Each link keeps a hash of the payload we last wrote (`ours`) and of the editable fields Google last had (`pushed`), so
+our own writes coming back are not mistaken for edits. When both sides changed since the last sync, the newer one wins
+(Google's `updated` against our event's `updated_at`). A change from Google that FirstMate refuses (the event is
+locked, the person cannot change the schedule, an overlap set to `block`) is undone: our version is written back to
+Google and a note is shown on the card ("Recent notes"). Someone who cannot change the schedule gets their events out
+and nothing in.
+
+## Running it
+
+- The worker lane `google-calendar` (`startIntegrationScheduler` in `integrations/jobs.ts`) runs every 30 s and syncs
+  up to five due accounts; each syncs every two minutes, sooner after **Sync now**, a settings change or a full write
+  budget (150 Google writes per pass). Failures back off exponentially up to six hours. With the switch off an account
+  waits and carries on when it is turned on again.
+- Google sign-in uses the platform's Google OAuth client: `google_calendar_client_id`/`_secret` in server config, or
+  Gmail's (`gmail_client_id`/`_secret`), plus `CONNECTIONS_PUBLIC_ORIGIN`. The client's Google Cloud project needs the
+  **Google Calendar API** enabled, the scopes `calendar.app.created` and `userinfo.email` on its consent screen, and
+  the redirect URI `<origin>/v1/integrations/google-calendar/oauth/callback`. Without them Settings offers only the
+  sample calendar (development hosts) or says sign-in is not set up.
+- **Sample calendar** (development and test hosts only): stands in for Google with its ids, `updated`, sync tokens and
+  deleted events, stored beside the account. Its view in Settings plays the part of Google Calendar: add, change or
+  delete an event there, then **Sync now**.
+
+## Routes
+
+All under `/v1/integrations/organizations/:orgId/google-calendar`, signed in, with the switch, CSRF on writes, and
+always the caller's own account: `GET` (state), `POST` (connect: `{ mode: google|sample, events: mine|all }`),
+`PATCH` (`{ events?, enabled? }`), `DELETE` (disconnect), `POST /authorize`, `POST /sync`, and for the sample calendar
+`GET|POST /sample/events`, `PATCH|DELETE /sample/events/:eventId`. The OAuth callback is
+`/v1/integrations/google-calendar/oauth/callback`; its single-use state names the organization and person, and the
+session must be theirs.
+
+## Not built
+
+Google push notifications (changes arrive on the two-minute timer), pushing our changes the moment they are saved
+([optimization backlog](../optimization-backlog.md#google-calendar-sync-reconciles-a-year-of-schedule-on-every-pass)),
+repeating events, changing who is on an event from Google, a "put it back" for events deleted from the calendar, and
+reading a person's other Google calendars as busy time for appointment slots.
+
+Run `tests/google-calendar.test.ts` for changes here.
