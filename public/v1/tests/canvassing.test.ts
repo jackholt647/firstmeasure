@@ -651,3 +651,127 @@ test("the Canvasser pay plan pays appointments held, a share of the sale and a w
   // The share of the sale waits for the project to be sold (and for project indexing): nothing is paid as zero.
   assert.equal(byRule("canvasser_commission_sold"), 0);
 });
+
+// --- Door-knocking lists (the list action door_knocking_list) --------------------------------------------------------
+
+test("a door-knocking list places leads at their map points, says why the rest are left out, and knocks tick it off on the lead", async () => {
+  const { setProjectGeocoder, projectLocationsIdle } = await import("../projects/location.js");
+  const points: Record<string, { lat: number; lng: number }> = {
+    "1 elm street, seattle": { lat: 47.6101, lng: -122.3301 },
+    "3 elm street, seattle": { lat: 47.6103, lng: -122.3303 },
+    "5 elm street, seattle": { lat: 47.6105, lng: -122.3305 }
+  };
+  setProjectGeocoder(async (address) => {
+    const point = points[address.trim().toLowerCase()];
+    return point ? { status: "found", ...point } : { status: "not_found" };
+  });
+  try {
+    const owner = createSessionClient();
+    const { orgId } = await register(owner);
+    const base = `/v1/canvassing/organizations/${orgId}`;
+    const lead = async (address: string, name: string) => {
+      const created = await owner.request("POST", `/v1/platform/organizations/${orgId}/leads`, {
+        branch_id: "default", source_kind: "embedded_form", ...(address ? { address } : {}), contacts: [{ name, email: `${name.toLowerCase().replace(/\W+/g, ".")}@example.test` }], summary: "Lead"
+      });
+      return { project_id: String(created.project.id), contact_id: String(created.contacts[0].id) };
+    };
+    const one = await lead("1 Elm Street, Seattle", "Ada One");
+    const three = await lead("3 Elm Street, Seattle", "Bo Three");
+    const five = await lead("5 Elm Street, Seattle", "Cy Five");
+    const nowhere = await lead("9 Nowhere Road, Atlantis", "Di Nowhere");
+    const blank = await lead("", "Ed Blank");
+    await projectLocationsIdle();
+    const { createContact } = await import("../contacts/records.js");
+    const loner = await createContact(orgId, { name: "Fay Loner", branch_ids: ["default"] });
+
+    // Someone at 5 Elm asked not to be knocked again before the list was made.
+    await owner.request("POST", `${base}/knocks`, knockBody({ door: { ...points["5 elm street, seattle"], address: "5 Elm Street, Seattle" }, outcome_id: "do_not_knock" }));
+    // A cold door at 3 Elm already exists: the lead takes it.
+    const cold = await owner.request("POST", `${base}/knocks`, knockBody({ door: { ...points["3 elm street, seattle"], address: "3 Elm Street, Seattle" }, outcome_id: "not_home" }));
+    assert.equal(cold.door.project_id, "");
+
+    const rep = await createRep(owner, orgId, "lister");
+    const other = await createRep(owner, orgId, "other");
+    const people = await owner.request("GET", `${base}/door-lists/assignees`);
+    assert.ok(people.assignees.some((a: any) => a.key === `organization_user:${rep.userId}`), "people of the organization are offered");
+    const forbidden = await rep.client.raw("POST", `${base}/door-lists`, { name: "Nope", assignee_refs: [`organization_user:${rep.userId}`], subjects: [{ type: "project", ...one }] });
+    assert.equal(forbidden.statusCode, 403, "making a list needs Manage canvassing");
+    const noAssignee = await owner.raw("POST", `${base}/door-lists`, { name: "Nobody", subjects: [{ type: "project", ...one }] });
+    assert.equal(noAssignee.statusCode, 400);
+
+    const subjects = [one, three, five, nowhere, blank].map((s) => ({ type: "project", ...s })).concat([{ type: "contact", contact_id: String(loner.id) } as any]);
+    const made = await owner.request("POST", `${base}/door-lists`, { key: "run-1", name: "Elm Street", assignee_refs: [`organization_user:${rep.userId}`], scheduled_on: "2026-12-16", subjects, source: { action_id: "door_knocking_list", scope: { kind: "stage", template_id: "sales_pipeline", stage_id: "new_lead_stage" } } });
+    assert.equal(made.duplicate, false);
+    assert.deepEqual(made.added.map((a: any) => a.project_id).sort(), [one.project_id, three.project_id].sort());
+    const reasons = Object.fromEntries(made.skipped.map((s: any) => [s.project_id || s.contact_id, s.reason]));
+    assert.deepEqual(reasons, { [five.project_id]: "do_not_knock", [nowhere.project_id]: "no_location", [blank.project_id]: "no_address", [String(loner.id)]: "no_project" }, "every lead left out is answered with why");
+    assert.deepEqual(made.list.progress, { total: 2, knocked: 0, skipped: 0, remaining: 2 });
+    const doorAtThree = made.entries.find((e: any) => e.project_id === three.project_id).door;
+    assert.equal(doorAtThree.id, cold.door.id, "the lead takes the cold door at its address");
+    assert.equal(doorAtThree.project_id, three.project_id);
+    assert.ok(made.entries.every((e: any) => e.label && e.door), "entries carry the lead's name and the door");
+
+    const again = await owner.request("POST", `${base}/door-lists`, { key: "run-1", name: "Elm Street", assignee_refs: [`organization_user:${rep.userId}`], subjects });
+    assert.equal(again.duplicate, true, "a retried run answers the list it made");
+    assert.equal(again.list.id, made.list.id);
+    assert.equal(again.list.progress.total, 2);
+
+    // Who sees it: the rep it is given to; not another rep.
+    assert.deepEqual((await rep.client.request("GET", `${base}/door-lists`)).lists.map((l: any) => l.id), [made.list.id]);
+    assert.deepEqual((await other.client.request("GET", `${base}/door-lists`)).lists, []);
+    assert.equal((await other.client.raw("GET", `${base}/door-lists/${made.list.id}`)).statusCode, 404);
+
+    // The rep knocks the lead at 1 Elm from the list: the list moves, and the knock is the lead's.
+    const doorAtOne = made.entries.find((e: any) => e.project_id === one.project_id).door;
+    const knocked = await rep.client.request("POST", `${base}/knocks`, knockBody({ door_id: doorAtOne.id, outcome_id: "follow_up", list_id: made.list.id }));
+    assert.equal(knocked.knock.list_id, made.list.id);
+    assert.equal(knocked.knock.lead_project_id, one.project_id);
+    const read = await rep.client.request("GET", `${base}/door-lists/${made.list.id}`);
+    assert.deepEqual(read.list.progress, { total: 2, knocked: 1, skipped: 0, remaining: 1 });
+    const entry = read.entries.find((e: any) => e.door_id === doorAtOne.id);
+    assert.deepEqual([entry.state, entry.outcome_id, entry.knock_id, entry.knocked_by], ["knocked", "follow_up", knocked.knock.id, rep.userId]);
+
+    const { listEventRecords, listContactActivityRecords } = await import("../work/storage.js");
+    const events = await listEventRecords(orgId, { type: "canvassing.knock.recorded", project_id: one.project_id });
+    const payload = events[0]?.payload as Record<string, any>;
+    assert.deepEqual([payload?.door_kind, payload?.lead_project_id, payload?.list_id, payload?.contact_id, payload?.summary], ["lead", one.project_id, made.list.id, one.contact_id, "Door knock: Follow up"]);
+    const history = await listContactActivityRecords(orgId, { contact_id: one.contact_id, project_ids: [one.project_id] });
+    assert.ok(history.events.some((event: any) => event.type === "canvassing.knock.recorded"), "the knock is in the lead's contact history");
+
+    // A knock on a house that is no lead is a cold knock, on no list.
+    const coldKnock = await rep.client.request("POST", `${base}/knocks`, knockBody({ door: { lat: 47.62, lng: -122.34, address: "77 Cold Lane, Seattle" }, outcome_id: "not_home" }));
+    assert.deepEqual([coldKnock.knock.list_id, coldKnock.knock.lead_project_id], ["", ""]);
+    const coldEvents = await listEventRecords(orgId, { type: "canvassing.knock.recorded" });
+    const coldPayload = coldEvents.map((event: any) => event.payload).find((p: any) => p.knock_id === coldKnock.knock.id);
+    assert.equal(coldPayload.door_kind, "cold");
+
+    // Skipping and putting back; a knocked door stays knocked.
+    const skipped = await rep.client.request("PATCH", `${base}/door-lists/${made.list.id}/entries/${doorAtThree.id}`, { state: "skipped" });
+    assert.deepEqual(skipped.list.progress, { total: 2, knocked: 1, skipped: 1, remaining: 0 });
+    assert.equal((await rep.client.raw("PATCH", `${base}/door-lists/${made.list.id}/entries/${doorAtOne.id}`, { state: "pending" })).statusCode, 400);
+    await rep.client.request("PATCH", `${base}/door-lists/${made.list.id}/entries/${doorAtThree.id}`, { state: "pending" });
+
+    // An offline knock made before the door was on the list does not tick it off; one made after does, whatever list it names.
+    const before = await rep.client.request("POST", `${base}/knocks`, knockBody({ door_id: doorAtThree.id, outcome_id: "not_home", at: "2020-01-01T10:00:00.000Z" }));
+    assert.equal(before.knock.list_id, "");
+    const after = await rep.client.request("POST", `${base}/knocks`, knockBody({ door_id: doorAtThree.id, outcome_id: "not_interested" }));
+    assert.equal(after.knock.list_id, made.list.id);
+    assert.deepEqual((await owner.request("GET", `${base}/door-lists?ids=${made.list.id}`)).lists[0].progress, { total: 2, knocked: 2, skipped: 0, remaining: 0 });
+
+    // More leads later; the list can be put away.
+    const added = await owner.request("POST", `${base}/door-lists/${made.list.id}/entries`, { subjects: [{ type: "project", ...one }] });
+    assert.deepEqual(added.skipped.map((s: any) => s.reason), ["already_on_list"]);
+    const archived = await owner.request("PATCH", `${base}/door-lists/${made.list.id}`, { status: "archived" });
+    assert.equal(archived.list.status, "archived");
+    assert.deepEqual((await rep.client.request("GET", `${base}/door-lists`)).lists, []);
+
+    // A project merge reaches the list's entries and the knocks' lead.
+    const { projectReferenceAdapters } = await import("../contacts/references.js");
+    const adapter = projectReferenceAdapters().find((item) => item.id === "canvassing-projects")!;
+    assert.ok(await adapter.repoint(orgId, one.project_id, "project_merged") >= 2);
+    const merged = await owner.request("GET", `${base}/door-lists/${made.list.id}`);
+    assert.ok(merged.entries.some((e: any) => e.project_id === "project_merged"));
+  } finally {
+    setProjectGeocoder(null);
+  }
+});

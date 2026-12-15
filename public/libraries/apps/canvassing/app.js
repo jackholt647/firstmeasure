@@ -11,12 +11,19 @@
  * today and the doors in view beside the map, the same sheet as a side panel. Doors are read for the area in view
  * (GET /doors?bbox=) when the map settles and patched by id and revision; realtime `canvassing.changed` re-reads
  * the doors it names. Nothing polls.
+ *
+ * Door-knocking lists (canvassing/lists.ts): the Lists button shows the person's lists (GET /door-lists?mine=1) with
+ * their progress; picking one (or opening /portal/?tab=canvassing&door_list=<id>, or the `fm:canvassing:open-door-list`
+ * event, or FirstMateCanvassing.openDoorList(id)) enters list mode: the map fits the list's doors and marks them
+ * (to knock, knocked, skipped), a bar shows the progress and Next door walks the list in order, and a knock sends the
+ * list's id and ticks the door off at once. Realtime `canvassing.changed` naming the list re-reads it and patches the
+ * pins, the bar and the rows.
  */
 (function(){
   const fmtText = (text, vars) => String(text).replace(/\{(\w+)\}/g, (match, name) => vars && vars[name] != null ? String(vars[name]) : match);
   const runtime = window.FirstMateEmbeddableApps;
   const NS = window.FirstMateCanvassing = window.FirstMateCanvassing || {};
-  const STYLE_REV = '20261215-gp642b';
+  const STYLE_REV = '20261215-dl';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const PHONE = '(max-width: 820px)';
   const MIN_DOOR_ZOOM = 11;
@@ -65,8 +72,11 @@
       filters: { outcome: '', user: '', territory_id: '', due: false, since: '' },
       today: null, map: null, panel: null, current: null, areaTimer: 0, areaAbort: null, areaSeq: 0,
       truncated: false, zoomedOut: true, watchId: null, fix: null, following: false, centredOnce: false,
-      shown: true, unsubscribe: null, unroute: null, destroyed: false, mapType: 'roadmap', drawing: null
+      shown: true, unsubscribe: null, unroute: null, destroyed: false, mapType: 'roadmap', drawing: null,
+      lists: [], listsLoaded: false, dl: null, dlOpening: '', dlSeq: 0, dlBusy: false, started: false, ready: null
     };
+    let markReady = () => {};
+    S.ready = new Promise((resolve) => { markReady = resolve; });
     const root = document.createElement('div');
     root.className = 'cv-app';
     root.innerHTML = `
@@ -83,12 +93,22 @@
           <button type="button" class="cv-fab cv-phone-only" data-cv-filter-open aria-label="${esc((globalThis.PlatformLanguage?.text("canvassing","m_0d8247840db54d","Filters") ?? "Filters"))}"><i class="fas fa-sliders" aria-hidden="true"></i><span class="cv-fab-dot" data-cv-filter-dot hidden></span></button>
         </div>
         <div class="cv-float cv-float-right">
+          <button type="button" class="cv-fab" data-cv-lists hidden aria-label="${esc((globalThis.PlatformLanguage?.text("canvassing","dl_lists","Door-knocking lists") ?? "Door-knocking lists"))}"><i class="fas fa-route" aria-hidden="true"></i><span class="cv-fab-badge" data-cv-lists-badge hidden></span></button>
           <button type="button" class="cv-fab" data-cv-maptype aria-label="${esc((globalThis.PlatformLanguage?.text("canvassing","m_4e79abf4cb5e17","Satellite") ?? "Satellite"))}"><i class="fas fa-satellite" aria-hidden="true"></i></button>
           <button type="button" class="cv-fab" data-cv-territories hidden aria-label="${esc((globalThis.PlatformLanguage?.text("canvassing","m_60e5f7c5fefef2","Territories") ?? "Territories"))}"><i class="fas fa-draw-polygon" aria-hidden="true"></i></button>
           <button type="button" class="cv-fab" data-cv-settings hidden aria-label="${esc((globalThis.PlatformLanguage?.text("canvassing","m_141bec1a8f993b","Canvassing settings") ?? "Canvassing settings"))}"><i class="fas fa-gear" aria-hidden="true"></i></button>
         </div>
         <button type="button" class="cv-fab cv-locate" data-cv-locate aria-label="${esc((globalThis.PlatformLanguage?.text("canvassing","m_eb2eb50a585898","Show where I am") ?? "Show where I am"))}"><i class="fas fa-location-crosshairs" aria-hidden="true"></i></button>
         <div class="cv-today cv-today-float cv-phone-only" data-cv-today-phone></div>
+        <div class="cv-dl-bar" data-cv-dl-bar hidden>
+          <div class="cv-dl-bar-row">
+            <i class="fas fa-route cv-dl-bar-icon" aria-hidden="true"></i>
+            <div class="cv-dl-bar-text"><strong data-cv-dl-name></strong><span data-cv-dl-progress></span></div>
+            <button type="button" class="cv-btn cv-btn-primary" data-cv-dl-next><i class="fas fa-person-walking" aria-hidden="true"></i><span>${esc((globalThis.PlatformLanguage?.text("canvassing","dl_next_door","Next door") ?? "Next door"))}</span></button>
+            <button type="button" class="cv-icon-btn" data-cv-dl-leave aria-label="${esc((globalThis.PlatformLanguage?.text("canvassing","dl_leave","Leave the list") ?? "Leave the list"))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+          </div>
+          <div class="cv-progress" aria-hidden="true"><span data-cv-dl-fill></span></div>
+        </div>
         <div class="cv-status" data-cv-status hidden></div>
         <div class="cv-draw-bar" data-cv-draw hidden>
           <div class="cv-draw-text" data-cv-draw-text></div>
@@ -138,11 +158,13 @@
       renderFilters();
       renderToday();
       await loadTerritories();
+      loadLists();
       if (!S.enabled) status((globalThis.PlatformLanguage?.text("canvassing","m_9f7bcee071d524","Canvassing is off in this branch.") ?? "Canvassing is off in this branch."), S.you.can_configure ? (globalThis.PlatformLanguage?.text("canvassing","m_5f27eab5c78bdb","Turn it on in Canvassing settings.") ?? "Turn it on in Canvassing settings.") : '');
       startLocation();
       S.unsubscribe = window.PlatformRealtime?.subscribe?.(S.org, 'canvassing.changed', onRealtime, { onResync: () => scheduleArea(0) }) || null;
       S.unroute = window.Portal?.navigation?.registerHandler?.('canvassing-door', { priority: 450, apply: applyRoute }) || null;
-      applyRoute(window.Portal?.navigation?.read?.() || {});
+      S.started = true;
+      applyRoute(window.Portal?.navigation?.read?.() || Object.fromEntries(new URLSearchParams(location.search)));
     }
 
     function applyConfig(config){
@@ -195,10 +217,11 @@
       const zoom = S.map.map()?.getZoom?.() || 0;
       if (!box) return;
       S.zoomedOut = zoom < MIN_DOOR_ZOOM;
+      const listed = listDoorIds();
       if (S.zoomedOut) {
         S.areaAbort?.abort();
-        S.doors.clear();
-        S.map.retainDoors([]);
+        for (const id of [...S.doors.keys()]) if (!listed.has(id)) S.doors.delete(id);
+        S.map.retainDoors(listed);
         S.truncated = false;
         renderList();
         return;
@@ -217,7 +240,7 @@
         const result = await api.doors.list(S.org, box, filters, { branchId: S.branch, signal: controller?.signal });
         if (seq !== S.areaSeq || S.destroyed) return;
         const doors = Array.isArray(result?.doors) ? result.doors : [];
-        const keep = new Set(doors.map((door) => String(door.id)));
+        const keep = new Set([...doors.map((door) => String(door.id)), ...listDoorIds()]);
         if (S.current?.door?.id) keep.add(String(S.current.door.id));
         for (const id of [...S.doors.keys()]) if (!keep.has(id)) S.doors.delete(id);
         mergeDoors(doors);
@@ -256,6 +279,8 @@
     }
 
     function matchesFilters(door){
+      // The open list's doors stay on the map whatever the filters and the area.
+      if (S.dl?.entries.has(String(door?.id || ''))) return true;
       const f = S.filters;
       if (f.outcome && door.outcome_id !== f.outcome) return false;
       if (f.user && String(door.last_knock_user_id || '') !== f.user) return false;
@@ -271,6 +296,11 @@
     async function onRealtime(event){
       const payload = event?.payload || {};
       if (payload.branch_id && String(payload.branch_id) !== S.branch) return;
+      const listIds = [...new Set((payload.list_ids || []).map(String))];
+      if (listIds.length) {
+        if (S.dl && listIds.includes(S.dl.id)) refreshDoorList();
+        if (S.panel?.key === 'lists' || S.lists.some((list) => listIds.includes(String(list.id)))) loadLists();
+      }
       const doorIds = [...new Set((payload.door_ids || []).map(String))];
       if (Array.isArray(payload.territory_ids) && payload.territory_ids.length) loadTerritories();
       if (!doorIds.length || S.zoomedOut) return;
@@ -297,7 +327,23 @@
     const LIST_LIMIT = 200;
     function doorTitle(door){ return door.address || `${Number(door.lat).toFixed(5)}, ${Number(door.lng).toFixed(5)}`; }
     function outcomeOf(id){ return S.outcomes.find((outcome) => String(outcome.id) === String(id || '')) || null; }
+    /** Patches the side list's rows by door id: a row is rebuilt only when its signature changed. */
+    function patchRows(list, items){
+      const rows = new Map([...list.children].filter((li) => li.dataset.doorId).map((li) => [li.dataset.doorId, li]));
+      let before = list.firstElementChild;
+      for (const item of items) {
+        let li = rows.get(item.id);
+        rows.delete(item.id);
+        if (!li) { li = document.createElement('li'); li.dataset.doorId = item.id; }
+        if (li.dataset.sig !== item.sig) { li.dataset.sig = item.sig; li.className = item.className; li.innerHTML = item.html; }
+        if (li !== before) list.insertBefore(li, before);
+        before = li.nextElementSibling;
+      }
+      for (const li of rows.values()) li.remove();
+    }
+
     function renderList(){
+      if (S.dl) { renderDoorListRows(); return; }
       const count = $('[data-cv-count]');
       const doors = [...S.doors.values()].sort((a, b) => String(b.outcome_at || '').localeCompare(String(a.outcome_at || '')) || doorTitle(a).localeCompare(doorTitle(b)));
       const countText = S.zoomedOut ? (globalThis.PlatformLanguage?.text("canvassing","m_d5e05a3e29656a","Zoom in to see doors.") ?? "Zoom in to see doors.")
@@ -307,28 +353,20 @@
       if (isPhone()) return;
       const list = $('[data-cv-list]');
       const shown = doors.slice(0, LIST_LIMIT);
-      const rows = new Map([...list.children].map((li) => [li.dataset.doorId, li]));
-      let before = list.firstElementChild;
-      for (const door of shown) {
+      patchRows(list, shown.map((door) => {
         const id = String(door.id);
-        let li = rows.get(id);
-        rows.delete(id);
         const outcome = outcomeOf(door.outcome_id);
-        const sig = `${door.revision}|${door.outcome_id}|${door.address}|${outcome?.color}|${outcome?.label}|${S.current?.door?.id === door.id}`;
-        if (!li) { li = document.createElement('li'); li.dataset.doorId = id; }
-        if (li.dataset.sig !== sig) {
-          li.dataset.sig = sig;
-          li.className = `cv-list-row${S.current?.door?.id === door.id ? ' is-selected' : ''}`;
-          li.innerHTML = `<button type="button" data-cv-open-door="${esc(id)}">
+        return {
+          id,
+          sig: `${door.revision}|${door.outcome_id}|${door.address}|${outcome?.color}|${outcome?.label}|${S.current?.door?.id === door.id}`,
+          className: `cv-list-row${S.current?.door?.id === door.id ? ' is-selected' : ''}`,
+          html: `<button type="button" data-cv-open-door="${esc(id)}">
             <span class="cv-dot" style="--chip:${door.do_not_knock ? '#991b1b' : safeColor(outcome?.color)}"></span>
             <span class="cv-list-main"><strong>${esc(doorTitle(door))}</strong>
               <span class="cv-meta">${esc([outcome?.label || (globalThis.PlatformLanguage?.text("canvassing","m_88323afe58d91e","Not knocked") ?? "Not knocked"), door.knock_count ? ((values) => globalThis.PlatformLanguage?.text("canvassing","m_6bf0a86ddff07c","{count} knocks",values) ?? fmtText("{count} knocks",values))({ count: door.knock_count }) : '', door.project_id ? (globalThis.PlatformLanguage?.text("canvassing","m_a63709a1d4eb08","Lead") ?? "Lead") : ''].filter(Boolean).join(' · '))}</span></span>
-          </button>`;
-        }
-        if (li !== before) list.insertBefore(li, before);
-        before = li.nextElementSibling;
-      }
-      for (const li of rows.values()) li.remove();
+          </button>`
+        };
+      }));
       if (!shown.length && !list.querySelector('.cv-empty')) list.innerHTML = `<li class="cv-empty">${esc(S.zoomedOut ? (globalThis.PlatformLanguage?.text("canvassing","m_d5e05a3e29656a","Zoom in to see doors.") ?? "Zoom in to see doors.") : (globalThis.PlatformLanguage?.text("canvassing","m_184e05d911a644","No doors here yet. Tap a house on the map to knock it.") ?? "No doors here yet. Tap a house on the map to knock it."))}</li>`;
       else if (shown.length) list.querySelector('.cv-empty')?.remove();
     }
@@ -491,7 +529,9 @@
       return {
         door: current.door, knocks: current.knocks, knocksLoaded: current.knocksLoaded, outcomes: S.outcomes, you: S.you,
         people: S.people, territory: territoryAt(current.door),
-        onKnock, onSaveDetails, onPromote, onArchive: archiveDoor, onOpenProject: openProject
+        onKnock, onSaveDetails, onPromote, onArchive: archiveDoor, onOpenProject: openProject,
+        listEntry: listEntryFor(current.door?.id), listBusy: S.dlBusy, onListEntry: setListEntryState,
+        onNextDoor: goNextDoor, hasNextDoor: !!(S.dl && nextPendingId())
       };
     }
 
@@ -558,8 +598,11 @@
       if (!geocoder()) { draft.locating = false; S.current.sheet?.update(sheetContext()); }
     }
 
-    function applyRoute(route = {}){
+    function applyRoute(route = {}, context = {}){
       if (route.tab && route.tab !== 'canvassing') return;
+      const listId = route.door_list ? String(route.door_list) : '';
+      if (listId && listId !== S.dl?.id) openDoorList(listId, { fromRoute: true });
+      else if (!listId && S.dl && context?.applying) leaveDoorList({ fromRoute: true });
       const id = route.door ? String(route.door) : '';
       if (!id) { if (S.panel?.key?.startsWith('door:') && S.current?.door?.id) closePanel({ fromRoute: true }); return; }
       if (S.current?.door?.id && String(S.current.door.id) === id) return;
@@ -575,6 +618,7 @@
           const result = await NS.setAppointment(door, { outcome, details, branchId: S.branch });
           const doorId = result?.door?.id || door.id;
           if (result?.door) mergeDoors([result.door]);
+          if (result?.knock) markListKnocked(doorId, result.knock);
           if (doorId && S.current === current) {
             if (!current.door.id) { current.door = { ...current.door, id: doorId }; S.panel.key = `door:${doorId}`; }
             await refreshDoor(doorId);
@@ -594,6 +638,7 @@
       if (details?.contact) body.contact = details.contact;
       const device = deviceFix();
       if (device) body.device = device;
+      if (S.dl) body.list_id = S.dl.id;
       current.sheet?.setBusy(true);
       try {
         const result = await api.knocks.create(S.org, body, { branchId: S.branch });
@@ -601,6 +646,7 @@
         const saved = result?.door;
         if (saved?.id) {
           mergeDoors([saved]);
+          markListKnocked(saved.id, result.knock);
           if (S.current === current) {
             const wasNew = !current.door.id;
             current.door = saved;
@@ -688,6 +734,350 @@
         toast((globalThis.PlatformLanguage?.text("canvassing","m_8750990574e583","The door was not archived") ?? "The door was not archived"), error.message, false);
       }
     }
+
+    /* ---------- Door-knocking lists ---------- */
+    function listDoorIds(){ return new Set(S.dl ? S.dl.order : []); }
+
+    function progressOf(list){
+      const p = list?.progress || {};
+      return { total: Number(p.total) || 0, knocked: Number(p.knocked) || 0, skipped: Number(p.skipped) || 0, remaining: Number(p.remaining) || 0 };
+    }
+
+    /** The open list's progress, counted from its entries (so a knock made here moves it at once). */
+    function openListProgress(){
+      const counts = { total: 0, knocked: 0, skipped: 0, remaining: 0 };
+      for (const entry of S.dl?.entries.values() || []) {
+        counts.total += 1;
+        if (entry.state === 'knocked') counts.knocked += 1;
+        else if (entry.state === 'skipped') counts.skipped += 1;
+        else counts.remaining += 1;
+      }
+      return counts;
+    }
+
+    function dayText(value){
+      const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value || ''));
+      if (!match) return '';
+      const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = Math.round((date - today) / 86400000);
+      if (days === 0) return (globalThis.PlatformLanguage?.text("canvassing","m_23929ba4ba84dd","Today") ?? "Today");
+      if (days === 1) return (globalThis.PlatformLanguage?.text("canvassing","dl_tomorrow","Tomorrow") ?? "Tomorrow");
+      return date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+    }
+
+    function knockedText(progress){
+      return ((values) => globalThis.PlatformLanguage?.text("canvassing","dl_progress","{knocked} of {total} knocked",values) ?? fmtText("{knocked} of {total} knocked",values))({ knocked: progress.knocked, total: progress.total });
+    }
+
+    async function loadLists(){
+      if (!api.doorLists || S.destroyed) return;
+      try {
+        const result = await api.doorLists.list(S.org, { mine: true, branchId: S.branch });
+        if (S.destroyed) return;
+        S.lists = (Array.isArray(result?.lists) ? result.lists : []).filter((list) => list && list.id && list.status !== 'archived');
+      } catch { if (!S.listsLoaded) S.lists = []; }
+      S.listsLoaded = true;
+      if (S.dl) syncOpenListSummary();
+      renderListsControl();
+      if (S.panel?.key === 'lists') patchListsPanel(S.panel.body);
+    }
+
+    /** The Lists button: shown while the person has lists (or one is open), with how many still have doors to knock. */
+    function renderListsControl(){
+      const button = $('[data-cv-lists]');
+      button.hidden = !(S.lists.length || S.dl);
+      button.classList.toggle('is-on', !!S.dl);
+      const open = S.lists.filter((list) => progressOf(list).remaining > 0).length;
+      const badge = $('[data-cv-lists-badge]');
+      badge.hidden = !open;
+      if (badge.textContent !== String(open)) badge.textContent = String(open);
+    }
+
+    function openListsPanel(){
+      const onPanelClick = (event) => {
+        const row = event.target.closest('[data-cv-dl-open]');
+        if (row) openDoorList(row.dataset.cvDlOpen);
+      };
+      openPanel({
+        key: 'lists',
+        title: (globalThis.PlatformLanguage?.text("canvassing","dl_lists","Door-knocking lists") ?? "Door-knocking lists"),
+        render: (body) => {
+          body.innerHTML = `<div class="cv-panel-pad"><ul class="cv-dl-lists" data-cv-dl-lists></ul></div>`;
+          body.addEventListener('click', onPanelClick);
+          patchListsPanel(body);
+          loadLists();
+          return { destroy(){ body.removeEventListener('click', onPanelClick); body.innerHTML = ''; } };
+        }
+      });
+    }
+
+    /** The lists in the panel, patched row by row. */
+    function patchListsPanel(body){
+      const host = body?.querySelector('[data-cv-dl-lists]');
+      if (!host) return;
+      const items = S.lists.map((list) => {
+        const progress = S.dl?.id === list.id ? openListProgress() : progressOf(list);
+        const share = progress.total ? progress.knocked / progress.total : 0;
+        const meta = [dayText(list.scheduled_on), progress.remaining ? ((values) => globalThis.PlatformLanguage?.text("canvassing","dl_left","{count} left",values) ?? fmtText("{count} left",values))({ count: progress.remaining }) : (globalThis.PlatformLanguage?.text("canvassing","dl_done","Done") ?? "Done")].filter(Boolean).join(' · ');
+        const active = S.dl?.id === list.id;
+        return {
+          id: String(list.id),
+          sig: `${list.name}|${list.scheduled_on}|${progress.total}|${progress.knocked}|${progress.skipped}|${progress.remaining}|${active}`,
+          html: `<button type="button" class="cv-dl-row${active ? ' is-active' : ''}" data-cv-dl-open="${esc(list.id)}">
+            <span class="cv-dl-row-top"><strong>${esc(list.name || (globalThis.PlatformLanguage?.text("canvassing","dl_untitled","Door-knocking list") ?? "Door-knocking list"))}</strong><span class="cv-meta">${esc(meta)}</span></span>
+            <span class="cv-progress" aria-hidden="true"><span style="--p:${share.toFixed(3)}"></span></span>
+            <span class="cv-meta">${esc(knockedText(progress))}${progress.skipped ? ` · ${esc(((values) => globalThis.PlatformLanguage?.text("canvassing","dl_skipped_count","{count} skipped",values) ?? fmtText("{count} skipped",values))({ count: progress.skipped }))}` : ''}</span>
+          </button>`
+        };
+      });
+      const rows = new Map([...host.children].filter((li) => li.dataset.dlId).map((li) => [li.dataset.dlId, li]));
+      let before = host.firstElementChild;
+      for (const item of items) {
+        let li = rows.get(item.id);
+        rows.delete(item.id);
+        if (!li) { li = document.createElement('li'); li.dataset.dlId = item.id; }
+        if (li.dataset.sig !== item.sig) { li.dataset.sig = item.sig; li.innerHTML = item.html; }
+        if (li !== before) host.insertBefore(li, before);
+        before = li.nextElementSibling;
+      }
+      for (const li of rows.values()) li.remove();
+      const emptyText = items.length ? '' : S.listsLoaded ? (globalThis.PlatformLanguage?.text("canvassing","dl_none","No door-knocking lists for you yet.") ?? "No door-knocking lists for you yet.") : (globalThis.PlatformLanguage?.text("canvassing","m_d2da77452877dd","Loading…") ?? "Loading…");
+      let empty = host.querySelector('.cv-empty');
+      if (!emptyText) empty?.remove();
+      else {
+        if (!empty) { empty = document.createElement('li'); empty.className = 'cv-empty'; host.appendChild(empty); }
+        if (empty.textContent !== emptyText) empty.textContent = emptyText;
+      }
+    }
+
+    /** Enters list mode for a list: reads it, fits the map to its doors and marks them. */
+    async function openDoorList(id, options = {}){
+      const listId = String(id || '').trim();
+      if (!listId || S.destroyed) return false;
+      await S.ready;
+      if (S.destroyed || !S.started) return false;
+      if (S.dl?.id === listId) { if (S.panel?.key === 'lists') closePanel({ quiet: true }); return true; }
+      if (S.dlOpening === listId) return false;
+      S.dlOpening = listId;
+      try {
+        const result = await api.doorLists.read(S.org, listId, { branchId: S.branch });
+        if (S.destroyed || S.dlOpening !== listId || !result?.list) return false;
+        if (S.panel?.key === 'lists') closePanel({ quiet: true });
+        S.dlSeq += 1;
+        S.dl = { id: listId, list: result.list, entries: new Map(), order: [] };
+        root.classList.add('in-list');
+        $('[data-cv-dl-bar]').hidden = false;
+        applyListRead(result);
+        fitList();
+        const route = window.Portal?.navigation?.read?.() || {};
+        if (!options.fromRoute && route.door_list !== listId) window.Portal?.navigation?.replace?.({ tab: 'canvassing', door_list: listId }, { source: 'canvassing-door-list' });
+        return true;
+      } catch (error) {
+        toast((globalThis.PlatformLanguage?.text("canvassing","dl_open_failed","The list could not open") ?? "The list could not open"), error.message, false);
+        if (options.fromRoute && !S.dl) window.Portal?.navigation?.replace?.({ door_list: null }, { source: 'canvassing-door-list-close' });
+        return false;
+      } finally {
+        if (S.dlOpening === listId) S.dlOpening = '';
+      }
+    }
+
+    function leaveDoorList(options = {}){
+      if (!S.dl) return;
+      S.dl = null;
+      S.dlSeq += 1;
+      root.classList.remove('in-list');
+      $('[data-cv-dl-bar]').hidden = true;
+      S.map?.setListMarks(null);
+      renderListsControl();
+      if (S.panel?.key === 'lists') patchListsPanel(S.panel.body);
+      if (S.current?.sheet) S.current.sheet.update(sheetContext());
+      renderList();
+      scheduleArea(0);
+      const route = window.Portal?.navigation?.read?.() || {};
+      if (!options.fromRoute && route.door_list) window.Portal?.navigation?.replace?.({ door_list: null }, { source: 'canvassing-door-list-close' });
+    }
+
+    /** Takes a read of the open list (GET /door-lists/:id, or a PATCH's answer): entries, doors, pins, bar, rows. */
+    function applyListRead(result){
+      const dl = S.dl;
+      if (!dl || !result?.list || String(result.list.id) !== dl.id) return;
+      dl.list = result.list;
+      if (Array.isArray(result.outcomes) && result.outcomes.length && !S.outcomes.length) applyConfig({ ...S.config, outcomes: result.outcomes });
+      const entries = (Array.isArray(result.entries) ? result.entries : []).slice().sort((a, b) => (Number(a.position) || 0) - (Number(b.position) || 0));
+      dl.entries = new Map(entries.map((entry) => [String(entry.door_id), entry]));
+      dl.order = entries.map((entry) => String(entry.door_id));
+      mergeDoors(entries.map((entry) => entry.door).filter((door) => door && door.id && !door.archived_at));
+      afterListChange();
+    }
+
+    function afterListChange(){
+      if (!S.dl) return;
+      S.map?.setListMarks(new Map(S.dl.order.map((id, index) => {
+        const entry = S.dl.entries.get(id);
+        return [id, { state: entry.state, n: index + 1, label: entry.label || '' }];
+      })));
+      renderListBar();
+      renderList();
+      if (S.current?.sheet) S.current.sheet.update(sheetContext());
+      syncOpenListSummary();
+    }
+
+    /** Keeps the open list's row in the lists (badge, panel) in step with what this page knows. */
+    function syncOpenListSummary(){
+      const known = S.lists.find((list) => String(list.id) === S.dl.id);
+      const progress = openListProgress();
+      if (known) known.progress = progress;
+      else if (S.dl.list) S.lists = [{ ...S.dl.list, progress }, ...S.lists];
+      renderListsControl();
+      if (S.panel?.key === 'lists') patchListsPanel(S.panel.body);
+    }
+
+    function renderListBar(){
+      const dl = S.dl;
+      if (!dl) return;
+      const progress = openListProgress();
+      const name = dl.list?.name || (globalThis.PlatformLanguage?.text("canvassing","dl_untitled","Door-knocking list") ?? "Door-knocking list");
+      const text = progress.remaining
+        ? `${knockedText(progress)} · ${((values) => globalThis.PlatformLanguage?.text("canvassing","dl_left","{count} left",values) ?? fmtText("{count} left",values))({ count: progress.remaining })}`
+        : `${knockedText(progress)} · ${(globalThis.PlatformLanguage?.text("canvassing","dl_done","Done") ?? "Done")}`;
+      const nameEl = $('[data-cv-dl-name]'), textEl = $('[data-cv-dl-progress]');
+      if (nameEl.textContent !== name) nameEl.textContent = name;
+      if (textEl.textContent !== text) textEl.textContent = text;
+      const share = (progress.total ? progress.knocked / progress.total : 0).toFixed(3);
+      const fill = $('[data-cv-dl-fill]');
+      if (fill.style.getPropertyValue('--p') !== share) fill.style.setProperty('--p', share);
+      const next = $('[data-cv-dl-next]');
+      if (next.disabled !== !progress.remaining) next.disabled = !progress.remaining;
+    }
+
+    function listEntryFor(doorId){
+      const id = String(doorId || '');
+      const entry = id && S.dl?.entries.get(id);
+      if (!entry) return null;
+      return { list_name: S.dl.list?.name || '', position: S.dl.order.indexOf(id) + 1, label: entry.label || '', state: entry.state || 'pending' };
+    }
+
+    function listDoor(id){ return S.doors.get(String(id)) || S.dl?.entries.get(String(id))?.door || null; }
+
+    function fitList(){
+      const dl = S.dl;
+      if (!dl || !S.map) return;
+      const doors = dl.order.map((id) => ({ id, door: listDoor(id), state: dl.entries.get(id)?.state })).filter((item) => item.door && Number.isFinite(Number(item.door.lat)));
+      const pending = doors.filter((item) => item.state === 'pending');
+      const points = (pending.length ? pending : doors).map((item) => item.door);
+      if (points.length === 1) S.map.panTo(points[0], 18);
+      else if (points.length) S.map.fitPoints(points);
+    }
+
+    /** The next door to knock in walking order after the one open (from the start when none is), wrapping around. */
+    function nextPendingId(){
+      const dl = S.dl;
+      if (!dl) return '';
+      const order = dl.order;
+      const at = order.indexOf(String(S.current?.door?.id || ''));
+      for (let step = 1; step <= order.length; step += 1) {
+        const id = order[(at + step) % order.length];
+        if (dl.entries.get(id)?.state === 'pending' && listDoor(id)) return id;
+      }
+      return '';
+    }
+
+    function goNextDoor(){
+      const id = nextPendingId();
+      if (!id) { toast((globalThis.PlatformLanguage?.text("canvassing","dl_all_done","Every door on this list is done") ?? "Every door on this list is done"), S.dl?.list?.name || '', true); return; }
+      const door = listDoor(id);
+      setFollowing(false);
+      S.map.panTo(door, 18);
+      openDoorById(id);
+    }
+
+    async function refreshDoorList(){
+      const dl = S.dl;
+      if (!dl) return;
+      const seq = ++S.dlSeq;
+      try {
+        const result = await api.doorLists.read(S.org, dl.id, { branchId: S.branch });
+        if (S.destroyed || S.dl !== dl || seq !== S.dlSeq) return;
+        applyListRead(result);
+      } catch {}
+    }
+
+    /** A knock on a door of the open list ticks it off here at once; the server does the same when the knock arrives. */
+    function markListKnocked(doorId, knock){
+      const entry = S.dl?.entries.get(String(doorId || ''));
+      if (!entry || entry.state !== 'pending') return;
+      entry.state = 'knocked';
+      entry.knock_id = knock?.id || entry.knock_id || '';
+      entry.outcome_id = knock?.outcome_id || entry.outcome_id || '';
+      entry.knocked_at = knock?.at || new Date().toISOString();
+      S.dlSeq += 1; // a re-read already on its way predates this knock
+      afterListChange();
+    }
+
+    /** Skip this door (state skipped) or put it back (pending), from the door's sheet. */
+    async function setListEntryState(state){
+      const dl = S.dl;
+      const doorId = String(S.current?.door?.id || '');
+      const entry = doorId && dl?.entries.get(doorId);
+      if (!entry || entry.state === 'knocked' || entry.state === state || S.dlBusy) return;
+      const before = entry.state;
+      entry.state = state;
+      S.dlBusy = true;
+      S.dlSeq += 1;
+      afterListChange();
+      try {
+        const result = await api.doorLists.setEntry(S.org, dl.id, doorId, state, { branchId: S.branch });
+        if (S.destroyed) return;
+        if (S.dl === dl) applyListRead(result);
+        toast(state === 'skipped' ? (globalThis.PlatformLanguage?.text("canvassing","dl_skipped_toast","Door skipped") ?? "Door skipped") : (globalThis.PlatformLanguage?.text("canvassing","dl_put_back_toast","Door put back on the list") ?? "Door put back on the list"), entry.label || listDoor(doorId)?.address || '', true);
+      } catch (error) {
+        if (S.dl === dl && dl.entries.get(doorId) === entry) entry.state = before;
+        toast((globalThis.PlatformLanguage?.text("canvassing","dl_entry_failed","The list was not changed") ?? "The list was not changed"), error.message, false);
+      } finally {
+        S.dlBusy = false;
+        if (S.dl === dl) afterListChange();
+      }
+    }
+
+    /** Side list in list mode: the list's doors in walking order with their state. */
+    function renderDoorListRows(){
+      const dl = S.dl;
+      const progress = openListProgress();
+      const count = $('[data-cv-count]');
+      const countText = `${dl.list?.name || ''} · ${knockedText(progress)}`;
+      if (count.textContent !== countText) count.textContent = countText;
+      if (isPhone()) return;
+      const list = $('[data-cv-list]');
+      list.querySelector('.cv-empty')?.remove();
+      patchRows(list, dl.order.slice(0, 1000).map((id, index) => {
+        const entry = dl.entries.get(id);
+        const door = listDoor(id);
+        const outcome = outcomeOf(door?.outcome_id);
+        const selected = String(S.current?.door?.id || '') === id;
+        const stateText = entry.state === 'knocked' ? (outcome?.label || (globalThis.PlatformLanguage?.text("canvassing","dl_state_knocked","Knocked") ?? "Knocked"))
+          : entry.state === 'skipped' ? (globalThis.PlatformLanguage?.text("canvassing","dl_state_skipped","Skipped") ?? "Skipped")
+          : (globalThis.PlatformLanguage?.text("canvassing","dl_state_pending","To knock") ?? "To knock");
+        const title = entry.label || (door ? doorTitle(door) : '');
+        return {
+          id,
+          sig: `L|${index}|${entry.state}|${entry.label}|${door?.revision}|${door?.outcome_id}|${door?.address}|${outcome?.label}|${selected}`,
+          className: `cv-list-row cv-dl-door is-${entry.state}${selected ? ' is-selected' : ''}`,
+          html: `<button type="button" data-cv-open-door="${esc(id)}" ${door ? '' : 'disabled'}>
+            <span class="cv-dl-n is-${esc(entry.state)}">${entry.state === 'knocked' ? '<i class="fas fa-check" aria-hidden="true"></i>' : index + 1}</span>
+            <span class="cv-list-main"><strong>${esc(title)}</strong>
+              <span class="cv-meta">${esc([entry.label && door?.address ? door.address : '', stateText].filter(Boolean).join(' · '))}</span></span>
+          </button>`
+        };
+      }));
+      if (!dl.order.length) list.insertAdjacentHTML('beforeend', `<li class="cv-empty">${esc((globalThis.PlatformLanguage?.text("canvassing","dl_empty","No doors on this list.") ?? "No doors on this list."))}</li>`);
+    }
+
+    function onOpenListEvent(event){
+      const id = event?.detail?.id;
+      if (id) openDoorList(id);
+    }
+    window.addEventListener('fm:canvassing:open-door-list', onOpenListEvent);
 
     /* ---------- Territories (managers) ---------- */
     function openTerritoryList(){
@@ -808,6 +1198,14 @@
         } });
         return;
       }
+      if (event.target.closest('[data-cv-lists]')) {
+        if (S.panel?.key === 'lists') { closePanel(); return; }
+        if (S.current?.door?.id) closePanel(); // takes the door out of the route too
+        openListsPanel();
+        return;
+      }
+      if (event.target.closest('[data-cv-dl-next]')) { goNextDoor(); return; }
+      if (event.target.closest('[data-cv-dl-leave]')) { leaveDoorList(); return; }
       if (event.target.closest('[data-cv-territories]')) { openTerritoryList(); return; }
       if (event.target.closest('[data-cv-settings],[data-cv-status-settings]')) { openSettings(); return; }
       if (event.target.closest('[data-cv-draw-undo]')) { S.map.undoDrawPoint(); return; }
@@ -817,11 +1215,13 @@
     root.addEventListener('click', onClick);
     root.addEventListener('change', onFilterChange);
 
-    start();
+    start().finally(() => markReady());
 
     return {
       root,
       state: S,
+      openDoorList: (id) => openDoorList(id),
+      leaveDoorList: () => leaveDoorList(),
       show(){ S.shown = true; startLocation(); },
       hide(){ S.shown = false; stopLocation(); setFollowing(false); },
       destroy(){
@@ -834,6 +1234,7 @@
         S.unsubscribe?.();
         S.unroute?.();
         document.removeEventListener('visibilitychange', onVisibility);
+        window.removeEventListener('fm:canvassing:open-door-list', onOpenListEvent);
         root.removeEventListener('click', onClick);
         root.removeEventListener('change', onFilterChange);
         S.map?.destroy();
@@ -844,6 +1245,14 @@
 
   // For tests and the sibling issues: the open app's state, read-only use.
   NS.app = () => instance;
+  /** Opens a door-knocking list in list mode: in the open app, else by going to the tab with the list in the route. */
+  NS.openDoorList = (id) => {
+    const listId = String(id || '').trim();
+    if (!listId) return Promise.resolve(false);
+    if (instance) return instance.openDoorList(listId);
+    window.Portal?.navigation?.navigate?.({ tab: 'canvassing', door_list: listId }, { source: 'door-knocking-list', ownedKeys: ['door_list'] });
+    return Promise.resolve(true);
+  };
 
   if (!runtime?.registerApp) return;
   runtime.registerApp({

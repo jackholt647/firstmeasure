@@ -14,6 +14,7 @@ import {
   parseBbox, patchDoor, promoteDoor, readCanvassingConfig, readDoor, recordKnock, requireCanvassingAppFlag,
   saveCanvassingConfig, saveTerritory, teamToday, type KnockInput
 } from "./service.js";
+import { addToDoorList, createDoorList, doorListAssignees, listDoorLists, patchDoorList, readDoorList, removeDoorListEntry, setDoorListEntry } from "./lists.js";
 
 const objectBodySchema = z.object({}).passthrough();
 
@@ -23,6 +24,16 @@ function params(request: FastifyRequest) {
 
 async function session(request: FastifyRequest, write = false, permission?: string): Promise<PlatformAuthContext> {
   return await requirePlatformAuth(request, { app: CANVASSING_APP, orgId: cleanText(params(request).orgId), ...(write ? { csrf: true } : {}), ...(permission ? { permission } : {}) });
+}
+
+/**
+ * Door-knocking lists are made from the CRM and My Projects (the list action `door_knocking_list`) as well as worked
+ * in Canvassing: any of the three apps opens these routes; who may do what is checked in canvassing/lists.ts.
+ */
+const DOOR_LIST_APPS = ["portal.canvassing", "portal.crm", "portal.viewer"];
+
+async function listSession(request: FastifyRequest, write = false): Promise<PlatformAuthContext> {
+  return await requirePlatformAuth(request, { app: DOOR_LIST_APPS, orgId: cleanText(params(request).orgId), ...(write ? { csrf: true } : {}) });
 }
 
 function branchFrom(request: FastifyRequest) {
@@ -154,6 +165,53 @@ export const registerCanvassingApi: FastifyPluginAsync = async (app) => {
     if (since && !Number.isFinite(Date.parse(since))) throw badRequest("invalid_since", "since must be a date and time.");
     const start = since ? new Date(Date.parse(since)).toISOString() : new Date(new Date().setUTCHours(0, 0, 0, 0)).toISOString();
     return { ok: true, ...(await teamToday(ctx, branchFrom(request), start)) };
+  });
+
+  // --- Door-knocking lists (canvassing/lists.ts) ---
+
+  app.get("/organizations/:orgId/door-lists", async (request) => {
+    const ctx = await listSession(request);
+    const query = asObject(request.query);
+    return { ok: true, ...(await listDoorLists(ctx, branchFrom(request), {
+      mine: cleanText(query.mine) === "1", includeArchived: cleanText(query.status) === "all", ...(cleanText(query.ids) ? { ids: list(query.ids).slice(0, 200) } : {})
+    })) };
+  });
+
+  app.get("/organizations/:orgId/door-lists/assignees", async (request) => {
+    const ctx = await listSession(request);
+    return { ok: true, ...(await doorListAssignees(ctx)) };
+  });
+
+  app.post("/organizations/:orgId/door-lists", async (request, reply) => {
+    const ctx = await listSession(request, true);
+    const result = await createDoorList(ctx, branchFrom(request), body(request));
+    reply.code(result.duplicate ? 200 : 201);
+    return { ok: true, ...result };
+  });
+
+  app.get("/organizations/:orgId/door-lists/:listId", async (request) => {
+    const ctx = await listSession(request);
+    return { ok: true, ...(await readDoorList(ctx, cleanText(params(request).listId))) };
+  });
+
+  app.patch("/organizations/:orgId/door-lists/:listId", async (request) => {
+    const ctx = await listSession(request, true);
+    return { ok: true, ...(await patchDoorList(ctx, cleanText(params(request).listId), body(request))) };
+  });
+
+  app.post("/organizations/:orgId/door-lists/:listId/entries", async (request) => {
+    const ctx = await listSession(request, true);
+    return { ok: true, ...(await addToDoorList(ctx, cleanText(params(request).listId), body(request).subjects)) };
+  });
+
+  app.patch("/organizations/:orgId/door-lists/:listId/entries/:doorId", async (request) => {
+    const ctx = await listSession(request, true);
+    return { ok: true, ...(await setDoorListEntry(ctx, cleanText(params(request).listId), cleanText(params(request).doorId), body(request))) };
+  });
+
+  app.delete("/organizations/:orgId/door-lists/:listId/entries/:doorId", async (request) => {
+    const ctx = await listSession(request, true);
+    return { ok: true, ...(await removeDoorListEntry(ctx, cleanText(params(request).listId), cleanText(params(request).doorId))) };
   });
 
   // Kept so an old page gets a clear answer: the browser geocodes with Google's own geocoder.

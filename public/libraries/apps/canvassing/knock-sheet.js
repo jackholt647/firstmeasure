@@ -2,7 +2,8 @@
  * What a door shows when it is tapped: on a phone inside the bottom sheet, on a desktop in the side panel. The
  * first row is one large button per outcome (one tap records the knock); then the optional details (name, phone,
  * email, note), Create lead for a lead-eligible door, and the door's knock history. It draws its parts once and
- * patches them on update(), so typing is never interrupted by a knock or a realtime change.
+ * patches them on update(), so typing is never interrupted by a knock or a realtime change. A door on the door-knocking
+ * list being worked shows the lead it is for, its place on the list and Skip this door (Put back once skipped).
  */
 (function(){
   const fmtText = (text, vars) => String(text).replace(/\{(\w+)\}/g, (match, name) => vars && vars[name] != null ? String(vars[name]) : match);
@@ -23,7 +24,8 @@
   /**
    * render(body, ctx) → { update(ctx), setBusy(on), details(), destroy() }
    * ctx: { door, knocks, outcomes, you, people, territory, onKnock(outcome, details), onSaveDetails(details),
-   *        onPromote(details), onArchive(), onOpenProject(id), onClose() }
+   *        onPromote(details), onArchive(), onOpenProject(id), onClose(),
+   *        listEntry: { list_name, position, label, state } | null, onListEntry(state), onNextDoor(), hasNextDoor }
    */
   function render(body, initial){
     let ctx = { ...initial };
@@ -33,6 +35,7 @@
           <div class="cv-sheet-title" data-cv-address></div>
           <div class="cv-sheet-sub" data-cv-sub></div>
           <div class="cv-sheet-warn" data-cv-warn hidden></div>
+          <div class="cv-sheet-list" data-cv-list-entry hidden></div>
         </div>
         <div class="cv-outcomes" data-cv-outcomes role="group" aria-label="${esc((globalThis.PlatformLanguage?.text("canvassing","m_bc195f9dcdf974","Record a knock") ?? "Record a knock"))}"></div>
         <details class="cv-details" data-cv-details-box>
@@ -76,7 +79,8 @@
       else parts.push(`<span>${esc((globalThis.PlatformLanguage?.text("canvassing","m_66d8a4b428767b","New door") ?? "New door"))}</span>`);
       if (door.outcome_at) parts.push(`<span>${esc(when(door.outcome_at))}</span>`);
       if (door.revisit_after) parts.push(`<span class="${new Date(door.revisit_after) <= new Date() ? 'cv-due' : ''}">${esc(((values) => globalThis.PlatformLanguage?.text("canvassing","m_b6e3b3e5c12dc9","Revisit {date}",values) ?? fmtText("Revisit {date}",values))({ date: when(door.revisit_after) }))}</span>`);
-      if (door.project_id) parts.push(`<span class="cv-chip cv-chip-lead"><i class="fas fa-star" aria-hidden="true"></i>${esc((globalThis.PlatformLanguage?.text("canvassing","m_a63709a1d4eb08","Lead") ?? "Lead"))}</span>`);
+      const leadLabel = ctx.listEntry?.label ? ((values) => globalThis.PlatformLanguage?.text("canvassing","dl_lead_label","Lead · {label}",values) ?? fmtText("Lead · {label}",values))({ label: ctx.listEntry.label }) : '';
+      if (door.project_id || leadLabel) parts.push(`<span class="cv-chip cv-chip-lead" data-cv-lead-chip><i class="fas fa-star" aria-hidden="true"></i>${esc(leadLabel || (globalThis.PlatformLanguage?.text("canvassing","m_a63709a1d4eb08","Lead") ?? "Lead"))}</span>`);
       const html = parts.join('');
       const sub = $('[data-cv-sub]');
       if (sub.innerHTML !== html) sub.innerHTML = html;
@@ -85,6 +89,30 @@
         : ctx.territory?.kind === 'no_knock' ? ((values) => globalThis.PlatformLanguage?.text("canvassing","m_cbe3055a414c3d","Inside a no-knock area: {name}",values) ?? fmtText("Inside a no-knock area: {name}",values))({ name: ctx.territory.name || '' }) : '';
       warn.hidden = !message;
       if (warn.textContent !== message) warn.textContent = message;
+      drawListEntry();
+    }
+
+    function drawListEntry(){
+      const entry = ctx.listEntry;
+      const host = $('[data-cv-list-entry]');
+      let html = '';
+      if (entry) {
+        const where = ((values) => globalThis.PlatformLanguage?.text("canvassing","dl_on_list","#{n} on {name}",values) ?? fmtText("#{n} on {name}",values))({ n: entry.position || '', name: entry.list_name || '' });
+        const stateText = entry.state === 'knocked' ? (globalThis.PlatformLanguage?.text("canvassing","dl_state_knocked","Knocked") ?? "Knocked")
+          : entry.state === 'skipped' ? (globalThis.PlatformLanguage?.text("canvassing","dl_state_skipped","Skipped") ?? "Skipped")
+          : (globalThis.PlatformLanguage?.text("canvassing","dl_state_pending","To knock") ?? "To knock");
+        const button = entry.state === 'pending'
+          ? `<button type="button" class="cv-btn cv-btn-quiet" data-cv-list-state="skipped" ${ctx.listBusy ? 'disabled' : ''}><i class="fas fa-forward" aria-hidden="true"></i>${esc((globalThis.PlatformLanguage?.text("canvassing","dl_skip_door","Skip this door") ?? "Skip this door"))}</button>`
+          : entry.state === 'skipped'
+            ? `<button type="button" class="cv-btn cv-btn-quiet" data-cv-list-state="pending" ${ctx.listBusy ? 'disabled' : ''}><i class="fas fa-rotate-left" aria-hidden="true"></i>${esc((globalThis.PlatformLanguage?.text("canvassing","dl_put_back","Put back") ?? "Put back"))}</button>`
+            : '';
+        // Once this door is done (knocked or skipped) the way on is the next door, here, since the sheet covers the bar.
+        const next = entry.state !== 'pending' && ctx.onNextDoor && ctx.hasNextDoor
+          ? `<button type="button" class="cv-btn cv-btn-primary" data-cv-list-next><i class="fas fa-person-walking" aria-hidden="true"></i>${esc((globalThis.PlatformLanguage?.text("canvassing","dl_next_door","Next door") ?? "Next door"))}</button>` : '';
+        html = `<i class="fas fa-route" aria-hidden="true"></i><span class="cv-sheet-list-text"><strong>${esc(where)}</strong><span class="cv-sheet-list-state is-${esc(entry.state)}">${esc(stateText)}</span></span>${button}${next}`;
+      }
+      if (host.dataset.html !== html) { host.dataset.html = html; host.innerHTML = html; }
+      host.hidden = !html;
     }
 
     function drawOutcomes(){
@@ -157,6 +185,9 @@
       if (event.target.closest('[data-cv-promote]')) { ctx.onPromote?.(details()); return; }
       if (event.target.closest('[data-cv-open-project]')) { ctx.onOpenProject?.(ctx.door?.project_id); return; }
       if (event.target.closest('[data-cv-archive]')) { ctx.onArchive?.(); return; }
+      const listState = event.target.closest('[data-cv-list-state]');
+      if (listState && !listState.disabled) { ctx.onListEntry?.(listState.dataset.cvListState); return; }
+      if (event.target.closest('[data-cv-list-next]')) { ctx.onNextDoor?.(); return; }
     }
     body.addEventListener('click', onClick);
     draw();

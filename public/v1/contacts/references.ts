@@ -167,7 +167,7 @@ export function contactReferenceAdapters(): ReferenceAdapter[] {
     documentsAdapter("contact", allCollections),
     mediaAdapter("contact"),
     // Canvassing (GP-643): a knock's contact and the contacts met at a door.
-    { id: "canvassing-contacts", tables: ["canvassing_knocks"], async repoint(org, fromId, toId) { return (await import("../canvassing/service.js")).canvassingReferenceAdapter("contact").repoint(org, fromId, toId); } },
+    { id: "canvassing-contacts", tables: ["canvassing_knocks", "canvassing_list_entries"], async repoint(org, fromId, toId) { return (await import("../canvassing/service.js")).canvassingReferenceAdapter("contact").repoint(org, fromId, toId); } },
     // A contact's notes thread (GP-523) is keyed by contact in channels.dm_key, so it is moved by its own adapter.
     { id: "contact-notes", async repoint(org, fromId, toId) { return (await import("../channels/contact-notes.js")).contactNotesReferenceAdapter().repoint(org, fromId, toId); } }
   ];
@@ -184,7 +184,7 @@ export function projectReferenceAdapters(): ReferenceAdapter[] {
     { id: "project-document-folders", async repoint(org, fromId, toId) { return (await import("../projects/document-folders.js")).projectDocumentFoldersAdapter().repoint(org, fromId, toId); } },
     mediaAdapter("project"),
     // Canvassing (GP-643): the lead a door became.
-    { id: "canvassing-projects", tables: ["canvassing_doors"], async repoint(org, fromId, toId) { return (await import("../canvassing/service.js")).canvassingReferenceAdapter("project").repoint(org, fromId, toId); } }
+    { id: "canvassing-projects", tables: ["canvassing_doors", "canvassing_knocks", "canvassing_list_entries"], async repoint(org, fromId, toId) { return (await import("../canvassing/service.js")).canvassingReferenceAdapter("project").repoint(org, fromId, toId); } }
   ];
 }
 

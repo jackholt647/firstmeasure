@@ -1,0 +1,42 @@
+{
+  "id": "door_knocking_list",
+  "label": {
+    "key": "list-actions.action_door_knocking_list",
+    "fallback": "Door-knocking list"
+  },
+  "icon": "fa-door-open",
+  "description": {
+    "key": "list-actions.action_door_knocking_list_tip",
+    "fallback": "Send someone to knock on their doors: a route in Canvassing, with every knock recorded on the lead."
+  },
+  "group": "list",
+  "subjects": [
+    "project",
+    "contact"
+  ],
+  "run": {
+    "kind": "handler",
+    "handler": "door_knocking_list"
+  },
+  "requires": {
+    "capability": "canvassing.app",
+    "permission": "manage_canvassing"
+  },
+  "surfaces": {
+    "crm.stage": {
+      "priority": 45
+    },
+    "crm.view": {
+      "priority": 45
+    },
+    "crm.selection": {
+      "priority": 125
+    },
+    "projects.stage": {
+      "priority": 45
+    },
+    "projects.selection": {
+      "priority": 65
+    }
+  }
+}

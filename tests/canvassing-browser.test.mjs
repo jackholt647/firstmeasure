@@ -89,12 +89,28 @@ function fixture(){
   <script src="/libraries/apps/canvassing/app.js?v=test"></script></body></html>`;
 }
 
-async function openCanvassing(browser, viewport){
+// A door-knocking list (canvassing/lists.ts) for the list-mode tests: d3 knocked already, d1 and d4 to knock; d4 is a
+// lead's house far from the map's area (only the list names it).
+function doorListStub(){
+  const far = door('d4', 250, { project_id: 'p_jones' });
+  const entries = [
+    { list_id: 'dl1', door_id: 'd3', position: 1, project_id: 'p_lee', contact_id: '', label: 'Lee gutters', state: 'knocked', knock_id: 'k_old', outcome_id: 'not_home', knocked_at: '2026-12-14T15:00:00Z', knocked_by: 'u_me', added_at: '2026-12-14T09:00:00Z' },
+    { list_id: 'dl1', door_id: 'd1', position: 2, project_id: 'p_smith', contact_id: '', label: 'Smith roof', state: 'pending', knock_id: '', outcome_id: '', knocked_at: '', knocked_by: '', added_at: '2026-12-14T09:00:00Z' },
+    { list_id: 'dl1', door_id: 'd4', position: 3, project_id: 'p_jones', contact_id: '', label: 'Jones siding', state: 'pending', knock_id: '', outcome_id: '', knocked_at: '', knocked_by: '', added_at: '2026-12-14T09:00:00Z' }
+  ];
+  const list = { id: 'dl1', branch_id: 'default', name: 'Elm Street leads', assignee_refs: ['organization_user:u_me'], scheduled_on: '', territory_id: '', status: 'open', created_by: 'u_boss', created_at: '2026-12-14T09:00:00Z', revision: 1 };
+  const progress = () => ({ total: entries.length, knocked: entries.filter((e) => e.state === 'knocked').length, skipped: entries.filter((e) => e.state === 'skipped').length, remaining: entries.filter((e) => e.state === 'pending').length });
+  return { far, entries, list, progress };
+}
+
+async function openCanvassing(browser, viewport, options = {}){
   const context = await browser.newContext({ viewport, hasTouch: viewport.width <= 820, geolocation: { latitude: HERE.lat, longitude: HERE.lng, accuracy: 12 }, permissions: ['geolocation'] });
   const page = await context.newPage();
   const errors = [];
   const calls = [];
   const doors = new Map([['d1', door('d1', 1)], ['d2', door('d2', 2)], ['d3', door('d3', 3, { outcome_id: 'not_home', knock_count: 1 })]]);
+  const lists = options.lists ? doorListStub() : null;
+  const listRead = () => ({ list: { ...lists.list, progress: lists.progress() }, entries: lists.entries.map((entry) => ({ ...entry, door: doors.get(entry.door_id) || (entry.door_id === 'd4' ? lists.far : null) })), outcomes: OUTCOMES });
   page.on('pageerror', (error) => errors.push(error.message));
   await page.route(`${ORIGIN}/**`, async (route) => {
     const request = route.request();
@@ -118,9 +134,20 @@ async function openCanvassing(browser, viewport){
       return json({ doors: [...doors.values()].filter((d) => !ids || ids.split(',').includes(d.id)), truncated: false });
     }
     const one = path.match(/^\/doors\/([^/]+)$/);
-    if (one && request.method() === 'GET') return json({ door: doors.get(one[1]), knocks: [{ id: 'k_old', door_id: one[1], user_id: 'u_me', at: '2026-12-01T15:00:00Z', outcome_id: 'not_home', note: 'Dog in the yard', distance_m: 6 }] });
+    if (one && request.method() === 'GET') return json({ door: doors.get(one[1]) || (lists && one[1] === 'd4' ? lists.far : undefined), knocks: [{ id: 'k_old', door_id: one[1], user_id: 'u_me', at: '2026-12-01T15:00:00Z', outcome_id: 'not_home', note: 'Dog in the yard', distance_m: 6 }] });
+    if (lists && path === '/door-lists' && request.method() === 'GET') return json({ lists: [{ ...lists.list, progress: lists.progress() }] });
+    if (lists && path === '/door-lists/dl1' && request.method() === 'GET') return json(listRead());
+    const listEntry = lists && path.match(/^\/door-lists\/dl1\/entries\/([^/]+)$/);
+    if (listEntry && request.method() === 'PATCH') {
+      const entry = lists.entries.find((item) => item.door_id === listEntry[1]);
+      if (entry.state === 'knocked') return json({ ok: false, error: 'door_list_entry_knocked' }, 400);
+      entry.state = body.state;
+      return json(listRead());
+    }
     if (path === '/knocks' && request.method() === 'POST') {
-      const current = doors.get(body.door_id);
+      const current = doors.get(body.door_id) || (lists && body.door_id === 'd4' ? lists.far : null);
+      const waiting = lists?.entries.find((entry) => entry.door_id === body.door_id && entry.state === 'pending');
+      if (waiting) Object.assign(waiting, { state: 'knocked', outcome_id: body.outcome_id });
       const saved = { ...current, outcome_id: body.outcome_id, knock_count: (current.knock_count || 0) + 1, outcome_at: new Date().toISOString(), revision: current.revision + 1 };
       doors.set(saved.id, saved);
       return json({ door: saved, knock: { id: `k_${calls.length}`, door_id: saved.id, user_id: 'u_me', at: saved.outcome_at, outcome_id: body.outcome_id }, duplicate: false });
@@ -130,7 +157,7 @@ async function openCanvassing(browser, viewport){
   page.__calls = calls; page.__errors = errors;
   await page.goto(`${ORIGIN}/portal/`);
   await page.waitForFunction(() => window.__registered);
-  return { context, page, errors, calls, doors };
+  return { context, page, errors, calls, doors, lists };
 }
 
 async function mount(page){
@@ -245,6 +272,119 @@ test('desktop: the doors in view list beside the map, the same sheet as a side p
     await page.evaluate(({ lat, lng }) => window.__fireMap('click', { latLng: new google.maps.LatLng(lat, lng) }), { lat: HERE.lat + .001, lng: HERE.lng });
     await page.waitForFunction(() => document.querySelector('[data-cv-address]')?.textContent === '1 Draft Way, Dallas, TX');
     if (process.env.CANVASSING_SHOTS) await page.screenshot({ path: `${process.env.CANVASSING_SHOTS}/desktop.png` });
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('phone: a door-knocking list — Lists button, list mode on the map, Next door, a knock ticks it off, skip, realtime patches, leave', async () => {
+  const browser = await chromium.launch({ executablePath: CHROME });
+  const shots = process.env.CANVASSING_SHOTS;
+  try {
+    const { page, errors, calls, lists } = await openCanvassing(browser, { width: 390, height: 844 }, { lists: true });
+    await mount(page);
+    await page.waitForFunction(() => !document.querySelector('[data-cv-lists]').hidden);
+    assert.equal(await page.locator('[data-cv-lists-badge]').innerText(), '1', 'one list with doors left');
+    assert.ok(calls.some((call) => call.path === '/door-lists' && call.query.mine === '1' && call.query.branch_id === 'default'), 'the person\'s lists are read with mine=1');
+
+    await page.locator('[data-cv-lists]').tap();
+    await page.waitForSelector('.cv-sheet-window .cv-dl-row');
+    const row = await page.locator('.cv-dl-row').innerText();
+    assert.match(row, /Elm Street leads/);
+    assert.match(row, /1 of 3 knocked/);
+    if (shots) { await page.waitForTimeout(450); await page.screenshot({ path: `${shots}/phone-lists.png` }); }
+
+    await page.locator('.cv-dl-row').tap();
+    await page.waitForSelector('[data-cv-dl-bar]:not([hidden])');
+    await page.waitForFunction(() => !document.querySelector('.cv-sheet-window'));
+    const mode = await page.evaluate(() => ({
+      route: window.__route.door_list,
+      bar: document.querySelector('[data-cv-dl-bar]').innerText.replace(/\s+/g, ' ').trim(),
+      pins: [...document.querySelectorAll('.cv-pin')].map((pin) => [pin.dataset.doorId, ['pending', 'knocked', 'skipped'].find((s) => pin.classList.contains(`is-list-${s}`)) || '', pin.querySelector('.cv-pin-n')?.textContent || '']).sort()
+    }));
+    assert.equal(mode.route, 'dl1', 'the list is in the route');
+    assert.match(mode.bar, /Elm Street leads 1 of 3 knocked · 2 left Next door/);
+    assert.deepEqual(mode.pins, [['d1', 'pending', '2'], ['d2', '', ''], ['d3', 'knocked', '✓'], ['d4', 'pending', '3']], 'the list\'s doors are marked, the far one too');
+    if (shots) await page.screenshot({ path: `${shots}/phone-list-mode.png` });
+
+    // Next door: the first door still to knock in walking order (d1), with the lead it is for.
+    await page.locator('[data-cv-dl-next]').tap();
+    await page.waitForSelector('.cv-sheet-window [data-cv-list-entry]:not([hidden])');
+    await page.waitForTimeout(450);
+    const sheet = await page.evaluate(() => ({
+      address: document.querySelector('[data-cv-address]').textContent,
+      entry: document.querySelector('[data-cv-list-entry]').innerText.replace(/\s+/g, ' ').trim(),
+      chip: document.querySelector('[data-cv-lead-chip]')?.textContent.trim(),
+      door: window.__route.door
+    }));
+    assert.equal(sheet.address, '101 Elm St, Dallas, TX');
+    assert.match(sheet.entry, /#2 on Elm Street leads To knock Skip this door/);
+    assert.equal(sheet.chip, 'Lead · Smith roof');
+    assert.equal(sheet.door, 'd1');
+    if (shots) await page.screenshot({ path: `${shots}/phone-list-sheet.png` });
+
+    // A knock sends the list and ticks the door off at once.
+    await page.locator('.cv-outcome[data-cv-outcome=not_home]').tap();
+    await page.waitForFunction(() => /2 of 3 knocked · 1 left/.test(document.querySelector('[data-cv-dl-progress]').textContent));
+    const knock = calls.filter((call) => call.path === '/knocks').at(-1);
+    assert.equal(knock.body.list_id, 'dl1');
+    assert.equal(knock.body.door_id, 'd1');
+    assert.equal(await page.locator('.cv-pin[data-door-id=d1] .cv-pin-n').textContent(), '✓');
+    assert.match(await page.locator('[data-cv-list-entry]').innerText(), /Knocked/);
+
+    // Next door from the sheet: d4 (far away), then skip it.
+    await page.locator('[data-cv-list-next]').tap();
+    await page.waitForFunction(() => window.__route.door === 'd4' && /#3 on/.test(document.querySelector('[data-cv-list-entry]')?.textContent || ''));
+    await page.locator('[data-cv-list-state=skipped]').tap();
+    await page.waitForSelector('[data-cv-list-state=pending]');
+    const skip = calls.filter((call) => call.method === 'PATCH').at(-1);
+    assert.deepEqual([skip.path, skip.body.state, skip.body.branch_id], ['/door-lists/dl1/entries/d4', 'skipped', 'default']);
+    assert.match(await page.locator('[data-cv-dl-progress]').textContent(), /2 of 3 knocked · Done/);
+    assert.equal(await page.locator('[data-cv-dl-next]').isDisabled(), true, 'nothing left to knock');
+    assert.ok(await page.locator('.cv-pin[data-door-id=d4]').evaluate((pin) => pin.classList.contains('is-list-skipped')));
+
+    // Realtime: a manager puts d4 back. One read of the list; pins and the bar are patched, never redrawn.
+    await page.evaluate(() => { for (const pin of document.querySelectorAll('.cv-pin')) pin.__kept = true; document.querySelector('[data-cv-dl-bar]').__kept = true; });
+    lists.entries.find((entry) => entry.door_id === 'd4').state = 'pending';
+    const before = calls.length;
+    await page.evaluate(() => window.__realtime.handler({ topic: 'canvassing.changed', payload: { branch_id: 'default', door_ids: [], list_ids: ['dl1'] } }));
+    await page.waitForFunction(() => document.querySelector('.cv-pin[data-door-id=d4]').classList.contains('is-list-pending'));
+    await page.waitForFunction(() => /1 left/.test(document.querySelector('[data-cv-dl-progress]').textContent));
+    const patched = await page.evaluate(() => ({ kept: [...document.querySelectorAll('.cv-pin')].every((pin) => pin.__kept), bar: !!document.querySelector('[data-cv-dl-bar]').__kept, put: document.querySelector('[data-cv-list-state]')?.dataset.cvListState }));
+    assert.deepEqual(patched, { kept: true, bar: true, put: 'skipped' }, 'patched in place; the open sheet follows');
+    assert.deepEqual(calls.slice(before).map((call) => `${call.method} ${call.path}`).sort(), ['GET /door-lists', 'GET /door-lists/dl1'], 'the list is read again, not the area');
+
+    // Leave: the marks go and the route forgets the list. The event (the CRM's handler) opens it again.
+    await page.evaluate(() => window.__handle && window.FirstMateCanvassing.app().leaveDoorList());
+    await page.waitForSelector('[data-cv-dl-bar]', { state: 'hidden' });
+    assert.equal(await page.evaluate(() => window.__route.door_list), undefined);
+    assert.equal(await page.locator('.cv-pin.is-listed').count(), 0);
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('fm:canvassing:open-door-list', { detail: { id: 'dl1' } })));
+    await page.waitForSelector('[data-cv-dl-bar]:not([hidden])');
+    assert.equal(await page.evaluate(() => window.__route.door_list), 'dl1');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('desktop: a list in the route opens in list mode on mount, the side list shows its doors in walking order', async () => {
+  const browser = await chromium.launch({ executablePath: CHROME });
+  try {
+    const { page, errors } = await openCanvassing(browser, { width: 1280, height: 800 }, { lists: true });
+    await page.evaluate(() => { window.__route.door_list = 'dl1'; window.__handle = window.__registered.mount({ roots: { main: document.getElementById('canvassingRoot') } }); });
+    await page.waitForSelector('[data-cv-dl-bar]:not([hidden])', { timeout: 8000 });
+    await page.waitForFunction(() => document.querySelectorAll('.cv-dl-door').length === 3);
+    const side = await page.evaluate(() => ({
+      head: document.querySelector('[data-cv-count]').textContent,
+      rows: [...document.querySelectorAll('.cv-list-row')].map((li) => `${li.dataset.doorId} ${li.innerText.replace(/\s+/g, ' ').trim()}`)
+    }));
+    assert.equal(side.head, 'Elm Street leads · 1 of 3 knocked');
+    assert.deepEqual(side.rows, [
+      'd3 Lee gutters 103 Elm St, Dallas, TX · Not home',
+      'd1 2 Smith roof 101 Elm St, Dallas, TX · To knock',
+      'd4 3 Jones siding 350 Elm St, Dallas, TX · To knock'
+    ]);
+    await page.click('.cv-list-row[data-door-id=d4] button');
+    await page.waitForSelector('.cv-panel:not([hidden]) [data-cv-list-state=skipped]');
+    if (process.env.CANVASSING_SHOTS) await page.screenshot({ path: `${process.env.CANVASSING_SHOTS}/desktop-list-mode.png` });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

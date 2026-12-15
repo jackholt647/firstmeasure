@@ -22,8 +22,8 @@ import {
 } from "./outcomes.js";
 import {
   canvassingStore, findDoorRow, importRecorded, insertDoor, insertKnock, insertTerritory, knockByIdempotencyKey, knockCountsByUser,
-  knocksForDoor, listTerritoryRows, queryDoorRows, readDoorRow, readTerritoryRow, recordImport, updateDoor, updateTerritory,
-  type Door, type DoorQuery, type Knock, type Territory
+  knocksForDoor, listTerritoryRows, pendingListEntriesForDoor, queryDoorRows, readDoorRow, readTerritoryRow, recordImport, setDoorListEntryState,
+  updateDoor, updateTerritory, type Door, type DoorListEntry, type DoorQuery, type Knock, type Territory
 } from "./store.js";
 
 export const CANVASSING_APP = ["portal.canvassing"];
@@ -43,11 +43,11 @@ export function nowIso() {
   return new Date().toISOString();
 }
 
-function generatedId(prefix: string) {
+export function generatedId(prefix: string) {
   return `${prefix}_${Date.now().toString(36)}${randomBytes(5).toString("hex")}`;
 }
 
-function derivedId(prefix: string, ...parts: string[]) {
+export function derivedId(prefix: string, ...parts: string[]) {
   return `${prefix}_${createHash("sha256").update(parts.join(":")).digest("hex").slice(0, 24)}`;
 }
 
@@ -133,7 +133,7 @@ export function canConfigureCanvassing(ctx: PlatformAuthContext) {
   return hasPermission(ctx, "manage_company_settings");
 }
 
-function outcomeById(config: CanvassingConfig, id: string) {
+export function outcomeById(config: CanvassingConfig, id: string) {
   return config.outcomes.find((outcome) => outcome.id === id) || null;
 }
 
@@ -145,7 +145,7 @@ export function addressKey(address: string, lat: number, lng: number) {
   return key || `@${lat.toFixed(5)},${lng.toFixed(5)}`;
 }
 
-function coordinate(value: unknown, name: string, limit: number) {
+export function coordinate(value: unknown, name: string, limit: number) {
   const number = Number(value);
   if (!Number.isFinite(number) || Math.abs(number) > limit) throw badRequest("invalid_coordinates", `${name} must be a number between -${limit} and ${limit}.`);
   return number;
@@ -169,7 +169,7 @@ export function pointInPolygon(point: { lat: number; lng: number }, polygon: Arr
   return inside;
 }
 
-function territoryForPoint(territories: Territory[], point: { lat: number; lng: number }) {
+export function territoryForPoint(territories: Territory[], point: { lat: number; lng: number }) {
   return territories.find((t) => t.kind === "turf" && point.lat >= t.bbox.min_lat && point.lat <= t.bbox.max_lat
     && point.lng >= t.bbox.min_lng && point.lng <= t.bbox.max_lng && pointInPolygon(point, t.polygon)) || null;
 }
@@ -181,7 +181,7 @@ export function publicDoor(door: Door, config?: CanvassingConfig) {
   return { ...rest, outcome_label: outcome?.label || "", outcome_color: outcome?.color || "" };
 }
 
-function doorVisible(ctx: PlatformAuthContext, door: Door, departmentId = "") {
+export function doorVisible(ctx: PlatformAuthContext, door: Door, departmentId = "") {
   const resource = { organization_id: door.organization_id, department_ids: door.department_ids };
   return matchesDepartmentFilter(ctx, resource, departmentId) && canAccessDepartmentResource(ctx, resource);
 }
@@ -231,6 +231,8 @@ export type KnockInput = {
   at?: string;
   event_id?: string;
   idempotency_key?: string;
+  /** The door-knocking list the rep is working (the door is ticked off on every open list it waits on either way). */
+  list_id?: string;
 };
 
 function knockTime(value: unknown, now: string) {
@@ -329,9 +331,11 @@ export async function recordKnock(ctx: PlatformAuthContext, branchId: string, in
   const knock: Knock = {
     id: derivedId("knock", orgId, key), organization_id: orgId, door_id: door.id, branch_id: branchId, user_id: ctx.userId, at,
     outcome_id: outcome.id, note: cleanText(input.note).slice(0, 4000), contact_id: contactId, event_id: eventId,
-    device, distance_m: device ? Math.round(distanceMetres(device, door) * 10) / 10 : null, idempotency_key: key, created_at: now
+    device, distance_m: device ? Math.round(distanceMetres(device, door) * 10) / 10 : null, idempotency_key: key, created_at: now,
+    list_id: "", lead_project_id: ""
   };
 
+  let listEntries: DoorListEntry[] = [];
   const saved = await db.transaction(async (tx) => {
     const again = await knockByIdempotencyKey(tx, orgId, key);
     if (again) return { knock: again, door: (await readDoorRow(tx, orgId, again.door_id))!, duplicate: true };
@@ -344,7 +348,17 @@ export async function recordKnock(ctx: PlatformAuthContext, branchId: string, in
       knock.distance_m = device ? Math.round(distanceMetres(device, current) * 10) / 10 : null;
     }
     if (!current) throw notFound("door_not_found", "The requested door was not found.");
+    // A knock on a lead's house is told apart from a cold knock: the lead the door already was is kept on the knock.
+    knock.lead_project_id = current.project_id;
+    // The door is ticked off every open door-knocking list it waits on; the knock names the list the rep was working.
+    const entries = await pendingListEntriesForDoor(tx, orgId, current.id, knock.at);
+    const wanted = cleanText(input.list_id);
+    knock.list_id = entries.find((entry) => entry.list_id === wanted)?.list_id || entries[0]?.list_id || "";
     await insertKnock(tx, knock);
+    for (const entry of entries) {
+      await setDoorListEntryState(tx, orgId, entry.list_id, entry.door_id, { state: "knocked", knock_id: knock.id, outcome_id: outcome.id, knocked_at: knock.at, knocked_by: knock.user_id });
+    }
+    listEntries = entries;
     const latest = !current.outcome_at || knock.at >= current.outcome_at;
     const next: Door = {
       ...current,
@@ -362,11 +376,18 @@ export async function recordKnock(ctx: PlatformAuthContext, branchId: string, in
   }, orgId);
 
   if (!saved.duplicate) {
-    noteCanvassingChanged(orgId, branchId, { doors: [saved.door.id] });
+    const listIds = [...new Set(listEntries.map((entry) => entry.list_id))];
+    noteCanvassingChanged(orgId, branchId, { doors: [saved.door.id], lists: listIds });
+    const leadDoor = !!saved.knock.lead_project_id;
+    // The person the knock is about: the one taken at the door, else the lead's contact the list named, else the door's first.
+    const contactId = saved.knock.contact_id || listEntries.find((entry) => entry.contact_id)?.contact_id || (leadDoor ? saved.door.contact_ids[0] || "" : "");
     await emitCanvassingEvent(ctx, "canvassing.knock.recorded", saved.door, {
       knock_id: saved.knock.id, user_id: saved.knock.user_id, outcome_id: saved.knock.outcome_id, outcome_label: outcome.label, contact: outcome.contact,
-      lead_eligible: outcome.lead_eligible, appointment: outcome.appointment, do_not_knock: outcome.do_not_knock, contact_id: saved.knock.contact_id,
-      event_id: saved.knock.event_id, distance_m: saved.knock.distance_m, at: saved.knock.at, new_door: saved.door.knock_count === 1
+      lead_eligible: outcome.lead_eligible, appointment: outcome.appointment, do_not_knock: outcome.do_not_knock, contact_id: contactId,
+      event_id: saved.knock.event_id, distance_m: saved.knock.distance_m, at: saved.knock.at, new_door: saved.door.knock_count === 1,
+      door_kind: leadDoor ? "lead" : "cold", lead_project_id: saved.knock.lead_project_id, list_id: saved.knock.list_id, list_ids: listIds,
+      // What the lead's history (the project's and the contact's Activity) reads for an event it has no words of its own for.
+      summary: `Door knock: ${outcome.label}`
     }, `canvassing.knock.recorded:${saved.knock.id}`);
   }
   return { door: publicDoor(saved.door, config), knock: publicKnock(saved.knock), duplicate: saved.duplicate };
@@ -503,14 +524,14 @@ function bboxOf(polygon: Array<[number, number]>) {
   };
 }
 
-function dateOnly(value: unknown, name: string) {
+export function dateOnly(value: unknown, name: string) {
   const text = cleanText(value);
   if (!text) return "";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) throw badRequest("invalid_date", `${name} is a date (YYYY-MM-DD).`);
   return text;
 }
 
-function assigneeRefs(value: unknown) {
+export function assigneeRefs(value: unknown) {
   if (value === undefined) return undefined;
   if (!Array.isArray(value) || value.length > 200) throw badRequest("invalid_assignees", "assignee_refs is a list of assignee keys (type:id).");
   const keys = value.map((ref) => typeof ref === "string" ? cleanText(ref) : `${cleanText(asObject(ref).type)}:${cleanText(asObject(ref).id)}`);
@@ -601,21 +622,21 @@ export async function teamToday(ctx: PlatformAuthContext, branchId: string, sinc
 
 // --- Realtime and events ------------------------------------------------------------------------------------------
 
-const pending = new Map<string, { branchId: string; doors: Set<string>; territories: Set<string>; timer: NodeJS.Timeout }>();
+const pending = new Map<string, { branchId: string; doors: Set<string>; territories: Set<string>; lists: Set<string>; timer: NodeJS.Timeout }>();
 
 /** Open maps re-read the doors that changed (`canvassing.changed`, at most once a second per organization and branch). */
-export function noteCanvassingChanged(orgId: string, branchId: string, changed: { doors?: string[]; territories?: string[] }) {
+export function noteCanvassingChanged(orgId: string, branchId: string, changed: { doors?: string[]; territories?: string[]; lists?: string[] }) {
   const key = `${orgId}\u0000${branchId}`;
   let entry = pending.get(key);
   if (!entry) {
     entry = {
-      branchId, doors: new Set(), territories: new Set(), timer: setTimeout(() => {
+      branchId, doors: new Set(), territories: new Set(), lists: new Set(), timer: setTimeout(() => {
         const current = pending.get(key);
         pending.delete(key);
         if (!current) return;
         void import("../platform/realtime.js").then(({ publishRealtimeEvent }) => publishRealtimeEvent({
           organization_id: orgId, topic: "canvassing.changed",
-          payload: { branch_id: current.branchId, door_ids: [...current.doors].slice(0, 500), territory_ids: [...current.territories] }
+          payload: { branch_id: current.branchId, door_ids: [...current.doors].slice(0, 500), territory_ids: [...current.territories], list_ids: [...current.lists] }
         })).catch(() => {});
       }, 250)
     };
@@ -624,6 +645,7 @@ export function noteCanvassingChanged(orgId: string, branchId: string, changed: 
   }
   for (const id of changed.doors || []) entry.doors.add(id);
   for (const id of changed.territories || []) entry.territories.add(id);
+  for (const id of changed.lists || []) entry.lists.add(id);
 }
 
 async function emitCanvassingEvent(ctx: PlatformAuthContext, type: string, door: Door | null, payload: JsonObject, idempotencyKey: string, projectId = "") {
@@ -685,7 +707,7 @@ export async function importLegacyPins(orgId: string, branchId: string, config: 
         knocks.push({
           id: derivedId("knock", orgId, "pin", pinId, String(index)), organization_id: orgId, door_id: doorId, branch_id: branchId,
           user_id: cleanText(asObject(entry.actor).user_id), at, outcome_id: outcomeId, note: cleanText(entry.note), contact_id: "", event_id: "",
-          device: null, distance_m: null, idempotency_key: `legacy-pin:${pinId}:${index}`, created_at: at
+          device: null, distance_m: null, idempotency_key: `legacy-pin:${pinId}:${index}`, created_at: at, list_id: "", lead_project_id: ""
         });
       });
       const last = knocks[knocks.length - 1];
@@ -717,7 +739,7 @@ export async function importLegacyPins(orgId: string, branchId: string, config: 
 export function canvassingReferenceAdapter(kind: "contact" | "project") {
   return {
     id: `canvassing-${kind}s`,
-    tables: kind === "contact" ? ["canvassing_knocks"] : ["canvassing_doors"],
+    tables: kind === "contact" ? ["canvassing_knocks", "canvassing_list_entries"] : ["canvassing_doors", "canvassing_knocks", "canvassing_list_entries"],
     async repoint(orgId: string, fromId: string, toId: string) {
       const from = cleanText(fromId), to = cleanText(toId);
       if (!from || !to || from === to) return 0;
@@ -725,6 +747,10 @@ export function canvassingReferenceAdapter(kind: "contact" | "project") {
       let moved = 0;
       if (kind === "contact") {
         moved += Number((await db.prepare("UPDATE canvassing_knocks SET contact_id=? WHERE organization_id=? AND contact_id=?").run(to, orgId, from)).changes || 0);
+        moved += Number((await db.prepare("UPDATE canvassing_list_entries SET contact_id=? WHERE organization_id=? AND contact_id=?").run(to, orgId, from)).changes || 0);
+      } else {
+        moved += Number((await db.prepare("UPDATE canvassing_knocks SET lead_project_id=? WHERE organization_id=? AND lead_project_id=?").run(to, orgId, from)).changes || 0);
+        moved += Number((await db.prepare("UPDATE canvassing_list_entries SET project_id=? WHERE organization_id=? AND project_id=?").run(to, orgId, from)).changes || 0);
       }
       const where = kind === "contact" ? "contact_ids_json LIKE ?" : "project_id=?";
       const rows = await db.prepare(`SELECT id FROM canvassing_doors WHERE organization_id=? AND ${where}`).all(orgId, kind === "contact" ? `%${JSON.stringify(from)}%` : from);

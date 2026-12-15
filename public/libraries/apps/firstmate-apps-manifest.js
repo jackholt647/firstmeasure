@@ -697,13 +697,13 @@
       bundles: [
         versionedBundle('../platform-realtime/platform-realtime.js', '20261204-reconnect-jitter'),
         versionedBundle('../window-manager/window-manager.js', '20261119-fm621-phone-landscape'),
-        versionedBundle('../canvassing-api/canvassing-api.js', '20261215-gp642'),
-        versionedBundle('canvassing/map-layer.js', '20261215-gp642'),
-        versionedBundle('canvassing/knock-sheet.js', '20261215-gp642'),
+        versionedBundle('../canvassing-api/canvassing-api.js', '20261215-dl'),
+        versionedBundle('canvassing/map-layer.js', '20261215-dl'),
+        versionedBundle('canvassing/knock-sheet.js', '20261215-dl'),
         versionedBundle('canvassing/territories.js', '20261215-gp642'),
         versionedBundle('canvassing/settings.js', '20261215-gp642'),
         versionedBundle('canvassing/appointment.js', '20261215-gp643'),
-        versionedBundle('canvassing/app.js', '20261215-gp642')
+        versionedBundle('canvassing/app.js', '20261215-dl')
       ]
     },
     {
@@ -1135,7 +1135,7 @@
     payroll: { payrollView:{ default:'upcoming', values:['upcoming','review','timesheets','payees','history','exports','approvals','mine','settings'], history:'push' }, settingsEntity:{ history:'push' } },
     chat: { callQueue:{ history:'push' },callIndex:{ history:'replace' },callStep:{ history:'replace' },chatConversation:{ history:'push' },chatFilter:{history:'replace',values:['open','mine','unclaimed','snoozed','closed']},chatChannel:{history:'replace',values:['all','email','sms','call','webchat']} },
     channels: { channel:{ history:'push' }, channelThread:{ history:'replace' }, channelMessage:{ history:'replace' }, channelsView:{ default:'channel', values:['channel','saved','search'], history:'replace' } },
-    canvassing: { door:{ history:'push' } },
+    canvassing: { door:{ history:'push' }, door_list:{ history:'push' } },
     settings: { sub:{ history:'push' }, settingsView:{ history:'push' }, settingsEntity:{ history:'push' }, scopeTemplateView:{ default:'details', values:['details','boards','scheduling','developer','automations','todos','checklists','documents','materials','events','notifications','communications','resources','fields','calls','transitions','workflows','portal','payments','other','assistant'], history:'push' }, scopeArtifact:{ history:'replace' }, scopeArtifactFilter:{ default:'all', values:['all','conditional','inactive'], history:'replace' }, scopeAutomation:{ history:'push' }, scopeEventFocus:{ history:'push' }, scopeEventFilter:{ default:'all', values:['all','connected','unused','actions','documents','todos','events','materials','checklists','notifications'], history:'replace' }, previewMode:{ history:'replace' }, terminologyQuery:{ history:'replace' }, terminologySection:{ history:'replace' }, terminologyStatus:{ history:'replace' }, workflow:{ history:'push' }, workflow_step:{ history:'push' } },
     money: { moneyView:{ default:'overview', values:['overview','ledger','payments','invoices','recurring','expenses','receipts','take_payment','new_invoice'], history:'push' }, receipt:{ history:'push' } },
     receipts: { receipt:{ history:'push' } },

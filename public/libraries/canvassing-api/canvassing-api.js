@@ -102,10 +102,26 @@
   };
 
   const knocks = {
-    /** { door_id? | door: { lat, lng, address, place_id }, outcome_id, note?, contact?, device?, at? } → { door, knock, duplicate }. */
+    /**
+     * { door_id? | door: { lat, lng, address, place_id }, outcome_id, note?, contact?, device?, at?, list_id? } → { door, knock, duplicate }.
+     * `list_id` names the door-knocking list the rep is working; the server ticks the door off every open list it waits on either way.
+     */
     create(orgId, knock = {}, options = {}){
-      const body = withBranch({ ...knock, idempotency_key: cleanText(knock.idempotency_key) || idempotencyKey() }, options);
+      const { list_id: listId, ...rest } = knock || {};
+      const body = withBranch({ ...rest, ...(cleanText(listId) ? { list_id: cleanText(listId) } : {}), idempotency_key: cleanText(rest.idempotency_key) || idempotencyKey() }, options);
       return request(org(orgId, '/knocks'), { method: 'POST', body });
+    }
+  };
+
+  /** Door-knocking lists (canvassing/lists.ts): leads to knock, in walking order, given to a person or a group. */
+  const doorLists = {
+    /** { mine, branchId, status } → { lists: [{ id, name, assignee_refs, scheduled_on, status, revision, progress: { total, knocked, skipped, remaining } }] }. */
+    list(orgId, options = {}){ return request(org(orgId, `/door-lists${query({ branch_id: branchOf(options), mine: options.mine ? '1' : '', status: options.status })}`), options); },
+    /** → { list, entries: [{ door_id, position, label, state, ..., door }], outcomes }, entries in walking order. */
+    read(orgId, listId, options = {}){ return request(org(orgId, `/door-lists/${enc(listId)}${query({ branch_id: branchOf(options) })}`), options); },
+    /** state "skipped" (pass a door over) or "pending" (put it back); a knocked door stays knocked. Answers as read(). */
+    setEntry(orgId, listId, doorId, state, options = {}){
+      return request(org(orgId, `/door-lists/${enc(listId)}/entries/${enc(doorId)}`), { method: 'PATCH', body: withBranch({ state: cleanText(state) }, options) });
     }
   };
 
@@ -120,6 +136,6 @@
     list(orgId, options = {}){ return request(org(orgId, `/team${query({ branch_id: branchOf(options) })}`), options); }
   };
 
-  const api = { configure, baseUrl, request, idempotencyKey, config, doors, knocks, territories, team };
+  const api = { configure, baseUrl, request, idempotencyKey, config, doors, knocks, territories, team, doorLists };
   root.CanvassingAPI = api;
 })();

@@ -119,7 +119,9 @@ action and links it. Save writes only what differs from the layer below
 | `start_scope`, `follow_up`, `mark_lost`, `merge` | The CRM's old bulk list | scopes, the CRM result writer, `markProjectLost`, contact and project merge |
 
 `text`, `email`, `direct_mail`, `call_list`, `worklist` and `flow` are registered by
-the libraries that own them. Until the lists library registers `worklist`, the CRM
+the libraries that own them. `door_knocking_list` is registered by
+`list-actions/door-knocking.js` (Canvassing's: leads become a door-knocking list given to
+a person or a group; [canvassing](canvassing.md#door-knocking-lists)). Until the lists library registers `worklist`, the CRM
 registers one that opens its own worklist on the rows (`crm/actions.js`).
 
 ## Browser API (`public/libraries/list-actions/list-actions.js`, `window.FirstMateListActions`)
