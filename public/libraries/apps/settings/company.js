@@ -1747,7 +1747,9 @@
       .li-code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;border:1px solid #d1d5db;border-radius:8px;background:#0f172a;color:#e2e8f0;padding:10px;min-height:94px;font-size:11px;line-height:1.45;resize:vertical;box-sizing:border-box;width:100%;max-width:100%}
       .li-toggleRow{display:flex;align-items:center;justify-content:space-between;gap:14px;border:1px solid #e5e7eb;border-radius:12px;background:#fff;padding:14px}
       .li-switch{position:relative;display:inline-flex;align-items:center;width:48px;height:28px}
-      .li-switch input{opacity:0;width:0;height:0}
+      /* GP-648: the checkbox covers the whole switch, so a click on the switch toggles it even when the switch is not inside a <label>. */
+      .li-switch input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;z-index:1}
+      .li-switch input:disabled{cursor:default}
       .li-slider{position:absolute;cursor:pointer;inset:0;background:#cbd5e1;border-radius:999px;transition:.16s}
       .li-slider:before{content:"";position:absolute;width:22px;height:22px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.16s;box-shadow:0 1px 4px rgba(0,0,0,.25)}
       .li-switch input:checked + .li-slider{background:var(--primary,#d93025)}
