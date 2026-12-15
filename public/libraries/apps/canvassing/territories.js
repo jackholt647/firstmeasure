@@ -10,8 +10,16 @@
   const COLORS = ['#2563eb', '#16a34a', '#f59e0b', '#8b5cf6', '#0891b2', '#db2777', '#64748b'];
   const safeColor = (value) => /^#[0-9a-f]{6}$/i.test(String(value || '')) ? String(value) : COLORS[0];
 
-  /** The list: ctx { territories, onNew(), onEdit(id), onFocus(id) } */
+  /** The list: ctx { territories, onNew(), onEdit(id), onFocus(id), isHidden(id), onToggleVisible(id) → hidden }.
+   * The eye beside each row shows or hides that territory's outline on this device's map (GP-655); nothing is saved. */
   function list(body, ctx){
+    const L = (key, fallback) => globalThis.PlatformLanguage?.text("canvassing", key, fallback) ?? fallback;
+    const eye = (button, hidden) => {
+      button.setAttribute('aria-pressed', hidden ? 'false' : 'true');
+      button.setAttribute('aria-label', hidden ? L('ui_territory_show', 'Show on the map') : L('ui_territory_hide', 'Hide on the map'));
+      button.innerHTML = `<i class="fas ${hidden ? 'fa-eye-slash' : 'fa-eye'}" aria-hidden="true"></i>`;
+      button.closest('li')?.classList.toggle('is-hidden', hidden);
+    };
     const items = (ctx.territories || []).filter((territory) => territory.status !== 'archived');
     body.innerHTML = `
       <div class="cv-panel-pad">
@@ -24,12 +32,16 @@
                 <span class="cv-territory-name">${esc(territory.name || (globalThis.PlatformLanguage?.text("canvassing","m_1a45d4feab18fa","Untitled territory") ?? "Untitled territory"))}</span>
                 <span class="cv-meta">${esc(territory.kind === 'no_knock' ? (globalThis.PlatformLanguage?.text("canvassing","m_8e9bca3b8dda64","No-knock area") ?? "No-knock area") : ((values) => globalThis.PlatformLanguage?.text("canvassing","m_4943655a478ad2","{count} assigned",values) ?? fmtText("{count} assigned",values))({ count: (territory.assignee_refs || []).length }))}</span>
               </button>
+              <button type="button" class="cv-icon-btn" data-cv-territory-visible="${esc(territory.id)}"></button>
               <button type="button" class="cv-icon-btn" data-cv-territory-edit="${esc(territory.id)}" aria-label="${esc((globalThis.PlatformLanguage?.text("canvassing","m_640c525d2de9d5","Edit territory") ?? "Edit territory"))}"><i class="fas fa-pen" aria-hidden="true"></i></button>
             </li>`).join('') : `<li class="cv-empty">${esc((globalThis.PlatformLanguage?.text("canvassing","m_266278b64ff00d","No territories yet. Draw one by tapping its corners on the map.") ?? "No territories yet. Draw one by tapping its corners on the map."))}</li>`}
         </ul>
       </div>`;
+    body.querySelectorAll('[data-cv-territory-visible]').forEach((button) => eye(button, !!ctx.isHidden?.(button.dataset.cvTerritoryVisible)));
     const onClick = (event) => {
       if (event.target.closest('[data-cv-territory-new]')) return ctx.onNew?.();
+      const visible = event.target.closest('[data-cv-territory-visible]');
+      if (visible) return eye(visible, !!ctx.onToggleVisible?.(visible.dataset.cvTerritoryVisible));
       const edit = event.target.closest('[data-cv-territory-edit]');
       if (edit) return ctx.onEdit?.(edit.dataset.cvTerritoryEdit);
       const focus = event.target.closest('[data-cv-territory-focus]');

@@ -253,7 +253,7 @@
     ensureStyles();
     const state = {
       map: null, layer: null, markers: new Map(), clusters: new Map(), outcomes: new Map(),
-      territories: new Map(), selectedId: '', hotId: '', location: null, locationEl: null, drawing: null, listMarks: new Map(),
+      territories: new Map(), hiddenTerritories: new Set(), selectedId: '', hotId: '', location: null, locationEl: null, drawing: null, listMarks: new Map(),
       mapType: 'roadmap', destroyed: false, listeners: [], insets: { top: 0, right: 0, bottom: 0, left: 0 },
       flightToken: 0, cameraAnimating: false, tipEl: null, tipId: '', draft: null, adopt: null
     };
@@ -611,7 +611,22 @@
       fitPoints(points, { minZoom: CLUSTER_MAX_ZOOM + 1, maxZoom: 19 });
     }
 
-    /* ---------- Territories ---------- */
+    /* ---------- Territories ----------
+     * setHiddenTerritories(ids): outlines this device's person turned off in the list (GP-655). They are only taken off
+     * the map (no taps, nothing drawn); they stay cached and still count when a new outline is cut against the others. */
+    const isHiddenTerritory = (id) => state.hiddenTerritories.has(String(id));
+    /** Puts a cached outline on the map unless it is hidden, being edited, or stood in for by the preview. */
+    function showTerritory(id){
+      const entry = state.territories.get(String(id));
+      if (!entry) return;
+      const away = isHiddenTerritory(id) || (state.drawing && state.drawing.hideId === String(id)) || (state.preview && state.preview.hideId === String(id));
+      const map = away ? null : state.map;
+      if (entry.polygon.getMap ? entry.polygon.getMap() !== map : true) entry.polygon.setMap(map);
+    }
+    function setHiddenTerritories(ids){
+      state.hiddenTerritories = new Set([...(ids || [])].map(String));
+      for (const id of state.territories.keys()) showTerritory(id);
+    }
     function setTerritories(list){
       if (!state.map) return;
       const g = window.google.maps;
@@ -631,7 +646,7 @@
           fillColor: noKnock ? NO_KNOCK_COLOR : color, fillOpacity: noKnock ? .14 : .08, clickable: true, zIndex: 1
         };
         if (existing) existing.polygon.setOptions(options);
-        const polygon = existing?.polygon || new g.Polygon({ ...options, map: state.map });
+        const polygon = existing?.polygon || new g.Polygon({ ...options, map: isHiddenTerritory(id) ? null : state.map });
         if (!existing) polygon.addListener('click', (event) => {
           if (state.drawing) { addDrawPoint({ lat: event.latLng.lat(), lng: event.latLng.lng() }); return; }
           if (hooks.onTapTerritory?.(id, { lat: event.latLng.lat(), lng: event.latLng.lng() }) === false) return;
@@ -890,7 +905,7 @@
     /** previewOutline(points | null, { hideId, color }) — a territory's outline as it will be saved, shown while its form is open. */
     function previewOutline(points, options = {}){
       const old = state.preview;
-      if (old) { old.polygon.setMap(null); const hidden = old.hideId && state.territories.get(old.hideId); if (hidden && !state.drawing) hidden.polygon.setMap(state.map); state.preview = null; }
+      if (old) { old.polygon.setMap(null); state.preview = null; if (old.hideId) showTerritory(old.hideId); }
       const path = (points || []).map((p) => ({ lat: Number(p.lat ?? p[0]), lng: Number(p.lng ?? p[1]) })).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
       if (!state.map || path.length < 3) return;
       const color = safeColor(options.color || '#111827');
@@ -909,8 +924,7 @@
       d.moveListener?.remove();
       d.box.remove();
       state.drawing = null;
-      const hidden = d.hideId && state.territories.get(d.hideId);
-      if (hidden) hidden.polygon.setMap(state.map);
+      if (d.hideId) showTerritory(d.hideId);
       state.map?.setOptions({ draggableCursor: null, disableDoubleClickZoom: false });
       host.classList.remove('is-drawing-map', 'is-dragging-corner');
       // What is saved: the clipped outline; `drawn` keeps the corners as drawn (a later kind change clips again).
@@ -1183,7 +1197,7 @@
     }
 
     return {
-      ready, bbox, setOutcomes, upsertDoors, removeDoor, retainDoors, select, setHot, setTerritories, setListMarks,
+      ready, bbox, setOutcomes, upsertDoors, removeDoor, retainDoors, select, setHot, setTerritories, setHiddenTerritories, setListMarks,
       startDrawing, undoDrawPoint, stopDrawing, previewOutline, setDrawOverlap, drawnShape, territoryOutlines: (kind, hideId) => [...state.territories.entries()].filter(([id, entry]) => id !== String(hideId || '') && (entry.territory?.kind === 'no_knock') === (kind === 'no_knock')).map(([, entry]) => (entry.territory.polygon || []).map((pair) => ({ lat: Number(pair[0]), lng: Number(pair[1]) }))), isDrawing: () => !!state.drawing, setLocation, panTo, flyTo, fitPoints,
       setInsets, setDraft, draftPoint: () => state.draft ? { ...state.draft.point } : null, cancelCamera, setMapType,
       mapType: () => state.mapType, map: () => state.map, markerCount: () => state.markers.size,
