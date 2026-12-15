@@ -62,7 +62,7 @@ longer switches identity on its own.
 
 Routes in the covered prefixes declare access in their plugin's access table
 (`firstmeasure/route-access.ts`, `internal/route-access.ts`,
-`public-firstmeasure/route-access.ts`, loaded by
+`public-firstmeasure/route-access.ts`, `api-access/route-access.ts`, loaded by
 `platform/security/route-access-tables.ts`), keyed by method and full URL, or
 in their route options:
 
@@ -94,7 +94,7 @@ A root `onRoute` hook (`installRouteAccess`) refuses to register a route
 under a covered prefix without a valid declaration, and a root `preHandler`
 enforces it. Covered prefixes today: `/v1/firstmeasure`,
 `/v1/firstmeasure-remote`, `/v1/internal`, `/v1/communications`,
-`/v1/public/firstmeasure`, `/v1/edit-mode`, `/v1/automations`. The rest of the platform is listed in
+`/v1/public/firstmeasure`, `/v1/edit-mode`, `/v1/automations`, `/v1/api` (the FirstMate API, docs/architecture/api-access.md). The rest of the platform is listed in
 `UNDECLARED_PREFIXES` with the date it is due; shrinking that list is the
 platform audit.
 

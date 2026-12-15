@@ -3,8 +3,11 @@ import type { DepartmentResource } from '../../workforce/department-access.js';
 
 /** Public, serializable contracts. Domain objects and credentials never cross this boundary. */
 export type JsonSchema = Record<string, unknown>;
-/** `app` is an organization's custom app acting for the person viewing it (docs/architecture/app-studio.md). */
-export type ExecutionKind = "api" | "work" | "agent" | "module" | "app";
+/**
+ * `app` is an organization's custom app acting for the person viewing it (docs/architecture/app-studio.md).
+ * `client` is an outside agent or program connected through the FirstMate API (docs/architecture/api-access.md).
+ */
+export type ExecutionKind = "api" | "work" | "agent" | "module" | "app" | "client";
 export type Effect = "read" | "compute" | "write" | "external";
 export type TargetScope = "global" | "organization" | "project";
 export type TargetRef = {
@@ -38,10 +41,18 @@ export type PublicationContext = {
   system?: SystemGrant;
   /** A custom app's declared operations. Created only by `appPublicationContext`; it narrows `auth`, never widens it. */
   app?: AppGrant;
+  /** An outside connection's grant. Created only by `clientPublicationContext`; it narrows `auth`, never widens it. */
+  client?: ClientGrant;
 };
 
 /** What a custom app may ask for: the published operations its manifest declares, for one organization. */
 export type AppGrant = Readonly<{ appId: string; organizationId: string; operations: readonly string[] }>;
+
+/**
+ * What an outside connection may do (docs/architecture/api-access.md): its scope, and the restricted operations its
+ * organization has had opened by FirstMate staff. Everything else is the person's own authority.
+ */
+export type ClientGrant = Readonly<{ connectionId: string; organizationId: string; scope: "read" | "read_write"; restrictedOpen: readonly string[] }>;
 
 export type AccessPolicy = {
   scopes: readonly TargetScope[];

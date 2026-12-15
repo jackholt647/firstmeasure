@@ -83,6 +83,8 @@ const definitions: CapabilityDefinition[] = [
   { key: "platform.more_apps", kind: "feature", label: "More Apps", description: "Shows the app catalog and discovery controls.", requires: ["platform.expanded_access"] },
   { key: "platform.my_settings", kind: "feature", label: "My Settings", description: "Personal language and appearance preferences in Settings.", requires: ["platform.expanded_access"] },
   { key: "platform.left_column_settings", kind: "feature", label: "Personal Left Column Settings", category: "Platform & Appearance", description: "Show personal left-column width, tabs, resizing and layout controls in My Settings." },
+  // docs/architecture/api-access.md. Turning it off stops every outside agent and program of the organization at its next call.
+  { key: "platform.api_access", kind: "feature", label: "API & agent connections", category: "Platform & Appearance", description: "People can connect their own AI agents (Claude, Codex, Cursor and others) and programs to FirstMate through the FirstMate API, limited to what they may do themselves." },
   { key: "platform.connections", kind: "feature", label: "Connections", category: "Platform & Appearance", description: "External connections, credentials, published data, webhooks and connection automations." },
   // docs/architecture/google-calendar-sync.md. On by default; it shows only in Settings › Connections, so Connections must be on too.
   // docs/architecture/quickbooks.md. On by default like Google Calendar: it shows only in Settings › Connections, and sends nothing until an admin connects a company and turns sending on.
@@ -2302,6 +2304,8 @@ const definitions: CapabilityDefinition[] = [
     ["send_proposals", "platform.proposals", "write", "proposals", "Send proposals", "Send legacy proposals to customers."],
     ["view_stats", "apps.stats", "read", "stats", "View stats", "Query stats and read dashboards."],
     ["build_custom_apps", "apps.studio", "write", "app_studio", "Build custom apps", "Create and edit the organization's own apps in App Studio and run their development versions."],
+    ["connect_api", "platform.api_access", "read", "api_access", "Connect agents and apps", "Connect their own AI agents and programs through the FirstMate API, which can read what this person can read."],
+    ["connect_api_write", "platform.api_access", "write", "api_access", "Let connected agents make changes", "Let their connected agents and programs make the changes this person can make. Payments, payroll and sending messages stay off for connected agents."],
     ["manage_custom_apps", "apps.studio", "write", "app_studio", "Manage custom apps", "Publish custom apps, choose who has them and give people an app's permissions."],
     ["manage_stats", "apps.stats", "write", "stats", "Manage stats", "Refresh stats and edit dashboards."],
     ["view_websites", "apps.web_editor", "read", "websites", "View websites", "See company website designs."],

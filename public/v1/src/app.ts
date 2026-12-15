@@ -71,6 +71,7 @@ import { registerFlowsApi } from "../flows/api.js";
 import { registerEditModeApi } from "../edit-mode/api.js";
 import { registerAutomationsApi } from "../automations/api.js";
 import { registerAppStudioApi } from "../app-studio/api.js";
+import { registerApiAccess } from "../api-access/api.js";
 import { registerAppStudioApps } from "../app-studio/apps.js";
 import { registerMaterialsApi } from "../materials/api.js";
 import { registerPricebookSettingsApi } from "../pricebook/settings-api.js";
@@ -281,6 +282,7 @@ export async function buildApp() {
   // An organization's own apps (docs/architecture/app-studio.md): their published apps join App experience.
   registerAppStudioApps();
   void app.register(registerAppStudioApi, { prefix: "/v1/app-studio" });
+  void app.register(registerApiAccess, { prefix: "/v1/api" });
   void app.register(registerMaterialsApi, { prefix: "/v1/materials" });
   // The price book Settings page (docs/architecture/pricebook-settings.md).
   void app.register(registerPricebookSettingsApi, { prefix: "/v1/pricebook" });

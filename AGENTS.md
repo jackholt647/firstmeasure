@@ -437,6 +437,23 @@ it. Run `tests/contacts-store.test.ts`, `tests/contact-merge.test.ts`,
 `tests/lead-receive.test.ts`, `tests/new-leads.test.ts` and
 `tests/project-entry.test.ts` for changes here.
 
+## FirstMate API (outside agents and apps)
+
+Read [the FirstMate API](docs/architecture/api-access.md) before changing
+`public/v1/api-access/`, the exposure table
+(`platform/publication/exposure.ts`), operation lifecycles or the API
+documentation. A connection is a person: every call runs as the person who made
+the key, as they are now, narrowed by the `client` grant (scope, restricted
+list). Everything published through the API is listed; layers only take away.
+Restricted operations (charging, refunding or saving cards, autopay, sending
+texts, emails or calls, sending documents for signature, and payments and
+payroll writes) refuse unless FirstMate staff opened them for one organization.
+A new action with effect `external` must be classified in `exposure.ts` or
+startup fails. There are no API-only endpoints: publish an operation and every
+consumer has it. The FirstMeasure customer API (`public-firstmeasure/`) is
+separate and unchanged. Run `tests/api-access.test.ts` and
+`tests/route-access.test.ts` for changes here.
+
 ## Platform publications and programmable modules
 
 Read [publication architecture](docs/architecture/publication-architecture.md)

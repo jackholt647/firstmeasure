@@ -372,7 +372,9 @@ export function factoryPersonaDefinitions(): FactoryPersonaDefinition[] {
     "view_contacts", "view_schedule", "view_financials", "view_documents",
     "view_materials", "view_proposals", "view_stats", "view_websites",
     "view_pricebook", "view_feedback", "view_canvassing", "view_media",
-    "view_comms", "view_customer_portals", "view_project_data", "view_feed_all_departments"
+    "view_comms", "view_customer_portals", "view_project_data", "view_feed_all_departments",
+    // Read-only outside agent connections (docs/architecture/api-access.md); only administrators let them make changes.
+    "connect_api"
   ].map(key => [key, true]));
   const managerWritePermissions: PermissionMap = Object.fromEntries([
     "manage_project_billing", "manage_documents", "issue_documents", "sign_documents", "import_document_signatures",

@@ -1295,3 +1295,16 @@ count, as `payroll.dashboard`'s `history` does, and let an opened run read its i
 
 **Why it can wait.** Items are about twenty values each; the largest dev demo organization's 39 runs are a few
 thousand nodes without their earnings.
+
+## The FirstMate API rebuilds the person and checks the whole catalog on every call
+
+**Today.** Every call with a connection key (`connectionCaller` in `api-access/keys.ts`) rebuilds its person's
+authority with `backgroundAuthContext` (about 25 reads) and reads the organization policy, so a revoked permission
+stops the next call. `firstmate_search` and `GET /v1/api/catalog` (`catalog` in `api-access/operations.ts`) then run
+the discovery check for every matching operation (about 620 for an empty query).
+
+**Where the change goes.** Keep a connection's authority for a few seconds, the way App Studio's `currentAuthOf`
+does for checks that only take away, and keep the discovery result per person and catalog version.
+
+**Why it can wait.** Calls are limited to 180 a minute per connection, a search returns 40 matches, and agents search
+far less often than they read or act. Linked from docs/architecture/api-access.md.
