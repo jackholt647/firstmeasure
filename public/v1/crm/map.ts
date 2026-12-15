@@ -46,6 +46,9 @@ export type MapSource = {
   to: { kind: "stage" | "pipeline" | "new_leads"; id?: string };
   /** Whether a routing rule sends this source's leads (`to`), rather than routing's default. */
   routed: boolean;
+  /** A catalog source's routing, read and written as one automation (crm/source-routing.ts): `GET|PUT
+   * /v1/crm/organizations/:orgId/sources/:source_id/routing`; `rule_id` is the rule that decides its leads now ("" = the default). */
+  routing_ref?: { source_id: string; rule_id: string };
   refs: string[]; automation_list: MapAutomation[];
 };
 /** An end of the pipeline. Counts for won, lost and cancelled are the last `window_days`, like the Lost lane. */
@@ -428,6 +431,7 @@ function sourceBoards(templateId: string, stages: JsonObject[], column: (id: str
       : [...found.labels].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] || humanize(found.key);
     boards.push({
       id, kind: found.kind, label, channel: source?.channel || "", count: found.count, to, routed: !!rule,
+      ...(found.kind === "catalog" ? { routing_ref: { source_id: id, rule_id: rule?.id || "" } } : {}),
       refs: input.automationsVisible ? deciding.map(entry => entry.ref) : [],
       // The routing entry is the arrow from the board (it only starts a pipeline or leaves a new lead): refs only.
       automation_list: []

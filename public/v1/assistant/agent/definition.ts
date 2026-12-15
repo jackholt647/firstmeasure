@@ -23,6 +23,7 @@ import { documentUndoPresetReply, finishDocumentTurn } from '../../documents/age
 import { crmTools, crmInstructions, crmConversationContext } from '../../crm/assistant.js';
 import { automationsTools, automationsInstructions, automationsConversationContext } from '../../automations/assistant.js';
 import { automationEditorTools } from '../../automations/editor.js';
+import { sourceRoutingTools } from '../../crm/source-routing-agent.js';
 import { blastTools } from '../../comms/blast.js';
 import { feedbackTools, feedbackInstructions } from '../../feedback/assistant.js';
 import { supplierTools, supplierInstructions } from '../../materials/suppliers-assistant.js';
@@ -197,6 +198,8 @@ const TOOLS: AgentTool[] = [
   ...automationsTools,
   // The automation editor's one tool: fills its form; the person saves (docs/architecture/automation-editor.md).
   ...automationEditorTools,
+  // A lead source's routing popover: fills it; the person saves (crm/source-routing.ts).
+  ...sourceRoutingTools,
   ...blastTools,
   // Customer feedback (GP-517): every Feedback setting, finding review pages, asking a customer, the results.
   ...feedbackTools,

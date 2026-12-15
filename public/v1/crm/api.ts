@@ -455,6 +455,23 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     const catalog = await readSourceCatalog(orgId);
     return { ok: true, sources: withPaths(catalog.sources), channels: ["web", "phone", "referral", "canvass", "event", "aggregator", "paid", "email", "walk_in", "other"] };
   });
+  // ---- A source's routing as one automation (crm/source-routing.ts) ----
+  app.get("/organizations/:orgId/sources/:sourceId/routing", async request => {
+    const orgId = param(request, "orgId");
+    await requirePlatformAuth(request, { app: CRM_APP, orgId, permission: "manage_company_settings", capability: "crm.sources" });
+    return { ok: true, routing: await (await import("./source-routing.js")).readSourceRouting(orgId, param(request, "sourceId")) };
+  });
+  app.get("/organizations/:orgId/sources/:sourceId/fields", async request => {
+    const orgId = param(request, "orgId");
+    await requirePlatformAuth(request, { app: CRM_APP, orgId, permission: "manage_company_settings", capability: "crm.sources" });
+    return { ok: true, ...(await (await import("./source-routing.js")).sourceFields(orgId, param(request, "sourceId"))) };
+  });
+  app.put("/organizations/:orgId/sources/:sourceId/routing", async request => {
+    const orgId = param(request, "orgId");
+    // The permission that edits intake routing (scopes/api.ts).
+    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, permission: "manage_company_settings", capability: "crm.sources" });
+    return { ok: true, routing: await (await import("./source-routing.js")).saveSourceRouting(ctx, param(request, "sourceId"), request.body ?? {}) };
+  });
   app.put("/organizations/:orgId/sources", async request => {
     const orgId = param(request, "orgId");
     const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, permission: "manage_company_settings", capability: "crm.sources" });
