@@ -301,7 +301,7 @@
    the channel under the stages (--bd-ch) are the flow router's. A board's list scrolls inside it, never sideways. */
 .crm-ov-surface.crm-ov-boards,.crm-ov-surface.crm-ov-boards.is-open{--ov-gap:36px;column-gap:44px;row-gap:44px;align-items:stretch;padding:4px 2px}
 .crm-ov-surface.crm-ov-boards.is-open{padding-top:22px}
-.crm-ov-bseg{gap:0;flex:1 1 var(--bd-min);min-width:var(--bd-min);width:auto;box-sizing:border-box;height:calc(var(--bd-fillh,var(--bd-h)) + var(--bd-ch));padding-bottom:var(--bd-ch);align-items:stretch}
+.crm-ov-bseg{gap:0;flex:1 1 var(--bd-min);min-width:var(--bd-min);width:auto;box-sizing:border-box;height:calc(var(--bd-fillh,var(--bd-h)) + var(--bd-ch));min-height:calc(var(--bd-minh,0px) + var(--bd-ch));padding-bottom:var(--bd-ch);align-items:stretch}
 .crm-ov-bseg.is-wrapped>.crm-ov-seam{top:-22px}
 .crm-ov-bcol{display:flex;flex-direction:column;gap:8px;flex:1 1 0;min-width:var(--bd-col,150px);min-height:0}
 .crm-ov-bcol.is-sources{flex:0 1 auto;min-width:var(--bd-src,108px);max-width:168px;justify-content:center}
@@ -930,6 +930,13 @@
       const srcs = g.sources.length * 62 + Math.max(0, g.sources.length - 1) * 8;
       return Math.round(Math.min(Math.max(stages, outs, srcs, 230), 560));
     }
+    /** The least height a level's columns need: every stacked board at its minimum (an outcome with automations shows
+     * one whole row), so a stack is never cut or spilled when rows share the overview's height. */
+    function levelMinHeight(g){
+      const stack = (n, each) => n * each + Math.max(0, n - 1) * 8;
+      const outs = g.outcomes.reduce((h, o) => h + (arr(o.automation_list).length ? 96 : 54), 0) + Math.max(0, g.outcomes.length - 1) * 8;
+      return Math.ceil(Math.max(120, outs, stack(g.sources.length, 58), ...g.cols.map((c) => stack(c.length, 96))));
+    }
     /** Whether every level's boards fit across the widget (each on a row of its own if need be). */
     function boardsFit(){
       if (ctx.style === 'flowchart' || !Router()) return false;
@@ -990,7 +997,7 @@
         if (g.sources.length) { parts.push(`<div class="crm-ov-bcol is-sources">${g.sources.map(sourceHtml).join('')}</div>`); i++; }
         for (const c of g.cols) { parts.push(`<div class="crm-ov-bcol"${gut(i)}>${c.map((s) => stageBoardHtml(l.p, s, k)).join('')}</div>`); i++; }
         if (g.outcomes.length) parts.push(`<div class="crm-ov-bcol is-outcomes"${gut(i)}>${g.outcomes.map((o) => outcomeHtml(lv, k, o)).join('')}</div>`);
-        return `<div class="crm-ov-seg crm-ov-bseg" data-ov-level="${k}" data-ov-seg="${escHtml(`${k}|${text(l.p.template_id) || l.p.id}`)}" style="--bd-min:${levelMin(g, plan)}px;--bd-h:${levelHeight(g)}px;--bd-ch:${plan.channel}px">${k ? seamHtml(l.p) : ''}${parts.join('')}</div>`;
+        return `<div class="crm-ov-seg crm-ov-bseg" data-ov-level="${k}" data-ov-seg="${escHtml(`${k}|${text(l.p.template_id) || l.p.id}`)}" style="--bd-min:${levelMin(g, plan)}px;--bd-h:${Math.max(levelHeight(g), levelMinHeight(g))}px;--bd-minh:${levelMinHeight(g)}px;--bd-ch:${plan.channel}px">${k ? seamHtml(l.p) : ''}${parts.join('')}</div>`;
       });
       return `<div class="crm-ov-scroll crm-ov-boards-scroll"><div class="crm-ov-surface crm-ov-boards${lv.length > 1 ? ' is-open' : ''}" style="--bd-col:${BOARD_MIN}px;--bd-src:${SOURCE_MIN}px">${segs.join('')}<svg class="crm-ov-arrows" aria-hidden="true"></svg></div></div>`;
     }
@@ -1018,7 +1025,8 @@
       const filling = !!host.closest('.crm-ov.is-fill');
       const each = filling ? (scroller.clientHeight - pad - (rows.size - 1) * gap) / (rows.size || 1) : 0;
       for (const s of segs) {
-        const ch = parseFloat(getComputedStyle(s).getPropertyValue('--bd-ch')) || 0, value = filling ? `${Math.round(Math.max(200, each - ch))}px` : '';
+        const sc = getComputedStyle(s), ch = parseFloat(sc.getPropertyValue('--bd-ch')) || 0, least = parseFloat(sc.getPropertyValue('--bd-minh')) || 200;
+        const value = filling ? `${Math.round(Math.max(least, 200, each - ch))}px` : '';
         if (s.style.getPropertyValue('--bd-fillh') !== value) { if (value) s.style.setProperty('--bd-fillh', value); else s.style.removeProperty('--bd-fillh'); }
       }
     }

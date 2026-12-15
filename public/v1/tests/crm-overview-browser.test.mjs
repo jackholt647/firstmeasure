@@ -525,8 +525,9 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
       const scroll = tile.querySelector('.crm-ov-scroll'), heads = [...tile.querySelectorAll('.crm-ov-arrows .crm-ov-bhead')].map((h) => h.dataset.to);
       const outcomes = [...tile.querySelectorAll('.crm-ov-bseg[data-ov-level="0"] .is-outcomes > .crm-ov-bd')].map((el) => el.className.match(/is-(won|lost|cancelled|pipeline|field)/)?.[1]);
       const rows = [...tile.querySelectorAll('.crm-ov-bd-row')];
+      const spills = [...tile.querySelectorAll('.crm-ov-bseg:not(.is-gone) [data-ov-board]')].filter((el) => R(el).bottom > R(el.closest('.crm-ov-bseg')).bottom + 1).map((el) => el.dataset.ovBoard);
       return {
-        narrowest: Math.round(Math.min(...boards.filter((b) => !b.src).map((b) => b.r.width))), overlaps, sideways: scroll.scrollWidth - scroll.clientWidth,
+        spills, wrapped: tile.querySelectorAll('.crm-ov-bseg.is-wrapped').length, narrowest: Math.round(Math.min(...boards.filter((b) => !b.src).map((b) => b.r.width))), overlaps, sideways: scroll.scrollWidth - scroll.clientWidth,
         outcomes, heads, rows: rows.length, marked: rows.filter((r) => r.querySelectorAll('.fam-mark').length === 2).length,
         segs: tile.querySelectorAll('.crm-ov-bseg:not(.is-gone)').length, tiles: tile.querySelectorAll('.crm-ov-stage').length,
         seams: [...tile.querySelectorAll('.crm-ov-seam-label')].map((s) => s.textContent.trim()), carry: tile.querySelectorAll('.crm-ov-bedge.is-carry').length
@@ -609,6 +610,13 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
     assert.equal(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length), 0, 'reduced motion: nothing moves');
     assert.equal((await report()).segs, 2);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+    // Two rows (the hand-off wrapped below) share the height: no stack is cut or spills out of its level.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(600);
+    const two = await report();
+    await shotTile(page, 'boards-1440-open');
+    assert.deepEqual([two.segs, two.spills, two.overlaps, two.sideways <= 1, two.narrowest >= 150], [2, [], [], true, true], `1440, open: ${JSON.stringify(two)}`);
 
     // Narrow: the boards do not fit at 150 px, so the widget draws the compact tiles (never squeezed, never sideways).
     await page.setViewportSize({ width: 900, height: 900 });
