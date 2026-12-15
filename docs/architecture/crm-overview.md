@@ -404,7 +404,8 @@ Every save of a pipeline is a stored version (`scope_template_versions`). `GET â
 newest first, `changes` in words (stages added, removed, renamed, arrows changed, automations added or removed, name,
 colour, icon; "Restored version N" when a version equals an earlier one). `POST â€¦/pipelines/:templateId/restore
 {version, expected_revision}` saves that version's definition as the newest version: history only grows, and deleted
-automations come back with it.
+automations come back with it. `apply_to_instances: "none"|"open"` (default `"none"`) and `removed_work` work as on the
+stages route, so undo and redo reuse the edit's answer about running leads; with `"open"` the reply adds `instances`.
 
 What a Pipeline edit can change outside the template keeps the same kind of history in `config_versions`
 (`work/config-versions.ts`), recorded by each module's own writer: intake routing (`routing`), the source catalog

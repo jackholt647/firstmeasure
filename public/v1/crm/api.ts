@@ -402,8 +402,16 @@ export async function registerCrmAppApi(app: FastifyInstance) {
   app.post("/organizations/:orgId/pipelines/:templateId/restore", async request => {
     const orgId = param(request, "orgId");
     const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, permission: "manage_company_settings", capability: "crm.views" });
-    const body = z.object({ version: z.number().int().min(1), expected_revision: z.number().int().min(0) }).strict().parse(request.body ?? {});
-    return await (await import("./pipeline-history.js")).restorePipeline(orgId, ctx.userId, param(request, "templateId"), body.version, body.expected_revision);
+    // apply_to_instances and removed_work as on the stages route: undo reuses the edit's answer about running leads.
+    const body = z.object({ version: z.number().int().min(1), expected_revision: z.number().int().min(0), apply_to_instances: z.enum(["none", "open"]).default("none"), removed_work: z.enum(["keep", "skip"]).optional() }).strict().parse(request.body ?? {});
+    const templateId = param(request, "templateId");
+    const restored = await (await import("./pipeline-history.js")).restorePipeline(orgId, ctx.userId, templateId, body.version, body.expected_revision);
+    if (body.apply_to_instances !== "open") return restored;
+    const { updateScopeInstances } = await import("../scopes/instances.js");
+    const { withChangeSource } = await import("../history/source.js");
+    const instances = await withChangeSource({ kind: "person", user_id: ctx.userId, tool: "crm_pipeline_restore" }, () =>
+      updateScopeInstances(orgId, "default", templateId, { mode: "apply", removed_work: body.removed_work, actor_user_id: ctx.userId }));
+    return { ...restored, instances };
   });
   const configKind = (request: unknown) => z.enum(["routing", "sources", "rules"]).parse(param(request as never, "kind"));
   app.get("/organizations/:orgId/config/:kind/versions", async request => {

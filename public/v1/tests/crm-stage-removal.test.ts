@@ -212,6 +212,11 @@ test("a pipeline's history: who, when and what changed in words; restore is a ne
   const after = await client.request("GET", `${base}/versions`);
   assert.deepEqual(after.versions.map((v: any) => v.version), [restored.revision, ...versions.versions.map((v: any) => v.version)], "append-only: every earlier version is still there");
   assert.equal(after.versions[0].changes[0], `Restored version ${first}`);
+  // Redo with the edit's answer about running leads: restored, then pushed to open leads.
+  const redo = await client.request("POST", `${base}/restore`, { version: removed.revision, expected_revision: restored.revision, apply_to_instances: "open" });
+  assert.equal(redo.revision, restored.revision + 1);
+  assert.deepEqual([redo.instances.mode, redo.instances.open_instances, redo.instances.updated], ["apply", 2, 2], JSON.stringify(redo));
+  assert.equal(restored.instances, undefined, "no push unless asked");
 });
 
 test("routing, sources and organization rules keep versions too, and restore through their own writers", async () => {
