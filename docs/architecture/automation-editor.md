@@ -83,6 +83,11 @@ Routing cannot assign or tag a lead (those are organization rules on
   `409 routing_rule_shared` from the server asks the same.
 - `409 routing_changed` says someone else changed it; a 403 on reading shows who
   may change it; a `400` shows the server's first error.
+- "Then, for every new lead from here" lists the read's `rules[]`: the
+  organization rules on `lead.received` that run for this source (assigning,
+  tagging, telling someone), each an inventory entry. Choosing one calls
+  `onOpenAutomation(ref)` when the host gives it, otherwise opens the editor by
+  its `ref`.
 - The page's assistant fills it with `source_routing_fill`
   (`crm/source-routing-agent.ts`): the form provides `ui_context.source_routing`
   (`sr_source_id`, `sr_revision`, `sr_branches`, `sr_fields`, in short words) and

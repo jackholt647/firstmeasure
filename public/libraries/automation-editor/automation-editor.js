@@ -229,6 +229,12 @@
 .fmae-sample{color:var(--ae-muted-c);font-weight:400}
 .fmae-shared{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px;color:var(--ae-muted-c);padding:6px 8px;border-radius:8px;background:var(--ae-soft-c)}
 .fmae-shared .fmae-grow{flex:1}
+.fmae-next{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.fmae-next-item{all:unset;box-sizing:border-box;cursor:pointer;width:100%;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;padding:7px 10px;border:1px solid var(--ae-line-c);border-radius:10px;background:var(--ae-surface-c);font-size:12.5px}
+.fmae-next-item:hover,.fmae-next-item:focus-visible{border-color:var(--ae-accent-c);outline:none}
+.fmae-next-title{font-weight:600}
+.fmae-next-words{flex-basis:100%;color:var(--ae-muted-c);line-height:1.4}
+.fmae-next-badge{margin-left:auto;font-size:11px;color:var(--ae-muted-c);border:1px solid var(--ae-line-c);border-radius:999px;padding:1px 7px}
 .fmae .fam-marks i{color:var(--ae-accent-c)}
 .fmae-summary>.fam-marks{display:inline-flex;gap:4px;font-size:13px}
 /* Compact (a popover beside a board, about 360-420 px): the form alone, tighter. */
@@ -709,7 +715,7 @@
     const orgId = text(options.organizationId || options.orgId || root.__APP?.userOrgId || root.__APP?.orgId);
     const branchId = text(options.branchId) || 'default';
     const sourceId = text(obj(options.target).source_id);
-    const state = { model: null, templates: [], fields: [], source: { id: sourceId, name: '' }, revision: 0, routingOn: true, read: null,
+    const state = { model: null, templates: [], fields: [], rules: [], source: { id: sourceId, name: '' }, revision: 0, routingOn: true, read: null,
       draft: null, original: '', advanced: false, readOnly: options.readOnly === true, denied: false, ask: null, note: '', error: '', saving: false, saved: false, destroyed: false };
     el.classList.add('fmae', 'is-routing');
     if (options.compact === true) el.classList.add('is-compact');
@@ -727,6 +733,8 @@
       state.source = { id: sourceId, name: text(obj(a.source).label || obj(a.source).name) };
       state.revision = Number(a.revision || 0);
       state.routingOn = a.routing_on !== false;
+      // What happens next: the organization rules on lead.received that run for this source's leads (inventory entries).
+      state.rules = arr(a.rules).filter((r) => text(r?.ref));
       state.draft = routingDraft(a);
       state.read = routingDraft(a);
       state.original = JSON.stringify(routingBody(state.draft));
@@ -832,6 +840,15 @@
         <div class="fmae-foot"><button type="button" class="fmae-btn" data-ae-r-split-no>${esc(L('ae_cancel', 'Cancel'))}</button><button type="button" class="fmae-btn is-primary" data-ae-r-split-yes>${esc(L('ae_r_split_yes', 'Split and save'))}</button></div>
       </div>`;
     }
+    /** The organization rules that run next for these leads (assign, tag, tell someone), each opening by its ref. */
+    function nextHtml(){
+      if (!state.rules.length) return '';
+      return `<div data-ae-r-next><p class="fmae-chips-label">${esc(L('ae_r_next', 'Then, for every new {lead} from here', { lead: words.lead() }))}</p><ul class="fmae-next">${state.rules.map((r) => {
+        const w = obj(r.words), then = arr(w.then).length ? arr(w.then) : arr(r.then);
+        const line = [text(w.when || r.when), then.map(text).filter(Boolean).join('; ')].filter(Boolean).join(': ');
+        return `<li><button type="button" class="fmae-next-item" data-ae-r-open="${esc(r.ref)}"><span class="fmae-next-title">${esc(text(r.title) || line || r.ref)}${r.enabled === false ? ` <span class="fmae-sample">${esc(L('ae_off', 'off'))}</span>` : ''}</span>${line && text(r.title) ? `<span class="fmae-next-words">${esc(line)}</span>` : ''}${text(r.match) === 'every_source' ? `<span class="fmae-next-badge">${esc(L('ae_r_every_source', 'Every source'))}</span>` : ''}</button></li>`;
+      }).join('')}</ul></div>`;
+    }
     const isDirty = () => JSON.stringify(routingBody(state.draft)) !== state.original;
     function draw(){
       if (state.destroyed) return;
@@ -845,6 +862,7 @@
         <div class="fmae-row"><button type="button" class="fmae-btn is-small" data-ae-r-branch-add><i class="fas fa-plus" aria-hidden="true"></i>${esc(state.advanced ? L('ae_r_add_branch', 'Add a branch') : L('ae_r_add_condition', 'Add a condition'))}</button></div>
         <div class="fmae-route-go" data-ae-r-default><span>${esc(state.advanced ? L('ae_r_otherwise', 'Otherwise go to') : L('ae_r_go', 'New {leads} go to', { leads: words.leads() }))}</span>${placeHtml(d.default, 'default')}</div>
         ${!d.default.own ? `<p class="fmae-note" data-ae-r-default-shared>${esc(L('ae_r_default_org', 'This is your company’s default for every source. Changing it here sets this source’s own.'))}</p>` : ''}
+        ${nextHtml()}
         ${state.note ? `<p class="fmae-note" data-ae-note><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(state.note)}</p>` : ''}
         ${state.error ? `<p class="fmae-error" role="alert" data-ae-error>${esc(state.error)}</p>` : ''}
         ${state.ask ? askHtml() : `<div class="fmae-foot">${state.saved && !dirty ? `<span class="fmae-note fmae-grow" data-ae-saved>${esc(L('ae_saved', 'Saved.'))}</span>` : '<span class="fmae-grow"></span>'}<button type="button" class="fmae-btn is-primary" data-ae-save ${state.saving || !dirty ? 'disabled' : ''}>${esc(state.saving ? L('ae_saving', 'Saving…') : L('ae_save', 'Save'))}</button></div>`}`;
@@ -884,6 +902,12 @@
       else if (t.dataset.aeRRemove !== undefined) { d.branches.splice(Number(t.dataset.aeRRemove), 1); if (!d.branches.length) state.advanced = false; }
       else if (t.dataset.aeRUp !== undefined) { const i = Number(t.dataset.aeRUp); [d.branches[i - 1], d.branches[i]] = [d.branches[i], d.branches[i - 1]]; }
       else if (t.dataset.aeRDown !== undefined) { const i = Number(t.dataset.aeRDown); [d.branches[i + 1], d.branches[i]] = [d.branches[i], d.branches[i + 1]]; }
+      else if (t.dataset.aeROpen) {
+        const ref = t.dataset.aeROpen;
+        if (typeof options.onOpenAutomation === 'function') options.onOpenAutomation(ref);
+        else root.FirstMateAutomationEditor.open({ organizationId: orgId, branchId, target: { ref }, style: options.style });
+        return;
+      }
       else if (t.matches('[data-ae-r-split-yes]')) { save(true); return; }
       else if (t.matches('[data-ae-r-split-no]')) { state.ask = null; draw(); return; }
       else if (t.matches('[data-ae-save]')) { save(false); return; }
