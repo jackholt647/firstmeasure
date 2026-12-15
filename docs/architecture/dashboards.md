@@ -158,7 +158,10 @@ the card and updates its thumbnail). Several can be picked and added at once; ne
 The ⋯ menu offers Style, Size, Minimize/Restore, Settings…, Move up/down, Edit layout and Remove, in and out of
 edit mode. A kind adds its own items with `menu` (a list, or `menu(widget, ctx)` returning one) of
 `{ icon, label, run(anchor, ctx) }`, shown after Settings…; `run` gets the ⋯ button to open a popover from (the
-CRM pipeline's Legend).
+CRM pipeline's Legend). A kind's own one-of-a-few choice is a section of the menu like Style and Size, not a
+Settings… field: `choices` (a list, or `choices(widget, ctx)`) of `{ key, label, default, options: [{ value, label,
+hint }] }`; picking one writes the widget's `key` at once (the CRM pipeline's Open hand-offs, whose Auto carries a
+dim "now: …" hint). Settings… shows only for a kind that still has `settings`.
 
 Motion respects `prefers-reduced-motion`. Colours are the `--fm-*` tokens with the light colour as fallback; the
 accent is `--primary-readable`.
@@ -186,6 +189,10 @@ Escape (the newest popover first), a scroll outside it and a window resize close
 the element is no longer inside the widget, its clicks and keys do not bubble to the widget: listen on the element.
 Its own CSS must not depend on an ancestor (use the carried tokens with a fallback). The library's ⋯ menu and
 settings panel, the CRM pipeline's stage, edge and Lost cards and its exits menu all use it.
+
+One thing at a time: a hover card passes `hover: true`. Opening any other popover (a menu, a panel) closes the open
+hover cards, and a hover card does not open while one is open (it closes at once with reason `'suppressed'`), unless
+its anchor is inside that popover (a card for an item of its own menu).
 
 ## The assistant
 

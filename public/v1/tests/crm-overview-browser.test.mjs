@@ -17,6 +17,23 @@ const SHOTS = process.env.CRM_SCREENSHOTS || '';
 let app = null, storageRoot = '', session = null, orgId = '', userId = '';
 // Real three- and four-digit counts on the sales pipeline's stages (the widths test); the demo's own data stays as it is.
 let bigCounts = false;
+/** How many lead sources the boards' map carries (withHandoffs), and what they add up to. */
+let SOURCE_COUNT = 8, sourceTotal = 0;
+/**
+ * The Pipeline widget's "Open hand-offs" choice, through its ⋯ menu (a section like Style and Size); returns the
+ * section's items as [label, hint].
+ */
+async function pickOpen(page, TILE, value){
+  await page.locator(`${TILE} [data-fmd-menu]`).click();
+  await page.waitForSelector('.fmd-menu [data-fmd-pick]');
+  const items = await page.locator('.fmd-menu [data-fmd-pick]').evaluateAll((list) => list.map((b) => [b.querySelector('span').textContent, b.querySelector('.fmd-hint')?.textContent || '']));
+  assert.equal(await page.locator('.fmd-menu [data-fmd-settings]').count(), 0, 'no Settings… panel for this');
+  await page.locator(`.fmd-menu [data-fmd-pick="0|${['auto', 'right', 'below'].indexOf(value)}"]`).click();
+  await page.waitForSelector('.fmd-menu', { state: 'detached', timeout: 3000 });
+  await page.mouse.move(2, 2);
+  await page.waitForTimeout(700);
+  return items;
+}
 
 const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.html': 'text/html' };
 const cookieValue = (setCookie, name) => (Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : []).find((v) => v.startsWith(`${name}=`))?.split(';')[0].split('=').slice(1).join('=') || '';
@@ -138,8 +155,14 @@ function withHandoffs(raw) {
   // Won and lost in the window, as the server counts them from the records (the Summary must show the same).
   // The won stage (Signed), as the server sends it: won_stage_id, `won` on that stage, no Won outcome, and Lost reached
   // from the stages before it.
-  // Many sources (as a real intake has): they go slim before the overview has to scroll.
-  if (Array.isArray(scope.sources) && scope.sources.length) { const first = scope.sources[0]; for (const [i, label] of ['Referral', 'Google', 'Angi', 'Door knocking', 'Facebook', 'Google LSA', 'Other'].entries()) scope.sources.push({ ...first, key: `source:test${i}`, id: `test${i}`, label, count: i + 1 }); }
+  // Many sources (as a real intake has, SOURCE_COUNT in all, two routes): they go to one line, then group by route,
+  // then "+N more", before the pipeline has to scroll.
+  if (Array.isArray(scope.sources) && scope.sources.length) {
+    const first = scope.sources[0], names = ['Referral', 'Google', 'Angi', 'Door knocking', 'Facebook', 'Google LSA', 'Yard sign', 'Home show', 'Mailer', 'Radio', 'Nextdoor', 'Yelp', 'Thumbtack', 'Billboard'];
+    scope.sources.length = Math.min(scope.sources.length, SOURCE_COUNT);
+    for (let i = 0; scope.sources.length < SOURCE_COUNT; i++) scope.sources.push({ ...first, kind: 'catalog', id: `test${i}`, label: names[i % names.length], count: i + 1, routed: i % 3 === 0 ? !first.routed : !!first.routed });
+    sourceTotal = scope.sources.reduce((n, s) => n + (Number(s.count) || 0), 0);
+  }
   const signed = scope.stages[scope.stages.length - 1], before = scope.stages.slice(0, -1).map((x) => x.id);
   scope.won_stage_id = signed.id;
   signed.won = { count_30d: 4, value_cents: 0 };
@@ -149,7 +172,7 @@ function withHandoffs(raw) {
   else scope.outcomes.push({ id: 'lost', kind: 'lost', label: 'Lost', count: 5, value_cents: 0, from: before, auto_from: [], refs: [], automation_list: [], window_days: 30 });
   if (bigCounts) scope.stages.forEach((st, i) => { st.count = [150, 1240, 87, 312, 64, 9][i % 6]; st.value_cents = st.count * 1_450_000; st.avg_days_in_stage = 3 + i; st.automations = { total: 3 + i, by_topic: { messages: 2, tasks: 1 + i } }; });
   // A chain: Install hands off to Warranty, and Warranty back to the sales pipeline (already shown: a plain pill).
-  const install = linked('test_install', 'Install', ['Order', 'Install', 'Inspect']), warranty = linked('test_warranty', 'Warranty', ['Registered', 'Claim']);
+  const install = Object.assign(linked('test_install', 'Install', ['Order', 'Install', 'Inspect']), { color: '#dc2626', icon: 'fa-house-chimney' }), warranty = linked('test_warranty', 'Warranty', ['Registered', 'Claim']);
   install.exits.push({ from: install.stages[2].id, to: { kind: 'pipeline', id: 'test_warranty', label: 'Starts “Warranty”' }, refs: [], label: 'Starts Warranty' });
   warranty.exits.push({ from: warranty.stages[1].id, to: { kind: 'pipeline', id: scope.template_id, label: 'Starts “Sales”' }, refs: [], label: 'Starts Sales' });
   map.linked = [...(map.linked || []), install, linked('test_service', 'Service', ['Visit', 'Report']), warranty];
@@ -559,21 +582,10 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
         inset: parseFloat(tile.querySelector('.crm-ov-bseg[data-ov-level="0"]')?.style.paddingRight) || 0
       };
     });
-    /** The widget's "Open hand-offs" setting, through its ⋯ menu; returns the options as the panel shows them. */
-    const setOpen = async (value) => {
-      await page.locator(`${TILE} [data-fmd-menu]`).click();
-      await page.locator('.fmd-menu [data-fmd-settings]').click();
-      const sel = page.locator('.fmd-settings select');
-      const labels = await sel.evaluate((s) => [...s.options].map((o) => o.textContent));
-      await sel.selectOption(value);
-      await page.locator('.fmd-settings [data-fmd-close]').click();
-      await page.waitForSelector('.fmd-settings', { state: 'detached', timeout: 3000 });
-      await page.mouse.move(2, 2);
-      await page.waitForTimeout(700);
-      return labels;
-    };
+    const setOpen = (value) => pickOpen(page, TILE, value);
     // The first part draws hand-offs always to the right; Auto has its own part below.
-    assert.deepEqual((await setOpen('right')).slice(1), ['Always to the right', 'Always below'], 'the three choices');
+    const choices = await setOpen('right');
+    assert.deepEqual(choices.map((c) => c[0]), ['Auto', 'To the right', 'Below'], 'the three choices, in the ⋯ menu');
     await page.mouse.move(2, 2);
     const closed = await report();
     if (process.env.CRM_OV_MEASURE) console.log('BOARDS', JSON.stringify(closed));
@@ -716,7 +728,7 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
     await shotTile(page, 'boards-auto-short');
     assert.deepEqual([short.segs, short.wrapped, short.sideways > 1, short.inView, short.pageSideways <= 0], [2, 0, true, true, true], `auto, short: to the right ${JSON.stringify(short)}`);
     const nowLabel = (await setOpen('auto'))[0];
-    assert.equal(nowLabel, 'Auto, now: to the right', 'the setting says what Auto is doing');
+    assert.deepEqual(nowLabel, ['Auto', 'now: to the right'], 'the menu says what Auto is doing');
     const modeAt = async (h) => {
       await page.setViewportSize({ width: 1600, height: h });
       await page.waitForTimeout(900);
@@ -731,7 +743,7 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
     await page.mouse.move(2, 2);
     await shotTile(page, 'boards-auto-tall');
     assert.deepEqual([tall.segs, tall.wrapped, tall.inner <= 1, tall.page <= 0, tall.hidden, tall.overlaps], [2, 1, true, true, 0, []], `auto, tall: below ${JSON.stringify(tall)}`);
-    assert.equal((await setOpen('auto'))[0], 'Auto, now: below');
+    assert.deepEqual((await setOpen('auto'))[0], ['Auto', 'now: below']);
     const down = [];
     for (const h of [...heights].reverse()) down.push((await modeAt(h)).wrapped);
     const switches = (list) => list.filter((x, i) => i && x !== list[i - 1]).length;
@@ -755,6 +767,106 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
     await page.waitForSelector(`${TILE} .crm-ov-bd`, { timeout: 5000 });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
+});
+
+// Sources never make the pipeline scroll (3, 8 and 15 of them in a short widget) and their rows add up; every hand-off
+// has its own colour and icon; Pipeline alone fills the height (Auto stacks there, Below always stacks, a new choice
+// applies at once); a menu closes the hover cards and none opens over it.
+test('the pipeline boards: sources fit, colours, Pipeline alone fills and stacks, one popover at a time', async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+  const TILE = '.fmd-tile[data-kind="pipeline"]';
+  const open = async (n, size) => {
+    SOURCE_COUNT = n;
+    const opened = await openPage(browser, size, HARNESS, { boards: true });
+    const page = opened.page;
+    await pickView(page, 'Pipeline');
+    await page.waitForSelector('.crm-board');
+    await settle(page);
+    await page.locator('.crm-head [data-layout="overview"]').click();
+    await page.waitForSelector(`${TILE} .crm-ov-bd`, { timeout: 20000 });
+    await settle(page);
+    await page.waitForTimeout(900);
+    return opened;
+  };
+  const sources = (page) => page.locator(TILE).evaluate((tile) => {
+    const sc = tile.querySelector('.crm-ov-scroll'), rows = [...tile.querySelectorAll('.crm-ov-bseg[data-ov-level="0"] .crm-ov-src:not(.is-entry)')];
+    return { inner: sc.scrollHeight - sc.clientHeight, rows: rows.length, groups: rows.filter((r) => r.classList.contains('is-group')).length, more: rows.filter((r) => r.classList.contains('is-more')).length, sum: rows.reduce((n, r) => n + Number(r.dataset.ovCount || 0), 0), spills: rows.filter((r) => r.getBoundingClientRect().bottom > r.closest('.crm-ov-bseg').getBoundingClientRect().bottom + 1).length, arrows: tile.querySelectorAll('.crm-ov-bedge').length };
+  });
+  try {
+    for (const n of [3, 8, 15]) {
+      const { page, errors } = await open(n, { width: 1600, height: 700 });
+      const s = await sources(page);
+      await shotTile(page, `boards-sources-${n}`);
+      assert.deepEqual([s.inner <= 1, s.spills, s.sum], [true, 0, sourceTotal], `${n} sources: no scrolling, every lead counted once ${JSON.stringify(s)}`);
+      if (n === 3) assert.equal(s.rows, 3, 'three sources: three rows');
+      if (n === 15) {
+        assert.ok(s.groups + s.more > 0, `fifteen sources fold into groups or "+N more": ${JSON.stringify(s)}`);
+        // A folded row's card lists each of its sources with its count and where it goes.
+        await page.locator(`${TILE} .crm-ov-src.is-more, ${TILE} .crm-ov-src.is-group`).first().hover();
+        await page.waitForSelector('.crm-ov-card .crm-ov-card-members li', { timeout: 5000 });
+        assert.ok(await page.locator('.crm-ov-card .crm-ov-card-members li').count() >= 2, 'the card lists the folded sources');
+        await page.mouse.move(2, 2);
+      }
+      if (n === 8) {
+        // Hand-offs: each its own colour (Install's from the map, the others distinct fallbacks) and icon.
+        const hands = await page.locator(`${TILE} .crm-ov-bd.is-outcome.is-pipeline`).evaluateAll((list) => list.map((e) => ({ color: e.style.getPropertyValue('--stage-color'), icon: e.querySelector('.crm-ov-bd-title i')?.className || '', id: e.dataset.ovOutcome })));
+        assert.equal(new Set(hands.map((h) => h.color)).size, hands.length, `a colour each: ${JSON.stringify(hands)}`);
+        const install = hands.find((h) => /test_install/.test(h.id));
+        assert.deepEqual([install?.color, /fa-house-chimney/.test(install?.icon || '')], ['#dc2626', true], `Install's own colour and icon: ${JSON.stringify(install)}`);
+      }
+      assert.deepEqual(errors, []);
+      await page.close();
+    }
+
+    SOURCE_COUNT = 8;
+    const { page, errors } = await open(8, { width: 1600, height: 1300 });
+    for (const kind of ['schedule', 'summary', 'list', 'automations']) {
+      if (!await page.locator(`.fmd-tile[data-kind="${kind}"]`).count()) continue;
+      await page.locator(`.fmd-tile[data-kind="${kind}"] [data-fmd-menu]`).click();
+      await page.locator('.fmd-menu [data-fmd-remove-item]').click();
+      await page.waitForTimeout(500);
+    }
+    await page.locator(`${TILE} [data-ov-expand="0|pipeline:test_install"]`).click();
+    await page.waitForTimeout(1400);
+    await page.mouse.move(2, 2);
+    const alone = () => page.evaluate((T) => {
+      const t = document.querySelector(T), root = t.closest('.fmd'), sc = t.querySelector('.crm-ov-scroll');
+      return { tiles: root.querySelectorAll('.fmd-tile').length, fill: root.classList.contains('is-fill'), below: Math.round(root.getBoundingClientRect().bottom - t.getBoundingClientRect().bottom), wrapped: t.querySelectorAll('.crm-ov-bseg.is-wrapped').length, mode: t.querySelector('[data-ov-open]')?.dataset.ovOpen, inner: sc.scrollHeight - sc.clientHeight };
+    }, TILE);
+    const tall = await alone();
+    await shotTile(page, 'boards-alone-auto');
+    assert.deepEqual([tall.tiles, tall.fill, tall.below <= 24, tall.wrapped, tall.mode, tall.inner <= 1], [1, true, true, 1, 'below', true], `alone, tall: fills the height and Auto stacks ${JSON.stringify(tall)}`);
+    await page.setViewportSize({ width: 1600, height: 760 });
+    await page.waitForTimeout(900);
+    await pickOpen(page, TILE, 'below');
+    const forced = await alone();
+    assert.deepEqual([forced.wrapped, forced.mode, forced.inner <= 1, forced.below <= 24], [1, 'below', true, true], `Below always stacks ${JSON.stringify(forced)}`);
+    await pickOpen(page, TILE, 'right');
+    const right = await alone();
+    assert.deepEqual([right.wrapped, right.mode], [0, 'right'], `a new choice applies at once ${JSON.stringify(right)}`);
+    await page.locator(`${TILE} [data-fmd-menu]`).click();
+    await page.waitForSelector('.fmd-menu [data-fmd-pick]');
+    await shot(page, 'boards-menu');
+    await page.mouse.click(4, 4);
+    await page.waitForSelector('.fmd-menu', { state: 'detached', timeout: 3000 });
+    await page.waitForTimeout(200);
+
+    // One at a time: a menu closes the hover card, and no hover card opens over a menu.
+    const heads = page.locator(`${TILE} .crm-ov-bseg[data-ov-level="0"] .crm-ov-bd[data-ov-stage] > .crm-ov-bd-head`);
+    // Boards in view first: a hover card closes when the widget scrolls.
+    await page.locator(`${TILE} .crm-ov-boards-scroll`).evaluate((sc) => { sc.scrollLeft = 0; });
+    await page.waitForTimeout(300);
+    await heads.first().hover();
+    await page.waitForSelector('.crm-ov-card', { timeout: 5000 });
+    await page.locator(`${TILE} [data-fmd-menu]`).click();
+    await page.waitForSelector('.fmd-menu');
+    assert.equal(await page.locator('.crm-ov-card').count(), 0, 'the menu closed the hover card');
+    await heads.nth(1).hover();
+    await page.waitForTimeout(600);
+    assert.equal(await page.locator('.crm-ov-card').count(), 0, 'no hover card over the menu');
+    await page.keyboard.press('Escape');
+    assert.deepEqual(errors, []);
+  } finally { SOURCE_COUNT = 8; await browser.close(); }
 });
 
 /** The overview's numbers: page scroll, the empty band under the last row, each tile's height. */

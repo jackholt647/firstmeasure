@@ -144,6 +144,7 @@
 .fmd-item:hover,.fmd-item:focus-visible{background:var(--fm-hover,rgba(16,24,40,.05));outline:none}
 .fmd-item.is-danger{color:var(--fm-danger,#b42318)}.fmd-item.is-danger>i{color:inherit}
 .fmd-blank{visibility:hidden}
+.fmd-item>.fmd-hint{margin-left:auto;padding-left:8px;font-size:11.5px;color:var(--fm-text-4,#98a2b3);white-space:nowrap}
 .fmd-settings{width:320px;padding:12px}
 .fmd-settings>header{display:flex;align-items:center;gap:8px;margin:0 0 8px}
 .fmd-settings>header b{flex:1;font-size:13px;color:var(--fm-text,#101828)}
@@ -861,12 +862,17 @@
       const def = defOf(w.kind);
       const el = document.createElement('div');
       el.className = 'fmd-pop fmd-menu'; el.setAttribute('role', 'menu');
-      const item = (attrs, icon, label, cls = '') => `<button type="button" class="fmd-item${cls}" role="menuitem" ${attrs}><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(label)}</span></button>`;
+      const item = (attrs, icon, label, cls = '', hint = '') => `<button type="button" class="fmd-item${cls}" role="menuitem" ${attrs}><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(label)}</span>${hint ? `<small class="fmd-hint">${esc(hint)}</small>` : ''}</button>`;
       const styles = arr(def?.styles), cur = styleOf(def, w), s = span(w.span);
       // The kind's own items ({ icon, label, run(anchor, ctx) }), after the library's: a legend, an export.
       const inst = instances.get(id), own = arr(typeof def?.menu === 'function' ? def.menu(w, inst ? ctxFor(w, inst) : {}) : def?.menu).filter((x) => x && typeof x.run === 'function');
+      // The kind's own choices ({ key, label, default, options: [{ value, label, hint }] }), each a section like Style:
+      // picking one writes the widget's field at once (an unsaved change, like any other).
+      const picks = arr(typeof def?.choices === 'function' ? def.choices(w, inst ? ctxFor(w, inst) : {}) : def?.choices).filter((c) => c?.key && arr(c.options).length);
+      const picksHtml = picks.map((c, ci) => { const value = String(getPath(w, c.key) ?? c.default ?? ''); return `<h5>${esc(labelText(c.label, L))}</h5>${arr(c.options).map((o, oi) => { const on = String(o.value) === value; return item(`data-fmd-pick="${ci}|${oi}" role="menuitemradio" aria-checked="${on}"`, on ? 'fa-check' : 'fa-circle fmd-blank', labelText(o.label, L), '', labelText(o.hint, L)); }).join('')}`; }).join('');
       el.innerHTML = `${styles.length > 1 ? `<h5>${esc(L('dash_style', 'Style'))}</h5>${styles.map((st) => item(`data-fmd-style="${esc(st.id)}" role="menuitemradio" aria-checked="${st.id === cur}"`, st.id === cur ? 'fa-check' : 'fa-circle fmd-blank', labelText(st.label, L) || st.id)).join('')}` : ''}
         ${band !== 'stack' ? `<h5>${esc(L('dash_size', 'Size'))}</h5>${SIZES().filter(([n]) => n >= (Number(def?.minSpan) || 1)).map(([n, label]) => item(`data-fmd-span="${n}" role="menuitemradio" aria-checked="${n === s}"`, n === s ? 'fa-check' : 'fa-circle fmd-blank', label)).join('')}` : ''}
+        ${picksHtml}
         <h5>${esc(L('dash_widget', 'Widget'))}</h5>
         ${w.minimized ? item('data-fmd-minimize="0"', 'fa-chevron-down', L('dash_restore', 'Restore')) : item('data-fmd-minimize="1"', 'fa-chevron-up', L('dash_minimize', 'Minimize'))}
         ${def?.settings ? item('data-fmd-settings', 'fa-sliders', L('dash_settings', 'Settings…')) : ''}
@@ -884,6 +890,7 @@
         const d = b.dataset, next = current(), at = next.findIndex((x) => x.id === id);
         if (d.fmdStyle) { next[at] = { ...next[at], style: d.fmdStyle }; return change(next, 'style'); }
         if (d.fmdSpan) { flipNext = true; return change(resizeIn(next, id, Number(d.fmdSpan), kinds), 'resize'); }
+        if (d.fmdPick) { const [ci, oi] = d.fmdPick.split('|').map(Number), c = picks[ci], o = arr(c?.options)[oi]; if (!o) return; next[at] = setPath(next[at], c.key, o.value); return change(next, 'settings'); }
         if (d.fmdMinimize) { closeMenu(); return setMinimized(id, d.fmdMinimize === '1'); }
         if (d.fmdSettings !== undefined) { const anchor = menu.button; closeMenu(); return openSettings(anchor, id); }
         if (d.fmdOwn !== undefined) { const anchor = menu.button, x = own[Number(d.fmdOwn)]; closeMenu(); const now = instances.get(id); return x?.run(anchor, now ? ctxFor(w, now) : {}); }
@@ -1143,7 +1150,9 @@
    *   dismiss:   false to close it only through the handle (default: a press outside it and its anchor, Escape, a
    *              scroll outside it or a window resize close it).
    *   scroll:    'close' (default) or 'follow': a panel the person works in (settings) moves with its anchor instead.
-   *   onClose(reason): after it closes: 'outside' | 'escape' | 'scroll' | 'resize' | 'close'.
+   *   hover:     true for a hover card: opening a menu or panel closes it, and it does not open over one (unless its
+   *              anchor is inside that one); it then closes at once with reason 'suppressed'.
+   *   onClose(reason): after it closes: 'outside' | 'escape' | 'scroll' | 'resize' | 'close' | 'suppressed'.
    * Returns { el, place(), close(), get open }. place() puts it next to its anchor again (after its content changed).
    */
   let layer = null;
@@ -1263,7 +1272,12 @@
       el.remove();
       try { opts.onClose?.(reason); } catch (error) { console.error(error); }
     }
-    const handle = { el, place, close: () => close('close'), get open(){ return open; } };
+    const handle = { el, place, close: () => close('close'), get open(){ return open; }, hover: !!opts.hover };
+    // One thing at a time: a menu or panel closes the hover cards (unless it opened inside one), and a hover card does
+    // not open over a menu or panel unless it belongs to it.
+    const inside = (h) => !!anchor && h.el.contains(anchor);
+    if (opts.hover && openPopovers.some((h) => !h.hover && !inside(h))) { open = false; el.remove(); queueMicrotask(() => { try { opts.onClose?.('suppressed'); } catch (error) { console.error(error); } }); return handle; }
+    if (!opts.hover) for (const h of [...openPopovers]) if (h.hover && !inside(h)) h.close();
     openPopovers.push(handle);
     if (opts.dismiss !== false) {
       document.addEventListener('pointerdown', onDown, true);

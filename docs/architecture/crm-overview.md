@@ -294,7 +294,16 @@ above stays. Nothing is per trade or per organization; it comes from the scopes,
     the marks and what the arrows mean.
 - **Source boards.** The level's `sources` sit on the left as small dashed mini boards (label, channel icon, count,
   ⚡). A source routed to another pipeline says "To <name>". "New leads" is one of them when it has rows and no source
-  stands for it (or a source routes to new leads). Linked levels have none.
+  stands for it (or a source routes to new leads). Linked levels have none. Sources never make the widget scroll
+  (Jack, 2026-12-15); while they do not fit the column's height, in this order:
+  1. each goes to one line (icon, label, count; 28 px);
+  2. the largest stay one per row at the top and the rest are grouped by route (same `to`, routed or by default) at
+     the bottom, one row and one arrow each ("Yelp, Nextdoor, Mailer · 64");
+  3. what is still left is one "+N more" row, with an arrow to each of its destinations.
+  A group's or "+N more"'s card lists each source with its count and where it goes; a catalog source there (and its
+  own card) offers Show these rows (`source_id`). The rows' counts always add up to the sources'. How many rows fit
+  is decided from the column's height when the size or the data changes, giving rows up at once and taking them back
+  only with 12 px to spare.
 - **Outcome boards.** With a won stage (`won_stage_id`, Signed; Jack, 2026-12-15) the stages before it come first,
   then one column with the won stage over Cancelled and Lost, then a column of the hand-offs and field moves:
   - The won stage keeps its stage board (count, days, ⚡, its automations by phase) in the won tint, with "n in 30
@@ -322,7 +331,11 @@ above stays. Nothing is per trade or per organization; it comes from the scopes,
   destination, carrying the only head. Lanes are ordered by destination (lower outcomes take deeper lanes, with risers
   nearer their column), so trunks to different destinations never cross.
 - Colour is the destination's: the stage's own, the won stage and Won green, lost red, cancelled amber, a hand-off its
-  pipeline's first stage. Moves by hand (`from` not in `auto_from`) are dashed and lighter.
+  pipeline's. Moves by hand (`from` not in `auto_from`) are dashed and lighter.
+- **Colours and icons** come from /map (`color`, `icon` on pipelines, stages and outcomes): a stage board's top edge
+  and title icon, a hand-off's tint and icon, an opened level's seam and its label. Won, lost and cancelled are always
+  the overview's own (green, red, amber). A pipeline /map gives no colour gets one of a fixed palette (no red or green)
+  by its place in the map, so no two hand-offs share one.
 - **Edge lanes.** Nothing is reserved along the widget's outer edges: the last column sits flush. A line that must run
   along an outer edge (an opened hand-off going down to a level below) gets an edge lane, `edgeInset(n)` (14 px, plus
   7 per extra line), by which that level moves inward only while the line exists. `carry()` runs it in the middle of
@@ -336,14 +349,15 @@ is drawn; `SOURCE_MIN` (108 px) applies to source boards.
 
 - A level's minimum is its boards at those widths plus the router's gutters. Boards are never narrower and never
   overlap.
-- **Open hand-offs** is the Pipeline widget's setting (`options.open`, its Settings…, saved in the view):
+- **Open hand-offs** is a section of the Pipeline widget's ⋯ menu, like Style and Size (`options.open`, saved in the
+  view; the dashboard's `choices`): picking one applies it at once as an unsaved change.
   - **Auto** (the default, Jack 2026-12-15): side by side when the levels fit with nothing to scroll; otherwise below
     when the widget is tall enough for every board body to keep `STACK_BODY` (240 px, beside `BOARD_MIN`), else to the
     right. It decides from the widget's own size (never the window's), only when the size, the layout or the data
     changes, with `STACK_HYST` (24 px) either way so it never flips at the line. With a level open that does not fit
     beside its parent it asks the dashboard for the height stacking needs (the same in either mode, so what it asks
-    never depends on what it got); whether it gets it decides. The panel says what it is doing ("Auto, now: to the
-    right"; `data-ov-open` on the widget).
+    never depends on what it got); whether it gets it decides. The menu says what it is doing ("now: to the
+    right" beside Auto in the menu; `data-ov-open` on the widget).
   - **Always to the right** keeps the levels in one row; once they are wider than the widget, the widget's own board
     area scrolls sideways (never the page), with a soft fade at an edge that has more. Shift+wheel and trackpads scroll
     it as usual. Opening a hand-off scrolls it into view as part of the glide (all of it and as much as fits to its
