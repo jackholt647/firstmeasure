@@ -274,6 +274,15 @@ test('desktop: the doors in view grouped by outcome in the floating tray, outcom
       return { left: Math.round(box.left), width: Math.round(box.width), sheetWindow: !!document.querySelector('.cv-sheet-window'), title: document.querySelector('[data-cv-address]').textContent };
     });
     assert.deepEqual(panel, { left: 876, width: 392, sheetWindow: false, title: '102 Elm St, Dallas, TX' });
+    // Name, phone and note: the phone field shows on a desktop (a phone-only map button once hid it), and a number that
+    // is not complete stops the knock with a message instead of saving it (GP-640).
+    await page.click('[data-cv-info-toggle]');
+    await page.waitForFunction(() => document.querySelector('[data-cv-phone]')?.getBoundingClientRect().height > 20);
+    await page.fill('[data-cv-phone]', '555 12');
+    await page.click('.cv-outcome[data-cv-outcome=follow_up]');
+    await page.waitForSelector('[data-cv-info-error]:not([hidden])');
+    assert.equal(calls.filter((call) => call.path === '/knocks').length, 0, 'an incomplete phone number records nothing');
+    await page.fill('[data-cv-phone]', '');
     await page.click('.cv-outcome[data-cv-outcome=follow_up]');
     await page.waitForSelector('[data-cv-promote]');
     assert.equal(calls.filter((call) => call.path === '/knocks').length, 1);
