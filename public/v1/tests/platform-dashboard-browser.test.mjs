@@ -207,6 +207,20 @@ test('edit mode: the + of every gap is whole inside the dashboard, and a removal
   });
   assert.deepEqual(cut, [], 'no + is cut by the dashboard or its scroller');
   assert.equal(await page.$eval('#frame', (f) => f.scrollHeight <= f.clientHeight + 1), true, 'the + never makes the page scroll');
+  // Each + is centred on its line and drawn above it: the hit at its centre and on the line inside it is the +.
+  const painted = await page.evaluate(() => [...document.querySelectorAll('.fmd-gap')].map((g) => {
+    g.querySelector('span').style.transition = 'none'; g.classList.add('is-on'); // shown as on hover, at once
+    const sp = g.querySelector('span'), c = sp.getBoundingClientRect(), b = g.getBoundingClientRect();
+    // Where the line is drawn: its own box (::before) and its own translate, read from the page.
+    const ls = getComputedStyle(g, '::before'), [tx = 0, ty = 0] = ls.translate === 'none' ? [] : ls.translate.split(' ').map(parseFloat);
+    const line = { x: b.left + parseFloat(ls.left) + parseFloat(ls.width) / 2 + tx, y: b.top + parseFloat(ls.top) + parseFloat(ls.height) / 2 + (ty || 0) };
+    const cx = c.left + c.width / 2, cy = c.top + c.height / 2, h = g.classList.contains('is-h');
+    const onLine = h ? [cx + 8, line.y] : [line.x, cy + 8];
+    const hit = (x, y) => { const e = document.elementFromPoint(x, y); return !!e && sp.contains(e); };
+    g.classList.remove('is-on'); sp.style.transition = '';
+    return { gap: g.dataset.fmdGap + g.dataset.fmdGapMode, centred: Math.abs(cx - line.x) < 1 && Math.abs(cy - line.y) < 1, centre: hit(cx, cy), line: hit(...onLine) };
+  }).filter((x) => !(x.centred && x.centre && x.line)));
+  assert.deepEqual(painted, [], 'every + sits centred on its line and paints above it');
   // Remove w3: w1 grows into its row, eased (scaled from its old box, its contents scaled back), and then nothing runs.
   const before = await page.$eval('[data-fmd-widget="w1"]', (t) => t.offsetHeight);
   await page.click('[data-fmd-widget="w3"] [data-fmd-remove]');
