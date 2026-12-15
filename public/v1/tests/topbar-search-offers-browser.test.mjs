@@ -74,6 +74,23 @@ ${mobileTopbar}
       setTimeout(() => answer ? done([{ formatted_address:answer, partial_match:false, geometry:{ location:{ lat:() => 39.74, lng:() => -104.99 } }, address_components:[{ long_name:'Denver', short_name:'Denver', types:['locality'] }] }], 'OK') : done([], 'ZERO_RESULTS'), 20); } }
   } };
 </script>
+${setup.photos ? `<script src="/portal/scripts/topbar-artifacts.js"></script>
+<script>
+  Portal.ui = { showToast: (...args) => { throw new Error(args.join(' ')); } };
+  Portal.util.injectCSS = (id, css) => { const style = document.createElement('style'); style.textContent = css; document.head.append(style); };
+  Portal.navigation = { navigate: route => calls.open.push(route) };
+  window.FirstMateEmbeddableApps = { prepare: () => import('/libraries/apps/photos/feed.js') };
+  PlatformAPI.search.types = async () => ({types:['photo','project'],sources:['photo','project']});
+  PlatformAPI.search.photos = async (org, {query, limit}) => {
+    calls.search.push({org,query,limit});
+    if (query === 'slow') await new Promise(resolve => { window.finishSlow = resolve; });
+    return {available:true, results:Array.from({length:36}, (_,i) => ({
+      media_id:'media'+i, title:query+i, project_id:'p'+(i%2), project_title:'Project '+(i%2),
+      uploaded_at:i < 4 ? new Date().toISOString() : '2020-01-01',
+      thumb_url:'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs='
+    }))};
+  };
+</script>` : ''}
 <script src="/portal/scripts/topbar.js"></script>
 </body></html>`;
 
@@ -252,5 +269,62 @@ test('phone: the offers are big tap targets in the search results', async () => 
     assert.equal(await page.evaluate(() => calls.open[0].addressSuggest), true);
     assert.deepEqual(errors, []);
     await context.close();
+  } finally { await browser.close(); }
+});
+
+test('semantic photo previews lead to a separate searchable Feed mosaic on desktop and mobile', async () => {
+  const browser = await launch();
+  try {
+    for (const mobile of [false,true]) {
+      const { context, page, errors } = await openShell(browser, { photos:true }, mobile ? { mobile, viewport:{width:390,height:844} } : {});
+      page.setDefaultTimeout(4000);
+      const input = page.locator(searchInput(mobile));
+      await input.fill('slow');
+      await page.waitForFunction(() => window.finishSlow);
+      assert.match(await page.locator('.ptb-photo-preview [role=status]').textContent(), /Searching photos/);
+      if (mobile) await page.emulateMedia({ reducedMotion:'reduce' });
+      await input.fill('ladder');
+      await page.locator('.ptb-search-photo').first().waitFor();
+      await page.evaluate(() => window.finishSlow());
+      assert.equal(await page.locator('.ptb-search-photo').count(), 30);
+      assert.match(await page.locator('.ptb-search-photo').first().getAttribute('aria-label'), /^ladder/);
+      await page.locator('.ptb-search-photos').evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+      const layout = await page.locator('.ptb-search-photos').evaluate(grid => {
+        const bounds = grid.getBoundingClientRect();
+        const more = document.querySelector('.ptb-photo-more').getBoundingClientRect();
+        const offer = document.querySelector('.ptb-text-results [data-search-offer]');
+        const before = offer.getBoundingClientRect();
+        const rows = new Set([...grid.children].map(el => el.getBoundingClientRect()).filter(r => r.bottom <= bounds.bottom + 0.5).map(r => r.top));
+        grid.scrollTop = grid.scrollHeight;
+        return {
+          rows:rows.size, captions:grid.textContent.trim(), scroll:grid.scrollTop,
+          overlay:more.bottom <= bounds.bottom && more.right <= bounds.right && more.top >= bounds.top,
+          visible:before.top >= bounds.bottom && before.bottom <= grid.closest('.ptb-search-results').getBoundingClientRect().bottom,
+          stable:offer.getBoundingClientRect().top === before.top
+        };
+      });
+      assert.equal(layout.rows,3);
+      assert.equal(layout.captions,'');
+      assert.ok(layout.scroll > 0 && layout.overlay && layout.visible && layout.stable, JSON.stringify(layout));
+      if (!mobile) assert.ok((await input.boundingBox()).width >= 650);
+      await page.locator('.ptb-photo-more').click();
+      const modal = page.locator('.pf-photo-search');
+      await modal.locator('[data-match]').first().waitFor().catch(error => { throw new Error(errors.join(', ') || error.message); });
+      assert.equal(await modal.locator('input').inputValue(), 'ladder');
+      assert.equal(await modal.locator('[data-match]').count(),36);
+      assert.ok(await modal.evaluate(el => el.scrollWidth <= el.clientWidth));
+      await modal.getByLabel('Project', {exact:true}).selectOption('p1');
+      await modal.getByLabel('Uploaded').selectOption('7');
+      assert.equal(await modal.locator('[data-match]').count(),2);
+      await modal.locator('input').fill('roof');
+      await modal.locator('[aria-label="roof0 / Project 0"]').click();
+      assert.equal(await input.inputValue(), 'ladder');
+      assert.equal(await page.evaluate(() => calls.open[0].photo),'media0');
+      assert.deepEqual(await page.evaluate(() => calls.search.filter(s => s.limit).map(s => s.limit)), [30,30,100,100]);
+      await input.fill('');
+      await page.locator(resultsBox(mobile)).waitFor({state:'hidden'});
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
   } finally { await browser.close(); }
 });

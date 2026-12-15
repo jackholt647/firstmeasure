@@ -1032,7 +1032,7 @@ Thank you. Your signed proposal is attached for your records.`, rep);
       const bytes = this.photos[(plan.index + i) % this.photos.length]!;
       const id = demoId(this.org, `${plan.key}:photo:${i}`);
       const who = object((await this.persona(crew)).user);
-      const stored = await storeMediaUpload(this.org, { id, ownerType: 'project', ownerId: projectId, collection: 'photos', fileName: i ? 'finished-roof.jpg' : 'completed-front.jpg', contentType: 'image/jpeg', bytes, metadata: { project_id: projectId, uploaded_at: new Date().toISOString(), uploaded_by_user_id: crew, uploaded_by_name: text(who.name), label: i ? 'Finished roof' : 'Completed job', demo_history: true } } as any);
+      const stored = await storeMediaUpload(this.org, { id, ownerType: 'project', ownerId: projectId, slot: 'photos', collection: 'projects', fileName: i ? 'finished-roof.jpg' : 'completed-front.jpg', contentType: 'image/jpeg', bytes, metadata: { project_id: projectId, uploaded_at: new Date().toISOString(), uploaded_by_user_id: crew, uploaded_by_name: text(who.name), label: i ? 'Finished roof' : 'Completed job', demo_history: true } });
       ids.push(projectPhotoReference(stored, projectId));
     }
     await saveProjectPhotoList(await this.persona(crew), projectId, ids, []);

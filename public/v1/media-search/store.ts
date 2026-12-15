@@ -40,7 +40,7 @@ export type IndexCandidate = {
   entry: Omit<IndexEntry, "embedding"> | null;
 };
 
-export type NearestMedia = { media_id: string; project_id: string; score: number };
+export type NearestMedia = { media_id: string; project_id: string; score: number; keywordMatch?: boolean };
 
 export type MediaIndexStore = {
   /** False when vectors cannot be stored here (no PostgreSQL or no pgvector): search is unavailable. */
@@ -56,7 +56,7 @@ export type MediaIndexStore = {
   dueRetries(limit: number): Promise<IndexCandidate[]>;
   save(entries: IndexEntry[]): Promise<void>;
   /** The closest indexed photos of an organization (or one project), best first, cosine similarity 0..1. */
-  nearest(orgId: string, model: string, vector: number[], options: { projectId?: string; limit: number }): Promise<NearestMedia[]>;
+  nearest(orgId: string, model: string, vector: number[], options: { projectId?: string; limit: number; keyword?: string }): Promise<NearestMedia[]>;
   counts(orgId: string, model: string, projectId?: string): Promise<Record<IndexStatus, number>>;
 };
 
@@ -197,13 +197,19 @@ function postgresStore(): MediaIndexStore {
     async nearest(orgId, model, vector, options) {
       // An exact scan of one organization's (or one project's) photos, which is what search is ever asked for;
       // docs/optimization-backlog.md "Photo search scans an organization's vectors" says when an index would pay.
+      // Check the description's keywords only on the bounded shortlist. A small detail can have a
+      // weak whole-picture similarity even when the vision model explicitly identified it.
       const found = await queryPostgres(`
-        SELECT media_id, project_id, 1 - (embedding <=> $3::halfvec) AS score
-        FROM platform_media_embeddings
-        WHERE organization_id = $1 AND status = 'indexed' AND model = $2 AND ($4 = '' OR project_id = $4)
-        ORDER BY embedding <=> $3::halfvec
-        LIMIT $5`, [orgId, model, vectorLiteral(vector), options.projectId || "", options.limit]);
-      return found.rows.map((row) => ({ media_id: String(row.media_id), project_id: String(row.project_id || ""), score: Number(row.score) }));
+        SELECT n.media_id, n.project_id, n.score, (m.document #> '{metadata,ai_keywords}') ? $6::text AS keyword_match
+        FROM (
+          SELECT organization_id, media_id, project_id, 1 - (embedding <=> $3::halfvec) AS score
+          FROM platform_media_embeddings
+          WHERE organization_id = $1 AND status = 'indexed' AND model = $2 AND ($4 = '' OR project_id = $4)
+          ORDER BY embedding <=> $3::halfvec
+          LIMIT $5
+        ) n JOIN platform_media m ON m.organization_id = n.organization_id AND m.id = n.media_id
+        ORDER BY n.score DESC, n.media_id`, [orgId, model, vectorLiteral(vector), options.projectId || "", options.limit, options.keyword || ""]);
+      return found.rows.map((row) => ({ media_id: String(row.media_id), project_id: String(row.project_id || ""), score: Number(row.score), keywordMatch: row.keyword_match === true }));
     },
     async counts(orgId, model, projectId = "") {
       const found = await queryPostgres(`
@@ -260,10 +266,16 @@ export function createMemoryMediaIndexStore(media: () => Array<{ organization_id
       }
     },
     async nearest(orgId, model, vector, options) {
+      const keywords = new Map(media().filter(row => row.organization_id === orgId)
+        .map(row => [row.id, (row.document.metadata as JsonObject | undefined)?.ai_keywords]));
       return [...entries.values()]
         .filter((entry) => entry.organization_id === orgId && entry.status === "indexed" && entry.model === model && entry.embedding)
         .filter((entry) => !options.projectId || entry.project_id === options.projectId)
-        .map((entry) => ({ media_id: entry.media_id, project_id: entry.project_id, score: cosine(entry.embedding!, vector) }))
+        .map((entry) => {
+          const words = keywords.get(entry.media_id);
+          return { media_id: entry.media_id, project_id: entry.project_id, score: cosine(entry.embedding!, vector),
+            keywordMatch: Array.isArray(words) && words.includes(options.keyword) };
+        })
         .sort((a, b) => b.score - a.score)
         .slice(0, options.limit);
     },
