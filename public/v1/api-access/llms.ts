@@ -13,8 +13,9 @@ const stabilityTag = (lifecycle: unknown) => {
   return value.stability === "stable" ? " [stable]" : "";
 };
 
-export function llmsText(origin: string) {
-  const cached = cache.get(origin);
+export function llmsText(origin: string, options: { full?: boolean } = {}) {
+  const cacheKey = `${options.full ? "full" : "short"} ${origin}`;
+  const cached = cache.get(cacheKey);
   if (cached) return cached;
   const operations = referenceOperations();
   const docs = `${origin}/documentation/apis/firstmate`;
@@ -50,7 +51,8 @@ export function llmsText(origin: string) {
     "- GET /catalog?q=words&kind=data|action&available=1: what this connection can see, with availability",
     "- GET /operations/{data|action}/{id}?version=: one operation's schemas and availability",
     "- POST /data/read { id, target?, args?, version? }: read one data export",
-    "- POST /data/list { id, target?, args?, limit?, cursor? }: page through a listable export",
+    "- POST /data/list { id, target?, args?, limit?, cursor? }: page through a listable export; the result has items and, when there are more, nextCursor (send it back as cursor)",
+    "- A read or list that reaches the operation answers ok: true with result.status ready, missing, pending, denied or error (with code and message); only a malformed request, a bad key or a refused action answers ok: false with an HTTP error.",
     "- POST /actions/invoke { action, input, target?, version? } with header Idempotency-Key: run an action",
     "- GET /how-tos?q=, GET /how-tos/{id}: checked recipes for multi-step business tasks",
     "- Targets: organization scope is the default; project data needs { \"scope\": \"project\", \"projectId\": \"...\" }.",
@@ -76,17 +78,26 @@ export function llmsText(origin: string) {
     `- [Changelog](${docs}/changelog.html)`,
     `- [Reference as JSON](${origin}/v1/api/reference): every operation with schemas; ?summary=1 for ids and descriptions only`,
     "",
-    "## Operations",
-    "",
-    `${operations.length} operations. Descriptions only; call firstmate_describe (or GET /operations/...) for schemas. [restricted] means off for connected agents; [stable] versions never change incompatibly; everything else is beta.`,
-    "",
-    ...[...areas.entries()].flatMap(([area, entries]) => [
-      `### ${area}`,
+    ...(options.full ? [
+      "## Operations",
       "",
-      ...entries.map((entry) => `- ${entry.kind} ${entry.id}${entry.effect === "read" ? "" : ` (${entry.effect})`}${entry.exposure === "restricted" ? " [restricted]" : ""}${stabilityTag(entry.lifecycle)}: ${line(entry.description) || "No description yet."}`),
+      `${operations.length} operations. Descriptions only; call firstmate_describe (or GET /operations/...) for schemas. [restricted] means off for connected agents; [stable] versions never change incompatibly; everything else is beta.`,
+      "",
+      ...[...areas.entries()].flatMap(([area, entries]) => [
+        `### ${area}`,
+        "",
+        ...entries.map((entry) => `- ${entry.kind} ${entry.id}${entry.effect === "read" ? "" : ` (${entry.effect})`}${entry.exposure === "restricted" ? " [restricted]" : ""}${stabilityTag(entry.lifecycle)}: ${line(entry.description) || "No description yet."}`),
+        ""
+      ])
+    ] : [
+      "## Operations",
+      "",
+      `${operations.length} operations in ${areas.size} areas. Find what you need with firstmate_search (or GET /catalog?q=...), which also says what this connection may use. Every operation with its description: ${origin}/v1/api/llms-full.txt`,
+      "",
+      ...[...areas.entries()].map(([area, entries]) => `- ${area} (${entries.length}): ${entries.slice(0, 4).map((entry) => entry.id).join(", ")}${entries.length > 4 ? ", ..." : ""}`),
       ""
     ])
   ].join("\n");
-  cache.set(origin, text);
+  if (cache.size < 16) cache.set(cacheKey, text);
   return text;
 }

@@ -33,7 +33,7 @@ export const MCP_TOOLS = [
     inputSchema: { type: "object", properties: { kind: { type: "string", enum: ["data", "action"] }, id: string, version: string }, required: ["kind", "id"], additionalProperties: false } },
   { name: "firstmate_read", readOnly: true, description: "Read one published data export (id is provider.export). Returns a status (ready, missing, pending, denied or error), the value and where it came from.",
     inputSchema: { type: "object", properties: { id: string, version: string, target: targetSchema, args: { type: "object" } }, required: ["id"], additionalProperties: false } },
-  { name: "firstmate_list", readOnly: true, description: "List a page of a listable data export. Pass the returned cursor to get the next page.",
+  { name: "firstmate_list", readOnly: true, description: "List a page of a listable data export (args filter it, as firstmate_describe shows). The result has items and, when there are more, nextCursor: pass it back as cursor for the next page. An empty items list means nothing matched.",
     inputSchema: { type: "object", properties: { id: string, version: string, target: targetSchema, args: { type: "object" }, limit: { type: "integer", minimum: 1, maximum: 200 }, cursor: string }, required: ["id"], additionalProperties: false } },
   { name: "firstmate_invoke", readOnly: false, description: "Run a published action with its declared input. Changes are real. Use the same idempotency_key to retry safely; an uncertain outcome is never repeated automatically.",
     inputSchema: { type: "object", properties: { action: string, version: string, target: targetSchema, input: { type: "object" }, idempotency_key: string }, required: ["action", "input"], additionalProperties: false } },
