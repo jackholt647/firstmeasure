@@ -336,7 +336,7 @@ export async function sourceFields(orgId: string, sourceId: string) {
         const kind = text(item.kind);
         const type = kind === "number" ? "number" : kind === "boolean" || kind === "consent" ? "boolean" : kind === "date" ? "date" : kind === "select" || kind === "multi_select" ? "select" : "text";
         const seen = [...new Set(answers.map((row) => (row as JsonObject)[param]).filter((value) => value !== undefined && value !== null && value !== "" && typeof value !== "object").map((value) => String(value).slice(0, 120)))].slice(0, 5);
-        fields.push({ key: `form_submission.answers.${param}`, label: text(item.label) || param, type, group: "form", form_id: text(record.id),
+        fields.push({ key: `form_submission.answers.${param}`, label: text(item.label) || param, type, group: "form", form_id: text(record.id), ...(type === "number" && text(item.unit) ? { unit: text(item.unit) } : {}),
           ...(list(item.options).length ? { options: list(item.options).map(object).map((option) => ({ value: text(option.value ?? option.id ?? option.label), label: text(option.label ?? option.value) })) } : {}), samples: seen });
       }
     }

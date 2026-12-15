@@ -324,7 +324,7 @@ The source's own rule with no other condition is its **default**, and rules afte
     inventory's entry (`ref`, `words`, `edit`, `revision`, ...) plus `match`: `this_source` (its conditions name this
     source) or `every_source` (they name no source). Its other conditions stay in its words. They are edited through
     the existing rules route, never through source routing.
-- `GET …/sources/:sourceId/fields` returns `{fields[{key, label, type, group, options?, form_id?, samples}], forms, tags, recent_leads}`.
+- `GET …/sources/:sourceId/fields` returns `{fields[{key, label, type, group, options?, unit?, form_id?, samples}], forms, tags, recent_leads}` (`unit` from a form number question).
   The fields come from three places:
   - a website form's questions (`form_submission.answers.<param>`), from the definitions of the forms the source
     matches by `lead_source.form_name` or `form_id`;
