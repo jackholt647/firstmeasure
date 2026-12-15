@@ -295,7 +295,10 @@
     const style = doc.createElement('style');
     style.id = 'fm-assistant-dock-css';
     style.textContent = `
-      .fma-drawer.fma-docked{position:absolute;z-index:60;box-sizing:border-box;background:var(--fma-dock-bg,#fff);border:0;border-radius:0;box-shadow:none;padding:4px 0 0;transition:left .34s cubic-bezier(.22,1,.36,1),width .34s cubic-bezier(.22,1,.36,1),top .2s ease,height .2s ease,opacity .22s ease,transform .26s cubic-bezier(.22,1,.36,1);}
+      /* A column of the page (GP-651): over the content it sits beside (it comes after the panels), under anything the app
+         lays over that content with a z-index of its own (a dropdown, a menu, a popover), so a menu opened next to it is
+         never drawn underneath it. Over a map it floats above the map's own layers. */
+      .fma-drawer.fma-docked{position:absolute;z-index:0;box-sizing:border-box;background:var(--fma-dock-bg,#fff);border:0;border-radius:0;box-shadow:none;padding:4px 0 0;transition:left .34s cubic-bezier(.22,1,.36,1),width .34s cubic-bezier(.22,1,.36,1),top .2s ease,height .2s ease,opacity .22s ease,transform .26s cubic-bezier(.22,1,.36,1);}
       /* Opening and closing (GP-348): it fades and slides in from its side, and out the same way. */
       .fma-drawer.fma-docked.fma-dock-away{opacity:0;transform:translateX(-14px);pointer-events:none;}
       .fma-drawer.fma-docked.fma-dock-away[data-side=right]{transform:translateX(14px);}
@@ -323,6 +326,7 @@
       .fma-drawer.fma-docked[data-edge=fade] .fma-dock-split{display:none;}
       /* Over the projects map (data-fma-dock-edge=float, GP-348): a rounded, see-through panel like the map's own tray. */
       .fma-drawer.fma-docked[data-edge=float]{background:rgba(242,244,247,.86);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);border-radius:16px;box-shadow:0 18px 44px rgba(15,23,42,.18),0 0 0 1px rgba(15,23,42,.07);overflow:hidden;padding:4px 0 4px;--fma-dock-bg:#f2f4f7;}
+      .fma-drawer.fma-docked:is([data-edge=float],[data-edge=fade]){z-index:60;}
       .fma-drawer.fma-docked[data-edge=float] .fma-composer{border-top:0;}
       .fma-drawer.fma-docked[data-edge=float] .fma-dock-split{display:none;}
       [data-fma-docked]{box-sizing:border-box;}
