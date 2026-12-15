@@ -2443,9 +2443,8 @@
     }
     const revisionOf = (template) => Number(allPipelines().find((x) => text(x.template_id) === template)?.revision) || 0;
     function restoreTo(template, version, apply){
-      const send = (withApply) => request(`${pipelinePath(ctx.orgId, template)}/restore`, { method: 'POST', body: { version, expected_revision: revisionOf(template), ...(withApply ? { apply_to_instances: 'open' } : {}) } });
-      // The route may not take apply_to_instances yet: a refusal of its shape (400 with no code) is sent again without it.
-      return send(apply === 'open').catch((error) => { if (apply === 'open' && Number(error?.status) === 400 && !text(error?.data?.code)) return send(false); throw error; });
+      // The edit's answer about running leads goes with it ("none" is the route's default, so it is left out).
+      return request(`${pipelinePath(ctx.orgId, template)}/restore`, { method: 'POST', body: { version, expected_revision: revisionOf(template), ...(apply === 'open' ? { apply_to_instances: 'open' } : {}) } });
     }
     let undoing = false;
     async function undoRedo(redo){

@@ -682,7 +682,7 @@ is the pipeline's version before and after it (`revision`, which is the template
 rename, a remove, and an automation editor save that changed a pipeline on screen (`onSaved`). Undo restores the
 version before with `POST …/restore { version, expected_revision }` ("Version history"), redo the version after; a
 restore is a new version, so the other side's revision is moved on. The leads question is not asked again: the edit's
-answer is sent as `apply_to_instances` (sent again without it if the route refuses the field). Someone else's change
+answer is sent as `apply_to_instances` (only `"open"`; `"none"` is the default). Someone else's change
 in between is a 409 `pipeline_changed`: nothing is overwritten, the stack is cleared and a plain message says it can't
 be undone. A toast at the bottom says what was done, "Undone: Removed Appointment", with Redo (or Undo). The keys are
 ignored while a field has focus and when the key press belongs to anything outside the overview.
