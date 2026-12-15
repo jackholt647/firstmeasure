@@ -222,17 +222,27 @@ above stays. Nothing is per trade or per organization; it comes from the scopes,
   sequence is `enter` (it starts with its work item); anything else that moves the lead (a stage, won, lost, a
   pipeline) is `exit`; the rest (events such as a proposal viewed, timers, replies, hooks on work inside the stage) is
   `during`. Ordered enter, during, exit, then title. Field pipelines: an entry that moves is `exit`, else `during`.
-- **`sources[]`** (scope pipelines in `pipelines`; `linked` ones have none): the source catalog's sources as entry
-  boards `{ id, label (path label), channel, count, to, routed, refs, automation_list }`. `count` is the view's open
-  leads (`new_lead` or `open`) stamped with that source (`receiveLead` stamps the first source whose rules match, the
-  condition contract) that are in this pipeline or still new leads. `to` is intake routing run on a lead carrying
-  the source (`scopes/router.ts matchIntakeRule` on `{ source, lead_source: { source_id, source_path,
-  source_channel } }`): the first matching rule, else routing's default (`routed: false`). A scope that is this
-  pipeline is `{ kind: "stage", id: <first stage> }`, another is `{ kind: "pipeline", id }`, no scope is
-  `{ kind: "new_leads" }`. `refs`/`automation_list` are the routing entry that decides it (phase `enter`). A source
-  with no open leads shows only when a rule routes it into this pipeline; an inactive one only with leads. At most
-  `MAX_SOURCES` (8), most leads first: a display cap, not a shortcut. Leads with no source are not on a board (the
-  `entry` "New leads" count still has them).
+- **`sources[]`** (scope pipelines in `pipelines`; `linked` ones have none): entry boards
+  `{ id, kind, label, channel, count, to, routed, refs, automation_list }` that always add up to the pipeline's open
+  leads in the view (`new_lead` or `open`, in this pipeline or still new leads). A lead counts on its catalog source
+  (`kind: "catalog"`, the one `receiveLead` stamped by the catalog's rules, the condition contract); with none, on a
+  board named from its own data (`kind: "raw"`, `id` `raw:<lead_source.kind>`, labelled by the leads' most common
+  `lead_source.label`, else the kind); with no source data at all, on "No source" (`kind: "none"`). `to` is intake
+  routing run on a lead carrying the source (`scopes/router.ts matchIntakeRule`, on `{ source, lead_source }` as such a
+  lead has them): the first matching rule, else routing's default (`routed: false`). A scope that is this pipeline is
+  `{ kind: "stage", id: <first stage> }`, another is `{ kind: "pipeline", id }`, no scope is `{ kind: "new_leads" }`.
+  `refs` are the routing entry that decides it; `automation_list` is empty (that entry is the arrow). A catalog source
+  with no open leads shows only when a rule routes it into this pipeline. At most `MAX_SOURCES` (8), most leads
+  first, "No source" after named boards of the same count; past that the smallest fold into one "Other" board
+  (`kind: "other"`, routing's default). A display cap, not a shortcut. To attribute raw kinds to real sources, add
+  catalog sources whose rules match them (CRM settings › Sources, e.g. `lead_source.kind equals referral`).
+- **`color` and `icon`** on every pipeline, stage and outcome. A scope pipeline's are its template's own (set in the
+  scope editor; library scopes bring theirs as data); a template with none gets a colour from `MAP_PALETTE` keyed by
+  its id (no red or green near Lost and won) and a generic icon. A stage uses its own (`color`/`metadata.color`,
+  `icon`/`metadata.icon`), else its pipeline's. A hand-off outcome takes its pipeline's, and a fallback colour a
+  sibling hand-off already has moves to the next free palette colour, so two side by side never match (an
+  organization's own colours are never changed). Won, lost and cancelled carry `"won"`, `"lost"`, `"cancelled"`: the
+  overview draws those meanings in its own colours. Field pipelines take the field options' colours.
 - **`won_stage_id`** and **`stages[].won`**: a scope's won stage is the first stage, in template order, with an
   automation in it that moves to won (e.g. Signed, whose entering marks the sale won; `won_stage_by: "marks_won"`). In
   a sales pipeline whose sale is marked won only by hand, it is the first stage that hands the lead to another
