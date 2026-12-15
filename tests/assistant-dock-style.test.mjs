@@ -75,3 +75,15 @@ test('the page dock says where its column stands, and a redraw beside it does no
   assert.match(SOURCE, /const steady = show && pushedPanel === panel && pushedSide === side;\n\s*if \(!steady\) release\(\);/);
   assert.match(SOURCE, /if \(steady\) \{ element\.style\.setProperty\(property, `\$\{saved\.base \+ w \+ GAP\}px`, 'important'\); void element\.offsetWidth; \}\n\s*if \(transition\) element\.style\.setProperty\('transition', transition, transitionPriority\); else element\.style\.removeProperty\('transition'\);/);
 });
+
+// GP-646: while the greeting shows, the Full Screen pill sits on the line of its last question (which wraps its words
+// first), never in a row of its own above the composer; a tab change that swaps the questions puts it back.
+test('the Full Screen pill rides on the greeting\'s last question', () => {
+  assert.match(SOURCE, /const replies = els\.msgs\?\.querySelector\('\[data-fma-opener\]'\) \? els\.msgs\.querySelector\('\.fma-opener-replies'\) : null;/);
+  assert.match(SOURCE, /const rowHidden = !show \|\| !!strip \|\| !!replies;/);
+  assert.match(SOURCE, /home = document\.createElement\('span'\); home\.className = 'fma-opener-last';/);
+  assert.match(SOURCE, /\.fma-opener-last\{display:flex;flex-wrap:wrap;[^}]*\}/);
+  assert.match(SOURCE, /\.fma-opener-last>\.fma-action\{flex:1 1 9em;min-width:0;max-width:max-content;\}/);
+  assert.match(SOURCE, /replies\.innerHTML = html; replies\.dataset\.fmaShown = html; homeLargePill\(\);/);
+  assert.match(SOURCE, /observer\.observe\(els\.msgs, \{ childList:true \}\)/);
+});
