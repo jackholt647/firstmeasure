@@ -430,8 +430,9 @@
 .crm-ov-phone>.crm-ov-arrows{position:absolute;left:0;top:0;pointer-events:none;overflow:visible;z-index:0}
 .crm-ov-pline{fill:none;stroke-width:1.6;stroke-linecap:round}
 .crm-ov-pline.is-manual,.crm-ov-pline.is-carry{stroke-dasharray:4 4}
-/* The seam between two levels: a line across the page (never down it), its label above it at the left, over the lines. */
-.crm-ov-phone>.crm-ov-seam{position:relative;z-index:1;top:auto;bottom:auto;left:auto;right:auto;width:auto;height:1px;margin:0}
+/* The seam between two levels: a line across the page (never down it), its label above it at the left, over the lines.
+   10 px more room on each side than between rows, so the divide between two pipelines reads as one (GP-672). */
+.crm-ov-phone>.crm-ov-seam{position:relative;z-index:1;top:auto;bottom:auto;left:auto;right:auto;width:auto;height:1px;margin:10px 0}
 .crm-ov-phone>.crm-ov-seam .crm-ov-seam-label{padding-right:6px;background:var(--fm-surface,#fff)}
 /* A lead source placed in a stage's row: a source board (dashed all round), as tall as a thin board. */
 .crm-ov-phone .crm-ov-prow>.crm-ov-src{min-height:58px;justify-content:center;padding:6px 8px}
