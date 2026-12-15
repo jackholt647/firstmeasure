@@ -229,6 +229,7 @@
 .fmae-sample{color:var(--ae-muted-c);font-weight:400}
 .fmae-shared{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px;color:var(--ae-muted-c);padding:6px 8px;border-radius:8px;background:var(--ae-soft-c)}
 .fmae-shared .fmae-grow{flex:1}
+.fmae-chip-more{border-style:dashed;color:var(--ae-muted-c)}
 .fmae-next{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .fmae-next-item{all:unset;box-sizing:border-box;cursor:pointer;width:100%;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;padding:7px 10px;border:1px solid var(--ae-line-c);border-radius:10px;background:var(--ae-surface-c);font-size:12.5px}
 .fmae-next-item:hover,.fmae-next-item:focus-visible{border-color:var(--ae-accent-c);outline:none}
@@ -810,10 +811,14 @@
     }
     function fieldChipsHtml(i){
       if (!state.fields.length) return `<p class="fmae-note">${esc(L('ae_r_no_fields', 'No leads from this source yet, so there is nothing to check.'))}</p>`;
-      return `<div><p class="fmae-chips-label">${esc(L('ae_r_check', 'Check'))}</p><div class="fmae-chips" data-ae-r-fields="${i}">${state.fields.map((f) => {
+      // The most useful first (rankRouteFields); the rest wait behind "More fields".
+      const ranked = rankRouteFields(state.fields), rest = Math.max(0, ranked.length - ROUTE_FIELDS_FIRST);
+      const shown = state.moreFields || rest <= 1 ? ranked : ranked.slice(0, ROUTE_FIELDS_FIRST);
+      const toggle = rest > 1 ? `<button type="button" class="fmae-chip fmae-chip-more" data-ae-r-more="${i}" aria-expanded="${state.moreFields ? 'true' : 'false'}">${esc(state.moreFields ? L('ae_r_fewer_fields', 'Fewer fields') : L('ae_r_more_fields', 'More fields ({count})', { count: rest }))}</button>` : '';
+      return `<div><p class="fmae-chips-label">${esc(L('ae_r_check', 'Check'))}</p><div class="fmae-chips" data-ae-r-fields="${i}">${shown.map((f) => {
         const samples = routeKind(f) === 'boolean' ? [] : arr(f.samples).map(String).filter(Boolean).slice(0, 2).map((v) => v.length > 24 ? `${v.slice(0, 23)}…` : v);
         return `<button type="button" class="fmae-chip" data-ae-r-add="${i}" data-ae-r-path="${esc(f.path)}">${esc(f.label || f.path)}${samples.length ? ` <span class="fmae-sample">${esc(samples.join(', '))}</span>` : ''}</button>`;
-      }).join('')}</div></div>`;
+      }).join('')}${toggle}</div></div>`;
     }
     const othersWords = (b) => b.others.includes('*') ? L('ae_r_shared_all', 'This rule routes every source.') : L('ae_r_shared_some', 'This rule also routes {names}.', { names: b.others.join(', ') || L('ae_r_other_sources', 'other sources') });
     function branchHtml(b, i){
@@ -892,6 +897,7 @@
     el.addEventListener('click', (event) => {
       const t = event.target.closest('button'); if (!t || !el.contains(t) || !state.draft || t.disabled) return;
       const d = state.draft;
+      if (t.dataset.aeRMore !== undefined) { state.moreFields = !state.moreFields; draw(); el.querySelector(`[data-ae-r-more="${t.dataset.aeRMore}"]`)?.focus?.(); return; }
       if (t.matches('[data-ae-r-branch-add]')) { d.branches.push({ id: `new_${shortId()}`, rule_id: '', title: '', description: '', enabled: true, formula: { match: 'all', conditions: [] }, entry: d.default.entry, template_id: d.default.template_id, stage_id: d.default.stage_id, shared: false, others: [], original: '' }); state.advanced = true; }
       else if (t.dataset.aeRAdd !== undefined) {
         const b = d.branches[Number(t.dataset.aeRAdd)], f = fieldOf(t.dataset.aeRPath), kind = routeKind(f); if (!b) return;
@@ -1120,5 +1126,30 @@
     return { el: overlay, close, get form(){ return view?.form; } };
   }
 
-  root.FirstMateAutomationEditor = Object.freeze({ open, mount, preload, model: Object.freeze({ routingDraft, routingBody, routingProblem, sharedChanges, applyDraft, rowOf, problemOf, pushPreview, keyOf, blankForm, withDescription, findNode }) });
+  /**
+   * Which of a source's fields to offer first. One rule for every source, from the field's own words and samples:
+   * the form's own questions, then what kind of lead it is (kind, provider, channel, type, category, service), then
+   * tags, then the rest; ids, names of records, numbers, timestamps and billing state come last. Ties keep the
+   * server's order. A server hint `rank` (lower first) wins when it is sent.
+   */
+  const ROUTE_USEFUL = /(^|_)(kind|provider|channel|type|category|categories|service|services|job|trade|reason|source|insurance|roof|damage|urgency|zip|postal|city|county|state_code)(_|$)/;
+  const ROUTE_TECHNICAL = /(^|_)(id|ids|uuid|guid|name|number|phone|email|extension|ext|created|updated|at|time|timestamp|date|credit|charged|billing|token|hash|url|uri|locale|feedback|campaign|resource|state|ip|user_agent)(_|$)/;
+  const looksTechnical = (v) => { const t = String(v ?? ''); return /^\+?\d{7,}$/.test(t) || /^\d{4}-\d{2}-\d{2}[ T]\d/.test(t) || t.includes('/') || /^[A-Z0-9_]{12,}$/.test(t); };
+  function routeFieldRank(f){
+    if (Number.isFinite(Number(f?.rank)) && f?.rank !== null && f?.rank !== '') return Number(f.rank);
+    const key = String(f?.key || f?.path || '').toLowerCase(), last = key.split('.').pop() || '', group = String(f?.group || '');
+    const samples = Array.isArray(f?.samples) ? f.samples : [];
+    if (group === 'form') return 0;
+    if (ROUTE_USEFUL.test(last)) return 1;
+    if (group === 'tags') return 2;
+    if (f?.type === 'date' || ROUTE_TECHNICAL.test(last) || (samples.length && samples.every(looksTechnical))) return 9;
+    return samples.length ? 5 : 6;
+  }
+  /** The fields in the order to offer them (see routeFieldRank). */
+  function rankRouteFields(fields){
+    return (Array.isArray(fields) ? fields : []).map((f, i) => ({ f, i, r: routeFieldRank(f) })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.f);
+  }
+  const ROUTE_FIELDS_FIRST = 5;
+
+  root.FirstMateAutomationEditor = Object.freeze({ open, mount, preload, model: Object.freeze({ rankRouteFields, routingDraft, routingBody, routingProblem, sharedChanges, applyDraft, rowOf, problemOf, pushPreview, keyOf, blankForm, withDescription, findNode }) });
 })();

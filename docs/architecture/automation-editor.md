@@ -73,6 +73,11 @@ Routing cannot assign or tag a lead (those are organization rules on
   `match: all`) without the source clause. Conditions are on the source's own
   fields (form answers, `lead_source.*`, tags), offered as chips with sample
   values from its recent leads; operators follow the field's type.
+  Five chips show first and the rest wait under "More fields". The order is
+  one rule for every source (`rankRouteFields`): the form's own questions, then
+  what kind of lead it is (kind, provider, channel, type, category, service),
+  then tags, then the rest; ids, record names, numbers, timestamps and billing
+  state last. A `rank` sent with a field wins.
 - The summary reads like the others: "New leads from Free inspection web form go
   to Sales › Appointment. If roof age is over 20, they go to Insurance claim ›
   Inspection."
