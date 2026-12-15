@@ -34,6 +34,9 @@
   /** Below this widget width (a phone: not even a source, one stage column and its outcomes at their minimum, with
    * gutters) the pipeline draws the compact tiles; anything wider gets the boards and scrolls sideways inside itself. */
   const TILES_BELOW = 480;
+  /** Under Auto, an opened hand-off stacks below only when the widget is tall enough for every board body to keep at
+   * least STACK_BODY (px); STACK_HYST is the margin either way, so a size near the line never flips it back and forth. */
+  const STACK_BODY = 240, STACK_HYST = 24, ACROSS_GAP = 44;
   const spanOf = (v) => { if (v === 'half') return 6; if (v === 'full') return 12; const n = Math.round(Number(v)); return Number.isFinite(n) && n >= 1 ? Math.min(12, n) : 12; };
 
   // ---- The registry ----------------------------------------------------------------------------------------------
@@ -988,8 +991,34 @@
       if (room <= 0) return boardMode;
       return room >= TILES_BELOW;
     }
-    /** Where an opened hand-off goes: to the right (the default; the chain scrolls sideways) or below. */
-    const openBelow = () => obj(ctx.options).open === 'below';
+    /** The setting: Auto (the default), always to the right, always below. */
+    const openSetting = () => { const v = obj(ctx.options).open; return v === 'right' || v === 'below' ? v : 'auto'; };
+    /** Where an opened hand-off goes now: 'right' (the chain scrolls sideways) or 'below' (decide()). */
+    let mode = 'right', sized = null;
+    const openBelow = () => mode === 'below';
+    /** Each level's sizes from its data alone: the narrowest it can be drawn, its least height and its channel. */
+    function levelSizes(){
+      if (sized) return sized;
+      return (sized = levels().map((l, k) => { const g = graphOf(l.p, k), plan = Router().plan(g); return { min: levelMin(g, plan), minh: levelMinHeight(g), ch: plan.channel }; }));
+    }
+    /** Widths and heights Auto compares, from the widget's own size (never the window's). */
+    function stackNeed(surface){
+      const lv = levelSizes(), cs = surface ? getComputedStyle(surface) : null;
+      const pad = cs ? parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) : 0, gap = (cs && parseFloat(cs.rowGap)) || ACROSS_GAP;
+      return { lv, across: lv.reduce((n, x) => n + x.min, 0) + (lv.length - 1) * ACROSS_GAP + 4, need: Math.ceil(pad + lv.reduce((n, x) => n + Math.max(x.minh, STACK_BODY) + x.ch, 0) + (lv.length - 1) * gap) };
+    }
+    /** Auto: side by side when the levels fit with nothing to scroll; otherwise below when the widget is tall enough for
+     * every board body to keep STACK_BODY, else to the right inside the sideways scroller. A forced setting is itself. */
+    function decide(){
+      const set = openSetting(); if (set !== 'auto') return set;
+      const sc = host.querySelector('.crm-ov-boards-scroll'), surface = sc?.firstElementChild;
+      if (!sc || !surface) return mode;
+      const { lv, across, need } = stackNeed(surface);
+      if (lv.length < 2) return mode;
+      if (!host.closest('.crm-ov.is-fill')) return 'right';
+      if (across <= sc.clientWidth - (mode === 'below' ? STACK_HYST : 0)) return 'right';
+      return sc.offsetHeight >= need + (mode === 'below' ? -STACK_HYST : STACK_HYST) ? 'below' : 'right';
+    }
     const PHASES = () => ({ enter: ctx.L('ov_phase_enter', 'On entering'), during: ctx.L('ov_phase_during', 'While here'), exit: ctx.L('ov_phase_exit', 'On leaving') });
     /** A board's automations by phase: two marks (when, then), the "when" and a short "then". Counts only when hidden. */
     function rowsHtml(list, total, owner, flat = false){
@@ -1072,7 +1101,10 @@
       const scroller = surface.parentElement, cs = getComputedStyle(surface), hs = getComputedStyle(host);
       const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom), gap = parseFloat(cs.rowGap) || 44;
       const others = [...host.children].filter((k) => k !== scroller && !/^(absolute|fixed)$/.test(getComputedStyle(k).position)).reduce((n, k) => n + k.offsetHeight, 0);
-      const want = Math.ceil([...rows.values()].reduce((n, h) => n + h, 0) + (rows.size - 1) * gap + pad + parseFloat(hs.paddingTop) + parseFloat(hs.paddingBottom) + others);
+      let want = Math.ceil([...rows.values()].reduce((n, h) => n + h, 0) + (rows.size - 1) * gap + pad + parseFloat(hs.paddingTop) + parseFloat(hs.paddingBottom) + others);
+      // Auto with an opened level that does not fit beside its parent asks for the height stacking needs (the same in
+      // either mode, so what it asks never depends on what it was given); whether it gets it decides the mode.
+      if (openSetting() === 'auto') { const st = stackNeed(surface); if (st.lv.length > 1 && st.across > scroller.clientWidth) want = Math.max(want, Math.ceil(st.need + STACK_HYST + parseFloat(hs.paddingTop) + parseFloat(hs.paddingBottom) + others)); }
       // The least the boards need (every stack whole): the row never gives them less; the page scrolls instead.
       const floor = Math.ceil(want - [...rows.values()].reduce((n, h) => n + h, 0) + [...mins.values()].reduce((n, h) => n + h, 0) + 4);
       if (want !== wanted || floor !== least) { wanted = want; least = floor; ctx.relayout?.(); }
@@ -1109,6 +1141,9 @@
       const surface = host.querySelector('.crm-ov-surface.crm-ov-boards'), svg = surface?.querySelector(':scope > .crm-ov-arrows');
       if (!surface || !svg || !host.clientWidth || moving) return;
       if (!boardsFit()) { render(); return; }
+      // Auto re-decides on a change of size or layout only (this runs on nothing else); a change glides.
+      const m = decide();
+      if (m !== mode) { glide(() => { mode = m; render(-1, true); }); return; }
       fitBoards(surface);
       const esc = escHtml, R = Router(), out = [], heads = [];
       const segs = [...surface.children].filter((c) => c.classList.contains('crm-ov-bseg') && !c.classList.contains('is-gone'));
@@ -1558,8 +1593,10 @@
      * `fresh`: the level that just opened (it rises into place and its line grows); a change of style cross-fades.
      * Opacity and transform only (CSS, "Motion"), none with reduced motion.
      */
-    function render(fresh = -1){
+    function render(fresh = -1, keepMode = false){
       const list = pipelines();
+      sized = null;
+      if (!keepMode) mode = decide();
       card.close(); closeMenu();
       downAt = 0; // new levels: measure across again
       if (!list.length) { host.innerHTML = emptyHtml(); drawnStyle = ''; return; }
@@ -1571,6 +1608,7 @@
       host.innerHTML = `${switcherHtml(list)}${boardMode ? boardsHtml() : surfaceHtml(style === 'flowchart', motion ? fresh : -1)}`;
       if (boardMode) { const sc = host.querySelector('.crm-ov-boards-scroll'); if (sc) { sc.scrollLeft = keepLeft; sc.scrollTop = keepTop; } }
       host.dataset.ovStyle = style;
+      if (host.dataset.ovOpen !== mode) host.dataset.ovOpen = mode;
       drawnArrows = '';
       const surface = host.querySelector('.crm-ov-surface');
       if (boardMode && surface) fitBoards(surface);
@@ -1715,9 +1753,12 @@
       minHeight: () => boardMode ? least : 0,
       update(next){
         const key = JSON.stringify([next.style, [...arr(next.map?.pipelines), ...arr(next.map?.linked)].map((p) => [p.id, p.stages.map((s) => [s.id, s.count, s.value_cents, s.avg_days_in_stage, s.column, s.automations, s.automation_list]), p.edges, p.exits, p.entry, p.lost, p.sources, p.outcomes, p.won_stage_id, arr(p.stages).map((s) => s.won)]), next.map?.automations_visible, obj(next.options).open, pipelinesOf(next).map((p) => [p.id, p.stages.map((s) => [s.id, s.count, s.value_cents])])]);
+        const was = openSetting();
         ctx = next;
         if (key === last) { scheduleArrows(); return; }
-        last = key; render();
+        last = key;
+        // A new setting glides into its layout, like Auto does.
+        if (was !== openSetting() && boardMode) glide(() => render()); else render();
       },
       destroy(){
         card.close(); closeMenu(); clearTimeout(leaving); moving = false; resize?.disconnect(); if (raf) cancelAnimationFrame(raf); if (fading) cancelAnimationFrame(fading);
@@ -1892,7 +1933,12 @@
   };
   const thumb = (fallback) => (style) => THUMBS[style] || THUMBS[fallback];
   registerWidget('pipeline', { title: T('ov_w_pipeline', 'Pipeline'), description: T('ov_d_pipeline', 'Where the rows are, stage by stage, and where they go next'), icon: 'fa-diagram-next', span: 12, minSpan: 6, thumbnail: thumb('board'), height: { grow: 2, min: 195 }, key: (ctx) => ctx.L('ov_key_in_pipeline', '{n} in the pipeline', { n: rowsKey(ctx).toLocaleString() }), styles: [{ id: 'board', label: T('ov_style_board', 'Board') }, { id: 'flowchart', label: T('ov_style_flowchart', 'Flowchart') }], defaultStyle: 'board', mount: mountPipeline,
-    settings: { fields: [{ key: 'options.open', type: 'select', label: T('ov_set_open', 'Open hand-offs'), default: 'right', options: [{ value: 'right', label: T('ov_open_right', 'To the right') }, { value: 'below', label: T('ov_open_below', 'Below') }] }] }, menu: (w) => w.style === 'flowchart' ? [] : [{ icon: 'fa-shapes', label: T('ov_legend', 'Legend'), run: openLegend }] });
+    settings: { fields: (w, c) => {
+      // Auto says what it is doing now ("Auto, now: to the right"), read from the drawn widget.
+      const now = c?.head?.closest('.fmd-tile')?.querySelector('[data-ov-open]')?.dataset.ovOpen;
+      const auto = now ? (L) => L('ov_open_auto_now', 'Auto, now: {mode}', { mode: now === 'below' ? L('ov_open_now_below', 'below') : L('ov_open_now_right', 'to the right') }) : T('ov_open_auto', 'Auto');
+      return [{ key: 'options.open', type: 'select', label: T('ov_set_open', 'Open hand-offs'), default: 'auto', options: [{ value: 'auto', label: auto }, { value: 'right', label: T('ov_open_always_right', 'Always to the right') }, { value: 'below', label: T('ov_open_always_below', 'Always below') }] }];
+    } }, menu: (w) => w.style === 'flowchart' ? [] : [{ icon: 'fa-shapes', label: T('ov_legend', 'Legend'), run: openLegend }] });
   registerWidget('summary', { title: T('ov_w_summary', 'Summary'), description: T('ov_d_summary', 'The numbers for this view'), icon: 'fa-gauge-high', span: 6, minSpan: 3, thumbnail: thumb('stats'), height: { grow: 1, min: 110 }, key: (ctx) => ctx.L('ov_key_in_view', '{n} in this view', { n: rowsKey(ctx).toLocaleString() }), styles: [{ id: 'stats', label: T('ov_style_stats', 'Numbers') }], defaultStyle: 'stats',
     settings: { fields: [{ key: 'options.stats', type: 'list', label: T('ov_set_stats', 'Numbers to show'), choices: SUMMARY_STATS.map((s) => ({ value: s.id, label: s.label })) }] }, mount: mountSummary });
   registerWidget('list', { title: T('ov_w_list', 'List'), description: T('ov_d_list', 'The rows themselves; a stage you pick narrows it'), icon: 'fa-list', span: 6, minSpan: 3, thumbnail: thumb('compact'), height: { grow: 1, min: 110 }, key: (ctx) => ctx.L('ov_key_rows', '{n} rows', { n: rowsKey(ctx).toLocaleString() }), styles: [{ id: 'compact', label: T('ov_style_compact', 'Compact') }], defaultStyle: 'compact',
