@@ -670,3 +670,71 @@ test('the pop-up is the flow appointment_new: its steps, their words, added bloc
   await page.getByRole('heading',{name:'Event created'}).waitFor();
  }finally{await browser.close();}
 });
+test('typeIds limits the types: one opens on the next step (no type step, no Back to it), two offer only those, none left offers all (GP-658)',async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+ try{
+  const open=async(viewport,options)=>{
+   const page=await bookingPage(browser,{viewport,hasTouch:viewport.width<720});page.setDefaultTimeout(5000);
+   await page.route('http://localhost/**',r=>r.fulfill({body:'<html><body></body></html>',contentType:'text/html'}));await page.goto('http://localhost/');await page.addStyleTag({content:styles});
+   for(const content of [picker,selector,configuration,booking])await page.addScriptTag({content});
+   await page.emulateMedia({reducedMotion:'reduce'});
+   await page.evaluate(options=>{
+    const base={department_ids:[],delivery:false,timing_mode:'timed',duration_days:2,location:{mode:'project',address:''},window_minutes:60,slot_minutes:30,requirements:[],recurrence:null};
+    const type=(id,label,minutes)=>({id,label,configuration:{...base,title:label,duration_minutes:minutes,window_minutes:minutes}});
+    const catalog={departments:[],groups:[],presets:[type('inspection','Roof inspection',60),type('estimate','Estimate',90),type('replacement','Roof replacement',120),type('repair','Repair',30)]};
+    window.previews=[];window.bookings=[];
+    window.PlatformAPI={projects:{get:async(o,id)=>({document:{id,data:{title:'Door lead',address:'9 Elm Street'}}})},
+     appointments:{catalog:async()=>({can_manage:true,revision:1,resources:[],catalog}),preview:async(o,input)=>{window.previews.push(input);return {slots:[{available:true,start_at:'2026-11-17T15:00:00Z',label:'10:00 AM'}]};},book:async(o,input)=>{window.bookings.push(input);return {ok:true};}}};
+    return FirstMateBooking.open({orgId:'org',projectId:'lead',lockProject:true,...options});
+   },options);
+   return page;
+  };
+  const visibleStep=page=>page.evaluate(()=>document.querySelector('[data-step]:not([hidden])').dataset.step);
+
+  // One type on a phone: the dialog opens on the time (project locked), the type chosen, no type step anywhere.
+  let page=await open({width:390,height:844},{typeIds:['estimate']});
+  assert.equal(await visibleStep(page),'when');
+  await page.waitForFunction(()=>window.previews.length);
+  assert.equal(await page.evaluate(()=>window.previews.at(-1).configuration.preset_id),'estimate');
+  assert.equal(await page.evaluate(()=>window.previews.at(-1).configuration.duration_minutes),90);
+  assert.equal(await page.locator('[data-prev]').isVisible(),false,'no Back to a type step');
+  assert.equal(await page.locator('.fm-booking-progress [data-goto=type]').count(),0);
+  assert.equal(await page.locator('.fm-booking-summary [data-goto=type]').count(),0,'the type chip does not lead to the type step');
+  assert.match(await page.locator('.fm-booking-summary').innerText(),/Estimate/);
+  // The appointment's own settings keep the type.
+  await page.locator('.fm-ap-step-quick [data-duration-preset="120"]').click();
+  await page.waitForFunction(()=>window.previews.at(-1).configuration.duration_minutes===120);
+  assert.equal(await page.evaluate(()=>window.previews.at(-1).configuration.preset_id),'estimate');
+  await page.getByRole('button',{name:'10:00 AM',exact:true}).click();
+  await page.getByRole('button',{name:'Create event',exact:true}).click();
+  await page.waitForFunction(()=>window.bookings.length===1);
+  assert.equal(await page.evaluate(()=>window.bookings[0].configuration.preset_id),'estimate');
+  await page.close();
+
+  // Two types on a phone: the type step offers only those, with no Custom or New type.
+  page=await open({width:390,height:844},{typeIds:['inspection','gone','estimate']});
+  assert.equal(await visibleStep(page),'type');
+  assert.deepEqual((await page.locator('[data-step=type] [data-preset-button]').evaluateAll(els=>els.map(el=>el.dataset.presetButton))).sort(),['estimate','inspection']);
+  assert.equal(await page.locator('.fm-ap-type-custom,[data-new-type],[data-more-types]').count(),0);
+  await page.locator('.fm-ap-type[data-preset-button=inspection]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-step=when]:not([hidden])'));
+  await page.locator('[data-prev]').click();assert.equal(await visibleStep(page),'type');
+  await page.close();
+
+  // One type on a page: the type line is locked to it, with no Custom and no More.
+  page=await open({width:1100,height:900},{typeIds:['replacement']});
+  await page.waitForFunction(()=>window.previews.length);
+  assert.equal(await page.locator('.fm-ap-presets [data-preset-button]').count(),0);
+  assert.equal(await page.locator('.fm-ap-presets [data-type-locked]').innerText(),'Roof replacement');
+  assert.equal(await page.locator('.fm-ap-more').count(),0);
+  assert.equal(await page.evaluate(()=>window.previews.at(-1).configuration.preset_id),'replacement');
+  await page.close();
+
+  // Ids the catalog no longer has: every type, as without typeIds.
+  page=await open({width:390,height:844},{typeIds:['gone']});
+  assert.equal(await visibleStep(page),'type');
+  assert.equal(await page.locator('[data-step=type] .fm-ap-types [data-preset-button]:not([data-preset-button=""])').count(),4);
+  assert.equal(await page.locator('.fm-ap-type-custom').count(),1);
+  await page.close();
+ }finally{await browser.close();}
+});
