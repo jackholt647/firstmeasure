@@ -366,6 +366,10 @@
 .crm-ov-bseg.is-slim .crm-ov-bd.is-outcome .crm-ov-bd-stats>b{font-size:14px}
 .crm-ov-bd.is-outcome .crm-ov-bd-list{min-height:0;border-top-color:color-mix(in srgb,var(--stage-color) 18%,transparent)}
 .crm-ov-bd.is-outcome.is-selected{box-shadow:0 0 0 2px var(--stage-color)}
+/* The end of the line: a board no arrow leaves closes on a thick right edge in its colour. */
+.crm-ov-bd.is-end{border-right:4px solid var(--stage-color,#667085)}
+.crm-ov-bd-cont{display:flex;align-items:center;gap:4px;margin-top:1px;font-size:11px;font-weight:600;color:var(--fm-text-muted,#667085);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.crm-ov-bd-cont i{color:var(--stage-color,#667085);font-size:10px}
 .crm-ov-bd.is-outcome.is-selected .crm-ov-exit-go{color:var(--stage-color)}
 /* Sources: dashed mini boards (they may be narrower than a board). */
 .crm-ov-src{position:relative;z-index:1;display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;padding:6px 8px;border:1px dashed var(--crm-line-strong,#d0d5dd);border-radius:10px;background:var(--fm-surface,#fff);font:inherit;text-align:left;color:var(--crm-soft,#344054);cursor:pointer}
@@ -1182,7 +1186,7 @@
         }).join('')}</div>`;
       }).join('') + add('', true);
     }
-    function stageBoardHtml(p, s, k){
+    function stageBoardHtml(p, s, k, end){
       if (s.draft && edit) return draftBoardHtml(p, s, k);
       const L = ctx.L, esc = escHtml, total = Number(obj(s.automations).total) || 0, won = s === wonStageOf(p), w = obj(s.won), ed = canEdit(p);
       const re = edit && edit.op === 'rename' && edit.k === k && edit.stageId === s.id ? edit : null, busy = re && re.phase !== 'error' && re.phase !== 'name';
@@ -1194,7 +1198,7 @@
       let head = SB?.headHtml ? SB.headHtml({ name: named, icon: ICON_OK.test(icon) ? icon : "", countHtml: countHtml(s.count, k > 0), below: stats, classes: { head: "crm-ov-bd-head" }, tag: "div" })
         : `<div class="crm-ov-bd-head fm-stage-head"><div class="fm-stage-title-row"><div class="fm-stage-title"><span class="fm-stage-name"><span data-stage-title>${esc(named)}</span></span><b class="fm-stage-count">${countHtml(s.count, k > 0)}</b></div><span class="fm-stage-menu"></span></div><div class="fm-stage-below">${stats}</div></div>`;
       if (naming) head = head.replace(/<span data-stage-title>[\s\S]*?<\/span>/, `<input class="crm-ov-bd-name" data-ov-rename="${esc(`${k}|${s.id}`)}" value="${esc(re.title)}" data-ov-was="${esc(s.title)}" aria-label="${esc(L("ov_stage_name", "Stage name"))}" spellcheck="false">`);
-      return `<div class="crm-ov-bd${k ? " is-linked" : ""}${won ? " is-won" : ""}${busy ? " is-pending" : ""}" data-ov-stage="${esc(s.id)}" data-ov-k="${k}" data-ov-board="st:${esc(PRE(k) + s.id)}" style="--stage-color:${esc(won ? OUTCOME_COLORS.won : safeColor(s.color))}">${head}${re && !naming ? editStateHtml(s, k) : ""}<div class="crm-ov-bd-list">${rowsHtml(arr(s.automation_list), total, { p, stageId: s.id, color: s.color })}</div></div>`;
+      return `<div class="crm-ov-bd${k ? " is-linked" : ""}${won ? " is-won" : ""}${busy ? " is-pending" : ""}${endClass(end)}"${endTitle(end)} data-ov-stage="${esc(s.id)}" data-ov-k="${k}" data-ov-board="st:${esc(PRE(k) + s.id)}" style="--stage-color:${esc(won ? OUTCOME_COLORS.won : safeColor(s.color))}">${head}${re && !naming ? editStateHtml(s, k) : ""}<div class="crm-ov-bd-list">${rowsHtml(arr(s.automation_list), total, { p, stageId: s.id, color: s.color })}</div></div>`;
     }
     function pipelineName(id){ return [...arr(ctx.map?.pipelines), ...arr(ctx.map?.linked)].find((q) => text(q.template_id) === text(id))?.label || ''; }
     function sourceHtml(s){
@@ -1212,7 +1216,7 @@
       if (o.kind === 'cancelled') return L('ov_cancelled', 'Cancelled');
       return text(o.label) || exitsOf(p).find((x) => x.key === outcomeKey(o))?.label || '';
     }
-    function outcomeHtml(lv, k, o){
+    function outcomeHtml(lv, k, o, end){
       const L = ctx.L, esc = escHtml, p = lv[k].p, prefix = PRE(k), key = outcomeKey(o);
       const x = exitsOf(p).find((e) => e.key === key), target = x && targetOf(p, x, seenUpTo(lv, k));
       const selected = !!target && !!lv[k + 1] && chain[k] === key, label = outcomeLabel(p, o), list = [...arr(o.automation_list)];
@@ -1220,8 +1224,33 @@
       const days = Number(o.window_days) || (o.kind === 'lost' || o.kind === 'won' ? Number(lostOf(p)?.window_days) || 0 : 0);
       // A hand-off's move is its arrow, not an automation row: the board is its name, count and » / ×.
       if (!isEnd(o)) list.length = 0;
-      return `<div class="crm-ov-bd is-outcome is-${esc(o.kind)}${list.length ? ' has-list' : ''}${selected ? ' is-selected' : ''}"${o.kind === 'pipeline' ? ` style="--stage-color:${esc(outcomeColor(o))}"` : ''} data-ov-outcome="${esc(prefix + o.id)}" data-ov-board="oc:${esc(prefix + o.id)}"><button type="button" class="crm-ov-bd-head" data-ov-outcome="${esc(prefix + o.id)}" ${act}><span class="crm-ov-bd-title"><i class="fas ${esc(outcomeIcon(o))}" aria-hidden="true"></i><span>${esc(label)}</span>${target ? `<i class="fas ${selected ? 'fa-xmark' : 'fa-angles-right'} crm-ov-exit-go" aria-hidden="true"></i>` : ''}</span><span class="crm-ov-bd-stats">${o.count != null ? `<b>${countHtml(o.count)}</b>` : ''}${o.value_cents ? `<span>${esc(shortMoney(o.value_cents))}</span>` : ''}${days ? `<span>${esc(L('ov_days_window', '{n} days', { n: days }))}</span>` : ''}</span></button>${list.length ? `<div class="crm-ov-bd-list">${rowsHtml(list, list.length, { p, stageId: '', color: outcomeColor(o) }, true)}</div>` : ''}</div>`;
+      return `<div class="crm-ov-bd is-outcome is-${esc(o.kind)}${list.length ? ' has-list' : ''}${selected ? ' is-selected' : ''}${endClass(end)}"${endTitle(end)}${o.kind === 'pipeline' ? ` style="--stage-color:${esc(outcomeColor(o))}"` : ''} data-ov-outcome="${esc(prefix + o.id)}" data-ov-board="oc:${esc(prefix + o.id)}"><button type="button" class="crm-ov-bd-head" data-ov-outcome="${esc(prefix + o.id)}" ${act}><span class="crm-ov-bd-title"><i class="fas ${esc(outcomeIcon(o))}" aria-hidden="true"></i><span>${esc(label)}</span>${target ? `<i class="fas ${selected ? 'fa-xmark' : 'fa-angles-right'} crm-ov-exit-go" aria-hidden="true"></i>` : ''}</span><span class="crm-ov-bd-stats">${o.count != null ? `<b>${countHtml(o.count)}</b>` : ''}${o.value_cents ? `<span>${esc(shortMoney(o.value_cents))}</span>` : ''}${days ? `<span>${esc(L('ov_days_window', '{n} days', { n: days }))}</span>` : ''}</span>${contHtml(end)}</button>${list.length ? `<div class="crm-ov-bd-list">${rowsHtml(list, list.length, { p, stageId: '', color: outcomeColor(o) }, true)}</div>` : ''}</div>`;
     }
+    /** Where the line ends ("The end of the line"): a stage or outcome board the map draws no arrow out of. A hand-off
+     * whose pipeline finishes there (`closes`) is an end too; one whose ends land on nothing shown carries a "Continues
+     * in <pipeline>" cue instead, and the opened one carries on into the next level. Read from the drawn edges, so it
+     * holds for any pipeline. */
+    function endsOf(lv, k, g){
+      const p = lv[k].p, from = new Set(g.edges.map((e) => e.from)), out = new Map();
+      for (const c of g.groups) for (const x of c) {
+        if (x.kind === 'source' || x.it.draft) continue;
+        const key = x.kind === 'stage' ? `st:${PRE(k)}${x.it.id}` : `oc:${PRE(k)}${x.it.id}`;
+        if (from.has(key)) continue;
+        if (x.kind === 'outcome' && x.it.kind === 'pipeline') {
+          if (lv[k + 1] && chain[k] === outcomeKey(x.it)) continue;
+          if (!x.it.closes) {
+            const ex = exitsOf(p).find((e) => e.key === outcomeKey(x.it)), t = ex && targetOf(p, ex, seenUpTo(lv, k));
+            out.set(key, { cont: text(t?.label) || pipelineName(x.it.pipeline_id) || outcomeLabel(p, x.it) });
+            continue;
+          }
+        }
+        out.set(key, { end: true });
+      }
+      return out;
+    }
+    const endClass = (end) => end?.end ? ' is-end' : end?.cont ? ' is-cont' : '';
+    const endTitle = (end) => end?.end ? ` title="${escHtml(ctx.L('ov_end_of_line', 'End of the line'))}"` : '';
+    const contHtml = (end) => end?.cont ? `<span class="crm-ov-bd-cont"><i class="fas fa-arrow-right-long" aria-hidden="true"></i>${escHtml(ctx.L('ov_continues_in', 'Continues in {name}', { name: end.cont }))}</span>` : '';
     /** Every level is a segment: (seam,) sources, stage columns, outcomes; the gutters are the router's. */
     function boardsHtml(){
       const lv = levels(), below = openBelow(), mins = []; autoRows = []; plans = [];
@@ -1229,7 +1258,8 @@
         const g = graphOf(l.p, k), plan = Router().plan(g); plans[k] = plan;
         // Below, the line to the next level runs down the right edge in an edge lane: the level moves inward by it.
         const inset = below && lv[k + 1] ? Router().edgeInset(1) : 0, min = levelMin(g, plan) + inset; mins.push(min);
-        const html = (x) => x.kind === 'source' ? sourceHtml(x.it) : x.kind === 'stage' ? stageBoardHtml(l.p, x.it, k) : outcomeHtml(lv, k, x.it);
+        const ends = endsOf(lv, k, g), keyOf = (x) => x.kind === 'stage' ? `st:${PRE(k)}${x.it.id}` : `oc:${PRE(k)}${x.it.id}`;
+        const html = (x) => x.kind === 'source' ? sourceHtml(x.it) : x.kind === 'stage' ? stageBoardHtml(l.p, x.it, k, ends.get(keyOf(x))) : outcomeHtml(lv, k, x.it, ends.get(keyOf(x)));
         const ed = canEdit(l.p), firstStage = (c) => c?.find((x) => x.kind === 'stage' && !x.it.draft)?.it;
         const parts = g.groups.map((c, i) => {
           const cls = c[0].kind === 'source' ? ' is-sources' : c.some((x) => x.kind === 'outcome') ? ` is-outcomes${c.some((x) => x.kind === 'stage') ? ' has-won' : ''}` : '';
@@ -1270,16 +1300,16 @@
     function phoneHtml(){
       const lv = levels(); autoRows = []; plans = []; phoneRows = [];
       const parts = lv.map((l, k) => {
-        const p = l.p, g = graphOf(p, k), rows = [];
+        const p = l.p, g = graphOf(p, k), rows = [], ends = endsOf(lv, k, g);
         const src = phoneSourcesHtml(p, k);
         if (src) rows.push({ keys: [`ps:${k}`], html: `<div class="crm-ov-prow is-sources" style="--n:1">${src}</div>` });
         const boardOf = (x) => {
           if (x.kind === 'stage') {
             const s = x.it, thin = !(Number(obj(s.automations).total) || arr(s.automation_list).length) && !canEdit(p);
-            const html = stageBoardHtml(p, s, k);
+            const html = stageBoardHtml(p, s, k, ends.get(`st:${PRE(k)}${s.id}`));
             return thin ? html.replace('class="crm-ov-bd', 'class="crm-ov-bd is-thin') : html;
           }
-          return outcomeHtml(lv, k, x.it).replace('class="crm-ov-bd', 'class="crm-ov-bd is-thin');
+          return outcomeHtml(lv, k, x.it, ends.get(`oc:${PRE(k)}${x.it.id}`)).replace('class="crm-ov-bd', 'class="crm-ov-bd is-thin');
         };
         const keyOf = (x) => x.kind === 'stage' ? `st:${PRE(k)}${x.it.id}` : `oc:${PRE(k)}${x.it.id}`;
         const ed = canEdit(p), firstStage = (c) => c?.find((x) => x.kind === 'stage' && !x.it.draft)?.it;

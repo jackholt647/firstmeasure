@@ -596,6 +596,14 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
     }, TILE);
     assert.ok(ends.won[0] && ends.lost[0], `outcome boards with counts: ${JSON.stringify(ends)}`);
     assert.deepEqual([ends.won[1], ends.lost[1]], [ends.won[0], ends.lost[0]], `Summary matches the outcome boards: ${JSON.stringify(ends)}`);
+    // The end of the line: exactly the boards no drawn arrow leaves (a hand-off whose ends are not shown says where it continues).
+    const stops = await page.locator(TILE).evaluate((tile) => {
+      const from = new Set([...tile.querySelectorAll('.crm-ov-arrows .crm-ov-bedge')].flatMap((p) => String(p.dataset.from || '').split(' ')));
+      return [...tile.querySelectorAll('.crm-ov-bseg:not(.is-gone) .crm-ov-bd[data-ov-board]:not(.is-draft)')].map((el) => ({ id: el.dataset.ovBoard, lost: el.classList.contains('is-lost'), end: el.classList.contains('is-end'), cont: el.querySelector('.crm-ov-bd-cont')?.textContent || '', open: el.classList.contains('is-selected'), out: from.has(el.dataset.ovBoard), title: el.title, edge: parseFloat(getComputedStyle(el).borderRightWidth) }));
+    });
+    assert.ok(stops.some((b) => b.lost && b.end), `Lost is an end: ${JSON.stringify(stops)}`);
+    assert.deepEqual(stops.filter((b) => b.end && (b.out || b.title !== 'End of the line' || b.edge < 3)), [], 'an end has no arrow out, the tooltip and the thick right edge');
+    assert.deepEqual(stops.filter((b) => !b.end && !b.out && !b.open && !/^Continues in /.test(b.cont)), [], 'every board without an arrow out is an end or says where it continues');
     await page.mouse.move(2, 2);
     await page.waitForTimeout(400);
     const report = () => page.locator(TILE).evaluate((tile) => {

@@ -605,6 +605,12 @@ outcome or hand-off, a lead source), anywhere but one of its controls (an automa
 control, », a field), opens its **popover** beside it, on the side with more room, inside the CRM's content (never
 under the side bar), a bottom tray on a phone. Outside or Escape closes it; one is open at a time; its board stays
 marked and its lines forward while it is open. A redraw that replaces the board closes it.
+
+**The end of the line.** A stage or outcome board that no drawn arrow leaves closes on a thick right edge in its own
+colour, titled "End of the line" (Lost, the won stage, a hand-off whose pipeline finishes there, `closes`, and any stage
+with nothing after it). It is read from the edges the map draws, never from names. A hand-off with no drawn exit that does
+not close (its ends land on nothing shown) says "Continues in <pipeline>" instead; the opened hand-off carries on into
+the next level and is neither.
 - **Stage:** its automations by phase (On entering, While here, On leaving) with the marks; a click opens one in the
   automation editor (read only without edit rights); Show these rows narrows the list widget.
 - **Outcome or hand-off:** where its leads come from (each stage, automatically or by hand); for a hand-off, where that
