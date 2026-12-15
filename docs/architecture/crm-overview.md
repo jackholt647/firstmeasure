@@ -327,7 +327,7 @@ The source's own rule with no other condition is its **default**, and rules afte
   - the `lead_source` and provider fields its recent leads carry;
   - their tags.
   Samples come from the 25 most recent leads.
-- `PUT …/sources/:sourceId/routing {branches, default, split?, expected_revision}` saves through `saveIntakeRouting`,
+- `PUT …/sources/:sourceId/routing {branches, default, split?, expected_revision}` (`split`: `true`, or the ids of the shared rules to split) saves through `saveIntakeRouting`,
   so it gets version history (`config/routing`). Stale → 409 `routing_changed`.
   - Own rules are rewritten in the branches' order: after the kept shared rule before them, else where the source's
     first rule was.
