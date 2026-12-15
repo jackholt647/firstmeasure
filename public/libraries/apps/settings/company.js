@@ -3055,6 +3055,13 @@
         .cs-tab:last-child{border-right:0}
         .cs-tab.active{border-color:#eaecf0;color:var(--primary-readable,var(--primary,#d93025));box-shadow:inset 0 -3px 0 var(--primary-readable,var(--primary,#d93025))!important}
 
+        /* GP-666: the portal header's search is the settings search on a phone ("Search settings"), and the open
+           tab already names the category, so the page drops its own field and title and the tabs sit flush under
+           the top bar, starting at the left edge. */
+        html[data-fm-phone-search-takeover="company_settings"] .cs-wrap:not(.embedded-tab-only) .cs-heading,
+        html[data-fm-phone-search-takeover="company_settings"] .cs-wrap:not(.embedded-tab-only) .cs-settings-search{display:none}
+        html[data-fm-phone-search-takeover="company_settings"] .cs-wrap:not(.embedded-tab-only) .cs-tabs{padding:0;border-top:0}
+
         /* --- Card: tighter padding --- */
         .cs-card{
           padding:16px;
@@ -3928,7 +3935,11 @@
     const settingsLayout = $('.cs-layout', panel);
     const settingsSubtabsSlot = $('[data-settings-subtabs-slot]', panel);
     const settingsContentCard = $('.cs-main>.cs-card', panel);
-    const settingsSearchInput = $('[data-settings-search]', panel);
+    // GP-666: the field the person is typing in. On a phone the portal's header search takes over from the page's
+    // own field (Portal.topbar.takeOverPhoneSearch below); the same handlers serve whichever field is in use.
+    const settingsSearchField = $('[data-settings-search]', panel);
+    let settingsSearchInput = settingsSearchField;
+    const settingsSearchBox = () => settingsSearchInput.closest('.cs-settings-search,.platform-search');
     const settingsSearchClear = $('[data-settings-search-clear]', panel);
     const settingsSearchResults = $('[data-settings-search-results]', panel);
     const settingsSectionIds = new Set(availableSettingsSections.map((section) => section.id));
@@ -3937,7 +3948,7 @@
     let settingsSearchIndex = -1;
     const settingsSearchId = `settings-search-${Math.random().toString(36).slice(2)}`;
     settingsSearchResults.id = settingsSearchId;
-    settingsSearchInput.setAttribute('aria-controls', settingsSearchId);
+    settingsSearchField.setAttribute('aria-controls', settingsSearchId);
     const closeSettingsSearch = () => {
       settingsSearchListeners?.abort();
       settingsSearchListeners = null;
@@ -3960,13 +3971,13 @@
       const item = settingsSearchMatches[index];
       if (!item) return;
       settingsSearchInput.value = '';
-      settingsSearchInput.closest('.cs-settings-search')?.classList.remove('has-value');
+      settingsSearchBox()?.classList.remove('has-value');
       closeSettingsSearch();
       window.FirstMateSettingsSearch?.open?.(item, { source:'settings-sidebar-search' });
     };
     const renderSettingsSearch = () => {
       const query = String(settingsSearchInput.value || '').trim();
-      settingsSearchInput.closest('.cs-settings-search')?.classList.toggle('has-value', !!settingsSearchInput.value);
+      settingsSearchBox()?.classList.toggle('has-value', !!settingsSearchInput.value);
       if (!query) { closeSettingsSearch(); settingsSearchMatches = []; settingsSearchResults.innerHTML = ''; return; }
       settingsSearchMatches = window.FirstMateSettingsSearch?.search?.(query, { sections:settingsSectionIds, limit:40 }) || [];
       settingsSearchIndex = -1;
@@ -3987,7 +3998,7 @@
         settingsSearchListeners = new AbortController();
         const options = {capture:true, signal:settingsSearchListeners.signal};
         const outside = event => {
-          if (!settingsSearchInput.closest('.cs-settings-search').contains(event.target) && !settingsSearchResults.contains(event.target)) closeSettingsSearch();
+          if (!settingsSearchBox()?.contains(event.target) && !settingsSearchResults.contains(event.target)) closeSettingsSearch();
         };
         document.addEventListener('pointerdown', outside, options);
         document.addEventListener('focusin', outside, options);
@@ -3995,24 +4006,29 @@
         window.addEventListener('scroll', event => { if (!settingsSearchResults.contains(event.target)) positionSettingsSearch(); }, options);
       }
     };
-    settingsSearchInput?.addEventListener('input', renderSettingsSearch);
-    settingsSearchInput?.addEventListener('focus', renderSettingsSearch);
-    settingsSearchInput?.addEventListener('click', () => { if (settingsSearchResults.hidden) renderSettingsSearch(); });
-    settingsSearchInput?.addEventListener('keydown', event => {
-      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeSettingsSearch(); return; }
-      if (event.key === 'Tab') { closeSettingsSearch(); return; }
-      if (event.key === 'Enter' && !settingsSearchResults.hidden && settingsSearchIndex >= 0) { event.preventDefault(); chooseSettingsSearch(settingsSearchIndex); return; }
-      if (!['ArrowDown','ArrowUp'].includes(event.key)) return;
-      event.preventDefault();
-      if (settingsSearchResults.hidden) renderSettingsSearch();
-      if (!settingsSearchMatches.length) return;
-      settingsSearchIndex = (settingsSearchIndex + (event.key === 'ArrowDown' ? 1 : settingsSearchIndex < 0 ? 0 : -1) + settingsSearchMatches.length) % settingsSearchMatches.length;
-      settingsSearchResults.querySelectorAll('[role=option]').forEach((button,index) => button.setAttribute('aria-selected', String(index === settingsSearchIndex)));
-      const selected = settingsSearchResults.querySelector('[aria-selected="true"]');
-      settingsSearchInput.setAttribute('aria-activedescendant', selected.id);
-      selected.scrollIntoView({block:'nearest'});
-    });
+    const bindSettingsSearchInput = (input, options = {}) => {
+      input.addEventListener('input', () => { settingsSearchInput = input; renderSettingsSearch(); }, options);
+      input.addEventListener('focus', () => { settingsSearchInput = input; renderSettingsSearch(); }, options);
+      input.addEventListener('click', () => { settingsSearchInput = input; if (settingsSearchResults.hidden) renderSettingsSearch(); }, options);
+      input.addEventListener('keydown', event => {
+        settingsSearchInput = input;
+        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeSettingsSearch(); return; }
+        if (event.key === 'Tab') { closeSettingsSearch(); return; }
+        if (event.key === 'Enter' && !settingsSearchResults.hidden && settingsSearchIndex >= 0) { event.preventDefault(); chooseSettingsSearch(settingsSearchIndex); return; }
+        if (!['ArrowDown','ArrowUp'].includes(event.key)) return;
+        event.preventDefault();
+        if (settingsSearchResults.hidden) renderSettingsSearch();
+        if (!settingsSearchMatches.length) return;
+        settingsSearchIndex = (settingsSearchIndex + (event.key === 'ArrowDown' ? 1 : settingsSearchIndex < 0 ? 0 : -1) + settingsSearchMatches.length) % settingsSearchMatches.length;
+        settingsSearchResults.querySelectorAll('[role=option]').forEach((button,index) => button.setAttribute('aria-selected', String(index === settingsSearchIndex)));
+        const selected = settingsSearchResults.querySelector('[aria-selected="true"]');
+        settingsSearchInput.setAttribute('aria-activedescendant', selected.id);
+        selected.scrollIntoView({block:'nearest'});
+      }, options);
+    };
+    if (settingsSearchField) bindSettingsSearchInput(settingsSearchField);
     settingsSearchClear?.addEventListener('click', () => {
+      settingsSearchInput = settingsSearchField;
       settingsSearchInput.value = '';
       renderSettingsSearch();
       settingsSearchInput.focus();
@@ -4024,7 +4040,26 @@
     const unsubscribeSettingsSearch = window.FirstMateSettingsSearch?.subscribe?.(() => {
       if (!settingsSearchResults.hidden) renderSettingsSearch();
     });
-    panel.__settingsSearchCleanup = () => { settingsSearchAttachment?.destroy(); unsubscribeSettingsSearch?.(); };
+    // GP-666: on a phone the Settings tab's search is the portal header's search field, saying "Search settings";
+    // the page's own field is hidden there (CSS: html[data-fm-phone-search-takeover]). Not in an embedded or modal copy.
+    const releaseSettingsPhoneSearch = embeddedSettings || context?.chrome === 'modal' ? null : window.Portal?.topbar?.takeOverPhoneSearch?.('company_settings', {
+      placeholder:globalThis.PlatformLanguage?.text?.("settings","m_6232d2f546ad35","Search settings") ?? "Search settings",
+      bind:(input) => {
+        if (!panel.isConnected || !settingsSearchField) return null;
+        const listeners = new AbortController();
+        bindSettingsSearchInput(input, { signal:listeners.signal });
+        input.setAttribute('role','combobox');
+        input.setAttribute('aria-autocomplete','list');
+        input.setAttribute('aria-controls', settingsSearchId);
+        return () => {
+          listeners.abort();
+          if (settingsSearchInput === input) { closeSettingsSearch(); settingsSearchInput = settingsSearchField; }
+          ['role','aria-autocomplete','aria-controls','aria-expanded','aria-activedescendant'].forEach((name) => input.removeAttribute(name));
+          input.closest('.platform-search')?.classList.remove('has-value');
+        };
+      }
+    });
+    panel.__settingsSearchCleanup = () => { settingsSearchAttachment?.destroy(); unsubscribeSettingsSearch?.(); releaseSettingsPhoneSearch?.(); };
     const SETTINGS_SUBTAB_SELECTOR = '.fm-settings-subtabs,.crm-subtabs,.cti-subtabs,.fb-subtabs,.lc-subtabs,.fmcos-tabs,.cu-subnav,.wf-subtabs,.cs-pb-tabs,.li-subtabs,.cap-views';
     let settingsSubtabsSyncQueued = false;
     const syncSettingsSubtabs = () => {
