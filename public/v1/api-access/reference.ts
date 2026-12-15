@@ -6,6 +6,7 @@ import { listActions } from "../platform/publication/actions.js";
 import { initializePublication } from "../platform/publication/bootstrap.js";
 import { actionExposure, dataExposure } from "../platform/publication/exposure.js";
 import { listDataProviders } from "../platform/publication/providers.js";
+import { apiActions, apiExports } from "./versions.js";
 import { MCP_TOOLS } from "./mcp.js";
 
 /**
@@ -24,61 +25,43 @@ export type ReferenceOperation = {
   schema?: unknown; args_schema?: unknown; units?: Record<string, string>; input_schema?: unknown; output_schema?: unknown;
 };
 
-type Built = { body: string; summaryBody: string; etag: string; summaryEtag: string; byKey: Map<string, ReferenceOperation> };
+type Built = { day: string; body: string; summaryBody: string; etag: string; summaryEtag: string; byKey: Map<string, ReferenceOperation> };
 let built: Built | null = null;
 
 const areaOf = (id: string) => id.split(".")[0] || id;
 const versionSort = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
-/** Lifecycle metadata, when the publication layer carries it (it is added per operation; absent means beta). */
-const lifecycleOf = (...sources: unknown[]) => {
-  for (const source of sources) {
-    const value = source && typeof source === "object" ? (source as { lifecycle?: unknown }).lifecycle : undefined;
-    if (value && typeof value === "object") return value;
-  }
-  return undefined;
-};
 
-export function referenceOperations(): ReferenceOperation[] {
+export function referenceOperations(now = new Date()): ReferenceOperation[] {
   initializePublication();
   const out: ReferenceOperation[] = [];
-  const providers = listDataProviders().filter((provider) => !provider.id.startsWith("external."));
-  const providerVersions = new Map<string, string[]>();
-  for (const provider of providers) providerVersions.set(provider.id, [...(providerVersions.get(provider.id) || []), provider.version].sort(versionSort));
-  const latestProvider = new Map<string, (typeof providers)[number]>();
-  for (const provider of providers) {
-    const current = latestProvider.get(provider.id);
-    if (!current || versionSort(provider.version, current.version) >= 0) latestProvider.set(provider.id, provider);
+  // Every version a caller may pin, and the version an unpinned caller gets (the same choice the catalog makes).
+  const exportVersions = new Map<string, string[]>();
+  for (const provider of listDataProviders()) for (const name of Object.keys(provider.exports)) {
+    const id = `${provider.id}.${name}`;
+    exportVersions.set(id, [...new Set([...(exportVersions.get(id) || []), provider.version])].sort(versionSort));
   }
-  for (const provider of latestProvider.values()) {
-    for (const [name, entry] of Object.entries(provider.exports)) {
-      const id = `${provider.id}.${name}`;
-      const exposure = dataExposure("client", id);
-      if (exposure.level === "never") continue;
-      out.push({
-        kind: "data", id, area: areaOf(id), version: provider.version, versions: providerVersions.get(provider.id) || [provider.version], effect: "read",
-        description: String(entry.description || ""), scopes: [...entry.access.scopes], permissions: [...entry.access.permissions],
-        exposure: exposure.level, ...(exposure.reason ? { exposure_reason: exposure.reason } : {}),
-        ...(lifecycleOf(entry, provider) ? { lifecycle: lifecycleOf(entry, provider) } : {}),
-        listable: !!entry.listable, schema: entry.schema, args_schema: entry.argsSchema, ...(entry.units && Object.keys(entry.units).length ? { units: entry.units } : {})
-      });
-    }
+  for (const { provider, name, entry, version, lifecycle } of apiExports(now)) {
+    const id = `${provider.id}.${name}`;
+    if (provider.id.startsWith("external.")) continue;
+    const exposure = dataExposure("client", id);
+    if (exposure.level === "never") continue;
+    out.push({
+      kind: "data", id, area: areaOf(id), version, versions: exportVersions.get(id) || [version], effect: "read",
+      description: String(entry.description || ""), scopes: [...entry.access.scopes], permissions: [...entry.access.permissions],
+      exposure: exposure.level, ...(exposure.reason ? { exposure_reason: exposure.reason } : {}), lifecycle,
+      listable: !!entry.listable, schema: entry.schema, args_schema: entry.argsSchema, ...(entry.units && Object.keys(entry.units).length ? { units: entry.units } : {})
+    });
   }
-  const actions = listActions().filter((action) => !action.id.startsWith("external."));
   const actionVersions = new Map<string, string[]>();
-  for (const action of actions) actionVersions.set(action.id, [...new Set([...(actionVersions.get(action.id) || []), action.version])].sort(versionSort));
-  const latestAction = new Map<string, (typeof actions)[number]>();
-  for (const action of actions) {
-    const current = latestAction.get(action.id);
-    if (!current || versionSort(action.version, current.version) >= 0) latestAction.set(action.id, action);
-  }
-  for (const action of latestAction.values()) {
+  for (const action of listActions()) actionVersions.set(action.id, [...new Set([...(actionVersions.get(action.id) || []), action.version])].sort(versionSort));
+  for (const action of apiActions(now)) {
+    if (action.id.startsWith("external.")) continue;
     const exposure = actionExposure("client", action);
     if (exposure.level === "never") continue;
     out.push({
       kind: "action", id: action.id, area: areaOf(action.id), version: action.version, versions: actionVersions.get(action.id) || [action.version], effect: action.effect,
       description: String(action.description || ""), scopes: [...action.policy.scopes], permissions: [...action.policy.permissions],
-      exposure: exposure.level, ...(exposure.reason ? { exposure_reason: exposure.reason } : {}),
-      ...(lifecycleOf(action) ? { lifecycle: lifecycleOf(action) } : {}),
+      exposure: exposure.level, ...(exposure.reason ? { exposure_reason: exposure.reason } : {}), lifecycle: action.lifecycle,
       idempotency: action.idempotency, input_schema: action.inputSchema, output_schema: action.outputSchema
     });
   }
@@ -103,22 +86,26 @@ function build(): Built {
   const body = JSON.stringify({ ok: true, ...meta, operations });
   const summaryBody = JSON.stringify({ ok: true, ...meta, schemas_included: false, operations: summaries });
   const tag = (text: string) => `"${createHash("sha256").update(text).digest("base64url").slice(0, 27)}"`;
-  return { body, summaryBody, etag: tag(body), summaryEtag: tag(summaryBody), byKey: new Map(operations.map((entry) => [`${entry.kind}:${entry.id}`, entry])) };
+  return { day: new Date().toISOString().slice(0, 10), body, summaryBody, etag: tag(body), summaryEtag: tag(summaryBody), byKey: new Map(operations.map((entry) => [`${entry.kind}:${entry.id}`, entry])) };
 }
 
 /**
- * The reference never changes while a process runs (operations register at startup), so it is built once. A
- * release changes it, and the ETag with it.
+ * Operations register at startup, so the reference is built once a day (a deprecated version passing its sunset
+ * changes what an unpinned caller gets). A release changes it, and the ETag with it.
  */
+function current() {
+  if (!built || built.day !== new Date().toISOString().slice(0, 10)) built = build();
+  return built;
+}
+
 export function reference(options: { summary?: boolean } = {}) {
-  built ||= build();
+  const built = current();
   return options.summary ? { body: built.summaryBody, etag: built.summaryEtag } : { body: built.body, etag: built.etag };
 }
 
 /** One operation's public reference entry, with schemas, or null. */
 export function referenceOperation(kind: string, id: string): ReferenceOperation | null {
-  built ||= build();
-  return built.byKey.get(`${kind}:${id}`) || null;
+  return current().byKey.get(`${kind}:${id}`) || null;
 }
 
 /**

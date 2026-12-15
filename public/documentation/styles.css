@@ -229,3 +229,5 @@ table.facts th { width: 150px; white-space: nowrap; }
   .reference-filters .field:first-child { grid-column: 1 / -1; }
   table.facts { white-space: normal; }
 }
+.changelog-items { margin: 8px 0 0; padding-left: 0; list-style: none; font-size: 13px; }
+.changelog-items li { margin: 6px 0; }

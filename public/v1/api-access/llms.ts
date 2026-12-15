@@ -7,6 +7,11 @@ import { referenceOperations } from "./reference.js";
  * as the MCP server and the reference, so it cannot drift from them. Built once per origin per process.
  */
 const cache = new Map<string, string>();
+const stabilityTag = (lifecycle: unknown) => {
+  const value = (lifecycle || {}) as { stability?: string; deprecated?: { sunset?: string; replacement?: string } };
+  if (value.deprecated) return ` [deprecated, sunset ${value.deprecated.sunset}${value.deprecated.replacement ? `, use ${value.deprecated.replacement}` : ""}]`;
+  return value.stability === "stable" ? " [stable]" : "";
+};
 
 export function llmsText(origin: string) {
   const cached = cache.get(origin);
@@ -73,12 +78,12 @@ export function llmsText(origin: string) {
     "",
     "## Operations",
     "",
-    `${operations.length} operations. Descriptions only; call firstmate_describe (or GET /operations/...) for schemas. [restricted] means off for connected agents.`,
+    `${operations.length} operations. Descriptions only; call firstmate_describe (or GET /operations/...) for schemas. [restricted] means off for connected agents; [stable] versions never change incompatibly; everything else is beta.`,
     "",
     ...[...areas.entries()].flatMap(([area, entries]) => [
       `### ${area}`,
       "",
-      ...entries.map((entry) => `- ${entry.kind} ${entry.id}${entry.effect === "read" ? "" : ` (${entry.effect})`}${entry.exposure === "restricted" ? " [restricted]" : ""}: ${line(entry.description) || "No description yet."}`),
+      ...entries.map((entry) => `- ${entry.kind} ${entry.id}${entry.effect === "read" ? "" : ` (${entry.effect})`}${entry.exposure === "restricted" ? " [restricted]" : ""}${stabilityTag(entry.lifecycle)}: ${line(entry.description) || "No description yet."}`),
       ""
     ])
   ].join("\n");

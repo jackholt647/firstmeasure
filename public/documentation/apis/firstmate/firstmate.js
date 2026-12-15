@@ -82,46 +82,64 @@
   }
 
   // ------------------------------------------------------------------ Connect: one tab per client
+  // The snippets are the shared ones Settings › API & agents shows (window.FirstMateAgentSetup); the documentation
+  // adds notes, keep-the-key-out-of-files alternatives and a REST tab (window.FirstMateSetupNotes).
+  const TAB_ORDER = ["claude-code", "claude-app", "codex", "cursor", "antigravity", "chatgpt", "http", "mcp", "curl"];
+
   function setupConnect() {
     const tabs = byId("clientTabs");
     const panel = byId("clientPanel");
-    const registry = window.FirstMateClients;
-    if (!tabs || !panel || !registry) return;
+    if (!tabs || !panel) return;
+    const shared = window.FirstMateAgentSetup;
+    const extras = window.FirstMateSetupNotes || { notes: {}, rest: null };
+    if (!shared) { panel.replaceChildren(note("The setup could not be loaded. Reload the page.", "error")); return; }
     const keyInput = byId("fmKeyInput");
     let oauthLive = false;
-    let selected = (location.hash.match(/client=([a-z-]+)/) || [])[1] || registry.clients[0].id;
-    if (!registry.clients.some((client) => client.id === selected)) selected = registry.clients[0].id;
+    const key = () => (keyInput && keyInput.value.trim()) || shared.KEY_PLACEHOLDER;
 
-    const key = () => (keyInput && keyInput.value.trim()) || registry.keyPlaceholder;
+    function entries() {
+      const list = shared.setups({ client: "other", origin, key: key() }).map((setup) => ({ id: setup.id, title: setup.title, steps: setup.steps }));
+      if (extras.rest) list.push({ id: extras.rest.id, title: extras.rest.title, steps: extras.rest.steps.map((text) => ({ text })), rest: true });
+      return list.sort((a, b) => (TAB_ORDER.indexOf(a.id) + 1 || 99) - (TAB_ORDER.indexOf(b.id) + 1 || 99));
+    }
+    const ids = entries().map((entry) => entry.id);
+    let selected = (location.hash.match(/client=([a-z-]+)/) || [])[1];
+    if (!ids.includes(selected)) selected = ids[0];
 
     function render() {
-      const client = registry.clients.find((entry) => entry.id === selected);
+      const entry = entries().find((item) => item.id === selected);
+      const extra = entry.rest ? extras.rest : (extras.notes[entry.id] || { notes: [], blocks: () => [] });
       tabs.querySelectorAll("[role=tab]").forEach((tab) => {
         const active = tab.dataset.client === selected;
         tab.setAttribute("aria-selected", String(active));
         tab.tabIndex = active ? 0 : -1;
       });
-      const steps = el("ol", { className: "client-steps" }, client.steps.map((step) => el("li", { text: step })));
-      const blocks = client.snippet({ url: mcpUrl, key: key() }).map((block) => codeBlock(block.label, block.text));
-      const children = [el("h3", { text: client.label })];
-      if (client.auth === "oauth") {
+      const children = [el("h3", { text: entry.title })];
+      if (entry.id === "chatgpt") {
         children.push(el("div", { className: oauthLive ? "callout success" : "callout warning", text: oauthLive
-          ? "Connect with FirstMate sign-in is available. Follow the steps below."
-          : "This client needs Connect with FirstMate sign-in, which is not available yet." }));
+          ? "Connect with FirstMate sign-in is available. Add the server URL as a custom MCP server and choose OAuth."
+          : "ChatGPT connects only with a sign-in, not a key. Connect with FirstMate sign-in is not available yet." }));
       }
-      children.push(steps, ...blocks);
-      if (client.source) children.push(el("p", { className: "download-note" }, ["Checked against ", el("a", { href: client.source, rel: "noopener", target: "_blank", text: client.label + "'s documentation" }), " on " + client.checked + "."]));
+      const steps = el("ol", { className: "client-steps" });
+      for (const step of entry.steps) {
+        const item = el("li", { text: step.text });
+        if (step.code) item.append(codeBlock(step.language || "text", step.code));
+        steps.append(item);
+      }
+      for (const text of extra.notes || []) steps.append(el("li", { text }));
+      children.push(steps, ...(extra.blocks ? extra.blocks({ url: mcpUrl, key: key() }) : []).map((block) => codeBlock(block.label, block.text)));
+      if (extra.source) children.push(el("p", { className: "download-note" }, ["Checked against ", el("a", { href: extra.source, rel: "noopener", target: "_blank", text: entry.title + " documentation" }), " on " + (extras.checked || "") + "."]));
+      children.push(el("p", { className: "download-note", text: shared.keepSecret() }));
       panel.replaceChildren(...children);
-      panel.setAttribute("aria-labelledby", "tab-" + client.id);
+      panel.setAttribute("aria-labelledby", "tab-" + entry.id);
     }
 
-    tabs.replaceChildren(...registry.clients.map((client) => el("button", {
-      className: "tab", type: "button", role: "tab", id: "tab-" + client.id, "data-client": client.id, "aria-controls": "clientPanel", text: client.label,
-      onclick: () => { selected = client.id; history.replaceState(null, "", "#client=" + client.id); render(); }
+    tabs.replaceChildren(...entries().map((entry) => el("button", {
+      className: "tab", type: "button", role: "tab", id: "tab-" + entry.id, "data-client": entry.id, "aria-controls": "clientPanel", text: entry.title,
+      onclick: () => { selected = entry.id; history.replaceState(null, "", "#client=" + entry.id); render(); }
     })));
     tabs.addEventListener("keydown", (event) => {
       if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
-      const ids = registry.clients.map((client) => client.id);
       const next = ids[(ids.indexOf(selected) + (event.key === "ArrowRight" ? 1 : ids.length - 1)) % ids.length];
       selected = next; render(); byId("tab-" + next).focus();
     });
@@ -293,20 +311,28 @@
       .then((response) => { if (!response.ok) throw new Error("HTTP " + response.status); return response.json(); })
       .then((changelog) => {
         const entries = Array.isArray(changelog.entries) ? changelog.entries : [];
-        if (!entries.length) return host.replaceChildren(note("No operation has changed since the API started. Every operation is beta until it is marked stable; changes to stable operations will be listed here."));
-        host.replaceChildren(el("div", { className: "endpoint-list" }, entries.map((entry) => {
-          const title = [entry.date || entry.released_at || entry.at, entry.title].filter(Boolean).join(" · ") || "Change";
-          const changes = Array.isArray(entry.changes) ? entry.changes : [entry];
-          return el("div", { className: "endpoint-card" }, [
-            el("div", { className: "endpoint-title" }, el("h3", { text: String(title) })),
-            entry.summary ? el("p", { text: String(entry.summary) }) : null,
-            el("ul", {}, changes.map((change) => el("li", {}, [
-              change.type || change.change ? el("span", { className: "badge", text: String(change.type || change.change) }) : null,
-              change.id ? el("code", { text: " " + change.id + (change.version ? "@" + change.version : "") }) : null,
-              document.createTextNode(" " + String(change.message || change.description || change.note || ""))
-            ])))
-          ]);
-        })));
+        if (!entries.length) return host.replaceChildren(note("Nothing has changed yet. Every operation starts as beta; new stable versions, deprecations and removals will be listed here."));
+        // Newest first, one card per day.
+        const days = new Map();
+        for (const entry of entries) {
+          const day = String(entry.date || entry.released_at || entry.at || "Undated");
+          days.set(day, [...(days.get(day) || []), entry]);
+        }
+        const labels = { added: "Stable", deprecated: "Deprecated", removed: "Removed", changed: "Changed", version: "New version" };
+        host.replaceChildren(el("div", { className: "endpoint-list" }, [...days.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([day, changes]) => el("div", { className: "endpoint-card" }, [
+          el("div", { className: "endpoint-title" }, el("h3", { text: day })),
+          el("ul", { className: "changelog-items" }, changes.map((change) => {
+            const id = String(change.operation || change.id || "");
+            const kind = change.kind === "data" ? "data" : "action";
+            const type = String(change.change || change.type || "");
+            return el("li", {}, [
+              type ? el("span", { className: "badge " + (type === "added" ? "get" : type === "deprecated" || type === "removed" ? "danger-badge" : "test"), text: labels[type] || type }) : null,
+              id ? document.createTextNode(" ") : null,
+              id ? el("a", { href: "reference.html#" + kind + ":" + id }, el("code", { text: id + (change.version ? "@" + change.version : "") })) : null,
+              document.createTextNode(" " + String(change.detail || change.message || change.description || ""))
+            ]);
+          }))
+        ]))));
       })
       .catch(() => host.replaceChildren(note("The changelog could not be loaded right now.", "error")));
   }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const docsRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -93,7 +93,7 @@ test("every FirstMate API page exists, shares the navigation, and loads its scri
     const source = textByFile.get(file);
     assert.ok(source, `${path.relative(docsRoot, file)} is missing`);
     for (const page of firstmatePages) assert.ok(source.includes(`href="${path.basename(page)}"`), `${path.basename(file)} does not link ${path.basename(page)}`);
-    assert.match(source, /<script src="clients\.js"><\/script>\s*<script src="firstmate\.js"><\/script>/);
+    assert.match(source, /<script src="\.\.\/\.\.\/\.\.\/libraries\/api-access\/agent-setup\.js"><\/script>\s*<script src="setup-notes\.js"><\/script>\s*<script src="firstmate\.js"><\/script>/);
     assert.match(source, /llms\.txt/, `${path.basename(file)} does not point agents at llms.txt`);
   }
   for (const entry of ["index.html", "apis/index.html", "libraries/index.html", "apis/firstmeasure/index.html"]) {
@@ -118,30 +118,25 @@ test("the operation reference and restricted list are rendered from the live cat
   assert.match(textByFile.get(path.join(firstmateDir, "limits.html")), /id="restrictedList"/);
 });
 
-test("connect snippets cover every client, keep keys out of files where the client allows, and never store a key", async () => {
+test("connect uses the shared setup snippets, adds key-out-of-file forms, and never stores a key", async () => {
+  const shared = (await import(pathToFileURL(path.resolve(docsRoot, "..", "libraries", "api-access", "agent-setup.js")).href)).default;
+  const ids = shared.setups({ client: "other", origin: "https://app.1m8.ai" }).map((setup) => setup.id);
   const context = {};
-  new Function("window", textByFile.get(path.join(firstmateDir, "clients.js")))(context);
-  const registry = context.FirstMateClients;
-  assert.deepEqual(registry.clients.map((client) => client.id), ["claude-code", "claude-app", "codex", "cursor", "antigravity", "chatgpt", "http"]);
-  const url = "https://app.1m8.ai/v1/api/mcp", key = registry.keyPlaceholder;
-  for (const client of registry.clients) {
-    assert.ok(client.steps.length >= 2, `${client.id} needs steps`);
-    assert.match(client.checked, /^\d{4}-\d{2}-\d{2}$/);
-    if (client.id !== "http") assert.match(client.source, /^https:\/\//, `${client.id} names the documentation it was checked against`);
-    const text = client.snippet({ url, key }).map((block) => block.text).join("\n");
-    assert.ok(text.includes(client.id === "http" ? "https://app.1m8.ai/v1/api" : url), `${client.id} snippet lacks the URL`);
-    for (const block of client.snippet({ url, key })) if (block.language === "json") JSON.parse(block.text);
-  }
-  const byId = Object.fromEntries(registry.clients.map((client) => [client.id, client.snippet({ url, key }).map((block) => block.text).join("\n")]));
-  assert.match(byId["claude-code"], /claude mcp add --transport http/);
-  assert.match(byId["claude-code"], /"type": "http"/);
-  assert.match(byId["claude-code"], /\$\{FIRSTMATE_API_KEY\}/);
-  assert.match(byId.codex, /bearer_token_env_var = "FIRSTMATE_API_KEY"/);
-  assert.match(byId.cursor, /\$\{env:FIRSTMATE_API_KEY\}/);
-  assert.match(byId.antigravity, /"serverUrl"/);
-  assert.equal(registry.clients.find((client) => client.id === "chatgpt").auth, "oauth");
+  new Function("window", textByFile.get(path.join(firstmateDir, "setup-notes.js")))(context);
+  const extras = context.FirstMateSetupNotes;
+  for (const id of ids) assert.ok(extras.notes[id], `the docs have no notes for the shared setup ${id}`);
+  for (const id of Object.keys(extras.notes)) assert.ok(ids.includes(id), `notes for ${id}, which the shared setup no longer has`);
+  assert.match(extras.checked, /^\d{4}-\d{2}-\d{2}$/);
+  const url = "https://app.1m8.ai/v1/api/mcp", key = shared.KEY_PLACEHOLDER;
+  const text = (id) => extras.notes[id].blocks({ url, key }).map((block) => block.text).join("\n");
+  for (const id of Object.keys(extras.notes)) for (const block of extras.notes[id].blocks({ url, key })) if (block.language === "json") JSON.parse(block.text);
+  assert.match(text("claude-code"), /"type": "http"[\s\S]*\$\{FIRSTMATE_API_KEY\}/);
+  assert.match(text("codex"), /bearer_token_env_var = "FIRSTMATE_API_KEY"/);
+  assert.match(text("cursor"), /\$\{env:FIRSTMATE_API_KEY\}/);
+  assert.match(extras.rest.blocks({ url, key }).map((block) => block.text).join("\n"), /\/v1\/api\/data\/read/);
   for (const source of [...textByFile.values()]) assert.doesNotMatch(source, /fmpk_[A-Za-z0-9_-]{16,}/, "a real-looking key is committed");
   const script = textByFile.get(path.join(firstmateDir, "firstmate.js"));
+  assert.match(script, /FirstMateAgentSetup/);
   assert.doesNotMatch(script, /localStorage|sessionStorage|document\.cookie/);
   assert.match(script, /pagehide[\s\S]{0,60}keyInput\.value = ""/);
 });

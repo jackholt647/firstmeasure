@@ -37,9 +37,10 @@
           </section>
           <section class="section" id="deprecation"><h2>How you hear about a deprecation</h2>
             <ul>
-              <li>Over HTTP, calls to a deprecated version carry <code>Deprecation</code> and <code>Sunset</code> headers.</li>
+              <li>Over HTTP, calls to a deprecated version carry <code>Deprecation</code> and <code>Sunset</code> headers, and a <code>Link</code> to the replacement.</li>
               <li>Over MCP, results carry a <code>warnings</code> field your agent can relay.</li>
               <li>The <a href="changelog.html">changelog</a> lists every new version, deprecation and removal.</li>
+              <li>After the sunset date, a call that pins the retired version is refused with <code>api_version_sunset</code>. A call without a version moves to the replacement.</li>
             </ul>
           </section>
           <section class="section" id="guarantee"><h2>How the promise is kept</h2>
@@ -58,7 +59,8 @@
     </div></main>
   </div>
   <script src="../../app.js"></script>
-  <script src="clients.js"></script>
+  <script src="../../../libraries/api-access/agent-setup.js"></script>
+  <script src="setup-notes.js"></script>
   <script src="firstmate.js"></script>
 </body>
 </html>
