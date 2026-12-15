@@ -4,7 +4,8 @@ import { backgroundAuthContext, can, hasPermission, type PlatformAuthContext } f
 import { PlatformError, badRequest, conflict, forbidden, notFound } from "../platform/errors.js";
 import type { JsonObject } from "../platform/storage.js";
 import { resolveOrganizationTimezone, safeTimezone, zonedInstant, zonedParts } from "../platform/timezone.js";
-import { collectionPermission, crmViewStore, readView, runQuery, type CrmView } from "./views.js";
+import { collectionPermission, crmViewStore, matchingRows, readView, runQuery, type CrmView } from "./views.js";
+import { ROWLESS_COLLECTIONS } from "./records.js";
 
 // Scheduled actions (docs/architecture/crm-overview.md, "Schedule widget and scheduled actions"): one list action
 // run on a view's rows at a date and time, once or every year. It runs on the platform worker as its creator, with
@@ -34,6 +35,19 @@ export const whenSchema = z.union([
 ]);
 export type ScheduleWhen = z.infer<typeof whenSchema>;
 
+/**
+ * Who a scheduled action reaches: the rows of the view it is on (`rows`, the default), the rows of another saved view
+ * (`view`), or no one (`none`), for something done once rather than per row. A view audience is read when the action
+ * runs, as its creator sees it then.
+ */
+export const audienceSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("rows") }).strict(),
+  z.object({ kind: z.literal("view"), view_id: z.string().trim().min(1).max(120) }).strict(),
+  z.object({ kind: z.literal("none") }).strict()
+]);
+export type ScheduleAudience = z.infer<typeof audienceSchema>;
+const ROWS: ScheduleAudience = { kind: "rows" };
+
 const createSchema = z.object({
   action_id: z.string().trim().min(1).max(160),
   input: z.record(z.unknown()).default({}),
@@ -42,7 +56,8 @@ const createSchema = z.object({
   time_zone: z.string().trim().max(80).default(""),
   enabled: z.boolean().default(true),
   title: z.string().trim().max(300).default(""),
-  description: z.string().trim().max(4000).default("")
+  description: z.string().trim().max(4000).default(""),
+  audience: audienceSchema.optional()
 }).strict();
 const patchSchema = z.object({
   input: z.record(z.unknown()).optional(),
@@ -52,6 +67,7 @@ const patchSchema = z.object({
   enabled: z.boolean().optional(),
   title: z.string().trim().max(300).optional(),
   description: z.string().trim().max(4000).optional(),
+  audience: audienceSchema.optional(),
   expected_revision: z.number().int().positive()
 }).strict();
 
@@ -59,7 +75,7 @@ export type LastRun = { at: string; for: string; status: "done" | "skipped" | "f
 export type ScheduledAction = {
   id: string; view_id: string; action_id: string; input: JsonObject; label: string; when: ScheduleWhen; time_zone: string;
   enabled: boolean; created_by: string; revision: number; last_run: LastRun | null; next_run_at: string;
-  title: string; description: string; created_at: string; updated_at: string;
+  title: string; description: string; created_at: string; updated_at: string; audience: ScheduleAudience;
 };
 
 function fromRow(row: JsonObject): ScheduledAction {
@@ -67,7 +83,8 @@ function fromRow(row: JsonObject): ScheduledAction {
     id: text(row.id), view_id: text(row.view_id), action_id: text(row.action_id), input: object(parse(row.input_json, {})), label: text(row.label),
     when: parse(row.when_json, {}) as ScheduleWhen, time_zone: text(row.time_zone), enabled: Number(row.enabled) === 1, created_by: text(row.created_by),
     revision: Number(row.revision || 1), last_run: (parse(row.last_run_json, null) as LastRun | null) || null, next_run_at: text(row.next_run_at),
-    title: text(row.title), description: text(row.description), created_at: text(row.created_at), updated_at: text(row.updated_at)
+    title: text(row.title), description: text(row.description), created_at: text(row.created_at), updated_at: text(row.updated_at),
+    audience: (() => { const parsed = audienceSchema.safeParse(parse(row.audience_json, null)); return parsed.success ? parsed.data : ROWS; })()
   };
 }
 
@@ -110,6 +127,8 @@ function firstRunAt(when: ScheduleWhen, timeZone: string) {
 type Subject = { type: "project"; project_id: string; contact_id?: string } | { type: "contact"; contact_id: string };
 type RunOutcome = { done: number; failed: number; skipped: number; reasons: Record<string, number>; ref: string; reason?: string };
 type Runner = {
+  /** Who it can reach: rows (of this or another view) and/or no one. */
+  audiences: Array<"rows" | "none">;
   /** What one run needs in `input`; parsed when saved and again before each run. */
   input: z.ZodType<JsonObject>;
   /** May this person run it by hand? Throws a 403 (or 400) when not. Run at save and at every run. */
@@ -152,6 +171,7 @@ async function textLine(ctx: PlatformAuthContext, senderId: string) {
 export const UNATTENDED: Record<string, Runner> = {
   /** A text broadcast (docs/architecture/phone-marketing.md): consent, sending hours, pacing and STOP are the engine's. */
   text: {
+    audiences: ["rows"],
     input: textInput as unknown as z.ZodType<JsonObject>,
     async check(ctx, input) {
       const { assertBroadcast } = await import("../comms/phone/broadcast.js");
@@ -186,6 +206,7 @@ export const UNATTENDED: Record<string, Runner> = {
   },
   /** An email run (list-messaging.ts): one email each, marketing opt-outs, the delivery service's limits. */
   email: {
+    audiences: ["rows"],
     input: emailInput as unknown as z.ZodType<JsonObject>,
     async check(ctx, input) {
       const { assertListEmail } = await import("../comms/list-messaging.js");
@@ -213,8 +234,9 @@ export const UNATTENDED: Record<string, Runner> = {
       return { done: added, failed: 0, skipped: sum(reasons), reasons, ref: runKey };
     }
   },
-  /** One to-do about each row (work/todos.ts createTodo, as the handler in handlers-core.js does it). */
+  /** One to-do about each row (work/todos.ts createTodo, as the handler in handlers-core.js does it), or one to-do with no audience. */
   todo: {
+    audiences: ["rows", "none"],
     input: todoInput as unknown as z.ZodType<JsonObject>,
     async check(ctx) { if (!hasPermission(ctx, "manage_projects")) throw forbidden("crm_schedule_todo_denied", "You need permission to manage projects to add to-dos."); },
     async run(ctx, subjects, input, runKey) {
@@ -222,6 +244,11 @@ export const UNATTENDED: Record<string, Runner> = {
       const [kind, who] = text(input.who).split(/:(.*)/);
       const due = Number.isFinite(Number(input.due_days)) && input.due_days !== undefined ? new Date(Date.now() + Number(input.due_days) * 86_400_000).toISOString() : "";
       let done = 0, failed = 0; const reasons: Record<string, number> = {};
+      // No audience: one to-do, about nobody in particular.
+      if (!subjects.length) {
+        await createTodo(ctx.orgId, { id: `${runKey}_once`.slice(0, 160), title: text(input.title), assigned_user_ids: kind === "user" ? [who] : [], assigned_role_ids: kind === "role" ? [who] : [], ...(due ? { due_at: due } : {}) }, ctx);
+        return { done: 1, failed: 0, skipped: 0, reasons, ref: runKey };
+      }
       for (const subject of subjects) {
         const key = text(subject.type === "project" ? subject.project_id : subject.contact_id).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 60);
         try {
@@ -244,6 +271,13 @@ export const UNATTENDED: Record<string, Runner> = {
   }
 };
 export const SCHEDULABLE_ACTIONS = Object.freeze(Object.keys(UNATTENDED));
+/** Who each schedulable action can reach, for the Schedule widget's audience choice. */
+export const ACTION_AUDIENCES = Object.freeze(Object.fromEntries(Object.entries(UNATTENDED).map(([key, runner]) => [key, runner.audiences])));
+/**
+ * Actions that have a place in the Schedule widget but cannot run yet. Publishing a post to Facebook or Instagram
+ * needs a page connection and Meta's permission; when it lands it is a runner here with `audiences: ["none"]`.
+ */
+export const PLANNED_ACTIONS = Object.freeze([{ id: "post", audiences: ["none"], label: "Publish a post", needs: "A Facebook or Instagram page connection" }]);
 
 // ---- Who may ------------------------------------------------------------------------------------------------------
 
@@ -261,14 +295,43 @@ async function schedulable(ctx: PlatformAuthContext, actionId: string) {
 }
 
 /** Saving one needs what running the action by hand needs, and for a shared view, managing company settings. */
-async function assertMaySchedule(ctx: PlatformAuthContext, view: CrmView, actionId: string, input: JsonObject) {
+async function assertMaySchedule(ctx: PlatformAuthContext, view: CrmView, actionId: string, input: JsonObject, audience: ScheduleAudience = ROWS) {
   if (!hasPermission(ctx, collectionPermission(view.collection))) throw forbidden("crm_collection_denied", "You cannot see that collection.");
   if (isShared(view) && !hasPermission(ctx, "manage_company_settings")) throw forbidden("crm_schedule_shared_denied", "Only someone who manages company settings can schedule an action on a shared view.");
   const runner = await schedulable(ctx, actionId);
+  await audienceView(ctx, view, audience, runner);
   const parsed = runner.input.safeParse(input);
   if (!parsed.success) throw badRequest("crm_schedule_input_invalid", parsed.error.issues[0]?.message || "Check what this action needs.", { issues: parsed.error.issues });
   await runner.check(ctx, parsed.data);
   return parsed.data;
+}
+
+/**
+ * The view whose rows an action reaches, checked as this person: the view itself, another view they can see (and
+ * whose rows they may see), or null for no one. A 400 when the action cannot reach that audience.
+ */
+async function audienceView(ctx: PlatformAuthContext, view: CrmView, audience: ScheduleAudience, runner?: Runner): Promise<CrmView | null> {
+  if (audience.kind === "none") {
+    if (runner && !runner.audiences.includes("none")) throw badRequest("crm_schedule_audience_needed", "This action goes to people: choose a view for it to reach.");
+    return null;
+  }
+  if (runner && !runner.audiences.includes("rows")) throw badRequest("crm_schedule_audience_none_only", "This action reaches no one in particular: choose No one.");
+  if (audience.kind === "rows" || audience.view_id === view.id) {
+    if (ROWLESS_COLLECTIONS.includes(view.collection)) throw badRequest("crm_schedule_audience_needed", "This view lists no one: choose a view of people for it to reach, or No one.");
+    return view;
+  }
+  const target = await readView(ctx, audience.view_id).catch(() => null);
+  if (!target) throw badRequest("crm_schedule_audience_unknown", "That view no longer exists, or you cannot see it.");
+  if (!hasPermission(ctx, collectionPermission(target.collection))) throw forbidden("crm_collection_denied", "You cannot see that collection.");
+  if (ROWLESS_COLLECTIONS.includes(target.collection)) throw badRequest("crm_schedule_audience_needed", "That view lists no one: choose a view of people.");
+  return target;
+}
+
+/** What an action does to its audience, in words (the inventory's description when none is written). */
+async function describeAction(actionId: string, input: JsonObject, audience: CrmView | null) {
+  const { scheduledThen } = await import("../automations/inventory.js");
+  if (!audience) return actionId === "todo" ? `Add a to-do${text(input.title) ? `: ${text(input.title)}` : ""}` : `Run “${actionId}” once`;
+  return scheduledThen(actionId, input, audience.name);
 }
 /** Changing or removing one: whoever it runs as, or someone who manages company settings. */
 function assertMayChange(ctx: PlatformAuthContext, item: ScheduledAction) {
@@ -311,7 +374,9 @@ export async function listOrganizationScheduledActions(ctx: PlatformAuthContext,
 export async function createScheduledAction(ctx: PlatformAuthContext, viewId: string, value: unknown) {
   const body = bodyOf(createSchema, value);
   const view = await readView(ctx, viewId);
-  const input = await assertMaySchedule(ctx, view, body.action_id, body.input);
+  // An outreach view lists no one, so what it schedules reaches no one unless it names a view.
+  const audience: ScheduleAudience = body.audience ?? (ROWLESS_COLLECTIONS.includes(view.collection) ? { kind: "none" } : ROWS);
+  const input = await assertMaySchedule(ctx, view, body.action_id, body.input, audience);
   const timeZone = safeTimezone(body.time_zone, "") || await resolveOrganizationTimezone(ctx.orgId, ctx.branchId || "default");
   const next = firstRunAt(body.when, timeZone);
   const db = crmViewStore();
@@ -319,11 +384,11 @@ export async function createScheduledAction(ctx: PlatformAuthContext, viewId: st
   if (Number(count.total) >= MAX_PER_VIEW) throw badRequest("crm_schedule_limit", `A view can have at most ${MAX_PER_VIEW} scheduled actions.`);
   const scheduleId = id("sched"), at = nowIso();
   // Every automation gets a plain-English description (docs/architecture/automations-app.md); one is written when none is sent.
-  const { scheduleWhenWords, scheduledThen } = await import("../automations/inventory.js");
-  const description = body.description || `${scheduledThen(body.action_id, input, view.name)}. ${scheduleWhenWords(body.when as unknown as JsonObject, timeZone)}.`;
-  await db.prepare(`INSERT INTO crm_scheduled_actions (organization_id,id,view_id,action_id,input_json,label,when_json,time_zone,enabled,created_by,revision,last_run_json,next_run_at,lease_until,title,description,created_at,updated_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,1,'',?,'',?,?,?,?)`).run(ctx.orgId, scheduleId, view.id, body.action_id, JSON.stringify(input), body.label, JSON.stringify(body.when), timeZone,
-    body.enabled ? 1 : 0, ctx.userId, next, body.title || body.label, description, at, at);
+  const { scheduleWhenWords } = await import("../automations/inventory.js");
+  const description = body.description || `${await describeAction(body.action_id, input, await audienceView(ctx, view, audience))}. ${scheduleWhenWords(body.when as unknown as JsonObject, timeZone)}.`;
+  await db.prepare(`INSERT INTO crm_scheduled_actions (organization_id,id,view_id,action_id,input_json,label,when_json,time_zone,enabled,created_by,revision,last_run_json,next_run_at,lease_until,title,description,created_at,updated_at,audience_json)
+    VALUES (?,?,?,?,?,?,?,?,?,?,1,'',?,'',?,?,?,?,?)`).run(ctx.orgId, scheduleId, view.id, body.action_id, JSON.stringify(input), body.label, JSON.stringify(body.when), timeZone,
+    body.enabled ? 1 : 0, ctx.userId, next, body.title || body.label, description, at, at, audience.kind === "rows" ? "" : JSON.stringify(audience));
   return (await readRow(ctx.orgId, scheduleId))!;
 }
 
@@ -339,16 +404,17 @@ export async function updateScheduledAction(ctx: PlatformAuthContext, viewId: st
   const { view, item } = await readForView(ctx, viewId, scheduleId);
   assertMayChange(ctx, item);
   if (patch.expected_revision !== item.revision) throw conflict("crm_schedule_changed", "This scheduled action changed since it was read. Reload it.", { revision: item.revision });
-  const changesWhat = patch.input !== undefined || patch.when !== undefined || patch.time_zone !== undefined || (patch.enabled === true && !item.enabled);
-  // Whoever changes what it does, or switches it back on, is who it runs as from then on, with their access checked now.
-  const input = changesWhat ? await assertMaySchedule(ctx, view, item.action_id, patch.input ?? item.input) : item.input;
+  const changesWhat = patch.input !== undefined || patch.when !== undefined || patch.time_zone !== undefined || patch.audience !== undefined || (patch.enabled === true && !item.enabled);
+  const audience = patch.audience ?? item.audience;
+  // Whoever changes what it does or who it reaches, or switches it back on, is who it runs as from then on, with their access checked now.
+  const input = changesWhat ? await assertMaySchedule(ctx, view, item.action_id, patch.input ?? item.input, audience) : item.input;
   const when = patch.when ?? item.when;
   const timeZone = patch.time_zone !== undefined ? (safeTimezone(patch.time_zone, "") || item.time_zone) : item.time_zone;
   const enabled = patch.enabled ?? item.enabled;
   const next = patch.when !== undefined || patch.time_zone !== undefined ? firstRunAt(when, timeZone) : item.next_run_at;
-  const result = await crmViewStore().prepare(`UPDATE crm_scheduled_actions SET input_json=?, label=?, when_json=?, time_zone=?, enabled=?, created_by=?, next_run_at=?, title=?, description=?, revision=revision+1, updated_at=?
+  const result = await crmViewStore().prepare(`UPDATE crm_scheduled_actions SET input_json=?, label=?, when_json=?, time_zone=?, enabled=?, created_by=?, next_run_at=?, title=?, description=?, audience_json=?, revision=revision+1, updated_at=?
     WHERE organization_id=? AND id=? AND revision=?`).run(JSON.stringify(input), patch.label ?? item.label, JSON.stringify(when), timeZone, enabled ? 1 : 0,
-    changesWhat ? ctx.userId : item.created_by, next, patch.title ?? item.title, patch.description ?? item.description, nowIso(), ctx.orgId, item.id, item.revision);
+    changesWhat ? ctx.userId : item.created_by, next, patch.title ?? item.title, patch.description ?? item.description, audience.kind === "rows" ? "" : JSON.stringify(audience), nowIso(), ctx.orgId, item.id, item.revision);
   if (!result.changes) throw conflict("crm_schedule_changed", "This scheduled action changed since it was read. Reload it.");
   return (await readRow(ctx.orgId, item.id))!;
 }
@@ -373,6 +439,27 @@ export async function describeScheduledAction(auth: PlatformAuthContext, schedul
   const item = await readRow(auth.orgId, scheduleId);
   if (!item) throw notFound("automation_not_found", "This scheduled action is no longer there.");
   return updateScheduledAction(auth, item.view_id, item.id, { ...patch, expected_revision: revision });
+}
+
+/**
+ * How many rows each scheduled action would reach now, as this person sees them (the Schedule widget's counts): its
+ * audience view's rows, each collection built once. `null` for one that reaches no one, or whose audience this person
+ * cannot read.
+ */
+export async function scheduleReach(ctx: PlatformAuthContext, view: CrmView, items: ScheduledAction[]) {
+  const { collectionFor } = await import("./api.js");
+  const built = new Map<string, ReturnType<typeof collectionFor>>();
+  const withMilestones = await can(ctx, "crm.funnel").catch(() => false);
+  const reach: Record<string, number | null> = {}, names: Record<string, string> = {};
+  for (const item of items) {
+    const target = await audienceView(ctx, view, item.audience).catch(() => null);
+    if (!target) { reach[item.id] = null; continue; }
+    names[item.id] = target.id === view.id ? "" : target.name;
+    if (!built.has(target.collection)) built.set(target.collection, collectionFor(ctx, ctx.orgId, target.collection, { withMilestones }));
+    try { reach[item.id] = matchingRows(await built.get(target.collection)!, { definition: target.definition }, ctx).rows.length; }
+    catch { reach[item.id] = null; }
+  }
+  return { reach, audience_names: names };
 }
 
 // ---- Contact dates in range (the schedule widget's light markers) ---------------------------------------------------
@@ -467,8 +554,12 @@ async function runOne(orgId: string, item: ScheduledAction, dueAt: string, now: 
       if (error instanceof PlatformError || error instanceof z.ZodError) throw new Skip(error instanceof PlatformError && error.message ? `The action can no longer run: ${error.message}` : "The action can no longer run as it was saved.");
       throw error;
     }
-    const subjects = await viewSubjects(ctx, view);
-    if (!subjects.length) return { ...base, status: "skipped", reason: "The view had no rows." };
+    // Who it reaches, read now as its creator sees it: this view, another view, or no one.
+    let target: CrmView | null;
+    try { target = await audienceView(ctx, view, item.audience, runner); }
+    catch (error) { if (error instanceof PlatformError) throw new Skip(`It could not reach its audience: ${error.message}`); throw error; }
+    const subjects = target ? await viewSubjects(ctx, target) : [];
+    if (target && !subjects.length) return { ...base, status: "skipped", reason: "The view had no rows." };
     const runKey = `crm-sched-${item.id}-${Date.parse(dueAt).toString(36)}`.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 120);
     const outcome = await runner.run(ctx, subjects, input, runKey, item.label);
     return { ...base, ...outcome, status: outcome.done ? (outcome.failed ? "failed" : "done") : outcome.failed ? "failed" : "skipped", reason: outcome.reason || "" };

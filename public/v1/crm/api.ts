@@ -5,7 +5,7 @@ import { badRequest } from "../platform/errors.js";
 import type { JsonObject } from "../platform/storage.js";
 import { listNodeRecords } from "../work/storage.js";
 import { isFollowUpWorkNode } from "../work/followups.js";
-import { appointmentRows, contactRows, crmSources, followUpRows, opportunityRows, CRM_COLLECTIONS, type CrmCollection } from "./records.js";
+import { appointmentRows, contactRows, crmSources, followUpRows, opportunityRows, projectRows, CRM_COLLECTIONS, type CrmCollection } from "./records.js";
 import { canManageSharedViews, collectionPermission, deleteView, listViews, matchingRows, readView, runQuery, saveView, setViewPreference, viewDefinitionSchema } from "./views.js";
 import { readSourceCatalog, saveSourceCatalog, listSpend, saveSpend, deleteSpend, withPaths } from "./sources.js";
 import { readFunnel, saveFunnel, projectMilestones, milestoneFields, funnelReport, type FunnelGroup } from "./funnel.js";
@@ -16,7 +16,7 @@ import { readRouting, saveRouting, ROUTING_PROGRAM, SCORING_PROGRAM, ROUTING_FIE
 import { contactRulesAsRules, readContactRules, saveContactRules } from "./contact-rules.js";
 import { ensureCrmConversation } from "./assistant.js";
 import { automationTotals, leadAutomationActivity } from "./automation-activity.js";
-import { SCHEDULABLE_ACTIONS, upcomingContactDates, createScheduledAction, deleteScheduledAction, listOrganizationScheduledActions, listScheduledActions, updateScheduledAction } from "./scheduled-actions.js";
+import { ACTION_AUDIENCES, PLANNED_ACTIONS, SCHEDULABLE_ACTIONS, scheduleReach, upcomingContactDates, createScheduledAction, deleteScheduledAction, listOrganizationScheduledActions, listScheduledActions, updateScheduledAction } from "./scheduled-actions.js";
 import { rowAccess } from "./records.js";
 import { listDocuments, readDocument } from "../platform/storage.js";
 import { notFound } from "../platform/errors.js";
@@ -35,7 +35,9 @@ const COLLECTION_INFO: Record<CrmCollection, { label: string; term: string; icon
   opportunities: { label: "Leads", term: "crm.leads", icon: "fa-bullseye" },
   contacts: { label: "Contacts", term: "contacts.contacts", icon: "fa-address-book" },
   follow_ups: { label: "Follow-ups", term: "crm.follow_ups", icon: "fa-phone" },
-  appointments: { label: "Appointments", term: "crm.appointments", icon: "fa-calendar-check" }
+  appointments: { label: "Appointments", term: "crm.appointments", icon: "fa-calendar-check" },
+  projects: { label: "Projects", term: "projects.projects", icon: "fa-helmet-safety" },
+  outreach: { label: "Outreach", term: "crm.outreach", icon: "fa-bullhorn" }
 };
 
 async function features(ctx: PlatformAuthContext) {
@@ -65,6 +67,8 @@ export class CrmTiming {
 /** The rows of one collection, for one viewer. */
 export async function collectionFor(ctx: PlatformAuthContext | null, orgId: string, collection: CrmCollection, options: { withMilestones?: boolean; timing?: CrmTiming } = {}) {
   const timing = options.timing || new CrmTiming();
+  // An outreach view lists nothing: what it holds is its scheduled actions, each reaching a view of people or no one.
+  if (collection === "outreach") return { rows: [], fields: [], labels: {} };
   const src = await timing.time("sources", crmSources(orgId, timing));
   if (collection === "contacts") return timing.time("contact_rows", contactRows(src, ctx));
   if (collection === "follow_ups") return timing.time("follow_up_rows", followUpRows(src, ctx));
@@ -83,6 +87,7 @@ export async function collectionFor(ctx: PlatformAuthContext | null, orgId: stri
     const at = text(node.due_at), projectId = text(node.project_id);
     if (projectId && at && (!followUps.get(projectId) || at < followUps.get(projectId)!)) followUps.set(projectId, at);
   }
+  if (collection === "projects") return timing.time("project_rows", projectRows(src, ctx, { touches, followUps, stageEntered }));
   const funnel = options.withMilestones !== false ? await timing.time("funnel", readFunnel(orgId)) : null;
   const milestones = funnel ? milestoneFields(await timing.time("milestones", projectMilestones(orgId, funnel))) : undefined;
   const result = await timing.time("opportunity_rows", opportunityRows(src, ctx, { sources: new Map(withPaths(catalog.sources).map(s => [s.id, s])), touches, followUps, milestones, stageEntered }));
@@ -99,7 +104,7 @@ export async function readCrmMap(ctx: PlatformAuthContext, orgId: string, collec
   const [result, templates, entries, contactRules] = await Promise.all([
     collectionFor(ctx, orgId, collection, { withMilestones: false, timing }),
     // Contacts read them too: a contact pipeline can hand off to a scope pipeline (the map's `linked`).
-    ["opportunities", "contacts"].includes(collection) ? listScopeTemplates(orgId, "default", { include_disabled: true }).catch(() => [] as JsonObject[]) : Promise.resolve([] as JsonObject[]),
+    ["opportunities", "contacts", "projects"].includes(collection) ? listScopeTemplates(orgId, "default", { include_disabled: true }).catch(() => [] as JsonObject[]) : Promise.resolve([] as JsonObject[]),
     timing.time("automation_entries", readAutomationEntries(orgId, "default").catch(() => [])),
     collection === "contacts" ? readContactRules(orgId).then(contactRulesAsRules).catch(() => [] as JsonObject[]) : Promise.resolve([] as JsonObject[])
   ]);
@@ -141,7 +146,7 @@ export async function visibleProjects(ctx: PlatformAuthContext | null, orgId: st
 
 function assertCollection(value: unknown): CrmCollection {
   const id = text(value) as CrmCollection;
-  if (!CRM_COLLECTIONS.includes(id)) throw badRequest("crm_collection_unknown", "Choose leads, contacts, follow-ups or appointments.");
+  if (!CRM_COLLECTIONS.includes(id)) throw badRequest("crm_collection_unknown", "Choose people, projects, to-dos, appointments or outreach.");
   return id;
 }
 
@@ -173,6 +178,8 @@ export async function registerCrmAppApi(app: FastifyInstance) {
   app.put("/organizations/:orgId/views/:viewId", async request => {
     const orgId = param(request, "orgId");
     const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, capability: "crm.views" });
+    // A view can change what it lists (View › Display); the new collection must be one this person may see.
+    if (!hasPermission(ctx, collectionPermission(text(object(request.body).collection)))) throw badRequest("crm_collection_denied", "You cannot see that collection.");
     return { ok: true, view: await saveView(ctx, param(request, "viewId"), request.body) };
   });
   app.delete("/organizations/:orgId/views/:viewId", async request => {
@@ -186,6 +193,20 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     return { ok: true, ...(await setViewPreference(ctx, param(request, "viewId"), request.body)) };
   });
 
+  // ---- Suggestions: what New view starts from (crm/suggestions.ts) ----
+  app.get("/organizations/:orgId/view-suggestions", async request => {
+    const orgId = param(request, "orgId");
+    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, capability: "crm.views" });
+    const { listSuggestions } = await import("./suggestions.js");
+    return { ok: true, ...(await listSuggestions(ctx)) };
+  });
+  app.put("/organizations/:orgId/view-suggestions/:suggestionId/pin", async request => {
+    const orgId = param(request, "orgId");
+    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, capability: "crm.views" });
+    const { pinSuggestion } = await import("./suggestions.js");
+    return { ok: true, ...(await pinSuggestion(ctx, param(request, "suggestionId"), request.body)) };
+  });
+
   // ---- Scheduled actions (docs/architecture/crm-overview.md, "Schedule widget and scheduled actions") ----
   app.get("/organizations/:orgId/views/:viewId/scheduled-actions", async request => {
     const orgId = param(request, "orgId");
@@ -194,7 +215,9 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     // `?dates=<days>` adds contact date automations (birthdays) that fall in the next days, for light markers.
     const days = Math.min(400, Math.max(0, Number(object(request.query).dates) || 0));
     const contactDates = days ? await upcomingContactDates(ctx, viewId, days).catch(() => []) : [];
-    return { ok: true, scheduled_actions: scheduled, contact_dates: contactDates, schedulable: SCHEDULABLE_ACTIONS, can_share: canManageSharedViews(ctx), user_id: ctx.userId };
+    // How many each would reach now (`?reach=0` leaves it out), and who can reach whom.
+    const reach = text(object(request.query).reach) === "0" ? { reach: {}, audience_names: {} } : await scheduleReach(ctx, await readView(ctx, viewId), scheduled);
+    return { ok: true, scheduled_actions: scheduled, contact_dates: contactDates, schedulable: SCHEDULABLE_ACTIONS, audiences: ACTION_AUDIENCES, planned: PLANNED_ACTIONS, ...reach, can_share: canManageSharedViews(ctx), user_id: ctx.userId };
   });
   app.post("/organizations/:orgId/views/:viewId/scheduled-actions", async (request, reply) => {
     const orgId = param(request, "orgId");

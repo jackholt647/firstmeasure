@@ -81,7 +81,7 @@ test("CRM collections, saved views, the query, results, sources and the funnel",
   await drainWorkEvents();
 
   const meta = await client.request("GET", `${base}/meta`);
-  assert.deepEqual(meta.collections.map((c: any) => c.id), ["opportunities", "contacts", "follow_ups", "appointments"]);
+  assert.deepEqual(meta.collections.map((c: any) => c.id), ["opportunities", "contacts", "follow_ups", "appointments", "projects", "outreach"]);
   assert.ok(meta.outcomes.some((o: any) => o.action === "lost"));
 
   // Opportunities: every lead with its stamped source, state and contact.

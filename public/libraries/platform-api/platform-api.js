@@ -1058,6 +1058,9 @@
     createView(orgId, view = {}){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/views`), { method:'POST', body:view }); },
     saveView(orgId, viewId, view = {}){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/views/${enc(viewId)}`), { method:'PUT', body:view }); },
     deleteView(orgId, viewId){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/views/${enc(viewId)}`), { method:'DELETE' }); },
+    /* What New view starts from (crm/suggestions.ts), and pinning one into the views menu. */
+    viewSuggestions(orgId){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/view-suggestions`)); },
+    pinSuggestion(orgId, suggestionId, body = {}){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/view-suggestions/${enc(suggestionId)}/pin`), { method:'PUT', body }); },
     setViewPreference(orgId, viewId, preference = {}){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/views/${enc(viewId)}/preference`), { method:'PUT', body:preference }); },
     query(orgId, body = {}){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/query`), { method:'POST', body }); },
     /* How many rows each saved view has (the views menu's numbers): one request, each collection built once. */

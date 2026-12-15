@@ -6,7 +6,10 @@ import { readDocument } from "../platform/storage.js";
 import { forbidden } from "../platform/errors.js";
 import type { PublicationContext } from "../platform/publication/contracts.js";
 import type { JsonObject } from "../platform/storage.js";
-import type { CrmCollection } from "./records.js";
+import type { CrmCollection as AnyCrmCollection } from "./records.js";
+
+// The `projects` collection and outreach views are not published yet: programs read projects through the projects provider.
+type CrmCollection = Extract<AnyCrmCollection, "opportunities" | "contacts" | "follow_ups" | "appointments">;
 
 // records.ts and views.ts load only when a read or write runs: shared bootstrap imports this module, and
 // records.ts reaches bootstrap through its own imports, so a static import here would be a cycle.
