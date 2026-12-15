@@ -319,19 +319,25 @@ test("outcomes are data: a branch's own list, never removing one knocks use", as
   const retired = await client.raw("POST", `${base}/knocks`, knockBody({ outcome_id: "not_interested" }));
   assert.equal(retired.statusCode, 400, "a retired outcome is not picked again");
   assert.equal((await client.request("POST", `${base}/knocks`, knockBody({ outcome_id: "door_hanger" }))).door.outcome_id, "door_hanger");
+  const tagged = await client.request("PUT", `${base}/config`, { outcomes: own.outcomes.map((outcome: any) => outcome.id === "door_hanger" ? { ...outcome, tags: [" Flyer ", "flyer", "Gate"] } : outcome) });
+  assert.deepEqual(tagged.outcomes.find((outcome: any) => outcome.id === "door_hanger").tags, ["flyer", "Gate"], "an outcome keeps its own tags, once each");
+  assert.equal((await client.raw("PUT", `${base}/config`, { outcomes: own.outcomes.map((outcome: any) => ({ ...outcome, tags: ["x".repeat(31)] })) })).statusCode, 400);
+  const typed = await client.request("PUT", `${base}/config`, { appointment_type_ids: ["sales_appointment", "sales_appointment", "bad id!"] });
+  assert.deepEqual(typed.settings.appointment_type_ids, ["sales_appointment"], "the types a rep may book at a door, once each");
+  assert.equal(typed.own_outcomes, true, "saving the types keeps the branch's own outcomes");
+  assert.deepEqual((await client.request("PUT", `${base}/config`, { appointment_type_ids: [] })).settings.appointment_type_ids, [], "none listed: every type");
   const back = await client.request("PUT", `${base}/config`, { outcomes: null });
   assert.equal(back.own_outcomes, false);
 });
 
-test("the branch switch and the organization switch close canvassing", async () => {
+test("only the organization switch closes canvassing; the old branch switch is not read (GP-656)", async () => {
   const client = createSessionClient();
   const { orgId } = await register(client);
   const base = `/v1/canvassing/organizations/${orgId}`;
-  await client.request("PUT", `${base}/config`, { enabled: false });
-  const closed = await client.raw("GET", `${base}/doors?bbox=0,0,1,1`);
-  assert.equal(closed.statusCode, 403);
-  assert.match(closed.body, /canvassing_disabled/);
-  assert.equal((await client.request("GET", `${base}/config`)).settings.enabled, false);
+  const { saveBranchModule } = await import("../platform/storage.js");
+  await saveBranchModule(orgId, "default", "canvassing", { data: { enabled: false } }, { replace: true });
+  assert.equal((await client.raw("GET", `${base}/doors?bbox=0,0,1,1`)).statusCode, 200, "a branch switched off before GP-656 still canvasses");
+  assert.equal((await client.request("PUT", `${base}/config`, { enabled: false })).settings.enabled, true, "PUT no longer takes a branch switch");
 
   const { saveGlobal } = await import("../platform/storage.js");
   await saveGlobal(orgId, { data: { app_flags: { platform: { expanded_access: true }, canvassing: { app: false } } } }, { replace: false });
