@@ -16,7 +16,8 @@ import { readRouting, saveRouting, ROUTING_PROGRAM, SCORING_PROGRAM, ROUTING_FIE
 import { contactRulesAsRules, readContactRules, saveContactRules } from "./contact-rules.js";
 import { ensureCrmConversation } from "./assistant.js";
 import { automationTotals, leadAutomationActivity } from "./automation-activity.js";
-import { SCHEDULABLE_ACTIONS, upcomingContactDates, createScheduledAction, deleteScheduledAction, listOrganizationScheduledActions, listScheduledActions, updateScheduledAction } from "./scheduled-actions.js";
+import { upcomingContactDates } from "./scheduled-actions.js";
+import { createScheduleAction, deleteScheduleAction, listActionEvents, saveLayerDepartments, scheduleLayers, updateScheduleAction } from "../scheduling/actions.js";
 import { rowAccess } from "./records.js";
 import { listDocuments, readDocument } from "../platform/storage.js";
 import { notFound } from "../platform/errors.js";
@@ -207,38 +208,45 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     return { ok: true, ...(await pinSuggestion(ctx, param(request, "suggestionId"), request.body)) };
   });
 
-  // ---- Scheduled actions (docs/architecture/crm-overview.md, "Schedule widget and scheduled actions") ----
-  app.get("/organizations/:orgId/views/:viewId/scheduled-actions", async request => {
-    const orgId = param(request, "orgId");
-    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, capability: "crm.views" });
-    const viewId = param(request, "viewId"), scheduled = await listScheduledActions(ctx, viewId);
-    // `?dates=<days>` adds contact date automations (birthdays) that fall in the next days, for light markers.
-    const days = Math.min(400, Math.max(0, Number(object(request.query).dates) || 0));
-    const contactDates = days ? await upcomingContactDates(ctx, viewId, days).catch(() => []) : [];
-    return { ok: true, scheduled_actions: scheduled, contact_dates: contactDates, schedulable: SCHEDULABLE_ACTIONS, can_share: canManageSharedViews(ctx), user_id: ctx.userId };
-  });
-  app.post("/organizations/:orgId/views/:viewId/scheduled-actions", async (request, reply) => {
-    const orgId = param(request, "orgId");
-    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, capability: "crm.views" });
-    reply.code(201);
-    return { ok: true, scheduled_action: await createScheduledAction(ctx, param(request, "viewId"), request.body) };
-  });
-  app.patch("/organizations/:orgId/views/:viewId/scheduled-actions/:scheduleId", async request => {
-    const orgId = param(request, "orgId");
-    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, capability: "crm.views" });
-    return { ok: true, scheduled_action: await updateScheduledAction(ctx, param(request, "viewId"), param(request, "scheduleId"), request.body) };
-  });
-  app.delete("/organizations/:orgId/views/:viewId/scheduled-actions/:scheduleId", async request => {
-    const orgId = param(request, "orgId");
-    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, capability: "crm.views" });
-    const raw = text(object(request.query).expected_revision);
-    return { ok: true, ...(await deleteScheduledAction(ctx, param(request, "viewId"), param(request, "scheduleId"), raw ? Number(raw) : undefined)) };
-  });
-  app.get("/organizations/:orgId/scheduled-actions", async request => {
+  // ---- Scheduled actions: action events (docs/architecture/schedule-events.md, "Action events and layers") ----
+  app.get("/organizations/:orgId/schedule-actions", async request => {
     const orgId = param(request, "orgId");
     const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, capability: "crm.views" });
     const query = object(request.query);
-    return { ok: true, scheduled_actions: await listOrganizationScheduledActions(ctx, { from: text(query.from), to: text(query.to) }) };
+    const from = Date.parse(text(query.from)), until = Date.parse(text(query.until));
+    if (!Number.isFinite(from) || !Number.isFinite(until) || until <= from || until - from > 62 * 86_400_000) throw badRequest("schedule_actions_range", "Ask for a range of at most 62 days (from, until).");
+    // `view_id` with `dates=<days>` adds contact date automations (birthdays) of that view's rows, as light markers.
+    const viewId = text(query.view_id), days = Math.min(400, Math.max(0, Number(query.dates) || 0));
+    const contactDates = viewId && days ? await upcomingContactDates(ctx, viewId, days).catch(() => []) : [];
+    return { ok: true, items: await listActionEvents(ctx, { from, until }), layers: await scheduleLayers(orgId), contact_dates: contactDates, can_manage: canManageSharedViews(ctx), user_id: ctx.userId };
+  });
+  app.post("/organizations/:orgId/schedule-actions", async (request, reply) => {
+    const orgId = param(request, "orgId");
+    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, capability: "crm.views" });
+    reply.code(201);
+    return { ok: true, action: await createScheduleAction(ctx, request.body) };
+  });
+  app.patch("/organizations/:orgId/schedule-actions/:actionId", async request => {
+    const orgId = param(request, "orgId");
+    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, capability: "crm.views" });
+    return { ok: true, action: await updateScheduleAction(ctx, param(request, "actionId"), request.body) };
+  });
+  app.delete("/organizations/:orgId/schedule-actions/:actionId", async request => {
+    const orgId = param(request, "orgId");
+    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, capability: "crm.views" });
+    const raw = text(object(request.query).expected_revision);
+    return { ok: true, ...(await deleteScheduleAction(ctx, param(request, "actionId"), raw ? Number(raw) : undefined)) };
+  });
+  // Layers are read by Scheduling too, so only a signed-in member is needed; who sees a layer's events is the events' own rule.
+  app.get("/organizations/:orgId/schedule-layers", async request => {
+    const orgId = param(request, "orgId");
+    await requirePlatformAuth(request, { orgId });
+    return { ok: true, layers: await scheduleLayers(orgId) };
+  });
+  app.put("/organizations/:orgId/schedule-layers/:layerId", async request => {
+    const orgId = param(request, "orgId");
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_company_settings" });
+    return { ok: true, layer: await saveLayerDepartments(ctx, param(request, "layerId"), request.body) };
   });
 
   /** The person's private assistant conversation the CRM tab's AI bar used (crm/assistant.ts; no longer opened since GP-362). */

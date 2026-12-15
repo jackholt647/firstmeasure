@@ -25,10 +25,11 @@ const parse = (value: unknown, fallback: unknown) => { try { return JSON.parse(t
 
 // The CRM store: saved views and pins, source spend, and recorded results. Raise
 // schemaVersion with every table or column change, or Postgres hosts never run it.
-// (3 added crm_scheduled_actions.audience_json on dev on 2026-12-14; it is unused now. Never lower this number.)
+// (3 added crm_scheduled_actions.audience_json on dev on 2026-12-14; it is unused now. Never lower this number.
+// 4 added schedule_actions, schedule_action_runs and schedule_layer_settings; crm_scheduled_actions is no longer read.)
 let database: SqlStore | undefined;
 export function crmViewStore() {
-  return database ??= openSqlStore({ id: "crm", filename: path.resolve(env.platformStorageRoot, "crm.sqlite"), schemaVersion: 3, initialize: async db => {
+  return database ??= openSqlStore({ id: "crm", filename: path.resolve(env.platformStorageRoot, "crm.sqlite"), schemaVersion: 4, initialize: async db => {
     await db.exec(`
       CREATE TABLE IF NOT EXISTS crm_views (
         organization_id TEXT NOT NULL, id TEXT NOT NULL, collection TEXT NOT NULL, name TEXT NOT NULL,
@@ -68,6 +69,25 @@ export function crmViewStore() {
       );
       CREATE INDEX IF NOT EXISTS crm_scheduled_actions_due ON crm_scheduled_actions(enabled, next_run_at);
       CREATE INDEX IF NOT EXISTS crm_scheduled_actions_view ON crm_scheduled_actions(organization_id, view_id);
+      CREATE TABLE IF NOT EXISTS schedule_actions (
+        organization_id TEXT NOT NULL, id TEXT NOT NULL, layer_id TEXT NOT NULL, type_id TEXT NOT NULL, action_id TEXT NOT NULL,
+        input_json TEXT NOT NULL DEFAULT '{}', audience_json TEXT NOT NULL DEFAULT '{}', label TEXT NOT NULL DEFAULT '',
+        project_id TEXT NOT NULL DEFAULT '', event_id TEXT NOT NULL DEFAULT '', series_id TEXT NOT NULL DEFAULT '', repeat_json TEXT NOT NULL DEFAULT '',
+        time_zone TEXT NOT NULL DEFAULT '', enabled INTEGER NOT NULL DEFAULT 1, status TEXT NOT NULL DEFAULT 'active', created_by TEXT NOT NULL DEFAULT '',
+        revision INTEGER NOT NULL DEFAULT 1, title TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+        PRIMARY KEY (organization_id, id)
+      );
+      CREATE INDEX IF NOT EXISTS schedule_actions_active ON schedule_actions(status, organization_id);
+      CREATE TABLE IF NOT EXISTS schedule_action_runs (
+        organization_id TEXT NOT NULL, event_id TEXT NOT NULL, action_ref TEXT NOT NULL, due_at TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'running', result_json TEXT NOT NULL DEFAULT '', started_at TEXT NOT NULL, finished_at TEXT NOT NULL DEFAULT '',
+        PRIMARY KEY (organization_id, event_id)
+      );
+      CREATE TABLE IF NOT EXISTS schedule_layer_settings (
+        organization_id TEXT NOT NULL, layer_id TEXT NOT NULL, department_ids_json TEXT NOT NULL DEFAULT '[]',
+        updated_by TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL,
+        PRIMARY KEY (organization_id, layer_id)
+      );
     `);
   } });
 }

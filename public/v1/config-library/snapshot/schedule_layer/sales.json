@@ -1,0 +1,60 @@
+{
+  "kind": "schedule_layer",
+  "id": "sales",
+  "revision": 1,
+  "sha256": "f74b00ba2ec8315faec3a6fe39518ee5a92226f2e0c70d02ffd9b00a753b256e",
+  "title": "Sales actions",
+  "updated_at": "2026-12-15T02:52:26.428Z",
+  "updated_by": "overview-schedule",
+  "data": {
+    "title": "Sales actions",
+    "description": "Texts, emails and to-dos planned for leads: for everyone in a CRM view, or for one lead.",
+    "icon": "fa-solid fa-bullseye",
+    "color": "#2563eb",
+    "order": 10,
+    "types": [
+      {
+        "id": "crm_text",
+        "title": "Text the leads",
+        "description": "A text to everyone in a view, or to one lead, sent at its time.",
+        "mark": "text",
+        "color": "#0891b2",
+        "action": "text",
+        "audiences": [
+          "view",
+          "project"
+        ],
+        "duration_minutes": 30,
+        "order": 10
+      },
+      {
+        "id": "crm_email",
+        "title": "Email the leads",
+        "description": "An email to everyone in a view, or to one lead, sent at its time.",
+        "mark": "email",
+        "color": "#7c3aed",
+        "action": "email",
+        "audiences": [
+          "view",
+          "project"
+        ],
+        "duration_minutes": 30,
+        "order": 20
+      },
+      {
+        "id": "crm_todo",
+        "title": "Add a to-do for the leads",
+        "description": "A to-do about each lead in a view, or about one lead, added at its time.",
+        "mark": "task",
+        "color": "#d97706",
+        "action": "todo",
+        "audiences": [
+          "view",
+          "project"
+        ],
+        "duration_minutes": 30,
+        "order": 30
+      }
+    ]
+  }
+}

@@ -212,9 +212,9 @@ export async function runWorkSchedulerTick(options: { cron?: boolean } = {}) {
     // Cron rules only need minute resolution — sweep every 12th tick (~60s).
     if (options.cron === true || tickCount % 12 === 0) {
       emitted += await emitDueCronRules().catch((error) => { console.error("work scheduler: cron rules failed", error); return 0; });
-      // CRM scheduled actions whose time has come run once each, as whoever scheduled them (crm/scheduled-actions.ts).
+      // Action events whose time has come run once each, as whoever scheduled them (scheduling/actions.ts).
       // Not awaited: a large run resolves thousands of rows and must not hold the due-work sweep; it guards itself.
-      void import("../crm/scheduled-actions.js").then((m) => m.sweepScheduledActions()).catch((error) => console.error("crm scheduled actions failed", error));
+      void import("../scheduling/actions.js").then((m) => m.sweepActionEvents()).catch((error) => console.error("scheduled actions failed", error));
       // A person still on the clock long after a day's work gets one reminder per shift (workforce/crew_notifications.ts).
       await (await import("../workforce/crew_notifications.js")).remindLongShifts().catch((error) => console.error("crew clock reminders failed", error));
     }

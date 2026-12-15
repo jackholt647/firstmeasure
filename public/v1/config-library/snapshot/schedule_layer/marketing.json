@@ -1,0 +1,31 @@
+{
+  "kind": "schedule_layer",
+  "id": "marketing",
+  "revision": 1,
+  "sha256": "6ff6af1d234dc60416c506bb9c7c9562c2cdeda9f105af73866b87f913204dbb",
+  "title": "Marketing",
+  "updated_at": "2026-12-15T02:52:26.431Z",
+  "updated_by": "overview-schedule",
+  "data": {
+    "title": "Marketing",
+    "description": "Posts and other marketing planned on the calendar, with no project.",
+    "icon": "fa-solid fa-bullhorn",
+    "color": "#db2777",
+    "order": 20,
+    "types": [
+      {
+        "id": "marketing_post",
+        "title": "Social media post",
+        "description": "A post planned for a day and time; whoever planned it gets a to-do with its text to publish it.",
+        "mark": "post",
+        "color": "#db2777",
+        "action": "post",
+        "audiences": [
+          "none"
+        ],
+        "duration_minutes": 30,
+        "order": 10
+      }
+    ]
+  }
+}

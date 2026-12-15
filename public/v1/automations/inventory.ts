@@ -1080,38 +1080,49 @@ export function scheduleWhenWords(when: JsonObject, timeZone: string) {
   try { return `On ${new Intl.DateTimeFormat("en-US", { timeZone: zone, month: "long", day: "numeric", year: "numeric" }).format(at)} at ${new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit" }).format(at)}`; }
   catch { return `On ${at.toISOString().slice(0, 16).replace("T", " ")} UTC`; }
 }
-export function scheduledThen(actionId: string, input: JsonObject, viewName: string) {
-  const who = viewName ? `everyone in the view “${clip(viewName)}”` : "everyone in the view";
+export function scheduledThen(actionId: string, input: JsonObject, audienceName: string, audienceKind = "view") {
+  const who = audienceKind === "project" ? (audienceName ? `the lead “${clip(audienceName)}”` : "one lead")
+    : audienceName ? `everyone in the view “${clip(audienceName)}”` : "everyone in the view";
   if (actionId === "text") return `Text ${who}${shown(input.template, ": ")}`;
   if (actionId === "email") return `Email ${who}${shown(input.subject, ": ")}`;
   if (actionId === "todo") return `Add a to-do about each of ${who}${shown(input.title, ": ")}`;
+  if (actionId === "post") return `Remind whoever planned it to publish a post${shown(input.text, ": ")}`;
   return `Run “${actionId}” on ${who}`;
 }
+const FREQUENCY_WORDS: Record<string, [string, string]> = { daily: ["day", "days"], weekly: ["week", "weeks"], monthly: ["month", "months"], yearly: ["year", "years"] };
+/** When a scheduled action runs, in words: its repeat, or that it is one event on the schedule. */
+export function repeatWords(repeat: JsonObject | null) {
+  const frequency = FREQUENCY_WORDS[text(repeat?.frequency)];
+  if (!repeat || !frequency) return "Once, at its event on the schedule";
+  const interval = Math.max(1, Number(repeat.interval) || 1);
+  return `Every ${interval > 1 ? `${interval} ${frequency[1]}` : frequency[0]}${text(repeat.until) ? `, until ${text(repeat.until)}` : ""}, at its events on the schedule`;
+}
 
-/** Actions scheduled on CRM views (crm/scheduled-actions.ts); group = the view. Title, description and enabled write through its own writer. */
+/** Scheduled actions (scheduling/actions.ts): action events on the schedule; group = their view, or their layer. Title, description and enabled write through its own writer. */
 async function readScheduledActionEntries(orgId: string): Promise<Found[]> {
-  const { scheduledActionsForInventory, describeScheduledAction } = await import("../crm/scheduled-actions.js");
-  return (await scheduledActionsForInventory(orgId)).map((item): Found => {
-    const when = scheduleWhenWords(item.when as unknown as JsonObject, item.time_zone);
+  const { scheduleActionsForInventory, describeScheduleAction } = await import("../scheduling/actions.js");
+  return (await scheduleActionsForInventory(orgId)).map((item): Found => {
+    const when = repeatWords(item.repeat as unknown as JsonObject | null);
     const automation = SCHEDULED_ACTION_AUTOMATION[item.action_id] || "";
-    const viewGone = !item.view_name;
-    const done = !item.next_run_at && !!item.last_run;
+    const viewId = item.audience.kind === "view" ? item.audience.view_id : "";
+    const viewGone = !!viewId && !item.view_name;
+    const group = viewId ? { id: `view:${viewId}`, kind: "view" as const, label: item.view_name || "A removed view" } : { id: `layer:${item.layer_id}`, kind: "organization" as const, label: "Scheduled actions" };
     return {
       entry: {
         ...base("scheduled_action", `scheduled_action:${item.id}`, item as unknown as JsonObject, { title: item.title || item.label }),
-        words: words(when, [scheduledThen(item.action_id, item.input, item.view_name)], {}),
+        words: words(when, [scheduledThen(item.action_id, item.input, item.view_name, item.audience.kind)], {}),
         trigger: { kind: "schedule", event: "", label: when },
         actions: automation ? actionsOf([{ automation }]) : [],
-        group: { id: `view:${item.view_id}`, kind: "view", label: item.view_name || "A removed view" },
+        group,
         topic: automation ? topicOf(automation) : "other", origin: "person", enabled: item.enabled,
-        ...(viewGone ? { active: false, inactive_reason: "Its view was removed." } : done ? { active: false, inactive_reason: "It ran and is not scheduled again." } : {}),
-        edit: { where: "crm_schedule", view_id: item.view_id, schedule_id: item.id }, revision: item.revision
+        ...(viewGone ? { active: false, inactive_reason: "Its view was removed." } : {}),
+        edit: { where: "crm_schedule", schedule_id: item.id, ...(viewId ? { view_id: viewId } : {}) }, revision: item.revision
       },
-      raw: { ...(item as unknown as JsonObject) }, location: { view_id: item.view_id, schedule_id: item.id, revision: item.revision },
+      raw: { ...(item as unknown as JsonObject) }, location: { schedule_id: item.id, revision: item.revision },
       write: async (patch, auth) => {
         if (patch.explainer !== undefined) throw badRequest("automation_explainer_unsupported", "A scheduled action has no customer-facing words.");
         if (patch.title !== undefined && !text(patch.title)) throw badRequest("automation_title_required", "A scheduled action needs a title.");
-        await describeScheduledAction(auth, item.id, item.revision, { title: patch.title, description: patch.description, enabled: patch.enabled });
+        await describeScheduleAction(auth, item.id, item.revision, { title: patch.title, description: patch.description, enabled: patch.enabled });
       }
     };
   });
