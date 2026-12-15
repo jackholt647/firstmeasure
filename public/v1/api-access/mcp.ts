@@ -1,6 +1,6 @@
 import { PlatformError } from "../platform/errors.js";
 import type { Caller } from "./keys.js";
-import { catalog, describeOperation, howTo, howTos, invoke, listData, readData } from "./operations.js";
+import { catalog, describeOperation, howTo, howTos, invoke, listData, readData, type Notices } from "./operations.js";
 
 /**
  * The FirstMate API as an MCP server over Streamable HTTP (docs/architecture/api-access.md, "Transports"): JSON
@@ -17,7 +17,8 @@ How to work:
 2. firstmate_describe gives an operation's exact schemas. Never guess ids, fields or inputs.
 3. firstmate_read and firstmate_list read data; firstmate_invoke runs an action. Project data needs target { scope: "project", projectId }. Read current records before changing them.
 4. Before a task that combines several steps (setting up something, a business process), check firstmate_how_to_search; read the matching how-to with firstmate_how_to_read and follow it.
-5. Changes are real and recorded in FirstMate's history as made by this connection. Do only what the person asked. Pass the same idempotency_key when you retry a change, so it is never done twice. If a result says the outcome is uncertain, do not repeat it: tell the person.`;
+5. Operations are versioned. Leave version out to get the newest stable version (or the newest, when none is stable). A result with "warnings" used a deprecated version: tell the person it stops working after its sunset date and what replaces it.
+6. Changes are real and recorded in FirstMate's history as made by this connection. Do only what the person asked. Pass the same idempotency_key when you retry a change, so it is never done twice. If a result says the outcome is uncertain, do not repeat it: tell the person.`;
 
 const string = { type: "string" };
 const targetSchema = {
@@ -28,7 +29,7 @@ const targetSchema = {
 export const MCP_TOOLS = [
   { name: "firstmate_search", readOnly: true, description: "Search FirstMate's published data and actions by plain words. Returns ids, short descriptions and whether this connection can use each. An empty query lists everything.",
     inputSchema: { type: "object", properties: { query: string, kind: { type: "string", enum: ["all", "data", "action"] }, available_only: { type: "boolean" } }, additionalProperties: false } },
-  { name: "firstmate_describe", readOnly: true, description: "Get one data export's or action's exact schemas, version, effect and availability. Call it before reading or running anything.",
+  { name: "firstmate_describe", readOnly: true, description: "Get one data export's or action's exact schemas, version, lifecycle (beta, stable, deprecated), effect and availability. Call it before reading or running anything. Without a version you get the newest stable version, else the newest.",
     inputSchema: { type: "object", properties: { kind: { type: "string", enum: ["data", "action"] }, id: string, version: string }, required: ["kind", "id"], additionalProperties: false } },
   { name: "firstmate_read", readOnly: true, description: "Read one published data export (id is provider.export). Returns a status (ready, missing, pending, denied or error), the value and where it came from.",
     inputSchema: { type: "object", properties: { id: string, version: string, target: targetSchema, args: { type: "object" } }, required: ["id"], additionalProperties: false } },
@@ -44,16 +45,27 @@ export const MCP_TOOLS = [
 
 type Args = Record<string, unknown>;
 
+/**
+ * A deprecated version still answers; the result then carries `warnings` (docs/architecture/api-access.md, "Versions
+ * and deprecation") so the agent can tell its person to move to the replacement before the sunset.
+ */
 export async function callTool(caller: Caller, name: string, args: Args): Promise<unknown> {
+  const notices: Notices = [];
+  const result = await runTool(caller, name, args, notices);
+  if (!notices.length || !result || typeof result !== "object" || Array.isArray(result)) return result;
+  return { ...(result as Record<string, unknown>), warnings: notices };
+}
+
+async function runTool(caller: Caller, name: string, args: Args, notices: Notices): Promise<unknown> {
   switch (name) {
     case "firstmate_search": {
       const result = await catalog(caller, { query: String(args.query || ""), kind: (args.kind as "all" | "data" | "action") || "all", available_only: args.available_only === true, limit: 40 });
       return { matches: result.operations, total: result.total, more: result.more };
     }
-    case "firstmate_describe": return describeOperation(caller, args.kind === "action" ? "action" : "data", String(args.id || ""), args.version ? String(args.version) : undefined);
-    case "firstmate_read": return readData(caller, args);
-    case "firstmate_list": return listData(caller, args);
-    case "firstmate_invoke": return invoke(caller, args, args.idempotency_key ? String(args.idempotency_key) : undefined);
+    case "firstmate_describe": return describeOperation(caller, args.kind === "action" ? "action" : "data", String(args.id || ""), args.version ? String(args.version) : undefined, notices);
+    case "firstmate_read": return readData(caller, args, notices);
+    case "firstmate_list": return listData(caller, args, notices);
+    case "firstmate_invoke": return invoke(caller, args, args.idempotency_key ? String(args.idempotency_key) : undefined, notices);
     case "firstmate_how_to_search": return howTos(String(args.query || ""));
     case "firstmate_how_to_read": return howTo(String(args.id || ""));
     default: throw new PlatformError("api_tool_unknown", 404, `There is no tool called ${name}.`);

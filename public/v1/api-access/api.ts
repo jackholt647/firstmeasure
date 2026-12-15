@@ -7,7 +7,8 @@ import { requestPrincipal } from "../platform/security/principal.js";
 import { readDocuments } from "../platform/storage.js";
 import { ADMIN_PERMISSION, API_CAPABILITY, CLIENT_KINDS, CONNECT_PERMISSION, WRITE_PERMISSION, createConnectionKey, listConnections, requireCaller, revokeConnection, type Caller } from "./keys.js";
 import { handleMcp } from "./mcp.js";
-import { catalog, describeOperation, howTo, howTos, invoke, listData, readData } from "./operations.js";
+import { catalog, describeOperation, howTo, howTos, invoke, listData, readData, type Notices } from "./operations.js";
+import { deprecationHeaders } from "./versions.js";
 import { readOrganizationPolicy, setOrganizationPolicy } from "./policy.js";
 
 /**
@@ -24,6 +25,13 @@ const param = (request: FastifyRequest, key: string) => String((request.params a
 
 async function caller(request: FastifyRequest, reply: FastifyReply): Promise<Caller> {
   try { return await requireCaller(request.headers.authorization); } catch (error) { reply.header("WWW-Authenticate", 'Bearer realm="firstmate"'); throw error; }
+}
+
+/** A deprecated version answers with RFC 9745/8594 headers and the same warnings in the body. */
+function warn(reply: FastifyReply, notices: Notices) {
+  if (!notices.length) return {};
+  reply.headers(deprecationHeaders(notices));
+  return { warnings: notices };
 }
 
 function logCall(request: FastifyRequest, who: Caller, operation: string, ms: number, ok: boolean) {
@@ -65,23 +73,26 @@ export async function registerApiAccess(app: FastifyInstance) {
     const kind = param(request, "kind");
     if (kind !== "data" && kind !== "action") throw badRequest("api_kind_invalid", "kind is data or action.");
     const version = (request.query as Record<string, string | undefined>).version;
-    const result = await describeOperation(who, kind, param(request, "id"), version);
+    const notices: Notices = [];
+    const result = await describeOperation(who, kind, param(request, "id"), version, notices);
     if (!result.found) reply.code(404);
-    return { ok: result.found, operation: result };
+    return { ok: result.found, operation: result, ...warn(reply, notices) };
   });
   app.post("/data/read", async (request, reply) => {
     const who = await caller(request, reply);
     const started = Date.now();
-    const result = await readData(who, sourceBody.parse(request.body ?? {}));
+    const notices: Notices = [];
+    const result = await readData(who, sourceBody.parse(request.body ?? {}), notices);
     logCall(request, who, "data.read", Date.now() - started, true);
-    return { ok: true, result };
+    return { ok: true, result, ...warn(reply, notices) };
   });
   app.post("/data/list", async (request, reply) => {
     const who = await caller(request, reply);
     const started = Date.now();
-    const result = await listData(who, sourceBody.parse(request.body ?? {}));
+    const notices: Notices = [];
+    const result = await listData(who, sourceBody.parse(request.body ?? {}), notices);
     logCall(request, who, "data.list", Date.now() - started, true);
-    return { ok: true, result };
+    return { ok: true, result, ...warn(reply, notices) };
   });
   app.post("/actions/invoke", async (request, reply) => {
     const who = await caller(request, reply);
@@ -90,9 +101,10 @@ export async function registerApiAccess(app: FastifyInstance) {
     if (!idempotencyKey) throw badRequest("api_idempotency_required", "Send an Idempotency-Key header (any unique string). Reuse it to retry the same request safely.");
     const started = Date.now();
     try {
-      const result = await invoke(who, body, idempotencyKey);
+      const notices: Notices = [];
+      const result = await invoke(who, body, idempotencyKey, notices);
       logCall(request, who, body.action, Date.now() - started, true);
-      return { ok: true, result };
+      return { ok: true, result, ...warn(reply, notices) };
     } catch (error) { logCall(request, who, body.action, Date.now() - started, false); throw error; }
   });
   app.get("/how-tos", async (request, reply) => { await caller(request, reply); return { ok: true, ...howTos((request.query as Record<string, string | undefined>).q) }; });

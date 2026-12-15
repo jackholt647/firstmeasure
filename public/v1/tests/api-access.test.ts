@@ -106,6 +106,7 @@ test("a connection reads and changes only what its person may, in its own organi
   const catalog = (await withKey(key, "GET", "/v1/api/catalog?q=company-profile")).json();
   const save = catalog.operations.find((entry: { id: string }) => entry.id === "company-profile.save");
   assert.equal(save.availability, "available");
+  assert.deepEqual(save.lifecycle, { stability: "stable" }, "every operation carries its lifecycle");
   const sms = (await withKey(key, "GET", "/v1/api/catalog?q=sendSms")).json().operations.find((entry: { id: string }) => entry.id === "comms.project.sendSms");
   assert.equal(sms.availability, "restricted", "restricted actions are listed, and marked");
   assert.match(sms.reason, /FirstMate support/);
@@ -169,6 +170,7 @@ test("MCP: one URL and a key, a small fixed tool set, and refusals the model can
   const described = await tool(key, "firstmate_describe", { kind: "action", id: "company-profile.save" });
   assert.equal(described.value.availability, "available");
   assert.ok(described.value.input_schema);
+  assert.equal(described.value.lifecycle.stability, "stable");
   const saved = await tool(key, "firstmate_invoke", { action: "company-profile.save", input: { locations: 5 }, idempotency_key: "mcp-1" });
   assert.equal(saved.isError, false, JSON.stringify(saved.value));
   const refused = await tool(key, "firstmate_invoke", { action: "comms.project.sendEmail", target: { scope: "project", projectId: "p1" }, input: {} });
@@ -179,4 +181,44 @@ test("MCP: one URL and a key, a small fixed tool set, and refusals the model can
   const howTo = await tool(key, "firstmate_how_to_read", { id: howTos.value.how_tos[0].id });
   assert.equal(JSON.stringify(howTo.value).includes("platform_invoke"), false, "how-tos name this API's tools");
   assert.equal((await withKey(key, "GET", "/v1/api/mcp")).statusCode, 405);
+});
+
+test("versions: an unpinned call gets the newest stable version; a pinned deprecated one works with a warning; a retired one refuses", async () => {
+  const { registerAction } = await import("../platform/publication/actions.js");
+  const probe = (version: string, extra: Record<string, unknown>) => registerAction({
+    id: "zz-api-access.versioned", version, implementation: `versioned-${version}`, domain: "test", description: "A versioned probe.", inputSchema: { type: "object" },
+    outputSchema: { type: "object", properties: { version: { type: "string" } } }, effect: "read", executionKinds: ["api"], idempotency: "none",
+    policy: { scopes: ["organization"], permissions: [] }, execute: () => ({ version }), ...extra
+  });
+  probe("1", { stability: "stable", deprecated: { since: "2026-12-01", sunset: "2099-01-01", replacement: "2", note: "Version 2 returns the same." } });
+  probe("2", { stability: "stable" });
+  probe("3", {});
+  probe("0", { stability: "stable", deprecated: { since: "2020-01-01", sunset: "2020-07-01" } });
+  const owner = await person(ORG, "versions", ADMINISH);
+  const key = (await owner.call("POST", `/v1/api/organizations/${ORG}/connections`, { name: "Versions", scope: "read" })).json().key as string;
+
+  const listed = (await withKey(key, "GET", "/v1/api/catalog?q=zz-api-access.versioned")).json().operations;
+  assert.deepEqual(listed.map((entry: { version: string; lifecycle: unknown }) => [entry.version, entry.lifecycle]), [["2", { stability: "stable" }]]);
+  const plain = await withKey(key, "POST", "/v1/api/actions/invoke", { action: "zz-api-access.versioned", input: {} }, { "idempotency-key": "v-plain" });
+  assert.equal(plain.json().result.value.version, "2");
+  assert.equal(plain.headers.deprecation, undefined);
+
+  const pinned = await withKey(key, "POST", "/v1/api/actions/invoke", { action: "zz-api-access.versioned", version: "1", input: {} }, { "idempotency-key": "v-pinned" });
+  assert.equal(pinned.statusCode, 200);
+  assert.equal(pinned.json().result.value.version, "1");
+  assert.equal(pinned.headers.deprecation, `@${Date.parse("2026-12-01T00:00:00Z") / 1000}`);
+  assert.equal(pinned.headers.sunset, new Date("2099-01-02T00:00:00Z").toUTCString());
+  assert.match(String(pinned.headers.link), /rel="successor-version"/);
+  assert.equal(pinned.json().warnings[0].code, "api_version_deprecated");
+
+  const retired = await withKey(key, "POST", "/v1/api/actions/invoke", { action: "zz-api-access.versioned", version: "0", input: {} }, { "idempotency-key": "v-retired" });
+  assert.equal(retired.statusCode, 410);
+  assert.equal(retired.json().error, "api_version_sunset");
+
+  const viaMcp = await tool(key, "firstmate_invoke", { action: "zz-api-access.versioned", version: "1", input: {}, idempotency_key: "v-mcp" });
+  assert.equal(viaMcp.isError, false);
+  assert.equal(viaMcp.value.warnings[0].sunset, "2099-01-01");
+  const retiredMcp = await tool(key, "firstmate_invoke", { action: "zz-api-access.versioned", version: "0", input: {}, idempotency_key: "v-mcp-0" });
+  assert.equal(retiredMcp.isError, true);
+  assert.equal(retiredMcp.value.error, "api_version_sunset");
 });

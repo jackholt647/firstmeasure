@@ -1,4 +1,5 @@
-import type { AccessPolicy, DataResult, JsonSchema, PublicationContext, SourceRef } from "./contracts.js";
+import type { AccessPolicy, DataResult, Deprecation, JsonSchema, PublicationContext, SourceRef, Stability } from "./contracts.js";
+import { normalizeLifecycle } from "./lifecycle.js";
 import { authorizePublication } from "./context.js";
 import { badRequest, PlatformError } from "../errors.js";
 import { contentHash, jsonClone, readPointer, validateJson } from "./validation.js";
@@ -17,6 +18,8 @@ export type DataExport = {
   authorizeRef?: (ctx:PublicationContext,ref:SourceRef)=>Promise<void>|void;
   authorizeSnapshot?: (ctx:PublicationContext,ref:SourceRef,result:Extract<DataResult,{status:"ready"}>)=>Promise<void>|void;
   description: string; units?: Record<string,string>; historical?: boolean;
+  /** This export's promise to outside builders in this provider version (docs/architecture/api-access.md, "Versions and deprecation"). Default beta. */
+  stability?: Stability; deprecated?: Deprecation;
   read: (ctx: PublicationContext, ref: SourceRef) => Promise<ProviderValue>;
   list?: (ctx: PublicationContext, ref: SourceRef, page: {limit:number;cursor?:string}) => Promise<{items:unknown[];nextCursor?:string}>;
 };
@@ -31,6 +34,8 @@ export function selectExternalProviderVersion(id:string,version:string){
 export function registerDataProvider(provider:DataProvider):void {
   provider={...provider,exports:Object.fromEntries(Object.entries(provider.exports).map(([name,entry])=>{
     const permission=publishedDataPermission(`${provider.id}.${name}`);
+    const lifecycle=normalizeLifecycle(`${provider.id}.${name}@${provider.version}`,entry.stability,entry.deprecated);
+    entry={...entry,stability:lifecycle.stability,...(lifecycle.deprecated?{deprecated:lifecycle.deprecated}:{})};
     return [name,permission===undefined?entry:{...entry,access:{...entry.access,permissions:permission?[permission]:[]}}];
   }))};
   if (!/^[a-z][a-z0-9_.-]*$/.test(provider.id) || !provider.version || !Object.keys(provider.exports).length) throw badRequest("provider_invalid","Provider identity and exports are required.");
@@ -48,7 +53,7 @@ function resolve(ref:SourceRef) {
   return {provider,exported};
 }
 function descriptor(p:DataProvider) {
-  return {id:p.id,version:p.version,apps:[...p.apps],exports:Object.fromEntries(Object.entries(p.exports).map(([id,e])=>[id,{schema:e.schema,schemaVersion:e.schemaVersion,argsSchema:e.argsSchema||{type:"object",additionalProperties:false},description:e.description,units:e.units||{},historical:!!e.historical,listable:!!e.list,access:{scopes:e.access.scopes,permissions:e.access.permissions,...(e.access.scopedPermissions?{scopedPermissions:true}:{}),capabilities:e.access.capabilities||[],...(e.access.app?{app:[...e.access.app]}:{})}}]))};
+  return {id:p.id,version:p.version,apps:[...p.apps],exports:Object.fromEntries(Object.entries(p.exports).map(([id,e])=>[id,{schema:e.schema,schemaVersion:e.schemaVersion,argsSchema:e.argsSchema||{type:"object",additionalProperties:false},description:e.description,units:e.units||{},historical:!!e.historical,listable:!!e.list,lifecycle:normalizeLifecycle(`${p.id}.${id}@${p.version}`,e.stability,e.deprecated),access:{scopes:e.access.scopes,permissions:e.access.permissions,...(e.access.scopedPermissions?{scopedPermissions:true}:{}),capabilities:e.access.capabilities||[],...(e.access.app?{app:[...e.access.app]}:{})}}]))};
 }
 export function listDataProviders(){return [...registry.values()].map(descriptor);}
 export function describeDataProvider(id:string,version?:string){version ||= externalDefaults.get(id);const p=[...registry.values()].filter(p=>p.id===id&&(!version||p.version===version)).at(-1);return p?descriptor(p):null;}

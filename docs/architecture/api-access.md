@@ -180,18 +180,101 @@ docs/optimization-backlog.md ("The FirstMate API rebuilds the person...").
 
 ## Versions and deprecation
 
-Operations are already versioned (`id@version`). For outside builders that is not enough on its own, so every
-operation also has a **lifecycle**:
+Built 2026-12-14. Operations are already versioned (`id@version`): a registered version is immutable
+(`action_version_immutable`, provider versions refuse duplicates). For outside builders that is not enough on its
+own, so every operation version also has a **lifecycle**, stated where it is registered:
 
-- `beta` (the default): reachable, may change. Most of the catalog starts here.
-- `stable`: a version that never changes incompatibly. A breaking change is a new version; the old one keeps working.
-- `deprecated`: a stable version with a `sunset` date (at least 6 months out) and a `replacement`. Calls still work
-  and carry a warning (`Deprecation` and `Sunset` headers on HTTP, a `warnings` field in MCP results).
+```ts
+registerAction({ id: "company-profile.save", version: "1", ..., stability: "stable" });
+registerDataProvider({ id: "contacts", version: "2", exports: { record: { ..., stability: "stable" } } });
+// a stable version being replaced:
+{ stability: "stable", deprecated: { since: "2027-01-10", sunset: "2027-07-10", replacement: "2", note: "..." } }
+```
 
-A caller may pin a version; without one it gets the newest stable version, or the newest version when none is stable.
-A committed catalog snapshot of stable operations (`public/v1/api-access/catalog.lock.json`) makes the guarantee real:
-a test fails when a stable version's schema changes incompatibly or a version disappears before its sunset. The
-changelog is generated from snapshot differences.
+- `beta` (the default): reachable, may change in place. Most of the catalog is beta.
+- `stable`: this version never changes incompatibly. A breaking change is a new version; the old one keeps working.
+- `deprecated` (`{ since, sunset, replacement?, note? }`, ISO dates, UTC): calls still work and carry a warning until
+  the sunset day ends; after it the API refuses the version with `api_version_sunset` (HTTP 410). A stable version's
+  sunset is at least 6 months after `since`; registration fails otherwise (`platform/publication/lifecycle.ts`). A
+  `replacement` is a bare version of the same operation or `id@version`, and must exist (`tests/api-versions.test.ts`).
+
+Lifecycle is per data **export** (each export of a provider version is its own operation) and per action version.
+It is shown by `describeAction` and `describeDataProvider` (`lifecycle` on each export), App Studio's
+`describeOperation`, and the API's catalog and describe (`lifecycle` on every summary).
+
+### Which version a call gets
+
+The FirstMate API only (`api-access/versions.ts`):
+
+1. A pinned `version` is used as asked: a retired one refuses with `api_version_sunset`, an unknown one with the
+   usual not-found error.
+2. Without a version: the newest stable version not past its sunset (versions compare numerically, so 10 is newer
+   than 2); when there is none, the default version (the newest registered, or for an installed connector the
+   version the organization installed).
+3. The catalog and `describe` without a version show exactly the version an unpinned call would get. A pinned
+   `describe` shows that version even when it is retired, marked.
+
+Nothing inside FirstMate changes: the in-app assistant, automations, App Studio apps and bindings keep resolving
+versions as before (pinned, or the registered default; external connectors through
+`selectExternalActionVersion`/`selectExternalProviderVersion`). Lifecycle never substitutes a version for a pinned
+one (publication-architecture.md).
+
+### Warnings
+
+A call that uses a deprecated version (pinned, or the only one left) answers normally and says so:
+
+- HTTP: `Deprecation: @<unix seconds of since>` (RFC 9745), `Sunset: <HTTP date the version stops>` (RFC 8594),
+  `Link: </v1/api/operations/<kind>/<id>?version=<v>>; rel="successor-version"` when there is a replacement, and
+  the same `warnings` array in the JSON body.
+- MCP: the tool result (`structuredContent` and its text) gains `warnings: [{ code: "api_version_deprecated", kind,
+  id, version, since, sunset, replacement?, message }]`. The server instructions tell the agent to pass it on.
+
+### The guarantee: the catalog snapshot
+
+`public/v1/api-access/catalog.lock.json` holds every stable operation version's contract: kind, id, version,
+effect, and the action's input and output schemas or the export's args schema, value schema and whether it is
+listable (documentation keys such as `description` and `title` are left out, so rewording never moves it).
+`tests/api-versions.test.ts` compares the registered catalog with it and fails when:
+
+- a stable version's contract changed incompatibly (rules below);
+- a stable version disappeared, or stopped being stable, before its sunset (never deprecated counts as no sunset);
+- a stable operation, a compatible change, a new deprecation or a retirement is not yet in the snapshot.
+
+After an intended change, rewrite it:
+
+```
+UPDATE_API_VERSIONS=1 node --experimental-sqlite --import tsx --test --test-force-exit tests/api-versions.test.ts
+```
+
+The rewrite refuses incompatible changes (publish a new version instead) and appends what changed to
+`public/v1/api-access/changelog.json` (`{ date, operation, kind, version, change, detail }`, change one of `added`
+(became stable), `changed` (compatible), `deprecated`, `removed` (retired after its sunset)). The API
+documentation renders the changelog; commit both files with the change.
+
+### Compatibility rules
+
+What a caller **sends** (action input, data export arguments): the new schema must accept everything the old one
+accepted. Incompatible: a field removed; a type no longer accepted (integer to number is fine, the reverse is not);
+a newly required field; an enum value removed; extra fields newly refused (`additionalProperties: false`); a lower
+maximum or higher minimum (length, items, value), or a new one; a changed `pattern`.
+
+What a caller **receives** (action output, export value and list items): everything the old schema promised must
+still hold. Incompatible: a field removed; a required field no longer required; a field that may now have another
+type (including `null`); a field newly marked `"x-fm-sensitive": true`, because connections stop receiving it.
+
+Either side: a changed `effect`, an export no longer listable, and any change inside `anyOf`, `oneOf`, `allOf`, `not`
+or `$ref` (the checker cannot prove those compatible). Moving an announced sunset earlier, or withdrawing a
+deprecation, is also refused.
+
+Compatible, and what outside code must tolerate: new optional inputs, wider input types and enums, looser limits,
+new output fields, new enum values in outputs, reworded descriptions, and new operations or versions. The checker
+lives in `api-access/catalog-lock.ts`.
+
+### Stable today
+
+`company-profile.profile@1` and `company-profile.save@1` (2026-12-14). Everything else is beta. A version is marked
+stable only when its schema is settled; the contacts reads wait for the sensitive-field audit, which may change what
+a connection receives from them. Marking a version stable is a promise: never do it to fill the snapshot.
 
 The transport itself is `/v1/api`. It changes only by adding a `/v2/api` alongside it.
 
@@ -218,7 +301,7 @@ build apps through a connection instead of a per-app key.
 | Piece | Status |
 |---|---|
 | This document, exposure table, client context, keys, HTTP and MCP routes | Core build, this session |
-| Lifecycle metadata, catalog snapshot, changelog | Planned |
+| Lifecycle metadata, API version selection and deprecation warnings, catalog snapshot, changelog | Built 2026-12-14; two operations stable |
 | Sensitive field marker, redaction and provider audit | Live on dev (see "Sensitive fields") |
 | Settings > API & agents, administrator view of every connection | Built 2026-12-14 (`apps/settings/api-agents.js`; setup text shared in `libraries/api-access/agent-setup.js`) |
 | OAuth 2.1 authorization server and consent screen | Planned |
@@ -236,5 +319,8 @@ build apps through a connection instead of a per-app key.
   Desktop and claude.ai, Codex, Cursor, Antigravity, ChatGPT, any MCP client, curl), one module for this page and the
   documentation; each snippet names the vendor page it was checked against. ChatGPT's custom connectors take OAuth or
   no sign-in, never a key, so ChatGPT waits for OAuth. Browser test: `tests/api-agents-settings-browser.test.mjs`.
-- Tests: `tests/api-access.test.ts`, `tests/api-access-mcp.test.ts`, `tests/api-sensitive-fields.test.ts`, and
-  `tests/route-access.test.ts` for route declarations.
+- Versions: `platform/publication/lifecycle.ts` (lifecycle rules), `api-access/versions.ts` (which version a call
+  gets, warnings, headers), `api-access/catalog-lock.ts` (snapshot and compatibility), `api-access/catalog.lock.json`
+  and `api-access/changelog.json`.
+- Tests: `tests/api-access.test.ts`, `tests/api-access-mcp.test.ts`, `tests/api-sensitive-fields.test.ts`,
+  `tests/api-versions.test.ts`, and `tests/route-access.test.ts` for route declarations.

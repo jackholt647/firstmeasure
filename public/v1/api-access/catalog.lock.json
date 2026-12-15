@@ -1,0 +1,531 @@
+{
+  "about": "Every stable FirstMate API operation version and its contract. Written by running tests/api-versions.test.ts with UPDATE_API_VERSIONS=1; never edit by hand. See docs/architecture/api-access.md, Versions and deprecation.",
+  "operations": {
+    "action:company-profile.save@1": {
+      "kind": "action",
+      "id": "company-profile.save",
+      "version": "1",
+      "effect": "write",
+      "input_schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "company_type": {
+            "maxLength": 60,
+            "type": "string"
+          },
+          "company_type_other": {
+            "maxLength": 120,
+            "type": "string"
+          },
+          "expected_revision": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lead_flow": {
+            "additionalProperties": false,
+            "properties": {
+              "first_call": {
+                "enum": [
+                  "yes",
+                  "no"
+                ],
+                "type": "string"
+              },
+              "handoff": {
+                "enum": [
+                  "same",
+                  "separate"
+                ],
+                "type": "string"
+              },
+              "job_known": {
+                "enum": [
+                  "yes",
+                  "mostly",
+                  "no"
+                ],
+                "type": "string"
+              },
+              "visit": {
+                "enum": [
+                  "yes",
+                  "no"
+                ],
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "locations": {
+            "maximum": 20,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "sales_team": {
+            "maxLength": 60,
+            "type": "string"
+          },
+          "services": {
+            "items": {
+              "maxLength": 60,
+              "type": "string"
+            },
+            "maxItems": 60,
+            "type": "array"
+          },
+          "services_other": {
+            "items": {
+              "maxLength": 120,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "workforce": {
+            "maxLength": 60,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "output_schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "answered": {
+            "additionalProperties": false,
+            "properties": {
+              "locations": {
+                "type": "boolean"
+              },
+              "sales_team": {
+                "type": "boolean"
+              },
+              "services": {
+                "type": "boolean"
+              },
+              "type": {
+                "type": "boolean"
+              },
+              "workforce": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "type",
+              "services",
+              "sales_team",
+              "workforce",
+              "locations"
+            ],
+            "type": "object"
+          },
+          "company_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "company_type_label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "company_type_other": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "crm_pack": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "industry": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lead_flow": {
+            "additionalProperties": false,
+            "properties": {
+              "answered": {
+                "type": "boolean"
+              },
+              "first_call": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "handoff": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "job_known": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "visit": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "job_known",
+              "first_call",
+              "visit",
+              "handoff",
+              "answered"
+            ],
+            "type": "object"
+          },
+          "locations": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "sales_is_team": {
+            "type": "boolean"
+          },
+          "sales_team": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sales_team_label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "services": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "work_kind": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "work_kind"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "services_other": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "work_kinds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "workforce": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workforce_is_team": {
+            "type": "boolean"
+          },
+          "workforce_label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "company_type",
+          "company_type_label",
+          "company_type_other",
+          "industry",
+          "crm_pack",
+          "services",
+          "services_other",
+          "work_kinds",
+          "sales_team",
+          "sales_team_label",
+          "sales_is_team",
+          "workforce",
+          "workforce_label",
+          "workforce_is_team",
+          "locations",
+          "lead_flow",
+          "answered",
+          "updated_at",
+          "revision"
+        ],
+        "type": "object"
+      }
+    },
+    "data:company-profile.profile@1": {
+      "kind": "data",
+      "id": "company-profile.profile",
+      "version": "1",
+      "effect": "read",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "answered": {
+            "additionalProperties": false,
+            "properties": {
+              "locations": {
+                "type": "boolean"
+              },
+              "sales_team": {
+                "type": "boolean"
+              },
+              "services": {
+                "type": "boolean"
+              },
+              "type": {
+                "type": "boolean"
+              },
+              "workforce": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "type",
+              "services",
+              "sales_team",
+              "workforce",
+              "locations"
+            ],
+            "type": "object"
+          },
+          "company_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "company_type_label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "company_type_other": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "crm_pack": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "industry": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lead_flow": {
+            "additionalProperties": false,
+            "properties": {
+              "answered": {
+                "type": "boolean"
+              },
+              "first_call": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "handoff": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "job_known": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "visit": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "job_known",
+              "first_call",
+              "visit",
+              "handoff",
+              "answered"
+            ],
+            "type": "object"
+          },
+          "locations": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "sales_is_team": {
+            "type": "boolean"
+          },
+          "sales_team": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sales_team_label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "services": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "work_kind": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "work_kind"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "services_other": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "work_kinds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "workforce": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workforce_is_team": {
+            "type": "boolean"
+          },
+          "workforce_label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "company_type",
+          "company_type_label",
+          "company_type_other",
+          "industry",
+          "crm_pack",
+          "services",
+          "services_other",
+          "work_kinds",
+          "sales_team",
+          "sales_team_label",
+          "sales_is_team",
+          "workforce",
+          "workforce_label",
+          "workforce_is_team",
+          "locations",
+          "lead_flow",
+          "answered",
+          "updated_at",
+          "revision"
+        ],
+        "type": "object"
+      },
+      "args_schema": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "listable": false
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "about": "Changes to stable FirstMate API operations, oldest first. Appended by the catalog snapshot update; the API documentation renders it.",
+  "entries": [
+    {
+      "date": "2026-12-15",
+      "operation": "company-profile.save",
+      "kind": "action",
+      "version": "1",
+      "change": "added",
+      "detail": "Now stable."
+    },
+    {
+      "date": "2026-12-15",
+      "operation": "company-profile.profile",
+      "kind": "data",
+      "version": "1",
+      "change": "added",
+      "detail": "Now stable."
+    }
+  ]
+}

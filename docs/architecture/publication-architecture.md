@@ -105,6 +105,15 @@ not silently become an empty inventory. An estimate document can bind to
 
 ## Version semantics
 
+Every action and data export version is immutable once registered. Each also has a lifecycle, `beta` (default) or
+`stable`, optionally `deprecated: { since, sunset, replacement?, note? }`, stated at registration and shown by
+`describeAction` and `describeDataProvider`. Lifecycle is a promise to outside builders: only the FirstMate API
+(docs/architecture/api-access.md, "Versions and deprecation") uses it to choose a version for an unpinned call, warn
+on deprecated versions and refuse retired ones. Bindings, automations, the in-app assistant and App Studio resolve
+versions as they always have (the pinned version, else the registered default), and a deprecation never substitutes
+another version for a pinned one. A stable version's contract is held by the catalog snapshot
+(`api-access/catalog.lock.json`, `tests/api-versions.test.ts`).
+
 Live inputs are resolved once per source per evaluation, so two selected fields
 do not observe different versions during that evaluation. Related values that
 must be captured together should use one object/dataset binding. Independent

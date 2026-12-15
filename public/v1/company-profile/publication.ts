@@ -43,7 +43,7 @@ export function registerCompanyProfilePublication() {
   registered = true;
   registerDataProvider({ id: "company-profile", version: "1", apps: ["onboarding"], exports: {
     profile: { description: "What kind of company the organization is (its company type, industry and CRM pack), the kinds of work it does, with the measurement schema of each, who sells and who does most of the work, how many locations it works out of, and how new leads become jobs (lead_flow: job_known yes|mostly|no, first_call yes|no, visit yes|no, handoff same|separate; GP-119). `answered` says which parts have been answered.",
-      schema: json(profileSchema), schemaVersion: "1", access: readAccess,
+      schema: json(profileSchema), schemaVersion: "1", access: readAccess, stability: "stable",
       read: async (ctx) => { const value = await readCompanyProfile(ctx.organizationId); return { value, revision: String(value.revision) }; } },
     catalog: { description: "The kinds of company and kinds of work a company profile can name, with their copy keys, search terms and each type's suggested services, and the answers to who sells and who does the work. Data that only grows.",
       schema: json(catalogSchema), schemaVersion: "1", access: readAccess,
@@ -53,7 +53,7 @@ export function registerCompanyProfilePublication() {
   registerAction({ id: "company-profile.save", version: "1", domain: "organization", implementation: backendImplementationDigest(),
     description: "Save part of the company profile: the kind of company (an id from the catalog, or other with the person's words), the kinds of work it does (each gets its own production board, on and in the Production lane, GP-141), who does its sales (sales_team), who does most of its work (workforce), how many locations it works out of (locations, 1 to 20) and how new leads become jobs (lead_flow: any of job_known yes|mostly|no, first_call yes|no, visit yes|no, handoff same|separate; the Automations Hub setup saves it and builds the flow from it with automations.setup.apply). Parts not given are kept.",
     inputSchema: json(input) as Record<string, unknown>, outputSchema: json(profileSchema) as Record<string, unknown>,
-    effect: "write", idempotency: "required", executionKinds: ["api", "agent", "module"],
+    effect: "write", idempotency: "required", executionKinds: ["api", "agent", "module"], stability: "stable",
     policy: { scopes: ["organization"], permissions: ["manage_company_settings"] },
     validateInput: (value) => { input.parse(value); },
     execute: async (ctx, _target, value) => {

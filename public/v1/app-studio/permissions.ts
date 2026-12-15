@@ -3,7 +3,7 @@ import { capabilityDefinitions } from "../platform/capabilities.js";
 import { badRequest, forbidden } from "../platform/errors.js";
 import { describeAction, listActions } from "../platform/publication/actions.js";
 import { authorizePublicationDiscovery, userPublicationContext } from "../platform/publication/context.js";
-import type { AccessPolicy, Effect, TargetScope } from "../platform/publication/contracts.js";
+import type { AccessPolicy, Effect, Lifecycle, TargetScope } from "../platform/publication/contracts.js";
 import { describeDataProvider, listDataProviders } from "../platform/publication/providers.js";
 import { appBlockedReason } from "../platform/publication/exposure.js";
 import type { AppManifest, Diagnostic } from "./contracts.js";
@@ -42,6 +42,8 @@ export type OperationInfo = {
   permissions: string[];
   scopes: TargetScope[]; capabilities: string[]; apps: string[];
   listable?: boolean; selectable?: boolean; idempotency?: string; version?: string;
+  /** beta or stable, and any deprecation (docs/architecture/api-access.md, "Versions and deprecation"). */
+  lifecycle?: Lifecycle;
 };
 
 /**
@@ -55,9 +57,9 @@ export function blockedActionReason(id: string): string | null {
 }
 
 function dataOperation(provider: ReturnType<typeof listDataProviders>[number], exportId: string): OperationInfo {
-  const entry = provider.exports[exportId] as { description?: string; listable?: boolean; access: Omit<AccessPolicy, "authorize" | "departmentResource"> };
+  const entry = provider.exports[exportId] as { description?: string; listable?: boolean; lifecycle?: Lifecycle; access: Omit<AccessPolicy, "authorize" | "departmentResource"> };
   return { id: `${provider.id}.${exportId}`, kind: "data", effect: "read", description: String(entry.description || ""), permissions: [...entry.access.permissions],
-    scopes: [...entry.access.scopes], capabilities: [...(entry.access.capabilities || [])], apps: [...(entry.access.app || [])], listable: !!entry.listable, version: provider.version };
+    scopes: [...entry.access.scopes], capabilities: [...(entry.access.capabilities || [])], apps: [...(entry.access.app || [])], listable: !!entry.listable, version: provider.version, ...(entry.lifecycle ? { lifecycle: entry.lifecycle } : {}) };
 }
 
 /** A data operation id is `provider.export`; provider ids contain dots only for external connections. */
@@ -71,7 +73,7 @@ export function describeOperation(kind: OperationKind, id: string): OperationInf
     const action = describeAction(id);
     if (!action) return null;
     return { id: action.id, kind: "action", effect: action.effect, description: action.description, permissions: [...action.policy.permissions], scopes: [...action.policy.scopes],
-      capabilities: [...(action.policy.capabilities || [])], apps: [...(action.policy.app || [])], idempotency: action.idempotency, version: action.version };
+      capabilities: [...(action.policy.capabilities || [])], apps: [...(action.policy.app || [])], idempotency: action.idempotency, version: action.version, lifecycle: action.lifecycle };
   }
   const parts = splitDataId(id);
   const provider = parts ? describeDataProvider(parts.provider) : null;
