@@ -128,7 +128,7 @@
       // Its saved views are pinnable subviews, declared by crm/app.js from the organization's views (GP-508).
       dynamicSubviews: true,
       access: { capability: 'apps.crm' },
-      bundles: [versionedBundle('../stage-board/stage-board.js', '20261215-stage-head'), bookingBundle, versionedBundle('crm/actions.js', '20261215-stage-menu'), versionedBundle('../platform-dashboard/dashboard.js', '20261215-phone1'), versionedBundle('../automation-marks/marks.js', '20261215-boards10'), versionedBundle('crm/flow-router.js', '20261215-noboard1'), versionedBundle('crm/overview.js', '20261215-draft1'), versionedBundle('crm/overview-schedule.js', '20261211-overview'), versionedBundle('../automation-editor/automation-editor.js', '20261215-ae6'), versionedBundle('crm/app.js', '20261215-stage-head')]
+      bundles: [versionedBundle('../stage-board/stage-board.js', '20261215-stage-head'), bookingBundle, versionedBundle('crm/actions.js', '20261215-stage-menu'), versionedBundle('../platform-dashboard/dashboard.js', '20261215-phone1'), versionedBundle('../automation-marks/marks.js', '20261215-boards10'), versionedBundle('crm/flow-router.js', '20261215-noboard1'), versionedBundle('crm/overview.js', '20261215-draft1'), versionedBundle('crm/overview-schedule.js', '20261211-overview'), versionedBundle('../automation-editor/automation-editor.js', '20261215-ae7'), versionedBundle('crm/app.js', '20261215-stage-head')]
     },
     {
       id: 'portal.contacts',
