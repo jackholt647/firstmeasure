@@ -481,7 +481,7 @@
         state.phase = 'done'; draw();
         const outcome = { status: scheduledFor ? 'scheduled' : 'sent', channel, id: launched.id, recipients: recipients.length, ...(scheduledFor ? { scheduled_for: scheduledFor } : {}) };
         settle(outcome);
-        if (ctx?.say) { try { ctx.say(scheduledFor ? L('said_scheduled', 'I scheduled it for {people} on {time}.', { people: people(recipients.length), time: dateTime(scheduledFor) }) : L('said_sent', 'I sent it to {people}.', { people: people(recipients.length) }), { bl_state: scheduledFor ? 'scheduled' : 'sent' }); } catch (_) {} }
+        if (ctx?.say) { try { ctx.say(scheduledFor ? L('said_scheduled', 'I scheduled it for {people} on {time}.', { people: people(recipients.length), time: dateTime(scheduledFor) }) : L('said_started', 'I started it for {people}. It goes out at the pace your line allows; the progress is below.', { people: people(recipients.length) }), { bl_state: scheduledFor ? 'scheduled' : 'sent' }); } catch (_) {} }
         watch();
       } catch (error) {
         state.phase = 'confirm'; state.sendError = text(error?.message) || L('failed', 'That did not work. Try again.'); draw();
