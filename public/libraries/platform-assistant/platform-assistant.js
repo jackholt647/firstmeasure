@@ -1348,6 +1348,10 @@
       .fma-suggests{display:flex;flex-direction:column;gap:7px;margin-top:14px;}
       .fma-opener-replies{margin-top:auto;padding-top:10px;}
       .fma-opener-wait{visibility:hidden;}
+      /* GP-646: the Full Screen pill on the last question's line; the question shrinks (its words wrap) before the pill drops. */
+      .fma-opener-last{display:flex;flex-wrap:wrap;align-items:center;gap:7px;min-width:0;max-width:100%;}
+      .fma-opener-last>.fma-action{flex:1 1 9em;min-width:0;max-width:max-content;}
+      .fma-opener-last>.fma-large-pill{margin-left:0;}
       .fma-suggest{border:1px solid #e4e7ec;border-radius:10px;background:#fff;padding:9px 12px;text-align:left;cursor:pointer;font:inherit;font-size:12.5px;font-weight:600;color:#344054;transition:background .15s ease,border-color .15s ease,transform .12s ease;}
       .fma-suggest:hover{background:#f9fafb;border-color:#98a2b3;transform:translateX(2px);}
       .fma-empty{color:#98a2b3;text-align:center;padding:22px 8px;font-weight:600;}
@@ -2159,7 +2163,7 @@
     const replies = els?.msgs?.querySelector('.fma-opener-replies');
     if (!replies) return;
     const html = openerRepliesHtml();
-    if (replies.dataset.fmaShown !== html) { replies.innerHTML = html; replies.dataset.fmaShown = html; }
+    if (replies.dataset.fmaShown !== html) { replies.innerHTML = html; replies.dataset.fmaShown = html; homeLargePill(); }
   }
   function openerText(){
     if (embedded) return globalThis.PlatformLanguage?.text('platform-assistant', 'welcome_opener_window', 'How can I help you?') ?? 'How can I help you?';
@@ -3670,19 +3674,31 @@
     const title = clean(render.title) || largeText('large_workflow', 'Workflow');
     return `<button type="button" class="fma-preview${anim}${active ? ' is-active' : ''}" data-fma-preview="${esc(key)}"><span class="fma-preview-icon" aria-hidden="true"><i class="fas fa-diagram-project"></i></span><span class="fma-preview-text"><b>${esc(title)}</b><span>${active ? largeHtml('large_preview_shown', 'Showing beside the conversation') : largeHtml('large_preview_offer', 'I have a preview. Do you want to view it?')}</span></span><span class="fma-preview-go">${active ? '' : largeHtml('large_preview_view', 'View')}<i class="fas ${active ? 'fa-eye' : 'fa-expand'}" aria-hidden="true"></i></span></button>`;
   }
-  /** The Full Screen pill: at the end of the tab's suggested questions (beside More) when they show, else in its own row. */
+  /** The Full Screen pill: on the line of the greeting's last question while the greeting shows (GP-646), else at the
+   *  end of the tab's suggested questions (beside More) when they show, else in its own row. */
   function homeLargePill(){
     if (!els?.largePill || !els.composer) return;
     const pill = els.largePill, row = els.largeRow;
     const shell = els.composer.querySelector('.fma-compose-shell');
+    const replies = els.msgs?.querySelector('[data-fma-opener]') ? els.msgs.querySelector('.fma-opener-replies') : null;
     const wrap = els.composer.querySelector('.gx-faqs-wrap');
-    const strip = wrap && !wrap.hidden && !els.drawer.hasAttribute('data-fma-opener-shown') ? wrap.querySelector('.gx-faqs') : null;
+    const strip = !replies && wrap && !wrap.hidden && !els.drawer.hasAttribute('data-fma-opener-shown') ? wrap.querySelector('.gx-faqs') : null;
     if (shell && row.nextElementSibling !== shell && shell.parentElement) shell.before(row);
-    const home = strip || row;
+    let home = strip || row;
+    if (replies) {
+      // The last question and the pill share one unbreakable line: the question wraps its words before the pill wraps.
+      const last = [...replies.children].filter((node) => node !== pill && !node.classList.contains('fma-opener-last')).pop()
+        || replies.querySelector('.fma-opener-last');
+      if (last?.classList.contains('fma-opener-last')) home = last;
+      else if (last) {
+        home = document.createElement('span'); home.className = 'fma-opener-last';
+        last.before(home); home.append(last);
+      } else home = replies;
+    }
     if (pill.parentElement !== home || home.lastElementChild !== pill) home.append(pill);
     const show = largeAvailable() && !large;
     if (pill.hidden === show) pill.hidden = !show;
-    const rowHidden = !show || !!strip;
+    const rowHidden = !show || !!strip || !!replies;
     if (row.hidden !== rowHidden) row.hidden = rowHidden;
   }
   function buildLargePill(){
@@ -3699,6 +3715,8 @@
     const observer = new MutationObserver(() => homeLargePill());
     observer.observe(els.composer, { childList:true, subtree:true, attributes:true, attributeFilter:['hidden'] });
     observer.observe(els.drawer, { attributes:true, attributeFilter:['class', 'data-window', 'data-fma-opener-shown'] });
+    // The greeting is drawn and taken away as one of the messages' own children.
+    if (els.msgs) observer.observe(els.msgs, { childList:true });
     observers.push(observer);
     homeLargePill();
   }
