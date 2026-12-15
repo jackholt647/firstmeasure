@@ -466,20 +466,39 @@
     };
   }
 
+  // The list opens under its tile, or above it when only that fits, and is
+  // slid sideways to stay inside the apps area: under a phone's first or
+  // last column a centred list would be cut off at the screen's edge (GP-674).
   function placeSubviewList(tile){
     const list = tile?.querySelector?.('.fm-advanced-app-subviews');
     if (!list) return;
+    const area = tile.closest('.fm-advanced-apps-scroll')?.getBoundingClientRect();
     const rect = tile.getBoundingClientRect();
     const height = list.querySelector('.fm-advanced-app-subviews-card')?.scrollHeight || list.scrollHeight || 0;
-    const viewport = root.innerHeight || document.documentElement.clientHeight || 0;
-    tile.classList.toggle('subviews-above', rect.bottom + height + 18 > viewport && rect.top - height - 18 > 0);
+    const width = list.offsetWidth || 0;
+    const viewportWidth = root.innerWidth || document.documentElement.clientWidth || 0;
+    const top = Math.max(0, area?.top || 0);
+    const bottom = Math.min(root.innerHeight || document.documentElement.clientHeight || 0, area?.bottom ?? Infinity);
+    const left = Math.max(0, area?.left || 0) + 8;
+    const right = Math.min(viewportWidth, area?.right ?? Infinity) - 8;
+    const start = rect.left + rect.width / 2 - width / 2;
+    const shift = width && right - left >= width ? Math.min(Math.max(start, left), right - width) - start : 0;
+    tile.classList.toggle('subviews-above', rect.bottom + height + 18 > bottom && rect.top - height - 18 > top);
+    list.style.setProperty('--fm-subviews-shift', `${Math.round(shift)}px`);
   }
 
   function setTileExpanded(tile, expanded){
     if (!tile) return;
     tile.classList.toggle('is-expanded', expanded);
     tile.querySelector('[data-advanced-subviews-toggle]')?.setAttribute('aria-expanded', String(expanded));
-    if (expanded) placeSubviewList(tile);
+    if (!expanded) return;
+    placeSubviewList(tile);
+    // A list that runs past the bottom of the apps area is scrolled into sight.
+    const card = tile.querySelector('.fm-advanced-app-subviews-card');
+    const scroller = tile.closest('.fm-advanced-apps-scroll');
+    if (!card || !scroller || tile.classList.contains('subviews-above')) return;
+    const below = tile.getBoundingClientRect().bottom + 8 + card.scrollHeight + 12 - scroller.getBoundingClientRect().bottom;
+    if (below > 0 && scroller.scrollHeight > scroller.clientHeight) scroller.scrollBy({ top:below, behavior:'smooth' });
   }
 
   function bindOverlay(overlay, options = {}){
@@ -533,6 +552,12 @@
         event.stopPropagation();
         call('closeOverlay');
         open(openButton.dataset.advancedSubviewOpen);
+        return;
+      }
+      // A tap anywhere else closes an open list (phones have no hover to leave).
+      if (!event.target.closest?.('.fm-advanced-app-subviews')) {
+        overlay.querySelectorAll('.fm-advanced-app-tile.is-expanded').forEach((tile) => setTileExpanded(tile, false));
+        expandedAppId = '';
       }
     }, { signal });
     overlay.addEventListener('keydown', (event) => {
@@ -1123,15 +1148,25 @@
       .fm-advanced-app-subviews-toggle{position:relative;z-index:4;display:grid;place-items:center;flex:0 0 var(--fm-advanced-chevron,14px);width:var(--fm-advanced-chevron,14px);height:calc(var(--fm-advanced-label-size,10px) * 1.15 + 8px);margin:-4px 0;padding:0;border:0;border-radius:6px;background:transparent;color:#98a2b3;font-size:max(9px,calc(var(--fm-advanced-label-size,10px) * .9));cursor:pointer;transition:transform .22s cubic-bezier(.2,.9,.2,1),background .16s ease,color .16s ease}
       .fm-advanced-app-subviews-toggle:hover,.fm-advanced-app-subviews-toggle:focus-visible{background:#f2f4f7;color:#344054;outline:none}
       /* Phones: the name and chevron sit at the foot of a taller tile */
-      .fm-advanced-apps-overlay.is-compact .fm-advanced-app-tile.has-subviews{--fm-advanced-chevron:12px;align-content:flex-end}
-      .fm-advanced-apps-overlay.is-compact .fm-advanced-app-subviews-toggle{align-self:flex-start;flex-basis:18px;width:18px;margin:-4px -6px -4px 0;font-size:11px}
-      .fm-advanced-apps-overlay.is-compact .fm-advanced-app-subviews-toggle:after{position:absolute;inset:-10px -4px -12px -2px;content:""}
+      /* Phones (GP-674): name and chevron centred together; the chevron is a round button with a finger-sized target that opens the list on a tap */
+      .fm-advanced-apps-overlay.is-compact .fm-advanced-app-tile.has-subviews{--fm-advanced-chevron:22px;justify-content:center;align-content:flex-end}
+      .fm-advanced-apps-overlay.is-compact .fm-advanced-app-subviews-toggle{align-self:flex-start;flex-basis:20px;width:20px;height:20px;margin:-3px 0 0 2px;border-radius:50%;background:#e4e7ec;color:#475467;font-size:10px;transition:transform .22s cubic-bezier(.2,.9,.2,1),background .16s ease,color .16s ease}
+      .fm-advanced-apps-overlay.is-compact .fm-advanced-app-subviews-toggle:after{position:absolute;inset:-14px -10px -16px -16px;border-radius:12px;content:""}
+      .fm-advanced-apps-overlay.is-compact .fm-advanced-app-tile.is-expanded .fm-advanced-app-subviews-toggle{background:#344054;color:#fff}
+      .fm-advanced-apps-overlay.is-compact .fm-advanced-app-subviews{width:min(280px,calc(100vw - 40px))}
+      .fm-advanced-apps-overlay.is-compact .fm-advanced-app-subviews-card{gap:2px;padding:6px;border-radius:16px;box-shadow:0 22px 48px rgba(0,0,0,.38),0 0 0 1px rgba(16,24,40,.06)}
+      .fm-advanced-apps-overlay.is-compact .fm-advanced-subview{grid-template-columns:40px minmax(0,1fr);border-radius:11px}
+      .fm-advanced-apps-overlay.is-compact .fm-advanced-subview+.fm-advanced-subview{box-shadow:0 -1px 0 #f2f4f7}
+      .fm-advanced-apps-overlay.is-compact .fm-advanced-subview-pin{width:34px;height:34px;margin-left:3px;border-radius:9px;font-size:12px}
+      .fm-advanced-apps-overlay.is-compact .fm-advanced-subview-pin:not(.is-pinned){box-shadow:inset 0 0 0 1.5px #d0d5dd}
+      .fm-advanced-apps-overlay.is-compact .fm-advanced-subview-open{min-height:46px;gap:12px;padding:10px 10px 10px 6px;font-size:15px;font-weight:800}
+      .fm-advanced-apps-overlay.is-compact .fm-advanced-subview-open i{width:20px;flex-basis:20px;font-size:15px}
       /* A closed list waits inside its tile, so it adds no blank space to scroll into under the last row */
       .fm-advanced-apps-overlay.is-compact .fm-advanced-app-subviews{transition:visibility 0s linear .2s,top 0s linear .2s,bottom 0s linear .2s,opacity .16s ease,transform .24s cubic-bezier(.2,.9,.2,1)}
       .fm-advanced-apps-overlay.is-compact .fm-advanced-app-tile.has-subviews:not(.is-expanded):not(:has(:focus-visible)) .fm-advanced-app-subviews{top:auto;bottom:0}
-      .fm-advanced-app-subviews{position:absolute;z-index:7;left:50%;top:calc(100% + 8px);width:max(190px,min(250px,var(--fm-advanced-tile-size,120px)));visibility:hidden;opacity:0;pointer-events:none;transform:translate(-50%,-8px) scale(.96);transform-origin:50% 0;transition:visibility 0s linear .2s,opacity .16s ease,transform .24s cubic-bezier(.2,.9,.2,1)}
+      .fm-advanced-app-subviews{position:absolute;z-index:7;left:50%;top:calc(100% + 8px);width:max(190px,min(250px,var(--fm-advanced-tile-size,120px)));visibility:hidden;opacity:0;pointer-events:none;transform:translate(calc(-50% + var(--fm-subviews-shift,0px)),-8px) scale(.96);transform-origin:50% 0;transition:visibility 0s linear .2s,opacity .16s ease,transform .24s cubic-bezier(.2,.9,.2,1)}
       .fm-advanced-app-subviews:before{position:absolute;left:0;right:0;top:-10px;height:10px;content:""}
-      .fm-advanced-app-tile.subviews-above .fm-advanced-app-subviews{top:auto;bottom:calc(100% + 8px);transform:translate(-50%,8px) scale(.96);transform-origin:50% 100%}
+      .fm-advanced-app-tile.subviews-above .fm-advanced-app-subviews{top:auto;bottom:calc(100% + 8px);transform:translate(calc(-50% + var(--fm-subviews-shift,0px)),8px) scale(.96);transform-origin:50% 100%}
       .fm-advanced-app-tile.subviews-above .fm-advanced-app-subviews:before{top:auto;bottom:-10px}
       .fm-advanced-app-subviews-card{display:grid;gap:2px;padding:6px;border:1px solid #eaecf0;border-radius:12px;background:#fff;box-shadow:0 18px 38px rgba(0,0,0,.3)}
       .fm-advanced-subview{display:grid;grid-template-columns:28px minmax(0,1fr);align-items:center;gap:2px;border-radius:9px;opacity:0;transform:translateY(-4px);transition:opacity .16s ease,transform .22s cubic-bezier(.2,.9,.2,1),background .14s ease}
@@ -1154,11 +1189,11 @@
       .fm-advanced-subview-open:focus-visible{box-shadow:inset 0 0 0 2px rgba(53,56,205,.42)}
       .fm-advanced-app-tile.is-expanded .fm-advanced-app-subviews-toggle{transform:rotate(180deg);color:#344054}
       .fm-advanced-app-tile.is-expanded .fm-advanced-app-subviews,
-      .fm-advanced-app-tile.has-subviews:has(:focus-visible) .fm-advanced-app-subviews{visibility:visible;opacity:1;pointer-events:auto;transform:translate(-50%,0) scale(1);transition-delay:0s}
+      .fm-advanced-app-tile.has-subviews:has(:focus-visible) .fm-advanced-app-subviews{visibility:visible;opacity:1;pointer-events:auto;transform:translate(calc(-50% + var(--fm-subviews-shift,0px)),0) scale(1);transition-delay:0s}
       .fm-advanced-app-tile.is-expanded .fm-advanced-subview,
       .fm-advanced-app-tile.has-subviews:focus-within .fm-advanced-subview{opacity:1;transform:none;transition-delay:calc(var(--i,0) * 35ms + 40ms)}
       @media(hover:hover) and (pointer:fine){
-        .fm-advanced-app-tile.has-subviews:hover .fm-advanced-app-subviews{visibility:visible;opacity:1;pointer-events:auto;transform:translate(-50%,0) scale(1);transition-delay:0s}
+        .fm-advanced-app-tile.has-subviews:hover .fm-advanced-app-subviews{visibility:visible;opacity:1;pointer-events:auto;transform:translate(calc(-50% + var(--fm-subviews-shift,0px)),0) scale(1);transition-delay:0s}
         .fm-advanced-app-tile.has-subviews:hover .fm-advanced-subview{opacity:1;transform:none;transition-delay:calc(var(--i,0) * 35ms + 40ms)}
         .fm-advanced-app-tile.has-subviews:hover .fm-advanced-app-subviews-toggle{transform:rotate(180deg);color:#344054}
       }
