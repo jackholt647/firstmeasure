@@ -312,7 +312,9 @@
 
 /* Summary */
 .crm-ov-summary{container-type:inline-size;container-name:crm-ov-sum}
-.crm-ov-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;align-content:start}
+/* Given more height than they need, the tiles grow (to 120 px each) and the rest is shared above and below them, never
+   left empty under them. */
+.crm-ov-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));grid-auto-rows:minmax(auto,120px);gap:8px;align-content:safe center;height:100%}
 .crm-ov-stat{display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid var(--crm-line,#eaecf0);border-radius:12px;min-width:0}
 .crm-ov-stat-icon{width:32px;height:32px;flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:9px;background:var(--fm-surface-muted,#f2f4f7);color:var(--crm-muted,#667085)}
 .crm-ov-stat.is-won .crm-ov-stat-icon{background:#ecfdf3;color:#067647}
