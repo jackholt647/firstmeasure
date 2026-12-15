@@ -65,5 +65,26 @@ test('Financials, Communications, Payroll and the Call Center declare their sub-
 test('the left-column pins read an app\'s sub-tabs after its manifest subviews', () => {
   const pins = read('left-column-pins/left-column-pins.js');
   assert.match(pins, /root\.AppChrome\?\.subtabs\?\.\(id\)/);
-  assert.match(pins, /const declared = \[\.\.\.listed, \.\.\.subtabs\.filter/);
+  assert.match(pins, /const declared = orderSubviews\(id, \[\.\.\.listed, \.\.\.subtabs\.filter/);
+});
+
+// GP-638: Scheduling's Calendar, Routing and Gantt are sub-tabs like My Projects' views: listed under Scheduling in
+// More apps, each pinnable on its own, and a pinned one stands alone (no view switch) titled with its name.
+test('Scheduling declares Calendar, Routing and Gantt as its sub-tabs and honours a pinned view', () => {
+  const scheduling = read('apps/scheduling/app.js');
+  assert.match(scheduling, /if \(!crewMode\) window\.AppChrome\?\.registerSubtabs\?\.\(SCHEDULING_APP_ID, \{ param:'scheduleView', icon:'fa-calendar-days', items:\(\) => scheduleSurfaceItems\(\) \}\);/);
+  assert.match(scheduling, /const SCHEDULING_APP_ID = 'portal\.scheduling';/);
+  assert.match(scheduling, /\{ id:'calendar', title:scheduleTerm\('scheduling\.calendar_view', 'Calendar'\)[\s\S]*?\{ id:'appointment_schedule', title:routingViewLabel\(\)[\s\S]*?\{ id:'gantt', title:scheduleTerm\('scheduling\.gantt_view', 'Timeline'\)[\s\S]*?\.filter\(\(item\) => scheduleSurfaceEnabled\(item\.id\)\)/,
+    'Gantt and Routing are offered only while their app flags are on');
+  // The pin rule comes from left-column-pins.js; Scheduling never codes it.
+  assert.match(scheduling, /leftColumnPins\(\)\?\.standalone\?\.\(SCHEDULING_APP_ID, route\)/);
+  assert.match(scheduling, /leftColumnPins\(\)\?\.pinnedOut\?\.\(SCHEDULING_APP_ID\)/);
+  assert.match(scheduling, /&& scheduleSurfaceShown\(scheduleSurfaceOf\(view\)\);/, 'a pinned-out view is never opened, defaulted to or restored');
+  assert.match(scheduling, /const surfaces = scheduleSurfaceItems\(\)\.filter\(\(item\) => scheduleSurfaceShown\(item\.id\)\)/, 'the header switch draws only the views offered here');
+  assert.match(scheduling, /title:aloneItem && !shownTitle\.startsWith\(aloneItem\.title\) \? `\$\{aloneItem\.title\} · \$\{shownTitle\}` : shownTitle/);
+  assert.match(scheduling, /window\.addEventListener\('fm:app-subviews:updated'/);
+  // `calendar` is a scheduleView the route keeps, so the Calendar pin's link matches while it stands alone.
+  assert.match(read('apps/firstmate-apps-manifest.js'), /scheduling: \{ scheduleView:\{ default:'week', values:\[[^\]]*'calendar'\]/);
+  assert.match(scheduling, /if \(CALENDAR_VIEWS\.includes\(patch\.scheduleView\) && standaloneScheduleSurface\(\) === 'calendar'\) patch = \{ \.\.\.patch, scheduleView:'calendar' \};/);
+  assert.doesNotMatch(read('left-column-pins/left-column-pins.js'), /portal\.scheduling/, 'no launcher case');
 });

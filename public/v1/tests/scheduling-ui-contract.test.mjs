@@ -251,7 +251,7 @@ test('scheduling calendars expose a routed four-day view between day and week', 
   assert.match(projectScheduleSource, /const scheduleShortRangeDays = \(\) => \(scheduleIsWidget\(\) \? 3 : 4\);/);
   assert.match(projectScheduleSource, /shortRangeDayCount: mobileLayout \? 3 : scheduleShortRangeDays\(\)/);
   assert.match(projectScheduleSource, /scheduleViewMode === '4day' \? scheduleShortRangeDays\(\) : 1/);
-  assert.match(appsManifestSource, /values:\['day','4day','week','month','appointment_schedule','gantt'\]/);
+  assert.match(appsManifestSource, /values:\['day','4day','week','month','appointment_schedule','gantt','calendar'\]/);
 });
 
 test('a phone opens the schedules on three days unless a view was chosen; Materials places deliveries in Month', () => {
@@ -310,10 +310,11 @@ test('project scheduling mode uses branch-configurable Routing terminology', asy
   assert.match(platformSchedulingSource, /Object\.fromEntries\(Object\.entries\(\{ \.\.\.defaultLabels, \.\.\.inputLabels \}\)/);
   assert.match(projectScheduleSource, /terminology\('scheduling\.routing_view', window\.PlatformScheduling\?\.labelFor\?\.\(scheduleCachedConfig, 'ui', 'routing_mode'\) \|\| 'Routing'\)/);
   assert.match(projectScheduleSource, /\['scheduling', routingLabel\]/);
-  assert.match(schedulingSource, /\{ id:'routing', label:routingLabel, icon:'fa-route', active:viewMode === 'appointment_schedule', attrs:'data-dash-view="appointment_schedule"' \}/);
+  assert.match(schedulingSource, /return scheduleTerm\('scheduling\.routing_view', window\.PlatformScheduling\?\.labelFor\?\.\(schedulingConfig, 'ui', 'routing_mode'\) \|\| 'Routing'\);/);
+  assert.match(schedulingSource, /\{ id:'appointment_schedule', title:routingViewLabel\(\), icon:'fa-route' \}/);
   assert.match(schedulingSource, /\['month', terminology\('scheduling\.month_view', 'Month'\), 'M'\]/);
   assert.match(schedulingSource, /viewMode === 'appointment_schedule'[\s\S]*?renderAppointmentSchedule\(\)/);
-  assert.match(schedulingSource, /\['day','4day','week','month','appointment_schedule','gantt'\]\.includes\(route\.scheduleView\)/);
+  assert.match(schedulingSource, /\['day','4day','week','month','appointment_schedule','gantt'\]\.includes\(routeNamed\)/);
   assert.match(companySettingsSource, /data-configuration-pane="terminology"/);
   assert.match(terminologyEditorSource, /data-term="\$\{escapeHtml\(row\.id\)\}"/);
   assert.match(terminologyEditorSource, /branchModules\.save\(orgId,branchId,'variable_mappings'/);
@@ -1746,7 +1747,8 @@ test('GP-539: the waiting column slides in and out (transform and opacity), neve
 test('GP-494: view, Show chips and the waiting column are remembered per person, in their account', () => {
   // Every change goes to the person's own scheduling preferences (account + this browser), never a per-browser key only.
   assert.doesNotMatch(schedulingSource, /writeSchedulePref\(/);
-  assert.match(schedulingSource, /scheduleStateTouched = true;\n\s*persistSchedulePreference\(\{ view:viewMode \}\);/);
+  // GP-638: a view standing alone from its pin is never remembered as the view; the calendar's range is kept for Calendar.
+  assert.match(schedulingSource, /scheduleStateTouched = true;\n[\s\S]{0,300}?persistSchedulePreference\(\{ \.\.\.\(standaloneScheduleSurface\(\) \? \{\} : \{ view:viewMode \}\), \.\.\.\(CALENDAR_VIEWS\.includes\(viewMode\) \? \{ calendar_view:viewMode \} : \{\}\) \}\);/);
   assert.match(schedulingSource, /persistSchedulePreference\(\{ types:typesValue \|\| '' \}\);/);
   assert.match(schedulingSource, /persistSchedulePreference\(\{ rail_open:railChoice \}\);/);
   assert.match(schedulingSource, /persistSchedulePreference\(\{ rail_collapsed:rail \}\);/);
