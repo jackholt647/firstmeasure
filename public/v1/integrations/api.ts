@@ -301,6 +301,41 @@ export const registerIntegrationsApi: FastifyPluginAsync = async (app) => {
       return page("Google Local Services Ads was not connected", message.replace(/[<>&"]/g, ""), false);
     }
   });
+  // Google Calendar two-way sync (integrations/google-calendar.ts, docs/architecture/google-calendar-sync.md). Each
+  // person manages their own calendar, so no company permission is needed: only the switch. Like Google LSA, the
+  // OAuth callback is one URL and its state names the organization and the person.
+  const gcal = () => import("./google-calendar.js");
+  const gcalAuth = async (request: FastifyRequest) =>
+    requirePlatformAuth(request, {
+      orgId: String(object(request.params).orgId),
+      capability: "platform.google_calendar",
+      csrf: request.method !== "GET",
+    });
+  app.get(`${prefix}/google-calendar`, async (r) => (await gcal()).calendarState(await gcalAuth(r)));
+  app.post(`${prefix}/google-calendar`, async (r) => (await gcal()).connectCalendar(await gcalAuth(r), r.body));
+  app.patch(`${prefix}/google-calendar`, async (r) => ({ account: await (await gcal()).updateCalendar(await gcalAuth(r), r.body) }));
+  app.delete(`${prefix}/google-calendar`, async (r) => (await gcal()).disconnectCalendar(await gcalAuth(r)));
+  app.post(`${prefix}/google-calendar/authorize`, async (r) => (await gcal()).beginAuthorization(await gcalAuth(r)));
+  app.post(`${prefix}/google-calendar/sync`, async (r) => (await gcal()).syncNow(await gcalAuth(r)));
+  app.get(`${prefix}/google-calendar/sample/events`, async (r) => (await gcal()).listSampleEvents(await gcalAuth(r)));
+  app.post(`${prefix}/google-calendar/sample/events`, async (r) => (await gcal()).saveSampleEvent(await gcalAuth(r), "", r.body));
+  app.patch(`${prefix}/google-calendar/sample/events/:eventId`, async (r) => (await gcal()).saveSampleEvent(await gcalAuth(r), String(object(r.params).eventId), r.body));
+  app.delete(`${prefix}/google-calendar/sample/events/:eventId`, async (r) => (await gcal()).deleteSampleEvent(await gcalAuth(r), String(object(r.params).eventId)));
+  app.get(`/google-calendar/oauth/callback`, async (r, reply) => {
+    const q = object(r.query), page = (title: string, message: string, ok: boolean) => reply.type("text/html").header("Cache-Control", "no-store").send(
+      `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title><body style="font:15px system-ui;margin:40px;color:#101828"><h1 style="font-size:20px">${title}</h1><p>${message}</p><script>try{window.opener&&window.opener.postMessage({type:${JSON.stringify(ok ? "fm-google-calendar-connected" : "fm-google-calendar-error")}},location.origin)}catch(e){}${ok ? "setTimeout(function(){window.close()},1500)" : ""}</script></body>`);
+    if (q.error) return page("Google sign-in was cancelled", "Nothing was connected. You can close this window and try again from Settings.", false);
+    try {
+      const m = await gcal(), state = String(q.state || "");
+      const orgId = await m.authorizationOrganization(state);
+      const a = await requirePlatformAuth(r, { orgId, capability: "platform.google_calendar" });
+      await m.completeAuthorization(a, state, String(q.code || ""));
+      return page("Google Calendar connected", "Your schedule will appear in Google Calendar within a couple of minutes. You can close this window.", true);
+    } catch (error) {
+      const message = error instanceof PlatformError ? error.message : "The connection could not be finished. Start again from Settings.";
+      return page("Google Calendar was not connected", message.replace(/[<>&"]/g, ""), false);
+    }
+  });
   const stop = startIntegrationScheduler();
   app.addHook("onClose", async () => stop());
 };

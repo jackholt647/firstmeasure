@@ -84,6 +84,8 @@ const definitions: CapabilityDefinition[] = [
   { key: "platform.my_settings", kind: "feature", label: "My Settings", description: "Personal language and appearance preferences in Settings.", requires: ["platform.expanded_access"] },
   { key: "platform.left_column_settings", kind: "feature", label: "Personal Left Column Settings", category: "Platform & Appearance", description: "Show personal left-column width, tabs, resizing and layout controls in My Settings." },
   { key: "platform.connections", kind: "feature", label: "Connections", category: "Platform & Appearance", description: "External connections, credentials, published data, webhooks and connection automations." },
+  // docs/architecture/google-calendar-sync.md. On by default; it shows only in Settings › Connections, so Connections must be on too.
+  { key: "platform.google_calendar", kind: "feature", parent: "platform.connections", label: "Google Calendar Sync", category: "Platform & Appearance", description: "Each person can connect their Google account in Settings › Connections and keep their schedule and a Google calendar in step both ways." },
   { key: "platform.company_extended_palette", kind: "feature", label: "Extended Company Palette", description: "Supporting brand colors and palette generation.", requires: ["platform.expanded_access"] },
   { key: "platform.company_business_address", kind: "feature", label: "Company Business Address", description: "Business address fields in company settings.", requires: ["platform.expanded_access"] },
   { key: "platform.company_advanced_logos", kind: "feature", label: "Advanced Company Logos", description: "Alternate logos and advanced logo appearance controls.", requires: ["platform.expanded_access"] },

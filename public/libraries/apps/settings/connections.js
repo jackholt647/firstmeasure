@@ -199,7 +199,14 @@
       current = null;
       shell();
       root.querySelector("[data-main]").innerHTML =
-        `<header class="ic-header"><div><h2>Connections</h2><p class="ic-muted">Bring your tools, data, and workflows together.</p></div><button class="ic-primary" data-new>＋ New connection</button></header><input class="ic-search" data-search aria-label="Search connections" placeholder="Search your connections…">`;
+        `<header class="ic-header"><div><h2>Connections</h2><p class="ic-muted">Bring your tools, data, and workflows together.</p></div><button class="ic-primary" data-new>＋ New connection</button></header><div data-builtin></div><input class="ic-search" data-search aria-label="Search connections" placeholder="Search your connections…">`;
+      // Google Calendar sync (platform.google_calendar, docs/architecture/google-calendar-sync.md): built in, per person.
+      if (window.PlatformAPI?.appFlags?.has?.("platform", "google_calendar")) {
+        const builtin = root.querySelector("[data-builtin]");
+        builtin.innerHTML = `<div class="ic-grid" style="margin-bottom:16px"><button class="ic-card" data-google-calendar><div class="ic-brand"><span class="ic-logo" aria-hidden="true"><i class="fa-regular fa-calendar"></i></span><h3>Google Calendar</h3></div><p class="ic-muted">Keep your schedule and a Google calendar in step, both ways.</p><span class="ic-badge" data-google-calendar-badge>Your calendar</span></button></div>`;
+        builtin.querySelector("[data-google-calendar]").onclick = () => googleCalendarView();
+        calendarCall(orgId, "GET", "").then((r) => { const b = builtin.querySelector("[data-google-calendar-badge]"); if (!b) return; const a = r.account; b.textContent = !a ? "Not connected" : a.status === "authorizing" ? "Finish signing in" : !a.enabled ? "Paused" : a.lastError ? "Needs attention" : "Syncing"; b.classList.toggle("active", !!a && a.enabled && !a.lastError); }).catch(() => undefined);
+      }
       const content = root.querySelector("[data-content]");
       const cards = (query) => {
         const filtered = items.filter((c) =>
@@ -222,6 +229,18 @@
       root.querySelector("[data-main] [data-new]").onclick = guarded(() =>
         setup("setup"),
       );
+    }
+    let calendarController = null;
+    function googleCalendarView() {
+      current = null;
+      shell();
+      root.querySelector("[data-main]").innerHTML = `<button data-back>← All connections</button><header class="ic-header" style="margin-top:20px"><div class="ic-brand"><span class="ic-logo" aria-hidden="true"><i class="fa-regular fa-calendar"></i></span><div><h2>Google Calendar</h2><p class="ic-muted">Your schedule in Google Calendar, and changes made there back in FirstMate.</p></div></div></header>`;
+      root.querySelector("[data-back]").onclick = () => { calendarController?.destroy(); calendarController = null; refresh().catch((e) => status(e.message, true)); };
+      const host = document.createElement("div");
+      host.className = "ls";
+      root.querySelector("[data-content]").append(host);
+      calendarController?.destroy();
+      calendarController = mountGoogleCalendar(host, { orgId, status });
     }
     async function setup(key, prompt = "") {
       shell(true);
@@ -587,6 +606,100 @@
   async function lsaCall(orgId,method,path,body){
     const response=await fetch(`/v1/integrations/organizations/${enc(orgId)}/google-lsa${path}`,{method,credentials:"same-origin",headers:{...(body!==undefined?{"Content-Type":"application/json"}:{}),...(method!=="GET"?{"X-CSRF-Token":csrfToken()}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
     const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.message||"Could not complete this request.");return result;
+  }
+  // Google Calendar two-way sync (integrations/google-calendar.ts). Each person connects their own Google account;
+  // FirstMate makes a calendar there and keeps it in step with the events they are on. A sample calendar stands in for
+  // Google on dev hosts, with a small editor that plays the part of Google Calendar.
+  async function calendarCall(orgId,method,path,body){
+    const response=await fetch(`/v1/integrations/organizations/${enc(orgId)}/google-calendar${path}`,{method,credentials:"same-origin",headers:{...(body!==undefined?{"Content-Type":"application/json"}:{}),...(method!=="GET"?{"X-CSRF-Token":csrfToken()}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
+    const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.message||"Could not complete this request.");return result;
+  }
+  function mountGoogleCalendar(body,{orgId,status}){
+    let state=null,disposed=false,samples=[],editing=null;
+    const ago=v=>{if(!v)return"not yet";const s=Math.round((Date.now()-Date.parse(v))/1000);return s<60?"just now":s<3600?`${Math.round(s/60)} min ago`:s<86400?`${Math.round(s/3600)} h ago`:new Date(v).toLocaleString();};
+    const pill=(tone,label)=>`<span class="ls-badge" data-tone="${esc(tone)}">${esc(label)}</span>`;
+    const local=v=>{if(!v)return"";const d=new Date(v);if(isNaN(d))return"";const p=n=>String(n).padStart(2,"0");return`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;};
+    const when=e=>{const s=e.start||{},en=e.end||{};if(s.date)return`${s.date}${en.date&&en.date!==s.date?` – ${en.date} (all day)`:" (all day)"}`;const a=new Date(s.dateTime),b=new Date(en.dateTime);return`${a.toLocaleString([], {weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})} – ${b.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}`;};
+    const userNotes=d=>{const t=String(d||""),i=t.indexOf("──────── FirstMate ────────");return(i>=0?t.slice(0,i):t).trim();};
+    const act=async(button,label,work)=>{const done=busyButton(button,label);status("");try{await work();}catch(error){status(error.message,true);}finally{done();}};
+    const openGoogle=url=>{const w=window.open(url,"fm-google-calendar","width=520,height=680");if(!w)location.assign(url);};
+    const eventsChoice=(value,canAll)=>`<div class="ls-fields"><label>What goes to Google<select data-gcal-events><option value="mine"${value!=="all"?" selected":""}>Events I'm on</option>${canAll?`<option value="all"${value==="all"?" selected":""}>Every event I can see</option>`:""}</select></label></div>`;
+    const sampleEditor=()=>{
+      const e=editing&&editing!=="new"?samples.find(x=>x.id===editing):null,allDay=!!e?.start?.date;
+      return `<form class="ls-fields" data-gcal-form style="display:grid;gap:8px;margin-top:10px;padding:12px;border:1px solid var(--ls-line);border-radius:10px">
+        <strong>${e?"Change this event in “Google”":"Add an event in “Google”"}</strong>
+        <label>Title<input name="summary" value="${esc(e?.summary||"")}" required></label>
+        <label class="ls-check"><input type="checkbox" name="allDay"${allDay?" checked":""}><span>All day</span></label>
+        <label>Starts<input name="start" type="${allDay?"date":"datetime-local"}" value="${esc(allDay?e.start.date:local(e?.start?.dateTime||new Date(Date.now()+86400000).setMinutes(0,0,0)))}" required></label>
+        <label>Ends<input name="end" type="${allDay?"date":"datetime-local"}" value="${esc(allDay?e.end.date:local(e?.end?.dateTime||new Date(Date.now()+90000000).setMinutes(0,0,0)))}" required></label>
+        <label>Notes<textarea name="description" rows="3">${esc(userNotes(e?.description))}</textarea></label>
+        ${e?`<p class="ls-meta">FirstMate's part of the description stays as it is.</p>`:""}
+        <div class="ls-actions"><button class="ls-btn primary" type="submit">Save in “Google”</button><button class="ls-btn quiet" type="button" data-gcal-cancel>Cancel</button></div></form>`;
+    };
+    const render=()=>{
+      if(disposed||!body.isConnected)return;
+      const a=state?.account,configured=!!state?.configured?.oauth;
+      if(!a){
+        body.innerHTML=`<div class="ls-section" style="border-top:0">
+          <p>Connect your Google account and FirstMate adds a calendar to it with the events you're on: jobs, appointments, deliveries and anything else on your schedule. Each event carries its project, customer, people and a link back to FirstMate.</p>
+          <p class="ls-meta" style="margin-top:8px">Change an event's title, time or notes in Google and FirstMate is updated, with the same checks as a change made here. Events you add to that calendar in Google come onto your FirstMate schedule. FirstMate can only see and change the calendar it makes, never your other calendars.</p>
+          <div style="margin:14px 0">${eventsChoice("mine",state?.canSyncAll)}</div>
+          <div class="ls-actions">${configured?`<button type="button" class="ls-btn primary" data-gcal-connect><i class="fa-brands fa-google" aria-hidden="true"></i>Sign in with Google</button>`:""}${state?.samplesAllowed?`<button type="button" class="ls-btn${configured?"":" primary"}" data-gcal-sample>Try with a sample calendar</button>`:""}</div>
+          ${configured?"":`<p class="ls-meta" style="margin-top:8px">Signing in with Google isn't set up on this server yet${state?.samplesAllowed?". A sample calendar shows how the sync works.":"."}</p>`}</div>`;
+      }else{
+        const c=a.counts||{},tone=a.status==="authorizing"?["attention","Waiting for Google sign-in"]:!a.enabled?["off","Paused"]:a.lastError?["attention","Needs attention"]:["connected","Syncing"];
+        body.innerHTML=`<div class="ls-section" style="border-top:0"><div class="ls-item"><div class="ls-item-main">
+          <div class="ls-item-title"><strong>${esc(a.calendarName||"Google Calendar")}</strong>${a.mode==="sample"?pill("muted","Sample calendar"):""}${pill(...tone)}</div>
+          <p class="ls-meta">${a.googleEmail&&a.mode==="google"?`Google account ${esc(a.googleEmail)} · `:""}${esc(c.linked||0)} events in step · ${esc(c.out||0)} sent, ${esc(c.in||0)} changes from Google${c.undone?`, ${esc(c.undone)} undone`:""} · synced ${esc(ago(a.lastSyncAt))}</p>
+          ${a.lastError?`<p class="ls-error">${esc(a.lastError)}</p>`:""}
+          ${a.calendarUrl?`<p class="ls-meta"><a href="${esc(a.calendarUrl)}" target="_blank" rel="noopener">Open in Google Calendar</a></p>`:""}
+          <div style="margin-top:10px">${eventsChoice(a.events,state?.canSyncAll)}</div>
+          ${state?.canEdit?"":`<p class="ls-meta">You can't change the schedule, so changes made in Google are undone and events added there stay in Google.</p>`}
+        </div><div class="ls-item-actions">${a.status==="authorizing"?`<button type="button" class="ls-btn primary" data-gcal-reauth>Sign in with Google</button>`:a.enabled?`<button type="button" class="ls-btn" data-gcal-sync>Sync now</button><button type="button" class="ls-btn" data-gcal-pause>Pause</button>`:`<button type="button" class="ls-btn primary" data-gcal-resume>Resume</button>`}${a.mode==="google"&&a.status!=="authorizing"?`<button type="button" class="ls-btn" data-gcal-reauth>Reconnect</button>`:""}<button type="button" class="ls-btn quiet" data-gcal-remove>Disconnect</button></div></div>
+          ${(a.notices||[]).length?`<div style="margin-top:12px"><p class="ls-label">Recent notes</p>${a.notices.slice().reverse().map(n=>`<p class="ls-meta">${esc(ago(n.at))}: ${esc(n.message)}</p>`).join("")}</div>`:""}</div>
+          ${a.mode==="sample"?`<div class="ls-section"><div class="ls-section-head"><p class="ls-label">The sample calendar, as Google shows it</p><button type="button" class="ls-btn" data-gcal-add>Add an event in “Google”</button></div>
+            <p class="ls-meta">This stands in for Google Calendar on this development server. Change or add an event here, then Sync now (or wait two minutes) and check the schedule.</p>
+            ${editing==="new"?sampleEditor():""}
+            <div class="ls-items">${samples.length?samples.map(e=>`<div class="ls-item" data-gcal-sample-row="${esc(e.id)}"><div class="ls-item-main"><div class="ls-item-title"><strong>${esc(e.summary||"(no title)")}</strong>${e.extendedProperties?.private?.fm_event?pill("muted","From FirstMate"):pill("connected","Made in Google")}</div><p class="ls-meta">${esc(when(e))}${e.location?` · ${esc(e.location)}`:""}</p>${userNotes(e.description)?`<p class="ls-meta">${esc(userNotes(e.description))}</p>`:""}${editing===e.id?sampleEditor():""}</div><div class="ls-item-actions"><button type="button" class="ls-btn" data-gcal-edit>Change</button><button type="button" class="ls-btn quiet" data-gcal-delete>Delete</button></div></div>`).join(""):`<p class="ls-meta">Nothing yet. Events you're on appear here after the first sync.</p>`}</div></div>`:""}`;
+      }
+      const patch=b=>calendarCall(orgId,"PATCH","",{...b,expectedRevision:a?.revision});
+      body.querySelector("[data-gcal-connect]")?.addEventListener("click",e=>act(e.currentTarget,"Opening Google…",async()=>{const r=await calendarCall(orgId,"POST","",{mode:"google",events:body.querySelector("[data-gcal-events]")?.value||"mine"});await load();if(r.authorizeUrl)openGoogle(r.authorizeUrl);}));
+      body.querySelector("[data-gcal-sample]")?.addEventListener("click",e=>act(e.currentTarget,"Connecting…",async()=>{await calendarCall(orgId,"POST","",{mode:"sample",events:body.querySelector("[data-gcal-events]")?.value||"mine"});await calendarCall(orgId,"POST","/sync",{});await load();}));
+      body.querySelector("[data-gcal-reauth]")?.addEventListener("click",e=>act(e.currentTarget,"Opening Google…",async()=>{openGoogle((await calendarCall(orgId,"POST","/authorize",{})).url);}));
+      body.querySelector("[data-gcal-sync]")?.addEventListener("click",e=>act(e.currentTarget,"Syncing…",async()=>{const r=await calendarCall(orgId,"POST","/sync",{});await load();if(r.result?.busy)status("A sync is already running. It finishes in a moment.");}));
+      body.querySelector("[data-gcal-pause]")?.addEventListener("click",e=>act(e.currentTarget,"Pausing…",async()=>{await patch({enabled:false});await load();}));
+      body.querySelector("[data-gcal-resume]")?.addEventListener("click",e=>act(e.currentTarget,"Resuming…",async()=>{await patch({enabled:true});await calendarCall(orgId,"POST","/sync",{});await load();}));
+      if(a)body.querySelector("[data-gcal-events]")?.addEventListener("change",e=>act(null,"",async()=>{await patch({events:e.target.value});await calendarCall(orgId,"POST","/sync",{});await load();}));
+      body.querySelector("[data-gcal-remove]")?.addEventListener("click",e=>act(e.currentTarget,"Disconnecting…",async()=>{
+        const ok=await (window.PlatformUI?.confirm?window.PlatformUI.confirm("Stop syncing with Google Calendar? Your FirstMate schedule stays as it is. The calendar stays in your Google account until you delete it there.",{title:"Disconnect Google Calendar",okLabel:"Disconnect"}):Promise.resolve(window.confirm("Stop syncing with Google Calendar?")));
+        if(!ok)return;await calendarCall(orgId,"DELETE","");editing=null;await load();}));
+      body.querySelector("[data-gcal-add]")?.addEventListener("click",()=>{editing="new";render();});
+      body.querySelectorAll("[data-gcal-sample-row]").forEach(row=>{const key=row.dataset.gcalSampleRow;
+        row.querySelector("[data-gcal-edit]")?.addEventListener("click",()=>{editing=key;render();});
+        row.querySelector("[data-gcal-delete]")?.addEventListener("click",e=>act(e.currentTarget,"Deleting…",async()=>{await calendarCall(orgId,"DELETE",`/sample/events/${enc(key)}`);await load();}));});
+      const form=body.querySelector("[data-gcal-form]");
+      if(form){
+        form.querySelector("[data-gcal-cancel]").onclick=()=>{editing=null;render();};
+        form.elements.allDay.onchange=()=>{const t=form.elements.allDay.checked?"date":"datetime-local";for(const n of ["start","end"]){const v=form.elements[n].value;form.elements[n].type=t;form.elements[n].value=t==="date"?v.slice(0,10):v.length===10?`${v}T09:00`:v;}};
+        form.onsubmit=ev=>{ev.preventDefault();const f=form.elements,allDay=f.allDay.checked;
+          const e=editing!=="new"?samples.find(x=>x.id===editing):null,footer=String(e?.description||"").indexOf("──────── FirstMate ────────");
+          const description=f.description.value.trim()+(e&&footer>=0?`\n\n${String(e.description).slice(footer)}`:"");
+          act(form.querySelector("[type=submit]"),"Saving…",async()=>{
+            const payload={summary:f.summary.value,description,allDay,start:allDay?f.start.value:new Date(f.start.value).toISOString(),end:allDay?f.end.value:new Date(f.end.value).toISOString()};
+            if(editing==="new")await calendarCall(orgId,"POST","/sample/events",payload);else await calendarCall(orgId,"PATCH",`/sample/events/${enc(editing)}`,payload);
+            editing=null;await load();status("Saved in the sample calendar. Sync now to send it to FirstMate.");});};
+      }
+    };
+    async function load(){
+      try{state=await calendarCall(orgId,"GET","");samples=state.account?.mode==="sample"?(await calendarCall(orgId,"GET","/sample/events")).events:[];}
+      catch(error){state=state||{};status(error.message,true);}
+      render();
+    }
+    const onMessage=e=>{if(e.origin===location.origin&&/^fm-google-calendar-/.test(String(e.data?.type||"")))load();};
+    window.addEventListener("message",onMessage);
+    body.innerHTML='<p class="ls-meta">Loading…</p>';load();
+    const timer=setInterval(()=>{if(!disposed&&body.isConnected&&!editing&&!body.querySelector(":focus"))load();else if(!body.isConnected)clearInterval(timer);},60000);
+    return {destroy(){disposed=true;clearInterval(timer);window.removeEventListener("message",onMessage);},refresh:load};
   }
   const adsId=v=>String(v||"").replace(/(\d{3})(\d{3})(\d{4})/,"$1-$2-$3");
   const LEAD_SETUPS={
