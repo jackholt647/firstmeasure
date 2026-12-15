@@ -1,10 +1,11 @@
 import { can, hasAppAccess, hasPermission, canUseScopedPermission, hasResourcePermission, type PlatformAuthContext } from "../auth.js";
 import { isCapabilityEnabled } from "../capabilities.js";
 import { forbidden, badRequest } from "../errors.js";
-import type { AccessPolicy, AppGrant, ExecutionKind, PublicationContext, SystemGrant, TargetRef } from "./contracts.js";
+import type { AccessPolicy, AppGrant, ClientGrant, ExecutionKind, PublicationContext, SystemGrant, TargetRef } from "./contracts.js";
 
 const issuedGrants = new WeakSet<object>();
 const issuedAppGrants = new WeakSet<object>();
+const issuedClientGrants = new WeakSet<object>();
 
 export function userPublicationContext(auth: PlatformAuthContext, options: Partial<Pick<PublicationContext, "projectId" | "executionKind" | "mode" | "invocationId">> = {}): PublicationContext {
   return { auth, organizationId: auth.orgId, branchId: auth.branchId, executionKind: "api", mode: "evaluate", ...options };
@@ -30,12 +31,33 @@ export function appPublicationContext(auth: PlatformAuthContext, input: { appId:
   return { auth, organizationId: auth.orgId, branchId: auth.branchId, ...(input.projectId ? { projectId: input.projectId } : {}), executionKind: "app", mode: input.mode || "evaluate", ...(input.invocationId ? { invocationId: input.invocationId } : {}), app: grant };
 }
 
+/**
+ * An outside agent or program connected through the FirstMate API, acting as the person who made the connection
+ * (docs/architecture/api-access.md). The grant only removes: a read-only scope refuses writes, and a restricted
+ * operation is refused unless FirstMate staff opened it for the organization (both in `authorizeAction`). The grant
+ * cannot be built from JSON, and a context that says `client` without one is refused.
+ */
+export function clientPublicationContext(auth: PlatformAuthContext, input: { connectionId: string; scope: ClientGrant["scope"]; restrictedOpen?: readonly string[]; mode?: "evaluate" | "command"; invocationId?: string }): PublicationContext {
+  if (!input.connectionId || (input.scope !== "read" && input.scope !== "read_write")) throw badRequest("publication_grant_invalid", "A client grant names a connection and a scope.");
+  const grant: ClientGrant = Object.freeze({ connectionId: input.connectionId, organizationId: auth.orgId, scope: input.scope, restrictedOpen: Object.freeze([...(input.restrictedOpen || [])]) });
+  issuedClientGrants.add(grant);
+  return { auth, organizationId: auth.orgId, branchId: auth.branchId, executionKind: "client", mode: input.mode || "evaluate", ...(input.invocationId ? { invocationId: input.invocationId } : {}), client: grant };
+}
+
+/** The issued client grant of a `client` context, or a refusal. */
+export function requireClientGrant(ctx: PublicationContext): ClientGrant {
+  const grant = ctx.client;
+  if (!grant || !issuedClientGrants.has(grant) || ctx.executionKind !== "client" || !ctx.auth || grant.organizationId !== ctx.organizationId) throw forbidden("publication_client_grant_required", "A connected agent request needs its connection grant.");
+  return grant;
+}
+
 export async function authorizePublication(ctx: PublicationContext, target: TargetRef, policy: AccessPolicy, operation: string): Promise<void> {
   if (ctx.executionKind === "app" || ctx.app) {
     const grant = ctx.app;
     if (!grant || !issuedAppGrants.has(grant) || ctx.executionKind !== "app" || !ctx.auth || grant.organizationId !== ctx.organizationId) throw forbidden("publication_app_grant_required", "A custom app request needs its app grant.");
     if (!grant.operations.includes(operation)) throw forbidden("publication_app_operation_denied", `This app has not declared ${operation}.`, { operation, app: grant.appId });
   }
+  if (ctx.executionKind === "client" || ctx.client) requireClientGrant(ctx);
   if (!policy.scopes.includes(target.scope)) throw forbidden("publication_scope_denied", "This operation does not support the requested scope.");
   if (target.scope !== "global" && (!target.organizationId || target.organizationId !== ctx.organizationId)) throw forbidden("publication_tenant_denied", "The source belongs to another organization.");
   if (target.scope === "project" && !target.projectId) throw badRequest("publication_project_required", "A project target is required.");

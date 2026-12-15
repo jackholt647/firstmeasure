@@ -5,7 +5,8 @@ import { env } from "../../src/config/env.js";
 import { openSqlStore, type SqlStore } from "../sql_store.js";
 import { badRequest, forbidden, conflict, notFound } from "../errors.js";
 import type { AccessPolicy, ActionRef, Effect, ExecutionKind, InvocationOptions, JsonSchema, PublicationContext, TargetRef } from "./contracts.js";
-import { authorizePublication } from "./context.js";
+import { authorizePublication, requireClientGrant } from "./context.js";
+import { actionExposure } from "./exposure.js";
 import { contentHash, jsonClone, validateJson } from "./validation.js";
 import { publishedActionPermission } from "./permission-bundles.js";
 
@@ -74,12 +75,24 @@ export function selectExternalActionVersion(id:string,version:string){
   latest.set(id,version);
 }
 
+/** What an outside connection's grant takes away (docs/architecture/api-access.md): restricted and read-only. */
+function authorizeClientAction(ctx: PublicationContext, def: ActionDefinition) {
+  const grant = requireClientGrant(ctx);
+  const exposure = actionExposure("client", def);
+  if (exposure.level === "never") throw forbidden("api_operation_unavailable", exposure.reason || "This action is not available to connected agents.");
+  if (exposure.level === "restricted" && !grant.restrictedOpen.includes(def.id)) throw forbidden("api_operation_restricted", exposure.reason || "This action is off for connected agents.", { operation: def.id });
+  if ((def.effect === "write" || def.effect === "external") && grant.scope !== "read_write") throw forbidden("api_scope_read_only", "This connection can only read. Make a key that can make changes, if your role allows it.", { operation: def.id });
+}
+
 export async function authorizeAction(ctx: PublicationContext, ref: ActionRef): Promise<ActionDescription> {
   if (ref.action.startsWith('external.')) await (await import('../../integrations/publication.js')).loadConnectionPublications(ctx.organizationId);
   const def = definitions.get(`${ref.action}@${ref.version || latest.get(ref.action)}`);
   if (!def) throw notFound("action_not_found", "The requested action version is unavailable.");
-  // A custom app runs what the person could run through the API, and nothing that is agent-, work- or module-only.
-  if (!def.executionKinds.includes(ctx.executionKind === "app" ? "api" : ctx.executionKind)) throw forbidden("action_execution_kind_denied", "This action is unavailable in this runtime.");
+  // A custom app or an outside connection runs what the person could run through the API, and nothing that is
+  // agent-, work- or module-only.
+  const apiLike = ctx.executionKind === "app" || ctx.executionKind === "client";
+  if (!def.executionKinds.includes(apiLike ? "api" : ctx.executionKind)) throw forbidden("action_execution_kind_denied", "This action is unavailable in this runtime.");
+  if (ctx.executionKind === "client" || ctx.client) authorizeClientAction(ctx, def);
   if (ctx.mode !== "command" && (def.effect === "write" || def.effect === "external")) throw forbidden("action_effect_denied", "Evaluation cannot perform actions with side effects.");
   await authorizePublication(ctx, ref.target, def.policy, def.id);
   return describe(def);
@@ -122,7 +135,7 @@ export async function invokeAction(ctx: PublicationContext, ref: ActionRef, inpu
   }
   try {
     // What the action changes is recorded as its caller's: a person, an agent, an automation or a module (project history).
-    const value = jsonClone((await withChangeSource({ kind: changeKindForExecution(ctx.executionKind), action: def.id, invocation_id: receiptId, ...(ctx.auth?.userId ? { user_id: ctx.auth.userId } : {}), ...(ctx.app ? { tool: `app:${ctx.app.appId}` } : {}) }, async () => def.execute(ctx, ref.target, clean as Record<string, unknown>, { receiptId, ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}) }))) ?? null);
+    const value = jsonClone((await withChangeSource({ kind: changeKindForExecution(ctx.executionKind), action: def.id, invocation_id: receiptId, ...(ctx.auth?.userId ? { user_id: ctx.auth.userId } : {}), ...(ctx.app ? { tool: `app:${ctx.app.appId}` } : {}), ...(ctx.client ? { tool: `client:${ctx.client.connectionId}` } : {}) }, async () => def.execute(ctx, ref.target, clean as Record<string, unknown>, { receiptId, ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}) }))) ?? null);
     validateJson(def.outputSchema, value, "action output");
     if (store) await store.prepare("UPDATE publication_action_receipts SET state='succeeded',result_json=?,updated_at=? WHERE id=?").run(JSON.stringify(value), new Date().toISOString(), receiptId);
     return { value, receipt: { id: receiptId, status: "succeeded" as const, replayed: false, action: def.id, version: def.version, implementation: def.implementation } };

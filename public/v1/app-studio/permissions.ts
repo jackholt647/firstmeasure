@@ -5,6 +5,7 @@ import { describeAction, listActions } from "../platform/publication/actions.js"
 import { authorizePublicationDiscovery, userPublicationContext } from "../platform/publication/context.js";
 import type { AccessPolicy, Effect, TargetScope } from "../platform/publication/contracts.js";
 import { describeDataProvider, listDataProviders } from "../platform/publication/providers.js";
+import { appBlockedReason } from "../platform/publication/exposure.js";
 import type { AppManifest, Diagnostic } from "./contracts.js";
 import { MANIFEST_PATH } from "./contracts.js";
 import { appStudioStore, num, text } from "./storage.js";
@@ -45,21 +46,12 @@ export type OperationInfo = {
 
 /**
  * Operations no custom app may run in this version, whoever publishes it: setup and sandbox seeding, adding people,
- * connecting outside accounts, refunds, and other agents' tools. Reads are never listed here: a read is decided by
- * the viewer's permission alone.
+ * connecting outside accounts, refunds, and other agents' tools. The list lives in the shared exposure table
+ * (platform/publication/exposure.ts, surface `app`). Reads are never listed: a read is decided by the viewer's
+ * permission alone.
  */
-const BLOCKED_ACTIONS: [RegExp, string][] = [
-  [/^sandbox\./, "Sandbox seeding is not available to apps."],
-  [/^agent\./, "Agent tools are not available to apps."],
-  [/^app-studio\./, "An app cannot change apps."],
-  [/^connections\.|^external\..*\.(connect|disconnect)$/, "Connecting outside accounts is done in Settings › Connections."],
-  [/^workforce\.users\./, "Adding and restoring people is done in People."],
-  [/(^|[.-])setup([.-]|$)/i, "Setup steps are not available to apps."],
-  [/^payments\.payment\.refund$|^payments\.setup\./, "Refunds and merchant setup are done in Payments."]
-];
-
 export function blockedActionReason(id: string): string | null {
-  return BLOCKED_ACTIONS.find(([pattern]) => pattern.test(id))?.[1] || null;
+  return appBlockedReason(id);
 }
 
 function dataOperation(provider: ReturnType<typeof listDataProviders>[number], exportId: string): OperationInfo {

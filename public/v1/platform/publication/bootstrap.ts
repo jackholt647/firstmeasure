@@ -66,6 +66,9 @@ import { registerVisitWorkflowPublication } from "../overview/visit-workflow.js"
 import { registerFlowRunPublication } from "../../flows/publication.js";
 import { registerListMessagingPublication } from "../../comms/list-messaging-publication.js";
 
+import { assertExposureClassified } from "./exposure.js";
+import { listActions } from "./actions.js";
+
 let initialized = false;
 /** All execution hosts use this same catalog. No browser can register server handlers. */
 export function initializePublication() {
@@ -135,5 +138,8 @@ export function initializePublication() {
   registerDocumentSetupPublication();
   registerSetupStepPublication();
   registerSandboxSetupActions();
+  // Every action that sends, charges or publishes outside FirstMate is classified for connected agents
+  // (docs/architecture/api-access.md, "The exposure table").
+  if (!initialized) assertExposureClassified(listActions());
   initialized = true;
 }

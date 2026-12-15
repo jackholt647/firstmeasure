@@ -5,3 +5,4 @@
 import "../../internal/route-access.js";
 import "../../public-firstmeasure/route-access.js";
 import "../../firstmeasure/route-access.js";
+import "../../api-access/route-access.js";
