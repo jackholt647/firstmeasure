@@ -117,10 +117,13 @@ export async function readCrmMap(ctx: PlatformAuthContext, orgId: string, collec
   const { CANCELLED_IN_WINDOW_REASON, RESCISSION_AUTOMATION } = await import("./rescission.js");
   const leads = collection === "opportunities";
   const valueOf = new Map(result.rows.map(row => [text(row.project_id), Number(row.value_cents) || 0]));
-  const [losses, catalog, routing] = await Promise.all([
+  const editable = hasPermission(ctx, "manage_company_settings");
+  const [losses, catalog, routing, openCounts] = await Promise.all([
     leads ? timing.time("losses", () => recentLosses(orgId, valueOf)) : undefined,
     leads ? timing.time("source_catalog", () => readSourceCatalog(orgId).catch(() => null)) : null,
-    leads ? timing.time("routing", () => readIntakeRouting(orgId, "default").catch(() => null)) : null
+    leads ? timing.time("routing", () => readIntakeRouting(orgId, "default").catch(() => null)) : null,
+    // Every open lead of each pipeline (not only the view's rows): the "apply to the N leads" count, for editors.
+    editable && ["opportunities", "projects"].includes(collection) ? timing.time("open_counts", async () => (await import("../work/storage.js")).countOpenPlansByTemplate(orgId, "default")) : undefined
   ]);
   const intake = routing ? {
     rule: (context: JsonObject) => { const rule = matchIntakeRule(routing as unknown as JsonObject, context); return rule ? { id: text(rule.id), entry: text(rule.entry), template_id: text(rule.template_id), stage_id: text(rule.stage_id) } : null; },
@@ -135,7 +138,7 @@ export async function readCrmMap(ctx: PlatformAuthContext, orgId: string, collec
     losses, lostWindowDays: LOST_WINDOW_DAYS,
     entries, contactRules, pinnedFieldValue, automationsVisible: hasPermission(ctx, "manage_company_settings"),
     // Editing stages from the map is editing the scope template: the same permission the scope editor needs.
-    editable: hasPermission(ctx, "manage_company_settings")
+    editable, openCounts
   });
 }
 
@@ -332,6 +335,11 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     const orgId = param(request, "orgId");
     await requirePlatformAuth(request, { app: CRM_APP, orgId, permission: "manage_company_settings", capability: "crm.views" });
     const { updateScopeInstances } = await import("../scopes/instances.js");
+    // `?count_only=1`: just how many (one indexed count), for the question before a save.
+    if (["1", "true"].includes(String((request.query as JsonObject | undefined)?.count_only ?? ""))) {
+      const { countOpenPlansByTemplate } = await import("../work/storage.js");
+      return { ok: true, open: (await countOpenPlansByTemplate(orgId, "default")).get(param(request, "templateId")) || 0 };
+    }
     const preview = await updateScopeInstances(orgId, "default", param(request, "templateId"), { mode: "preview" }) as JsonObject;
     const instances = Array.isArray(preview.instances) ? preview.instances : Array.isArray(preview.results) ? preview.results : [];
     return { ok: true, open: instances.length, ...preview };
