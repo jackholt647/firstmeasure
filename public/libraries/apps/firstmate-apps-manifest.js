@@ -703,7 +703,7 @@
         versionedBundle('canvassing/territories.js', '20261215-ui3'),
         versionedBundle('canvassing/settings.js', '20261215-ui'),
         versionedBundle('canvassing/appointment.js', '20261215-ui3'),
-        versionedBundle('canvassing/app.js', '20261215-ui5')
+        versionedBundle('canvassing/app.js', '20261215-ui6')
       ]
     },
     {
