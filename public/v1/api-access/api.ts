@@ -4,6 +4,7 @@ import { hasPermission, requirePlatformAuth } from "../platform/auth.js";
 import { isCapabilityEnabled } from "../platform/capabilities.js";
 import { PlatformError, badRequest } from "../platform/errors.js";
 import { requestPrincipal } from "../platform/security/principal.js";
+import { readDocuments } from "../platform/storage.js";
 import { ADMIN_PERMISSION, API_CAPABILITY, CLIENT_KINDS, CONNECT_PERMISSION, WRITE_PERMISSION, createConnectionKey, listConnections, requireCaller, revokeConnection, type Caller } from "./keys.js";
 import { handleMcp } from "./mcp.js";
 import { catalog, describeOperation, howTo, howTos, invoke, listData, readData } from "./operations.js";
@@ -14,6 +15,11 @@ import { readOrganizationPolicy, setOrganizationPolicy } from "./policy.js";
  * connection calls carry its key and never a session; `/organizations/:orgId/...` are the signed-in person managing
  * their connections; `/staff/...` is FirstMate staff. Access is declared in `api-access/route-access.ts`.
  */
+const personName = (data: unknown) => {
+  const value = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
+  const text = (item: unknown) => String(item ?? "").trim();
+  return text(value.name) || [text(value.first_name), text(value.last_name)].filter(Boolean).join(" ") || text(value.email);
+};
 const param = (request: FastifyRequest, key: string) => String((request.params as Record<string, unknown>)[key] ?? "");
 
 async function caller(request: FastifyRequest, reply: FastifyReply): Promise<Caller> {
@@ -97,12 +103,19 @@ export async function registerApiAccess(app: FastifyInstance) {
   app.get("/organizations/:orgId/connections/options", async (request) => {
     const auth = await person(request);
     const on = await isCapabilityEnabled(auth.orgId, API_CAPABILITY);
-    return { ok: true, enabled: on, may_connect: on && hasPermission(auth, CONNECT_PERMISSION), may_write: on && hasPermission(auth, WRITE_PERMISSION),
+    return { ok: true, user_id: auth.userId, enabled: on, may_connect: on && hasPermission(auth, CONNECT_PERMISSION), may_write: on && hasPermission(auth, WRITE_PERMISSION),
       is_admin: hasPermission(auth, ADMIN_PERMISSION), client_kinds: CLIENT_KINDS, mcp_path: "/v1/api/mcp" };
   });
   app.get("/organizations/:orgId/connections", async (request) => {
     const auth = await person(request);
-    return { ok: true, connections: await listConnections(auth, { all: (request.query as Record<string, string | undefined>).all === "1" }) };
+    const all = (request.query as Record<string, string | undefined>).all === "1";
+    const connections = await listConnections(auth, { all });
+    if (!all) return { ok: true, connections };
+    // Administrators see whose connection each one is (Settings > API & agents, "Everyone's connections").
+    const ids = [...new Set(connections.map((connection) => connection.user_id))];
+    const users = await readDocuments(auth.orgId, "users", ids).catch(() => ids.map(() => null));
+    const names = new Map(ids.map((id, index) => [id, personName(users[index]?.data)]));
+    return { ok: true, connections: connections.map((connection) => ({ ...connection, person_name: names.get(connection.user_id) || "" })) };
   });
   app.post("/organizations/:orgId/connections", async (request, reply) => {
     const auth = await person(request);

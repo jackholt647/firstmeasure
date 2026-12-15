@@ -1406,6 +1406,8 @@
       { id:'live_chat', allowed:canLiveChat, icon:'fas fa-comments', term:'settings.live_chat_tab', title:(globalThis.PlatformLanguage?.text("settings","m_1405ecd3fe696b","Live Chat") ?? "Live Chat"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_24e86bac9b5986","Configure chat availability, behavior, and appearance.") ?? "Configure chat availability, behavior, and appearance."), tabId:'csTabLiveChat', paneId:'csPaneLiveChat' },
       { id:'comms', allowed:canComms, icon:'fas fa-tower-broadcast', term:'settings.comms_tab', title:(globalThis.PlatformLanguage?.text("settings","m_643fa01aa77d59","Communications") ?? "Communications"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_a57e07cfe360a2","Communication preferences and reusable message templates.") ?? "Communication preferences and reusable message templates."), tabId:'csTabComms', paneId:'csPaneComms' },
       { id:'assistant', allowed:canAssistant, icon:'fas fa-wand-magic-sparkles', term:'settings.assistant_tab', title:(globalThis.PlatformLanguage?.text("settings","m_b9c1b384e304f3","AI Agents") ?? "AI Agents"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_f6b2be6bd071ce","Manage AI assistant capabilities and access.") ?? "Manage AI assistant capabilities and access."), tabId:'csTabAssistant', paneId:'csPaneAssistant' },
+      // Settings › API & agents (docs/architecture/api-access.md): connect your own agents with a key. Shown while the organization has the API on; the page itself says who to ask when the person may not connect.
+      { id:'api_access', allowed:appFlag('platform', 'api_access'), icon:'fas fa-key', title:(globalThis.PlatformLanguage?.text("api-access","section_title","API & agents") ?? "API & agents"), subtitle:(globalThis.PlatformLanguage?.text("api-access","section_subtitle","Connect your own AI agents and programs to FirstMate.") ?? "Connect your own AI agents and programs to FirstMate."), tabId:'csTabApiAccess', paneId:'csPaneApiAccess' },
       { id:'channels', allowed:canChannels, icon:'fas fa-hashtag', term:'settings.channels_tab', title:(globalThis.PlatformLanguage?.text("settings","m_dc8b4f6c066b30","Channels") ?? "Channels"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_a06b0178fbed3b","Manage team channels and channel defaults.") ?? "Manage team channels and channel defaults."), tabId:'csTabChannels', paneId:'csPaneChannels' },
       { id:'feed', allowed:canFeed, icon:'fas fa-newspaper', title:'Feed', subtitle:'Choose which activities appear as posts on each board.', tabId:'csTabFeed', paneId:'csPaneFeed' },
       { id:'people', allowed:canUsers, icon:'fas fa-user-group', title:(globalThis.PlatformLanguage?.text("settings","people_title","People") ?? "People"), subtitle:(globalThis.PlatformLanguage?.text("settings","people_subtitle","Users, groups, departments and outside companies.") ?? "Users, groups, departments and outside companies."), tabId:'csTabPeople', paneId:'csPanePeople' },
@@ -9910,6 +9912,17 @@
         }
       });
     }
+    // Settings › API & agents: drawn by apps/settings/api-agents.js with the shared setup text (api-access/agent-setup.js), loaded when first opened.
+    async function renderApiAccessSettings(){
+      const host=panel.querySelector('#csPaneApiAccess');if(!host||host.dataset.apiAccessMounted)return;
+      host.dataset.apiAccessMounted='1';
+      const load=(src)=>new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=src;script.onload=resolve;script.onerror=reject;document.head.append(script);});
+      try {
+        if(!window.FirstMateAgentSetup)await load('/libraries/api-access/agent-setup.js?v=20261214-api-ui');
+        if(!window.FirstMateApiAgents)await load('/libraries/apps/settings/api-agents.js?v=20261214-api-ui');
+        window.FirstMateApiAgents.mount(host,{orgId:currentOrgId()});
+      }catch(error){host.innerHTML=`<div class="cs-note">${escapeHtml(error?.message||(globalThis.PlatformLanguage?.text("api-access","section_unavailable","API & agents could not be loaded.") ?? "API & agents could not be loaded."))}</div>`;delete host.dataset.apiAccessMounted;}
+    }
     async function renderConnectionsSettings(){
       const host=panel.querySelector('#csPaneConnections');if(!host||host.dataset.connectionsMounted)return;
       host.dataset.connectionsMounted='1';host.textContent='Loading connections…';
@@ -9954,6 +9967,7 @@
       if (which === 'live_chat' && canLiveChat) renderLiveChatSettings();
       if (which === 'comms' && canComms) renderCommsSettings();
       if (which === 'assistant' && canAssistant) renderAssistantSettings();
+      if (which === 'api_access') void renderApiAccessSettings();
       if (which === 'channels' && canChannels) renderChannelsSettings();
       if (which === 'feed' && canFeed) void renderFeedSettings();
       if (which === 'payroll' && canPayroll) renderPayrollSettings();
@@ -13352,6 +13366,7 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
       if (canFeed && activeTab === 'feed') void renderFeedSettings();
       if (canEquipment && activeTab === 'equipment') renderEquipmentSettings();
       if (canAssistant && activeTab === 'assistant') renderAssistantSettings();
+      if (activeTab === 'api_access') void renderApiAccessSettings();
       if (canComms && activeTab === 'comms') renderCommsSettings();
       if (canPayroll && activeTab === 'payroll') renderPayrollSettings();
       if (canConfiguration && activeTab === 'configuration') renderConfiguration();

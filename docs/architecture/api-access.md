@@ -220,7 +220,7 @@ build apps through a connection instead of a per-app key.
 | This document, exposure table, client context, keys, HTTP and MCP routes | Core build, this session |
 | Lifecycle metadata, catalog snapshot, changelog | Planned |
 | Sensitive field marker, redaction and provider audit | Live on dev (see "Sensitive fields") |
-| Settings > API & agents, administrator view of every connection | Planned |
+| Settings > API & agents, administrator view of every connection | Built 2026-12-14 (`apps/settings/api-agents.js`; setup text shared in `libraries/api-access/agent-setup.js`) |
 | OAuth 2.1 authorization server and consent screen | Planned |
 | Customer and agent documentation | Planned |
 | Staff screen to open restricted operations | Later (Jack) |
@@ -231,5 +231,10 @@ build apps through a connection instead of a per-app key.
   operations (`operations.ts`), MCP (`mcp.ts`), routes (`api.ts`, `route-access.ts`).
 - `public/v1/platform/publication/exposure.ts`: the exposure table.
 - `public/v1/platform/publication/sensitive.ts`: the sensitive marker, redaction and the name check.
+- `public/libraries/apps/settings/api-agents.js`: Settings > API & agents (My keys, Everyone's connections for
+  `manage_company_users`). `public/libraries/api-access/agent-setup.js`: the setup for each agent (Claude Code, Claude
+  Desktop and claude.ai, Codex, Cursor, Antigravity, ChatGPT, any MCP client, curl), one module for this page and the
+  documentation; each snippet names the vendor page it was checked against. ChatGPT's custom connectors take OAuth or
+  no sign-in, never a key, so ChatGPT waits for OAuth. Browser test: `tests/api-agents-settings-browser.test.mjs`.
 - Tests: `tests/api-access.test.ts`, `tests/api-access-mcp.test.ts`, `tests/api-sensitive-fields.test.ts`, and
   `tests/route-access.test.ts` for route declarations.
