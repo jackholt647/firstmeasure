@@ -256,7 +256,8 @@ test("someone new is added to the organization from the setup, joins a crew and 
   // People's permission: someone who only sets up the company can't add or invite people.
   const settingsOnly = person("settings", { role: "member", permissions: { manage_company_settings: true, manage_projects: true }, applicationAccess: { management: { enabled: true, permissions: { manage_company_settings: true, manage_projects: true } } } });
   await assert.rejects(() => invoke(settingsOnly, "workforce.users.add", { name: "Dan", email: "dan@example.com" }, "add-dan"));
-  assert.deepEqual((await status(settingsOnly)).can, { add_people: false, invite: false, pay: true });
+  // Nor see or set how each crew is paid: pay is payroll's (labor/pay-access.ts).
+  assert.deepEqual((await status(settingsOnly)).can, { add_people: false, invite: false, pay: false, pay_needs: "manage_payroll" });
 });
 
 test("the browser module sends the kinds, the lead and the apps, and leaves out someone not added yet", async () => {

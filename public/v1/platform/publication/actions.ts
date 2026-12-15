@@ -10,7 +10,7 @@ import { authorizePublication, requireClientGrant } from "./context.js";
 import { actionExposure } from "./exposure.js";
 import { contentHash, jsonClone, validateJson } from "./validation.js";
 import { publishedActionPermission } from "./permission-bundles.js";
-import { redactSensitive, redactsSensitive } from "./sensitive.js";
+import { fieldRules, redactFields } from "./sensitive.js";
 
 export type ActionDefinition = {
   id: string; version: string; implementation: string; domain: string; description: string;
@@ -115,10 +115,11 @@ export async function authorizeActionResult(ctx: PublicationContext, ref: Action
   if (def.effect === "read" || def.effect === "compute") await authorizePublication(ctx, ref.target, def.policy, def.id);
 }
 
-/** An action result as an outside connection receives it: sensitive output fields removed and named (sensitive.ts). */
+/** An action result as this caller receives it: fields the field rules hold back removed and named (sensitive.ts). */
 function withheldFor<T extends { value: unknown }>(ctx: PublicationContext, schema: JsonSchema, result: T): T & { withheld?: string[] } {
-  if (!redactsSensitive(ctx)) return result;
-  const redacted = redactSensitive(schema, result.value);
+  const rules = fieldRules(ctx);
+  if (!rules) return result;
+  const redacted = redactFields(schema, result.value, rules);
   return redacted.withheld.length ? { ...result, value: redacted.value, withheld: redacted.withheld } : result;
 }
 
@@ -153,7 +154,7 @@ export async function invokeAction(ctx: PublicationContext, ref: ActionRef, inpu
     const value = jsonClone((await withChangeSource({ kind: changeKindForExecution(ctx.executionKind), action: def.id, invocation_id: receiptId, ...(ctx.auth?.userId ? { user_id: ctx.auth.userId } : {}), ...(ctx.app ? { tool: `app:${ctx.app.appId}` } : {}), ...(ctx.client ? { tool: `client:${ctx.client.connectionId}` } : {}) }, async () => def.execute(ctx, ref.target, clean as Record<string, unknown>, { receiptId, ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}) }))) ?? null);
     validateJson(def.outputSchema, value, "action output");
     if (store) await store.prepare("UPDATE publication_action_receipts SET state='succeeded',result_json=?,updated_at=? WHERE id=?").run(JSON.stringify(value), new Date().toISOString(), receiptId);
-    // The receipt keeps the whole output; only what leaves for an outside connection loses its sensitive fields.
+    // The receipt keeps the whole output; only what this caller receives follows the field rules.
     return withheldFor(ctx, def.outputSchema, { value, receipt: { id: receiptId, status: "succeeded" as const, replayed: false, action: def.id, version: def.version, implementation: def.implementation } });
   } catch (error) {
     // A thrown error does not prove the effect did not happen (provider timeout, lost DB response).

@@ -21,6 +21,10 @@ test('the pay sheet editor creates, edits, checks coverage, tries a project, val
   const s = await import('../platform/storage.js');
   const sheets = await import('../labor/pay-sheets.js');
   const editor = await import('../labor/pay-sheet-editor.js');
+  const payAccess = await import('../labor/pay-access.js');
+  // Someone with company settings access and no payroll access (docs/architecture/pay-sheets.md, "Who sees rates").
+  const noPayroll = { orgId:'org', userId:'lister', role:'member', permissions:{ manage_company_settings:true }, accessProfile:{ roles:[] } };
+  let ratesHidden = false;
   const caps = await import('../labor/capabilities.js');
   const d = await import('../platform/publication/datasets.js');
   const workforce = await import('../workforce/storage.js'), connections = await import('../connections/storage.js');
@@ -31,6 +35,8 @@ test('the pay sheet editor creates, edits, checks coverage, tries a project, val
     await s.createOrganization({ id:ORG, name:'Pay sheet UI' });
     await s.saveGlobal(ORG, { data:{ app_flags:{ platform:{ expanded_access:true, materials:true } } } }, { replace:false });
     await enableExpandedPlatformFixture(ORG, { 'platform.materials':true, 'platform.pricebook':true });
+    // These checks are about the editor, so the organization pays measured squares exactly (labor-quantities.test.ts covers waste and rounding).
+    { const defaults = await import('../materials/measurement-defaults.js'), settings = defaults.industryMeasurementDefaults(); await defaults.saveMeasurementDefaults(ORG, { settings:{ ...settings, labor:{ ...settings.labor, quantities:{ waste:0, rounding:'none' } } } }); }
     const owner = { orgId:ORG, userId:'owner', role:'owner', permissions:{} };
     await (await import('../labor/sample-pay-sheets.js')).seedInstantPaySheets(ORG, owner);
     const crewD = await workforce.createResourceGroup(ORG, { name:'Crew D', kind_id:'crew' });
@@ -70,7 +76,7 @@ test('the pay sheet editor creates, edits, checks coverage, tries a project, val
         const rest = route.replace(/^\/organizations\/[^/]+\//, '');
         let match;
         let data;
-        if (method === 'GET' && rest === 'pay-sheets') data = { ok:true, pay_sheets:await sheets.listPaySheets(ORG) };
+        if (method === 'GET' && rest === 'pay-sheets') data = { ok:true, pay_sheets:(await sheets.listPaySheets(ORG)).map((sheet) => (ratesHidden ? payAccess.sheetForViewer(sheet, { ...noPayroll, orgId:ORG }) : sheet)) };
         else if (method === 'GET' && rest === 'pay-sheets/kinds-of-work') data = { ok:true, ...editor.paySheetKindsOfWork() };
         else if (method === 'GET' && rest === 'pay-sheets/overview') data = { ok:true, ...await editor.paySheetOverview(ORG) };
         else if (method === 'POST' && rest === 'pay-sheets') { const { id:_id, ...input } = body || {}; data = { ok:true, pay_sheet:await sheets.savePaySheet(ORG, input, owner) }; }
@@ -101,7 +107,7 @@ test('the pay sheet editor creates, edits, checks coverage, tries a project, val
     await page.setContent(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css"><style>:root{--primary:#d93025;--primary-readable:#c5221f;--primary-rgb:217,48,37;--on-primary:#fff}html,body{margin:0;background:#f0f2f5;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#101828}</style></head><body><div id="loose" class="pp" style="max-width:820px;box-sizing:border-box;padding:16px;background:#fff"></div></body></html>`);
     await page.evaluate(({ org, groups, companies }) => {
       window.__APP = { userOrgId:org, userBranchId:'default' };
-      window.perms = new Set(['manage_company_settings', 'manage_projects']);
+      window.perms = new Set(['manage_company_settings', 'manage_projects', 'manage_payroll']);
       window.flags = new Set(['platform.materials']);
       window.toasts = [];
       window.Portal = { util:{ hasPerm:(key) => window.perms.has(key) }, ui:{ showToast:(title, message, ok) => window.toasts.push([title, message, ok]) } };
@@ -404,6 +410,24 @@ test('the pay sheet editor creates, edits, checks coverage, tries a project, val
     await modal.locator('[data-ps-back]').click();
     await page.locator('.pp-confirm [data-confirm="yes"]').click();
     await page.evaluate(() => window.listModal.close(true)); await page.waitForFunction(() => document.querySelectorAll('.pp-modal-back').length === 0);
+
+    // ---- Without payroll access: the sheets are listed without their rates, and the editor says why and cannot save ----
+    await page.evaluate(() => { window.perms.delete('manage_payroll'); });
+    ratesHidden = true;
+    assert.deepEqual(await page.evaluate(() => [FirstMatePeople.data.allows('pay_sheets'), FirstMatePeople.data.allows('pay_sheets.edit')]), [true, false], 'changing pay sheets needs payroll access');
+    await openModal('organization_connection', summit.id, summit.name);
+    await summitRow.waitFor();
+    assert.doesNotMatch(await summitRow.innerText(), /\$\d/, 'no amounts in the list');
+    await summitRow.locator('[data-row-open]').click();
+    await modal.locator('[data-ps-rates-hidden]').waitFor();
+    assert.match(await modal.locator('[data-ps-rates-hidden]').innerText(), /Rates need payroll access/);
+    const hiddenRate = modal.locator('[data-ps-line]').first().locator('[data-ps-line-field="rate"]');
+    assert.equal(await hiddenRate.inputValue(), '');
+    assert.equal(await hiddenRate.isDisabled(), true);
+    await shot('rates-hidden-desktop');
+    await closeModal();
+    ratesHidden = false;
+    await page.evaluate(() => { window.perms.add('manage_payroll'); });
 
     // ---- Phone width ----
     await page.setViewportSize({ width:390, height:844 });

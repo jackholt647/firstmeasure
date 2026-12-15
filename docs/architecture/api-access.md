@@ -34,7 +34,7 @@ depend on it. Everything else FirstMate publishes reaches the outside through th
 | Connect at all (read) | permission `connect_api` | Administrators (wildcard) and Managers |
 | Make changes through a connection | permission `connect_api_write` | Administrators only |
 | Restricted operations | `api_access_org_policy.restricted_open` (staff only) | Off for every organization |
-| Read-only areas (payments, payroll) | `exposure.ts` | Writes are restricted; reads follow the person |
+| Read-only areas (payments, payroll) | `exposure.ts` | Writes are restricted; reads follow the person (Jack, 2026-12-14) |
 
 The permissions are ordinary named permissions (`platform/capability_defs.ts`, group `api_access`), so an
 administrator changes them per role or per person in People > Roles & access like any other.
@@ -62,36 +62,43 @@ card details are only ever typed into Forward's element (docs/architecture/payme
 A new action with effect `external` must be classified in `exposure.ts`; startup fails otherwise
 (`assertExposureClassified`). This is how a new sending or charging action cannot reach outside agents by accident.
 
-Data reads follow the person, with one more rule: fields marked sensitive in a provider's schema
-(`"x-fm-sensitive": true`) are removed from what a connection reads (see "Sensitive fields").
+Data reads follow the person (Jack, 2026-12-14): a connection reads everything its person may read in FirstMate, and an
+administrator's reads everything, payments, transactions, pay and payroll included. The field rules below take out only
+credentials and payment account numbers, and pay rates from people without payroll access (see "Sensitive fields").
 
 ## Sensitive fields
 
-Jack, 2026-12-14: connections get read-only access to sensitive data, and never the values themselves of account
-numbers, tax ids, credentials and the like. Card numbers are never stored at all (Forward's element takes them,
-docs/architecture/payments.md); this covers everything else.
+Two markers on a property of a data export's schema, a list item schema or an action's output schema
+(`platform/publication/sensitive.ts`). Both are plain JSON Schema annotations: the validator ignores them, and they show
+in `firstmate_describe`, so an agent can see in advance which fields it may not get.
 
-- **The marker.** A property in a data export's schema, a list item schema or an action's output schema carries
-  `"x-fm-sensitive": true`, or a reason string (`"x-fm-sensitive": "bank account"`). It is a plain JSON Schema
-  annotation: the validator ignores it, and it shows in `firstmate_describe`, so an agent can see in advance which
-  fields it will not get. For a schema built elsewhere (zod, a shared constant), `markSensitive(schema, { "rows[].rate_cents":
-  "pay rate" })` returns a marked copy and fails at startup when a path no longer exists.
-- **Redaction** (`platform/publication/sensitive.ts`). When the publication context is `client`, `readPublishedData`,
-  `listPublishedData` and `invokeAction` remove marked properties, at any depth (inside arrays and nested objects),
-  before the value leaves the publication layer. The result carries `withheld`, the paths removed (`bank_account_number`,
-  `payees[].tax_id`), so the agent can tell its person the value exists and where to look. A read whose value path
-  points into a withheld field is `denied` with `source_field_sensitive`. People, the in-app assistant, automations,
-  modules, frozen bindings and action receipts are unchanged: the receipt keeps the whole output and a replay is
-  redacted again. App Studio apps can opt in later through `redactsSensitive(ctx)`.
-- **Open parts.** A schema cannot mark what it does not declare: custom field values, `metadata` blobs, document
-  params, `additionalProperties: true`. There, a key whose whole name is plainly a secret or an identifier (`ssn`,
-  `tax_id`, `ein`, `account_number`, `routing_number`, `iban`, `card_number`, `cvv`, `password`, `secret`, `*_secret`,
-  `api_key`, `access_token`, `refresh_token`, `private_key`, `passport_number`, `drivers_license`, `date_of_birth`, in
-  snake or camel case) is withheld for connections too. Declared properties follow only their marks.
-- **The check.** `tests/api-sensitive-fields.test.ts` lists every declared property in every export and action output
-  whose name contains `ssn`, `tax_id`, `ein`, `account_number`, `routing_number`, `password`, `secret`, `token` or
-  `api_key`, and fails unless it is marked or listed in `SENSITIVE_NAME_ALLOWED` (sensitive.ts) with the reason. The
-  allow list is empty today.
+- **`"x-fm-sensitive": true`** (or a reason, `"x-fm-sensitive": "bank account"`): credentials (passwords, secrets,
+  tokens, API keys, OAuth credentials) and full card or bank account and routing numbers. Removed from everything an
+  outside connection reads, whoever its person is, administrators included. People, the in-app assistant and
+  automations see it. Card numbers are never stored at all (Forward's element takes them, docs/architecture/payments.md).
+- **`"x-fm-requires-permission": "manage_payroll"`**: removed unless the person holds that permission, in every context
+  with a person: signed in, the assistant, an App Studio app and a connection. Automations and system contexts are
+  unchanged. Used for pay rates (docs/architecture/pay-sheets.md, "Who sees rates").
+
+`readPublishedData`, `listPublishedData` and `invokeAction` apply them at any depth (inside arrays and nested objects)
+before the value leaves the publication layer, and add `withheld`, the paths removed (`bank_account_number`,
+`[].entries[].rate_cents`), so an agent or a screen can say the value exists and why it is missing. A read whose
+value path points into a withheld field is `denied` with `source_field_sensitive`. Frozen bindings and action receipts
+keep the whole value; a replayed action is filtered again. For a schema built elsewhere (zod, a shared constant),
+`markSensitive` and `requirePermissionFor` return a marked copy and fail at startup when a path no longer exists.
+
+Tax ids, SSNs, EINs and other identifiers are not withheld: they follow the person's permissions like any other field.
+
+**Open parts.** A schema cannot mark what it does not declare: custom field values, `metadata` blobs, document params,
+`additionalProperties: true`. There a key whose whole name is plainly a credential or an account number
+(`password`, `secret`, `*_secret`, `api_key`, `access_token`, `refresh_token`, `private_key`, `oauth_token`,
+`account_number`, `bank_account_number`, `routing_number`, `iban`, `card_number`, `cvv`, in snake or camel case) is
+withheld from connections too. Declared properties follow only their marks.
+
+**The check.** `tests/api-sensitive-fields.test.ts` lists every declared property in every export and action output
+whose name contains `account_number`, `routing_number`, `card_number`, `iban`, `password`, `secret`, `token` or
+`api_key`, and fails unless it is marked or listed in `SENSITIVE_NAME_ALLOWED` (sensitive.ts) with the reason. The
+allow list is empty today.
 
 ### Audit, 2026-12-14
 
@@ -99,33 +106,35 @@ Every export and action output schema was listed after `initializePublication()`
 action versions) and their declared property names searched for account, card, tax, government id, credential,
 token, signature, pay and earnings terms; the exports whose schemas are open were read in the code.
 
-The published catalog was already careful: no export or output declares a bank or card account number, a routing
-number, a tax id, SSN or EIN, a government id, a password, a secret, a token, an API key or an OAuth credential. Lead
-import says it never publishes credentials; `widget-objects.secure-entry` publishes only `available: true`; payroll
-artifact and call recording links are signed-in routes, not bearer links; `documents.signed` publishes a signed
-snapshot's parameters, never the signature image or the signing ledger. So no declared field is marked today, and
-what is withheld is:
+No export or output declares a bank or card account number, a routing number, a password, a secret, a token, an API
+key or an OAuth credential. Lead import says it never publishes credentials; `widget-objects.secure-entry` publishes
+only `available: true`; payroll artifact and call recording links are signed-in routes, not bearer links;
+`documents.signed` publishes a signed snapshot's parameters, never the signature image or the signing ledger. So no
+declared field carries `x-fm-sensitive` today, and the marks are:
 
-| Export / action | Field | Why |
+| Export / action | Field | Rule |
 |---|---|---|
-| Any open part of any export or action output (custom fields, metadata, document params) | keys named as above | Values nobody can mark ahead of time |
+| `pay-sheets.catalog` | `[].entries[].rate_cents`, `[].entries[].minimum_cents`, `[].equipment[].rate_cents` | `manage_payroll` |
+| `pay-sheets.sheet.save` (output) | `entries[].rate_cents`, `entries[].minimum_cents`, `equipment[].rate_cents` | `manage_payroll` |
+| `pay-sheets.evaluation`, `pay-sheets.try` | `lines[].rate_cents` (`evaluation.lines[]` for try) | `manage_payroll` |
+| `workforce-setup.status` | `assignees[].pay` | `manage_payroll` |
+| Any open part of any export or action output | credential and account-number names above | Connections |
 
-Left readable on purpose: payroll and payments exports (Jack: read-only, not hidden; none of them carries an account
-number); crew and subcontractor pay rates (`pay-sheets.catalog`, the output of `pay-sheets.sheet.save`,
-`workforce-setup.status` `assignees[].pay`; Jack, 2026-12-14: connected agents may read them); job-level labor totals
-(`pay-sheets.evaluation`, `labor-commitments.project`, `labor-completion.*`, `project-closeout.*`), which are job
-costing rather than one person's rate; and contact `birthday`, which is ordinary CRM data.
+Readable by whoever may read the export: payroll and payments exports (none carries an account number), job-level
+labor totals, tax ids and other identifiers, contact `birthday`.
 
 For Jack:
 
-1. **Pay sheets: decided** (2026-12-14). Crew and subcontractor pay rates are readable by connected agents; the marks
-   the first audit put on them were removed.
-2. **Job-level labor totals** show what a crew earns on a job, so a rate can be worked out from them. Left readable.
-3. **Custom fields.** A company can make a user field called "SSN" or "Bank account" (a `text` field). The open-part
-   rule catches names like `ssn` and `bank_account_number`, but not `social` or `w9`. A "sensitive" switch on a custom
-   field definition would close this; not built.
-4. **Selections** (`select.ts`, used by bindings) are not redacted, and a filter on a withheld field would reveal it
-   by its result. No connection can reach them today; App Studio should be redacted there before it opts in.
+1. **Pay sheets: decided** (2026-12-14). Rates need `manage_payroll`, for people and connections alike; changing a
+   sheet needs it too.
+2. **Labor lists and job totals.** A labor list, its commitments and the assignee comparison carry each line's rate and
+   amount, readable with `manage_projects`, because a work order sent to a crew is priced. A rate can be worked out
+   from a line amount and its quantity. Left as is.
+3. **Custom fields.** A company can make a field called "Bank account" or "Portal password" (a `text` field). The
+   open-part rule catches names like `bank_account_number` and `password`, but not `bank` or `login`. A "sensitive"
+   switch on a custom field definition would close this; not built.
+4. **Selections** (`select.ts`, used by bindings) are not filtered, and a filter on a withheld field would reveal it
+   by its result. No connection can reach them today; App Studio should be filtered there before it opts in.
 
 ## Credentials
 

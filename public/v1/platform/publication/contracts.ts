@@ -92,7 +92,7 @@ export type DataResult = {
   schemaVersion: string;
   capturedAt: string;
   provenance: Record<string, unknown>;
-  /** Paths of sensitive fields left out of `value` for an outside connection (sensitive.ts). Absent when none were. */
+  /** Paths of fields the field rules left out of `value` (sensitive.ts): credentials for a connection, pay rates without payroll access. Absent when none were. */
   withheld?: string[];
 } | {
   status: "missing" | "pending" | "denied" | "error";

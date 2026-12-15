@@ -2,6 +2,8 @@ import { z } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
 import { badRequest, forbidden } from "../platform/errors.js";
 import { hasPermission, type PlatformAuthContext } from "../platform/auth.js";
+import { PAY_PERMISSION, requirePayAccess, seesPay } from "./pay-access.js";
+import { REQUIRES_PERMISSION_KEYWORD } from "../platform/publication/sensitive.js";
 import { effectiveCapabilities, isCapabilityEnabled } from "../platform/capabilities.js";
 import { appDefinition, appDefinitions, canonicalAppId } from "../platform/app-experience/registry.js";
 import { invokeAction, registerAction } from "../platform/publication/actions.js";
@@ -313,8 +315,9 @@ export async function laborSetupOptions(orgId: string, auth?: PlatformAuthContex
     service_tags_used: used,
     apps_off: appsOff,
     // What the person may do from the setup beyond it: add people to the organization and invite them (People's permission),
-    // and say how each is paid: pay sheets are Operations', so without it the setup has no pay page (GP-143).
-    can: { add_people: !!auth && hasPermission(auth, "manage_company_users|manage_users"), invite: !!auth && hasPermission(auth, "manage_company_users|manage_users"), pay: !capabilities || on["platform.materials"] === true },
+    // and say how each is paid: pay sheets are Operations', so without it the setup has no pay page (GP-143), and pay is
+    // payroll's, so without that permission it has none either and says why (`pay_needs`).
+    can: { add_people: !!auth && hasPermission(auth, "manage_company_users|manage_users"), invite: !!auth && hasPermission(auth, "manage_company_users|manage_users"), pay: (!capabilities || on["platform.materials"] === true) && seesPay(auth), ...(seesPay(auth) ? {} : { pay_needs: "manage_payroll" }) },
     group_types: types(configuration.resource_group_kinds),
     company_types: types(configuration.organization_connection_types),
     measurements: payMeasurements(),
@@ -342,6 +345,8 @@ export async function applyLaborSetup(ctx: PublicationContext, value: unknown) {
   // Crews and subcontractors are set up with the crew app alone (GP-143: from Scheduling's New appointment, before
   // Operations is on); how they are paid is a pay sheet, which only Operations keeps, so pay is left for then.
   const payable = await isCapabilityEnabled(orgId, "platform.materials");
+  // Pay is payroll's (labor/pay-access.ts): without the permission, nothing is written when pay is sent.
+  if (payable && input.assignees.some((entry) => entry.pay)) requirePayAccess(auth);
   // Apps and options are checked before anything is written.
   for (const entry of input.assignees) {
     if (entry.apps && Object.keys(entry.apps).length && entry.kind !== "resource_group") throw badRequest("labor_setup_apps_group", "Only a group's members are shown apps from here.");
@@ -450,7 +455,7 @@ export async function applyLaborSetup(ctx: PublicationContext, value: unknown) {
 const strings = { type: "array", items: { type: "string" } };
 const named = { type: "object", required: ["id", "name"], properties: { id: { type: "string" }, name: { type: "string" } } };
 const setupStatusSchema = { type: "object", required: ["assignees", "profile", "people", "group_types", "company_types", "measurements", "methods"], properties: {
-  assignees: { type: "array", items: { type: "object", required: ["ref", "kind", "name", "service_ids", "member_user_ids"], properties: { ref: { type: "object" }, kind: { enum: ["resource_group", "organization_connection"] }, name: { type: "string" }, type_id: { type: "string" }, type_ids: strings, members: { type: "integer" }, member_user_ids: strings, lead_user_id: { type: "string" }, service_ids: strings, service_tags: { type: "object" }, apps: { type: "object" }, pay: { type: ["object", "null"] } } } },
+  assignees: { type: "array", items: { type: "object", required: ["ref", "kind", "name", "service_ids", "member_user_ids"], properties: { ref: { type: "object" }, kind: { enum: ["resource_group", "organization_connection"] }, name: { type: "string" }, type_id: { type: "string" }, type_ids: strings, members: { type: "integer" }, member_user_ids: strings, lead_user_id: { type: "string" }, service_ids: strings, service_tags: { type: "object" }, apps: { type: "object" }, pay: { type: ["object", "null"], [REQUIRES_PERMISSION_KEYWORD]: PAY_PERMISSION } } } },
   profile: { type: "object" }, workforces: { type: "array", items: { type: "object" } }, people: { type: "array", items: { ...named, properties: { ...named.properties, email: { type: "string" }, status: { enum: ["active", "invited"] } } } },
   service_tags_used: { type: "object" }, apps_off: strings, can: { type: "object" },
   group_types: { type: "array", items: named }, company_types: { type: "array", items: named }, measurements: { type: "array", items: { type: "object" } }, pitch_bands: { type: "array", items: { type: "object" } }, methods: strings
