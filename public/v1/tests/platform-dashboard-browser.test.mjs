@@ -355,14 +355,17 @@ test('popovers: always wholly in the window, even against an anchor taller than 
     at('left, tall', 'left:4px;top:0;width:80px;height:656px', 240, { point: { x: 260, y: 160 } });
     at('right, beside', 'right:4px;top:300px;width:120px;height:30px', 240, { placement: 'left', align: 'start' });
     at('too tall for content', 'left:300px;top:300px;width:120px;height:30px', 680);
+    // A bound given as a box: the content's columns over the header; a panel docked over the host's left stays clear.
+    at('box bound', 'left:4px;top:300px;width:60px;height:30px', 680, { bounds: [content, () => ({ left: C.left + 200, right: C.right, top: H.top, bottom: C.bottom })] });
     hostEl.remove();
     return out;
   });
   for (const [name, c] of Object.entries(inset)) {
     assert.equal(c.host, true, `${name}: never past the host: ${JSON.stringify(c)}`);
-    if (name !== 'too tall for content') assert.equal(c.content, true, `${name}: in the content, below the header: ${JSON.stringify(c)}`);
+    if (name !== 'too tall for content' && name !== 'box bound') assert.equal(c.content, true, `${name}: in the content, below the header: ${JSON.stringify(c)}`);
   }
   assert.ok(inset['too tall for content'].rect[1] < 104, 'covers the header only when nothing else fits');
+  assert.ok(inset['box bound'].rect[0] >= 220 + 200 + 7.5, `a box bound keeps it right of a docked panel: ${JSON.stringify(inset['box bound'])}`);
   assert.deepEqual(page.errors, []);
   await page.close();
 });
