@@ -1,0 +1,250 @@
+// GP-642: the Canvassing app (docs/architecture/canvassing.md, "The browser"). Runs the real app files, API client and
+// window manager in Chromium against a stubbed portal, stubbed /v1/canvassing routes and a stub google.maps, on a phone
+// and on a desktop: the manifest declares the tab and nothing is asked of the server before it is opened; the doors in
+// view are read with a bbox; a tap on a door opens its sheet (a bottom sheet on the phone, the side panel on a
+// desktop); one outcome tap posts one knock with a device-made idempotency key; a realtime message patches the one
+// door it names (one GET /doors?ids=) without redrawing the others or reloading the area.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+
+const { chromium } = createRequire(new URL('../public/v1/package.json', import.meta.url))('playwright-core');
+const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const lib = (file) => new URL(`../public/libraries/${file}`, import.meta.url);
+const ORIGIN = 'https://canvassing.test';
+const ORG = 'org_test';
+const HERE = { lat: 32.7767, lng: -96.797 };
+
+const OUTCOMES = [
+  { id: 'not_home', label: 'Not home', color: '#f59e0b', icon: 'fa-door-closed', order: 10, contact: false, lead_eligible: false, revisit_days: 2 },
+  { id: 'not_interested', label: 'Not interested', color: '#64748b', icon: 'fa-thumbs-down', order: 20, contact: true, lead_eligible: false, revisit_days: 90 },
+  { id: 'follow_up', label: 'Follow up', color: '#8b5cf6', icon: 'fa-clock', order: 30, contact: true, lead_eligible: true, revisit_days: 3 },
+  { id: 'appointment_set', label: 'Appointment set', color: '#16a34a', icon: 'fa-calendar-check', order: 40, contact: true, lead_eligible: true, appointment: true },
+  { id: 'do_not_knock', label: 'Do not knock', color: '#991b1b', icon: 'fa-ban', order: 90, contact: true, do_not_knock: true }
+];
+const door = (id, n, extra = {}) => ({ id, lat: HERE.lat + n * 0.0002, lng: HERE.lng + n * 0.0002, address: `${100 + n} Elm St, Dallas, TX`, outcome_id: null, knock_count: 0, revision: 1, ...extra });
+
+// A stand-in for the Maps JavaScript API: enough of Map, OverlayView, Polygon, Circle and Geocoder for the app, with a
+// flat projection, 'idle' after every camera change, and window.__fireMap(type, event) for map taps.
+const GOOGLE_STUB = `(() => {
+  const listeners = new Map();
+  const on = (target, type, fn) => { const key = target; if (!listeners.has(key)) listeners.set(key, []); const entry = { type, fn }; listeners.get(key).push(entry); return { remove(){ const list = listeners.get(key); list.splice(list.indexOf(entry), 1); } }; };
+  const fire = (target, type, event) => (listeners.get(target) || []).filter((l) => l.type === type).forEach((l) => l.fn(event));
+  class LatLng { constructor(a, b){ if (typeof a === 'object') { this._lat = +a.lat; this._lng = +a.lng; } else { this._lat = +a; this._lng = +b; } } lat(){ return this._lat; } lng(){ return this._lng; } }
+  class LatLngBounds { constructor(){ this.s = 90; this.w = 180; this.n = -90; this.e = -180; } extend(p){ const q = p instanceof LatLng ? p : new LatLng(p); this.s = Math.min(this.s, q.lat()); this.n = Math.max(this.n, q.lat()); this.w = Math.min(this.w, q.lng()); this.e = Math.max(this.e, q.lng()); return this; } getNorthEast(){ return new LatLng(this.n, this.e); } getSouthWest(){ return new LatLng(this.s, this.w); } }
+  class MVCObject { addListener(type, fn){ return on(this, type, fn); } }
+  class GMap extends MVCObject {
+    constructor(div, options){ super(); this.div = div; this.center = new LatLng(options.center); this.zoom = options.zoom; this.overlays = new Set(); window.__gmap = this; setTimeout(() => this.changed(), 0); }
+    pxPerDeg(){ return 256 * Math.pow(2, this.zoom) / 360; }
+    size(){ return { w: this.div.clientWidth || 800, h: this.div.clientHeight || 600 }; }
+    getBounds(){ const { w, h } = this.size(), k = this.pxPerDeg(); const b = new LatLngBounds(); b.extend({ lat: this.center.lat() - h / 2 / k, lng: this.center.lng() - w / 2 / k }); b.extend({ lat: this.center.lat() + h / 2 / k, lng: this.center.lng() + w / 2 / k }); return b; }
+    getZoom(){ return this.zoom; } setZoom(z){ this.zoom = z; this.changed(); }
+    getCenter(){ return this.center; } panTo(p){ this.center = new LatLng(p); this.changed(); } setCenter(p){ this.panTo(p); }
+    fitBounds(b){ this.center = new LatLng((b.s + b.n) / 2, (b.w + b.e) / 2); this.changed(); }
+    getProjection(){ return { fromLatLngToPoint: (p) => ({ x: (p.lng() + 180) / 360 * 256, y: (90 - p.lat()) / 180 * 256 }) }; }
+    setOptions(){} setMapTypeId(t){ this.mapTypeId = t; }
+    changed(){ clearTimeout(this.idleTimer); this.overlays.forEach((o) => o.draw()); this.idleTimer = setTimeout(() => fire(this, 'idle'), 10); }
+  }
+  class OverlayView extends MVCObject {
+    setMap(map){ if (map) { this.map = map; map.overlays.add(this); this.onAdd(); this.draw(); } else if (this.map) { this.map.overlays.delete(this); this.onRemove(); this.map = null; } }
+    getPanes(){ let pane = this.map.div.querySelector('.stub-pane'); if (!pane) { pane = document.createElement('div'); pane.className = 'stub-pane'; pane.style.cssText = 'position:absolute;left:0;top:0'; this.map.div.appendChild(pane); } return { overlayMouseTarget: pane }; }
+    getProjection(){ const map = this.map; if (!map) return null; return { fromLatLngToDivPixel: (p) => { const { w, h } = map.size(), k = map.pxPerDeg(); return { x: (p.lng() - map.center.lng()) * k + w / 2, y: (map.center.lat() - p.lat()) * k + h / 2 }; } }; }
+  }
+  OverlayView.preventMapHitsFrom = () => {};
+  class Shape extends MVCObject { constructor(options){ super(); this.options = options; (window.__shapes ||= []).push(this); } setMap(m){ this.options.map = m; } setOptions(o){ Object.assign(this.options, o); } setPaths(p){ this.options.paths = p; } setCenter(c){ this.options.center = c; } }
+  class Geocoder { geocode(request, callback){ setTimeout(() => callback([{ formatted_address: '1 Draft Way, Dallas, TX', place_id: 'place_draft', types: ['street_address'] }], 'OK'), 5); } }
+  window.google = { maps: { Map: GMap, OverlayView, LatLng, LatLngBounds, Polygon: Shape, Circle: Shape, Geocoder, Point: class { constructor(x, y){ this.x = x; this.y = y; } }, ControlPosition: { RIGHT_BOTTOM: 9 }, event: { trigger: fire } } };
+  window.__fireMap = (type, event) => fire(window.__gmap, type, event);
+})();`;
+
+const PORTAL_STUB = `
+  window.__APP = { userOrgId: '${ORG}', canvassingApiBase: '${ORIGIN}/v1/canvassing' };
+  window.__route = { tab: 'canvassing' };
+  const handlers = [];
+  const patch = (next) => { for (const [key, value] of Object.entries(next)) { if (value == null) delete window.__route[key]; else window.__route[key] = value; } };
+  window.Portal = {
+    cfg: { orgId: '${ORG}' }, util: {}, ui: { showToast(title, body, ok){ (window.__toasts ||= []).push({ title, ok }); } },
+    navigation: {
+      read: () => ({ ...window.__route }),
+      push(next){ patch(next); }, replace(next){ patch(next); },
+      backOrClose(keys, next){ patch(next); },
+      registerHandler(id, handler){ handlers.push(handler); return () => {}; }
+    }
+  };
+  window.FirstMateEmbeddableApps = { registerApp(def){ window.__registered = def; } };
+  window.PlatformRealtime = { subscribe(org, topic, handler){ window.__realtime = { org, topic, handler }; return () => {}; } };
+  window.confirm = () => true;`;
+
+function fixture(){
+  return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+  <body style="margin:0"><div id="mainPanels" style="position:fixed;inset:0"><div id="canvassingRoot" style="position:absolute;inset:0"></div></div>
+  <script>${PORTAL_STUB}</script><script>${GOOGLE_STUB}</script>
+  <script src="/libraries/window-manager/window-manager.js"></script>
+  <script src="/libraries/canvassing-api/canvassing-api.js"></script>
+  <script src="/libraries/apps/canvassing/map-layer.js"></script>
+  <script src="/libraries/apps/canvassing/knock-sheet.js"></script>
+  <script src="/libraries/apps/canvassing/territories.js"></script>
+  <script src="/libraries/apps/canvassing/settings.js"></script>
+  <script src="/libraries/apps/canvassing/app.js?v=test"></script></body></html>`;
+}
+
+async function openCanvassing(browser, viewport){
+  const context = await browser.newContext({ viewport, hasTouch: viewport.width <= 820, geolocation: { latitude: HERE.lat, longitude: HERE.lng, accuracy: 12 }, permissions: ['geolocation'] });
+  const page = await context.newPage();
+  const errors = [];
+  const calls = [];
+  const doors = new Map([['d1', door('d1', 1)], ['d2', door('d2', 2)], ['d3', door('d3', 3, { outcome_id: 'not_home', knock_count: 1 })]]);
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.route(`${ORIGIN}/**`, async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    if (url.pathname === '/portal/') return route.fulfill({ contentType: 'text/html', body: fixture() });
+    if (url.pathname.startsWith('/libraries/')) {
+      const file = lib(url.pathname.slice('/libraries/'.length));
+      return route.fulfill({ contentType: url.pathname.endsWith('.css') ? 'text/css; charset=utf-8' : 'application/javascript; charset=utf-8', body: readFileSync(file, 'utf8') });
+    }
+    const prefix = `/v1/canvassing/organizations/${ORG}`;
+    if (!url.pathname.startsWith(prefix)) return route.fulfill({ status: 404, body: '' });
+    const path = url.pathname.slice(prefix.length);
+    const body = request.postData() ? JSON.parse(request.postData()) : null;
+    calls.push({ method: request.method(), path, query: Object.fromEntries(url.searchParams), body });
+    if (path === '/config') return json({ outcomes: OUTCOMES, settings: { enabled: true }, you: { user_id: 'u_me', can_manage: true, can_configure: true } });
+    if (path === '/team') return json({ people: [{ user_id: 'u_me', name: 'Riley Rep', knocks: 3, conversations: 1, appointments: 0, last_knock_at: '2026-12-15T15:00:00Z' }] });
+    if (path === '/territories') return json({ territories: [{ id: 't1', name: 'Elm North', kind: 'turf', color: '#2563eb', status: 'active', revision: 1, assignee_refs: [], polygon: [[HERE.lat - .01, HERE.lng - .01], [HERE.lat + .01, HERE.lng - .01], [HERE.lat + .01, HERE.lng + .01], [HERE.lat - .01, HERE.lng + .01]] }] });
+    if (path === '/doors' && request.method() === 'GET') {
+      const ids = url.searchParams.get('ids');
+      return json({ doors: [...doors.values()].filter((d) => !ids || ids.split(',').includes(d.id)), truncated: false });
+    }
+    const one = path.match(/^\/doors\/([^/]+)$/);
+    if (one && request.method() === 'GET') return json({ door: doors.get(one[1]), knocks: [{ id: 'k_old', door_id: one[1], user_id: 'u_me', at: '2026-12-01T15:00:00Z', outcome_id: 'not_home', note: 'Dog in the yard', distance_m: 6 }] });
+    if (path === '/knocks' && request.method() === 'POST') {
+      const current = doors.get(body.door_id);
+      const saved = { ...current, outcome_id: body.outcome_id, knock_count: (current.knock_count || 0) + 1, outcome_at: new Date().toISOString(), revision: current.revision + 1 };
+      doors.set(saved.id, saved);
+      return json({ door: saved, knock: { id: `k_${calls.length}`, door_id: saved.id, user_id: 'u_me', at: saved.outcome_at, outcome_id: body.outcome_id }, duplicate: false });
+    }
+    return json({ ok: false, error: 'not_stubbed' }, 404);
+  });
+  page.__calls = calls; page.__errors = errors;
+  await page.goto(`${ORIGIN}/portal/`);
+  await page.waitForFunction(() => window.__registered);
+  return { context, page, errors, calls, doors };
+}
+
+async function mount(page){
+  await page.evaluate(() => { window.__handle = window.__registered.mount({ roots: { main: document.getElementById('canvassingRoot') } }); });
+  await page.waitForFunction(() => document.querySelectorAll('.cv-pin').length === 3, null, { timeout: 8000 }).catch(async (error) => { throw new Error(`${error.message} ${JSON.stringify(await page.evaluate(() => ({ status: document.querySelector('[data-cv-status]')?.textContent, hidden: document.querySelector('.cv-app')?.hidden, zoom: window.__gmap?.zoom, pins: document.querySelectorAll('.cv-pin').length, toasts: window.__toasts })))} calls=${JSON.stringify(page.__calls)} errors=${page.__errors}`); });
+}
+
+test('the manifest declares the tab (More apps, offered before its files load) and nothing canvassing runs at page start', () => {
+  const manifest = readFileSync(lib('apps/firstmate-apps-manifest.js'), 'utf8');
+  const entry = manifest.slice(manifest.indexOf("id: 'portal.canvassing'"), manifest.indexOf("id: 'portal.feedback'"));
+  assert.match(entry, /placement: 'more'/);
+  assert.match(entry, /canvassing\/app\.js/);
+  for (const file of ['map-layer.js', 'knock-sheet.js', 'territories.js', 'settings.js', '../canvassing-api/canvassing-api.js']) assert.ok(entry.includes(file), `bundles ${file}`);
+  assert.match(manifest, /'portal\.canvassing': \{ visible:true, fullBleed:true/);
+  const lazy = JSON.parse(readFileSync(lib('app-runtime/lazy-files.json'), 'utf8'));
+  assert.ok(lazy.lazy.includes('libraries/apps/canvassing/app.js') && lazy.lazy.includes('libraries/canvassing-api/canvassing-api.js'));
+  assert.ok(!lazy.start['libraries/apps/canvassing/app.js']);
+});
+
+test('phone: full-screen map, a tapped door opens the bottom sheet, one outcome tap posts one knock, realtime patches one marker', async () => {
+  const browser = await chromium.launch({ executablePath: CHROME });
+  try {
+    const { page, errors, calls, doors } = await openCanvassing(browser, { width: 390, height: 844 });
+    assert.equal(calls.length, 0, 'nothing is asked of the server before the tab is opened');
+    const registered = await page.evaluate(() => ({ id: window.__registered.id, capability: window.__registered.access?.capability, visible: window.__registered.visible }));
+    assert.deepEqual(registered, { id: 'portal.canvassing', capability: 'canvassing.app', visible: true });
+    await mount(page);
+
+    const area = calls.find((call) => call.path === '/doors' && call.method === 'GET');
+    assert.ok(area?.query.bbox && area.query.bbox.split(',').length === 4, 'doors are read for the area in view');
+    const layout = await page.evaluate(() => {
+      const map = document.querySelector('.cv-map').getBoundingClientRect();
+      return { side: getComputedStyle(document.querySelector('.cv-side')).display, mapW: map.width, mapH: map.height, today: document.querySelector('[data-cv-today-phone]').innerText.replace(/\s+/g, ' ').trim(), polygons: window.__shapes.filter((s) => s.options.paths?.length === 4).length };
+    });
+    assert.equal(layout.side, 'none');
+    assert.ok(layout.mapW === 390 && layout.mapH === 844, `the map fills the screen (${layout.mapW}×${layout.mapH})`);
+    assert.match(layout.today, /3 Doors 1 Talks 0 Appts/);
+    assert.equal(layout.polygons, 1, 'the territory is outlined');
+
+    await page.locator('.cv-pin[data-door-id=d1]').tap();
+    await page.waitForSelector('.cv-sheet-window[data-window-sheet=true] .cv-outcome');
+    await page.waitForFunction(() => document.querySelector('[data-cv-history] [data-knock-id=k_old]'));
+    await page.waitForTimeout(450); // the sheet slides up
+    const sheet = await page.evaluate(() => {
+      const el = document.querySelector('.cv-sheet-window'), box = el.getBoundingClientRect();
+      const first = document.querySelector('.cv-sheet > :nth-child(2)');
+      return { top: box.top, bottom: box.bottom, address: el.querySelector('[data-cv-address]').textContent, firstRow: first.className, outcomes: [...el.querySelectorAll('.cv-outcome')].map((b) => b.textContent.trim()), tall: Math.round(el.querySelector('.cv-outcome').getBoundingClientRect().height), route: window.__route.door };
+    });
+    assert.equal(sheet.address, '101 Elm St, Dallas, TX');
+    assert.equal(sheet.firstRow, 'cv-outcomes', 'the first row under the address is the outcomes');
+    assert.deepEqual(sheet.outcomes, ['Not home', 'Not interested', 'Follow up', 'Appointment set', 'Do not knock']);
+    assert.ok(sheet.tall >= 64, `outcome buttons are large (${sheet.tall}px)`);
+    assert.ok(sheet.top > 40 && sheet.bottom <= 845, `a bottom sheet (${sheet.top}..${sheet.bottom})`);
+    assert.equal(sheet.route, 'd1');
+    if (process.env.CANVASSING_SHOTS) await page.screenshot({ path: `${process.env.CANVASSING_SHOTS}/phone-sheet.png` });
+
+    await page.locator('.cv-outcome[data-cv-outcome=not_home]').tap();
+    await page.waitForFunction(() => document.querySelector('.cv-outcome.is-current')?.dataset.cvOutcome === 'not_home');
+    const knocks = calls.filter((call) => call.path === '/knocks');
+    assert.equal(knocks.length, 1, 'one tap, one knock');
+    assert.equal(knocks[0].body.door_id, 'd1');
+    assert.equal(knocks[0].body.outcome_id, 'not_home');
+    assert.match(knocks[0].body.idempotency_key, /^knock_[0-9a-f-]{20,}$/);
+    assert.ok(Math.abs(knocks[0].body.device.lat - HERE.lat) < 1e-6 && knocks[0].body.device.accuracy_m === 12, 'the device position rides with the knock');
+    assert.equal(knocks[0].body.branch_id, 'default');
+    assert.match(await page.locator('[data-cv-today-phone]').innerText(), /4\s*Doors/);
+
+    // Realtime: another rep knocks d2. Only d2 is re-read and patched; the other pins are the same elements.
+    await page.evaluate(() => { for (const pin of document.querySelectorAll('.cv-pin')) pin.__kept = true; });
+    doors.set('d2', { ...doors.get('d2'), outcome_id: 'follow_up', knock_count: 1, revision: 2 });
+    const before = calls.length;
+    await page.evaluate(() => window.__realtime.handler({ topic: 'canvassing.changed', payload: { branch_id: 'default', door_ids: ['d2'] } }));
+    await page.waitForFunction(() => document.querySelector('.cv-pin[data-door-id=d2] i').className.includes('fa-clock'));
+    const after = await page.evaluate(() => ({
+      kept: [...document.querySelectorAll('.cv-pin')].map((pin) => [pin.dataset.doorId, !!pin.__kept]),
+      color: document.querySelector('.cv-pin[data-door-id=d2]').style.getPropertyValue('--pin-color'),
+      topic: window.__realtime.topic, org: window.__realtime.org
+    }));
+    assert.deepEqual(after.kept.sort(), [['d1', true], ['d2', true], ['d3', true]], 'markers are patched, never redrawn');
+    assert.equal(after.color, '#8b5cf6');
+    assert.deepEqual([after.topic, after.org], ['canvassing.changed', ORG]);
+    assert.deepEqual(calls.slice(before).map((call) => `${call.method} ${call.path} ${call.query.ids || ''} ${call.query.bbox || ''}`.trim()), ['GET /doors d2'], 'only the named door is read again, not the area');
+    if (process.env.CANVASSING_SHOTS) await page.screenshot({ path: `${process.env.CANVASSING_SHOTS}/phone-after.png` });
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('desktop: the doors in view list beside the map, the same sheet as a side panel, and a tap on the map starts a new door', async () => {
+  const browser = await chromium.launch({ executablePath: CHROME });
+  try {
+    const { page, errors, calls } = await openCanvassing(browser, { width: 1280, height: 800 });
+    await mount(page);
+    await page.waitForFunction(() => document.querySelectorAll('.cv-list-row').length === 3);
+    const head = await page.locator('[data-cv-count]').innerText();
+    assert.equal(head, '3 doors in view');
+    assert.equal(await page.locator('[data-cv-territories]').isVisible(), true, 'managers get the territory tools');
+    assert.equal(await page.locator('[data-cv-settings]').isVisible(), true, 'configurers get settings');
+
+    await page.click('.cv-list-row[data-door-id=d2] button');
+    await page.waitForSelector('.cv-panel:not([hidden]) .cv-outcome');
+    const panel = await page.evaluate(() => {
+      const box = document.querySelector('.cv-panel').getBoundingClientRect();
+      return { left: Math.round(box.left), width: Math.round(box.width), sheetWindow: !!document.querySelector('.cv-sheet-window'), title: document.querySelector('[data-cv-address]').textContent };
+    });
+    assert.deepEqual(panel, { left: 900, width: 380, sheetWindow: false, title: '102 Elm St, Dallas, TX' });
+    await page.click('.cv-outcome[data-cv-outcome=follow_up]');
+    await page.waitForSelector('[data-cv-promote]');
+    assert.equal(calls.filter((call) => call.path === '/knocks').length, 1);
+    assert.match(await page.locator('.cv-list-row[data-door-id=d2]').innerText(), /Follow up/);
+
+    // A tap on an empty spot: a new door whose address comes from Google's geocoder; its knock sends the door.
+    await page.evaluate(({ lat, lng }) => window.__fireMap('click', { latLng: new google.maps.LatLng(lat, lng) }), { lat: HERE.lat + .001, lng: HERE.lng });
+    await page.waitForFunction(() => document.querySelector('[data-cv-address]')?.textContent === '1 Draft Way, Dallas, TX');
+    if (process.env.CANVASSING_SHOTS) await page.screenshot({ path: `${process.env.CANVASSING_SHOTS}/desktop.png` });
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

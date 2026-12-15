@@ -65,6 +65,7 @@ export const ACTION_CATALOG: Record<string, ActionCatalogEntry> = {
     title: template("Title", "Headline."),
     body: longText("Message", "Body text."),
     target_department_ids: { type:"array", items:{type:"string"}, description:"Current members of these departments." }, target_role_ids: roles, target_user_ids: users,
+    notify_event_assignees: { type: "boolean", title: "Tell whoever is on the appointment", description: "Also notifies the people on the appointment the trigger names (payload.event_id), such as the salesperson on an appointment set at the door, and the members of its groups. With nobody on it and no other audience, nothing is sent.", default: false },
     kind: choice("Style", "A quiet notification or a celebration.", ["passive", "celebration"], "passive"),
     category: choice("Kind", "What the notification is about; people see it as the notification's icon.", ["leads", "messages", "mentions", "tasks", "scheduling", "payments", "celebrations", "measurements", "system"], "tasks"),
     sound: choice("Sound", "Played when it arrives, for everyone who has sound on for it: a ding (for something to act on now) or a chime. Empty plays the usual sound.", ["", "ding", "chime"], ""),

@@ -1,0 +1,76 @@
+{
+  "kind": "canvassing_outcomes",
+  "id": "default",
+  "revision": 1,
+  "sha256": "970dc11baf1d39eec64dcd2a07c5f766093f9357a21a346f306ab3d8f77bd976",
+  "title": "Canvassing outcomes",
+  "updated_at": "2026-12-15T03:40:25.800Z",
+  "updated_by": "snapshot",
+  "data": {
+    "outcomes": [
+      {
+        "id": "not_home",
+        "label": "Not home",
+        "color": "#f59e0b",
+        "icon": "fa-door-closed",
+        "order": 10,
+        "contact": false,
+        "lead_eligible": false,
+        "appointment": false,
+        "do_not_knock": false,
+        "revisit_days": 2,
+        "retired": false
+      },
+      {
+        "id": "not_interested",
+        "label": "Not interested",
+        "color": "#64748b",
+        "icon": "fa-thumbs-down",
+        "order": 20,
+        "contact": true,
+        "lead_eligible": false,
+        "appointment": false,
+        "do_not_knock": false,
+        "revisit_days": 90,
+        "retired": false
+      },
+      {
+        "id": "follow_up",
+        "label": "Follow up",
+        "color": "#8b5cf6",
+        "icon": "fa-clock",
+        "order": 30,
+        "contact": true,
+        "lead_eligible": true,
+        "appointment": false,
+        "do_not_knock": false,
+        "revisit_days": 3,
+        "retired": false
+      },
+      {
+        "id": "appointment_set",
+        "label": "Appointment set",
+        "color": "#16a34a",
+        "icon": "fa-calendar-check",
+        "order": 40,
+        "contact": true,
+        "lead_eligible": true,
+        "appointment": true,
+        "do_not_knock": false,
+        "retired": false
+      },
+      {
+        "id": "do_not_knock",
+        "label": "Do not knock",
+        "color": "#991b1b",
+        "icon": "fa-ban",
+        "order": 90,
+        "contact": true,
+        "lead_eligible": false,
+        "appointment": false,
+        "do_not_knock": true,
+        "retired": false
+      }
+    ]
+  }
+}

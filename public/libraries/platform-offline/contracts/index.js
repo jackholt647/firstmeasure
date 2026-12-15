@@ -17,5 +17,6 @@ self.FM_OFFLINE_CONTRACTS = [
   'crew.js',
   'documents.js',
   'media.js',
-  'reports.js'
+  'reports.js',
+  'canvassing.js'
 ];

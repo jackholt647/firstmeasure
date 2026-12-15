@@ -115,7 +115,23 @@ async function patchProject(context: WorkAutomationContext, input: JsonObject) {
 }
 
 async function createNotification(context: WorkAutomationContext, input: JsonObject) {
-  return await context.services.createNotification(asObject(await resolveValue(input, context)));
+  const resolved = asObject(await resolveValue(input, context));
+  if (resolved.notify_event_assignees === true) {
+    // Whoever is on the appointment the trigger names (payload.event_id): its people, and the members of its groups today.
+    const onJob = await scheduledEventAssignees(context, cleanText(context.project.id || context.plan.project_id));
+    const users = [...(onJob?.user_ids || [])];
+    if (onJob?.group_ids.length) {
+      const { membersOfGroupOn } = await import("../../workforce/storage.js");
+      const today = new Date().toISOString().slice(0, 10);
+      for (const groupId of onJob.group_ids) users.push(...await membersOfGroupOn(cleanText(context.event.organization_id), groupId, today).catch(() => [] as string[]));
+    }
+    const targets = [...new Set([...asArray(resolved.target_user_ids).map(cleanText), ...users].filter(Boolean))];
+    // Nobody on the appointment and no other audience: nothing is sent (an empty audience would tell everyone).
+    if (!targets.length && !asArray(resolved.target_role_ids).length && !asArray(resolved.target_department_ids).length) return { skipped: true, reason: "no_event_assignees" };
+    resolved.target_user_ids = targets;
+    delete resolved.notify_event_assignees;
+  }
+  return await context.services.createNotification(resolved);
 }
 
 async function createScheduleRequirement(context: WorkAutomationContext, input: JsonObject) {
@@ -1076,7 +1092,7 @@ export function registerBuiltinWorkAutomations() {
   });
   registerWorkAutomation("notification.create.v1", createNotification, {
     description: "Creates a declared, individually configurable notification (or celebration) for users or roles. Scope code must supply notification_id from the scope notification declarations.",
-    input: { notification_id: "Declared notification ID for scope code; visual notification actions are discovered automatically.", id: "Stable id for dedupe.", title: "Headline.", body: "Body text.", target_department_ids: "Departments whose current members receive this notification.", target_role_ids: "Roles to notify.", target_user_ids: "Specific users.", kind: "passive | celebration.", category: "What kind of notification it is (leads, messages, payments, ...): its icon in the bell.", sound: "ding or chime instead of the usual sound.", celebration: "Celebration payload {size, reason, text, devices}.", frontend_action: "Click-through action {kind, ...}." }
+    input: { notification_id: "Declared notification ID for scope code; visual notification actions are discovered automatically.", id: "Stable id for dedupe.", title: "Headline.", body: "Body text.", target_department_ids: "Departments whose current members receive this notification.", target_role_ids: "Roles to notify.", target_user_ids: "Specific users.", notify_event_assignees: "true also notifies the people on the appointment the trigger names (payload.event_id) and its groups' members; nothing is sent when nobody is on it and no other audience is named.", kind: "passive | celebration.", category: "What kind of notification it is (leads, messages, payments, ...): its icon in the bell.", sound: "ding or chime instead of the usual sound.", celebration: "Celebration payload {size, reason, text, devices}.", frontend_action: "Click-through action {kind, ...}." }
   });
   registerWorkAutomation("communications.sendSms.v1", sendSms, {
     description: "Sends an SMS through the org's messaging service (respects consent and compliance).",

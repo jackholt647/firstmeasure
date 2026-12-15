@@ -1,0 +1,131 @@
+/* libraries/apps/canvassing/appointment.js
+ * Setting an appointment at the door (docs/architecture/canvassing.md, "Appointments at the door", GP-643).
+ *
+ *   const answer = await FirstMateCanvassing.setAppointment(door, { outcome, branchId, device, note, orgId });
+ *   // { booked: true, event_id, project_id, door, knock } or { booked: false }
+ *
+ * 1. The door becomes a lead if it is not one yet (POST .../doors/:id/promote with force: true, one lead per door).
+ * 2. The platform's New appointment dialog opens for that project, locked to it (FirstMateBooking.open, the
+ *    appointments domain: the dialog offers the types, finds the times and books; nothing here computes a slot or
+ *    writes an event). On a phone it is the dialog's step-by-step form.
+ * 3. Once the appointment is booked, the knock is recorded with the outcome and the event's id
+ *    (POST .../knocks { door_id, outcome_id, event_id, idempotency_key }); the key comes from the event, so sending it
+ *    again is the same knock. The server refuses an appointment knock whose event is not on the door's project.
+ *
+ * Closing the dialog without booking records nothing and answers { booked: false } (the door stays the lead it became).
+ * `outcome` is the outcome the rep tapped (one with `appointment: true`); without it the first such outcome of the
+ * branch's list is used.
+ */
+(function(){
+  const root = window;
+  const C = (root.FirstMateCanvassing = root.FirstMateCanvassing || {});
+  if (C.setAppointment) return;
+  const clean = (value) => String(value ?? '').trim();
+  const enc = (value) => encodeURIComponent(clean(value));
+  const source = document.currentScript?.src || new URL('/libraries/apps/canvassing/appointment.js', location.href).href;
+  let bookingLoading = null, busy = null;
+
+  const api = () => {
+    const platform = root.PlatformAPI;
+    if (!platform?.request) throw new Error('Canvassing is unavailable in this session.');
+    return platform;
+  };
+  const orgIdOf = (options) => clean(options.orgId || root.Portal?.cfg?.userOrgId || root.__APP?.userOrgId);
+  /** The canvassing routes beside the platform's (/v1/platform -> /v1/canvassing), as booking.js finds /v1/flows. */
+  function canvassingBase(orgId){
+    const platform = clean(api().baseUrl?.()) || `${location.origin}/v1/platform`;
+    return new URL(platform.replace(/\/platform\/?$/, '/canvassing'), location.href).href.replace(/\/$/, '') + `/organizations/${enc(orgId)}`;
+  }
+  const platformPath = (orgId, suffix) => new URL((clean(api().baseUrl?.()) || `${location.origin}/v1/platform`).replace(/\/$/, '') + `/organizations/${enc(orgId)}${suffix}`, location.href).href;
+
+  /** The booking dialog's library: on the page already, or loaded once from its place beside this file. */
+  async function ensureBooking(){
+    if (root.FirstMateBooking?.open) return root.FirstMateBooking;
+    const needed = await root.FirstMateEmbeddableApps?.need?.('FirstMateBooking').catch(() => null);
+    if (needed?.open) return needed;
+    await (bookingLoading ||= new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = new URL('../../appointment-booking/booking.js', source).href;
+      script.onload = resolve;
+      script.onerror = () => { bookingLoading = null; script.remove(); reject(new Error('Could not load appointment booking.')); };
+      document.head.append(script);
+    }));
+    if (!root.FirstMateBooking?.open) throw new Error('Could not load appointment booking.');
+    return root.FirstMateBooking;
+  }
+
+  async function appointmentOutcome(orgId, branchId, given){
+    if (typeof given === 'string' && clean(given)) return { id: clean(given) };
+    if (given && clean(given.id)) return given;
+    const config = await api().request(`${canvassingBase(orgId)}/config?branch_id=${enc(branchId)}`);
+    const found = (Array.isArray(config?.outcomes) ? config.outcomes : []).find((outcome) => outcome?.appointment === true && !outcome.retired);
+    if (!found) throw new Error('This branch has no outcome for an appointment set at the door.');
+    return found;
+  }
+
+  /** The ids of the project's events now: what a booking adds is the one not in this list. */
+  async function projectEventIds(orgId, projectId){
+    const answer = await api().request(platformPath(orgId, `/projects/${enc(projectId)}`)).catch(() => null);
+    const events = answer?.document?.data?.events || answer?.data?.events || [];
+    return new Set((Array.isArray(events) ? events : []).map((event) => clean(event?.id)).filter(Boolean));
+  }
+
+  /** Waits for the dialog to close (or for nothing, when there is none). */
+  const closed = (dialog) => new Promise((resolve) => {
+    if (!dialog || typeof dialog.addEventListener !== 'function' || !dialog.isConnected) { resolve(); return; }
+    dialog.addEventListener('close', () => resolve(), { once: true });
+  });
+
+  async function setAppointment(door, options = {}){
+    if (busy) return busy;
+    busy = run(door, options || {}).finally(() => { busy = null; });
+    return busy;
+  }
+
+  async function run(door, options){
+    const doorId = clean(door?.id);
+    if (!doorId || doorId.startsWith('door_local_')) throw new Error('This door is not saved yet. Set the appointment once you are back online.');
+    const orgId = orgIdOf(options);
+    if (!orgId) throw new Error('Canvassing is unavailable in this session.');
+    const branchId = clean(options.branchId || door.branch_id) || 'default';
+    const base = canvassingBase(orgId);
+    const [outcome, Booking] = await Promise.all([appointmentOutcome(orgId, branchId, options.outcome), ensureBooking()]);
+
+    // 1. The door's lead.
+    let projectId = clean(door.project_id);
+    if (!projectId) {
+      const promoted = await api().request(`${base}/doors/${enc(doorId)}/promote`, { method: 'POST', body: { force: true } });
+      projectId = clean(promoted?.project?.id);
+      if (!projectId) throw new Error('The door could not become a lead.');
+      options.onPromoted?.(promoted);
+    }
+
+    // 2. The booking dialog, for that project only.
+    const before = await projectEventIds(orgId, projectId);
+    let recording = null, bookedEvent = '';
+    const record = async (info) => {
+      let eventId = clean(info?.event_id);
+      // A page that holds an older booking dialog says only that it booked: the event is the one the project gained.
+      if (!eventId) eventId = [...(await projectEventIds(orgId, projectId))].find((id) => !before.has(id)) || '';
+      if (!eventId) throw new Error('The appointment was booked, but it could not be found to record the knock.');
+      bookedEvent = eventId;
+      // 3. The knock, named by the event so a retry is the same knock.
+      const knock = await api().request(`${base}/knocks`, { method: 'POST', body: {
+        branch_id: branchId, door_id: doorId, outcome_id: clean(outcome.id), event_id: eventId, idempotency_key: `appt:${eventId}`,
+        ...(clean(options.note) ? { note: clean(options.note) } : {}),
+        ...(options.device && Number.isFinite(Number(options.device.lat)) && Number.isFinite(Number(options.device.lng)) ? { device: options.device } : {})
+      } });
+      return knock;
+    };
+    const dialog = await Booking.open({
+      orgId, projectId, lockProject: true,
+      onBooked: (info) => { recording ||= record(info); recording.catch(() => {}); }
+    });
+    await closed(dialog);
+    if (!recording) return { booked: false, project_id: projectId };
+    const knock = await recording;
+    return { booked: true, event_id: bookedEvent, project_id: projectId, door: knock?.door || null, knock: knock?.knock || null };
+  }
+
+  C.setAppointment = setAppointment;
+})();

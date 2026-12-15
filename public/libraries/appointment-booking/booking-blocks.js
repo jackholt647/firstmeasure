@@ -353,9 +353,10 @@ function createSession(hub){
     stage.inert = true; if (configHost) configHost.inert = true; advancedButton?.disabled(true); sync();
     frame.status('Creating event…');
     try {
-      await api.appointments.book(orgId, zoned({ ...(projectId() ? { project_id:projectId() } : {}), start_at:selected.start_at || selected.start, event_id:eventId, configuration:configuration.value }));
+      const booked = await api.appointments.book(orgId, zoned({ ...(projectId() ? { project_id:projectId() } : {}), start_at:selected.start_at || selected.start, event_id:eventId, configuration:configuration.value }));
       window.dispatchEvent(new CustomEvent('fm:calendar:refresh'));
-      options.onBooked?.();
+      // What was booked, for a caller that records it (canvassing's knock names the event, GP-643).
+      options.onBooked?.({ event_id:eventId, project_id:projectId(), event:booked?.event || null });
       const where = page ? (select?.value ? clean(projectControl?.querySelector('input')?.value) || configuration.project.title : configuration.value.location?.address) : whereText();
       const details = createdDetails(configuration, selected, where);
       saving = false; stage.inert = false; done = true; frame.status('');

@@ -192,7 +192,7 @@ Every source builds one `LeadSubmission` (`leads/receive.ts`) and calls
 Sources: website forms and staff entry forms (the portal's New menu, recorded
 as `manual_lead` entered by that person; [forms](forms.md#staff-entry)), inbound email, Connections webhooks and polling and
 `leads.import` (through the `lead_deliveries` ledger in `leads/intake.ts`),
-live chat (one lead per conversation), canvassing (one lead per pin), the
+live chat (one lead per conversation), canvassing (one lead per door, [canvassing](canvassing.md)), the
 manual `POST /leads` route (`manage_projects`, branch-checked, lead fields only)
 and the published `projects.lead.create` action. `receiveLead`:
 

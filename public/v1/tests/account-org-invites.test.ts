@@ -306,7 +306,7 @@ test("adding a person who is already in the account never replaces them, and no 
   assert.equal(archived.response.statusCode, 200, archived.response.body);
   assert.equal((await add("readd.member@example.test")).response.statusCode, 201);
 
-  // Whole-record writers (PUT, the canvassing invite) keep the owner and the last super admin.
+  // Whole-record writers (PUT) keep the owner and the last super admin.
   const { assertOrgUserWriteKeepsAdmin } = await import("../platform/api.js");
   await assert.rejects(assertOrgUserWriteKeepsAdmin("readd_guard_org", ownerId, { email: "readd.owner@example.test", role: "viewer" }), /account owner/);
   await assert.rejects(assertOrgUserWriteKeepsAdmin("readd_guard_org", ownerId, null), /account owner/);
@@ -315,8 +315,6 @@ test("adding a person who is already in the account never replaces them, and no 
   const { upsertDocument } = await import("../platform/storage.js");
   await upsertDocument("readd_guard_org", "users", { id: ownerId, data: { role: "super_admin", org_permissions: { level: "super_admin", items: {} } } }, { replace: false });
   await assert.rejects(assertOrgUserWriteKeepsAdmin("readd_guard_org", ownerId, { role: "manager", org_permissions: { level: "manager", items: {} } }), /at least one/);
-  const { createOrInviteCanvassingUser } = await import("../canvassing/service.js");
-  await assert.rejects(createOrInviteCanvassingUser("readd_guard_org", "default", { email: "readd.owner@example.test", role: "canvasser" }), /at least one/);
   assert.equal((await ownerRecord()).org_permissions.level, "super_admin");
 });
 

@@ -1044,6 +1044,71 @@ test("crew: the server records a waiting tap at the device's time only within wh
 // Messages: read without a connection, never sent without one (contracts/messages.js)
 // ---------------------------------------------------------------------------------------------------------------
 
+test("canvassing: knocks without a connection answer as the route would, show on the map, and arrive once in order (GP-643)", async () => {
+  const me = await owner();
+  const { enableExpandedPlatformFixture } = await import("./helpers/platform-fixture.js");
+  await enableExpandedPlatformFixture(me.orgId, { "canvassing.app": true });
+  const d = device(me);
+  const base = `/v1/canvassing/organizations/${me.orgId}`;
+  const real = async (method: string, target: string, payload?: unknown) => { const response = await me.raw(method, target, payload); return { status: response.statusCode, json: response.json() as Json }; };
+  const area = `${base}/doors?bbox=47.6,-122.4,47.7,-122.3`;
+
+  // Reference: a knock with a connection, and the reads the map made (they are on the device).
+  const realKnock = await real("POST", `${base}/knocks`, { door: { lat: 47.61, lng: -122.33, address: "1 Real Road" }, outcome_id: "not_home", idempotency_key: "real-1" });
+  assert.equal(realKnock.status, 201, JSON.stringify(realKnock.json));
+  const known = realKnock.json.door;
+  for (const target of [`${base}/config`, `${base}/territories`, area, `${base}/doors/${known.id}`]) assert.equal((await d.ask("GET", target)).status, 200, target);
+
+  // ---- no connection ----
+  d.net.down = true;
+  for (const target of [`${base}/config`, `${base}/territories`, area]) {
+    const saved = await d.ask("GET", target);
+    assert.deepEqual([saved.status, saved.from], [200, "saved"], `${target} is answered from the device`);
+  }
+  const onKnown = await d.ask("POST", `${base}/knocks`, { door_id: known.id, outcome_id: "follow_up", idempotency_key: "off-1", note: "Back Friday" });
+  assert.ok(onKnown.queued, "a knock on a door the device knows is queued");
+  assert.deepEqual(keyDifference(onKnown.data, realKnock.json), NONE);
+  assert.deepEqual(keyDifference(onKnown.data.door, known), NONE);
+  assert.deepEqual(keyDifference(onKnown.data.knock, realKnock.json.knock), NONE);
+  assert.deepEqual([onKnown.data.door.id, onKnown.data.door.outcome_id, onKnown.data.door.outcome_label, onKnown.data.door.knock_count], [known.id, "follow_up", "Follow up", 2]);
+
+  // A door first knocked without a connection: the device names it until the server has it.
+  const place = { lat: 47.62, lng: -122.34, address: "2 Queue Street" };
+  const madeDoor = await d.ask("POST", `${base}/knocks`, { door: place, outcome_id: "not_home", idempotency_key: "off-2" });
+  assert.ok(madeDoor.queued);
+  const localId = madeDoor.data.door.id;
+  assert.match(localId, /^door_local_/);
+  const again = await d.ask("POST", `${base}/knocks`, { door_id: localId, door: place, outcome_id: "follow_up", idempotency_key: "off-3" });
+  assert.deepEqual([again.data.door.id, again.data.door.knock_count], [localId, 2], "a second knock on the device's door counts on it");
+  const map = await d.ask("GET", area);
+  assert.deepEqual(map.data.doors.filter((door: Json) => [known.id, localId].includes(door.id)).map((door: Json) => [door.id, door.outcome_id]).sort(), [[known.id, "follow_up"], [localId, "follow_up"]].sort(), "the map shows what waits");
+  const localRead = await d.ask("GET", `${base}/doors/${localId}`);
+  assert.deepEqual([localRead.status, localRead.from, localRead.data.knocks.map((knock: Json) => knock.outcome_id)], [200, "queued", ["follow_up", "not_home"]]);
+  assert.deepEqual((await d.ask("GET", `${base}/doors/${known.id}`)).data.knocks.map((knock: Json) => knock.outcome_id), ["follow_up", "not_home"]);
+  const waiting = [...(await d.FM.queue.list(d.identity))];
+  assert.deepEqual(waiting.map((entry: Json) => `${entry.state} ${entry.contract}/${entry.write}`), ["waiting canvassing/knock.record", "waiting canvassing/knock.record", "waiting canvassing/knock.record"]);
+  assert.ok(waiting.every((entry: Json) => entry.scope === "canvassing:default"), "knocks keep one order");
+  assert.ok(waiting.some((entry: Json) => entry.records.includes(localId)), "the page can ask whether the device's door waits");
+
+  // ---- back online: the first knock arrives but its answer is lost, then everything is sent again ----
+  d.net.down = false;
+  d.net.lose = 1;
+  await d.FM.replay.run({ force: true });
+  for (let round = 0; round < 3 && (await d.entries()).length; round++) await d.FM.replay.run({ force: true });
+  assert.deepEqual(await d.entries(), []);
+  const doors = (await real("GET", area)).json.doors as Json[];
+  assert.equal(doors.length, 2, "the device's door is one door on the server");
+  const made = doors.find((door) => door.address === "2 Queue Street")!;
+  assert.deepEqual([made.knock_count, made.outcome_id], [2, "follow_up"]);
+  const knownNow = doors.find((door) => door.id === known.id)!;
+  assert.equal(knownNow.knock_count, 2, "the knock whose answer was lost is one knock");
+  assert.equal((await real("GET", `${base}/doors/${known.id}`)).json.knocks[0].note, "Back Friday");
+  // Setting an appointment, promoting and editing need a connection.
+  for (const [method, target] of [["POST", `${base}/doors/${known.id}/promote`], ["PATCH", `${base}/doors/${known.id}`], ["POST", `${base}/territories`]] as const) {
+    assert.equal(loaded.FM.contracts.writes(method, target).length, 0, `${method} ${target} has no contract`);
+  }
+});
+
 test("messages: nothing that sends is a contract, and recordings and payments are never kept", async () => {
   const messages = loaded.raw.find((contract) => contract.id === "messages");
   assert.ok(messages, "contracts/messages.js is listed in contracts/index.js");

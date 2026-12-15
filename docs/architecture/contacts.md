@@ -38,7 +38,7 @@ ignores it. Media for a contact is owned by `{type: "contact", id}`.
 `contacts/references.ts` lists what a merge repoints: SQL adapters for the
 tables with a `contact_id` or `project_id` column, a walker over document
 collections, JSON columns that hold contact references (to-do `contact_refs`,
-relationship fields on other contacts) and media owners. Every such table is
+relationship fields on other contacts, a canvassing door's `contact_ids`) and media owners. Every such table is
 either moved by an adapter or listed as kept, with a reason;
 `tests/contact-references-coverage.test.ts` fails on a table in neither list.
 

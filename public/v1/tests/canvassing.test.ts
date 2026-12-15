@@ -74,6 +74,7 @@ before(async () => {
 
 after(async () => {
   if (app) await app.close();
+  await (await import("../canvassing/store.js")).closeCanvassingStore();
   await closePlatformFixtureStores();
   if (storageRoot) {
     try {
@@ -95,33 +96,6 @@ async function register(client: ReturnType<typeof createSessionClient>) {
     organization_id: `org_canvas_${suffix}`,
     global: {
       app_flags: { canvassing: { app: true } }
-    }
-  });
-  await enableExpandedPlatformFixture(data.organization.id);
-  return { orgId: data.organization.id as string };
-}
-
-async function registerStandaloneCanvassing(client: ReturnType<typeof createSessionClient>) {
-  const suffix = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-  const data = await client.request("POST", "/v1/platform/auth/register", {
-    phone: nextTestPhone(),
-    email: `canvas-owner-${suffix}@example.test`,
-    password: "correct horse battery staple",
-    name: "Canvas Owner",
-    company: "Standalone Canvas Org",
-    organization_id: `org_canvas_standalone_${suffix}`,
-    membership: {
-      role: "owner",
-      roles: ["canvasser", "canvassing_manager"],
-      permissions: { "*": true, manage_canvassing: true, manage_company_users: true }
-    },
-    organization: {
-      metadata: { signup_app: "canvassing", signup_type: "standalone" }
-    },
-    global: {
-      app_flags: { canvassing: { app: true } },
-      product_mode: "canvassing_standalone",
-      billing: { status: "not_required_for_canvassing" }
     }
   });
   await enableExpandedPlatformFixture(data.organization.id);
@@ -153,96 +127,527 @@ test("Generic Platform lead endpoint creates the project and contacts, and the l
   assert.deepEqual([note?.title, note?.frontend_action?.kind, note?.target_role_ids], ["Contact new lead", "open_project", ["inside_sales", "sales_appointments"]]);
 });
 
-test("Canvassing pins stay lightweight and promote into Platform leads", async () => {
+
+async function createRep(owner: ReturnType<typeof createSessionClient>, orgId: string, label: string, roleIds = ["viewer"]) {
+  const suffix = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  const email = `canvass-${label}-${suffix}@example.test`, password = `canvass ${label} password`;
+  const created = await owner.request("POST", `/v1/platform/organizations/${orgId}/users`, { data: { email, password, name: `Rep ${label}`, status: "active", role: "viewer", send_invite: false } });
+  const userId = String(created.document.id);
+  await owner.request("PATCH", `/v1/workforce/organizations/${orgId}/users/${userId}/profile`, { access_role_ids: roleIds });
   const client = createSessionClient();
-  const { orgId } = await register(client);
+  await client.request("POST", "/v1/platform/auth/login", { email, password, organization_id: orgId });
+  return { userId, client };
+}
 
-  const settings = await client.request("GET", `/v1/canvassing/organizations/${orgId}/branch/default/settings`);
-  assert.ok(settings.settings.statuses.some((status: any) => status.id === "follow_up" && status.label === "Follow Up"));
-
-  const saved = await client.request("POST", `/v1/canvassing/organizations/${orgId}/branch/default/pins`, {
-    coordinates: { lat: 47.61, lng: -122.33 },
-    status_id: "follow_up",
-    address: "22 Canvas Court",
-    contact: { name: "Casey Canvas", phone: "555-300-4000" },
-    notes: "Interested in a roof quote."
-  });
-  assert.equal(saved.pin.status_id, "follow_up");
-  assert.equal(saved.pin.platform_project_id, "");
-
-  const promoted = await client.request("POST", `/v1/canvassing/organizations/${orgId}/branch/default/pins/${saved.pin.id}/promote`, {
-    summary: "Canvasser spoke with homeowner."
-  });
-  assert.equal(promoted.project.data.source, "canvassing");
-  assert.equal(promoted.project.data.address, "22 Canvas Court");
-  assert.equal(promoted.pin.status_id, "lead_created");
-  assert.equal(promoted.pin.platform_project_id, promoted.project.id);
-
-  const projects = await client.request("GET", `/v1/platform/organizations/${orgId}/projects`);
-  assert.equal(projects.documents.length, 1);
-  assert.equal(projects.documents[0].data.lead_source.pin_id, saved.pin.id);
+const knockBody = (extra: Record<string, unknown> = {}) => ({
+  door: { lat: 47.61, lng: -122.33, address: "22 Canvas Court, Seattle" },
+  outcome_id: "not_home",
+  idempotency_key: `k_${Math.random().toString(36).slice(2)}`,
+  ...extra
 });
 
-test("Disabled branch canvassing blocks operational routes but keeps settings editable", async () => {
+test("a knock finds or makes one door per address, and a replayed knock is one knock", async () => {
   const client = createSessionClient();
   const { orgId } = await register(client);
-  const disabled = await client.request("PUT", `/v1/canvassing/organizations/${orgId}/branch/default/settings`, {
-    data: { enabled: false }
-  });
-  assert.equal(disabled.settings.enabled, false);
+  const base = `/v1/canvassing/organizations/${orgId}`;
 
-  const response = await client.raw("GET", `/v1/canvassing/organizations/${orgId}/branch/default/pins`);
-  assert.equal(response.statusCode, 403);
-  assert.match(response.body, /canvassing_disabled/);
+  const config = await client.request("GET", `${base}/config`);
+  assert.ok(config.outcomes.some((outcome: any) => outcome.id === "follow_up" && outcome.label === "Follow up"));
+  assert.equal(config.you.can_manage, true);
 
-  const settings = await client.request("GET", `/v1/canvassing/organizations/${orgId}/branch/default/settings`);
-  assert.equal(settings.settings.enabled, false);
+  const first = await client.request("POST", `${base}/knocks`, knockBody({ idempotency_key: "replay-1", device: { lat: 47.6101, lng: -122.33, accuracy_m: 8 } }));
+  assert.equal(first.duplicate, false);
+  assert.equal(first.door.knock_count, 1);
+  assert.equal(first.door.outcome_id, "not_home");
+  assert.ok(first.door.revisit_after > first.knock.at, "Not home is due again");
+  assert.ok(first.knock.distance_m > 10 && first.knock.distance_m < 12, `distance ${first.knock.distance_m}`);
+  assert.equal(first.door.organization_id, undefined);
+
+  const replay = await client.request("POST", `${base}/knocks`, knockBody({ idempotency_key: "replay-1" }));
+  assert.equal(replay.duplicate, true);
+  assert.equal(replay.knock.id, first.knock.id);
+
+  // Same address, written differently: the same door.
+  const second = await client.request("POST", `${base}/knocks`, knockBody({ door: { lat: 47.61001, lng: -122.33001, address: "22 canvas court seattle" }, outcome_id: "follow_up", contact: { name: "Casey Canvas", phone: "555-300-4000" } }));
+  assert.equal(second.door.id, first.door.id);
+  assert.equal(second.door.knock_count, 2);
+  assert.equal(second.door.outcome_id, "follow_up");
+  assert.equal(second.door.contact_ids.length, 1, "the contact taken at the door is a contact");
+
+  const detail = await client.request("GET", `${base}/doors/${first.door.id}`);
+  assert.deepEqual(detail.knocks.map((knock: any) => knock.outcome_id), ["follow_up", "not_home"]);
+
+  const inView = await client.request("GET", `${base}/doors?bbox=47.6,-122.34,47.62,-122.32`);
+  assert.deepEqual(inView.doors.map((door: any) => door.id), [first.door.id]);
+  const elsewhere = await client.request("GET", `${base}/doors?bbox=40,-75,41,-74`);
+  assert.equal(elsewhere.doors.length, 0);
+  assert.equal((await client.raw("GET", `${base}/doors`)).statusCode, 400, "a list needs an area");
+
+  const bad = await client.raw("POST", `${base}/knocks`, knockBody({ outcome_id: "made_up" }));
+  assert.equal(bad.statusCode, 400);
+  assert.match(bad.body, /invalid_outcome/);
+  const noKey = await client.raw("POST", `${base}/knocks`, { ...knockBody(), idempotency_key: "" });
+  assert.equal(noKey.statusCode, 400);
 });
 
-test("Canvassing app flag hides the canvassing API before branch settings", async () => {
+test("a door becomes one lead through receiveLead, and the server owns the door's project", async () => {
   const client = createSessionClient();
   const { orgId } = await register(client);
+  const base = `/v1/canvassing/organizations/${orgId}`;
+  const notHome = await client.request("POST", `${base}/knocks`, knockBody());
+  const refused = await client.raw("POST", `${base}/doors/${notHome.door.id}/promote`, {});
+  assert.equal(refused.statusCode, 400);
+  assert.match(refused.body, /outcome_not_lead_eligible/);
+
+  // A body cannot point the door at another project, or mark it a lead.
+  const other = await client.request("POST", `/v1/platform/organizations/${orgId}/leads`, { branch_id: "default", source_kind: "embedded_form", address: "1 Other Street", summary: "Not this door" });
+  const patched = await client.request("PATCH", `${base}/doors/${notHome.door.id}`, { project_id: other.project.id, platform_project_id: other.project.id, knock_count: 99, notes: "Dog in the yard" });
+  assert.equal(patched.door.project_id, "");
+  assert.equal(patched.door.knock_count, 1);
+  assert.equal(patched.door.notes, "Dog in the yard");
+  const cleared = await client.request("PATCH", `${base}/doors/${notHome.door.id}`, { notes: "" });
+  assert.equal(cleared.door.notes, "", "an empty note clears it");
+  const named = await client.request("PATCH", `${base}/doors/${notHome.door.id}`, { contact: { name: "Sam After", phone: "555-777-8888" } });
+  assert.ok(named.contact_id && named.door.contact_ids.includes(named.contact_id), "a contact taken after the knock is linked");
+
+  await client.request("POST", `${base}/knocks`, knockBody({ door_id: notHome.door.id, outcome_id: "follow_up", contact: { name: "Pat Door", email: "pat.door@example.test" } }));
+  const promoted = await client.request("POST", `${base}/doors/${notHome.door.id}/promote`, { summary: "Wants a roof quote." });
+  assert.equal(promoted.duplicate, false);
+  assert.equal(promoted.door.project_id, promoted.project.id);
+  const { readDocument } = await import("../platform/storage.js");
+  const project = await readDocument(orgId, "projects", promoted.project.id) as any;
+  assert.equal(project.data.source, "canvassing");
+  assert.equal(project.data.lead_source.door_id, notHome.door.id);
+  assert.equal(project.data.address, "22 Canvas Court, Seattle");
+  assert.ok(project.data.contacts.some((contact: any) => contact.email === "pat.door@example.test"), "the door's contacts are the lead's");
+  const again = await client.request("POST", `${base}/doors/${notHome.door.id}/promote`, {});
+  assert.equal(again.duplicate, true);
+  assert.equal(again.project.id, promoted.project.id);
+});
+
+test("reps change only their own doors; managers archive doors and draw territories", async () => {
+  const owner = createSessionClient();
+  const { orgId } = await register(owner);
+  const base = `/v1/canvassing/organizations/${orgId}`;
+  const rep = await createRep(owner, orgId, "rep");
+  const repConfig = await rep.client.request("GET", `${base}/config`);
+  assert.deepEqual([repConfig.you.can_manage, repConfig.you.can_configure], [false, false]);
+
+  const ownersDoor = await owner.request("POST", `${base}/knocks`, knockBody());
+  const repsDoor = await rep.client.request("POST", `${base}/knocks`, knockBody({ door: { lat: 47.62, lng: -122.35, address: "9 Rep Road" } }));
+  assert.equal((await rep.client.raw("PATCH", `${base}/doors/${ownersDoor.door.id}`, { notes: "mine now" })).statusCode, 403);
+  assert.equal((await rep.client.request("PATCH", `${base}/doors/${repsDoor.door.id}`, { notes: "Gate code 1234" })).door.notes, "Gate code 1234");
+  assert.equal((await rep.client.raw("DELETE", `${base}/doors/${repsDoor.door.id}`)).statusCode, 403);
+  assert.equal((await rep.client.raw("POST", `${base}/territories`, { name: "Mine", polygon: [[47, -123], [48, -123], [48, -122]] })).statusCode, 403);
+  assert.equal((await rep.client.raw("PUT", `${base}/config`, { enabled: false })).statusCode, 403);
+
+  const territory = await owner.request("POST", `${base}/territories`, {
+    name: "Capitol Hill", color: "#2563eb", assignee_refs: [{ type: "organization_user", id: rep.userId }],
+    polygon: [[47.6, -122.34], [47.6, -122.32], [47.62, -122.32], [47.62, -122.34]]
+  });
+  assert.equal(territory.territory.kind, "turf");
+  const inside = await owner.request("GET", `${base}/doors/${ownersDoor.door.id}`);
+  assert.equal(inside.door.territory_id, territory.territory.id, "a door inside a territory takes its id");
+  assert.equal((await owner.request("GET", `${base}/doors/${repsDoor.door.id}`)).door.territory_id, "");
+  const listed = await rep.client.request("GET", `${base}/territories`);
+  assert.deepEqual(listed.territories.map((entry: any) => entry.id), [territory.territory.id]);
+  const inTerritory = await rep.client.request("GET", `${base}/doors?territory_id=${territory.territory.id}`);
+  assert.deepEqual(inTerritory.doors.map((door: any) => door.id), [ownersDoor.door.id]);
+
+  const archived = await owner.request("DELETE", `${base}/doors/${repsDoor.door.id}`);
+  assert.ok(archived.door.archived_at);
+  const view = await owner.request("GET", `${base}/doors?bbox=47,-123,48,-122`);
+  assert.deepEqual(view.doors.map((door: any) => door.id), [ownersDoor.door.id]);
+
+  assert.deepEqual(territory.territory.assignee_refs, [`organization_user:${rep.userId}`]);
+  await rep.client.request("POST", `${base}/knocks`, knockBody({ door_id: repsDoor.door.id, outcome_id: "follow_up" }));
+  const team = await owner.request("GET", `${base}/team`);
+  const repToday = team.people.find((person: any) => person.user_id === rep.userId);
+  assert.deepEqual([repToday.knocks, repToday.doors, repToday.conversations, repToday.appointments], [2, 1, 1, 0]);
+});
+
+test("outcomes are data: a branch's own list, never removing one knocks use", async () => {
+  const client = createSessionClient();
+  const { orgId } = await register(client);
+  const base = `/v1/canvassing/organizations/${orgId}`;
+  const { readBranchModule } = await import("../platform/storage.js");
+  await client.request("GET", `${base}/config`);
+  await assert.rejects(readBranchModule(orgId, "default", "canvassing"), /./, "reading the settings writes nothing");
+
+  const library = (await client.request("GET", `${base}/config`)).outcomes;
+  await client.request("POST", `${base}/knocks`, knockBody({ outcome_id: "not_interested" }));
+  const removing = await client.raw("PUT", `${base}/config`, { outcomes: library.filter((outcome: any) => outcome.id !== "not_interested") });
+  assert.equal(removing.statusCode, 400);
+  assert.match(removing.body, /outcome_in_use/);
+  const own = await client.request("PUT", `${base}/config`, { outcomes: [...library.map((outcome: any) => outcome.id === "not_interested" ? { ...outcome, retired: true } : outcome), { id: "door_hanger", label: "Door hanger left", color: "#0ea5e9", icon: "fa-tag", order: 15 }] });
+  assert.equal(own.own_outcomes, true);
+  assert.ok(own.outcomes.some((outcome: any) => outcome.id === "door_hanger"));
+  const retired = await client.raw("POST", `${base}/knocks`, knockBody({ outcome_id: "not_interested" }));
+  assert.equal(retired.statusCode, 400, "a retired outcome is not picked again");
+  assert.equal((await client.request("POST", `${base}/knocks`, knockBody({ outcome_id: "door_hanger" }))).door.outcome_id, "door_hanger");
+  const back = await client.request("PUT", `${base}/config`, { outcomes: null });
+  assert.equal(back.own_outcomes, false);
+});
+
+test("the branch switch and the organization switch close canvassing", async () => {
+  const client = createSessionClient();
+  const { orgId } = await register(client);
+  const base = `/v1/canvassing/organizations/${orgId}`;
+  await client.request("PUT", `${base}/config`, { enabled: false });
+  const closed = await client.raw("GET", `${base}/doors?bbox=0,0,1,1`);
+  assert.equal(closed.statusCode, 403);
+  assert.match(closed.body, /canvassing_disabled/);
+  assert.equal((await client.request("GET", `${base}/config`)).settings.enabled, false);
+
   const { saveGlobal } = await import("../platform/storage.js");
-  await saveGlobal(orgId, {
-    data: {
-      app_flags: { platform: { expanded_access: true },
-        canvassing: { app: false }
-      }
-    }
-  }, { replace: false });
-
-  const flags = await client.request("GET", `/v1/platform/organizations/${orgId}/app-flags`);
-  assert.equal(flags.enabled.canvassing.includes("app"), false);
-
-  const settings = await client.raw("GET", `/v1/canvassing/organizations/${orgId}/branch/default/settings`);
-  assert.equal(settings.statusCode, 403);
-  assert.match(settings.body, /app_flag_disabled/);
+  await saveGlobal(orgId, { data: { app_flags: { platform: { expanded_access: true }, canvassing: { app: false } } } }, { replace: false });
+  const off = await client.raw("GET", `${base}/config`);
+  assert.equal(off.statusCode, 403);
+  assert.match(off.body, /app_flag_disabled/);
 });
 
-test("Standalone canvassing owner can add canvassers and managers", async () => {
+test("old pins become doors and knocks once; the geocoding proxy is gone", async () => {
   const client = createSessionClient();
-  const { orgId } = await registerStandaloneCanvassing(client);
+  const { orgId } = await register(client);
+  const pinDir = path.join(storageRoot, "canvassing", "organizations", orgId.toLowerCase().replace(/[^a-z0-9_-]+/g, "-"), "branches", "default", "pins");
+  await mkdir(pinDir, { recursive: true });
+  await writeFile(path.join(pinDir, "pin_old.json"), JSON.stringify({
+    id: "pin_old", coordinates: { lat: 47.61, lng: -122.33 }, status_id: "follow_up", address: "5 Legacy Lane", platform_project_id: "",
+    contact: { name: "Lee Legacy", phone: "555-111-2222" }, notes: "Old note", created_at: "2026-01-02T03:04:05.000Z", updated_at: "2026-01-03T03:04:05.000Z",
+    status_history: [{ status_id: "new", at: "2026-01-02T03:04:05.000Z" }, { status_id: "no_answer", at: "2026-01-02T04:00:00.000Z" }, { status_id: "follow_up", at: "2026-01-03T03:04:05.000Z", note: "Call back" }]
+  }));
+  const base = `/v1/canvassing/organizations/${orgId}`;
+  const doors = await client.request("GET", `${base}/doors?bbox=47,-123,48,-122`);
+  assert.equal(doors.doors.length, 1);
+  const door = doors.doors[0];
+  assert.deepEqual([door.address, door.outcome_id, door.knock_count], ["5 Legacy Lane", "follow_up", 2]);
+  assert.match(door.notes, /Old note[\s\S]*Lee Legacy/);
+  const detail = await client.request("GET", `${base}/doors/${door.id}`);
+  assert.deepEqual(detail.knocks.map((knock: any) => knock.outcome_id), ["follow_up", "not_home"]);
+  assert.equal((await client.request("GET", `${base}/doors?bbox=47,-123,48,-122`)).doors.length, 1, "read once");
 
-  const created = await client.request("POST", `/v1/canvassing/organizations/${orgId}/branch/default/users`, {
-    name: "Door Rep",
-    email: `door-rep-${Date.now()}@example.test`,
-    role: "canvasser",
-    password: "temporary password"
+  assert.equal((await createSessionClient().raw("GET", "/v1/canvassing/geocode/reverse?lat=40.7&lng=-74")).statusCode, 401, "no anonymous geocoding");
+});
+
+/** Puts a scheduled appointment on a project, as the booking writer leaves it (`project.events[]`). */
+async function addProjectEvent(orgId: string, projectId: string, eventId: string) {
+  const { readDocument, upsertDocument } = await import("../platform/storage.js");
+  const project = await readDocument(orgId, "projects", projectId);
+  const events = Array.isArray(project.data.events) ? project.data.events : [];
+  const start = new Date(Date.now() + 86_400_000).toISOString();
+  await upsertDocument(orgId, "projects", { id: projectId, data: { ...project.data, events: [...events, { id: eventId, title: "Inspection", type: "appointment", status: "scheduled", start_at: start, end_at: new Date(Date.parse(start) + 3_600_000).toISOString() }] } }, { replace: true });
+}
+
+test("an appointment set at the door names an event on the door's project (GP-643)", async () => {
+  const client = createSessionClient();
+  const { orgId } = await register(client);
+  const base = `/v1/canvassing/organizations/${orgId}`;
+  const door = (await client.request("POST", `${base}/knocks`, knockBody({ outcome_id: "follow_up" }))).door;
+
+  const missing = await client.raw("POST", `${base}/knocks`, knockBody({ door_id: door.id, outcome_id: "appointment_set" }));
+  assert.equal(missing.statusCode, 400);
+  assert.match(missing.body, /appointment_event_required/);
+  // The door is no lead yet: no event can be on its project.
+  const noProject = await client.raw("POST", `${base}/knocks`, knockBody({ door_id: door.id, outcome_id: "appointment_set", event_id: "evt_anything" }));
+  assert.match(noProject.body, /appointment_event_mismatch/);
+
+  const promoted = await client.request("POST", `${base}/doors/${door.id}/promote`, { force: true });
+  const other = await client.request("POST", `/v1/platform/organizations/${orgId}/leads`, { branch_id: "default", source_kind: "embedded_form", address: "3 Elsewhere Way", summary: "Another lead" });
+  await addProjectEvent(orgId, other.project.id, "evt_other_project");
+  const elsewhere = await client.raw("POST", `${base}/knocks`, knockBody({ door_id: door.id, outcome_id: "appointment_set", event_id: "evt_other_project" }));
+  assert.equal(elsewhere.statusCode, 400);
+  assert.match(elsewhere.body, /appointment_event_mismatch/, "an event on another project is refused");
+
+  await addProjectEvent(orgId, promoted.project.id, "evt_at_the_door");
+  const set = await client.request("POST", `${base}/knocks`, knockBody({ door_id: door.id, outcome_id: "appointment_set", event_id: "evt_at_the_door", idempotency_key: "appt:evt_at_the_door" }));
+  assert.equal(set.knock.event_id, "evt_at_the_door");
+  assert.equal(set.door.outcome_id, "appointment_set");
+  assert.ok(set.knock.user_id, "the rep who set it is the knock's user");
+  assert.equal(set.door.last_knock_user_id, set.knock.user_id);
+  const again = await client.request("POST", `${base}/knocks`, knockBody({ door_id: door.id, outcome_id: "appointment_set", event_id: "evt_at_the_door", idempotency_key: "appt:evt_at_the_door" }));
+  assert.equal(again.duplicate, true, "recording the same booking twice is one knock");
+  assert.equal(again.door.knock_count, 2);
+});
+
+test("knocks made offline arrive once: a door made on the device is found or made from its place (GP-643)", async () => {
+  const client = createSessionClient();
+  const { orgId } = await register(client);
+  const base = `/v1/canvassing/organizations/${orgId}`;
+  const place = { lat: 47.63, lng: -122.31, address: "71 Offline Avenue" };
+  // The device made the door (door_local_...), queued two knocks on it, and lost the first answer: replay sends both.
+  const first = await client.request("POST", `${base}/knocks`, { door_id: "door_local_k1", door: place, outcome_id: "not_home", idempotency_key: "offline-k1", at: new Date(Date.now() - 600_000).toISOString() });
+  assert.ok(first.door.id && !first.door.id.startsWith("door_local_"), "the server gives the door its own id");
+  const replayed = await client.request("POST", `${base}/knocks`, { door_id: "door_local_k1", door: place, outcome_id: "not_home", idempotency_key: "offline-k1" });
+  assert.equal(replayed.duplicate, true);
+  const second = await client.request("POST", `${base}/knocks`, { door_id: "door_local_k1", door: place, outcome_id: "follow_up", idempotency_key: "offline-k2", at: new Date(Date.now() - 300_000).toISOString() });
+  assert.equal(second.door.id, first.door.id, "the second knock on the device's door is the same door");
+  assert.equal(second.door.knock_count, 2);
+  const detail = await client.request("GET", `${base}/doors/${first.door.id}`);
+  assert.deepEqual(detail.knocks.map((knock: any) => knock.outcome_id), ["follow_up", "not_home"]);
+  // A device id with no place is not a door.
+  assert.equal((await client.raw("POST", `${base}/knocks`, { door_id: "door_local_k9", outcome_id: "not_home", idempotency_key: "offline-k9" })).statusCode, 400);
+});
+
+test("contact and project merges reach doors and knocks (GP-643)", async () => {
+  const client = createSessionClient();
+  const { orgId } = await register(client);
+  const base = `/v1/canvassing/organizations/${orgId}`;
+  const a = await client.request("POST", `${base}/knocks`, knockBody({ outcome_id: "follow_up", contact: { name: "Robin Roof", phone: "555-700-1000" } }));
+  const b = await client.request("POST", `${base}/knocks`, knockBody({ door: { lat: 47.64, lng: -122.3, address: "4 Merge Mews" }, outcome_id: "follow_up", contact: { name: "Robin R.", email: "robin@example.test" } }));
+  const [survivor, merged] = [a.door.contact_ids[0], b.door.contact_ids[0]];
+  assert.ok(survivor && merged && survivor !== merged);
+  const { mergeContacts } = await import("../contacts/merge.js");
+  const result = await mergeContacts(orgId, survivor, merged);
+  assert.ok(Number((result as any).moved?.["canvassing-contacts"] ?? 1) >= 1);
+  const doorB = await client.request("GET", `${base}/doors/${b.door.id}`);
+  assert.deepEqual(doorB.door.contact_ids, [survivor], "the door names the contact that is left");
+  assert.equal(doorB.door.revision, b.door.revision + 1, "a merge changes the door through its revision");
+  assert.equal(doorB.knocks[0].contact_id, survivor, "the knock names the contact that is left");
+
+  const promoted = await client.request("POST", `${base}/doors/${a.door.id}/promote`, {});
+  const { projectReferenceAdapters } = await import("../contacts/references.js");
+  const adapter = projectReferenceAdapters().find((entry) => entry.id === "canvassing-projects")!;
+  assert.equal(await adapter.repoint(orgId, promoted.project.id, "project_survivor"), 1);
+  assert.equal((await client.request("GET", `${base}/doors/${a.door.id}`)).door.project_id, "project_survivor");
+  assert.equal(await adapter.repoint(orgId, promoted.project.id, "project_survivor"), 0, "nothing left to move");
+});
+
+// --- Events, automations, publication and pay (GP-644) ---------------------------------------------------------------
+
+const RULE_DEFAULTS: Array<Record<string, any>> = JSON.parse(await (await import("node:fs/promises")).readFile(new URL("./fixtures/canvassing-automation-rule-defaults.json", import.meta.url), "utf8"));
+
+/** The canvassing default rules, saved to the library as `config-library/cli.mjs put` saves them on dev. */
+async function saveCanvassingRuleDefaults() {
+  const { checkEntry, saveEntry } = await import("../config-library/writes.js");
+  const { TEST_LIBRARY_AUTHOR } = await import("./helpers/config-library.js");
+  for (const rule of RULE_DEFAULTS) {
+    assert.deepEqual(checkEntry("automation_rule_default", rule.id, rule).errors, [], rule.id);
+    await saveEntry({ kind: "automation_rule_default", id: rule.id, data: rule, note: "GP-644 test" }, TEST_LIBRARY_AUTHOR);
+  }
+}
+
+async function asPerson(orgId: string, userId: string, mode: "evaluate" | "command" = "evaluate") {
+  const { backgroundAuthContext } = await import("../platform/auth.js");
+  const { userPublicationContext } = await import("../platform/publication/context.js");
+  return userPublicationContext(await backgroundAuthContext(orgId, userId), { mode });
+}
+
+async function ownerId(client: ReturnType<typeof createSessionClient>, orgId: string) {
+  return String((await client.request("GET", `/v1/canvassing/organizations/${orgId}/config`)).you.user_id);
+}
+
+/** A sales appointment on a door's project, with `userId` on it, whose time is `start` for an hour. */
+async function bookOnProject(orgId: string, projectId: string, userId: string, start: string, id = `evt_door_${Math.random().toString(36).slice(2, 8)}`) {
+  const { readDocument, upsertDocument } = await import("../platform/storage.js");
+  const project = await readDocument(orgId, "projects", projectId);
+  const events = [...((project.data as any).events || []), {
+    id, title: "Sales appointment", event_type_default_id: "sales_appointment", kind: "sales_appointment", status: "scheduled",
+    start_at: start, end_at: new Date(Date.parse(start) + 3_600_000).toISOString(), resource_refs: [{ kind: "organization_user", id: userId, name: "Closer" }]
+  }];
+  await upsertDocument(orgId, "projects", { id: projectId, data: { events } }, { replace: false });
+  return id;
+}
+
+test("canvassing events are typed triggers, and the default rules make the follow-up to-do and tell the closer", async () => {
+  const owner = createSessionClient();
+  const { orgId } = await register(owner);
+  const base = `/v1/canvassing/organizations/${orgId}`;
+  const rep = await createRep(owner, orgId, "auto");
+  const closer = await ownerId(owner, orgId);
+  await saveCanvassingRuleDefaults();
+
+  const { automationCatalog } = await import("../work/catalog.js");
+  const knockEvent = automationCatalog().events.find((event: any) => event.name === "canvassing.knock.recorded")!;
+  const types = Object.fromEntries(knockEvent.fields.map((field: any) => [field.field, field.type]));
+  for (const [field, type] of Object.entries({ "payload.outcome_id": "string", "payload.contact": "boolean", "payload.lead_eligible": "boolean", "payload.appointment": "boolean",
+    "payload.do_not_knock": "boolean", "payload.territory_id": "id", "payload.new_door": "boolean", "payload.contact_id": "id", "payload.user_id": "id" })) assert.equal(types[field], type, field);
+  for (const name of ["canvassing.door.promoted", "canvassing.territory.assigned"]) assert.ok(automationCatalog().events.find((event: any) => event.name === name)!.fields.every((field: any) => field.type), name);
+
+  // Follow up: a to-do for the rep who knocked, due in two days, that opens the person taken at the door.
+  const { drainWorkEvents } = await import("../work/engine.js");
+  const followUp = await rep.client.request("POST", `${base}/knocks`, knockBody({ outcome_id: "follow_up", contact: { name: "Fran Follow", phone: "555-700-8000" } }));
+  await drainWorkEvents();
+  const work = await import("../work/storage.js");
+  const todos = [];
+  for (const plan of await work.listPlanRecords(orgId, { source_type: "automation_todo" })) todos.push(...await work.listNodeRecords(orgId, { plan_id: String(plan.id) }));
+  const todo: any = todos.find((node: any) => String(node.title).startsWith("Follow up: 22 Canvas Court"));
+  assert.ok(todo, `a follow-up to-do: ${JSON.stringify(todos.map((node: any) => node.title))}`);
+  assert.deepEqual(todo.assigned_user_ids, [rep.userId]);
+  const dueIn = (Date.parse(todo.due_at) - Date.parse(followUp.knock.at)) / 3_600_000;
+  assert.ok(dueIn > 47 && dueIn < 49, `due in two days, not ${dueIn} hours`);
+  assert.equal(todo.metadata.frontend_action?.kind, "open_contact");
+  // Not home makes nothing.
+  const before = todos.length;
+  await rep.client.request("POST", `${base}/knocks`, knockBody({ door: { lat: 47.63, lng: -122.3, address: "3 Nobody Home" } }));
+  await drainWorkEvents();
+  let after = 0;
+  for (const plan of await work.listPlanRecords(orgId, { source_type: "automation_todo" })) after += (await work.listNodeRecords(orgId, { plan_id: String(plan.id) })).length;
+  assert.equal(after, before);
+
+  // An appointment set at the door: whoever it is with is told; the homeowner's text is off by default.
+  const promoted = await rep.client.request("POST", `${base}/doors/${followUp.door.id}/promote`, {});
+  const eventId = await bookOnProject(orgId, promoted.project.id, closer, new Date(Date.now() + 86_400_000).toISOString());
+  const booked = await rep.client.request("POST", `${base}/knocks`, knockBody({ door_id: followUp.door.id, outcome_id: "appointment_set", event_id: eventId }));
+  await drainWorkEvents();
+  const { listDocuments } = await import("../platform/storage.js");
+  const notes = (await listDocuments(orgId, "notifications")).map((doc) => doc.data as Record<string, any>);
+  const told = notes.find((note) => note.id === `notification_canvassing_appointment_${booked.knock.id}`);
+  assert.ok(told, `the closer is told: ${JSON.stringify(notes.map((note) => note.id))}`);
+  assert.deepEqual([told!.target_user_ids, told!.broadcast, told!.frontend_action?.project_id], [[closer], false, promoted.project.id]);
+  const runs = (await listDocuments(orgId, "communications").catch(() => [])).filter((doc) => (doc.data as any)?.source?.automation_id === "communications.sendSms.v1");
+  assert.equal(runs.length, 0, "the homeowner's text is off until switched on");
+
+  // The inventory lists the three defaults in plain words.
+  const { readAutomationEntries } = await import("../automations/inventory.js");
+  const entries = (await readAutomationEntries(orgId)).filter((entry: any) => entry.trigger.event === "canvassing.knock.recorded");
+  assert.deepEqual(entries.map((entry: any) => [entry.edit.rule_id, entry.origin, entry.enabled, entry.missing]).sort(), [
+    ["platform_canvassing_appointment_tell_closer", "platform_default", true, []],
+    ["platform_canvassing_appointment_text_homeowner", "platform_default", false, []],
+    ["platform_canvassing_follow_up_todo", "platform_default", true, []]
+  ]);
+  assert.ok(entries.every((entry: any) => entry.words.when === "When a rep records a knock at a door"));
+});
+
+test("an appointment with nobody on it tells nobody (an empty audience is not everyone)", async () => {
+  const owner = createSessionClient();
+  const { orgId } = await register(owner);
+  const base = `/v1/canvassing/organizations/${orgId}`;
+  await saveCanvassingRuleDefaults();
+  const door = await owner.request("POST", `${base}/knocks`, knockBody({ outcome_id: "follow_up" }));
+  const promoted = await owner.request("POST", `${base}/doors/${door.door.id}/promote`, {});
+  const { readDocument, upsertDocument, listDocuments } = await import("../platform/storage.js");
+  const project = await readDocument(orgId, "projects", promoted.project.id);
+  await upsertDocument(orgId, "projects", { id: promoted.project.id, data: { events: [...((project.data as any).events || []), { id: "evt_nobody", title: "Sales appointment", status: "scheduled", start_at: new Date().toISOString(), resource_refs: [] }] } }, { replace: false });
+  const booked = await owner.request("POST", `${base}/knocks`, knockBody({ door_id: door.door.id, outcome_id: "appointment_set", event_id: "evt_nobody" }));
+  await (await import("../work/engine.js")).drainWorkEvents();
+  assert.equal((await listDocuments(orgId, "notifications")).some((doc) => (doc.data as any).id === `notification_canvassing_appointment_${booked.knock.id}`), false);
+});
+
+test("canvassing is published: doors, knocks by period and rep, territories, and the four actions", async () => {
+  const owner = createSessionClient();
+  const { orgId } = await register(owner);
+  const base = `/v1/canvassing/organizations/${orgId}`;
+  const rep = await createRep(owner, orgId, "pub");
+  const closer = await ownerId(owner, orgId);
+  const { readPublishedData, describeDataProvider } = await import("../platform/publication/providers.js");
+  const { invokeAction, describeAction } = await import("../platform/publication/actions.js");
+  const { selectPublishedData } = await import("../platform/publication/select.js");
+  (await import("../platform/publication/bootstrap.js")).initializePublication();
+  const target = { scope: "organization" as const, organizationId: orgId };
+  const repRead = await asPerson(orgId, rep.userId), repCommand = await asPerson(orgId, rep.userId, "command"), ownerCommand = await asPerson(orgId, closer, "command");
+
+  assert.equal(describeAction("canvassing.pins.list"), null, "the pin actions are gone");
+  assert.equal(describeAction("canvassing.pin.save"), null);
+  assert.deepEqual(Object.keys(describeDataProvider("canvassing")!.exports).sort(), ["doors", "knocks", "territories"]);
+
+  // Recording, promoting and saving go through the service writers as the person.
+  const recorded: any = (await invokeAction(repCommand, { action: "canvassing.knock.record", target }, { door: { lat: 47.61, lng: -122.33, address: "22 Canvas Court, Seattle" }, outcome_id: "not_home", at: "2026-06-02T16:00:00.000Z" }, { idempotencyKey: "pub-knock-1" })).value;
+  assert.equal(recorded.door.knock_count, 1);
+  const again: any = (await invokeAction(repCommand, { action: "canvassing.knock.record", target }, { door: { lat: 47.61, lng: -122.33, address: "22 Canvas Court, Seattle" }, outcome_id: "not_home", at: "2026-06-02T16:00:00.000Z" }, { idempotencyKey: "pub-knock-1" })).value;
+  assert.equal(again.knock.id, recorded.knock.id, "the same request twice is one knock");
+  const doorTarget = { ...target, id: recorded.door.id };
+  await invokeAction(repCommand, { action: "canvassing.knock.record", target: doorTarget }, { outcome_id: "follow_up", at: "2026-06-02T17:00:00.000Z", contact: { name: "Pub Lic", email: "pub.lic@example.test" } }, { idempotencyKey: "pub-knock-2" });
+  const saved: any = (await invokeAction(repCommand, { action: "canvassing.door.save", target: doorTarget }, { notes: "Back gate" }, { idempotencyKey: "pub-save-1" })).value;
+  assert.equal(saved.door.notes, "Back gate");
+  const promoted: any = (await invokeAction(repCommand, { action: "canvassing.door.promote", target: doorTarget }, { summary: "Hail damage" }, { idempotencyKey: "pub-promote-1" })).value;
+  assert.equal(promoted.canvasser_user_id, rep.userId);
+
+  // The rep credited fills the lead's Canvasser field, and it stays when the sales scope adds its own fields.
+  await (await import("../work/engine.js")).drainWorkEvents();
+  const { readDocument } = await import("../platform/storage.js");
+  const project = (await readDocument(orgId, "projects", promoted.project.id)).data as any;
+  assert.deepEqual(project.custom_field_values.assignments.canvasser, { subject_type: "organization_user", subject_id: rep.userId });
+  assert.equal(project.custom_field_value_meta["assignments.canvasser"].source, "canvassing");
+
+  // Territories need Manage canvassing.
+  const polygon = [[47.6, -122.34], [47.6, -122.32], [47.62, -122.32], [47.62, -122.34]];
+  await assert.rejects(invokeAction(repCommand, { action: "canvassing.territory.save", target }, { name: "Mine", polygon }, { idempotencyKey: "pub-territory-rep" }), /not permitted/);
+  const territory: any = (await invokeAction(ownerCommand, { action: "canvassing.territory.save", target }, { name: "Capitol Hill", polygon, assignee_refs: [`organization_user:${rep.userId}`] }, { idempotencyKey: "pub-territory-1" })).value;
+  assert.equal(territory.territory.name, "Capitol Hill");
+  // Someone else's door needs Manage canvassing too.
+  const ownersKnock = await owner.request("POST", `${base}/knocks`, knockBody({ door: { lat: 47.611, lng: -122.331, address: "7 Owner Way" } }));
+  await assert.rejects(invokeAction(repCommand, { action: "canvassing.door.save", target: { ...target, id: ownersKnock.door.id } }, { notes: "mine" }, { idempotencyKey: "pub-save-other" }), /canvassing manager/);
+
+  // An appointment set at the door, held yesterday.
+  const eventId = await bookOnProject(orgId, promoted.project.id, closer, "2026-06-03T15:00:00.000Z");
+  await invokeAction(repCommand, { action: "canvassing.knock.record", target: doorTarget }, { outcome_id: "appointment_set", event_id: eventId, at: "2026-06-02T17:30:00.000Z" }, { idempotencyKey: "pub-knock-3" });
+
+  const doors = await readPublishedData(repRead, { provider: "canvassing", export: "doors", target, args: { territory_id: territory.territory.id } });
+  assert.equal(doors.status, "ready");
+  assert.deepEqual((doors as any).value.map((door: any) => [door.id, door.territory_id, door.project_id]).sort(),
+    [[ownersKnock.door.id, territory.territory.id, ""], [recorded.door.id, territory.territory.id, promoted.project.id]].sort());
+  const territories = await readPublishedData(repRead, { provider: "canvassing", export: "territories", target });
+  assert.deepEqual((territories as any).value.map((row: any) => [row.name, row.assignee_refs]), [["Capitol Hill", [`organization_user:${rep.userId}`]]]);
+
+  // Knocks by period and rep, answered from the index, with what each outcome means and whether the appointment sat.
+  const week = await selectPublishedData(repRead, { provider: "canvassing", export: "knocks", target }, {
+    period: { field: "at", from: "2026-06-01", through: "2026-06-07" }, where: { rules: [{ field: "assignee_key", operator: "equals", value: `organization_user:${rep.userId}` }] }, orderBy: { field: "at" }
   });
-  assert.equal(created.user.role, "canvasser");
-  assert.deepEqual(created.user.roles, ["canvasser"]);
-  assert.equal(created.invite_pending, false);
+  if (week.status !== "ready") throw Error(JSON.stringify(week));
+  assert.deepEqual(week.provenance, { selection: "indexed" });
+  assert.deepEqual(week.rows.map((row) => [row.value.outcome_id, row.value.contact, row.value.lead_eligible, row.value.appointment, row.value.user_name]),
+    [["not_home", false, false, false, "Rep pub"], ["follow_up", true, true, false, "Rep pub"], ["appointment_set", true, true, true, "Rep pub"]]);
+  const sat = week.rows[2]!.value;
+  assert.deepEqual([sat.event_id, sat.project_id, sat.territory_id, sat.appointment_at, sat.appointment_sat_at], [eventId, promoted.project.id, territory.territory.id, "2026-06-03T15:00:00.000Z", "2026-06-03T16:00:00.000Z"]);
+  const conversations = await selectPublishedData(repRead, { provider: "canvassing", export: "knocks", target }, { where: { rules: [{ field: "contact", operator: "equals", value: true }] } });
+  assert.equal((conversations as any).rows.length, 2);
+  const outsideWeek = await selectPublishedData(repRead, { provider: "canvassing", export: "knocks", target }, { period: { field: "at", from: "2026-07-01", through: "2026-07-31" } });
+  assert.equal((outsideWeek as any).rows.length, 0);
 
-  const invited = await client.request("POST", `/v1/canvassing/organizations/${orgId}/branch/default/users`, {
-    name: "Canvas Manager",
-    email: `canvas-manager-${Date.now()}@example.test`,
-    role: "canvassing_manager"
-  });
-  assert.equal(invited.user.role, "canvassing_manager");
-  assert.ok(invited.user.roles.includes("canvassing_manager"));
-  assert.equal(invited.invite_pending, true);
+  // Someone without the app (and without view or manage canvassing, or payroll) reads none of it.
+  const { backgroundAuthContext } = await import("../platform/auth.js");
+  const { userPublicationContext } = await import("../platform/publication/context.js");
+  const repAuth = await backgroundAuthContext(orgId, rep.userId);
+  assert.ok(repAuth.accessProfile, "the rep has expanded access");
+  const stranger = userPublicationContext({ ...repAuth, role: "member", permissions: {}, appEntitlements: [{ id: "portal.canvassing", allowed: false, offered: false, option_values: {} }] } as any);
+  for (const name of ["knocks", "doors", "territories"]) assert.notEqual((await readPublishedData(stranger, { provider: "canvassing", export: name, target })).status, "ready", name);
+});
 
-  const users = await client.request("GET", `/v1/canvassing/organizations/${orgId}/branch/default/users`);
-  assert.ok(users.users.some((user: any) => user.email === created.user.email));
-  assert.ok(users.users.some((user: any) => user.email === invited.user.email));
+test("the Canvasser pay plan pays appointments held, a share of the sale and a weekly knocking bonus", async () => {
+  const owner = createSessionClient();
+  const { orgId } = await register(owner);
+  const rep = await createRep(owner, orgId, "paid");
+  const closer = await ownerId(owner, orgId);
+  const { SAMPLE_PAY_RULES, SAMPLE_PAY_PLANS, seedSamplePayRules } = await import("../payroll/sample-pay-rules.js");
+  const { payRuleDefinitionSchema } = await import("../payroll/pay-rules.js");
+  const plan = SAMPLE_PAY_PLANS.find((entry) => entry.id === "canvasser")!;
+  assert.deepEqual(plan.rules.map((rule) => rule.rule_id), ["canvasser_appointment_sat", "canvasser_commission_sold", "canvasser_weekly_knocks_bonus"]);
+  for (const id of plan.rules.map((rule) => rule.rule_id)) {
+    const rule = SAMPLE_PAY_RULES.find((entry) => entry.id === id)!;
+    assert.ok(payRuleDefinitionSchema.safeParse(rule.definition).success, id);
+    for (const parameter of Object.values(rule.definition.parameters) as any[]) assert.ok(parameter.type, `${id}: every parameter is typed`);
+  }
+
+  const { saveCapabilityValues } = await import("../platform/capabilities.js");
+  await saveCapabilityValues(orgId, { "apps.payroll": true });
+  const repCommand = await asPerson(orgId, rep.userId, "command");
+  const { invokeAction } = await import("../platform/publication/actions.js");
+  (await import("../platform/publication/bootstrap.js")).initializePublication();
+  const target = { scope: "organization" as const, organizationId: orgId };
+  // Week of Monday 1 June 2026: three knocks, two of them conversations, and an appointment set at the door that was held.
+  const knock = (key: string, values: Record<string, unknown>) => invokeAction(repCommand, { action: "canvassing.knock.record", target: values.door_id ? { ...target, id: String(values.door_id) } : target }, values, { idempotencyKey: key });
+  const first: any = (await knock("pay-1", { door: { lat: 47.61, lng: -122.33, address: "1 Pay Street" }, outcome_id: "not_home", at: "2026-06-02T16:00:00.000Z" })).value;
+  await knock("pay-2", { door_id: first.door.id, outcome_id: "follow_up", at: "2026-06-02T18:00:00.000Z" });
+  const promoted: any = (await invokeAction(repCommand, { action: "canvassing.door.promote", target: { ...target, id: first.door.id } }, {}, { idempotencyKey: "pay-promote" })).value;
+  const eventId = await bookOnProject(orgId, promoted.project.id, closer, "2026-06-04T15:00:00.000Z");
+  await knock("pay-3", { door_id: first.door.id, outcome_id: "appointment_set", event_id: eventId, at: "2026-06-02T18:05:00.000Z" });
+
+  const payroll = await import("../payroll/storage.js");
+  const rules = await import("../payroll/pay-rules.js");
+  const schedule = await payroll.createPayrollSchedule(orgId, { name: "Weekly", recurrence: { frequency: "weekly", weekday: 5 }, timezone: "UTC" } as any);
+  await rules.savePayDefault(orgId, { subject: { type: "organization", id: orgId }, entries: [], schedules: [{ effective_from: "2026-01-01", schedule_id: schedule.id }] }, { userId: closer });
+  await seedSamplePayRules(orgId, { userId: closer });
+  await rules.savePaySetup(orgId, { payee: { type: "organization_user", id: rep.userId }, entries: [
+    { kind: "plan", plan_id: "canvasser", effective_from: "2026-01-01" },
+    { kind: "override", rule_id: "canvasser_weekly_knocks_bonus", params: { threshold: 2, conversations_only: true }, effective_from: "2026-01-01" }
+  ] }, { userId: closer });
+  const engine = await import("../payroll/pay-refresh.js");
+  const context = await asPerson(orgId, closer);
+  await engine.refreshOrganizationEarnings(orgId, { context, asOf: "2026-06-30T12:00:00.000Z" });
+  const earned = (await payroll.listPayrollLedgerEntries(orgId, { limit: 500 })).filter((entry: any) => entry.payee.id === rep.userId && entry.state === "accrued");
+  const byRule = (id: string) => earned.filter((entry: any) => entry.metadata?.pay_rule?.rule_id === id).reduce((sum: number, entry: any) => sum + entry.amount_cents, 0);
+  assert.equal(byRule("canvasser_appointment_sat"), 5000, `the held appointment: ${JSON.stringify(earned)}`);
+  assert.equal(byRule("canvasser_weekly_knocks_bonus"), 10000, "two conversations in the week reach the threshold of two");
+  // The share of the sale waits for the project to be sold (and for project indexing): nothing is paid as zero.
+  assert.equal(byRule("canvasser_commission_sold"), 0);
 });

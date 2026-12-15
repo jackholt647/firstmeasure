@@ -1,7 +1,7 @@
 import { listPayPlans, listPayRules, listPaySplitRules, savePayPlan, savePayRule, savePaySplitRule } from "./pay-rules.js";
 
 const mine = { field: "assignee_key", operator: "equals", value: "$payee.key" };
-/** Projects whose assignment field for a role names the payee, and that were not canceled. The standard scopes fill these fields from the sales appointment. */
+/** Projects whose assignment field for a role names the payee, and that were not canceled. The standard scopes fill these fields from the sales appointment; a canvassed door fills `assignments.canvasser` when it becomes a lead. */
 const role = (key: string) => ({ rules: [{ field: `assignee_keys.assignments.${key}`, operator: "contains", value: "$payee.key" }, { field: "canceled_at", operator: "is_missing" }] });
 const share = (label: string) => `const amount = Math.round(unit.record.contract_cents * params.rate_bps / 10000);
 return { amount_cents: amount, description: ${JSON.stringify(label)} + " " + (unit.record.title || "project"), details: { contract_cents: unit.record.contract_cents, rate_bps: params.rate_bps } };`;
@@ -50,6 +50,30 @@ return { amount_cents: unit.record.total_cents, description: "Committed labor" }
     parameters: { rate_bps: { label: "Share of contract", type: "basis_points" as const, default: 500 } },
     code: share("Completed")
   } },
+  { id: "canvasser_appointment_sat", name: "Canvasser: appointment set at the door and sat", description: "A fixed amount for every appointment this payee set at a door that then took place (its time passed and it was not canceled), earned the day it was held. Reads the canvassing knocks.", definition: {
+    grain: "record" as const, kind: "commission" as const, earned_at: "appointment_sat_at", project: "project_id",
+    inputs: { knocks: { primary: true, source: { provider: "canvassing", export: "knocks" }, where: { rules: [mine, { field: "appointment", operator: "equals", value: true }, { field: "event_id", operator: "is_present" }] } } },
+    parameters: { amount_cents: { label: "Amount per appointment held", type: "cents" as const, default: 5000 } },
+    code: `return { amount_cents: Math.round(params.amount_cents), description: "Appointment set at the door, held " + (unit.record.appointment_at || "").slice(0, 10) };`
+  } },
+  { id: "canvasser_commission_sold", name: "Canvasser: share of the sale", description: "A share of the contract for every project whose Canvasser field names this payee (the door they made a lead), earned when the project is sold.", definition: {
+    grain: "record" as const, kind: "commission" as const, earned_at: "sold_at", project: "id",
+    inputs: { projects: { primary: true, source: { provider: "payroll", export: "project_records", args: { facts: true } }, where: role("canvasser") } },
+    parameters: { rate_bps: { label: "Share of contract", type: "basis_points" as const, default: 200 } },
+    code: share("Canvassed and sold")
+  } },
+  { id: "canvasser_weekly_knocks_bonus", name: "Canvasser: weekly knocking bonus", description: "A bonus for each week this payee knocked at least a threshold of doors, or held that many conversations at the door when conversations only is on. Reads the canvassing knocks.", definition: {
+    grain: "period" as const, period: "week" as const, kind: "commission" as const,
+    inputs: { knocks: { source: { provider: "canvassing", export: "knocks" }, date: "at", where: { rules: [mine] } } },
+    parameters: {
+      threshold: { label: "Knocks in the week to earn it", type: "number" as const, default: 300 },
+      conversations_only: { label: "Count conversations only", type: "boolean" as const, default: false },
+      bonus_cents: { label: "Bonus", type: "cents" as const, default: 10000 }
+    },
+    code: `const counted = params.conversations_only ? unit.rows.knocks.filter((knock) => knock.contact) : unit.rows.knocks;
+if (counted.length < params.threshold) return null;
+return { amount_cents: Math.round(params.bonus_cents), description: counted.length + (params.conversations_only ? " conversations" : " knocks") + " in the week", details: { counted: counted.length, threshold: params.threshold } };`
+  } },
   { id: "salary", name: "Salary", description: "An annual amount earned a day at a time. It reads no data; when it is paid follows the payee's pay schedule.", definition: {
     grain: "period" as const, period: "day" as const, always: true, kind: "salary" as const, inputs: {},
     parameters: { annual_cents: { label: "Annual salary", type: "cents" as const }, weekdays_only: { label: "Earn on weekdays only", type: "boolean" as const, default: false } },
@@ -66,6 +90,7 @@ export const SAMPLE_PAY_PLANS = [
   { id: "labor_by_commitment", name: "Paid by committed labor", description: "Paid the total of the labor lists committed to them.", rules: [{ rule_id: "committed_labor" }] },
   { id: "estimator", name: "Estimator", description: "A share of each contract, half when sold and half when completed.", rules: [{ rule_id: "estimator_commission_sold" }, { rule_id: "estimator_commission_completed" }] },
   { id: "inside_sales", name: "Inside sales", description: "A booking fee for each sold project they booked.", rules: [{ rule_id: "inside_sales_booking" }] },
+  { id: "canvasser", name: "Canvasser", description: "Paid for appointments set at the door that were held, a share of each sale they brought in, and a weekly knocking bonus.", rules: [{ rule_id: "canvasser_appointment_sat" }, { rule_id: "canvasser_commission_sold" }, { rule_id: "canvasser_weekly_knocks_bonus" }] },
   { id: "salaried", name: "Salaried", description: "An annual salary earned by the day.", rules: [{ rule_id: "salary" }] }
 ];
 
