@@ -474,6 +474,30 @@ Automations" (`FirstMateCrmAutomations.open({ template_id, stage_id })`) and "Sh
 (filters the list widget / switches the view to the stage). Hover on an edge: the automations that
 make it. Keyboard reachable; works with touch (tap opens the card).
 
+### Editing a pipeline
+
+Jack, 2026-12-15. Who may change a pipeline's stages is `/map`'s `editable` on that pipeline (the server decides; the
+overview never infers it). For them the Pipeline widget opens in **edit mode**; its ⋯ menu has Done editing / Edit
+pipeline (per widget, not saved in the view). Nothing about it shows for anyone else.
+
+In edit mode, on the boards of an editable pipeline:
+- a **+ in the gap** before a stage column (or after the last one) inserts a stage there (the dashboard's
+  insertion look: an accent line and a round +, shown on hover or focus);
+- a **+ under a stage** adds a parallel stage beside it, in the same column (siblings share `column`; the router splits
+  into and merges out of the column as for any stage with several neighbours);
+- a stage's **name is edited in place** (Enter or leaving the field saves, Escape restores) and its trash button
+  **removes** it after a confirmation;
+- "No automations here" and every automation list get a **+** that opens the automation editor
+  (`FirstMateAutomationEditor.open`, `automation-editor.js`) for that stage; clicking an automation row opens the same
+  editor on it (`target: { ref }`). Without the editor on the page, Automations opens instead.
+
+Every stage change goes through one writer, `POST /v1/crm/organizations/:orgId/map/stages` with `{ template_id, op:
+insert | parallel | rename | remove, ... }` (`stageWrite`, or `PlatformAPI.crm.stages`). It is asked first with
+`preview: true` (writes nothing; says `leads_affected` and a short `summary`); when leads already in the pipeline would
+be affected the person is asked "Also apply to the N leads already in this pipeline?", **No unless ticked**, and the
+answer is sent as `apply_to_existing`. The automation editor asks the same question for its own saves. After any save
+the map is read again (`ctx.reloadMap`) and the boards glide to their new places.
+
 ## Stage transitions (inventory)
 
 Each inventory entry gains a derived, optional `moves`:
