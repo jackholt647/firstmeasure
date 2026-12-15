@@ -46,7 +46,9 @@ export const AREAS = [
   [["deploy/digitalocean/release-node-fingerprint.py", "deploy/digitalocean/switch-release-files.py"], ["root:tests/release-fast-path.test.mjs", "root:tests/release-node-readers.test.mjs"]],
   [[`${V1}src/server.ts`, `${V1}src/worker_warmup.ts`, `${V1}tests/helpers/server-cluster-fixture.mjs`], ["v1:tests/server-cluster-drain.test.mjs", "v1:tests/server-rolling-replace.test.mjs"]],
   [["deploy/digitalocean/activate-release.sh"], ["root:tests/release-legacy-rolling-activation.test.mjs"]],
-  [[/^public\/v1\/(?!tests\/|scripts\/|src\/scripts\/).*\.(?:ts|mts|mjs|js|cjs)$/], ["root:tests/release-node-readers.test.mjs"]]
+  [[/^public\/v1\/(?!tests\/|scripts\/|src\/scripts\/).*\.(?:ts|mts|mjs|js|cjs)$/], ["root:tests/release-node-readers.test.mjs"]],
+  // A store can be created in any server file; a table with no clone rule stops every organization copy (GP-650).
+  [[/^public\/v1\/(?!tests\/).*\.ts$/, `${V1}tests/org-copy-rules.test.ts`], ["v1:tests/org-copy-rules.test.ts"]]
 ];
 
 /**
@@ -63,7 +65,8 @@ export const ALWAYS = new Set([
   "root:tests/frontend-bridge.test.mjs", // 1.6 s
   "root:tests/portal-tracking-pixels.test.mjs", // 0.1 s, reads files only
   "root:tests/release-node-readers.test.mjs", // 0.9 s on fm-agents-1, reads files only (FM-388)
-  "v1:tests/safe-fetch.test.ts" // 0.7 s on fm-agents-1, no network (GP-32)
+  "v1:tests/safe-fetch.test.ts", // 0.7 s on fm-agents-1, no network (GP-32)
+  "v1:tests/org-copy-rules.test.ts" // 0.7 s on fm-agents-1, reads files only (GP-650)
 ]);
 
 /** Cheap checks that need no test file: what `cmd:` ids run, from public/v1. */
