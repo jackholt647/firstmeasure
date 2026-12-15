@@ -9919,7 +9919,7 @@
       const load=(src)=>new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=src;script.onload=resolve;script.onerror=reject;document.head.append(script);});
       try {
         if(!window.FirstMateAgentSetup)await load('/libraries/api-access/agent-setup.js?v=20261214-api-ui');
-        if(!window.FirstMateApiAgents)await load('/libraries/apps/settings/api-agents.js?v=20261215-api-ui2');
+        if(!window.FirstMateApiAgents)await load('/libraries/apps/settings/api-agents.js?v=20261215-api-ui3');
         window.FirstMateApiAgents.mount(host,{orgId:currentOrgId()});
       }catch(error){host.innerHTML=`<div class="cs-note">${escapeHtml(error?.message||(globalThis.PlatformLanguage?.text("api-access","section_unavailable","API & agents could not be loaded.") ?? "API & agents could not be loaded."))}</div>`;delete host.dataset.apiAccessMounted;}
     }

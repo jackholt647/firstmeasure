@@ -36,6 +36,8 @@ async function open(state, viewport = { width: 1100, height: 900 }) {
     if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: '<style>body{font-family:Arial;margin:0;background:#f8fafc}#root{padding:20px;max-width:100%}</style><div id="root"></div>' });
     const base = '/v1/api/organizations/org1/connections';
     const json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    // Like the server (Fastify): a JSON content type with an empty body is refused.
+    if (/application\/json/.test(req.headers()['content-type'] || '') && !req.postData()) return json({ ok: false, message: 'Body cannot be empty when content-type is set to \'application/json\'' }, 400);
     if (url.pathname === `${base}/options`) return json(state.options);
     if (url.pathname === base && req.method() === 'GET') {
       const all = url.searchParams.get('all') === '1';

@@ -124,7 +124,8 @@
     const response = await fetch(`/v1/api/organizations/${encodeURIComponent(orgId)}${path}`, {
       method: method || 'GET',
       credentials: 'same-origin',
-      headers: { Accept: 'application/json', ...(method && method !== 'GET' ? { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken() } : {}) },
+      // A body-less DELETE must not claim a JSON body: the server refuses an empty one.
+      headers: { Accept: 'application/json', ...(method && method !== 'GET' ? { 'X-CSRF-Token': csrfToken() } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {})
     });
     let data = null;
