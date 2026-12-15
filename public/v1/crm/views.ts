@@ -29,7 +29,7 @@ const parse = (value: unknown, fallback: unknown) => { try { return JSON.parse(t
 // 4 added schedule_actions, schedule_action_runs and schedule_layer_settings; crm_scheduled_actions is no longer read.)
 let database: SqlStore | undefined;
 export function crmViewStore() {
-  return database ??= openSqlStore({ id: "crm", filename: path.resolve(env.platformStorageRoot, "crm.sqlite"), schemaVersion: 4, initialize: async db => {
+  return database ??= openSqlStore({ id: "crm", filename: path.resolve(env.platformStorageRoot, "crm.sqlite"), schemaVersion: 5, initialize: async db => {
     await db.exec(`
       CREATE TABLE IF NOT EXISTS crm_views (
         organization_id TEXT NOT NULL, id TEXT NOT NULL, collection TEXT NOT NULL, name TEXT NOT NULL,
@@ -82,6 +82,11 @@ export function crmViewStore() {
         organization_id TEXT NOT NULL, event_id TEXT NOT NULL, action_ref TEXT NOT NULL, due_at TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'running', result_json TEXT NOT NULL DEFAULT '', started_at TEXT NOT NULL, finished_at TEXT NOT NULL DEFAULT '',
         PRIMARY KEY (organization_id, event_id)
+      );
+      CREATE TABLE IF NOT EXISTS social_post_drafts (
+        organization_id TEXT NOT NULL, user_id TEXT NOT NULL, slot TEXT NOT NULL,
+        post_json TEXT NOT NULL, revision INTEGER NOT NULL,
+        PRIMARY KEY (organization_id, user_id, slot)
       );
       CREATE TABLE IF NOT EXISTS schedule_layer_settings (
         organization_id TEXT NOT NULL, layer_id TEXT NOT NULL, department_ids_json TEXT NOT NULL DEFAULT '[]',

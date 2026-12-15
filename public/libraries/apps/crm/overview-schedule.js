@@ -391,7 +391,7 @@
     // ---- The card on an item -----------------------------------------------------------------------------------
     function inputWords(item){
       const input = obj(item.action?.input), action = item.action?.action_id;
-      return action === 'text' ? text(input.template) : action === 'email' ? text(input.subject) : action === 'todo' ? text(input.title) : action === 'post' ? text(input.text) : '';
+      return action === 'text' ? text(input.template) : action === 'email' ? text(input.subject) : action === 'todo' ? text(input.title) : action === 'post' ? text(input.post?.text || input.text) : '';
     }
     function openCard(anchor, item){
       const lib = ui(); if (!lib) return;
@@ -406,6 +406,8 @@
           <div class="crm-sch-card-head"><i class="fas ${esc(itemIcon(item))}" aria-hidden="true"></i><b>${esc(item.title)}</b>${item.paused ? `<span class="crm-sch-off">${esc(L('ov_sch_paused', 'Paused'))}</span>` : ''}</div>
           <p class="crm-sch-card-when">${esc(`${longDate(at)} · ${clock(at)}`)}${item.recurring ? ` · ${esc(repeatWords(action?.repeat, L))}` : ''}</p>
           ${action ? `<p class="crm-sch-card-dim">${esc(audienceWords(item))}</p>` : ''}
+          ${action?.input?.post ? `<p class="crm-sch-card-dim">${esc(arr(action.input.post.channels).map(k=>[k,action.input.post.accounts?.[k]].filter(Boolean).join(' · ')).join(' · '))}</p>
+            ${arr(action.input.post.media_ids).map((id,i)=>`<a target="_blank" rel="noopener" href="${esc(window.PlatformAPI.media.fileUrl(ctx.orgId,id,'original'))}">${esc(L('ov_sch_post_media','Attachment'))} ${i+1}</a>`).join(' · ')}` : ''}
           ${detail ? `<p class="crm-sch-card-detail">${esc(detail)}</p>` : ''}
           ${last ? `<p class="crm-sch-card-dim">${esc(last)}</p>` : ''}
           ${action && !mine ? `<p class="crm-sch-card-dim">${esc(L('ov_sch_runs_as_other', 'It runs as the person who scheduled it.'))}</p>` : ''}
@@ -508,7 +510,8 @@
       el.innerHTML = `<form class="crm-sch-form" novalidate style="--c:${esc(type.color || '')}">
           <h4><i class="fas ${esc(markIcon(type.mark))}" aria-hidden="true"></i>${esc(existing ? L('ov_sch_change_title', 'Change the scheduled action') : type.title)}</h4>
           <label class="crm-sch-field"><span>${esc(L('ov_sch_name', 'Name'))}</span><input type="text" name="label" maxlength="160" value="${esc(text(existing?.label) || text(type.title))}" required></label>
-          ${inputFields(action, input, setup)}
+          ${action==='post' && !existing && !repeating ? `<button type="button" class="fla-btn" data-post-creator><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>${esc(L('ov_sch_create_post','Create with FirstMate'))}</button>` : ''}
+          ${inputFields(action, input.post || input, setup)}
           <div class="crm-sch-when">
             <label class="crm-sch-field"><span>${esc(L('ov_sch_date', 'Date'))}</span><input type="date" name="date" value="${esc(dateValue)}" required ${item?.recurring ? 'disabled' : ''}></label>
             <label class="crm-sch-field"><span>${esc(L('ov_sch_time', 'Time'))}</span><input type="time" name="time" value="${esc(timeValue)}" required ${item?.recurring ? 'disabled' : ''}></label>
@@ -522,10 +525,24 @@
       const form = el.querySelector('form');
       const errorBox = (message) => { const box = el.querySelector('.crm-sch-error'); box.textContent = message; box.hidden = !message; };
       el.querySelector('[data-sch-cancel]').addEventListener('click', () => lib.close());
+      el.querySelector('[data-post-creator]')?.addEventListener('click', async event=>{
+        const button=event.currentTarget;
+        button.disabled=true;
+        try {
+          if (!window.FirstMateAgenticFlow?.open) await new Promise((resolve,reject)=>{
+            const tag=document.createElement('script');
+            tag.src='/libraries/flows/agentic.js?v=20261215-social';tag.onload=resolve;tag.onerror=reject;document.head.appendChild(tag);
+          });
+          window.FirstMateAgenticFlow.open(null,{orgId:ctx.orgId,flowId:'social_post',initialDate:form.date.value+'T'+form.time.value,
+            initialCaption:form.post.value,initialChannels:form.channels.value});
+          lib.close();
+        } catch (_) { button.disabled=false;errorBox(L('ov_sch_post_unavailable','Could not open the post creator. Try again.')); }
+      });
       form.label.focus();
       form.addEventListener('submit', async (event) => {
         event.preventDefault(); errorBox('');
-        const values = readInput(action, form);
+        const raw = readInput(action, form);
+        const values = action==='post' && input.post ? {post:{...input.post,...raw,channels:raw.channels.map(v=>v.toLowerCase()),accounts:Object.fromEntries(Object.entries(input.post.accounts||{}).filter(([k])=>raw.channels.some(v=>v.toLowerCase()===k)))}} : raw;
         if (!values) return errorBox(L('ov_sch_cannot', 'This action cannot be scheduled by you.'));
         if (Object.entries(values).some(([key, value]) => ['template', 'subject', 'body', 'title', 'text'].includes(key) && !value)) return errorBox(L('ov_sch_fill', 'Fill in what this action needs.'));
         const name = text(form.label.value); if (!name) return errorBox(L('ov_sch_name_needed', 'Give it a name.'));
@@ -667,6 +684,8 @@
     host.addEventListener('wheel', onWheel, { passive: false });
 
     load();
+    const scheduled=e=>{if(e.detail?.orgId===ctx.orgId)void load({force:true});};
+    window.addEventListener('fm:social-scheduled',scheduled);
     return {
       update(next){
         const previous = ctx;
@@ -675,7 +694,7 @@
         // The header row was drawn again: draw from what is loaded (no request).
         if (!head.isConnected) render();
       },
-      destroy(){ destroyed = true; drag?.ghost?.remove(); head.remove(); host.innerHTML = ''; }
+      destroy(){ window.removeEventListener('fm:social-scheduled',scheduled); destroyed = true; drag?.ghost?.remove(); head.remove(); host.innerHTML = ''; }
     };
   }
 

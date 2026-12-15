@@ -227,6 +227,32 @@ test("a post is a marketing event with no audience; at its time its planner gets
   assert.equal((await call("PUT", `/v1/crm/organizations/${org}/schedule-layers/nope`, { department_ids: [] })).status, 404);
 });
 
+test("social publishing uses private revisioned drafts, checks formats and schedules one reminder per submission", async () => {
+  const invoke = (operation:string, input:unknown, key?:string) => call("POST", `/v1/publication/organizations/${org}/actions/invoke`, {
+    action:"social-post."+operation, target:{scope:"organization",organizationId:org}, input, idempotencyKey:key
+  });
+  const post={text:"Spring roof check",accounts:{facebook:"Ridge Roofing"},channels:["facebook"],media_ids:[],title:""};
+  const inspected=await invoke("inspect",post);
+  assert.equal(inspected.status,200,JSON.stringify(inspected.body));
+  assert.equal(inspected.body.value.ready,true);
+  assert.equal(inspected.body.value.checks.length,8);
+  const draft={slot:"roof",revision:0,post};
+  const saved=await invoke("draft.save",draft,"save1");
+  assert.equal(saved.status,200,JSON.stringify(saved.body));
+  assert.equal((await invoke("draft.read",{slot:"roof"})).body.value.revision,1);
+  assert.equal((await invoke("draft.save",draft,"save2")).status,409);
+  const plan={post,start_at:inMinutes(35),time_zone:"America/Los_Angeles"};
+  const invalid=await invoke("schedule",{...plan,post:{...post,accounts:{},channels:["instagram"]}},"bad1");
+  assert.equal(invalid.status,400,JSON.stringify(invalid.body));
+  const created=await invoke("schedule",plan,"schedule1");
+  assert.equal(created.status,200,JSON.stringify(created.body));
+  const replay=await invoke("schedule",plan,"schedule1");
+  assert.equal(replay.body.value.event_id,created.body.value.event_id);
+  assert.equal(created.body.value.delivery,"manual");
+  assert.equal((await calendarEvent(created.body.value.event_id)).schedule_layer,"marketing");
+  await sched.deleteScheduleAction(await ctxOf("manager"),created.body.value.id,1);
+});
+
 test("the automations inventory lists each scheduled action, grouped by its view, with words", async () => {
   const { readAutomationInventory } = await import("../automations/inventory.js");
   const inventory = await readAutomationInventory(org, "default", { source: "scheduled_action", include_inactive: true });

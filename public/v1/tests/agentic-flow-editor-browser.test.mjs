@@ -111,7 +111,8 @@ test('agentic flow editor: list, edit, widget picker, contract issues, save the 
     const groups = await declare.evaluate((select) => [...select.querySelectorAll('optgroup')].map((group) => [group.label, group.querySelectorAll('option:not([disabled])').length]));
     assert.deepEqual(groups[0], ["The surface's widgets", 1], 'send: the one host widget not declared');
     const catalog = JSON.parse(await lib('platform-widgets/catalog.json'));
-    assert.equal(groups.slice(1).reduce((sum, [, count]) => sum + count, 0), catalog.length, 'every catalog widget is offered');
+    assert.deepEqual(groups[1], ["Social posts", 4]);
+    assert.equal(groups.slice(2).reduce((sum, [, count]) => sum + count, 0), catalog.length, 'every catalog widget is offered');
     await declare.selectOption('platform:scope.measurements@1');
     const card = pane.locator('[data-af-widget="scope_measurements"]');
     await card.waitFor();

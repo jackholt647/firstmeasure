@@ -12,6 +12,7 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire(new URL('../public/v1/package.json', import.meta.url))('playwright-core');
 const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const FILES = {
+  '/libraries/flows/agentic-social-post.js': readFileSync(new URL('../public/libraries/flows/agentic-social-post.js', import.meta.url), 'utf8'),
   '/firstmate-markdown.js': readFileSync(new URL('../public/libraries/doc-markdown/firstmate-markdown.js', import.meta.url), 'utf8'),
   '/platform-assistant.js': readFileSync(new URL('../public/libraries/platform-assistant/platform-assistant.js', import.meta.url), 'utf8'),
   '/libraries/flows/agentic.js': readFileSync(new URL('../public/libraries/flows/agentic.js', import.meta.url), 'utf8')
@@ -94,6 +95,29 @@ const shownPane = (page) => page.$$eval('.fmaf-pane', (panes) => panes.filter((p
 const reply = (page, message) => page.evaluate((m) => { window.__replies.push(m); }, message);
 // A tap first, as a person does: on a phone a field takes the focus only from the person's own tap (GP-366).
 const send = async (page, value) => { const box = page.locator('.fma-ws-compose textarea, .fma-ws-compose input').first(); await box.click(); await box.fill(value); await page.keyboard.press('Enter'); };
+
+test('social post widgets load in the agentic workspace and share unsaved edits', async () => {
+  await withPage({ width: 1400, height: 820 }, async page => {
+    const widgets = ['compose','destinations'].map(id => ({ id, label:id, source:'social_post', config:{section:id}, phone:'pane' }));
+    await page.route('**/agentic/social_post/conversation', route => route.fulfill({ json:{ok:true, thread:THREAD, flow:{
+      ...FLOW, id:'social_post', agent:{title:'Social post',open:'compose',subject:'none',widgets}
+    }}}));
+    await page.evaluate(() => {
+      window.__messages = [];
+      window.PlatformAPI = {publication:{invoke:async (_,action) => ({value:action.endsWith('draft.read') ?
+        {post:{text:'',title:'',channels:[],media_ids:[]},revision:0} :
+        {assets:[],checks:[{channel:'facebook',name:'Facebook',issues:[],limit:5000}],ready:false}})}};
+      window.__flow = window.FirstMateAgenticFlow.open(document.getElementById('host'),{orgId:'org_1',flowId:'social_post',initialCaption:'Spring update'});
+    });
+    const caption = page.locator('[data-caption]');
+    assert.equal(await caption.inputValue({timeout:6000}), 'Spring update');
+    await caption.fill('Roof inspection');
+    await page.evaluate(() => window.__flow.show('destinations'));
+    await page.locator('[data-channel=facebook]').click({timeout:3000});
+    await page.evaluate(() => window.__flow.show('compose'));
+    assert.equal(await caption.inputValue(), 'Roof inspection');
+  });
+});
 
 test('in a container: the title, the opening widget, an inline card, a reply that opens a platform widget, a refresh', async () => {
   await withPage({ width: 1400, height: 820 }, async (page, conversations) => {
