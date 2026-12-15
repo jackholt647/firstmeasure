@@ -9,6 +9,7 @@ import { ADMIN_PERMISSION, API_CAPABILITY, CLIENT_KINDS, CONNECT_PERMISSION, WRI
 import { handleMcp } from "./mcp.js";
 import { catalog, describeOperation, howTo, howTos, invoke, listData, readData, type Notices } from "./operations.js";
 import { deprecationHeaders } from "./versions.js";
+import { registerOAuthRoutes, wwwAuthenticate } from "./oauth.js";
 import { readOrganizationPolicy, setOrganizationPolicy } from "./policy.js";
 import { llmsText } from "./llms.js";
 import { changelog, reference, referenceOperation } from "./reference.js";
@@ -26,7 +27,7 @@ const personName = (data: unknown) => {
 const param = (request: FastifyRequest, key: string) => String((request.params as Record<string, unknown>)[key] ?? "");
 
 async function caller(request: FastifyRequest, reply: FastifyReply): Promise<Caller> {
-  try { return await requireCaller(request.headers.authorization); } catch (error) { reply.header("WWW-Authenticate", 'Bearer realm="firstmate"'); throw error; }
+  try { return await requireCaller(request.headers.authorization); } catch (error) { reply.header("WWW-Authenticate", wwwAuthenticate(request)); throw error; }
 }
 
 /** A deprecated version answers with RFC 9745/8594 headers and the same warnings in the body. */
@@ -84,7 +85,10 @@ export async function registerApiAccess(app: FastifyInstance) {
     return reply.type("text/plain; charset=utf-8").send(llmsText(publicOrigin(request), { full: true }));
   });
 
-  // --- What a connection calls, with its key
+  // --- OAuth for hosted clients (api-access/oauth.ts)
+  await registerOAuthRoutes(app);
+
+  // --- What a connection calls, with its key or OAuth access token
   app.post("/mcp", { bodyLimit: 1_000_000 }, async (request, reply) => {
     const who = await caller(request, reply);
     const response = await handleMcp(request.body, who, (tool, ms, ok) => logCall(request, who, tool, ms, ok));

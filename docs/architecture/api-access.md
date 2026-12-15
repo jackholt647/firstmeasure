@@ -141,9 +141,31 @@ For Jack:
 - **Personal access keys** (`fmpk_…`): made by the person in Settings > API & agents, shown once, stored as a sha256
   hash, 1-365 days, revocable by the person or an administrator. A key names its client kind (Claude, Codex, Cursor,
   Antigravity, other) for display only.
-- **OAuth 2.1** (planned): the "Connect" button in claude.ai, Claude Desktop, ChatGPT and other hosted clients. Dynamic
-  client registration, PKCE, a FirstMate consent screen that shows the scope, short-lived access tokens and refresh
-  tokens. A token resolves to the same connection record as a key.
+- **OAuth 2.1** (`api-access/oauth.ts`): the "Connect" button in claude.ai, Claude Desktop, ChatGPT and any MCP client
+  that follows the MCP authorization specification (2025-11-25). A token resolves to the same connection record, and
+  the same `Caller`, as a key.
+
+### OAuth
+
+| Piece | What FirstMate does |
+|---|---|
+| Discovery | A 401 from `/v1/api/*` carries `WWW-Authenticate: Bearer resource_metadata="<origin>/v1/api/oauth/protected-resource", scope="read write"`. That protected resource metadata (RFC 9728) names the resource `<origin>/v1/api/mcp` and the issuer `<origin>/v1/api/oauth`. Authorization server metadata (RFC 8414) is at `/.well-known/oauth-authorization-server/v1/api/oauth`, `/.well-known/openid-configuration/v1/api/oauth` and `/v1/api/oauth/.well-known/openid-configuration`; the protected resource metadata also at `/.well-known/oauth-protected-resource/v1/api/mcp` and `/.well-known/oauth-protected-resource`. |
+| Clients | Dynamic client registration (RFC 7591, `POST /v1/api/oauth/register`): `client_id` `fmoc_…`; public clients (`none`) by default, `client_secret_post`/`_basic` get a `fmcs_` secret (hash stored). Redirect URIs: https, http on a loopback address, or an app's own scheme; no fragments. Client ID metadata documents (CIMD) are not offered yet: claude.ai and ChatGPT fall back to registration. |
+| Authorization | Code flow only, PKCE S256 only, `resource` (RFC 8707) must be the MCP URL or `/v1/api` (default: the MCP URL), exact redirect matching (a loopback http redirect may change only its port, RFC 8252). The response carries `iss` (RFC 9207). A pending request lives 15 minutes server side; the sign-in redirect and the consent page carry only its id. |
+| Consent | `/v1/api/oauth/consent`, FirstMate's own page: the signed-in person and organization (switch in FirstMate to use another), the client's name and redirect host, read only or read and changes (changes only with `connect_api_write`), and what connected agents never do. Someone without `connect_api`, or in an organization with the API off, is refused there. A code lasts 60 seconds and is single use. |
+| Connection | Exchanging the code makes an ordinary connection: `credential_kind: "oauth"`, `oauth_client_id`, named after the client, `client_kind` guessed from its name and redirect, 90 days, extended while the client refreshes. It is listed, checked and revoked exactly like a key. |
+| Tokens | Access `fmat_…` for one hour; refresh `fmrt_…` for 90 days, rotated on every use. A used refresh token or code that comes back ends the connection. Revocation (RFC 7009, `POST /v1/api/oauth/revoke`): a refresh token ends the connection, an access token ends itself. Revoking the connection in Settings kills its tokens. Only hashes are stored. |
+| Limits | Registration 20 an hour per address (600 an hour in all, per node); token and revocation 60 a minute per address; then the usual 180 calls a minute per connection. |
+
+Redirects the hosted clients use: claude.ai and Claude Desktop `https://claude.ai/api/mcp/auth_callback`; Claude Code
+`http://localhost:<port>/callback`; ChatGPT `https://chatgpt.com/connector_platform_oauth_redirect` (it uses this one
+because FirstMate returns `iss`). Each registers its own through dynamic registration, so nothing is preconfigured.
+
+**The web server must send OAuth discovery to Node.** Clients fetch the root `/.well-known/...` paths first. nginx on a
+dev web node sends everything outside `/v1/` to PHP, which redirected these to `/portal/`, so discovery failed. The
+dev site needs the `location ~ ^/\.well-known/(oauth-protected-resource|oauth-authorization-server|openid-configuration)`
+block in `deploy/digitalocean/nginx-development-web.conf`; `tools/dev-push/host/install.sh` adds it on new nodes.
+Production needs the same block in `nginx-web.conf.template` before OAuth is released there.
 
 App Studio's per-app keys (`fmak_`) and session replay keys (`fmrk_`) are separate on purpose: they open one app or
 one tool set. They can later be re-expressed as connections with a narrower grant without changing this contract.
@@ -168,6 +190,7 @@ Base path `/v1/api` (route access declared in `api-access/route-access.ts`):
 | Route | What |
 |---|---|
 | `POST /v1/api/mcp` | MCP over Streamable HTTP (JSON responses, no stream, no sessions) |
+| `/v1/api/oauth/*` | OAuth: metadata, `register`, `authorize`, `consent`, `token`, `revoke` (see "Credentials") |
 | `GET /v1/api/catalog` | The operations this connection can see, with availability |
 | `GET /v1/api/operations/:kind/:id` | One operation's schemas, version, lifecycle and availability |
 | `POST /v1/api/data/read`, `/data/list` | Read published data |
@@ -312,7 +335,7 @@ build apps through a connection instead of a per-app key.
 | Lifecycle metadata, API version selection and deprecation warnings, catalog snapshot, changelog | Built 2026-12-14; two operations stable |
 | Sensitive field marker, redaction and provider audit | Live on dev (see "Sensitive fields") |
 | Settings > API & agents, administrator view of every connection | Built 2026-12-14 (`apps/settings/api-agents.js`; setup text shared in `libraries/api-access/agent-setup.js`) |
-| OAuth 2.1 authorization server and consent screen | Planned |
+| OAuth 2.1 authorization server and consent screen | Built 2026-12-14 (`api-access/oauth.ts`); dev needs the nginx discovery block; CIMD not yet |
 | Customer and agent documentation | On dev 2026-12-14: `/documentation/apis/firstmate/`, public `GET /v1/api/reference` (+ `/reference/:kind/:id`, `/reference/changelog`) and `GET /v1/api/llms.txt` (`api-access/reference.ts`, `llms.ts`) |
 | Staff screen to open restricted operations | Later (Jack) |
 
@@ -330,5 +353,6 @@ build apps through a connection instead of a per-app key.
 - Versions: `platform/publication/lifecycle.ts` (lifecycle rules), `api-access/versions.ts` (which version a call
   gets, warnings, headers), `api-access/catalog-lock.ts` (snapshot and compatibility), `api-access/catalog.lock.json`
   and `api-access/changelog.json`.
-- Tests: `tests/api-access.test.ts`, `tests/api-access-mcp.test.ts`, `tests/api-sensitive-fields.test.ts`,
+- `public/v1/api-access/oauth.ts`: the OAuth authorization server and consent screen.
+- Tests: `tests/api-access.test.ts`, `tests/api-oauth.test.ts`, `tests/api-access-mcp.test.ts`, `tests/api-sensitive-fields.test.ts`,
   `tests/api-versions.test.ts`, and `tests/route-access.test.ts` for route declarations.

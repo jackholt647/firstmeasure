@@ -80,5 +80,24 @@ PY
     if ! nginx -t; then cp -p "$target.before-dev-push" "$target"; echo "nginx -t failed; restored" >&2; exit 1; fi
     systemctl reload nginx
   fi
+  # OAuth discovery for the FirstMate API reaches Node (docs/architecture/api-access.md, "Credentials").
+  if ! grep -q 'oauth-protected-resource' "$target"; then
+    cp -p "$target" "$target.before-oauth-well-known"
+    python3 - "$target" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path).read()
+anchor = "    root /opt/firstmeasure/current/public;\n"
+block = ("    location ~ ^/\\.well-known/(oauth-protected-resource|oauth-authorization-server|openid-configuration)(/|$) {\n"
+         "        proxy_pass http://firstmeasure_development_node; proxy_http_version 1.1; proxy_set_header Connection \"\";\n"
+         "        proxy_set_header Host $host; proxy_set_header X-Real-IP $remote_addr; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n"
+         "        proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto; proxy_hide_header X-Content-Type-Options;\n"
+         "    }\n")
+assert text.count(anchor) == 1, "release root line not found exactly once"
+open(path, "w").write(text.replace(anchor, anchor + block))
+PY
+    if ! nginx -t; then cp -p "$target.before-oauth-well-known" "$target"; echo "nginx -t failed; restored" >&2; exit 1; fi
+    systemctl reload nginx
+  fi
 fi
 echo "fm-release ready on $(hostname) as $ROLE (releases in $releases)"

@@ -15,6 +15,8 @@ import { apiAccessStore, num, text, type Row } from "./storage.js";
  * shown once; only its hash is stored.
  */
 export const KEY_PREFIX = "fmpk_";
+/** OAuth access tokens (api-access/oauth.ts). */
+export const ACCESS_TOKEN_PREFIX = "fmat_";
 export const API_CAPABILITY = "platform.api_access";
 export const CONNECT_PERMISSION = "connect_api";
 export const WRITE_PERMISSION = "connect_api_write";
@@ -25,18 +27,20 @@ export type ClientKind = (typeof CLIENT_KINDS)[number];
 export type ConnectionScope = "read" | "read_write";
 const DAY_MS = 86_400_000;
 const RATE_PER_MINUTE = 180;
-const hash = (key: string) => createHash("sha256").update(key).digest("hex");
+export const hash = (key: string) => createHash("sha256").update(key).digest("hex");
 
 export type Connection = {
   id: string; organization_id: string; user_id: string; name: string; client_kind: ClientKind; scope: ConnectionScope; credential_kind: "key" | "oauth";
+  /** The OAuth client this connection was approved for ('' for a personal key). */
+  oauth_client_id: string;
   prefix: string; created_at: number; expires_at: number; last_used_at: number; uses: number; revoked_at: number; revoked_by: string; active: boolean;
 };
 
-const connectionOf = (row: Row): Connection => ({
+export const connectionOf = (row: Row): Connection => ({
   id: text(row.id), organization_id: text(row.organization_id), user_id: text(row.user_id), name: text(row.name),
   client_kind: (CLIENT_KINDS as readonly string[]).includes(text(row.client_kind)) ? text(row.client_kind) as ClientKind : "other",
   scope: text(row.scope) === "read_write" ? "read_write" : "read", credential_kind: text(row.credential_kind) === "oauth" ? "oauth" : "key",
-  prefix: text(row.prefix), created_at: num(row.created_at), expires_at: num(row.expires_at), last_used_at: num(row.last_used_at), uses: num(row.uses),
+  oauth_client_id: text(row.oauth_client_id), prefix: text(row.prefix), created_at: num(row.created_at), expires_at: num(row.expires_at), last_used_at: num(row.last_used_at), uses: num(row.uses),
   revoked_at: num(row.revoked_at), revoked_by: text(row.revoked_by), active: !num(row.revoked_at) && num(row.expires_at) > Date.now()
 });
 
@@ -60,7 +64,7 @@ export async function createConnectionKey(auth: PlatformAuthContext, input: { na
     credential_kind: "key", prefix: key.slice(0, KEY_PREFIX.length + 6), created_at: now, expires_at: now + days * DAY_MS };
   await apiAccessStore().prepare(`INSERT INTO api_access_connections (id, organization_id, user_id, name, client_kind, scope, credential_kind, key_hash, prefix, created_at, expires_at)
     VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(row.id, row.organization_id, row.user_id, row.name, row.client_kind, row.scope, row.credential_kind, hash(key), row.prefix, row.created_at, row.expires_at);
-  return { key, connection: connectionOf({ ...row, last_used_at: 0, uses: 0, revoked_at: 0, revoked_by: "" }) };
+  return { key, connection: connectionOf({ ...row, oauth_client_id: "", last_used_at: 0, uses: 0, revoked_at: 0, revoked_by: "" }) };
 }
 
 /** The person's own connections, or with `all` every connection of the organization (administrators). */
@@ -79,13 +83,17 @@ export async function revokeConnection(auth: PlatformAuthContext, id: string) {
   const row = await db.prepare("SELECT * FROM api_access_connections WHERE id=? AND organization_id=?").get(id, auth.orgId);
   if (!row) throw notFound("api_connection_not_found", "That connection was not found.");
   if (text(row.user_id) !== auth.userId && !hasPermission(auth, ADMIN_PERMISSION)) throw forbidden("api_access_admin_required", "Only administrators revoke other people's connections.");
-  await db.prepare("UPDATE api_access_connections SET revoked_at=?, revoked_by=? WHERE id=? AND revoked_at=0").run(Date.now(), auth.userId, id);
+  const now = Date.now();
+  await db.prepare("UPDATE api_access_connections SET revoked_at=?, revoked_by=? WHERE id=? AND revoked_at=0").run(now, auth.userId, id);
+  // An OAuth connection's tokens die with it (connectionCaller refuses them anyway; this keeps the store honest).
+  await db.prepare("UPDATE api_oauth_tokens SET revoked_at=? WHERE connection_id=? AND revoked_at=0").run(now, id);
   return connectionOf((await db.prepare("SELECT * FROM api_access_connections WHERE id=?").get(id))!);
 }
 
+/** The bearer credential of an Authorization header: a personal key (`fmpk_`) or an OAuth access token (`fmat_`). */
 export function bearerKey(header: unknown) {
   const match = /^Bearer\s+(\S+)\s*$/i.exec(text(header));
-  return match && match[1]!.startsWith(KEY_PREFIX) ? match[1]! : "";
+  return match && (match[1]!.startsWith(KEY_PREFIX) || match[1]!.startsWith(ACCESS_TOKEN_PREFIX)) ? match[1]! : "";
 }
 
 /** A connection as it is right now: its person today, the scope they can still use, what their organization opened. */
@@ -105,8 +113,24 @@ export async function connectionCaller(key: string): Promise<Caller | null> {
   if (!key.startsWith(KEY_PREFIX) || key.length < KEY_PREFIX.length + 40 || key.length > 200) return null;
   const db = apiAccessStore();
   const row = await db.prepare("SELECT * FROM api_access_connections WHERE key_hash=?").get(hash(key));
-  if (!row) return null;
-  const connection = connectionOf(row);
+  if (!row || text(row.credential_kind) !== "key") return null;
+  return callerForConnection(connectionOf(row));
+}
+
+/** An OAuth access token's caller: the same connection checks as a key, plus the token's own expiry and revocation. */
+export async function accessTokenCaller(token: string): Promise<Caller | null> {
+  if (!token.startsWith(ACCESS_TOKEN_PREFIX) || token.length < ACCESS_TOKEN_PREFIX.length + 40 || token.length > 200) return null;
+  const db = apiAccessStore();
+  const row = await db.prepare("SELECT * FROM api_oauth_tokens WHERE token_hash=? AND kind='access'").get(hash(token));
+  if (!row || num(row.revoked_at) || num(row.expires_at) <= Date.now()) return null;
+  const connectionRow = await db.prepare("SELECT * FROM api_access_connections WHERE id=?").get(text(row.connection_id));
+  if (!connectionRow || text(connectionRow.credential_kind) !== "oauth" || text(connectionRow.oauth_client_id) !== text(row.client_id)) return null;
+  return callerForConnection(connectionOf(connectionRow));
+}
+
+/** A connection as its person is right now, or null when it was revoked, expired, or its person may no longer connect. */
+export async function callerForConnection(connection: Connection): Promise<Caller | null> {
+  const db = apiAccessStore();
   if (!connection.active) return null;
   let auth: PlatformAuthContext;
   try { auth = await backgroundAuthContext(connection.organization_id, connection.user_id); } catch { return null; }
@@ -126,7 +150,7 @@ export async function connectionCaller(key: string): Promise<Caller | null> {
 
 export async function requireCaller(header: unknown): Promise<Caller> {
   const key = bearerKey(header);
-  const caller = key ? await connectionCaller(key) : null;
-  if (!caller) throw unauthorized("invalid_api_key", "This FirstMate API key is not valid, has expired or was revoked, its organization turned the API off, or its owner can no longer connect agents.");
+  const caller = !key ? null : key.startsWith(ACCESS_TOKEN_PREFIX) ? await accessTokenCaller(key) : await connectionCaller(key);
+  if (!caller) throw unauthorized("invalid_api_key", "This FirstMate API key or token is not valid, has expired or was revoked, its organization turned the API off, or its owner can no longer connect agents.");
   return caller;
 }
