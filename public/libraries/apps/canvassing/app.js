@@ -31,7 +31,7 @@
   const fmtText = (text, vars) => String(text).replace(/\{(\w+)\}/g, (match, name) => vars && vars[name] != null ? String(vars[name]) : match);
   const runtime = window.FirstMateEmbeddableApps;
   const NS = window.FirstMateCanvassing = window.FirstMateCanvassing || {};
-  const STYLE_REV = '20261215-ui4';
+  const STYLE_REV = '20261215-ui5';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const PHONE = '(max-width: 820px)';
   const AREA_DEBOUNCE_MS = 350;
@@ -878,6 +878,22 @@
       return best;
     }
 
+    /**
+     * The open door in the route. Only the first door opened is a history step (so Back or the panel's close leaves
+     * Canvassing as it was); opening another door, or dropping a new pin, replaces it, so closing never walks back
+     * through every door opened before (GP-640).
+     */
+    function routeDoor(id){
+      const nav = window.Portal?.navigation;
+      if (!nav) return;
+      const current = String(nav.read?.()?.door || '');
+      const next = String(id || '');
+      if (current === next) return;
+      const options = { source: next ? 'canvassing-door-open' : 'canvassing-door-new', ownedKeys: ['door'] };
+      if (next && !current) nav.push?.({ tab: 'canvassing', door: next }, options);
+      else nav.replace?.({ tab: 'canvassing', door: next || null }, options);
+    }
+
     function openDoorPanel(door, options = {}){
       // Close what is open first: its onClose clears S.current.
       closePanel({ quiet: true });
@@ -904,7 +920,7 @@
         }
       });
       if (door.id) keepInView(door, () => S.current?.door === door, `.cv-pin[data-door-id="${CSS.escape(door.id)}"]`);
-      if (door.id && !options.fromRoute) window.Portal?.navigation?.push?.({ tab: 'canvassing', door: door.id }, { source: 'canvassing-door-open', ownedKeys: ['door'] });
+      if (!options.fromRoute) routeDoor(door.id || '');
       renderList();
     }
 
@@ -1009,6 +1025,7 @@
             mergeDoors([saved]);
             if (S.current === current && !current.door.id) {
               current.door = { ...current.door, ...saved }; S.panel.key = `door:${saved.id}`; current.knocksLoaded = true;
+              routeDoor(saved.id);
               $('[data-cv-panel-title]').textContent = L('m_46d0d436a9d811', 'Door');
               $('[data-cv-panel-icon]').innerHTML = icon('fa-door-closed');
               current.sheet?.update(sheetContext());
@@ -1057,7 +1074,7 @@
             S.map.select(saved.id);
             if (wasNew) {
               S.panel.key = `door:${saved.id}`;
-              window.Portal?.navigation?.push?.({ tab: 'canvassing', door: saved.id }, { source: 'canvassing-door-open', ownedKeys: ['door'] });
+              routeDoor(saved.id);
             }
           }
         }
