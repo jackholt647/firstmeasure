@@ -370,10 +370,10 @@ was there before it. `GET /v1/crm/organizations/:orgId/config/:kind/versions` an
 
 - **Stage boards.** One per stage, `--stage-color` on its top edge. The header holds the title, the count, days in
   stage and one ⚡ badge. Below it, the stage's `automation_list` in three groups: On entering, While here, On leaving
-  (the map's `phase`). A row shows two marks, then the "when" and a short "then" ("+2" when there are more). Hovering a
-  row opens a card with its full words. Clicking it opens Automations at the stage (`FirstMateCrmAutomations.open({
-  template_id, stage_id })`; a tap with no hover opens the card first). Hovering the board opens the stage card, which
-  lists every automation. Without `automations_visible` a board shows only "n automations". A board's list scrolls
+  (the map's `phase`). A row shows two marks, then the "when" and a short "then" ("+2" when there are more). Clicking a
+  row opens it in the automation editor (read only without `editable`). Clicking a stage shows its rows in the list
+  widget. Nothing pops up on hover or tap (Jack, 2026-12-15: the cards only repeated the board); hover and focus
+  emphasize a board and its lines. Without `automations_visible` a board shows only "n automations". A board's list scrolls
   inside it; nothing scrolls sideways.
 - **Marks** (`public/libraries/automation-marks/marks.js`, `FirstMateAutomationMarks`) are the single mapping from an
   automation to its icons, kept in one file so the Automations app can reuse it:
@@ -393,8 +393,8 @@ was there before it. `GET /v1/crm/organizations/:orgId/config/:kind/versions` an
   2. the largest stay one per row at the top and the rest are grouped by where they go (same `to`, routed or by default alike) at
      the bottom, one row and one arrow each, read "+3 more → First call" (always "+N more" first, never a source's name; muted and dotted, a stacked icon, the lead total on the right);
   3. what is still left is one "+N more" row, with an arrow to each of its destinations.
-  A group's or "+N more"'s card lists each source with its count and where it goes; a catalog source there (and its
-  own card) offers Show these rows (`source_id`). The rows' counts always add up to the sources'. How many rows fit
+  A source that lands past the first stage (a web form straight to Appointment) is always last in the column, so its
+  line leaves below the others. The rows' counts always add up to the sources'. How many rows fit
   is decided from the column's height when the size or the data changes, giving rows up at once and taking them back
   only with 12 px to spare.
 - **Outcome boards.** With a won stage (`won_stage_id`, Signed; Jack, 2026-12-15) the stages before it come first,
@@ -423,8 +423,14 @@ was there before it. `GET /v1/crm/organizations/:orgId/config/:kind/versions` an
   lead there drops a short in-shoot into the lane, and one trunk runs along it, up a riser in the gutter and into the
   destination, carrying the only head. Lanes are ordered by destination (lower outcomes take deeper lanes, with risers
   nearer their column), so trunks to different destinations never cross.
-- A hand-off's card counts no automations (its move is the arrow) and opens beside the stack, not over the hand-off
-  below it. Counts read "1 automation", "3 automations" (`ov_automation_one`, `ov_automation_count`).
+- **A line never passes through a board** (Jack, 2026-12-15; `tests/crm-flow-router.test.mjs` checks every segment
+  against every board but its own ends, on Blue Bird's shape). A board with others below it in its column (Signed over
+  Lost, a source over other sources) never drops from its bottom: its bus lines leave from its side, each in its own
+  lane in the gutter right of its column (`gutter(i)` reserves them). An edge into the next column whose destination
+  also has bus lines (Repair, reached from Appointment, Proposal and Signed) goes straight across into the
+  destination's riser (a **join**), so the destination keeps one head. Boards in one column that are not neighbours go
+  by bus. Lines may cross lines, never boards.
+- Counts read "1 automation", "3 automations" (`ov_automation_one`, `ov_automation_count`).
 - Colour is the destination's: the stage's own, the won stage and Won green, lost red, cancelled amber, a hand-off its
   pipeline's. Moves by hand (`from` not in `auto_from`) are dashed and lighter.
 - **Colours and icons** come from /map (`color`, `icon` on pipelines, stages and outcomes): a stage board's top edge
@@ -528,11 +534,8 @@ lost, Show these rows = the "Lost in the last 30 days" view). The flowchart draw
 faint drop line from each stage that lost leads, the label under the entry. An opened hand-off gets its own lane only
 if it has `lost` (a sales pipeline).
 
-**Hover / focus** on a stage: a card with count, value, average days, and its automations in plain
-English (title or `words.summary`, transitions first, each with its ref on hover), "Open in
-Automations" (`FirstMateCrmAutomations.open({ template_id, stage_id })`) and "Show these rows"
-(filters the list widget / switches the view to the stage). Hover on an edge: the automations that
-make it. Keyboard reachable; works with touch (tap opens the card).
+**Hover / focus** on a board emphasizes it and its lines; a tap does the same on touch. There are no popup cards.
+Clicking a stage filters the list widget to it; clicking an automation opens it in the automation editor.
 
 ### Editing a pipeline
 
@@ -545,8 +548,8 @@ In edit mode, on the boards of an editable pipeline:
   insertion look: an accent line and a round +, shown on hover or focus);
 - a **+ under a stage** adds a parallel stage beside it, in the same column (siblings share `column`; the router splits
   into and merges out of the column as for any stage with several neighbours);
-- a stage's **name is edited in place** (Enter or leaving the field saves, Escape restores) and its trash button
-  **removes** it after a confirmation;
+- a stage's **name is edited in place** (Enter or leaving the field saves, Escape restores); its trash button sits on
+  the stats line (never over the name) and **removes** it after a confirmation;
 - "No automations here" and every automation list get a **+** that opens the automation editor
   (`FirstMateAutomationEditor.open`, `automation-editor.js`) for that stage; clicking an automation row opens the same
   editor on it (`target: { ref }`). Without the editor on the page, Automations opens instead.
@@ -554,9 +557,17 @@ In edit mode, on the boards of an editable pipeline:
 Every stage change goes through the one stage writer, `POST …/pipelines/:templateId/stages` ("Editing stages from the
 map" above; `stageWrite`): the + between boards sends `insert_after` (or `insert_before` before the first stage), the +
 under a board `add_parallel`, with the pipeline's `revision` as `expected_revision` (a 409 reads the map again).
-First `GET …/instances` says how many leads are running the pipeline (`open`); when there are any the person is asked
-"Also apply to the N leads already in this pipeline?", **No unless ticked**, sent as `apply_to_instances` (`none` or
-`open`). The automation editor asks the same question for its own saves. After any save the map is read again
+
+Adding is **on the board itself, never a dialog**: the + glides the neighbours apart and a **placeholder board** slides
+in (dashed, the pipeline's colour, its name field focused with "Stage name", colour swatches on it). Enter or leaving
+the field with a name saves; Escape, or leaving it empty, takes it away and the boards glide back. `GET …/instances`
+(counted as soon as the + is pressed, kept a minute) says how many leads run the pipeline (`open`); when there are any
+the board asks "Also apply to the N leads already in this pipeline?" in place, **No first**, sent as
+`apply_to_instances` (`none` or `open`); with none it saves at once. While saving the board shows a quiet spinner; on
+success it becomes the real board with no flash (it takes the new stage's key before the map is read again). Renaming
+in place asks and saves the same way. A failed save stays on the board in plain words by the error's `code`
+(`ov_err_*`: someone else changed it, not allowed, in use, the last stage, gone, or "That didn't save"), with Try again
+and Cancel; the detail goes to the console, never a route or status. The automation editor asks the same question for its own saves. After any save the map is read again
 (`ctx.reloadMap`) and the boards glide to their new places. On a phone (below) the +s are always shown, at the rows' edges.
 
 ### Phone layout
@@ -572,7 +583,7 @@ the widget, which asks the dashboard for its whole height (the page scrolls).
 - Arrows run **top to bottom**: between two rows the lines merge into one bus and split to each board below,
   arrowheads in the destination's colour; rows a set of boards was tiled onto are reached by a spine in the left
   margin. An opened hand-off's level follows below its seam, its line dashed.
-- Cards, the edit panels and the dashboard's ⋯ menu open as **bottom trays** (`FirstMateDashboard.popover`'s
+- Panels (removing a stage) and the dashboard's ⋯ menu open as **bottom trays** (`FirstMateDashboard.popover`'s
   `tray`, decided from the container's width). Open hand-offs (right/below) is not offered: below is the only way.
 
 ## Stage transitions (inventory)

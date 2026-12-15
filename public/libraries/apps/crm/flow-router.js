@@ -19,7 +19,14 @@
  * in the gutter left of the destination and into it, with the only arrowhead. Lanes are ordered by destination column,
  * then by the destination's height in its column (lower ones deeper), and in a gutter a lower destination's riser is
  * nearer its column: then no trunk crosses another trunk. A board's shoots leave its bottom with the deepest lane
- * leftmost. Boards in one column joined by an edge get a short vertical arrow.
+ * leftmost. Boards next to each other in one column joined by an edge get a short vertical arrow.
+ *
+ * A line never passes through a board (Jack, 2026-12-15). A board with others below it in its column cannot drop a
+ * shoot from its bottom: its bus lines leave from its right side, each in its own lane in the gutter right of its
+ * column (gutter(i) reserves them), and go down there to their lane. An edge into the next column whose destination
+ * also has bus lines goes straight across from the source's right side and joins the destination's riser (a "join"),
+ * so it never drops through a board stacked below it and the destination keeps one head. Boards in one column that
+ * are not neighbours go by bus.
  *
  * Edge lanes. Nothing is reserved along the outer edges by default: the last column sits flush with the widget. A line
  * that must run along an outer edge (an opened hand-off going round to a level below) gets an edge lane:
@@ -39,11 +46,14 @@
     columns.forEach((c, i) => c.forEach((id, k) => { col.set(id, i); row.set(id, k); }));
     const edges = (input?.edges || []).filter((e) => e && col.has(String(e.from)) && col.has(String(e.to)) && String(e.from) !== String(e.to))
       .map((e) => ({ ...e, from: String(e.from), to: String(e.to) }));
-    const kindOf = (e) => col.get(e.to) === col.get(e.from) + 1 ? 'direct' : col.get(e.to) === col.get(e.from) ? 'stack' : 'bus';
+    const kindOf = (e) => col.get(e.to) === col.get(e.from) + 1 ? 'direct' : col.get(e.to) === col.get(e.from) && Math.abs(row.get(e.to) - row.get(e.from)) === 1 ? 'stack' : 'bus';
     for (const e of edges) e.route = kindOf(e);
-    // A destination any edge reaches by bus takes all its edges by bus (one trunk, one head).
+    // A destination any edge reaches by bus has one trunk and one head: the direct edges into it join its riser.
     const busDest = new Set(edges.filter((e) => e.route === 'bus').map((e) => e.to));
-    for (const e of edges) if (busDest.has(e.to) && e.route === 'direct') e.route = 'bus';
+    for (const e of edges) if (busDest.has(e.to) && e.route === 'direct') e.route = 'join';
+    // Bus lines from a board with boards below it in its column leave from its side: a lane each, right of the column.
+    const side = new Map(), perSide = columns.map(() => 0);
+    for (const e of edges) if (e.route === 'bus' && row.get(e.from) < columns[col.get(e.from)].length - 1) side.set(`${e.from}>${e.to}`, perSide[col.get(e.from)]++);
     const order = [...busDest].sort((a, b) => col.get(a) - col.get(b) || row.get(a) - row.get(b));
     const lane = new Map(order.map((id, i) => [id, i]));
     const risers = new Map(), perColumn = columns.map(() => 0);
@@ -55,11 +65,11 @@
     const spines = new Set();
     { const seen = new Map(); for (const e of edges) if (e.route === 'direct') { const k = `${col.get(e.from)}>${e.to}`; seen.set(k, (seen.get(k) || 0) + 1); if (seen.get(k) > 1) spines.add(col.get(e.to)); } }
     return {
-      columns, edges, col, row, lane, risers, lanes,
+      columns, edges, col, row, lane, risers, lanes, side,
       /** The bottom channel's height: room for every lane, nothing when there is none. */
       channel: lanes ? 12 + lanes * LANE : 0,
-      /** The gutter left of column i: room for an elbow and every riser into that column. */
-      gutter: (i) => 22 + intoColumn(i) * RISER + (spines.has(i) ? 6 : 0)
+      /** The gutter left of column i: room for an elbow, every riser into that column and every side exit out of the one before. */
+      gutter: (i) => 22 + intoColumn(i) * RISER + (spines.has(i) ? 6 : 0) + (i > 0 ? (perSide[i - 1] || 0) * LANE : 0)
     };
   }
 
@@ -124,24 +134,44 @@
     const port = new Map();
     for (const [from, dests] of leaving) {
       const a = box(from); if (!a) continue;
-      const list = [...dests].sort((x, y) => p.lane.get(y) - p.lane.get(x));
+      const list = [...dests].filter((to) => !p.side?.has(`${from}>${to}`)).sort((x, y) => p.lane.get(y) - p.lane.get(x));
       const room = Math.max(0, a.r - a.l - 28), step = list.length > 1 ? Math.min(8, room / (list.length - 1)) : 0;
       list.forEach((to, i) => port.set(`${from}>${to}`, a.l + 14 + i * step));
     }
     const base = Number.isFinite(floor) ? floor : Math.max(0, ...Object.values(boxes || {}).map((b) => b.b));
+    const columnRight = (c) => Math.max(...p.columns[c].map((id) => box(id)?.r).filter(Number.isFinite));
     for (const [to, laneIndex] of p.lane) {
       const d = box(to); if (!d) continue;
       const mine = bus.filter((e) => e.to === to), y = base + 10 + laneIndex * LANE;
       const riser = p.risers.get(to), columnLeft = Math.min(...p.columns[riser.column].map((id) => box(id)?.l).filter(Number.isFinite));
       const rx = columnLeft - 8 - (riser.of - 1 - riser.index) * RISER, ey = entryY(d);
-      const color = mine[0]?.color, weight = weightOf(mine);
+      const joins = p.edges.filter((e) => e.route === 'join' && e.to === to), color = mine[0]?.color, weight = weightOf([...mine, ...joins]);
       const xs = [];
       for (const e of mine) {
         const a = box(e.from); if (!a) continue;
+        const lane = p.side?.get(`${e.from}>${to}`);
+        if (lane != null) {
+          // From its side, in its own lane in the gutter right of its column, down to the bus.
+          const x = columnRight(p.col.get(e.from)) + 8 + lane * LANE, sy = Math.min(Math.max(a.cy, a.t + 12), a.b - 12), s = rx >= x ? 1 : -1;
+          xs.push(x + s * R);
+          paths.push({ d: `M${num(a.r)},${num(sy)} H${num(x - R)} Q${num(x)},${num(sy)} ${num(x)},${num(sy + R)} V${num(y - R)} Q${num(x)},${num(y)} ${num(x + s * R)},${num(y)}`, color: e.color || color, weight: e.weight, from: e.from, to, role: 'shoot', key: e.key });
+          continue;
+        }
         const x = port.get(`${e.from}>${to}`), s = rx >= x ? 1 : -1;
         xs.push(x + s * R);
         paths.push({ d: `M${num(x)},${num(a.b)} V${num(y - R)} Q${num(x)},${num(y)} ${num(x + s * R)},${num(y)}`, color: e.color || color, weight: e.weight, from: e.from, to, role: 'shoot', key: e.key });
       }
+      // Joins: straight across from the column before into the riser, which reaches up to them.
+      let reach = ey;
+      for (const e of joins) {
+        const a = box(e.from); if (!a) continue;
+        const top = Math.max(a.t, d.t), bottom = Math.min(a.b, d.b);
+        const jy = bottom - top >= 16 ? Math.min(Math.max(d.cy, top + 8), bottom - 8) : Math.min(Math.max(a.cy, a.t + 12), a.b - 12);
+        paths.push({ d: `M${num(a.r)},${num(jy)} H${num(rx)}`, color: e.color || color, weight: e.weight, from: e.from, to, role: 'shoot', key: e.key });
+        reach = Math.min(reach, jy);
+        xs.push(rx);
+      }
+      if (reach < ey) paths.push({ d: `M${num(rx)},${num(reach)} V${num(ey)}`, color, weight, from: mine.map((e) => e.from).join(' '), to, role: 'trunk' });
       if (!xs.length) continue;
       const left = Math.min(...xs), right = Math.max(...xs);
       // One side of the riser: one path with a rounded corner. Both sides: the lane through it, then the riser.
