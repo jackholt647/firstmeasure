@@ -290,7 +290,7 @@ test('desktop: the doors in view grouped by outcome in the floating tray, outcom
     await page.waitForFunction(() => document.querySelector('[data-cv-address]')?.textContent === '1 Draft Way, Dallas, TX');
     assert.equal(await page.locator('.cv-draft').count(), 1, 'a pin drops where the map was clicked');
     assert.match(await page.locator('[data-cv-sub]').innerText(), /Drag the pin onto the right house/);
-    assert.deepEqual((await page.evaluate(() => window.__nav)).at(-1), ['replace', null], 'a new pin takes the open door out of the route');
+    assert.deepEqual((await page.evaluate(() => window.__nav)).at(-1), ['close', null], 'a new pin takes the open door out of the route');
     // Closing the new door takes its pin away.
     await page.click('[data-cv-panel-close]');
     await page.waitForFunction(() => !document.querySelector('.cv-draft') || document.querySelector('.cv-draft').classList.contains('is-leaving'));

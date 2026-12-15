@@ -31,7 +31,7 @@
   const fmtText = (text, vars) => String(text).replace(/\{(\w+)\}/g, (match, name) => vars && vars[name] != null ? String(vars[name]) : match);
   const runtime = window.FirstMateEmbeddableApps;
   const NS = window.FirstMateCanvassing = window.FirstMateCanvassing || {};
-  const STYLE_REV = '20261215-ui5';
+  const STYLE_REV = '20261215-ui6';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const PHONE = '(max-width: 820px)';
   const AREA_DEBOUNCE_MS = 350;
@@ -880,8 +880,8 @@
 
     /**
      * The open door in the route. Only the first door opened is a history step (so Back or the panel's close leaves
-     * Canvassing as it was); opening another door, or dropping a new pin, replaces it, so closing never walks back
-     * through every door opened before (GP-640).
+     * Canvassing as it was); opening another door replaces it and dropping a new pin takes its step back, so closing
+     * never walks back through every door opened before (GP-640).
      */
     function routeDoor(id){
       const nav = window.Portal?.navigation;
@@ -891,7 +891,10 @@
       if (current === next) return;
       const options = { source: next ? 'canvassing-door-open' : 'canvassing-door-new', ownedKeys: ['door'] };
       if (next && !current) nav.push?.({ tab: 'canvassing', door: next }, options);
-      else nav.replace?.({ tab: 'canvassing', door: next || null }, options);
+      else if (next) nav.replace?.({ tab: 'canvassing', door: next }, options);
+      // A new pin: the open door's step is taken back, so pin after pin leaves one step in history, not one each.
+      else if (nav.backOrClose) nav.backOrClose(['door'], { door: null }, options);
+      else nav.replace?.({ door: null }, options);
     }
 
     function openDoorPanel(door, options = {}){
