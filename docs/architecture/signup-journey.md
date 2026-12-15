@@ -255,19 +255,7 @@ by hand until the website sends it (a tracking token later).
     when no other Suite demo build is running; with one, beside them. It
     builds through the ordinary Fully set up launch (`launch(input, {
     master })`, about an hour). The previous master
-    is copied meanwhile and retired 30 minutes after the new one is ready,
-    except after a generator change: a copy of a master of older generator
-    code misses what the demo company gained (2026-12-15: a launch copied
-    the master from before the Insurance claim and Repair pipelines), so
-    while a master of the current generator is building, a launch **waits**
-    for it (`awaitedMaster`). The launch is recorded at once with
-    `suite.setup.waiting_for` (it is not a running copy, so it never holds
-    the build), the Suite and the holding tab say "Waiting for the master
-    with the latest demo changes" with the build's progress, the preview
-    says the launch waits, and the copy sweep (`startWaitingCopies`, every
-    30 s) starts the copy when that master is ready; if it fails, the newest
-    ready master with the same key is copied instead. A configuration change
-    alone never makes a launch wait (a copy is given it at launch).
+    is copied meanwhile and retired 30 minutes after the new one is ready.
     Each sweep records what it did (`last_sweep`), so the Suite can say why
     nothing builds. A master is never opened and never written to after its
     build.

@@ -154,41 +154,6 @@ test("a Fully set up launch copies the ready master, takes the launch's name and
     assert.equal((await settled()).status, "complete");
     assert.equal(((await storage.readDocument(builtOrg, "projects", "project_master_one")).data as Record<string, unknown>).title, "Master project");
 
-    // The ready master is of older generator code and a master of the current code is building: a launch waits for the
-    // new one (it would otherwise miss what the demo company gained), and copies it once it is ready.
-    const setVersion = (id: string, version: string) => storage.mutatePlatformConfiguration("signup_suite_master", (current) => {
-      const doc = (current || {}) as Record<string, any>;
-      return { ...doc, masters: { ...doc.masters, [id]: { ...doc.masters[id], version } } };
-    });
-    await setVersion(String(ready!.id), `older00code.${masters.masterVersion().split(".")[1]}`);
-    const next = await suite.launch({ layer: "org", preset_id: "test_master_org", organization: { name: "Next Master" } });
-    const nextId = String(next.testOrg.id), nextOrg = String(next.testOrg.org_id);
-    const nextRecord = (await sandboxStore.readTestOrg(nextId))!;
-    await sandboxStore.saveTestOrg({ ...nextRecord, suite: { ...(nextRecord.suite as Record<string, unknown>), master: { key: target!.key, target: target!.id }, setup: { status: "running", started_at: new Date().toISOString() } } });
-    await storage.mutatePlatformConfiguration("signup_suite_master", (current) => {
-      const doc = (current || {}) as Record<string, any>;
-      return { ...doc, masters: { ...doc.masters, [nextId]: { key: target!.key, target: target!.id, version: masters.masterVersion(), created_at: new Date().toISOString() } } };
-    });
-    assert.equal((await masters.awaitedMaster(plan as never))?.id, nextId);
-    assert.ok((await masters.masterAvailability(plan as never))?.waits, "the preview says the launch waits");
-    const waitingLaunch = await suite.launch({ ...target!.input, organization: { name: "Waiting Roofing" } }, { background: true });
-    const waitingId = String(waitingLaunch.testOrg.id);
-    const waitingSetup = async () => (((await sandboxStore.readTestOrg(waitingId))!.suite as Record<string, any>).setup);
-    assert.equal((await waitingSetup()).waiting_for, nextId);
-    assert.deepEqual(await copies.runningCopies(), [], "a waiting launch is not a running copy (it would hold the master's build)");
-    assert.deepEqual(await suite.resumeStoppedCopies(), [], "nothing starts while its master builds");
-    await sandboxStore.saveTestOrg({ ...(await sandboxStore.readTestOrg(nextId))!, suite: { ...((await sandboxStore.readTestOrg(nextId))!.suite as Record<string, unknown>), setup: { status: "complete" } } });
-    const at = new Date().toISOString();
-    await saveStatus(nextOrg, { status: "complete", done: 1, total: 1, started_at: at, finished_at: at });
-    await storage.upsertDocument(nextOrg, "projects", { id: "project_next_one", data: { title: "Next master project" } });
-    assert.deepEqual(await suite.resumeStoppedCopies(), [waitingId], "its master ready, the copy starts");
-    for (let i = 0; i < 300 && (await waitingSetup()).status === "running"; i += 1) await new Promise((resolve) => setTimeout(resolve, 100));
-    assert.equal((await waitingSetup()).status, "complete");
-    const waitedCopy = ((await sandboxStore.readTestOrg(waitingId))!.suite as Record<string, any>).copy;
-    assert.equal(waitedCopy.master, nextId, "copied from the new master");
-    assert.equal(((await storage.readDocument(String(waitingLaunch.testOrg.org_id), "projects", "project_next_one")).data as Record<string, unknown>).title, "Next master project");
-    assert.equal(await masters.awaitedMaster(plan as never), null, "with a current master ready, nothing waits");
-
     // Deleting the copy removes its data and leaves the master.
     await suite.deleteInstance(String(launched.testOrg.id));
     assert.equal(await storage.readDocument(copyOrg, "projects", "project_master_one").catch(() => null), null);
