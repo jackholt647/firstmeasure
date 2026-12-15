@@ -82,8 +82,18 @@ test('the Full Screen pill rides on the greeting\'s last question', () => {
   assert.match(SOURCE, /const replies = els\.msgs\?\.querySelector\('\[data-fma-opener\]'\) \? els\.msgs\.querySelector\('\.fma-opener-replies'\) : null;/);
   assert.match(SOURCE, /const rowHidden = !show \|\| !!strip \|\| !!replies;/);
   assert.match(SOURCE, /home = document\.createElement\('span'\); home\.className = 'fma-opener-last';/);
-  assert.match(SOURCE, /\.fma-opener-last\{display:flex;flex-wrap:wrap;[^}]*\}/);
+  assert.match(SOURCE, /\.fma-opener-last\{[^}]*display:flex;flex-wrap:wrap;[^}]*\}/);
   assert.match(SOURCE, /\.fma-opener-last>\.fma-action\{flex:1 1 9em;min-width:0;max-width:max-content;\}/);
   assert.match(SOURCE, /replies\.innerHTML = html; replies\.dataset\.fmaShown = html; homeLargePill\(\);/);
   assert.match(SOURCE, /observer\.observe\(els\.msgs, \{ childList:true \}\)/);
+});
+
+// GP-652: the greeting's replies and the Full Screen pill sit at the bottom, the pill at the bottom right of the column
+// (level with the last question's bottom edge, not centred on it), with no divider line above the message box.
+test('the Full Screen pill sits at the bottom right of the greeting\'s replies, with no divider under them', () => {
+  assert.match(SOURCE, /\.fma-opener-replies\{align-self:stretch;max-width:none;\}/);
+  assert.match(SOURCE, /\.fma-opener-last\{flex:1 1 auto;display:flex;flex-wrap:wrap;align-items:flex-end;[^}]*\}/);
+  assert.match(SOURCE, /\.fma-opener-last>\.fma-large-pill,\.gx-faqs>\.fma-large-pill\{margin-left:auto;align-self:flex-end;\}/);
+  assert.match(SOURCE, /\.fma-drawer\[data-fma-opener-shown\] \.fma-composer\{border-top:0;\}/);
+  assert.doesNotMatch(SOURCE, /\.fma-opener-last>\.fma-large-pill\{margin-left:0;\}/);
 });
