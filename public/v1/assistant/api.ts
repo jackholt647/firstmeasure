@@ -72,7 +72,9 @@ const uiContextShape = {navigation:z.unknown().transform(sanitizeNavigationConte
   // The Automations app (docs/architecture/automations-app.md): the rows selected, the one open, its pipeline and its filters.
   selected_refs:z.array(z.string().max(20)).max(50).optional(),open_ref:z.string().max(20).optional(),scope:z.object({template_id:z.string().max(180).optional()}).optional(),filters:uiContextStrings.optional(),
   // A compact automation editor open on the page (docs/architecture/automation-editor.md, "Compact"): what its form shows, in words.
-  automation_editor:z.preprocess(shortScalars, z.record(z.string(), uiContextScalar)).optional()};
+  automation_editor:z.preprocess(shortScalars, z.record(z.string(), uiContextScalar)).optional(),
+  // A lead source's routing open on the page (crm/source-routing-agent.ts): sr_source_id, sr_revision, sr_branches, sr_fields.
+  source_routing:z.preprocess(shortScalars, z.record(z.string(), uiContextScalar)).optional()};
 function boundedUiContext(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return value;
   const extras = Object.entries(value).filter(([key, item]) => !(key in uiContextShape) && key.length <= 60 && isUiContextScalar(item)).slice(0, UI_CONTEXT_EXTRA_KEYS);
