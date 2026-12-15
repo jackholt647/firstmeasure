@@ -144,7 +144,8 @@ function withHandoffs(raw) {
   return JSON.stringify(map);
 }
 
-async function openPage(browser, viewport, harness = HARNESS) {
+/** boards: false (the default) blocks the flow router, so the pipeline draws its compact tiles (crm/overview.js). */
+async function openPage(browser, viewport, harness = HARNESS, { boards = false } = {}) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
   await context.addCookies([{ name: 'fm_platform_session', value: session.session, url: ORIGIN }, { name: 'fm_platform_session_csrf', value: session.csrf, url: ORIGIN }]);
   await context.route('**/*', async (route) => {
@@ -159,6 +160,7 @@ async function openPage(browser, viewport, harness = HARNESS) {
       const body = url.pathname.endsWith('/map') && response.statusCode < 400 ? withHandoffs(response.body) : response.body;
       return route.fulfill({ status: response.statusCode, headers: { 'content-type': String(response.headers['content-type'] || 'application/json') }, body });
     }
+    if (!boards && url.pathname.endsWith('/libraries/apps/crm/flow-router.js')) return route.fulfill({ status: 404, body: '' });
     try { const body = await readFile(path.join(PUBLIC, decodeURIComponent(url.pathname))); return route.fulfill({ status: 200, contentType: TYPES[path.extname(url.pathname)] || 'application/octet-stream', body }); }
     catch { return route.fulfill({ status: 404, body: '' }); }
   });
@@ -497,6 +499,128 @@ test('the pipeline widget at each width, and a chain of hand-offs', async () => 
     await page.waitForFunction((sel) => document.querySelectorAll(`${sel} .crm-ov-seg`).length === 1, TILE);
     assert.deepEqual(errors, []);
   } finally { bigCounts = false; await browser.close(); }
+});
+
+// The pipeline boards (docs/architecture/crm-overview.md "Pipeline boards"): every other test here blocks the flow
+// router, so they keep covering the compact tiles the widget falls back to.
+test('the pipeline boards: stage boards and their automations, stacked outcomes, routed arrows, the legend, the glide', async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+  try {
+    const { page, errors } = await openPage(browser, { width: 2000, height: 1150 }, HARNESS, { boards: true });
+    await pickView(page, 'Pipeline');
+    await page.waitForSelector('.crm-board');
+    await settle(page);
+    await page.locator('.crm-head [data-layout="overview"]').click();
+    const TILE = '.fmd-tile[data-kind="pipeline"]';
+    await page.waitForSelector(`${TILE} .crm-ov-bd`, { timeout: 20000 });
+    await settle(page);
+    await page.mouse.move(2, 2);
+    await page.waitForTimeout(400);
+    const report = () => page.locator(TILE).evaluate((tile) => {
+      const R = (el) => el.getBoundingClientRect();
+      const boards = [...tile.querySelectorAll('.crm-ov-bseg:not(.is-gone) [data-ov-board]')].map((el) => ({ id: el.dataset.ovBoard, src: el.classList.contains('crm-ov-src'), r: R(el) }));
+      const hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+      const overlaps = [];
+      for (let i = 0; i < boards.length; i++) for (let j = i + 1; j < boards.length; j++) if (hit(boards[i].r, boards[j].r)) overlaps.push(`${boards[i].id} x ${boards[j].id}`);
+      const scroll = tile.querySelector('.crm-ov-scroll'), heads = [...tile.querySelectorAll('.crm-ov-arrows .crm-ov-bhead')].map((h) => h.dataset.to);
+      const outcomes = [...tile.querySelectorAll('.crm-ov-bseg[data-ov-level="0"] .is-outcomes > .crm-ov-bd')].map((el) => el.className.match(/is-(won|lost|cancelled|pipeline|field)/)?.[1]);
+      const rows = [...tile.querySelectorAll('.crm-ov-bd-row')];
+      return {
+        narrowest: Math.round(Math.min(...boards.filter((b) => !b.src).map((b) => b.r.width))), overlaps, sideways: scroll.scrollWidth - scroll.clientWidth,
+        outcomes, heads, rows: rows.length, marked: rows.filter((r) => r.querySelectorAll('.fam-mark').length === 2).length,
+        segs: tile.querySelectorAll('.crm-ov-bseg:not(.is-gone)').length, tiles: tile.querySelectorAll('.crm-ov-stage').length,
+        seams: [...tile.querySelectorAll('.crm-ov-seam-label')].map((s) => s.textContent.trim()), carry: tile.querySelectorAll('.crm-ov-bedge.is-carry').length
+      };
+    });
+    const closed = await report();
+    if (process.env.CRM_OV_MEASURE) console.log('BOARDS', JSON.stringify(closed));
+    await shotTile(page, 'boards-2000');
+    assert.equal(closed.tiles, 0, 'boards, not tiles, when they fit');
+    assert.ok(closed.narrowest >= 150, `no stage or outcome board is narrower than BOARD_MIN: ${closed.narrowest}`);
+    assert.deepEqual(closed.overlaps, [], 'no board overlaps another');
+    assert.ok(closed.sideways <= 1, 'no sideways scroll');
+    assert.equal(closed.marked, closed.rows, 'every automation row has its two marks (when, then)');
+    // The hand-offs (reached only from the last stage) stack above Won and Lost (reached from every stage by the bus).
+    const firstBus = closed.outcomes.findIndex((k) => k === 'won' || k === 'lost');
+    assert.ok(firstBus > 0 && closed.outcomes.slice(0, firstBus).every((k) => k === 'pipeline') && closed.outcomes.includes('lost'), `outcomes stacked: ${closed.outcomes}`);
+    // One head per destination for the buses: Lost and Won are reached from every stage, by one trunk each.
+    const lostHeads = closed.heads.filter((to) => /^oc:[^~].*lost$/.test(to)).length;
+    assert.equal(lostHeads, 1, `one arrowhead into Lost: ${closed.heads}`);
+
+    // Idle: nothing changes and nothing runs.
+    const idle = () => page.locator(TILE).evaluate((tile) => new Promise((done) => {
+      let n = 0; const mo = new MutationObserver((list) => { n += list.length; });
+      mo.observe(tile, { subtree: true, childList: true, attributes: true, characterData: true });
+      setTimeout(() => { mo.disconnect(); done({ mutations: n, running: document.getAnimations().filter((a) => a.playState === 'running').length }); }, 1200);
+    }));
+    assert.deepEqual(await idle(), { mutations: 0, running: 0 }, 'idle: no mutations, no animations');
+
+    // Hovering a board brings its arrows forward and routes nothing again.
+    const before = await page.locator(`${TILE} .crm-ov-arrows`).evaluate((svg) => svg.innerHTML);
+    await page.locator(`${TILE} .crm-ov-bd[data-ov-stage] .crm-ov-bd-head`).first().hover();
+    await page.waitForTimeout(250);
+    assert.ok(await page.locator(`${TILE} .crm-ov-arrows.has-hot`).count() === 1, 'its arrows are brought forward');
+    assert.equal((await page.locator(`${TILE} .crm-ov-arrows`).evaluate((svg) => svg.innerHTML)).replace(/ is-hot/g, ''), before, 'hovering routes nothing again');
+    await page.mouse.move(2, 2);
+    await page.keyboard.press('Escape');
+
+    // The legend in the widget's ⋯ menu.
+    await page.locator(`${TILE} [data-fmd-menu]`).click();
+    await page.locator('.fmd-menu [data-fmd-own="0"]').click();
+    await page.waitForSelector('.crm-ov-legend .fam-legend');
+    assert.ok(await page.locator('.crm-ov-legend .fam-mark.is-trigger').count() >= 8 && await page.locator('.crm-ov-legend .fam-mark.is-topic').count() >= 8, 'the legend shows both kinds of mark');
+    await shot(page, 'boards-legend');
+    await page.keyboard.press('Escape');
+    await page.mouse.click(4, 4);
+
+    // Opening a hand-off: the boards glide, the new level slides out from behind its seam, then everything stops.
+    await page.locator(`${TILE} [data-ov-expand="0|pipeline:test_install"]`).click();
+    await page.waitForTimeout(60);
+    assert.ok(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length) > 0, 'it moves');
+    // Frames of the glide: every animation held at the same moment while the picture is taken.
+    if (SHOTS) for (const t of [40, 110, 190]) {
+      await page.evaluate((ms) => document.getAnimations().forEach((x) => { x.pause(); x.currentTime = ms; }), t);
+      await shotTile(page, `boards-open-frame-${t}`);
+    }
+    if (SHOTS) await page.evaluate(() => document.getAnimations().forEach((x) => x.play()));
+    await page.waitForTimeout(500);
+    const opened = await report();
+    if (process.env.CRM_OV_MEASURE) console.log('OPENED', JSON.stringify(opened));
+    await shotTile(page, 'boards-2000-open');
+    assert.deepEqual([opened.segs, opened.seams], [2, ['Install pipeline']], 'Install opened after Sales');
+    assert.ok(opened.carry >= 1, 'the hand-off carries on into Install');
+    assert.deepEqual(opened.overlaps, [], 'opened: no board overlaps another');
+    assert.ok(opened.narrowest >= 150 && opened.sideways <= 1, `opened: boards at least 150, no sideways scroll: ${opened.narrowest}`);
+    assert.deepEqual(await idle(), { mutations: 0, running: 0 }, 'after the glide: no mutations, no animations');
+    // Swapping slides one out and the other in, and leaves nothing behind.
+    await page.locator(`${TILE} [data-ov-expand="0|pipeline:test_service"]`).click();
+    await page.waitForTimeout(600);
+    const swapped = await report();
+    assert.deepEqual([swapped.segs, swapped.seams, await page.locator(`${TILE} .is-gone`).count()], [2, ['Service pipeline'], 0], 'swapped');
+    // Closing slides it back.
+    await page.locator(`${TILE} [data-ov-expand="0|pipeline:test_service"]`).click();
+    await page.waitForTimeout(600);
+    assert.equal((await report()).segs, 1, 'closed');
+
+    // With reduced motion nothing moves.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.locator(`${TILE} [data-ov-expand="0|pipeline:test_install"]`).click();
+    await page.waitForTimeout(30);
+    assert.equal(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length), 0, 'reduced motion: nothing moves');
+    assert.equal((await report()).segs, 2);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+    // Narrow: the boards do not fit at 150 px, so the widget draws the compact tiles (never squeezed, never sideways).
+    await page.setViewportSize({ width: 900, height: 900 });
+    await page.waitForSelector(`${TILE} .crm-ov-stage`, { timeout: 5000 });
+    const narrow = await report();
+    assert.deepEqual([narrow.tiles > 0, narrow.narrowest === Infinity || Number.isNaN(narrow.narrowest) || narrow.narrowest >= 150, narrow.sideways <= 1], [true, true, true], `narrow: ${JSON.stringify(narrow)}`);
+    await shotTile(page, 'boards-900-tiles');
+    // Wide again: boards.
+    await page.setViewportSize({ width: 2000, height: 1150 });
+    await page.waitForSelector(`${TILE} .crm-ov-bd`, { timeout: 5000 });
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
 });
 
 /** The overview's numbers: page scroll, the empty band under the last row, each tile's height. */

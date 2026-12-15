@@ -27,6 +27,10 @@
     { id: 'w4', kind: 'list', style: 'compact', span: 6 }
   ]);
   /** A widget's width in columns (1..12); views saved before columns say "full" (12) or "half" (6). */
+  /** The narrowest any stage, outcome or pipeline board is drawn (px). Narrower than that, the next pipeline wraps
+   * below, then the widget falls back to compact tiles; a board is never squeezed. A source's mini board may be
+   * narrower (SOURCE_MIN). */
+  const BOARD_MIN = 150, SOURCE_MIN = 108, SEAM = 22;
   const spanOf = (v) => { if (v === 'half') return 6; if (v === 'full') return 12; const n = Math.round(Number(v)); return Number.isFinite(n) && n >= 1 ? Math.min(12, n) : 12; };
 
   // ---- The registry ----------------------------------------------------------------------------------------------
@@ -291,6 +295,90 @@
   .crm-ov-stage:hover,.crm-ov-node:hover,.crm-ov-exit:hover,.crm-ov-entry:hover{transform:none}
 }
 
+/* Pipeline boards (the board style when they fit; docs/architecture/crm-overview.md "Pipeline boards"): dashed source
+   mini boards, a full-height board per stage listing its automations by phase, then the outcomes stacked in a column
+   with gutters, so every column is full height. A board is never narrower than BOARD_MIN (--bd-col); the gutters and
+   the channel under the stages (--bd-ch) are the flow router's. A board's list scrolls inside it, never sideways. */
+.crm-ov-surface.crm-ov-boards,.crm-ov-surface.crm-ov-boards.is-open{--ov-gap:36px;column-gap:44px;row-gap:44px;align-items:stretch;padding:4px 2px}
+.crm-ov-surface.crm-ov-boards.is-open{padding-top:22px}
+.crm-ov-bseg{gap:0;flex:1 1 var(--bd-min);min-width:var(--bd-min);width:auto;box-sizing:border-box;height:calc(var(--bd-fillh,var(--bd-h)) + var(--bd-ch));padding-bottom:var(--bd-ch);align-items:stretch}
+.crm-ov-bseg.is-wrapped>.crm-ov-seam{top:-22px}
+.crm-ov-bcol{display:flex;flex-direction:column;gap:8px;flex:1 1 0;min-width:var(--bd-col,150px);min-height:0}
+.crm-ov-bcol.is-sources{flex:0 1 auto;min-width:var(--bd-src,108px);max-width:168px;justify-content:center}
+.crm-ov-bcol.is-outcomes{flex:.8 1 0}
+.crm-ov-bd{position:relative;z-index:1;flex:1 1 0;min-height:0;display:flex;flex-direction:column;border:1px solid var(--crm-line-strong,#d0d5dd);border-top:3px solid var(--stage-color,#667085);border-radius:12px;background:var(--fm-surface,#fff);overflow:hidden;transition:box-shadow .16s ease-out}
+.crm-ov-bd:hover,.crm-ov-bd:focus-within{box-shadow:0 0 0 3px color-mix(in srgb,var(--stage-color,#667085) 16%,transparent),0 10px 24px rgba(15,23,42,.08)}
+.crm-ov-bd.is-linked{background:color-mix(in srgb,var(--stage-color,#667085) 3%,var(--fm-surface,#fff))}
+.crm-ov-bd-head{flex:none;display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;padding:8px 10px 6px;border:0;background:none;font:inherit;text-align:left;color:inherit;cursor:pointer}
+.crm-ov-bd-head:focus-visible{outline:2px solid var(--stage-color,#667085);outline-offset:-2px;border-radius:10px}
+.crm-ov-bd-title{display:flex;align-items:center;gap:6px;max-width:100%;min-width:0;font-size:12px;font-weight:900;line-height:1.2;color:var(--fm-text,#1f2937)}
+.crm-ov-bd-title>span{min-width:0;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.crm-ov-bd-title i{font-size:11px;color:var(--stage-color,#667085)}
+.crm-ov-bd-title .crm-ov-exit-go{margin-left:auto;color:var(--crm-muted,#667085)}
+.crm-ov-bd-stats{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;width:100%;color:var(--crm-muted,#536071);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
+.crm-ov-bd-stats>b{margin-right:auto;font-size:20px;line-height:1.1;font-weight:900;color:var(--fm-text,#101828);white-space:nowrap}
+.crm-ov-bd-stats>b .is-abbr{display:none}
+.crm-ov-bd-stats>span{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+.crm-ov-bd-stats i{font-size:9px;color:var(--crm-faint,#98a2b3)}
+.crm-ov-bd-stats .crm-ov-bolt i{color:inherit}
+.crm-ov-bd-list{flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:0 4px 6px;border-top:1px solid var(--crm-line,#eaecf0)}
+.crm-ov-bd-phase h6{margin:7px 6px 2px;font-size:9.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--crm-faint,#98a2b3)}
+.crm-ov-bd-row{display:flex;align-items:center;gap:6px;width:100%;min-height:31px;padding:2px 4px;border:0;border-radius:7px;background:none;font:inherit;text-align:left;color:var(--crm-soft,#344054);cursor:pointer}
+.crm-ov-bd-row:hover,.crm-ov-bd-row:focus-visible,.crm-ov-bd-row[aria-expanded="true"]{background:var(--crm-hover,#f2f4f7);outline:none}
+.crm-ov-bd-row.is-off{opacity:.55}
+.crm-ov-bd-row-text{display:flex;flex-direction:column;flex:1;min-width:0;line-height:1.25}
+.crm-ov-bd-row-text>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crm-ov-bd-row-text small{font-size:10.5px;color:var(--crm-muted,#667085)}
+.crm-ov-bd-row-text b{font-size:11.5px;font-weight:700}
+.crm-ov-bd-row-text em{margin-left:4px;font-style:normal;font-weight:800;color:var(--crm-muted,#667085)}
+.crm-ov-bd-none{display:flex;align-items:center;gap:5px;margin:8px 6px;font-size:11.5px;color:var(--crm-muted,#667085)}
+.crm-ov-bd-none i{font-size:10px}
+.crm-ov-bd-none.is-empty{color:var(--crm-faint,#98a2b3)}
+/* Outcomes: tinted, a side stripe for the top one, a compact head; an open hand-off is selected. */
+.crm-ov-bd.is-outcome{flex:1 1 0;min-height:54px;border-top-width:1px;border-left:4px solid var(--stage-color);background:color-mix(in srgb,var(--stage-color) 6%,var(--fm-surface,#fff))}
+.crm-ov-bd.is-won{--stage-color:#12b76a}
+.crm-ov-bd.is-lost{--stage-color:#d92d20}
+.crm-ov-bd.is-cancelled{--stage-color:#f79009}
+.crm-ov-bd.is-pipeline{--stage-color:#4f46e5}
+.crm-ov-bd.is-field{--stage-color:#667085}
+.crm-ov-bd.is-outcome .crm-ov-bd-stats>b{font-size:17px}
+.crm-ov-bd.is-outcome.has-list{min-height:96px}
+.crm-ov-bd.is-outcome .crm-ov-bd-list{border-top-color:color-mix(in srgb,var(--stage-color) 18%,transparent)}
+.crm-ov-bd.is-outcome.is-selected{box-shadow:0 0 0 2px var(--stage-color)}
+.crm-ov-bd.is-outcome.is-selected .crm-ov-exit-go{color:var(--stage-color)}
+/* Sources: dashed mini boards (they may be narrower than a board). */
+.crm-ov-src{position:relative;z-index:1;display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;padding:6px 8px;border:1px dashed var(--crm-line-strong,#d0d5dd);border-radius:10px;background:var(--fm-surface,#fff);font:inherit;text-align:left;color:var(--crm-soft,#344054);cursor:pointer}
+.crm-ov-src:hover,.crm-ov-src:focus-visible,.crm-ov-src[aria-expanded="true"]{border-color:var(--crm-muted,#667085);background:var(--crm-hover,#f2f4f7);outline:none}
+.crm-ov-src-title{display:flex;align-items:center;gap:5px;max-width:100%;min-width:0;font-size:11px;font-weight:800;line-height:1.2}
+.crm-ov-src-title>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crm-ov-src-title i{font-size:10px;color:var(--crm-muted,#667085)}
+.crm-ov-src-row{display:flex;align-items:center;gap:6px;width:100%}
+.crm-ov-src-row b{margin-right:auto;font-size:16px;font-weight:900;color:var(--fm-text,#101828);font-variant-numeric:tabular-nums}
+.crm-ov-src-row b .is-abbr{display:none}
+.crm-ov-src-to{font-size:10.5px;color:var(--crm-muted,#667085)}
+/* The routed arrows: a colour per destination, by hand dashed and lighter; hovering a board brings its own forward. */
+.crm-ov-bedge{fill:none;stroke-width:1.6;transition:opacity .16s ease-out}
+.crm-ov-bedge.is-order{opacity:.7}
+.crm-ov-bedge.is-manual{stroke-dasharray:3 3;opacity:.5}
+.crm-ov-bedge.is-carry{stroke-dasharray:5 4}
+.crm-ov-bhead{transition:opacity .16s ease-out}
+.crm-ov-arrows.has-hot>:not(.is-hot){opacity:.12}
+.crm-ov-arrows.has-hot>.crm-ov-bedge.is-hot{opacity:1;stroke-width:2.2}
+.crm-ov-boards.is-moving>.crm-ov-arrows{visibility:hidden}
+/* The legend (the widget's ⋯ menu). Drawn in the popover layer: no ancestor styles. */
+.crm-ov-legend{padding:12px 14px;background:var(--fm-surface,#fff);border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:12px;box-shadow:0 16px 40px rgba(16,24,40,.18);font-size:12px;color:var(--fm-text,#344054)}
+.crm-ov-legend h5{margin:0 0 10px;font-size:13px;font-weight:900;color:var(--fm-text,#101828)}
+.crm-ov-legend-lines{margin-top:12px}
+.crm-ov-legend-lines h6{margin:0 0 6px;font-size:11px;font-weight:800;color:var(--crm-muted,#667085);text-transform:uppercase;letter-spacing:.03em}
+.crm-ov-legend-lines ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
+.crm-ov-legend-lines li{display:flex;align-items:center;gap:8px}
+.crm-ov-card-words{margin:8px 0 0;display:grid;grid-template-columns:auto 1fr;gap:4px 10px}
+.crm-ov-card-words dt{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--crm-muted,#667085);padding-top:1px}
+.crm-ov-card-words dd{margin:0;font-size:12.5px;color:var(--fm-text,#101828)}
+.crm-ov-card-words ul{margin:0;padding-left:16px}
+.crm-ov-card-head .fam-marks{flex:none}
+@media (prefers-reduced-motion:reduce){.crm-ov-bd,.crm-ov-bedge,.crm-ov-bhead{transition:none}}
+
 /* The hover / tap card */
 .crm-ov-card{position:absolute;z-index:30;max-height:340px;overflow:auto;padding:10px 12px;background:var(--fm-surface,#fff);border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:12px;box-shadow:0 16px 40px rgba(16,24,40,.18);font-size:12.5px;color:var(--crm-soft,#344054)}
 .crm-ov-card-head{display:flex;align-items:center;gap:8px}
@@ -539,10 +627,11 @@
       const listed = entries == null ? null : [...entries].sort((a, b) => (isTransition(b) ? 1 : 0) - (isTransition(a) ? 1 : 0));
       const autos = model.loadEntries ? (listed == null
         ? `<p class="crm-ov-card-dim"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> ${esc(l('ov_loading_automations', 'Loading automations'))}</p>`
-        : listed.length ? `<ul class="crm-ov-card-autos">${listed.slice(0, 8).map((e) => { const line = entryLine(e); return `<li title="${esc(e.ref)}"><i class="fas ${isTransition(e) ? 'fa-right-long crm-ov-move' : esc(TOPIC_ICONS[e.topic] || 'fa-bolt')}" aria-hidden="true"></i><span><b>${esc(line.title)}</b>${line.detail ? `<small>${esc(line.detail)}</small>` : ''}</span></li>`; }).join('')}${listed.length > 8 ? `<li class="crm-ov-card-dim">${esc(l('ov_more_automations', '{n} more', { n: listed.length - 8 }))}</li>` : ''}</ul>`
+        : listed.length ? `<ul class="crm-ov-card-autos">${listed.slice(0, 12).map((e) => { const line = entryLine(e); return `<li title="${esc(e.ref)}">${e.phase && window.FirstMateAutomationMarks ? window.FirstMateAutomationMarks.html(e, l) : `<i class="fas ${isTransition(e) ? 'fa-right-long crm-ov-move' : esc(TOPIC_ICONS[e.topic] || 'fa-bolt')}" aria-hidden="true"></i>`}<span><b>${esc(line.title)}</b>${line.detail ? `<small>${esc(line.detail)}</small>` : ''}</span></li>`; }).join('')}${listed.length > 12 ? `<li class="crm-ov-card-dim">${esc(l('ov_more_automations', '{n} more', { n: listed.length - 12 }))}</li>` : ''}</ul>`
         : model.automationCount ? `<p class="crm-ov-card-dim">${esc(l('ov_automation_count', '{n} automations', { n: model.automationCount }))}</p>` : `<p class="crm-ov-card-dim">${esc(l('ov_no_automations', 'No automations here'))}</p>`) : (model.automationCount ? `<p class="crm-ov-card-dim">${esc(l('ov_automation_count', '{n} automations', { n: model.automationCount }))}</p>` : '');
-      card.innerHTML = `<div class="crm-ov-card-head"><span class="crm-ov-card-dot" style="--stage-color:${esc(safeColor(model.color))}"></span><b>${esc(model.title)}</b>${model.kindLabel ? `<span class="crm-ov-card-kind">${esc(model.kindLabel)}</span>` : ''}</div>
+      card.innerHTML = `<div class="crm-ov-card-head"><span class="crm-ov-card-dot" style="--stage-color:${esc(safeColor(model.color))}"></span>${model.marks && window.FirstMateAutomationMarks ? window.FirstMateAutomationMarks.html(model.marks, l) : ''}<b>${esc(model.title)}</b>${model.kindLabel ? `<span class="crm-ov-card-kind">${esc(model.kindLabel)}</span>` : ''}</div>
         ${stats.length ? `<dl class="crm-ov-card-stats">${stats.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>` : ''}
+        ${model.words ? `<dl class="crm-ov-card-words"><dt>${esc(l('ov_when', 'When'))}</dt><dd>${esc(model.words.when)}</dd><dt>${esc(l('ov_then', 'Then'))}</dt><dd>${model.words.then.length > 1 ? `<ul>${model.words.then.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : esc(model.words.then[0] || '')}</dd></dl>${model.off ? `<p class="crm-ov-card-dim">${esc(l('ov_automation_off', 'Turned off'))}</p>` : ''}` : ''}
         ${arr(model.reasons).length ? `<div class="crm-ov-card-reasons"><h6>${esc(l('ov_lost_reasons', 'Top reasons'))}</h6><ul>${arr(model.reasons).slice(0, 4).map((r) => `<li><span>${esc(r.label)}</span><b>${esc(Number(r.count || 0).toLocaleString())}</b></li>`).join('')}</ul></div>` : ''}
         ${autos}
         <div class="crm-ov-card-foot">${model.openAutomations ? `<button type="button" class="crm-btn small" data-ov-card-automations><i class="fas fa-bolt" aria-hidden="true"></i>${esc(l('ov_open_automations', 'Open in Automations'))}</button>` : ''}${model.showRows ? `<button type="button" class="crm-btn small" data-ov-card-rows><i class="fas fa-list" aria-hidden="true"></i>${esc(l('ov_show_rows', 'Show these rows'))}</button>` : ''}</div>`;
@@ -552,6 +641,18 @@
     }
     function soon(){ clearTimeout(hideTimer); hideTimer = setTimeout(close, 220); }
     return { open, close, soon, keep: () => clearTimeout(hideTimer), get anchor(){ return anchorEl; }, place };
+  }
+
+  /** The pipeline boards' legend (its ⋯ menu): the automation marks, then what the arrows mean. */
+  let legendPop = null;
+  function openLegend(anchor, ctx){
+    legendPop?.close();
+    const L = ctx?.L || ((_k, f) => f), esc = escHtml, el = document.createElement('div');
+    el.className = 'crm-ov-legend'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', L('ov_legend', 'Legend'));
+    const line = (dash, color, label) => `<li><svg width="36" height="10" aria-hidden="true"><path d="M1,5 H28" style="fill:none;stroke:${color};stroke-width:1.6${dash ? ';stroke-dasharray:3 3' : ''}"/><path d="M28,1 L35,5 L28,9 Z" style="fill:${color}"/></svg><span>${esc(label)}</span></li>`;
+    window.FirstMateAutomationMarks?.ensureStyles();
+    el.innerHTML = `<h5>${esc(L('ov_legend', 'Legend'))}</h5>${window.FirstMateAutomationMarks?.legendHtml(L) || ''}<section class="crm-ov-legend-lines"><h6>${esc(L('ov_legend_arrows', 'Arrows'))}</h6><ul>${line(false, '#475467', L('ov_legend_auto', 'An automation moves leads'))}${line(true, '#98a2b3', L('ov_legend_manual', 'Moved by hand'))}${line(false, '#12b76a', L('ov_legend_color', 'Coloured by where it goes'))}</ul></section>`;
+    const opened = legendPop = window.FirstMateDashboard.popover(anchor, el, { width: 380, placement: 'below', align: 'end', bounds: boundsOf(anchor), onClose: () => { if (legendPop === opened) legendPop = null; } });
   }
 
   // ---- Pipeline widget ---------------------------------------------------------------------------------------------
@@ -613,7 +714,7 @@
         title: s.title, color: s.color,
         stats: [[L('ov_count', 'Rows'), Number(s.count || 0).toLocaleString()], [L('ov_value', 'Value'), money(s.value_cents)], [L('ov_avg_days', 'Avg. days here'), s.avg_days_in_stage == null ? '' : L('ov_days', '{n} days', { n: s.avg_days_in_stage })]],
         automationCount: Number(obj(s.automations).total) || 0,
-        loadEntries: canSee && templateId ? () => readInventory(ctx.orgId, templateId).then((entries) => entries.filter((e) => text(obj(e.group).stage_id) === plainStage(templateId, s.id)))
+        loadEntries: arr(s.automation_list).length ? () => Promise.resolve(asEntries(s.automation_list)) : canSee && templateId ? () => readInventory(ctx.orgId, templateId).then((entries) => entries.filter((e) => text(obj(e.group).stage_id) === plainStage(templateId, s.id)))
           // A field pipeline (contacts): the automations that move rows into or out of this stage, by their refs.
           : canSee && p.kind === 'field' ? () => { const refs = new Set([...arr(p.edges), ...arr(p.exits)].filter((e) => e.from === s.id || e.to === s.id).flatMap((e) => arr(e.refs))); return refs.size ? readInventory(ctx.orgId, '').then((entries) => entries.filter((e) => refs.has(e.ref))) : Promise.resolve([]); } : null,
         openAutomations: templateId ? () => ctx.openAutomations({ template_id: templateId, stage_id: s.id }) : p.kind === 'field' ? () => ctx.openAutomations({}) : null,
@@ -754,6 +855,319 @@
       return `<div class="crm-ov-scroll crm-ov-${kind}-scroll"><div class="crm-ov-surface crm-ov-${kind}${lv.length > 1 ? ' is-open' : ''}${down ? ' is-vertical' : ''}${lv.some((l) => lostOf(l.p)) ? ' has-lost' : ''}">${segs}<svg class="crm-ov-arrows" aria-hidden="true"></svg></div></div>`;
     }
 
+    // ---- Boards (the board style, when they fit) ------------------------------------------------------------------
+    // Each level is a flowchart of full-height boards (docs/architecture/crm-overview.md, "Pipeline boards"): its lead
+    // sources as dashed mini boards on the left, a board per stage listing its automations by phase, then its outcomes
+    // stacked in a column. The arrows come from the flow router (crm/flow-router.js), routed again only when the layout
+    // or the data changes. When a level's boards do not fit at BOARD_MIN on a row of their own, the widget draws the
+    // compact tiles instead (fit, drawArrows).
+    const Marks = () => window.FirstMateAutomationMarks || null;
+    const Router = () => window.FirstMateFlowRouter || null;
+    const OUTCOME_COLORS = { won: '#12b76a', lost: '#d92d20', cancelled: '#f79009', field: '#667085' };
+    /** A hand-off's colour: its pipeline's first stage (so it never reads as Lost's red), else indigo. */
+    const handoffColor = (id) => { const q = [...arr(ctx.map?.pipelines), ...arr(ctx.map?.linked)].find((x) => text(x.template_id) === text(id)); const s0 = columnsOf(q || {})[0]?.[0]; return s0 ? safeColor(s0.color) : '#4f46e5'; };
+    const outcomeColor = (o) => o.kind === 'pipeline' ? handoffColor(o.pipeline_id) : OUTCOME_COLORS[o.kind] || '#667085';
+    const CHANNEL_ICONS = { phone: 'fa-phone', call: 'fa-phone', web: 'fa-globe', website: 'fa-globe', form: 'fa-globe', email: 'fa-envelope', sms: 'fa-comment-sms', text: 'fa-comment-sms', referral: 'fa-handshake', partner: 'fa-handshake', paid: 'fa-bullhorn', ads: 'fa-bullhorn', marketplace: 'fa-store', walk_in: 'fa-door-open', import: 'fa-file-import', api: 'fa-plug' };
+    const GLIDE = { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' };
+    let boardMode = false, autoRows = [], plans = [], drawnArrows = '', moving = false;
+    /** A map automation as a card entry (the card reads `words`). */
+    const asEntries = (list) => arr(list).map((a) => ({ ...a, words: { when: text(a.when), then: arr(a.then) } }));
+    const outcomeKey = (o) => o.kind === 'pipeline' ? `pipeline:${text(o.pipeline_id)}` : o.kind === 'field' ? `field:${text(o.field_key)}` : `${o.kind}:`;
+    /** A level's outcomes: the map's, and any exit they lack (no map: every exit), then the Lost lane. */
+    function outcomesOf(p){
+      const known = arr(p.outcomes), have = new Set(known.map(outcomeKey));
+      const out = [...known, ...exitsOf(p).filter((x) => !have.has(x.key)).filter((x) => x.kind !== 'new_leads').map((x) => { const from = [...new Set(x.edges.map((e) => text(e.from)).filter(Boolean))]; return { id: x.key, kind: x.kind, label: x.label, count: null, value_cents: 0, from, auto_from: from, refs: x.edges.flatMap((e) => arr(e.refs)), automation_list: [], ...(x.kind === 'pipeline' ? { pipeline_id: x.key.slice('pipeline:'.length) } : {}), ...(x.kind === 'field' ? { field_key: x.key.slice('field:'.length) } : {}) }; })];
+      const lost = lostOf(p);
+      if (lost && !out.some((o) => o.kind === 'lost')) out.push({ id: 'lost', kind: 'lost', label: 'Lost', count: Number(lost.total) || 0, value_cents: Number(lost.value_cents) || 0, from: arr(p.stages).map((s) => s.id), auto_from: [], refs: arr(lost.refs), automation_list: [], window_days: lost.window_days });
+      return out;
+    }
+    /** The first level's entry boards: its sources, and New leads when it has rows and nothing else stands for it. */
+    function sourcesOf(p, k){
+      if (k) return [];
+      const list = arr(p.sources).map((s) => ({ ...s, key: `sr:${text(s.id)}` }));
+      if (hasEntry(p) && (!list.length || list.some((s) => obj(s.to).kind === 'new_leads'))) list.push({ key: 'entry', entry: true, label: text(p.entry.label) || ctx.L('ov_new_leads', 'New leads'), count: Number(p.entry.count) || 0, automations: Number(p.entry.automations) || 0, automation_list: [] });
+      return list;
+    }
+    /** A level's boards in columns and the edges between them, coloured by where they go. */
+    function graphOf(p, k){
+      const prefix = PRE(k), stageKey = (id) => `st:${prefix}${id}`, outKey = (o) => `oc:${prefix}${o.id}`;
+      const cols = columnsOf(p), first = cols[0] || [], sources = sourcesOf(p, k);
+      // Outcomes reached only from the last column (straight lines) stack first, those reached by the bus under them,
+      // so a riser climbing to its outcome never crosses a straight line (the map's order within each).
+      const last = new Set((cols[cols.length - 1] || []).map((s) => s.id)), direct = (o) => arr(o.from).every((f) => last.has(f));
+      const all = outcomesOf(p), outcomes = [...all.filter(direct), ...all.filter((o) => !direct(o))];
+      const columns = [...(sources.length ? [sources.map((s) => s.key)] : []), ...cols.map((c) => c.map((s) => stageKey(s.id))), ...(outcomes.length ? [outcomes.map(outKey)] : [])];
+      const color = new Map(arr(p.stages).map((s) => [stageKey(s.id), safeColor(s.color)]));
+      for (const o of outcomes) color.set(outKey(o), outcomeColor(o));
+      const edges = [], seen = new Map();
+      const add = (from, to, weight) => {
+        if (!from || !to || from === to) return;
+        const had = seen.get(`${from}>${to}`);
+        if (had) { if (weight === 'auto') had.weight = 'auto'; return; }
+        const e = { from, to, weight, color: color.get(to) || '#667085' }; seen.set(`${from}>${to}`, e); edges.push(e);
+      };
+      const entry = sources.some((s) => s.entry);
+      for (const s of sources) {
+        const to = obj(s.to);
+        if (s.entry) first.forEach((st) => add('entry', stageKey(st.id), 'order'));
+        else if (to.kind === 'stage' && stageById(p, text(to.id))) add(s.key, stageKey(text(to.id)), s.routed ? 'auto' : 'order');
+        else if (to.kind === 'new_leads') { if (entry) add(s.key, 'entry', 'order'); else first.forEach((st) => add(s.key, stageKey(st.id), 'order')); }
+      }
+      for (const e of arr(p.edges)) if (stageById(p, e.to)) add(text(e.from) ? stageKey(e.from) : entry ? 'entry' : '', stageKey(e.to), e.kind === 'automatic' ? 'auto' : 'order');
+      for (const o of outcomes) { const auto = new Set(arr(o.auto_from)); for (const f of arr(o.from)) if (stageById(p, f)) add(stageKey(f), outKey(o), auto.has(f) ? 'auto' : 'manual'); }
+      return { columns, edges, sources, outcomes, cols };
+    }
+    /** The narrowest a level can be drawn: every board at its minimum and every gutter the router asks for. */
+    function levelMin(g, plan){
+      return Math.ceil(4 + g.columns.reduce((w, c, i) => w + (i ? plan.gutter(i) : 0) + (i === 0 && g.sources.length ? SOURCE_MIN : BOARD_MIN), 0));
+    }
+    /** The height a level's boards want (from the data alone, never from the height they were given). */
+    function levelHeight(g){
+      const visible = !!ctx.map?.automations_visible;
+      const listH = (list) => visible && list.length ? 8 + new Set(list.map((a) => a.phase)).size * 19 + list.length * 33 : 30;
+      const stages = Math.max(0, ...g.cols.map((c) => c.reduce((h, s) => h + 62 + listH(arr(s.automation_list)), 0) + (c.length - 1) * 8));
+      const outs = g.outcomes.reduce((h, o) => h + 58 + Math.min(arr(o.automation_list).length, 3) * 33, 0) + Math.max(0, g.outcomes.length - 1) * 8;
+      const srcs = g.sources.length * 62 + Math.max(0, g.sources.length - 1) * 8;
+      return Math.round(Math.min(Math.max(stages, outs, srcs, 230), 560));
+    }
+    /** Whether every level's boards fit across the widget (each on a row of its own if need be). */
+    function boardsFit(){
+      if (ctx.style === 'flowchart' || !Router()) return false;
+      const room = host.clientWidth - 14;
+      if (room <= 0) return boardMode;
+      return levels().every((l, k) => { const g = graphOf(l.p, k); return levelMin(g, Router().plan(g)) <= room; });
+    }
+    const PHASES = () => ({ enter: ctx.L('ov_phase_enter', 'On entering'), during: ctx.L('ov_phase_during', 'While here'), exit: ctx.L('ov_phase_exit', 'On leaving') });
+    /** A board's automations by phase: two marks (when, then), the "when" and a short "then". Counts only when hidden. */
+    function rowsHtml(list, total, owner, flat = false){
+      const L = ctx.L, esc = escHtml, M = Marks(), PH = PHASES();
+      if (!list.length) return total ? `<p class="crm-ov-bd-none"><i class="fas fa-bolt" aria-hidden="true"></i>${esc(L('ov_automation_count', '{n} automations', { n: total }))}</p>` : `<p class="crm-ov-bd-none is-empty">${esc(L('ov_no_automations', 'No automations here'))}</p>`;
+      return ['enter', 'during', 'exit'].map((ph) => {
+        const items = list.filter((a) => (PH[a.phase] ? a.phase : 'during') === ph);
+        if (!items.length) return '';
+        return `<div class="crm-ov-bd-phase">${flat ? '' : `<h6>${esc(PH[ph])}</h6>`}${items.map((a) => {
+          const n = autoRows.push({ a, ...owner }) - 1, then = arr(a.then).map(text).filter(Boolean);
+          const when = text(a.when) || text(obj(a.trigger).label), short = then[0] || text(a.title) || when;
+          return `<button type="button" class="crm-ov-bd-row${a.enabled === false ? ' is-off' : ''}" data-ov-auto="${n}" aria-haspopup="dialog">${M ? M.html(a, L) : ''}<span class="crm-ov-bd-row-text"><small>${esc(when)}</small><b>${esc(short)}${then.length > 1 ? `<em>+${then.length - 1}</em>` : ''}</b></span></button>`;
+        }).join('')}</div>`;
+      }).join('');
+    }
+    function stageBoardHtml(p, s, k){
+      const L = ctx.L, esc = escHtml, total = Number(obj(s.automations).total) || 0;
+      return `<div class="crm-ov-bd${k ? ' is-linked' : ''}" data-ov-stage="${esc(s.id)}" data-ov-board="st:${esc(PRE(k) + s.id)}" style="--stage-color:${esc(safeColor(s.color))}"><button type="button" class="crm-ov-bd-head" data-ov-stage="${esc(s.id)}" aria-haspopup="dialog"><span class="crm-ov-bd-title">${esc(s.title)}</span><span class="crm-ov-bd-stats"><b>${countHtml(s.count, k > 0)}</b>${s.avg_days_in_stage != null ? `<span><i class="fas fa-hourglass-half" aria-hidden="true"></i>${esc(L('ov_days_short', '{n}d', { n: s.avg_days_in_stage }))}</span>` : ''}${bolt(total)}</span></button><div class="crm-ov-bd-list">${rowsHtml(arr(s.automation_list), total, { p, stageId: s.id, color: s.color })}</div></div>`;
+    }
+    function pipelineName(id){ return [...arr(ctx.map?.pipelines), ...arr(ctx.map?.linked)].find((q) => text(q.template_id) === text(id))?.label || ''; }
+    function sourceHtml(s){
+      const L = ctx.L, esc = escHtml, n = arr(s.automation_list).length || Number(s.automations) || 0;
+      const to = obj(s.to), away = !s.entry && to.kind === 'pipeline' ? pipelineName(to.id) : '';
+      const icon = s.entry ? 'fa-inbox' : CHANNEL_ICONS[text(s.channel)] || 'fa-arrow-right-to-bracket';
+      const attr = s.entry ? 'data-ov-entry' : `data-ov-source="${esc(s.key)}"`;
+      return `<button type="button" class="crm-ov-src${s.entry ? ' is-entry' : ''}" ${attr} data-ov-board="${esc(s.key)}" aria-haspopup="dialog"><span class="crm-ov-src-title"><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(s.label)}</span></span><span class="crm-ov-src-row"><b>${countHtml(s.count)}</b>${bolt(n)}</span>${away ? `<span class="crm-ov-src-to">${esc(L('ov_source_to', 'To {name}', { name: away }))}</span>` : ''}</button>`;
+    }
+    const outcomeIcon = (kind) => kind === 'cancelled' ? 'fa-ban' : exitIcon(kind);
+    function outcomeLabel(p, o){
+      const L = ctx.L;
+      if (o.kind === 'won') return L('ov_won', 'Won');
+      if (o.kind === 'lost') return L('ov_lost_kind', 'Lost');
+      if (o.kind === 'cancelled') return L('ov_cancelled', 'Cancelled');
+      return text(o.label) || exitsOf(p).find((x) => x.key === outcomeKey(o))?.label || '';
+    }
+    function outcomeHtml(lv, k, o){
+      const L = ctx.L, esc = escHtml, p = lv[k].p, prefix = PRE(k), key = outcomeKey(o);
+      const x = exitsOf(p).find((e) => e.key === key), target = x && targetOf(p, x, seenUpTo(lv, k));
+      const selected = !!target && !!lv[k + 1] && chain[k] === key, label = outcomeLabel(p, o), list = arr(o.automation_list);
+      const act = target ? `data-ov-expand="${esc(`${k}|${key}`)}" aria-expanded="${selected}" aria-label="${esc(selected ? L('ov_collapse_pipeline', 'Close {name}', { name: target.label }) : L('ov_expand_pipeline', 'Show {name} after this', { name: target.label }))}"` : 'aria-haspopup="dialog"';
+      const days = Number(o.window_days) || (o.kind === 'lost' || o.kind === 'won' ? Number(lostOf(p)?.window_days) || 0 : 0);
+      return `<div class="crm-ov-bd is-outcome is-${esc(o.kind)}${list.length ? ' has-list' : ''}${selected ? ' is-selected' : ''}"${o.kind === 'pipeline' ? ` style="--stage-color:${esc(outcomeColor(o))}"` : ''} data-ov-outcome="${esc(prefix + o.id)}" data-ov-board="oc:${esc(prefix + o.id)}"><button type="button" class="crm-ov-bd-head" data-ov-outcome="${esc(prefix + o.id)}" ${act}><span class="crm-ov-bd-title"><i class="fas ${outcomeIcon(o.kind)}" aria-hidden="true"></i><span>${esc(label)}</span>${target ? `<i class="fas ${selected ? 'fa-xmark' : 'fa-angles-right'} crm-ov-exit-go" aria-hidden="true"></i>` : ''}</span><span class="crm-ov-bd-stats">${o.count != null ? `<b>${countHtml(o.count)}</b>` : ''}${o.value_cents ? `<span>${esc(shortMoney(o.value_cents))}</span>` : ''}${days ? `<span>${esc(L('ov_days_window', '{n} days', { n: days }))}</span>` : ''}</span></button>${list.length ? `<div class="crm-ov-bd-list">${rowsHtml(list, list.length, { p, stageId: '', color: outcomeColor(o) }, true)}</div>` : ''}</div>`;
+    }
+    /** Every level is a segment: (seam,) sources, stage columns, outcomes; the gutters are the router's. */
+    function boardsHtml(){
+      const lv = levels(); autoRows = []; plans = [];
+      const segs = lv.map((l, k) => {
+        const g = graphOf(l.p, k), plan = Router().plan(g); plans[k] = plan;
+        const gut = (i) => i ? ` style="margin-left:${plan.gutter(i)}px"` : '';
+        const parts = []; let i = 0;
+        if (g.sources.length) { parts.push(`<div class="crm-ov-bcol is-sources">${g.sources.map(sourceHtml).join('')}</div>`); i++; }
+        for (const c of g.cols) { parts.push(`<div class="crm-ov-bcol"${gut(i)}>${c.map((s) => stageBoardHtml(l.p, s, k)).join('')}</div>`); i++; }
+        if (g.outcomes.length) parts.push(`<div class="crm-ov-bcol is-outcomes"${gut(i)}>${g.outcomes.map((o) => outcomeHtml(lv, k, o)).join('')}</div>`);
+        return `<div class="crm-ov-seg crm-ov-bseg" data-ov-level="${k}" data-ov-seg="${escHtml(`${k}|${text(l.p.template_id) || l.p.id}`)}" style="--bd-min:${levelMin(g, plan)}px;--bd-h:${levelHeight(g)}px;--bd-ch:${plan.channel}px">${k ? seamHtml(l.p) : ''}${parts.join('')}</div>`;
+      });
+      return `<div class="crm-ov-scroll crm-ov-boards-scroll"><div class="crm-ov-surface crm-ov-boards${lv.length > 1 ? ' is-open' : ''}" style="--bd-col:${BOARD_MIN}px;--bd-src:${SOURCE_MIN}px">${segs.join('')}<svg class="crm-ov-arrows" aria-hidden="true"></svg></div></div>`;
+    }
+    /** A box in the surface's coordinates, from layout offsets (a board mid-glide is measured where it lands). */
+    function offsetBox(el, surface){
+      let l = 0, t = 0, node = el;
+      while (node && node !== surface) { l += node.offsetLeft; t += node.offsetTop; node = node.offsetParent; }
+      if (node !== surface) return null;
+      const w = el.offsetWidth, h = el.offsetHeight;
+      return w || h ? { l, t, r: l + w, b: t + h } : null;
+    }
+    /** Fits the boards to the widget (reads, then writes only what changed): which levels wrapped, the rows' heights
+     * when the overview fills its height, and the height the widget wants. */
+    function fitBoards(surface){
+      const segs = [...surface.children].filter((c) => c.classList.contains('crm-ov-bseg') && !c.classList.contains('is-gone'));
+      const tops = segs.map((s) => s.offsetTop);
+      segs.forEach((s, i) => toggle(s, 'is-wrapped', i > 0 && tops[i] > tops[i - 1] + 2));
+      const rows = new Map();
+      segs.forEach((s, i) => { const cs = getComputedStyle(s), need = (parseFloat(cs.getPropertyValue('--bd-h')) || 230) + (parseFloat(cs.getPropertyValue('--bd-ch')) || 0); rows.set(tops[i], Math.max(rows.get(tops[i]) || 0, need)); });
+      const scroller = surface.parentElement, cs = getComputedStyle(surface), hs = getComputedStyle(host);
+      const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom), gap = parseFloat(cs.rowGap) || 44;
+      const others = [...host.children].filter((k) => k !== scroller && !/^(absolute|fixed)$/.test(getComputedStyle(k).position)).reduce((n, k) => n + k.offsetHeight, 0);
+      const want = Math.ceil([...rows.values()].reduce((n, h) => n + h, 0) + (rows.size - 1) * gap + pad + parseFloat(hs.paddingTop) + parseFloat(hs.paddingBottom) + others);
+      if (want !== wanted) { wanted = want; ctx.relayout?.(); }
+      const filling = !!host.closest('.crm-ov.is-fill');
+      const each = filling ? (scroller.clientHeight - pad - (rows.size - 1) * gap) / (rows.size || 1) : 0;
+      for (const s of segs) {
+        const ch = parseFloat(getComputedStyle(s).getPropertyValue('--bd-ch')) || 0, value = filling ? `${Math.round(Math.max(200, each - ch))}px` : '';
+        if (s.style.getPropertyValue('--bd-fillh') !== value) { if (value) s.style.setProperty('--bd-fillh', value); else s.style.removeProperty('--bd-fillh'); }
+      }
+    }
+    /** The arrows: each level routed by the flow router from where its boards are; an opened hand-off carries on, dashed,
+     * from its outcome board into the next level's first stages. Written only when they changed. */
+    function drawBoards(){
+      const surface = host.querySelector('.crm-ov-surface.crm-ov-boards'), svg = surface?.querySelector(':scope > .crm-ov-arrows');
+      if (!surface || !svg || !host.clientWidth || moving) return;
+      if (!boardsFit()) { render(); return; }
+      fitBoards(surface);
+      const esc = escHtml, R = Router(), out = [], heads = [];
+      const segs = [...surface.children].filter((c) => c.classList.contains('crm-ov-bseg') && !c.classList.contains('is-gone'));
+      const boxesOf = (seg) => { const boxes = {}; for (const el of seg.querySelectorAll('[data-ov-board]')) { const b = offsetBox(el, surface); if (b) boxes[el.dataset.ovBoard] = b; } return boxes; };
+      const all = segs.map(boxesOf);
+      segs.forEach((seg, k) => {
+        const plan = plans[k]; if (!plan) return;
+        const boxes = all[k], floor = Math.max(0, ...Object.entries(boxes).filter(([id]) => id.startsWith('st:')).map(([, b]) => b.b));
+        const r = R.route(plan, { boxes, floor });
+        for (const p of r.paths) out.push(`<path class="crm-ov-bedge is-${p.weight || 'order'} is-${p.role}" d="${p.d}" style="stroke:${p.color}" data-from="${esc(p.from)}" data-to="${esc(p.to)}"/>`);
+        for (const h of r.heads) heads.push(`<path class="crm-ov-bhead" d="${R.headPath(h)}" style="fill:${h.color}" data-to="${esc(h.to)}"/>`);
+      });
+      // The open hand-off: from its outcome board across the seam (or round and down to a level wrapped below) into
+      // the next level's first stages.
+      const lv = levels();
+      for (let k = 1; k < lv.length && k < segs.length; k++) {
+        const o = outcomesOf(lv[k - 1].p).find((x) => outcomeKey(x) === chain[k - 1]), from = o && all[k - 1][`oc:${PRE(k - 1)}${o.id}`];
+        if (!from) continue;
+        for (const s of columnsOf(lv[k].p)[0] || []) {
+          const id = `st:${PRE(k)}${s.id}`, b = all[k][id]; if (!b) continue;
+          const fy = (from.t + from.b) / 2; let d, h;
+          if (b.l >= from.r - 1) {
+            const y = Math.min(Math.max(fy, b.t + 14), b.b - 14), mx = (from.r + b.l) / 2, s1 = Math.sign(y - fy);
+            d = Math.abs(y - fy) < 6 ? `M${from.r},${fy} H${b.l - 1}` : `M${from.r},${fy} H${mx - 5} Q${mx},${fy} ${mx},${fy + s1 * 5} V${y - s1 * 5} Q${mx},${y} ${mx + 5},${y} H${b.l - 1}`;
+            h = { x: b.l, y: Math.abs(y - fy) < 6 ? fy : y, dir: 'right' };
+          } else {
+            const x = Math.min(from.r + 14, surface.clientWidth - 3), y = b.t - 10, cx = b.l + 24;
+            d = `M${from.r},${fy} H${x - 5} Q${x},${fy} ${x},${fy + 5} V${y - 5} Q${x},${y} ${x - 5},${y} H${cx + 5} Q${cx},${y} ${cx},${y + 5} V${b.t - 1}`;
+            h = { x: cx, y: b.t, dir: 'down' };
+          }
+          const hc = handoffColor(lv[k].p.template_id);
+          out.push(`<path class="crm-ov-bedge is-auto is-carry" d="${d}" style="stroke:${hc}" data-from="oc:${esc(PRE(k - 1) + o.id)}" data-to="${esc(id)}"/>`);
+          heads.push(`<path class="crm-ov-bhead" d="${R.headPath(h)}" style="fill:${hc}" data-to="${esc(id)}"/>`);
+        }
+      }
+      let wide = surface.clientWidth, tall = surface.clientHeight;
+      for (const child of surface.children) if (child !== svg) { wide = Math.max(wide, child.offsetLeft + child.offsetWidth); tall = Math.max(tall, child.offsetTop + child.offsetHeight); }
+      if (svg.getAttribute('width') !== String(wide)) svg.setAttribute('width', String(wide));
+      if (svg.getAttribute('height') !== String(tall)) svg.setAttribute('height', String(tall));
+      const html = out.join('') + heads.join('');
+      if (html !== drawnArrows || svg.childElementCount !== out.length + heads.length) { svg.innerHTML = html; drawnArrows = html; }
+      if (reveal >= 0) {
+        const scroller = surface.parentElement, seg = surface.querySelector(`.crm-ov-seg[data-ov-level="${reveal}"]`);
+        reveal = -1;
+        if (seg && scroller && scroller.scrollHeight > scroller.clientHeight + 1 && (seg.offsetTop < scroller.scrollTop || seg.offsetTop + Math.min(seg.offsetHeight, scroller.clientHeight) > scroller.scrollTop + scroller.clientHeight)) scroller.scrollTop = Math.max(0, seg.offsetTop - 30);
+      }
+    }
+    /** Hovering a board or a row brings its arrows forward; the others dim. */
+    function emphasizeBoard(el){
+      const svg = host.querySelector('.crm-ov-boards > .crm-ov-arrows'); if (!svg) return;
+      const id = el?.closest?.('[data-ov-board]')?.dataset.ovBoard || '';
+      let any = false;
+      for (const path of svg.children) {
+        const hot = !!id && (path.dataset.to === id || String(path.dataset.from || '').split(' ').includes(id));
+        if (hot !== path.classList.contains('is-hot')) path.classList.toggle('is-hot', hot);
+        any ||= hot;
+      }
+      if (any !== svg.classList.contains('has-hot')) svg.classList.toggle('has-hot', any);
+    }
+    /**
+     * Opening, closing or swapping a hand-off: what stays glides to its new place (FLIP, transforms only) while the
+     * level that opens slides out from behind its seam and the one that closes slides back behind it. Arrows are drawn
+     * again when it settles. Nothing runs afterwards; nothing moves with reduced motion.
+     */
+    function glide(apply){
+      const surface0 = host.querySelector('.crm-ov-surface.crm-ov-boards');
+      if (!surface0 || still() || typeof Element.prototype.animate !== 'function') { apply(); return; }
+      const keyOf = (el) => el.dataset.ovBoard || `seam:${el.closest('[data-ov-seg]')?.dataset.ovSeg}`;
+      const before = new Map([...surface0.querySelectorAll('[data-ov-board], .crm-ov-seam')].map((el) => [keyOf(el), el.getBoundingClientRect()]));
+      const oldSegs = new Map([...surface0.querySelectorAll(':scope > .crm-ov-bseg')].map((s) => [s.dataset.ovSeg, { el: s, rect: s.getBoundingClientRect(), wrapped: s.classList.contains('is-wrapped') }]));
+      apply();
+      const surface = host.querySelector('.crm-ov-surface.crm-ov-boards');
+      if (!surface) return;
+      fitBoards(surface);
+      moving = true; surface.classList.add('is-moving');
+      const anims = [], base = surface.getBoundingClientRect(), segs = [...surface.querySelectorAll(':scope > .crm-ov-bseg')];
+      for (const seg of segs) {
+        if (oldSegs.has(seg.dataset.ovSeg)) {
+          for (const el of seg.querySelectorAll('[data-ov-board], .crm-ov-seam')) {
+            const a = before.get(keyOf(el)); if (!a) continue;
+            const b = el.getBoundingClientRect(), dx = a.left - b.left, dy = a.top - b.top;
+            if (Math.abs(dx) + Math.abs(dy) >= 1) anims.push(el.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], GLIDE));
+          }
+          continue;
+        }
+        const r = seg.getBoundingClientRect(), wrapped = seg.classList.contains('is-wrapped');
+        const from = wrapped ? { transform: `translateY(${-r.height}px)`, clipPath: `inset(${r.height}px 0 0 0)` } : { transform: `translateX(${-r.width}px)`, clipPath: `inset(0 0 0 ${r.width}px)` };
+        anims.push(seg.animate([from, { transform: 'none', clipPath: 'inset(0 0 0 0)' }], GLIDE));
+      }
+      for (const [key, old] of oldSegs) {
+        if (segs.some((s) => s.dataset.ovSeg === key)) continue;
+        const el = old.el, r = old.rect;
+        el.setAttribute('aria-hidden', 'true'); el.inert = true; el.classList.add('is-gone');
+        Object.assign(el.style, { position: 'absolute', left: `${r.left - base.left}px`, top: `${r.top - base.top}px`, width: `${r.width}px`, height: `${r.height}px`, margin: '0', pointerEvents: 'none' });
+        surface.insertBefore(el, surface.firstChild);
+        const to = old.wrapped ? { transform: `translateY(${-r.height}px)`, clipPath: `inset(${r.height}px 0 0 0)` } : { transform: `translateX(${-r.width}px)`, clipPath: `inset(0 0 0 ${r.width}px)` };
+        anims.push(el.animate([{ transform: 'none', clipPath: 'inset(0 0 0 0)' }, to], { ...GLIDE, fill: 'forwards' }));
+      }
+      Promise.allSettled(anims.map((a) => a.finished)).then(() => {
+        for (const a of anims) a.cancel();
+        surface.querySelectorAll(':scope > .is-gone').forEach((el) => el.remove());
+        moving = false; surface.classList.remove('is-moving'); drawnArrows = ''; scheduleArrows();
+      });
+    }
+    /** A row's card: its full words, and where it is edited. */
+    function autoModel(n){
+      const it = autoRows[Number(n)]; if (!it) return null;
+      const { a, p, stageId, color } = it, then = arr(a.then).map(text).filter(Boolean), templateId = text(p.template_id);
+      return {
+        title: text(a.title) || then[0] || text(a.when), color, kindLabel: PHASES()[a.phase] || '', marks: a,
+        words: { when: text(a.when) || text(obj(a.trigger).label), then }, off: a.enabled === false,
+        openAutomations: templateId ? () => ctx.openAutomations({ template_id: templateId, ...(stageId ? { stage_id: stageId } : {}) }) : () => ctx.openAutomations({})
+      };
+    }
+    function outcomeModel(prefixed){
+      const { level, rest } = parse(prefixed), q = levels()[level]?.p, o = q && outcomesOf(q).find((x) => text(x.id) === rest);
+      if (!o) return null;
+      if (o.kind === 'lost' && lostOf(q)) return lostModel(level, '');
+      const L = ctx.L, list = arr(o.automation_list), templateId = text(q.template_id);
+      const from = arr(o.from).map((f) => stageById(q, f)?.title).filter(Boolean);
+      return {
+        title: outcomeLabel(q, o), color: outcomeColor(o), kindLabel: L('ov_outcome', 'Outcome'),
+        stats: [[L('ov_count', 'Rows'), o.count == null ? '' : Number(o.count).toLocaleString()], [L('ov_value', 'Value'), money(o.value_cents)], [L('ov_outcome_from', 'From'), from.length > 3 ? L('ov_outcome_from_n', '{n} stages', { n: from.length }) : from.join(', ')]],
+        automationCount: list.length || arr(o.refs).length,
+        loadEntries: list.length ? () => Promise.resolve(asEntries(list)) : null,
+        openAutomations: templateId ? () => ctx.openAutomations({ template_id: templateId }) : null
+      };
+    }
+    function sourceModel(key){
+      const p = levels()[0]?.p, s = p && sourcesOf(p, 0).find((x) => x.key === key); if (!s) return null;
+      const L = ctx.L, list = arr(s.automation_list), to = obj(s.to);
+      const where = to.kind === 'stage' ? stageById(p, text(to.id))?.title : to.kind === 'pipeline' ? pipelineName(to.id) : L('ov_new_leads', 'New leads');
+      return {
+        title: s.label, kindLabel: L('ov_source', 'Lead source'), color: '#98a2b3',
+        stats: [[L('ov_count', 'Rows'), Number(s.count || 0).toLocaleString()], [s.routed ? L('ov_source_routed', 'Routed to') : L('ov_source_goes', 'Goes to'), text(where)]],
+        automationCount: list.length, loadEntries: list.length ? () => Promise.resolve(asEntries(list)) : null,
+        openAutomations: () => ctx.openAutomations({})
+      };
+    }
+
     const toggle = (el, cls, on) => { if (el && el.classList.contains(cls) !== on) el.classList.toggle(cls, on); };
     const lows = new WeakMap();
     /**
@@ -841,6 +1255,8 @@
     /** Arrows between stages, measured once the levels are laid out (read, then write). */
     function drawArrows(){
       raf = 0;
+      if (boardMode) { drawBoards(); return; }
+      if (ctx.style !== 'flowchart' && boardsFit()) { render(); return; }
       const lv = levels(); const surface = host.querySelector('.crm-ov-surface'); const svg = surface?.querySelector('.crm-ov-arrows');
       if (!lv.length || !svg || !host.clientWidth) return;
       const flow = ctx.style === 'flowchart';
@@ -1034,9 +1450,13 @@
       if (!list.length) { host.innerHTML = emptyHtml(); drawnStyle = ''; return; }
       const style = ctx.style === 'flowchart' ? 'flowchart' : 'board';
       const motion = !still();
-      host.innerHTML = `${switcherHtml(list)}${surfaceHtml(style === 'flowchart', motion ? fresh : -1)}`;
+      boardMode = style === 'board' && boardsFit();
+      if (boardMode) { Marks()?.ensureStyles(); fresh = -1; }
+      host.innerHTML = `${switcherHtml(list)}${boardMode ? boardsHtml() : surfaceHtml(style === 'flowchart', motion ? fresh : -1)}`;
       host.dataset.ovStyle = style;
+      drawnArrows = '';
       const surface = host.querySelector('.crm-ov-surface');
+      if (boardMode && surface) fitBoards(surface);
       if (surface && motion) {
         const cls = fresh >= 0 ? 'is-entering' : drawnStyle && drawnStyle !== style ? 'is-restyled' : '';
         // Once played, so a later redraw of the arrows (a resize) does not play it again.
@@ -1064,11 +1484,13 @@
       const closing = chain[k] === key && levels().length > k + 1;
       const next = closing ? chain.slice(0, k) : [...chain.slice(0, k), key];
       const show = () => { chain = next; reveal = closing ? -1 : k + 1; render(closing ? -1 : k + 1); };
+      if (boardMode) { glide(show); if (closing) host.querySelector(`[data-ov-expand="${CSS.escape(`${k}|${key}`)}"]`)?.focus({ preventScroll: true }); return; }
       if (levels().length > k + 1) leave(k + 1, () => { show(); if (closing) host.querySelector(`[data-ov-expand="${CSS.escape(`${k}|${key}`)}"], [data-ov-xmenu="${k}"]`)?.focus({ preventScroll: true }); });
       else show();
     }
     /** Hovering a stage, exit, edge or the entry brings the arrows that touch it forward; the others dim. */
     function emphasize(el){
+      if (boardMode) { emphasizeBoard(el); return; }
       const svg = host.querySelector('.crm-ov-arrows'); if (!svg) return;
       const ids = !el ? [] : el.dataset.ovLostStage ? [parse(el.dataset.ovLostStage).rest] : el.dataset.ovLost !== undefined ? ['lost'] : el.dataset.ovStage ? [el.dataset.ovStage] : el.dataset.ovExit ? [`exit:${el.dataset.ovExit}`] : el.dataset.ovEntry !== undefined ? ['entry'] : [];
       let any = false;
@@ -1079,8 +1501,31 @@
       }
       if (any !== svg.classList.contains('has-hot')) svg.classList.toggle('has-hot', any);
     }
+    /** The Lost lane's card, or one stage's "lost from here". */
+    function lostModel(level, stageId){
+      const q = levels()[level]?.p;
+      const lost = lostOf(q); if (!lost) return null;
+      const L = ctx.L, s = stageId ? stageById(q, stageId) : null;
+      const by = s ? arr(lost.by_stage).find((b) => text(b.stage_id) === s.id) || {} : null;
+      // The automations that mark leads lost: the lane's refs and those of the automated "lost" exits it replaces.
+      const refs = new Set([...arr(lost.refs), ...arr(q.exits).filter((x) => text(obj(x.to).kind) === 'lost').flatMap((x) => arr(x.refs))]);
+      const templateId = text(q.template_id);
+      return {
+        title: s ? L('ov_lost_from', 'Lost from {stage}', { stage: s.title }) : L('ov_lost_lane', 'Lost · last {n} days', { n: Number(lost.window_days) || 30 }),
+        color: s ? s.color : '#d92d20', kindLabel: L('ov_lost_kind', 'Lost'),
+        stats: [[L('ov_lost_count', 'Leads lost'), Number(s ? by.count : lost.total || 0).toLocaleString()], [L('ov_lost_value', 'Value lost'), money(s ? by.value_cents : lost.value_cents)]],
+        reasons: s ? arr(by.reasons) : arr(lost.reasons),
+        automationCount: refs.size,
+        loadEntries: ctx.map?.automations_visible && refs.size ? () => readInventory(ctx.orgId, templateId).then((entries) => entries.filter((e) => refs.has(e.ref))) : null,
+        openAutomations: refs.size ? () => ctx.openAutomations(templateId ? { template_id: templateId } : {}) : null,
+        showRows: () => ctx.showLost()
+      };
+    }
     function modelFor(el){
       const lv = levels(), p = lv[0]?.p; if (!p) return null;
+      if (el.dataset.ovAuto !== undefined) return autoModel(el.dataset.ovAuto);
+      if (el.dataset.ovOutcome !== undefined) return outcomeModel(el.dataset.ovOutcome);
+      if (el.dataset.ovSource !== undefined) return sourceModel(el.dataset.ovSource);
       if (el.dataset.ovStage) { const owner = ownerOf(el.dataset.ovStage); const s = owner && stageById(owner, el.dataset.ovStage); return s ? stageModel(owner, s) : null; }
       if (el.dataset.ovExit) {
         const { level, rest } = parse(el.dataset.ovExit), q = lv[level]?.p;
@@ -1092,25 +1537,7 @@
         const edge = q && (key.startsWith('x') ? arr(q.exits)[Number(key.slice(1))] : arr(q.edges)[Number(key.slice(1))]);
         return edge ? edgeModel(q, edge, key.startsWith('x')) : null;
       }
-      if (el.dataset.ovLost !== undefined || el.dataset.ovLostStage) {
-        const { level, rest: stageId } = parse(el.dataset.ovLostStage ?? el.dataset.ovLost), q = lv[level]?.p;
-        const lost = lostOf(q); if (!lost) return null;
-        const L = ctx.L, s = stageId ? stageById(q, stageId) : null;
-        const by = s ? arr(lost.by_stage).find((b) => text(b.stage_id) === s.id) || {} : null;
-        // The automations that mark leads lost: the lane's refs and those of the automated "lost" exits it replaces.
-        const refs = new Set([...arr(lost.refs), ...arr(q.exits).filter((x) => text(obj(x.to).kind) === 'lost').flatMap((x) => arr(x.refs))]);
-        const templateId = text(q.template_id);
-        return {
-          title: s ? L('ov_lost_from', 'Lost from {stage}', { stage: s.title }) : L('ov_lost_lane', 'Lost · last {n} days', { n: Number(lost.window_days) || 30 }),
-          color: s ? s.color : '#d92d20', kindLabel: L('ov_lost_kind', 'Lost'),
-          stats: [[L('ov_lost_count', 'Leads lost'), Number(s ? by.count : lost.total || 0).toLocaleString()], [L('ov_lost_value', 'Value lost'), money(s ? by.value_cents : lost.value_cents)]],
-          reasons: s ? arr(by.reasons) : arr(lost.reasons),
-          automationCount: refs.size,
-          loadEntries: ctx.map?.automations_visible && refs.size ? () => readInventory(ctx.orgId, templateId).then((entries) => entries.filter((e) => refs.has(e.ref))) : null,
-          openAutomations: refs.size ? () => ctx.openAutomations(templateId ? { template_id: templateId } : {}) : null,
-          showRows: () => ctx.showLost()
-        };
-      }
+      if (el.dataset.ovLost !== undefined || el.dataset.ovLostStage) { const { level, rest } = parse(el.dataset.ovLostStage ?? el.dataset.ovLost); return lostModel(level, rest); }
       if (el.dataset.ovEntry !== undefined) return { title: text(p.entry?.label) || ctx.L('ov_new_leads', 'New leads'), stats: [[ctx.L('ov_count', 'Rows'), Number(p.entry?.count || 0).toLocaleString()]],
         automationCount: Number(p.entry?.automations) || 0,
         loadEntries: ctx.map?.automations_visible && Number(p.entry?.automations) && p.kind === 'scope' ? () => readInventory(ctx.orgId, '').then((entries) => entries.filter((e) => text(obj(e.group).kind) === 'new_leads')) : null,
@@ -1118,7 +1545,7 @@
         showRows: () => ctx.showRows({ field: 'stage_id', value: '', label: text(p.entry?.label) || ctx.L('ov_new_leads', 'New leads') }) };
       return null;
     }
-    const hit = (event) => event.target.closest?.('[data-ov-stage], [data-ov-exit], [data-ov-edge], [data-ov-entry], [data-ov-lost], [data-ov-lost-stage]');
+    const hit = (event) => event.target.closest?.('[data-ov-auto], [data-ov-outcome], [data-ov-source], [data-ov-stage], [data-ov-exit], [data-ov-edge], [data-ov-entry], [data-ov-lost], [data-ov-lost-stage]');
     const hoverable = () => window.matchMedia?.('(hover: hover)').matches !== false;
     function onOver(event){ if (menu) return; const el = hit(event); if (!el || !hoverable()) return; emphasize(el); card.keep(); const m = modelFor(el); if (m) card.open(el, m, { x: event.clientX, y: event.clientY }); }
     function onOut(event){ const el = hit(event); if (el && !el.contains(event.relatedTarget)) { if (!hit({ target: event.relatedTarget || host })) emphasize(null); card.soon(); } }
@@ -1142,6 +1569,9 @@
       const expand = event.target.closest('[data-ov-expand]');
       if (expand) { card.close(); const [k, ...rest] = expand.dataset.ovExpand.split('|'); choose(Number(k), rest.join('|')); return; }
       if (event.target.closest('.crm-ov-card')) return;
+      // A row opens its automation in Automations (a tap, with no hover, opens its card first).
+      const row = event.target.closest('[data-ov-auto]');
+      if (row && hoverable()) { card.close(); autoModel(row.dataset.ovAuto)?.openAutomations(); return; }
       const el = hit(event);
       if (!el) { card.close(); return; }
       // A tap opens the card (touch has no hover); a second tap on the same stage closes it.
@@ -1164,13 +1594,13 @@
       /** The body height the levels can use (0 until measured, or running down the widget). */
       preferredHeight: () => wanted,
       update(next){
-        const key = JSON.stringify([next.style, [...arr(next.map?.pipelines), ...arr(next.map?.linked)].map((p) => [p.id, p.stages.map((s) => [s.id, s.count, s.value_cents, s.avg_days_in_stage, s.column, s.automations]), p.edges, p.exits, p.entry, p.lost]), pipelinesOf(next).map((p) => [p.id, p.stages.map((s) => [s.id, s.count, s.value_cents])])]);
+        const key = JSON.stringify([next.style, [...arr(next.map?.pipelines), ...arr(next.map?.linked)].map((p) => [p.id, p.stages.map((s) => [s.id, s.count, s.value_cents, s.avg_days_in_stage, s.column, s.automations, s.automation_list]), p.edges, p.exits, p.entry, p.lost, p.sources, p.outcomes]), next.map?.automations_visible, pipelinesOf(next).map((p) => [p.id, p.stages.map((s) => [s.id, s.count, s.value_cents])])]);
         ctx = next;
         if (key === last) { scheduleArrows(); return; }
         last = key; render();
       },
       destroy(){
-        card.close(); closeMenu(); clearTimeout(leaving); resize?.disconnect(); if (raf) cancelAnimationFrame(raf);
+        card.close(); closeMenu(); clearTimeout(leaving); moving = false; resize?.disconnect(); if (raf) cancelAnimationFrame(raf);
         // The host may be mounted again (another style): this widget's listeners leave with it.
         for (const [type, fn] of [['mouseover', onOver], ['mouseout', onOut], ['focusin', onFocus], ['click', onClick], ['keydown', onKey]]) host.removeEventListener(type, fn);
         host.innerHTML = '';
@@ -1328,7 +1758,7 @@
     words: svg(`${[0, 1, 2].map((i) => `<path d="M14 ${20 + i * 22}h4" stroke="currentColor" stroke-width="4" opacity=".7"/>${box(26, 16 + i * 22, 100 - i * 18, 8, .45)}`).join('')}`)
   };
   const thumb = (fallback) => (style) => THUMBS[style] || THUMBS[fallback];
-  registerWidget('pipeline', { title: T('ov_w_pipeline', 'Pipeline'), description: T('ov_d_pipeline', 'Where the rows are, stage by stage, and where they go next'), icon: 'fa-diagram-next', span: 12, minSpan: 6, thumbnail: thumb('board'), height: { grow: 2, min: 195 }, key: (ctx) => ctx.L('ov_key_in_pipeline', '{n} in the pipeline', { n: rowsKey(ctx).toLocaleString() }), styles: [{ id: 'board', label: T('ov_style_board', 'Board') }, { id: 'flowchart', label: T('ov_style_flowchart', 'Flowchart') }], defaultStyle: 'board', mount: mountPipeline });
+  registerWidget('pipeline', { title: T('ov_w_pipeline', 'Pipeline'), description: T('ov_d_pipeline', 'Where the rows are, stage by stage, and where they go next'), icon: 'fa-diagram-next', span: 12, minSpan: 6, thumbnail: thumb('board'), height: { grow: 2, min: 195 }, key: (ctx) => ctx.L('ov_key_in_pipeline', '{n} in the pipeline', { n: rowsKey(ctx).toLocaleString() }), styles: [{ id: 'board', label: T('ov_style_board', 'Board') }, { id: 'flowchart', label: T('ov_style_flowchart', 'Flowchart') }], defaultStyle: 'board', mount: mountPipeline, menu: (w) => w.style === 'flowchart' ? [] : [{ icon: 'fa-shapes', label: T('ov_legend', 'Legend'), run: openLegend }] });
   registerWidget('summary', { title: T('ov_w_summary', 'Summary'), description: T('ov_d_summary', 'The numbers for this view'), icon: 'fa-gauge-high', span: 6, minSpan: 3, thumbnail: thumb('stats'), height: { grow: 1, min: 110 }, key: (ctx) => ctx.L('ov_key_in_view', '{n} in this view', { n: rowsKey(ctx).toLocaleString() }), styles: [{ id: 'stats', label: T('ov_style_stats', 'Numbers') }], defaultStyle: 'stats',
     settings: { fields: [{ key: 'options.stats', type: 'list', label: T('ov_set_stats', 'Numbers to show'), choices: SUMMARY_STATS.map((s) => ({ value: s.id, label: s.label })) }] }, mount: mountSummary });
   registerWidget('list', { title: T('ov_w_list', 'List'), description: T('ov_d_list', 'The rows themselves; a stage you pick narrows it'), icon: 'fa-list', span: 6, minSpan: 3, thumbnail: thumb('compact'), height: { grow: 1, min: 110 }, key: (ctx) => ctx.L('ov_key_rows', '{n} rows', { n: rowsKey(ctx).toLocaleString() }), styles: [{ id: 'compact', label: T('ov_style_compact', 'Compact') }], defaultStyle: 'compact',

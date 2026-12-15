@@ -247,13 +247,78 @@ above stays. Nothing is per trade or per organization; it comes from the scopes,
 - With the inventory hidden from the viewer (`automations_visible: false`) every `refs` and `automation_list` is
   empty; counts, routes and arrows stay.
 
-**Board style** (default): each stage is a full-height rounded column styled like a board column
-(coloured top border, `--stage-color`, the `fm-stage-*` look) with no cards: title, count, value,
-days in stage and one ⚡ automations badge. Title, count and that footer are in normal flow, so nothing is drawn over
-anything else: a tile too narrow for its count shows it abbreviated ("1.2k"), one too low for its footer drops it, and
-a very small one is a single line (measured with the layout; classes written only when they change). Stages in the same column
-stack vertically with a gutter, so earlier stages are taller. Automatic edges are drawn as thin
-arrows over the gaps; exits (won/lost/another pipeline) as end caps on the right.
+### Pipeline boards
+
+**Board style** (default) draws each level as a flowchart of full-height boards when they fit (2026-12-15):
+
+- **Stage boards.** One per stage, `--stage-color` on its top edge. The header holds the title, the count, days in
+  stage and one ⚡ badge. Below it, the stage's `automation_list` in three groups: On entering, While here, On leaving
+  (the map's `phase`). A row shows two marks, then the "when" and a short "then" ("+2" when there are more). Hovering a
+  row opens a card with its full words. Clicking it opens Automations at the stage (`FirstMateCrmAutomations.open({
+  template_id, stage_id })`; a tap with no hover opens the card first). Hovering the board opens the stage card, which
+  lists every automation. Without `automations_visible` a board shows only "n automations". A board's list scrolls
+  inside it; nothing scrolls sideways.
+- **Marks** (`public/libraries/automation-marks/marks.js`, `FirstMateAutomationMarks`) are the single mapping from an
+  automation to its icons, kept in one file so the Automations app can reuse it:
+  - **Trigger** (outlined): entering the stage, document delivered, viewed or signed, a reply, a timer or wait, a
+    schedule, a lead arriving, or leaving the stage or a move. It is read from `trigger.kind`/`event`, then `phase`.
+  - **Action** (filled, tinted): text, email, call, task, notify, document, payment, pipeline move or feedback. It is
+    read from `topic`; a message's text, email or call comes from its `then` words.
+  - Labels are `am_*` language keys. The widget's ⋯ menu has a **Legend** (the dashboard's `menu` hook) that shows
+    the marks and what the arrows mean.
+- **Source boards.** The level's `sources` sit on the left as small dashed mini boards (label, channel icon, count,
+  ⚡). A source routed to another pipeline says "To <name>". "New leads" is one of them when it has rows and no source
+  stands for it (or a source routes to new leads). Linked levels have none.
+- **Outcome boards.** Won, Cancelled, Lost, the hand-offs and the field moves are stacked in one column with gutters,
+  so every column is full height. Each is tinted with a side stripe (green, amber, red, brand, grey) and shows its
+  count, value, window and its own automations. Lost's card is the Lost lane's (reasons, Show these rows), and in this
+  style it replaces the lane. A hand-off board carries » and opens its pipeline as before.
+
+**Arrows** come from `public/libraries/apps/crm/flow-router.js` (`FirstMateFlowRouter`, pure, unit-tested in
+`tests/crm-flow-router.test.mjs`):
+
+- `plan({ columns, edges })` works out lanes and gutters from the topology alone, so the widget can reserve them in
+  the markup.
+- `route(plan, { boxes, floor })` turns the laid-out boxes into SVG paths and arrowheads.
+- An edge to the next column is a straight line, or an elbow where the boards do not overlap. Several sources into one
+  stage join one spine and one head.
+- Every other edge goes by **bus**: each destination owns a lane in the channel under the stages. Every board that can
+  lead there drops a short in-shoot into the lane, and one trunk runs along it, up a riser in the gutter and into the
+  destination, carrying the only head. Lanes are ordered by destination (lower outcomes take deeper lanes, with risers
+  nearer their column), so trunks to different destinations never cross.
+- Colour is the destination's: the stage's own, won green, lost red, cancelled amber, a hand-off the brand. Moves by
+  hand (`from` not in `auto_from`) are dashed and lighter.
+- Routing runs only when the layout or the data changes, never on hover. Hovering dims the other arrows with classes,
+  and an unchanged route writes nothing.
+
+**Widths.** `BOARD_MIN` (150 px, one constant in `overview.js`) is the narrowest any stage, outcome or pipeline board
+is drawn; `SOURCE_MIN` (108 px) applies to source boards.
+
+- A level's minimum is its boards at those widths plus the router's gutters. Levels share a row while they fit, and an
+  opened level that does not fit wraps below its parent.
+- When any level does not fit even on a row of its own, the widget falls back to the compact tiles below. Boards are
+  never squeezed, never overlap and never scroll sideways.
+- The height a level wants comes from its data (rows per board, capped at 560 px), never from the height it was given.
+  Filling the overview's height, rows share it.
+
+**Motion.** Opening, closing or swapping a hand-off is a FLIP:
+
+- Every board already on screen glides to its new place (transforms only, 280 ms, the dashboard's easing).
+- The level that opens slides out from behind its seam, from the right, or from above when it wrapped. One that closes
+  slides back behind it.
+- Arrows are hidden while it moves and drawn again when it settles.
+- Nothing is left running afterwards, and nothing moves with reduced motion.
+
+**Compact tiles** (the fallback, and what the board style drew before): each stage is a full-height rounded column
+styled like a board column (coloured top border, `--stage-color`, the `fm-stage-*` look) with no cards. It shows the
+title, count, value, days in stage and one ⚡ automations badge.
+
+- Title, count and that footer are in normal flow, so nothing is drawn over anything else.
+- A tile too narrow for its count abbreviates it ("1.2k"), one too low for its footer drops it, and a very small one is
+  a single line. Sizes are measured with the layout, and classes are written only when they change.
+- Stages in the same column stack vertically with a gutter, so earlier stages are taller.
+- Automatic edges are drawn as thin arrows over the gaps; exits (won, lost, another pipeline) as end caps on the
+  right.
 
 **Flowchart style**: equal nodes joined by arrows, branching like a tree.
 
@@ -270,7 +335,7 @@ shows the pipeline's name; only then is the name ellipsized, and the full label 
 card. The chain is a view-time toggle in the widget, never part of the saved view. Its stages show
 counts only when the view's rows are in them, and their cards and automations work as the first pipeline's do.
 
-**Widths** (from the widget's own width, container `crm-ov-pipe`, and measured in drawArrows): over 900 px the levels
+**Widths of the tiles and the flowchart** (from the widget's own width, container `crm-ov-pipe`, and measured in drawArrows): over 900 px the levels
 sit side by side with room; at 560–900 px the gutters and columns tighten and exits show their icon and pipeline name.
 A level that does not fit beside its parent wraps below it (the divider runs across the top of its row, and the dashed
 line runs from the selected pill round and down into it). At 560 px or less, or whenever one level does not fit across

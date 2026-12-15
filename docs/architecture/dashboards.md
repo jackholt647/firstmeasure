@@ -156,7 +156,9 @@ The **widget library** shows a card per kind with its thumbnail, description and
 the card and updates its thumbnail). Several can be picked and added at once; new widgets animate in.
 
 The ⋯ menu offers Style, Size, Minimize/Restore, Settings…, Move up/down, Edit layout and Remove, in and out of
-edit mode.
+edit mode. A kind adds its own items with `menu` (a list, or `menu(widget, ctx)` returning one) of
+`{ icon, label, run(anchor, ctx) }`, shown after Settings…; `run` gets the ⋯ button to open a popover from (the
+CRM pipeline's Legend).
 
 Motion respects `prefers-reduced-motion`. Colours are the `--fm-*` tokens with the light colour as fallback; the
 accent is `--primary-readable`.
