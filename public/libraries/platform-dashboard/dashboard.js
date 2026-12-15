@@ -189,7 +189,7 @@
 .fmd-gap.is-v::before{width:3px;top:6px;bottom:6px;left:calc(50% - 1.5px);transform:scaleY(.2)}
 .fmd-gap.is-h::before{height:3px;left:6px;right:6px;top:calc(50% - 1.5px);transform:scaleX(.2)}
 /* The + sits on its line, centred and drawn above it (a ring parts the two); at an outer edge both move inward together. */
-.fmd-gap>span{position:relative;z-index:1;translate:var(--fmd-dx,0px) var(--fmd-dy,0px);width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:99px;background:var(--fmd-accent);color:var(--on-primary,#fff);font-size:11px;box-shadow:0 0 0 2px var(--fm-surface,#fff),0 4px 12px rgba(16,24,40,.18);opacity:0;transform:scale(.6);transition:opacity .14s ease-out,transform .18s cubic-bezier(.2,.8,.2,1)}
+.fmd-gap>span{position:relative;z-index:1;translate:var(--fmd-dx,0px) var(--fmd-dy,0px);width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:99px;background:var(--fmd-accent);color:var(--on-primary,#fff);font-size:11px;box-shadow:0 0 0 2px var(--fm-surface,#fff),0 0 0 3px rgba(16,24,40,.1);opacity:0;transform:scale(.6);transition:opacity .14s ease-out,transform .18s cubic-bezier(.2,.8,.2,1)}
 .fmd-gap:hover::before,.fmd-gap:focus-visible::before,.fmd-gap.is-on::before{opacity:1;transform:none}
 .fmd-gap:hover>span,.fmd-gap:focus-visible>span,.fmd-gap.is-on>span{opacity:1;transform:none}
 .fmd-gap:focus-visible{outline:none}
@@ -639,7 +639,7 @@
       });
       // The + is centred on its gap, moved in just enough that all of it is inside the dashboard: at an outer edge the
       // gap is narrower than the button, and the dashboard (and the scroller around it) would cut it off.
-      const W = root.clientWidth, H = root.clientHeight, R = 13;
+      const W = root.clientWidth, H = root.clientHeight, R = 15; // the circle, its ring and hairline
       const into = (c, size) => size > 2 * R ? Math.min(Math.max(c, R), size - R) - c : 0;
       for (const g of out) { g.dx = Math.round(into(g.left + g.width / 2, W)); g.dy = Math.round(into(g.top + g.height / 2, H)); }
       const html = out.map((g) => `<button type="button" class="fmd-gap ${g.cls}" style="left:${Math.round(g.left)}px;top:${Math.round(g.top)}px;width:${Math.round(g.width)}px;height:${Math.round(g.height)}px${g.dx ? `;--fmd-dx:${g.dx}px` : ''}${g.dy ? `;--fmd-dy:${g.dy}px` : ''}" data-fmd-gap="${g.at}" data-fmd-gap-mode="${g.mode}" data-fmd-gap-row="${g.row ?? ''}" aria-label="${esc(g.label)}" title="${esc(g.label)}"><span><i class="fas fa-plus" aria-hidden="true"></i></span></button>`).join('');
