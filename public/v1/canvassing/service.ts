@@ -71,26 +71,39 @@ async function readModule(orgId: string, branchId: string) {
   }
 }
 
-export type CanvassingConfig = { enabled: boolean; outcomes: CanvassingOutcome[]; own_outcomes: boolean };
+export type CanvassingConfig = { enabled: boolean; outcomes: CanvassingOutcome[]; own_outcomes: boolean; appointment_type_ids: string[] };
 
-/** The branch's settings and outcomes. Reading never writes. */
+/** The appointment types (appointment preset ids) a rep may book at a door; none listed: every type (GP-656). */
+function appointmentTypeIds(value: unknown) {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.map((id) => cleanText(id)).filter((id) => /^[A-Za-z0-9_.:-]{1,120}$/.test(id)))].slice(0, 50);
+}
+
+/** The branch's outcomes. Reading never writes. Canvassing is on wherever the organization's app flag is (`enabled`
+ * is always true: the old per-branch switch is no longer read, GP-656). */
 export async function readCanvassingConfig(orgId: string, branchId: string): Promise<CanvassingConfig> {
   const data = await readModule(orgId, branchId);
   const own = canvassingOutcomeListSchema.safeParse(data.outcomes);
   return {
-    enabled: data.enabled !== false,
+    enabled: true,
     outcomes: own.success ? sortOutcomes(own.data) : libraryOutcomes(),
-    own_outcomes: own.success
+    own_outcomes: own.success,
+    appointment_type_ids: appointmentTypeIds(data.appointment_type_ids)
   };
 }
 
-/** Saves the branch's switch and, when given, its own outcomes (`outcomes: null` goes back to the platform's list). */
+/** Saves, when given, the branch's own outcomes (`outcomes: null` goes back to the platform's list). */
 export async function saveCanvassingConfig(orgId: string, branchId: string, input: JsonObject) {
   const current = await readModule(orgId, branchId);
   const next: JsonObject = { ...current, schema_version: 2 };
   // The old pin settings (statuses, labels) are not outcomes; they are dropped on the first save.
-  for (const key of ["statuses", "labels", "default_status_id", "lead_stage_id", "canvasser_role_id"]) delete next[key];
-  if (input.enabled !== undefined) next.enabled = input.enabled !== false;
+  // The old per-branch switch (`enabled`) is dropped too: the organization's app flag turns canvassing on and off.
+  for (const key of ["statuses", "labels", "default_status_id", "lead_stage_id", "canvasser_role_id", "enabled"]) delete next[key];
+  if (input.appointment_type_ids !== undefined) {
+    if (input.appointment_type_ids !== null && !Array.isArray(input.appointment_type_ids)) throw badRequest("invalid_appointment_types", "appointment_type_ids is a list of appointment type ids.");
+    const ids = appointmentTypeIds(input.appointment_type_ids);
+    if (ids.length) next.appointment_type_ids = ids; else delete next.appointment_type_ids;
+  }
   if (input.outcomes === null) delete next.outcomes;
   else if (input.outcomes !== undefined) {
     const parsed = canvassingOutcomeListSchema.safeParse(input.outcomes);
@@ -116,11 +129,10 @@ export async function requireCanvassingAppFlag(orgId: string) {
   if (!(await isAppFlagEnabled(orgId, "canvassing", "app"))) throw forbidden("app_flag_disabled", "Canvassing is not enabled for this organization.");
 }
 
-/** The organization switch, the branch switch, and the old pins read once. Answers the branch's config. */
+/** The organization switch and the old pins read once. Answers the branch's config. */
 export async function requireCanvassing(orgId: string, branchId: string) {
   await requireCanvassingAppFlag(orgId);
   const config = await readCanvassingConfig(orgId, branchId);
-  if (!config.enabled) throw forbidden("canvassing_disabled", "Canvassing is disabled for this branch.");
   await importLegacyPins(orgId, branchId, config);
   return config;
 }
@@ -436,7 +448,7 @@ export async function recordKnock(ctx: PlatformAuthContext, branchId: string, in
     const contactId = saved.knock.contact_id || listed?.contact_id || (leadDoor ? saved.door.contact_ids[0] || "" : "");
     await emitCanvassingEvent(ctx, "canvassing.knock.recorded", saved.door, {
       knock_id: saved.knock.id, user_id: saved.knock.user_id, outcome_id: saved.knock.outcome_id, outcome_label: outcome.label, contact: outcome.contact,
-      lead_eligible: outcome.lead_eligible, appointment: outcome.appointment, do_not_knock: outcome.do_not_knock, contact_id: contactId,
+      lead_eligible: outcome.lead_eligible, appointment: outcome.appointment, do_not_knock: outcome.do_not_knock, outcome_tags: outcome.tags || [], contact_id: contactId,
       event_id: saved.knock.event_id, distance_m: saved.knock.distance_m, at: saved.knock.at, new_door: saved.door.knock_count === 1,
       door_kind: leadDoor ? "lead" : "cold", lead_project_id: saved.knock.lead_project_id, list_id: saved.knock.list_id, list_ids: listIds,
       // What the lead's history (the project's and the contact's Activity) reads for an event it has no words of its own for.

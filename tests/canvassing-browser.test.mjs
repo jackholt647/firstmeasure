@@ -468,3 +468,71 @@ test('desktop: a list in the route opens in list mode on mount, the side list sh
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('settings: each outcome is one line with tags; drag the grip or arrow keys to reorder, icon menu, ⋯ Delete, behaviour and own tags, appointment types (GP-656)', async () => {
+  const browser = await chromium.launch({ executablePath: CHROME });
+  try {
+    const { page, errors, calls } = await openCanvassing(browser, { width: 1280, height: 800 });
+    await page.evaluate(() => {
+      window.PlatformAPI = window.PlatformAPI || {};
+      window.PlatformAPI.appointments = { catalog: async () => ({ catalog: { presets: [{ id: 'sales_appointment', label: 'Sales appointment' }, { id: 'roof_replacement', label: 'Roof replacement' }] } }) };
+    });
+    await mount(page);
+    await page.click('[data-cv-settings]');
+    await page.waitForSelector('.cv-panel.is-open [data-cv-settings-form] [data-cv-type]');
+    await page.waitForFunction(() => !document.querySelector('.cv-panel').getAnimations({ subtree: false }).length && getComputedStyle(document.querySelector('.cv-panel')).transform === 'none');
+    const drawn = await page.evaluate(() => ({
+      toggle: !!document.querySelector('[data-cv-enabled]'),
+      rows: [...document.querySelectorAll('[data-cv-row]')].map((li) => li.querySelector('[data-cv-k=label]').value),
+      line: [...document.querySelector('[data-cv-row] .cv-oe-line').children].map((el) => el.dataset.cvK || el.dataset.cvMenuOpen || el.querySelector('[data-cv-k]')?.dataset.cvK),
+      grip: getComputedStyle(document.querySelector('[data-cv-grip]')).touchAction,
+      tags: [...document.querySelectorAll('[data-cv-row]')[3].querySelectorAll('.cv-oe-tag.is-behaviour')].map((tag) => tag.textContent.trim()),
+      select: document.querySelectorAll('[data-cv-settings-form] select').length
+    }));
+    assert.equal(drawn.toggle, false, 'no branch switch: the app flag is the switch');
+    assert.deepEqual(drawn.rows, ['Not home', 'Not interested', 'Follow up', 'Appointment set', 'Do not knock']);
+    assert.deepEqual(drawn.line, ['label', 'color', 'icon', 'more'], 'label, colour, icon and ⋯ on one line');
+    assert.equal(drawn.grip, 'none', 'the grip takes the touch, not the scroll');
+    assert.deepEqual(drawn.tags, ['Conversation', 'Can become a lead', 'Requires appointment']);
+    assert.equal(drawn.select, 0, 'the icon is a menu, not a select');
+
+    // Drag Not home (mouse on the grip) below Follow up; then Up arrow on the focused grip moves Do not knock up one.
+    const grip = await page.locator('[data-cv-grip]').first().boundingBox();
+    const target = await page.locator('[data-cv-row]').nth(2).boundingBox();
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    await page.mouse.down();
+    for (let i = 1; i <= 12; i++) await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2 + (target.y + target.height / 2 + 8 - grip.y - grip.height / 2) * i / 12);
+    await page.mouse.up();
+    await page.waitForFunction(() => document.querySelector('[data-cv-row] [data-cv-k=label]').value === 'Not interested' && !document.querySelector('.cv-oe.is-dropping'), null, { timeout: 4000 })
+      .catch(async (error) => { throw new Error(`${error.message} ${JSON.stringify(await page.evaluate(() => ({ rows: [...document.querySelectorAll('[data-cv-row]')].map((li) => [li.querySelector('[data-cv-k=label]').value, li.className, li.style.translate]) })))} grip=${JSON.stringify(grip)} target=${JSON.stringify(target)}`); });
+    await page.locator('[data-cv-grip]').last().focus();
+    await page.keyboard.press('ArrowUp');
+
+    // Icon menu on the first row; ⋯ Delete on Appointment set (now last); tags on Not home.
+    await page.locator('[data-cv-menu-open=icon]').first().click();
+    await page.click('[data-cv-menu] [data-cv-pick-icon="fa-star"]');
+    await page.locator('[data-cv-row]').nth(4).locator('[data-cv-menu-open=more]').click();
+    await page.click('[data-cv-menu] [data-cv-remove]');
+    const notHome = page.locator('[data-cv-row]').nth(2);
+    await notHome.locator('[data-cv-menu-open=tags]').click();
+    await page.click('[data-cv-menu] [data-cv-tag-on=do_not_knock]');
+    await notHome.locator('[data-cv-menu-open=tags]').click();
+    await page.fill('[data-cv-menu] [data-cv-tag-new]', '  Flyer   left ');
+    await page.keyboard.press('Enter');
+    await page.locator('[data-cv-row]').nth(0).locator('[data-cv-tag-off=contact]').click();
+    await page.click('[data-cv-type=sales_appointment]');
+    await page.click('[data-cv-settings-form] [type=submit]');
+    await page.waitForFunction(() => !document.querySelector('.cv-panel.is-open [data-cv-settings-form]'));
+    const put = calls.find((call) => call.method === 'PUT' && call.path === '/config');
+    assert.ok(put, 'settings saved with PUT /config');
+    assert.equal('enabled' in put.body, false);
+    assert.deepEqual(put.body.appointment_type_ids, ['sales_appointment']);
+    assert.deepEqual(put.body.outcomes.map((o) => [o.id, o.order]), [['not_interested', 10], ['follow_up', 20], ['not_home', 30], ['do_not_knock', 40]]);
+    const saved = Object.fromEntries(put.body.outcomes.map((o) => [o.id, o]));
+    assert.equal(saved.not_interested.icon, 'fa-star');
+    assert.equal(saved.not_interested.contact, false);
+    assert.deepEqual([saved.not_home.do_not_knock, saved.not_home.tags], [true, ['Flyer left']]);
+    assert.equal('tags' in saved.follow_up, false, 'no own tags: none sent');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
