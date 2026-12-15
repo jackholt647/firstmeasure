@@ -491,6 +491,10 @@
   const isTransition = (entry) => arr(entry.moves).length > 0;
 
   // ---- The hover card (stages and edges) ----------------------------------------------------------------------------
+  /** Where a card or menu may be drawn: the CRM's content (below its header), then the whole CRM app, never the
+   * portal's side bar or a docked assistant beside it; the window when the overview is hosted elsewhere. */
+  const boundsOf = (el) => { const content = el.closest('.crm-content'); return [content, content?.closest('.crm-main')?.parentElement].filter(Boolean); };
+
   function cardController(root, ctxRef){
     // The card is drawn in the dashboard's popover layer (FirstMateDashboard.popover), above every tile, so it is never
     // cut off by the pipeline's tile.
@@ -512,7 +516,7 @@
       // An exit's card opens to its left, level with it, so it never covers the exits (and their expand buttons) below;
       // anything else, or an exit with no room to its left, opens below.
       const beside = anchor.matches('[data-ov-exit]');
-      const opened = pop = window.FirstMateDashboard.popover(anchor, card, { width: 300, from: root, placement: beside ? 'left' : 'below', align: beside ? 'start' : 'center', gap: beside ? 8 : 6, point, onClose: (reason) => {
+      const opened = pop = window.FirstMateDashboard.popover(anchor, card, { width: 300, from: root, placement: beside ? 'left' : 'below', align: beside ? 'start' : 'center', gap: beside ? 8 : 6, point, bounds: boundsOf(root), onClose: (reason) => {
         if (pop !== opened) return;
         const a = anchorEl; a?.removeAttribute('aria-expanded');
         clearTimeout(hideTimer); card = null; anchorEl = null; pop = null;
@@ -997,7 +1001,7 @@
       menu.addEventListener('click', onClick);
       menu.addEventListener('keydown', onMenuKey);
       menuFor = btn; btn.setAttribute('aria-expanded', 'true');
-      const opened = menuPop = window.FirstMateDashboard.popover(btn, menu, { from: host, align: 'start', onClose: (reason) => {
+      const opened = menuPop = window.FirstMateDashboard.popover(btn, menu, { from: host, align: 'start', bounds: boundsOf(host), onClose: (reason) => {
         if (menuPop !== opened) return;
         const b = menuFor; b?.setAttribute('aria-expanded', 'false');
         menu = null; menuFor = null; menuPop = null;
