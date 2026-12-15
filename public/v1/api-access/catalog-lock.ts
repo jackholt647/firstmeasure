@@ -110,7 +110,7 @@ function inputBreaks(before: Schema, after: Schema, at: string, out: string[]) {
 function outputBreaks(before: Schema, after: Schema, at: string, out: string[]) {
   const oldTypes = typesOf(before), newTypes = typesOf(after);
   if (oldTypes && (!newTypes || newTypes.some((type) => !hasType(oldTypes, type)))) out.push(`${at}: may now be ${newTypes ? newTypes.filter((type) => !hasType(oldTypes, type)).join("|") : "any type"}`);
-  if (after["x-fm-sensitive"] === true && before["x-fm-sensitive"] !== true) out.push(`${at}: newly sensitive (removed from what connections read)`);
+  if (after["x-fm-sensitive"] && !before["x-fm-sensitive"]) out.push(`${at}: newly sensitive (removed from what connections read)`);
   composite(before, after, at, out);
   const oldProps = asSchema(before.properties) || {}, newProps = asSchema(after.properties) || {};
   for (const [name, schema] of Object.entries(oldProps)) {

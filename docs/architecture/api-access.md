@@ -260,7 +260,7 @@ maximum or higher minimum (length, items, value), or a new one; a changed `patte
 
 What a caller **receives** (action output, export value and list items): everything the old schema promised must
 still hold. Incompatible: a field removed; a required field no longer required; a field that may now have another
-type (including `null`); a field newly marked `"x-fm-sensitive": true`, because connections stop receiving it.
+type (including `null`); a field newly marked sensitive (`"x-fm-sensitive"`), because connections stop receiving it.
 
 Either side: a changed `effect`, an export no longer listable, and any change inside `anyOf`, `oneOf`, `allOf`, `not`
 or `$ref` (the checker cannot prove those compatible). Moving an announced sunset earlier, or withdrawing a
