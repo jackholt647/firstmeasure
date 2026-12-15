@@ -235,3 +235,44 @@ test("the map links each catalog source to its routing; the assistant fills the 
   assert.deepEqual(open.renders.map((r: any) => [r.type, r.source_id, r.draft.branches[0].then.template_id, r.note]), [["source_routing_draft", "inspect", "sr_fix", "All of them."]]);
   assert.equal((await client.request("GET", `${api}/sources/inspect/routing`)).routing.revision, before, "nothing saved");
 });
+
+test("a source the catalog does not know (raw:<kind>) has routing too: read from the default, written as its own rule that catalog leads never match", async () => {
+  const { client, orgId, userId, api } = await setup();
+  // A sales pipeline, so its leads are opportunities on the map.
+  const { saveScopeTemplate, readScopeTemplate } = await import("../scopes/storage.js");
+  const current = await readScopeTemplate(orgId, "default", "sr_sale") as any;
+  await saveScopeTemplate(orgId, "default", { ...pipeline("sr_sale", [node("call"), node("visit", ["call"])]), category_ids: ["sales"], expected_version: Number(current.current_version || current.version) } as any, { publicationAuthorId: userId });
+  const { receiveLead } = await import("../leads/receive.js");
+  await receiveLead(orgId, { branch_id: "default", source: { kind: "referral", label: "Referral" } as never, contacts: [{ name: "Riley Referral", phone: nextTestPhone() }] as never });
+  const { drainWorkEvents } = await import("../work/engine.js");
+  await drainWorkEvents(); await drainWorkEvents();
+  const map = await client.request("POST", `${api}/map`, { collection: "opportunities", definition: {} });
+  const sale = map.pipelines.find((p: any) => p.template_id === "sr_sale");
+  const board = [...sale.sources, ...sale.sources.flatMap((s: any) => s.members || [])].find((s: any) => s.id === "raw:referral");
+  assert.ok(board, JSON.stringify(map.pipelines.map((p: any) => [p.template_id, p.sources.map((s: any) => [s.id, s.count])])));
+  assert.deepEqual(board.routing_ref, { source_id: "raw:referral", rule_id: "" });
+
+  const path = `${api}/sources/${encodeURIComponent("raw:referral")}`;
+  const read = (await client.request("GET", `${path}/routing`)).routing;
+  assert.deepEqual(read.source, { id: "raw:referral", label: "Referral", channel: "" });
+  assert.deepEqual(read.branches, [], "rules naming catalog sources or other kinds are not this source's");
+  assert.equal(read.default.from, "organization");
+  assert.equal(read.english, "When a new lead arrives from “Referral”: it starts “Sale”.");
+  assert.equal((await client.request("GET", `${path}/fields`)).recent_leads, 1);
+
+  const inspectBefore = (await client.request("GET", `${api}/sources/inspect/routing`)).routing.branches.map((b: any) => b.rule_id);
+  const saved = (await client.request("PUT", `${path}/routing`, { branches: [], default: { then: { entry: "scope", template_id: "sr_fix", stage_id: "scheduled" } }, expected_revision: read.revision })).routing;
+  assert.equal(saved.default.from, "source");
+  assert.equal(saved.english, "When a new lead arrives from “Referral”: it starts “Fix” at “Scheduled”.");
+  const { readIntakeRouting, matchIntakeRule } = await import("../scopes/router.js");
+  const routing = await readIntakeRouting(orgId, "default") as any;
+  const own = routing.rules.find((rule: any) => rule.id === saved.default.rule_id);
+  assert.deepEqual(own.formula.conditions.map((c: any) => [c.field, c.operator]), [["lead_source.kind", "equals"], ["lead_source.source_id", "is_missing"]]);
+  assert.equal(matchIntakeRule(routing, { lead_source: { kind: "referral" } } as never)?.id, own.id, "a referral with no catalog source goes there");
+  assert.notEqual(matchIntakeRule(routing, { lead_source: { kind: "referral", source_id: "mailer" } } as never)?.id, own.id, "a catalog source's referral does not");
+  assert.deepEqual((await client.request("GET", `${api}/sources/inspect/routing`)).routing.branches.map((b: any) => b.rule_id), inspectBefore, "a catalog source does not see the raw source's rule");
+  // Saved again unchanged: the same rule, nothing added.
+  const again = (await client.request("PUT", `${path}/routing`, asInput(saved))).routing;
+  assert.equal(again.default.rule_id, own.id);
+  assert.equal((await readIntakeRouting(orgId, "default") as any).rules.length, routing.rules.length);
+});
