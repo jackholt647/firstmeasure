@@ -79,6 +79,9 @@
       else {
         parts.push(`<span>${esc((globalThis.PlatformLanguage?.text("canvassing","m_66d8a4b428767b","New door") ?? "New door"))}</span>`);
         // A dropped pin can be dragged onto the right house before the first knock saves it.
+        // The address can be wrong (a neighbour's): a door already at it elsewhere is offered, never merged into.
+        const same = ctx.sameAddress;
+        if (door.draft && same?.id) parts.push(`<button type="button" class="cv-draft-same" data-cv-open-same="${esc(same.id)}"><i class="fas fa-location-dot" aria-hidden="true"></i>${esc(((values) => globalThis.PlatformLanguage?.text("canvassing","ui_draft_same","This address already has a door {distance} m away · Open it",values) ?? fmtText("This address already has a door {distance} m away · Open it",values))({ distance: same.distance }))}</button>`);
         if (door.draft) parts.push(`<span class="cv-draft-hint"><i class="fas fa-hand-pointer" aria-hidden="true"></i>${esc((globalThis.PlatformLanguage?.text("canvassing","ui_draft_hint","Drag the pin onto the right house") ?? "Drag the pin onto the right house"))}</span>`);
       }
       if (door.outcome_at) parts.push(`<span>${esc(when(door.outcome_at))}</span>`);
@@ -189,6 +192,8 @@
       if (event.target.closest('[data-cv-promote]')) { ctx.onPromote?.(details()); return; }
       if (event.target.closest('[data-cv-open-project]')) { ctx.onOpenProject?.(ctx.door?.project_id); return; }
       if (event.target.closest('[data-cv-archive]')) { ctx.onArchive?.(); return; }
+      const same = event.target.closest('[data-cv-open-same]');
+      if (same) { ctx.onOpenDoor?.(same.dataset.cvOpenSame); return; }
       const listState = event.target.closest('[data-cv-list-state]');
       if (listState && !listState.disabled) { ctx.onListEntry?.(listState.dataset.cvListState); return; }
       if (event.target.closest('[data-cv-list-next]')) { ctx.onNextDoor?.(); return; }

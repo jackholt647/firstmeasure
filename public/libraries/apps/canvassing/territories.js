@@ -1,7 +1,7 @@
 /* libraries/apps/canvassing/territories.js
  * Territories for managers (`you.can_manage`): the list, and the editor for one (name, kind turf or no-knock,
- * colour, who it is assigned to, dates). The outline is drawn on the map by tapping points (map-layer.js
- * startDrawing; Google's drawing library is deprecated). Everyone sees territories as outlined polygons.
+ * colour, who it is assigned to, dates). The outline is drawn on the map by tapping corners and edited by dragging them
+ * (map-layer.js startDrawing; Google's drawing library is deprecated). Everyone sees territories as outlined polygons.
  */
 (function(){
   const fmtText = (text, vars) => String(text).replace(/\{(\w+)\}/g, (match, name) => vars && vars[name] != null ? String(vars[name]) : match);
@@ -69,7 +69,7 @@
           <label class="cv-field"><span>${esc((globalThis.PlatformLanguage?.text("canvassing","m_949158d13efad4","Ends") ?? "Ends"))}</span><input type="date" name="ends_on" value="${esc(territory.ends_on || '')}"></label>
         </div>
         <div class="cv-meta">${esc(((values) => globalThis.PlatformLanguage?.text("canvassing","m_522acbb06cf714","{count} corners",values) ?? fmtText("{count} corners",values))({ count: points }))}
-          <button type="button" class="cv-link" data-cv-territory-redraw>${esc((globalThis.PlatformLanguage?.text("canvassing","m_6416cad4adb29f","Redraw the outline") ?? "Redraw the outline"))}</button></div>
+          <button type="button" class="cv-link" data-cv-territory-redraw>${esc(points >= 3 ? (globalThis.PlatformLanguage?.text("canvassing","ui_outline_edit_link","Edit the outline on the map") ?? "Edit the outline on the map") : (globalThis.PlatformLanguage?.text("canvassing","ui_outline_draw_link","Draw the outline on the map") ?? "Draw the outline on the map"))}</button></div>
         <div class="cv-row-actions">
           <button type="submit" class="cv-btn cv-btn-primary">${esc((globalThis.PlatformLanguage?.text("canvassing","m_f6794229bac78b","Save territory") ?? "Save territory"))}</button>
           <button type="button" class="cv-btn" data-cv-territory-cancel>${esc((globalThis.PlatformLanguage?.text("canvassing","m_cbef679b21abb4","Cancel") ?? "Cancel"))}</button>
@@ -77,10 +77,9 @@
         </div>
       </form>`;
     const form = body.querySelector('form');
-    const onSubmit = (event) => {
-      event.preventDefault();
+    const values = () => {
       const data = new FormData(form);
-      ctx.onSave?.({
+      return {
         name: String(data.get('name') || '').trim(),
         kind: data.get('kind') === 'no_knock' ? 'no_knock' : 'turf',
         color: safeColor(data.get('color')),
@@ -88,12 +87,13 @@
         assignee_refs: data.getAll('assignee').map((id) => `organization_user:${id}`),
         starts_on: String(data.get('starts_on') || ''),
         ends_on: String(data.get('ends_on') || '')
-      });
+      };
     };
+    const onSubmit = (event) => { event.preventDefault(); ctx.onSave?.(values()); };
     const onClick = (event) => {
       if (event.target.closest('[data-cv-territory-cancel]')) return ctx.onCancel?.();
       if (event.target.closest('[data-cv-territory-archive]')) return ctx.onArchive?.();
-      if (event.target.closest('[data-cv-territory-redraw]')) return ctx.onRedraw?.();
+      if (event.target.closest('[data-cv-territory-redraw]')) { const { polygon, ...typed } = values(); return ctx.onRedraw?.(typed); }
     };
     form.addEventListener('submit', onSubmit);
     body.addEventListener('click', onClick);

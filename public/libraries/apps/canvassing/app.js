@@ -31,7 +31,7 @@
   const fmtText = (text, vars) => String(text).replace(/\{(\w+)\}/g, (match, name) => vars && vars[name] != null ? String(vars[name]) : match);
   const runtime = window.FirstMateEmbeddableApps;
   const NS = window.FirstMateCanvassing = window.FirstMateCanvassing || {};
-  const STYLE_REV = '20261215-ui2';
+  const STYLE_REV = '20261215-ui3';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const PHONE = '(max-width: 820px)';
   const AREA_DEBOUNCE_MS = 350;
@@ -192,7 +192,7 @@
         <div class="cv-draw-bar" data-cv-draw hidden>
           <div class="cv-draw-text" data-cv-draw-text></div>
           <div class="cv-row-actions">
-            <button type="button" class="cv-btn" data-cv-draw-undo>${esc((globalThis.PlatformLanguage?.text("canvassing","m_2d9479a26b766c","Undo point") ?? "Undo point"))}</button>
+            <button type="button" class="cv-btn" data-cv-draw-undo disabled><i class="fas fa-rotate-left" aria-hidden="true"></i>${esc(L('ui_outline_undo', 'Undo'))}</button>
             <button type="button" class="cv-btn" data-cv-draw-cancel>${esc((globalThis.PlatformLanguage?.text("canvassing","m_cbef679b21abb4","Cancel") ?? "Cancel"))}</button>
             <button type="button" class="cv-btn cv-btn-primary" data-cv-draw-done disabled>${esc((globalThis.PlatformLanguage?.text("canvassing","m_8cb6b086a0e69c","Done") ?? "Done"))}</button>
           </div>
@@ -351,6 +351,7 @@
         if (S.panel && !S.panel.win && panel?.offsetWidth) insets.right = panel.offsetWidth + 34 + 56; // and the map buttons beside it
       }
       if (!$('[data-cv-dl-bar]').hidden) insets.bottom += 90;
+      if (!$('[data-cv-draw]').hidden) insets.bottom += 110;
       S.map.setInsets(insets);
     }
     function onResize(){ syncTabInk(); syncInsets(); }
@@ -859,8 +860,22 @@
         people: S.people, territory: territoryAt(current.door),
         onKnock, onSaveDetails, onPromote, onArchive: archiveDoor, onOpenProject: openProject,
         listEntry: listEntryFor(current.door?.id), listBusy: S.dlBusy, onListEntry: setListEntryState,
-        onNextDoor: goNextDoor, hasNextDoor: !!(S.dl && nextPendingId())
+        onNextDoor: goNextDoor, hasNextDoor: !!(S.dl && nextPendingId()),
+        sameAddress: sameAddressDoor(current.door), onOpenDoor: (id) => openDoorById(id)
       };
+    }
+
+    /** A dropped pin whose looked-up address already has a door further than a house away: that door, to offer opening. */
+    function sameAddressDoor(draft){
+      const address = String(draft?.address || '').trim().toLowerCase();
+      if (!draft?.draft || !address) return null;
+      let best = null;
+      for (const door of S.doors.values()) {
+        if (!door.id || String(door.address || '').trim().toLowerCase() !== address) continue;
+        const distance = NS.MapLayer.metresBetween({ lat: Number(door.lat), lng: Number(door.lng) }, { lat: Number(draft.lat), lng: Number(draft.lng) });
+        if (distance > 12 && (!best || distance < best.distance)) best = { id: door.id, distance: Math.round(distance) };
+      }
+      return best;
     }
 
     function openDoorPanel(door, options = {}){
@@ -987,7 +1002,14 @@
       const door = current.door;
       if (outcome.appointment && typeof NS.setAppointment === 'function') {
         try {
-          const result = await NS.setAppointment(door, { outcome, details, branchId: S.branch });
+          // A new door is saved before the booking opens: it takes the dropped pin's place and the panel becomes its own.
+          const adopt = (saved) => {
+            if (!saved?.id) return;
+            if (S.draft === door) { S.draft = null; S.map.setDraft?.(null, { adopt: true }); }
+            mergeDoors([saved]);
+            if (S.current === current && !current.door.id) { current.door = { ...current.door, ...saved }; S.panel.key = `door:${saved.id}`; current.knocksLoaded = true; }
+          };
+          const result = await NS.setAppointment(door, { outcome, details, branchId: S.branch, note: details?.note || '', device: deviceFix() || undefined, onDoorSaved: adopt });
           const doorId = result?.door?.id || door.id;
           if (!door.id && result?.door && S.draft === door) { S.draft = null; S.map.setDraft?.(null, { adopt: true }); }
           if (result?.door) mergeDoors([result.door]);
@@ -1571,10 +1593,13 @@
         key: `territory:${territory.id || 'new'}`,
         icon: 'fa-draw-polygon',
         title: territory.id ? (globalThis.PlatformLanguage?.text("canvassing","m_640c525d2de9d5","Edit territory") ?? "Edit territory") : (globalThis.PlatformLanguage?.text("canvassing","m_7b2d8d36994435","New territory") ?? "New territory"),
-        render: (body) => NS.Territories.editor(body, {
+        // The outline being made or edited stays on the map while its form is open.
+        onClose: () => S.map?.previewOutline?.(null),
+        render: (body) => { S.map?.previewOutline?.(territory.polygon || null, { hideId: territory.id || '', color: territory.color }); return NS.Territories.editor(body, {
           territory, people: S.team,
           onCancel: () => openTerritoryList(),
-          onRedraw: () => startDrawing(territory),
+          // What was typed in the form goes along and comes back with the outline.
+          onRedraw: (values) => startDrawing({ ...territory, ...(values || {}), polygon: territory.polygon || [] }),
           onArchive: async () => {
             if (!(await ask((globalThis.PlatformLanguage?.text("canvassing","m_1e221eaff3a55d","Archive this territory?") ?? "Archive this territory?")))) return;
             try { await api.territories.archive(S.org, territory.id, { branchId: S.branch }); toast((globalThis.PlatformLanguage?.text("canvassing","m_1a8bc5a78f6227","Territory archived") ?? "Territory archived"), territory.name || '', true); await loadTerritories(); openTerritoryList(); }
@@ -1591,31 +1616,56 @@
               openTerritoryList();
             } catch (error) { toast((globalThis.PlatformLanguage?.text("canvassing","m_e04e3d740d0f52","The territory was not saved") ?? "The territory was not saved"), error.message, false); }
           }
-        })
+        }); }
       });
     }
 
+    /**
+     * Drawing a new territory's outline, or editing an existing one's (its corners can be dragged, edges pulled out into
+     * new corners, corners removed with a double-click): map-layer.js startDrawing. The panel slides away while the
+     * outline is on the map and the editor comes back with it on Done.
+     */
     function startDrawing(territory){
-      closePanel({ quiet: true });
+      closePanel();
       const draft = { ...(territory || { kind: 'turf', color: NS.Territories.COLORS[0], assignee_refs: [] }) };
       S.drawing = draft;
-      const bar = $('[data-cv-draw]');
-      bar.hidden = false;
+      $('[data-cv-draw]').hidden = false;
       root.classList.add('is-drawing');
-      const update = (points) => {
-        $('[data-cv-draw-text]').textContent = points.length < 3 ? ((values) => globalThis.PlatformLanguage?.text("canvassing","m_4dac9aa607bf73","Tap the corners of the territory on the map ({count} so far).",values) ?? fmtText("Tap the corners of the territory on the map ({count} so far).",values))({ count: points.length }) : ((values) => globalThis.PlatformLanguage?.text("canvassing","m_c0ff36ed45ac3c","{count} corners. Tap Done when the outline is closed.",values) ?? fmtText("{count} corners. Tap Done when the outline is closed.",values))({ count: points.length });
-        $('[data-cv-draw-done]').disabled = points.length < 3;
+      syncInsets();
+      const update = (points, info = {}) => {
+        const count = points.length;
+        $('[data-cv-draw-text]').textContent = info.closed
+          ? L('ui_outline_edit', 'Drag a corner to move it, or the dot in the middle of an edge to add one. Double-click a corner to remove it.')
+          : count < 3
+            ? L('ui_outline_add', 'Click the map to add corners ({count} so far).', { count })
+            : L('ui_outline_close', '{count} corners. Click the first corner, or Done, to close the outline.', { count });
+        $('[data-cv-draw-done]').disabled = count < 3;
+        $('[data-cv-draw-undo]').disabled = !info.canUndo;
       };
-      S.map.startDrawing([], update);
+      const points = (draft.polygon || []).map(([lat, lng]) => ({ lat: Number(lat), lng: Number(lng) }));
+      S.map.startDrawing(points, update, { hideId: draft.id || '' });
+      if (points.length >= 3) S.map.fitPoints(points, { maxZoom: 18 });
+      document.addEventListener('keydown', onDrawKey, true);
+    }
+    function onDrawKey(event){
+      if (!S.drawing || event.defaultPrevented) return;
+      const target = event.target;
+      if (target?.closest?.('input,textarea,select,[contenteditable="true"]')) return;
+      const undo = (event.key === 'z' && (event.ctrlKey || event.metaKey) && !event.shiftKey) || event.key === 'Backspace' || event.key === 'Delete';
+      if (undo) { event.preventDefault(); S.map.undoDrawPoint(); return; }
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finishDrawing(false); return; }
+      if (event.key === 'Enter' && !$('[data-cv-draw-done]').disabled) { event.preventDefault(); finishDrawing(true); }
     }
     function finishDrawing(save){
       const draft = S.drawing;
       if (!draft) return;
+      document.removeEventListener('keydown', onDrawKey, true);
       const points = S.map.stopDrawing();
       S.drawing = null;
       $('[data-cv-draw]').hidden = true;
       root.classList.remove('is-drawing');
-      if (!save) { if (draft.id) openTerritoryEditor(draft); else openTerritoryList(); return; }
+      syncInsets();
+      if (!save) { if (draft.id || draft.name) openTerritoryEditor(draft); else openTerritoryList(); return; }
       openTerritoryEditor({ ...draft, polygon: points.map((p) => [Number(p.lat.toFixed(7)), Number(p.lng.toFixed(7))]) });
     }
 
@@ -1737,6 +1787,7 @@
       destroy(){
         if (S.destroyed) return;
         S.destroyed = true;
+        document.removeEventListener('keydown', onDrawKey, true);
         clearTimeout(S.areaTimer);
         S.areaAbort?.abort();
         stopLocation();

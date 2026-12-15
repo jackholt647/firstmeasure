@@ -259,6 +259,14 @@ export async function findDoorRow(db: SqlStore, orgId: string, branchId: string,
   return row ? doorFromRow(row) : null;
 }
 
+/** Every door of the branch with this place id or address key (oldest first): the doors a tap could be, before distance. */
+export async function doorsAtPlace(db: SqlStore, orgId: string, branchId: string, placeId: string, addressKey: string) {
+  const rows = placeId
+    ? await db.prepare("SELECT * FROM canvassing_doors WHERE organization_id=? AND branch_id=? AND (place_id=? OR address_key=?) ORDER BY created_at LIMIT 50").all(orgId, branchId, placeId, addressKey)
+    : await db.prepare("SELECT * FROM canvassing_doors WHERE organization_id=? AND branch_id=? AND address_key=? ORDER BY created_at LIMIT 50").all(orgId, branchId, addressKey);
+  return (rows as Row[]).map(doorFromRow);
+}
+
 export type DoorQuery = {
   branchId: string; bbox?: { south: number; west: number; north: number; east: number }; territoryId?: string; outcomeIds?: string[];
   userId?: string; since?: string; dueBy?: string; includeArchived?: boolean; ids?: string[]; limit: number;

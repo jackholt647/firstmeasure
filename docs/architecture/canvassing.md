@@ -42,8 +42,12 @@ PostgreSQL on dev and production), tables:
   (pending, knocked, skipped), knock_id, outcome_id, knocked_at, knocked_by, added_at`; one row per door and list.
 
 `address_key` is the lowercased address with punctuation and repeated spaces removed, or `@lat,lng` rounded to
-5 places (about a metre) when there is no address. A door is found by id, then by `place_id`, then by
-`address_key`. Doors are never deleted: archiving (`archived_at`) hides one.
+5 places (about a metre) when there is no address. A door is found by id; a tap on the map is the branch's door with
+the same `place_id` or `address_key` only when that door is within `SAME_DOOR_METRES` (12 m) of the tap, the nearest
+one. A looked-up address is often the neighbour's (several houses share one), so a match further away is another
+house: it gets its own door where it was tapped, and no door ever moves to where its address is thought to be
+(GP-640). A door-knocking list places a lead's door by its address alone (`findDoorRow`). Doors are never deleted:
+archiving (`archived_at`) hides one.
 
 The door's `outcome_id`, `outcome_at`, `knock_count` and `last_knock_user_id` are the latest knock's, written in the
 same transaction as the knock. A door's `revisit_after` is the knock date plus the outcome's `revisit_days`.
@@ -87,6 +91,7 @@ organization switch, and the branch enabled. Writes need CSRF. The branch is `br
 | `GET /doors?bbox=s,w,n,e` | app | doors in the area, max 2,000 (`truncated: true` past that); filters `outcome`, `user`, `territory_id`, `since`, `due=1` (revisit due), `include_archived=1` (managers) |
 | `GET /doors/:id` | app | `{ door, knocks }` (latest 100 knocks, newest first) |
 | `POST /knocks` | app | `{ door_id? , door?: { lat, lng, address, place_id }, outcome_id, note?, contact?: { name, phone, email }, device?: { lat, lng, accuracy_m }, at?, idempotency_key }` → `{ door, knock, duplicate }`; finds or makes the door |
+| `POST /doors` | app | `{ door: { lat, lng, address?, place_id? } }` → `{ door, created }` (201 when made): the door at that spot, found as a knock finds it or made there with no knock; the app saves a door this way before booking an appointment at it |
 | `PATCH /doors/:id` | the door's creator or `manage_canvassing` | `{ address?, notes?, do_not_knock?, revisit_after?, contact?: { name, phone, email }, expected_revision? }`; empty strings clear; a contact is matched or made and linked (`contact_id` in the answer) |
 | `DELETE /doors/:id` | `manage_canvassing` | archives |
 | `POST /doors/:id/promote` | app | the door becomes a lead through `receiveLead` (one lead per door; again answers the same project, `duplicate: true`) |
@@ -109,6 +114,9 @@ const answer = await FirstMateCanvassing.setAppointment(door, { outcome, branchI
 // { booked: true, event_id, project_id, door, knock } or { booked: false, project_id }
 ```
 
+0. A door tapped on the map and never knocked has no id yet: it is saved first, where it was tapped (`POST /doors`),
+   and `onDoorSaved(door)` lets the app turn the dropped pin into it. A door made offline (`door_local_`) waits for
+   its knocks to sync.
 1. A door with no lead is promoted (`POST /doors/:id/promote` with `force: true`): an appointment makes it a lead
    whatever its last outcome was.
 2. The platform's New appointment dialog (`FirstMateBooking.open({ orgId, projectId, lockProject: true, onBooked })`,
@@ -295,7 +303,14 @@ everything floats over it.
   The camera flies (the project map's path) and aims at the part of the map the tray and panel leave visible
   (`setInsets`).
 - **A new door:** a tap on the map drops a pin there. The person can drag it onto the right house (the address is
-  looked up again), and the first knock turns it into the door where it stands. Closing the panel takes the pin away.
+  looked up again), and the first knock turns it into the door where it stands (an appointment saves it first). It
+  stays where it was put: when its address already has a door further away, the panel offers to open that door
+  instead of merging. Closing the panel takes the pin away.
+- **Territory outlines** (`map-layer.js` `startDrawing`): the panel slides away and a bar at the bottom says what to
+  do. Clicks add corners, with a line following the pointer, and a click on the first corner closes the outline; an
+  existing territory opens closed. Every corner drags, the dot in the middle of an edge is pulled out into a new
+  corner, and a double-click (or right-click) removes one. Undo takes back the last change; Escape cancels, Enter is
+  Done. The outline stays on the map while its form is open (`previewOutline`).
 - **Loading doors:** doors are read for the area in view at any zoom (at most 2000 a read, which the count says).
   The outcome chips filter in the page, so their counts stay true. The camera opens where the person left it, else
   on the branch's doors; on a phone the first location fix wins.

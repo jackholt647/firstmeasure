@@ -102,6 +102,22 @@
     .cv-draft.is-leaving{pointer-events:none}
     .cv-draft.is-leaving .cv-pin-body{opacity:0;transform:scale(.35)}
 
+    /* The outline being drawn or edited: corners drag, edge handles pull out new corners (GP-640). */
+    .cv-outline{position:absolute;left:0;top:0;width:0;height:0;z-index:8}
+    .cv-vertex,.cv-midpoint{position:absolute;left:0;top:0;box-sizing:border-box;border-radius:50%;touch-action:none;cursor:grab;transition:scale .14s ease,box-shadow .14s ease,background .14s ease}
+    .cv-vertex::before,.cv-midpoint::before{content:"";position:absolute;inset:-9px;border-radius:50%}
+    .cv-vertex{width:16px;height:16px;margin:-8px 0 0 -8px;background:#fff;border:2.5px solid #111827;box-shadow:0 2px 6px rgba(15,23,42,.3)}
+    .cv-vertex:hover{scale:1.35;box-shadow:0 0 0 6px rgba(17,24,39,.14),0 2px 6px rgba(15,23,42,.3)}
+    .cv-vertex.is-dragging{scale:1.45;cursor:grabbing;background:#111827;box-shadow:0 0 0 8px rgba(17,24,39,.16),0 6px 14px rgba(15,23,42,.35)}
+    .cv-vertex.is-new{animation:cv-vertex-in .26s ${OVERSHOOT} both}
+    .cv-vertex.is-closer{background:var(--primary,#d93025);border-color:#fff;cursor:pointer;animation:cv-closer 1.4s ease-out infinite}
+    .cv-vertex.is-closer:hover{scale:1.5}
+    .cv-midpoint{width:12px;height:12px;margin:-6px 0 0 -6px;background:rgba(255,255,255,.75);border:2px solid rgba(17,24,39,.55);opacity:.85}
+    .cv-midpoint:hover{scale:1.4;opacity:1;background:#fff;border-color:#111827}
+    .is-dragging-corner .cv-midpoint{opacity:0;pointer-events:none}
+    .is-drawing-map .cv-pin,.is-drawing-map .cv-cluster{opacity:.35;pointer-events:none;transition:opacity .2s ease}
+    @keyframes cv-vertex-in{from{scale:0}to{scale:1}}
+    @keyframes cv-closer{0%{box-shadow:0 0 0 0 rgba(var(--primary-rgb,217,48,37),.55)}100%{box-shadow:0 0 0 12px rgba(var(--primary-rgb,217,48,37),0)}}
     @keyframes cv-pulse{0%{opacity:.5;transform:scale(.4)}100%{opacity:0;transform:scale(2.6)}}
     @keyframes cv-pin-pop{0%{transform:scale(1.3)}100%{transform:none}}
     @keyframes cv-tip-in{from{opacity:0;transform:translate(-50%,4px)}to{opacity:1;transform:translateX(-50%)}}
@@ -546,6 +562,7 @@
       syncClusterHot();
       positionDraft();
       positionLocation();
+      positionOutline();
     }
 
     function zoomToCluster(key){
@@ -586,36 +603,230 @@
       for (const [id, entry] of state.territories) if (!seen.has(id)) { entry.polygon.setMap(null); state.territories.delete(id); }
     }
 
-    /* ---------- Drawing a territory outline ---------- */
-    function startDrawing(points, onChange){
+    /* ---------- Drawing and editing a territory outline ----------
+     * startDrawing(points, onChange, { hideId }) — with fewer than 3 points the outline is open: a click on the map adds a
+     * corner and a line follows the pointer from the last one; a click on the first corner closes it. With 3 or more
+     * (an existing territory) it starts closed. Either way every corner can be dragged, the small handle in the middle
+     * of an edge is dragged out to add a corner there, and a double-click (or right-click) on a corner removes it.
+     * onChange(points, { closed }) after every change; undoDrawPoint() takes back the last change; stopDrawing() answers
+     * the points. hideId hides that territory's own outline while it is edited.
+     */
+    function startDrawing(points, onChange, options = {}){
       stopDrawing();
+      previewOutline(null);
       const g = window.google.maps;
-      state.drawing = { points: (points || []).slice(), onChange, line: new g.Polygon({ map: state.map, paths: [], strokeColor: '#111827', strokeWeight: 2, strokeOpacity: .95, fillColor: '#111827', fillOpacity: .08, clickable: false, zIndex: 5 }), dots: [] };
-      redrawOutline();
-      state.map.setOptions({ draggableCursor: 'crosshair' });
-    }
-    function addDrawPoint(point){ if (!state.drawing) return; state.drawing.points.push(point); redrawOutline(); }
-    function undoDrawPoint(){ if (!state.drawing) return; state.drawing.points.pop(); redrawOutline(); }
-    function redrawOutline(){
-      const drawing = state.drawing;
-      if (!drawing) return;
-      drawing.line.setPaths(drawing.points);
-      const g = window.google.maps;
-      while (drawing.dots.length > drawing.points.length) drawing.dots.pop().setMap(null);
-      drawing.points.forEach((point, index) => {
-        if (drawing.dots[index]) { drawing.dots[index].setCenter(point); return; }
-        drawing.dots[index] = new g.Circle({ map: state.map, center: point, radius: 2.5, strokeColor: '#111827', strokeWeight: 2, fillColor: '#fff', fillOpacity: 1, clickable: false, zIndex: 6 });
+      const list = (points || []).map((p) => ({ lat: Number(p.lat ?? p[0]), lng: Number(p.lng ?? p[1]) })).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+      const drawing = state.drawing = {
+        points: list, closed: list.length >= 3, onChange, history: [], hideId: String(options.hideId || ''), cursor: null, drag: null,
+        line: new g.Polygon({ map: state.map, paths: [], strokeColor: '#111827', strokeWeight: 2.5, strokeOpacity: .95, fillColor: '#111827', fillOpacity: .1, clickable: false, zIndex: 5 }),
+        rubber: new g.Polyline({ map: state.map, path: [], strokeOpacity: 0, clickable: false, zIndex: 5,
+          icons: [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: .8, strokeColor: '#111827', scale: 2.5 }, offset: '0', repeat: '10px' }] }),
+        els: [], mids: [], box: document.createElement('div'), moveListener: null
+      };
+      drawing.box.className = 'cv-outline';
+      if (state.layer?.div) state.layer.div.appendChild(drawing.box);
+      bindOutline(drawing);
+      drawing.moveListener = state.map.addListener('mousemove', (event) => {
+        if (state.drawing !== drawing || drawing.closed || drawing.drag) return;
+        drawing.cursor = { lat: event.latLng.lat(), lng: event.latLng.lng() };
+        drawRubber();
       });
-      drawing.onChange?.(drawing.points.slice());
+      const hidden = drawing.hideId && state.territories.get(drawing.hideId);
+      if (hidden) hidden.polygon.setMap(null);
+      // Quick clicks add corners: no double-click zoom while drawing (a double-click on a corner removes it).
+      state.map.setOptions({ draggableCursor: drawing.closed ? null : 'crosshair', disableDoubleClickZoom: true });
+      host.classList.add('is-drawing-map');
+      redrawOutline(true);
+    }
+    function remember(){ const d = state.drawing; if (d) { d.history.push({ points: d.points.map((p) => ({ ...p })), closed: d.closed }); if (d.history.length > 100) d.history.shift(); } }
+    function addDrawPoint(point){
+      const d = state.drawing;
+      if (!d || d.closed) return;
+      remember();
+      d.points.push(point);
+      redrawOutline(true);
+    }
+    function closeOutline(){
+      const d = state.drawing;
+      if (!d || d.closed || d.points.length < 3) return;
+      remember();
+      d.closed = true;
+      d.cursor = null;
+      state.map.setOptions({ draggableCursor: null });
+      redrawOutline(true);
+    }
+    function undoDrawPoint(){
+      const d = state.drawing;
+      if (!d) return;
+      const last = d.history.pop();
+      if (!last) return;
+      d.points = last.points; d.closed = last.closed;
+      state.map.setOptions({ draggableCursor: d.closed ? null : 'crosshair' });
+      redrawOutline(true);
+    }
+    function removeCorner(index){
+      const d = state.drawing;
+      if (!d || !d.points[index] || (d.closed && d.points.length <= 3)) return;
+      remember();
+      d.points.splice(index, 1);
+      if (d.points.length < 3) d.closed = false;
+      redrawOutline(true);
+    }
+    function drawRubber(){
+      const d = state.drawing;
+      if (!d) return;
+      const last = d.points[d.points.length - 1];
+      d.rubber.setPath(!d.closed && last && d.cursor ? [last, d.cursor] : []);
+    }
+    const midpoint = (a, b) => ({ lat: (a.lat + b.lat) / 2, lng: (a.lng + b.lng) / 2 });
+    /** Draws the outline and its handles; `changed` tells onChange. */
+    function redrawOutline(changed){
+      const d = state.drawing;
+      if (!d) return;
+      d.line.setPaths(d.points);
+      d.line.setOptions({ fillOpacity: d.closed ? .12 : .05 });
+      drawRubber();
+      // Corner handles, reused by index; the first one closes an open outline.
+      while (d.els.length > d.points.length) d.els.pop().remove();
+      d.points.forEach((point, index) => {
+        let el = d.els[index];
+        if (!el) {
+          el = d.els[index] = document.createElement('div');
+          el.className = 'cv-vertex is-new';
+          el.dataset.cvVertex = String(index);
+          d.box.appendChild(el);
+          setTimeout(() => el.classList.remove('is-new'), 260);
+        }
+        el.dataset.cvVertex = String(index);
+        const closer = !d.closed && index === 0 && d.points.length >= 3;
+        el.classList.toggle('is-closer', closer);
+        el.title = closer ? t('map_outline_close', 'Close the outline') : (d.closed && d.points.length <= 3 ? t('map_outline_drag', 'Drag to move') : t('map_outline_corner', 'Drag to move · double-click to remove'));
+      });
+      // Edge handles: one in the middle of every edge (the closing edge too once the outline is closed).
+      const edges = d.points.length < 2 ? 0 : (d.closed ? d.points.length : d.points.length - 1);
+      while (d.mids.length > edges) d.mids.pop().remove();
+      for (let index = 0; index < edges; index += 1) {
+        if (!d.mids[index]) {
+          const el = d.mids[index] = document.createElement('div');
+          el.className = 'cv-midpoint';
+          el.title = t('map_outline_add', 'Drag to add a corner');
+          d.box.appendChild(el);
+        }
+        d.mids[index].dataset.cvMid = String(index);
+      }
+      positionOutline();
+      if (changed) d.onChange?.(d.points.map((p) => ({ ...p })), { closed: d.closed, canUndo: d.history.length > 0 });
+    }
+    function positionOutline(){
+      const d = state.drawing;
+      const projection = state.layer?.getProjection?.();
+      if (!d || !projection) return;
+      if (!d.box.isConnected && state.layer?.div) state.layer.div.appendChild(d.box);
+      const px = (point) => projection.fromLatLngToDivPixel(new window.google.maps.LatLng(point.lat, point.lng));
+      d.points.forEach((point, index) => {
+        const p = px(point), el = d.els[index];
+        if (p && el) el.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px)`;
+      });
+      d.mids.forEach((el, index) => {
+        const a = d.points[index], b = d.points[(index + 1) % d.points.length];
+        const p = a && b ? px(midpoint(a, b)) : null;
+        if (p) el.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px)`;
+      });
+    }
+    function bindOutline(d){
+      const box = d.box;
+      window.google.maps.OverlayView.preventMapHitsAndGesturesFrom?.(box);
+      const pointAt = (drag, event) => {
+        const projection = state.layer?.getProjection?.();
+        const latLng = projection?.fromDivPixelToLatLng?.(new window.google.maps.Point(drag.x0 + event.clientX - drag.sx, drag.y0 + event.clientY - drag.sy));
+        return latLng ? { lat: latLng.lat(), lng: latLng.lng() } : null;
+      };
+      box.addEventListener('pointerdown', (event) => {
+        if (state.drawing !== d || (event.pointerType === 'mouse' && event.button !== 0)) return;
+        const vertex = event.target.closest('[data-cv-vertex]'), mid = event.target.closest('[data-cv-mid]');
+        if (!vertex && !mid) return;
+        event.stopPropagation();
+        event.preventDefault();
+        cancelCamera();
+        const el = vertex || mid;
+        const projection = state.layer?.getProjection?.();
+        const index = Number(vertex ? vertex.dataset.cvVertex : mid.dataset.cvMid);
+        const at = vertex ? d.points[index] : midpoint(d.points[index], d.points[(index + 1) % d.points.length]);
+        const origin = at && projection?.fromLatLngToDivPixel(new window.google.maps.LatLng(at.lat, at.lng));
+        if (!origin) return;
+        try { el.setPointerCapture(event.pointerId); } catch {}
+        d.drag = { id: event.pointerId, el, index, mid: !!mid, sx: event.clientX, sy: event.clientY, x0: origin.x, y0: origin.y, moving: false };
+      });
+      box.addEventListener('pointermove', (event) => {
+        const drag = d.drag;
+        if (!drag || drag.id !== event.pointerId) return;
+        event.stopPropagation();
+        if (!drag.moving) {
+          if (Math.hypot(event.clientX - drag.sx, event.clientY - drag.sy) < 3) return;
+          drag.moving = true;
+          remember();
+          // An edge handle pulled out becomes a corner between the two it joins.
+          if (drag.mid) { drag.index += 1; d.points.splice(drag.index, 0, midpoint(d.points[drag.index - 1], d.points[drag.index % d.points.length])); redrawOutline(false); }
+          d.els[drag.index]?.classList.add('is-dragging');
+          host.classList.add('is-dragging-corner');
+        }
+        const point = pointAt(drag, event);
+        if (!point) return;
+        d.points[drag.index] = point;
+        d.line.setPaths(d.points);
+        drawRubber();
+        positionOutline();
+      });
+      const end = (event) => {
+        const drag = d.drag;
+        if (!drag || drag.id !== event.pointerId) return;
+        event.stopPropagation();
+        d.drag = null;
+        try { drag.el.releasePointerCapture(event.pointerId); } catch {}
+        host.classList.remove('is-dragging-corner');
+        d.els.forEach((el) => el.classList.remove('is-dragging'));
+        if (drag.moving) { redrawOutline(true); return; }
+        // A click, not a drag: the first corner closes an open outline.
+        if (!drag.mid && drag.index === 0 && !d.closed && d.points.length >= 3) closeOutline();
+      };
+      box.addEventListener('pointerup', end);
+      box.addEventListener('pointercancel', end);
+      const remove = (event) => {
+        const vertex = event.target.closest('[data-cv-vertex]');
+        if (!vertex || state.drawing !== d) return;
+        event.preventDefault();
+        event.stopPropagation();
+        removeCorner(Number(vertex.dataset.cvVertex));
+      };
+      box.addEventListener('dblclick', remove);
+      box.addEventListener('contextmenu', remove);
+      box.addEventListener('click', (event) => event.stopPropagation());
+    }
+    /** previewOutline(points | null, { hideId, color }) — a territory's outline as it will be saved, shown while its form is open. */
+    function previewOutline(points, options = {}){
+      const old = state.preview;
+      if (old) { old.polygon.setMap(null); const hidden = old.hideId && state.territories.get(old.hideId); if (hidden && !state.drawing) hidden.polygon.setMap(state.map); state.preview = null; }
+      const path = (points || []).map((p) => ({ lat: Number(p.lat ?? p[0]), lng: Number(p.lng ?? p[1]) })).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+      if (!state.map || path.length < 3) return;
+      const color = safeColor(options.color || '#111827');
+      const hideId = String(options.hideId || '');
+      const hidden = hideId && state.territories.get(hideId);
+      if (hidden) hidden.polygon.setMap(null);
+      state.preview = { hideId, polygon: new window.google.maps.Polygon({ map: state.map, paths: path, strokeColor: color, strokeWeight: 2.5, strokeOpacity: .95, fillColor: color, fillOpacity: .14, clickable: false, zIndex: 4 }) };
     }
     function stopDrawing(){
-      const drawing = state.drawing;
-      if (!drawing) return [];
-      drawing.line.setMap(null);
-      drawing.dots.forEach((dot) => dot.setMap(null));
+      const d = state.drawing;
+      if (!d) return [];
+      d.line.setMap(null);
+      d.rubber.setMap(null);
+      d.moveListener?.remove();
+      d.box.remove();
       state.drawing = null;
-      state.map?.setOptions({ draggableCursor: null });
-      return drawing.points;
+      const hidden = d.hideId && state.territories.get(d.hideId);
+      if (hidden) hidden.polygon.setMap(state.map);
+      state.map?.setOptions({ draggableCursor: null, disableDoubleClickZoom: false });
+      host.classList.remove('is-drawing-map', 'is-dragging-corner');
+      return d.points;
     }
 
     /* ---------- The draft pin (a door being placed) ---------- */
@@ -877,13 +1088,14 @@
       for (const entry of state.markers.values()) clearTimeout(entry.popTimer);
       state.listeners.forEach((listener) => listener?.remove?.());
       for (const entry of state.territories.values()) entry.polygon.setMap(null);
+      state.preview?.polygon.setMap(null);
       state.layer?.setMap(null);
       canvas.remove();
     }
 
     return {
       ready, bbox, setOutcomes, upsertDoors, removeDoor, retainDoors, select, setHot, setTerritories, setListMarks,
-      startDrawing, undoDrawPoint, stopDrawing, isDrawing: () => !!state.drawing, setLocation, panTo, flyTo, fitPoints,
+      startDrawing, undoDrawPoint, stopDrawing, previewOutline, isDrawing: () => !!state.drawing, setLocation, panTo, flyTo, fitPoints,
       setInsets, setDraft, draftPoint: () => state.draft ? { ...state.draft.point } : null, cancelCamera, setMapType,
       mapType: () => state.mapType, map: () => state.map, markerCount: () => state.markers.size,
       markerFor: (id) => state.markers.get(String(id))?.el || null, destroy
@@ -901,5 +1113,5 @@
     return inside;
   }
 
-  NS.MapLayer = { create, ensureMaps, mapsReady, pointInPolygon, esc, safeColor, safeIcon };
+  NS.MapLayer = { create, ensureMaps, mapsReady, pointInPolygon, metresBetween, esc, safeColor, safeIcon };
 })();

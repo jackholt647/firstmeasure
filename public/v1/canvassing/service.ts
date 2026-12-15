@@ -21,7 +21,7 @@ import {
   CANVASSING_OUTCOMES_ID, CANVASSING_OUTCOMES_KIND, canvassingOutcomeListSchema, canvassingOutcomesSchema, sortOutcomes, type CanvassingOutcome
 } from "./outcomes.js";
 import {
-  canvassingStore, findDoorRow, importRecorded, insertDoor, insertKnock, insertTerritory, knockByIdempotencyKey, knockCountsByUser,
+  canvassingStore, doorsAtPlace, importRecorded, insertDoor, insertKnock, insertTerritory, knockByIdempotencyKey, knockCountsByUser,
   knocksForDoor, listTerritoryRows, pendingListEntriesForDoor, queryDoorRows, readDoorRow, readTerritoryRow, recordImport, setDoorListEntryState,
   updateDoor, updateTerritory, type Door, type DoorListEntry, type DoorQuery, type Knock, type Territory
 } from "./store.js";
@@ -281,6 +281,71 @@ async function appointmentEventFor(orgId: string, outcome: CanvassingOutcome, do
 }
 
 /**
+ * How close an existing door with the same place or address must be to a tap to be that door. A reverse-geocoded
+ * address is often the neighbour's (several houses can share one), so a match further away is a different house: it
+ * gets its own door where it was tapped, and no door ever moves to where the address is thought to be (GP-640).
+ */
+export const SAME_DOOR_METRES = 12;
+
+/** The nearest of the branch's doors with this place or address, if it is within SAME_DOOR_METRES of the point. */
+async function sameDoor(db: Parameters<typeof doorsAtPlace>[0], orgId: string, branchId: string, placeId: string, keyed: string, point: { lat: number; lng: number }) {
+  let best: Door | null = null, bestDistance = Infinity;
+  for (const door of await doorsAtPlace(db, orgId, branchId, placeId, keyed)) {
+    const distance = distanceMetres(door, point);
+    if (distance <= SAME_DOOR_METRES && distance < bestDistance) { best = door; bestDistance = distance; }
+  }
+  return best;
+}
+
+/**
+ * The door at a place (`{ lat, lng, address, place_id }`): the branch's door at that spot (same place or address and
+ * within SAME_DOOR_METRES), else a new one at the point given that is not saved yet (`revision: 0`; `saveNewDoor` saves it).
+ */
+async function doorAtPlace(ctx: PlatformAuthContext, db: ReturnType<typeof canvassingStore>, branchId: string, input: unknown): Promise<Door> {
+  const orgId = ctx.orgId;
+  const place = asObject(input);
+  const lat = coordinate(place.lat, "door.lat", 90), lng = coordinate(place.lng, "door.lng", 180);
+  const address = cleanText(place.address).slice(0, 300), placeId = cleanText(place.place_id).slice(0, 200);
+  const keyed = addressKey(address, lat, lng);
+  const found = await sameDoor(db, orgId, branchId, placeId, keyed, { lat, lng });
+  if (found && !doorVisible(ctx, found)) throw forbidden("canvassing_department_denied", "This door is outside your department view.");
+  if (found) return found;
+  const territory = territoryForPoint(await listTerritoryRows(orgId, branchId), { lat, lng });
+  const now = nowIso();
+  return {
+    id: generatedId("door"), organization_id: orgId, branch_id: branchId, lat, lng, address, address_key: keyed, place_id: placeId,
+    territory_id: territory?.id || "", outcome_id: "", outcome_at: "", knock_count: 0, last_knock_user_id: "", revisit_after: "", do_not_knock: false,
+    contact_ids: [], project_id: "", department_ids: relevantDepartmentContext(ctx).member_department_ids || [], notes: "", created_by: ctx.userId,
+    created_at: now, updated_at: now, archived_at: "", revision: 0
+  };
+}
+
+/** Saves a door `doorAtPlace` made, inside a transaction. Two reps making the same door at once: the second finds the first's. */
+async function saveNewDoor(tx: Parameters<typeof insertDoor>[0], door: Door): Promise<Door> {
+  const current = await sameDoor(tx, door.organization_id, door.branch_id, door.place_id, door.address_key, door);
+  if (current) return current;
+  const saved = { ...door, revision: 1 };
+  await insertDoor(tx, saved);
+  return saved;
+}
+
+/**
+ * Finds or makes the door at a place without a knock: a door tapped on the map is saved before an appointment is booked
+ * there (the booking needs the door's lead, `promoteDoor`), and the knock follows once the appointment is booked.
+ * Answers `created: false` when the branch already had a door there.
+ */
+export async function ensureDoor(ctx: PlatformAuthContext, branchId: string, input: JsonObject) {
+  const config = await requireCanvassing(ctx.orgId, branchId);
+  const db = canvassingStore();
+  const found = await doorAtPlace(ctx, db, branchId, input.door);
+  if (found.revision) return { door: publicDoor(found, config), created: false };
+  const saved = await db.transaction(async (tx) => saveNewDoor(tx, found), ctx.orgId);
+  const created = saved.id === found.id;
+  if (created) noteCanvassingChanged(ctx.orgId, branchId, { doors: [saved.id] });
+  return { door: publicDoor(saved, config), created };
+}
+
+/**
  * Records a knock at a door, finding or making the door. A knock sent again with the same idempotency key (an
  * offline replay) answers the first one with `duplicate: true` and changes nothing.
  */
@@ -308,22 +373,8 @@ export async function recordKnock(ctx: PlatformAuthContext, branchId: string, in
   if (doorId && !doorId.startsWith(LOCAL_DOOR_PREFIX)) door = await visibleDoor(ctx, doorId, branchId);
   let newDoor: Door | null = null;
   if (!door) {
-    const place = asObject(input.door);
-    const lat = coordinate(place.lat, "door.lat", 90), lng = coordinate(place.lng, "door.lng", 180);
-    const address = cleanText(place.address).slice(0, 300), placeId = cleanText(place.place_id).slice(0, 200);
-    const keyed = addressKey(address, lat, lng);
-    door = await findDoorRow(db, orgId, branchId, placeId, keyed);
-    if (door && !doorVisible(ctx, door)) throw forbidden("canvassing_department_denied", "This door is outside your department view.");
-    if (!door) {
-      const territory = territoryForPoint(await listTerritoryRows(orgId, branchId), { lat, lng });
-      newDoor = {
-        id: generatedId("door"), organization_id: orgId, branch_id: branchId, lat, lng, address, address_key: keyed, place_id: placeId,
-        territory_id: territory?.id || "", outcome_id: "", outcome_at: "", knock_count: 0, last_knock_user_id: "", revisit_after: "", do_not_knock: false,
-        contact_ids: [], project_id: "", department_ids: relevantDepartmentContext(ctx).member_department_ids || [], notes: "", created_by: ctx.userId,
-        created_at: now, updated_at: now, archived_at: "", revision: 0
-      };
-      door = newDoor;
-    }
+    door = await doorAtPlace(ctx, db, branchId, input.door);
+    if (!door.revision) newDoor = door;
   }
 
   const eventId = await appointmentEventFor(orgId, outcome, door, cleanText(input.event_id));
@@ -342,8 +393,7 @@ export async function recordKnock(ctx: PlatformAuthContext, branchId: string, in
     let current = newDoor ? null : await readDoorRow(tx, orgId, door!.id);
     if (newDoor) {
       // Two reps making the same door at once: the second finds the first's.
-      current = await findDoorRow(tx, orgId, branchId, newDoor.place_id, newDoor.address_key);
-      if (!current) { await insertDoor(tx, { ...newDoor, revision: 1 }); current = { ...newDoor, revision: 1 }; }
+      current = await saveNewDoor(tx, newDoor);
       knock.door_id = current.id;
       knock.distance_m = device ? Math.round(distanceMetres(device, current) * 10) / 10 : null;
     }

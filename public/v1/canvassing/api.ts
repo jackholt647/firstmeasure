@@ -11,7 +11,7 @@ import { requirePlatformAuth, type PlatformAuthContext } from "../platform/auth.
 import { badRequest, PlatformError } from "../platform/errors.js";
 import {
   CANVASSING_APP, archiveDoor, asObject, branchOf, canConfigureCanvassing, canManageCanvassing, cleanText, listDoors, listTerritories,
-  parseBbox, patchDoor, promoteDoor, readCanvassingConfig, readDoor, recordKnock, requireCanvassingAppFlag,
+  parseBbox, patchDoor, promoteDoor, readCanvassingConfig, readDoor, ensureDoor, recordKnock, requireCanvassingAppFlag,
   saveCanvassingConfig, saveTerritory, teamToday, type KnockInput
 } from "./service.js";
 import { addToDoorList, createDoorList, doorListAssignees, listDoorLists, patchDoorList, readDoorList, removeDoorListEntry, setDoorListEntry } from "./lists.js";
@@ -113,6 +113,14 @@ export const registerCanvassingApi: FastifyPluginAsync = async (app) => {
     const ctx = await session(request, true);
     const result = await recordKnock(ctx, branchFrom(request), body(request) as KnockInput);
     reply.code(result.duplicate ? 200 : 201);
+    return { ok: true, ...result };
+  });
+
+  // A door tapped on the map, saved before an appointment is booked there (canvassing.md, "Appointments at the door").
+  app.post("/organizations/:orgId/doors", async (request, reply) => {
+    const ctx = await session(request, true);
+    const result = await ensureDoor(ctx, branchFrom(request), body(request));
+    reply.code(result.created ? 201 : 200);
     return { ok: true, ...result };
   });
 
