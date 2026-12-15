@@ -160,7 +160,7 @@
       el.style.left = `${Math.round(left)}px`;
       el.style.top = `${Math.round(top)}px`;
       if (below && at.bottom + 6 + own.height > view.bottom) body.scrollBy?.({ top: at.bottom + 12 + own.height - view.bottom, behavior: reducedMotion() ? 'auto' : 'smooth' });
-      (el.querySelector('[aria-checked="true"]') || el.querySelector('[data-cv-tag-new]') || el.querySelector('button'))?.focus({ preventScroll: true });
+      (el.querySelector('[aria-checked="true"]') || el.querySelector('button'))?.focus({ preventScroll: true });
     }
     function menuRow(){ return menu ? rowOf(menu.key) : null; }
     function addTag(row, value){
@@ -236,8 +236,10 @@
     function endDrag(event){
       const d = drag;
       if (!d || event.pointerId !== d.pointer) return;
-      drag = null;
       cancelAnimationFrame(d.frame);
+      // Where the pointer let go decides the place, even when no frame ran since its last move (a quick flick).
+      if (event.type === 'pointerup') { d.y = event.clientY; place(); }
+      drag = null;
       d.grip.removeEventListener('pointermove', onDragMove);
       d.grip.removeEventListener('pointerup', endDrag);
       d.grip.removeEventListener('pointercancel', endDrag);
