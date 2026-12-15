@@ -1348,10 +1348,14 @@
       .fma-suggests{display:flex;flex-direction:column;gap:7px;margin-top:14px;}
       .fma-opener-replies{margin-top:auto;padding-top:10px;}
       .fma-opener-wait{visibility:hidden;}
-      /* GP-646: the Full Screen pill on the last question's line; the question shrinks (its words wrap) before the pill drops. */
-      .fma-opener-last{display:flex;flex-wrap:wrap;align-items:center;gap:7px;min-width:0;max-width:100%;}
+      /* GP-646: the Full Screen pill on the last question's line; the question shrinks (its words wrap) before the pill drops.
+         GP-652: the pill sits at the bottom right of the replies, level with the last question's bottom edge. */
+      .fma-opener-replies{align-self:stretch;max-width:none;}
+      .fma-opener-last{flex:1 1 auto;display:flex;flex-wrap:wrap;align-items:flex-end;gap:7px;min-width:0;max-width:100%;}
       .fma-opener-last>.fma-action{flex:1 1 9em;min-width:0;max-width:max-content;}
-      .fma-opener-last>.fma-large-pill{margin-left:0;}
+      .fma-opener-last>.fma-large-pill,.gx-faqs>.fma-large-pill{margin-left:auto;align-self:flex-end;}
+      /* GP-652: no divider between the greeting's replies and the message box. */
+      .fma-drawer[data-fma-opener-shown] .fma-composer{border-top:0;}
       .fma-suggest{border:1px solid #e4e7ec;border-radius:10px;background:#fff;padding:9px 12px;text-align:left;cursor:pointer;font:inherit;font-size:12.5px;font-weight:600;color:#344054;transition:background .15s ease,border-color .15s ease,transform .12s ease;}
       .fma-suggest:hover{background:#f9fafb;border-color:#98a2b3;transform:translateX(2px);}
       .fma-empty{color:#98a2b3;text-align:center;padding:22px 8px;font-weight:600;}
