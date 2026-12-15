@@ -129,7 +129,12 @@ test('shared picker rejects stale responses, books once, and public embeds retai
     await page.setViewportSize({width:390,height:844});
     assert.equal(await page.locator('dialog .fmle-calendar').isVisible(),false);
     assert.equal(await page.locator('dialog .fmle-mobile-days').isVisible(),true);
-    assert.deepEqual(await page.locator('dialog').boundingBox(),{x:0,y:0,width:390,height:844});
+    // A phone gets a tall bottom tray with rounded top corners, not a full screen (GP-662): top gap max(56px,12dvh).
+    await page.locator('dialog').evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
+    const tray=await page.locator('dialog').boundingBox();
+    assert.deepEqual({x:tray.x,width:tray.width,bottom:Math.round(tray.y+tray.height)},{x:0,width:390,bottom:844});
+    assert.ok(Math.abs(tray.y-Math.round(844*.12))<=1,`tray top ${tray.y}`);
+    assert.equal(await page.locator('dialog').evaluate(el=>getComputedStyle(el).borderTopLeftRadius),'18px');
     await page.setViewportSize({width:1100,height:850});
     if (process.env.BOOKING_SCREENSHOT) await page.screenshot({path:process.env.BOOKING_SCREENSHOT});
     await page.getByRole('button',{name:'Create event',exact:true}).click();
