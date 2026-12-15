@@ -11992,7 +11992,7 @@
       const id=button.dataset.appointmentDepartment;
       if(id==='sales')showSalesSchedule=!showSalesSchedule;else if(id==='production')showProductionSchedule=!showProductionSchedule;else if(id==='other')showOtherSchedule=!showOtherSchedule;else if(hiddenAppointmentDepartments.has(id))hiddenAppointmentDepartments.delete(id);else hiddenAppointmentDepartments.add(id);
       rememberShownSchedules();
-      render();
+      renderWithRowMotion();
     });
     bound.all('[data-department-group]').forEach(button=>button.onclick=()=>{
       const members=schedulingDepartments().filter(d=>d.group_id===button.dataset.departmentGroup);const hide=members.every(d=>departmentVisible(d.id));
@@ -12333,7 +12333,7 @@
       // The URL records exactly which chips are on (and survives reloads);
       // toggling a filter replaces the entry instead of stacking history.
       syncScheduleRoute({ scheduleType:typesValue }, { history:'replace', source:'schedule-type', ownedKeys:['scheduleType'] });
-      render();
+      renderWithRowMotion();
     }));
     bound.all('[data-new-appointment]').forEach(button => button.addEventListener('click', async (event) => {
       if (!canEditSchedule()) return;
@@ -12613,6 +12613,14 @@
     const page = (rootEl?.ownerDocument || document).body;
     page.classList.toggle('dash-open', !!body);
     page.classList.toggle('dash-schedule-mode', !!body?.classList.contains('schedule-mode'));
+  }
+  /* GP-645: turning Sales, Production or a department off or on in the Timeline or Routing: the rows that go fade and
+   * fold away, the rest slide into place and new rows fade in (PlatformScheduleView.animateRowChange). */
+  function renderWithRowMotion(){
+    const mountSelector = viewMode === 'gantt' ? '#dashGanttView' : viewMode === 'appointment_schedule' ? '#dashScheduleView' : '';
+    const animate = window.PlatformScheduleView?.animateRowChange;
+    if (!mountSelector || typeof animate !== 'function' || !dataLoaded) { render(); return; }
+    animate(() => rootEl?.querySelector(mountSelector), () => render());
   }
   function render(){
     if (!rootEl) return;
