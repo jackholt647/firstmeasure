@@ -465,8 +465,11 @@
         if (id === skip) continue;
         const a = before.get(id); if (!a) continue;
         const b = slot(inst.tile);
+        // Already easing to this very box (an update while it runs: the host's data arriving): let it finish.
+        const to = inst.tile._morphTo;
+        if (inst.tile._morph && to && Math.abs(to.left - b.left) < 1 && Math.abs(to.top - b.top) < 1 && Math.abs(to.width - b.width) < 1 && Math.abs(to.height - b.height) < 1) continue;
         const dx = a.left - b.left, dy = a.top - b.top;
-        if (a.width > 0 && a.height > 0 && b.width > 0 && b.height > 0 && (Math.abs(a.width - b.width) >= 1 || Math.abs(a.height - b.height) >= 1)) { morph(inst.tile, dx, dy, a.width / b.width, a.height / b.height); continue; }
+        if (a.width > 0 && a.height > 0 && b.width > 0 && b.height > 0 && (Math.abs(a.width - b.width) >= 1 || Math.abs(a.height - b.height) >= 1)) { inst.tile._morphTo = b; morph(inst.tile, dx, dy, a.width / b.width, a.height / b.height); continue; }
         if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
         const t = inst.tile;
         t.classList.remove('is-flip');
