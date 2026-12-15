@@ -421,6 +421,43 @@
 .crm-ov-card-words ul{margin:0;padding-left:16px}
 .crm-ov-card-head .fam-marks{flex:none}
 @media (prefers-reduced-motion:reduce){.crm-ov-bd,.crm-ov-bedge,.crm-ov-bhead{transition:none}}
+/* Edit mode (docs/architecture/crm-overview.md "Editing a pipeline"): the dashboard's insertion look, on the boards. */
+.crm-ov-boards.is-editing .crm-ov-bcol{position:relative}
+.crm-ov-gap{position:absolute;top:0;bottom:0;right:100%;width:var(--gap-w,44px);z-index:3;display:flex;align-items:center;justify-content:center;border:0;padding:0;background:none;cursor:copy;--ov-accent:var(--primary-readable,var(--primary,#d93025))}
+.crm-ov-gap::before{content:"";position:absolute;width:3px;top:6px;bottom:6px;left:calc(50% - 1.5px);border-radius:3px;background:var(--ov-accent);opacity:0;transform:scaleY(.2);transition:opacity .14s ease-out,transform .18s cubic-bezier(.2,.8,.2,1)}
+.crm-ov-gap>span,.crm-ov-par>button>span{position:relative;z-index:1;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:99px;background:var(--ov-accent);color:var(--on-primary,#fff);font-size:11px;box-shadow:0 0 0 2px var(--fm-surface,#fff),0 0 0 3px rgba(16,24,40,.1);opacity:0;transform:scale(.6);transition:opacity .14s ease-out,transform .18s cubic-bezier(.2,.8,.2,1)}
+.crm-ov-gap:hover::before,.crm-ov-gap:focus-visible::before{opacity:1;transform:none}
+.crm-ov-gap:hover>span,.crm-ov-gap:focus-visible>span{opacity:1;transform:none}
+.crm-ov-gap:focus-visible,.crm-ov-par>button:focus-visible{outline:none}
+.crm-ov-par{flex:none;height:0;margin-top:-8px;position:relative;z-index:3;--ov-accent:var(--primary-readable,var(--primary,#d93025))}
+.crm-ov-par>button{position:absolute;left:8px;right:8px;top:-4px;height:16px;display:flex;align-items:center;justify-content:center;border:0;padding:0;background:none;cursor:copy}
+.crm-ov-par>button::before{content:"";position:absolute;height:3px;left:0;right:0;top:calc(50% - 1.5px);border-radius:3px;background:var(--ov-accent);opacity:0;transform:scaleX(.2);transition:opacity .14s ease-out,transform .18s cubic-bezier(.2,.8,.2,1)}
+.crm-ov-bcol:hover>.crm-ov-par>button>span{opacity:.55;transform:scale(.85)}
+.crm-ov-par>button:hover::before,.crm-ov-par>button:focus-visible::before{opacity:1;transform:none}
+.crm-ov-par>button:hover>span,.crm-ov-par>button:focus-visible>span{opacity:1;transform:none}
+.crm-ov-bd-head.is-edit{cursor:default}
+.crm-ov-bd-head.is-edit .crm-ov-bd-title{width:100%}
+.crm-ov-bd-name{flex:1;min-width:0;font:inherit;font-weight:900;color:inherit;border:1px solid transparent;border-radius:6px;padding:1px 4px;margin:-2px -5px;background:none}
+.crm-ov-bd-name:hover{border-color:var(--crm-line-strong,#d0d5dd)}
+.crm-ov-bd-name:focus{outline:none;border-color:var(--primary-readable,var(--primary,#d93025));background:var(--fm-surface,#fff)}
+.crm-ov-bd-del{flex:none;border:0;background:none;padding:2px 4px;border-radius:6px;color:var(--crm-faint,#98a2b3);cursor:pointer;font-size:11px}
+.crm-ov-bd-del:hover,.crm-ov-bd-del:focus-visible{color:var(--fm-danger,#d92d20);background:var(--crm-hover,#f2f4f7);outline:none}
+.crm-ov-addauto{display:inline-flex;align-items:center;justify-content:center;gap:4px;border:1px dashed var(--crm-line-strong,#d0d5dd);border-radius:99px;background:none;color:var(--crm-muted,#667085);font:inherit;font-size:11px;padding:1px 7px;cursor:pointer;margin-left:auto}
+.crm-ov-addauto:hover,.crm-ov-addauto:focus-visible{border-style:solid;border-color:var(--primary-readable,var(--primary,#d93025));color:var(--primary-readable,var(--primary,#d93025));outline:none}
+.crm-ov-addauto.is-row{margin:4px 6px 6px auto}
+.crm-ov-ask{position:absolute;z-index:30;display:flex;flex-direction:column;gap:10px;padding:12px;font-size:12.5px;color:var(--fm-text,#101828);background:var(--fm-surface,#fff);border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:12px;box-shadow:0 16px 40px rgba(16,24,40,.18);animation:crm-ov-fade-in .15s ease-out both}
+.crm-ov-ask h4{margin:0;font-size:13px;font-weight:800}
+.crm-ov-ask p{margin:0;color:var(--crm-muted,#667085);line-height:1.4}
+.crm-ov-ask ul{margin:0;padding-left:16px;color:var(--crm-muted,#667085);max-height:120px;overflow:auto}
+.crm-ov-ask input{font:inherit;padding:6px 8px;border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:8px;background:var(--fm-surface,#fff);color:inherit}
+.crm-ov-ask input:focus{outline:none;border-color:var(--primary-readable,var(--primary,#d93025))}
+.crm-ov-ask label{display:flex;gap:8px;align-items:flex-start;cursor:pointer}
+.crm-ov-ask-actions{display:flex;justify-content:flex-end;gap:8px}
+.crm-ov-ask-actions button{font:inherit;font-weight:700;padding:6px 12px;border-radius:8px;border:1px solid var(--crm-line-strong,#d0d5dd);background:var(--fm-surface,#fff);color:inherit;cursor:pointer}
+.crm-ov-ask-actions button.is-primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
+.crm-ov-ask-actions button.is-danger{background:var(--fm-danger,#d92d20);border-color:var(--fm-danger,#d92d20);color:#fff}
+.crm-ov-ask-err{color:var(--fm-danger,#d92d20)!important}
+@media (prefers-reduced-motion:reduce){.crm-ov-gap::before,.crm-ov-gap>span,.crm-ov-par>button::before,.crm-ov-par>button>span{transition:none}}
 
 /* The hover / tap card */
 .crm-ov-card{position:absolute;z-index:30;max-height:340px;overflow:auto;padding:10px 12px;background:var(--fm-surface,#fff);border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:12px;box-shadow:0 16px 40px rgba(16,24,40,.18);font-size:12.5px;color:var(--crm-soft,#344054)}
@@ -530,6 +567,15 @@
       const result = typeof api?.map === 'function' ? await api.map(orgId, body) : await request(`/crm/organizations/${encodeURIComponent(orgId)}/map`, { method: 'POST', body });
       return result && Array.isArray(result.pipelines) ? result : null;
     } catch (_) { return null; }
+  }
+  /**
+   * A change to a pipeline's stages (insert, parallel, rename, remove; docs/architecture/crm-overview.md "Editing a
+   * pipeline"). With `preview: true` it writes nothing and says how many leads already in the pipeline it would touch.
+   */
+  async function stageWrite(orgId, body){
+    const api = window.PlatformAPI?.crm;
+    if (typeof api?.stages === 'function') return api.stages(orgId, body);
+    return request(`/crm/organizations/${encodeURIComponent(orgId)}/map/stages`, { method: 'POST', body });
   }
   const inventoryCache = new Map();
   /** The inventory entries of one pipeline (or every one for ''), cached for a minute. Only when automations_visible. */
@@ -1073,6 +1119,10 @@
     /** Where an opened hand-off goes now: 'right' (the chain scrolls sideways) or 'below' (decide()). */
     let mode = 'right', sized = null;
     const openBelow = () => mode === 'below';
+    // Edit mode: on by default for whoever /map says may edit a pipeline (`editable`); the ⋯ menu turns it off and on.
+    let editing = true, glideNext = false;
+    const canEdit = (p) => editing && !!p?.editable;
+    const anyEditable = () => levels().some((l) => !!l.p?.editable);
     /** Each level's sizes from its data alone: the narrowest it can be drawn, its least height and its channel. */
     function levelSizes(){
       if (sized) return sized;
@@ -1100,7 +1150,9 @@
     /** A board's automations by phase: two marks (when, then), the "when" and a short "then". Counts only when hidden. */
     function rowsHtml(list, total, owner, flat = false){
       const L = ctx.L, esc = escHtml, M = Marks(), PH = PHASES();
-      if (!list.length) return total ? `<p class="crm-ov-bd-none"><i class="fas fa-bolt" aria-hidden="true"></i>${esc(autoCount(L, total))}</p>` : `<p class="crm-ov-bd-none is-empty">${esc(L('ov_no_automations', 'No automations here'))}</p>`;
+      // Edit mode: a + opens the automation editor for this stage (and the phase, where there is one).
+      const add = (phase, row) => owner?.stageId && canEdit(owner.p) && text(owner.p.template_id) ? `<button type="button" class="crm-ov-addauto${row ? ' is-row' : ''}" data-ov-add-auto="${esc([text(owner.p.template_id), owner.stageId, phase].join('|'))}" title="${esc(L('ov_add_automation', 'Add an automation'))}" aria-label="${esc(L('ov_add_automation', 'Add an automation'))}"><i class="fas fa-plus" aria-hidden="true"></i>${row ? esc(L('ov_add_automation_short', 'Automation')) : ''}</button>` : '';
+      if (!list.length) return total ? `<p class="crm-ov-bd-none"><i class="fas fa-bolt" aria-hidden="true"></i>${esc(autoCount(L, total))}${add('')}</p>` : `<p class="crm-ov-bd-none is-empty">${esc(L('ov_no_automations', 'No automations here'))}${add('')}</p>`;
       return ['enter', 'during', 'exit'].map((ph) => {
         const items = list.filter((a) => (PH[a.phase] ? a.phase : 'during') === ph);
         if (!items.length) return '';
@@ -1109,11 +1161,11 @@
           const when = text(a.when) || text(obj(a.trigger).label), short = then[0] || text(a.title) || when;
           return `<button type="button" class="crm-ov-bd-row${a.enabled === false ? ' is-off' : ''}" data-ov-auto="${n}" aria-haspopup="dialog">${M ? M.html(a, L) : ''}<span class="crm-ov-bd-row-text"><small>${esc(when)}</small><b>${esc(short)}${then.length > 1 ? `<em>+${then.length - 1}</em>` : ''}</b></span></button>`;
         }).join('')}</div>`;
-      }).join('');
+      }).join('') + add('', true);
     }
     function stageBoardHtml(p, s, k){
-      const L = ctx.L, esc = escHtml, total = Number(obj(s.automations).total) || 0, won = s === wonStageOf(p), w = obj(s.won);
-      return `<div class="crm-ov-bd${k ? ' is-linked' : ''}${won ? ' is-won' : ''}" data-ov-stage="${esc(s.id)}" data-ov-board="st:${esc(PRE(k) + s.id)}" style="--stage-color:${esc(won ? OUTCOME_COLORS.won : safeColor(s.color))}"><button type="button" class="crm-ov-bd-head" data-ov-stage="${esc(s.id)}" aria-haspopup="dialog"><span class="crm-ov-bd-title">${faIcon(s.icon, '') ? `<i class="fas ${esc(faIcon(s.icon, ''))}" aria-hidden="true"></i>` : ''}<span>${esc(s.title)}</span></span><span class="crm-ov-bd-stats"><b>${countHtml(s.count, k > 0)}</b>${s.avg_days_in_stage != null ? `<span><i class="fas fa-hourglass-half" aria-hidden="true"></i>${esc(L('ov_days_short', '{n}d', { n: s.avg_days_in_stage }))}</span>` : ''}${won && w.count_30d != null ? `<span class="crm-ov-bd-won" title="${esc(L('ov_won_30d', '{n} won in the last 30 days', { n: Number(w.count_30d) || 0 }))}"><i class="fas fa-trophy" aria-hidden="true"></i>${esc(L('ov_won_30d_short', '{n} in 30 days', { n: Number(w.count_30d) || 0 }))}</span>` : ''}${bolt(total)}</span></button><div class="crm-ov-bd-list">${rowsHtml(arr(s.automation_list), total, { p, stageId: s.id, color: s.color })}</div></div>`;
+      const L = ctx.L, esc = escHtml, total = Number(obj(s.automations).total) || 0, won = s === wonStageOf(p), w = obj(s.won), ed = canEdit(p);
+      return `<div class="crm-ov-bd${k ? ' is-linked' : ''}${won ? ' is-won' : ''}" data-ov-stage="${esc(s.id)}" data-ov-board="st:${esc(PRE(k) + s.id)}" style="--stage-color:${esc(won ? OUTCOME_COLORS.won : safeColor(s.color))}">${ed ? `<div class="crm-ov-bd-head is-edit" data-ov-stage="${esc(s.id)}">` : `<button type="button" class="crm-ov-bd-head" data-ov-stage="${esc(s.id)}" aria-haspopup="dialog">`}<span class="crm-ov-bd-title">${faIcon(s.icon, '') ? `<i class="fas ${esc(faIcon(s.icon, ''))}" aria-hidden="true"></i>` : ''}${ed ? `<input class="crm-ov-bd-name" data-ov-rename="${esc(`${k}|${s.id}`)}" value="${esc(s.title)}" aria-label="${esc(L('ov_stage_name', 'Stage name'))}" spellcheck="false"><button type="button" class="crm-ov-bd-del" data-ov-remove="${esc(`${k}|${s.id}`)}" title="${esc(L('ov_stage_remove', 'Remove this stage'))}" aria-label="${esc(L('ov_stage_remove_named', 'Remove {name}', { name: s.title }))}"><i class="fas fa-trash-can" aria-hidden="true"></i></button>` : `<span>${esc(s.title)}</span>`}</span><span class="crm-ov-bd-stats"><b>${countHtml(s.count, k > 0)}</b>${s.avg_days_in_stage != null ? `<span><i class="fas fa-hourglass-half" aria-hidden="true"></i>${esc(L('ov_days_short', '{n}d', { n: s.avg_days_in_stage }))}</span>` : ''}${won && w.count_30d != null ? `<span class="crm-ov-bd-won" title="${esc(L('ov_won_30d', '{n} won in the last 30 days', { n: Number(w.count_30d) || 0 }))}"><i class="fas fa-trophy" aria-hidden="true"></i>${esc(L('ov_won_30d_short', '{n} in 30 days', { n: Number(w.count_30d) || 0 }))}</span>` : ''}${bolt(total)}</span>${ed ? '</div>' : '</button>'}<div class="crm-ov-bd-list">${rowsHtml(arr(s.automation_list), total, { p, stageId: s.id, color: s.color })}</div></div>`;
     }
     function pipelineName(id){ return [...arr(ctx.map?.pipelines), ...arr(ctx.map?.linked)].find((q) => text(q.template_id) === text(id))?.label || ''; }
     function sourceHtml(s){
@@ -1149,15 +1201,21 @@
         // Below, the line to the next level runs down the right edge in an edge lane: the level moves inward by it.
         const inset = below && lv[k + 1] ? Router().edgeInset(1) : 0, min = levelMin(g, plan) + inset; mins.push(min);
         const html = (x) => x.kind === 'source' ? sourceHtml(x.it) : x.kind === 'stage' ? stageBoardHtml(l.p, x.it, k) : outcomeHtml(lv, k, x.it);
+        const ed = canEdit(l.p), firstStage = (c) => c?.find((x) => x.kind === 'stage')?.it;
         const parts = g.groups.map((c, i) => {
           const cls = c[0].kind === 'source' ? ' is-sources' : c.some((x) => x.kind === 'outcome') ? ` is-outcomes${c.some((x) => x.kind === 'stage') ? ' has-won' : ''}` : '';
-          return `<div class="crm-ov-bcol${cls}"${i ? ` style="margin-left:${plan.gutter(i)}px"` : ''}>${c.map(html).join('')}</div>`;
+          // Edit mode: a + in the gap before a stage column (or after the last one) inserts a stage there; a + under a
+          // stage adds one beside it (a parallel stage, in the same column).
+          const after = firstStage(g.groups[i - 1]), before = firstStage(c);
+          const gap = ed && i && (after || before) ? `<button type="button" class="crm-ov-gap" style="--gap-w:${plan.gutter(i)}px" data-ov-insert="${escHtml([k, text(after?.id), text(before?.id)].join('|'))}" aria-label="${escHtml(ctx.L('ov_insert_stage', 'Add a stage here'))}" title="${escHtml(ctx.L('ov_insert_stage', 'Add a stage here'))}"><span><i class="fas fa-plus" aria-hidden="true"></i></span></button>` : '';
+          const item = (x) => html(x) + (ed && x.kind === 'stage' && x.it !== g.won ? `<div class="crm-ov-par"><button type="button" data-ov-parallel="${escHtml(`${k}|${x.it.id}`)}" aria-label="${escHtml(ctx.L('ov_parallel_stage', 'Add a stage beside {name}', { name: x.it.title }))}" title="${escHtml(ctx.L('ov_parallel_stage', 'Add a stage beside {name}', { name: x.it.title }))}"><span><i class="fas fa-plus" aria-hidden="true"></i></span></button></div>` : '');
+          return `<div class="crm-ov-bcol${cls}"${i ? ` style="margin-left:${plan.gutter(i)}px"` : ''}>${gap}${c.map(item).join('')}</div>`;
         });
         return `<div class="crm-ov-seg crm-ov-bseg" data-ov-level="${k}" data-ov-seg="${escHtml(`${k}|${text(l.p.template_id) || l.p.id}`)}" style="--bd-min:${min}px;--bd-h:${Math.max(levelHeight(g), levelMinHeight(g))}px;--bd-minh:${levelMinHeight(g)}px;--bd-ch:${plan.channel}px${inset ? `;padding-right:${inset}px` : ''}">${k ? seamHtml(l.p) : ''}${parts.join('')}</div>`;
       });
       // To the right, the levels keep one row and the widget scrolls sideways once they are wider than it.
       const width = below ? Math.max(...mins) : mins.reduce((n, m) => n + m, 0) + (mins.length - 1) * 44;
-      return `<div class="crm-ov-scroll crm-ov-boards-scroll"><div class="crm-ov-surface crm-ov-boards ${below ? 'is-below' : 'is-across'}${lv.length > 1 ? ' is-open' : ''}" style="--bd-col:${BOARD_MIN}px;--bd-src:${SOURCE_MIN}px;min-width:${width + 4}px">${segs.join('')}<svg class="crm-ov-arrows" aria-hidden="true"></svg></div></div>`;
+      return `<div class="crm-ov-scroll crm-ov-boards-scroll"><div class="crm-ov-surface crm-ov-boards ${below ? 'is-below' : 'is-across'}${lv.length > 1 ? ' is-open' : ''}${lv.some((l) => canEdit(l.p)) ? ' is-editing' : ''}" style="--bd-col:${BOARD_MIN}px;--bd-src:${SOURCE_MIN}px;min-width:${width + 4}px">${segs.join('')}<svg class="crm-ov-arrows" aria-hidden="true"></svg></div></div>`;
     }
     /** A box in the surface's coordinates, from layout offsets (a board mid-glide is measured where it lands). */
     function offsetBox(el, surface){
@@ -1709,6 +1767,8 @@
       if (boardMode) { const sc = host.querySelector('.crm-ov-boards-scroll'); if (sc) { sc.scrollLeft = keepLeft; sc.scrollTop = keepTop; } }
       host.dataset.ovStyle = style;
       if (host.dataset.ovOpen !== mode) host.dataset.ovOpen = mode;
+      const editable = anyEditable() ? (editing ? 'on' : 'off') : '';
+      if ((host.dataset.ovEdit || '') !== editable) { if (editable) host.dataset.ovEdit = editable; else delete host.dataset.ovEdit; }
       drawnArrows = '';
       const surface = host.querySelector('.crm-ov-surface');
       if (boardMode && surface && fitBoards(surface)) { render(fresh, true); return; }
@@ -1804,8 +1864,9 @@
     const hoverable = () => window.matchMedia?.('(hover: hover)').matches !== false;
     function onOver(event){ if (menu) return; const el = hit(event); if (!el || !hoverable()) return; emphasize(el); card.keep(); const m = modelFor(el); if (m) card.open(el, m, { x: event.clientX, y: event.clientY }); }
     function onOut(event){ const el = hit(event); if (el && !el.contains(event.relatedTarget)) { if (!hit({ target: event.relatedTarget || host })) emphasize(null); card.soon(); } }
-    function onFocus(event){ if (event.target.closest('.crm-ov-xmenu')) return; const el = hit(event); if (!el) return; emphasize(el); const m = modelFor(el); if (m) card.open(el, m); }
+    function onFocus(event){ if (event.target.closest('.crm-ov-xmenu, [data-ov-rename], [data-ov-remove], [data-ov-insert], [data-ov-parallel], [data-ov-add-auto]')) return; const el = hit(event); if (!el) return; emphasize(el); const m = modelFor(el); if (m) card.open(el, m); }
     function onClick(event){
+      if (onEditClick(event)) return;
       if (event.target.closest('[data-ov-prev]')) { const n = pipelines().length; index = (index - 1 + n) % n; chain = []; render(); return; }
       if (event.target.closest('[data-ov-next]')) { index = (index + 1) % pipelines().length; chain = []; render(); return; }
       const item = event.target.closest('[data-ov-xitem]');
@@ -1834,13 +1895,113 @@
       const m = modelFor(el); if (m) card.open(el, m, event.detail ? { x: event.clientX, y: event.clientY } : undefined);
     }
     function onKey(event){
+      const name = event.target.closest?.('[data-ov-rename]');
+      if (name && event.key === 'Enter') { event.preventDefault(); name.blur(); return; }
+      if (name && event.key === 'Escape') { name.value = name.defaultValue; name.blur(); return; }
       if (event.key === 'Escape' && card.anchor) { const a = card.anchor; card.close(); a.focus?.(); }
     }
+    // ---- Edit mode ---------------------------------------------------------------------------------------------------
+    /** Edit mode's clicks; true when one was handled. */
+    function onEditClick(event){
+      const t = event.target;
+      if (t.closest('[data-ov-rename]')) { card.close(); return true; }
+      const ins = t.closest('[data-ov-insert]');
+      if (ins) { const [k, after, before] = ins.dataset.ovInsert.split('|'); askName(ins, Number(k), after ? { op: 'insert', after_stage_id: after } : { op: 'insert', before_stage_id: before }); return true; }
+      const par = t.closest('[data-ov-parallel]');
+      if (par) { const [k, id] = par.dataset.ovParallel.split('|'); askName(par, Number(k), { op: 'parallel', beside_stage_id: id }); return true; }
+      const del = t.closest('[data-ov-remove]');
+      if (del) { const [k, id] = del.dataset.ovRemove.split('|'); askRemove(del, Number(k), id); return true; }
+      const add = t.closest('[data-ov-add-auto]');
+      if (add) { const [template, stage, phase] = add.dataset.ovAddAuto.split('|'); openEditor({ scope_template_id: template, stage_id: stage, ...(phase ? { phase } : {}) }); return true; }
+      const row = t.closest('[data-ov-auto]'), rec = row && autoRows[Number(row.dataset.ovAuto)];
+      if (rec && canEdit(rec.p) && text(rec.a?.ref)) { openEditor({ ref: text(rec.a.ref) }, rec.a); return true; }
+      return false;
+    }
+    function onRename(event){
+      const input = event.target.closest?.('[data-ov-rename]'); if (!input) return;
+      const title = input.value.trim(), [k, id] = input.dataset.ovRename.split('|');
+      if (!title) { input.value = input.defaultValue; return; }
+      if (title === input.defaultValue) return;
+      write(input, Number(k), { op: 'rename', stage_id: id, title }).then((ok) => { if (!ok) input.value = input.defaultValue; });
+    }
+    /** The automation editor (automation-editor.js), for a stage or one automation; the map is read again after a save. */
+    function openEditor(target, entry){
+      card.close();
+      const AE = window.FirstMateAutomationEditor;
+      if (!AE?.open) { ctx.openAutomations?.(target.ref ? {} : { template_id: target.scope_template_id, stage_id: target.stage_id }); return; }
+      AE.open({ organizationId: ctx.orgId, target, ...(entry ? { entry } : {}), onSaved: () => reread() });
+    }
+    function reread(){ glideNext = true; return Promise.resolve(ctx.reloadMap?.()); }
+    /** A small panel by the control: the dashboard's popover (a tray on a phone, through the same layer). */
+    function ask(anchor, html, wire){
+      card.close();
+      const el = document.createElement('div'); el.className = 'crm-ov-ask'; el.innerHTML = html;
+      return new Promise((resolve) => {
+        let done = false;
+        const finish = (v) => { if (done) return; done = true; pop?.close?.(); resolve(v); };
+        const pop = window.FirstMateDashboard?.popover?.(anchor, el, { width: 300, from: host, placement: 'below', align: 'center', bounds: boundsOf(host), onClose: () => finish(null) });
+        if (!pop) { resolve(null); return; }
+        wire(el, finish);
+      });
+    }
+    function askName(anchor, k, op){
+      const L = ctx.L, esc = escHtml;
+      ask(anchor, `<h4>${esc(op.op === 'parallel' ? L('ov_parallel_title', 'New stage beside this one') : L('ov_insert_title', 'New stage'))}</h4><input type="text" data-ov-ask-name placeholder="${esc(L('ov_stage_name', 'Stage name'))}" aria-label="${esc(L('ov_stage_name', 'Stage name'))}"><div class="crm-ov-ask-actions"><button type="button" data-ov-ask-no>${esc(L('ov_cancel', 'Cancel'))}</button><button type="button" class="is-primary" data-ov-ask-yes>${esc(L('ov_add_stage', 'Add stage'))}</button></div>`, (el, finish) => {
+        const input = el.querySelector('[data-ov-ask-name]'), go = () => { const title = input.value.trim(); if (title) finish(title); else input.focus(); };
+        el.querySelector('[data-ov-ask-yes]').addEventListener('click', go);
+        el.querySelector('[data-ov-ask-no]').addEventListener('click', () => finish(null));
+        input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+        setTimeout(() => input.focus(), 0);
+      }).then((title) => { if (title) write(anchor, k, { ...op, title }); });
+    }
+    function askRemove(anchor, k, id){
+      const L = ctx.L, esc = escHtml, s = stageById(levels()[k]?.p || {}, id); if (!s) return;
+      ask(anchor, `<h4>${esc(L('ov_remove_title', 'Remove {name}?', { name: s.title }))}</h4><p>${esc(L('ov_remove_body', 'The stage leaves this pipeline, with the automations that act in it.'))}</p><div class="crm-ov-ask-actions"><button type="button" data-ov-ask-no>${esc(L('ov_cancel', 'Cancel'))}</button><button type="button" class="is-danger" data-ov-ask-yes>${esc(L('ov_remove', 'Remove'))}</button></div>`, (el, finish) => {
+        el.querySelector('[data-ov-ask-yes]').addEventListener('click', () => finish(true));
+        el.querySelector('[data-ov-ask-no]').addEventListener('click', () => finish(false));
+        setTimeout(() => el.querySelector('[data-ov-ask-no]').focus(), 0);
+      }).then((yes) => { if (yes) write(anchor, k, { op: 'remove', stage_id: id }); });
+    }
+    /**
+     * One stage write: asked first what it would do (preview), then, when leads already in the pipeline would be
+     * affected, "Also apply to the N leads already in this pipeline?" (No unless ticked; Jack, 2026-12-15); written;
+     * then the map is read again and the boards glide to their places. Resolves true when it was written.
+     */
+    async function write(anchor, k, op){
+      const L = ctx.L, esc = escHtml, p = levels()[k]?.p, template_id = text(p?.template_id);
+      if (!p || !template_id) return false;
+      const body = { template_id, ...op };
+      let preview = null;
+      try { preview = await stageWrite(ctx.orgId, { ...body, preview: true }); } catch (_) { preview = null; }
+      const n = Number(preview?.leads_affected) || 0;
+      let apply = false;
+      if (n > 0) {
+        const choice = await ask(anchor, `<h4>${esc(L('ov_apply_title', 'Also apply to the {n} leads already in this pipeline?', { n }))}</h4>${arr(preview.summary).length ? `<ul>${arr(preview.summary).slice(0, 8).map((x) => `<li>${esc(text(x))}</li>`).join('')}</ul>` : ''}<label><input type="checkbox" data-ov-ask-apply><span>${esc(L('ov_apply_existing', 'Apply to the {n} leads already here', { n }))}</span></label><p>${esc(L('ov_apply_hint', 'Otherwise only leads that arrive from now on are affected.'))}</p><div class="crm-ov-ask-actions"><button type="button" data-ov-ask-no>${esc(L('ov_cancel', 'Cancel'))}</button><button type="button" class="is-primary" data-ov-ask-yes>${esc(L('ov_save', 'Save'))}</button></div>`, (el, finish) => {
+          el.querySelector('[data-ov-ask-yes]').addEventListener('click', () => finish({ apply: el.querySelector('[data-ov-ask-apply]').checked }));
+          el.querySelector('[data-ov-ask-no]').addEventListener('click', () => finish(null));
+          setTimeout(() => el.querySelector('[data-ov-ask-yes]').focus(), 0);
+        });
+        if (!choice) return false;
+        apply = !!choice.apply;
+      }
+      try {
+        await stageWrite(ctx.orgId, { ...body, apply_to_existing: apply });
+      } catch (error) {
+        await ask(anchor, `<h4>${esc(L('ov_edit_failed', 'That change was not saved'))}</h4><p class="crm-ov-ask-err">${esc(text(error?.message) || L('ov_edit_failed_body', 'Try again in a moment.'))}</p><div class="crm-ov-ask-actions"><button type="button" class="is-primary" data-ov-ask-yes>${esc(L('ov_ok', 'OK'))}</button></div>`, (el, finish) => el.querySelector('[data-ov-ask-yes]').addEventListener('click', () => finish(true)));
+        return false;
+      }
+      await reread();
+      return true;
+    }
+    /** Edit mode from the ⋯ menu. */
+    function onEditToggle(){ editing = !editing; card.close(); glide(() => render(-1, true)); }
     host.addEventListener('mouseover', onOver);
     host.addEventListener('mouseout', onOut);
     host.addEventListener('focusin', onFocus);
     host.addEventListener('click', onClick);
     host.addEventListener('keydown', onKey);
+    host.addEventListener('focusout', onRename);
+    host.addEventListener('ov:edit-toggle', onEditToggle);
     host.addEventListener('scroll', onScroll, { capture: true, passive: true });
     const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(scheduleArrows) : null;
     resize?.observe(host);
@@ -1852,19 +2013,20 @@
       /** Boards: the least their stacks need (tiles: nothing beyond the kind's minimum). */
       minHeight: () => boardMode ? least : 0,
       update(next){
-        const key = JSON.stringify([next.style, [...arr(next.map?.pipelines), ...arr(next.map?.linked)].map((p) => [p.id, p.stages.map((s) => [s.id, s.count, s.value_cents, s.avg_days_in_stage, s.column, s.automations, s.automation_list]), p.edges, p.exits, p.entry, p.lost, p.sources, p.outcomes, p.won_stage_id, arr(p.stages).map((s) => s.won)]), next.map?.automations_visible, obj(next.options).open, pipelinesOf(next).map((p) => [p.id, p.stages.map((s) => [s.id, s.count, s.value_cents])])]);
+        const key = JSON.stringify([next.style, [...arr(next.map?.pipelines), ...arr(next.map?.linked)].map((p) => [p.id, p.editable, p.stages.map((s) => [s.id, s.title, s.color, s.icon, s.count, s.value_cents, s.avg_days_in_stage, s.column, s.automations, s.automation_list]), p.edges, p.exits, p.entry, p.lost, p.sources, p.outcomes, p.won_stage_id, arr(p.stages).map((s) => s.won)]), next.map?.automations_visible, obj(next.options).open, pipelinesOf(next).map((p) => [p.id, p.stages.map((s) => [s.id, s.count, s.value_cents])])]);
         const was = openSetting();
         ctx = next;
         if (key === last) { scheduleArrows(); return; }
         last = key;
-        // A new setting glides into its layout, like Auto does.
-        if (was !== openSetting() && boardMode) glide(() => render()); else render();
+        // A new setting glides into its layout, like Auto does; so does the map read again after an edit.
+        const slide = glideNext && boardMode; glideNext = false;
+        if ((was !== openSetting() || slide) && boardMode) glide(() => render()); else render();
       },
       destroy(){
         card.close(); closeMenu(); clearTimeout(leaving); moving = false; resize?.disconnect(); if (raf) cancelAnimationFrame(raf); if (fading) cancelAnimationFrame(fading);
         host.removeEventListener('scroll', onScroll, { capture: true });
         // The host may be mounted again (another style): this widget's listeners leave with it.
-        for (const [type, fn] of [['mouseover', onOver], ['mouseout', onOut], ['focusin', onFocus], ['click', onClick], ['keydown', onKey]]) host.removeEventListener(type, fn);
+        for (const [type, fn] of [['mouseover', onOver], ['mouseout', onOut], ['focusin', onFocus], ['click', onClick], ['keydown', onKey], ['focusout', onRename], ['ov:edit-toggle', onEditToggle]]) host.removeEventListener(type, fn);
         host.innerHTML = '';
       }
     };
@@ -2039,7 +2201,12 @@
       const now = c?.head?.closest('.fmd-tile')?.querySelector('[data-ov-open]')?.dataset.ovOpen;
       const hint = now ? (L) => L('ov_open_now_hint', 'now: {mode}', { mode: now === 'below' ? L('ov_open_now_below', 'below') : L('ov_open_now_right', 'to the right') }) : '';
       return w.style === 'flowchart' ? [] : [{ key: 'options.open', label: T('ov_set_open', 'Open hand-offs'), default: 'auto', options: [{ value: 'auto', label: T('ov_open_auto', 'Auto'), hint }, { value: 'right', label: T('ov_open_right', 'To the right') }, { value: 'below', label: T('ov_open_below', 'Below') }] }];
-    }, menu: (w) => w.style === 'flowchart' ? [] : [{ icon: 'fa-shapes', label: T('ov_legend', 'Legend'), run: openLegend }] });
+    }, menu: (w, c) => {
+      if (w.style === 'flowchart') return [];
+      // Edit mode, for whoever may edit one of the drawn pipelines (the widget marks it: data-ov-edit on/off).
+      const drawn = c?.head?.closest('.fmd-tile')?.querySelector('[data-ov-edit]'), edit = drawn?.dataset.ovEdit;
+      return [...(edit ? [{ icon: edit === 'on' ? 'fa-check' : 'fa-pen', label: edit === 'on' ? T('ov_edit_done', 'Done editing') : T('ov_edit_pipeline', 'Edit pipeline'), run: () => drawn.dispatchEvent(new CustomEvent('ov:edit-toggle')) }] : []), { icon: 'fa-shapes', label: T('ov_legend', 'Legend'), run: openLegend }];
+    } });
   registerWidget('summary', { title: T('ov_w_summary', 'Summary'), description: T('ov_d_summary', 'The numbers for this view'), icon: 'fa-gauge-high', span: 6, minSpan: 3, thumbnail: thumb('stats'), height: { grow: 1, min: 110 }, key: (ctx) => ctx.L('ov_key_in_view', '{n} in this view', { n: rowsKey(ctx).toLocaleString() }), styles: [{ id: 'stats', label: T('ov_style_stats', 'Numbers') }], defaultStyle: 'stats',
     settings: { fields: [{ key: 'options.stats', type: 'list', label: T('ov_set_stats', 'Numbers to show'), choices: SUMMARY_STATS.map((s) => ({ value: s.id, label: s.label })) }] }, mount: mountSummary });
   registerWidget('list', { title: T('ov_w_list', 'List'), description: T('ov_d_list', 'The rows themselves; a stage you pick narrows it'), icon: 'fa-list', span: 6, minSpan: 3, thumbnail: thumb('compact'), height: { grow: 1, min: 110 }, key: (ctx) => ctx.L('ov_key_rows', '{n} rows', { n: rowsKey(ctx).toLocaleString() }), styles: [{ id: 'compact', label: T('ov_style_compact', 'Compact') }], defaultStyle: 'compact',
@@ -2094,6 +2261,8 @@
         // The leads lost lately: the "Lost in the last 30 days" view, or the same filter on this one.
         showLost: () => options.showLost ? options.showLost() : showRows(null),
         clearFocus: () => { focus = null; dash.update(); },
+        // After an edit (a stage, an automation): the map again, whatever the key says.
+        reloadMap: () => { mapKey = ''; return readMapIfNeeded(); },
         refresh: () => options.refresh?.()
       })
     });
@@ -2110,13 +2279,13 @@
     }
     // The map is read again only when what it depends on changes (collection, filter, grouping, search).
     function readMapIfNeeded(){
-      const v = view(); if (!v.collection) return;
+      const v = view(); if (!v.collection) return Promise.resolve();
       const def = obj(v.definition);
       const body = { collection: v.collection, definition: { filter: def.filter || { match: 'all', rules: [] }, sort: arr(def.sort), group_by: text(def.group_by), layout: 'list', columns: arr(def.columns) }, search: text(options.search?.()) };
       const key = JSON.stringify([body, obj(options.result()).total]);
-      if (key === mapKey) return; mapKey = key;
+      if (key === mapKey) return Promise.resolve(); mapKey = key;
       const mine = ++mapTicket;
-      readMap(options.orgId, { ...body, ...(v.id ? { view_id: v.id } : {}) }).then((result) => { if (mine !== mapTicket) return; map = result; dash.update(); });
+      return readMap(options.orgId, { ...body, ...(v.id ? { view_id: v.id } : {}) }).then((result) => { if (mine !== mapTicket) return; map = result; dash.update(); });
     }
     readMapIfNeeded();
     return {

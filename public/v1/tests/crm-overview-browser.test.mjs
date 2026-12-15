@@ -19,6 +19,8 @@ let app = null, storageRoot = '', session = null, orgId = '', userId = '';
 let bigCounts = false;
 /** How many lead sources the boards' map carries (withHandoffs), and what they add up to. */
 let SOURCE_COUNT = 8, sourceTotal = 0;
+/** Edit mode in the harness's map: `editable`, two parallel stages, stages the stubbed stage writer added; its calls. */
+const EDIT = { editable: false, parallel: false, added: [], calls: [] };
 /**
  * The Pipeline widget's "Open hand-offs" choice, through its ⋯ menu (a section like Style and Size); returns the
  * section's items as [label, hint].
@@ -140,6 +142,15 @@ function withHandoffs(raw) {
   const map = JSON.parse(raw);
   const scope = (map.pipelines || []).find((p) => p.kind === 'scope' && p.stages.length > 1);
   if (!scope) return raw;
+  // Edit mode (EDIT): who may edit, two stages in one column, and the stages the stubbed writer added.
+  if (EDIT.editable) scope.editable = true;
+  if (EDIT.parallel && scope.stages.length > 3) scope.stages[2].column = scope.stages[1].column;
+  for (const add of EDIT.added) {
+    const at = scope.stages.findIndex((s) => s.id === add.after);
+    const col = Number(scope.stages[at]?.column) || 0;
+    if (add.op === 'insert') scope.stages.forEach((s) => { if (Number(s.column) > col) s.column = Number(s.column) + 1; });
+    scope.stages.splice(at + 1, 0, { ...scope.stages[at], id: add.id, title: add.title, column: add.op === 'insert' ? col + 1 : col, count: 0, automation_list: [], automations: { total: 0, by_topic: {} } });
+  }
   const linked = (id, label, titles) => ({
     id: `pipeline:${id}`, kind: 'scope', label, template_id: id,
     stages: titles.map((title, i) => ({ id: `${id}:s${i}`, title, color: ['#2563eb', '#7c3aed', '#059669'][i % 3], column: i, count: 0, value_cents: 0, avg_days_in_stage: null, automations: { total: i ? 0 : 1, by_topic: i ? {} : { messages: 1 } }, depends_on: i ? [`${id}:s${i - 1}`] : [] })),
@@ -187,6 +198,13 @@ async function openPage(browser, viewport, harness = HARNESS, { boards = false }
     const request = route.request(), url = new URL(request.url());
     if (url.origin !== ORIGIN) return url.hostname.endsWith('cdnjs.cloudflare.com') ? route.continue().catch(() => route.abort()) : route.abort();
     if (url.pathname === '/harness.html') return route.fulfill({ status: 200, contentType: 'text/html', body: harness.replaceAll('__ORG__', orgId) });
+    // The stage writer (crm/overview.js stageWrite), stubbed: a preview touches 3 leads; a write adds the stage.
+    if (url.pathname.endsWith('/map/stages')) {
+      const body = JSON.parse(request.postData() || '{}'); EDIT.calls.push(body);
+      if (body.preview) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ leads_affected: 3, summary: ['3 leads in Proposal'] }) });
+      if (body.op === 'insert' || body.op === 'parallel') EDIT.added.push({ op: body.op, after: body.after_stage_id || body.beside_stage_id, id: `test:new${EDIT.added.length}`, title: body.title });
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
+    }
     if (url.pathname.startsWith('/v1/')) {
       const started = Date.now();
       const response = await app.inject({ method: request.method(), url: url.pathname + url.search, payload: request.postData() || undefined, headers: { ...request.headers(), host: 'crm.test' } });
@@ -767,6 +785,76 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
     await page.waitForSelector(`${TILE} .crm-ov-bd`, { timeout: 5000 });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
+});
+
+// Edit mode (docs/architecture/crm-overview.md "Editing a pipeline"): shown only where /map says the pipeline is
+// editable, on by default, off and on from the ⋯ menu; the gap + inserts a stage (asking about the leads already in
+// the pipeline), and the boards glide to the map read again; parallel stages share a column.
+test('the pipeline boards: edit mode', async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+  const TILE = '.fmd-tile[data-kind="pipeline"]';
+  const open = async () => {
+    const opened = await openPage(browser, { width: 2000, height: 1150 }, HARNESS, { boards: true });
+    const page = opened.page;
+    await pickView(page, 'Pipeline');
+    await page.waitForSelector('.crm-board');
+    await settle(page);
+    await page.locator('.crm-head [data-layout="overview"]').click();
+    await page.waitForSelector(`${TILE} .crm-ov-bd`, { timeout: 20000 });
+    await settle(page);
+    await page.waitForTimeout(600);
+    return opened;
+  };
+  const menuLabels = async (page) => {
+    await page.locator(`${TILE} [data-fmd-menu]`).click();
+    await page.waitForSelector('.fmd-menu');
+    const labels = await page.locator('.fmd-menu [role^="menuitem"]').allInnerTexts();
+    await page.mouse.click(4, 4);
+    await page.waitForSelector('.fmd-menu', { state: 'detached', timeout: 3000 });
+    return labels.map((x) => x.trim());
+  };
+  try {
+    Object.assign(EDIT, { editable: false, parallel: false, added: [], calls: [] });
+    {
+      const { page, errors } = await open();
+      assert.deepEqual([await page.locator(`${TILE} [data-ov-edit]`).count(), await page.locator(`${TILE} .crm-ov-gap, ${TILE} [data-ov-rename]`).count()], [0, 0], 'not editable: no edit mode');
+      assert.ok(!(await menuLabels(page)).some((x) => /edit pipeline|done editing/i.test(x)), 'not editable: no menu item');
+      assert.deepEqual(errors, []);
+      await page.close();
+    }
+    Object.assign(EDIT, { editable: true, parallel: true });
+    const { page, errors } = await open();
+    // On by default; parallel stages share a column, each with its own arrow in.
+    assert.equal(await page.locator(`${TILE} [data-ov-edit="on"]`).count(), 1, 'editable: on by default');
+    const shared = await page.locator(`${TILE} .crm-ov-bseg[data-ov-level="0"] .crm-ov-bcol`).evaluateAll((cols) => cols.map((c) => c.querySelectorAll(':scope > .crm-ov-bd[data-ov-stage]').length));
+    assert.ok(shared.includes(2), `two parallel stages in one column: ${JSON.stringify(shared)}`);
+    assert.ok(await page.locator(`${TILE} .crm-ov-gap`).count() >= 2 && await page.locator(`${TILE} [data-ov-parallel]`).count() >= 2 && await page.locator(`${TILE} [data-ov-rename]`).count() >= 3, 'gaps, parallel + and names');
+    assert.ok(await page.locator(`${TILE} [data-ov-add-auto]`).count() >= 1, 'a + for automations');
+    await shotTile(page, 'boards-edit');
+    assert.ok((await menuLabels(page)).includes('Done editing'), 'the menu turns it off');
+    // The gap + inserts: a name, then "also apply to the 3 leads?" (No unless ticked), then the map again.
+    const gap = page.locator(`${TILE} .crm-ov-gap`).nth(1);
+    await gap.hover();
+    await page.waitForTimeout(250);
+    await gap.click();
+    await page.locator('.crm-ov-ask [data-ov-ask-name]').fill('Survey');
+    await page.locator('.crm-ov-ask [data-ov-ask-yes]').click();
+    await page.waitForSelector('.crm-ov-ask [data-ov-ask-apply]', { timeout: 5000 });
+    assert.match(await page.locator('.crm-ov-ask h4').innerText(), /3 leads already in this pipeline/);
+    assert.equal(await page.locator('.crm-ov-ask [data-ov-ask-apply]').isChecked(), false, 'No by default');
+    await shot(page, 'boards-edit-apply');
+    await page.locator('.crm-ov-ask [data-ov-ask-yes]').click();
+    await page.waitForFunction((T) => [...document.querySelectorAll(`${T} [data-ov-rename]`)].some((i) => i.value === 'Survey'), TILE, { timeout: 8000 });
+    const writes = EDIT.calls.filter((c) => !c.preview);
+    assert.deepEqual(writes.map((c) => [c.op, c.title, c.apply_to_existing, !!c.template_id, !!(c.after_stage_id || c.before_stage_id)]), [['insert', 'Survey', false, true, true]], `the write: ${JSON.stringify(EDIT.calls)}`);
+    // Off from the menu: the tools go, the boards stay.
+    await page.locator(`${TILE} [data-fmd-menu]`).click();
+    await page.locator('.fmd-menu [role^="menuitem"]', { hasText: 'Done editing' }).click();
+    await page.waitForTimeout(700);
+    assert.deepEqual([await page.locator(`${TILE} [data-ov-edit="off"]`).count(), await page.locator(`${TILE} .crm-ov-gap, ${TILE} [data-ov-rename]`).count()], [1, 0], 'edit mode off');
+    assert.ok((await menuLabels(page)).includes('Edit pipeline'), 'and on again from the menu');
+    assert.deepEqual(errors, []);
+  } finally { Object.assign(EDIT, { editable: false, parallel: false, added: [], calls: [] }); await browser.close(); }
 });
 
 // Sources never make the pipeline scroll (3, 8 and 15 of them in a short widget) and their rows add up; every hand-off
