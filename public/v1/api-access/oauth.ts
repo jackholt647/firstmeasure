@@ -565,7 +565,7 @@ h1{font-size:24px;line-height:1.25;margin:0 0 18px;font-weight:800;letter-spacin
 .lead{color:#344054;margin:0 0 8px}
 .account{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid #e4e7ec;border-radius:12px;background:#f8fafc;margin:0 0 20px}
 .avatar{width:38px;height:38px;flex:none;border-radius:50%;background:#fff5f4;color:#b0261e;border:1px solid #f2d4cf;display:grid;place-items:center;font-weight:700;font-size:14px}
-.who{min-width:0;flex:1}.who strong,.who span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who{min-width:0;flex:1}.who strong,.who span{display:block;overflow-wrap:anywhere}
 .who span{font-size:13px;color:#667085}
 .switch{font-size:13px;font-weight:600;color:#b0261e;text-decoration:none;padding:6px 10px;border-radius:8px}
 .switch:hover{background:#fff5f4}
