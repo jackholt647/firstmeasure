@@ -45,7 +45,8 @@ test('both boards load the shared stage board before their own code', () => {
 test('both boards draw with the shared classes and drag through the shared library', () => {
   for (const name of ['fm-stage-col', 'fm-stage-head', 'fm-stage-title', 'fm-stage-icon', 'fm-stage-count', 'fm-stage-list', 'fm-stage-empty', 'fm-stage-card', 'fm-stage-card-name', 'fm-stage-handle', 'fm-stage-card-foot']) {
     assert.match(viewer, new RegExp(`\\b${name}\\b`), `projects uses ${name}`);
-    assert.match(crm, new RegExp(`\\b${name}\\b`), `crm uses ${name}`);
+    // The CRM's column head reads like its overview's stage boards (icon and name, the count large underneath), not the shared head.
+    if (!['fm-stage-title', 'fm-stage-icon', 'fm-stage-count'].includes(name)) assert.match(crm, new RegExp(`\\b${name}\\b`), `crm uses ${name}`);
     assert.ok(sharedRules.some((rule) => rule.selector.split(/[\s>,:.\[]+/).includes(name)), `shared css styles ${name}`);
   }
   for (const source of [viewer, crm]) {

@@ -8,6 +8,7 @@ import { customFieldValueAtPath } from "../custom_fields/service.js";
 import { crmProjectDocuments } from "./project-source.js";
 import { hasResourcePermission } from "../workforce/department-access.js";
 import { branchScope } from "../workforce/branch-scope.js";
+import { templateLook } from "./map.js";
 
 // The CRM's collections (docs/architecture/crm.md, "Views"): flat rows built from the
 // records that exist (contacts, projects, work plans and nodes, call lists, schedule
@@ -25,7 +26,7 @@ export type CrmField = {
   key: string; label: string; term?: string; type: FieldType; group?: string;
   /** Another row key shown under this value when the field is a view's first column. */
   sub?: string;
-  options?: { value: string; label: string; color?: string }[];
+  options?: { value: string; label: string; color?: string; icon?: string }[];
   column?: boolean; sortable?: boolean; groupable?: boolean; filterable?: boolean; writable?: boolean;
 };
 export type CrmRow = JsonObject & { id: string };
@@ -96,7 +97,7 @@ async function users(org: string) {
 }
 
 async function stageCatalog(org: string, plans: JsonObject[]) {
-  const stages = new Map<string, { label: string; color: string }>();
+  const stages = new Map<string, { label: string; color: string; icon: string }>();
   const scopes = new Map<string, string>();
   // Scope templates' custom fields, so a view can filter on a field before any project has it.
   const fields: CustomFieldDef[] = [];
@@ -106,7 +107,9 @@ async function stageCatalog(org: string, plans: JsonObject[]) {
     const def = object(template.definition);
     scopes.set(text(template.id), text(template.name || def.name) || text(template.id));
     const root = object(list(object(def.work_plan).root_nodes)[0]);
-    for (const node of list(root.children).map(object)) if (text(node.terminology_key).endsWith("stage")) stages.set(`${text(template.id)}:${text(node.id)}`, { label: text(node.title) || text(node.id), color: text(node.color || object(node.metadata).color) });
+    // Colour and icon as the pipeline map draws them (crm/map.ts): the stage's own, else its scope's.
+    const look = templateLook(template, text(template.id));
+    for (const node of list(root.children).map(object)) if (text(node.terminology_key).endsWith("stage")) stages.set(`${text(template.id)}:${text(node.id)}`, { label: text(node.title) || text(node.id), color: text(node.color || object(node.metadata).color) || look.color, icon: text(node.icon || object(node.metadata).icon) || look.icon });
     fields.push(...projectFieldDefs({ custom_field_schema: object(def.custom_fields) }));
   }
   return { stages, scopes, fields };
@@ -225,7 +228,7 @@ export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext 
       { value: "won", label: "Won", color: "#16a34a" }, { value: "lost", label: "Lost", color: "#dc2626" }, { value: "closed", label: "Closed", color: "#667085" }] },
     { key: "new_lead", label: "New lead", term: "crm.new_lead", type: "bool" },
     { key: "scope_template_id", label: "Scope", term: "scope.scope", type: "select", options: [...scopes].map(([value, label]) => ({ value, label })) },
-    { key: "stage_id", label: "Stage", term: "work.stage", type: "select", column: true, writable: true, options: [...stages].map(([value, s]) => ({ value, label: s.label, color: s.color })) },
+    { key: "stage_id", label: "Stage", term: "work.stage", type: "select", column: true, writable: true, options: [...stages].map(([value, s]) => ({ value, label: s.label, color: s.color, icon: s.icon })) },
     { key: "source_kind", label: "Source type", term: "crm.source_type", type: "select", options: [...new Set(rows.map(r => text(r.source_kind)).filter(Boolean))].map(value => ({ value, label: value.replace(/_/g, " ") })) },
     { key: "source_id", label: "Source", term: "crm.source", type: "select", column: true, options: [...(extras.sources?.values() || [])].map(s => ({ value: text(s.id), label: text(s.path_label || s.label) })) },
     { key: "source_provider", label: "Provider", type: "text" },
@@ -379,7 +382,7 @@ export async function projectRows(src: CrmSources, ctx: PlatformAuthContext | nu
     { key: "phase", label: "Where it is", type: "select", column: true, options: PROJECT_PHASES },
     { key: "scope_template_id", label: "Scope", term: "scope.scope", type: "select", column: true, options: scopeOptions },
     { key: "scope_template_ids", label: "Scopes running", type: "multi", options: scopeOptions, groupable: false },
-    { key: "stage_id", label: "Stage", term: "work.stage", type: "select", column: true, writable: true, options: [...stages].map(([value, s]) => ({ value, label: s.label, color: s.color })) },
+    { key: "stage_id", label: "Stage", term: "work.stage", type: "select", column: true, writable: true, options: [...stages].map(([value, s]) => ({ value, label: s.label, color: s.color, icon: s.icon })) },
     { key: "lead_state", label: "Lead state", term: "crm.lead_state", type: "select", options: [
       { value: "new_lead", label: "New lead", color: "#2563eb" }, { value: "open", label: "Open", color: "#f59e0b" },
       { value: "won", label: "Won", color: "#16a34a" }, { value: "lost", label: "Lost", color: "#dc2626" }, { value: "closed", label: "Closed", color: "#667085" }] },

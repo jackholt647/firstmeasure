@@ -368,7 +368,7 @@ export function runQuery(result: CollectionResult, input: QueryInput, ctx: Platf
     return text(a.id).localeCompare(text(b.id));
   });
   const valueKey = fields.has("value_cents") ? "value_cents" : "";
-  let groups: { value: string; label: string; color?: string; count: number; value_cents: number }[] = [];
+  let groups: { value: string; label: string; color?: string; icon?: string; count: number; value_cents: number }[] = [];
   if (definition.group_by) {
     const field = fields.get(definition.group_by);
     const groupValue = (row: CrmRow) => { const v = row[definition.group_by]; return Array.isArray(v) ? text(v[0]) : typeof v === "boolean" ? String(v) : text(v); };
@@ -380,7 +380,7 @@ export function runQuery(result: CollectionResult, input: QueryInput, ctx: Platf
       byValue.set(g, entry);
     }
     const label = (value: string) => field?.options?.find(o => o.value === value)?.label || (field?.type === "bool" ? (value === "true" ? "Yes" : "No") : value || "None");
-    groups = [...byValue].map(([value, entry]) => ({ value, label: label(value), color: field?.options?.find(o => o.value === value)?.color, ...entry }))
+    groups = [...byValue].map(([value, entry]) => { const option = field?.options?.find(o => o.value === value); return { value, label: label(value), color: option?.color, ...(option?.icon ? { icon: option.icon } : {}), ...entry }; })
       .filter(g => g.count > 0 || (field?.options || []).some(o => o.value === g.value));
   }
   const total = rows.length;

@@ -618,13 +618,12 @@
         groups = groups.filter((g) => !g.value || scopes.has(g.value.split(':')[0]));
         if (!groups.some((g) => !g.value) && result.rows.some((r) => !text(r.stage_id))) groups = [{ value:'', label:'', count:0, value_cents:0 }, ...groups];
       }
-      const icon = fieldByKey(groupKey)?.type === 'user' ? 'fa-user' : groupKey === 'stage_id' ? 'fa-layer-group' : 'fa-tag';
       const movable = boardMovable();
       const cols = groups.map((g) => {
         const rows = result.rows.filter((r) => value(r) === g.value);
         const label = g.value ? g.label : emptyGroupLabel(groupKey);
         const color = /^#[0-9a-f]{3,8}$/i.test(text(g.color)) ? g.color : '#667085';
-        return `<section class="crm-col fm-stage-col" data-col="${esc(g.value)}" aria-label="${esc(label)}" style="--stage-color:${esc(color)}"><header class="crm-col-head fm-stage-head" ${movable ? `data-drop-label="${esc(L('drop_here', 'Drop to move here'))}"` : ''}><div class="crm-col-title-row fm-stage-title-row"><div class="crm-col-title fm-stage-title"><span class="crm-col-icon fm-stage-icon"><i class="fas ${icon}" aria-hidden="true"></i></span><span>${esc(label)}</span></div><span class="crm-col-count fm-stage-count">${rows.length}</span></div>${g.value_cents ? `<div class="crm-col-sum"><b>${esc(money(g.value_cents))}</b></div>` : ''}</header><div class="crm-col-body fm-stage-list">${rows.length ? rows.map((r) => cardHtml(r, state.draft.collection)).join('') : `<div class="crm-col-empty fm-stage-empty"><i class="fas fa-layer-group" aria-hidden="true"></i>${esc(L('board_column_empty', 'Nothing here'))}</div>`}</div></section>`;
+        return `<section class="crm-col fm-stage-col" data-col="${esc(g.value)}" aria-label="${esc(label)}" style="--stage-color:${esc(color)}"><header class="crm-col-head fm-stage-head" ${movable ? `data-drop-label="${esc(L('drop_here', 'Drop to move here'))}"` : ''}><div class="crm-col-title-row fm-stage-title-row"><div class="crm-col-title"><span class="crm-col-name">${/^fa-[a-z0-9-]+$/.test(text(g.icon)) ? `<i class="fas ${esc(g.icon)}" aria-hidden="true"></i>` : ''}<span>${esc(label)}</span></span><b class="crm-col-count">${rows.length}</b></div></div>${g.value_cents ? `<div class="crm-col-sum"><b>${esc(money(g.value_cents))}</b></div>` : ''}</header><div class="crm-col-body fm-stage-list">${rows.length ? rows.map((r) => cardHtml(r, state.draft.collection)).join('') : `<div class="crm-col-empty fm-stage-empty"><i class="fas fa-layer-group" aria-hidden="true"></i>${esc(L('board_column_empty', 'Nothing here'))}</div>`}</div></section>`;
       }).join('');
       return `<div class="crm-board">${cols}</div>`;
     }
