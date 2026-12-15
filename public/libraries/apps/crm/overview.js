@@ -1154,7 +1154,7 @@
       if (reveal >= 0) {
         const scroller = surface.parentElement, seg = surface.querySelector(`.crm-ov-seg[data-ov-level="${reveal}"]`);
         reveal = -1;
-        if (seg && scroller && !openBelow()) { const x = revealLeft(scroller, seg); if (Math.abs(scroller.scrollLeft - x) > 1) scroller.scrollLeft = x; }
+        if (seg && scroller && !openBelow()) { const x = revealLeft(scroller, seg); if (Math.abs(scroller.scrollLeft - x) > 1) scroller.scrollTo({ left: x, behavior: still() ? 'auto' : 'smooth' }); }
         else if (seg && scroller && scroller.scrollHeight > scroller.clientHeight + 1 && (seg.offsetTop < scroller.scrollTop || seg.offsetTop + Math.min(seg.offsetHeight, scroller.clientHeight) > scroller.scrollTop + scroller.clientHeight)) scroller.scrollTop = Math.max(0, seg.offsetTop - 30);
       }
       fades(surface.parentElement);
@@ -1208,7 +1208,7 @@
       // opened. Set before the boards are measured, so the scroll is in the motion, never a jump.
       const scroller = surface.parentElement, segs1 = surface.querySelectorAll(':scope > .crm-ov-bseg');
       if (!openBelow() && scroller) {
-        if (segs1.length > n0) { leftBefore[segs1.length - 1] = left0; scroller.scrollLeft = revealLeft(scroller, segs1[segs1.length - 1]); reveal = -1; }
+        if (segs1.length > n0) { leftBefore[segs1.length - 1] = left0; scroller.scrollLeft = revealLeft(scroller, segs1[segs1.length - 1]); reveal = -1; settleTo = segs1.length - 1; }
         else scroller.scrollLeft = segs1.length < n0 ? leftBefore[n0 - 1] ?? 0 : revealLeft(scroller, segs1[segs1.length - 1]);
         fades(scroller);
       }
@@ -1239,9 +1239,13 @@
       Promise.allSettled(anims.map((a) => a.finished)).then(() => {
         for (const a of anims) a.cancel();
         surface.querySelectorAll(':scope > .is-gone').forEach((el) => el.remove());
-        moving = false; surface.classList.remove('is-moving'); drawnArrows = ''; scheduleArrows();
+        moving = false; surface.classList.remove('is-moving'); drawnArrows = '';
+        // The settled layout may differ by a few pixels from the one measured mid-glide: finish the reveal from it.
+        if (settleTo >= 0) { reveal = settleTo; settleTo = -1; }
+        scheduleArrows();
       });
     }
+    let settleTo = -1;
     /** A row's card: its full words, and where it is edited. */
     function autoModel(n){
       const it = autoRows[Number(n)]; if (!it) return null;

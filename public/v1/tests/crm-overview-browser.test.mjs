@@ -553,7 +553,7 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
         outcomes, heads, rows: rows.length, marked: rows.filter((r) => r.querySelectorAll('.fam-mark').length === 2).length,
         segs: tile.querySelectorAll('.crm-ov-bseg:not(.is-gone)').length, tiles: tile.querySelectorAll('.crm-ov-stage').length,
         seams: [...tile.querySelectorAll('.crm-ov-seam-label')].map((s) => s.textContent.trim()), carry: tile.querySelectorAll('.crm-ov-bedge.is-carry').length,
-        pageSideways: document.documentElement.scrollWidth - innerWidth, left: Math.round(scroll.scrollLeft), inView: !!lr && lr.left >= sr.left - 1 && (lr.right <= sr.right + 1 || lr.left <= sr.left + 80), signedToLost,
+        pageSideways: document.documentElement.scrollWidth - document.documentElement.clientWidth, left: Math.round(scroll.scrollLeft), inView: !!lr && lr.left >= sr.left - 1 && (lr.right <= sr.right + 1 || lr.left <= sr.left + 80), signedToLost,
         inset: parseFloat(tile.querySelector('.crm-ov-bseg[data-ov-level="0"]')?.style.paddingRight) || 0
       };
     });
@@ -692,6 +692,7 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
     // Narrow (a phone): the widget draws the compact tiles.
     await page.setViewportSize({ width: 460, height: 900 });
     await page.waitForSelector(`${TILE} .crm-ov-stage`, { timeout: 5000 });
+    await page.waitForTimeout(600);
     const narrow = await report();
     assert.deepEqual([narrow.tiles > 0, narrow.narrowest === Infinity || Number.isNaN(narrow.narrowest) || narrow.narrowest >= 150, narrow.sideways <= 1], [true, true, true], `narrow: ${JSON.stringify(narrow)}`);
     await shotTile(page, 'boards-900-tiles');
