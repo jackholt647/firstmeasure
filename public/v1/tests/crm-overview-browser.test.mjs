@@ -135,6 +135,13 @@ function withHandoffs(raw) {
   // pill, and the last 30 days' losses by stage. Used as the server sends it once it does.
   scope.exits.push({ from: scope.stages[0].id, to: { kind: 'lost', label: 'Lost' }, refs: ['test:marks-lost'], label: 'Lost' });
   if (!Number(scope.lost?.total)) scope.lost = { window_days: 30, total: 5, value_cents: 1250000, by_stage: [{ stage_id: scope.stages[0].id, count: 3 }, { stage_id: scope.stages[1].id, count: 2 }], reasons: [{ label: 'Went with another company', count: 3 }, { label: 'Price', count: 2 }], refs: [] };
+  // Won and lost in the window, as the server counts them from the records (the Summary must show the same).
+  scope.outcomes = Array.isArray(scope.outcomes) ? scope.outcomes : [];
+  const last = scope.stages[scope.stages.length - 1].id;
+  for (const [kind, count] of [['won', 4], ['lost', 5]]) {
+    const o = scope.outcomes.find((x) => x.kind === kind);
+    if (o) { if (!Number(o.count)) o.count = count; } else scope.outcomes.push({ id: kind, kind, label: kind === 'won' ? 'Won' : 'Lost', count, value_cents: 0, from: kind === 'won' ? [last] : scope.stages.map((x) => x.id), auto_from: [], refs: [], automation_list: [], window_days: 30 });
+  }
   if (bigCounts) scope.stages.forEach((st, i) => { st.count = [150, 1240, 87, 312, 64, 9][i % 6]; st.value_cents = st.count * 1_450_000; st.avg_days_in_stage = 3 + i; st.automations = { total: 3 + i, by_topic: { messages: 2, tasks: 1 + i } }; });
   // A chain: Install hands off to Warranty, and Warranty back to the sales pipeline (already shown: a plain pill).
   const install = linked('test_install', 'Install', ['Order', 'Install', 'Inspect']), warranty = linked('test_warranty', 'Warranty', ['Registered', 'Claim']);
@@ -514,6 +521,16 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
     const TILE = '.fmd-tile[data-kind="pipeline"]';
     await page.waitForSelector(`${TILE} .crm-ov-bd`, { timeout: 20000 });
     await settle(page);
+    // Summary's Won and Lost are the outcome boards' numbers.
+    await page.waitForSelector(`${TILE} .crm-ov-bd.is-outcome.is-won`, { timeout: 20000 });
+    await settle(page);
+    const ends = await page.evaluate((T) => {
+      const board = (kind) => document.querySelector(`${T} .crm-ov-bd.is-outcome.is-${kind} .crm-ov-bd-stats b .is-full`)?.textContent.trim();
+      const stat = (re) => [...document.querySelectorAll('.fmd-tile[data-kind="summary"] .crm-ov-stat')].find((x) => re.test(x.querySelector('small').textContent))?.querySelector('b').textContent.trim();
+      return { won: [board('won'), stat(/^Won/)], lost: [board('lost'), stat(/^Lost/)] };
+    }, TILE);
+    assert.ok(ends.won[0] && ends.lost[0], `outcome boards with counts: ${JSON.stringify(ends)}`);
+    assert.deepEqual([ends.won[1], ends.lost[1]], [ends.won[0], ends.lost[0]], `Summary matches the outcome boards: ${JSON.stringify(ends)}`);
     await page.mouse.move(2, 2);
     await page.waitForTimeout(400);
     const report = () => page.locator(TILE).evaluate((tile) => {
@@ -527,7 +544,7 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
       const rows = [...tile.querySelectorAll('.crm-ov-bd-row')];
       const spills = [...tile.querySelectorAll('.crm-ov-bseg:not(.is-gone) [data-ov-board]')].filter((el) => R(el).bottom > R(el.closest('.crm-ov-bseg')).bottom + 1).map((el) => el.dataset.ovBoard);
       return {
-        spills, wrapped: tile.querySelectorAll('.crm-ov-bseg.is-wrapped').length, narrowest: Math.round(Math.min(...boards.filter((b) => !b.src).map((b) => b.r.width))), overlaps, sideways: scroll.scrollWidth - scroll.clientWidth,
+        spills, inner: scroll.scrollHeight - scroll.clientHeight, page: document.documentElement.scrollHeight - innerHeight, hidden: [...tile.querySelectorAll('.crm-ov-bseg:not(.is-gone)')].filter((s) => R(s).top < R(scroll).top - 1 || R(s).bottom > R(scroll).bottom + 1).length, wrapped: tile.querySelectorAll('.crm-ov-bseg.is-wrapped').length, narrowest: Math.round(Math.min(...boards.filter((b) => !b.src).map((b) => b.r.width))), overlaps, sideways: scroll.scrollWidth - scroll.clientWidth,
         outcomes, heads, rows: rows.length, marked: rows.filter((r) => r.querySelectorAll('.fam-mark').length === 2).length,
         segs: tile.querySelectorAll('.crm-ov-bseg:not(.is-gone)').length, tiles: tile.querySelectorAll('.crm-ov-stage').length,
         seams: [...tile.querySelectorAll('.crm-ov-seam-label')].map((s) => s.textContent.trim()), carry: tile.querySelectorAll('.crm-ov-bedge.is-carry').length
@@ -616,7 +633,7 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
     await page.waitForTimeout(600);
     const two = await report();
     await shotTile(page, 'boards-1440-open');
-    assert.deepEqual([two.segs, two.spills, two.overlaps, two.sideways <= 1, two.narrowest >= 150], [2, [], [], true, true], `1440, open: ${JSON.stringify(two)}`);
+    assert.deepEqual([two.segs, two.spills, two.overlaps, two.sideways <= 1, two.narrowest >= 150, two.inner <= 1, two.hidden, two.page <= 0], [2, [], [], true, true, true, 0, true], `1440, open: ${JSON.stringify(two)}`);
 
     // Narrow: the boards do not fit at 150 px, so the widget draws the compact tiles (never squeezed, never sideways).
     await page.setViewportSize({ width: 900, height: 900 });

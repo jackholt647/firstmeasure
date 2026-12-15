@@ -298,6 +298,15 @@ is drawn; `SOURCE_MIN` (108 px) applies to source boards.
   opened level that does not fit wraps below its parent.
 - When any level does not fit even on a row of its own, the widget falls back to the compact tiles below. Boards are
   never squeezed, never overlap and never scroll sideways.
+
+**Heights.** Each level wants the height its boards need and has a least height (`levelMinHeight`): every stacked
+board at its minimum, with an outcome down to one line. The widget asks the dashboard for that least (`minHeight`).
+When the levels want more than the widget has, they share it: each gives up the same share of what it has above its
+least, so both levels stay in view and nothing scrolls the page. A stage board's list scrolls inside it, and outcomes
+that no longer fit at full size go **slim** (icon, name and count on one line; the card has the rest).
+
+**Summary** reads Won and Lost in its window from the same outcome counts the boards show (`/map`), never from the
+view's rows, which a filter may limit to open leads. Without `/map` it counts the rows.
 - The height a level wants comes from its data (rows per board, capped at 560 px), never from the height it was given.
   Filling the overview's height, rows share it.
 
