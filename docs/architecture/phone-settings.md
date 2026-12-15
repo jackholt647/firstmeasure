@@ -2,6 +2,29 @@
 
 Settings now calls the call-list configuration **Call Lists** and the former SMS page **Phone Settings**. Existing SMS-only tenants retain their registration flow. The comprehensive workspace covers personal hours and greetings, line assignments, department ring groups, routing, voicemail, sending policy, tracking numbers, carrier porting and existing billing.
 
+## FirstMate calling is its own switch (GP-659)
+
+Communications (`apps.comms`) is texts, the email inbox, portal chat and call lists. FirstMate calling is the feature
+`comms.voice` ("FirstMate Calling", under Communications in Settings › Apps), off unless an organization turns it on
+(no `capability_defaults` entry; the Instant full org's `all_on` base has it on). It covers browser calls on the
+company's numbers, incoming call routing, voicemail, the live Call center and supervision. Setting up texts
+(`comms.setup.start` with `phone`) never turns it on.
+
+- One switch in force everywhere: `voiceSettings()` (`comms/calls/settings.ts`) reads `enabled` as false while
+  `comms.voice` is off; `storedVoiceSettings()` is what was saved, kept for when it is turned back on. Every check of
+  `settings.enabled` (browser calls, endpoint tokens, incoming routing, conferences, supervision) follows it.
+- `voice/status` carries `voice_feature`, and its `channels.calls` is `ready` while calling is off: there is nothing to
+  set up, each person calls from their own phone.
+- Routes that are only FirstMate calling need `comms.voice` (phone settings and provisioning, voice numbers, endpoint
+  sessions and diagnostics, voicemail, `voice/center`, supervision, conference and supervision actions); a browser
+  call is refused with `voice_feature_off`. Call records, external calls, call lists, follow-ups and history need only
+  Communications.
+- In the browser, a call falls back to the device's dialer (`tel:`) and an external call log (calling-runtime.js), the
+  Call center member of Communications is not offered (`CommunicationsUI.voiceOn()`), the phone tray has no Voicemail
+  and offers no calling setup, and Phone setup shows only the person's default line.
+
+Run `tests/customer-calls.test.ts` and `tests/comms-setup.test.ts` for changes here.
+
 ## Runtime behavior
 
 The customer-call resource store holds versioned `phone_personal`, `phone_line`, `phone_group`, `phone_messaging`, `phone_greeting`, `phone_lead`, `phone_port`, `phone_order`, `phone_sms` records. Existing SQL storage initializes these without a destructive migration. Writes reject stale revisions; authorization uses existing organization and department permissions. Existing 10DLC registrations and their compliance gates remain authoritative.

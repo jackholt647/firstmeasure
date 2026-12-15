@@ -3,7 +3,7 @@ import { conflict, notFound } from '../../platform/errors.js';
 import { mutateGlobal } from '../../platform/storage.js';
 import type { PlatformAuthContext } from '../../platform/auth.js';
 import * as store from './storage.js';
-import { voiceSettings } from './settings.js';
+import { storedVoiceSettings } from './settings.js';
 import { developmentVoiceDestinations } from '../../telephony/telnyx.js';
 
 export const DEVELOPMENT_CALL_DESTINATION='+14259700671';
@@ -29,7 +29,7 @@ export async function completeDevelopmentOnboarding(ctx:PlatformAuthContext){
       if(!await store.resource(ctx.orgId,kind))await store.saveResource(ctx.orgId,kind,'default',{...refs[i],development_shared:true,development_provider_id:refs[i]!.provider_id},'');
     }
     if(!(await store.resources(ctx.orgId,'number')).some(n=>n.status==='active'))await store.saveResource(ctx.orgId,'number',store.text(template.number.phone_number),{...template.number,branch_id:ctx.branchId||'default',development_shared:true,development_provider_id:template.number.provider_id,label:'Development test line'},'');
-    const settings=await voiceSettings(ctx.orgId);
+    const settings=await storedVoiceSettings(ctx.orgId);
     await store.saveResource(ctx.orgId,'settings','default',{...settings,enabled:true,service_location:settings.service_location||'Development test transport',emergency_policy_confirmed:true});
     await store.saveResource(ctx.orgId,'development_onboarding','default',{status:'complete',live_transport:true,actor_user_id:ctx.userId,registrations:{brand:'mock_approved',campaign_10dlc:'mock_approved',number:'test_transport',voice:'test_transport'},destination:DEVELOPMENT_CALL_DESTINATION});
     await store.appendEvent(ctx.orgId,'','development.onboarding_completed',{actor_user_id:ctx.userId,mock_registrations:true});

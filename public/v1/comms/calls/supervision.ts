@@ -46,7 +46,7 @@ function authorize(ctx: PlatformAuthContext, call: CustomerCall, mode: Mode) {
 }
 async function currentAuthority(session: Json, call: CustomerCall) {
   const ctx = await backgroundAuthContext(call.organization_id, text(session.user_id));
-  await requireCapability(ctx, 'apps.comms'); authorize(ctx, call, session.mode as Mode);
+  await requireCapability(ctx, 'comms.voice'); authorize(ctx, call, session.mode as Mode);
   if (session.effective_mode && session.effective_mode !== session.mode) authorize(ctx, call, session.effective_mode as Mode);
   return ctx;
 }
@@ -63,7 +63,7 @@ async function stop(session: Json, reason = 'ended') {
 /** Human intent is durable before any provider request. Provider uncertainty is never redialled. */
 export async function superviseCall(ctx: PlatformAuthContext, callId: string, input: unknown) {
   const body = supervisionSchema.parse(input); const original = requireCallAccess(ctx, await s.readCall(ctx.orgId, callId));
-  await requireCapability(ctx, 'apps.comms');
+  await requireCapability(ctx, 'comms.voice');
   if (body.mode !== 'leave') authorize(ctx, original, body.mode);
   await withEndpointLease(ctx.orgId, ctx.userId, () => s.transaction(async () => {
     const call = await s.readCall(ctx.orgId, callId);

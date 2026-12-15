@@ -20,7 +20,7 @@ function client(){
   return {raw,request};
 }
 async function owner(){const c=client();const suffix=Math.random().toString(36).slice(2);const data=await c.request("POST","/v1/platform/auth/register",{phone: nextTestPhone(), email:`calls-${suffix}@example.test`,password:"correct horse battery staple",name:"Call Owner",company:"Calls Test",organization_id:`calls_${suffix}`});
-  await enableExpandedPlatformFixture(String(data.organization.id));return {c,orgId:String(data.organization.id)};}
+  await enableExpandedPlatformFixture(String(data.organization.id),{'comms.voice':true});return {c,orgId:String(data.organization.id)};}
 before(async()=>{
   root=await mkdtemp(path.join(os.tmpdir(),"firstmate-customer-calls-"));
   Object.assign(process.env,{NODE_ENV:"test",PLATFORM_HEARTBEAT_DISABLED:"1",WORK_SCHEDULER_DISABLED:"1",CUSTOMER_CALL_WORKER_DISABLED:"1",EMAIL_OUTBOUND_DISABLED:"1",OPENAI_API_KEY:"",COMMUNICATIONS_DELIVERY_MODE:"capture",EMAIL_DELIVERY_MODE:"capture",TELNYX_VOICE_MODE:"disabled",V1_LOG_LEVEL:"error",
@@ -38,6 +38,28 @@ after(async()=>{
   await closeSqlStoresForTests();
   if(path.dirname(path.resolve(root))===path.resolve(os.tmpdir())&&path.basename(root).startsWith("firstmate-customer-calls-"))await rm(root,{recursive:true,force:true,maxRetries:5,retryDelay:100}).catch(()=>{});
 },{timeout:15000});
+// GP-659: FirstMate calling (comms.voice) is its own switch under Communications. Off, the saved phone settings read as
+// disabled, browser calls, voicemail and the live Call center are refused, and calls are still logged from the person's
+// own phone (external), with call lists and history; texting setup never turns it on.
+test("without FirstMate calling, calls are logged from the person's own phone and the phone service is off",async()=>{
+  const {c,orgId}=await owner();const base=`/v1/comms/organizations/${orgId}`;
+  const {saveCapabilityValues}=await import('../platform/capabilities.js');await saveCapabilityValues(orgId,{'comms.voice':false});
+  (await store.saveResource(orgId,'settings','default',{enabled:true,emergency_policy_confirmed:true,service_location:'Saved before the switch'}));
+  const status=await c.request("GET",`${base}/voice/status`);
+  assert.equal(status.voice_feature,false);assert.equal(status.settings.enabled,false,'saved settings are kept but not in force');
+  assert.equal(status.channels.calls,'ready','own-phone calls need no setup');
+  assert.equal((await store.resource(orgId,'settings')).enabled,true,'what was saved is kept for when calling is turned on');
+  const refused=await c.raw("POST",`${base}/calls`,{operation_id:"gp659-browser",mode:"browser",customer_number:"2065550100"});
+  assert.equal(refused.status,403);assert.equal(refused.data.error,'voice_feature_off');
+  for(const [method,path] of [["GET","voice/center"],["GET","voice/voicemails"],["PUT","voice/settings"],["POST","voice/provision"],["POST","voice/endpoint/token"]])
+    assert.equal((await c.raw(method,`${base}/${path}`,method==="GET"?undefined:{device_id:'gp659-device-0001'})).status,403,`${method} ${path}`);
+  const logged=await c.request("POST",`${base}/calls`,{operation_id:"gp659-own-phone",customer_name:"Avery",customer_number:"2065550100"});
+  assert.equal(logged.call.mode,"external");
+  assert.ok((await c.request("GET",`${base}/calls`)).calls.some((call:any)=>call.id===logged.call.id));
+  await c.request("GET",`/v1/comms/organizations/${orgId}/call-lists/queue`);
+  await saveCapabilityValues(orgId,{'comms.voice':true});
+  const on=await c.request("GET",`${base}/voice/status`);assert.equal(on.voice_feature,true);assert.equal(on.settings.enabled,true);
+});
 test("call API authenticates, enforces tenant boundaries, and logs external calls with no invented media",async()=>{
   const {c,orgId}=await owner();const base=`/v1/comms/organizations/${orgId}`;
   assert.equal((await client().raw("GET",`${base}/calls`)).status,401);
@@ -636,7 +658,7 @@ test('provider resource reconciliation searches later inventory pages',async()=>
 test('canceling a transfer before provider submission cannot ring the teammate or rejoin a late leg',async()=>{
   const {TelnyxVoiceClient,setVoiceClientFactoryForTests}=await import('../telephony/telnyx.js');const submissions:string[]=[];
   class Provider extends TelnyxVoiceClient{override async request(path:string){submissions.push(path);return {data:{result:'ok'}};}}
-  const {callAction}=await import('../comms/calls/voice.js');const orgId='cancel-consult-org',ctx={orgId,userId:'owner',branchId:'default',permissions:{view_comms:true,make_calls:true}} as any;
+  const {callAction}=await import('../comms/calls/voice.js');const orgId=(await owner()).orgId,ctx={orgId,userId:'owner',branchId:'default',permissions:{view_comms:true,make_calls:true}} as any;
   const call=(await store.insertCall({id:'cancel-consult-call',organization_id:orgId,branch_id:'default',owner_user_id:'owner',mode:'browser',direction:'outbound',state:'connected',connected_at:store.now(),metadata:{conference_id:'cancel-conference'}}));
   (await store.saveResource(orgId,'settings','default',{enabled:true}));(await store.saveResource(orgId,'application','default',{},'cancel-app'));
   (await store.saveResource(orgId,'endpoint','consultant',{user_id:'consultant',registered:true,availability:'available',branch_id:'default',heartbeat_at:store.now(),sip_username:'consultant'}));

@@ -85,9 +85,11 @@
   // (the Call tab stays while it is open: without browser calling it still takes call notes for an external phone).
   const tabNeeds={call:'calls',voicemail:'calls',text:'texts'};
   let setupRun=null,newCallOffered=false;
-  function setupState(){const status=Portal.CustomerPhone?.status;if(!status?.settings)return null;return {calls:status.settings.enabled===true,texts:typeof Portal.can==='function'?Portal.can('comms.sms')!==false:true,canSetUp:!!status.permissions?.manage&&typeof window.FirstMateGuides?.play==='function'};}
-  function needsSetup(id){const s=setupState();return !!s&&!!tabNeeds[id]&&!s[tabNeeds[id]]&&s.canSetUp;}
-  function syncTabs(){const s=setupState();if(!s||!trayTabs?.hide)return;const any=s.calls||s.texts;for(const id of Object.keys(tabNeeds))trayTabs.hide(id,!any||!(s[tabNeeds[id]]||s.canSetUp||id===tab));trayTabs.hide('contacts',!any);if(tab!=='call'&&trayTabs.tabs.querySelector(`[data-tray-tab="${tab}"]`)?.hidden)void selectTab('call');}
+  function setupState(){const status=Portal.CustomerPhone?.status;if(!status?.settings)return null;return {calls:status.settings.enabled===true,texts:typeof Portal.can==='function'?Portal.can('comms.sms')!==false:true,canSetUp:!!status.permissions?.manage&&typeof window.FirstMateGuides?.play==='function',voice:status.voice_feature!==false};}
+  function needsSetup(id){const s=setupState();return !!s&&!!tabNeeds[id]&&!s[tabNeeds[id]]&&s.canSetUp&&(tabNeeds[id]!=='calls'||s.voice);}
+  // GP-659: without FirstMate calling (status.voice_feature false) there is no voicemail and nothing to set up for calls;
+  // Call stays, for notes on a call made from the person's own phone.
+  function syncTabs(){const s=setupState();if(!s||!trayTabs?.hide)return;const any=s.calls||s.texts;for(const id of Object.keys(tabNeeds))trayTabs.hide(id,!s.voice&&tabNeeds[id]==='calls'?id==='voicemail'||!any:!any||!(s[tabNeeds[id]]||s.canSetUp||id===tab));trayTabs.hide('contacts',!any);if(tab!=='call'&&trayTabs.tabs.querySelector(`[data-tray-tab="${tab}"]`)?.hidden)void selectTab('call');}
   // GP-147: texts and calls are the Call center's own setup (no email), shared with the Communications setup's phone steps.
   function setUp(){return setupRun ||= (async()=>{window.__fmCommsSetupStart='phone';try{return await window.FirstMateGuides.play('comms.call_center_setup',{replay:true});}catch{return null;}finally{window.__fmCommsSetupStart='';setupRun=null;await Portal.CustomerPhone?.refreshStatus?.().catch(()=>{});}})();}
   // The first new call on a page where calling is not set up goes straight into the setup; after it (done or not) the call opens.

@@ -1473,7 +1473,7 @@
         window.AppChrome.registerGroup({id:'communications',parent:'portal.chat',routeParam:'communicationsView',title:'Communications',icon:'fa-comments',default:'inbox',
           settings:[{id:'setup',title:'Phone setup'},{id:'layout',title:'App layout'}],
           // FM-550: the short name is what the tab strip shows when the full names do not fit.
-          members:[['inbox','Inbox','fa-inbox','Inbox'],['lists','Call lists','fa-list-check','Lists'],['followups','Follow-ups','fa-calendar-check','Follow'],['history','History','fa-clock-rotate-left','History'],['center','Call center','fa-headset','Center'],['scripts','Call scripts','fa-file-lines','Scripts']].map(([id,title,icon,short])=>({id,title,icon,short,...(id==='center'?{defaultPlacement:'standalone'}:{})})),
+          members:[['inbox','Inbox','fa-inbox','Inbox'],['lists','Call lists','fa-list-check','Lists'],['followups','Follow-ups','fa-calendar-check','Follow'],['history','History','fa-clock-rotate-left','History'],['center','Call center','fa-headset','Center'],['scripts','Call scripts','fa-file-lines','Scripts']].map(([id,title,icon,short])=>({id,title,icon,short,...(id==='center'?{defaultPlacement:'standalone',available:()=>window.Portal?.CommunicationsUI?.voiceOn?.()!==false}:{})})),
           mount:(view,context)=>window.Portal.CommunicationsWorkspace.mount(context.root || context.roots.main,{standalone:view,mountInbox})});
         window.Portal.tabs.renderTabs?.();
       } else if (!on && registered) {

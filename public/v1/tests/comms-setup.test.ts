@@ -37,7 +37,14 @@ test('Communications setup turns on texts or email as the person, and reports wh
   assert.match(await orgPublicEmailAddress(orgId), /^commssetuptest@/, 'texts and calls create the FirstMate Mail inbox');
   // FM-510: the setup runs carrier registration next, and the status says where it stands (read without creating anything).
   assert.equal(phone.value.phone.registration, 'none');
-  assert.deepEqual(phone.value.phone.channels, { texts: 'setup', calls: 'setup' }, 'FM-588: turning texts on is not texts working');
+  // GP-659: setting up texts never turns on FirstMate calling; without it calls are made from the person's own phone.
+  assert.equal(await capabilities.isCapabilityEnabled(orgId, 'comms.voice'), false, 'GP-659: texts leave FirstMate calling off');
+  assert.equal(phone.value.phone.voice, false);
+  assert.deepEqual(phone.value.phone.channels, { texts: 'setup', calls: 'ready' }, 'FM-588: turning texts on is not texts working; GP-659: own-phone calls need no setup');
+  await capabilities.saveCapabilityValues(orgId, { 'comms.voice': true });
+  const voiced = (await invokeAction({ ...owner, mode: 'evaluate' }, { action: 'comms.setup.status', target }, {}) as any).value.phone;
+  assert.deepEqual([voiced.voice, voiced.channels], [true, { texts: 'setup', calls: 'setup' }], 'FirstMate calling on: calls wait for a line');
+  await capabilities.saveCapabilityValues(orgId, { 'comms.voice': false });
   const messaging = await import('../messaging/storage.js');
   const draft = await messaging.createSmsComplianceProfile(await messaging.ensureMessagingOrganization(orgId), { brand: { displayName: 'Comms setup test' }, campaign: {} });
   const read = async () => (await invokeAction({ ...owner, mode: 'evaluate' }, { action: 'comms.setup.status', target }, {}) as any).value.phone.registration;
@@ -95,4 +102,5 @@ test('texts and calls work only once they are set up and approved', async () => 
   assert.deepEqual(phoneChannels('submitted', true), { texts: 'pending', calls: 'ready' }, 'calls do not wait for texting approval once a line is on');
   assert.deepEqual(phoneChannels('approved', false), { texts: 'ready', calls: 'setup' });
   assert.deepEqual(phoneChannels('approved', true), { texts: 'ready', calls: 'ready' });
+  assert.deepEqual(phoneChannels('none', false, false), { texts: 'setup', calls: 'ready' }, 'GP-659: without FirstMate calling, calls use the person\'s own phone');
 });

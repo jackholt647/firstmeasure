@@ -18,7 +18,7 @@ async function authorize(ctx:PublicationContext,target:TargetRef,write=false){
   const project=target.projectId||ctx.projectId;if(project&&project!==call.project_id)throw forbidden('call_project_denied','This call is outside the requested project.');
   if(call.project_id)await projectContext(user(ctx),call.project_id);return call;
 }
-const access:AccessPolicy & {scopedPermissions:boolean}={scopes:['organization','project'],permissions:['view_comms'],capabilities:['apps.comms'],systemKinds:[],scopedPermissions:true,authorize:async(ctx,target)=>{await authorize(ctx,target);}};
+const access:AccessPolicy & {scopedPermissions:boolean}={scopes:['organization','project'],permissions:['view_comms'],capabilities:['comms.voice'],systemKinds:[],scopedPermissions:true,authorize:async(ctx,target)=>{await authorize(ctx,target);}};
 let registered=false;
 export function registerConferencePublication(){
   if(registered)return;registered=true;
