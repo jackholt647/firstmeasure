@@ -385,6 +385,13 @@ moves or cancels the run; no event edit can change what is sent or as whom.
   (`crm/scheduled-actions.ts`). The run is written on the event (`action_run`). An event more than a
   day late is skipped, never sent. A `post` has no social connection yet: its planner gets a to-do
   with the post's text.
+- **A prepared blast** (audience `{ kind: "broadcast", channel: "sms" | "email", run_id }`, types
+  `marketing_text` and `marketing_email`): the text or email blast is prepared and held as a draft by
+  its writer (`comms/blast.ts`), which never gets a time of its own; the event is its only clock. At
+  the event's time the sweep starts the draft with `launchPreparedBlast` as the planner (the writer's
+  start checks them again; the draft's own status makes a second start a no-op), and deleting the
+  action abandons the draft with `abandonPreparedBlast`. A blast never repeats and its audience never
+  changes.
 - Who may plan or change one: what running it by hand needs, plus company settings for a shared
   view and managing the project for one lead; only the planner or someone with company settings
   changes or deletes it.

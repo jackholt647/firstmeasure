@@ -73,9 +73,26 @@ export async function saveLayerDepartments(ctx: PlatformAuthContext, layerId: st
 const audienceSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("view"), view_id: z.string().trim().min(1).max(160) }).strict(),
   z.object({ kind: z.literal("project"), project_id: z.string().trim().min(1).max(160) }).strict(),
-  z.object({ kind: z.literal("none") }).strict()
+  z.object({ kind: z.literal("none") }).strict(),
+  /**
+   * A blast already prepared by the comms writers (comms/blast.ts): its recipients and message are fixed in the draft,
+   * which waits unlaunched; at the event's time the sweep starts it, and deleting the event abandons it.
+   */
+  z.object({ kind: z.literal("broadcast"), channel: z.enum(["sms", "email"]), run_id: z.string().trim().min(1).max(200) }).strict()
 ]);
 export type Audience = z.infer<typeof audienceSchema>;
+
+/** The prepared blast writers (comms/blast.ts), loaded when needed; tests replace them. */
+type BlastWriters = {
+  launchPreparedBlast(ctx: PlatformAuthContext, channel: "sms" | "email", runId: string, options: { idempotencyKey: string }): Promise<{ status: string; started: boolean }>;
+  abandonPreparedBlast(ctx: PlatformAuthContext, channel: "sms" | "email", runId: string): Promise<{ abandoned: boolean; status: string }>;
+};
+const loadBlastWriters = () => import("../comms/blast.js") as unknown as Promise<BlastWriters>;
+let blastWriters: () => Promise<BlastWriters> = loadBlastWriters;
+export function setBlastWritersForTests(writers: BlastWriters | null) {
+  blastWriters = writers ? async () => writers : loadBlastWriters;
+}
+const BROADCAST_CHANNEL: Record<string, "sms" | "email"> = { text: "sms", email: "email" };
 const repeatSchema = z.object({
   frequency: z.enum(["daily", "weekly", "monthly", "yearly"]),
   interval: z.number().int().min(1).max(52).default(1),
@@ -141,7 +158,14 @@ async function activeActions(orgId: string) {
  * for one lead, managing that project. Returns the parsed input and the view, if any.
  */
 async function assertMayPlan(ctx: PlatformAuthContext, type: ScheduleLayerType, audience: Audience, input: JsonObject) {
-  if (!type.audiences.includes(audience.kind)) throw badRequest("schedule_action_audience", `${type.title} cannot reach ${audience.kind === "none" ? "nobody" : audience.kind === "view" ? "a view" : "one lead"}.`);
+  if (!type.audiences.includes(audience.kind)) throw badRequest("schedule_action_audience", `${type.title} cannot reach ${audience.kind === "none" ? "nobody" : audience.kind === "view" ? "a view" : audience.kind === "broadcast" ? "a prepared blast" : "one lead"}.`);
+  if (audience.kind === "broadcast") {
+    // The draft holds the message and recipients, checked by its writer when it was prepared and again when it starts
+    // (the writer's own start checks the sender's permission, the feature and the line, as this person, at that time).
+    if (BROADCAST_CHANNEL[type.action] !== audience.channel) throw badRequest("schedule_action_audience", `${type.title} cannot start a ${audience.channel === "sms" ? "text" : "email"} blast.`);
+    if (Object.keys(input || {}).length) throw badRequest("schedule_action_input_invalid", "A prepared blast carries its own message.");
+    return { input: {} as JsonObject, view: null };
+  }
   let view: CrmView | null = null;
   if (audience.kind === "view") {
     if (!await can(ctx, "crm.views").catch(() => false)) throw forbidden("schedule_action_crm_disabled", "The CRM is not available.");
@@ -250,6 +274,7 @@ export async function createScheduleAction(ctx: PlatformAuthContext, value: unkn
   const body = bodyOf(createSchema, value);
   const { layer, type } = await contextFor(ctx, body.type_id);
   const { input } = await assertMayPlan(ctx, type, body.audience, body.input);
+  if (body.audience.kind === "broadcast" && body.repeat) throw badRequest("schedule_action_repeat", "A prepared blast is sent once; it cannot repeat.");
   if (!body.repeat && Date.parse(body.start_at) <= Date.now()) throw badRequest("schedule_action_past", "Choose a time in the future.");
   const count = object(await crmViewStore().prepare("SELECT COUNT(*) AS total FROM schedule_actions WHERE organization_id=? AND status='active'").get(ctx.orgId));
   if (Number(count.total) >= MAX_ACTIVE_PER_ORG) throw badRequest("schedule_action_limit", `An organization can have at most ${MAX_ACTIVE_PER_ORG} scheduled actions.`);
@@ -283,6 +308,8 @@ export async function updateScheduleAction(ctx: PlatformAuthContext, actionId: s
   const audience = patch.audience ?? item.audience;
   if (patch.audience && (patch.audience.kind === "project") !== (item.audience.kind === "project")) throw badRequest("schedule_action_audience_move", "An action for one lead stays on that lead; delete it and plan a new one.");
   if (patch.audience?.kind === "project" && item.audience.kind === "project" && patch.audience.project_id !== item.audience.project_id) throw badRequest("schedule_action_audience_move", "An action for one lead stays on that lead; delete it and plan a new one.");
+  if (patch.audience && (patch.audience.kind === "broadcast" || item.audience.kind === "broadcast") && JSON.stringify(patch.audience) !== JSON.stringify(item.audience)) throw badRequest("schedule_action_audience_move", "A prepared blast stays the blast it was; delete it and schedule a new one.");
+  if (item.audience.kind === "broadcast" && patch.repeat) throw badRequest("schedule_action_repeat", "A prepared blast is sent once; it cannot repeat.");
   const changesWhat = patch.input !== undefined || patch.audience !== undefined || (patch.enabled === true && !item.enabled);
   // Whoever changes what it does, or switches it back on, is who it runs as from then on, with their access checked now.
   const input = changesWhat ? (await assertMayPlan(ctx, type, audience, patch.input ?? item.input)).input : item.input;
@@ -359,6 +386,8 @@ export async function deleteScheduleAction(ctx: PlatformAuthContext, actionId: s
   if (expectedRevision !== undefined && expectedRevision !== item.revision) throw conflict("schedule_action_changed", "This scheduled action changed since it was read. Reload it.", { revision: item.revision });
   if (item.series_id) await cancelSeries(ctx, item.series_id);
   if (item.event_id) await removeEvent(ctx, item, item.event_id);
+  // Deleting the event abandons the prepared draft, so it can never start (one already sent is left alone).
+  if (item.audience.kind === "broadcast") await (await blastWriters()).abandonPreparedBlast(ctx, item.audience.channel, item.audience.run_id);
   await crmViewStore().prepare("UPDATE schedule_actions SET status='deleted', revision=revision+1, updated_at=? WHERE organization_id=? AND id=?").run(nowIso(), ctx.orgId, item.id);
   return { deleted: item.id };
 }
@@ -367,6 +396,7 @@ export async function deleteScheduleAction(ctx: PlatformAuthContext, actionId: s
 async function describe(ctx: PlatformAuthContext, item: ScheduleAction, type: ScheduleLayerType, startAt: string) {
   const who = item.audience.kind === "view" ? `the rows of ${await readView(ctx, item.audience.view_id).then((view) => `the view “${view.name}”`).catch(() => "a view")}`
     : item.audience.kind === "project" ? "this lead" : "";
+  if (item.audience.kind === "broadcast") return `Sends a prepared ${item.audience.channel === "sms" ? "text" : "email"} blast at its time on the schedule.`;
   const what = type.action === "text" ? "Texts" : type.action === "email" ? "Emails" : type.action === "todo" ? "Adds a to-do for each of" : "Reminds whoever planned it to publish this post";
   // No date: the event says when, and it can be moved anywhere without this going stale.
   void startAt;
@@ -416,6 +446,7 @@ export async function listActionEvents(ctx: PlatformAuthContext, range: { from: 
         audienceName = viewNames.get(viewId) || "";
       }
       if (item.audience.kind === "project") audienceName = projectTitle;
+      if (item.audience.kind === "broadcast") audienceName = item.audience.channel === "sms" ? "A prepared text blast" : "A prepared email blast";
       const mayChange = item.created_by === ctx.userId || mayManage;
       action = { ...item, input: mayChange ? item.input : null, audience_name: audienceName, may_change: mayChange };
     }
@@ -449,6 +480,7 @@ async function runOne(orgId: string, item: ScheduleAction, event: JsonObject, no
     const types = await scheduleLayers(orgId);
     const found = typeIn(types, item.type_id);
     if (!found) throw new Skip("Its kind of action is no longer offered.");
+    if (item.audience.kind === "broadcast") return await runBroadcast(ctx, found.type, item.audience, event, base);
     let runner: Runner, input: JsonObject;
     try {
       ({ input } = await assertMayPlan(ctx, found.type, item.audience, item.input));
@@ -471,6 +503,23 @@ async function runOne(orgId: string, item: ScheduleAction, event: JsonObject, no
     if (error instanceof Skip) return { ...base, status: "skipped", reason: error.message };
     console.error("scheduled action failed", { organization_id: orgId, id: item.id, error: error instanceof Error ? error.message : String(error) });
     return { ...base, status: "failed", reason: error instanceof PlatformError && error.message ? error.message : "It could not run. Try again or change it." };
+  }
+}
+
+/** A prepared blast: start the draft now, as the planner, through its writer (which checks them again). Started once. */
+async function runBroadcast(ctx: PlatformAuthContext, type: ScheduleLayerType, audience: Extract<Audience, { kind: "broadcast" }>, event: JsonObject, base: Omit<ActionRun, "status">): Promise<ActionRun> {
+  if (BROADCAST_CHANNEL[type.action] !== audience.channel) return { ...base, status: "skipped", reason: "Its kind of action no longer sends this blast." };
+  const runKey = `sact-${text(event.id)}`.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 120);
+  try {
+    const result = await (await blastWriters()).launchPreparedBlast(ctx, audience.channel, audience.run_id, { idempotencyKey: runKey });
+    if (result.started) return { ...base, status: "done", done: 1, ref: audience.run_id, reason: "" };
+    return { ...base, status: "skipped", ref: audience.run_id, reason: `The blast had already left its draft (${text(result.status) || "unknown"}).` };
+  } catch (error) {
+    if (error instanceof PlatformError) {
+      const gone = error.code === "blast_abandoned" || error.statusCode === 403 || error.statusCode === 404;
+      return { ...base, status: gone ? "skipped" : "failed", ref: audience.run_id, reason: error.message || "The blast could not start." };
+    }
+    throw error;
   }
 }
 

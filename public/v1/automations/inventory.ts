@@ -1086,6 +1086,7 @@ export function scheduleWhenWords(when: JsonObject, timeZone: string) {
 export function scheduledThen(actionId: string, input: JsonObject, audienceName: string, audienceKind = "view") {
   const who = audienceKind === "project" ? (audienceName ? `the lead “${clip(audienceName)}”` : "one lead")
     : audienceName ? `everyone in the view “${clip(audienceName)}”` : "everyone in the view";
+  if (audienceKind === "broadcast") return `Send the prepared ${actionId === "email" ? "email" : "text"} blast to the people chosen for it`;
   if (actionId === "text") return `Text ${who}${shown(input.template, ": ")}`;
   if (actionId === "email") return `Email ${who}${shown(input.subject, ": ")}`;
   if (actionId === "todo") return `Add a to-do about each of ${who}${shown(input.title, ": ")}`;

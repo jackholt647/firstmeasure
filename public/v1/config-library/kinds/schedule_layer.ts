@@ -23,7 +23,7 @@ const typeSchema = z.object({
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   action: z.enum(SCHEDULE_ACTIONS),
   /** Who it reaches: the rows of a saved view, one lead (the event sits on its project), or nobody (a post). */
-  audiences: z.array(z.enum(["view", "project", "none"])).min(1).max(3),
+  audiences: z.array(z.enum(["view", "project", "none", "broadcast"])).min(1).max(4),
   /** How long the event is drawn; the action runs at its start. */
   duration_minutes: z.number().int().min(5).max(240).default(30),
   order: z.number().int().min(0).max(1000).default(100)
@@ -56,6 +56,7 @@ export const scheduleLayerKind: LibraryKind<ScheduleLayer> = {
       seen.add(type.id);
       if (type.action === "post" && type.audiences.some((audience) => audience !== "none")) errors.push(`types: ${type.id} is a post, which reaches nobody (audiences: ["none"]).`);
       if (type.action !== "post" && type.audiences.includes("none")) errors.push(`types: ${type.id} sends to people, so it needs a view or a lead.`);
+      if (type.audiences.includes("broadcast") && !["text", "email"].includes(type.action)) errors.push(`types: ${type.id} reaches a prepared blast, which only a text or an email starts.`);
     }
     // A type id must not be used by another layer.
     for (const other of libraryEntries<ScheduleLayer>(SCHEDULE_LAYER)) {
