@@ -9,9 +9,10 @@ import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 
 const read = path => readFile(new URL('../../' + path, import.meta.url), 'utf8');
-const [core, portal, switcher, capabilityDefs, capabilities, company] = await Promise.all([
+const [core, portal, switcher, capabilityDefs, capabilities, company, platformDefaults] = await Promise.all([
   read('portal/scripts/core.js'), read('portal/index.php'), read('libraries/account-switcher/account-switcher.js'),
-  read('v1/platform/capability_defs.ts'), read('v1/platform/capabilities.ts'), read('libraries/apps/settings/company.js')
+  read('v1/platform/capability_defs.ts'), read('v1/platform/capabilities.ts'), read('libraries/apps/settings/company.js'),
+  read('v1/config-library/snapshot/capability_defaults/platform.json')
 ]);
 // The Settings gate (1M8-236), where this checkout has it; renderSidebarLaunchers may call into it.
 const gateStart = core.indexOf('  const SETTINGS_PERMISSIONS = ');
@@ -28,7 +29,7 @@ async function sidebar(browser, { layout, width, height = 900, compact = false, 
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.setContent(`<!doctype html><html><head><style>${portalCss}\n${switcherCss}\n${sidebarCss}\n.sidebar,.sidebar *{transition:none!important;animation:none!important}</style></head><body>
-    <aside class="sidebar apps-list-enabled${compact ? ' sidebar-compact' : ''}${drawer ? ' mob-open' : ''}" id="mainSidebar"><div class="sidebar-scroll">
+    <aside class="sidebar apps-list-enabled${compact ? ' sidebar-compact' : ''}${compact === 'thin' ? ' sidebar-manual sidebar-instant-tooltips' : ''}${drawer ? ' mob-open' : ''}" id="mainSidebar"><div class="sidebar-scroll">
       <div id="sidebarLinks"><div id="sidebarMainLinks"></div></div>
       <div id="sidebarBottomLinks" aria-label="Sidebar settings"></div>
       <div class="sidebar-footer">
@@ -49,6 +50,7 @@ async function sidebar(browser, { layout, width, height = 900, compact = false, 
     const appCatalogEntries = () => [{ key: 'contacts', label: 'Contacts', icon: 'fa-address-book', addable: true }];
     const advancedAppMenuEnabled = () => false, closeAdvancedAppMenu = () => {}, renderAdvancedAppMenu = () => {}, openAdvancedAppMenu = () => {};
     const openAppCatalogModal = () => {}, updateAdvancedAppPin = () => {};
+    const moreAppsNewPill = () => null;
     function activateTab() {}
     ${gate}
     ${launchers}
@@ -131,10 +133,12 @@ test('stacked collapsed: the icons stack in the narrow column with the avatar at
   } finally { await browser.close(); }
 });
 
-test('stacked on a phone: the drawer shows the icon row and the account row, both in view', async () => {
+// A person's thin left column (More apps > Thin) is a desktop column: the phone drawer keeps the row (GP-654).
+test('stacked on a phone: the drawer shows the icon row and the account row, both in view, also with the thin column chosen', async () => {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
-    const { page, errors } = await sidebar(browser, { width: 390, height: 844, drawer: true });
+    for (const compact of [false, 'thin']) {
+      const { page, errors } = await sidebar(browser, { width: 433, height: 870, drawer: true, compact });
     const state = await footerState(page);
     assert.ok(state.sidebar.left >= -0.5 && state.sidebar.width > 200, 'the drawer is open: ' + JSON.stringify(state.sidebar));
     const row = Object.values(state.row);
@@ -143,13 +147,15 @@ test('stacked on a phone: the drawer shows the icon row and the account row, bot
     assert.ok(state.account && inView(state.account, state.viewport) && state.account.top >= row[0].bottom, JSON.stringify(state.account));
     assert.equal(state.name, 'Jack Holtjack@example.test');
     assert.deepEqual(errors, []);
+    await page.close();
+    }
   } finally { await browser.close(); }
 });
 
 test('inline: Settings, Apps, Help & support and the account share one row of icons, expanded, collapsed and on a phone', async () => {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
-    for (const setup of [{ width: 1600 }, { width: 1600, compact: true }, { width: 390, height: 844, drawer: true }]) {
+    for (const setup of [{ width: 1600 }, { width: 1600, compact: true }, { width: 390, height: 844, drawer: true }, { width: 433, height: 870, drawer: true, compact: 'thin' }]) {
       const { page, errors } = await sidebar(browser, { layout: 'inline', ...setup });
       const state = await footerState(page);
       assert.equal(state.layout, 'inline');
@@ -157,7 +163,7 @@ test('inline: Settings, Apps, Help & support and the account share one row of ic
       assert.equal(state.accountInRow, true);
       const icons = [...Object.values(state.row), state.account];
       assert.ok(icons.every(rect => rect && inView(rect, state.viewport) && inside(rect, state.sidebar)), JSON.stringify(setup) + JSON.stringify(state));
-      if (setup.compact) assert.ok(icons.every((rect, index) => !index || icons[index - 1].bottom <= rect.top), 'stacked in the narrow column');
+      if (setup.compact && !setup.drawer) assert.ok(icons.every((rect, index) => !index || icons[index - 1].bottom <= rect.top), 'stacked in the narrow column');
       else assert.ok(icons.every(rect => Math.abs(rect.top - icons[0].top) < 1), 'one row');
       assert.equal(state.userIcon, true, 'the account is the user icon');
       assert.equal(state.name, null);
@@ -185,7 +191,9 @@ test('switching the layout re-renders the footer either way', async () => {
 });
 
 test('the layout is an organization setting that defaults to stacked, also for FirstMeasure-only organizations', () => {
-  assert.match(capabilityDefs, /key: "platform\.sidebar_footer_layout",[\s\S]{0,120}kind: "setting",[\s\S]{0,400}default: "stacked",\s*options: \[\["stacked", [^\]]+\], \["inline", [^\]]+\]\]/);
+  assert.match(capabilityDefs, /key: "platform\.sidebar_footer_layout",[\s\S]{0,120}kind: "setting",[\s\S]{0,400}options: \[\["stacked", [^\]]+\], \["inline", [^\]]+\]\]/);
+  // The default is data (config library capability_defaults/platform), not code.
+  assert.equal(JSON.parse(platformDefaults).data.values['platform.sidebar_footer_layout'], 'stacked');
   assert.doesNotMatch(capabilityDefs, /key: "platform\.separate_user_section"/);
   assert.match(capabilities, /"platform\.sidebar_footer_layout", "platform\.cobrand_sidebar_logo"/);
   assert.match(company, /key: 'platform\.sidebar_footer_layout',[\s\S]{0,120}type: 'select',\s*defaultValue: 'stacked'/);
