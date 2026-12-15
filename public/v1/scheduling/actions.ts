@@ -507,7 +507,7 @@ async function runOne(orgId: string, item: ScheduleAction, event: JsonObject, no
 }
 
 /** A prepared blast: start the draft now, as the planner, through its writer (which checks them again). Started once. */
-async function runBroadcast(ctx: PlatformAuthContext, type: ScheduleLayerType, audience: Extract<Audience, { kind: "broadcast" }>, event: JsonObject, base: Omit<ActionRun, "status">): Promise<ActionRun> {
+async function runBroadcast(ctx: PlatformAuthContext, type: ScheduleLayerType, audience: Extract<Audience, { kind: "broadcast" }>, event: JsonObject, base: Omit<ActionRun, "status" | "reason">): Promise<ActionRun> {
   if (BROADCAST_CHANNEL[type.action] !== audience.channel) return { ...base, status: "skipped", reason: "Its kind of action no longer sends this blast." };
   const runKey = `sact-${text(event.id)}`.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 120);
   try {
