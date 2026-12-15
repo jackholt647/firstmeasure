@@ -44,12 +44,16 @@
       throw new Error(result.message || "Could not complete this request.");
     return result;
   }
-  // Display marks are never account credentials or evidence of an OAuth grant.
+  // Display marks are never account credentials or evidence of an OAuth grant. Every connection shows its own
+  // brand (GP-667); a key without a file here falls back to a generic glyph.
+  const SERVICE_ICONS={calendar:"calendar.png",ads:"ads.png",google:"google_my_business.png",youtube:"youtube.png",
+    facebook:"facebook.svg",instagram:"instagram.svg",threads:"threads.svg",linkedin:"linkedin.svg",tiktok:"tiktok.svg",quickbooks:"quickbooks.svg"};
+  const TILE_ICONS=new Set(["threads","tiktok"]);
   function serviceMark(key) {
     if (key === "x") return '<span class="ic-mark" aria-hidden="true"><img class="ic-x" alt="" src="/libraries/service-icons/x.svg"></span>';
-    const image = {calendar:"calendar",ads:"ads",google:"google_my_business",youtube:"youtube"}[key];
-    const glyph = {inbox:"inbox",facebook:"flag",instagram:"camera",threads:"at",x:"comment",linkedin:"briefcase",tiktok:"video",book:"book"}[key];
-    return `<span class="ic-mark" aria-hidden="true">${image ? `<img alt="" src="/libraries/service-icons/${image}.png">` : `<i class="fas fa-${glyph||"plug"}"></i>`}</span>`;
+    const image = SERVICE_ICONS[key];
+    const glyph = {inbox:"inbox",book:"book"}[key];
+    return `<span class="ic-mark" aria-hidden="true">${image ? `<img${TILE_ICONS.has(key)?' class="ic-tile"':""} alt="" src="/libraries/service-icons/${image}">` : `<i class="fas fa-${glyph||"plug"}"></i>`}</span>`;
   }
   function styles() {
     if (document.getElementById("fm-connections-style")) return;
@@ -123,7 +127,7 @@
     .ic-root .ic-services{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,395px),1fr));align-items:start;gap:16px}
     .ic-services section,.ic-root .ic-plan{border:1px solid var(--ic-line);border-radius:14px;background:var(--fm-surface,#fff);overflow:hidden}
     .ic-root .ic-services h3{margin:0;padding:14px 16px}
-    .ic-mark img.ic-x{background:#000;padding:6px;border-radius:6px;width:32px;height:32px}
+    .ic-mark img.ic-x{background:#000;padding:6px;border-radius:6px;width:32px;height:32px}.ic-mark img.ic-tile{width:32px;height:32px}
     .ic-root .ic-plan{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;padding:16px;margin-bottom:16px;background:var(--fm-brand-soft,var(--fm-surface,#fff))}
     .ic-plan>div:first-child{flex:1 1 250px}
     .ic-root .ic-services [data-service]{font:inherit;font-size:14px;display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:14px 16px;border:none;border-radius:0;border-top:1px solid var(--ic-line);background:transparent;color:inherit}
@@ -333,7 +337,7 @@
         leadRows.push({...entry,key});
       };
       lead("Google","Local Services Ads","google_lsa","ads");
-      lead("Meta","Facebook Lead Ads","facebook_lead_ads","inbox");
+      lead("Meta","Facebook Lead Ads","facebook_lead_ads","facebook");
       if(leadRows.length)load(readLeadSources(orgId),sources=>{
         for(const {update,key} of leadRows){
           const source=sources.find(s=>s.id===key);
@@ -349,7 +353,7 @@
             attention?"attention":active.length?"active":sample?"sample":"");
         }
       },()=>leadRows.forEach(r=>r.update("Status unavailable","Import leads","attention")));
-      account("Accounting","QuickBooks Online","book","quickbooks",quickbooksCall,quickbooksView,"Send company records to your books");
+      account("Accounting","QuickBooks Online","quickbooks","quickbooks",quickbooksCall,quickbooksView,"Send company records to your books");
       const api=window.PlatformAPI;
       if(has("apps","crm") && has("crm","views") && api?.publication?.invoke){
         plan.dataset.enabled="true";
@@ -402,7 +406,7 @@
     function quickbooksView() {
       current = null;
       shell();
-      root.querySelector("[data-main]").innerHTML = `<button data-back>← All connections</button><header class="ic-header" style="margin-top:20px"><div class="ic-brand">${serviceMark("book")}<div><h2>QuickBooks Online</h2><p class="ic-muted">Your customers, invoices, payments, deposits and job costs in your books, without typing them twice.</p></div></div></header>`;
+      root.querySelector("[data-main]").innerHTML = `<button data-back>← All connections</button><header class="ic-header" style="margin-top:20px"><div class="ic-brand">${serviceMark("quickbooks")}<div><h2>QuickBooks Online</h2><p class="ic-muted">Your customers, invoices, payments, deposits and job costs in your books, without typing them twice.</p></div></div></header>`;
       root.querySelector("[data-back]").onclick = () => { quickbooksController?.destroy(); quickbooksController = null; refresh().catch((e) => status(e.message, true)); };
       const host = document.createElement("div");
       host.className = "ls";
@@ -759,7 +763,7 @@
   const STATUS_LABEL={connected:"Connected",attention:"Needs attention",available:"Not set up",off:"Off"};
   const ITEM_LABEL={active:"Importing",paused:"Paused",attention:"Needs attention",setup:"Finish setup"};
   const badge=(tone,label)=>`<span class="ls-badge" data-tone="${esc(tone)}">${esc(label)}</span>`;
-  const mark=s=>s.setup==="google_lsa"?serviceMark("ads"):s.id==="facebook_lead_ads"?serviceMark("inbox"):`<span class="ls-mark"${s.color?` style="--ls-brand:${esc(s.color)}"`:""} aria-hidden="true"><i class="${esc(s.icon||"fa-solid fa-inbox")}"></i></span>`;
+  const mark=s=>s.setup==="google_lsa"?serviceMark("ads"):s.id==="facebook_lead_ads"?serviceMark("facebook"):`<span class="ls-mark"${s.color?` style="--ls-brand:${esc(s.color)}"`:""} aria-hidden="true"><i class="${esc(s.icon||"fa-solid fa-inbox")}"></i></span>`;
   const sourceBadge=s=>s.status==="available"?"":badge(s.status,s.status==="off"?`Needs ${s.requires.filter(r=>!r.on).map(r=>r.label).join(" and ")}`:s.status==="connected"&&s.items.length>1?`${s.items.length} connected`:STATUS_LABEL[s.status]||s.status);
   const offNote=s=>`Needs ${s.requires.filter(r=>!r.on).map(r=>r.label).join(" and ")}, which ${s.requires.filter(r=>!r.on).length>1?"are":"is"} off for your company.`;
   const ago=v=>{if(!v)return"never";const m=Math.round((Date.now()-Date.parse(v))/60000);return m<1?"just now":m<60?`${m} min ago`:new Date(v).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});};

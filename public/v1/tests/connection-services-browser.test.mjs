@@ -89,6 +89,15 @@ test('company connections group live services, distinguish samples, respect acce
       { orgId: 'roof', flowId: 'social_post_now' },
     ]);
     await page.evaluate(() => Promise.all([document.fonts.ready, ...Array.from(document.images, (img) => img.decode())]));
+    // GP-667: every connection shows its own brand mark (a loaded image), never a generic glyph.
+    assert.deepEqual(
+      await page.$$eval('[data-service] .ic-mark', (marks) =>
+        marks
+          .filter((m) => !m.querySelector('img')?.naturalWidth)
+          .map((m) => m.closest('[data-service]').dataset.service),
+      ),
+      [],
+    );
     if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/services.png' });
     const search = page.getByRole('searchbox');
     await search.fill('instagram');
