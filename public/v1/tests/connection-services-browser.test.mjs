@@ -95,7 +95,8 @@ test('company connections group live services, tag what each feeds, distinguish 
     await page.evaluate(() => Promise.all([document.fonts.ready, ...Array.from(document.images, (img) => img.decode())]));
     // GP-667: every connection shows its own brand mark (a loaded image), never a generic glyph.
     assert.deepEqual(
-      await page.$$eval('[data-service] .ic-mark', (marks) =>
+      // Connections made with the assistant (data-service=custom) show their own uploaded logo or initial.
+      await page.$$eval('[data-service]:not([data-service=custom]) .ic-mark', (marks) =>
         marks
           .filter((m) => !m.querySelector('img')?.naturalWidth)
           .map((m) => m.closest('[data-service]').dataset.service),
