@@ -2151,21 +2151,20 @@
     async function write(anchor, k, op){
       const L = ctx.L, esc = escHtml, p = levels()[k]?.p, template_id = text(p?.template_id);
       if (!p || !template_id) return false;
-      let preview = null;
-      try { preview = await stageLeads(ctx.orgId, template_id); } catch (_) { preview = null; }
-      const n = Number(preview?.open) || 0;
-      const leadName = (x) => text(x?.title || x?.project_title || x?.name || x?.label);
-      preview = { summary: [...arr(preview?.instances), ...arr(preview?.results)].map(leadName).filter(Boolean) };
-      let apply = false;
-      if (n > 0) {
-        const choice = await ask(anchor, `<h4>${esc(L('ov_apply_title', 'Also apply to the {n} leads already in this pipeline?', { n }))}</h4>${arr(preview.summary).length ? `<ul>${arr(preview.summary).slice(0, 8).map((x) => `<li>${esc(text(x))}</li>`).join('')}</ul>` : ''}<label><input type="checkbox" data-ov-ask-apply><span>${esc(L('ov_apply_existing', 'Apply to the {n} leads already here', { n }))}</span></label><p>${esc(L('ov_apply_hint', 'Otherwise only leads that arrive from now on are affected.'))}</p><div class="crm-ov-ask-actions"><button type="button" data-ov-ask-no>${esc(L('ov_cancel', 'Cancel'))}</button><button type="button" class="is-primary" data-ov-ask-yes>${esc(L('ov_save', 'Save'))}</button></div>`, (el, finish) => {
+      // Counting the running leads takes seconds (the server works out each one's changes), so the panel opens at once
+      // and says so; with none running it closes and the change is written.
+      const counted = stageLeads(ctx.orgId, template_id).then((r) => Number(r?.open) || 0, () => 0);
+      const choice = await ask(anchor, `<p class="crm-ov-ask-wait"><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i> ${esc(L('ov_apply_counting', 'Checking the leads in this pipeline…'))}</p>`, (el, finish) => {
+        counted.then((n) => {
+          if (!n) { finish({ apply: false }); return; }
+          el.innerHTML = `<h4>${esc(L('ov_apply_title', 'Also apply to the {n} leads already in this pipeline?', { n }))}</h4><label><input type="checkbox" data-ov-ask-apply><span>${esc(L('ov_apply_existing', 'Apply to the {n} leads already here', { n }))}</span></label><p>${esc(L('ov_apply_hint', 'Otherwise only leads that arrive from now on are affected.'))}</p><div class="crm-ov-ask-actions"><button type="button" data-ov-ask-no>${esc(L('ov_cancel', 'Cancel'))}</button><button type="button" class="is-primary" data-ov-ask-yes>${esc(L('ov_save', 'Save'))}</button></div>`;
           el.querySelector('[data-ov-ask-yes]').addEventListener('click', () => finish({ apply: el.querySelector('[data-ov-ask-apply]').checked }));
           el.querySelector('[data-ov-ask-no]').addEventListener('click', () => finish(null));
-          setTimeout(() => el.querySelector('[data-ov-ask-yes]').focus(), 0);
+          setTimeout(() => el.querySelector('[data-ov-ask-yes]')?.focus(), 0);
         });
-        if (!choice) return false;
-        apply = !!choice.apply;
-      }
+      });
+      if (!choice) return false;
+      const apply = !!choice.apply;
       try {
         await stageWrite(ctx.orgId, template_id, { ...op, expected_revision: Number(p.revision) || 0, apply_to_instances: apply ? 'open' : 'none' });
       } catch (error) {
