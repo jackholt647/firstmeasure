@@ -448,14 +448,13 @@
 .crm-ov-bcol:hover>.crm-ov-par>button>span{opacity:.55;transform:scale(.85)}
 .crm-ov-par>button:hover::before,.crm-ov-par>button:focus-visible::before{opacity:1;transform:none}
 .crm-ov-par>button:hover>span,.crm-ov-par>button:focus-visible>span{opacity:1;transform:none}
-.crm-ov-bd-head.is-edit{cursor:default}
-.crm-ov-bd-head.is-edit .crm-ov-bd-title{width:100%}
+/* A stage's header is the shared stage board header (FirstMateStageBoard.headHtml): the board's own tint shows through it. */
+.crm-ov-bd>.crm-ov-bd-head.fm-stage-head{display:block;width:auto;cursor:default;background:none}
+.crm-ov-bd>.fm-stage-head .crm-ov-bd-stats{margin-top:2px}
+.crm-ov-bd>.fm-stage-head .crm-ov-bd-name{width:100%;font-size:12px}
+.crm-ov-phone .crm-ov-bd>.fm-stage-head .fm-stage-name>span{white-space:normal;overflow-wrap:anywhere}
 .crm-ov-bd-name{flex:1;min-width:0;font:inherit;font-weight:900;color:inherit;border:1px solid transparent;border-radius:6px;padding:1px 4px;margin:-2px -5px;background:none}
-.crm-ov-bd-name:hover{border-color:var(--crm-line-strong,#d0d5dd)}
 .crm-ov-bd-name:focus{outline:none;border-color:var(--primary-readable,var(--primary,#d93025));background:var(--fm-surface,#fff)}
-.crm-ov-bd-stats>.crm-ov-bd-del i{color:inherit;font-size:10px}
-.crm-ov-bd-del{flex:none;border:0;background:none;padding:2px 4px;border-radius:6px;color:var(--crm-faint,#98a2b3);cursor:pointer;font-size:11px}
-.crm-ov-bd-del:hover,.crm-ov-bd-del:focus-visible{color:var(--fm-danger,#d92d20);background:var(--crm-hover,#f2f4f7);outline:none}
 .crm-ov-addauto{display:inline-flex;align-items:center;justify-content:center;gap:4px;border:1px dashed var(--crm-line-strong,#d0d5dd);border-radius:99px;background:none;color:var(--crm-muted,#667085);font:inherit;font-size:11px;padding:1px 7px;cursor:pointer;margin-left:auto}
 .crm-ov-addauto:hover,.crm-ov-addauto:focus-visible{border-style:solid;border-color:var(--primary-readable,var(--primary,#d93025));color:var(--primary-readable,var(--primary,#d93025));outline:none}
 .crm-ov-addauto.is-row{margin:4px 6px 6px auto}
@@ -895,6 +894,7 @@
     // compact tiles instead (fit, drawArrows).
     const Marks = () => window.FirstMateAutomationMarks || null;
     const Router = () => window.FirstMateFlowRouter || null;
+    const ICON_OK = /^fa-[a-z0-9-]+$/;
     const OUTCOME_COLORS = { won: '#12b76a', lost: '#d92d20', cancelled: '#f79009', field: '#667085' };
     const HEX = /^#[0-9a-f]{3,8}$/i;
     /** Distinct colours for a pipeline /map gives none (no red or green: those are Lost and won). */
@@ -1116,7 +1116,15 @@
       if (s.draft && edit) return draftBoardHtml(p, s, k);
       const L = ctx.L, esc = escHtml, total = Number(obj(s.automations).total) || 0, won = s === wonStageOf(p), w = obj(s.won), ed = canEdit(p);
       const re = edit && edit.op === 'rename' && edit.k === k && edit.stageId === s.id ? edit : null, busy = re && re.phase !== 'error' && re.phase !== 'name';
-      return `<div class="crm-ov-bd${k ? ' is-linked' : ''}${won ? ' is-won' : ''}${busy ? ' is-pending' : ''}" data-ov-stage="${esc(s.id)}" data-ov-board="st:${esc(PRE(k) + s.id)}" style="--stage-color:${esc(won ? OUTCOME_COLORS.won : safeColor(s.color))}">${ed ? `<div class="crm-ov-bd-head is-edit" data-ov-stage="${esc(s.id)}">` : `<button type="button" class="crm-ov-bd-head" data-ov-stage="${esc(s.id)}">`}<span class="crm-ov-bd-title">${faIcon(s.icon, '') ? `<i class="fas ${esc(faIcon(s.icon, ''))}" aria-hidden="true"></i>` : ''}${ed ? `<input class="crm-ov-bd-name" data-ov-rename="${esc(`${k}|${s.id}`)}" value="${esc(re ? re.title : s.title)}" aria-label="${esc(L('ov_stage_name', 'Stage name'))}" spellcheck="false"${busy ? ' readonly' : ''}>` : `<span>${esc(s.title)}</span>`}</span><span class="crm-ov-bd-stats"><b>${countHtml(s.count, k > 0)}</b>${s.avg_days_in_stage != null ? `<span><i class="fas fa-hourglass-half" aria-hidden="true"></i>${esc(L('ov_days_short', '{n}d', { n: s.avg_days_in_stage }))}</span>` : ''}${won && w.count_30d != null ? `<span class="crm-ov-bd-won" title="${esc(L('ov_won_30d', '{n} won in the last 30 days', { n: Number(w.count_30d) || 0 }))}"><i class="fas fa-trophy" aria-hidden="true"></i>${esc(L('ov_won_30d_short', '{n} in 30 days', { n: Number(w.count_30d) || 0 }))}</span>` : ''}${bolt(total)}${ed ? `<button type="button" class="crm-ov-bd-del" data-ov-remove="${esc(`${k}|${s.id}`)}" title="${esc(L('ov_stage_remove', 'Remove this stage'))}" aria-label="${esc(L('ov_stage_remove_named', 'Remove {name}', { name: s.title }))}"><i class="fas fa-trash-can" aria-hidden="true"></i></button>` : ''}</span>${ed ? '</div>' : '</button>'}${re ? editStateHtml(s, k) : ''}<div class="crm-ov-bd-list">${rowsHtml(arr(s.automation_list), total, { p, stageId: s.id, color: s.color })}</div></div>`;
+      // The header is the one stage board header (FirstMateStageBoard: name, count, the stage menu top right); the stats
+      // go under it. Renaming (from the stage menu) turns the name into a field in place.
+      const SB = window.FirstMateStageBoard, icon = faIcon(s.icon, "");
+      const stats = `<span class="crm-ov-bd-stats">${s.avg_days_in_stage != null ? `<span><i class="fas fa-hourglass-half" aria-hidden="true"></i>${esc(L("ov_days_short", "{n}d", { n: s.avg_days_in_stage }))}</span>` : ""}${won && w.count_30d != null ? `<span class="crm-ov-bd-won" title="${esc(L("ov_won_30d", "{n} won in the last 30 days", { n: Number(w.count_30d) || 0 }))}"><i class="fas fa-trophy" aria-hidden="true"></i>${esc(L("ov_won_30d_short", "{n} in 30 days", { n: Number(w.count_30d) || 0 }))}</span>` : ""}${bolt(total)}</span>`;
+      const named = re ? re.title : s.title, naming = re && re.phase === "name";
+      let head = SB?.headHtml ? SB.headHtml({ name: named, icon: ICON_OK.test(icon) ? icon : "", countHtml: countHtml(s.count, k > 0), below: stats, classes: { head: "crm-ov-bd-head" }, tag: "div" })
+        : `<div class="crm-ov-bd-head fm-stage-head"><div class="fm-stage-title-row"><div class="fm-stage-title"><span class="fm-stage-name"><span data-stage-title>${esc(named)}</span></span><b class="fm-stage-count">${countHtml(s.count, k > 0)}</b></div><span class="fm-stage-menu"></span></div><div class="fm-stage-below">${stats}</div></div>`;
+      if (naming) head = head.replace(/<span data-stage-title>[\s\S]*?<\/span>/, `<input class="crm-ov-bd-name" data-ov-rename="${esc(`${k}|${s.id}`)}" value="${esc(re.title)}" data-ov-was="${esc(s.title)}" aria-label="${esc(L("ov_stage_name", "Stage name"))}" spellcheck="false">`);
+      return `<div class="crm-ov-bd${k ? " is-linked" : ""}${won ? " is-won" : ""}${busy ? " is-pending" : ""}" data-ov-stage="${esc(s.id)}" data-ov-k="${k}" data-ov-board="st:${esc(PRE(k) + s.id)}" style="--stage-color:${esc(won ? OUTCOME_COLORS.won : safeColor(s.color))}">${head}${re && !naming ? editStateHtml(s, k) : ""}<div class="crm-ov-bd-list">${rowsHtml(arr(s.automation_list), total, { p, stageId: s.id, color: s.color })}</div></div>`;
     }
     function pipelineName(id){ return [...arr(ctx.map?.pipelines), ...arr(ctx.map?.linked)].find((q) => text(q.template_id) === text(id))?.label || ''; }
     function sourceHtml(s){
@@ -1797,7 +1805,8 @@
      * `fresh`: the level that just opened (it rises into place and its line grows); a change of style cross-fades.
      * Opacity and transform only (CSS, "Motion"), none with reduced motion.
      */
-    function render(fresh = -1, keepMode = false){
+    function render(fresh = -1, keepMode = false){ draw(fresh, keepMode); wireMenus(); }
+    function draw(fresh = -1, keepMode = false){
       const list = pipelines();
       sized = null;
       if (!keepMode) mode = decide();
@@ -1894,6 +1903,7 @@
       // An automation row opens it in the automation editor (read only without edit rights).
       const row = event.target.closest('[data-ov-auto]'), rec = row && autoRows[Number(row.dataset.ovAuto)];
       if (rec && text(rec.a?.ref)) { openEditor({ ref: text(rec.a.ref) }, rec.a, !canEdit(rec.p)); return; }
+      if (event.target.closest('.fm-stage-menu')) return;
       // A tap on touch emphasizes the board and its lines (what hover does); a second tap clears it.
       const el = hit(event);
       // A stage shows its rows in the list widget (what the card's Show these rows did).
@@ -1924,8 +1934,6 @@
       if (apply && edit?.phase === 'confirm') { save(apply.dataset.ovApply === 'yes'); return true; }
       if (t.closest('[data-ov-retry]') && edit?.phase === 'error') { submit(); return true; }
       if (t.closest('[data-ov-draft-cancel]') && edit) { cancelEdit(); return true; }
-      const del = t.closest('[data-ov-remove]');
-      if (del) { const [k, id] = del.dataset.ovRemove.split('|'); askRemove(del, Number(k), id); return true; }
       const add = t.closest('[data-ov-add-auto]');
       if (add) { const [template, stage, phase] = add.dataset.ovAddAuto.split('|'); openEditor({ scope_template_id: template, stage_id: stage, ...(phase ? { phase } : {}) }); return true; }
       if (t.closest('.crm-ov-bd.is-draft, .crm-ov-bd-state')) return true;
@@ -1963,14 +1971,44 @@
         if (!draft.value.trim()) { cancelEdit(); return; }
         edit.title = draft.value.trim(); submit(); return;
       }
-      const input = event.target.closest?.('[data-ov-rename]'); if (!input) return;
-      const title = input.value.trim(), [k, id] = input.dataset.ovRename.split('|');
-      if (!title) { input.value = input.defaultValue; return; }
-      if (title === input.defaultValue) return;
-      const p = levels()[Number(k)]?.p; if (!p) return;
-      edit = { k: Number(k), template: text(p.template_id), op: 'rename', stageId: id, title, color: '', phase: 'name', error: '', apply: false, savedId: '' };
+      const input = event.target.closest?.('[data-ov-rename]'); if (!input || edit?.op !== 'rename' || edit.phase !== 'name') return;
+      const title = input.value.trim();
+      // Empty or unchanged: back to the name as it was.
+      if (!title || title === input.dataset.ovWas) { cancelEdit(); return; }
+      edit.title = title; submit();
+    }
+    /** Rename stage, from the stage menu: the name becomes a field in place; Enter or leaving it saves, Escape keeps it. */
+    function startRename(k, id){
+      const p = levels()[k]?.p, s = p && stageById(p, id); if (!s || !canEdit(p)) return;
+      edit = { k, template: text(p.template_id), op: 'rename', stageId: id, title: s.title, color: '', phase: 'name', error: '', apply: false, savedId: '' };
       leadCount(edit.template);
-      submit();
+      render(-1, true);
+      const input = host.querySelector('[data-ov-rename]');
+      if (input) { input.focus(); input.select(); }
+    }
+    /**
+     * The stage menu on every stage board (FirstMateStageBoard.menu, list-actions.md "The stage menu"): bulk actions and
+     * lists over the stage's rows, and Rename / Remove stage while the pipeline is editable and in edit mode. Called
+     * after each draw; for the same stage the library only passes the new count.
+     */
+    function wireMenus(){
+      const SB = window.FirstMateStageBoard; if (!SB?.menu) return;
+      for (const el of host.querySelectorAll('.crm-ov-bd[data-ov-stage][data-ov-k]')) {
+        const k = Number(el.dataset.ovK), id = el.dataset.ovStage, p = levels()[k]?.p, s = p && stageById(p, id);
+        if (!s || s.draft) continue;
+        const template = text(p.template_id), bare = id.startsWith(template + ':') ? id.slice(template.length + 1) : id;
+        const rows = ctx.stageMenu?.(id) || {};
+        SB.menu(el, {
+          surface: 'crm.stage', orgId: ctx.orgId, name: s.title, count: Number(s.count) || 0,
+          scope: { kind: 'stage', template_id: template, stage_id: bare },
+          subjects: rows.subjects || (async () => []), subjectTypes: rows.subjectTypes, context: rows.context, onDone: rows.onDone,
+          edit: {
+            editable: () => canEdit(p), editing: () => editing,
+            rename: () => startRename(k, id),
+            remove: ({ anchor } = {}) => askRemove(anchor || el.querySelector('.fm-stage-menu') || el, k, id)
+          }
+        });
+      }
     }
     /** The leads running a pipeline (`open`), asked once a minute at most: the server works out each one's changes. */
     const counts = new Map();
@@ -2343,7 +2381,7 @@
   // ---- The overview: rows of widgets with their menus ------------------------------------------------------------------
   /**
    * mount(host, options) → { update(), destroy() }. options: { orgId, L, view() (the draft), result(), change(widgets),
-   * openDrawer(id), openAutomations(scope), listActions, showRows(patch), refresh() }.
+   * openDrawer(id), openAutomations(scope), listActions, showRows(patch), stageMenu(stageId) -> { subjects, subjectTypes, context, onDone }, refresh() }.
    */
   /**
    * The overview is a dashboard (docs/architecture/dashboards.md): the library draws the grid, shares the height and
@@ -2385,6 +2423,7 @@
         openDrawer: (id) => options.openDrawer(id), openAutomations: (scope) => options.openAutomations(scope),
         listActions: window.FirstMateListActions || null,
         showRows: (patch) => showRows(patch),
+        stageMenu: (stageId) => options.stageMenu?.(stageId) || null,
         // The leads lost lately: the "Lost in the last 30 days" view, or the same filter on this one.
         showLost: () => options.showLost ? options.showLost() : showRows(null),
         clearFocus: () => { focus = null; dash.update(); },

@@ -596,8 +596,11 @@ In edit mode, on the boards of an editable pipeline:
   insertion look: an accent line and a round +, shown on hover or focus);
 - a **+ under a stage** adds a parallel stage beside it, in the same column (siblings share `column`; the router splits
   into and merges out of the column as for any stage with several neighbours);
-- a stage's **name is edited in place** (Enter or leaving the field saves, Escape restores); its trash button sits on
-  the stats line (never over the name) and **removes** it after a confirmation;
+- every stage board has the **one stage board header and stage menu** (`FirstMateStageBoard.headHtml` and `.menu`,
+  list-actions.md "The stage menu"), as the CRM Board and My Projects' Stages do: name and count top left, the menu top
+  right with Bulk actions and Lists over the stage's rows (the app's `stageMenu(stageId)`: the view's rows in that
+  stage) and, in edit mode, **Rename stage** (the name becomes a field in place: Enter or leaving it saves, Escape
+  keeps the name) and **Remove stage** (the confirmation beside the menu). There is no trash or toolbar on the board;
 - "No automations here" and every automation list get a **+** that opens the automation editor
   (`FirstMateAutomationEditor.open`, `automation-editor.js`) for that stage; clicking an automation row opens the same
   editor on it (`target: { ref }`). Without the editor on the page, Automations opens instead.
