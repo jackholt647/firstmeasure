@@ -342,8 +342,15 @@
 .crm-ov-bd.is-pipeline{--stage-color:#4f46e5}
 .crm-ov-bd.is-field{--stage-color:#667085}
 .crm-ov-bd.is-outcome .crm-ov-bd-stats>b{font-size:17px}
-.crm-ov-bd.is-outcome.has-list{min-height:96px}
-.crm-ov-bd.is-outcome .crm-ov-bd-list{border-top-color:color-mix(in srgb,var(--stage-color) 18%,transparent)}
+.crm-ov-bd.is-outcome{flex-shrink:1}
+/* Slim outcomes: when levels share a short widget, each outcome is one line (icon, name, count); its card has the rest. */
+.crm-ov-bseg.is-slim .crm-ov-bd.is-outcome{min-height:34px;flex:1 1 34px;justify-content:center}
+.crm-ov-bseg.is-slim .crm-ov-bd.is-outcome>.crm-ov-bd-list,.crm-ov-bseg.is-slim .crm-ov-bd.is-outcome .crm-ov-bd-stats>span{display:none}
+.crm-ov-bseg.is-slim .crm-ov-bd.is-outcome>.crm-ov-bd-head{flex-direction:row;align-items:center;justify-content:space-between;gap:8px;padding:5px 10px}
+.crm-ov-bseg.is-slim .crm-ov-bd.is-outcome .crm-ov-bd-title>span{-webkit-line-clamp:1}
+.crm-ov-bseg.is-slim .crm-ov-bd.is-outcome .crm-ov-bd-stats{width:auto;flex:none}
+.crm-ov-bseg.is-slim .crm-ov-bd.is-outcome .crm-ov-bd-stats>b{font-size:14px}
+.crm-ov-bd.is-outcome .crm-ov-bd-list{min-height:0;border-top-color:color-mix(in srgb,var(--stage-color) 18%,transparent)}
 .crm-ov-bd.is-outcome.is-selected{box-shadow:0 0 0 2px var(--stage-color)}
 .crm-ov-bd.is-outcome.is-selected .crm-ov-exit-go{color:var(--stage-color)}
 /* Sources: dashed mini boards (they may be narrower than a board). */
@@ -930,12 +937,13 @@
       const srcs = g.sources.length * 62 + Math.max(0, g.sources.length - 1) * 8;
       return Math.round(Math.min(Math.max(stages, outs, srcs, 230), 560));
     }
-    /** The least height a level's columns need: every stacked board at its minimum (an outcome with automations shows
-     * one whole row), so a stack is never cut or spilled when rows share the overview's height. */
+    /** The least height a level's columns need: every stacked board at its minimum (an outcome down to its header, its
+     * automations scrolling inside it; a stage with its header and a row), so a stack is never cut or spilled when
+     * levels share the overview's height, and the boards shrink before the page has to scroll. */
     function levelMinHeight(g){
       const stack = (n, each) => n * each + Math.max(0, n - 1) * 8;
-      const outs = g.outcomes.reduce((h, o) => h + (arr(o.automation_list).length ? 96 : 54), 0) + Math.max(0, g.outcomes.length - 1) * 8;
-      return Math.ceil(Math.max(120, outs, stack(g.sources.length, 58), ...g.cols.map((c) => stack(c.length, 96))));
+      const outs = g.outcomes.length * 34 + Math.max(0, g.outcomes.length - 1) * 8;
+      return Math.ceil(Math.max(110, outs, stack(g.sources.length, 58), ...g.cols.map((c) => stack(c.length, 96))));
     }
     /** Whether every level's boards fit across the widget (each on a row of its own if need be). */
     function boardsFit(){
@@ -1024,11 +1032,21 @@
       // The least the boards need (every stack whole): the row never gives them less; the page scrolls instead.
       const floor = Math.ceil(want - [...rows.values()].reduce((n, h) => n + h, 0) + [...mins.values()].reduce((n, h) => n + h, 0) + 4);
       if (want !== wanted || floor !== least) { wanted = want; least = floor; ctx.relayout?.(); }
-      const filling = !!host.closest('.crm-ov.is-fill');
-      const each = filling ? (scroller.clientHeight - pad - (rows.size - 1) * gap) / (rows.size || 1) : 0;
-      for (const s of segs) {
-        const sc = getComputedStyle(s), ch = parseFloat(sc.getPropertyValue('--bd-ch')) || 0, least = parseFloat(sc.getPropertyValue('--bd-minh')) || 200;
-        const value = filling ? `${Math.round(Math.max(least, 200, each - ch))}px` : '';
+      // The rows share the height the widget got: filling, each row an equal part; otherwise each row at what it wants,
+      // and when that is more than there is, every row gives up the same share of what it has above its least, so both
+      // levels stay in view and the boards shrink before anything scrolls.
+      const filling = !!host.closest('.crm-ov.is-fill'), room = scroller.clientHeight - pad - (rows.size - 1) * gap;
+      const sumPref = [...rows.values()].reduce((n, h) => n + h, 0), sumMin = [...mins.values()].reduce((n, h) => n + h, 0);
+      const squeeze = !filling && room > 0 && sumPref > room + 1 ? Math.max(0, Math.min(1, (room - sumMin) / Math.max(1, sumPref - sumMin))) : null;
+      const each = filling ? room / (rows.size || 1) : 0;
+      for (const [i, s] of segs.entries()) {
+        const sc = getComputedStyle(s), ch = parseFloat(sc.getPropertyValue('--bd-ch')) || 0, least = parseFloat(sc.getPropertyValue('--bd-minh')) || 110;
+        const rowMin = mins.get(tops[i]) || 0, rowPref = rows.get(tops[i]) || 0;
+        const given = filling ? Math.max(least, each - ch) : squeeze != null ? Math.max(least, rowMin + (rowPref - rowMin) * squeeze - ch) : 0;
+        const value = given ? `${Math.floor(given)}px` : '';
+        // Outcomes go slim when full ones (54 px each) would not fit the height this level gets.
+        const n = s.querySelector(':scope > .is-outcomes')?.childElementCount || 0, full = n * 54 + Math.max(0, n - 1) * 8;
+        toggle(s, 'is-slim', n > 0 && (given || parseFloat(sc.getPropertyValue('--bd-h')) || 0) < full);
         if (s.style.getPropertyValue('--bd-fillh') !== value) { if (value) s.style.setProperty('--bd-fillh', value); else s.style.removeProperty('--bd-fillh'); }
       }
     }
@@ -1637,6 +1655,13 @@
       const L = ctx.L, result = obj(ctx.result), rows = arr(result.rows), collection = obj(ctx.view).collection;
       const since = Date.now() - 30 * 86400000;
       const recent = (key) => rows.filter((r) => Date.parse(text(r[key])) >= since).length;
+      // Won and lost read what the pipeline's outcome boards show (the map's records for its window), so the two never
+      // disagree; the view's rows hold only open leads once a filter hides the closed ones. No map: the rows.
+      const ended = (kind) => {
+        const ps = arr(ctx.map?.pipelines).filter((q) => arr(q.outcomes).length || (kind === 'lost' && q.lost));
+        if (!ps.length) return null;
+        return ps.reduce((n, q) => { const o = arr(q.outcomes).find((x) => x.kind === kind); return n + (Number(o ? o.count : kind === 'lost' ? obj(q.lost).total : 0) || 0); }, 0);
+      };
       const value = arr(result.groups).length ? arr(result.groups).reduce((n, g) => n + (Number(g.value_cents) || 0), 0) : rows.reduce((n, r) => n + (Number(r.value_cents) || 0), 0);
       const days = rows.map((r) => r.days_in_stage).filter((d) => d != null && Number.isFinite(Number(d))).map(Number);
       const autos = ctx.map ? arr(ctx.map.pipelines).reduce((n, p) => n + arr(p.stages).reduce((m, s) => m + (Number(obj(s.automations).total) || 0), 0) + (Number(obj(p.entry).automations) || 0), 0) : null;
@@ -1646,8 +1671,8 @@
         { id: 'new', icon: 'fa-seedling', label: L('ov_stat_new', 'New in 30 days'), value: recent('created_at').toLocaleString() }
       ];
       if (collection === 'opportunities') {
-        out.push({ id: 'won', icon: 'fa-trophy', label: L('ov_stat_won', 'Won in 30 days'), value: recent('won_at').toLocaleString(), tone: 'won' });
-        out.push({ id: 'lost', icon: 'fa-circle-xmark', label: L('ov_stat_lost', 'Lost in 30 days'), value: recent('lost_at').toLocaleString(), tone: 'lost' });
+        out.push({ id: 'won', icon: 'fa-trophy', label: L('ov_stat_won', 'Won in 30 days'), value: (ended('won') ?? recent('won_at')).toLocaleString(), tone: 'won' });
+        out.push({ id: 'lost', icon: 'fa-circle-xmark', label: L('ov_stat_lost', 'Lost in 30 days'), value: (ended('lost') ?? recent('lost_at')).toLocaleString(), tone: 'lost' });
       }
       if (days.length) out.push({ id: 'days', icon: 'fa-hourglass-half', label: L('ov_stat_days', 'Avg. days in stage'), value: L('ov_days', '{n} days', { n: Math.round(days.reduce((a, b) => a + b, 0) / days.length) }) });
       if (autos != null) out.push({ id: 'automations', icon: 'fa-bolt', label: L('ov_stat_automations', 'Automations'), value: autos.toLocaleString() });
