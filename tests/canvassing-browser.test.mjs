@@ -221,6 +221,16 @@ test('phone: full-screen map, a tapped door opens the bottom sheet, one outcome 
     });
     assert.equal(scroll.overflow, 'auto', `the sheet body scrolls (${JSON.stringify(scroll)})`);
     assert.equal(scroll.touch, 'pan-y');
+    // GP-657: the address is the title (street, town under it), and the outcomes sit in one row or even rows.
+    const look = await page.evaluate(() => {
+      const rows = new Map();
+      for (const button of document.querySelectorAll('.cv-outcome')) { const top = Math.round(button.getBoundingClientRect().top); rows.set(top, (rows.get(top) || 0) + 1); }
+      const head = document.querySelector('.cv-sheet-window-head h2');
+      return { main: head.querySelector('.cv-title-main')?.textContent, sub: head.querySelector('.cv-title-sub')?.textContent, rows: [...rows.values()], clipped: [...document.querySelectorAll('.cv-outcome>span')].some((s) => s.scrollWidth > s.clientWidth + 1) };
+    });
+    assert.deepEqual([look.main, look.sub], ['101 Elm St', 'Dallas, TX']);
+    assert.ok(look.rows.length === 1 || Math.max(...look.rows) - Math.min(...look.rows) <= 1, `outcome rows are even (${look.rows})`);
+    assert.equal(look.clipped, false, 'no outcome label is cut off');
     if (process.env.CANVASSING_SHOTS) await page.screenshot({ path: `${process.env.CANVASSING_SHOTS}/phone-sheet.png` });
 
     await page.locator('.cv-outcome[data-cv-outcome=not_home]').tap();

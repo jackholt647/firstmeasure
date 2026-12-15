@@ -208,15 +208,31 @@
 /* The door */
 .cv-sheet{display:flex;flex-direction:column;gap:14px;padding:12px 16px 24px}
 .cv-sheet-title{font-size:17px;font-weight:750;line-height:1.3}
+.cv-sheet-title[hidden]{display:none}
+.cv-sheet-title[hidden]+.cv-sheet-sub{margin-top:0}
+.cv-sheet-sub:empty{display:none}
+.cv-sheet-when{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;font-weight:600}
+.cv-sheet-when i{margin-right:4px;font-size:11px}
+/* A door's title is its address (GP-657): the street, the town under it. */
+.cv-door-title{display:flex;flex-direction:column;gap:1px;min-width:0;white-space:normal}
+.cv-door-title>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cv-door-title .cv-title-main{font-size:17px;font-weight:750;line-height:1.25;color:var(--fm-text,#101828)}
+.cv-door-title .cv-title-sub{font-size:13px;font-weight:500;line-height:1.3;color:var(--fm-text-3,#667085)}
 .cv-sheet-sub{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:6px;font-size:12px;color:var(--fm-text-3,#667085)}
 .cv-sheet-sub .cv-due{color:var(--fm-warning,#b54708);font-weight:700}
 .cv-sheet-warn{margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--fm-danger-soft,#fef3f2);border:1px solid var(--fm-danger-line,#fecdca);color:var(--fm-danger,#b42318);font-size:13px;font-weight:650}
 .cv-sheet-warn[hidden]{display:none}
 .cv-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:999px;background:var(--chip,#64748b);color:#fff;font-weight:700}
 .cv-chip-lead{--chip:#b45309}
-.cv-outcomes{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
-.cv-outcome{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:76px;padding:10px 6px;border:2px solid transparent;border-radius:14px;background:var(--outcome,#64748b);color:#fff;font:inherit;font-weight:750;font-size:13px;line-height:1.2;text-align:center;cursor:pointer;touch-action:manipulation;box-shadow:inset 0 -3px 0 rgba(0,0,0,.14)}
+.cv-outcomes{--cv-cols:3;--cv-gap:8px;display:flex;flex-wrap:wrap;gap:var(--cv-gap)}
+/* One row when every label fits, else even rows (3 + 2, never 4 + 1): knock-sheet.js sets --cv-cols (GP-657). A short
+   last row's buttons share its width. */
+.cv-outcomes.is-one-row{--cv-gap:6px}
+.cv-outcome{box-sizing:border-box;flex:1 1 calc((100% - (var(--cv-cols) - 1) * var(--cv-gap)) / var(--cv-cols) - .5px);min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:76px;padding:10px 6px;border:2px solid transparent;border-radius:14px;background:var(--outcome,#64748b);color:#fff;font:inherit;font-weight:750;font-size:13px;line-height:1.2;text-align:center;cursor:pointer;touch-action:manipulation;box-shadow:inset 0 -3px 0 rgba(0,0,0,.14)}
 .cv-outcome i{font-size:20px}
+.cv-outcome>span{display:block;max-width:100%;overflow:hidden}
+.cv-outcomes.is-one-row .cv-outcome{min-height:72px;padding:10px 3px;font-size:12px}
+.cv-outcomes.is-one-row .cv-outcome i{font-size:19px}
 .cv-outcome:active{transform:scale(.97)}
 .cv-outcome.is-current{border-color:var(--fm-text,#101828);box-shadow:0 0 0 2px var(--fm-surface,#fff) inset}
 .cv-outcome[disabled]{opacity:.6;cursor:progress}
@@ -264,11 +280,32 @@
 .cv-detail-hint{margin-top:8px;font-size:12px;color:var(--fm-text-3,#667085)}
 .cv-detail-hint:empty{display:none}
 .cv-history h3,.cv-h{margin:0 0 6px;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--fm-text-3,#667085)}
-.cv-history ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
-.cv-history li{display:flex;gap:10px;align-items:flex-start}
-.cv-history li .cv-dot{margin-top:4px}
-.cv-note{margin-top:2px;font-size:13px;color:var(--fm-text-2,#344054);white-space:pre-wrap}
-.cv-manage{justify-content:flex-end}
+/* The door's lead, its knocks and Archive (GP-657): cards in the details card's look, a timeline, a quiet footer. */
+.cv-lead-row[hidden],.cv-manage[hidden]{display:none}
+.cv-lead-card{display:flex;align-items:center;gap:12px;width:100%;box-sizing:border-box;padding:12px 14px;border:1px solid var(--cv-line,#e4e7ec);border-radius:14px;background:var(--fm-surface,#fff);box-shadow:0 1px 2px rgba(16,24,40,.04);color:inherit;font:inherit;text-align:left;cursor:pointer;touch-action:manipulation;transition:background .15s ease,border-color .15s ease}
+.cv-lead-card:hover{background:var(--fm-surface-2,#f8fafc)}
+.cv-lead-card:active{transform:scale(.99)}
+.cv-lead-card:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:-2px}
+.cv-lead-card .cv-info-icon{background:rgba(180,83,9,.12);color:#b45309}
+.cv-lead-card.is-create{border-color:color-mix(in srgb,var(--primary,#d93025) 35%,var(--fm-border,#e4e7ec));background:rgba(var(--primary-rgb,217,48,37),.05)}
+.cv-lead-card.is-create .cv-info-icon{background:var(--primary,#d93025);color:var(--on-primary,#fff)}
+.cv-lead-card.is-create strong{color:var(--primary-readable,var(--primary,#d93025))}
+.cv-history{padding:12px 14px 4px;border:1px solid var(--cv-line,#e4e7ec);border-radius:14px;background:var(--fm-surface,#fff)}
+.cv-history h3{display:flex;align-items:center;gap:8px;margin:0 0 12px}
+.cv-history-count{display:inline-grid;place-items:center;min-width:20px;height:20px;box-sizing:border-box;padding:0 6px;border-radius:999px;background:var(--fm-surface-2,#f2f4f7);color:var(--fm-text-2,#344054);font-size:11px;letter-spacing:0}
+.cv-history-count[hidden]{display:none}
+.cv-history ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.cv-history li{position:relative;display:flex;gap:12px;align-items:flex-start;padding-bottom:12px;font-size:14px}
+.cv-history li>div{min-width:0}
+.cv-history li:not(:last-child)::before{content:'';position:absolute;left:4px;top:16px;bottom:2px;width:2px;border-radius:1px;background:var(--cv-line,#e4e7ec)}
+.cv-dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--chip,#64748b);box-shadow:0 0 0 3px color-mix(in srgb,var(--chip,#64748b) 18%,transparent)}
+.cv-history li .cv-dot{margin-top:5px}
+.cv-history li strong{font-weight:700}
+.cv-history .cv-history-empty{padding-bottom:10px;font-size:13px;color:var(--fm-text-3,#667085)}
+.cv-note{margin-top:4px;padding:6px 10px;border-radius:8px;background:var(--fm-surface-2,#f8fafc);font-size:13px;color:var(--fm-text-2,#344054);white-space:pre-wrap}
+.cv-manage{display:flex;justify-content:center}
+.cv-archive{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0 14px;border:0;border-radius:10px;background:none;color:var(--fm-text-3,#667085);font:inherit;font-size:13px;font-weight:650;cursor:pointer;touch-action:manipulation}
+.cv-archive:hover{background:var(--fm-danger-soft,#fef3f2);color:var(--fm-danger,#b42318)}
 
 /* Territories */
 .cv-territory-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
@@ -411,8 +448,7 @@
   /* Without the window manager the panel is a plain bottom sheet. */
   .cv-panel{left:0;right:0;top:auto;bottom:0;width:auto;max-width:none;max-height:82%;border-radius:18px 18px 0 0;background:var(--fm-surface,#fff);transform:translateY(100%);box-shadow:0 -10px 30px rgba(15,23,42,.22)}
   .cv-panel.is-inline{max-height:min(60%,520px);padding-bottom:var(--fm-window-safe-bottom,0px)}
-  .cv-panel.is-inline .cv-outcomes{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .cv-panel.is-inline .cv-outcome{min-height:64px}
+    .cv-panel.is-inline .cv-outcome{min-height:64px}
   .cv-panel.is-open{transform:none}
   .cv-dl-bar,.cv-draw-bar{left:10px;right:10px;width:auto;translate:none;bottom:calc(74px + var(--fm-window-safe-bottom,0px));padding:8px 8px 8px 12px;background:var(--fm-surface,#fff)}
   .cv-draw-bar{bottom:calc(12px + var(--fm-window-safe-bottom,0px));left:10px;right:10px;width:auto;max-width:none;align-items:stretch;text-align:left}
