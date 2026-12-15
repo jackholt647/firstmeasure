@@ -652,6 +652,7 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
       await page.waitForTimeout(200);
       const at = await report();
       await shotTile(page, `boards-${w}-open`);
+      assert.equal(await page.locator(`${TILE} .crm-ov-boards-scroll.has-more-r`).count(), 0, 'scrolled to the end: no fade on the right');
       assert.deepEqual([at.segs, at.wrapped, at.sideways > 1, at.pageSideways <= 0, at.page <= 0, at.inView, at.left > 0, at.narrowest >= 150, at.spills, at.overlaps, at.inner <= 1], [2, 0, true, true, true, true, true, true, [], [], true], `${w}x${h}, open: ${JSON.stringify(at)}`);
       assert.deepEqual(await idle(), { mutations: 0, running: 0 }, `${w}: settled`);
       // Scrolling sideways moves the arrows with the boards and routes nothing again.

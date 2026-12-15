@@ -1169,9 +1169,10 @@
     /** A soft fade at an edge that has more to scroll to (classes, written only when they change). */
     function fades(scroller){
       if (!scroller?.classList.contains('crm-ov-boards-scroll')) return;
-      const max = scroller.scrollWidth - scroller.clientWidth;
-      toggle(scroller, 'has-more-l', max > 1 && scroller.scrollLeft > 1);
-      toggle(scroller, 'has-more-r', max > 1 && scroller.scrollLeft < max - 1);
+      // From where the boards are, not scrollWidth - clientWidth: the scroller's stable gutter makes those disagree.
+      const s = scroller.getBoundingClientRect(), c = scroller.firstElementChild?.getBoundingClientRect();
+      toggle(scroller, 'has-more-l', !!c && c.left < s.left - 1);
+      toggle(scroller, 'has-more-r', !!c && c.right > s.right + 1);
     }
     let fading = 0;
     const onScroll = (event) => { const t = event.target; if (!t?.classList?.contains('crm-ov-boards-scroll') || fading) return; fading = requestAnimationFrame(() => { fading = 0; fades(t); }); };
