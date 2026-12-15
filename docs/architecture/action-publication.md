@@ -73,7 +73,7 @@ These are explicit discovery gaps, not claims of fully described contracts.
 
 Domain adapters cover equipment, work, materials, documents, payroll, workforce,
 training, channels, websites, catalog calculations, custom-field calculations, invoices,
-payment reconciliation/refunds, canvassing pins, media metadata/rename, exterior
+payment reconciliation/refunds, canvassing doors and knocks, media metadata/rename, exterior
 pricing, project intake/search, customer portals, appointments, proposals, feedback,
 communications, live chat, customer referrals and stats. Coverage is by specific operation, not a claim that every endpoint in these
 apps has been migrated. HTTP handlers still call their domain services; new programmable
@@ -119,7 +119,7 @@ use and are not counted as a complete public catalog. Data publication is tracke
 | invoices, money | `payments.project.summary`, `payments.invoice.create`, `payments.invoice.due`, `payments.invoice.void`, `payments.payment.clear`, `payments.payment.refund`, `payments.ledger.list`, `payments.ensureReceivables.v1`, `payments.reconcileRecognition.v1` | Remaining payment initiation, expense and payable workflows |
 | financials | `payments.ledger.list`, `payments.project.summary` | Dedicated financial projection/cash-flow query adapters |
 | payroll | `payroll.upcoming.read`, `payroll.payRule.save`, `payroll.payPlan.save`, `payroll.paySetup.preview`, `payroll.paySetup.save`, `payroll.earnings.refresh`, `payroll.correction.decline`, `payroll.refreshEarnings.v1` | Payroll approval/export/provider administration |
-| canvassing | `canvassing.pins.list`, `canvassing.pin.save` | Campaign and territory administration |
+| canvassing | `canvassing.doors`, `canvassing.knocks`, `canvassing.territories`, `canvassing.knock.record`, `canvassing.door.save`, `canvassing.door.promote`, `canvassing.territory.save` (`canvassing/publication.ts`) | Outcome settings and the branch switch |
 | channels | `channels.list`, `channels.messages.list`, `channels.message.react` | Posting, channel membership and administration |
 | chat | `chat.inbox`, `chat.conversation.claim`, `chat.conversation.release`, `chat.conversation.send` | Remaining conversation administration and visitor-context actions |
 | comms | `comms.project.feed`, `comms.project.sendSms`, `comms.project.sendEmail`, `communications.sendSms.v1`, `communications.sendEmail.v1` | Templates, provider configuration and broader recipient management |

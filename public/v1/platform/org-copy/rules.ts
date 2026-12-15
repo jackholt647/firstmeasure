@@ -87,7 +87,7 @@ export const TABLE_RULES: Record<string, TableRule> = {
   platform_media_index_state: { copy: "global", why: "Where the photo search indexer is up to, for every organization." },
   platform_slot_overlays: copy(),
   platform_slot_overlay_revisions: copy(),
-  app_shared_documents: { copy: "copy", where: "namespace <> 'gmail' AND (scope = :org OR scope LIKE :org || ':%' OR id LIKE '%' || :org || '%')", note: "Shared app documents scoped to the organization (CRM, canvassing by branch, its price book). Gmail mailboxes are the people's own." },
+  app_shared_documents: { copy: "copy", where: "namespace NOT IN ('gmail', 'canvassing') AND (scope = :org OR scope LIKE :org || ':%' OR id LIKE '%' || :org || '%')", note: "Shared app documents scoped to the organization (CRM, its price book). Gmail mailboxes are the people's own; the old canvassing pins are not copied (GP-640: a copy starts canvassing empty)." },
 
   // Document history and signing.
   document_revisions: { copy: "copy", then: "document_revisions", note: "Each payload is rewritten with the copy's ids and every checksum recomputed over the rebuilt state, so the chain verifies." },
@@ -137,6 +137,10 @@ export const TABLE_RULES: Record<string, TableRule> = {
     settle: { column: "status", open: ["queued", "scheduled", "retry_pending", "group_pending", "cancel_pending", "submitting", "cancelling"], to: "failed",
       set: { error_json: '{"code":"copied_not_sent","message":"Copied from :source: not sent from the copy."}', lease_owner: "", lease_until: null, next_attempt_at: null } },
     note: "Provider message ids are unique across organizations. A text still waiting to be sent, scheduled or cancelled in the source arrives failed: the copy's delivery worker would otherwise send it to the customer again." },
+  canvassing_doors: { copy: "skip", why: "Canvassing starts empty in a copy (GP-640): a demo company offers the app switched off with no doors in it." },
+  canvassing_knocks: { copy: "skip", why: "Knocks belong to the doors, which a copy does not bring (GP-640)." },
+  canvassing_territories: { copy: "skip", why: "Territories are drawn over the source's streets; a copy's canvassing starts empty (GP-640)." },
+  canvassing_imports: { copy: "skip", why: "Says the source's old pins were read; the copy has none (its old pin documents are not copied)." },
   assignee_tracking_snaps: { copy: "skip", why: "Road-snapped paths of recorded journeys: a cache the copy fills again when a journey is viewed." },
   ...group({ copy: "skip", why: WHY.provider } as TableRule, ["messaging_organizations", "messaging_phone_number_ownership", "messaging_provider_operations", "sms_compliance_profiles", "email_tenants", "customer_voice_resources", "customer_call_operations", "phone_tracking_sessions", "phone_tracking_call_index", "phone_broadcast_recipients"]),
   ...group({ copy: "skip", why: WHY.usage } as TableRule, ["communication_usage_events", "communication_billing_commitments", "customer_voice_usage", "chat_ai_usage_events", "platform_billing_records", "platform_billing_usage", "platform_billing_sms_reservations"]),

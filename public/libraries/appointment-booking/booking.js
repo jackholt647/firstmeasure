@@ -12,6 +12,9 @@
  * All writes use authenticated APIs. Every caller opens it the same way:
  *
  *   FirstMateBooking.open({ orgId, projectId, lockProject, date, steps, onBooked })
+ *
+ * `onBooked({ event_id, project_id, event })` runs once the appointment is saved. `open` resolves with the dialog once
+ * it is drawn (its `close` event is when the person is done), or with nothing when one is already open.
  */
 (function(){
   if (window.FirstMateBooking) return;

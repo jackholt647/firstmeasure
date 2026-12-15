@@ -1,0 +1,69 @@
+[
+  {
+    "id": "platform_canvassing_follow_up_todo",
+    "sort_order": 500,
+    "enabled": true,
+    "title": "Follow up on a canvassed door in two days",
+    "explainer": "When a rep records Follow up at a door, they get a to-do due two days later to go back or call. When a name or number was taken at the door, the to-do opens that person.",
+    "customer_visible": true,
+    "event": "canvassing.knock.recorded",
+    "conditions": { "payload.outcome_id": "follow_up" },
+    "actions": [
+      {
+        "id": "todo",
+        "automation": "work.createTodo.v1",
+        "title": "A to-do for the rep",
+        "input": {
+          "title": "Follow up: {{event.payload.address}}",
+          "message": "You marked this door Follow up. Go back or call.",
+          "assigned_user_ids": ["{{event.context.actor_user_id}}"],
+          "due_offset_minutes": 2880,
+          "metadata": { "kind": "follow_up", "type_tags": ["canvassing"] }
+        }
+      }
+    ]
+  },
+  {
+    "id": "platform_canvassing_appointment_tell_closer",
+    "sort_order": 501,
+    "enabled": true,
+    "title": "Tell the closer about an appointment set at the door",
+    "explainer": "When a rep books an appointment at a door, whoever the appointment is with gets a notification with a ding. Clicking it opens the lead.",
+    "customer_visible": true,
+    "event": "canvassing.knock.recorded",
+    "conditions": { "match": "all", "rules": [
+      { "field": "payload.appointment", "operator": "equals", "value": true },
+      { "field": "payload.event_id", "operator": "is_present" }
+    ] },
+    "automation": "notification.create.v1",
+    "input": {
+      "id": "notification_canvassing_appointment_{{event.payload.knock_id}}",
+      "title": "Appointment set at the door",
+      "body": "{{event.payload.address}}",
+      "category": "scheduling",
+      "sound": "ding",
+      "push": true,
+      "notify_event_assignees": true,
+      "frontend_action": { "kind": "open_project", "project_id": "{{project.id}}", "project_tab": "overview" }
+    }
+  },
+  {
+    "id": "platform_canvassing_appointment_text_homeowner",
+    "sort_order": 502,
+    "enabled": false,
+    "title": "Text the homeowner when an appointment is set at the door",
+    "explainer": "Off until you switch it on. When a rep books an appointment at a door, the homeowner gets a text thanking them and saying it is booked. It needs texting set up for your company, and the homeowner's mobile number.",
+    "customer_visible": true,
+    "event": "canvassing.knock.recorded",
+    "conditions": { "match": "all", "rules": [
+      { "field": "payload.appointment", "operator": "equals", "value": true },
+      { "field": "payload.event_id", "operator": "is_present" },
+      { "field": "project.contacts.0.phone", "operator": "is_present" }
+    ] },
+    "automation": "communications.sendSms.v1",
+    "input": {
+      "to": "{{project.contacts.0.phone}}",
+      "text": "Thanks for your time today! Your appointment with {{organization.name}} is booked, and we'll confirm the time before we come."
+    }
+  }
+]

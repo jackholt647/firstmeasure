@@ -83,6 +83,14 @@ function inPeriod(row: Record<string, unknown>, period: NonNullable<Selection["p
   return true;
 }
 
+/**
+ * Whether one published row is in a selection (its period and `where`), exactly as the host's scan decides. A provider
+ * whose `select` narrows rows by its own index first filters what it found with this, so it returns the same rows.
+ */
+export function rowInSelection(row: Record<string, unknown>, selection: Selection, now = selection.asOf || new Date().toISOString()) {
+  return (!selection.period || inPeriod(row, selection.period)) && (!selection.where || evaluateConditions(selection.where, row, { now, payloadFallback: false }));
+}
+
 function compare(left: unknown, right: unknown) {
   if (typeof left === "number" && typeof right === "number") return left - right;
   const a = left === undefined || left === null ? "" : String(left), b = right === undefined || right === null ? "" : String(right);
@@ -148,10 +156,7 @@ export async function selectPublishedData(ctx: PublicationContext, ref: SourceRe
       }
       scanned = items.length;
       const now = selection.asOf || new Date().toISOString();
-      rows = items.map(asRow)
-        .filter((row) => !selection.period || inPeriod(row, selection.period))
-        .filter((row) => !selection.where || evaluateConditions(selection.where, row, { now, payloadFallback: false }))
-        .map(selected);
+      rows = items.map(asRow).filter((row) => rowInSelection(row, selection, now)).map(selected);
     }
     if (rows.length > selection.limit) throw badRequest("selection_too_large", `The selection matches more than ${selection.limit} rows. Narrow it or raise its limit.`);
     const order = selection.orderBy;

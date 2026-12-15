@@ -36,8 +36,9 @@ const bundles: Record<string, { actions?: readonly string[]; data?: readonly str
   view_pricebook: { actions: ["pricebook.prices.list", "pricebook.item.read", "pricebook.catalog.validate", "pricebook.item.resolve", "pricebook.scope.generate", "pricebook.scope.candidates"], data: ["pricebook.items", "materials-inputs.products"] },
   view_feedback: { actions: ["feedback.project.summary"], data: ["feedback.record"] },
   request_feedback: { actions: ["feedback.project.request"] },
-  view_canvassing: { actions: ["canvassing.pins.list"], data: ["canvassing.records"] },
-  manage_canvassing: { actions: ["canvassing.pin.save"] },
+  // Canvassing (canvassing/publication.ts): the app is who may canvass, so recording, saving and promoting doors and the
+  // three reads are under "" below, checked by the provider and the service writer as for the routes.
+  manage_canvassing: { actions: ["canvassing.territory.save"] },
   view_media: { actions: ["media.item.read"], data: ["media.metadata", "media.library"] },
   manage_media: { actions: ["media.item.rename"] },
   listen_calls: { actions: ["customer-calls.supervision.monitor"] },
@@ -71,7 +72,7 @@ const bundles: Record<string, { actions?: readonly string[]; data?: readonly str
   // Your own timesheets need Today's time clock option, checked by the operation (docs/architecture/app-experience.md).
   // Receipts (GP-595): one's own receipts need crew.receipts.upload or access to every project, a reimbursement request
   // crew.reimbursements.request and one's own receipt, both checked by the action as the receipt routes do.
-  "": { actions: ["receipts.file", "receipts.list", "receipts.reimbursement.request", "overview.layout.save", "overview.layout.reset", "phone-settings.personal.save", "payroll.timesheets.me", "customer-calls.supervision.leave", "payroll.earnings.me", "payroll.approvals.mine", "payroll.batch.decide", "work.todos.userState", "workforce.departments.read", "workforce.departments.assign", "organization-branches.membership.set","channels.feed.thread", "channels.feed.resolve", "channels.feed.comment", "channels.feed.react", "channels.list", "channels.messages.list", "channels.message.react", "channels.note.create", "channels.note.share", "channels.note.pin", "channels.note.edit", "channels.note.delete", "channels.note.restore", "training.courses.mine"], data: ["project-overview.layout", "job-view.layout", "flows.run_readback", "visit-workflow.stages", "phone-settings.personal", "phone-settings.greeting", "payroll.my_timesheets", "payroll.my_earnings", "payroll.my_approvals", "workforce-departments.catalog", "organization-branches.structure", "channels.records", "widget-objects.user", "training.records", "notification-rules.value"] }
+  "": { actions: ["canvassing.knock.record", "canvassing.door.save", "canvassing.door.promote", "receipts.file", "receipts.list", "receipts.reimbursement.request", "overview.layout.save", "overview.layout.reset", "phone-settings.personal.save", "payroll.timesheets.me", "customer-calls.supervision.leave", "payroll.earnings.me", "payroll.approvals.mine", "payroll.batch.decide", "work.todos.userState", "workforce.departments.read", "workforce.departments.assign", "organization-branches.membership.set","channels.feed.thread", "channels.feed.resolve", "channels.feed.comment", "channels.feed.react", "channels.list", "channels.messages.list", "channels.message.react", "channels.note.create", "channels.note.share", "channels.note.pin", "channels.note.edit", "channels.note.delete", "channels.note.restore", "training.courses.mine"], data: ["canvassing.doors", "canvassing.knocks", "canvassing.territories", "project-overview.layout", "job-view.layout", "flows.run_readback", "visit-workflow.stages", "phone-settings.personal", "phone-settings.greeting", "payroll.my_timesheets", "payroll.my_earnings", "payroll.my_approvals", "workforce-departments.catalog", "organization-branches.structure", "channels.records", "widget-objects.user", "training.records", "notification-rules.value"] }
 };
 
 function index(kind: "actions" | "data") {

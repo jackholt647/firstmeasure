@@ -46,7 +46,7 @@ export function automationCatalog(options: { includeInternal?: boolean } = {}) {
       group: notificationEventGroups[event.notification.group]?.label || "Miscellaneous",
       // Work events drive hooks; every other event can be an external trigger.
       usable_as: event.name.startsWith("work.") ? ["binding", "organization_rule"] : ["external_trigger", "binding", "organization_rule"],
-      fields: Object.entries(event.payload || {}).map(([key, description]) => ({ field: `payload.${key}`, description }))
+      fields: Object.entries(event.payload || {}).map(([key, description]) => ({ field: `payload.${key}`, description, ...(event.payload_types?.[key] ? { type: event.payload_types[key] } : {}) }))
     })),
     actions: listWorkAutomationDefinitions()
       .filter((action) => !/^(test\.|scope-test\.)/.test(action.id) && (options.includeInternal || !action.internal))

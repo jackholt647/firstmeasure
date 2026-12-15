@@ -73,7 +73,8 @@ definition must be the same, and each tab must open and show the same thing.
 
 stats-api, doc-agent, training-api, doc-editor, visual-editor, the presentation editor (2 files), the workflow
 editor, `apps/documents/project.js` and `studio.js`, and the apps invoices, stats, training, training studio,
-equipment and web editor, and the Timesheets journey map viewer (`apps/payroll/journey-map.js`). Payroll draws
+equipment and web editor, and the Timesheets journey map viewer (`apps/payroll/journey-map.js`). Canvassing waits too (GP-642): the manifest declares its tab in `initialAppDefinitions`, so it is listed (and
+offered) before `apps/canvassing/app.js` and `canvassing-api.js` load on the first open. Payroll draws
 Timesheets from a start file, so opening it loads no bundle: the small `journey-map-timesheets.js` stays at start,
 fills Timesheets' extension hook and loads the viewer with `need()` when a map opens. Eight manifest entries got plain initial values
 (`visible`, `fullBleed`, `order`, `tabId`, the Documents project tab's `panelHtml`) so their tabs list before
@@ -85,7 +86,7 @@ The reason for each file is in `lazy-files.json` under `start`. In groups:
 
 | Stays at start | Size | Why |
 | --- | --- | --- |
-| contacts, scheduling, canvassing | 1,000 KB | each registers its own tab when it runs, only when the organization has it on, which an initial value cannot say; waiting, the tab was gone (GP-555) |
+| contacts, scheduling | 1,000 KB | each registers its own tab when it runs, only when the organization has it on, which an initial value cannot say; waiting, the tab was gone (GP-555) |
 | materials and money project tabs | 1,049 KB | a project window calls their `enabled()` and `panelHtml()` before the tab is opened |
 | People (24 files) | 791 KB | binds itself into Settings at page start (`people-settings.js`) |
 | livekit client | 446 KB | calling uses it by a global of its own that the check cannot see |

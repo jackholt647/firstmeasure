@@ -1,49 +1,43 @@
-import { hasResourcePermission, canAccessDepartmentResource, matchesDepartmentFilter, relevantDepartmentContext } from "../workforce/department-access.js";
-import { createHash, randomBytes } from "node:crypto";
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import path from "node:path";
-
-import type { FastifyPluginAsync } from "fastify";
+/**
+ * Canvassing routes (docs/architecture/canvassing.md, "Routes"), mounted at `/v1/canvassing`.
+ *
+ * Every route needs a signed-in session of the organization in the path and the Canvassing app; writes need CSRF.
+ * Who did something is the session's person, never a field of the body.
+ */
+import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { ZodError, z } from "zod";
 
-import { authContextFromRequest, hashPassword, requirePlatformAuth } from "../platform/auth.js";
-import { isAppFlagEnabled } from "../platform/app_flags.js";
-import { badRequest, forbidden, PlatformError, notFound, unauthorized } from "../platform/errors.js";
-import { receiveLead } from "../leads/receive.js";
-import { readDocument } from "../platform/storage.js";
+import { requirePlatformAuth, type PlatformAuthContext } from "../platform/auth.js";
+import { badRequest, PlatformError } from "../platform/errors.js";
 import {
-  addIdentityMembership,
-  createIdentity,
-  findIdentityByEmail,
-  listDocuments,
-  readBranchModule,
-  saveBranchModule,
-  upsertDocument,
-  type JsonObject
-} from "../platform/storage.js";
-import { env } from "../src/config/env.js";
-import { isFirstMeasurePostgresEnabled } from "../src/database/postgres.js";
-import { listSharedDocuments, mutateSharedDocument, readSharedDocument } from "../src/database/shared_documents.js";
-import { emitWorkEvent } from "../work/engine.js";
-
-import { cleanText, asObject, nowIso, defaultCanvassingSettings, statusesWithLabels, ensureCanvassingSettings, ensureCanvassingEnabled, requireCanvassingAppFlag, requireCanvassingManager, listCanvassingUsers, createOrInviteCanvassingUser, listPins, readPin, savePin, actorFromContext, normalizeContact, reverseGeocode } from "./service.js";
+  CANVASSING_APP, archiveDoor, asObject, branchOf, canConfigureCanvassing, canManageCanvassing, cleanText, listDoors, listTerritories,
+  parseBbox, patchDoor, promoteDoor, readCanvassingConfig, readDoor, recordKnock, requireCanvassingAppFlag,
+  saveCanvassingConfig, saveTerritory, teamToday, type KnockInput
+} from "./service.js";
 
 const objectBodySchema = z.object({}).passthrough();
-const CANVASSING_MODULE_ID = "canvassing";
-const DEFAULT_BRANCH_ID = "default";
 
-/** Every canvassing route belongs to the Canvassing app (docs/architecture/app-experience.md). */
-const CANVASSING_APP = ["portal.canvassing"];
+function params(request: FastifyRequest) {
+  return asObject(request.params);
+}
+
+async function session(request: FastifyRequest, write = false, permission?: string): Promise<PlatformAuthContext> {
+  return await requirePlatformAuth(request, { app: CANVASSING_APP, orgId: cleanText(params(request).orgId), ...(write ? { csrf: true } : {}), ...(permission ? { permission } : {}) });
+}
+
+function branchFrom(request: FastifyRequest) {
+  return branchOf(asObject(request.query).branch_id ?? asObject(request.body).branch_id);
+}
+
+function body(request: FastifyRequest) {
+  return objectBodySchema.parse(request.body ?? {});
+}
+
+function list(value: unknown) {
+  return cleanText(value).split(",").map(cleanText).filter(Boolean);
+}
 
 export const registerCanvassingApi: FastifyPluginAsync = async (app) => {
-  app.addHook("preHandler", async request => {
-    const params = asObject(request.params), orgId = cleanText(params.orgId), pinId = cleanText(params.pinId);
-    if (!orgId || !pinId) return;
-    const ctx = await requirePlatformAuth(request, { app: CANVASSING_APP, orgId });
-    const pin = await readPin(orgId, cleanText(params.branchId) || DEFAULT_BRANCH_ID, pinId);
-    if (!matchesDepartmentFilter(ctx, pin) || !canAccessDepartmentResource(ctx, pin)) throw forbidden("canvassing_department_denied", "This pin is outside your department view.");
-    if (request.method !== "GET" && !matchesDepartmentFilter(ctx, { ...pin, ...asObject(request.body) })) throw forbidden("canvassing_department_denied", "The destination department is outside your department view.");
-  });
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof ZodError) {
       reply.code(400);
@@ -58,175 +52,114 @@ export const registerCanvassingApi: FastifyPluginAsync = async (app) => {
     return reply.send({ ok: false, error: "internal_error", message: "An unexpected error occurred." });
   });
 
-  app.get("/", async () => ({
-    ok: true,
-    api: "canvassing",
-    storage: "storage/canvassing",
-    pins: "/v1/canvassing/organizations/:orgId/branch/:branchId/pins",
-    promote: "/v1/canvassing/organizations/:orgId/branch/:branchId/pins/:pinId/promote"
-  }));
+  app.get("/", async () => ({ ok: true, api: "canvassing", doc: "docs/architecture/canvassing.md" }));
 
-  app.get("/organizations/:orgId/branch/:branchId/settings", async (request) => {
-    const orgId = cleanText(asObject(request.params).orgId);
-    const branchId = cleanText(asObject(request.params).branchId) || DEFAULT_BRANCH_ID;
-    await requirePlatformAuth(request, { app: CANVASSING_APP, orgId });
-    await requireCanvassingAppFlag(orgId);
-    return { ok: true, ...(await ensureCanvassingSettings(orgId, branchId)) };
+  app.get("/organizations/:orgId/config", async (request) => {
+    const ctx = await session(request);
+    const branchId = branchFrom(request);
+    await requireCanvassingAppFlag(ctx.orgId);
+    const config = await readCanvassingConfig(ctx.orgId, branchId);
+    return {
+      ok: true, branch_id: branchId, outcomes: config.outcomes, own_outcomes: config.own_outcomes, settings: { enabled: config.enabled },
+      you: { user_id: ctx.userId, can_manage: canManageCanvassing(ctx), can_configure: canConfigureCanvassing(ctx) }
+    };
   });
 
-  app.put("/organizations/:orgId/branch/:branchId/settings", async (request) => {
-    const orgId = cleanText(asObject(request.params).orgId);
-    const branchId = cleanText(asObject(request.params).branchId) || DEFAULT_BRANCH_ID;
-    await requirePlatformAuth(request, { app: CANVASSING_APP, orgId, csrf: true, permission: "manage_company_settings" });
-    await requireCanvassingAppFlag(orgId);
-    const body = objectBodySchema.parse(request.body ?? {});
-    const data = defaultCanvassingSettings(asObject(body.data || body));
-    const module = await saveBranchModule(orgId, branchId, CANVASSING_MODULE_ID, {
-      data,
-      metadata: { kind: "branch_canvassing_settings", source: "canvassing_api" }
-    }, { replace: true });
-    return { ok: true, module, settings: { ...data, statuses: statusesWithLabels(data) } };
+  app.put("/organizations/:orgId/config", async (request) => {
+    const ctx = await session(request, true, "manage_company_settings");
+    await requireCanvassingAppFlag(ctx.orgId);
+    const branchId = branchFrom(request);
+    const input = body(request);
+    const config = await saveCanvassingConfig(ctx.orgId, branchId, { ...(input.enabled !== undefined ? { enabled: input.enabled } : {}), ...(input.outcomes !== undefined ? { outcomes: input.outcomes } : {}) });
+    return { ok: true, branch_id: branchId, outcomes: config.outcomes, own_outcomes: config.own_outcomes, settings: { enabled: config.enabled } };
   });
 
-  app.get("/organizations/:orgId/branch/:branchId/users", async (request) => {
-    const params = asObject(request.params);
-    const orgId = cleanText(params.orgId);
-    const branchId = cleanText(params.branchId) || DEFAULT_BRANCH_ID;
-    await requireCanvassingManager(request, orgId);
-    await ensureCanvassingEnabled(orgId, branchId);
-    return { ok: true, users: await listCanvassingUsers(orgId) };
+  app.get("/organizations/:orgId/doors", async (request) => {
+    const ctx = await session(request);
+    const query = asObject(request.query);
+    const due = cleanText(query.due);
+    const result = await listDoors(ctx, branchFrom(request), {
+      ...(cleanText(query.bbox) ? { bbox: parseBbox(query.bbox) } : {}),
+      ...(cleanText(query.territory_id) ? { territoryId: cleanText(query.territory_id) } : {}),
+      ...(cleanText(query.ids) ? { ids: list(query.ids).slice(0, 500) } : {}),
+      ...(cleanText(query.outcome) ? { outcomeIds: list(query.outcome) } : {}),
+      ...(cleanText(query.user) ? { userId: cleanText(query.user) } : {}),
+      ...(cleanText(query.since) ? { since: cleanText(query.since) } : {}),
+      ...(due === "1" || due === "true" ? { dueBy: new Date().toISOString() } : {}),
+      includeArchived: cleanText(query.include_archived) === "1",
+      departmentId: cleanText(query.department_id),
+      ...(query.limit !== undefined ? { limit: Number(query.limit) } : {})
+    });
+    return { ok: true, ...result };
   });
 
-  app.post("/organizations/:orgId/branch/:branchId/users", async (request, reply) => {
-    const params = asObject(request.params);
-    const orgId = cleanText(params.orgId);
-    const branchId = cleanText(params.branchId) || DEFAULT_BRANCH_ID;
-    await requireCanvassingManager(request, orgId);
-    await ensureCanvassingEnabled(orgId, branchId);
-    const result = await createOrInviteCanvassingUser(orgId, branchId, objectBodySchema.parse(request.body ?? {}));
+  app.get("/organizations/:orgId/doors/:doorId", async (request) => {
+    const ctx = await session(request);
+    return { ok: true, ...(await readDoor(ctx, cleanText(params(request).doorId))) };
+  });
+
+  app.post("/organizations/:orgId/knocks", async (request, reply) => {
+    const ctx = await session(request, true);
+    const result = await recordKnock(ctx, branchFrom(request), body(request) as KnockInput);
+    reply.code(result.duplicate ? 200 : 201);
+    return { ok: true, ...result };
+  });
+
+  app.patch("/organizations/:orgId/doors/:doorId", async (request) => {
+    const ctx = await session(request, true);
+    const input = body(request);
+    return { ok: true, ...(await patchDoor(ctx, cleanText(params(request).doorId), {
+      address: input.address, notes: input.notes, do_not_knock: input.do_not_knock, revisit_after: input.revisit_after, contact: input.contact, expected_revision: input.expected_revision
+    })) };
+  });
+
+  app.delete("/organizations/:orgId/doors/:doorId", async (request) => {
+    const ctx = await session(request, true);
+    return { ok: true, ...(await archiveDoor(ctx, cleanText(params(request).doorId))) };
+  });
+
+  app.post("/organizations/:orgId/doors/:doorId/promote", async (request) => {
+    const ctx = await session(request, true);
+    const input = body(request);
+    return { ok: true, ...(await promoteDoor(ctx, cleanText(params(request).doorId), {
+      contact: input.contact, summary: input.summary, title: input.title, force: input.force === true
+    })) };
+  });
+
+  app.get("/organizations/:orgId/territories", async (request) => {
+    const ctx = await session(request);
+    return { ok: true, ...(await listTerritories(ctx, branchFrom(request), cleanText(asObject(request.query).status) === "all")) };
+  });
+
+  app.post("/organizations/:orgId/territories", async (request, reply) => {
+    const ctx = await session(request, true);
+    const result = await saveTerritory(ctx, branchFrom(request), "", body(request));
     reply.code(201);
     return { ok: true, ...result };
   });
 
-  app.get("/organizations/:orgId/branch/:branchId/pins", async (request) => {
-    const orgId = cleanText(asObject(request.params).orgId);
-    const branchId = cleanText(asObject(request.params).branchId) || DEFAULT_BRANCH_ID;
-    await requirePlatformAuth(request, { app: CANVASSING_APP, orgId });
-    const settings = (await ensureCanvassingEnabled(orgId, branchId)).settings;
-    const ctx = await requirePlatformAuth(request, { app: CANVASSING_APP, orgId });
-    return { ok: true, pins: (await listPins(orgId, branchId)).filter(pin => matchesDepartmentFilter(ctx, pin, cleanText(asObject(request.query).department_id))), settings, department_context: relevantDepartmentContext(ctx) };
+  app.patch("/organizations/:orgId/territories/:territoryId", async (request) => {
+    const ctx = await session(request, true);
+    return { ok: true, ...(await saveTerritory(ctx, branchFrom(request), cleanText(params(request).territoryId), body(request))) };
   });
 
-  app.post("/organizations/:orgId/branch/:branchId/pins", async (request, reply) => {
-    const orgId = cleanText(asObject(request.params).orgId);
-    const branchId = cleanText(asObject(request.params).branchId) || DEFAULT_BRANCH_ID;
-    const ctx = await requirePlatformAuth(request, { app: CANVASSING_APP, orgId, csrf: true });
-    await ensureCanvassingEnabled(orgId, branchId);
-    const body = objectBodySchema.parse(request.body ?? {});
-    body.department_ids ??= relevantDepartmentContext(ctx).member_department_ids;
-    if (!matchesDepartmentFilter(ctx, body)) throw forbidden("canvassing_department_denied", "The department is outside your department view.");
-    const pin = await savePin(orgId, branchId, body, actorFromContext(ctx as unknown as JsonObject));
-    // Org-scoped: pins are lightweight canvassing records, not projects.
-    await emitWorkEvent({
-      organization_id: orgId,
-      branch_id: branchId,
-      type: "canvassing.pin.created",
-      idempotency_key: `canvassing.pin.created:${cleanText(pin.id)}`,
-      payload: {
-        pin_id: cleanText(pin.id),
-        address: cleanText(pin.address),
-        status_id: cleanText(pin.status_id)
-      },
-      context: { actor_user_id: cleanText(ctx.userId) }
-    });
-    reply.code(201);
-    return { ok: true, pin };
+  app.delete("/organizations/:orgId/territories/:territoryId", async (request) => {
+    const ctx = await session(request, true);
+    return { ok: true, ...(await saveTerritory(ctx, branchFrom(request), cleanText(params(request).territoryId), { status: "archived" })) };
   });
 
-  app.get("/organizations/:orgId/branch/:branchId/pins/:pinId", async (request) => {
-    const params = asObject(request.params);
-    const orgId = cleanText(params.orgId);
-    const branchId = cleanText(params.branchId) || DEFAULT_BRANCH_ID;
-    await requirePlatformAuth(request, { app: CANVASSING_APP, orgId });
-    await ensureCanvassingEnabled(orgId, branchId);
-    return { ok: true, pin: await readPin(orgId, branchId, cleanText(params.pinId)) };
+  app.get("/organizations/:orgId/team", async (request) => {
+    const ctx = await session(request);
+    const since = cleanText(asObject(request.query).since);
+    if (since && !Number.isFinite(Date.parse(since))) throw badRequest("invalid_since", "since must be a date and time.");
+    const start = since ? new Date(Date.parse(since)).toISOString() : new Date(new Date().setUTCHours(0, 0, 0, 0)).toISOString();
+    return { ok: true, ...(await teamToday(ctx, branchFrom(request), start)) };
   });
 
-  app.patch("/organizations/:orgId/branch/:branchId/pins/:pinId", async (request) => {
-    const params = asObject(request.params);
-    const orgId = cleanText(params.orgId);
-    const branchId = cleanText(params.branchId) || DEFAULT_BRANCH_ID;
-    const ctx = await requirePlatformAuth(request, { app: CANVASSING_APP, orgId, csrf: true });
-    await ensureCanvassingEnabled(orgId, branchId);
-    const pin = await savePin(orgId, branchId, { ...objectBodySchema.parse(request.body ?? {}), id: params.pinId }, actorFromContext(ctx as unknown as JsonObject));
-    return { ok: true, pin };
-  });
-
-  app.delete("/organizations/:orgId/branch/:branchId/pins/:pinId", async (request) => {
-    const params = asObject(request.params);
-    const orgId = cleanText(params.orgId);
-    const branchId = cleanText(params.branchId) || DEFAULT_BRANCH_ID;
-    const ctx = await requirePlatformAuth(request, { app: CANVASSING_APP, orgId, csrf: true });
-    await ensureCanvassingEnabled(orgId, branchId);
-    const pin = await savePin(orgId, branchId, { id: params.pinId, status_id: "deleted", status_note: "Deleted" }, actorFromContext(ctx as unknown as JsonObject));
-    return { ok: true, pin };
-  });
-
-  app.post("/organizations/:orgId/branch/:branchId/pins/:pinId/promote", async (request) => {
-    const params = asObject(request.params);
-    const orgId = cleanText(params.orgId);
-    const branchId = cleanText(params.branchId) || DEFAULT_BRANCH_ID;
-    const ctx = await requirePlatformAuth(request, { app: CANVASSING_APP, orgId, csrf: true });
-    await ensureCanvassingEnabled(orgId, branchId);
-    const body = objectBodySchema.parse(request.body ?? {});
-    const pin = await readPin(orgId, branchId, cleanText(params.pinId));
-    // A pin becomes one lead: promoting it again returns the lead it already made.
-    const existingProjectId = cleanText(pin.platform_project_id);
-    if (existingProjectId) {
-      const project = await readDocument(orgId, "projects", existingProjectId).catch(() => null);
-      if (project) return { ok: true, pin, project, contacts: project.data.contacts || [], notification: null, duplicate: true };
-    }
-    const contact = normalizeContact(body.contact || pin.contact);
-    const lead = await receiveLead(orgId, {
-      branch_id: branchId,
-      project_id: `lead_pin_${createHash("sha256").update(`${orgId}:${cleanText(pin.id)}`).digest("hex").slice(0, 32)}`,
-      source: { kind: "canvassing", provider: "Canvassing", confidence: 1, raw: { pin }, pin_id: pin.id, coordinates: pin.coordinates, status_id: pin.status_id, status_label: pin.status_label, canvasser: pin.created_by },
-      address: cleanText(body.address || pin.address),
-      title: cleanText(body.title || pin.title || pin.address || "Canvassing lead"),
-      summary: cleanText(body.summary || pin.notes || "Created from a canvassing pin."),
-      contacts: contact.name || contact.email || contact.phone ? [contact] : [],
-      notification: { source: "canvassing_lead_import", title: "New canvassing lead", context: { pin_id: pin.id } }
-    });
-    const updatedPin = await savePin(orgId, branchId, {
-      ...pin,
-      status_id: "lead_created",
-      status_note: "Promoted to Platform lead",
-      platform_project_id: asObject(lead.project).id,
-      lead_created_at: nowIso()
-    }, actorFromContext(ctx as unknown as JsonObject));
-    const promotedProjectId = cleanText(asObject(lead.project).id);
-    await emitWorkEvent({
-      organization_id: orgId,
-      branch_id: branchId,
-      ...(promotedProjectId ? { project_id: promotedProjectId } : {}),
-      type: "canvassing.pin.promoted",
-      idempotency_key: `canvassing.pin.promoted:${cleanText(pin.id)}`,
-      payload: {
-        pin_id: cleanText(pin.id),
-        project_id: promotedProjectId,
-        address: cleanText(updatedPin.address || pin.address)
-      },
-      context: { actor_user_id: cleanText(ctx.userId) }
-    });
-    return { ok: true, pin: updatedPin, ...lead };
-  });
-
-  app.get("/geocode/reverse", async (request) => {
-    const query = asObject(request.query);
-    await authContextFromRequest(request).catch(() => null);
-    const lat = Number(query.lat);
-    const lng = Number(query.lng ?? query.lon);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw badRequest("invalid_coordinates", "lat and lng are required.");
-    return { ok: true, result: await reverseGeocode(lat, lng, cleanText(request.headers.host)) };
+  // Kept so an old page gets a clear answer: the browser geocodes with Google's own geocoder.
+  app.get("/geocode/reverse", async (request, reply) => {
+    await requirePlatformAuth(request, {});
+    reply.code(410);
+    return { ok: false, error: "geocode_retired", message: "Canvassing addresses come from the map's own geocoder." };
   });
 };

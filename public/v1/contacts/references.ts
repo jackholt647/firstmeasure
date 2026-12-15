@@ -166,6 +166,8 @@ export function contactReferenceAdapters(): ReferenceAdapter[] {
     jsonColumnAdapter("contact-relationships", async () => (await import("./store.js")).contactStore(), "contacts", "custom_field_values_json", "contact"),
     documentsAdapter("contact", allCollections),
     mediaAdapter("contact"),
+    // Canvassing (GP-643): a knock's contact and the contacts met at a door.
+    { id: "canvassing-contacts", tables: ["canvassing_knocks"], async repoint(org, fromId, toId) { return (await import("../canvassing/service.js")).canvassingReferenceAdapter("contact").repoint(org, fromId, toId); } },
     // A contact's notes thread (GP-523) is keyed by contact in channels.dm_key, so it is moved by its own adapter.
     { id: "contact-notes", async repoint(org, fromId, toId) { return (await import("../channels/contact-notes.js")).contactNotesReferenceAdapter().repoint(org, fromId, toId); } }
   ];
@@ -180,7 +182,9 @@ export function projectReferenceAdapters(): ReferenceAdapter[] {
     { id: "project-document-markup", async repoint(org, fromId, toId) { return (await import("../projects/document-markup.js")).projectDocumentMarkupAdapter().repoint(org, fromId, toId); } },
     // Docs tab folders (GP-272) are kept per project, so they join the survivor's.
     { id: "project-document-folders", async repoint(org, fromId, toId) { return (await import("../projects/document-folders.js")).projectDocumentFoldersAdapter().repoint(org, fromId, toId); } },
-    mediaAdapter("project")
+    mediaAdapter("project"),
+    // Canvassing (GP-643): the lead a door became.
+    { id: "canvassing-projects", tables: ["canvassing_doors"], async repoint(org, fromId, toId) { return (await import("../canvassing/service.js")).canvassingReferenceAdapter("project").repoint(org, fromId, toId); } }
   ];
 }
 

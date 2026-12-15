@@ -98,6 +98,8 @@ export type WorkEventNotification = {
 };
 const miscellaneousNotification: WorkEventNotification = { group: "miscellaneous", source: "general", tab: "general" };
 
+export type WorkEventFieldType = "string" | "boolean" | "number" | "date" | "list" | "id";
+
 export type WorkEventDefinition = {
   name: string;
   description: string;
@@ -105,6 +107,11 @@ export type WorkEventDefinition = {
   notification: WorkEventNotification;
   // Documentation of notable payload fields, not a validation schema.
   payload?: Record<string, string>;
+  /**
+   * The type of a payload field, for an editor or an agent writing conditions on it (the automation catalog shows it
+   * beside the field). Still not validation: the event's emitter is the authority.
+   */
+  payload_types?: Record<string, WorkEventFieldType>;
   /** Present only for events the customer may see. See WorkEventCustomerDescriptor. */
   customer?: WorkEventCustomerDescriptor;
 };
@@ -127,6 +134,7 @@ export function registerWorkEvents(definitions: Array<Partial<WorkEventDefinitio
       description: String(definition.description || "").trim(),
       visibility: definition.visibility === "activity" ? "activity" : definition.visibility === "system" ? "system" : inferVisibility(name),
       ...(definition.payload ? { payload: definition.payload } : {}),
+      ...(definition.payload_types ? { payload_types: definition.payload_types } : {}),
       // Only a well-formed descriptor counts: a truthy-but-shapeless `customer`
       // value must not turn an internal event customer-visible.
       ...(definition.customer && typeof definition.customer === "object" && String(definition.customer.label || "").trim()
@@ -340,8 +348,11 @@ registerWorkEvents([
   // ── Intake & measurement ────────────────────────────────────────────────
   { name: "lead.form.submitted", notification: { group: "leads", source: "crm", tab: "general" }, description: "A website form was submitted and created a lead. Payload carries form_id, template, submission_id and any appointment_status.", visibility: "activity" },
   { name: "lead.instant_estimate.generated", notification: { group: "leads", source: "crm", tab: "general" }, description: "A form submission produced a price estimate. Payload carries low_cents, high_cents, currency and the priced quantity with its unit.", visibility: "activity" },
-  { name: "canvassing.pin.created", notification: { group: "leads", source: "canvassing", tab: "general" }, description: "A canvassing pin was dropped.", visibility: "system" },
-  { name: "canvassing.pin.promoted", notification: { group: "leads", source: "canvassing", tab: "general" }, description: "A canvassing pin was promoted to a lead.", visibility: "activity" },
+  { name: "canvassing.pin.created", notification: { group: "leads", source: "canvassing", tab: "general" }, description: "A canvassing pin was dropped (before doors and knocks, GP-640; no longer sent).", visibility: "system" },
+  { name: "canvassing.pin.promoted", notification: { group: "leads", source: "canvassing", tab: "general" }, description: "A canvassing pin was promoted to a lead (before doors and knocks, GP-640; no longer sent).", visibility: "system" },
+  { name: "canvassing.knock.recorded", notification: { group: "leads", source: "canvassing", tab: "general" }, description: "A rep knocked a door and recorded what happened. The rep is context.actor_user_id (also payload.user_id); the event names the door's lead project once the door has one.", visibility: "activity", payload: { door_id: "The door.", address: "The door's address.", knock_id: "The knock.", user_id: "The rep who knocked.", outcome_id: "What happened (an outcome id from Canvassing settings: not_home, not_interested, follow_up, appointment_set, do_not_knock, or the organization's own).", outcome_label: "The outcome's label.", contact: "A conversation happened.", lead_eligible: "The door can become a lead.", appointment: "An appointment was set at the door.", do_not_knock: "The homeowner asked not to be knocked again.", contact_id: "The contact taken at the door, if any.", event_id: "The appointment booked at the door, if any.", territory_id: "The territory the door is in (empty outside every territory).", new_door: "This was the door's first knock.", distance_m: "How far the rep stood from the door, in metres, when the device sent where it was.", at: "When the knock happened." }, payload_types: { door_id: "id", address: "string", knock_id: "id", user_id: "id", outcome_id: "string", outcome_label: "string", contact: "boolean", lead_eligible: "boolean", appointment: "boolean", do_not_knock: "boolean", contact_id: "id", event_id: "id", territory_id: "id", new_door: "boolean", distance_m: "number", at: "date" } },
+  { name: "canvassing.door.promoted", notification: { group: "leads", source: "canvassing", tab: "general" }, description: "A canvassed door became a lead (its project is the event's project). The project's Canvasser field (assignments.canvasser) names the rep credited.", visibility: "activity", payload: { door_id: "The door.", address: "The door's address.", project_id: "The lead's project.", canvasser_user_id: "The rep credited with the lead.", territory_id: "The territory the door is in." }, payload_types: { door_id: "id", address: "string", project_id: "id", canvasser_user_id: "id", territory_id: "id" } },
+  { name: "canvassing.territory.assigned", notification: { group: "leads", source: "canvassing", tab: "general" }, description: "A canvassing territory was made or given to different people.", visibility: "activity", payload: { territory_id: "The territory.", name: "Its name.", kind: "turf (knock here) or no_knock.", assignee_refs: "Who it is assigned to (type:id).", branch_id: "The territory's branch." }, payload_types: { territory_id: "id", name: "string", kind: "string", assignee_refs: "list", branch_id: "id" } },
   { name: "measurement.report.ordered", notification: { group: "measurements", source: "measurements", tab: "general" }, description: "A measurement report was ordered for the project (the project now links the report).", visibility: "activity", payload: { report_id: "The linked FirstMeasure report.", report_status: "Its status when it was linked." } },
   { name: "measurement.report.completed", notification: { group: "measurements", source: "measurements", tab: "general" }, description: "A measurement report finished — measurements are available.", visibility: "activity", payload: { report_id: "The completed FirstMeasure report." } },
 

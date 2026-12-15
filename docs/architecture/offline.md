@@ -1394,7 +1394,7 @@ fallback in the code.
 
 The contracts are in `contracts/`: `portal.js` (start-up and lists),
 `projects.js`, `notes.js`, `messages.js`, `todos.js`, `contacts.js`, `schedule.js`,
-`checklists.js`, `crew.js`, `documents.js` (which also loads the document model into the worker). "Reads" means: shown as it was last seen, or as downloaded for
+`checklists.js`, `crew.js`, `documents.js` (which also loads the document model into the worker), `canvassing.js`. "Reads" means: shown as it was last seen, or as downloaded for
 a pinned project. A project that is opened is pinned automatically
 (`project-windows.js`, `mobile.js`), so its tabs are on the device even if
 they were never clicked.
@@ -1417,9 +1417,13 @@ they were never clicked.
 | Activity, Feed | what was last shown | | | comments and reactions (no contract yet) |
 | Photos | see [Photos and files](#photos-and-files) | photos and videos | name and tags, also of a photo still waiting to upload | markup, comments |
 | Crew app (Today, Schedule, a crew project's Visit, Materials and To-dos, My timesheets) | downloaded at start for anyone today's Today answers for (`contracts/crew.js`; the start-up runs before any page has read anything, so it asks rather than looks): the time clock, my to-dos, My timesheets' shifts (the published `payroll.timesheets.me` read, the only payroll action kept), today's and tomorrow's day, the crew project list, and each project with a visit from yesterday to a week ahead (25 at most) with its visit, materials, to-dos and checklists; the nearest five, and today's and tomorrow's, also with what their project window reads when it opens (`FMOffline.projectWindowReads` from `projects.js`, no pictures), so the job opens without a connection; a pinned project gets the same | clock in | clock out and breaks; completing or reopening a crew to-do; a receipt photo with how it was paid, its project and note ([Receipt photos](#receipt-photos)) | visit step actions and adding materials (the server runs the workflow and prices them); the receipts list (no payments read is kept on a device) |
+| Canvassing (GP-643) | the outcome list, the territories and every area of doors the map read (`/doors?bbox=` as it was asked), a door's own read | a knock, on a door the device knows or on a new door (it carries the place; the device calls it `door_local_<key>` until the server has it) | | promoting a door, setting an appointment (the booking dialog), editing or archiving a door, territories, settings |
 
 How each kind of change is sent:
 
+- **Knocks.** All of a branch's knocks are one scope (`canvassing:<branch>`), sent in the order they were made; the
+  page's `idempotency_key` makes a repeat the same knock (`duplicate: true`). A knock the server refuses holds no
+  other. The server ignores a `door_local_` door id and finds or makes the door from the knock's place.
 - **Scopes.** A project made on the device is `project:<id>`; its notes,
   contacts, events and to-dos take that scope and are sent after it. A
   contact is `contact:<id>`. A to-do on a project the server already has is
