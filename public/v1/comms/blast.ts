@@ -6,6 +6,13 @@
 // broadcast engine (comms/phone/broadcast.ts) and the email run (comms/list-messaging.ts).
 
 import { z } from "zod";
+// The whole capability registry, as config-library/kinds/capability_values.ts loads it: the comms nodes register only as
+// a side effect, and the worker's schedule sweep (which starts prepared blasts) never loads the comms routes, so without
+// these `comms.email` is an unknown key there and reads as off.
+import "../platform/capability_defs.js";
+import "../assistant/capabilities.js";
+import "./capabilities.js";
+import "../chat/capabilities.js";
 
 import type { AgentRun, AgentTool } from "../agents/types.js";
 import { asObject, cleanText, toolError, type JsonObject } from "../agents/util.js";
