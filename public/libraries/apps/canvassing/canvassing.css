@@ -506,6 +506,9 @@
   .cv-float-top .cv-search{height:44px;border-radius:22px;box-shadow:0 8px 22px rgba(15,23,42,.16),0 0 0 1px rgba(15,23,42,.07)}
   .cv-float-top .cv-search input{font-size:16px}
   .cv-float-top .cv-fab{border-radius:50%}
+  /* GP-666: the portal header search is the address search here; the filters button stays at the right */
+  html[data-fm-phone-search-takeover="canvassing"] .cv-float-top{left:auto}
+  html[data-fm-phone-search-takeover="canvassing"] .cv-float-top .cv-search{display:none}
   .cv-controls,.cv-app.has-panel .cv-controls{top:64px;right:10px}
   .cv-ctl-group{background:var(--fm-surface,#fff);border-radius:14px;overflow:visible}
   .cv-ctl{width:44px;height:44px;font-size:16px}
