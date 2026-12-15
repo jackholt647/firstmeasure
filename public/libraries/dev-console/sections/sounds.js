@@ -39,7 +39,7 @@ const cue = (notes, volume) => () => tones(notes.map(([freq, at, len]) => ({ fre
 export function mount(root, { T, esc, toast }) {
   const celebrations = () => window.PlatformCelebrations;
   const NAMED = {
-    ding: [T('dc_snd_ding', 'Ding: new lead'), T('dc_snd_ding_when', 'When a new lead arrives (the default new-lead rules set Sound to ding), and any notification a rule sets to ding. One bell at 1319 Hz (E6) with overtones at 2637 and 3951 Hz, 1.6 s.')],
+    ding: [T('dc_snd_ding', 'Ding: new lead'), T('dc_snd_ding_when', 'When a new lead arrives (the default new-lead rules set Sound to ding), and any notification a rule sets to ding. Uses the same two notes as the general notification indicator.')],
     indicator: [T('dc_snd_indicator', 'Indicator: every other notification'), T('dc_snd_indicator_when', 'When any other notification arrives, for people who have sound on for it. Two notes, 659 then 880 Hz, half a second.')],
     chime: [T('dc_snd_chime', 'Chime'), T('dc_snd_chime_when', 'A notification a rule sets to chime. It is also the small celebration\'s sound. Four rising notes, C5 E5 G5 C6.')]
   };
@@ -62,7 +62,7 @@ export function mount(root, { T, esc, toast }) {
       { id: 'queue-ding', label: T('dc_snd_queue_ding', 'Measure queue ding (staff only)'), when: T('dc_snd_queue_ding_when', 'FirstMeasure staff editor only: the Next in queue button becoming available. The one real sound file, /measure/internal/audio/ding.mp3. Customers never hear it.'), play: () => { const a = new Audio('/measure/internal/audio/ding.mp3'); a.volume = 0.85; a.play().catch(() => {}); } }
     ]],
     [T('dc_snd_candidates', 'Possible new-lead dings (not used)'), () => [
-      { id: 'cand:lower', label: T('dc_snd_cand_lower', 'Lower bell'), when: T('dc_snd_cand_lower_when', 'Today\'s ding an octave down (659 Hz, E5) with softer overtones.'), play: () => tones([{ freq: 659.25, at: 0, len: 1.5, gain: 0.95 }, { freq: 1318.51, at: 0, len: 0.6, gain: 0.18 }, { freq: 1977.53, at: 0, len: 0.25, gain: 0.06 }], 0.26) },
+      { id: 'cand:lower', label: T('dc_snd_cand_lower', 'Lower bell'), when: T('dc_snd_cand_lower_when', 'The original bell an octave down (659 Hz, E5) with softer overtones.'), play: () => tones([{ freq: 659.25, at: 0, len: 1.5, gain: 0.95 }, { freq: 1318.51, at: 0, len: 0.6, gain: 0.18 }, { freq: 1977.53, at: 0, len: 0.25, gain: 0.06 }], 0.26) },
       { id: 'cand:two', label: T('dc_snd_cand_two', 'Warm two-note'), when: T('dc_snd_cand_two_when', 'G4 then C5, soft and rounded, like a doorbell.'), play: () => tones([{ freq: 392, at: 0, len: 0.7, gain: 0.9, type: 'triangle' }, { freq: 523.25, at: 0.16, len: 1.1, gain: 1, type: 'triangle' }, { freq: 1046.5, at: 0.16, len: 0.4, gain: 0.08 }], 0.3) },
       { id: 'cand:marimba', label: T('dc_snd_cand_marimba', 'Marimba'), when: T('dc_snd_cand_marimba_when', 'Three short wooden notes rising, C5 E5 A5.'), play: () => tones([0, 0.11, 0.22].map((at, i) => ({ freq: [523.25, 659.25, 880][i], at, len: i === 2 ? 0.55 : 0.28, gain: 0.9 })).concat([0, 0.11, 0.22].map((at, i) => ({ freq: [523.25, 659.25, 880][i] * 4, at, len: 0.05, gain: 0.12 }))), 0.28) }
     ]]
