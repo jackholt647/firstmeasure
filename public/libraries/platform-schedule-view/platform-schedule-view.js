@@ -1205,6 +1205,9 @@
       .psv-gantt-today-btn{height:34px;border:1px solid rgba(15,23,42,.10);border-radius:10px;background:#fff;color:#344054;padding:0 12px;font:inherit;font-size:11px;font-weight:1000;cursor:pointer}
       .psv-gantt-today-btn:hover{background:#f2f4f7}
       .psv-gantt-scroll{flex:1;min-height:0;overflow:auto;border:1px solid rgba(15,23,42,.09);border-radius:14px;background:#fff;position:relative;overscroll-behavior:contain}
+      /* surface:'flush' (GP-645): the timeline runs edge to edge under its host's header, square and unframed. */
+      .psv-gantt-wrap.psv-gantt-flush{gap:0}
+      .psv-gantt-flush>.psv-gantt-scroll{border:0;border-radius:0}
       .psv-gantt-inner{position:relative;width:max-content;min-width:100%}
       .psv-gantt-head{position:sticky;top:0;z-index:20;display:flex;background:#fff;border-bottom:1px solid rgba(15,23,42,.10)}
       .psv-gantt-corner{position:sticky;left:0;z-index:21;flex:0 0 var(--psv-gantt-left);width:var(--psv-gantt-left);background:#fff;border-right:1px solid rgba(15,23,42,.10);display:flex;align-items:end;padding:0 10px 6px;box-sizing:border-box;font-size:10px;font-weight:1000;text-transform:uppercase;letter-spacing:.05em;color:#98a2b3}
@@ -7925,7 +7928,8 @@
         </div>
       `;
     const scrollHtml = `<div class="psv-gantt-scroll">${scrollInnerHtml}</div>`;
-    const toolbarKey = `${showTodayButton ? 1 : 0}|${toolbarHtml ? String(options.toolbarLeadingHtml || '') : '__none__'}`;
+    const flushSurface = options.surface === 'flush';
+    const toolbarKey = `${showTodayButton ? 1 : 0}|${flushSurface ? 'flush' : 'framed'}|${toolbarHtml ? String(options.toolbarLeadingHtml || '') : '__none__'}`;
     const existingWrap = container.querySelector(':scope > .psv-gantt-wrap');
     const existingScroll = existingWrap?.querySelector(':scope > .psv-gantt-scroll');
     const reuseToolbar = !!existingScroll && container.__psvGanttToolbarKey === toolbarKey;
@@ -7935,7 +7939,7 @@
     if (reuseToolbar && existingScroll.__psvDrawn?.signature === scrollSignature) patchScheduleMount(existingScroll, scrollInnerHtml, scrollSignature);
     else {
       if (reuseToolbar) existingScroll.outerHTML = scrollHtml;
-      else container.innerHTML = `<div class="psv-gantt-wrap">${toolbarHtml}${scrollHtml}</div>`;
+      else container.innerHTML = `<div class="psv-gantt-wrap${flushSurface ? ' psv-gantt-flush' : ''}">${toolbarHtml}${scrollHtml}</div>`;
       const drawnScroll = container.querySelector(':scope > .psv-gantt-wrap > .psv-gantt-scroll');
       if (drawnScroll) drawnScroll.__psvDrawn = { signature:scrollSignature, node:drawnScroll.firstElementChild };
     }
@@ -8001,6 +8005,8 @@
       },
       visibleRange,
       scrollToTime,
+      // Whether the scale is the one Fit chose (a host drawing its own zoom control shows Fit pressed).
+      fitActive(){ return container.__psvGanttFitActive === true; },
       today(){
         // Where the today line lands: the focus a later zoom keeps in place
         // (until the view is moved).
@@ -8881,8 +8887,11 @@
     renderResourceTimeScheduler,
     renderGanttScheduler,
     // Host navigation for a rendered timeline: today(), page(±1),
-    // scrollToTime(ms), visibleRange(), setZoom(pxPerDay).
+    // scrollToTime(ms), visibleRange(), setZoom(pxPerDay), fit(), fitActive().
     ganttControls(container){ return container?.__psvGanttApi || null; },
+    // A host that draws the zoom slider in its own header (showToolbar:false, GP-645) maps it with these (0..100).
+    ganttZoomFromSlider,
+    ganttSliderFromZoom,
     monthWeekRowCount,
     layoutTimedOverlapEntries,
     timedOverlapColumnGeometry,
