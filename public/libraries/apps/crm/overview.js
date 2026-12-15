@@ -480,6 +480,29 @@
 .crm-ov-pipeline .crm-ov-bd.is-pending{transition:none}
 .crm-ov-ask{position:absolute;z-index:30;display:flex;flex-direction:column;gap:10px;padding:12px;font-size:12.5px;color:var(--fm-text,#101828);background:var(--fm-surface,#fff);border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:12px;box-shadow:0 16px 40px rgba(16,24,40,.18);animation:crm-ov-fade-in .15s ease-out both}
 .crm-ov-ask h4{margin:0;font-size:13px;font-weight:800}
+/* A board's popover (a click on a stage, outcome or source board). */
+.crm-ov-pop{display:flex;flex-direction:column;max-height:min(560px,80vh);font-size:12.5px;color:var(--fm-text,#101828);background:var(--fm-surface,#fff);border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:12px;box-shadow:0 16px 40px rgba(16,24,40,.18);overflow:hidden;animation:crm-ov-fade-in .15s ease-out both}
+.crm-ov-pop-head{flex:none;display:flex;align-items:flex-start;gap:9px;padding:11px 12px 9px;border-top:3px solid var(--stage-color,#667085);border-bottom:1px solid var(--crm-line,#eaecf0)}
+.crm-ov-pop-head>i{margin-top:2px;font-size:13px;color:var(--stage-color,#667085)}
+.crm-ov-pop-head h4{margin:0;font-size:13.5px;font-weight:900;line-height:1.25}
+.crm-ov-pop-head p{margin:2px 0 0;color:var(--crm-muted,#667085);font-size:11.5px;font-weight:700}
+.crm-ov-pop-body{flex:1 1 auto;min-height:0;overflow:auto;padding:8px 10px 10px;display:flex;flex-direction:column;gap:6px}
+.crm-ov-pop-body.crm-ov-bd-list{max-height:none}
+.crm-ov-pop-body h6{margin:4px 2px 0;font-size:10px;font-weight:900;letter-spacing:.04em;text-transform:uppercase;color:var(--crm-faint,#98a2b3)}
+.crm-ov-pop-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:2px}
+.crm-ov-pop-list li{display:flex;align-items:center;gap:7px;padding:4px 2px;font-weight:700}
+.crm-ov-pop-list li small{margin-left:auto;color:var(--crm-muted,#667085);font-weight:600}
+.crm-ov-pop-list li>i{font-size:10px;color:var(--crm-faint,#98a2b3)}
+.crm-ov-pop-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--stage-color,#667085)}
+.crm-ov-pop-note{margin:2px;color:var(--crm-muted,#536071);line-height:1.4}
+.crm-ov-pop-note>i{margin-right:5px;font-size:10px}
+.crm-ov-pop-foot{flex:none;display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;border-top:1px solid var(--crm-line,#eaecf0)}
+.crm-ov-pop-foot button{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:8px;background:var(--fm-surface,#fff);color:inherit;font:inherit;font-weight:700;cursor:pointer}
+.crm-ov-pop-foot button:hover,.crm-ov-pop-foot button:focus-visible{background:var(--crm-hover,#f2f4f7);outline:none}
+.crm-ov-pop-foot i{font-size:11px;color:var(--primary-readable,var(--primary,#d93025))}
+.crm-ov-pop.fmd-tray{max-height:80vh;border-radius:14px 14px 0 0}
+.crm-ov-bd.is-open,.crm-ov-src.is-open{box-shadow:0 0 0 2px var(--stage-color,var(--primary,#d93025))}
+.crm-ov-bd[data-ov-stage],.crm-ov-bd[data-ov-outcome]{cursor:pointer}
 .crm-ov-ask p{margin:0;color:var(--crm-muted,#667085);line-height:1.4}
 .crm-ov-ask ul{margin:0;padding-left:16px;color:var(--crm-muted,#667085);max-height:120px;overflow:auto}
 .crm-ov-ask input{font:inherit;padding:6px 8px;border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:8px;background:var(--fm-surface,#fff);color:inherit}
@@ -1069,7 +1092,8 @@
     let mode = 'right', sized = null;
     const openBelow = () => mode === 'below';
     // Edit mode: on by default for whoever /map says may edit a pipeline (`editable`); the ⋯ menu turns it off and on.
-    let editing = true, glideNext = false, edit = null;
+    // Edit mode is off until the person turns it on (the widget's ⋯ menu, Edit pipeline).
+    let editing = false, glideNext = false, edit = null;
     const canEdit = (p) => editing && !!p?.editable;
     const anyEditable = () => levels().some((l) => !!l.p?.editable);
     /** Each level's sizes from its data alone: the narrowest it can be drawn, its least height and its channel. */
@@ -1805,7 +1829,8 @@
      * `fresh`: the level that just opened (it rises into place and its line grows); a change of style cross-fades.
      * Opacity and transform only (CSS, "Motion"), none with reduced motion.
      */
-    function render(fresh = -1, keepMode = false){ draw(fresh, keepMode); wireMenus(); }
+    // A redraw that replaced the board a popover belongs to closes the popover (it would point at nothing).
+    function render(fresh = -1, keepMode = false){ draw(fresh, keepMode); wireMenus(); if (boardPop && !popEl?.isConnected) closeBoardPop(); }
     function draw(fresh = -1, keepMode = false){
       const list = pipelines();
       sized = null;
@@ -1880,7 +1905,8 @@
     let tapped = null;
     // Hover and focus emphasize a board and its lines; nothing pops up (Jack, 2026-12-15: the cards only repeated the board).
     function onOver(event){ if (menu) return; const el = hit(event); if (!el || !hoverable()) return; emphasize(el); }
-    function onOut(event){ const el = hit(event); if (el && !el.contains(event.relatedTarget)) { if (!hit({ target: event.relatedTarget || host })) emphasize(null); } }
+    // With a board's popover open, its board and lines stay forward.
+    function onOut(event){ const el = hit(event); if (el && !el.contains(event.relatedTarget)) { if (!hit({ target: event.relatedTarget || host })) emphasize(boardPop?.open && popEl?.isConnected ? popEl : null); } }
     function onFocus(event){ if (event.target.closest('.crm-ov-xmenu, [data-ov-rename], [data-ov-remove], [data-ov-insert], [data-ov-parallel], [data-ov-add-auto], .crm-ov-bd.is-draft, .crm-ov-bd-state')) return; const el = hit(event); if (!el) return; emphasize(el); }
     function onClick(event){
       if (onEditClick(event)) return;
@@ -1904,12 +1930,107 @@
       const row = event.target.closest('[data-ov-auto]'), rec = row && autoRows[Number(row.dataset.ovAuto)];
       if (rec && text(rec.a?.ref)) { openEditor({ ref: text(rec.a.ref) }, rec.a, !canEdit(rec.p)); return; }
       if (event.target.closest('.fm-stage-menu')) return;
-      // A tap on touch emphasizes the board and its lines (what hover does); a second tap clears it.
-      const el = hit(event);
-      // A stage shows its rows in the list widget (what the card's Show these rows did).
-      const st = el?.dataset.ovStage && !event.target.closest('.crm-ov-bd-list') ? el : null, owner = st && ownerOf(st.dataset.ovStage), sx = owner && stageById(owner, st.dataset.ovStage);
-      if (sx && !sx.draft) ctx.showRows?.({ field: owner.kind === 'field' ? owner.field_key : 'stage_id', value: sx.id, label: sx.title });
-      if (!hoverable()) emphasize(el && el !== tapped ? el : null), tapped = el && el !== tapped ? el : null;
+      // A board opens its popover (a stage, an outcome or hand-off, a lead source).
+      const board = boardOf(event);
+      if (board) { openBoard(board, event); return; }
+      // The flowchart style's stage tiles show their rows in the list widget.
+      const tile = event.target.closest('.crm-ov-stage[data-ov-stage]'), owner = tile && ownerOf(tile.dataset.ovStage), sx = owner && stageById(owner, tile.dataset.ovStage);
+      if (sx) ctx.showRows?.({ field: owner.kind === 'field' ? owner.field_key : 'stage_id', value: sx.id, label: sx.title });
+    }
+    // ---- A board's popover ------------------------------------------------------------------------------------------
+    // Jack, 2026-12-15: a click on a board (a stage, an outcome or hand-off, a lead source), anywhere but a button or
+    // field on it, opens a popover beside it, on the side with more room, inside the CRM's content (never under the side
+    // bar); a tray on a phone. Clicking outside or Escape closes it; one at a time; its board's lines stay forward.
+    let boardPop = null, popFor = '', popForm = null, popEl = null;
+    const CONTROLS = 'button:not(.crm-ov-src):not(.crm-ov-bd-head), input, select, textarea, a, [data-ov-auto], [data-ov-expand], .fm-stage-menu, [data-ov-insert], [data-ov-parallel], [data-ov-add-auto], [data-ov-apply], [data-ov-retry], [data-ov-draft-cancel], [data-ov-draft-color]';
+    /** The board a click opens: a stage, outcome or source board, never through one of its controls or while editing it. */
+    function boardOf(event){
+      const t = event.target, el = t.closest?.('.crm-ov-bd[data-ov-stage], .crm-ov-bd[data-ov-outcome], .crm-ov-src[data-ov-source], .crm-ov-src[data-ov-entry], .crm-ov-psrc [data-ov-source]');
+      if (!el || !host.contains(el) || el.classList.contains('is-draft') || el.querySelector('[data-ov-rename]')) return null;
+      const control = t.closest(CONTROLS);
+      return control && el.contains(control) && control !== el ? null : el;
+    }
+    const levelOfKey = (key) => { const m = /^~(\d+)~/.exec(text(key)); return m ? Number(m[1]) : 0; };
+    const unprefixed = (key) => text(key).replace(/^~\d+~/, '');
+    function closeBoardPop(){ const p = boardPop; boardPop = null; p?.close?.(); }
+    function openBoard(el, event){
+      const id = el.dataset.ovBoard || '';
+      if (boardPop?.open && popFor === id) { closeBoardPop(); return; }
+      closeBoardPop();
+      const body = document.createElement('div');
+      body.className = 'crm-ov-pop'; body.setAttribute('role', 'dialog');
+      const rows = [], filled = popHtml(el, rows);
+      if (!filled) return;
+      body.innerHTML = filled.html; body.setAttribute('aria-label', filled.label);
+      const r = el.getBoundingClientRect(), area = boundsOf(host)[0]?.getBoundingClientRect?.() || { left: 0, right: window.innerWidth };
+      const placement = area.right - r.right >= r.left - area.left ? 'right' : 'left';
+      el.classList.add('is-open'); emphasize(el); popFor = id; popEl = el;
+      const opened = boardPop = window.FirstMateDashboard?.popover?.(el, body, { tray: () => phoneMode, width: 340, from: host, placement, align: 'start', bounds: boundsOf(host), point: { y: event?.clientY }, onClose: () => {
+        el.classList.remove('is-open');
+        popForm?.destroy?.(); popForm = null;
+        if (boardPop === opened) { boardPop = null; popFor = ''; popEl = null; emphasize(null); }
+      } }) || null;
+      if (!opened) { el.classList.remove('is-open'); return; }
+      body.addEventListener('click', (e) => {
+        const row = e.target.closest('[data-ov-pop-auto]'), rec = row && rows[Number(row.dataset.ovPopAuto)];
+        if (rec && text(rec.a?.ref)) { closeBoardPop(); openEditor({ ref: text(rec.a.ref) }, rec.a, !canEdit(rec.p)); return; }
+        const show = e.target.closest('[data-ov-pop-rows]');
+        if (show) { const [field, value, label] = JSON.parse(show.dataset.ovPopRows); closeBoardPop(); ctx.showRows?.({ field, value, label }); return; }
+        if (e.target.closest('[data-ov-pop-lost]')) { closeBoardPop(); ctx.showLost?.(); return; }
+        const go = e.target.closest('[data-ov-pop-open]');
+        if (go) { const [k, ...rest] = go.dataset.ovPopOpen.split('|'); closeBoardPop(); choose(Number(k), rest.join('|')); }
+      });
+      filled.mount?.(body);
+      opened.place?.();
+    }
+    /** What a board's popover says: { html, label, mount? } (mount: a live part, the lead routing form). */
+    function popHtml(el, rows){
+      const L = ctx.L, esc = escHtml;
+      const head = (icon, color, title, sub) => `<header class="crm-ov-pop-head" style="--stage-color:${esc(color)}"><i class="fas ${esc(icon)}" aria-hidden="true"></i><div><h4>${esc(title)}</h4>${sub ? `<p>${esc(sub)}</p>` : ''}</div></header>`;
+      const autos = (list, total, owner) => {
+        const start = autoRows.length, html = rowsHtml(list, total, owner), mine = autoRows.splice(start);
+        mine.forEach((rec) => rows.push(rec));
+        let n = -1;
+        return html.replace(/data-ov-auto="\d+"/g, () => `data-ov-pop-auto="${++n}"`).replace(/<button type="button" class="crm-ov-addauto[\s\S]*?<\/button>/g, '');
+      };
+      const leadsWord = (n) => L('ov_pop_leads', '{n} leads', { n: Number(n) || 0 });
+      if (el.dataset.ovStage) {
+        const p = ownerOf(el.dataset.ovStage), s = p && stageById(p, el.dataset.ovStage); if (!s) return null;
+        const total = Number(obj(s.automations).total) || 0, field = p.kind === 'field' ? p.field_key : 'stage_id';
+        const sub = [leadsWord(s.count), s.avg_days_in_stage != null ? L('ov_pop_days', '{n} days on average', { n: s.avg_days_in_stage }) : ''].filter(Boolean).join(' · ');
+        return { label: s.title, html: `${head(faIcon(s.icon, 'fa-flag'), safeColor(s.color), s.title, sub)}<div class="crm-ov-pop-body crm-ov-bd-list">${autos(arr(s.automation_list), total, { p, stageId: s.id, color: s.color })}</div><footer class="crm-ov-pop-foot"><button type="button" data-ov-pop-rows="${esc(JSON.stringify([field, s.id, s.title]))}"><i class="fas fa-table-list" aria-hidden="true"></i>${esc(L('ov_show_rows', 'Show these rows'))}</button></footer>` };
+      }
+      if (el.dataset.ovOutcome) {
+        const k = levelOfKey(el.dataset.ovOutcome), lv = levels(), p = lv[k]?.p, o = p && outcomesOf(p).find((x) => x.id === unprefixed(el.dataset.ovOutcome)); if (!o) return null;
+        const label = outcomeLabel(p, o), auto = new Set(arr(o.auto_from));
+        const from = arr(o.from).map((f) => stageById(p, f)).filter(Boolean).map((s) => `<li><span class="crm-ov-pop-dot" style="--stage-color:${esc(safeColor(s.color))}"></span>${esc(s.title)}<small>${esc(auto.has(s.id) ? L('ov_pop_auto', 'automatically') : L('ov_pop_by_hand', 'by hand'))}</small></li>`);
+        const nameOf = (to) => to.kind === 'stage' ? stageById(p, text(to.id))?.title : (() => { const t = outcomesOf(p).find((x) => x.id === text(to.id)); return t ? outcomeLabel(p, t) : ''; })();
+        const exits = arr(o.exits).map((x) => ({ x, name: nameOf(obj(x.to)) })).filter((e) => e.name).map(({ x, name }) => `<li><i class="fas fa-arrow-right" aria-hidden="true"></i>${esc(text(x.label) ? `${text(x.label)}: ${name}` : name)}</li>`);
+        const x = exitsOf(p).find((e) => e.key === outcomeKey(o)), target = x && targetOf(p, x, seenUpTo(lv, k));
+        const autosIn = target ? arr(target.stages).reduce((n, s) => n + (Number(obj(s.automations).total) || 0), 0) : 0;
+        const sub = o.kind === 'pipeline' ? leadsWord(o.count) : L('ov_pop_window', '{n} in the last {days} days', { n: Number(o.count) || 0, days: Number(o.window_days) || 30 });
+        const then = o.kind !== 'pipeline' ? '' : o.closes ? `<p class="crm-ov-pop-note">${esc(L('ov_pop_closes', 'That pipeline finishes there.'))}</p>` : exits.length ? `<h6>${esc(L('ov_pop_then', 'Then'))}</h6><ul class="crm-ov-pop-list">${exits.join('')}</ul>` : '';
+        const foot = [target ? `<button type="button" data-ov-pop-open="${esc(`${k}|${outcomeKey(o)}`)}"><i class="fas fa-diagram-next" aria-hidden="true"></i>${esc(L('ov_pop_open_pipeline', 'Open {name}', { name: target.label }))}</button>` : '', o.kind === 'lost' && ctx.showLost ? `<button type="button" data-ov-pop-lost><i class="fas fa-table-list" aria-hidden="true"></i>${esc(L('ov_show_rows', 'Show these rows'))}</button>` : ''].join('');
+        return { label, html: `${head(outcomeIcon(o), outcomeColor(o), label, sub)}<div class="crm-ov-pop-body">${from.length ? `<h6>${esc(L('ov_pop_from', 'Leads come here from'))}</h6><ul class="crm-ov-pop-list">${from.join('')}</ul>` : ''}${then}${target ? `<p class="crm-ov-pop-note"><i class="fas fa-bolt" aria-hidden="true"></i>${esc(autoCount(L, autosIn))} ${esc(L('ov_pop_in_pipeline', 'in {name}', { name: target.label }))}</p>` : ''}</div>${foot ? `<footer class="crm-ov-pop-foot">${foot}</footer>` : ''}` };
+      }
+      // A lead source: where its leads go, as one automation (the automation editor's lead routing form, compact).
+      const p = levels()[0]?.p; if (!p) return null;
+      const key = el.dataset.ovSource, s = el.dataset.ovEntry !== undefined ? sourcesOf(p, 0).find((x) => x.entry) : sourcesOf(p, 0).find((x) => x.key === key) || shownSources(p, 0).find((x) => x.key === key);
+      if (!s) return null;
+      const to = obj(s.to), where = to.kind === 'stage' ? `${p.label} › ${text(stageById(p, text(to.id))?.title)}` : to.kind === 'pipeline' ? pipelineName(to.id) : L('ov_new_leads', 'New leads');
+      const members = arr(s.members);
+      const english = members.length ? `<ul class="crm-ov-pop-list">${members.map((m) => `<li>${esc(m.label)}<small>${esc(String(Number(m.count) || 0))}</small></li>`).join('')}</ul><p class="crm-ov-pop-note">${esc(L('ov_pop_go_to', 'Their leads go to {where}.', { where }))}</p>`
+        : `<p class="crm-ov-pop-note">${esc(s.routed ? L('ov_pop_routed_to', 'A routing rule sends its leads to {where}.', { where }) : L('ov_pop_default_to', 'Its leads go to {where}, as every lead does by default.', { where }))}</p>`;
+      const ref = obj(s.routing_ref), AE = window.FirstMateAutomationEditor, live = !!text(ref.source_id) && !!AE?.mount;
+      return {
+        label: s.label,
+        html: `${head(s.entry ? 'fa-inbox' : CHANNEL_ICONS[text(s.channel)] || 'fa-arrow-right-to-bracket', safeColor(pipelineColor(p.template_id)), s.label, leadsWord(s.count))}<div class="crm-ov-pop-body">${live ? '<div class="crm-ov-pop-form" data-ov-pop-form></div>' : english}</div>`,
+        mount: live ? (body) => {
+          const at = body.querySelector('[data-ov-pop-form]');
+          try { popForm = AE.mount(at, { compact: true, agent: false, target: { source_id: text(ref.source_id) }, organizationId: ctx.orgId, readOnly: !canEdit(p), onSaved: () => ctx.reloadMap?.() }); }
+          catch (error) { console.warn('[crm overview] lead routing form', error); at.outerHTML = english; }
+        } : null
+      };
     }
     function onKey(event){
       const name = event.target.closest?.('[data-ov-rename]');

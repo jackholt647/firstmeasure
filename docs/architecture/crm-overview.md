@@ -582,14 +582,26 @@ lost, Show these rows = the "Lost in the last 30 days" view). The flowchart draw
 faint drop line from each stage that lost leads, the label under the entry. An opened hand-off gets its own lane only
 if it has `lost` (a sales pipeline).
 
-**Hover / focus** on a board emphasizes it and its lines; a tap does the same on touch. There are no popup cards.
-Clicking a stage filters the list widget to it; clicking an automation opens it in the automation editor.
+**Hover / focus** on a board emphasizes it and its lines. There are no hover cards. **A click on a board** (a stage, an
+outcome or hand-off, a lead source), anywhere but one of its controls (an automation row, the stage menu, an edit
+control, », a field), opens its **popover** beside it, on the side with more room, inside the CRM's content (never
+under the side bar), a bottom tray on a phone. Outside or Escape closes it; one is open at a time; its board stays
+marked and its lines forward while it is open. A redraw that replaces the board closes it.
+- **Stage:** its automations by phase (On entering, While here, On leaving) with the marks; a click opens one in the
+  automation editor (read only without edit rights); Show these rows narrows the list widget.
+- **Outcome or hand-off:** where its leads come from (each stage, automatically or by hand); for a hand-off, where that
+  pipeline ends on this map (`exits`, or "That pipeline finishes there" for `closes`), its automation count and Open
+  <pipeline> (opens it after this one). Lost has Show these rows (the Lost view).
+- **Lead source:** where its leads go, as one automation: `FirstMateAutomationEditor.mount(el, { compact: true, agent:
+  false, target: { source_id }, organizationId, readOnly })` for a catalog source with `routing_ref` (the lead routing
+  form, with "what happens next"); otherwise one plain sentence from `/map`.
+In the flowchart style a click on a stage tile still narrows the list widget.
 
 ### Editing a pipeline
 
 Jack, 2026-12-15. Who may change a pipeline's stages is `/map`'s `editable` on that pipeline (the server decides; the
-overview never infers it). For them the Pipeline widget opens in **edit mode**; its ⋯ menu has Done editing / Edit
-pipeline (per widget, not saved in the view). Nothing about it shows for anyone else.
+overview never infers it). For them the Pipeline widget has an **edit mode**; its ⋯ menu has Edit pipeline / Done editing
+(per widget, not saved in the view), **off until the person turns it on**. Nothing about it shows for anyone else.
 
 In edit mode, on the boards of an editable pipeline:
 - a **+ in the gap** before a stage column (or after the last one) inserts a stage there (the dashboard's
