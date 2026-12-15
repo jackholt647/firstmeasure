@@ -869,7 +869,7 @@
     const outcomeColor = (o) => o.kind === 'pipeline' ? handoffColor(o.pipeline_id) : OUTCOME_COLORS[o.kind] || '#667085';
     const CHANNEL_ICONS = { phone: 'fa-phone', call: 'fa-phone', web: 'fa-globe', website: 'fa-globe', form: 'fa-globe', email: 'fa-envelope', sms: 'fa-comment-sms', text: 'fa-comment-sms', referral: 'fa-handshake', partner: 'fa-handshake', paid: 'fa-bullhorn', ads: 'fa-bullhorn', marketplace: 'fa-store', walk_in: 'fa-door-open', import: 'fa-file-import', api: 'fa-plug' };
     const GLIDE = { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' };
-    let boardMode = false, autoRows = [], plans = [], drawnArrows = '', moving = false;
+    let boardMode = false, autoRows = [], plans = [], drawnArrows = '', moving = false, least = 0;
     /** A map automation as a card entry (the card reads `words`). */
     const asEntries = (list) => arr(list).map((a) => ({ ...a, words: { when: text(a.when), then: arr(a.then) } }));
     const outcomeKey = (o) => o.kind === 'pipeline' ? `pipeline:${text(o.pipeline_id)}` : o.kind === 'field' ? `field:${text(o.field_key)}` : `${o.kind}:`;
@@ -1015,13 +1015,15 @@
       const segs = [...surface.children].filter((c) => c.classList.contains('crm-ov-bseg') && !c.classList.contains('is-gone'));
       const tops = segs.map((s) => s.offsetTop);
       segs.forEach((s, i) => toggle(s, 'is-wrapped', i > 0 && tops[i] > tops[i - 1] + 2));
-      const rows = new Map();
-      segs.forEach((s, i) => { const cs = getComputedStyle(s), need = (parseFloat(cs.getPropertyValue('--bd-h')) || 230) + (parseFloat(cs.getPropertyValue('--bd-ch')) || 0); rows.set(tops[i], Math.max(rows.get(tops[i]) || 0, need)); });
+      const rows = new Map(), mins = new Map();
+      segs.forEach((s, i) => { const cs = getComputedStyle(s), ch = parseFloat(cs.getPropertyValue('--bd-ch')) || 0; rows.set(tops[i], Math.max(rows.get(tops[i]) || 0, (parseFloat(cs.getPropertyValue('--bd-h')) || 230) + ch)); mins.set(tops[i], Math.max(mins.get(tops[i]) || 0, (parseFloat(cs.getPropertyValue('--bd-minh')) || 120) + ch)); });
       const scroller = surface.parentElement, cs = getComputedStyle(surface), hs = getComputedStyle(host);
       const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom), gap = parseFloat(cs.rowGap) || 44;
       const others = [...host.children].filter((k) => k !== scroller && !/^(absolute|fixed)$/.test(getComputedStyle(k).position)).reduce((n, k) => n + k.offsetHeight, 0);
       const want = Math.ceil([...rows.values()].reduce((n, h) => n + h, 0) + (rows.size - 1) * gap + pad + parseFloat(hs.paddingTop) + parseFloat(hs.paddingBottom) + others);
-      if (want !== wanted) { wanted = want; ctx.relayout?.(); }
+      // The least the boards need (every stack whole): the row never gives them less; the page scrolls instead.
+      const floor = Math.ceil(want - [...rows.values()].reduce((n, h) => n + h, 0) + [...mins.values()].reduce((n, h) => n + h, 0));
+      if (want !== wanted || floor !== least) { wanted = want; least = floor; ctx.relayout?.(); }
       const filling = !!host.closest('.crm-ov.is-fill');
       const each = filling ? (scroller.clientHeight - pad - (rows.size - 1) * gap) / (rows.size || 1) : 0;
       for (const s of segs) {
@@ -1601,6 +1603,8 @@
     return {
       /** The body height the levels can use (0 until measured, or running down the widget). */
       preferredHeight: () => wanted,
+      /** Boards: the least their stacks need (tiles: nothing beyond the kind's minimum). */
+      minHeight: () => boardMode ? least : 0,
       update(next){
         const key = JSON.stringify([next.style, [...arr(next.map?.pipelines), ...arr(next.map?.linked)].map((p) => [p.id, p.stages.map((s) => [s.id, s.count, s.value_cents, s.avg_days_in_stage, s.column, s.automations, s.automation_list]), p.edges, p.exits, p.entry, p.lost, p.sources, p.outcomes]), next.map?.automations_visible, pipelinesOf(next).map((p) => [p.id, p.stages.map((s) => [s.id, s.count, s.value_cents])])]);
         ctx = next;
