@@ -49,6 +49,7 @@
           <div class="cv-sheet-list" data-cv-list-entry hidden></div>
         </div>
         <div class="cv-outcomes" data-cv-outcomes role="group" aria-label="${esc((globalThis.PlatformLanguage?.text("canvassing","m_bc195f9dcdf974","Record a knock") ?? "Record a knock"))}"></div>
+        <div class="cv-lead-row" data-cv-lead-row hidden></div>
         <section class="cv-info" data-cv-details-box>
           <button type="button" class="cv-info-toggle" data-cv-info-toggle aria-expanded="false">
             <span class="cv-info-icon" aria-hidden="true"><i class="fas fa-address-card"></i></span>
@@ -64,12 +65,11 @@
             <div class="cv-info-foot"><span class="cv-detail-hint" data-cv-detail-hint></span><button type="button" class="cv-btn cv-btn-primary cv-btn-sm" data-cv-save-details><i class="fas fa-check" aria-hidden="true"></i>${esc((globalThis.PlatformLanguage?.text("canvassing","m_b4160d56f7d42f","Save details") ?? "Save details"))}</button></div>
           </div></div>
         </section>
-        <div class="cv-row-actions" data-cv-lead-row></div>
         <section class="cv-history">
-          <h3>${esc((globalThis.PlatformLanguage?.text("canvassing","m_b511a8d3576d8c","Knocks") ?? "Knocks"))}</h3>
+          <h3>${esc((globalThis.PlatformLanguage?.text("canvassing","m_b511a8d3576d8c","Knocks") ?? "Knocks"))}<span class="cv-history-count" data-cv-history-count hidden></span></h3>
           <ol data-cv-history></ol>
         </section>
-        <div class="cv-row-actions cv-manage" data-cv-manage></div>
+        <div class="cv-manage" data-cv-manage hidden></div>
       </div>`;
     const $ = (selector) => body.querySelector(selector);
 
@@ -134,11 +134,20 @@
       const address = $('[data-cv-address]');
       const text = door.address || (door.locating ? (globalThis.PlatformLanguage?.text("canvassing","m_dfea2cb44cae00","Finding the address…") ?? "Finding the address…") : `${Number(door.lat).toFixed(5)}, ${Number(door.lng).toFixed(5)}`);
       if (address.textContent !== text) address.textContent = text;
+      if (ctx.onTitle) {
+        // GP-657: the sheet's title is the address, not "Door": the street, and the town under it (no country).
+        const parts = door.address ? text.split(',').map((part) => part.trim()).filter(Boolean) : [text];
+        const rest = parts.slice(1);
+        if (rest.length > 2) rest.pop();
+        ctx.onTitle(parts[0] || text, rest.join(', '));
+        address.hidden = true;
+      }
       const outcome = outcomeById(door.outcome_id);
       const parts = [];
       if (outcome) parts.push(`<span class="cv-chip" style="--chip:${safeColor(outcome.color)}"><i class="fas ${safeIcon(outcome.icon)}" aria-hidden="true"></i>${esc(outcome.label)}</span>`);
-      if (door.id) parts.push(`<span>${esc(((values) => globalThis.PlatformLanguage?.text("canvassing","m_6bf0a86ddff07c","{count} knocks",values) ?? fmtText("{count} knocks",values))({ count: Number(door.knock_count || 0) }))}</span>`);
-      else {
+      const leadLabel = ctx.listEntry?.label ? ((values) => globalThis.PlatformLanguage?.text("canvassing","dl_lead_label","Lead · {label}",values) ?? fmtText("Lead · {label}",values))({ label: ctx.listEntry.label }) : '';
+      if (door.project_id || leadLabel) parts.push(`<span class="cv-chip cv-chip-lead" data-cv-lead-chip><i class="fas fa-star" aria-hidden="true"></i>${esc(leadLabel || (globalThis.PlatformLanguage?.text("canvassing","m_a63709a1d4eb08","Lead") ?? "Lead"))}</span>`);
+      if (!door.id) {
         parts.push(`<span>${esc((globalThis.PlatformLanguage?.text("canvassing","m_66d8a4b428767b","New door") ?? "New door"))}</span>`);
         // A dropped pin can be dragged onto the right house before the first knock saves it.
         // The address can be wrong (a neighbour's): a door already at it elsewhere is offered, never merged into.
@@ -146,10 +155,11 @@
         if (door.draft && same?.id) parts.push(`<button type="button" class="cv-draft-same" data-cv-open-same="${esc(same.id)}"><i class="fas fa-location-dot" aria-hidden="true"></i>${esc(((values) => globalThis.PlatformLanguage?.text("canvassing","ui_draft_same","This address already has a door {distance} m away · Open it",values) ?? fmtText("This address already has a door {distance} m away · Open it",values))({ distance: same.distance }))}</button>`);
         if (door.draft) parts.push(`<span class="cv-draft-hint"><i class="fas fa-hand-pointer" aria-hidden="true"></i>${esc((globalThis.PlatformLanguage?.text("canvassing","ui_draft_hint","Drag the pin onto the right house") ?? "Drag the pin onto the right house"))}</span>`);
       }
-      if (door.outcome_at) parts.push(`<span>${esc(when(door.outcome_at))}</span>`);
-      if (door.revisit_after) parts.push(`<span class="${new Date(door.revisit_after) <= new Date() ? 'cv-due' : ''}">${esc(((values) => globalThis.PlatformLanguage?.text("canvassing","m_b6e3b3e5c12dc9","Revisit {date}",values) ?? fmtText("Revisit {date}",values))({ date: when(door.revisit_after) }))}</span>`);
-      const leadLabel = ctx.listEntry?.label ? ((values) => globalThis.PlatformLanguage?.text("canvassing","dl_lead_label","Lead · {label}",values) ?? fmtText("Lead · {label}",values))({ label: ctx.listEntry.label }) : '';
-      if (door.project_id || leadLabel) parts.push(`<span class="cv-chip cv-chip-lead" data-cv-lead-chip><i class="fas fa-star" aria-hidden="true"></i>${esc(leadLabel || (globalThis.PlatformLanguage?.text("canvassing","m_a63709a1d4eb08","Lead") ?? "Lead"))}</span>`);
+      // When it was last knocked and when to come back, as one quiet line after the chips (the count is on Knocks).
+      const times = [];
+      if (door.outcome_at) times.push(`<span>${esc(when(door.outcome_at))}</span>`);
+      if (door.revisit_after) times.push(`<span class="${new Date(door.revisit_after) <= new Date() ? 'cv-due' : ''}"><i class="fas fa-rotate" aria-hidden="true"></i>${esc(((values) => globalThis.PlatformLanguage?.text("canvassing","m_b6e3b3e5c12dc9","Revisit {date}",values) ?? fmtText("Revisit {date}",values))({ date: when(door.revisit_after) }))}</span>`);
+      if (times.length) parts.push(`<span class="cv-sheet-when">${times.join('<span aria-hidden="true">·</span>')}</span>`);
       const html = parts.join('');
       const sub = $('[data-cv-sub]');
       if (sub.innerHTML !== html) sub.innerHTML = html;
@@ -159,6 +169,10 @@
       warn.hidden = !message;
       if (warn.textContent !== message) warn.textContent = message;
       drawListEntry();
+      // Nothing to say under the title: no empty row (and gap) above the outcomes.
+      const head = $('.cv-sheet-head');
+      const empty = address.hidden && !html && !message && $('[data-cv-list-entry]').hidden;
+      if (head.hidden !== empty) head.hidden = empty;
     }
 
     function drawListEntry(){
@@ -200,15 +214,40 @@
         button.classList.toggle('is-current', button.dataset.cvOutcome === String(door.outcome_id || ''));
         button.disabled = !!ctx.busy;
       }
+      if (host.dataset.fitSig !== sig) { host.dataset.fitSig = sig; fitOutcomes(); }
     }
+
+    /* GP-657: the outcome buttons sit in one row when every label fits; otherwise in as few rows as fit, as even as
+       possible (5 → 3 + 2, never 4 + 1). Run when the buttons or the width change; writes only when the count changes. */
+    let fitWidth = 0;
+    function fitOutcomes(){
+      const host = $('[data-cv-outcomes]');
+      const buttons = [...host.children];
+      const count = buttons.length;
+      const width = host.clientWidth;
+      if (!count || !width) return;
+      fitWidth = width;
+      const overflows = () => buttons.some((button) => { const label = button.lastElementChild; return label && label.scrollWidth > label.clientWidth + 1; });
+      const set = (cols) => { const value = String(cols); if (host.style.getPropertyValue('--cv-cols') !== value) host.style.setProperty('--cv-cols', value); host.classList.toggle('is-one-row', cols >= count); };
+      for (let rows = 1; rows <= count; rows++) {
+        const cols = Math.ceil(count / rows);
+        set(cols);
+        if (cols === 1 || !overflows()) return;
+      }
+    }
+    const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+      const width = $('[data-cv-outcomes]')?.clientWidth || 0;
+      if (width && Math.abs(width - fitWidth) > 1) fitOutcomes();
+    }) : null;
 
     function drawLead(){
       const door = ctx.door || {};
       const outcome = outcomeById(door.outcome_id);
       const row = $('[data-cv-lead-row]');
       let html = '';
-      if (door.project_id) html = `<button type="button" class="cv-btn" data-cv-open-project><i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i>${esc((globalThis.PlatformLanguage?.text("canvassing","m_f9d8e7d0b34c79","Open lead") ?? "Open lead"))}</button>`;
-      else if (door.id && outcome?.lead_eligible) html = `<button type="button" class="cv-btn cv-btn-primary" data-cv-promote><i class="fas fa-star" aria-hidden="true"></i>${esc((globalThis.PlatformLanguage?.text("canvassing","m_e4a20c313e6511","Create lead") ?? "Create lead"))}</button>`;
+      const card = (attr, icon, label, extra = '') => `<button type="button" class="cv-lead-card${extra}" ${attr}><span class="cv-info-icon" aria-hidden="true"><i class="fas ${icon}"></i></span><span class="cv-info-title"><strong>${esc(label)}</strong></span><i class="fas fa-chevron-right cv-info-chev" aria-hidden="true"></i></button>`;
+      if (door.project_id) html = card('data-cv-open-project', 'fa-star', (globalThis.PlatformLanguage?.text("canvassing","m_f9d8e7d0b34c79","Open lead") ?? "Open lead"));
+      else if (door.id && outcome?.lead_eligible) html = card('data-cv-promote', 'fa-plus', (globalThis.PlatformLanguage?.text("canvassing","m_e4a20c313e6511","Create lead") ?? "Create lead"), ' is-create');
       if (row.dataset.html !== html) { row.dataset.html = html; row.innerHTML = html; }
       row.hidden = !html;
       const save = $('[data-cv-save-details]');
@@ -217,19 +256,25 @@
       const hintEl = $('[data-cv-detail-hint]');
       if (hintEl.textContent !== hint) hintEl.textContent = hint;
       const manage = $('[data-cv-manage]');
-      const manageHtml = door.id && ctx.you?.can_manage ? `<button type="button" class="cv-btn cv-btn-quiet" data-cv-archive><i class="fas fa-box-archive" aria-hidden="true"></i>${esc((globalThis.PlatformLanguage?.text("canvassing","m_e39d30d55f16a1","Archive door") ?? "Archive door"))}</button>` : '';
+      const manageHtml = door.id && ctx.you?.can_manage ? `<button type="button" class="cv-archive" data-cv-archive><i class="fas fa-box-archive" aria-hidden="true"></i>${esc((globalThis.PlatformLanguage?.text("canvassing","m_e39d30d55f16a1","Archive door") ?? "Archive door"))}</button>` : '';
       if (manage.dataset.html !== manageHtml) { manage.dataset.html = manageHtml; manage.innerHTML = manageHtml; }
       manage.hidden = !manageHtml;
     }
 
     function drawHistory(){
       const list = $('[data-cv-history]');
+      const section = list.closest('.cv-history');
+      if (section.hidden !== !ctx.door?.id) section.hidden = !ctx.door?.id; // a new door has no knocks to show yet
       const knocks = Array.isArray(ctx.knocks) ? ctx.knocks : [];
       const loading = !!ctx.door?.id && !ctx.knocksLoaded;
+      const count = $('[data-cv-history-count]');
+      const total = String(Math.max(knocks.length, Number(ctx.door?.knock_count || 0)) || '');
+      if (count.textContent !== total) count.textContent = total;
+      count.hidden = !total;
       const sig = knocks.map((knock) => knock.id).join(',') + `|${ctx.outcomes?.length || 0}|${loading}`;
       if (list.dataset.sig === sig) return;
       list.dataset.sig = sig;
-      if (!knocks.length) { list.innerHTML = `<li class="cv-empty">${esc(loading ? (globalThis.PlatformLanguage?.text("canvassing","m_d2da77452877dd","Loading…") ?? "Loading…") : (globalThis.PlatformLanguage?.text("canvassing","m_db73e444996105","Not knocked yet.") ?? "Not knocked yet."))}</li>`; return; }
+      if (!knocks.length) { list.innerHTML = `<li class="cv-history-empty">${esc(loading ? (globalThis.PlatformLanguage?.text("canvassing","m_d2da77452877dd","Loading…") ?? "Loading…") : (globalThis.PlatformLanguage?.text("canvassing","m_db73e444996105","Not knocked yet.") ?? "Not knocked yet."))}</li>`; return; }
       list.innerHTML = knocks.map((knock) => {
         const outcome = outcomeById(knock.outcome_id);
         const who = ctx.people?.get?.(String(knock.user_id || ''))?.name || '';
@@ -263,13 +308,14 @@
     }
     body.addEventListener('click', onClick);
     draw();
+    resize?.observe($('[data-cv-outcomes]'));
 
     return {
       update(next){ ctx = { ...ctx, ...next }; draw(); },
       setBusy(on){ ctx.busy = !!on; drawOutcomes(); },
       details,
       door: () => ctx.door,
-      destroy(){ body.removeEventListener('click', onClick); body.innerHTML = ''; }
+      destroy(){ resize?.disconnect(); body.removeEventListener('click', onClick); body.innerHTML = ''; }
     };
   }
 
