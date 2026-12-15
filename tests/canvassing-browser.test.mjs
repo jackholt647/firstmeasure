@@ -212,6 +212,15 @@ test('phone: full-screen map, a tapped door opens the bottom sheet, one outcome 
     assert.ok(sheet.tall >= 64, `outcome buttons are large (${sheet.tall}px)`);
     assert.ok(sheet.top > 40 && sheet.bottom <= 845, `a bottom sheet (${sheet.top}..${sheet.bottom})`);
     assert.equal(sheet.route, 'd1');
+    // GP-657: the sheet body is its scroller. The window manager's own styles go in when the first window opens, after
+    // canvassing.css, and its .fm-window-content{overflow:hidden} must not win.
+    const scroll = await page.evaluate(() => {
+      const body = document.querySelector('.cv-sheet-window-body');
+      const out = { overflow: getComputedStyle(body).overflowY, touch: getComputedStyle(body).touchAction, after: [...document.head.children].findIndex((el) => el.id === 'fm-window-styles') > [...document.head.children].findIndex((el) => el.id === 'canvassing-app-styles') };
+      return out;
+    });
+    assert.equal(scroll.overflow, 'auto', `the sheet body scrolls (${JSON.stringify(scroll)})`);
+    assert.equal(scroll.touch, 'pan-y');
     if (process.env.CANVASSING_SHOTS) await page.screenshot({ path: `${process.env.CANVASSING_SHOTS}/phone-sheet.png` });
 
     await page.locator('.cv-outcome[data-cv-outcome=not_home]').tap();
