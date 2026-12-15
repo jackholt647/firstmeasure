@@ -270,6 +270,30 @@ async function shot(page, name) {
   await page.waitForTimeout(250);
   await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
 }
+/**
+ * In the page: every straight piece of the phone layout's lines (M/H/V paths) that passes through a board, more than
+ * 2 px inside it (a line may start at a board's edge and end at its arrowhead). GP-669.
+ */
+function phoneLinesThroughBoards(T){
+  const phone = document.querySelector(T).querySelector('.crm-ov-phone'), o = phone.querySelector('.crm-ov-arrows').getBoundingClientRect();
+  const boards = [...phone.querySelectorAll('[data-ov-board]')].map((el) => { const r = el.getBoundingClientRect(); return { key: el.dataset.ovBoard, l: r.left - o.left + 2, r: r.right - o.left - 2, t: r.top - o.top + 2, b: r.bottom - o.top - 2 }; });
+  const through = [], lines = [...phone.querySelectorAll('.crm-ov-arrows .crm-ov-pline')];
+  for (const path of lines) {
+    let x = 0, y = 0;
+    for (const [, op, a, b] of path.getAttribute('d').matchAll(/([MHV])\s*(-?[\d.]+)(?:[ ,]+(-?[\d.]+))?/g)) {
+      const nx = op === 'V' ? x : Number(a), ny = op === 'M' ? Number(b) : op === 'V' ? Number(a) : y;
+      if (op !== 'M') {
+        for (const bd of boards) {
+          if (Math.max(x, nx) > bd.l && Math.min(x, nx) < bd.r && Math.max(y, ny) > bd.t && Math.min(y, ny) < bd.b) through.push(`${path.getAttribute('class')} ${op}${x},${y}->${nx},${ny} through ${bd.key}`);
+        }
+      }
+      x = nx; y = ny;
+    }
+  }
+  // The seam between levels runs across the page, never down it.
+  const seams = [...phone.querySelectorAll(':scope > .crm-ov-seam')].map((el) => el.getBoundingClientRect()).map((r) => [Math.round(r.width) > 100, Math.round(r.height) <= 2]);
+  return { lines: lines.length, carry: lines.filter((l) => l.classList.contains('is-carry')).length, through, seams };
+}
 /** The pipeline widget alone (it may sit below the fold at a narrow width). */
 async function shotTile(page, name) {
   if (!SHOTS) return;
@@ -1299,6 +1323,24 @@ test('the pipeline boards: the phone layout', async () => {
       }
       assert.ok(got.inner <= 1, `no scrolling inside the widget: ${JSON.stringify(got)}`);
       assert.ok(got.groups >= 1 && got.sum === sourceTotal && got.arrows >= 3, `sources grouped, arrows drawn: ${JSON.stringify(got)}`);
+      if (n === 7) {
+        // GP-669: a hand-off opened from the first of its rows carries on round the edge, never through the boards
+        // below it; no phone line crosses a board.
+        await page.locator(`${TILE} .crm-ov-phone .crm-ov-prow:has(.crm-ov-bd.is-pipeline)`).first().locator('[data-ov-expand]').last().click();
+        await page.waitForSelector(`${TILE} .crm-ov-phone [data-ov-level="1"]`, { timeout: 5000 });
+        await page.waitForTimeout(700);
+        const cross = await page.evaluate(phoneLinesThroughBoards, TILE);
+        if (SHOTS) {
+          await page.setViewportSize({ width: 375, height: 2600 });
+          await page.waitForTimeout(500);
+          await shot(page, 'phone-7-carry');
+          await page.setViewportSize({ width: 375, height: 812 });
+          await page.waitForTimeout(400);
+        }
+        assert.ok(cross.carry >= 2, `the carry is drawn: ${JSON.stringify(cross)}`);
+        assert.deepEqual(cross.through, [], 'no phone line goes through a board');
+        assert.deepEqual(cross.seams, [[true, true]], `the seam is a line across: ${JSON.stringify(cross)}`);
+      }
       if (n === 3) {
         // The ⋯ menu is a bottom tray; a tap on a board pops nothing (no cards).
         await page.locator(`${TILE} [data-fmd-menu]`).click();
