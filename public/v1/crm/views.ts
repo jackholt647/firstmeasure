@@ -280,7 +280,9 @@ export async function setViewPreference(ctx: PlatformAuthContext, id: string, va
 }
 
 /** Views a preset ships, installed once by key; a person's later edits are kept. */
-export type PresetView = { key: string; name: string; collection: CrmCollection; definition: Partial<ViewDefinition>; pinned?: boolean; default_role_ids?: string[] };
+export type PresetView = { key: string; name: string; collection: CrmCollection; definition: Partial<ViewDefinition>; pinned?: boolean; default_role_ids?: string[];
+  /** Where it sits among the views; defaults to its place in the list installed. */
+  position?: number };
 
 /** Adds the preset views an organization does not have yet. A preset someone deleted stays deleted. */
 export async function installPresetViews(orgId: string, presets: PresetView[]) {
@@ -292,7 +294,7 @@ export async function installPresetViews(orgId: string, presets: PresetView[]) {
     const definition = viewDefinitionSchema.parse(preset.definition || {});
     assertFilter(definition);
     await db.prepare(`INSERT INTO crm_views(organization_id,id,collection,name,definition_json,owner_user_id,visibility,role_ids_json,default_role_ids_json,preset_key,position,created_at,updated_at) VALUES(?,?,?,?,?,'','everyone','[]',?,?,?,?,?)`)
-      .run(orgId, `view_${preset.key}`, preset.collection, preset.name, JSON.stringify(definition), JSON.stringify(preset.pinned ? ["*"] : preset.default_role_ids || []), preset.key, index, time, time);
+      .run(orgId, `view_${preset.key}`, preset.collection, preset.name, JSON.stringify(definition), JSON.stringify(preset.pinned ? ["*"] : preset.default_role_ids || []), preset.key, preset.position ?? index, time, time);
     installed++;
   }
   return installed;

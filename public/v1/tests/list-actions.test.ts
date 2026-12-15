@@ -291,6 +291,7 @@ test("a board per sales pipeline: only with more than one, named after the pipel
   assert.equal(await ensurePipelineViews(orgId, { force: true }), pipelines.length);
   const listed = await views();
   assert.ok(listed.some((view) => view.id === "view_pipeline"), "Pipeline stays");
+  assert.equal(listed.find((view) => view.pinned)?.id, "view_new_leads", "the boards go after the views already there: New leads stays first");
   for (const pipeline of pipelines) {
     const view = listed.find((entry) => entry.id === `view_${pipelineViewKey(String(pipeline.id))}`);
     assert.ok(view, `a board for ${pipeline.id}`);

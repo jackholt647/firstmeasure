@@ -249,12 +249,18 @@ test('the CRM tab: views, filters, the board, the drawer, a worklist, reports, s
     // Add a to-do about every lead in the stage, through the to-do writer.
     await page.locator('.fla-pop [data-fla-run="todo"]').click();
     await page.waitForSelector('.fla-pop [data-fla-todo-title]');
+    await page.evaluate(() => { window.__todoDone = false; document.addEventListener('fm:list-actions:done', () => { window.__todoDone = true; }, { once: true }); });
     await page.locator('.fla-pop [data-fla-todo-title]').fill('Check the stage');
     await shot(page, '02c-stage-todo');
     await page.locator('.fla-pop [data-fla-go]').click();
-    await page.waitForFunction(() => !document.querySelector('.fla-pop'));
+    // The run goes on after the popup closes; the board redraws when it is done.
+    await page.waitForFunction(() => !document.querySelector('.fla-pop') && window.__todoDone === true);
     await settle(page);
-    const todos = (await inject('GET', `/v1/work/organizations/${orgId}/todos`)).todos.filter((t) => t.title === 'Check the stage');
+    // The popup closes as the run starts and the to-dos are written one after another; the harness has no user, so
+    // they are unassigned and the list is read with them.
+    const stageTodos = async () => (await inject('GET', `/v1/work/organizations/${orgId}/todos?include_unassigned=1`)).todos.filter((t) => t.title === 'Check the stage');
+    let todos = await stageTodos();
+    for (let i = 0; i < 50 && todos.length < stageCards; i++) { await new Promise((r) => setTimeout(r, 100)); todos = await stageTodos(); }
     assert.equal(todos.length, stageCards, `one to-do for each lead in the stage: ${todos.length} of ${stageCards}`);
     // Edit these actions: hide Email on this pipeline; its stages lose it, another pipeline's keep it.
     await page.locator(`.crm-board .crm-col[data-col="${stageValue}"] [data-fla-button]`).click();
