@@ -771,7 +771,9 @@
     function conditionWords(c){
       const f = fieldOf(c.field), label = lower(text(f.label) || c.field), kind = routeKind(f);
       if (kind === 'boolean') return String(c.value) === 'false' ? L('ae_r_bool_no', 'not {field}', { field: label }) : label;
-      return [label, operatorLabel(c.operator), NO_VALUE.has(c.operator) ? '' : valueWords(c)].filter(Boolean).join(' ');
+      // A form's number question may carry a unit (years): "roof age is over 20 years".
+      const unit = kind === 'number' && !NO_VALUE.has(c.operator) ? text(f.unit) : '';
+      return [label, operatorLabel(c.operator), NO_VALUE.has(c.operator) ? '' : valueWords(c), unit].filter(Boolean).join(' ');
     }
     const sentence = (key, fallback, values, place) => place.entry === 'unscoped' ? L(`${key}_stay`, fallback.replace('go to {place}', '{place}'), values) : L(key, fallback, values);
     function summaryLines(){
