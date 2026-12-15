@@ -523,9 +523,9 @@
       } catch (error) { state.error = failure(error); }
       finally { state.saving = false; draw(); }
     }
-    /** The saved automation's inventory ref, read back by where it was saved. */
+    /** The saved automation's inventory ref, read back by where it was saved (inactive too: a pipeline that is off still has it). */
     async function refOf(templateId, stageId){
-      const query = new URLSearchParams({ branch_id: branchId, ...(templateId ? { template_id: templateId } : { group: 'new_leads' }), ...(stageId ? { stage: stageId } : {}) });
+      const query = new URLSearchParams({ branch_id: branchId, include_inactive: '1', ...(templateId ? { template_id: templateId } : { group: 'new_leads' }), ...(stageId ? { stage: stageId } : {}) });
       const answer = await api().request(v1(`automations/organizations/${enc(orgId)}/inventory?${query}`));
       const found = arr(answer?.entries).find((entry) => templateId ? text(obj(entry.edit).crm_automation_id) === state.form.id : text(obj(entry.edit).rule_id) === `${state.model.NEW_LEAD_PREFIX}${state.form.id}`);
       return text(found?.ref);
