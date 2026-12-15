@@ -57,6 +57,8 @@ export const TABLE_RULES: Record<string, TableRule> = {
   platform_media_markup: copy(),
   platform_media_embeddings: copy(),
   platform_identities: { copy: "copy", where: "document->'memberships' @> jsonb_build_array(jsonb_build_object('organization_id', :org::text))", note: "Every person gets a new login: a new id and email, no password anyone knows (the owner's is the launch's), no phone, and only this organization's membership." },
+  api_access_connections: { copy: "skip", why: "API connections are a person's keys (docs/architecture/api-access.md); a copy starts with none." },
+  api_access_org_policy: { copy: "skip", why: "Restricted operations FirstMate staff opened for this organization; a copy starts with the default policy." },
   platform_lookups: { copy: "skip", why: "An index of the organization's own records (links, processor accounts, lead addresses); the copy's is built from its records once they are written." },
   platform_schedule_events: { copy: "skip", why: "An index of the events in the organization's projects and calendar; the copy's is built from its records once they are written." },
   platform_schedule_event_resources: { copy: "skip", why: "Part of the schedule event index; built with it." },
