@@ -4,9 +4,7 @@
  * date automations such as birthdays as light chips; previous and next week and a date picker in the tile's own header
  * row) and `agenda` (everything scheduled, by date). "Schedule an action" (also in the header row) picks a list action
  * of this view's menu that can run on its own, then what it says, a date and time, once or every year. A chip opens a
- * card to change, turn off or remove it. Each action reaches this view's rows, another saved view's rows, or no one (a
- * to-do done once); its card and agenda row say how many it would reach now. An outreach view (no rows) schedules what
- * goes out; "Publish a post" has its place in the list and waits for a Facebook or Instagram connection.
+ * card to change, turn off or remove it.
  * Reads and writes `/v1/crm/organizations/:orgId/views/:viewId/scheduled-actions`; nothing runs from the browser:
  * the platform worker runs each one as whoever scheduled it.
  */
@@ -21,8 +19,7 @@
   // Contact dates (birthdays) are read this far ahead, so any week of the coming year shows them.
   const DATES_DAYS = 370;
   const PER_DAY = 3;
-  const ACTION_ICONS = { text: 'fa-comment-sms', email: 'fa-envelope', todo: 'fa-square-check', post: 'fa-share-nodes' };
-  const OUTREACH_LABELS = { text: 'Send a text', email: 'Send an email', todo: 'Add a to-do' };
+  const ACTION_ICONS = { text: 'fa-comment-sms', email: 'fa-envelope', todo: 'fa-square-check' };
   const T = (key, fallback) => (L) => L(key, fallback);
 
   // The styles live in this file, so they are always the version of the code that draws them.
@@ -41,10 +38,6 @@
 .crm-sch-date-input{position:absolute;left:0;bottom:0;width:1px;height:1px;padding:0;border:0;opacity:0;pointer-events:none}
 .crm-sch-head .crm-sch-new{margin-left:6px}
 .crm-sch-head .crm-sch-new i{margin-right:5px}
-.crm-sch-audience{flex-direction:column;gap:5px}
-.crm-sch-audience span{justify-content:flex-start;padding:0 10px}
-.crm-sch-audience select{box-sizing:border-box;width:100%;min-height:32px;padding:4px 8px;border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:8px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:13px}
-.crm-sch-soon{display:block;font-size:11px;font-weight:600;color:var(--crm-muted,#667085)}
 
 /* Week */
 /* The widget is as tall as its week: no minimum height from the overview. */
@@ -179,11 +172,8 @@
       actions = [...arr(menu.main), ...arr(menu.more), ...arr(menu.hidden)];
     } catch (_) { actions = []; }
     const seen = new Set();
-    const found = actions.filter((a) => allowed.has(a.id) && !a.unavailable && !seen.has(a.id) && seen.add(a.id))
+    return actions.filter((a) => allowed.has(a.id) && !a.unavailable && !seen.has(a.id) && seen.add(a.id))
       .map((a) => ({ id: a.id, label: lib?.ui?.label ? lib.ui.label(a.label) : text(a.label?.fallback || a.label || a.id), icon: text(a.icon) || ACTION_ICONS[a.id] || 'fa-bolt' }));
-    // An outreach view has no rows, so its own menu offers nothing: what it sends reaches another view, or no one.
-    if (!found.length && view.collection === 'outreach') return arr(schedulable).map((id) => ({ id, label: ctx.L(`ov_sch_action_${id}`, OUTREACH_LABELS[id] || id), icon: ACTION_ICONS[id] || 'fa-bolt' }));
-    return found;
   }
 
   // ---- Weeks -------------------------------------------------------------------------------------------------------
@@ -218,7 +208,7 @@
 
   function mount(host, initial){
     ensureStyles();
-    let ctx = initial, state = { viewId: '', loading: false, error: '', items: [], dates: [], schedulable: [], audiences: {}, planned: [], reachOf: {}, audienceNames: {}, userId: '', canShare: false, week: weekOf(Date.now()) };
+    let ctx = initial, state = { viewId: '', loading: false, error: '', items: [], dates: [], schedulable: [], userId: '', canShare: false, week: weekOf(Date.now()) };
     let loadSeq = 0, destroyed = false;
     const L = (...args) => ctx.L(...args), esc = (v) => ctx.esc(v);
     const ui = () => (ctx.listActions || window.FirstMateListActions)?.ui;
@@ -235,7 +225,7 @@
       try {
         const answer = await request(`${base(ctx.orgId, viewId)}?dates=${DATES_DAYS}`);
         if (seq !== loadSeq || destroyed) return;
-        state = { ...state, loading: false, items: arr(answer.scheduled_actions), dates: arr(answer.contact_dates), schedulable: arr(answer.schedulable), audiences: obj(answer.audiences), planned: arr(answer.planned), reachOf: obj(answer.reach), audienceNames: obj(answer.audience_names), userId: text(answer.user_id), canShare: !!answer.can_share };
+        state = { ...state, loading: false, items: arr(answer.scheduled_actions), dates: arr(answer.contact_dates), schedulable: arr(answer.schedulable), userId: text(answer.user_id), canShare: !!answer.can_share };
       } catch (error) {
         if (seq !== loadSeq || destroyed) return;
         // A server without scheduled actions yet (404) is an empty week, never an error.
@@ -294,7 +284,7 @@
       const { item, at } = entry;
       const ran = !Date.parse(item.next_run_at) || at < Date.now();
       const cls = !item.enabled ? ' is-off' : ran ? ' is-ran' : '';
-      const tip = `${item.label} · ${longDate(at)} ${clock(at)} · ${reachShort(item)}${!item.enabled ? ` · ${L('ov_sch_off', 'Off')}` : ''}`;
+      const tip = `${item.label} · ${longDate(at)} ${clock(at)}${!item.enabled ? ` · ${L('ov_sch_off', 'Off')}` : ''}`;
       return `<button type="button" class="crm-sch-chip${cls}" data-sch-item="${esc(item.id)}" aria-haspopup="dialog" title="${esc(tip)}"><i class="fas ${icon(item)}" aria-hidden="true"></i><span><small>${esc(clock(at))}</small> ${esc(item.label)}</span></button>`;
     }
     function weekHtml(){
@@ -340,56 +330,10 @@
       return `<div class="crm-sch-agenda">${keys.map((key) => {
         const group = groups.get(key);
         return `<section class="crm-sch-day"><h5>${esc(key ? longDate(fromDayKey(key)) : L('ov_sch_not_again', 'Not scheduled again'))}</h5><ul>
-          ${group.items.map((item) => { const at = Date.parse(item.next_run_at); return `<li><button type="button" class="crm-sch-row${item.enabled ? '' : ' is-off'}" data-sch-item="${esc(item.id)}" aria-haspopup="dialog"><i class="fas ${icon(item)}" aria-hidden="true"></i><span class="crm-sch-row-text"><b>${esc(item.label)}</b><small>${esc(Number.isFinite(at) ? clock(at) : lastRunWords(item))}${obj(item.when).yearly ? ` · ${esc(L('ov_sch_yearly', 'Every year'))}` : ''} · ${esc(reachShort(item))}</small></span>${statusBadge(item)}</button></li>`; }).join('')}
+          ${group.items.map((item) => { const at = Date.parse(item.next_run_at); return `<li><button type="button" class="crm-sch-row${item.enabled ? '' : ' is-off'}" data-sch-item="${esc(item.id)}" aria-haspopup="dialog"><i class="fas ${icon(item)}" aria-hidden="true"></i><span class="crm-sch-row-text"><b>${esc(item.label)}</b><small>${esc(Number.isFinite(at) ? clock(at) : lastRunWords(item))}${obj(item.when).yearly ? ` · ${esc(L('ov_sch_yearly', 'Every year'))}` : ''}</small></span>${statusBadge(item)}</button></li>`; }).join('')}
           ${group.dates.map((m) => `<li class="crm-sch-row is-light"><i class="fas fa-cake-candles" aria-hidden="true"></i><span class="crm-sch-row-text"><b>${esc(m.title)}</b><small>${esc(L('ov_sch_contacts_n', '{n} contacts', { n: Number(m.count).toLocaleString() }))}</small></span></li>`).join('')}
         </ul></section>`;
       }).join('')}</div>`;
-    }
-
-    // ---- Who an action reaches (crm/scheduled-actions.ts audience) ------------------------------------------------
-    const isOutreach = () => obj(ctx.view).collection === 'outreach';
-    const reachOf = (item) => { const n = state.reachOf[item.id]; return n === null || n === undefined ? null : Number(n); };
-    /** Short: "Reaches 42" or "No one". */
-    function reachShort(item){
-      if (obj(item.audience).kind === 'none') return L('ov_sch_reach_none', 'Once, to no one');
-      const n = reachOf(item);
-      return n === null ? L('ov_sch_reach_unknown', 'Reach unknown') : L('ov_sch_reach_n', 'Reaches {n}', { n: n.toLocaleString() });
-    }
-    function reachWords(item){
-      const audience = obj(item.audience);
-      if (audience.kind === 'none') return L('ov_sch_reaches_none', 'Runs once and reaches no one in particular.');
-      const n = reachOf(item);
-      if (n === null) return L('ov_sch_reach_gone', 'The view it reaches is gone or you cannot see it.');
-      const name = text(state.audienceNames[item.id]);
-      return name ? L('ov_sch_would_reach_view', 'Would reach {n} in “{view}” today; that view’s rows are read again when it runs.', { n: n.toLocaleString(), view: name })
-        : L('ov_sch_would_reach', 'Would reach {n} rows of this view today; the rows are read again when it runs.', { n: n.toLocaleString() });
-    }
-    let viewsLoad = null;
-    /** The person's saved views with rows, for "Another view". */
-    function savedViews(){
-      viewsLoad ??= Promise.resolve(window.PlatformAPI?.crm?.views?.(ctx.orgId)).then((answer) => arr(answer?.views).filter((v) => v.collection !== 'outreach')).catch(() => []);
-      return viewsLoad;
-    }
-    function audienceHtml(action, existing, views){
-      const kinds = arr(state.audiences[action.id]).length ? arr(state.audiences[action.id]) : ['rows'];
-      const current = obj(existing?.audience);
-      const others = views.filter((v) => v.id !== state.viewId);
-      const choice = current.kind === 'view' && current.view_id !== state.viewId ? 'view' : current.kind === 'none' ? 'none' : isOutreach() ? (kinds.includes('rows') && others.length ? 'view' : 'none') : 'rows';
-      const options = [];
-      if (kinds.includes('rows') && !isOutreach()) options.push(`<label><input type="radio" name="audience" value="rows" ${choice === 'rows' ? 'checked' : ''}><span>${esc(L('ov_sch_aud_rows', 'This view’s rows ({n} now)', { n: reach().toLocaleString() }))}</span></label>`);
-      if (kinds.includes('rows') && others.length) options.push(`<label><input type="radio" name="audience" value="view" ${choice === 'view' ? 'checked' : ''}><span>${esc(L('ov_sch_aud_view', 'Another view'))}</span></label>
-          <select name="audience_view" aria-label="${esc(L('ov_sch_aud_view', 'Another view'))}">${others.map((v) => `<option value="${esc(v.id)}" ${v.id === current.view_id ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select>`);
-      if (kinds.includes('none')) options.push(`<label><input type="radio" name="audience" value="none" ${choice === 'none' ? 'checked' : ''}><span>${esc(L('ov_sch_aud_none', 'No one: do it once'))}</span></label>`);
-      if (!options.length) return `<p class="crm-sch-note">${esc(L('ov_sch_aud_needs_view', 'This goes to people: save a view of them first, then choose it here.'))}</p>`;
-      return `<fieldset class="crm-sch-repeat crm-sch-audience" data-sch-audience><legend>${esc(L('ov_sch_aud', 'Who it reaches'))}</legend>${options.join('')}
-          <p class="crm-sch-note">${esc(L('ov_sch_aud_note', 'A view’s rows are read again when it runs, as you, with what you may do then.'))}</p></fieldset>`;
-    }
-    function readAudience(form){
-      const picked = form.querySelector('input[name="audience"]:checked')?.value || (form.querySelector('input[name="audience"]') ? '' : 'rows');
-      if (picked === 'view') { const id = text(form.audience_view?.value); return id ? { kind: 'view', view_id: id } : null; }
-      if (picked === 'none') return { kind: 'none' };
-      if (picked === 'rows') return isOutreach() ? null : { kind: 'rows' };
-      return null;
     }
 
     function lastRunWords(item){
@@ -426,7 +370,7 @@
           <div class="crm-sch-card-head"><i class="fas ${icon(item)}" aria-hidden="true"></i><b>${esc(item.label)}</b>${statusBadge(item)}</div>
           <p class="crm-sch-card-when">${esc(whenWords(item, L))}</p>
           ${detail ? `<p class="crm-sch-card-detail">${esc(detail)}</p>` : ''}
-          <p class="crm-sch-card-dim">${esc(item.enabled && item.next_run_at ? reachWords(item) : item.enabled ? L('ov_sch_done', 'It has run and is not scheduled again.') : L('ov_sch_is_off', 'Turned off: it will not run.'))}</p>
+          <p class="crm-sch-card-dim">${esc(item.enabled && item.next_run_at ? L('ov_sch_would_reach', 'Would reach {n} rows of this view today; the rows are read again when it runs.', { n: reach().toLocaleString() }) : item.enabled ? L('ov_sch_done', 'It has run and is not scheduled again.') : L('ov_sch_is_off', 'Turned off: it will not run.'))}</p>
           ${last ? `<p class="crm-sch-card-dim">${esc(last)}</p>` : ''}
           ${!mine ? `<p class="crm-sch-card-dim">${esc(L('ov_sch_runs_as_other', 'It runs as the person who scheduled it.'))}</p>` : ''}
           <p class="crm-sch-error" role="alert" hidden></p>
@@ -492,10 +436,8 @@
         actions = await schedulableActions(ctx, state.schedulable);
         if (!el?.isConnected) return;
         if (!actions.length) { el.innerHTML = `<p class="crm-sch-note">${esc(L('ov_sch_no_actions', 'None of this view’s actions can run on their own. Texts, emails and to-dos can be scheduled.'))}</p>`; return; }
-        // Planned actions (a post to Facebook or Instagram) have their place in the list but cannot be picked yet.
-        const planned = state.planned.map((p) => `<button type="button" class="crm-sch-action" disabled aria-disabled="true" data-sch-planned="${esc(p.id)}" title="${esc(L(`ov_sch_planned_${p.id}_needs`, text(p.needs)))}"><i class="fas ${esc(ACTION_ICONS[p.id] || 'fa-bolt')}" aria-hidden="true"></i><span>${esc(L(`ov_sch_planned_${p.id}`, text(p.label)))}<small class="crm-sch-soon">${esc(L('ov_sch_coming', 'Coming later'))}</small></span></button>`).join('');
-        if (actions.length > 1 || planned) {
-          el.innerHTML = `<div class="crm-sch-form"><h4>${esc(L('ov_sch_pick', 'What should happen?'))}</h4><div class="crm-sch-actions">${actions.map((a) => `<button type="button" class="crm-sch-action" data-sch-action="${esc(a.id)}"><i class="fas ${esc(a.icon)}" aria-hidden="true"></i><span>${esc(a.label)}</span></button>`).join('')}${planned}</div></div>`;
+        if (actions.length > 1) {
+          el.innerHTML = `<div class="crm-sch-form"><h4>${esc(L('ov_sch_pick', 'What should happen?'))}</h4><div class="crm-sch-actions">${actions.map((a) => `<button type="button" class="crm-sch-action" data-sch-action="${esc(a.id)}"><i class="fas ${esc(a.icon)}" aria-hidden="true"></i><span>${esc(a.label)}</span></button>`).join('')}</div></div>`;
           el.querySelectorAll('[data-sch-action]').forEach((button) => button.addEventListener('click', () => drawForm(el, actions.find((a) => a.id === button.dataset.schAction))));
           return;
         }
@@ -508,7 +450,7 @@
     async function drawForm(el, action, existing){
       const lib = ui();
       const input = obj(existing?.input);
-      const [setup, views] = await Promise.all([action.id === 'text' ? senders() : null, savedViews()]);
+      const setup = action.id === 'text' ? await senders() : null;
       if (!el.isConnected) return;
       const yearly = obj(obj(existing?.when).yearly);
       const isYearly = !!Number(yearly.month);
@@ -527,7 +469,7 @@
           </fieldset>
           <div class="crm-sch-when"><label class="crm-sch-field"><span>${esc(L('ov_sch_date', 'Date'))}</span><input type="date" name="date" value="${esc(dateValue)}" required></label>
             <label class="crm-sch-field"><span>${esc(L('ov_sch_time', 'Time'))}</span><input type="time" name="time" value="${esc(timeValue || '09:00')}" required></label></div>
-          ${audienceHtml(action, existing, views)}
+          <p class="crm-sch-note">${esc(L('ov_sch_rows_note', 'It runs on the rows this view has then, as you, with what you may do then. Now that is {n} rows.', { n: reach().toLocaleString() }))}</p>
           <p class="crm-sch-error" role="alert" hidden></p>
           <footer class="crm-sch-form-foot"><button type="button" class="fla-btn fla-small" data-sch-cancel>${esc(L('ov_sch_cancel', 'Cancel'))}</button><button type="submit" class="fla-btn fla-small fla-primary">${esc(existing ? L('ov_sch_save', 'Save') : L('ov_sch_schedule', 'Schedule'))}</button></footer>
         </form>`;
@@ -535,8 +477,6 @@
       const errorBox = (message) => { const box = el.querySelector('.crm-sch-error'); box.textContent = message; box.hidden = !message; };
       el.querySelector('[data-sch-cancel]').addEventListener('click', () => lib.close());
       form.label.focus();
-      // Choosing a view in the list chooses "Another view".
-      form.audience_view?.addEventListener('change', () => { const radio = form.querySelector('input[name="audience"][value="view"]'); if (radio) radio.checked = true; });
       form.addEventListener('submit', async (event) => {
         event.preventDefault(); errorBox('');
         const values = readInput(action.id, form);
@@ -555,10 +495,8 @@
         }
         const button = form.querySelector('[type=submit]'); button.disabled = true;
         try {
-          const audience = readAudience(form);
-          if (!audience) { button.disabled = false; return errorBox(L('ov_sch_pick_view', 'Choose the view it reaches.')); }
-          if (existing) await request(`${base(ctx.orgId, state.viewId)}/${encodeURIComponent(existing.id)}`, { method: 'PATCH', body: { label: name, input: values, when, audience, expected_revision: existing.revision } });
-          else await request(base(ctx.orgId, state.viewId), { method: 'POST', body: { action_id: action.id, label: name, input: values, when, audience } });
+          if (existing) await request(`${base(ctx.orgId, state.viewId)}/${encodeURIComponent(existing.id)}`, { method: 'PATCH', body: { label: name, input: values, when, expected_revision: existing.revision } });
+          else await request(base(ctx.orgId, state.viewId), { method: 'POST', body: { action_id: action.id, label: name, input: values, when } });
           lib.close();
           lib.toast?.(existing ? L('ov_sch_saved', 'Saved.') : L('ov_sch_scheduled', 'Scheduled.'), true);
           await load();

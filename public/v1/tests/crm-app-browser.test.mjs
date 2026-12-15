@@ -740,6 +740,60 @@ test('New view starts from suggestions, pins one, makes a Projects board; Displa
     assert.equal(await page.locator('.crm-savebar').isVisible(), false);
     const after = (await inject('GET', `/v1/crm/organizations/${orgId}/views`)).views.find((v) => v.id === made.id);
     assert.equal(after.collection, 'projects', 'discarding keeps the saved collection');
+
+    // Nothing set at the start is final: start over from another suggestion, rename it, give it an icon and a
+    // description, move it to Outreach and back, all on the same view, which is never deleted.
+    const savedNow = async () => (await inject('GET', `/v1/crm/organizations/${orgId}/views`)).views.find((v) => v.id === made.id);
+    const saveIt = async () => { await page.locator('.crm-savebar [data-save]').click(); await page.waitForFunction(() => document.querySelector('.crm-savebar')?.hidden === true); await settle(page); };
+    await page.locator('[data-view-pop]').click();
+    await page.locator('.crm-pop [data-vp="start_over"]').click();
+    await page.waitForSelector('.crm-pop [data-so-pick]');
+    assert.equal(await page.locator('.crm-pop [data-so-pick="production"]').getAttribute('aria-current'), 'true', 'it shows the suggestion it started from');
+    await shot(page, '23-start-over');
+    await page.locator('.crm-pop [data-so-pick="customers"]').click();
+    await settle(page);
+    assert.equal(await page.locator('.crm-savebar').isVisible(), true, 'starting over is an unsaved change');
+    assert.equal(await page.locator('.crm-pick-name').innerText(), 'Jobs under way', 'it keeps its name');
+    await page.locator('.crm-savebar [data-discard]').click();
+    await settle(page);
+    assert.equal((await savedNow()).definition.suggestion, 'production', 'Discard undoes starting over');
+    await page.locator('[data-view-pop]').click();
+    await page.locator('.crm-pop [data-vp="start_over"]').click();
+    await page.locator('.crm-pop [data-so-pick="customers"]').click();
+    await settle(page);
+    await saveIt();
+    let now = await savedNow();
+    assert.equal(now.collection, 'contacts'); assert.equal(now.definition.suggestion, 'customers'); assert.equal(now.definition.icon, 'fa-user-check', 'the icon follows the suggestion');
+    assert.ok(now.definition.filter.rules.length > 0, 'the suggestion\'s filters');
+
+    await page.locator('[data-view-pop]').click();
+    await page.locator('.crm-pop [data-vp="details"]').click();
+    await page.waitForSelector('.crm-pop [data-vd-name]');
+    await page.waitForFunction(() => /Customers \(current and past\)/.test(document.querySelector('.crm-pop [data-vd-from]')?.textContent || ''));
+    await page.locator('.crm-pop [data-vd-name]').fill('Our customers');
+    await page.locator('.crm-pop .crm-vd-icon:has(input[value="fa-star"])').click();
+    await page.locator('.crm-pop [data-vd-description]').fill('Everyone we have done work for');
+    await shot(page, '24-view-details');
+    await page.locator('.crm-pop [data-vd-apply]').click();
+    assert.equal(await page.locator('.crm-pick-name').innerText(), 'Our customers');
+    await saveIt();
+    now = await savedNow();
+    assert.equal(now.name, 'Our customers'); assert.equal(now.definition.icon, 'fa-star'); assert.equal(now.definition.description, 'Everyone we have done work for');
+    assert.equal(now.definition.suggestion, 'customers', 'saving keeps the suggestion it started from');
+
+    for (const next of ['outreach', 'projects']) {
+      await page.locator('[data-view-pop]').click();
+      await page.locator('.crm-pop [data-vp="display"]').click();
+      await page.locator('.crm-pop [data-dcollection]').selectOption(next);
+      await page.waitForSelector('.crm-pop .crm-dc-note');
+      await page.keyboard.press('Escape');
+      await settle(page);
+      await saveIt();
+      now = await savedNow();
+      assert.equal(now.collection, next, `it now lists ${next}`);
+      if (next === 'outreach') assert.equal(now.definition.layout, 'overview', 'outreach shows its overview');
+    }
+    assert.equal(now.id, made.id); assert.equal(now.name, 'Our customers'); assert.equal(now.definition.icon, 'fa-star');
     assert.deepEqual(errors, []);
   } catch (error) {
     if (current && SHOTS) await current.screenshot({ path: path.join(SHOTS, 'failure-suggestions.png') }).catch(() => {});

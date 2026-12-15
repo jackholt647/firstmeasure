@@ -189,6 +189,15 @@ test("suggestions, pinning one, the projects collection over the API, changing w
   const moved = await client.request("PUT", `${base}/views/${made.view.id}`, { name: "Mine", collection: "projects", definition: { filter: { match: "all", rules: [{ field: "phase", operator: "in", value: ["production"] }] }, layout: "board", group_by: "stage_id" }, expected_revision: made.view.revision });
   assert.equal(moved.view.collection, "projects"); assert.equal(moved.view.id, made.view.id);
 
+  // Everything New view set stays editable: the suggestion, name, icon and description (Start over keeps the id).
+  const started = await client.request("POST", `${base}/views`, { name: "Leads", collection: "opportunities", definition: { suggestion: "leads", icon: "fa-bullseye", layout: "list" } });
+  const over = await client.request("PUT", `${base}/views/${started.view.id}`, { name: "Customers now", collection: "contacts", definition: { suggestion: "customers", icon: "fa-user-check", description: "Who we work for", layout: "list" }, expected_revision: started.view.revision });
+  assert.equal(over.view.id, started.view.id); assert.equal(over.view.collection, "contacts"); assert.equal(over.view.name, "Customers now");
+  assert.equal(over.view.definition.suggestion, "customers"); assert.equal(over.view.definition.icon, "fa-user-check"); assert.equal(over.view.definition.description, "Who we work for");
+  // A save that does not send the suggestion keeps it.
+  const kept = await client.request("PUT", `${base}/views/${started.view.id}`, { name: "Customers now", collection: "contacts", definition: { layout: "board" }, expected_revision: over.view.revision });
+  assert.equal(kept.view.definition.suggestion, "customers");
+
   // An outreach view lists nothing and is answered without reading any records.
   const outreach = await client.request("POST", `${base}/views`, { name: "Announcements", collection: "outreach", definition: { layout: "overview", overview: { widgets: [{ id: "w1", kind: "schedule", style: "week", span: 12 }] } } });
   const empty = await client.request("POST", `${base}/query`, { view_id: outreach.view.id });

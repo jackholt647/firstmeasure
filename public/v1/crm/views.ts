@@ -2,7 +2,7 @@ import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { env } from "../src/config/env.js";
-import { ensureSqlColumn, openSqlStore, type SqlStore } from "../platform/sql_store.js";
+import { openSqlStore, type SqlStore } from "../platform/sql_store.js";
 import { badRequest, conflict, forbidden, notFound } from "../platform/errors.js";
 import { hasPermission, type PlatformAuthContext } from "../platform/auth.js";
 import type { JsonObject } from "../platform/storage.js";
@@ -25,6 +25,7 @@ const parse = (value: unknown, fallback: unknown) => { try { return JSON.parse(t
 
 // The CRM store: saved views and pins, source spend, and recorded results. Raise
 // schemaVersion with every table or column change, or Postgres hosts never run it.
+// (3 added crm_scheduled_actions.audience_json on dev on 2026-12-14; it is unused now. Never lower this number.)
 let database: SqlStore | undefined;
 export function crmViewStore() {
   return database ??= openSqlStore({ id: "crm", filename: path.resolve(env.platformStorageRoot, "crm.sqlite"), schemaVersion: 3, initialize: async db => {
@@ -68,8 +69,6 @@ export function crmViewStore() {
       CREATE INDEX IF NOT EXISTS crm_scheduled_actions_due ON crm_scheduled_actions(enabled, next_run_at);
       CREATE INDEX IF NOT EXISTS crm_scheduled_actions_view ON crm_scheduled_actions(organization_id, view_id);
     `);
-    // Who a scheduled action reaches (crm/scheduled-actions.ts): '' is the view's own rows.
-    await ensureSqlColumn(db, "crm_scheduled_actions", "audience_json", "TEXT NOT NULL DEFAULT ''");
   } });
 }
 
