@@ -1057,7 +1057,7 @@ test('View › Edit layout: insert from the library, resize with the neighbour, 
     await page.locator('.crm-head [data-layout="overview"]').click();
     await page.waitForSelector('.fmd-tile[data-kind="pipeline"] .crm-ov-stage', { timeout: 20000 });
     await settle(page);
-    // One View button: Filters, Display and the overview's widgets.
+    // One View button: Filters, Display, the overview's widgets and This view (name, icon, description; start over).
     await page.locator('.crm-head [data-view-pop]').click();
     await page.waitForSelector('.crm-pop [data-vp="edit"]');
     assert.deepEqual(await page.locator('.crm-pop [data-vp]').evaluateAll((els) => els.map((el) => el.dataset.vp)), ['filters', 'display', 'edit', 'add', 'details', 'start_over']);

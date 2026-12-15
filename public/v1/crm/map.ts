@@ -142,7 +142,7 @@ export const MAP_DEFAULT_ICON = "fa-diagram-project";
 const hashOf = (value: string) => { let hash = 0; for (const char of value) hash = (hash * 31 + char.charCodeAt(0)) >>> 0; return hash; };
 type Look = { color: string; icon: string; own_color: boolean };
 /** A template's colour and icon: its own (on the template, or its definition), else the fallbacks. */
-function templateLook(template: JsonObject | undefined, id: string): Look {
+export function templateLook(template: JsonObject | undefined, id: string): Look {
   const definition = object(template?.definition);
   const color = text(template?.color || definition.color || object(definition.metadata).color);
   const icon = text(template?.icon || definition.icon || object(definition.metadata).icon);
