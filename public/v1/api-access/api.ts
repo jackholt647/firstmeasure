@@ -10,6 +10,8 @@ import { handleMcp } from "./mcp.js";
 import { catalog, describeOperation, howTo, howTos, invoke, listData, readData, type Notices } from "./operations.js";
 import { deprecationHeaders } from "./versions.js";
 import { readOrganizationPolicy, setOrganizationPolicy } from "./policy.js";
+import { llmsText } from "./llms.js";
+import { changelog, reference, referenceOperation } from "./reference.js";
 
 /**
  * The FirstMate API's routes (docs/architecture/api-access.md, "Transports"), mounted at `/v1/api`. Routes a
@@ -41,6 +43,12 @@ function logCall(request: FastifyRequest, who: Caller, operation: string, ms: nu
 const sourceBody = z.object({ id: z.string().max(300).optional(), provider: z.string().max(200).optional(), export: z.string().max(200).optional(), version: z.string().max(200).optional(),
   target: z.record(z.unknown()).optional(), args: z.record(z.unknown()).optional(), limit: z.number().int().min(1).max(200).optional(), cursor: z.string().max(2000).optional() }).strict();
 
+/** The origin links in llms.txt point at: the host the caller used, when it looks like one of ours. */
+function publicOrigin(request: FastifyRequest) {
+  const host = String(request.headers["x-forwarded-host"] || request.headers.host || "").split(",")[0]!.trim().toLowerCase();
+  return /^(?:[a-z0-9-]+\.)*1m8\.ai$/.test(host) ? `https://${host}` : "https://app.1m8.ai";
+}
+
 export async function registerApiAccess(app: FastifyInstance) {
   // A caller reads a stable code and a sentence, never a stack: `{ ok: false, error, message }`.
   app.setErrorHandler((error, request, reply) => {
@@ -51,6 +59,27 @@ export async function registerApiAccess(app: FastifyInstance) {
     request.log.error(error);
     return reply.code(500).send({ ok: false, error: "api_failed", message: "The request failed." });
   });
+  // --- Public: the reference and llms.txt. They describe the API itself and read no organization, person or key.
+  const publicCache = (reply: FastifyReply) => reply.header("Cache-Control", "public, max-age=300").header("Access-Control-Allow-Origin", "*");
+  app.get("/reference", async (request, reply) => {
+    const summary = (request.query as Record<string, string | undefined>).summary === "1";
+    const { body, etag } = reference({ summary });
+    publicCache(reply).header("ETag", etag);
+    if (request.headers["if-none-match"] === etag) return reply.code(304).send();
+    return reply.type("application/json; charset=utf-8").send(body);
+  });
+  app.get("/reference/changelog", async (_request, reply) => { publicCache(reply); return changelog(); });
+  app.get("/reference/:kind/:id", async (request, reply) => {
+    const operation = referenceOperation(param(request, "kind"), param(request, "id"));
+    publicCache(reply);
+    if (!operation) return reply.code(404).send({ ok: false, error: "api_operation_unknown", message: "There is no public operation with that kind and id." });
+    return { ok: true, operation };
+  });
+  app.get("/llms.txt", async (request, reply) => {
+    publicCache(reply);
+    return reply.type("text/plain; charset=utf-8").send(llmsText(publicOrigin(request)));
+  });
+
   // --- What a connection calls, with its key
   app.post("/mcp", { bodyLimit: 1_000_000 }, async (request, reply) => {
     const who = await caller(request, reply);

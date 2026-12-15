@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="FirstMate public API documentation.">
+  <meta name="description" content="FirstMate public API documentation: the FirstMate API for agents and programs, and the FirstMeasure report API.">
   <title>FirstMate API Documentation</title>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -15,11 +15,12 @@
         <span class="brand-fallback" hidden>First Mate</span><span class="brand-label">API Documentation</span>
       </a>
       <button class="button mobile-nav-toggle" id="mobileNavToggle" type="button" aria-expanded="false">Browse docs</button>
-      <div class="search-box"><label for="docsSearch">Search docs</label><input id="docsSearch" type="search" autocomplete="off" placeholder="Search reports, auth, billing"><div class="search-results" id="searchResults" hidden></div></div>
+      <div class="search-box"><label for="docsSearch">Search docs</label><input id="docsSearch" type="search" autocomplete="off" placeholder="Search agents, keys, reports"><div class="search-results" id="searchResults" hidden></div></div>
       <nav class="nav" aria-label="Documentation navigation">
         <details class="nav-section" open><summary>API Library</summary><div class="nav-links">
           <a href="index.html" data-nav="home">Overview</a><a href="apis/index.html" data-nav="apis">APIs</a><a href="libraries/index.html" data-nav="libraries">Libraries</a>
         </div></details>
+        <details class="nav-section" open><summary>FirstMate API</summary><div class="nav-links"><a href="apis/firstmate/index.html" data-nav="fm-overview">Overview</a><a href="apis/firstmate/connect.html" data-nav="fm-connect">Connect your agent</a><a href="apis/firstmate/keys.html" data-nav="fm-keys">Keys and permissions</a><a href="apis/firstmate/limits.html" data-nav="fm-limits">What agents cannot do</a><a href="apis/firstmate/http.html" data-nav="fm-http">Calling the API directly</a><a href="apis/firstmate/versions.html" data-nav="fm-versions">Versions and deprecation</a><a href="apis/firstmate/reference.html" data-nav="fm-reference">Operation reference</a><a href="apis/firstmate/changelog.html" data-nav="fm-changelog">Changelog</a></div></details>
         <details class="nav-section" open><summary>FirstMeasure</summary><div class="nav-links">
           <a href="apis/firstmeasure/index.html" data-nav="firstmeasure">Reference</a>
           <a href="apis/firstmeasure/index.html#quickstart">Quickstart</a>
@@ -40,9 +41,9 @@
         <div class="page-column">
           <section class="hero">
             <p class="eyebrow">Public API Library</p>
-            <h1>Build FirstMeasure into your product.</h1>
-            <p class="hero-copy">Order property measurement reports, follow production status, retrieve PDFs and files, and consume structured measurements through the customer API.</p>
-            <div class="hero-actions"><a class="button primary" href="apis/firstmeasure/index.html">Open FirstMeasure reference</a><a class="button" href="apis/firstmeasure/index.html#tester">Try sandbox mode</a></div>
+            <h1>Build on FirstMate.</h1>
+            <p class="hero-copy">Connect your own agent or program to FirstMate with the FirstMate API, or order property measurement reports and retrieve PDFs, files and structured measurements with the FirstMeasure API.</p>
+            <div class="hero-actions"><a class="button primary" href="apis/firstmate/connect.html">Connect your agent</a><a class="button" href="apis/firstmeasure/index.html">Open FirstMeasure reference</a><a class="button" href="apis/firstmeasure/index.html#tester">Try sandbox mode</a></div>
           </section>
           <section class="signal-row" aria-label="API summary">
             <div class="signal"><span>Current API</span><strong>FirstMeasure v1</strong></div>
@@ -51,6 +52,7 @@
           </section>
           <div class="content">
             <section class="section"><h2>Available APIs</h2><div class="library-grid">
+              <a class="api-card" href="apis/firstmate/index.html"><span class="card-kicker">Beta</span><h3>FirstMate API</h3><p>Connect Claude, Codex, Cursor, Antigravity, ChatGPT or your own program. It acts as you, with your permissions.</p></a>
               <a class="api-card" href="apis/firstmeasure/index.html"><span class="card-kicker">Available now</span><h3>FirstMeasure API</h3><p>Create report requests, monitor status, retrieve artifacts, and inspect billing state.</p></a>
             </div></section>
             <section class="section"><h2>Integration model</h2><div class="step-list">

@@ -50,9 +50,17 @@
   };
 
   const docsIndex = [
-    ["Overview", "API Library", "index.html", "FirstMeasure public API reports integration"],
+    ["Overview", "API Library", "index.html", "FirstMate FirstMeasure public API reports agents integration"],
     ["API Catalog", "Catalog", "apis/index.html", "Public API FirstMeasure"],
     ["Libraries", "SDK Catalog", "libraries/index.html", "HTTP curl JavaScript clients"],
+    ["FirstMate API", "FirstMate API", "apis/firstmate/index.html", "agents MCP Claude Codex Cursor Antigravity ChatGPT acts as you overview"],
+    ["Connect your agent", "FirstMate API", "apis/firstmate/connect.html", "setup Claude Code Desktop claude.ai Codex Cursor Antigravity ChatGPT MCP URL key connector"],
+    ["Keys and permissions", "FirstMate API", "apis/firstmate/keys.html", "fmpk key read write scope revoke administrator roles permission switch"],
+    ["What agents cannot do", "FirstMate API", "apis/firstmate/limits.html", "restricted payments payroll send text email signature support"],
+    ["Calling the API directly", "FirstMate API", "apis/firstmate/http.html", "REST HTTP routes curl targets Idempotency-Key errors rate limits"],
+    ["Versions and deprecation", "FirstMate API", "apis/firstmate/versions.html", "version beta stable deprecated sunset changelog"],
+    ["Operation reference", "FirstMate API", "apis/firstmate/reference.html", "operations data actions schemas catalog search"],
+    ["Changelog", "FirstMate API", "apis/firstmate/changelog.html", "changes new deprecated removed"],
     ["FirstMeasure API Reference", "FirstMeasure", "apis/firstmeasure/index.html", "reports PDFs measurements files billing"],
     ["Quickstart", "FirstMeasure", "apis/firstmeasure/index.html#quickstart", "curl JavaScript create report idempotency"],
     ["Sandbox mode", "FirstMeasure", "apis/firstmeasure/index.html#sandbox", "test key sandbox completed synthetic artifacts zero dollars"],

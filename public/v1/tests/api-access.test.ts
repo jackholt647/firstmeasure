@@ -222,3 +222,54 @@ test("versions: an unpinned call gets the newest stable version; a pinned deprec
   assert.equal(retiredMcp.isError, true);
   assert.equal(retiredMcp.value.error, "api_version_sunset");
 });
+
+test("the public reference and llms.txt describe every operation a connection sees, without any organization or key", async () => {
+  // Organization data that must never appear in the public reference.
+  const owner = await person(ORG, "reference", ADMINISH);
+  await owner.call("POST", `/v1/api/organizations/${ORG}/connections`, { name: "Reference check", client_kind: "other", scope: "read" });
+  const response = await app.inject({ method: "GET", url: "/v1/api/reference" });
+  assert.equal(response.statusCode, 200, "no key, no session");
+  assert.match(String(response.headers["cache-control"]), /public/);
+  const body = response.body;
+  for (const secret of [ORG, OTHER, "fmpk_", owner.userId]) assert.equal(body.includes(secret), false, `the reference leaks ${secret}`);
+  const reference = response.json();
+  const byId = new Map(reference.operations.map((entry: { kind: string; id: string }) => [`${entry.kind}:${entry.id}`, entry]));
+  const save = byId.get("action:company-profile.save") as Record<string, unknown>;
+  assert.equal(save.exposure, "open");
+  assert.ok(save.input_schema, "schemas are included");
+  assert.ok(Array.isArray(save.permissions));
+  const email = byId.get("action:comms.project.sendEmail") as Record<string, unknown>;
+  assert.equal(email.exposure, "restricted");
+  assert.match(String(email.exposure_reason), /support/);
+  assert.ok(byId.has("data:company-profile.profile"));
+  assert.equal(reference.operations.some((entry: { id: string }) => entry.id.startsWith("agent.") || entry.id.startsWith("sandbox.") || entry.id.startsWith("external.")), false, "never-exposed and organization-specific operations are left out");
+  for (const entry of reference.operations as Record<string, unknown>[]) for (const internal of ["authorize", "systemKinds", "execute", "capabilities"]) assert.equal(internal in entry, false, `${entry.id} exposes ${internal}`);
+  assert.deepEqual(reference.tools.map((entry: { name: string }) => entry.name).slice(0, 2), ["firstmate_search", "firstmate_describe"]);
+
+  // The catalog a connection sees is the reference: the same ids (a connection may see more: its organization's own).
+  const key = (await owner.call("POST", `/v1/api/organizations/${ORG}/connections`, { name: "Reference compare", scope: "read" })).json().key as string;
+  const catalogIds = new Set((await withKey(key, "GET", "/v1/api/catalog")).json().operations.map((entry: { kind: string; id: string }) => `${entry.kind}:${entry.id}`));
+  for (const id of byId.keys()) assert.ok(catalogIds.has(id), `${id} is in the reference but not in a connection's catalog`);
+
+  const etag = String(response.headers.etag);
+  assert.equal((await app.inject({ method: "GET", url: "/v1/api/reference", headers: { "if-none-match": etag } })).statusCode, 304);
+  const summary = (await app.inject({ method: "GET", url: "/v1/api/reference?summary=1" })).json();
+  assert.equal(summary.operations.length, reference.operations.length);
+  assert.equal("input_schema" in summary.operations[0] || "schema" in summary.operations[0], false, "the summary has no schemas");
+  const one = await app.inject({ method: "GET", url: "/v1/api/reference/action/company-profile.save" });
+  assert.equal(one.statusCode, 200);
+  assert.deepEqual(one.json().operation.input_schema, save.input_schema);
+  assert.equal((await app.inject({ method: "GET", url: "/v1/api/reference/action/agent.anything" })).statusCode, 404);
+  assert.equal((await app.inject({ method: "GET", url: "/v1/api/reference/changelog" })).json().ok, true);
+
+  const llms = await app.inject({ method: "GET", url: "/v1/api/llms.txt", headers: { host: "dev.1m8.ai" } });
+  assert.equal(llms.statusCode, 200);
+  assert.match(String(llms.headers["content-type"]), /text\/plain/);
+  assert.match(llms.body, /^# FirstMate API/);
+  assert.match(llms.body, /https:\/\/dev\.1m8\.ai\/v1\/api\/mcp/);
+  assert.match(llms.body, /firstmate_invoke/);
+  assert.match(llms.body, /company-profile\.save/);
+  assert.equal(llms.body.includes(ORG), false);
+  const spoofed = await app.inject({ method: "GET", url: "/v1/api/llms.txt", headers: { host: "evil.example" } });
+  assert.match(spoofed.body, /https:\/\/app\.1m8\.ai\/v1\/api\/mcp/, "links point at our own host only");
+});

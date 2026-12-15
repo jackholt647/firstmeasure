@@ -17,8 +17,8 @@ export function registerResourceTypePublication(){
  const archived={type:'object',required:['id','archived'],additionalProperties:false,properties:{id:{type:'string'},archived:{type:'boolean'}}};
  for(const [operation,description,schema,output,execute] of [
   ['supplier.save','create a supplier or replace its contact, delivery fee and catalogue.',supplierInputSchema,supplier,saveSupplier],
-  ['supplier.archive','remove a supplier.',supplierArchiveSchema,archived,archiveSupplier],
+  ['supplier.archive','Archive a supplier (by its id) so it is no longer listed as a supplier. Past orders are not changed.',supplierArchiveSchema,archived,archiveSupplier],
   ['location.save','create a supplier location or replace how it differs from its supplier.',supplierLocationInputSchema,location,saveSupplierLocation],
-  ['location.archive','remove a supplier location.',supplierArchiveSchema,archived,archiveSupplierLocation]
+  ['location.archive','Archive one location of a supplier so it is no longer offered for new orders. The supplier and its other locations stay.',supplierArchiveSchema,archived,archiveSupplierLocation]
  ] as const)registerAction({id:'suppliers.'+operation,version:'1',domain:'materials',implementation:backendImplementationDigest(),description,inputSchema:zodToJsonSchema(schema,{$refStrategy:'none'}) as Record<string,unknown>,outputSchema:output as Record<string,unknown>,policy:{scopes:['organization'],permissions:['manage_company_settings'],capabilities:['platform.materials']},effect:'write',executionKinds:['api','module','agent','work'],idempotency:'required',execute:(ctx,_target,input)=>execute(ctx.organizationId,input,ctx.auth!)});
 }

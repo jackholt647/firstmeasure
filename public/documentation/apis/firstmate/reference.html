@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Every data export and action in the FirstMate API, with schemas, read from the live catalog.">
+  <title>Operation reference | FirstMate API</title>
+  <link rel="stylesheet" href="../../styles.css">
+  <link rel="alternate" type="text/plain" title="FirstMate API for language models" href="https://app.1m8.ai/v1/api/llms.txt">
+</head>
+<body data-page="fm-reference">
+  <div class="docs-shell">
+    <aside class="sidebar">
+      <a class="brand" href="../../index.html" aria-label="FirstMate API documentation home"><img class="brand-logo" src="../../../images/logo_red.png" alt="First Mate" onerror="this.hidden=true;this.nextElementSibling.hidden=false;"><span class="brand-fallback" hidden>First Mate</span><span class="brand-label">API Documentation</span></a>
+      <button class="button mobile-nav-toggle" id="mobileNavToggle" type="button" aria-expanded="false">Browse docs</button>
+      <div class="search-box"><label for="docsSearch">Search docs</label><input id="docsSearch" type="search" autocomplete="off" placeholder="Search agents, keys, reports"><div class="search-results" id="searchResults" hidden></div></div>
+      <nav class="nav" aria-label="Documentation navigation">
+        <details class="nav-section" open><summary>API Library</summary><div class="nav-links"><a href="../../index.html" data-nav="home">Overview</a><a href="../../apis/index.html" data-nav="apis">APIs</a><a href="../../libraries/index.html" data-nav="libraries">Libraries</a></div></details>
+        <details class="nav-section" open><summary>FirstMate API</summary><div class="nav-links"><a href="index.html" data-nav="fm-overview">Overview</a><a href="connect.html" data-nav="fm-connect">Connect your agent</a><a href="keys.html" data-nav="fm-keys">Keys and permissions</a><a href="limits.html" data-nav="fm-limits">What agents cannot do</a><a href="http.html" data-nav="fm-http">Calling the API directly</a><a href="versions.html" data-nav="fm-versions">Versions and deprecation</a><a href="reference.html" data-nav="fm-reference">Operation reference</a><a href="changelog.html" data-nav="fm-changelog">Changelog</a><div class="endpoint-nav-label">For agents</div><a href="https://app.1m8.ai/v1/api/llms.txt" data-origin-link>llms.txt</a></div></details>
+        <details class="nav-section"><summary>FirstMeasure</summary><div class="nav-links"><a href="../../apis/firstmeasure/index.html" data-nav="firstmeasure">Reference</a><a href="../../apis/firstmeasure/index.html#quickstart">Quickstart</a><a href="../../apis/firstmeasure/index.html#tester">Sandbox explorer</a></div></details>
+      </nav>
+    </aside>
+    <main class="main"><div class="page-grid">
+      <div class="page-column">
+        <section class="hero compact"><p class="eyebrow">FirstMate API</p><h1>Operation reference</h1><p class="hero-copy">Every data export and action an agent can see, read from the live catalog. Open one for its exact schemas.</p></section>
+        <div class="content">
+          <section class="section" id="search"><h2>Search</h2>
+            <div class="reference-filters">
+              <div class="field"><label for="refQuery">Words</label><input id="refQuery" type="search" autocomplete="off" placeholder="contacts, schedule, invoice"></div>
+              <div class="field"><label for="refKind">Kind</label><select id="refKind"><option value="">Data and actions</option><option value="data">Data</option><option value="action">Actions</option></select></div>
+              <div class="field"><label for="refArea">Area</label><select id="refArea"><option value="">Every area</option></select></div>
+              <div class="field"><label for="refExposure">Access</label><select id="refExposure"><option value="">Open and restricted</option><option value="open">Open</option><option value="restricted">Restricted</option></select></div>
+            </div>
+            <p class="download-note" id="refCount" aria-live="polite">Loading the catalog…</p>
+          </section>
+          <section class="section" id="operations"><h2>Operations</h2>
+            <p>Open means the person's permissions decide. Restricted means off for connected agents (see <a href="limits.html">What agents cannot do</a>). Permissions name what a role needs, as listed in People › Roles &amp; access.</p>
+            <div id="refList" class="endpoint-list"></div>
+            <div class="button-row"><button class="button" id="refMore" type="button" hidden>Show more</button></div>
+          </section>
+        </div>
+      </div>
+      <aside class="right-rail">
+        <div class="rail-card"><h2>MCP server</h2><code class="base-url" data-mcp-url>https://app.1m8.ai/v1/api/mcp</code><p>One URL for every agent. Send your key as <code>Authorization: Bearer fmpk_...</code>.</p><a class="button primary" href="connect.html">Connect your agent</a></div>
+        <div class="rail-card"><h2>It acts as you</h2><p>A connection can do what its person can do in FirstMate, and nothing more. Revoke the key and it stops at once.</p><a class="button" href="keys.html">Keys and permissions</a></div>
+        <div class="rail-card"><h2>For agents</h2><p>Point an agent at <a href="https://app.1m8.ai/v1/api/llms.txt" data-origin-link>llms.txt</a> for a plain-text guide, or at the <a href="https://app.1m8.ai/v1/api/reference?summary=1" data-origin-link>reference as JSON</a>.</p></div>
+      </aside>
+    </div></main>
+  </div>
+  <script src="../../app.js"></script>
+  <script src="../../../libraries/api-access/agent-setup.js"></script>
+  <script src="setup-notes.js"></script>
+  <script src="firstmate.js"></script>
+</body>
+</html>

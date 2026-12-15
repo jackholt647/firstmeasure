@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Who may connect agents to FirstMate, read-only and read-and-write keys, administrator defaults and revoking.">
+  <title>Keys and permissions | FirstMate API</title>
+  <link rel="stylesheet" href="../../styles.css">
+  <link rel="alternate" type="text/plain" title="FirstMate API for language models" href="https://app.1m8.ai/v1/api/llms.txt">
+</head>
+<body data-page="fm-keys">
+  <div class="docs-shell">
+    <aside class="sidebar">
+      <a class="brand" href="../../index.html" aria-label="FirstMate API documentation home"><img class="brand-logo" src="../../../images/logo_red.png" alt="First Mate" onerror="this.hidden=true;this.nextElementSibling.hidden=false;"><span class="brand-fallback" hidden>First Mate</span><span class="brand-label">API Documentation</span></a>
+      <button class="button mobile-nav-toggle" id="mobileNavToggle" type="button" aria-expanded="false">Browse docs</button>
+      <div class="search-box"><label for="docsSearch">Search docs</label><input id="docsSearch" type="search" autocomplete="off" placeholder="Search agents, keys, reports"><div class="search-results" id="searchResults" hidden></div></div>
+      <nav class="nav" aria-label="Documentation navigation">
+        <details class="nav-section" open><summary>API Library</summary><div class="nav-links"><a href="../../index.html" data-nav="home">Overview</a><a href="../../apis/index.html" data-nav="apis">APIs</a><a href="../../libraries/index.html" data-nav="libraries">Libraries</a></div></details>
+        <details class="nav-section" open><summary>FirstMate API</summary><div class="nav-links"><a href="index.html" data-nav="fm-overview">Overview</a><a href="connect.html" data-nav="fm-connect">Connect your agent</a><a href="keys.html" data-nav="fm-keys">Keys and permissions</a><a href="limits.html" data-nav="fm-limits">What agents cannot do</a><a href="http.html" data-nav="fm-http">Calling the API directly</a><a href="versions.html" data-nav="fm-versions">Versions and deprecation</a><a href="reference.html" data-nav="fm-reference">Operation reference</a><a href="changelog.html" data-nav="fm-changelog">Changelog</a><div class="endpoint-nav-label">For agents</div><a href="https://app.1m8.ai/v1/api/llms.txt" data-origin-link>llms.txt</a></div></details>
+        <details class="nav-section"><summary>FirstMeasure</summary><div class="nav-links"><a href="../../apis/firstmeasure/index.html" data-nav="firstmeasure">Reference</a><a href="../../apis/firstmeasure/index.html#quickstart">Quickstart</a><a href="../../apis/firstmeasure/index.html#tester">Sandbox explorer</a></div></details>
+      </nav>
+    </aside>
+    <main class="main"><div class="page-grid">
+      <div class="page-column">
+        <section class="hero compact"><p class="eyebrow">FirstMate API</p><h1>Keys and permissions</h1><p class="hero-copy">Who may connect an agent, what a key can do, and how to stop one.</p></section>
+        <div class="content">
+          <section class="section" id="layers"><h2>Four things decide what an agent can do</h2>
+            <p>Each one can only take access away. None of them gives an agent anything its person lacks.</p>
+            <table><thead><tr><th>Layer</th><th>Who sets it</th><th>Default</th></tr></thead><tbody>
+              <tr><td>The organization's <strong>API &amp; agent connections</strong> switch</td><td>Administrators</td><td>On</td></tr>
+              <tr><td>The <strong>Connect agents and apps</strong> permission</td><td>Administrators, per role or person</td><td>Administrators and Managers</td></tr>
+              <tr><td>The <strong>Let connected agents make changes</strong> permission</td><td>Administrators, per role or person</td><td>Administrators</td></tr>
+              <tr><td>The key's own scope: read, or read and write</td><td>The person making the key</td><td>Read</td></tr>
+            </tbody></table>
+            <p>On top of these, everything the person may do in FirstMate still applies, and some actions are <a href="limits.html">off for every agent</a>.</p>
+          </section>
+          <section class="section" id="switch"><h2>The organization switch</h2>
+            <p>API &amp; agent connections is on for every organization. An administrator can turn it off in the organization's feature settings. While it is off, every key in the organization stops working and nobody can make new ones. Turning it back on brings back keys that have not expired or been revoked.</p>
+          </section>
+          <section class="section" id="permissions"><h2>The two permissions</h2>
+            <ul>
+              <li><strong>Connect agents and apps</strong> lets a person make keys. Their agents can read what they can read.</li>
+              <li><strong>Let connected agents make changes</strong> lets their agents make the changes they can make. Payments, payroll and sending messages stay off for agents either way.</li>
+            </ul>
+            <p>Administrators change both in <strong>People › Roles &amp; access</strong>, like any other permission. A change applies to existing keys at their next call.</p>
+          </section>
+          <section class="section" id="scopes"><h2>Making a key</h2>
+            <div class="step-list">
+              <div><span>1</span><p>Open <strong>Settings › API &amp; agents</strong> and choose to make a key.</p></div>
+              <div><span>2</span><p>Name it after the agent or program that will use it, such as “Claude on my laptop”, and pick the client. The client is only a label.</p></div>
+              <div><span>3</span><p>Choose <strong>Read</strong> or <strong>Read and write</strong>. Read and write is offered only if your role lets agents make changes.</p></div>
+              <div><span>4</span><p>Choose how long it lasts: 1 to 365 days, 90 by default.</p></div>
+              <div><span>5</span><p>Copy the key. It starts with <code>fmpk_</code> and is shown once. FirstMate keeps only a fingerprint of it.</p></div>
+            </div>
+            <p>A read and write key whose person later loses the change permission acts as a read key.</p>
+          </section>
+          <section class="section" id="revoking"><h2>Revoking a key</h2>
+            <ul>
+              <li>Revoke your own keys in <strong>Settings › API &amp; agents</strong>. The agent stops at its next call.</li>
+              <li>Administrators see every key in the organization, who made it, when it was last used, and can revoke any of them.</li>
+              <li>A key also stops when it expires, when its person leaves or loses the Connect permission, or when the organization switch is turned off.</li>
+            </ul>
+          </section>
+          <section class="section" id="history"><h2>What is recorded</h2>
+            <p>Every call is logged with the connection, the operation and whether it worked. Changes an agent makes appear in project and document history as made by an agent through that connection.</p>
+          </section>
+          <section class="section" id="safety"><h2>Keep keys safe</h2>
+            <ul>
+              <li>Use one key per agent or program, so you can revoke one without the others.</li>
+              <li>Give a key the shortest life and the smallest scope that does the job.</li>
+              <li>Keep keys out of code repositories, shared documents and chat. Where your client can read the key from an environment variable, let it.</li>
+              <li>If a key may have leaked, revoke it and make a new one.</li>
+            </ul>
+          </section>
+        </div>
+      </div>
+      <aside class="right-rail">
+        <div class="rail-card"><h2>MCP server</h2><code class="base-url" data-mcp-url>https://app.1m8.ai/v1/api/mcp</code><p>One URL for every agent. Send your key as <code>Authorization: Bearer fmpk_...</code>.</p><a class="button primary" href="connect.html">Connect your agent</a></div>
+        <div class="rail-card"><h2>It acts as you</h2><p>A connection can do what its person can do in FirstMate, and nothing more. Revoke the key and it stops at once.</p><a class="button" href="keys.html">Keys and permissions</a></div>
+        <div class="rail-card"><h2>For agents</h2><p>Point an agent at <a href="https://app.1m8.ai/v1/api/llms.txt" data-origin-link>llms.txt</a> for a plain-text guide, or at the <a href="https://app.1m8.ai/v1/api/reference?summary=1" data-origin-link>reference as JSON</a>.</p></div>
+      </aside>
+    </div></main>
+  </div>
+  <script src="../../app.js"></script>
+  <script src="../../../libraries/api-access/agent-setup.js"></script>
+  <script src="setup-notes.js"></script>
+  <script src="firstmate.js"></script>
+</body>
+</html>
