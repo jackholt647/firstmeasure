@@ -65,7 +65,10 @@ export async function readSourceCatalog(orgId: string) {
 
 export async function saveSourceCatalog(orgId: string, value: unknown) {
   const catalog = normalizeSourceCatalog(object(value).data ?? value);
+  const before = await readBranchModule(orgId, "default", SOURCES_MODULE).then((module) => normalizeSourceCatalog(module.data), () => normalizeSourceCatalog({}));
   await saveBranchModule(orgId, "default", SOURCES_MODULE, { data: catalog, metadata: { kind: "crm_sources" } }, { replace: true });
+  // Version history (work/config-versions.ts): every save, restorable.
+  await (await import("../work/config-versions.js")).recordConfigVersion(orgId, "default", SOURCES_MODULE, { before, after: catalog });
   return catalog;
 }
 

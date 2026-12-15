@@ -309,8 +309,7 @@ above the other in their column. A stage alone in its group is not parallel.
 - `insert_before`: the new stage takes its predecessors; it waits for the new stage.
 - `add_parallel`: the new stage waits for what it waits for, beside it, and what waited for it waits for both (the "+"
   under a board).
-- `rename`; `remove`: what waited for it waits for its predecessors. Refused for the last stage, and with 409
-  `pipeline_stage_in_use` while anything else in the template names the stage or its work.
+- `rename`; `remove`: see "Removing a stage" below.
 
 A new stage has a fresh `stage_…` id, the stage `terminology_key` and no work. It saves through `saveScopeTemplate` with
 the revision (409 `pipeline_changed` with the current `revision` when it moved), as the person
@@ -318,6 +317,45 @@ the revision (409 `pipeline_changed` with the current `revision` when it moved),
 `{ok, stage_id, revision}`, plus `instances` when pushed. Running leads keep their version unless `apply_to_instances`
 is `"open"` (`scopes/instances.ts`). The client asks "Also apply to the N leads already in this pipeline?", default No,
 with N from `GET …/pipelines/:templateId/instances` (`open`, plus the preview's per-lead changes).
+`?count_only=1` answers `{ok, open}` from one indexed count (`work_plans_template_idx`), and `/map` gives editors each
+pipeline's `open_count` and `version`.
+
+#### Removing a stage
+
+`GET …/pipelines/:templateId/stages/:stageId/impact` (`crm/stage-removal.ts` `stageImpact`) lists what the stage holds,
+each with its options: `leads` (open leads whose stage node is ready or active; move, leave, or lost in a sales
+pipeline), `automations` (its bindings, triggers and timers; move or delete), `arrows` (`into`, `out`, and what
+`reconnect` would make each following stage wait for; reconnect or pick), `inbound` (anything else in the pipeline that
+names it, other pipelines' automations that name it beside this template's id, intake rules entering there; retarget
+or delete), `references` (views, funnel steps, scheduled actions, pay rules, pay sheets: warnings, never blocking;
+views the person may edit are `fixable`), `parallel_siblings` (they stay) and `needs_choices`.
+
+`remove` takes `choices` (`removalChoicesSchema`) and is refused with 400 `choices_required`, `{missing, impact}`, while
+the impact needs one it lacks: `leads` when any are in it, `automations` when it has any, `inbound` when anything sends
+leads there. `arrows` defaults to `reconnect` (what waited for it waits for its predecessors; a parallel sibling's
+followers keep waiting for the sibling). Each choice uses the existing writer: leads move like a board drag
+(`setManualPlanStage`, recorded in project history as `stage_moved`) or are marked lost (`setOpportunityOutcome`), on
+the version they run, before the pipeline is saved once; automations move onto the chosen stage (ids kept unique,
+timers with them); inbound automations are retargeted or deleted in this and other templates (`saveScopeTemplate`);
+an intake rule is retargeted, or on delete keeps its match and loses its entry stage; views are rewritten through
+`saveView` when `references.fix`. Leaving leads excludes them from `apply_to_instances: "open"`; moving them pushes
+with `removed_work: "skip"` unless the caller says otherwise. The answer adds `leads`, `outside`, `fixed` and
+`warnings`.
+
+#### Version history
+
+Every save of a pipeline is a stored version (`scope_template_versions`). `GET …/pipelines/:templateId/versions`
+(`crm/pipeline-history.ts`) answers `{current, versions: [{version, at, author_user_id, author_name, by, changes}]}`,
+newest first, `changes` in words (stages added, removed, renamed, arrows changed, automations added or removed, name,
+colour, icon; "Restored version N" when a version equals an earlier one). `POST …/pipelines/:templateId/restore
+{version, expected_revision}` saves that version's definition as the newest version: history only grows, and deleted
+automations come back with it.
+
+What a Pipeline edit can change outside the template keeps the same kind of history in `config_versions`
+(`work/config-versions.ts`), recorded by each module's own writer: intake routing (`routing`), the source catalog
+(`sources`) and the organization's automation rules, new-lead rules among them (`rules`). The first save records what
+was there before it. `GET /v1/crm/organizations/:orgId/config/:kind/versions` and `POST …/config/:kind/restore
+{version, expected_version}` (the latest history version, 409 `config_changed` otherwise) restore through that writer.
 
 ### Pipeline boards
 

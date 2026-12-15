@@ -145,11 +145,14 @@ export async function readIntakeRouting(orgId: string, branchId = "default") {
 export async function saveIntakeRouting(orgId: string, branchId: string, value: unknown) {
   const input = asObject(value);
   const routing = normalizeRouting(input.data || input);
+  const before = await readBranchModule(orgId, branchId || "default", INTAKE_ROUTING_MODULE_ID).then((module) => module.data, () => null);
   const document = await saveBranchModule(orgId, branchId || "default", INTAKE_ROUTING_MODULE_ID, {
     expected_revision: input.expected_revision,
     data: routing,
     metadata: { kind: "branch_intake_routing" }
   }, { replace: true });
+  // Version history (work/config-versions.ts): every save, restorable.
+  await (await import("../work/config-versions.js")).recordConfigVersion(orgId, branchId, INTAKE_ROUTING_MODULE_ID, { before: normalizeRouting(before || {}), after: normalizeRouting(document.data) });
   return {
     ...normalizeRouting(document.data),
     revision: Number(document.revision || 0),

@@ -344,7 +344,7 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     const instances = Array.isArray(preview.instances) ? preview.instances : Array.isArray(preview.results) ? preview.results : [];
     return { ok: true, open: instances.length, ...preview };
   });
-  app.post("/organizations/:orgId/pipelines/:templateId/stages", async request => {
+  app.post("/organizations/:orgId/pipelines/:templateId/stages", async (request, reply) => {
     const orgId = param(request, "orgId"), templateId = param(request, "templateId");
     const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, permission: "manage_company_settings", capability: "crm.views" });
     const stageRef = z.string().trim().min(1).max(200).transform(value => value.startsWith(`${templateId}:`) ? value.slice(templateId.length + 1) : value);
@@ -352,8 +352,20 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     const body = z.discriminatedUnion("op", [
       z.object({ op: z.enum(["insert_after", "insert_before", "add_parallel"]), title: z.string().trim().min(1).max(120), color: z.string().trim().max(40).optional(), ...common }).strict(),
       z.object({ op: z.literal("rename"), title: z.string().trim().min(1).max(120), ...common }).strict(),
-      z.object({ op: z.literal("remove"), ...common }).strict()
+      // Removing asks what happens to what the stage holds (crm/stage-removal.ts): see …/stages/:stageId/impact.
+      z.object({ op: z.literal("remove"), choices: z.unknown().optional(), ...common }).strict()
     ]).parse(request.body ?? {});
+    if (body.op === "remove") {
+      const { removeStage } = await import("./stage-removal.js");
+      try {
+        return await removeStage(ctx, templateId, body.stage_id, { expected_revision: body.expected_revision, choices: body.choices, apply_to_instances: body.apply_to_instances, removed_work: body.removed_work });
+      } catch (error) {
+        // The refusal carries what is missing and the impact, so the editor can ask.
+        const failure = error as { code?: string; message?: string; details?: JsonObject };
+        if (failure.code !== "choices_required") throw error;
+        return reply.code(400).send({ ok: false, statusCode: 400, code: failure.code, message: failure.message, missing: failure.details?.missing, impact: failure.details?.impact });
+      }
+    }
     const { readScopeTemplate, saveScopeTemplate } = await import("../scopes/storage.js");
     const { applyStageEdit } = await import("./pipeline-edit.js");
     const { withChangeSource } = await import("../history/source.js");
@@ -371,6 +383,41 @@ export async function registerCrmAppApi(app: FastifyInstance) {
       const instances = await updateScopeInstances(orgId, "default", templateId, { mode: "apply", removed_work: body.removed_work, actor_user_id: ctx.userId });
       return { ok: true, stage_id: `${templateId}:${stageId}`, revision, instances };
     });
+  });
+
+  /** What removing a stage would touch, and the choices a remove needs (`needs_choices`). */
+  app.get("/organizations/:orgId/pipelines/:templateId/stages/:stageId/impact", async request => {
+    const orgId = param(request, "orgId");
+    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, permission: "manage_company_settings", capability: "crm.views" });
+    const { stageImpact } = await import("./stage-removal.js");
+    return { ok: true, impact: await stageImpact(ctx, param(request, "templateId"), param(request, "stageId")) };
+  });
+
+  // ---- Version history (crm/pipeline-history.ts, work/config-versions.ts) ----
+  app.get("/organizations/:orgId/pipelines/:templateId/versions", async request => {
+    const orgId = param(request, "orgId");
+    await requirePlatformAuth(request, { app: CRM_APP, orgId, permission: "manage_company_settings", capability: "crm.views" });
+    return { ok: true, ...(await (await import("./pipeline-history.js")).pipelineVersions(orgId, param(request, "templateId"))) };
+  });
+  app.post("/organizations/:orgId/pipelines/:templateId/restore", async request => {
+    const orgId = param(request, "orgId");
+    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, permission: "manage_company_settings", capability: "crm.views" });
+    const body = z.object({ version: z.number().int().min(1), expected_revision: z.number().int().min(0) }).strict().parse(request.body ?? {});
+    return await (await import("./pipeline-history.js")).restorePipeline(orgId, ctx.userId, param(request, "templateId"), body.version, body.expected_revision);
+  });
+  const configKind = (request: unknown) => z.enum(["routing", "sources", "rules"]).parse(param(request as never, "kind"));
+  app.get("/organizations/:orgId/config/:kind/versions", async request => {
+    const orgId = param(request, "orgId");
+    await requirePlatformAuth(request, { app: CRM_APP, orgId, permission: "manage_company_settings", capability: "crm.views" });
+    return { ok: true, ...(await (await import("./pipeline-history.js")).configVersions(orgId, configKind(request))) };
+  });
+  app.post("/organizations/:orgId/config/:kind/restore", async request => {
+    const orgId = param(request, "orgId");
+    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, permission: "manage_company_settings", capability: "crm.views" });
+    const body = z.object({ version: z.number().int().min(1), expected_version: z.number().int().min(0) }).strict().parse(request.body ?? {});
+    const { restoreConfigVersion } = await import("../work/config-versions.js");
+    const { withChangeSource } = await import("../history/source.js");
+    return { ok: true, ...(await withChangeSource({ kind: "person", user_id: ctx.userId, tool: "crm_config_restore" }, () => restoreConfigVersion(orgId, configKind(request), body.version, body.expected_version))) };
   });
 
   // ---- Results (worklists) ----
@@ -410,8 +457,10 @@ export async function registerCrmAppApi(app: FastifyInstance) {
   });
   app.put("/organizations/:orgId/sources", async request => {
     const orgId = param(request, "orgId");
-    await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, permission: "manage_company_settings", capability: "crm.sources" });
-    return { ok: true, sources: withPaths((await saveSourceCatalog(orgId, request.body)).sources) };
+    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, permission: "manage_company_settings", capability: "crm.sources" });
+    // The person is recorded on the version history (work/config-versions.ts).
+    const { withChangeSource } = await import("../history/source.js");
+    return { ok: true, sources: withPaths((await withChangeSource({ kind: "person", user_id: ctx.userId }, () => saveSourceCatalog(orgId, request.body))).sources) };
   });
   app.get("/organizations/:orgId/spend", async request => {
     const orgId = param(request, "orgId");
