@@ -1,6 +1,9 @@
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { authContextFromRequest, hasPermission, requirePlatformAuth } from "../platform/auth.js";
+import { authContextFromRequest, hasPermission, requirePlatformAuth, type PlatformAuthContext } from "../platform/auth.js";
+import { resolveContext } from "../platform/localization/core.js";
+import { serverLanguage } from "../platform/localization/server.js";
+import { companyLocalization } from "../platform/localization/settings.js";
 import { isCapabilityEnabled } from "../platform/capabilities.js";
 import { PlatformError } from "../platform/errors.js";
 import { ACCESS_TOKEN_PREFIX, API_CAPABILITY, CONNECT_PERMISSION, WRITE_PERMISSION, callerForConnection, connectionOf, hash, requireMayConnect, type ClientKind, type ConnectionScope } from "./keys.js";
@@ -223,11 +226,12 @@ function errorRedirect(redirectUri: string, error: string, description: string, 
 export async function startAuthorization(request: FastifyRequest, reply: FastifyReply) {
   const query = request.query as Record<string, unknown>;
   const issuer = issuerFor(request);
+  const t = await consentLanguage();
   const client = await readClient(param(query, "client_id"));
-  if (!client) return page(reply, 400, "This connection request is not valid", "<p>The app asking to connect is not registered with FirstMate, or its registration expired. Start the connection again from the app.</p>");
+  if (!client) return page(reply, 400, t("invalid_title"), `<p class="lead">${t("invalid_client")}</p>`, t);
   const requested = param(query, "redirect_uri");
   const redirectUri = requested ? client.redirect_uris.find((uri) => redirectMatches(uri, requested)) && requested : client.redirect_uris.length === 1 ? client.redirect_uris[0]! : "";
-  if (!redirectUri) return page(reply, 400, "This connection request is not valid", "<p>The app asked FirstMate to send you back to an address it did not register. Nothing was connected. Start the connection again from the app.</p>");
+  if (!redirectUri) return page(reply, 400, t("invalid_title"), `<p class="lead">${t("invalid_redirect")}</p>`, t);
   const state = param(query, "state");
   const fail = (error: string, description: string) => reply.redirect(errorRedirect(redirectUri, error, description, state.slice(0, 2000), issuer), 302);
   if (param(query, "response_type") !== "code") return fail("unsupported_response_type", "Only response_type=code is supported.");
@@ -256,71 +260,128 @@ async function readPending(id: string) {
     resource: text(row.resource), issuer: text(row.issuer), expires_at: num(row.expires_at) } satisfies PendingRequest;
 }
 
-const expired = (reply: FastifyReply) => page(reply, 400, "This connection request has expired", "<p>Connection requests last fifteen minutes and can be used once. Start the connection again from the app.</p>");
+const expired = (reply: FastifyReply, t: Translate) => page(reply, 400, t("expired_title"), `<p class="lead">${t("expired_body")}</p>`, t);
 
 function hostOf(uri: string) { try { const url = new URL(uri); return url.host || url.protocol.replace(/:$/, ""); } catch { return uri; } }
 
-export const AGENTS_CANNOT = [
-  "charge, refund or save a card, or set up autopay",
-  "send a text, email or call, or send a document for signature",
-  "change anything in payments or payroll (they can only read them)",
-  "read fields FirstMate marks as sensitive",
-  "do anything you cannot do yourself in FirstMate"
-];
+/**
+ * The consent page's words (namespace `api-oauth` in platform/localization/catalog-source.json). Each value is the
+ * English fallback; a changed wording needs a new key, because the compiled catalog's English wins over a fallback.
+ */
+export const CONSENT_TEXT = {
+  page_title: "Connect to FirstMate",
+  consent_title: "{client} wants to connect as you",
+  switch_account: "Switch",
+  switch_account_hint: "Use another person or organization: switch in FirstMate, then connect again from the app.",
+  access_legend: "What it may do",
+  access_read: "Read only",
+  access_read_hint: "Look things up",
+  access_write: "Read and change",
+  access_write_hint: "Make changes you could make yourself",
+  access_read_only_role: "Read only: your role does not allow connected agents to make changes.",
+  limits_summary: "What connected agents can't do",
+  limit_payments: "Charge, refund or save a card, or set up autopay",
+  limit_messages: "Send a text, email or call, or send a document for signature",
+  limit_money_areas: "Change payments or payroll (they can only read them)",
+  limit_sensitive: "Read fields FirstMate marks as sensitive",
+  limit_beyond_you: "Do anything you can't do yourself",
+  limits_history: "Everything runs as you and is recorded in history.",
+  limits_disconnect: "Disconnect any time in Settings › API & agents.",
+  allow: "Allow",
+  cancel: "Cancel",
+  returns_to: "You'll return to {host}",
+  refused_title: "{client} can't connect",
+  refused_api_off: "{org} has the FirstMate API turned off.",
+  refused_role: "Your role doesn't allow connecting agents. Ask an administrator.",
+  back_to_client: "Back to {client}",
+  invalid_title: "This connection request isn't valid",
+  invalid_client: "The app isn't registered with FirstMate, or its registration expired. Start the connection again from the app.",
+  invalid_redirect: "The app asked to send you back to an address it didn't register. Nothing was connected. Start again from the app.",
+  expired_title: "This connection request has expired",
+  expired_body: "Connection requests last fifteen minutes and work once. Start the connection again from the app.",
+  stale_title: "This page expired",
+  stale_body: "Go back to the app and start the connection again."
+} as const;
+type Translate = (key: keyof typeof CONSENT_TEXT, values?: Record<string, string>) => string;
+
+/** HTML-safe words in the person's language (their own interface language, else their company's, else US English). */
+async function consentLanguage(auth?: PlatformAuthContext): Promise<Translate> {
+  let context = resolveContext();
+  if (auth) {
+    const company = await companyLocalization(auth.orgId, auth.branchId || "default").then((result) => result.company).catch(() => ({}));
+    const personal = (auth.userDocument as Record<string, any>)?.data?.preferences ?? (auth.user as Record<string, any>)?.preferences ?? {};
+    context = resolveContext(company, personal);
+  }
+  const language = await serverLanguage(context, ["api-oauth"]).catch(() => null);
+  return (key, values = {}) => escapeHtml(language ? language.text("api-oauth", key, CONSENT_TEXT[key], values) : CONSENT_TEXT[key].replace(/\{(\w+)\}/g, (_, name) => values[name] ?? ""));
+}
+
+/**
+ * The consent form's proof: bound to this person's session (its CSRF secret) and to this one authorization request,
+ * so a token from one consent page approves nothing else. The platform's same-origin check runs as well: the page
+ * keeps a referrer policy under which browsers send a real `Origin` on the form post (`no-referrer` makes it `null`,
+ * which that check refuses).
+ */
+const consentToken = (auth: PlatformAuthContext, requestId: string) => createHmac("sha256", auth.csrfToken).update(`oauth-consent:${requestId}`).digest("base64url");
+
+const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]!.toUpperCase()).join("") || "?";
 
 /** GET /consent: who is connecting what, and what it will be able to do. */
 export async function showConsent(request: FastifyRequest, reply: FastifyReply) {
+  const auth = await requirePlatformAuth(request);
+  const t = await consentLanguage(auth);
   const id = param(request.query, "request");
   const pending = await readPending(id);
-  if (!pending) return expired(reply);
+  if (!pending) return expired(reply, t);
   const client = await readClient(pending.client_id);
-  if (!client) return expired(reply);
-  const auth = await requirePlatformAuth(request);
-  const personName = escapeHtml(text(auth.user.name || auth.identity.name || auth.user.email || auth.identity.email || "you"));
-  const personEmail = escapeHtml(text(auth.user.email || auth.identity.email));
-  const orgName = escapeHtml(text(auth.organization.name || "your organization"));
-  const clientName = escapeHtml(client.name);
-  const host = escapeHtml(hostOf(pending.redirect_uri));
-  const who = `<div class="who"><div><span>Signed in as</span><strong>${personName}</strong>${personEmail && personEmail !== personName ? `<small>${personEmail}</small>` : ""}</div><div><span>Organization</span><strong>${orgName}</strong></div></div>
-    <p class="switch">Not the right person or organization? <a href="/portal/">Switch in FirstMate</a>, then start the connection again from the app.</p>`;
+  if (!client) return expired(reply, t);
+  const rawName = text(auth.user.name || auth.identity.name || auth.user.email || auth.identity.email || "");
+  const orgName = text(auth.organization.name || "");
+  const account = `<div class="account"><div class="avatar" aria-hidden="true">${escapeHtml(initials(rawName))}</div>
+      <div class="who"><strong>${escapeHtml(rawName)}</strong><span>${escapeHtml(orgName)}</span></div>
+      <a class="switch" href="/portal/" title="${t("switch_account_hint")}">${t("switch_account")}</a></div>`;
   const denyUrl = errorRedirect(pending.redirect_uri, "access_denied", "The person did not allow the connection.", pending.state, pending.issuer);
   const apiOn = await isCapabilityEnabled(auth.orgId, API_CAPABILITY);
   if (!apiOn || !hasPermission(auth, CONNECT_PERMISSION)) {
     await apiAccessStore().prepare("DELETE FROM api_oauth_requests WHERE id_hash=?").run(hash(id));
-    const reason = !apiOn ? `${orgName} has the FirstMate API turned off.` : "Your role does not allow connecting agents. Ask an administrator.";
-    return page(reply, 403, `${clientName} cannot connect`, `${who}<p class="refusal">${reason}</p><a class="button secondary" href="${escapeHtml(denyUrl)}">Back to ${clientName}</a>`);
+    const reason = !apiOn ? t("refused_api_off", { org: orgName }) : t("refused_role");
+    return page(reply, 403, t("refused_title", { client: client.name }), `${account}<p class="refusal">${reason}</p>
+      <div class="actions"><a class="button secondary" href="${escapeHtml(denyUrl)}">${t("back_to_client", { client: client.name })}</a></div>`, t);
   }
   const mayWrite = hasPermission(auth, WRITE_PERMISSION);
   const wantsWrite = pending.scope.split(" ").includes("write") || !pending.scope;
+  const tile = (value: string, label: string, hint: string, checked: boolean, icon: string) =>
+    `<label class="tile"><input type="radio" name="access" value="${value}"${checked ? " checked" : ""}><span class="icon" aria-hidden="true">${icon}</span><strong>${label}</strong><small>${hint}</small></label>`;
+  const eye = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>`;
+  const pencil = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>`;
   const choice = mayWrite
-    ? `<fieldset><legend>What ${clientName} may do</legend>
-        <label><input type="radio" name="access" value="read"${wantsWrite ? "" : " checked"}> <span><strong>Read only</strong><small>Look things up. It cannot change anything.</small></span></label>
-        <label><input type="radio" name="access" value="read_write"${wantsWrite ? " checked" : ""}> <span><strong>Read and make changes</strong><small>Look things up and make changes you could make yourself.</small></span></label>
-      </fieldset>`
-    : `<input type="hidden" name="access" value="read"><p class="note"><strong>Read only.</strong> ${clientName} can look things up but not change anything: your role does not allow connected agents to make changes.</p>`;
-  const body = `${who}
-    <p>${clientName} wants to connect to FirstMate as you. It will send you back to <strong>${host}</strong>.</p>
+    ? `<fieldset class="choices"><legend>${t("access_legend")}</legend>${tile("read", t("access_read"), t("access_read_hint"), !wantsWrite, eye)}${tile("read_write", t("access_write"), t("access_write_hint"), wantsWrite, pencil)}</fieldset>`
+    : `<input type="hidden" name="access" value="read"><p class="note">${eye}<span>${t("access_read_only_role")}</span></p>`;
+  const limits = (["limit_payments", "limit_messages", "limit_money_areas", "limit_sensitive", "limit_beyond_you"] as const).map((key) => `<li>${t(key)}</li>`).join("");
+  const body = `${account}
     <form method="post" action="${OAUTH_BASE}/consent">
       <input type="hidden" name="request" value="${escapeHtml(id)}">
-      <input type="hidden" name="csrf" value="${escapeHtml(auth.csrfToken)}">
+      <input type="hidden" name="consent" value="${escapeHtml(consentToken(auth, id))}">
       ${choice}
-      <div class="rules"><strong>Connected agents never</strong><ul>${AGENTS_CANNOT.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>
-      <p>Everything it does runs as you, with your permissions as they are at the time, and is recorded in history as made by this connection. You can disconnect it at any time in Settings › API &amp; agents.</p></div>
-      <div class="actions"><button type="submit" name="decision" value="deny" class="secondary">Cancel</button><button type="submit" name="decision" value="approve">Allow</button></div>
+      <details class="limits"><summary><span class="i" aria-hidden="true">i</span>${t("limits_summary")}</summary>
+        <ul>${limits}</ul><p>${t("limits_history")} ${t("limits_disconnect")}</p></details>
+      <div class="actions"><button type="submit" name="decision" value="deny" class="secondary">${t("cancel")}</button><button type="submit" name="decision" value="approve">${t("allow")}</button></div>
+      <p class="returns">${t("returns_to", { host: hostOf(pending.redirect_uri) })}</p>
     </form>`;
-  return page(reply, 200, `Connect ${clientName} to FirstMate?`, body);
+  return page(reply, 200, t("consent_title", { client: client.name }), body, t, client.name);
 }
 
 /** POST /consent: the person's answer. Approving issues a one-minute, single-use code for the client to exchange. */
 export async function answerConsent(request: FastifyRequest, reply: FastifyReply) {
   const body = (request.body ?? {}) as Record<string, unknown>;
   const auth = await requirePlatformAuth(request);
-  if (!auth.csrfToken || !sameSecret(param(body, "csrf"), auth.csrfToken)) return page(reply, 403, "This page expired", "<p>Go back to the app and start the connection again.</p>");
+  const t = await consentLanguage(auth);
   const id = param(body, "request");
+  if (!auth.csrfToken || !id || !sameSecret(param(body, "consent"), consentToken(auth, id))) return page(reply, 403, t("stale_title"), `<p class="lead">${t("stale_body")}</p>`, t);
   const pending = await readPending(id);
   const db = apiAccessStore();
   // Single use: whoever deletes the row answers it.
-  if (!pending || !(await db.prepare("DELETE FROM api_oauth_requests WHERE id_hash=?").run(hash(id))).changes) return expired(reply);
+  if (!pending || !(await db.prepare("DELETE FROM api_oauth_requests WHERE id_hash=?").run(hash(id))).changes) return expired(reply, t);
   if (param(body, "decision") !== "approve") return reply.redirect(errorRedirect(pending.redirect_uri, "access_denied", "The person did not allow the connection.", pending.state, pending.issuer), 303);
   try { await requireMayConnect(auth); } catch (error) {
     return reply.redirect(errorRedirect(pending.redirect_uri, "access_denied", (error as Error).message, pending.state, pending.issuer), 303);
@@ -477,22 +538,68 @@ export async function registrationEndpoint(request: FastifyRequest, reply: Fasti
 
 // --- Pages
 
-function page(reply: FastifyReply, status: number, title: string, body: string) {
-  const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
-<title>${title}</title><style>
-*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f4f6f8;color:#1d2733}
-main{max-width:520px;margin:6vh auto;padding:0 16px}.card{background:#fff;border:1px solid #dfe4ea;border-radius:12px;padding:28px}
-.brand{font-weight:700;letter-spacing:.02em;color:#0b5cad;margin-bottom:14px}h1{font-size:21px;line-height:1.3;margin:0 0 16px}
-.who{display:grid;grid-template-columns:1fr 1fr;gap:12px;background:#f4f6f8;border-radius:8px;padding:12px 14px}.who span{display:block;font-size:12px;color:#5b6876}
-.who strong{display:block;overflow-wrap:anywhere}.who small{display:block;color:#5b6876;overflow-wrap:anywhere}.switch{font-size:13px;color:#5b6876;margin:8px 0 16px}
-fieldset{border:0;padding:0;margin:16px 0}legend{font-weight:600;margin-bottom:8px}label{display:flex;gap:10px;align-items:flex-start;border:1px solid #dfe4ea;border-radius:8px;padding:10px 12px;margin-bottom:8px;cursor:pointer}
-label small{display:block;color:#5b6876}input[type=radio]{margin-top:4px}.note{background:#f4f6f8;border-radius:8px;padding:10px 12px}
-.rules{border-top:1px solid #dfe4ea;margin-top:16px;padding-top:12px;font-size:14px}.rules ul{margin:6px 0 8px;padding-left:20px}.rules p{color:#5b6876;margin:0}
-.actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}button,.button{font:inherit;font-weight:600;border-radius:8px;padding:9px 18px;border:1px solid #0b5cad;background:#0b5cad;color:#fff;cursor:pointer;text-decoration:none;display:inline-block}
-.secondary{background:#fff;color:#1d2733;border-color:#c5cdd6}.refusal{background:#fff4f2;border:1px solid #f3c7bf;border-radius:8px;padding:10px 12px}
-a{color:#0b5cad}@media (max-width:420px){.who{grid-template-columns:1fr}}
-</style></head><body><main><div class="card"><div class="brand">FirstMate</div><h1>${title}</h1>${body}</div></main></body></html>`;
-  return reply.code(status).header("Cache-Control", "no-store").header("X-Frame-Options", "DENY").header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+/**
+ * FirstMate's own page, in the sign-in page's look (portal/login.php): the default brand red (#d93025), the colour
+ * scheme tokens' light values (docs/architecture/color-scheme.md), the FirstMate logo. No script runs here. The
+ * referrer policy is `same-origin`: the form post carries this site's `Origin` (the platform's same-origin check
+ * refuses `null`, which `no-referrer` would send), and nothing about the request reaches the client's site.
+ */
+function page(reply: FastifyReply, status: number, title: string, body: string, t: Translate, clientName = "") {
+  const badge = clientName ? `<div class="pair" aria-hidden="true"><span class="app">${escapeHtml(initials(clientName))}</span><span class="link"></span><img class="mark" src="/images/logo_square.png" alt=""></div>` : "";
+  const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#d93025">
+<title>${t("page_title")}</title><style>
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{font:15px/1.5 'Segoe UI',Roboto,system-ui,-apple-system,sans-serif;color:#101828;background:#f0f2f5;
+  background:linear-gradient(135deg,#f8efe8 0%,#f5f7fb 46%,#eef3f8 100%);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:32px 16px}
+.card{container-type:inline-size;width:100%;max-width:560px;background:#fff;border:1px solid #e4e7ec;border-radius:18px;
+  box-shadow:0 24px 60px -28px rgba(143,29,24,.35),0 2px 6px rgba(16,24,40,.06);overflow:hidden}
+.band{height:6px;background:linear-gradient(90deg,#b1241c 0%,#d93025 38%,#ef5a4f 100%)}
+.inner{padding:28px 36px 30px}
+.logo{display:block;height:34px;width:auto;margin:0 0 22px}
+.pair{display:flex;align-items:center;gap:10px;margin:0 0 14px}
+.pair .app{width:44px;height:44px;border-radius:12px;background:#101828;color:#fff;display:grid;place-items:center;font-weight:700;font-size:16px}
+.pair .link{width:34px;border-top:2px dashed #d0d5dd}
+.pair .mark{width:44px;height:44px;border-radius:12px;border:1px solid #f0d7d4;background:#fff;object-fit:contain;padding:5px}
+h1{font-size:24px;line-height:1.25;margin:0 0 18px;font-weight:800;letter-spacing:-.01em}
+.lead{color:#344054;margin:0 0 8px}
+.account{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid #e4e7ec;border-radius:12px;background:#f8fafc;margin:0 0 20px}
+.avatar{width:38px;height:38px;flex:none;border-radius:50%;background:#fff5f4;color:#b0261e;border:1px solid #f2d4cf;display:grid;place-items:center;font-weight:700;font-size:14px}
+.who{min-width:0;flex:1}.who strong,.who span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who span{font-size:13px;color:#667085}
+.switch{font-size:13px;font-weight:600;color:#b0261e;text-decoration:none;padding:6px 10px;border-radius:8px}
+.switch:hover{background:#fff5f4}
+fieldset{border:0;margin:0 0 14px;padding:0}
+legend{font-size:12px;font-weight:700;color:#667085;text-transform:uppercase;letter-spacing:.06em;margin:0 0 8px;padding:0}
+.choices{display:grid;grid-template-columns:1fr;gap:10px}
+@container (min-width:440px){.choices{grid-template-columns:1fr 1fr}}
+.tile{position:relative;display:block;border:2px solid #e5e7eb;border-radius:12px;padding:14px 14px 14px 48px;cursor:pointer;transition:border-color .15s,background .15s}
+.tile input{position:absolute;opacity:0;pointer-events:none}
+.tile .icon{position:absolute;left:14px;top:15px;color:#667085}
+.tile strong{display:block;font-size:15px}.tile small{display:block;color:#667085;font-size:13px;line-height:1.35;margin-top:2px}
+.tile:hover{border-color:#f2b8b2}
+.tile:has(input:checked){border-color:#d93025;background:#fff5f4}
+.tile:has(input:checked) .icon{color:#d93025}
+.tile:has(input:focus-visible){outline:3px solid rgba(217,48,37,.35);outline-offset:2px}
+.note{display:flex;gap:10px;align-items:flex-start;background:#f8fafc;border:1px solid #e4e7ec;border-radius:12px;padding:12px 14px;margin:0 0 14px;color:#344054;font-size:14px}
+.note svg{flex:none;color:#667085;margin-top:1px}
+.limits{margin:0 0 22px;font-size:13px;color:#667085}
+.limits summary{cursor:pointer;display:inline-flex;align-items:center;gap:7px;list-style:none;font-weight:600;color:#344054;padding:2px 0}
+.limits summary::-webkit-details-marker{display:none}
+.limits .i{width:17px;height:17px;border-radius:50%;border:1.5px solid #98a2b3;color:#667085;display:grid;place-items:center;font:700 11px/1 Georgia,serif}
+.limits[open] summary{color:#101828}
+.limits ul{margin:8px 0 6px;padding-left:20px}.limits li{margin:2px 0}.limits p{margin:0}
+.actions{display:flex;gap:10px;justify-content:flex-end}
+button,.button{font:inherit;font-weight:700;font-size:15px;border-radius:10px;padding:11px 22px;border:2px solid #d93025;background:#d93025;color:#fff;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+button:hover{background:#b0261e;border-color:#b0261e}
+.secondary{background:#fff;color:#344054;border-color:#e5e7eb}.secondary:hover{background:#f8fafc;border-color:#d0d5dd}
+button:focus-visible,.button:focus-visible,.switch:focus-visible{outline:3px solid rgba(217,48,37,.35);outline-offset:2px}
+.returns{margin:14px 0 0;text-align:right;font-size:12px;color:#98a2b3}
+.refusal{background:#fff4f2;border:1px solid #f3c7bf;color:#8a1c14;border-radius:12px;padding:12px 14px;margin:0 0 20px}
+@container (max-width:420px){.inner{padding:22px 20px 24px}.actions{flex-direction:column-reverse}.actions>*{width:100%}.returns{text-align:center}h1{font-size:21px}}
+</style></head><body><main class="card"><div class="band"></div><div class="inner"><img class="logo" src="/images/logo_red.png" alt="FirstMate">${badge}<h1>${title}</h1>${body}</div></main></body></html>`;
+  return reply.code(status).header("Cache-Control", "no-store").header("X-Frame-Options", "DENY").header("Referrer-Policy", "same-origin")
+    .header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'")
     .type("text/html; charset=utf-8").send(html);
 }
 

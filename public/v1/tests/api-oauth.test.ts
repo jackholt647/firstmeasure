@@ -71,7 +71,9 @@ async function authorize(who: Person, clientId: string, challenge: string, optio
   const page = await app.inject({ method: "GET", url: consentUrl.pathname + consentUrl.search, headers: { cookie: who.cookie } }) as unknown as Reply;
   const requestId = consentUrl.searchParams.get("request")!;
   if (page.statusCode !== 200) return { page };
-  const answer = await form("/v1/api/oauth/consent", { request: requestId, csrf: who.csrf, decision: options.decision ?? "approve", access: options.access ?? "read" }, { cookie: who.cookie });
+  const consent = /name="consent" value="([^"]+)"/.exec(page.body)![1]!;
+  // What a browser sends: this site's Origin on the form post (the page's referrer policy keeps it from being "null").
+  const answer = await form("/v1/api/oauth/consent", { request: requestId, consent, decision: options.decision ?? "approve", access: options.access ?? "read" }, { cookie: who.cookie, origin: env.publicBaseUrl });
   return { page, answer, back: location(answer) };
 }
 
@@ -116,11 +118,12 @@ test("the full flow with PKCE gives a token that acts as the person, as a read-o
   assert.equal(client.client_secret, undefined, "a public client gets no secret");
   const { verifier, challenge } = pkce();
   const { page, back } = await authorize(owner, client.client_id, challenge, { access: "read" });
-  assert.match(page.body, /Connect Claude to FirstMate\?/);
+  assert.match(page.body, /Claude wants to connect as you/);
   assert.match(page.body, /OAuth Test Co Roofing/);
   assert.match(page.body, /claude\.ai/);
-  assert.match(page.body, /Read and make changes/, "a person with connect_api_write is offered changes");
-  assert.match(page.body, /send a text, email or call/);
+  assert.match(page.body, /Read and change/, "a person with connect_api_write is offered changes");
+  assert.match(page.body, /<details class="limits">[\s\S]*Send a text, email or call/, "what agents never do is folded away, not gone");
+  assert.match(page.body, /You(&#39;|')ll return to claude\.ai/);
   assert.equal(back!.origin + back!.pathname, REDIRECT);
   assert.equal(back!.searchParams.get("state"), "state-123");
   assert.equal(back!.searchParams.get("iss"), `${ORIGIN}/v1/api/oauth`);
@@ -166,7 +169,7 @@ test("without connect_api_write only read is offered, and a forged read_write an
   const client = await register();
   const { verifier, challenge } = pkce();
   const { page, back } = await authorize(reader, client.client_id, challenge, { access: "read_write" });
-  assert.doesNotMatch(page.body, /Read and make changes/);
+  assert.doesNotMatch(page.body, /Read and change/);
   const tokens = (await exchange(client.client_id, back!.searchParams.get("code")!, verifier)).json();
   assert.equal(tokens.scope, "read");
 });
@@ -176,8 +179,8 @@ test("a person without connect_api is refused at consent", async () => {
   const client = await register();
   const { page, answer } = await authorize(nobody, client.client_id, pkce().challenge);
   assert.equal(page.statusCode, 403);
-  assert.match(page.body, /cannot connect/);
-  assert.match(page.body, /does not allow connecting agents/);
+  assert.match(page.body, /can(&#39;|')t connect/);
+  assert.match(page.body, /allow connecting agents/);
   assert.equal(answer, undefined);
 });
 
@@ -297,4 +300,33 @@ test("a signed-out person is sent to sign in, with nothing but the pending reque
   assert.equal(target.pathname, "/portal/login.php");
   assert.match(target.searchParams.get("redirect")!, /^\/v1\/api\/oauth\/consent\?request=[A-Za-z0-9_-]+$/);
   assert.equal((await app.inject({ method: "GET", url: target.searchParams.get("redirect")! }) as unknown as Reply).statusCode, 401, "consent itself needs the signed-in person");
+});
+
+test("approving from a real browser: the page sends a real Origin, a null Origin is still refused, and a consent token fits one request", async () => {
+  const owner = await person("browser", { connect_api: true, view_projects: true });
+  const client = await register();
+  const start = (challenge: string) => app.inject({ method: "GET", headers: { cookie: owner.cookie }, url: `/v1/api/oauth/authorize?${new URLSearchParams({ response_type: "code", client_id: client.client_id,
+    redirect_uri: REDIRECT, code_challenge: challenge, code_challenge_method: "S256", state: "s", resource: RESOURCE })}` }) as unknown as Promise<Reply>;
+  const open = async () => {
+    const consentUrl = location(await start(pkce().challenge));
+    const page = await app.inject({ method: "GET", url: consentUrl.pathname + consentUrl.search, headers: { cookie: owner.cookie } }) as unknown as Reply;
+    return { page, request: consentUrl.searchParams.get("request")!, consent: /name="consent" value="([^"]+)"/.exec(page.body)![1]! };
+  };
+  const first = await open();
+  // Jack's failure (2026-12-15): the page said `no-referrer`, so Chrome posted the form with `Origin: null`, which the
+  // platform's same-origin check refuses. The page now keeps the referrer on this site only.
+  assert.equal(first.page.headers["referrer-policy"], "same-origin");
+  assert.doesNotMatch(first.page.body, /no-referrer/);
+  const nullOrigin = await form("/v1/api/oauth/consent", { request: first.request, consent: first.consent, decision: "approve" }, { cookie: owner.cookie, origin: "null" });
+  assert.equal(nullOrigin.statusCode, 403);
+  assert.equal(nullOrigin.json().error, "cross_site_request", "the generic guard is unchanged");
+  const otherSite = await form("/v1/api/oauth/consent", { request: first.request, consent: first.consent, decision: "approve" }, { cookie: owner.cookie, origin: "https://claude.ai" });
+  assert.equal(otherSite.json().error, "cross_site_request");
+
+  const second = await open();
+  const swapped = await form("/v1/api/oauth/consent", { request: second.request, consent: first.consent, decision: "approve" }, { cookie: owner.cookie, origin: env.publicBaseUrl });
+  assert.equal(swapped.statusCode, 403, "one request's consent token does not approve another");
+  const approved = await form("/v1/api/oauth/consent", { request: first.request, consent: first.consent, decision: "approve" }, { cookie: owner.cookie, origin: env.publicBaseUrl });
+  assert.equal(approved.statusCode, 303);
+  assert.ok(location(approved).searchParams.get("code"));
 });
