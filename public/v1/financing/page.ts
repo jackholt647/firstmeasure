@@ -23,7 +23,7 @@ const STYLE = `:root{color-scheme:light;--bg:#f4f5f7;--card:#fff;--ink:#1d2433;-
 .top{background:var(--card);border-bottom:1px solid var(--line)}.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-top:14px;padding-bottom:14px}
 .brand{display:flex;align-items:center;gap:12px;min-width:0}.logo{display:block;height:40px;width:auto;max-width:180px;object-fit:contain}
 .mark{flex:0 0 40px;width:40px;height:40px;border-radius:10px;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:700;font-size:15px}
-.brand strong{display:block;font-size:16px;line-height:1.3}.brand span{display:block;color:var(--muted);font-size:13px}
+.brand strong{display:block;font-size:16px;line-height:1.3}.brand div span{display:block;color:var(--muted);font-size:13px}
 .with{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;font-weight:600}.with b{color:var(--ink)}
 .hero{padding:36px 0 18px}h1{margin:0 0 10px;font-size:clamp(26px,4vw,34px);line-height:1.15;letter-spacing:-.01em}.hero p{margin:0;max-width:640px;color:var(--muted);font-size:17px}
 .offers{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;padding:12px 0 8px}
