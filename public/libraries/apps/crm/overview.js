@@ -1038,11 +1038,20 @@
       const filling = !!host.closest('.crm-ov.is-fill'), room = scroller.clientHeight - pad - (rows.size - 1) * gap;
       const sumPref = [...rows.values()].reduce((n, h) => n + h, 0), sumMin = [...mins.values()].reduce((n, h) => n + h, 0);
       const squeeze = !filling && room > 0 && sumPref > room + 1 ? Math.max(0, Math.min(1, (room - sumMin) / Math.max(1, sumPref - sumMin))) : null;
-      const each = filling ? room / (rows.size || 1) : 0;
+      // Filling: equal parts, but a row never below its least; the others share what is left.
+      const share = new Map();
+      if (filling) {
+        let left = [...rows.keys()], rest = room;
+        for (let changed = true; changed && left.length;) {
+          changed = false; const each = rest / left.length;
+          for (const top of [...left]) if ((mins.get(top) || 0) > each) { share.set(top, mins.get(top)); rest -= mins.get(top); left = left.filter((x) => x !== top); changed = true; }
+        }
+        for (const top of left) share.set(top, rest / left.length);
+      }
       for (const [i, s] of segs.entries()) {
         const sc = getComputedStyle(s), ch = parseFloat(sc.getPropertyValue('--bd-ch')) || 0, least = parseFloat(sc.getPropertyValue('--bd-minh')) || 110;
         const rowMin = mins.get(tops[i]) || 0, rowPref = rows.get(tops[i]) || 0;
-        const given = filling ? Math.max(least, each - ch) : squeeze != null ? Math.max(least, rowMin + (rowPref - rowMin) * squeeze - ch) : 0;
+        const given = filling ? Math.max(least, (share.get(tops[i]) || 0) - ch) : squeeze != null ? Math.max(least, rowMin + (rowPref - rowMin) * squeeze - ch) : 0;
         const value = given ? `${Math.floor(given)}px` : '';
         // Outcomes go slim when full ones (54 px each) would not fit the height this level gets.
         const n = s.querySelector(':scope > .is-outcomes')?.childElementCount || 0, full = n * 54 + Math.max(0, n - 1) * 8;

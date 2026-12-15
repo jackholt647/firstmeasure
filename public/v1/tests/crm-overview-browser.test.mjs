@@ -628,7 +628,15 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
     assert.equal((await report()).segs, 2);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
 
-    // Two rows (the hand-off wrapped below) share the height: no stack is cut or spills out of its level.
+    // Two rows (the hand-off wrapped below) share the height: no stack is cut or spills out of its level, both stay in
+    // view, and neither the widget nor the page scrolls (1600 is the room a 1920 screen leaves beside the sidebar).
+    for (const [w, h] of [[1600, 1080]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.waitForTimeout(600);
+      const at = await report();
+      await shotTile(page, `boards-${w}-open`);
+      assert.deepEqual([at.spills, at.overlaps, at.sideways <= 1, at.inner <= 1, at.hidden, at.page <= 0], [[], [], true, true, 0, true], `${w}x${h}, open: ${JSON.stringify(at)}`);
+    }
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.waitForTimeout(600);
     const two = await report();
