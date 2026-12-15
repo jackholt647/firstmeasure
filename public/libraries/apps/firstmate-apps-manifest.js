@@ -697,13 +697,13 @@
       bundles: [
         versionedBundle('../platform-realtime/platform-realtime.js', '20261204-reconnect-jitter'),
         versionedBundle('../window-manager/window-manager.js', '20261119-fm621-phone-landscape'),
-        versionedBundle('../canvassing-api/canvassing-api.js', '20261215-dl'),
-        versionedBundle('canvassing/map-layer.js', '20261215-dl'),
-        versionedBundle('canvassing/knock-sheet.js', '20261215-dl'),
+        versionedBundle('../canvassing-api/canvassing-api.js', '20261215-ui'),
+        versionedBundle('canvassing/map-layer.js', '20261215-ui'),
+        versionedBundle('canvassing/knock-sheet.js', '20261215-ui'),
         versionedBundle('canvassing/territories.js', '20261215-gp642'),
-        versionedBundle('canvassing/settings.js', '20261215-gp642'),
+        versionedBundle('canvassing/settings.js', '20261215-ui'),
         versionedBundle('canvassing/appointment.js', '20261215-gp643'),
-        versionedBundle('canvassing/app.js', '20261215-dl')
+        versionedBundle('canvassing/app.js', '20261215-ui')
       ]
     },
     {

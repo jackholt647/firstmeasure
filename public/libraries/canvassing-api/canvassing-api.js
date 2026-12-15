@@ -119,6 +119,8 @@
     list(orgId, options = {}){ return request(org(orgId, `/door-lists${query({ branch_id: branchOf(options), mine: options.mine ? '1' : '', status: options.status })}`), options); },
     /** → { list, entries: [{ door_id, position, label, state, ..., door }], outcomes }, entries in walking order. */
     read(orgId, listId, options = {}){ return request(org(orgId, `/door-lists/${enc(listId)}${query({ branch_id: branchOf(options) })}`), options); },
+    /** → { assignees: [{ key, kind, name, ... }] }: the people and groups a list can be given to (names for list rows). */
+    assignees(orgId, options = {}){ return request(org(orgId, `/door-lists/assignees${query({ branch_id: branchOf(options) })}`), options); },
     /** state "skipped" (pass a door over) or "pending" (put it back); a knocked door stays knocked. Answers as read(). */
     setEntry(orgId, listId, doorId, state, options = {}){
       return request(org(orgId, `/door-lists/${enc(listId)}/entries/${enc(doorId)}`), { method: 'PATCH', body: withBranch({ state: cleanText(state) }, options) });
@@ -133,7 +135,8 @@
   };
 
   const team = {
-    list(orgId, options = {}){ return request(org(orgId, `/team${query({ branch_id: branchOf(options) })}`), options); }
+    /** { branchId, since } → { since, people: [{ user_id, name, knocks, doors, conversations, appointments, last_knock_at }] } (since: an ISO time; default today). */
+    list(orgId, options = {}){ return request(org(orgId, `/team${query({ branch_id: branchOf(options), since: options.since })}`), options); }
   };
 
   const api = { configure, baseUrl, request, idempotencyKey, config, doors, knocks, territories, team, doorLists };

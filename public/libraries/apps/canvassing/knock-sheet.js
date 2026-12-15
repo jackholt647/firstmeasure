@@ -76,7 +76,11 @@
       const parts = [];
       if (outcome) parts.push(`<span class="cv-chip" style="--chip:${safeColor(outcome.color)}"><i class="fas ${safeIcon(outcome.icon)}" aria-hidden="true"></i>${esc(outcome.label)}</span>`);
       if (door.id) parts.push(`<span>${esc(((values) => globalThis.PlatformLanguage?.text("canvassing","m_6bf0a86ddff07c","{count} knocks",values) ?? fmtText("{count} knocks",values))({ count: Number(door.knock_count || 0) }))}</span>`);
-      else parts.push(`<span>${esc((globalThis.PlatformLanguage?.text("canvassing","m_66d8a4b428767b","New door") ?? "New door"))}</span>`);
+      else {
+        parts.push(`<span>${esc((globalThis.PlatformLanguage?.text("canvassing","m_66d8a4b428767b","New door") ?? "New door"))}</span>`);
+        // A dropped pin can be dragged onto the right house before the first knock saves it.
+        if (door.draft) parts.push(`<span class="cv-draft-hint"><i class="fas fa-hand-pointer" aria-hidden="true"></i>${esc((globalThis.PlatformLanguage?.text("canvassing","ui_draft_hint","Drag the pin onto the right house") ?? "Drag the pin onto the right house"))}</span>`);
+      }
       if (door.outcome_at) parts.push(`<span>${esc(when(door.outcome_at))}</span>`);
       if (door.revisit_after) parts.push(`<span class="${new Date(door.revisit_after) <= new Date() ? 'cv-due' : ''}">${esc(((values) => globalThis.PlatformLanguage?.text("canvassing","m_b6e3b3e5c12dc9","Revisit {date}",values) ?? fmtText("Revisit {date}",values))({ date: when(door.revisit_after) }))}</span>`);
       const leadLabel = ctx.listEntry?.label ? ((values) => globalThis.PlatformLanguage?.text("canvassing","dl_lead_label","Lead · {label}",values) ?? fmtText("Lead · {label}",values))({ label: ctx.listEntry.label }) : '';

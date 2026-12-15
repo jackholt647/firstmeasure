@@ -29,7 +29,7 @@
 
     function rowHtml(outcome, index){
       return `
-        <li class="cv-outcome-edit" data-cv-row="${index}">
+        <li class="cv-outcome-edit" data-cv-row="${index}" style="--outcome:${esc(safeColor(outcome.color))}">
           <div class="cv-outcome-edit-top">
             <input type="color" data-cv-k="color" value="${esc(safeColor(outcome.color))}" aria-label="${esc((globalThis.PlatformLanguage?.text("canvassing","m_f6432b36ef62df","Colour") ?? "Colour"))}">
             <select data-cv-k="icon" aria-label="${esc((globalThis.PlatformLanguage?.text("canvassing","m_3e4ee0ace818e7","Icon") ?? "Icon"))}">${[...new Set([outcome.icon, ...ICONS].filter(Boolean))].map((icon) => `<option value="${esc(icon)}" ${icon === outcome.icon ? 'selected' : ''}>${esc(icon.replace(/^fa-/, '').replace(/-/g, ' '))}</option>`).join('')}</select>
@@ -109,9 +109,14 @@
       ctx.onSave?.({ outcomes, enabled });
     };
     draw();
+    // The row's colour bar follows its colour as it is picked.
+    const onInput = (event) => {
+      if (event.target.matches?.('input[type=color][data-cv-k=color]')) event.target.closest('[data-cv-row]')?.style.setProperty('--outcome', safeColor(event.target.value));
+    };
     body.addEventListener('click', onClick);
     body.addEventListener('submit', onSubmit);
-    return { destroy(){ body.removeEventListener('click', onClick); body.removeEventListener('submit', onSubmit); body.innerHTML = ''; } };
+    body.addEventListener('input', onInput);
+    return { destroy(){ body.removeEventListener('click', onClick); body.removeEventListener('submit', onSubmit); body.removeEventListener('input', onInput); body.innerHTML = ''; } };
   }
 
   NS.Settings = { render };

@@ -190,11 +190,11 @@ test('phone: full-screen map, a tapped door opens the bottom sheet, one outcome 
     assert.ok(area?.query.bbox && area.query.bbox.split(',').length === 4, 'doors are read for the area in view');
     const layout = await page.evaluate(() => {
       const map = document.querySelector('.cv-map').getBoundingClientRect();
-      return { side: getComputedStyle(document.querySelector('.cv-side')).display, mapW: map.width, mapH: map.height, today: document.querySelector('[data-cv-today-phone]').innerText.replace(/\s+/g, ' ').trim(), polygons: window.__shapes.filter((s) => s.options.paths?.length === 4).length };
+      return { side: getComputedStyle(document.querySelector('.cv-tray')).display, mapW: map.width, mapH: map.height, today: document.querySelector('[data-cv-today-phone]').innerText.replace(/\s+/g, ' ').trim(), polygons: window.__shapes.filter((s) => s.options.paths?.length === 4).length };
     });
     assert.equal(layout.side, 'none');
     assert.ok(layout.mapW === 390 && layout.mapH === 844, `the map fills the screen (${layout.mapW}×${layout.mapH})`);
-    assert.match(layout.today, /3 Doors 1 Talks 0 Appts/);
+    assert.match(layout.today, /3 Knocks 1 Talks 0 Appts/);
     assert.equal(layout.polygons, 1, 'the territory is outlined');
 
     await page.locator('.cv-pin[data-door-id=d1]').tap();
@@ -223,7 +223,7 @@ test('phone: full-screen map, a tapped door opens the bottom sheet, one outcome 
     assert.match(knocks[0].body.idempotency_key, /^knock_[0-9a-f-]{20,}$/);
     assert.ok(Math.abs(knocks[0].body.device.lat - HERE.lat) < 1e-6 && knocks[0].body.device.accuracy_m === 12, 'the device position rides with the knock');
     assert.equal(knocks[0].body.branch_id, 'default');
-    assert.match(await page.locator('[data-cv-today-phone]').innerText(), /4\s*Doors/);
+    assert.match(await page.locator('[data-cv-today-phone]').innerText(), /4\s*Knocks/);
 
     // Realtime: another rep knocks d2. Only d2 is re-read and patched; the other pins are the same elements.
     await page.evaluate(() => { for (const pin of document.querySelectorAll('.cv-pin')) pin.__kept = true; });
@@ -245,32 +245,48 @@ test('phone: full-screen map, a tapped door opens the bottom sheet, one outcome 
   } finally { await browser.close(); }
 });
 
-test('desktop: the doors in view list beside the map, the same sheet as a side panel, and a tap on the map starts a new door', async () => {
+test('desktop: the doors in view grouped by outcome in the floating tray, outcome chips filter, the sheet slides in as a panel, a tap on the map drops a draggable pin', async () => {
   const browser = await chromium.launch({ executablePath: CHROME });
   try {
     const { page, errors, calls } = await openCanvassing(browser, { width: 1280, height: 800 });
     await mount(page);
-    await page.waitForFunction(() => document.querySelectorAll('.cv-list-row').length === 3);
+    await page.waitForFunction(() => document.querySelectorAll('.cv-list .cv-row').length === 3);
     const head = await page.locator('[data-cv-count]').innerText();
     assert.equal(head, '3 doors in view');
     assert.equal(await page.locator('[data-cv-territories]').isVisible(), true, 'managers get the territory tools');
     assert.equal(await page.locator('[data-cv-settings]').isVisible(), true, 'configurers get settings');
 
-    await page.click('.cv-list-row[data-door-id=d2] button');
-    await page.waitForSelector('.cv-panel:not([hidden]) .cv-outcome');
+    // The outcomes are chips with their counts; a chip shows only its doors (on the map and in the list), again shows all.
+    const chips = await page.evaluate(() => [...document.querySelectorAll('[data-cv-chip]')].map((chip) => chip.innerText.replace(/\s+/g, ' ').trim()));
+    assert.deepEqual(chips, ['Not home 1', 'Not interested 0', 'Follow up 0', 'Appointment set 0', 'Do not knock 0', 'Not knocked 2']);
+    await page.click('[data-cv-chip=not_home]');
+    await page.waitForFunction(() => document.querySelectorAll('.cv-list .cv-row').length === 1 && document.querySelectorAll('.cv-pin[data-door-id]').length === 1);
+    assert.equal(await page.locator('[data-cv-count]').innerText(), '1 of 3 doors in view');
+    await page.click('[data-cv-chip=not_home]');
+    await page.waitForFunction(() => document.querySelectorAll('.cv-list .cv-row').length === 3 && document.querySelectorAll('.cv-pin[data-door-id]').length === 3);
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.cv-group-title')].map((el) => el.textContent)), ['Not home', 'Not knocked'], 'grouped by outcome, in the outcomes\' order');
+
+    await page.click('.cv-row[data-door=d2]');
+    await page.waitForSelector('.cv-panel.is-open .cv-outcome');
+    await page.waitForTimeout(400); // it slides in
     const panel = await page.evaluate(() => {
       const box = document.querySelector('.cv-panel').getBoundingClientRect();
       return { left: Math.round(box.left), width: Math.round(box.width), sheetWindow: !!document.querySelector('.cv-sheet-window'), title: document.querySelector('[data-cv-address]').textContent };
     });
-    assert.deepEqual(panel, { left: 900, width: 380, sheetWindow: false, title: '102 Elm St, Dallas, TX' });
+    assert.deepEqual(panel, { left: 876, width: 392, sheetWindow: false, title: '102 Elm St, Dallas, TX' });
     await page.click('.cv-outcome[data-cv-outcome=follow_up]');
     await page.waitForSelector('[data-cv-promote]');
     assert.equal(calls.filter((call) => call.path === '/knocks').length, 1);
-    assert.match(await page.locator('.cv-list-row[data-door-id=d2]').innerText(), /Follow up/);
+    await page.waitForSelector('.cv-group[data-key="g:follow_up"] .cv-row[data-door=d2]');
 
     // A tap on an empty spot: a new door whose address comes from Google's geocoder; its knock sends the door.
     await page.evaluate(({ lat, lng }) => window.__fireMap('click', { latLng: new google.maps.LatLng(lat, lng) }), { lat: HERE.lat + .001, lng: HERE.lng });
     await page.waitForFunction(() => document.querySelector('[data-cv-address]')?.textContent === '1 Draft Way, Dallas, TX');
+    assert.equal(await page.locator('.cv-draft').count(), 1, 'a pin drops where the map was clicked');
+    assert.match(await page.locator('[data-cv-sub]').innerText(), /Drag the pin onto the right house/);
+    // Closing the new door takes its pin away.
+    await page.click('[data-cv-panel-close]');
+    await page.waitForFunction(() => !document.querySelector('.cv-draft') || document.querySelector('.cv-draft').classList.contains('is-leaving'));
     if (process.env.CANVASSING_SHOTS) await page.screenshot({ path: `${process.env.CANVASSING_SHOTS}/desktop.png` });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
@@ -374,16 +390,16 @@ test('desktop: a list in the route opens in list mode on mount, the side list sh
     await page.waitForFunction(() => document.querySelectorAll('.cv-dl-door').length === 3);
     const side = await page.evaluate(() => ({
       head: document.querySelector('[data-cv-count]').textContent,
-      rows: [...document.querySelectorAll('.cv-list-row')].map((li) => `${li.dataset.doorId} ${li.innerText.replace(/\s+/g, ' ').trim()}`)
+      rows: [...document.querySelectorAll('.cv-list .cv-row')].map((row) => `${row.dataset.door} ${row.innerText.replace(/\s+/g, ' ').trim()}`)
     }));
     assert.equal(side.head, 'Elm Street leads · 1 of 3 knocked');
     assert.deepEqual(side.rows, [
-      'd3 Lee gutters 103 Elm St, Dallas, TX · Not home',
-      'd1 2 Smith roof 101 Elm St, Dallas, TX · To knock',
-      'd4 3 Jones siding 350 Elm St, Dallas, TX · To knock'
+      'd3 Lee gutters 103 Elm St · Not home',
+      'd1 2 Smith roof 101 Elm St · To knock',
+      'd4 3 Jones siding 350 Elm St · To knock'
     ]);
-    await page.click('.cv-list-row[data-door-id=d4] button');
-    await page.waitForSelector('.cv-panel:not([hidden]) [data-cv-list-state=skipped]');
+    await page.click('.cv-row[data-door=d4]');
+    await page.waitForSelector('.cv-panel.is-open [data-cv-list-state=skipped]');
     if (process.env.CANVASSING_SHOTS) await page.screenshot({ path: `${process.env.CANVASSING_SHOTS}/desktop-list-mode.png` });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

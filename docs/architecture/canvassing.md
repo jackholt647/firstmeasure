@@ -275,11 +275,30 @@ switch. The Canvasser persona has the app and neither of the others.
 ## The browser
 
 `public/libraries/apps/canvassing/` is the one app, registered by the apps manifest and loaded when it is opened
-(not at page start), drawn with Google Maps like the project map. It registers its tab while the app is offered,
-so its welcome shows in More apps. On a phone it is a full-screen map with the person's location, a tap on a house
-opens a bottom sheet whose first row is one tap per outcome; on a desktop the list and filters sit beside the map
-and managers draw territories. `public/libraries/canvassing-api/canvassing-api.js` (`window.CanvassingAPI`) is the
-client for the routes above. The standalone `/apps/canvassing/` page and `libraries/canvassing-app` are retired.
+(not at page start). It registers its tab while the app is offered, so its welcome shows in More apps.
+`public/libraries/canvassing-api/canvassing-api.js` (`window.CanvassingAPI`) is the client for the routes above. The
+standalone `/apps/canvassing/` page and `libraries/canvassing-app` are retired.
+
+It looks and moves like the My Projects map (`apps/projects/map-view.js`, GP-640): the Google map fills the tab and
+everything floats over it.
+
+- **Desktop:** a glass tray on the left with tabs. **Doors** shows the person's numbers today, the outcomes as
+  coloured chips with how many doors in view have each (a legend that filters: pick one or more), pills for rep,
+  territory, when and revisit due, and the doors in view grouped by outcome. **Lists** shows door-knocking lists with
+  their progress (a manager sees the team's too). **Team** (managers) shows each rep's knocks, talks and
+  appointments today, in 7 or 30 days (`GET /team?since=`); a rep shows their doors. Map controls float on the
+  right; a door, territories and settings slide in as a glass panel on the right.
+- **Phone:** the full-screen map with floating buttons and today's strip; the same content opens in bottom sheets
+  (window manager `mobileSheet`).
+- **Pins** (`map-layer.js`, which styles them itself) are teardrops in the outcome's colour with its icon. They drop
+  in, cluster (two or more in a cell, up to zoom 16) into a ring of their colours, and pop when an outcome changes.
+  The camera flies (the project map's path) and aims at the part of the map the tray and panel leave visible
+  (`setInsets`).
+- **A new door:** a tap on the map drops a pin there. The person can drag it onto the right house (the address is
+  looked up again), and the first knock turns it into the door where it stands. Closing the panel takes the pin away.
+- **Loading doors:** doors are read for the area in view at any zoom (at most 2000 a read, which the count says).
+  The outcome chips filter in the page, so their counts stay true. The camera opens where the person left it, else
+  on the branch's doors; on a phone the first location fix wins.
 
 ## The old pins
 
