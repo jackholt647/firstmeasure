@@ -340,7 +340,7 @@ build apps through a connection instead of a per-app key.
 | This document, exposure table, client context, keys, HTTP and MCP routes | Core build, this session |
 | Lifecycle metadata, API version selection and deprecation warnings, catalog snapshot, changelog | Built 2026-12-14; two operations stable |
 | Sensitive field marker, redaction and provider audit | Live on dev (see "Sensitive fields") |
-| Settings > API & agents, administrator view of every connection | Built 2026-12-14 (`apps/settings/api-agents.js`; setup text shared in `libraries/api-access/agent-setup.js`) |
+| Settings > API & agents, administrator view of every connection | Built 2026-12-14; one list since GP-647 (2026-12-15): own keys, or every connection with whose it is for administrators (`apps/settings/api-agents.js`; setup text shared in `libraries/api-access/agent-setup.js`) |
 | OAuth 2.1 authorization server and consent screen | Built 2026-12-14 (`api-access/oauth.ts`); on dev with the nginx discovery block (2026-12-15); CIMD not yet |
 | Customer and agent documentation | On dev 2026-12-14: `/documentation/apis/firstmate/`, public `GET /v1/api/reference` (+ `/reference/:kind/:id`, `/reference/changelog`) and `GET /v1/api/llms.txt` (`api-access/reference.ts`, `llms.ts`) |
 | Staff screen to open restricted operations | Later (Jack) |
