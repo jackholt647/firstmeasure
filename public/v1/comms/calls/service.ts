@@ -11,7 +11,7 @@ import { createFollowUpTodo, isFollowUpWorkNode, resolveFollowUpOutcome } from "
 import { patchWorkNode, transitionWorkNode } from "../../work/service.js";
 import { emitWorkEvent } from "../../work/engine.js";
 import { requireVoiceEnvironment, voiceWebhookUrl } from "../../telephony/telnyx.js";
-import { normalizePhone, voiceSettings } from "./settings.js";
+import { normalizePhone, voiceSettings, voiceFeatureOn } from "./settings.js";
 import { canUseLine } from '../phone/service.js';
 import { followUpOptions } from './follow-up-policy.js';
 import { activeConferenceForUser } from './conference.js';
@@ -117,6 +117,8 @@ export async function createCall(ctx:PlatformAuthContext,input:unknown){
   const settings=(await voiceSettings(ctx.orgId));let line:Json|undefined;
   if(body.mode==="browser"){
     if(body.direction!=="outbound")throw badRequest("inbound_provider_owned","Incoming phone calls are created by the provider.");
+    // GP-659: browser calls are FirstMate calling; without it a call is logged as an external one from the person's phone.
+    if(!await voiceFeatureOn(ctx.orgId))throw forbidden("voice_feature_off","FirstMate calling is turned off for this company. Call from your own phone.");
     requireVoiceEnvironment();
     const profile=(await store.resource(ctx.orgId,'outbound_profile'));
     if(profile&&profile.status!=='ready')throw conflict('voice_policy_pending','The provider calling policy is still being updated. Check Phone setup before calling.');

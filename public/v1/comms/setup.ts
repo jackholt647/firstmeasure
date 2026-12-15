@@ -69,9 +69,11 @@ export async function phoneRegistration(orgId: string, development?: { onboarded
  * otherwise still to be set up (the Communications setup continues it).
  */
 export type PhoneChannelState = "ready" | "setup" | "pending" | "attention";
-export function phoneChannels(registration: RegistrationState, callsOn: boolean): { texts: PhoneChannelState; calls: PhoneChannelState } {
+export function phoneChannels(registration: RegistrationState, callsOn: boolean, voiceFeature = true): { texts: PhoneChannelState; calls: PhoneChannelState } {
   const waiting: PhoneChannelState = registration === "submitted" ? "pending" : registration === "attention" ? "attention" : "setup";
-  return { texts: registration === "approved" ? "ready" : waiting, calls: callsOn ? "ready" : waiting };
+  // GP-659: with FirstMate calling switched off there is nothing to set up for calls: each person calls from their own
+  // phone (tel:) and logs the call, so New call is always offered.
+  return { texts: registration === "approved" ? "ready" : waiting, calls: callsOn || !voiceFeature ? "ready" : waiting };
 }
 
 function requireManager(ctx: PublicationContext) {
@@ -101,9 +103,10 @@ export async function emailDomainStatus(orgId: string) {
 /** What is on: read only. Nothing is created (the inbox address is shown once email is on and has one). */
 export async function commsSetupStatus(ctx: PublicationContext) {
   const orgId = ctx.organizationId;
-  const [texts, email, settings, numbers, smsNumbers, development, registration] = await Promise.all([
+  const [texts, email, voiceFeature, settings, numbers, smsNumbers, development, registration] = await Promise.all([
     isCapabilityEnabled(orgId, "comms.sms"),
     isCapabilityEnabled(orgId, "comms.email"),
+    isCapabilityEnabled(orgId, "comms.voice"),
     voiceSettings(orgId),
     voice.resources(orgId, "number"),
     listSenderIdentities(orgId, ctx.auth?.branchId || "default", "sms"),
@@ -125,7 +128,9 @@ export async function commsSetupStatus(ctx: PublicationContext) {
       texting_numbers: smsNumbers.filter((identity) => identity.status === "active").map((identity) => identity.address),
       // On development, "fully onboarded" is a simulated approval (Phone Settings shows its registration as done).
       registration: registered,
-      channels: phoneChannels(registered, calls),
+      // GP-659: FirstMate calling (browser calls on company numbers) is its own switch; off, calls use the person's phone.
+      voice: voiceFeature,
+      channels: phoneChannels(registered, calls, voiceFeature),
       ...(development ? { development: { onboarded: development.onboarded } } : {})
     },
     email: { on: email, address: inbox?.address || "", domain },

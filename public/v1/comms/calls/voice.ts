@@ -8,7 +8,7 @@ import { badRequest, conflict, forbidden } from "../../platform/errors.js";
 import { findPhoneNumberOwner, listSenderIdentities } from "../../messaging/communications_storage.js";
 import { TelnyxError } from '../../messaging/telnyx.js';
 import { voiceClient, voiceMode, voiceEnvironmentStatus, requireVoiceEnvironment } from "../../telephony/telnyx.js";
-import { voiceSettings, diagnosticVerdict, validateVoiceSettings, updateVoiceSettings } from "./settings.js";
+import { voiceSettings, voiceFeatureOn, diagnosticVerdict, validateVoiceSettings, updateVoiceSettings } from "./settings.js";
 import { requireCallAccess, manageCalls, callDepartmentResource } from "./service.js";
 import { canUseScopedPermission, hasResourcePermission } from '../../workforce/department-access.js';
 import { activeSupervisionCallId, supervisionCallControl, supervisionPermissions } from './supervision.js';
@@ -21,8 +21,9 @@ export async function voiceStatus(ctx:PlatformAuthContext){
   const settings=(await voiceSettings(ctx.orgId));const endpoint=(await s.resource(ctx.orgId,"endpoint",ctx.userId));
   const environment=voiceEnvironmentStatus(),development=await developmentCallStatus(ctx.orgId);
   // FM-588: where texts and calls stand for the whole company, so New text and New call are offered only once they work.
-  const registration=await phoneRegistration(ctx.orgId,development),callsOn=settings.enabled===true&&allNumbers.some(n=>n.status==="active");
-  return {settings,branch_id:ctx.branchId||'default',development,registration,channels:phoneChannels(registration,callsOn),environment:manageCalls(ctx)?environment:{mode:environment.mode,ready:environment.api_key_configured&&environment.webhook_key_configured&&environment.public_https},
+  // GP-659: `voice_feature` is the organization's FirstMate calling switch (comms.voice); off, settings.enabled reads false.
+  const registration=await phoneRegistration(ctx.orgId,development),callsOn=settings.enabled===true&&allNumbers.some(n=>n.status==="active"),voiceFeature=await voiceFeatureOn(ctx.orgId);
+  return {settings,voice_feature:voiceFeature,branch_id:ctx.branchId||'default',development,registration,channels:phoneChannels(registration,callsOn,voiceFeature),environment:manageCalls(ctx)?environment:{mode:environment.mode,ready:environment.api_key_configured&&environment.webhook_key_configured&&environment.public_https},
     permissions:{manage:manageCalls(ctx),record:canUseScopedPermission(ctx,'record_calls|manage_communications|manage_company_settings'),recordings:canUseScopedPermission(ctx,'view_call_recordings|manage_communications|manage_company_settings'),...Object.fromEntries(Object.entries(supervisionPermissions).map(([mode,permission])=>[mode,canUseScopedPermission(ctx,permission)]))},
     available_numbers:manageCalls(ctx)?(await s.database().prepare("SELECT phone_number FROM messaging_phone_number_ownership WHERE organization_id=? AND provider_phone_number_id<>''").all(ctx.orgId)).map(row=>text(object(row).phone_number)):[],
     resources:manageCalls(ctx)?[...(await s.resources(ctx.orgId,"application")),...(await s.resources(ctx.orgId,"connection")),...(await s.resources(ctx.orgId,"outbound_profile"))].map(r=>({id:r.id,kind:r.kind,status:r.status,provider_id:r.provider_id})):[],

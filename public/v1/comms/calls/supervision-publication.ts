@@ -22,7 +22,7 @@ export function registerSupervisionPublication(){
     registerAction({id:`customer-calls.supervision.${mode}`,version:'1',implementation:`customer-calls.supervision.${mode}.v1`,domain:'comms',
       description:mode==='leave'?'Leave your own supervisor session without ending the customer call.':`Request ${mode} participation on an authorized live customer call using your connected browser phone.`,
       effect:'external',idempotency:'required',executionKinds:['api'],
-      policy:{scopes:['organization'],permissions:permission?[permission]:[],scopedPermissions:true,capabilities:['apps.comms'],systemKinds:[],authorize:async(ctx,target)=>{await targetCall(ctx,target,permission);}},
+      policy:{scopes:['organization'],permissions:permission?[permission]:[],scopedPermissions:true,capabilities:['comms.voice'],systemKinds:[],authorize:async(ctx,target)=>{await targetCall(ctx,target,permission);}},
       inputSchema:{type:'object',properties:{},additionalProperties:false},
       outputSchema:{type:'object',properties:{call_id:{type:'string'}},required:['call_id'],additionalProperties:false},
       execute:async(ctx,target,_input,execution)=>{const call=await targetCall(ctx,target,permission);await superviseCall(ctx.auth!,call.id,{operation_id:execution.receiptId,mode});return {call_id:call.id};}

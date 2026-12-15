@@ -29,12 +29,14 @@ import { text, object, type Json } from "./storage.js";
 
 const param=(req:FastifyRequest,key:string)=>text(object(req.params)[key]);
 const query=(req:FastifyRequest)=>object(req.query);
-async function auth(req:FastifyRequest,write=false,admin=false){const ctx=await requirePlatformAuth(req,{orgId:param(req,"orgId"),csrf:write,capability:'apps.comms',...(admin?{permission:'manage_communications|manage_company_settings'}:{})});
+// GP-659: call records, call lists, follow-ups and external (own phone) calls need Communications; what only FirstMate
+// calling does (its settings and numbers, browser phone sessions, voicemail, the live Call center) needs `comms.voice`.
+async function auth(req:FastifyRequest,write=false,admin=false,voice=false){const ctx=await requirePlatformAuth(req,{orgId:param(req,"orgId"),csrf:write,capability:voice?'comms.voice':'apps.comms',...(admin?{permission:'manage_communications|manage_company_settings'}:{})});
   if(!canUseScopedPermission(ctx,write?'make_calls|send_comms|send_communications|manage_projects|manage_communications|manage_company_settings':'view_comms|view_projects|manage_projects|manage_communications|manage_company_settings'))throw forbidden('call_access_denied','You do not have access to customer calls.');return ctx;}
 // Endpoint lifecycle and supervisor actions need the caller's phone capability,
 // while each operation still authorizes its actual call and exact permission.
 async function phoneAuth(req:FastifyRequest){
-  const ctx=await requirePlatformAuth(req,{orgId:param(req,'orgId'),csrf:true,capability:'apps.comms'});
+  const ctx=await requirePlatformAuth(req,{orgId:param(req,'orgId'),csrf:true,capability:'comms.voice'});
   if(!canUseScopedPermission(ctx,'make_calls|send_comms|send_communications|manage_projects|manage_communications|manage_company_settings|listen_calls|whisper_calls|barge_calls|takeover_calls'))throw forbidden('call_access_denied','You do not have access to the phone.');
   return ctx;
 }
@@ -111,7 +113,7 @@ export const registerCustomerCallsApi:FastifyPluginAsync=async app=>{
   });
   app.post("/organizations/:orgId/calls/:callId/wrap-up",async req=>({ok:true,...await saveWrapUp(await auth(req,true),param(req,"callId"),body(req))}));
   app.get('/organizations/:orgId/calls/:callId/supervision',async req=>{
-    const ctx=await auth(req),call=requireCallAccess(ctx,await s.readCall(ctx.orgId,param(req,'callId')));
+    const ctx=await auth(req,false,false,true),call=requireCallAccess(ctx,await s.readCall(ctx.orgId,param(req,'callId')));
     return {ok:true,supervision:await supervisionView(ctx,call)};
   });
   app.post('/organizations/:orgId/calls/:callId/supervision',async req=>({ok:true,...await superviseCall(await phoneAuth(req),param(req,'callId'),body(req))}));
@@ -199,10 +201,10 @@ export const registerCustomerCallsApi:FastifyPluginAsync=async app=>{
     if(userId){const person=(await people(ctx)).find(p=>p.id===userId);if(!person||person.branch_id!==text(line.branch_id||'default'))throw badRequest('user_unavailable','Choose a teammate in the line’s branch.');}
     await s.saveResource(ctx.orgId,'number',phone,{...line,assigned_user_id:userId},text(line.provider_id));const configured=await s.resource(ctx.orgId,'phone_line',phone);if(configured)await s.saveResource(ctx.orgId,'phone_line',phone,{...configured,user_ids:userId?[userId]:[],group_id:''},'',configured.revision);return {ok:true,...await voiceStatus(ctx)};
   });
-  app.get('/organizations/:orgId/voice/health',async req=>{const ctx=await auth(req,false,true);return {ok:true,...(await voiceHealth(ctx.orgId))};});
+  app.get('/organizations/:orgId/voice/health',async req=>{const ctx=await auth(req,false,true,true);return {ok:true,...(await voiceHealth(ctx.orgId))};});
   app.get("/organizations/:orgId/voice/contacts",async req=>({ok:true,contacts:await phoneContacts(await auth(req),text(query(req).query))}));
   app.get('/organizations/:orgId/voice/voicemails',async req=>{
-    const ctx=await auth(req);
+    const ctx=await auth(req,false,false,true);
     if(!canUseScopedPermission(ctx,'view_call_recordings|manage_communications|manage_company_settings'))throw forbidden('recording_access_denied','You do not have access to voicemails.');
     const calls=(await s.voicemailCalls(ctx.orgId,manageCalls(ctx)?'':ctx.branchId||'default',await voicemailLines(ctx)))
       .filter(call=>hasResourcePermission(ctx,'view_call_recordings|manage_communications|manage_company_settings',callDepartmentResource(call))&&hasResourcePermission(ctx,'view_comms|view_projects|manage_projects|manage_communications|manage_company_settings',callDepartmentResource(call)));
@@ -220,7 +222,7 @@ export const registerCustomerCallsApi:FastifyPluginAsync=async app=>{
     return {ok:true,voicemails,transcription_enabled:(await voiceSettings(ctx.orgId)).voicemail_transcription_enabled};
   });
   app.patch('/organizations/:orgId/voice/voicemails/:callId',async req=>{
-    const ctx=await requirePlatformAuth(req,{orgId:param(req,'orgId'),csrf:true,capability:'apps.comms'});
+    const ctx=await requirePlatformAuth(req,{orgId:param(req,'orgId'),csrf:true,capability:'comms.voice'});
     const call=await requireVoicemailAccess(ctx,await s.readCall(ctx.orgId,param(req,'callId')));
     if(!(await s.artifacts(ctx.orgId,call.id)).some(a=>a.kind==='voicemail'&&text(a.expires_at)>s.now()))throw badRequest('voicemail_unavailable','This voicemail is unavailable.');
     const input=z.object({read:z.boolean().optional(),archived:z.boolean().optional()}).refine(value=>value.read!==undefined||value.archived!==undefined).parse(body(req));
@@ -231,10 +233,10 @@ export const registerCustomerCallsApi:FastifyPluginAsync=async app=>{
   });
   app.get("/organizations/:orgId/voice/people",async req=>({ok:true,people:await people(await auth(req))}));
   app.post("/organizations/:orgId/voice/development/onboard",async req=>({ok:true,development:await completeDevelopmentOnboarding(await auth(req,true,true))}));
-  app.put("/organizations/:orgId/voice/settings",async req=>{const ctx=await auth(req,true,true);return {ok:true,settings:await configureVoice(ctx,body(req))};});
-  app.post("/organizations/:orgId/voice/provision",async req=>({ok:true,...await provisionVoice(await auth(req,true,true))}));
-  app.post("/organizations/:orgId/voice/numbers",async req=>({ok:true,...await bindNumber(await auth(req,true,true),body(req))}));
-  app.delete("/organizations/:orgId/voice/numbers/:number",async req=>({ok:true,number:await disconnectNumber(await auth(req,true,true),param(req,"number"))}));
+  app.put("/organizations/:orgId/voice/settings",async req=>{const ctx=await auth(req,true,true,true);return {ok:true,settings:await configureVoice(ctx,body(req))};});
+  app.post("/organizations/:orgId/voice/provision",async req=>({ok:true,...await provisionVoice(await auth(req,true,true,true))}));
+  app.post("/organizations/:orgId/voice/numbers",async req=>({ok:true,...await bindNumber(await auth(req,true,true,true),body(req))}));
+  app.delete("/organizations/:orgId/voice/numbers/:number",async req=>({ok:true,number:await disconnectNumber(await auth(req,true,true,true),param(req,"number"))}));
   app.post("/organizations/:orgId/voice/endpoint/token",async(req,reply)=>{
     const ctx=await phoneAuth(req);const input=z.object({device_id:boundedId}).parse(body(req));reply.header("Cache-Control","no-store");return {ok:true,...await endpointToken(ctx,input.device_id)};
   });
@@ -248,7 +250,7 @@ export const registerCustomerCallsApi:FastifyPluginAsync=async app=>{
   });
   app.post("/organizations/:orgId/voice/diagnostics/start",async req=>({ok:true,...(await startDiagnostic(await phoneAuth(req),boundedId.parse(body(req).device_id)))}));
   app.get("/organizations/:orgId/voice/center",async req=>{
-    const ctx=await auth(req);const filters=callListDepartmentFilter(ctx,{...query(req),active:true});const calls=await s.listCalls(ctx.orgId,filters);
+    const ctx=await auth(req,false,false,true);const filters=callListDepartmentFilter(ctx,{...query(req),active:true});const calls=await s.listCalls(ctx.orgId,filters);
     return {ok:true,...calls,calls:await Promise.all(calls.calls.map(async call=>({...call,supervision:await supervisionView(ctx,call)}))),department_context:relevantDepartmentContext(ctx),agents:(await s.resources(ctx.orgId,"endpoint")).filter(e=>!Array.isArray(filters._department_ids)||ctx.organizationStructure?.users.find(u=>u.id===e.user_id)?.department_ids.some(id=>(filters._department_ids as string[]).includes(id))).map(e=>({user_id:e.user_id,name:e.name,branch_id:text(e.branch_id||'default'),availability:e.registered!==true||text(e.heartbeat_at)<new Date(Date.now()-45_000).toISOString()?"offline":e.availability}))};
   });
   // Isolated parser: signatures must be checked against the original bytes, never reserialized JSON.

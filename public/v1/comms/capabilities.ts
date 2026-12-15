@@ -29,6 +29,17 @@ registerCapabilities([
     description: "Send and receive customer SMS conversations on projects."
   },
   {
+    // GP-659: FirstMate calling is its own switch, off unless an organization turns it on. Texts, the inbox and call
+    // lists do not need it: without it every call is dialed from the person's own phone (tel:) and logged as an
+    // external call. It gates business phone numbers for voice, browser calling, voicemail, the Call center and
+    // supervision (comms/calls/settings.ts masks `enabled`, so every server and browser check follows it).
+    key: "comms.voice",
+    kind: "feature",
+    parent: "apps.comms",
+    label: "FirstMate Calling",
+    description: "Call customers from the browser on the company's FirstMate phone numbers, with incoming call routing, voicemail and the Call center. Without it, call lists and call notes use each person's own phone."
+  },
+  {
     key: "comms.portal_chat",
     kind: "feature",
     parent: "apps.comms",

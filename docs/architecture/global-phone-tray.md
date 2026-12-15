@@ -4,6 +4,8 @@ Call Center defaults to a standalone Communications group member. An explicit
 organization App Layout setting can return it to the group or show both placements.
 The Phone header button sits between Messages and Assistant and appears when the
 authenticated organization has Communications access and voice is enabled.
+Without FirstMate calling (`comms.voice`, GP-659, [phone settings](phone-settings.md)) the Call Center is not
+offered, the tray has no Voicemail tab, and calls are dialed from the person's own phone and logged as external calls.
 
 `phone-tray.js` supplies a persistent shell around the existing CustomerPhone
 runtime. One call, SDK connection and note draft survive dock, float, minimize

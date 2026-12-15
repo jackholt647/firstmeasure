@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { badRequest, conflict } from "../../platform/errors.js";
 import { resource, saveResource, text, object, resources, type Json } from "./storage.js";
+import { isCapabilityEnabled } from "../../platform/capabilities.js";
 
 const time=z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 export const voiceSettingsSchema=z.object({
@@ -36,7 +37,19 @@ export const voiceSettingsSchema=z.object({
   revision:z.number().int().min(0).optional()
 });
 export type VoiceSettings=z.infer<typeof voiceSettingsSchema>;
-export async function voiceSettings(orgId:string):Promise<VoiceSettings>{return voiceSettingsSchema.parse((await resource(orgId,"settings"))||{});}
+/** The phone settings as saved, whether or not FirstMate calling is switched on. */
+export async function storedVoiceSettings(orgId:string):Promise<VoiceSettings>{return voiceSettingsSchema.parse((await resource(orgId,"settings"))||{});}
+/** GP-659: whether the organization has FirstMate calling (`comms.voice`); texts, the inbox and call lists do not need it. */
+export async function voiceFeatureOn(orgId:string){return isCapabilityEnabled(orgId,"comms.voice");}
+/**
+ * The phone settings in force: with FirstMate calling switched off, `enabled` reads false (what was saved is kept for
+ * when it is switched back on), so browser calling, incoming routing and the browser's fallback to the person's own
+ * phone all follow the switch from this one place.
+ */
+export async function voiceSettings(orgId:string):Promise<VoiceSettings>{
+  const settings=await storedVoiceSettings(orgId);
+  return settings.enabled&&!await voiceFeatureOn(orgId)?{...settings,enabled:false}:settings;
+}
 export async function updateVoiceSettings(orgId:string,input:unknown){
   const settings=(await validateVoiceSettings(orgId,input));
   return (await saveResource(orgId,"settings","default",settings,"",settings.revision));
