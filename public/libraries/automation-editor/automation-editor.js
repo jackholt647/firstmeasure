@@ -32,7 +32,7 @@
   if (root.FirstMateAutomationEditor) return;
   const SCRIPT_SRC = document.currentScript?.src || '';
   const FLOW_ID = 'automation_edit', WIDGET = 'automation', DRAFT_RENDER = 'automation_draft';
-  const FLOWS_VERSION = '20261215-bl1', CRM_VERSION = '20261215-ae1', MARKS_VERSION = '20261215-boards10';
+  const FLOWS_VERSION = '20261215-ae16', CRM_VERSION = '20261215-ae1', MARKS_VERSION = '20261215-boards10';
   const text = (v) => String(v ?? '').trim();
   const arr = (v) => Array.isArray(v) ? v : [];
   const obj = (v) => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
@@ -1104,7 +1104,9 @@
         player = Flow.open(el, {
           orgId, flowId: FLOW_ID, subject: { automation_key: key }, inChat: !wide, phone: !wide, ...(wide ? { open: WIDGET } : {}),
           // Fast open: the opening line and the form with the window, the conversation behind them (one after another).
-          fast: true,
+          // Not for someone the page already knows may only look: the opening this page knows is for making one, and
+          // theirs (questions to ask, automations/editor.ts) comes with the conversation.
+          fast: !mayOnlyLook(),
           onError(){ if (destroyed || failed) return; failed = true; const old = player; player = null; watch?.disconnect(); try { old?.close({ quiet: true }); } catch (_) {} form?.destroy?.(); solo(inSheet); },
           title: text(target.ref) ? L('ae_title_edit', 'Automation') : L('ae_title_new', 'New automation'),
           widgets: { [WIDGET]: {
@@ -1141,6 +1143,15 @@
   function mount(el, options = {}){
     if (!(el instanceof Element)) throw new Error('A host element is required.');
     return mountIn(el, options);
+  }
+
+  /**
+   * Whether the page's own permissions say this person may only look at automations (no manage_company_settings). Only a
+   * hint for what to draw first; the server decides. Unknown (no permissions on the page) is not "only look".
+   */
+  function mayOnlyLook(){
+    const found = [root.Portal?.currentUser?.permissions, root.Portal?.permissions, root.__APP?.permissions].find((p) => p && typeof p === 'object' && Object.keys(p).length);
+    return !!found && found['*'] !== true && found.manage_company_settings !== true;
   }
 
   let opened = 0;

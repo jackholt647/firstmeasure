@@ -80,7 +80,13 @@ test("the conversation is the person's own, about one automation, for those who 
   const viewer = person("viewer", { view_projects: true });
   const theirs = await agentic.ensureAgenticFlowConversation(viewer, "automation_edit", { automation_key: "A-7K3Q" });
   assert.equal(theirs.thread.subject_id, "agentic-flow:automation_edit:viewer.A-7K3Q");
-  assert.match(await agentic.agenticFlowConversationContext(viewer, String(theirs.thread.subject_id)), /In read_only mode/);
+  assert.match(await agentic.agenticFlowConversationContext(viewer, String(theirs.thread.subject_id)), /may look at ONE automation but not change it/);
+  // Their opening asks questions; it offers nothing to create. An owner's is the flow's own.
+  const opening = await agentic.agenticOpeningLines(viewer, "automation_edit", {}, ENTRY.definition.agent.opening);
+  assert.match(opening[0].content, /Ask me anything about it/);
+  assert.deepEqual(opening[0].suggested_replies, ["When does this run?", "Who does it affect?", "What does it send?"]);
+  assert.deepEqual(opening[0].widgets, ["automation"], "the form still beside it");
+  assert.deepEqual(await agentic.agenticOpeningLines(owner, "automation_edit", {}, ENTRY.definition.agent.opening), ENTRY.definition.agent.opening);
   await assert.rejects(() => agentic.agenticFlowConversationContext(viewer, String(thread.subject_id)), /someone else's/);
   await assert.rejects(() => agentic.agenticFlowConversationContext(person("nobody", { view_contacts: true }), "agentic-flow:automation_edit:nobody.A-7K3Q"), /Project access is required/);
   // Starting it from the global assistant is refused: it opens from the automation.
