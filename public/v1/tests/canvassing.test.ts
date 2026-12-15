@@ -758,11 +758,23 @@ test("a door-knocking list places leads at their map points, says why the rest a
     assert.equal(after.knock.list_id, made.list.id);
     assert.deepEqual((await owner.request("GET", `${base}/door-lists?ids=${made.list.id}`)).lists[0].progress, { total: 2, knocked: 2, skipped: 0, remaining: 0 });
 
+    // Two leads at one address: a knock from the second lead's list is that lead's, not the door's first lead's.
+    const twin = await lead("1 Elm Street, Seattle", "Gus Twin");
+    await projectLocationsIdle();
+    const second = await owner.request("POST", `${base}/door-lists`, { name: "Twins", assignee_refs: [`organization_user:${rep.userId}`], subjects: [{ type: "project", ...twin }] });
+    assert.equal(second.entries[0].door_id, doorAtOne.id, "the same house is the same door");
+    assert.equal(second.entries[0].label, "Gus Twin", "the rep sees the lead's person");
+    const twinKnock = await rep.client.request("POST", `${base}/knocks`, knockBody({ door_id: doorAtOne.id, outcome_id: "not_home", list_id: second.list.id }));
+    assert.deepEqual([twinKnock.knock.list_id, twinKnock.knock.lead_project_id], [second.list.id, twin.project_id]);
+    const twinEvents = await listEventRecords(orgId, { type: "canvassing.knock.recorded", project_id: twin.project_id });
+    assert.equal((twinEvents[0]?.payload as any)?.contact_id, twin.contact_id);
+
     // More leads later; the list can be put away.
     const added = await owner.request("POST", `${base}/door-lists/${made.list.id}/entries`, { subjects: [{ type: "project", ...one }] });
     assert.deepEqual(added.skipped.map((s: any) => s.reason), ["already_on_list"]);
     const archived = await owner.request("PATCH", `${base}/door-lists/${made.list.id}`, { status: "archived" });
     assert.equal(archived.list.status, "archived");
+    await owner.request("PATCH", `${base}/door-lists/${second.list.id}`, { status: "archived" });
     assert.deepEqual((await rep.client.request("GET", `${base}/door-lists`)).lists, []);
 
     // A project merge reaches the list's entries and the knocks' lead.

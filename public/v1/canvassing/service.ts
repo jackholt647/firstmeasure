@@ -348,12 +348,14 @@ export async function recordKnock(ctx: PlatformAuthContext, branchId: string, in
       knock.distance_m = device ? Math.round(distanceMetres(device, current) * 10) / 10 : null;
     }
     if (!current) throw notFound("door_not_found", "The requested door was not found.");
-    // A knock on a lead's house is told apart from a cold knock: the lead the door already was is kept on the knock.
-    knock.lead_project_id = current.project_id;
     // The door is ticked off every open door-knocking list it waits on; the knock names the list the rep was working.
     const entries = await pendingListEntriesForDoor(tx, orgId, current.id, knock.at);
     const wanted = cleanText(input.list_id);
-    knock.list_id = entries.find((entry) => entry.list_id === wanted)?.list_id || entries[0]?.list_id || "";
+    const chosen = entries.find((entry) => entry.list_id === wanted) || entries[0];
+    knock.list_id = chosen?.list_id || "";
+    // A knock on a lead's house is told apart from a cold knock: the knock keeps the lead it is about, the one the
+    // list named (two leads can share an address), else the lead the door already was.
+    knock.lead_project_id = chosen?.project_id || current.project_id;
     await insertKnock(tx, knock);
     for (const entry of entries) {
       await setDoorListEntryState(tx, orgId, entry.list_id, entry.door_id, { state: "knocked", knock_id: knock.id, outcome_id: outcome.id, knocked_at: knock.at, knocked_by: knock.user_id });
@@ -380,7 +382,8 @@ export async function recordKnock(ctx: PlatformAuthContext, branchId: string, in
     noteCanvassingChanged(orgId, branchId, { doors: [saved.door.id], lists: listIds });
     const leadDoor = !!saved.knock.lead_project_id;
     // The person the knock is about: the one taken at the door, else the lead's contact the list named, else the door's first.
-    const contactId = saved.knock.contact_id || listEntries.find((entry) => entry.contact_id)?.contact_id || (leadDoor ? saved.door.contact_ids[0] || "" : "");
+    const listed = listEntries.find((entry) => entry.list_id === saved.knock.list_id);
+    const contactId = saved.knock.contact_id || listed?.contact_id || (leadDoor ? saved.door.contact_ids[0] || "" : "");
     await emitCanvassingEvent(ctx, "canvassing.knock.recorded", saved.door, {
       knock_id: saved.knock.id, user_id: saved.knock.user_id, outcome_id: saved.knock.outcome_id, outcome_label: outcome.label, contact: outcome.contact,
       lead_eligible: outcome.lead_eligible, appointment: outcome.appointment, do_not_knock: outcome.do_not_knock, contact_id: contactId,
@@ -388,7 +391,7 @@ export async function recordKnock(ctx: PlatformAuthContext, branchId: string, in
       door_kind: leadDoor ? "lead" : "cold", lead_project_id: saved.knock.lead_project_id, list_id: saved.knock.list_id, list_ids: listIds,
       // What the lead's history (the project's and the contact's Activity) reads for an event it has no words of its own for.
       summary: `Door knock: ${outcome.label}`
-    }, `canvassing.knock.recorded:${saved.knock.id}`);
+    }, `canvassing.knock.recorded:${saved.knock.id}`, saved.knock.lead_project_id);
   }
   return { door: publicDoor(saved.door, config), knock: publicKnock(saved.knock), duplicate: saved.duplicate };
 }
