@@ -183,6 +183,11 @@ What the code settled beyond the first draft of this contract (2026-12-04):
 
 ## Messaging actions (`text`, `email`, `direct_mail`)
 
+**Since 2026-12-15 `text` and `email` open a [blast](blasts.md)** (`libraries/blast/blast.js`
+registers both handlers over the ones below): an agentic flow with who gets it (left out by
+reason, untickable), the message with the agent, now or a time, and progress. It sends
+through the same writers described here. `messaging.js` keeps Past sends and `direct_mail`.
+
 Browser: `public/libraries/list-actions/messaging.js` registers the three handlers; its
 sheet is its own (`messaging.css`), because a click outside must never throw a message
 away. Server: `public/v1/comms/list-messaging.ts`, routes in `list-messaging-api.ts`
