@@ -366,6 +366,8 @@
 .crm-ov-bseg.is-slim .crm-ov-bd.is-outcome .crm-ov-bd-stats>b{font-size:14px}
 .crm-ov-bd.is-outcome .crm-ov-bd-list{min-height:0;border-top-color:color-mix(in srgb,var(--stage-color) 18%,transparent)}
 .crm-ov-bd.is-outcome.is-selected{box-shadow:0 0 0 2px var(--stage-color)}
+/* An opened pipeline's outcome that a hovered exit above stands for (and the other way round). */
+.crm-ov-bd.is-echo{box-shadow:0 0 0 2px var(--stage-color),0 0 0 5px color-mix(in srgb,var(--stage-color) 22%,transparent)}
 /* The end of the line: a board no arrow leaves closes on a thick right edge in its colour. */
 .crm-ov-bd.is-end{border-right:4px solid var(--stage-color,#667085)}
 .crm-ov-bd-cont{display:flex;align-items:center;gap:4px;margin-top:1px;font-size:11px;font-weight:600;color:var(--fm-text-muted,#667085);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
@@ -989,7 +991,7 @@
     const GLIDE = { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' };
     let boardMode = false, autoRows = [], plans = [], drawnArrows = '', moving = false, least = 0;
     // Each edge's own whole line (the router's `edges`, and the open hand-off's carries): what a highlight draws.
-    let hotRoutes = [], hotId = '';
+    let hotRoutes = [], hotId = '', hotLinks = [];
     // The phone layout: below PHONE_BELOW px of the widget's own width the boards run down the page (never the screen's
     // width: a narrow panel on a desktop gets it too). 16 px of hysteresis so a width on the line never flips it.
     let phoneMode = false;
@@ -1025,7 +1027,7 @@
       return list.sort((a, b) => deep(a) - deep(b) || bySourceCount(a, b));
     }
     /** How many rows the first level's source column has room for (Infinity: every source; fitBoards sets it). */
-    let srcRows = Infinity;
+    let srcRows = Infinity, srcBand = { key: '', band: 0 };
     // Grouped by where they go (routed or by default alike): a group says one place.
     const routeOf = (s) => { const to = obj(s.to); return `${text(to.kind)}|${text(to.id)}`; };
     /**
@@ -1479,7 +1481,18 @@
         // The source column: as many one-line rows (28 px and a gap) as its height holds; it gives rows up as soon as
         // they do not fit and takes them back only with 12 px to spare, so a size near the line never flips it.
         if (s.dataset.ovLevel === '0' && nSrc) {
-          const all = sourcesOf(levels()[0]?.p || {}, 0).length, avail = given || parseFloat(sc.getPropertyValue('--bd-h')) || 0;
+          // Its height is the whole row band it sits in: the lowest board or stack drawn beside it (any level in this row,
+          // a stack such as a form under First call included), never only the estimate for its own level.
+          const col = s.querySelector(':scope > .is-sources'), top = col.getBoundingClientRect().top;
+          let band = 0;
+          for (const [j, o] of segs.entries()) if (tops[j] === tops[i]) for (const c of o.querySelectorAll(':scope > .crm-ov-bcol:not(.is-sources)')) for (const b of c.children) band = Math.max(band, b.getBoundingClientRect().bottom - top);
+          // The boards beside them wrap with the column's width, so their band moves with the rows shown: for the same
+          // inputs (height, estimate, width, sources) the largest band seen holds, so one size never flips back and forth.
+          const all = sourcesOf(levels()[0]?.p || {}, 0).length, est = given || parseFloat(sc.getPropertyValue('--bd-h')) || 0;
+          const key = `${Math.round(est)}|${surface.clientWidth}|${all}|${segs.length}`;
+          if (srcBand.key !== key) srcBand = { key, band: 0 };
+          srcBand.band = Math.max(srcBand.band, Math.floor(band));
+          const avail = Math.max(est, srcBand.band);
           const fits = (margin) => Math.max(2, Math.floor((avail + 8 - margin) / 36)), shown = Math.min(srcRows, all);
           let next = fits(0) < shown ? fits(0) : fits(12) > shown ? fits(12) : srcRows;
           if (next >= all) next = Infinity;
@@ -1542,6 +1555,32 @@
       if (svg.getAttribute('height') !== String(tall)) svg.setAttribute('height', String(tall));
       const html = out.join('') + heads.join('');
       hotRoutes = routes;
+      // An opened pipeline's own outcomes and the exits of its hand-off board above are the same ends (/map `exits`: `via`
+      // and `to`, never names): each exit edge above paired with the outcome board below that it stands for.
+      const links = [];
+      for (let k = 0; k + 1 < lv.length && k + 1 < segs.length; k++) {
+        const up = lv[k].p, down = lv[k + 1].p, o = outcomesOf(up).find((x) => outcomeKey(x) === chain[k]); if (!o) continue;
+        const from = `oc:${PRE(k)}${o.id}`, below = outcomesOf(down), won = wonStageOf(down);
+        for (const x of arr(o.exits)) {
+          const to = obj(x.to), id = text(to.id), target = to.kind === 'stage' ? null : outcomesOf(up).find((y) => y.id === id);
+          const dest = to.kind === 'stage' ? (stageById(up, id) ? `st:${PRE(k)}${id}` : '') : target ? `oc:${PRE(k)}${target.id}` : '';
+          if (!dest) continue;
+          const pipe = to.kind === 'stage' ? text(up.template_id) : target?.kind === 'pipeline' ? text(target.pipeline_id) : '';
+          const match = x.via === 'lost' ? below.filter((b) => b.kind === 'lost' || b.kind === 'cancelled')
+            : x.via === 'won' ? below.filter((b) => b.kind === 'won')
+            : below.filter((b) => b.kind === 'pipeline' && pipe && text(b.pipeline_id) === pipe);
+          const keys = match.map((b) => `oc:${PRE(k + 1)}${b.id}`);
+          if (x.via === 'won' && won) keys.push(`st:${PRE(k + 1)}${won.id}`);
+          for (const lower of keys) links.push({ from, to: dest, lower });
+        }
+      }
+      hotLinks = links;
+      // Each outcome below names the exit lines above it stands for (`data-ov-echo`, "from>to" …), written only when changed.
+      const echoes = new Map(); for (const l of links) echoes.set(l.lower, [...(echoes.get(l.lower) || []), `${l.from}>${l.to}`]);
+      for (const el of surface.querySelectorAll('[data-ov-board]')) {
+        const want = (echoes.get(el.dataset.ovBoard) || []).join(' ');
+        if ((el.getAttribute('data-ov-echo') || '') !== want) { if (want) el.setAttribute('data-ov-echo', want); else el.removeAttribute('data-ov-echo'); }
+      }
       if (html !== drawnArrows || svg.querySelectorAll(':scope > path').length !== out.length + heads.length) {
         svg.innerHTML = html; drawnArrows = html;
         // The highlight follows a redraw (its lines are drawn again from the new routes).
@@ -1582,7 +1621,13 @@
       const svg = host.querySelector('.crm-ov-boards > .crm-ov-arrows'); if (!svg) return;
       if (id === hotId) return; hotId = id;
       svg.querySelector(':scope > .crm-ov-hot')?.remove();
-      const R = Router(), mine = id ? hotRoutes.filter((e) => e.from === id || e.to === id) : [];
+      // Its own edges; an opened pipeline's outcome also lights the exit line above it stands for, and an exit's line or
+      // its ends above mark the outcome below ("echo").
+      const R = Router(), up = new Set(hotLinks.filter((l) => l.lower === id).map((l) => `${l.from}>${l.to}`));
+      const mine = id ? hotRoutes.filter((e) => e.from === id || e.to === id || up.has(`${e.from}>${e.to}`)) : [];
+      const echo = new Set(id ? hotLinks.filter((l) => l.from === id || l.to === id || l.lower === id).map((l) => l.lower).filter((k) => k !== id) : []);
+      for (const el of host.querySelectorAll('.crm-ov-bd.is-echo')) if (!echo.has(el.dataset.ovBoard)) el.classList.remove('is-echo');
+      for (const key of echo) host.querySelector(`.crm-ov-boards [data-ov-board="${CSS.escape(key)}"]`)?.classList.add('is-echo');
       if (mine.length && R) {
         const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('class', 'crm-ov-hot is-hot');
         g.innerHTML = mine.map((e) => `<path class="crm-ov-bedge is-${e.weight || 'order'}${e.carry ? ' is-carry' : ''}" d="${e.d}" style="stroke:${e.color}" data-from="${escHtml(e.from)}" data-to="${escHtml(e.to)}"/>`).join('') + mine.map((e) => `<path class="crm-ov-bhead" d="${R.headPath(e.head)}" style="fill:${e.head.color || e.color}" data-to="${escHtml(e.to)}"/>`).join('');
@@ -2026,7 +2071,7 @@
       if (expand) { const [k, ...rest] = expand.dataset.ovExpand.split('|'); choose(Number(k), rest.join('|')); return; }
       // An automation row opens it in the automation editor (read only without edit rights).
       const row = event.target.closest('[data-ov-auto]'), rec = row && autoRows[Number(row.dataset.ovAuto)];
-      if (rec && text(rec.a?.ref)) { openEditor({ ref: text(rec.a.ref) }, rec.a, !canEdit(rec.p)); return; }
+      if (rec && text(rec.a?.ref)) { openEditor({ ref: text(rec.a.ref) }, rec.a); return; }
       if (event.target.closest('.fm-stage-menu')) return;
       // A board opens its popover (a stage, an outcome or hand-off, a lead source).
       const board = boardOf(event);
@@ -2075,7 +2120,7 @@
       if (!opened) { el.classList.remove('is-open'); return; }
       body.addEventListener('click', (e) => {
         const row = e.target.closest('[data-ov-pop-auto]'), rec = row && rows[Number(row.dataset.ovPopAuto)];
-        if (rec && text(rec.a?.ref)) { closeBoardPop(); openEditor({ ref: text(rec.a.ref) }, rec.a, !canEdit(rec.p)); return; }
+        if (rec && text(rec.a?.ref)) { closeBoardPop(); openEditor({ ref: text(rec.a.ref) }, rec.a); return; }
         const show = e.target.closest('[data-ov-pop-rows]');
         if (show) { const [field, value, label] = JSON.parse(show.dataset.ovPopRows); closeBoardPop(); ctx.showRows?.({ field, value, label }); return; }
         if (e.target.closest('[data-ov-pop-lost]')) { closeBoardPop(); ctx.showLost?.(); return; }
@@ -2135,7 +2180,7 @@
       const english = members.length ? `<ul class="crm-ov-pop-list">${members.map(memberHtml).join('')}</ul><p class="crm-ov-pop-note">${esc(L('ov_pop_go_to', 'Their leads go to {where}.', { where }))}</p>`
         : `<p class="crm-ov-pop-note">${esc(s.entry ? L('ov_pop_entry', 'Every lead that no routing rule sends elsewhere starts here.') : s.routed ? L('ov_pop_routed_to', 'A routing rule sends its leads to {where}.', { where }) : L('ov_pop_default_to', 'Its leads go to {where}, as every lead does by default.', { where }))}</p>`;
       const ref = obj(s.routing_ref), AE = window.FirstMateAutomationEditor, live = !!text(ref.source_id) && !!AE?.mount;
-      const formFor = (at, sourceId) => { try { popForm = AE.mount(at, { compact: true, agent: false, target: { source_id: sourceId }, organizationId: ctx.orgId, readOnly: !canEdit(p), onSaved: () => ctx.reloadMap?.() }); return true; } catch (error) { console.warn('[crm overview] lead routing form', error); return false; } };
+      const formFor = (at, sourceId) => { try { popForm = AE.mount(at, { compact: true, agent: false, target: { source_id: sourceId }, organizationId: ctx.orgId, onSaved: () => ctx.reloadMap?.() }); return true; } catch (error) { console.warn('[crm overview] lead routing form', error); return false; } };
       // A folded source: its routing in place of the list, with a way back to the list.
       const folded = !live && members.some(refOf) && !!AE?.mount ? (body) => {
         const area = body.querySelector('.crm-ov-pop-body'); if (!area) return;
@@ -2353,13 +2398,13 @@
       return `<div class="crm-ov-bd is-draft${busy ? ' is-pending' : ''}" data-ov-stage="__draft" data-ov-board="st:${esc(PRE(k))}__draft" style="--stage-color:${esc(safeColor(d.color))}"><div class="crm-ov-bd-head is-edit"><span class="crm-ov-bd-title"><input class="crm-ov-bd-name" data-ov-draft-name value="${esc(d.title)}" placeholder="${esc(L('ov_stage_name', 'Stage name'))}" aria-label="${esc(L('ov_stage_name', 'Stage name'))}" spellcheck="false"${busy ? ' readonly' : ''}></span>${d.phase === 'name' ? `<span class="crm-ov-swatches">${swatches}</span>` : ''}</div>${editStateHtml(s, k)}</div>`;
     }
     /** The automation editor (automation-editor.js), for a stage or one automation; the map is read again after a save. */
-    function openEditor(target, entry, readOnly = false){
+    function openEditor(target, entry){
       const AE = window.FirstMateAutomationEditor;
       if (!AE?.open) { ctx.openAutomations?.(target.ref ? {} : { template_id: target.scope_template_id, stage_id: target.stage_id }); return; }
-      // readOnly unless the map says this person may edit the pipeline (manage_company_settings, as the editor's Save).
+      // Whether this person may change it is the editor's own server reads (manage_company_settings), never edit mode.
       // A save that changed a pipeline on screen joins the undo stack (its revision before and after).
       const before = new Map(allPipelines().map((x) => [text(x.template_id), Number(x.revision) || 0]));
-      AE.open({ organizationId: ctx.orgId, target, ...(entry ? { entry } : {}), readOnly, onSaved: () => reread().then(() => {
+      AE.open({ organizationId: ctx.orgId, target, ...(entry ? { entry } : {}), onSaved: () => reread().then(() => {
         for (const x of allPipelines()) { const was = before.get(text(x.template_id)); if (was && Number(x.revision) > was) remember(text(x.template_id), was, Number(x.revision), ctx.L('ov_did_automation', 'Changed automations')); }
       }) });
     }

@@ -21,7 +21,7 @@ let bigCounts = false;
 let SOURCE_COUNT = 8, sourceTotal = 0;
 /** Edit mode in the harness's map: `editable`, two parallel stages, stages the stubbed stage writer added; its calls.
  * handoffs: how many hand-off boards the sales pipeline has (3 without extra exits). */
-const EDIT = { editable: false, parallel: false, added: [], calls: [], handoffs: 3, fail: '', revision: 5, restores: [], restoreFail: '', impact: null };
+const EDIT = { editable: false, parallel: false, added: [], calls: [], handoffs: 3, fail: '', revision: 5, restores: [], restoreFail: '', impact: null, links: false };
 /**
  * The Pipeline widget's "Open hand-offs" choice, through its ⋯ menu (a section like Style and Size); returns the
  * section's items as [label, hint].
@@ -189,6 +189,15 @@ function withHandoffs(raw) {
   const install = Object.assign(linked('test_install', 'Install', ['Order', 'Install', 'Inspect']), { color: '#dc2626', icon: 'fa-house-chimney' }), warranty = linked('test_warranty', 'Warranty', ['Registered', 'Claim']);
   install.exits.push({ from: install.stages[2].id, to: { kind: 'pipeline', id: 'test_warranty', label: 'Starts “Warranty”' }, refs: [], label: 'Starts Warranty' });
   warranty.exits.push({ from: warranty.stages[1].id, to: { kind: 'pipeline', id: scope.template_id, label: 'Starts “Sales”' }, refs: [], label: 'Starts Sales' });
+  // EDIT.links: the Install hand-off as the server sends it, with where its pipeline ends on this map (`exits`: Service,
+  // Lost), and Install's own ends to match (a hand-off to Service, a lost exit).
+  if (EDIT.links) {
+    const lostId = (scope.outcomes.find((o) => o.kind === 'lost') || {}).id || 'lost';
+    scope.outcomes.push({ id: 'oc_install', kind: 'pipeline', pipeline_id: 'test_install', label: 'Starts “Install”', count: 2, value_cents: 0, from: [scope.stages[scope.stages.length - 1].id], auto_from: [], refs: [], automation_list: [],
+      exits: [{ to: { kind: 'outcome', id: 'pipeline:test_service' }, via: 'handoff', label: 'Service' }, { to: { kind: 'outcome', id: lostId }, via: 'lost', label: 'Lost' }] });
+    install.exits.push({ from: install.stages[1].id, to: { kind: 'pipeline', id: 'test_service', label: 'Starts “Service”' }, refs: [], label: 'Starts Service' });
+    install.exits.push({ from: install.stages[0].id, to: { kind: 'lost', label: 'Lost' }, refs: [], label: 'Lost' });
+  }
   map.linked = [...(map.linked || []), install, linked('test_service', 'Service', ['Visit', 'Report']), warranty];
   return JSON.stringify(map);
 }
@@ -1084,7 +1093,7 @@ test('the pipeline boards: hovering a board highlights exactly its own whole lin
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   const TILE = '.fmd-tile[data-kind="pipeline"]';
   try {
-    Object.assign(EDIT, { editable: false, parallel: false, added: [], calls: [] });
+    Object.assign(EDIT, { editable: false, parallel: false, added: [], calls: [], links: true });
     const { page, errors } = await openPage(browser, { width: 2000, height: 1150 }, HARNESS, { boards: true });
     await pickView(page, 'Pipeline');
     await page.waitForSelector('.crm-board');
@@ -1098,6 +1107,11 @@ test('the pipeline boards: hovering a board highlights exactly its own whole lin
       // What is drawn: a base line's data-from lists every source it carries into data-to.
       const want = new Set();
       for (const p of svg.querySelectorAll(':scope > path.crm-ov-bedge')) for (const f of String(p.dataset.from).split(' ').filter(Boolean)) if (f === id || p.dataset.to === id) want.add(`${f}>${p.dataset.to}`);
+      // An opened pipeline's outcome also lights the exit lines above it stands for; those ends above mark it.
+      const me = surface.querySelector(`[data-ov-board="${CSS.escape(id)}"]`);
+      for (const e of String(me?.dataset.ovEcho || '').split(' ').filter(Boolean)) want.add(e);
+      const echoWant = [...surface.querySelectorAll('[data-ov-echo]')].filter((el) => el !== me && el.dataset.ovEcho.split(' ').some((e) => e.startsWith(`${id}>`) || e.endsWith(`>${id}`) || me?.dataset.ovEcho?.split(' ').includes(e))).map((el) => el.dataset.ovBoard).sort();
+      const echoGot = [...surface.querySelectorAll('.crm-ov-bd.is-echo')].map((el) => el.dataset.ovBoard).sort();
       const g = svg.querySelector(':scope > .crm-ov-hot'), lines = g ? [...g.querySelectorAll('.crm-ov-bedge')] : [], heads = g ? [...g.querySelectorAll('.crm-ov-bhead')] : [];
       const got = new Set(lines.map((p) => `${p.dataset.from}>${p.dataset.to}`));
       const S = surface.getBoundingClientRect(), box = (key) => { const el = surface.querySelector(`[data-ov-board="${CSS.escape(key)}"]`); if (!el) return null; const r = el.getBoundingClientRect(); return { l: r.left - S.left, t: r.top - S.top, r: r.right - S.left, b: r.bottom - S.top }; };
@@ -1123,7 +1137,7 @@ test('the pipeline boards: hovering a board highlights exactly its own whole lin
         }
       });
       const last = svg.lastElementChild === g;
-      return { want: [...want].sort(), got: [...got].sort(), bad, last: !g || last, dim: svg.classList.contains('has-hot') === !!lines.length };
+      return { want: [...want].sort(), got: [...got].sort(), bad, last: !g || last, dim: svg.classList.contains('has-hot') === !!lines.length, echoWant, echoGot };
     }, id);
     const boards = async () => page.locator(`${TILE} .crm-ov-bseg:not(.is-gone) [data-ov-board]`).evaluateAll((els) => els.map((e) => e.dataset.ovBoard));
     const hoverAll = async () => {
@@ -1135,6 +1149,7 @@ test('the pipeline boards: hovering a board highlights exactly its own whole lin
         assert.deepEqual(r.got, r.want, `${id}: the lines lit are its own`);
         assert.deepEqual(r.bad, [], `${id}: each lit line whole, with its head, never running back`);
         assert.ok(r.last && r.dim, `${id}: drawn above every other line`);
+        assert.deepEqual(r.echoGot, r.echoWant, `${id}: the outcomes below its lines stand for are marked`);
       }
       await page.mouse.move(2, 2); await page.waitForTimeout(60);
       assert.equal(await page.locator(`${TILE} .crm-ov-hot`).count(), 0, 'leaving takes the highlight away');
@@ -1144,11 +1159,18 @@ test('the pipeline boards: hovering a board highlights exactly its own whole lin
     const second = page.locator(`${TILE} .crm-ov-bseg[data-ov-level="0"] .crm-ov-bd[data-ov-stage]`).nth(1);
     await second.hover({ force: true, position: { x: 10, y: 8 } });
     await shot(page, 'boards-hover-stage');
-    // With a hand-off open, its carried lines too.
-    const go = page.locator(`${TILE} .crm-ov-bseg[data-ov-level="0"] [data-ov-expand]`).first();
-    if (await go.count()) { await go.click(); await page.waitForSelector(`${TILE} .crm-ov-bseg[data-ov-level="1"]`, { timeout: 5000 }); await settle(page); await page.waitForTimeout(600); await hoverAll(); }
+    // With Install open: its carried lines, and its own ends paired with Install's exit lines above (Service, Lost).
+    await page.locator(`${TILE} .crm-ov-bseg[data-ov-level="0"] [data-ov-board="oc:oc_install"] [data-ov-expand]`).click();
+    await page.waitForSelector(`${TILE} .crm-ov-bseg[data-ov-level="1"]`, { timeout: 5000 }); await settle(page); await page.waitForTimeout(600);
+    const echoes = await page.locator(`${TILE} [data-ov-echo]`).evaluateAll((els) => els.map((el) => [el.dataset.ovBoard, el.dataset.ovEcho]).sort());
+    const ends = Object.fromEntries(echoes.map(([board, e]) => [/lost/.test(board) ? 'lost' : 'service', e]));
+    assert.ok(echoes.length === 2 && ends.service === 'oc:oc_install>oc:pipeline:test_service' && /^oc:oc_install>oc:.*lost$/.test(ends.lost || ''), `Install's ends below stand for its exit lines above: ${JSON.stringify(echoes)}`);
+    await hoverAll();
+    const below = echoes.find(([, e]) => /test_service/.test(e))[0];
+    await page.locator(`${TILE} [data-ov-board="${below}"]`).hover({ force: true, position: { x: 10, y: 8 } });
+    await shot(page, 'boards-hover-echo');
     assert.deepEqual(errors, []);
-  } finally { await browser.close(); }
+  } finally { EDIT.links = false; await browser.close(); }
 });
 
 test('the pipeline boards: a click opens a board\'s popover', async () => {
@@ -1344,6 +1366,25 @@ test('the pipeline boards: sources fit, colours, Pipeline alone fills and stacks
       if (n === 3) assert.equal(s.rows, 3, 'three sources: three rows');
       if (n === 15) {
         assert.ok(s.groups + s.more > 0, `fifteen sources fold into groups or "+N more": ${JSON.stringify(s)}`);
+        // They fold only when one more row would not fit the row band (the lowest board or stack beside them).
+        const fit = await page.locator(`${TILE} .crm-ov-bseg[data-ov-level="0"]`).evaluate((seg) => {
+          const col = seg.querySelector(':scope > .is-sources'), top = col.getBoundingClientRect().top;
+          let band = 0; for (const c of seg.querySelectorAll(':scope > .crm-ov-bcol:not(.is-sources)')) for (const b of c.children) band = Math.max(band, b.getBoundingClientRect().bottom - top);
+          return { band: Math.floor(band), rows: col.querySelectorAll('.crm-ov-src').length };
+        });
+        assert.ok(fit.rows * 36 - 8 <= fit.band + 1 && (fit.rows + 1) * 36 - 8 > fit.band, `as many rows as the band holds: ${JSON.stringify(fit)}`);
+        // A board drawn taller than its level's estimate (BBB's Appointment, a stack under First call): the sources take
+        // the room it makes.
+        await page.addStyleTag({ content: `.crm-ov-bseg[data-ov-level="0"] > .crm-ov-bcol:not(.is-sources) > .crm-ov-bd[data-ov-board^="st:"]{min-height:${fit.band + 150}px}` });
+        await page.setViewportSize({ width: 1601, height: 700 }); await page.waitForTimeout(900);
+        const tall = await page.locator(`${TILE} .crm-ov-bseg[data-ov-level="0"]`).evaluate((seg) => {
+          const col = seg.querySelector(':scope > .is-sources'), top = col.getBoundingClientRect().top;
+          let band = 0; for (const c of seg.querySelectorAll(':scope > .crm-ov-bcol:not(.is-sources)')) for (const b of c.children) band = Math.max(band, b.getBoundingClientRect().bottom - top);
+          return { band: Math.floor(band), rows: col.querySelectorAll('.crm-ov-src').length };
+        });
+        assert.ok(tall.rows > fit.rows && tall.rows * 36 - 8 <= tall.band + 1 && 15 * 36 - 8 > tall.band, `a taller row band shows more sources, folding only what does not fit: ${JSON.stringify({ fit, tall })}`);
+        await shotTile(page, 'boards-sources-band');
+        await page.setViewportSize({ width: 1600, height: 700 }); await page.waitForTimeout(600);
         // An overflow row leads with "+N more" (N its sources), never with a source's name.
         const folded = await page.locator(`${TILE} .crm-ov-src.is-more .crm-ov-src-title, ${TILE} .crm-ov-src.is-group .crm-ov-src-title`).allInnerTexts();
         assert.ok(folded.length && folded.every((t) => /^\+\d+ more( → .+)?$/.test(t.trim())), `overflow rows read "+N more": ${JSON.stringify(folded)}`);

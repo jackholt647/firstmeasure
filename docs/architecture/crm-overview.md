@@ -474,7 +474,8 @@ was there before it. `GET /v1/crm/organizations/:orgId/config/:kind/versions` an
   stands for it (or a source routes to new leads). Linked levels have none. Sources are in one order in every form
   (full, one line, grouped): most leads first, ties by label, "Other" and "No source" by their count like any other;
   only "+N more" is always last (Jack, 2026-12-15). Sources never make the widget scroll
-  (Jack, 2026-12-15); while they do not fit the column's height, in this order:
+  (Jack, 2026-12-15); while they do not fit the height of the row band they sit in (the lowest board or stack drawn
+  beside them, in any level of that row, never only their own level's estimate; Jack, 2026-12-15), in this order:
   1. each goes to one line (icon, label, count; 28 px);
   2. the largest stay one per row at the top and the rest are grouped by where they go (same `to`, routed or by default alike) at
      the bottom, one row and one arrow each, read "+3 more → First call" (always "+N more" first, never a source's name; muted and dotted, a stacked icon, the lead total on the right);
@@ -633,6 +634,13 @@ or out, again as a whole line with its own head in a layer above every other lin
 from the router's `edges` (`flow-router.js`): each edge's own path from its source to its head, cut to its part of any
 shared trunk, spine or lane, with no repeated or backtracking points. The drawn trunks are never recoloured in place, so
 a highlight never lights another board's line or stops where it passes under one.
+
+An opened pipeline's own ends are the exits of its hand-off board above (Jack, 2026-12-15): hovering Insurance claim's
+Roofing hand-off below also lights the Insurance claim → Roofing line above, and hovering that line's ends above marks
+the Roofing outcome below (`is-echo`). They are paired from the hand-off's `/map` `exits` (`via`, `to`), never by name:
+a `handoff` exit with the outcome below that starts the same pipeline, a `lost` exit with Lost (or Cancelled), a `won`
+exit with the won stage or Won. Each outcome lists the lines it stands for in `data-ov-echo`; any depth of opened
+pipelines pairs level by level.
 
 **The end of the line.** A stage or outcome board that no drawn arrow leaves closes on a thick right edge in its own
 colour, titled "End of the line" (Lost, the won stage, a hand-off whose pipeline finishes there, `closes`, and any stage
