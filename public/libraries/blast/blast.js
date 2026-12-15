@@ -245,6 +245,9 @@
 .fmbl-error{font-size:12.5px;color:#b42318;margin:0}
 .fmbl-foot{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
 .fmbl-foot .fmbl-grow{flex:1}
+/* The send and confirm buttons stay in sight wherever the form scrolls (the conversation on a phone, the pane beside it on a
+   desktop): pinned to the bottom of the scroller, on the form's own surface so nothing behind them shows through. */
+.fmbl-dock{position:sticky;bottom:0;z-index:2;display:flex;flex-direction:column;gap:8px;padding:10px 0 12px;background:var(--bl-surface-c);box-shadow:0 -10px 12px -12px rgba(16,24,40,.35)}
 .fmbl-confirm{border:1px solid color-mix(in srgb,var(--bl-accent-c) 40%,var(--bl-line-c));background:color-mix(in srgb,var(--bl-accent-c) 5%,var(--bl-surface-c))}
 .fmbl-confirm h4{margin:0;font-size:15px}
 .fmbl-bar{height:8px;border-radius:999px;background:var(--bl-line-c);overflow:hidden;display:flex}
@@ -387,16 +390,16 @@
       const n = included().length, later = state.when.mode === 'later';
       if (state.phase === 'confirm') {
         const at = later ? dateTime(new Date(Date.parse(state.when.at)).toISOString()) : '';
-        return `<section class="fmbl-card fmbl-confirm" data-bl-confirm role="group" aria-labelledby="fmblConfirm">
+        return `<div class="fmbl-dock"><section class="fmbl-card fmbl-confirm" data-bl-confirm role="group" aria-labelledby="fmblConfirm">
           <h4 id="fmblConfirm">${esc(later ? (isSms ? L('confirm_sms_later', 'Text {people} on {time}?', { people: people(n), time: at }) : L('confirm_email_later', 'Email {people} on {time}?', { people: people(n), time: at })) : (isSms ? L('confirm_sms', 'Text {people} now?', { people: people(n) }) : L('confirm_email', 'Email {people} now?', { people: people(n) })))}</h4>
           <p class="fmbl-note">${esc(L('confirm_note', 'Once it starts it cannot be taken back.'))}</p>
           ${state.sendError ? `<p class="fmbl-error" role="alert" data-bl-send-error>${esc(state.sendError)}</p>` : ''}
           <div class="fmbl-foot"><button type="button" class="fmbl-btn" data-bl-back>${esc(L('back', 'Back'))}</button><button type="button" class="fmbl-btn is-primary" data-bl-go>${esc(later ? L('go_schedule', 'Yes, schedule it') : L('go_send', 'Yes, send it'))}</button></div>
-        </section>`;
+        </section></div>`;
       }
       if (state.phase === 'sending') return `<section class="fmbl-card" data-bl-progress aria-live="polite"><p class="fmbl-progress">${esc(L('starting', 'Starting…'))}</p></section>`;
       if (state.phase === 'done') return progressHtml();
-      return `${state.error ? `<p class="fmbl-error" role="alert" data-bl-error>${esc(state.error)}</p>` : ''}<div class="fmbl-foot"><span class="fmbl-grow"></span><button type="button" class="fmbl-btn is-primary" data-bl-send ${n ? '' : 'disabled'}>${esc(later ? L('schedule_for', 'Schedule for {people}', { people: people(n) }) : (isSms ? L('text_people', 'Text {people}', { people: people(n) }) : L('email_people', 'Email {people}', { people: people(n) })))}</button></div>`;
+      return `<div class="fmbl-dock">${state.error ? `<p class="fmbl-error" role="alert" data-bl-error>${esc(state.error)}</p>` : ''}<div class="fmbl-foot"><span class="fmbl-grow"></span><button type="button" class="fmbl-btn is-primary" data-bl-send ${n ? '' : 'disabled'}>${esc(later ? L('schedule_for', 'Schedule for {people}', { people: people(n) }) : (isSms ? L('text_people', 'Text {people}', { people: people(n) }) : L('email_people', 'Email {people}', { people: people(n) })))}</button></div></div>`;
     }
     function progressHtml(){
       const launched = state.launched, p = state.progress;
