@@ -95,6 +95,15 @@
 .cv-pill:focus-within{box-shadow:0 0 0 2px rgba(var(--primary-rgb,217,48,37),.3)}
 .cv-pill.is-on{border-color:color-mix(in srgb,var(--primary,#d93025) 45%,transparent);background:rgba(var(--primary-rgb,217,48,37),.08);color:var(--primary-readable,var(--primary,#d93025))}
 .cv-pill.is-on>i:first-child,.cv-pill.is-on .cv-pill-caret{color:inherit}
+/* GP-664: the pill's select is the shared select list (a bottom sheet on a phone); its button fills the pill. */
+.cv-pill .fm-select-list{align-self:stretch;min-width:0;margin:0 -10px}
+.cv-pill .fm-select-list-trigger{min-height:0;height:100%!important;padding:0 10px;gap:6px;border:0!important;border-radius:999px!important;background:transparent;color:inherit;font-family:inherit!important;font-size:12px;font-weight:700}
+.cv-pill .fm-select-list-trigger:focus-visible{outline:0}
+.cv-pill .fm-select-list-trigger>i:first-child{color:var(--fm-text-3,#98a2b3);font-size:11px}
+.cv-pill.is-on .fm-select-list-trigger>i:first-child,.cv-pill.is-on .fm-select-list-chevron{color:inherit}
+.cv-pill .fm-select-list-value{max-width:150px}
+.cv-pill .fm-select-list-chevron{width:9px;height:9px;color:var(--fm-text-3,#98a2b3)}
+.cv-pill .fm-select-list-menu{font-weight:400}
 
 /* The doors in view, grouped by outcome */
 .cv-list-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 16px 4px;color:var(--fm-text-3,#667085);font-size:11px;font-weight:800}
