@@ -87,7 +87,12 @@ function server({ instances = 3, inventory = 200, conversation = 200 } = {}){
       if (p === '/v1/scopes/organizations/org_test/branches/default/templates/tpl_sales/instances') return json(200, { ok: true, open_instances: instances, needing_update: 1, instances: Array.from({ length: instances }, (_, i) => ({ plan_id: 'p' + i, title: 'Lead ' + (i + 1) })) });
       if (p === '/v1/work/organizations/org_test/branches/default/automation-rules') return json(200, { rules: [], revision: 1 });
       if (p === '/v1/automations/organizations/org_test/inventory/A-X1') return inventory === 200 ? json(200, { entry: ENTRY }) : json(inventory, { error: 'automations_denied' });
-      if (p === '/v1/automations/organizations/org_test/inventory') return json(200, { entries: [{ ...ENTRY, ref: 'A-NEW1', edit: { ...ENTRY.edit, crm_automation_id: '__any__' } }] });
+      if (p === '/v1/automations/organizations/org_test/inventory') {
+        // As on a pipeline that is switched off: its automations are inactive, listed only with include_inactive.
+        if (url.searchParams.get('include_inactive') !== '1') return json(200, { entries: [] });
+        const marks = JSON.stringify(template.definition || {}).match(/"crm_automation":\{"id":"([^"]+)"/g) || [];
+        return json(200, { entries: marks.map((m, i) => ({ ...ENTRY, ref: 'A-NEW' + (i + 1), enabled: false, edit: { ...ENTRY.edit, crm_automation_id: m.match(/"id":"([^"]+)"/)[1] } })) });
+      }
       return json(404, { error: 'not_found' });
     }
   };
@@ -173,6 +178,7 @@ test('create with the agent on: the form is in the conversation, a preset fills 
     assert.equal(result.pushed, false);
     assert.equal(result.template_id, 'tpl_sales');
     assert.equal(result.stage_id, 'proposal');
+    assert.match(result.ref, /^A-NEW\d$/, 'the saved automation is found in the inventory, inactive or not');
     // The person says it in the conversation, so the agent knows.
     await page.waitForFunction(() => window.__sent.some((body) => /saved it/i.test(body.message)));
   });
