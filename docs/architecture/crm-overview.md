@@ -262,6 +262,11 @@ above stays. Nothing is per trade or per organization; it comes from the scopes,
   template's name, `from` the stages that start it, usually the won stage) counts the view's rows in that pipeline,
   like a linked pipeline. A move back to new leads is not an end and is only in `exits`. `lost` and `exits` are
   unchanged (the lane still counts every loss; the won exit stays in `exits`).
+- **Projects views** (`collection: "projects"`) are drawn like leads: the scope templates in the view's filter, else
+  those its rows are in (production pipelines such as Roofing, Gutters, Siding included), with project counts per
+  stage, the same colours, icons and automation lists. They show where work is, not how a sale ends: no `sources`, no
+  Lost lane and no won, lost or cancelled outcomes (a pipeline's last stage is just its end); hand-offs stay, and a
+  sales scope keeps its `won_stage_id`. `entry` counts projects whose `phase` is `new_lead`.
 - **An arrow is not an automation** (Jack, 2026-12-14). An entry whose only effect is a move the map draws
   (starting a scope, moving to a stage or on, marking won or lost, a trigger finishing work, setting a board's field:
   `crm/map.ts listedEntry`) is that arrow: it is in no `automation_list` and not in `automations.total`/`by_topic`

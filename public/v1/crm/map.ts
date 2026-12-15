@@ -320,7 +320,8 @@ function scopePipeline(template: JsonObject, rows: CrmRow[], entries: Automation
   const order: MapEdge[] = stages.flatMap(stage => (deps.get(text(stage.id)) || []).map(dep => ({ from: rowId(dep), to: rowId(text(stage.id)), kind: "order" as const, refs: [], label: "" })));
   const byStage = new Map<string, CrmRow[]>();
   for (const row of rows) if (text(row.scope_template_id) === templateId) byStage.set(text(row.stage_id), [...(byStage.get(text(row.stage_id)) || []), row]);
-  const newLeads = rows.filter(row => !text(row.stage_id) && text(row.state) === "new_lead");
+  // Opportunities say `state`, projects `phase`.
+  const newLeads = rows.filter(row => !text(row.stage_id) && (text(row.state) === "new_lead" || text(row.phase) === "new_lead"));
   const look = templateLook(template, templateId);
   const wonPick = wonStageOf(stages, mine, (input.salesCategoryIds || []).includes(templateId));
   const wonStage = wonPick?.id || "";
@@ -346,7 +347,7 @@ function scopePipeline(template: JsonObject, rows: CrmRow[], entries: Automation
     entry: { count: newLeads.length, automations: entries.filter(entry => entry.group.kind === "new_leads").length, label: "New leads" },
     sources: sourceBoards(templateId, stages, column, rows, entries, input),
     outcomes: scopeOutcomes(template, stages, column, wonStage, won, mine, exits, rows, input),
-    ...(input.losses && (input.salesCategoryIds || []).includes(templateId)
+    ...(input.losses && input.collection === "opportunities" && (input.salesCategoryIds || []).includes(templateId)
       ? { lost: lostLane(templateId, stages.map(stage => text(stage.id)), input.losses, mine, input) } : {})
   };
 }
@@ -505,7 +506,10 @@ function scopeOutcomes(template: JsonObject, stages: JsonObject[], column: (id: 
     : kind === "pipeline" ? sum(rows.filter(row => text(row.scope_template_id) === id).map(row => ({ value_cents: Number(row.value_cents) || 0 })))
     : { count: 0, value_cents: 0 };
   // With a won stage the stage is the won end: no separate Won outcome.
-  const outcomes = exitOutcomes(exits, mine, input, measure, pipelineId).filter(item => !(wonStage && item.kind === "won"));
+  // A projects view shows where work is, not how sales end: a pipeline's last stage is just its end, so there are no
+  // won, lost or cancelled outcomes (no losses are read for it); hand-offs stay. A sales pipeline keeps its won stage.
+  const leads = input.collection === "opportunities";
+  const outcomes = exitOutcomes(exits, mine, input, measure, pipelineId).filter(item => !(wonStage && item.kind === "won") && (leads || item.kind === "pipeline" || item.kind === "field"));
   const windowDays = input.lostWindowDays ?? 30;
   const ensure = (kind: "won" | "lost", label: string) => {
     let outcome = outcomes.find(item => item.kind === kind);
@@ -519,9 +523,9 @@ function scopeOutcomes(template: JsonObject, stages: JsonObject[], column: (id: 
     }
     return outcome;
   };
-  if (!wonStage && (sales || outcomes.some(item => item.kind === "won"))) ensure("won", "Won");
-  if (sales || outcomes.some(item => item.kind === "lost")) ensure("lost", "Lost");
-  if (sales && cancelStages.length) {
+  if (leads && !wonStage && (sales || outcomes.some(item => item.kind === "won"))) ensure("won", "Won");
+  if (leads && (sales || outcomes.some(item => item.kind === "lost"))) ensure("lost", "Lost");
+  if (leads && sales && cancelStages.length) {
     const starting = mine.filter(entry => entry.actions.some(action => action.automation === input.rescissionAutomation));
     outcomes.push({
       id: `${pipelineId}>cancelled`, kind: "cancelled", label: "Cancelled", ...sum(losses.filter(isCancelled)),
@@ -614,7 +618,8 @@ function fieldPipeline(input: MapInput, key: string): MapPipeline | null {
 /** The map for one view's rows. Pure: everything it reads is in `input`. */
 export function buildCrmMap(input: MapInput): CrmMap {
   const pipelines: MapPipeline[] = [];
-  if (input.collection === "opportunities") {
+  // Projects are drawn like leads: the scopes their rows are in, stage by stage (production pipelines too).
+  if (input.collection === "opportunities" || input.collection === "projects") {
     const byId = new Map(input.templates.map(template => [text(template.id), template]));
     let ids = filteredTemplateIds(input.definition.filter).filter(id => byId.has(id));
     if (!ids.length) ids = [...new Set(input.rows.map(row => text(row.scope_template_id)).filter(id => byId.has(id)))];

@@ -305,6 +305,40 @@ test("outcomes: the won stage is the won end; lost before it; cancelled with a c
   assert.deepEqual(hidden.outcomes.map(o => [o.kind, o.count, o.refs.length, o.automation_list.length]), [["cancelled", 2, 0, 0], ["lost", 1, 0, 0], ["pipeline", 1, 0, 0]]);
 });
 
+test("a projects view draws the scopes its projects are in, production too, with no won or lost ends", async () => {
+  const sale = { ...template("sale", [stage("new"), stage("signed", ["new"])]), color: "#175cd3", icon: "fa-handshake" };
+  const roofing = { ...template("roofing", [stage("tear_off"), stage("install", ["tear_off"]), stage("done", ["install"])]), color: "#dc2626", icon: "fa-house-chimney" };
+  const gutters = template("gutters", [stage("hang")]);
+  const rows = [
+    { id: "p1", scope_template_id: "roofing", stage_id: "roofing:install", phase: "production", value_cents: 100 },
+    { id: "p2", scope_template_id: "roofing", stage_id: "roofing:install", phase: "production", value_cents: 200 },
+    { id: "p3", scope_template_id: "roofing", stage_id: "roofing:done", phase: "completed" },
+    { id: "p4", scope_template_id: "gutters", stage_id: "gutters:hang", phase: "production" },
+    { id: "p5", scope_template_id: "sale", stage_id: "sale:new", phase: "sale" },
+    { id: "p6", scope_template_id: "", stage_id: "", phase: "new_lead" }
+  ];
+  const entries = [
+    entry("P-won", { id: "pipeline:sale", stage_id: "signed" }, { moves: [{ from_stage_id: "signed", to: { kind: "won", label: "Won" } }] }),
+    entry("P-hand", { id: "pipeline:sale", stage_id: "signed" }, { moves: [{ from_stage_id: "signed", to: { kind: "pipeline", template_id: "roofing", label: "Starts" } }] }),
+    entry("P-lost", { id: "pipeline:roofing", stage_id: "install" }, { moves: [{ from_stage_id: "install", to: { kind: "lost", label: "Lost" } }] })
+  ];
+  const sources = [{ id: "web", label: "Website", channel: "web", active: true }];
+  const map = buildCrmMap(base({ collection: "projects", rows, templates: [sale, roofing, gutters], salesTemplateIds: ["sale"], salesCategoryIds: ["sale"], entries, sources,
+    losses: [{ plan_id: "x", project_id: "x", template_id: "sale", stage_id: "new", reason: "", value_cents: 0, at: "" }] }));
+  // The scopes the rows are in, in template order.
+  const { MAP_PALETTE } = await mapModule();
+  assert.deepEqual(map.pipelines.map(p => [p.template_id, p.icon]), [["sale", "fa-handshake"], ["roofing", "fa-house-chimney"], ["gutters", "fa-diagram-project"]]);
+  assert.deepEqual(map.pipelines.slice(0, 2).map(p => p.color), ["#175cd3", "#dc2626"]);
+  assert.ok(MAP_PALETTE.includes(map.pipelines[2]!.color));
+  const roof = map.pipelines.find(p => p.template_id === "roofing")!;
+  assert.deepEqual(roof.stages.map(s => [s.id, s.count, s.value_cents]), [["roofing:tear_off", 0, 0], ["roofing:install", 2, 300], ["roofing:done", 1, 0]]);
+  // A production pipeline ends at its last stage: no won, lost or cancelled, no won stage, no sources, no Lost lane.
+  assert.deepEqual([roof.outcomes, roof.won_stage_id, roof.sources, "lost" in roof], [[], undefined, [], false]);
+  // The sales scope keeps its won stage and its hand-off, without won or lost outcomes; new leads count by phase.
+  const selling = map.pipelines.find(p => p.template_id === "sale")!;
+  assert.deepEqual([selling.won_stage_id, selling.outcomes.map(o => [o.kind, o.pipeline_id]), selling.entry!.count, "lost" in selling], ["sale:signed", [["pipeline", "roofing"]], 1, false]);
+});
+
 test("which pipelines: the filter's, else the rows', else the sales pipelines", () => {
   const a = template("a", [stage("s1")]), b = template("b", [stage("s1")]), c = template("c", [stage("s1")]);
   const rows = [{ id: "p", scope_template_id: "b", stage_id: "b:s1" }];
