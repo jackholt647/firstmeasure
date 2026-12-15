@@ -28,7 +28,7 @@
 
   // The styles live in this file, so they are always the version of the code that draws them.
   const STYLES = `
-.crm-sch{display:flex;flex-direction:column;gap:8px;min-width:0}
+.crm-sch{display:flex;flex-direction:column;gap:8px;min-width:0;container:crm-sch/inline-size}
 .crm-sch-loading{margin:12px 0;text-align:center;color:var(--crm-muted,#667085);font-size:13px}
 .crm-sch-off{flex:none;padding:1px 6px;border-radius:99px;background:var(--fm-surface-muted,#f2f4f7);color:var(--crm-muted,#667085);font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.03em}
 .crm-sch-hint{margin:0;color:var(--crm-muted,#667085);font-size:12px}
@@ -101,6 +101,7 @@
 .crm-sch-row-text small{font-size:11.5px;color:var(--crm-muted,#667085);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* The card and the placement (drawn in a list-actions popover) */
+.crm-sch-form{container:crm-sch-form/inline-size}
 .crm-sch-card,.crm-sch-form{display:flex;flex-direction:column;gap:8px;font-size:12.5px;color:var(--crm-soft,#344054)}
 .crm-sch-card-head{display:flex;align-items:center;gap:8px;padding-right:22px}
 .crm-sch-card-head>i{color:var(--c,var(--primary-readable,#d93025))}
@@ -130,18 +131,22 @@
 .crm-sch-when{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr);gap:8px}
 .crm-sch-note{margin:0;color:var(--crm-muted,#667085);font-size:11.5px;line-height:1.4}
 .crm-sch-error{margin:0;color:#b42318;font-size:12px;font-weight:700}
-@container crm-ov (max-width:520px){
+/* The widget's own width (a phone, or a narrow tile): one day per row. */
+@container crm-sch (max-width:520px){
   .crm-sch-week{grid-template-columns:minmax(0,1fr)}
   .crm-sch-wday{flex-direction:row;align-items:flex-start;gap:8px;min-height:30px;padding:5px 26px 5px 0;border-left:0;border-top:1px solid var(--crm-line,#eaecf0)}
   .crm-sch-wday:first-child{border-top:0}
   .crm-sch-wday-head{flex:none;width:64px;padding-top:4px}
   .crm-sch-wday-items{flex:1}
   .crm-sch-add{opacity:1}
+}
+/* The header controls follow the dashboard's width; the form its own. */
+@container fmd (max-width:520px){
   .crm-sch-head .crm-sch-new{margin-left:2px}
   .crm-sch-head .crm-sch-new span{display:none}
   .crm-sch-head .crm-sch-new i{margin-right:0}
-  .crm-sch-when{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 }
+@container crm-sch-form (max-width:340px){.crm-sch-when{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 @media (prefers-reduced-motion:reduce){.crm-sch *{transition:none!important;animation:none!important}}
 `;
 
@@ -581,8 +586,11 @@
       const current = drag; drag = null;
       if (!current.moving) return;
       current.ghost?.remove(); current.chip.classList.remove('is-dragging'); current.over?.classList.remove('is-drop');
-      // A drag is not a click.
-      host.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); }, { capture: true, once: true });
+      // A drag is not a click. The browser sends a click after the drop only when it lands where it started, so the
+      // guard lives for this task only and never eats a later, real click.
+      const swallow = (e) => { e.stopPropagation(); e.preventDefault(); };
+      host.addEventListener('click', swallow, { capture: true, once: true });
+      setTimeout(() => host.removeEventListener('click', swallow, { capture: true }), 0);
       const item = current.item, target = current.over?.dataset.schDay;
       if (!item?.action || !target || target === dayKey(Date.parse(item.start_at))) return;
       const at = new Date(Date.parse(item.start_at));
