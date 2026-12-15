@@ -421,6 +421,31 @@
 .crm-ov-card-words ul{margin:0;padding-left:16px}
 .crm-ov-card-head .fam-marks{flex:none}
 @media (prefers-reduced-motion:reduce){.crm-ov-bd,.crm-ov-bedge,.crm-ov-bhead{transition:none}}
+/* The phone layout (widget narrower than 560 px): one column down the page, arrows top to bottom. */
+.crm-ov-phone{position:relative;display:flex;flex-direction:column;gap:28px;padding:2px 2px 8px 12px}
+.crm-ov-plevel{display:flex;flex-direction:column;gap:28px;position:relative;z-index:1}
+.crm-ov-prow{display:grid;grid-template-columns:repeat(var(--n,1),minmax(0,1fr));gap:8px;align-items:start}
+.crm-ov-phone .crm-ov-bd{flex:none;min-height:0;min-width:0}
+.crm-ov-phone .crm-ov-bd.is-thin .crm-ov-bd-list{display:none}
+.crm-ov-phone .crm-ov-bd.is-thin .crm-ov-bd-head,.crm-ov-phone .crm-ov-bd.is-outcome .crm-ov-bd-head{padding:6px 8px}
+.crm-ov-phone .crm-ov-bd-title{white-space:normal;overflow-wrap:break-word}
+.crm-ov-phone .crm-ov-prow[style*="--n:3"] .crm-ov-bd.is-outcome .crm-ov-bd-head{padding:6px 5px 6px 7px}
+.crm-ov-phone .crm-ov-prow[style*="--n:3"] .crm-ov-bd.is-outcome .crm-ov-bd-title{font-size:11px;gap:4px}
+.crm-ov-phone .crm-ov-bd-title>span{display:block;-webkit-line-clamp:unset;line-clamp:unset;overflow:visible;max-height:none}
+.crm-ov-phone>.crm-ov-arrows{position:absolute;left:0;top:0;pointer-events:none;overflow:visible;z-index:0}
+.crm-ov-pline{fill:none;stroke-width:1.6;stroke-linecap:round}
+.crm-ov-pline.is-manual,.crm-ov-pline.is-carry{stroke-dasharray:4 4}
+.crm-ov-phone .crm-ov-seam{margin:0}
+.crm-ov-psrc{border:1px dashed var(--crm-line-strong,#d0d5dd);border-radius:12px;padding:8px 10px;background:var(--fm-surface,#fff)}
+.crm-ov-psrc-group+.crm-ov-psrc-group{margin-top:10px;padding-top:8px;border-top:1px solid var(--crm-line,#eaecf0)}
+.crm-ov-psrc h6{display:flex;align-items:center;gap:6px;margin:0 0 4px;font-size:11.5px;font-weight:800;color:var(--crm-muted,#667085)}
+.crm-ov-psrc h6 b{margin-left:auto;color:var(--fm-text,#101828)}
+.crm-ov-psrc b .is-abbr{display:none}
+.crm-ov-psrc ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 14px}
+.crm-ov-psrc li button{display:flex;align-items:center;gap:6px;width:100%;border:0;background:none;font:inherit;font-size:13px;padding:4px 0;color:var(--fm-text,#101828);cursor:pointer;text-align:left;min-height:32px}
+.crm-ov-psrc li button>i{color:var(--crm-muted,#667085);font-size:11px;width:14px}
+.crm-ov-psrc li button>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crm-ov-psrc li button>b{font-variant-numeric:tabular-nums}
 /* Edit mode (docs/architecture/crm-overview.md "Editing a pipeline"): the dashboard's insertion look, on the boards. */
 .crm-ov-boards.is-editing .crm-ov-bcol{position:relative}
 .crm-ov-gap{position:absolute;top:0;bottom:0;right:100%;width:var(--gap-w,44px);z-index:3;display:flex;align-items:center;justify-content:center;border:0;padding:0;background:none;cursor:copy;--ov-accent:var(--primary-readable,var(--primary,#d93025))}
@@ -701,7 +726,7 @@
       // An exit's card opens to its left, level with it, so it never covers the exits (and their expand buttons) below;
       // anything else, or an exit with no room to its left, opens below.
       const beside = anchor.matches('[data-ov-exit]') || !!anchor.closest('.crm-ov-bd.is-outcome.is-pipeline');
-      const opened = pop = window.FirstMateDashboard.popover(anchor, card, { hover: true, width: 300, from: root, placement: beside ? 'left' : 'below', align: beside ? 'start' : 'center', gap: beside ? 8 : 6, point, bounds: boundsOf(root), onClose: (reason) => {
+      const opened = pop = window.FirstMateDashboard.popover(anchor, card, { hover: true, tray: () => !!anchor.closest?.('.crm-ov-phone'), width: 300, from: root, placement: beside ? 'left' : 'below', align: beside ? 'start' : 'center', gap: beside ? 8 : 6, point, bounds: boundsOf(root), onClose: (reason) => {
         if (pop !== opened) return;
         const a = anchorEl; a?.removeAttribute('aria-expanded');
         clearTimeout(hideTimer); card = null; anchorEl = null; pop = null;
@@ -978,6 +1003,15 @@
     const CHANNEL_ICONS = { phone: 'fa-phone', call: 'fa-phone', web: 'fa-globe', website: 'fa-globe', form: 'fa-globe', email: 'fa-envelope', sms: 'fa-comment-sms', text: 'fa-comment-sms', referral: 'fa-handshake', partner: 'fa-handshake', paid: 'fa-bullhorn', ads: 'fa-bullhorn', marketplace: 'fa-store', walk_in: 'fa-door-open', import: 'fa-file-import', api: 'fa-plug' };
     const GLIDE = { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' };
     let boardMode = false, autoRows = [], plans = [], drawnArrows = '', moving = false, least = 0;
+    // The phone layout: below PHONE_BELOW px of the widget's own width the boards run down the page (never the screen's
+    // width: a narrow panel on a desktop gets it too). 16 px of hysteresis so a width on the line never flips it.
+    let phoneMode = false;
+    const PHONE_BELOW = 560;
+    const isPhone = () => {
+      if (ctx.style === 'flowchart' || !Router()) return false;
+      const w = host.clientWidth; if (w <= 0) return phoneMode;
+      return w < PHONE_BELOW + (phoneMode ? 16 : 0);
+    };
     /** A map automation as a card entry (the card reads `words`). */
     const asEntries = (list) => arr(list).map((a) => ({ ...a, words: { when: text(a.when), then: arr(a.then) } }));
     const outcomeKey = (o) => o.kind === 'pipeline' ? `pipeline:${text(o.pipeline_id)}` : o.kind === 'field' ? `field:${text(o.field_key)}` : `${o.kind}:`;
@@ -1217,6 +1251,130 @@
       const width = below ? Math.max(...mins) : mins.reduce((n, m) => n + m, 0) + (mins.length - 1) * 44;
       return `<div class="crm-ov-scroll crm-ov-boards-scroll"><div class="crm-ov-surface crm-ov-boards ${below ? 'is-below' : 'is-across'}${lv.length > 1 ? ' is-open' : ''}${lv.some((l) => canEdit(l.p)) ? ' is-editing' : ''}" style="--bd-col:${BOARD_MIN}px;--bd-src:${SOURCE_MIN}px;min-width:${width + 4}px">${segs.join('')}<svg class="crm-ov-arrows" aria-hidden="true"></svg></div></div>`;
     }
+    // ---- Phone layout -------------------------------------------------------------------------------------------------
+    /** Row sizes for n boards side by side: at most three a row, as few rows as can be, as even as can be (7: 3, 2, 2). */
+    function tileRows(n){
+      const rows = Math.ceil(n / 3), base = Math.floor(n / rows), extra = n % rows;
+      return Array.from({ length: rows }, (_, i) => base + (i < extra ? 1 : 0));
+    }
+    /** The lead sources as one panel: grouped by where they go, each a two-column list; one arrow per group. */
+    function phoneSourcesHtml(p, k){
+      const L = ctx.L, esc = escHtml, list = sourcesOf(p, k).filter((s) => !s.entry);
+      if (!list.length) return '';
+      const groups = new Map();
+      for (const s of list) { const r = routeOf(s); groups.set(r, [...(groups.get(r) || []), s]); }
+      const where = (to) => { const t = obj(to); return text(t.kind === 'stage' ? stageById(p, text(t.id))?.title : t.kind === 'pipeline' ? pipelineName(t.id) : L('ov_new_leads', 'New leads')); };
+      const sum = (xs) => xs.reduce((n, s) => n + (Number(s.count) || 0), 0);
+      return `<div class="crm-ov-psrc" data-ov-board="ps:${k}" aria-label="${esc(L('ov_sources', 'Lead sources'))}">${[...groups.entries()].map(([r, members]) => `<div class="crm-ov-psrc-group" data-ov-psrc="${esc(r)}"><h6><i class="fas fa-arrow-right-to-bracket" aria-hidden="true"></i><span>${esc(L('ov_sources_to', 'To {name}', { name: where(members[0].to) }))}</span><b>${countHtml(sum(members))}</b></h6><ul>${members.map((s) => `<li><button type="button" data-ov-source="${esc(s.key)}" data-ov-count="${Number(s.count) || 0}" aria-haspopup="dialog"><i class="fas ${s.kind === 'none' ? 'fa-circle-question' : CHANNEL_ICONS[text(s.channel)] || 'fa-arrow-right-to-bracket'}" aria-hidden="true"></i><span>${esc(s.label)}</span><b>${countHtml(s.count)}</b></button></li>`).join('')}</ul></div>`).join('')}</div>`;
+    }
+    /**
+     * Every level down the page: the sources panel, then each stage column as a row (parallel stages side by side,
+     * tiled), the won stage beside the ends, the hand-offs; an opened hand-off's level after its seam. Boards without
+     * automations are thin, so two or three fit across a phone.
+     */
+    function phoneHtml(){
+      const lv = levels(); autoRows = []; plans = []; phoneRows = [];
+      const parts = lv.map((l, k) => {
+        const p = l.p, g = graphOf(p, k), rows = [];
+        const src = phoneSourcesHtml(p, k);
+        if (src) rows.push({ keys: [`ps:${k}`], html: `<div class="crm-ov-prow is-sources" style="--n:1">${src}</div>` });
+        const boardOf = (x) => {
+          if (x.kind === 'stage') {
+            const s = x.it, thin = !(Number(obj(s.automations).total) || arr(s.automation_list).length) && !canEdit(p);
+            const html = stageBoardHtml(p, s, k);
+            return thin ? html.replace('class="crm-ov-bd', 'class="crm-ov-bd is-thin') : html;
+          }
+          return outcomeHtml(lv, k, x.it).replace('class="crm-ov-bd', 'class="crm-ov-bd is-thin');
+        };
+        const keyOf = (x) => x.kind === 'stage' ? `st:${PRE(k)}${x.it.id}` : `oc:${PRE(k)}${x.it.id}`;
+        for (const c of g.groups) {
+          if (c[0]?.kind === 'source') continue;
+          let at = 0, sub = 0;
+          for (const n of tileRows(c.length)) {
+            const items = c.slice(at, at + n); at += n;
+            rows.push({ cont: sub++ > 0, keys: items.map(keyOf), html: `<div class="crm-ov-prow" style="--n:${n}">${items.map(boardOf).join('')}</div>` });
+          }
+        }
+        // The arrows: the graph's edges, the sources' as one panel's.
+        const edges = g.edges.map((e) => ({ ...e, from: e.from.startsWith('sr:') || e.from.startsWith('sg:') || e.from.startsWith('sm:') || e.from === 'entry' ? `ps:${k}` : e.from }));
+        phoneRows.push({ k, rows: rows.map((r) => r.keys), cont: rows.map((r) => !!r.cont), edges });
+        return `${k ? seamHtml(p) : ''}<div class="crm-ov-plevel" data-ov-level="${k}" data-ov-seg="${escHtml(`${k}|${text(p.template_id) || p.id}`)}">${rows.map((r) => r.html).join('')}</div>`;
+      });
+      return `<div class="crm-ov-phone${lv.some((l) => canEdit(l.p)) ? ' is-editing' : ''}">${parts.join('')}<svg class="crm-ov-arrows" aria-hidden="true"></svg></div>`;
+    }
+    let phoneRows = [], phoneDrawn = '';
+    /**
+     * Top to bottom: between two rows, each board a line leaves goes down to a shared line (a merge), which goes down
+     * to each board it reaches (a split), the arrowhead in the destination's colour. An opened hand-off carries on,
+     * dashed, into the level below. Reads, then writes only when something changed.
+     */
+    function drawPhone(){
+      const surface = host.querySelector('.crm-ov-phone'), svg = surface?.querySelector(':scope > .crm-ov-arrows');
+      if (!surface || !svg) return;
+      if (!isPhone()) { render(); return; }
+      const boxes = new Map();
+      for (const el of surface.querySelectorAll('[data-ov-board]')) { const b = offsetBox(el, surface); if (b) boxes.set(el.dataset.ovBoard, b); }
+      const out = [], R = 6, line = (d, color, cls = '') => out.push(`<path class="crm-ov-pline${cls}" d="${d}" stroke="${color}"/>`);
+      const head = (x, y, color) => out.push(`<path class="crm-ov-phead" d="M${x - 4.5} ${y - 6}L${x} ${y}L${x + 4.5} ${y - 6}Z" fill="${color}"/>`);
+      const lv = levels();
+      const xOf = (key) => { const bx = boxes.get(key); return Math.round((bx.l + bx.r) / 2); };
+      const grey = 'var(--crm-line-strong,#98a2b3)', SPINE = 5;
+      phoneRows.forEach(({ k, rows, cont, edges }) => {
+        const gapAbove = (r) => Math.round((Math.max(...rows[r - 1].map((x) => boxes.get(x)?.b || 0)) + Math.min(...rows[r].map((x) => boxes.get(x)?.t ?? Infinity))) / 2);
+        const into = (r, y, here, fromX) => {
+          const tos = [...new Set(here.filter((e) => rows[r].includes(e.to)).map((e) => e.to))];
+          if (!tos.length) return;
+          const xs = [...(Number.isFinite(fromX) ? [fromX] : []), ...tos.map(xOf)];
+          if (Math.max(...xs) - Math.min(...xs) > 1) line(`M${Math.min(...xs)} ${y}H${Math.max(...xs)}`, grey);
+          for (const t of tos) {
+            const e = here.find((x) => x.to === t), color = escHtml(e.color || '#667085'), dashed = here.filter((x) => x.to === t).every((x) => x.weight === 'manual');
+            line(`M${xOf(t)} ${y}V${boxes.get(t).t - 1}`, color, dashed ? ' is-manual' : '');
+            head(xOf(t), boxes.get(t).t - 1, color);
+          }
+        };
+        for (let i = 0; i + 1 < rows.length; i++) {
+          // The rows a line from row i reaches: the next, and the rows its boards were tiled on to (cont).
+          const reach = [i + 1]; for (let j = i + 2; j < rows.length && cont[j]; j++) reach.push(j);
+          const a = new Set(rows[i]), b = new Set(reach.flatMap((r) => rows[r]));
+          const here = edges.filter((e) => a.has(e.from) && b.has(e.to) && boxes.has(e.from) && boxes.has(e.to));
+          if (!here.length) continue;
+          const y = gapAbove(i + 1), froms = [...new Set(here.map((e) => e.from))];
+          const later = reach.slice(1).filter((r) => here.some((e) => rows[r].includes(e.to)));
+          for (const f of froms) line(`M${xOf(f)} ${boxes.get(f).b}V${y}`, grey);
+          const fx = froms.map(xOf);
+          into(i + 1, y, here, later.length ? SPINE : Math.min(...fx));
+          if (Math.max(...fx) - Math.min(...fx) > 1) line(`M${Math.min(...fx)} ${y}H${Math.max(...fx)}`, grey);
+          // Further rows of the same boards: a spine down the left margin, a branch into each.
+          if (later.length) {
+            line(`M${SPINE} ${y}H${Math.min(...fx)}`, grey);
+            const yl = gapAbove(later[later.length - 1]);
+            line(`M${SPINE} ${y}V${yl}`, grey);
+            for (const r of later) into(r, gapAbove(r), here, SPINE);
+          }
+        }
+        // The opened hand-off: from its board down the seam into the next level's first row.
+        const next = phoneRows.find((r) => r.k === k + 1), key = chain[k];
+        if (next && key && lv[k + 1]) {
+          const from = [...boxes.keys()].find((x) => x.startsWith(`oc:${PRE(k)}`) && surface.querySelector(`[data-ov-board="${CSS.escape(x)}"].is-selected`));
+          const firstRow = next.rows.find((r) => !r[0].startsWith('ps:')) || next.rows[0];
+          if (from && firstRow) {
+            const f = boxes.get(from), color = escHtml(pipelineColor(lv[k + 1].p.template_id)), fx = Math.round((f.l + f.r) / 2);
+            const tops = firstRow.map((x) => boxes.get(x)).filter(Boolean), y = Math.round(Math.min(...tops.map((t) => t.t)) - 10);
+            line(`M${fx} ${f.b}V${y}`, color, ' is-carry');
+            const xs = [fx, ...tops.map((t) => Math.round((t.l + t.r) / 2))];
+            if (Math.max(...xs) - Math.min(...xs) > 1) line(`M${Math.min(...xs)} ${y}H${Math.max(...xs)}`, color, ' is-carry');
+            for (const t of tops) { const x = Math.round((t.l + t.r) / 2); line(`M${x} ${y}V${t.t - 1}`, color, ' is-carry'); head(x, t.t - 1, color); }
+          }
+        }
+      });
+      const w = surface.scrollWidth, h = surface.scrollHeight, html = out.join('');
+      if (svg.getAttribute('width') !== String(w)) svg.setAttribute('width', w);
+      if (svg.getAttribute('height') !== String(h)) svg.setAttribute('height', h);
+      if (html !== phoneDrawn) { phoneDrawn = html; svg.innerHTML = html; }
+      // The widget asks for all of its height: on a phone the page scrolls, never the widget.
+      const hs = getComputedStyle(host), want = Math.ceil(surface.offsetHeight + [...host.children].filter((c) => c !== surface).reduce((n, c) => n + c.offsetHeight, 0) + parseFloat(hs.paddingTop) + parseFloat(hs.paddingBottom));
+      if (want !== wanted || want !== least) { wanted = want; least = want; ctx.relayout?.(); }
+    }
     /** A box in the surface's coordinates, from layout offsets (a board mid-glide is measured where it lands). */
     function offsetBox(el, surface){
       let l = 0, t = 0, node = el;
@@ -1289,7 +1447,7 @@
     function drawBoards(){
       const surface = host.querySelector('.crm-ov-surface.crm-ov-boards'), svg = surface?.querySelector(':scope > .crm-ov-arrows');
       if (!surface || !svg || !host.clientWidth || moving) return;
-      if (!boardsFit()) { render(); return; }
+      if (!boardsFit() || isPhone()) { render(); return; }
       // Auto re-decides on a change of size or layout only (this runs on nothing else); a change glides.
       const m = decide();
       if (m !== mode) { glide(() => { mode = m; render(-1, true); }); return; }
@@ -1563,7 +1721,9 @@
     /** Arrows between stages, measured once the levels are laid out (read, then write). */
     function drawArrows(){
       raf = 0;
+      if (phoneMode) { drawPhone(); return; }
       if (boardMode) { drawBoards(); return; }
+      if (ctx.style !== 'flowchart' && isPhone()) { render(); return; }
       if (ctx.style !== 'flowchart' && boardsFit()) { render(); return; }
       const lv = levels(); const surface = host.querySelector('.crm-ov-surface'); const svg = surface?.querySelector('.crm-ov-arrows');
       if (!lv.length || !svg || !host.clientWidth) return;
@@ -1760,15 +1920,19 @@
       if (!list.length) { host.innerHTML = emptyHtml(); drawnStyle = ''; return; }
       const style = ctx.style === 'flowchart' ? 'flowchart' : 'board';
       const motion = !still();
-      boardMode = style === 'board' && boardsFit();
+      phoneMode = style === 'board' && isPhone();
+      boardMode = !phoneMode && style === 'board' && boardsFit();
+      if (phoneMode) srcRows = Infinity;
       if (boardMode) { Marks()?.ensureStyles(); fresh = -1; }
       const kept = host.querySelector('.crm-ov-boards-scroll'), keepLeft = kept?.scrollLeft || 0, keepTop = kept?.scrollTop || 0;
-      host.innerHTML = `${switcherHtml(list)}${boardMode ? boardsHtml() : surfaceHtml(style === 'flowchart', motion ? fresh : -1)}`;
+      host.innerHTML = `${switcherHtml(list)}${phoneMode ? phoneHtml() : boardMode ? boardsHtml() : surfaceHtml(style === 'flowchart', motion ? fresh : -1)}`;
       if (boardMode) { const sc = host.querySelector('.crm-ov-boards-scroll'); if (sc) { sc.scrollLeft = keepLeft; sc.scrollTop = keepTop; } }
       host.dataset.ovStyle = style;
       if (host.dataset.ovOpen !== mode) host.dataset.ovOpen = mode;
       const editable = anyEditable() ? (editing ? 'on' : 'off') : '';
       if ((host.dataset.ovEdit || '') !== editable) { if (editable) host.dataset.ovEdit = editable; else delete host.dataset.ovEdit; }
+      toggle(host, 'is-phone', phoneMode);
+      if (phoneMode) { Marks()?.ensureStyles(); host.dataset.ovStyle = 'phone'; drawnArrows = ''; drawPhone(); drawnStyle = style; return; }
       drawnArrows = '';
       const surface = host.querySelector('.crm-ov-surface');
       if (boardMode && surface && fitBoards(surface)) { render(fresh, true); return; }
@@ -1939,7 +2103,7 @@
       return new Promise((resolve) => {
         let done = false;
         const finish = (v) => { if (done) return; done = true; pop?.close?.(); resolve(v); };
-        const pop = window.FirstMateDashboard?.popover?.(anchor, el, { width: 300, from: host, placement: 'below', align: 'center', bounds: boundsOf(host), onClose: () => finish(null) });
+        const pop = window.FirstMateDashboard?.popover?.(anchor, el, { tray: () => phoneMode, width: 300, from: host, placement: 'below', align: 'center', bounds: boundsOf(host), onClose: () => finish(null) });
         if (!pop) { resolve(null); return; }
         wire(el, finish);
       });
@@ -2011,7 +2175,7 @@
       /** The body height the levels can use (0 until measured, or running down the widget). */
       preferredHeight: () => wanted,
       /** Boards: the least their stacks need (tiles: nothing beyond the kind's minimum). */
-      minHeight: () => boardMode ? least : 0,
+      minHeight: () => boardMode || phoneMode ? least : 0,
       update(next){
         const key = JSON.stringify([next.style, [...arr(next.map?.pipelines), ...arr(next.map?.linked)].map((p) => [p.id, p.editable, p.stages.map((s) => [s.id, s.title, s.color, s.icon, s.count, s.value_cents, s.avg_days_in_stage, s.column, s.automations, s.automation_list]), p.edges, p.exits, p.entry, p.lost, p.sources, p.outcomes, p.won_stage_id, arr(p.stages).map((s) => s.won)]), next.map?.automations_visible, obj(next.options).open, pipelinesOf(next).map((p) => [p.id, p.stages.map((s) => [s.id, s.count, s.value_cents])])]);
         const was = openSetting();
@@ -2200,6 +2364,8 @@
     choices: (w, c) => {
       const now = c?.head?.closest('.fmd-tile')?.querySelector('[data-ov-open]')?.dataset.ovOpen;
       const hint = now ? (L) => L('ov_open_now_hint', 'now: {mode}', { mode: now === 'below' ? L('ov_open_now_below', 'below') : L('ov_open_now_right', 'to the right') }) : '';
+      // On a phone hand-offs always open below: nothing to choose.
+      if (c?.head?.closest('.fmd-tile')?.querySelector('.is-phone')) return [];
       return w.style === 'flowchart' ? [] : [{ key: 'options.open', label: T('ov_set_open', 'Open hand-offs'), default: 'auto', options: [{ value: 'auto', label: T('ov_open_auto', 'Auto'), hint }, { value: 'right', label: T('ov_open_right', 'To the right') }, { value: 'below', label: T('ov_open_below', 'Below') }] }];
     }, menu: (w, c) => {
       if (w.style === 'flowchart') return [];
