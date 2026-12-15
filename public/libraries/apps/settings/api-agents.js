@@ -25,13 +25,14 @@
     intro_text: 'Give Claude, Codex, Cursor, Antigravity, ChatGPT or your own program a key, and it can look things up and do work in FirstMate for you.',
     can_title: 'What a connected agent can do',
     can_as_you: 'It acts as you, with your permissions. It never sees or does more than you can.',
-    can_read: 'It can find and read what you can see: projects, contacts, schedules, documents and more.',
+    can_read_everything: 'It can read everything you may read: projects, contacts, schedules, documents, and transactions, pay and payroll when your role shows them.',
     can_write: 'With a key that can make changes, it can update records the way you would. Each change shows in history as made by the agent.',
     cannot_title: 'What it cannot do',
     cannot_messages: 'Send texts, emails or calls.',
     cannot_documents: 'Send documents for signature.',
     cannot_money: 'Take or refund payments, or change payments and payroll.',
-    cannot_note: 'These are off for every agent. Do them in FirstMate yourself.',
+    cannot_secrets: 'Receive passwords, secrets, tokens, or card and bank account numbers.',
+    cannot_note_send: 'These are off for every agent. Send and pay in FirstMate yourself.',
     off_title: 'The FirstMate API is turned off',
     off_text: 'Your organization has connecting agents turned off. Ask an administrator if you need it.',
     denied_title: 'Your role cannot connect agents',
@@ -291,14 +292,15 @@
         <div class="fmapi-rules">
           <div><h4>${H('can_title')}</h4><ul class="fmapi-yes">
             <li><i class="fas fa-user-check" aria-hidden="true"></i><span>${H('can_as_you')}</span></li>
-            <li><i class="fas fa-magnifying-glass" aria-hidden="true"></i><span>${H('can_read')}</span></li>
+            <li><i class="fas fa-magnifying-glass" aria-hidden="true"></i><span>${H('can_read_everything')}</span></li>
             <li><i class="fas fa-pen" aria-hidden="true"></i><span>${H('can_write')}</span></li>
           </ul></div>
           <div><h4>${H('cannot_title')}</h4><ul class="fmapi-no">
             <li><i class="fas fa-comment-slash" aria-hidden="true"></i><span>${H('cannot_messages')}</span></li>
             <li><i class="fas fa-file-signature" aria-hidden="true"></i><span>${H('cannot_documents')}</span></li>
             <li><i class="fas fa-ban" aria-hidden="true"></i><span>${H('cannot_money')}</span></li>
-          </ul><p class="fmapi-muted" style="margin-top:6px">${H('cannot_note')}</p></div>
+            <li><i class="fas fa-user-secret" aria-hidden="true"></i><span>${H('cannot_secrets')}</span></li>
+          </ul><p class="fmapi-muted" style="margin-top:6px">${H('cannot_note_send')}</p></div>
         </div>
       </div>`;
     }

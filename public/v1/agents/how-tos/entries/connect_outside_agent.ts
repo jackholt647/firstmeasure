@@ -11,11 +11,11 @@ export const connectOutsideAgent: HowToEntry = {
   steps: [
     {
       title: "Explain what a connection is",
-      detail: "The person makes a key in Settings › API & agents and pastes the setup it shows into their agent. The agent then acts as them, with their permissions and nothing more. A key is read only unless they choose \"Read and make changes\" (offered only when their role allows agents to make changes). It lasts 30 days to a year and can be revoked there at any time. The key is shown once."
+      detail: "The person makes a key in Settings › API & agents and pastes the setup it shows into their agent. The agent then acts as them, with their permissions and nothing more: it reads everything they may read, including transactions, pay and payroll when their role shows them (administrators read everything). A key is read only unless they choose \"Read and make changes\" (offered only when their role allows agents to make changes). It lasts 30 days to a year and can be revoked there at any time. The key is shown once."
     },
     {
       title: "Say what agents cannot do",
-      detail: "Connected agents cannot send texts, emails or calls, cannot send documents for signature, and cannot take or refund payments or change payments and payroll. These are off for every agent; the person does them in FirstMate. ChatGPT cannot use a key yet (its connectors sign in with a Connect button, which is coming); Claude, Codex, Cursor, Antigravity and any MCP client can."
+      detail: "Connected agents cannot send texts, emails or calls, cannot send documents for signature, and cannot take or refund payments or change payments and payroll. They never receive passwords, secrets, tokens, or card and bank account numbers. These are off for every agent; the person does them in FirstMate. ChatGPT cannot use a key yet (its connectors sign in with a Connect button, which is coming); Claude, Codex, Cursor, Antigravity and any MCP client can."
     },
     {
       title: "Show them the page, if they want to go there",
