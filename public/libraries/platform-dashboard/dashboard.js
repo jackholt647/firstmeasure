@@ -863,11 +863,14 @@
       el.className = 'fmd-pop fmd-menu'; el.setAttribute('role', 'menu');
       const item = (attrs, icon, label, cls = '') => `<button type="button" class="fmd-item${cls}" role="menuitem" ${attrs}><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(label)}</span></button>`;
       const styles = arr(def?.styles), cur = styleOf(def, w), s = span(w.span);
+      // The kind's own items ({ icon, label, run(anchor, ctx) }), after the library's: a legend, an export.
+      const inst = instances.get(id), own = arr(typeof def?.menu === 'function' ? def.menu(w, inst ? ctxFor(w, inst) : {}) : def?.menu).filter((x) => x && typeof x.run === 'function');
       el.innerHTML = `${styles.length > 1 ? `<h5>${esc(L('dash_style', 'Style'))}</h5>${styles.map((st) => item(`data-fmd-style="${esc(st.id)}" role="menuitemradio" aria-checked="${st.id === cur}"`, st.id === cur ? 'fa-check' : 'fa-circle fmd-blank', labelText(st.label, L) || st.id)).join('')}` : ''}
         ${band !== 'stack' ? `<h5>${esc(L('dash_size', 'Size'))}</h5>${SIZES().filter(([n]) => n >= (Number(def?.minSpan) || 1)).map(([n, label]) => item(`data-fmd-span="${n}" role="menuitemradio" aria-checked="${n === s}"`, n === s ? 'fa-check' : 'fa-circle fmd-blank', label)).join('')}` : ''}
         <h5>${esc(L('dash_widget', 'Widget'))}</h5>
         ${w.minimized ? item('data-fmd-minimize="0"', 'fa-chevron-down', L('dash_restore', 'Restore')) : item('data-fmd-minimize="1"', 'fa-chevron-up', L('dash_minimize', 'Minimize'))}
         ${def?.settings ? item('data-fmd-settings', 'fa-sliders', L('dash_settings', 'Settings…')) : ''}
+        ${own.map((x, k) => item(`data-fmd-own="${k}"`, x.icon || 'fa-circle-info', labelText(x.label, L))).join('')}
         ${i > 0 ? item('data-fmd-move="-1"', 'fa-arrow-up', L('dash_move_up', 'Move up')) : ''}
         ${i < list.length - 1 ? item('data-fmd-move="1"', 'fa-arrow-down', L('dash_move_down', 'Move down')) : ''}
         ${editing ? '' : item('data-fmd-edit', 'fa-pen-ruler', L('dash_edit_layout', 'Edit layout'))}
@@ -883,6 +886,7 @@
         if (d.fmdSpan) { flipNext = true; return change(resizeIn(next, id, Number(d.fmdSpan), kinds), 'resize'); }
         if (d.fmdMinimize) { closeMenu(); return setMinimized(id, d.fmdMinimize === '1'); }
         if (d.fmdSettings !== undefined) { const anchor = menu.button; closeMenu(); return openSettings(anchor, id); }
+        if (d.fmdOwn !== undefined) { const anchor = menu.button, x = own[Number(d.fmdOwn)]; closeMenu(); const now = instances.get(id); return x?.run(anchor, now ? ctxFor(w, now) : {}); }
         if (d.fmdMove) { flipNext = true; const to = at + Number(d.fmdMove); const [x] = next.splice(at, 1); next.splice(to, 0, x); return change(next, 'move'); }
         if (d.fmdEdit !== undefined) { closeMenu(); return setEditing(true); }
         if (d.fmdRemoveItem !== undefined) { closeMenu(); return remove(id); }

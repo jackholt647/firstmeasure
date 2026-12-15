@@ -731,6 +731,9 @@
       // CRM bundles (firstmate-apps-manifest.js), so on the portal they are already here at their own content versions;
       // this loads them where the app runs without the manifest: the shared dashboard first, then the overview.
       if (!overviewPending) overviewPending = (window.FirstMateDashboard?.mount ? Promise.resolve() : loadScript('platform-dashboard/dashboard.js'))
+        // The pipeline boards' automation marks and arrow router, before the overview that uses them. Without them the
+        // pipeline draws its compact tiles, so a file that fails to load never stops the overview.
+        .then(() => Promise.all([window.FirstMateAutomationMarks ? null : loadScript('automation-marks/marks.js').catch(() => null), window.FirstMateFlowRouter ? null : loadScript('apps/crm/flow-router.js').catch(() => null)]))
         .then(() => window.FirstMateCrmOverview?.mount ? null : loadScript('apps/crm/overview.js'))
         .catch((error) => { overviewPending = null; throw error; });
       return overviewPending;
