@@ -890,7 +890,7 @@
       if (state.readOnly) { el.innerHTML = `${summaryHtml(true)}<p class="fmae-readonly" data-ae-readonly><i class="fas fa-lock" aria-hidden="true"></i>${esc(L('ae_read_only', 'You can see this automation. Changing it needs company settings access.'))}</p>`; return; }
       const dirty = isDirty();
       el.innerHTML = `${summaryHtml()}
-        ${state.routingOn ? '' : `<p class="fmae-note" data-ae-r-off><i class="fas fa-circle-info" aria-hidden="true"></i> ${esc(L('ae_r_off', 'Lead routing rules are off for your company, so only the default applies until they are turned on in Settings › Lead routing.'))}</p>`}
+        ${state.routingOn ? '' : `<p class="fmae-note" data-ae-r-off><i class="fas fa-circle-info" aria-hidden="true"></i> ${esc(L('ae_r_off_short', 'Conditions apply once lead routing is on (Settings › Lead routing).'))}</p>`}
         ${state.advanced ? `<ol class="fmae-branches" data-ae-r-branches>${d.branches.map(branchHtml).join('')}</ol>` : ''}
         <div class="fmae-route-line" data-ae-r-default><span class="fmae-word">${esc(state.advanced ? L('ae_r_otherwise_goes', 'Otherwise goes to') : L('ae_r_goes', 'Goes to'))}</span>${placeHtml(d.default, 'default')}${!d.default.own ? `<span class="fmae-tag" data-ae-r-default-shared title="${esc(L('ae_r_default_org', 'This is your company’s default for every source. Changing it here sets this source’s own.'))}">${esc(L('ae_r_company_default', 'company default'))}</span>` : ''}</div>
         <div><button type="button" class="fmae-link" data-ae-r-branch-add><i class="fas fa-plus" aria-hidden="true"></i>${esc(L('ae_r_add_condition', 'Add a condition'))}</button></div>
