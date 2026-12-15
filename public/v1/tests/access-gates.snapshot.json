@@ -38,17 +38,19 @@
       }
     },
     "data": {
-      "total": 265,
+      "total": 267,
       "by_kind": {
-        "any:membership_only": 16,
-        "any:permission": 249
+        "any:membership_only": 19,
+        "any:permission": 248
       }
     },
     "actions": {
-      "total": 398,
+      "total": 400,
       "by_kind": {
         "any:membership_only": 30,
-        "any:permission": 368
+        "any:permission": 366,
+        "app(portal.canvassing):membership_only": 3,
+        "app(portal.canvassing):permission": 1
       }
     },
     "tabs": {
@@ -2373,7 +2375,9 @@
     "automations-setup.plan@1": {"app":"any","permissions":["manage_company_settings"],"scopes":["organization"],"kind":"any:permission"},
     "billing.balance@1": {"app":"any","permissions":["manage_billing"],"scopes":["organization"],"kind":"any:permission"},
     "calendar.record@1": {"app":"any","permissions":["view_schedule"],"scopes":["project"],"kind":"any:permission"},
-    "canvassing.records@1": {"app":"any","permissions":["view_canvassing"],"capabilities":["canvassing.app"],"scopes":["organization"],"kind":"any:permission"},
+    "canvassing.doors@2": {"app":"any","permissions":[],"capabilities":["canvassing.app"],"scopes":["organization"],"kind":"any:membership_only"},
+    "canvassing.knocks@2": {"app":"any","permissions":[],"capabilities":["canvassing.app"],"scopes":["organization"],"kind":"any:membership_only"},
+    "canvassing.territories@2": {"app":"any","permissions":[],"capabilities":["canvassing.app"],"scopes":["organization"],"kind":"any:membership_only"},
     "channels.records@1": {"app":"any","permissions":[],"capabilities":["apps.channels"],"scopes":["organization"],"kind":"any:membership_only"},
     "chat.records@1": {"app":"any","permissions":["view_live_chat"],"capabilities":["apps.live_chat"],"scopes":["organization"],"kind":"any:permission"},
     "checklist-defaults.settings@1": {"app":"any","permissions":["view_projects"],"capabilities":["apps.checklists"],"scopes":["organization","project"],"kind":"any:permission"},
@@ -2638,8 +2642,10 @@
     "assignees.unit.archive@1": {"app":"any","permissions":["manage_company_settings"],"capabilities":["platform.materials"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","module","agent","work"]},
     "assignees.unit.save@1": {"app":"any","permissions":["manage_company_settings"],"capabilities":["platform.materials"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","module","agent","work"]},
     "automations.setup.apply@2": {"app":"any","permissions":["manage_company_settings"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent","module"]},
-    "canvassing.pin.save@1": {"app":"any","permissions":["manage_canvassing"],"capabilities":["canvassing.app"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","module","agent","work"]},
-    "canvassing.pins.list@1": {"app":"any","permissions":["view_canvassing"],"capabilities":["canvassing.app"],"scopes":["organization"],"kind":"any:permission","effect":"read","execution_kinds":["api","module","agent","work"]},
+    "canvassing.door.promote@1": {"app":"portal.canvassing","permissions":[],"capabilities":["canvassing.app"],"scopes":["organization"],"kind":"app(portal.canvassing):membership_only","effect":"write","execution_kinds":["api","agent","module","work"]},
+    "canvassing.door.save@1": {"app":"portal.canvassing","permissions":[],"capabilities":["canvassing.app"],"scopes":["organization"],"kind":"app(portal.canvassing):membership_only","effect":"write","execution_kinds":["api","agent","module","work"]},
+    "canvassing.knock.record@1": {"app":"portal.canvassing","permissions":[],"capabilities":["canvassing.app"],"scopes":["organization"],"kind":"app(portal.canvassing):membership_only","effect":"write","execution_kinds":["api","agent","module","work"]},
+    "canvassing.territory.save@1": {"app":"portal.canvassing","permissions":["manage_canvassing"],"capabilities":["canvassing.app"],"scopes":["organization"],"kind":"app(portal.canvassing):permission","effect":"write","execution_kinds":["api","agent","module","work"]},
     "channels.feed.comment@1": {"app":"any","permissions":[],"capabilities":["platform.photos_feed"],"scopes":["organization"],"kind":"any:membership_only","effect":"write","execution_kinds":["api","module","agent","work"]},
     "channels.feed.react@1": {"app":"any","permissions":[],"capabilities":["platform.photos_feed"],"scopes":["organization"],"kind":"any:membership_only","effect":"write","execution_kinds":["api","module","agent","work"]},
     "channels.feed.resolve@1": {"app":"any","permissions":[],"capabilities":["platform.photos_feed"],"scopes":["organization"],"kind":"any:membership_only","effect":"write","execution_kinds":["api","module","agent","work"]},

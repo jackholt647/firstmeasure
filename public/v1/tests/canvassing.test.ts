@@ -323,3 +323,243 @@ test("old pins become doors and knocks once; the geocoding proxy is gone", async
 
   assert.equal((await createSessionClient().raw("GET", "/v1/canvassing/geocode/reverse?lat=40.7&lng=-74")).statusCode, 401, "no anonymous geocoding");
 });
+
+// --- Events, automations, publication and pay (GP-644) ---------------------------------------------------------------
+
+const RULE_DEFAULTS: Array<Record<string, any>> = JSON.parse(await (await import("node:fs/promises")).readFile(new URL("./fixtures/canvassing-automation-rule-defaults.json", import.meta.url), "utf8"));
+
+/** The canvassing default rules, saved to the library as `config-library/cli.mjs put` saves them on dev. */
+async function saveCanvassingRuleDefaults() {
+  const { checkEntry, saveEntry } = await import("../config-library/writes.js");
+  const { TEST_LIBRARY_AUTHOR } = await import("./helpers/config-library.js");
+  for (const rule of RULE_DEFAULTS) {
+    assert.deepEqual(checkEntry("automation_rule_default", rule.id, rule).errors, [], rule.id);
+    await saveEntry({ kind: "automation_rule_default", id: rule.id, data: rule, note: "GP-644 test" }, TEST_LIBRARY_AUTHOR);
+  }
+}
+
+async function asPerson(orgId: string, userId: string, mode: "evaluate" | "command" = "evaluate") {
+  const { backgroundAuthContext } = await import("../platform/auth.js");
+  const { userPublicationContext } = await import("../platform/publication/context.js");
+  return userPublicationContext(await backgroundAuthContext(orgId, userId), { mode });
+}
+
+async function ownerId(client: ReturnType<typeof createSessionClient>, orgId: string) {
+  return String((await client.request("GET", `/v1/canvassing/organizations/${orgId}/config`)).you.user_id);
+}
+
+/** A sales appointment on a door's project, with `userId` on it, whose time is `start` for an hour. */
+async function bookOnProject(orgId: string, projectId: string, userId: string, start: string, id = `evt_door_${Math.random().toString(36).slice(2, 8)}`) {
+  const { readDocument, upsertDocument } = await import("../platform/storage.js");
+  const project = await readDocument(orgId, "projects", projectId);
+  const events = [...((project.data as any).events || []), {
+    id, title: "Sales appointment", event_type_default_id: "sales_appointment", kind: "sales_appointment", status: "scheduled",
+    start_at: start, end_at: new Date(Date.parse(start) + 3_600_000).toISOString(), resource_refs: [{ kind: "organization_user", id: userId, name: "Closer" }]
+  }];
+  await upsertDocument(orgId, "projects", { id: projectId, data: { events } }, { replace: false });
+  return id;
+}
+
+test("canvassing events are typed triggers, and the default rules make the follow-up to-do and tell the closer", async () => {
+  const owner = createSessionClient();
+  const { orgId } = await register(owner);
+  const base = `/v1/canvassing/organizations/${orgId}`;
+  const rep = await createRep(owner, orgId, "auto");
+  const closer = await ownerId(owner, orgId);
+  await saveCanvassingRuleDefaults();
+
+  const { automationCatalog } = await import("../work/catalog.js");
+  const knockEvent = automationCatalog().events.find((event: any) => event.name === "canvassing.knock.recorded")!;
+  const types = Object.fromEntries(knockEvent.fields.map((field: any) => [field.field, field.type]));
+  for (const [field, type] of Object.entries({ "payload.outcome_id": "string", "payload.contact": "boolean", "payload.lead_eligible": "boolean", "payload.appointment": "boolean",
+    "payload.do_not_knock": "boolean", "payload.territory_id": "id", "payload.new_door": "boolean", "payload.contact_id": "id", "payload.user_id": "id" })) assert.equal(types[field], type, field);
+  for (const name of ["canvassing.door.promoted", "canvassing.territory.assigned"]) assert.ok(automationCatalog().events.find((event: any) => event.name === name)!.fields.every((field: any) => field.type), name);
+
+  // Follow up: a to-do for the rep who knocked, due in two days, that opens the person taken at the door.
+  const { drainWorkEvents } = await import("../work/engine.js");
+  const followUp = await rep.client.request("POST", `${base}/knocks`, knockBody({ outcome_id: "follow_up", contact: { name: "Fran Follow", phone: "555-700-8000" } }));
+  await drainWorkEvents();
+  const work = await import("../work/storage.js");
+  const todos = [];
+  for (const plan of await work.listPlanRecords(orgId, { source_type: "automation_todo" })) todos.push(...await work.listNodeRecords(orgId, { plan_id: String(plan.id) }));
+  const todo: any = todos.find((node: any) => String(node.title).startsWith("Follow up: 22 Canvas Court"));
+  assert.ok(todo, `a follow-up to-do: ${JSON.stringify(todos.map((node: any) => node.title))}`);
+  assert.deepEqual(todo.assigned_user_ids, [rep.userId]);
+  const dueIn = (Date.parse(todo.due_at) - Date.parse(followUp.knock.at)) / 3_600_000;
+  assert.ok(dueIn > 47 && dueIn < 49, `due in two days, not ${dueIn} hours`);
+  assert.equal(todo.metadata.frontend_action?.kind, "open_contact");
+  // Not home makes nothing.
+  const before = todos.length;
+  await rep.client.request("POST", `${base}/knocks`, knockBody({ door: { lat: 47.63, lng: -122.3, address: "3 Nobody Home" } }));
+  await drainWorkEvents();
+  let after = 0;
+  for (const plan of await work.listPlanRecords(orgId, { source_type: "automation_todo" })) after += (await work.listNodeRecords(orgId, { plan_id: String(plan.id) })).length;
+  assert.equal(after, before);
+
+  // An appointment set at the door: whoever it is with is told; the homeowner's text is off by default.
+  const promoted = await rep.client.request("POST", `${base}/doors/${followUp.door.id}/promote`, {});
+  const eventId = await bookOnProject(orgId, promoted.project.id, closer, new Date(Date.now() + 86_400_000).toISOString());
+  const booked = await rep.client.request("POST", `${base}/knocks`, knockBody({ door_id: followUp.door.id, outcome_id: "appointment_set", event_id: eventId }));
+  await drainWorkEvents();
+  const { listDocuments } = await import("../platform/storage.js");
+  const notes = (await listDocuments(orgId, "notifications")).map((doc) => doc.data as Record<string, any>);
+  const told = notes.find((note) => note.id === `notification_canvassing_appointment_${booked.knock.id}`);
+  assert.ok(told, `the closer is told: ${JSON.stringify(notes.map((note) => note.id))}`);
+  assert.deepEqual([told!.target_user_ids, told!.broadcast, told!.frontend_action?.project_id], [[closer], false, promoted.project.id]);
+  const runs = (await listDocuments(orgId, "communications").catch(() => [])).filter((doc) => (doc.data as any)?.source?.automation_id === "communications.sendSms.v1");
+  assert.equal(runs.length, 0, "the homeowner's text is off until switched on");
+
+  // The inventory lists the three defaults in plain words.
+  const { readAutomationEntries } = await import("../automations/inventory.js");
+  const entries = (await readAutomationEntries(orgId)).filter((entry: any) => entry.trigger.event === "canvassing.knock.recorded");
+  assert.deepEqual(entries.map((entry: any) => [entry.edit.rule_id, entry.origin, entry.enabled, entry.missing]).sort(), [
+    ["platform_canvassing_appointment_tell_closer", "platform_default", true, []],
+    ["platform_canvassing_appointment_text_homeowner", "platform_default", false, []],
+    ["platform_canvassing_follow_up_todo", "platform_default", true, []]
+  ]);
+  assert.ok(entries.every((entry: any) => entry.words.when === "When a rep records a knock at a door"));
+});
+
+test("an appointment with nobody on it tells nobody (an empty audience is not everyone)", async () => {
+  const owner = createSessionClient();
+  const { orgId } = await register(owner);
+  const base = `/v1/canvassing/organizations/${orgId}`;
+  await saveCanvassingRuleDefaults();
+  const door = await owner.request("POST", `${base}/knocks`, knockBody({ outcome_id: "follow_up" }));
+  const promoted = await owner.request("POST", `${base}/doors/${door.door.id}/promote`, {});
+  const { readDocument, upsertDocument, listDocuments } = await import("../platform/storage.js");
+  const project = await readDocument(orgId, "projects", promoted.project.id);
+  await upsertDocument(orgId, "projects", { id: promoted.project.id, data: { events: [...((project.data as any).events || []), { id: "evt_nobody", title: "Sales appointment", status: "scheduled", start_at: new Date().toISOString(), resource_refs: [] }] } }, { replace: false });
+  const booked = await owner.request("POST", `${base}/knocks`, knockBody({ door_id: door.door.id, outcome_id: "appointment_set", event_id: "evt_nobody" }));
+  await (await import("../work/engine.js")).drainWorkEvents();
+  assert.equal((await listDocuments(orgId, "notifications")).some((doc) => (doc.data as any).id === `notification_canvassing_appointment_${booked.knock.id}`), false);
+});
+
+test("canvassing is published: doors, knocks by period and rep, territories, and the four actions", async () => {
+  const owner = createSessionClient();
+  const { orgId } = await register(owner);
+  const base = `/v1/canvassing/organizations/${orgId}`;
+  const rep = await createRep(owner, orgId, "pub");
+  const closer = await ownerId(owner, orgId);
+  const { readPublishedData, describeDataProvider } = await import("../platform/publication/providers.js");
+  const { invokeAction, describeAction } = await import("../platform/publication/actions.js");
+  const { selectPublishedData } = await import("../platform/publication/select.js");
+  (await import("../platform/publication/bootstrap.js")).initializePublication();
+  const target = { scope: "organization" as const, organizationId: orgId };
+  const repRead = await asPerson(orgId, rep.userId), repCommand = await asPerson(orgId, rep.userId, "command"), ownerCommand = await asPerson(orgId, closer, "command");
+
+  assert.equal(describeAction("canvassing.pins.list"), null, "the pin actions are gone");
+  assert.equal(describeAction("canvassing.pin.save"), null);
+  assert.deepEqual(Object.keys(describeDataProvider("canvassing")!.exports).sort(), ["doors", "knocks", "territories"]);
+
+  // Recording, promoting and saving go through the service writers as the person.
+  const recorded: any = (await invokeAction(repCommand, { action: "canvassing.knock.record", target }, { door: { lat: 47.61, lng: -122.33, address: "22 Canvas Court, Seattle" }, outcome_id: "not_home", at: "2026-06-02T16:00:00.000Z" }, { idempotencyKey: "pub-knock-1" })).value;
+  assert.equal(recorded.door.knock_count, 1);
+  const again: any = (await invokeAction(repCommand, { action: "canvassing.knock.record", target }, { door: { lat: 47.61, lng: -122.33, address: "22 Canvas Court, Seattle" }, outcome_id: "not_home", at: "2026-06-02T16:00:00.000Z" }, { idempotencyKey: "pub-knock-1" })).value;
+  assert.equal(again.knock.id, recorded.knock.id, "the same request twice is one knock");
+  const doorTarget = { ...target, id: recorded.door.id };
+  await invokeAction(repCommand, { action: "canvassing.knock.record", target: doorTarget }, { outcome_id: "follow_up", at: "2026-06-02T17:00:00.000Z", contact: { name: "Pub Lic", email: "pub.lic@example.test" } }, { idempotencyKey: "pub-knock-2" });
+  const saved: any = (await invokeAction(repCommand, { action: "canvassing.door.save", target: doorTarget }, { notes: "Back gate" }, { idempotencyKey: "pub-save-1" })).value;
+  assert.equal(saved.door.notes, "Back gate");
+  const promoted: any = (await invokeAction(repCommand, { action: "canvassing.door.promote", target: doorTarget }, { summary: "Hail damage" }, { idempotencyKey: "pub-promote-1" })).value;
+  assert.equal(promoted.canvasser_user_id, rep.userId);
+
+  // The rep credited fills the lead's Canvasser field, and it stays when the sales scope adds its own fields.
+  await (await import("../work/engine.js")).drainWorkEvents();
+  const { readDocument } = await import("../platform/storage.js");
+  const project = (await readDocument(orgId, "projects", promoted.project.id)).data as any;
+  assert.deepEqual(project.custom_field_values.assignments.canvasser, { subject_type: "organization_user", subject_id: rep.userId });
+  assert.equal(project.custom_field_value_meta["assignments.canvasser"].source, "canvassing");
+
+  // Territories need Manage canvassing.
+  const polygon = [[47.6, -122.34], [47.6, -122.32], [47.62, -122.32], [47.62, -122.34]];
+  await assert.rejects(invokeAction(repCommand, { action: "canvassing.territory.save", target }, { name: "Mine", polygon }, { idempotencyKey: "pub-territory-rep" }), /not permitted/);
+  const territory: any = (await invokeAction(ownerCommand, { action: "canvassing.territory.save", target }, { name: "Capitol Hill", polygon, assignee_refs: [`organization_user:${rep.userId}`] }, { idempotencyKey: "pub-territory-1" })).value;
+  assert.equal(territory.territory.name, "Capitol Hill");
+  // Someone else's door needs Manage canvassing too.
+  const ownersKnock = await owner.request("POST", `${base}/knocks`, knockBody({ door: { lat: 47.611, lng: -122.331, address: "7 Owner Way" } }));
+  await assert.rejects(invokeAction(repCommand, { action: "canvassing.door.save", target: { ...target, id: ownersKnock.door.id } }, { notes: "mine" }, { idempotencyKey: "pub-save-other" }), /canvassing manager/);
+
+  // An appointment set at the door, held yesterday.
+  const eventId = await bookOnProject(orgId, promoted.project.id, closer, "2026-06-03T15:00:00.000Z");
+  await invokeAction(repCommand, { action: "canvassing.knock.record", target: doorTarget }, { outcome_id: "appointment_set", event_id: eventId, at: "2026-06-02T17:30:00.000Z" }, { idempotencyKey: "pub-knock-3" });
+
+  const doors = await readPublishedData(repRead, { provider: "canvassing", export: "doors", target, args: { territory_id: territory.territory.id } });
+  assert.equal(doors.status, "ready");
+  assert.deepEqual((doors as any).value.map((door: any) => [door.id, door.territory_id, door.project_id]).sort(),
+    [[ownersKnock.door.id, territory.territory.id, ""], [recorded.door.id, territory.territory.id, promoted.project.id]].sort());
+  const territories = await readPublishedData(repRead, { provider: "canvassing", export: "territories", target });
+  assert.deepEqual((territories as any).value.map((row: any) => [row.name, row.assignee_refs]), [["Capitol Hill", [`organization_user:${rep.userId}`]]]);
+
+  // Knocks by period and rep, answered from the index, with what each outcome means and whether the appointment sat.
+  const week = await selectPublishedData(repRead, { provider: "canvassing", export: "knocks", target }, {
+    period: { field: "at", from: "2026-06-01", through: "2026-06-07" }, where: { rules: [{ field: "assignee_key", operator: "equals", value: `organization_user:${rep.userId}` }] }, orderBy: { field: "at" }
+  });
+  if (week.status !== "ready") throw Error(JSON.stringify(week));
+  assert.deepEqual(week.provenance, { selection: "indexed" });
+  assert.deepEqual(week.rows.map((row) => [row.value.outcome_id, row.value.contact, row.value.lead_eligible, row.value.appointment, row.value.user_name]),
+    [["not_home", false, false, false, "Rep pub"], ["follow_up", true, true, false, "Rep pub"], ["appointment_set", true, true, true, "Rep pub"]]);
+  const sat = week.rows[2]!.value;
+  assert.deepEqual([sat.event_id, sat.project_id, sat.territory_id, sat.appointment_at, sat.appointment_sat_at], [eventId, promoted.project.id, territory.territory.id, "2026-06-03T15:00:00.000Z", "2026-06-03T16:00:00.000Z"]);
+  const conversations = await selectPublishedData(repRead, { provider: "canvassing", export: "knocks", target }, { where: { rules: [{ field: "contact", operator: "equals", value: true }] } });
+  assert.equal((conversations as any).rows.length, 2);
+  const outsideWeek = await selectPublishedData(repRead, { provider: "canvassing", export: "knocks", target }, { period: { field: "at", from: "2026-07-01", through: "2026-07-31" } });
+  assert.equal((outsideWeek as any).rows.length, 0);
+
+  // Someone without the app (and without view or manage canvassing, or payroll) reads none of it.
+  const { backgroundAuthContext } = await import("../platform/auth.js");
+  const { userPublicationContext } = await import("../platform/publication/context.js");
+  const repAuth = await backgroundAuthContext(orgId, rep.userId);
+  assert.ok(repAuth.accessProfile, "the rep has expanded access");
+  const stranger = userPublicationContext({ ...repAuth, role: "member", permissions: {}, appEntitlements: [{ id: "portal.canvassing", allowed: false, offered: false, option_values: {} }] } as any);
+  for (const name of ["knocks", "doors", "territories"]) assert.notEqual((await readPublishedData(stranger, { provider: "canvassing", export: name, target })).status, "ready", name);
+});
+
+test("the Canvasser pay plan pays appointments held, a share of the sale and a weekly knocking bonus", async () => {
+  const owner = createSessionClient();
+  const { orgId } = await register(owner);
+  const rep = await createRep(owner, orgId, "paid");
+  const closer = await ownerId(owner, orgId);
+  const { SAMPLE_PAY_RULES, SAMPLE_PAY_PLANS, seedSamplePayRules } = await import("../payroll/sample-pay-rules.js");
+  const { payRuleDefinitionSchema } = await import("../payroll/pay-rules.js");
+  const plan = SAMPLE_PAY_PLANS.find((entry) => entry.id === "canvasser")!;
+  assert.deepEqual(plan.rules.map((rule) => rule.rule_id), ["canvasser_appointment_sat", "canvasser_commission_sold", "canvasser_weekly_knocks_bonus"]);
+  for (const id of plan.rules.map((rule) => rule.rule_id)) {
+    const rule = SAMPLE_PAY_RULES.find((entry) => entry.id === id)!;
+    assert.ok(payRuleDefinitionSchema.safeParse(rule.definition).success, id);
+    for (const parameter of Object.values(rule.definition.parameters) as any[]) assert.ok(parameter.type, `${id}: every parameter is typed`);
+  }
+
+  const { saveCapabilityValues } = await import("../platform/capabilities.js");
+  await saveCapabilityValues(orgId, { "apps.payroll": true });
+  const repCommand = await asPerson(orgId, rep.userId, "command");
+  const { invokeAction } = await import("../platform/publication/actions.js");
+  (await import("../platform/publication/bootstrap.js")).initializePublication();
+  const target = { scope: "organization" as const, organizationId: orgId };
+  // Week of Monday 1 June 2026: three knocks, two of them conversations, and an appointment set at the door that was held.
+  const knock = (key: string, values: Record<string, unknown>) => invokeAction(repCommand, { action: "canvassing.knock.record", target: values.door_id ? { ...target, id: String(values.door_id) } : target }, values, { idempotencyKey: key });
+  const first: any = (await knock("pay-1", { door: { lat: 47.61, lng: -122.33, address: "1 Pay Street" }, outcome_id: "not_home", at: "2026-06-02T16:00:00.000Z" })).value;
+  await knock("pay-2", { door_id: first.door.id, outcome_id: "follow_up", at: "2026-06-02T18:00:00.000Z" });
+  const promoted: any = (await invokeAction(repCommand, { action: "canvassing.door.promote", target: { ...target, id: first.door.id } }, {}, { idempotencyKey: "pay-promote" })).value;
+  const eventId = await bookOnProject(orgId, promoted.project.id, closer, "2026-06-04T15:00:00.000Z");
+  await knock("pay-3", { door_id: first.door.id, outcome_id: "appointment_set", event_id: eventId, at: "2026-06-02T18:05:00.000Z" });
+
+  const payroll = await import("../payroll/storage.js");
+  const rules = await import("../payroll/pay-rules.js");
+  const schedule = await payroll.createPayrollSchedule(orgId, { name: "Weekly", recurrence: { frequency: "weekly", weekday: 5 }, timezone: "UTC" } as any);
+  await rules.savePayDefault(orgId, { subject: { type: "organization", id: orgId }, entries: [], schedules: [{ effective_from: "2026-01-01", schedule_id: schedule.id }] }, { userId: closer });
+  await seedSamplePayRules(orgId, { userId: closer });
+  await rules.savePaySetup(orgId, { payee: { type: "organization_user", id: rep.userId }, entries: [
+    { kind: "plan", plan_id: "canvasser", effective_from: "2026-01-01" },
+    { kind: "override", rule_id: "canvasser_weekly_knocks_bonus", params: { threshold: 2, conversations_only: true }, effective_from: "2026-01-01" }
+  ] }, { userId: closer });
+  const engine = await import("../payroll/pay-refresh.js");
+  const context = await asPerson(orgId, closer);
+  await engine.refreshOrganizationEarnings(orgId, { context, asOf: "2026-06-30T12:00:00.000Z" });
+  const earned = (await payroll.listPayrollLedgerEntries(orgId, { limit: 500 })).filter((entry: any) => entry.payee.id === rep.userId && entry.state === "accrued");
+  const byRule = (id: string) => earned.filter((entry: any) => entry.metadata?.pay_rule?.rule_id === id).reduce((sum: number, entry: any) => sum + entry.amount_cents, 0);
+  assert.equal(byRule("canvasser_appointment_sat"), 5000, `the held appointment: ${JSON.stringify(earned)}`);
+  assert.equal(byRule("canvasser_weekly_knocks_bonus"), 10000, "two conversations in the week reach the threshold of two");
+  // The share of the sale waits for the project to be sold (and for project indexing): nothing is paid as zero.
+  assert.equal(byRule("canvasser_commission_sold"), 0);
+});

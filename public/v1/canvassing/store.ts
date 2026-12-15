@@ -320,3 +320,23 @@ export async function importRecorded(db: SqlStore, orgId: string, branchId: stri
 export async function recordImport(db: SqlStore, orgId: string, branchId: string, pins: number, at: string) {
   await db.prepare("INSERT INTO canvassing_imports (organization_id,branch_id,imported_at,pins) VALUES (?,?,?,?) ON CONFLICT DO NOTHING").run(orgId, branchId, at, pins);
 }
+
+/** A knock with what the publication adds from its door (territory, project, departments). */
+export type KnockWithDoor = Knock & { door_territory_id: string; door_project_id: string; door_department_ids: string[] };
+
+/** Knocks for the `canvassing.knocks` publication: newest first, by time range and rep, with their door's territory and project. */
+export async function queryKnocksWithDoors(orgId: string, query: KnockQuery & { through?: string }) {
+  const where = ["k.organization_id=?"];
+  const values: Array<string | number> = [orgId];
+  if (query.branchId) { where.push("k.branch_id=?"); values.push(query.branchId); }
+  if (query.userId) { where.push("k.user_id=?"); values.push(query.userId); }
+  if (query.from) { where.push("k.at>=?"); values.push(query.from); }
+  if (query.to) { where.push("k.at<?"); values.push(query.to); }
+  if (query.through) { where.push("k.at<=?"); values.push(query.through); }
+  const rows = await canvassingStore().prepare(`SELECT k.*, d.territory_id AS door_territory_id, d.project_id AS door_project_id,
+    d.department_ids_json AS door_department_ids_json FROM canvassing_knocks k LEFT JOIN canvassing_doors d ON d.organization_id=k.organization_id AND d.id=k.door_id
+    WHERE ${where.join(" AND ")} ORDER BY k.at DESC, k.id LIMIT ?`).all(...values, query.limit);
+  return rows.map((row): KnockWithDoor => ({
+    ...knockFromRow(row), door_territory_id: text(row.door_territory_id), door_project_id: text(row.door_project_id), door_department_ids: list(row.door_department_ids_json)
+  }));
+}

@@ -341,7 +341,7 @@ export async function recordKnock(ctx: PlatformAuthContext, branchId: string, in
   if (!saved.duplicate) {
     noteCanvassingChanged(orgId, branchId, { doors: [saved.door.id] });
     await emitCanvassingEvent(ctx, "canvassing.knock.recorded", saved.door, {
-      knock_id: saved.knock.id, outcome_id: saved.knock.outcome_id, outcome_label: outcome.label, contact: outcome.contact,
+      knock_id: saved.knock.id, user_id: saved.knock.user_id, outcome_id: saved.knock.outcome_id, outcome_label: outcome.label, contact: outcome.contact,
       lead_eligible: outcome.lead_eligible, appointment: outcome.appointment, do_not_knock: outcome.do_not_knock, contact_id: saved.knock.contact_id,
       event_id: saved.knock.event_id, distance_m: saved.knock.distance_m, at: saved.knock.at, new_door: saved.door.knock_count === 1
     }, `canvassing.knock.recorded:${saved.knock.id}`);
@@ -392,9 +392,28 @@ async function canvasserFor(orgId: string, door: Door, config: CanvassingConfig)
   return cleanText(eligible?.user_id || knocks[0]?.user_id || door.created_by);
 }
 
+/** The project custom field naming the rep a canvassed lead came from (docs/architecture/canvassing.md, "Pay"). */
+export const CANVASSER_FIELD = "assignments.canvasser";
+
+/**
+ * The lead's Canvasser field, written with the project when it is made, so the field's declaration (in the sales
+ * scopes, like `assignments.estimator`) finds it filled. Left empty for someone who is no longer an active member:
+ * the field allows organization users only, and a value it refuses would stop the scope adding its fields.
+ */
+async function canvasserFieldValues(orgId: string, userId: string, doorId: string) {
+  if (!userId) return {};
+  const user = asObject((await readDocument(orgId, "users", userId).catch(() => null))?.data);
+  if (!Object.keys(user).length || ["archived", "disabled", "deleted", "inactive", "removed"].includes(cleanText(user.status).toLowerCase())) return {};
+  const values = { assignments: { canvasser: { subject_type: "organization_user", subject_id: userId } } };
+  return {
+    custom_field_values: values, custom_fields: values,
+    custom_field_value_meta: { [CANVASSER_FIELD]: { source: "canvassing", source_door_id: doorId, write_mode: "source", set_at: nowIso(), set_by: "system" } }
+  };
+}
+
 /**
  * The door becomes a lead through `receiveLead` (docs/architecture/opportunities.md): one lead per door, so promoting
- * it again answers the lead it made.
+ * it again answers the lead it made. The rep credited fills the lead's Canvasser field (`assignments.canvasser`).
  */
 export async function promoteDoor(ctx: PlatformAuthContext, doorId: string, input: JsonObject = {}) {
   const door = await visibleDoor(ctx, doorId);
@@ -425,6 +444,7 @@ export async function promoteDoor(ctx: PlatformAuthContext, doorId: string, inpu
     title: cleanText(input.title) || door.address || "Canvassing lead",
     summary: cleanText(input.summary) || door.notes || "Created from a canvassed door.",
     contacts: contactIds.map((id) => ({ contact_id: id })),
+    project_data: await canvasserFieldValues(ctx.orgId, canvasser, door.id),
     notification: { source: "canvassing_lead_import", title: "New canvassing lead", context: { door_id: door.id } }
   } as Parameters<typeof receiveLead>[1]);
   const projectId = cleanText(asObject(lead.project).id);

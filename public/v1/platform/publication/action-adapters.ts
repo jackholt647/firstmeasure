@@ -40,12 +40,7 @@ async function authorizeDomainTarget(action: string, ctx: PublicationContext, ta
     const service = await import("../../documents/service.js");
     service.requireDocumentDepartmentAccess(principal, await service.readDocumentInstance(ctx.organizationId, target.id), action.endsWith(".issue") || action.endsWith(".send") ? "issue_documents" : "view_projects");
   }
-  if (target.id && action.startsWith("canvassing.")) {
-    // Throws when the door is outside this person's department view.
-    await (await import("../../canvassing/service.js")).readDoor(principal, target.id);
-  }
   if (action.startsWith("comms.project.")) await (await import("../../comms/calls/service.js")).projectContext(principal,project(target));
-  if (action.startsWith("canvassing.")) await (await import("../../canvassing/service.js")).requireCanvassing(ctx.organizationId, ctx.branchId || "default");
   // Pairing checks each photo and the project itself (projects/media-assignment.ts).
   if (action.startsWith("media.") && action !== "media.item.assign" && action !== "media.item.unassign") {
     const media = await (await import("../storage.js")).readMediaMetadata(ctx.organizationId,id(target));
@@ -198,17 +193,6 @@ export function registerDomainActions() {
   publish({ id:"payments.payment.refund",description:"Refund a payment through its provider; uncertain outcomes require reconciliation.",permission:manage,effect:"external",properties:{values:object},required:["values"],execute:async(c,t,i)=>(await import("../../payments/storage.js")).refundPayment(c.organizationId,id(t),(await import("../../payments/schemas.js")).refundPaymentSchema.parse(values(i)),auth(c)) });
   publish({ id:"payments.ledger.list",description:"The organization's payment ledger: payments, charges and refunds recorded in FirstMate, with amounts in cents, project, status and dates. Read-only.",permission:view,effect:"read",execute:async c=>(await import("../../payments/storage.js")).listLedger(c.organizationId) });
 
-  publish({ id:"canvassing.pins.list",description:"Doors canvassed in the execution branch (at most 2,000): location, address, the last knock's outcome, rep and date, territory and linked project. values.bbox (south,west,north,east) narrows it to an area.",permission:"",capabilities:["canvassing.app"],effect:"read",properties:{values:object},execute:async(c,_t,i)=>{
-    const service=await import("../../canvassing/service.js");
-    const bbox=values(i).bbox?service.parseBbox(values(i).bbox):{south:-90,west:-180,north:90,east:180};
-    return (await service.listDoors(auth(c),c.branchId || "default",{bbox})).doors;
-  } });
-  publish({ id:"canvassing.pin.save",description:"Record a knock at a door (values: outcome_id, door {lat,lng,address} or target.id for a known door, note, contact {name,phone,email}, idempotency_key), or with target.id and no outcome_id change the door's address, notes, do_not_knock or revisit_after.",permission:"",capabilities:["canvassing.app"],properties:{values:object},required:["values"],execute:async(c,t,i,execution)=>{
-    const service=await import("../../canvassing/service.js");
-    const input=values(i);
-    if(t.id && !input.outcome_id) return (await service.patchDoor(auth(c),t.id,input)).door;
-    return service.recordKnock(auth(c),c.branchId || "default",{...input,...(t.id?{door_id:t.id}:{}),idempotency_key:String(input.idempotency_key||`action:${execution.receiptId}`)});
-  } });
   publish({ id:"firstmeasure.exteriors.quote",description:"Calculate current full-house report pricing with exterior feature access enforced.",permission:view,properties:{count:{type:"integer",minimum:1,maximum:10},projectType:{type:"string",enum:["residential","commercial","multifamily"]}},effect:"read",execute:async(c,_t,i)=>{
     const service=await import("../../firstmeasure/exteriors.js");
     await service.requireExteriorAccess(c.organizationId,String(i.projectType || "residential"));

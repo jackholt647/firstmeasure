@@ -92,6 +92,71 @@ ignored. No route takes an actor, organization or role from the body. There is n
 uses Google's geocoder (the Maps JavaScript API the portal already loads). The canvassing user writer is gone:
 people are added in People, and the Canvasser persona gives them the app.
 
+## Events
+
+Three work events (`work/events.ts`), each with typed payload fields so the automation catalog offers them as
+conditions (`payload_types`: string, boolean, id, date, number, list):
+
+| Event | When | Payload |
+| --- | --- | --- |
+| `canvassing.knock.recorded` | a knock is recorded (not a replayed one) | `knock_id, door_id, user_id, outcome_id, outcome_label, contact, lead_eligible, appointment, do_not_knock, territory_id, branch_id, project_id, contact_id, event_id, address, new_door, distance_m, at` |
+| `canvassing.door.promoted` | a door becomes a lead | `door_id, project_id, contact_id, canvasser_user_id, address, territory_id, branch_id` |
+| `canvassing.territory.assigned` | a territory is saved with people on it | `territory_id, name, assignee_refs, branch_id` |
+
+They have no project of their own, so organization rules run them. The defaults are config library
+`automation_rule_default` entries (data, edited with the CLI; the copy the tests save is
+`public/v1/tests/fixtures/canvassing-automation-rule-defaults.json`):
+
+- `platform_canvassing_follow_up_todo` (on): a Follow up knock makes a to-do for the rep who knocked, due in two days
+  (`work.createTodo.v1`, `due_offset_minutes: 2880`), opening the person taken at the door.
+- `platform_canvassing_appointment_tell_closer` (on): an appointment knock with `event_id` tells whoever is on that
+  appointment (`notification.create.v1` with `notify_event_assignees: true`: the event's assignees, a group's members
+  today). With nobody on it, nothing is sent; an empty audience is never everyone.
+- `platform_canvassing_appointment_text_homeowner` (off): texts the homeowner a confirmation through
+  `communications.sendSms.v1` when the project's first contact has a phone. Off by default because texting must be
+  set up first; an organization switches it on in Settings › Automations.
+
+Settings › Automations lists them with the event words "When a rep records a knock at a door", "When a canvassed
+door becomes a lead" and "When a canvassing territory is drawn or given to people" (`automations/inventory.ts`).
+
+## Publication
+
+`canvassing/publication.ts`, provider `canvassing` version 2, registered in the publication bootstrap:
+
+- `canvassing.doors` (args `bbox`, `territory_id`, `due`, `branch_id`), `canvassing.territories` (args
+  `include_archived`, `branch_id`): what the map shows, through the same service reads.
+- `canvassing.knocks`: one row per knock with who (`user_id`, `user_name`, `assignee_key`), when (`at`), the door,
+  territory and lead project, the outcome and its flags (`contact`, `lead_eligible`, `appointment`, `do_not_knock`,
+  read from the branch's outcomes), the appointment (`event_id`, `appointment_at`, `appointment_status`,
+  `appointment_sat_at`: its end, once past and not canceled or a no-show) and `distance_m`. A declared selection by
+  period on `at` and one rep (`user_id` or `assignee_key` equals) is answered from the index
+  (`provenance.selection: "indexed"`, at most 100,000 rows scanned) and every row is then filtered exactly as the
+  host filters (`rowInSelection` in `select.ts`). Department filters apply through the door's departments.
+- Reading needs the app, `view_canvassing` or `manage_canvassing`; knocks also `manage_payroll`, so pay rules run as a
+  payroll manager can count them. The organization switch and, with `branch_id`, the branch switch apply.
+
+Actions (version 1, idempotent, run as the person through the service writers, app `portal.canvassing`):
+`canvassing.knock.record`, `canvassing.door.save` (the door's creator or `manage_canvassing`; `archived: true`
+archives, managers only), `canvassing.door.promote`, `canvassing.territory.save` (`manage_canvassing`). The old
+`canvassing.pins.list`, `canvassing.pin.save` and the `canvassing.records` rows are gone. The agent recipe is the
+how-to `work_canvassing`.
+
+## Pay
+
+Who is paid for a canvassed lead is the project assignee field `assignments.canvasser` (an organization user, like
+`assignments.estimator`): `promoteDoor` fills it with the credited canvasser through `receiveLead`'s
+`project_data` (`custom_field_value_meta` source `canvassing`), only for an active user. Scope templates that want it
+on their form declare the field; the pay source reads it either way.
+
+The sample pay rules (`payroll/sample-pay-rules.ts`) and the **Canvasser** plan:
+
+- `canvasser_appointment_sat`: a flat amount (default $50) per appointment set at the door that sat, earned at
+  `appointment_sat_at`, from `canvassing.knocks`.
+- `canvasser_commission_sold`: a share of the sale (default 2 %) when the project is sold, from
+  `payroll.project_records` with `role("canvasser")`.
+- `canvasser_weekly_knocks_bonus`: a weekly bonus (default $100) at a knock threshold (default 300; optionally
+  conversations only), counted over `canvassing.knocks`.
+
 ## Realtime
 
 Every write publishes `canvassing.changed` (`publishRealtimeEvent`, at most once a second per organization) with
@@ -123,5 +188,8 @@ the last other status and the project), then records the import. The old documen
 
 ## Tests
 
-`tests/canvassing.test.ts` (routes, permissions, the import), `tests/canvassing-store.test.ts` (one door per
-address, knock idempotency, areas).
+`tests/canvassing.test.ts` (routes, permissions, the import, the events and default rules, publication, the
+canvasser field and the Canvasser plan), `tests/canvassing-store.test.ts` (one door per address, knock idempotency,
+areas). Changes to the rules run `tests/automation-contracts.test.ts` and `tests/automations-inventory.test.ts`; to
+publication `npm run test:publication`, `tests/access-gates.test.ts` and `tests/agent-how-to-index.test.ts`; to pay
+`tests/pay-rules.test.ts` and `tests/pay-sources.test.ts`.

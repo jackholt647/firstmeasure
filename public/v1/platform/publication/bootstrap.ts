@@ -50,6 +50,7 @@ import { registerPriorityFieldsPublication } from '../../priority_fields/publica
 
 import { registerContactPublication } from "../../contacts/publication.js";
 import { registerCrmPublication } from "../../crm/publication.js";
+import { registerCanvassingPublication } from "../../canvassing/publication.js";
 import { registerCollaborationPublication } from "../../collaboration/publication.js";
 import { registerFormsPublication } from "../../forms/publication.js";
 import { registerLeadPublication } from "../../leads/publication.js";
@@ -86,6 +87,7 @@ export function initializePublication() {
   registerPriorityFieldsPublication();
   registerContactPublication();
   registerCrmPublication();
+  registerCanvassingPublication();
   registerCollaborationPublication();
   registerFormsPublication();
   registerLeadPublication();

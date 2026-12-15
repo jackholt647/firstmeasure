@@ -55,6 +55,10 @@ Operators: `equals`, `not_equals`, `in`, `not_in`, `contains`, `not_contains`,
 `project`, `plan` and `node`; a path that does not resolve is retried under
 `payload.`.
 
+An event may declare `payload_types` beside its `payload` docs (`registerWorkEvents`); the automation catalog
+then gives each `payload.<key>` field its type (string, boolean, number, date, list, id), so condition editors
+and agents offer the right operators. The canvassing events are the first to declare them.
+
 Intake routing keeps its stored shape (`{match, conditions: [{field, operator,
 value}]}`) and its matching style: case-insensitive, with a comma-separated value
 read as a list. Malformed conditions are rejected when a scope template or the
@@ -218,6 +222,11 @@ An action's conditions are checked in addition to the rule's, against project
 state as left by earlier actions. A single `automation`/`input` on the rule itself
 is still accepted and runs first under the rule's own id. Rule ids, and action
 ids within a rule, must be unique.
+
+A rule whose event has no project (canvassing knocks) cannot address "the project's people"; to tell whoever is
+on the appointment the event names (`payload.event_id`), `notification.create.v1` takes
+`notify_event_assignees: true`: the event's assignees, with a group's members today. When that finds nobody and
+no roles or departments are given, the notification is skipped (`no_event_assignees`), never broadcast.
 
 ### Rules that start from a contact
 
