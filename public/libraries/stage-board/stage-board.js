@@ -61,12 +61,16 @@
 .fm-stage-icon{flex:none;font-size:11px;color:var(--stage-color,#667085)}
 .fm-stage-count{font-size:20px;line-height:1.1;font-weight:900;color:var(--fm-text,#101828);font-variant-numeric:tabular-nums;white-space:nowrap}
 .fm-stage-menu{flex:none;display:inline-flex;align-items:center;margin-left:-4px}
-.fm-stage-title-row>.fm-stage-title{flex:1 1 0;align-self:stretch;justify-content:space-between}
-.fm-stage-side{flex:0 1 auto;min-width:0;max-width:60%;display:flex;flex-direction:column;align-items:flex-end;gap:2px}
-.fm-stage-side>.fm-stage-menu{margin:0 -4px 0 0}
-.fm-stage-side>.fm-stage-below{max-width:100%;text-align:right}
+/* Two columns in a grid: the name beside the menu, then the count with the stats on its right (under the menu); the
+   stats never take width from the name. */
+.fm-stage-title-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px;row-gap:2px}
+.fm-stage-title-row>.fm-stage-title,.fm-stage-title-row>.fm-stage-side{display:contents}
+.fm-stage-title-row .fm-stage-name{grid-area:1/1/2/2}
+.fm-stage-side>.fm-stage-menu{grid-area:1/2/2/3;justify-self:end;margin:-5px -4px -5px 0}
+.fm-stage-title-row .fm-stage-count{grid-area:2/1/3/3;justify-self:start;align-self:end}
+.fm-stage-side>.fm-stage-below{grid-area:2/1/3/3;justify-self:end;align-self:center;max-width:calc(100% - 3.2em);min-width:0;text-align:right}
 .fm-stage-side>.fm-stage-below>*{justify-content:flex-end;margin-top:0;text-align:right}
-.fm-stage-head.has-stats .fm-stage-count{font-size:23px}
+.fm-stage-head.has-stats .fm-stage-count{font-size:22px}
 .fm-stage-menu:empty{display:none}
 .fm-stage-action{display:inline-flex;align-items:center;gap:3px;height:24px;padding:0 6px;border:0;border-radius:7px;background:none;color:#667085;cursor:pointer;font-size:12px}
 .fm-stage-action:hover:not(:disabled),.fm-stage-action[aria-expanded="true"]{background:#eef2f7;color:#1f2937}
