@@ -1703,10 +1703,30 @@ test('GP-354: the layout follows the app width and the empty waiting rail folds'
   assert.match(schedulingSource, /return railChoice === null \? schedulingRailEmpty\(\) : !railChoice;/);
   assert.match(schedulingSource, /const railAside = railFolded \? '' : `<aside class="dash-right">\$\{railHtml\}<\/aside>`;/);
   assert.match(schedulingSource, /\.dash-body\.rail-folded,\.dash-body\.schedule-mode\.rail-folded\{grid-template-columns:minmax\(0,1fr\)\}/);
-  assert.match(schedulingSource, /column:viewMode !== 'gantt' && !crewMode \? \{ open:!schedulingRailFolded\(\), count:schedulingRailCount\(\), attrs:'data-rail-toggle' \} : null/);
+  assert.match(schedulingSource, /column:!crewMode \? \{ open:!schedulingRailFolded\(\), count:schedulingRailCount\(\), attrs:'data-rail-toggle' \} : null/);
   assert.match(schedulingSource, /\[data-rail-toggle\]'\)\?\.addEventListener\('click', \(\) => toggleSchedulingRail\(\)\);/);
   assert.match(schedulingSource, /const opening = schedulingRailFolded\(\);\n\s*const commit = \(\) => \{\n\s*railClosing = false;\n\s*railChoice = opening;/);
   assert.doesNotMatch(schedulingSource, /data-rail-reopen|dash-rail-reopen/);
+});
+
+test('GP-639: the Timeline keeps the To place column and its header button, and places through the shared pipeline', () => {
+  // The header's To place toggle is offered on every view (Timeline included); only crew mode drops it.
+  assert.doesNotMatch(schedulingSource, /column:viewMode !== 'gantt'/);
+  // The column is never hidden or forced open for the Timeline.
+  assert.doesNotMatch(schedulingSource, /\.gantt-mode \.dash-right\{display:none\}/);
+  assert.doesNotMatch(schedulingSource, /\.dash-body\.schedule-mode\.gantt-mode\{grid-template-columns:minmax\(0,1fr\)\}/);
+  assert.match(schedulingSource, /function schedulingRailFolded\(\)\{\n    if \(crewMode\) return true;\n    if \(!dataLoaded \|\| isMobileScheduleLayout\(\)\) return false;/);
+  // Placing: the banner sits on the Timeline card (with the phone dock Routing uses); a click on a day stages the
+  // draft through applyEventCalendarDraft, the row's resource assigns it, and Save commits through the calendar's writers.
+  assert.match(schedulingSource, /function renderGanttShell\(\)\{[\s\S]*?\$\{placementBannerHtml\('gantt'\)\}<div id="dashGanttView"[\s\S]*?\$\{ganttMobilePlacementDock\(\)\}/);
+  assert.match(schedulingSource, /placement: placingItem \? \{ title:placingItem\.label, days:ganttPlacementDays\(\), lockItems:true, onPlace:\(day, meta\) => placeOnGanttDay\(day, meta\) \} : null/);
+  assert.match(schedulingSource, /function placeOnGanttDay\(day, meta = \{\}\)\{[\s\S]*?applyEventCalendarDraft\(next\);[\s\S]*?assignmentPayloadForSubject\(subject, productionScheduleDraft\)/);
+  assert.match(schedulingSource, /function confirmGanttPlacement\(\)\{[\s\S]*?confirmMaterialDraft\(\);[\s\S]*?confirmProductionBundleDraft\(\) : confirmProductionDraft\(\);[\s\S]*?return confirmDashboardDraft\(\);/);
+  assert.match(schedulingSource, /\[data-placement-save\]'\)\.forEach\(\(btn\) => btn\.addEventListener\('click', [\s\S]*?confirmGanttPlacement\(\);/);
+  // The shared timeline hands the host the row's resource, and placing locks item drags.
+  assert.match(scheduleViewSource, /placement\.onPlace\?\.\(day, \{ resource:resource \? \{ kind:resource\.kind, id:resource\.id, name:resource\.name \} : null/);
+  assert.match(scheduleViewSource, /if \(pointerEvent\.button !== 0 \|\| placingLocksItems\) return;/);
+  assert.match(scheduleViewSource, /event\.__draft === true \? 'draft' : ''/);
 });
 
 test('GP-539: the waiting column slides in and out (transform and opacity), never snaps, and keeps reduced motion still', () => {

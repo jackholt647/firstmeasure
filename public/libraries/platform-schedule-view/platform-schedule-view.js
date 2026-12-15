@@ -1263,6 +1263,7 @@
       .psv-gantt-bar.group-bar .psv-gantt-bar-outside{display:none}
       .psv-gantt-bar.dragging{opacity:.85;cursor:grabbing;z-index:15}
       .psv-gantt-bar.overlap{outline:2px solid #ef4444;outline-offset:1px;box-shadow:0 4px 12px rgba(239,68,68,.4)}
+      .psv-gantt-bar.draft{outline:2px dashed var(--primary,#2563eb);outline-offset:1px;box-shadow:0 4px 14px rgba(15,23,42,.22)}
       .psv-gantt-bar.downtime{background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.28) 0 6px,transparent 6px 12px);filter:saturate(.65)}
       .psv-gantt-bar.locked{cursor:not-allowed;filter:saturate(.55)}
       .psv-gantt-bar.locked:not(.group-bar):after{content:'\\f023';font-family:'Font Awesome 6 Free','Font Awesome 5 Free';font-weight:900;font-size:9px;margin-left:4px}
@@ -7532,6 +7533,7 @@
       const suppliedResources = (Array.isArray(options.resources) ? options.resources : [])
         .map((resource) => ({
           key: refKey(resource.kind || resource.subject_type || resource.resource_kind || 'resource_group', resource.id),
+          kind: clean(resource.kind || resource.subject_type || resource.resource_kind) || 'resource_group',
           id: clean(resource.id),
           name: clean(resource.name) || clean(resource.id),
           icon: clean(resource.icon)
@@ -7546,7 +7548,7 @@
             const key = refKey(ref.kind || 'resource_group', ref.id);
             if (seenKeys.has(key)) return;
             seenKeys.add(key);
-            derivedResources.push({ key, id:clean(ref.id), name:clean(ref.name) || clean(ref.id), icon:clean(ref.kind) === 'equipment_unit' ? 'fa-truck-pickup' : '' });
+            derivedResources.push({ key, kind:clean(ref.kind) || 'resource_group', id:clean(ref.id), name:clean(ref.name) || clean(ref.id), icon:clean(ref.kind) === 'equipment_unit' ? 'fa-truck-pickup' : '' });
           });
         });
       }
@@ -7768,6 +7770,8 @@
         cancelled ? 'cancelled' : '',
         row.overlapIds?.has(String(event.id || '')) ? 'overlap' : '',
         ganttIsDowntime(event) ? 'downtime' : '',
+        // A host's staged, unsaved placement (options.placement) reads as a draft.
+        event.__draft === true ? 'draft' : '',
         !row.group && width < 28 ? 'compact' : '',
         editable ? '' : 'read-only'
       ].filter(Boolean).join(' ');
@@ -7830,14 +7834,27 @@
       </div>`;
     };
 
-    const rowsHtml = rows.length ? rows.map((row) => {
-      if (row.type === 'section') return `<div class="psv-gantt-row section">${labelHtml(row)}<div class="psv-gantt-lane" style="width:${totalWidth}px;${laneBackground}"></div></div>`;
-      if (row.type === 'add') return `<div class="psv-gantt-row add-row">${labelHtml(row)}<div class="psv-gantt-lane" style="width:${totalWidth}px"></div></div>`;
+    // groupBy:'resource': every row under a resource's section belongs to that resource, so a placement click on it
+    // can hand the host the row's assignee (options.placement.onPlace(day, { resource })).
+    const rowResources = [];
+    const resourceByKey = new Map();
+    if (groupByResource) {
+      let current = null;
+      rows.forEach((row, index) => {
+        if (row.type === 'section') current = row.resource || null;
+        if (current) resourceByKey.set(current.key, current);
+        rowResources[index] = current;
+      });
+    }
+    const rowResourceAttr = (index) => (rowResources[index] ? ` data-psv-gantt-resource="${esc(rowResources[index].key)}"` : '');
+    const rowsHtml = rows.length ? rows.map((row, rowIndex) => {
+      if (row.type === 'section') return `<div class="psv-gantt-row section"${rowResourceAttr(rowIndex)}>${labelHtml(row)}<div class="psv-gantt-lane" style="width:${totalWidth}px;${laneBackground}"></div></div>`;
+      if (row.type === 'add') return `<div class="psv-gantt-row add-row"${rowResourceAttr(rowIndex)}>${labelHtml(row)}<div class="psv-gantt-lane" style="width:${totalWidth}px"></div></div>`;
       const event = row.event;
       // Only real, unplaced, editable items offer click/drag-to-schedule.
       const schedulable = !row.group && !row.projectRollup && !row.series && !isScheduled(event) && canEditItem(event);
       const laneClasses = ['psv-gantt-lane', schedulable ? 'unscheduled-lane' : ''].filter(Boolean).join(' ');
-      return `<div class="psv-gantt-row ${row.group ? 'group-row' : ''} ${row.projectRollup ? 'project-row' : ''}">${labelHtml(row)}<div class="${laneClasses}" style="width:${totalWidth}px;${laneBackground}" data-psv-gantt-lane="${esc(event.id || '')}">${barHtml(row)}</div></div>`;
+      return `<div class="psv-gantt-row ${row.group ? 'group-row' : ''} ${row.projectRollup ? 'project-row' : ''}"${rowResourceAttr(rowIndex)}>${labelHtml(row)}<div class="${laneClasses}" style="width:${totalWidth}px;${laneBackground}" data-psv-gantt-lane="${esc(event.id || '')}">${barHtml(row)}</div></div>`;
     }).join('') : `<div class="psv-gantt-empty-row" style="width:${Math.max(280, (container.clientWidth || 640) - 2)}px">${esc(emptyLabel)}</div>`;
 
     // Dependency connectors (drawn only between visible scheduled rows). A
@@ -7934,6 +7951,10 @@
     const viewportWidth = () => Math.max(0, (scroll?.clientWidth || 0) - leftWidth);
     // Placing a whole piece of work (options.placement = { title, days, onPlace }): a ghost of its length follows the
     // pointer, on the day under it; a click hands that day to the host, which saves it and draws the Timeline again.
+    // With groupBy:'resource' the host also gets the row's resource ({ resource:{ kind, id, name } } or null).
+    // placement.lockItems: while placing, presses on bars and unscheduled lanes do not drag or schedule them (the
+    // click places instead), so one press never both moves an item and places the waiting one.
+    const placingLocksItems = !!options.placement && !readOnly && options.placement.lockItems === true;
     if (options.placement && body && !readOnly) {
       const placement = options.placement, days = Math.max(1, Math.ceil(Number(placement.days) || 1));
       const ghost = document.createElement('div');
@@ -7960,7 +7981,9 @@
         const day = dayAt(event.clientX);
         if (!day) return;
         event.preventDefault(); event.stopPropagation();
-        placement.onPlace?.(day);
+        const resourceKey = event.target?.closest?.('[data-psv-gantt-resource]')?.dataset?.psvGanttResource || '';
+        const resource = resourceKey ? resourceByKey.get(resourceKey) : null;
+        placement.onPlace?.(day, { resource:resource ? { kind:resource.kind, id:resource.id, name:resource.name } : null, element:event.target || null });
       }, { capture:true, signal:ganttSignal });
     }
     const scrollToTime = (time, align = 0.25, behavior = 'auto') => {
@@ -8300,7 +8323,7 @@
 
     container.querySelectorAll('[data-psv-gantt-bar]').forEach((bar) => {
       bar.addEventListener('pointerdown', (pointerEvent) => {
-        if (pointerEvent.button !== 0) return;
+        if (pointerEvent.button !== 0 || placingLocksItems) return;
         const item = eventById.get(String(bar.dataset.psvGanttBar || ''));
         if (!item) return;
         // Linking only needs the predecessor to exist, so locked items can
@@ -8360,7 +8383,7 @@
 
     container.querySelectorAll('.psv-gantt-lane.unscheduled-lane').forEach((lane) => {
       lane.addEventListener('pointerdown', (pointerEvent) => {
-        if (pointerEvent.button !== 0 || pointerEvent.target.closest('.psv-gantt-bar')) return;
+        if (pointerEvent.button !== 0 || placingLocksItems || pointerEvent.target.closest('.psv-gantt-bar')) return;
         const item = eventById.get(String(lane.dataset.psvGanttLane || ''));
         if (!item) return;
         const touch = pointerEvent.pointerType === 'touch';
