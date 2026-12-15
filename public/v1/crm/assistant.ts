@@ -83,7 +83,7 @@ function fieldKeys(filter: unknown, out: string[] = []) {
   return out;
 }
 
-const defaultGroup = (collection: CrmCollection) => collection === "opportunities" ? "stage_id" : collection === "contacts" ? "state" : collection === "follow_ups" ? "list_key" : "type";
+const defaultGroup = (collection: CrmCollection) => collection === "opportunities" || collection === "projects" ? "stage_id" : collection === "contacts" ? "state" : collection === "follow_ups" ? "list_key" : "type";
 
 /**
  * A definition from the model: checked against the view schema, the condition contract and the
@@ -319,7 +319,7 @@ function tool(name: string, description: string, properties: JsonObject, require
 }
 
 const string = { type: "string" };
-const collectionArg = { type: "string", enum: CRM_COLLECTIONS, description: "opportunities (leads and sales), contacts, follow_ups or appointments." };
+const collectionArg = { type: "string", enum: CRM_COLLECTIONS, description: "opportunities (leads and sales), contacts, follow_ups, appointments, projects (every project at any stage, done ones too) or outreach (no rows; holds scheduled posts and campaigns)." };
 const definitionArg = { type: "string", description: "The view as a JSON object string: { filter, sort, group_by, layout, columns, overview }. See crm_fields for the format." };
 
 async function viewSummary(run: AgentRun, collection: CrmCollection, definition: ViewDefinition) {

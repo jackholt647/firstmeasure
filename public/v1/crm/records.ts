@@ -14,8 +14,12 @@ import { branchScope } from "../workforce/branch-scope.js";
 // events) and never written. Building them reads every record of a collection; that is
 // in docs/optimization-backlog.md ("CRM views").
 
-export type CrmCollection = "opportunities" | "contacts" | "follow_ups" | "appointments";
-export const CRM_COLLECTIONS: CrmCollection[] = ["opportunities", "contacts", "follow_ups", "appointments"];
+// `projects` is every project in any stage of any scope, done and closed ones included. `outreach` lists no rows: such a
+// view holds what goes out (scheduled posts, campaigns, announcements), each reaching a view of people or no one.
+export type CrmCollection = "opportunities" | "contacts" | "follow_ups" | "appointments" | "projects" | "outreach";
+export const CRM_COLLECTIONS: CrmCollection[] = ["opportunities", "contacts", "follow_ups", "appointments", "projects", "outreach"];
+/** Collections with no rows of their own. */
+export const ROWLESS_COLLECTIONS: CrmCollection[] = ["outreach"];
 export type FieldType = "text" | "number" | "money" | "date" | "bool" | "select" | "multi" | "user" | "contact";
 export type CrmField = {
   key: string; label: string; term?: string; type: FieldType; group?: string;
@@ -156,17 +160,7 @@ export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext 
   const { stages, scopes, fields: templateFields } = await stageCatalog(src.org, src.plans);
   const now = Date.now();
   const customDefs = new Map<string, CustomFieldDef>(templateFields.filter(f => FIELD_TYPE[f.type]).map(f => [f.path, f]));
-  // Project fields a branch declares for every project (Settings, Custom fields; the lead owner and score).
-  const branchDefs = new Map<string, CustomFieldDef[]>();
-  const fieldsOfBranch = async (branch: string) => {
-    if (!branchDefs.has(branch)) {
-      const { readBranchModule } = await import("../platform/storage.js");
-      const module = await readBranchModule(src.org, branch, "custom_fields").catch(() => null);
-      const declared = (Array.isArray(object(module?.data).fields) ? object(module?.data).fields as unknown[] : []).map(object).filter(f => text(f.entity || "project") === "project" && f.enabled !== false);
-      branchDefs.set(branch, projectFieldDefs({ custom_field_schema: { fields: declared } }));
-    }
-    return branchDefs.get(branch)!;
-  };
+  const fieldsOfBranch = branchFieldReader(src.org);
   const rows: CrmRow[] = [];
   for (const project of src.projects) {
     const plans = src.plansByProject.get(text(project.id)) || [];
@@ -213,12 +207,7 @@ export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext 
       department_ids: list(project.department_ids)
     };
     row.days_in_stage = Number.isFinite(time(row.stage_entered_at)) ? Math.max(0, Math.floor((now - time(row.stage_entered_at)) / DAY)) : null;
-    const values = object(project.custom_field_values || project.custom_fields);
-    for (const def of [...await fieldsOfBranch(text(project.branch_id) || "default"), ...projectFieldDefs(project)]) {
-      if (!FIELD_TYPE[def.type]) continue;
-      customDefs.set(def.path, def);
-      row[`cf.${def.path}`] = flatFieldValue(customFieldValueAtPath(values, def.path));
-    }
+    await projectCustomValues(row, project, fieldsOfBranch, customDefs);
     const reached = extras.milestones?.get(text(project.id)) || {};
     for (const [id, at] of Object.entries(reached)) row[`milestone.${id}`] = at;
     rows.push(row);
@@ -255,11 +244,160 @@ export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext 
     { key: "feedback_rating", label: "Rating", term: "feedback.rating", type: "number", groupable: false },
     { key: "tags", label: "Tags", type: "multi", groupable: false }
   ];
-  for (const def of customDefs.values()) {
+  fields.push(...customFields(customDefs, src.people));
+  return { rows, fields, labels };
+}
+
+/** Project fields a branch declares for every project (Settings, Custom fields; the lead owner and score), read once per branch. */
+function branchFieldReader(org: string) {
+  const branchDefs = new Map<string, CustomFieldDef[]>();
+  return async (branch: string) => {
+    if (!branchDefs.has(branch)) {
+      const { readBranchModule } = await import("../platform/storage.js");
+      const module = await readBranchModule(org, branch, "custom_fields").catch(() => null);
+      const declared = (Array.isArray(object(module?.data).fields) ? object(module?.data).fields as unknown[] : []).map(object).filter(f => text(f.entity || "project") === "project" && f.enabled !== false);
+      branchDefs.set(branch, projectFieldDefs({ custom_field_schema: { fields: declared } }));
+    }
+    return branchDefs.get(branch)!;
+  };
+}
+
+/** Writes a project's custom field values onto its row as `cf.<path>`, collecting their definitions. */
+async function projectCustomValues(row: CrmRow, project: JsonObject, fieldsOfBranch: ReturnType<typeof branchFieldReader>, customDefs: Map<string, CustomFieldDef>) {
+  const values = object(project.custom_field_values || project.custom_fields);
+  for (const def of [...await fieldsOfBranch(text(project.branch_id) || "default"), ...projectFieldDefs(project)]) {
+    if (!FIELD_TYPE[def.type]) continue;
+    customDefs.set(def.path, def);
+    row[`cf.${def.path}`] = flatFieldValue(customFieldValueAtPath(values, def.path));
+  }
+}
+
+function customFields(customDefs: Map<string, CustomFieldDef>, people: Map<string, string>): CrmField[] {
+  return [...customDefs.values()].map(def => {
     const type = FIELD_TYPE[def.type]!;
     const options = list(def.options).map(o => typeof o === "string" ? { value: o, label: o } : { value: text(object(o).value ?? object(o).id ?? object(o).label), label: text(object(o).label ?? object(o).value) }).filter(o => o.value);
-    fields.push({ key: `cf.${def.path}`, label: def.label, type, group: "fields", ...(type === "user" ? { options: [...src.people].map(([value, label]) => ({ value, label })) } : options.length ? { options } : {}), groupable: ["select", "user", "bool"].includes(type) });
+    return { key: `cf.${def.path}`, label: def.label, type, group: "fields", ...(type === "user" ? { options: [...people].map(([value, label]) => ({ value, label })) } : options.length ? { options } : {}), groupable: ["select", "user", "bool"].includes(type) };
+  });
+}
+
+/**
+ * Where a project is now (the `projects` collection's `phase`): a new lead; a sale under way; work in production (a
+ * live scope that is not a sale); or done: completed, lost or canceled, read from the lifecycle the work projection
+ * keeps (work/service.ts projectLifecycleFacts). `none` is a project with no scope and no lead.
+ */
+export function projectPhase(project: JsonObject, current: JsonObject | undefined) {
+  const lifecycle = object(project.lifecycle);
+  const live = current && !["completed", "canceled"].includes(text(current.status));
+  if (lifecycle.new_lead === true) return "new_lead";
+  if (live) return current!.sales === true ? "sale" : "production";
+  const status = text(lifecycle.status);
+  if (status === "lost" || leadState(project) === "lost") return "lost";
+  if (status === "completed" || (current && text(current.status) === "completed")) return "completed";
+  if (status === "canceled" || (current && text(current.status) === "canceled")) return "canceled";
+  return "none";
+}
+
+/**
+ * The scope a project is in now: its newest live scope that is not a sale (work in production), else its live sale,
+ * else the scope it finished last. Intake plans and scopes hidden from boards are never it.
+ */
+export function currentPlan(plans: JsonObject[]) {
+  const shown = plans.filter(p => !isIntakePlan(p) && object(p.metadata).hide_from_boards !== true && text(p.template_id));
+  const live = shown.filter(p => !["completed", "canceled"].includes(text(p.status)));
+  const newest = (items: JsonObject[], key: (p: JsonObject) => string) => [...items].sort((a, b) => key(b).localeCompare(key(a)))[0];
+  return newest(live.filter(p => p.sales !== true), p => text(p.started_at || p.created_at))
+    || newest(live, p => text(p.started_at || p.created_at))
+    || newest(shown, p => text(p.completed_at || p.canceled_at || p.started_at || p.created_at));
+}
+
+export const PROJECT_PHASES = [
+  { value: "new_lead", label: "New lead", color: "#2563eb" }, { value: "sale", label: "Selling", color: "#f59e0b" },
+  { value: "production", label: "In production", color: "#7c3aed" }, { value: "completed", label: "Completed", color: "#16a34a" },
+  { value: "lost", label: "Lost", color: "#dc2626" }, { value: "canceled", label: "Canceled", color: "#667085" }, { value: "none", label: "No scope", color: "#98a2b3" }
+];
+
+/**
+ * The `projects` collection: one row per project, in any stage of any scope, done and closed ones included. Its fields
+ * follow the opportunities collection's (scope, stage, contacts, value, dates, the organization's project fields) with
+ * `phase` for where the project is now. Rows are limited by branch scope and department access like every collection.
+ */
+export async function projectRows(src: CrmSources, ctx: PlatformAuthContext | null, extras: { followUps?: Map<string, string>; touches?: Map<string, string>; stageEntered?: Map<string, string> } = {}): Promise<CollectionResult> {
+  const access = rowAccess(ctx);
+  const { stages, scopes, fields: templateFields } = await stageCatalog(src.org, src.plans);
+  const now = Date.now();
+  const customDefs = new Map<string, CustomFieldDef>(templateFields.filter(f => FIELD_TYPE[f.type]).map(f => [f.path, f]));
+  const fieldsOfBranch = branchFieldReader(src.org);
+  const rows: CrmRow[] = [];
+  for (const project of src.projects) {
+    if (text(project.merged_into) || text(project.deleted_at) || !access.project(project)) continue;
+    const plans = src.plansByProject.get(text(project.id)) || [];
+    const lifecycle = object(project.lifecycle), opp = object(lifecycle.opportunities);
+    const plan = currentPlan(plans);
+    const instance = list(object(project.work_projection).instances).map(object).find(i => text(i.plan_id) === text(plan?.id)) || {};
+    const events = projectEvents(project);
+    const future = events.filter(e => time(e.start_at) >= now).sort((a, b) => time(a.start_at) - time(b.start_at));
+    const past = events.filter(e => time(e.start_at) < now).sort((a, b) => time(b.start_at) - time(a.start_at));
+    const links = src.linksByProject.get(text(project.id)) || [];
+    const templateId = text(plan?.template_id), stageId = text(instance.stage_id);
+    const live = plans.filter(p => !isIntakePlan(p) && text(p.template_id) && !["completed", "canceled"].includes(text(p.status)));
+    const row: CrmRow = {
+      id: text(project.id), project_id: text(project.id),
+      title: text(project.title || project.customer_name || project.address) || "Untitled",
+      address: text(project.address), branch_id: text(project.branch_id) || "default",
+      created_at: text(project.created_at), updated_at: text(project.updated_at),
+      age_days: Number.isFinite(time(project.created_at)) ? Math.max(0, Math.floor((now - time(project.created_at)) / DAY)) : null,
+      contact_id: text(project.primary_contact_id || links.find(l => l.primary)?.contact_id || links[0]?.contact_id),
+      contact_ids: links.map(l => l.contact_id),
+      contact_name: text(project.primary_contact_name || project.customer_name), contact_phone: text(project.primary_contact_phone || project.customer_phone),
+      contact_email: text(project.primary_contact_email || project.customer_email),
+      phase: projectPhase(project, plan), lead_state: isOpportunityProject(project, plans) ? leadState(project) : "",
+      scope_template_id: templateId, scope_name: templateId ? (scopes.get(templateId) || text(plan?.title)) : "",
+      scope_template_ids: [...new Set(live.map(p => text(p.template_id)))], live_scopes: live.length,
+      stage_id: templateId && stageId ? `${templateId}:${stageId}` : "", stage_title: text(instance.stage_title), plan_id: text(plan?.id),
+      stage_entered_at: templateId && stageId ? text(instance.manually_set_at || extras.stageEntered?.get(`${text(plan?.id)}:${stageId}`) || instance.stage_entered_at) : "",
+      value_cents: proposalValue(project),
+      next_appointment_at: text(future[0]?.start_at), last_appointment_at: text(past[0]?.start_at),
+      next_follow_up_at: extras.followUps?.get(text(project.id)) || "",
+      last_touch_at: latest(extras.touches?.get(text(project.id)), past[0]?.start_at),
+      won_at: text(opp.won_at || lifecycle.sold_at || project.won_at),
+      started_at: text(plan?.started_at || plan?.created_at), completed_at: text(lifecycle.completed_at || (text(plan?.status) === "completed" ? plan?.completed_at : "")),
+      tags: strings(project.tags), department_ids: list(project.department_ids)
+    };
+    row.days_in_stage = Number.isFinite(time(row.stage_entered_at)) ? Math.max(0, Math.floor((now - time(row.stage_entered_at)) / DAY)) : null;
+    await projectCustomValues(row, project, fieldsOfBranch, customDefs);
+    rows.push(row);
   }
+  const labels: Record<string, string> = {};
+  for (const [id, name] of src.people) labels[`user:${id}`] = name;
+  const scopeOptions = [...scopes].map(([value, label]) => ({ value, label }));
+  const fields: CrmField[] = [
+    { key: "title", label: "Project", term: "projects.project", type: "text", column: true, sub: "contact_name" },
+    { key: "contact_name", label: "Contact", term: "contacts.contact", type: "text" },
+    { key: "contact_phone", label: "Phone", type: "text", groupable: false },
+    { key: "contact_email", label: "Email", type: "text", groupable: false },
+    { key: "address", label: "Address", type: "text", groupable: false },
+    { key: "phase", label: "Where it is", type: "select", column: true, options: PROJECT_PHASES },
+    { key: "scope_template_id", label: "Scope", term: "scope.scope", type: "select", column: true, options: scopeOptions },
+    { key: "scope_template_ids", label: "Scopes running", type: "multi", options: scopeOptions, groupable: false },
+    { key: "stage_id", label: "Stage", term: "work.stage", type: "select", column: true, writable: true, options: [...stages].map(([value, s]) => ({ value, label: s.label, color: s.color })) },
+    { key: "lead_state", label: "Lead state", term: "crm.lead_state", type: "select", options: [
+      { value: "new_lead", label: "New lead", color: "#2563eb" }, { value: "open", label: "Open", color: "#f59e0b" },
+      { value: "won", label: "Won", color: "#16a34a" }, { value: "lost", label: "Lost", color: "#dc2626" }, { value: "closed", label: "Closed", color: "#667085" }] },
+    { key: "value_cents", label: "Value", type: "money", column: true, groupable: false },
+    { key: "started_at", label: "Started", type: "date", groupable: false },
+    { key: "completed_at", label: "Completed", type: "date", groupable: false },
+    { key: "won_at", label: "Won", type: "date", groupable: false },
+    { key: "next_appointment_at", label: "Next appointment", term: "crm.next_appointment", type: "date", groupable: false },
+    { key: "next_follow_up_at", label: "Next follow-up", type: "date", groupable: false },
+    { key: "last_touch_at", label: "Last touch", type: "date", groupable: false },
+    { key: "created_at", label: "Created", type: "date", column: true, groupable: false },
+    { key: "age_days", label: "Age (days)", type: "number", groupable: false },
+    { key: "days_in_stage", label: "Days in stage", type: "number", groupable: false },
+    { key: "live_scopes", label: "Scopes under way", type: "number", groupable: false },
+    { key: "branch_id", label: "Branch", term: "branches.branch", type: "select", options: [...new Set(rows.map(r => text(r.branch_id)))].map(value => ({ value, label: value })) },
+    { key: "tags", label: "Tags", type: "multi", groupable: false },
+    ...customFields(customDefs, src.people)
+  ];
   return { rows, fields, labels };
 }
 

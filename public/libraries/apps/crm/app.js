@@ -134,7 +134,8 @@
     const fields = () => fieldScope || arr(state.result?.fields);
     const fieldByKey = (key) => fields().find((f) => f.key === key) || null;
     const feature = (key) => state.meta?.features?.[key] === true;
-    const dirty = () => state.saved && state.draft && !same(normalizedDefinition(state.saved.definition), normalizedDefinition(state.draft.definition));
+    // What a view lists is part of it: a changed collection is an unsaved change like a changed filter.
+    const dirty = () => state.saved && state.draft && (state.saved.collection !== state.draft.collection || !same(normalizedDefinition(state.saved.definition), normalizedDefinition(state.draft.definition)));
     const toast = (message, ok = true) => {
       const ui = window.Portal?.ui || window.PlatformUI;
       if (ui?.showToast) { ui.showToast(ok ? L('done', 'Done') : L('not_done', 'Not done'), message, ok); return; }
@@ -188,8 +189,10 @@
     }
 
     function blankDraft(collection){
-      // A new view starts as an overview (docs/architecture/crm-overview.md).
-      return { id:'', name: L('untitled_view', 'New view'), collection, definition: { filter:{ match:'all', rules:[] }, sort:[], group_by:'', layout:'overview', columns:[] } };
+      // A new view starts as an overview (docs/architecture/crm-overview.md). Outreach lists nothing: its overview is
+      // what goes out, the week and everything scheduled, with no pipeline or list.
+      const overview = collection === 'outreach' ? { overview: { widgets: [{ id:'w1', kind:'schedule', style:'week', span:12 }, { id:'w2', kind:'schedule', style:'agenda', span:12 }] } } : {};
+      return { id:'', name: L('untitled_view', 'New view'), collection, definition: { filter:{ match:'all', rules:[] }, sort:[], group_by:'', layout:'overview', columns:[], ...overview } };
     }
 
     // The counts wait for the open view's rows, so a click never queues behind the sidebar's numbers, and then come in
@@ -273,7 +276,7 @@
         settled();
       }
     }
-    const defaultGroup = (collection) => collection === 'opportunities' ? 'stage_id' : collection === 'contacts' ? 'state' : collection === 'follow_ups' ? 'list_key' : 'type';
+    const defaultGroup = (collection) => collection === 'opportunities' || collection === 'projects' ? 'stage_id' : collection === 'contacts' ? 'state' : collection === 'follow_ups' ? 'list_key' : collection === 'outreach' ? '' : 'type';
 
     function changeDraft(mutate, options = {}){
       if (!state.draft) return;
@@ -358,7 +361,7 @@
       const def = normalizedDefinition(draft.definition);
       const info = collectionInfo(draft.collection);
       const overviewLayout = ['overview', 'fa-chart-pie', L('ov_layout', 'Overview')];
-      const layouts = draft.collection === 'appointments' ? [overviewLayout, ['list', 'fa-list', L('list', 'List')], ['calendar', 'fa-calendar-day', L('agenda', 'Agenda')], ['board', 'fa-table-columns', L('board', 'Board')]] : [overviewLayout, ['list', 'fa-list', L('list', 'List')], ['board', 'fa-table-columns', L('board', 'Board')]];
+      const layouts = draft.collection === 'outreach' ? [overviewLayout] : draft.collection === 'appointments' ? [overviewLayout, ['list', 'fa-list', L('list', 'List')], ['calendar', 'fa-calendar-day', L('agenda', 'Agenda')], ['board', 'fa-table-columns', L('board', 'Board')]] : [overviewLayout, ['list', 'fa-list', L('list', 'List')], ['board', 'fa-table-columns', L('board', 'Board')]];
       const total = state.result?.total;
       titleSlot.innerHTML = titleHtml(draft.definition?.icon || info.icon || 'fa-list', draft.name, total == null ? '' : countLabel(draft.collection, total), aiTag(draft));
       search.hidden = false;
@@ -515,7 +518,8 @@
     }
     /** "1 lead", "12 leads": the collection's own words, from the terminology catalog. */
     function countLabel(collection, n){
-      const nouns = { opportunities: [['crm.lead', 'Lead'], ['crm.leads', 'Leads']], contacts: [['contacts.contact', 'Contact'], ['contacts.contacts', 'Contacts']], follow_ups: [['', L('follow_up', 'Follow-up')], ['crm.follow_ups', 'Follow-ups']], appointments: [['crm.appointment', 'Appointment'], ['crm.appointments', 'Appointments']] }[collection] || [['', ''], ['', '']];
+      const nouns = { opportunities: [['crm.lead', 'Lead'], ['crm.leads', 'Leads']], contacts: [['contacts.contact', 'Contact'], ['contacts.contacts', 'Contacts']], follow_ups: [['', L('follow_up', 'Follow-up')], ['crm.follow_ups', 'Follow-ups']], appointments: [['crm.appointment', 'Appointment'], ['crm.appointments', 'Appointments']], projects: [['projects.project', 'Project'], ['projects.projects', 'Projects']] }[collection] || [['', ''], ['', '']];
+      if (collection === 'outreach') return '';
       const [key, fallback] = nouns[n === 1 ? 0 : 1];
       return `${Number(n).toLocaleString()} ${term(key, fallback).toLowerCase()}`;
     }
@@ -571,7 +575,7 @@
     /** Cards move on a board of stages, or of contacts grouped by a select field they can write (crm-overview.md, "Contact boards"). */
     function boardMovable(){
       const collection = state.draft?.collection;
-      if (collection === 'opportunities') return true;
+      if (collection === 'opportunities' || collection === 'projects') return true;
       if (collection !== 'contacts') return false;
       const field = fieldByKey(normalizedDefinition(state.draft.definition).group_by);
       return field?.type === 'select' && field.writable === true;
@@ -1045,9 +1049,16 @@
       const def = normalizedDefinition(state.draft.definition);
       const cols = visibleColumns(def);
       const el = openPop(anchor, '', { width: 320, alignRight: true });
+      let switchNote = '';
+      const collections = arr(state.meta?.collections);
       const render = () => {
         const current = normalizedDefinition(state.draft.definition), columns = visibleColumns(current), sort = current.sort[0] || {};
-        el.innerHTML = `
+        // What it lists: changing it is an ordinary unsaved change (switchCollection).
+        const listsHtml = collections.length > 1 ? `<h5>${esc(L('dc_lists', 'What it lists'))}</h5>
+          <div class="crm-pop-row"><select data-dcollection aria-label="${esc(L('dc_lists', 'What it lists'))}">${collections.map((c) => `<option value="${esc(c.id)}" ${c.id === state.draft.collection ? 'selected' : ''}>${esc(term(c.term, c.label))}</option>`).join('')}</select></div>
+          ${switchNote ? `<p class="crm-dc-note" role="status">${esc(switchNote)}</p>` : ''}` : '';
+        if (state.draft.collection === 'outreach') { el.innerHTML = listsHtml; return; }
+        el.innerHTML = `${listsHtml}
           <h5>${esc(L('group_by', 'Group by'))}</h5>
           <div class="crm-pop-row"><select data-dgroup aria-label="${esc(L('group_by', 'Group by'))}"><option value="">${esc(L('no_grouping', 'No grouping'))}</option>${fieldOptionsHtml(current.group_by, (f) => f.groupable !== false && ['select', 'bool', 'user', 'text'].includes(f.type))}</select></div>
           <h5>${esc(L('sort_by', 'Sort by'))}</h5>
@@ -1059,8 +1070,9 @@
           }).join('')}</div>`;
       };
       render();
-      el.addEventListener('change', (e) => {
+      el.addEventListener('change', async (e) => {
         const t = e.target;
+        if (t.matches('[data-dcollection]')) { ensurePickerStyles(); t.disabled = true; switchNote = await switchCollection(t.value); await state.pending; if (el.isConnected) render(); return; }
         if (t.matches('[data-dgroup]')) changeDraft((d) => { d.group_by = t.value; }); else if (t.matches('[data-dsort], [data-ddir]')) { const key = el.querySelector('[data-dsort]').value, dir = el.querySelector('[data-ddir]').value; changeDraft((d) => { d.sort = key ? [{ key, dir }] : []; }); }
         else if (t.matches('[data-dcol]')) { const now = visibleColumns(normalizedDefinition(state.draft.definition)); changeDraft((d) => { d.columns = t.checked ? [...now, t.dataset.dcol] : now.filter((k) => k !== t.dataset.dcol); }, { query:false }); }
         render();
@@ -1096,7 +1108,7 @@
     }
 
     function payload(view, overrides = {}){
-      return { name: view.name, collection: view.collection, definition: { ...normalizedDefinition(state.draft.definition), icon: text(view.definition?.icon), description: text(view.definition?.description) }, visibility: view.visibility || 'private', role_ids: arr(view.role_ids), default_role_ids: arr(view.default_role_ids), expected_revision: view.revision, ...overrides };
+      return { name: view.name, collection: state.draft?.collection || view.collection, definition: { ...normalizedDefinition(state.draft.definition), icon: text(view.definition?.icon), description: text(view.definition?.description) }, visibility: view.visibility || 'private', role_ids: arr(view.role_ids), default_role_ids: arr(view.default_role_ids), expected_revision: view.revision, ...overrides };
     }
     async function reloadViews(){ state.views = arr((await api().views(orgId)).views); setPinnableViews(state.views); renderRail(); }
     function afterSave(view){
@@ -1117,60 +1129,191 @@
       catch (error) { toast(error?.message || L('save_failed', 'The view could not be saved.'), false); }
     }
     /**
-     * New view (FM-508): a small dialog that asks for the view's name and what it lists, and says filters come
-     * next. Create saves it as the person's own view (createView, the same writer as Save as new view), opens it
-     * and opens the filter editor on it; applying the filters saves them into the view.
+     * New view: start from a suggestion (crm/suggestions.ts, data on the server) or from scratch. A suggestion sets what
+     * the view lists and its filters; "Start from scratch" asks a plain question (people, projects, to-dos,
+     * appointments, outreach). Then the person names it and may go straight on to adjust its filters. Saving is
+     * createView, the same writer as Save as new view. Each suggestion can also be pinned into the views menu as it is.
      */
-    function openNewView(anchor){
-      const collections = arr(state.meta?.collections);
-      if (!collections.length) return;
+    async function openNewView(anchor){
+      if (!arr(state.meta?.collections).length) return;
       // New view opens from the views menu, which closes: on a phone this sheet takes its place rather than opening
       // under it (FM-492); on a desktop it hangs from the title the menu dropped down from (GP-360).
       if (anchor?.closest?.('.crm-rail')) { setRailOpen(false); if (!phone()) anchor = host.querySelector('.crm-view-pick') || anchor; }
-      const hints = { opportunities: L('nv_hint_opportunities', 'New leads and open sales'), contacts: L('nv_hint_contacts', 'People and companies'), follow_ups: L('nv_hint_follow_ups', 'Calls and to-dos that are due'), appointments: L('nv_hint_appointments', 'Booked appointments') };
-      let chosen = collections.some((c) => c.id === state.draft?.collection) ? state.draft.collection : collections[0].id;
-      const el = openPop(anchor, `<form class="crm-newview" data-nv-form novalidate>
-          <h5>${esc(L('new_view', 'New view'))}</h5>
-          <label class="crm-field"><span>${esc(L('nv_name', 'Name'))}</span><input type="text" data-nv-name maxlength="120" required autocomplete="off" placeholder="${esc(L('nv_name_placeholder', 'For example: Hot roofing leads'))}" aria-describedby="crm-nv-error" autofocus></label>
-          <p class="crm-nv-error" id="crm-nv-error" hidden>${esc(L('nv_name_needed', 'Give the view a name.'))}</p>
-          <fieldset class="crm-nv-kinds"><legend>${esc(L('nv_lists', 'What it lists'))}</legend>
-            ${collections.map((c) => `<label class="crm-option crm-nv-kind"><input type="radio" name="crm-nv-collection" value="${esc(c.id)}" data-nv="${esc(c.id)}" ${c.id === chosen ? 'checked' : ''}><i class="fas ${esc(c.icon)}" aria-hidden="true"></i><span><b>${esc(term(c.term, c.label))}</b>${hints[c.id] ? `<small>${esc(hints[c.id])}</small>` : ''}</span></label>`).join('')}
-          </fieldset>
-          <p class="crm-nv-next"><i class="fas fa-filter" aria-hidden="true"></i><span>${esc(L('nv_next', 'Next you add filters to choose which of them it shows. You can change them any time.'))}</span></p>
-          <div class="crm-pop-foot"><button type="button" class="crm-btn small ghost" data-nv-cancel>${esc(L('cancel', 'Cancel'))}</button><button type="submit" class="crm-btn small primary" data-nv-create>${esc(L('nv_create', 'Create view'))}</button></div>
-        </form>`, { width: 380, role:'dialog' });
+      ensurePickerStyles();
+      const el = openPop(anchor, `<div class="crm-newview crm-nvp" data-nvp><h5>${esc(L('new_view', 'New view'))}</h5><p class="crm-dim"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> ${esc(L('nvp_loading', 'Loading suggestions'))}</p></div>`, { width: 420, role:'dialog' });
       el.setAttribute('aria-label', L('new_view', 'New view'));
-      const nameInput = el.querySelector('[data-nv-name]'), error = el.querySelector('.crm-nv-error');
-      el.addEventListener('change', (e) => { if (e.target.dataset.nv) chosen = e.target.dataset.nv; });
-      nameInput.addEventListener('input', () => { error.hidden = true; nameInput.removeAttribute('aria-invalid'); });
-      el.addEventListener('click', (e) => { if (e.target.closest('[data-nv-cancel]')) closePop(); });
-      el.querySelector('[data-nv-form]').addEventListener('submit', async (e) => {
+      let data = null;
+      try { data = await api().viewSuggestions(orgId); } catch { data = null; }
+      if (!el.isConnected) return;
+      // A server without suggestions yet: from scratch over the collections it has.
+      const scratch = arr(data?.scratch).length ? arr(data.scratch) : arr(state.meta.collections).map((c) => ({ id: c.id, collection: c.id, icon: c.icon, name: { key: '', text: term(c.term, c.label) }, hint: { key: '', text: '' } }));
+      const picker = { suggestions: arr(data?.suggestions), scratch, everyone: data?.can_pin_for_everyone === true, pinAsk: '' };
+      drawSuggestions(el, picker);
+    }
+    /** A suggestion's words: its language key with each {placeholder} the organization's term. */
+    function suggestionText(copy){
+      const values = {};
+      for (const [name, entry] of Object.entries(obj(copy?.terms))) { const word = term(entry.term, entry.text); values[name] = entry.lower ? word.toLowerCase() : word; }
+      const fallback = text(copy?.text).replace(/\{(\w+)\}/g, (match, name) => values[name] ?? match);
+      return copy?.key ? L(copy.key, text(copy.text), values) : fallback;
+    }
+    function drawSuggestions(el, picker){
+      const pinAsk = picker.pinAsk;
+      el.innerHTML = `<div class="crm-newview crm-nvp" data-nvp>
+          <h5>${esc(L('new_view', 'New view'))}</h5>
+          ${picker.suggestions.length ? `<p class="crm-nvp-lead">${esc(L('nvp_start_from', 'Start from a suggestion'))}</p>
+          <ul class="crm-nvp-list">${picker.suggestions.map((s) => `<li class="crm-nvp-item">
+            <button type="button" class="crm-nvp-pick" data-nvp-pick="${esc(s.id)}"><i class="fas ${esc(s.icon)}" aria-hidden="true"></i><span><b>${esc(suggestionText(s.name))}</b><small>${esc(suggestionText(s.hint))}</small></span></button>
+            <button type="button" class="crm-btn icon ghost small crm-nvp-pin" data-nvp-pin="${esc(s.id)}" aria-pressed="${s.pinned ? 'true' : 'false'}" title="${esc(s.pinned ? L('nvp_unpin', 'Unpin from the views menu') : L('nvp_pin', 'Pin to the views menu'))}" aria-label="${esc(s.pinned ? L('nvp_unpin', 'Unpin from the views menu') : L('nvp_pin', 'Pin to the views menu'))}"><i class="fas fa-thumbtack" aria-hidden="true"></i></button>
+            ${pinAsk === s.id ? `<div class="crm-nvp-pinask"><span>${esc(L('nvp_pin_for', 'Pin it for'))}</span><button type="button" class="crm-btn small" data-nvp-pin-me="${esc(s.id)}">${esc(L('nvp_pin_me', 'Me'))}</button><button type="button" class="crm-btn small" data-nvp-pin-all="${esc(s.id)}">${esc(L('nvp_pin_everyone', 'Everyone'))}</button></div>` : ''}
+          </li>`).join('')}</ul>` : ''}
+          <button type="button" class="crm-nvp-scratch" data-nvp-scratch><i class="fas fa-plus" aria-hidden="true"></i><span>${esc(L('nvp_scratch', 'Start from scratch'))}</span></button>
+          <div class="crm-pop-foot"><button type="button" class="crm-btn small ghost" data-nv-cancel>${esc(L('cancel', 'Cancel'))}</button></div>
+        </div>`;
+      el.onclick = async (e) => {
+        const t = e.target.closest('button'); if (!t) return;
+        if (t.matches('[data-nv-cancel]')) return closePop();
+        if (t.dataset.nvpScratch !== undefined) return drawScratch(el, picker);
+        if (t.dataset.nvpPick) { const s = picker.suggestions.find((x) => x.id === t.dataset.nvpPick); if (s) drawNaming(el, picker, { suggestion: s, collection: s.collection, name: suggestionText(s.name), definition: s.definition, icon: s.icon }); return; }
+        const pinId = t.dataset.nvpPin || t.dataset.nvpPinMe || t.dataset.nvpPinAll;
+        if (!pinId) return;
+        const s = picker.suggestions.find((x) => x.id === pinId); if (!s) return;
+        // Someone who may share views is asked whether the pin is theirs or everyone's, as a preset view is pinned for everyone.
+        if (t.dataset.nvpPin && !s.pinned && picker.everyone) { picker.pinAsk = picker.pinAsk === s.id ? '' : s.id; return drawSuggestions(el, picker); }
+        t.disabled = true;
+        try {
+          const done = await api().pinSuggestion(orgId, s.id, { name: suggestionText(s.name), pinned: !s.pinned, everyone: t.dataset.nvpPinAll !== undefined });
+          s.pinned = done.pinned === true; s.view_id = text(done.view_id) || s.view_id; picker.pinAsk = '';
+          await reloadViews(); loadCounts();
+          toast(s.pinned ? L('pinned', 'Pinned') : L('unpinned', 'Unpinned'));
+        } catch (error) { toast(error?.message || L('failed', 'That did not work.'), false); }
+        if (el.isConnected) drawSuggestions(el, picker);
+      };
+    }
+    function drawScratch(el, picker){
+      let chosen = picker.scratch[0]?.id || '';
+      el.innerHTML = `<form class="crm-newview crm-nvp" novalidate>
+          <h5>${esc(L('nvp_scratch', 'Start from scratch'))}</h5>
+          <fieldset class="crm-nv-kinds"><legend>${esc(L('nvp_what', 'What should it list?'))}</legend>
+            ${picker.scratch.map((c) => `<label class="crm-option crm-nv-kind"><input type="radio" name="crm-nvp-kind" value="${esc(c.id)}" ${c.id === chosen ? 'checked' : ''}><i class="fas ${esc(c.icon)}" aria-hidden="true"></i><span><b>${esc(suggestionText(c.name))}</b>${text(c.hint?.text) ? `<small>${esc(suggestionText(c.hint))}</small>` : ''}</span></label>`).join('')}
+          </fieldset>
+          <div class="crm-pop-foot"><button type="button" class="crm-btn small ghost" data-nvp-back>${esc(L('back', 'Back'))}</button><button type="submit" class="crm-btn small primary">${esc(L('next', 'Next'))}</button></div>
+        </form>`;
+      const form = el.querySelector('form');
+      form.addEventListener('change', (e) => { if (e.target.name === 'crm-nvp-kind') chosen = e.target.value; });
+      el.onclick = (e) => { if (e.target.closest('[data-nvp-back]')) drawSuggestions(el, picker); };
+      form.addEventListener('submit', (e) => {
         e.preventDefault();
+        const c = picker.scratch.find((x) => x.id === chosen); if (!c) return;
+        drawNaming(el, picker, { collection: c.collection, name: '', definition: normalizedDefinition(blankDraft(c.collection).definition), icon: c.icon, scratch: true });
+      });
+    }
+    /** Name it, then create it; "Adjust filters" opens the filter editor on the new view. */
+    function drawNaming(el, picker, start){
+      const filterable = start.collection !== 'outreach';
+      el.innerHTML = `<form class="crm-newview crm-nvp" data-nv-form novalidate>
+          <h5><i class="fas ${esc(start.icon || 'fa-list')}" aria-hidden="true"></i> ${esc(L('nvp_name_it', 'Name the view'))}</h5>
+          <label class="crm-field"><span>${esc(L('nv_name', 'Name'))}</span><input type="text" data-nv-name maxlength="120" required autocomplete="off" value="${esc(start.name)}" placeholder="${esc(L('nv_name_placeholder', 'For example: Hot roofing leads'))}" aria-describedby="crm-nv-error"></label>
+          <p class="crm-nv-error" id="crm-nv-error" hidden>${esc(L('nv_name_needed', 'Give the view a name.'))}</p>
+          <p class="crm-nv-next"><i class="fas ${filterable ? 'fa-filter' : 'fa-bullhorn'}" aria-hidden="true"></i><span>${esc(!filterable ? L('nvp_outreach_next', 'It lists no one: schedule what goes out on it, and choose who each one reaches.') : start.suggestion ? L('nvp_suggestion_next', 'Its filters are set for you. Adjust them now or any time.') : L('nv_next', 'Next you add filters to choose which of them it shows. You can change them any time.'))}</span></p>
+          <div class="crm-pop-foot"><button type="button" class="crm-btn small ghost" data-nvp-back>${esc(L('back', 'Back'))}</button>
+            ${filterable && start.suggestion ? `<button type="button" class="crm-btn small" data-nvp-adjust>${esc(L('nvp_adjust', 'Create and adjust filters'))}</button>` : ''}
+            <button type="submit" class="crm-btn small primary" data-nv-create>${esc(L('nv_create', 'Create view'))}</button></div>
+        </form>`;
+      const nameInput = el.querySelector('[data-nv-name]'), error = el.querySelector('.crm-nv-error');
+      setTimeout(() => { nameInput.focus(); nameInput.select(); }, 0);
+      nameInput.addEventListener('input', () => { error.hidden = true; nameInput.removeAttribute('aria-invalid'); });
+      const create = async (adjust) => {
         const name = text(nameInput.value);
         if (!name) { error.hidden = false; nameInput.setAttribute('aria-invalid', 'true'); nameInput.focus(); return; }
-        const button = el.querySelector('[data-nv-create]'); button.disabled = true;
-        let view = null;
-        const definition = normalizedDefinition(blankDraft(chosen).definition);
-        try { view = (await api().createView(orgId, { name, collection: chosen, definition, visibility:'private' }).catch((error) => {
-          // A server without the overview layout yet refuses it: the view starts as a list instead.
-          if (error?.status === 400) return api().createView(orgId, { name, collection: chosen, definition: { ...definition, layout: 'list' }, visibility:'private' });
-          throw error;
-        })).view; }
-        catch (failure) { button.disabled = false; toast(failure?.message || L('save_failed', 'The view could not be saved.'), false); return; }
+        el.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+        let view;
+        const definition = { ...start.definition, ...(start.suggestion ? { suggestion: start.suggestion.id } : {}) };
+        try { view = (await api().createView(orgId, { name, collection: start.collection, definition, visibility:'private' })).view; }
+        catch (failure) { el.querySelectorAll('button').forEach((b) => { b.disabled = false; }); toast(failure?.message || L('save_failed', 'The view could not be saved.'), false); return; }
         closePop();
         await reloadViews();
         await openView(view.id);
         loadCounts();
-        // The new view lists everything until it has filters: open the filter editor on it straight away.
-        const filterButton = host.querySelector('.crm-head [data-view-pop]');
-        if (!filterButton || state.draft?.id !== view.id || !fields().length || state.pop) return;
-        const info = collectionInfo(view.collection);
-        openFiltersPanel(filterButton, {
-          title: L('nv_filters_title', 'Which {things} does {name} show?', { things: term(info.term, info.label).toLowerCase(), name: view.name }),
-          filter: normalizedDefinition(state.draft.definition).filter,
-          onApply: (filter) => { changeDraft((def) => { def.filter = filter; }); if (state.saved?.id === view.id) saveView(); }
-        });
+        if (adjust && filterable) openNewViewFilters(view);
+      };
+      el.onclick = (e) => {
+        if (e.target.closest('[data-nvp-back]')) return start.scratch ? drawScratch(el, picker) : drawSuggestions(el, picker);
+        if (e.target.closest('[data-nvp-adjust]')) create(true);
+      };
+      el.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); create(!!start.scratch); });
+    }
+    /** The filter editor on a view just made; applying saves the filters into it. */
+    function openNewViewFilters(view){
+      const filterButton = host.querySelector('.crm-head [data-view-pop]');
+      if (!filterButton || state.draft?.id !== view.id || !fields().length || state.pop) return;
+      const info = collectionInfo(view.collection);
+      openFiltersPanel(filterButton, {
+        title: L('nv_filters_title', 'Which {things} does {name} show?', { things: term(info.term, info.label).toLowerCase(), name: view.name }),
+        filter: normalizedDefinition(state.draft.definition).filter,
+        onApply: (filter) => { changeDraft((def) => { def.filter = filter; }); if (state.saved?.id === view.id) saveView(); }
       });
+    }
+    /**
+     * View › Display › What it lists: changes the open view's collection as an unsaved change. Filters, sort, grouping
+     * and columns on fields the new collection has are kept; the rest are dropped and named in a note.
+     */
+    async function switchCollection(next){
+      const from = state.draft?.collection;
+      if (!next || next === from) return '';
+      let nextFields = [];
+      if (next !== 'outreach') {
+        try { nextFields = arr((await api().query(orgId, { collection: next, definition: { filter: { match:'all', rules:[] }, group_by:'' }, limit: 1 })).fields); }
+        catch (error) { toast(error?.message || L('failed', 'That did not work.'), false); return ''; }
+      }
+      const keys = new Set(nextFields.map((f) => f.key));
+      const labelOf = (key) => { const f = fieldByKey(key); return f ? term(f.term, f.label) : key; };
+      const dropped = [];
+      const prune = (group) => ({ match: group.match === 'any' ? 'any' : 'all', rules: arr(group.rules).map((r) => Array.isArray(r.rules) ? prune(r) : r)
+        .filter((r) => { if (Array.isArray(r.rules)) return r.rules.length > 0; if (keys.has(r.field)) return true; dropped.push(labelOf(r.field)); return false; }) });
+      changeDraft((def, draft) => {
+        draft.collection = next;
+        def.filter = prune(def.filter || { match:'all', rules:[] });
+        def.sort = arr(def.sort).filter((s) => keys.has(s.key));
+        if (def.group_by && !keys.has(def.group_by)) def.group_by = '';
+        def.columns = arr(def.columns).filter((k) => keys.has(k));
+        if (next === 'outreach') { def.layout = 'overview'; def.overview = blankDraft('outreach').definition.overview; }
+        else {
+          if (from === 'outreach') delete def.overview;
+          if (def.layout === 'calendar' && next !== 'appointments') def.layout = 'list';
+        }
+      });
+      const info = collectionInfo(next);
+      const note = dropped.length
+        ? L('dc_dropped', 'Now lists {what}. These filters do not apply and were dropped: {names}.', { what: term(info.term, info.label).toLowerCase(), names: [...new Set(dropped)].join(', ') })
+        : L('dc_kept', 'Now lists {what}. Save the view to keep it.', { what: term(info.term, info.label).toLowerCase() });
+      toast(note);
+      return note;
+    }
+    function ensurePickerStyles(){
+      if (document.getElementById('crm-nvp-css')) return;
+      const style = document.createElement('style');
+      style.id = 'crm-nvp-css';
+      style.textContent = `
+        .crm-nvp h5 i{color:var(--primary-readable,#d93025);margin-right:4px}
+        .crm-nvp-lead{margin:2px 0 6px;color:var(--crm-muted,#667085);font-size:12px;font-weight:700}
+        .crm-nvp-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;max-height:min(420px,60vh);overflow:auto}
+        .crm-nvp-item{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px}
+        .crm-nvp-pick{display:flex;align-items:center;gap:10px;min-width:0;padding:7px 8px;border:0;border-radius:9px;background:transparent;font:inherit;text-align:left;cursor:pointer;color:inherit}
+        .crm-nvp-pick:hover,.crm-nvp-pick:focus-visible{background:var(--crm-hover,#f2f4f7);outline:none}
+        .crm-nvp-pick>i{width:18px;text-align:center;color:var(--primary-readable,#d93025)}
+        .crm-nvp-pick>span{display:flex;flex-direction:column;min-width:0}
+        .crm-nvp-pick b{font-size:13px;font-weight:700}
+        .crm-nvp-pick small{color:var(--crm-muted,#667085);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .crm-nvp-pin{opacity:.45}.crm-nvp-item:hover .crm-nvp-pin,.crm-nvp-pin:focus-visible{opacity:1}
+        .crm-nvp-pin[aria-pressed="true"]{opacity:1;color:var(--primary-readable,#d93025)}
+        .crm-nvp-pinask{grid-column:1/-1;display:flex;align-items:center;gap:6px;padding:2px 8px 6px 36px;font-size:12px;color:var(--crm-muted,#667085)}
+        .crm-nvp-scratch{display:flex;align-items:center;gap:10px;width:100%;margin-top:6px;padding:9px 8px;border:0;border-top:1px solid var(--crm-line,#eaecf0);background:transparent;font:inherit;font-weight:700;text-align:left;cursor:pointer;color:inherit}
+        .crm-nvp-scratch:hover,.crm-nvp-scratch:focus-visible{background:var(--crm-hover,#f2f4f7);outline:none}
+        .crm-nvp-scratch i{width:18px;text-align:center}
+        .crm-dc-note{margin:4px 0 0;color:var(--crm-muted,#667085);font-size:11.5px;line-height:1.4}
+      `;
+      document.head.append(style);
     }
     async function openShare(anchor){
       const view = state.saved;

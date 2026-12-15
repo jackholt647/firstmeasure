@@ -2,7 +2,7 @@ import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { env } from "../src/config/env.js";
-import { openSqlStore, type SqlStore } from "../platform/sql_store.js";
+import { ensureSqlColumn, openSqlStore, type SqlStore } from "../platform/sql_store.js";
 import { badRequest, conflict, forbidden, notFound } from "../platform/errors.js";
 import { hasPermission, type PlatformAuthContext } from "../platform/auth.js";
 import type { JsonObject } from "../platform/storage.js";
@@ -27,7 +27,7 @@ const parse = (value: unknown, fallback: unknown) => { try { return JSON.parse(t
 // schemaVersion with every table or column change, or Postgres hosts never run it.
 let database: SqlStore | undefined;
 export function crmViewStore() {
-  return database ??= openSqlStore({ id: "crm", filename: path.resolve(env.platformStorageRoot, "crm.sqlite"), schemaVersion: 2, initialize: async db => {
+  return database ??= openSqlStore({ id: "crm", filename: path.resolve(env.platformStorageRoot, "crm.sqlite"), schemaVersion: 3, initialize: async db => {
     await db.exec(`
       CREATE TABLE IF NOT EXISTS crm_views (
         organization_id TEXT NOT NULL, id TEXT NOT NULL, collection TEXT NOT NULL, name TEXT NOT NULL,
@@ -68,6 +68,8 @@ export function crmViewStore() {
       CREATE INDEX IF NOT EXISTS crm_scheduled_actions_due ON crm_scheduled_actions(enabled, next_run_at);
       CREATE INDEX IF NOT EXISTS crm_scheduled_actions_view ON crm_scheduled_actions(organization_id, view_id);
     `);
+    // Who a scheduled action reaches (crm/scheduled-actions.ts): '' is the view's own rows.
+    await ensureSqlColumn(db, "crm_scheduled_actions", "audience_json", "TEXT NOT NULL DEFAULT ''");
   } });
 }
 
@@ -118,7 +120,9 @@ export const viewDefinitionSchema = z.object({
   description: z.string().max(1000).default(""),
   icon: z.string().max(60).default(""),
   /** "ai" when the assistant made the view (FM-551). It stays with the view through later edits by hand. */
-  origin: z.enum(["", "ai"]).default("")
+  origin: z.enum(["", "ai"]).default(""),
+  /** The New view suggestion it was started from (crm/suggestions.ts), so a pinned suggestion finds its view again. */
+  suggestion: z.string().trim().max(60).default("")
 }).strict();
 export type ViewDefinition = z.infer<typeof viewDefinitionSchema>;
 const viewInputSchema = z.object({
@@ -165,7 +169,8 @@ function canEdit(ctx: PlatformAuthContext, view: CrmView) {
   return canManageSharedViews(ctx) || (view.owner_user_id === ctx.userId && !view.preset_key);
 }
 export function collectionPermission(collection: string) {
-  return collection === "contacts" ? "view_contacts" : "view_projects";
+  // Outreach reaches people (contacts); its views list no rows of their own.
+  return collection === "contacts" || collection === "outreach" ? "view_contacts" : "view_projects";
 }
 
 function assertFilter(definition: ViewDefinition) {
@@ -214,6 +219,8 @@ export async function saveView(ctx: PlatformAuthContext, id: string, value: unkn
       if (input.expected_revision && input.expected_revision !== view.revision) throw conflict("crm_view_changed", "Someone changed this view. Reload it before saving.");
       // A view the assistant made stays marked as one when a person edits it.
       if (view.definition.origin) input.definition.origin = view.definition.origin;
+      // So does the suggestion it started from, which the browser does not send back.
+      if (view.definition.suggestion && !input.definition.suggestion) input.definition.suggestion = view.definition.suggestion;
       await db.prepare(`UPDATE crm_views SET name=?,collection=?,definition_json=?,visibility=?,role_ids_json=?,default_role_ids_json=?,position=?,revision=revision+1,updated_at=? WHERE organization_id=? AND id=?`)
         .run(input.name, input.collection, JSON.stringify(input.definition), input.visibility, JSON.stringify(input.role_ids), JSON.stringify(input.default_role_ids), input.position ?? view.position, time, ctx.orgId, id);
       return viewFromRow((await db.prepare("SELECT * FROM crm_views WHERE organization_id=? AND id=?").get(ctx.orgId, id))!);

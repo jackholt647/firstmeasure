@@ -69,11 +69,38 @@ records, with a field catalog the browser shows as filters, columns and groups:
   list, attempts, channel, the project and contact.
 - `appointments`: one row per project event of an appointment type or preset: start,
   type, who it is with, confirmation, status, upcoming, the project and contact.
+- `projects`: one row per project at any stage, completed and closed included (merged
+  and deleted ones left out): the project, its primary contact, address, **where it is**
+  (`phase`: new lead, selling, in production, completed, lost, canceled, no scope; from the
+  project's lifecycle and its current plan, `projectPhase` in `crm/records.ts`), the current
+  plan's scope and stage (the newest live plan that is not sales, else the live sales plan,
+  else the last one finished; intake plans and plans hidden from boards never count), every
+  scope it runs, value, started, completed and won dates, next appointment and follow-up, last
+  touch, age, days in stage, branch, tags and the same custom fields as opportunities. Same
+  access as opportunities (`view_projects`, branch scope, department access). A board groups
+  by stage and a drag moves the stage like an opportunity's. The pipeline map (`/map`) does not
+  draw pipelines for it yet.
+- `outreach`: no rows. A view that lists outreach is for what goes out to people: its only
+  layout is the overview, and its default overview is the Schedule widget (week and agenda).
+  It needs `view_contacts`.
 
 Rows are built server-side from the stores (contacts, projects, work plans and nodes,
 work events, results), filtered by the caller's branch scope and department access,
 and never written to. Building them reads every record of the collection; that is in
 the [optimization backlog](../optimization-backlog.md).
+
+**Starting a view.** New view opens a short list of suggestions (`crm/suggestions.ts`, served by
+`GET .../view-suggestions`): leads; customers, current and past; everyone you sell to (contacts who are
+leads or customers, so suppliers and subcontractors are left out); past customers; projects in
+production; who sent you leads; follow-ups due; upcoming appointments. Names use the terminology words
+and `sg_*` language keys. "Customer" is the contact types rule (the `customer` field, or the `customer`
+tag that `contact-types.js` reads), as conditions in the one contract. Picking one asks for a name and
+offers to adjust its filters before saving. **Start from scratch** asks what the view lists (people,
+projects, to-dos, appointments or outreach). A suggestion the person cannot read (by the collection's
+permission) is not offered. The pin beside a suggestion pins it into the views menu like a preset view:
+`PUT .../view-suggestions/:id/pin` reuses the view made from that suggestion (`definition.suggestion`)
+or saves a private one; someone with `manage_company_settings` may pin it for everyone. Existing presets
+and their pins are unchanged.
 
 **Filters** use the one condition contract (`work/conditions.ts`): chips that become
 `all`/`any` groups, the shared operators, relative times (`now-7d`). Views add three
@@ -82,7 +109,10 @@ relative values resolved per viewer before evaluation: `$me` (the viewer's user 
 
 **Display** is separate from the filter: layout (`list` or `board`; `calendar`, an
 agenda, for appointments), group-by with counts and value, sort, visible columns. The
-first column can carry a second line (the address under a contact's name).
+first column can carry a second line (the address under a contact's name). **What it lists** changes the
+view's collection after it is made: filters, sort, group and columns whose fields the new collection has are
+kept, the rest are dropped with a note saying which, and it is an ordinary unsaved change. Saving a view
+checks the permission of the collection it now lists.
 
 **Who sees a view.** `private` (the owner), `roles` (named roles), `everyone`. A view
 can be pinned by default for roles; `*` pins it for everyone. Sharing a view or
@@ -639,6 +669,8 @@ kept and shown, and are edited through the API or presets).
 
 Validation: `tests/crm-views.test.ts` (collections, views, results, sources, spend,
 the funnel, presets, tracking tags and the cancellation window),
+`tests/crm-view-suggestions.test.ts` (suggestions, pins, the projects and outreach collections,
+changing what a view lists), `tests/crm-scheduled-actions.test.ts` (audiences),
 `tests/crm-rescission.test.ts` (deadlines and rules), `tests/crm-routing.test.ts` (routing
 by turns, capacity, fallback and rules, scoring, passing on untouched leads),
 `tests/contact-triggers.test.ts` (contact automations on created, tagged, changed and dated
