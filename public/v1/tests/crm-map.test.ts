@@ -339,6 +339,43 @@ test("a projects view draws the scopes its projects are in, production too, with
   assert.deepEqual([selling.won_stage_id, selling.outcomes.map(o => [o.kind, o.pipeline_id]), selling.entry!.count, "lost" in selling], ["sale:signed", [["pipeline", "roofing"]], 1, false]);
 });
 
+test("stage edits change the template's stage graph; parallel stages share a group on the map", async () => {
+  const { applyStageEdit } = await import("../crm/pipeline-edit.js");
+  const make = () => ({ work_plan: { root_nodes: [{ id: "phase", terminology_key: "work.phase", children: [stage("a"), stage("b", ["a"]), stage("c", ["b"])] }] } }) as any;
+  const graph = (definition: any) => definition.work_plan.root_nodes[0].children.map((n: any) => `${n.title === n.id.replace(/_/g, " ") ? n.id : n.title}<${(n.depends_on || []).map((d: string) => d.startsWith("stage_") ? "N" : d).join("+")}`);
+  // Insert after b: N waits for b, c waits for N.
+  let d = make(); let id = applyStageEdit(d, { op: "insert_after", stage_id: "b", title: "Survey" });
+  assert.match(id, /^stage_[0-9a-f]{8}$/);
+  assert.deepEqual(graph(d), ["a<", "b<a", "Survey<b", "c<N"]);
+  assert.equal(d.work_plan.root_nodes[0].children[2].terminology_key, "work.stage");
+  // Insert before a: N takes a's place at the start, a waits for N.
+  d = make(); applyStageEdit(d, { op: "insert_before", stage_id: "a", title: "Intro", color: "#123456" });
+  assert.deepEqual(graph(d), ["Intro<", "a<N", "b<a", "c<b"]);
+  assert.deepEqual(d.work_plan.root_nodes[0].children[0].metadata, { color: "#123456" });
+  // Parallel to b: N waits for a beside b; c waits for both.
+  d = make(); applyStageEdit(d, { op: "add_parallel", stage_id: "b", title: "Permit" });
+  assert.deepEqual(graph(d), ["a<", "b<a", "Permit<a", "c<b+N"]);
+  const map = buildCrmMap(base({ templates: [{ id: "t", name: "t", definition: d }], salesTemplateIds: ["t"] })).pipelines[0]!;
+  const groups = map.stages.map(s => [s.title, s.column, s.parallel_group]);
+  assert.equal(groups[1]![2], groups[2]![2], "b and its parallel stage are one group");
+  assert.notEqual(groups[0]![2], groups[1]![2]);
+  assert.deepEqual(groups.map(g => g[1]), [0, 1, 1, 2]);
+  // Rename.
+  d = make(); applyStageEdit(d, { op: "rename", stage_id: "b", title: "Visit" });
+  assert.deepEqual(graph(d), ["a<", "Visit<a", "c<b"]);
+  // Remove b: c waits for a. Removing the first stage leaves c's successor first.
+  d = make(); applyStageEdit(d, { op: "remove", stage_id: "b" });
+  assert.deepEqual(graph(d), ["a<", "c<a"]);
+  applyStageEdit(d, { op: "remove", stage_id: "a" });
+  assert.deepEqual(graph(d), ["c<"]);
+  assert.throws(() => applyStageEdit(d, { op: "remove", stage_id: "c" }), /at least one stage/);
+  // Something else naming the stage or its work blocks the removal, and nothing changes.
+  d = make(); d.work_plan.root_nodes[0].children[2].children[0].depends_on = ["b_task"];
+  assert.throws(() => applyStageEdit(d, { op: "remove", stage_id: "b" }), (error: any) => error.code === "pipeline_stage_in_use");
+  assert.deepEqual(graph(d), ["a<", "b<a", "c<b"]);
+  assert.throws(() => applyStageEdit(make(), { op: "rename", stage_id: "zzz", title: "x" }), (error: any) => error.code === "pipeline_stage_not_found");
+});
+
 test("which pipelines: the filter's, else the rows', else the sales pipelines", () => {
   const a = template("a", [stage("s1")]), b = template("b", [stage("s1")]), c = template("c", [stage("s1")]);
   const rows = [{ id: "p", scope_template_id: "b", stage_id: "b:s1" }];
@@ -591,6 +628,63 @@ test("the inventory derives stage transitions, and /map draws them", async () =>
     assert.deepEqual(sale.outcomes.map((o: any) => [o.kind, o.count, o.from]), [["cancelled", 1, ["map_sale:window"]], ["lost", 2, ["map_sale:lead", "map_sale:visit", "map_sale:claim"]]]);
     assert.equal(sale.lost.total, 3);
   }
+});
+
+test("editing a pipeline's stages from the map: permission, revision, push to running leads or not", async () => {
+  const client = createSessionClient();
+  const { orgId, userId } = await register(client);
+  const { saveScopeTemplate } = await import("../scopes/storage.js");
+  await saveScopeTemplate(orgId, "default", salesTemplate() as any, { publicationAuthorId: userId });
+  const { createProject } = await import("../projects/create.js");
+  const { listPlanRecords, listNodeRecords } = await import("../work/storage.js");
+  const project = await createProject(orgId, { data: { title: "Running lead", scope_template_id: "map_sale" } });
+  const [plan] = await listPlanRecords(orgId, { project_id: project.id, sales: true });
+  const nodesOf = async () => (await listNodeRecords(orgId, { plan_id: String(plan!.id) })).map(n => String(n.template_node_id));
+  const before = await nodesOf();
+  const mapOf = async () => (await client.request("POST", `/v1/crm/organizations/${orgId}/map`, { collection: "opportunities", definition: { filter: { match: "all", rules: [{ field: "scope_template_id", operator: "in", value: ["map_sale"] }] } } })).pipelines.find((p: any) => p.template_id === "map_sale");
+  let pipeline = await mapOf();
+  assert.equal(pipeline.editable, true);
+  const base = `/v1/crm/organizations/${orgId}/pipelines/map_sale`;
+  assert.equal((await client.request("GET", `${base}/instances`)).open, 1, "one lead runs this pipeline");
+
+  // Insert after Visit, not pushed: the map shows it at once; the running lead keeps its version.
+  const inserted = await client.request("POST", `${base}/stages`, { op: "insert_after", stage_id: "map_sale:visit", title: "Inspection", expected_revision: pipeline.revision });
+  assert.match(inserted.stage_id, /^map_sale:stage_/);
+  assert.equal(inserted.revision, pipeline.revision + 1);
+  pipeline = await mapOf();
+  assert.deepEqual(pipeline.stages.map((s: any) => [s.title, s.column]), [["New lead", 0], ["Visit", 1], ["Inspection", 2], ["Claim", 3], ["Closing", 4], ["Window", 5]]);
+  assert.deepEqual(await nodesOf(), before, "not pushed: the lead's work is unchanged");
+
+  // A stale revision is refused and changes nothing.
+  const stale = await client.raw("POST", `${base}/stages`, { op: "rename", stage_id: "visit", title: "Old", expected_revision: inserted.revision - 1 });
+  assert.equal(stale.statusCode, 409);
+  assert.equal(JSON.parse(stale.body).code, "pipeline_changed");
+
+  // A parallel stage beside Claim, pushed: the lead's plan gets the new stage and the inserted one.
+  const parallel = await client.request("POST", `${base}/stages`, { op: "add_parallel", stage_id: "claim", title: "Permit", expected_revision: inserted.revision, apply_to_instances: "open" });
+  assert.equal(parallel.instances.updated, 1);
+  const after = await nodesOf();
+  for (const id of [inserted.stage_id, parallel.stage_id].map((value: string) => value.split(":")[1]!)) assert.ok(after.includes(id), `pushed: ${id} is on the lead`);
+  pipeline = await mapOf();
+  const claim = pipeline.stages.find((s: any) => s.title === "Claim"), permit = pipeline.stages.find((s: any) => s.title === "Permit");
+  assert.equal(claim.parallel_group, permit.parallel_group);
+  assert.deepEqual(pipeline.stages.find((s: any) => s.title === "Closing").depends_on.sort(), [claim.id, permit.id].sort());
+
+  // Rename and remove.
+  const renamed = await client.request("POST", `${base}/stages`, { op: "rename", stage_id: parallel.stage_id, title: "Permits", expected_revision: parallel.revision });
+  const removed = await client.request("POST", `${base}/stages`, { op: "remove", stage_id: inserted.stage_id, expected_revision: renamed.revision });
+  pipeline = await mapOf();
+  assert.deepEqual(pipeline.stages.map((s: any) => s.title), ["New lead", "Visit", "Claim", "Permits", "Closing", "Window"]);
+  assert.equal(pipeline.revision, removed.revision);
+  assert.deepEqual(pipeline.stages.find((s: any) => s.title === "Claim").depends_on, ["map_sale:visit"]);
+
+  // Without the scope editor's permission: refused, and the map says so.
+  const email = `viewer-${Date.now().toString(36)}@example.test`, password = "correct horse battery staple";
+  await client.request("POST", `/v1/platform/organizations/${orgId}/users`, { data: { email, password, name: "Vera Viewer", status: "active", role: "viewer", send_invite: false } });
+  const viewer = createSessionClient();
+  await viewer.request("POST", "/v1/platform/auth/login", { email, password, organization_id: orgId });
+  assert.equal((await viewer.raw("POST", `${base}/stages`, { op: "rename", stage_id: "visit", title: "x", expected_revision: removed.revision })).statusCode, 403);
+  assert.equal((await viewer.raw("GET", `${base}/instances`)).statusCode, 403);
 });
 
 test("the referral partners preset: a contact board, its automations, writing a field from the board and from a rule", async () => {

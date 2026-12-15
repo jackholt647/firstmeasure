@@ -278,6 +278,32 @@ above stays. Nothing is per trade or per organization; it comes from the scopes,
 - With the inventory hidden from the viewer (`automations_visible: false`) every `refs` and `automation_list` is
   empty; counts, routes and arrows stay.
 
+### Editing stages from the map
+
+A scope pipeline's stages are the template's stage nodes; the order is their `depends_on` graph (a stage readies when
+every stage it depends on is finished). `/map` gives each scope pipeline `editable` (the viewer holds
+`manage_company_settings`, what the scope editor needs; field pipelines are never editable) and `revision` (the
+template's version), and each stage `parallel_group`: stages that wait for the same stages share it and are drawn one
+above the other in their column. A stage alone in its group is not parallel.
+
+`POST /v1/crm/organizations/:orgId/pipelines/:templateId/stages` (`crm/pipeline-edit.ts` `applyStageEdit`) takes
+`{op, stage_id, expected_revision, title?, color?, apply_to_instances?: "none"|"open", removed_work?: "keep"|"skip"}`;
+`stage_id` is the map's (`<template>:<stage>`) or bare. The ops:
+
+- `insert_after`: the new stage waits for it; what waited for it waits for the new stage (the "+" between two boards).
+- `insert_before`: the new stage takes its predecessors; it waits for the new stage.
+- `add_parallel`: the new stage waits for what it waits for, beside it, and what waited for it waits for both (the "+"
+  under a board).
+- `rename`; `remove`: what waited for it waits for its predecessors. Refused for the last stage, and with 409
+  `pipeline_stage_in_use` while anything else in the template names the stage or its work.
+
+A new stage has a fresh `stage_…` id, the stage `terminology_key` and no work. It saves through `saveScopeTemplate` with
+the revision (409 `pipeline_changed` with the current `revision` when it moved), as the person
+(`withChangeSource({ kind: "person" })`), and the inventory and `/map` show it at once. The answer is
+`{ok, stage_id, revision}`, plus `instances` when pushed. Running leads keep their version unless `apply_to_instances`
+is `"open"` (`scopes/instances.ts`). The client asks "Also apply to the N leads already in this pipeline?", default No,
+with N from `GET …/pipelines/:templateId/instances` (`open`, plus the preview's per-lead changes).
+
 ### Pipeline boards
 
 **Board style** (default) draws each level as a flowchart of full-height boards when they fit (2026-12-15):
