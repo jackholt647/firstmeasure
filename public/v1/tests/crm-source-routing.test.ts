@@ -155,7 +155,9 @@ test("writing a source's routing: round-trip, changes, a stale revision refused,
   // A stale revision is refused.
   const stale = await client.raw("PUT", `${api}/sources/inspect/routing`, { ...asInput(routing), expected_revision: routing.revision - 1 });
   assert.equal(stale.statusCode, 409);
-  assert.equal(JSON.parse(stale.body).code ?? JSON.parse(stale.body).error, "routing_changed");
+  assert.deepEqual([JSON.parse(stale.body).code, JSON.parse(stale.body).details.revision], ["routing_changed", routing.revision]);
+  const invalid = await client.raw("PUT", `${api}/sources/inspect/routing`, { ...asInput(routing), branches: [{ when: null, then: { entry: "scope", template_id: "nope" } }] });
+  assert.deepEqual([invalid.statusCode, JSON.parse(invalid.body).code, JSON.parse(invalid.body).details.errors.length], [400, "source_routing_invalid", 1]);
 
   // Change the source's own branch, add one, and drop its own default (the organization's applies).
   const input = asInput(routing);
@@ -174,6 +176,7 @@ test("writing a source's routing: round-trip, changes, a stale revision refused,
   changed.branches[0].then = { entry: "scope", template_id: "sr_sale" };
   const refused = await client.raw("PUT", `${api}/sources/inspect/routing`, changed);
   assert.equal(refused.statusCode, 409);
+  assert.deepEqual([JSON.parse(refused.body).code, JSON.parse(refused.body).details.rule_id], ["routing_rule_shared", "r_shared"]);
   assert.equal((await client.raw("PUT", `${api}/sources/inspect/routing`, { ...changed, split: ["r_other"] })).statusCode, 409, "split names the rules it splits");
   ({ routing } = await client.request("PUT", `${api}/sources/inspect/routing`, { ...changed, split: ["r_shared"] }));
   assert.deepEqual(routing.branches.slice(0, 1).map((b: any) => [b.shared, b.then.template_id]), [[false, "sr_sale"]]);
