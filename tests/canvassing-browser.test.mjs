@@ -304,6 +304,35 @@ test('desktop: the doors in view grouped by outcome in the floating tray, outcom
     await page.click('[data-cv-panel-close]');
     await page.waitForFunction(() => !document.querySelector('.cv-draft') || document.querySelector('.cv-draft').classList.contains('is-leaving'));
     if (process.env.CANVASSING_SHOTS) await page.screenshot({ path: `${process.env.CANVASSING_SHOTS}/desktop.png` });
+
+    // Territories (GP-655): the eye beside a territory's edit button takes its outline off this device's map and puts it
+    // back; nothing is sent to the server, and the choice is kept in browser storage.
+    const outlined = () => page.evaluate(() => window.__shapes.filter((s) => s.options.paths?.length === 4 && s.options.map).length);
+    await page.click('[data-cv-territories]');
+    await page.waitForSelector('[data-cv-territory-visible="t1"]');
+    assert.equal(await page.getAttribute('[data-cv-territory-visible="t1"]', 'aria-pressed'), 'true');
+    assert.equal(await outlined(), 1);
+    const writes = calls.filter((call) => call.method !== 'GET').length;
+    await page.click('[data-cv-territory-visible="t1"]');
+    assert.equal(await page.getAttribute('[data-cv-territory-visible="t1"]', 'aria-pressed'), 'false');
+    assert.equal(await page.locator('[data-cv-territory-visible="t1"] .fa-eye-slash').count(), 1);
+    assert.equal(await outlined(), 0, 'a hidden territory is taken off the map');
+    assert.deepEqual(await page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith('fm_canvassing_hidden_territories_v1:')).map(([, value]) => value)), ['["t1"]']);
+    await page.click('[data-cv-territory-visible="t1"]');
+    assert.equal(await outlined(), 1, 'and put back');
+    assert.equal(calls.filter((call) => call.method !== 'GET').length, writes, 'showing or hiding writes nothing');
+
+    // The editor: every section title stands clear of its content (the colour swatches' rings overlapped "Colour").
+    await page.click('[data-cv-territory-edit="t1"]');
+    await page.waitForSelector('[data-cv-territory-form] .cv-swatch-pick');
+    const overlaps = await page.evaluate(() => [...document.querySelectorAll('[data-cv-territory-form] .cv-field')].map((field) => {
+      const title = field.querySelector(':scope>legend,:scope>span').getBoundingClientRect();
+      const content = field.querySelector(':scope>input,:scope>div,:scope>select');
+      const ring = content.classList.contains('cv-swatches') ? 4 : 0; // the checked swatch's box-shadow ring
+      const top = Math.min(...[content, ...content.querySelectorAll('span,label')].map((el) => el.getBoundingClientRect().top - (el.matches('.cv-swatch-pick span') ? ring : 0)));
+      return { title: field.querySelector(':scope>legend,:scope>span').textContent, gap: Math.round(top - title.bottom) };
+    }).filter((entry) => entry.gap < 4));
+    assert.deepEqual(overlaps, [], 'each title has at least 4px before its content');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
