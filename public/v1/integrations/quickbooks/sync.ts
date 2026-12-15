@@ -9,13 +9,15 @@ import { db, list, read, save, now } from "../storage.js";
 import type { Obj } from "../contracts.js";
 import { QuickBooksError, requestIdFor, type QboClient, type QboEntity } from "./client.js";
 import { CAPABILITY, QUICKBOOKS_KIND, clientFor, effectiveSettings, publicAccount, requireAccount, saveAccount, type QuickBooksSettings } from "./connection.js";
-import { refreshReference, setupProblems } from "./setup.js";
+import { refreshReference, setupProblems, waitingChoices } from "./setup.js";
 
 // Keeping one organization's records and its QuickBooks company in step (docs/architecture/quickbooks.md).
 //
 // Out (ours → QuickBooks): customers (contacts), projects (as sub-customers), invoices, payments applied to them,
-// refunds, and processor payouts as bank deposits with the fees split out. In (QuickBooks → ours): invoice balances,
-// and payments entered in QuickBooks against an invoice we sent.
+// refunds, and processor payouts as bank deposits with the fees split out; and the cost side: estimates (proposals and
+// other estimate documents), purchase orders (material orders, suppliers as vendors), supplier bills and receipts as
+// bills, and project expenses as expenses, each cost line on the project's sub-customer so QuickBooks can cost the
+// job. In (QuickBooks → ours): invoice balances, and payments entered in QuickBooks against an invoice we sent.
 //
 // Every record we send has a **link** (`quickbooks-link`, `<account>:<kind>:<our id>`) holding the QuickBooks id, the
 // SyncToken it last had, a hash of what we sent and its state: `synced`, `failed` (with QuickBooks' own message and a
@@ -30,8 +32,9 @@ const WRITE_BUDGET = 60;
 const REFERENCE_HOURS = 12;
 const CDC_MAX_DAYS = 29;
 
-type Kind = "customer" | "project" | "invoice" | "payment" | "refund" | "deposit" | "payment_in";
-const ENTITY: Record<Kind, string> = { customer: "Customer", project: "Customer", invoice: "Invoice", payment: "Payment", refund: "RefundReceipt", deposit: "Deposit", payment_in: "Payment" };
+type Kind = "customer" | "project" | "invoice" | "payment" | "refund" | "deposit" | "payment_in" | "vendor" | "estimate" | "purchase_order" | "bill" | "expense";
+const ENTITY: Record<Kind, string> = { customer: "Customer", project: "Customer", invoice: "Invoice", payment: "Payment", refund: "RefundReceipt", deposit: "Deposit", payment_in: "Payment",
+  vendor: "Vendor", estimate: "Estimate", purchase_order: "PurchaseOrder", bill: "Bill", expense: "Purchase" };
 
 const text = (value: unknown) => String(value ?? "").trim();
 const object = (value: unknown): Obj => value && typeof value === "object" && !Array.isArray(value) ? value as Obj : {};
@@ -81,6 +84,8 @@ type Pass = {
   invoices: Obj[]; obligationInvoice: Map<string, Obj>; allocations: Map<string, Obj[]>; transactions: Obj[]; payouts: Obj[];
   projects: Map<string, Obj | null>; contacts: Map<string, Obj | null>; qbCustomers: QboEntity[] | null;
   done: Set<string>;
+  /** The cost side's records, read once a pass needs them (loadCosts). */
+  costs: Costs | null; qbVendors: QboEntity[] | null;
 };
 
 async function loadPass(org: string, account: Obj, client: QboClient): Promise<Pass> {
@@ -97,7 +102,7 @@ async function loadPass(org: string, account: Obj, client: QboClient): Promise<P
     org, acct: text(account.id), account, settings: effectiveSettings(account), client, budget: new Budget(),
     ctx: async () => author ||= await backgroundAuthContext(org, text(account.connectedBy)),
     invoices, obligationInvoice, allocations, transactions: transactionDocs!.map(view), payouts: payoutDocs!.map(view),
-    projects: new Map(), contacts: new Map(), qbCustomers: null, done: new Set(),
+    projects: new Map(), contacts: new Map(), qbCustomers: null, done: new Set(), costs: null, qbVendors: null,
   };
 }
 
@@ -116,8 +121,11 @@ async function contact(pass: Pass, id: string) {
 }
 
 /** Writes one record: create, or a sparse update of what changed; a stale SyncToken is read again once. */
-async function put(pass: Pass, kind: Kind, ourId: string, payload: Obj, link: Obj | null): Promise<Obj> {
+async function put(pass: Pass, kind: Kind, ourId: string, payload: Obj, given: Obj | null): Promise<Obj> {
   const entity = ENTITY[kind], digest = hash(payload);
+  // A record we deleted there and that is back here (an expense restored) is created again, as a new write.
+  const again = given?.state === "deleted" ? text(given.at) : "";
+  const link = again ? { ...given, qbId: "" } : given;
   if (link?.qbId && link.hash === digest && ["synced", "matched"].includes(text(link.state))) return link;
   pass.budget.spend();
   let saved: QboEntity;
@@ -133,9 +141,26 @@ async function put(pass: Pass, kind: Kind, ourId: string, payload: Obj, link: Ob
       }
     }
   } else {
-    saved = await pass.client.create(entity, payload, requestIdFor(pass.acct, kind, ourId, digest));
+    saved = await pass.client.create(entity, payload, requestIdFor(pass.acct, kind, ourId, digest, ...(again ? [again] : [])));
   }
-  return writeLink(pass.org, pass.acct, kind, ourId, { entity, qbId: text(saved.Id), syncToken: text(saved.SyncToken), hash: digest, state: "synced", error: "", tries: 0, retryAt: "", qbTotal: saved.TotalAmt ?? link?.qbTotal ?? null, qbBalance: saved.Balance ?? link?.qbBalance ?? null });
+  // The line ids QuickBooks gave, so a bill can name the purchase order line it bills.
+  const lineIds = array(saved.Line).map(l => text(object(l).Id)).filter(Boolean);
+  return writeLink(pass.org, pass.acct, kind, ourId, { entity, qbId: text(saved.Id), syncToken: text(saved.SyncToken), hash: digest, state: "synced", error: "", tries: 0, retryAt: "", qbTotal: saved.TotalAmt ?? link?.qbTotal ?? null, qbBalance: saved.Balance ?? link?.qbBalance ?? null, ...(lineIds.length ? { qbLineIds: lineIds } : {}) });
+}
+
+/** Deletes a transaction QuickBooks cannot void (estimates, purchase orders, bills, expenses). */
+async function removeRecord(pass: Pass, kind: Kind, ourId: string, link: Obj) {
+  if (link.state === "deleted") return link;
+  pass.budget.spend();
+  const current = await pass.client.read(ENTITY[kind], text(link.qbId));
+  if (current) await pass.client.delete(ENTITY[kind], text(link.qbId), text(current.SyncToken), requestIdFor(pass.acct, kind, ourId, "delete"));
+  return writeLink(pass.org, pass.acct, kind, ourId, { state: "deleted", error: "", qbTotal: 0, qbBalance: 0 });
+}
+/** Takes a record we sent out of QuickBooks, when there is one there. */
+async function removeIfSent(pass: Pass, kind: Kind, ourId: string) {
+  const link = await readLink(pass.org, pass.acct, kind, ourId);
+  if (link?.qbId && link.state !== "deleted") return step(pass, kind, ourId, () => removeRecord(pass, kind, ourId, link));
+  return link;
 }
 
 async function voidRecord(pass: Pass, kind: Kind, ourId: string, link: Obj) {
@@ -434,6 +459,396 @@ async function syncDeposit(pass: Pass, payout: Obj) {
   });
 }
 
+// ── The cost side ─────────────────────────────────────────────────────────────
+//
+// What a job costs goes to QuickBooks with every line on the project's sub-customer (or its customer), so QuickBooks'
+// job costing reports read it. Nothing here pays anyone: subcontractor bills, hours and payroll are not sent (pay
+// reaches QuickBooks only as the payroll CSV exports).
+
+/** A material order, from either store, in one shape. Amounts are cents. */
+type CostOrder = {
+  id: string; projectId: string; branchId: string; orderedAt: string; title: string; vendor: Obj; metadata: Obj; cancelled: boolean;
+  listIds: string[]; lines: Array<{ description: string; cents: number }>;
+};
+type Costs = {
+  orders: CostOrder[]; payables: Obj[]; receipts: Obj[]; expenses: Obj[]; documents: Obj[];
+  suppliers: Map<string, Obj>; poDocuments: Map<string, Obj | null>;
+};
+
+const quantityText = (quantity: unknown, unit: unknown) => Number.isFinite(Number(quantity)) && Number(quantity) ? `${Number(Number(quantity).toFixed(4))} ${text(unit)}`.trim() : "";
+
+/** Orders written by the order window (`material_orders`) and the generated sets' orders kept on each project's ledger. */
+function costOrders(orderDocs: Obj[], ledgerDocs: Obj[]): CostOrder[] {
+  const orders: CostOrder[] = [];
+  for (const order of orderDocs.map(view)) {
+    const lines = array(order.items).map(object).map(item => {
+      const total = Number.isFinite(Number(item.quoted_total)) && item.quoted_total !== null ? Number(item.quoted_total) : Number(item.projected_total || 0);
+      return { description: [text(item.name), quantityText(item.order_quantity ?? item.quantity, item.order_unit || item.unit), text(item.code) ? `SKU ${text(item.code)}` : ""].filter(Boolean).join(" · "), cents: cents(total) };
+    });
+    orders.push({ id: text(order.id), projectId: text(order.project_id), branchId: text(order.branch_id), orderedAt: text(order.ordered_at || order.created_at), title: text(order.title),
+      vendor: object(order.vendor), metadata: object(order.metadata), cancelled: text(order.status) === "cancelled" || text(order.delivery_status) === "cancelled",
+      listIds: [...new Set([text(order.material_list_id), ...array(object(order.metadata).combined_list_ids).map(text)].filter(Boolean))], lines });
+  }
+  for (const ledger of ledgerDocs.map(view)) {
+    for (const order of array(ledger.orders).map(object)) {
+      const presentation = object(order.presentation), allocations = array(order.lines).map(object);
+      const open = (a: Obj) => Math.max(0, Number(a.quantity || 0) - Number(a.cancelled || 0) - Number(a.returned || 0));
+      orders.push({ id: text(order.id), projectId: text(ledger.project_id), branchId: "", orderedAt: text(order.at), title: text(order.reference || presentation.title),
+        vendor: { name: text(order.supplier), ...object(presentation.vendor) }, metadata: object(presentation.metadata), cancelled: allocations.length > 0 && allocations.every(a => open(a) === 0),
+        listIds: [...new Set(allocations.map(a => text(a.set_id)).filter(Boolean))],
+        lines: allocations.filter(a => open(a) > 0).map(a => ({ description: [text(object(a.line).name), quantityText(open(a), object(a.line).order_unit || object(a.line).unit)].filter(Boolean).join(" · "), cents: cents(open(a) * Number(a.unit_cost || 0)) })) });
+    }
+  }
+  return orders;
+}
+
+async function loadCosts(pass: Pass): Promise<Costs> {
+  if (pass.costs) return pass.costs;
+  const read = (collection: string) => listDocuments(pass.org, collection).catch(() => []);
+  const [orderDocs, ledgerDocs, payableDocs, receiptDocs, expenseDocs, documentDocs] = await Promise.all(
+    ["material_orders", "materials_calculus_ledgers", "payment_payables", "payment_receipts", "payment_expense_items", "documents"].map(read));
+  const suppliers = new Map<string, Obj>();
+  try {
+    const { listSuppliers } = await import("../../materials/suppliers.js");
+    for (const supplier of await listSuppliers(pass.org)) suppliers.set(supplier.id, supplier as unknown as Obj);
+  } catch { /* Materials off: suppliers are known by name only. */ }
+  return pass.costs = { orders: costOrders(orderDocs!, ledgerDocs!), payables: payableDocs!.map(view), receipts: receiptDocs!.map(view), expenses: expenseDocs!.map(view), documents: documentDocs!.map(view), suppliers, poDocuments: new Map() };
+}
+
+/**
+ * The QuickBooks customer a cost is charged to (the project's sub-customer, or its customer), or null when the project
+ * has no customer: the cost is still recorded, without job costing.
+ */
+async function jobFor(pass: Pass, projectId: string) {
+  if (!projectId) return null;
+  try { return await billTo(pass, "", {}, projectId); }
+  catch (error) { if (error instanceof Waiting || error instanceof OutOfBudget || error instanceof QuickBooksError) throw error; return null; }
+}
+function costLine(cents: number, description: string, account: unknown, job: Obj | null, extra: Obj = {}): Obj {
+  return { DetailType: "AccountBasedExpenseLineDetail", Amount: dollars(cents), Description: description.slice(0, 4000),
+    AccountBasedExpenseLineDetail: { AccountRef: { value: text(account) }, ...(job?.qbId ? { CustomerRef: { value: text(job.qbId) }, BillableStatus: "NotBillable" } : {}) }, ...extra };
+}
+/**
+ * Runs what a record needs before its own write (its customer, its vendor). A plain refusal there (no supplier named,
+ * no customer) is recorded on the record itself, with its reason, rather than stopping the pass.
+ */
+async function first<T>(pass: Pass, kind: Kind, ourId: string, run: () => Promise<T>): Promise<T> {
+  try { return await run(); }
+  catch (error) {
+    if (error instanceof Waiting || error instanceof OutOfBudget || error instanceof QuickBooksError) throw error;
+    await step(pass, kind, ourId, async () => { throw error; });
+    throw new Waiting(`${kind} ${ourId} failed`);
+  }
+}
+/** Whether a cost-side kind may go: switched on, and its choices made (setup.ts waitingChoices). */
+function costKindReady(pass: Pass, kind: "estimates" | "purchaseOrders" | "bills" | "expenses") {
+  return pass.settings.send[kind] && !waitingChoices(pass.account).some(w => w.kind === kind);
+}
+
+// ── Vendors ───────────────────────────────────────────────────────────────────
+
+type Supplier = { supplierId: string; name: string; email?: string; phone?: string; address?: string };
+
+async function qbVendors(pass: Pass) {
+  return pass.qbVendors ||= await pass.client.query("Vendor");
+}
+
+/** A vendor already in QuickBooks and not linked to another of ours: same email, then same phone, then the same name where nothing disagrees. */
+async function existingVendor(pass: Pass, payload: Obj) {
+  const email = text(object(payload.PrimaryEmailAddr).Address).toLowerCase(), phone = digits(object(payload.PrimaryPhone).FreeFormNumber), name = text(payload.DisplayName).toLowerCase();
+  const free = async (rows: QboEntity[]) => { for (const v of rows) if (!(await readRef(pass.org, pass.acct, "Vendor", text(v.Id)))) return v; return null; };
+  const vendors = (await qbVendors(pass)).filter(v => v.Active !== false);
+  const theirEmail = (v: QboEntity) => text(object(v.PrimaryEmailAddr).Address).toLowerCase(), theirPhone = (v: QboEntity) => digits(object(v.PrimaryPhone).FreeFormNumber);
+  return (email ? await free(vendors.filter(v => theirEmail(v) === email)) : null)
+    || (phone.length >= 7 ? await free(vendors.filter(v => theirPhone(v) === phone)) : null)
+    || await free(vendors.filter(v => text(v.DisplayName).toLowerCase() === name && (!theirEmail(v) || !email || theirEmail(v) === email) && (!theirPhone(v) || !phone || theirPhone(v) === phone)));
+}
+
+/** The supplier's vendor, made or adopted as needed. A supplier we keep is one vendor; one known only by name is one per name. */
+async function vendorFor(pass: Pass, given: Supplier) {
+  const costs = await loadCosts(pass), known = given.supplierId ? costs.suppliers.get(given.supplierId) : undefined;
+  const supplier: Supplier = known ? { supplierId: given.supplierId, name: text(known.name) || given.name, email: text(known.order_email) || given.email, phone: text(known.phone) || given.phone, address: text(known.address) || given.address } : given;
+  const name = text(supplier.name);
+  if (!name) throw new Error("This record names no supplier. Add the supplier in FirstMate and it is sent.");
+  const ourId = known ? `sup_${given.supplierId}` : `name_${hash(name.toLowerCase()).slice(0, 16)}`;
+  const vendor = await step(pass, "vendor", ourId, async () => {
+    const email = text(supplier.email).includes("@") ? text(supplier.email) : "";
+    const payload: Obj = {
+      DisplayName: cleanName(name), CompanyName: name.slice(0, 100),
+      ...(email ? { PrimaryEmailAddr: { Address: email.slice(0, 100) } } : {}),
+      ...(text(supplier.phone) ? { PrimaryPhone: { FreeFormNumber: text(supplier.phone).slice(0, 30) } } : {}),
+      ...(text(supplier.address) ? { BillAddr: address(supplier.address) } : {}),
+    };
+    const link = await readLink(pass.org, pass.acct, "vendor", ourId);
+    if (!link?.qbId) {
+      const existing = await existingVendor(pass, payload);
+      if (existing) return writeLink(pass.org, pass.acct, "vendor", ourId, { entity: "Vendor", qbId: text(existing.Id), syncToken: text(existing.SyncToken), hash: hash(payload), state: "matched", error: "", matchedBy: "sync" });
+    }
+    return createNamed(pass, "vendor", ourId, payload, link, ourId.slice(-6));
+  });
+  if (!vendor?.qbId) throw new Waiting("vendor");
+  return vendor;
+}
+
+// ── Estimates ─────────────────────────────────────────────────────────────────
+
+const ACCEPTED = new Set(["signed", "completed"]);
+const SENT = new Set(["issued", "sent", "viewed"]);
+
+/** What an estimate document is in QuickBooks now: its status there, or null when it is not to be there. */
+function estimateStatus(pass: Pass, document: Obj): string | null {
+  const status = text(document.status), linked = pass.settings.estimates.when === "sent";
+  if (ACCEPTED.has(status)) return "Accepted";
+  if (SENT.has(status) || status === "needs_review") return linked ? "Pending" : null;
+  if (status === "declined") return "Rejected";
+  if (status === "expired") return "Closed";
+  return null;
+}
+function estimateDate(document: Obj) {
+  const delivery = object(document.delivery);
+  return day(delivery.signed_at || delivery.sent_at || document.created_at);
+}
+
+async function syncEstimate(pass: Pass, document: Obj) {
+  const ourId = text(document.id), link = await readLink(pass.org, pass.acct, "estimate", ourId);
+  const status = text(document.status) === "void" ? null : estimateStatus(pass, document);
+  // Taken back here (void, or no longer an estimate that goes): taken out of QuickBooks too.
+  if (!status) return link?.qbId ? removeIfSent(pass, "estimate", ourId) : link;
+  if (["Rejected", "Closed"].includes(status) && !link?.qbId) return null; // never sent: nothing to mark
+  if (!costKindReady(pass, "estimates") && !link?.qbId) return null;
+  const projectId = text(document.project_id), params = object(document.params);
+  const customer = object(params.customer);
+  const target = await first(pass, "estimate", ourId, () => billTo(pass, text(customer.id || customer.contact_id || array(document.contact_ids)[0]), customer, projectId));
+  return step(pass, "estimate", ourId, async () => {
+    const snapshotId = text(object(document.delivery).current_snapshot_id);
+    const { readDocumentSnapshot } = await import("../../documents/storage.js");
+    const snapshot = snapshotId ? await readDocumentSnapshot(pass.org, snapshotId).catch(() => null) : null;
+    // What the customer saw (the sent snapshot's params), priced by the same engine the portal checkout uses; payment
+    // method adjustments belong to a payment, not to the estimate.
+    const signed = object(snapshot?.params ?? params);
+    const { documentCheckoutPricing } = await import("../../documents/service.js");
+    const pricing = await documentCheckoutPricing(pass.org, document, { ...signed, pricing_adjustments: [] }, {});
+    const us = text(pass.account.country || "US").toUpperCase() === "US", taxPercent = Number(signed.tax_percent) || 0;
+    const code = () => !us ? {} : { TaxCodeRef: { value: pass.settings.tax === "quickbooks" && taxPercent > 0 ? "TAX" : "NON" } };
+    const lines: Obj[] = array(pricing.rows).map(object).filter(row => Number(row.depth || 0) === 0 && Math.round(Number(row.amount_cents || 0)) !== 0).map(row => {
+      const amount = Math.round(Number(row.amount_cents));
+      return { DetailType: "SalesItemLineDetail", Amount: dollars(amount), Description: [text(row.name || row.label || row.title), text(row.description)].filter(Boolean).join(" - ").slice(0, 4000),
+        SalesItemLineDetail: { ItemRef: { value: pass.settings.items.estimates }, Qty: 1, UnitPrice: dollars(amount), ...code() } };
+    });
+    if (!lines.length && Math.round(Number(signed.amount_cents || 0)) > 0)
+      lines.push({ DetailType: "SalesItemLineDetail", Amount: dollars(signed.amount_cents), Description: text(document.title).slice(0, 4000), SalesItemLineDetail: { ItemRef: { value: pass.settings.items.estimates }, Qty: 1, UnitPrice: dollars(signed.amount_cents), ...code() } });
+    const tax = Math.round(Number(object(pricing.totals).tax_cents || 0));
+    if (pass.settings.tax === "line" && tax > 0)
+      lines.push({ DetailType: "SalesItemLineDetail", Amount: dollars(tax), Description: `Sales tax (${taxPercent}%)`, SalesItemLineDetail: { ItemRef: { value: pass.settings.items.tax || pass.settings.items.estimates }, Qty: 1, UnitPrice: dollars(tax), ...(us ? { TaxCodeRef: { value: "NON" } } : {}) } });
+    if (!lines.length) throw new Error("The estimate has no lines with an amount.");
+    const email = text(customer.email);
+    const payload: Obj = {
+      CustomerRef: { value: text(target.qbId) }, TxnDate: estimateDate(document), TxnStatus: status, Line: lines,
+      ...(status === "Accepted" && day(object(document.delivery).signed_at) ? { AcceptedDate: day(object(document.delivery).signed_at) } : {}),
+      ...(text(document.number || document.document_number) ? { DocNumber: text(document.number || document.document_number).slice(0, 21) } : {}),
+      ...(email.includes("@") ? { BillEmail: { Address: email.slice(0, 100) } } : {}),
+      PrivateNote: `FirstMate ${text(document.document_type).replace(/_/g, " ")} ${text(document.title)}`.slice(0, 4000),
+      ...placement(pass, text(document.branch_id)),
+    };
+    return put(pass, "estimate", ourId, payload, link);
+  });
+}
+
+// ── Purchase orders ───────────────────────────────────────────────────────────
+
+/** The `purchase_order` document an order was sent as, when it had one: what the supplier was sent, for every list on it. */
+async function poDocument(pass: Pass, id: string) {
+  const costs = await loadCosts(pass);
+  if (!id) return null;
+  if (!costs.poDocuments.has(id)) costs.poDocuments.set(id, costs.documents.find(d => text(d.id) === id) || null);
+  return costs.poDocuments.get(id) || null;
+}
+/** One purchase order per purchase order document (an order for several lists shares one); otherwise one per order. */
+function purchaseOrderKey(order: CostOrder) {
+  return text(order.metadata.po_document_id) || order.id;
+}
+
+async function syncPurchaseOrder(pass: Pass, order: CostOrder) {
+  const ourId = purchaseOrderKey(order), link = await readLink(pass.org, pass.acct, "purchase_order", ourId);
+  const costs = await loadCosts(pass), together = costs.orders.filter(o => purchaseOrderKey(o) === ourId);
+  if (together.every(o => o.cancelled)) return removeIfSent(pass, "purchase_order", ourId);
+  if (!costKindReady(pass, "purchaseOrders") && !link?.qbId) return null;
+  const document = await poDocument(pass, text(order.metadata.po_document_id));
+  const params = object(document?.params), supplier = object(params.supplier);
+  const vendor = await first(pass, "purchase_order", ourId, () => vendorFor(pass, { supplierId: text(order.metadata.supplier_id), name: text(order.vendor.name) || text(supplier.name), email: text(order.vendor.email) || text(supplier.email) }));
+  const job = await jobFor(pass, order.projectId);
+  return step(pass, "purchase_order", ourId, async () => {
+    const account = pass.settings.accounts.purchaseOrders;
+    // The purchase order document's lines and delivery fee when it had one; otherwise each order's own lines.
+    const lines = document
+      ? [...array(params.lines).map(object).map(l => costLine(Math.round(Number(l.total_cents ?? 0)) || 0, [text(l.name), quantityText(l.quantity, l.unit), text(l.sku) ? `SKU ${text(l.sku)}` : ""].filter(Boolean).join(" · "), account, job)),
+         ...(Math.round(Number(params.delivery_cents || 0)) > 0 ? [costLine(Math.round(Number(params.delivery_cents)), "Delivery", account, job)] : [])]
+      : together.filter(o => !o.cancelled).flatMap(o => o.lines).map(l => costLine(l.cents, l.description, account, job));
+    if (!lines.length) throw new Error("The purchase order has no lines.");
+    const number = text(order.metadata.po_number || params.po_number);
+    const payload: Obj = {
+      VendorRef: { value: text(vendor.qbId) }, TxnDate: day(order.orderedAt), POStatus: "Open", Line: lines,
+      ...(number ? { DocNumber: number.slice(0, 21) } : {}),
+      ...(text(order.vendor.email).includes("@") ? { POEmail: { Address: text(order.vendor.email).slice(0, 100) } } : {}),
+      ...(text(params.notes) ? { Memo: text(params.notes).slice(0, 4000) } : {}),
+      PrivateNote: `FirstMate purchase order${number ? ` ${number}` : ""}${order.title ? `: ${order.title}` : ""}`.slice(0, 4000),
+      ...placement(pass, order.branchId),
+    };
+    return put(pass, "purchase_order", ourId, payload, link);
+  });
+}
+
+/** The purchase order a cost filed under a material list was bought on, when exactly one order of that list is there. */
+async function purchaseOrderFor(pass: Pass, targetKeys: string[]) {
+  const costs = await loadCosts(pass);
+  const lists = targetKeys.filter(k => k.startsWith("scope_resource_list:")).map(k => k.slice("scope_resource_list:".length));
+  const keys = [...new Set(costs.orders.filter(o => !o.cancelled && o.listIds.some(id => lists.includes(id))).map(purchaseOrderKey))];
+  if (keys.length !== 1) return null;
+  const order = costs.orders.find(o => purchaseOrderKey(o) === keys[0])!;
+  const link = await syncPurchaseOrder(pass, order);
+  if (link?.state === "failed") throw new Waiting("purchase_order");
+  return link?.qbId && link.state !== "deleted" ? link : null;
+}
+function linkedTo(po: Obj | null): Obj {
+  if (!po) return {};
+  const lineId = text(array(po.qbLineIds)[0]);
+  return { LinkedTxn: [{ TxnId: text(po.qbId), TxnType: "PurchaseOrder", ...(lineId ? { TxnLineId: lineId } : {}) }] };
+}
+
+// ── Bills (supplier bills and receipts) ───────────────────────────────────────
+
+/** Payables that are not supplier bills: pay (out of scope), work bought from a subcontractor, and money owed to our own people. */
+const NOT_SUPPLIER_BILLS = new Set(["contractor_payroll", "payroll", "labor", "reimbursement"]);
+const PEOPLE = new Set(["organization_user", "user", "resource_group", "crew", "group", "assignee"]);
+
+/** The supplier a payable is owed to, or null when it is not a supplier bill. */
+function payableSupplier(costs: Costs, payable: Obj): Supplier | null {
+  if (NOT_SUPPLIER_BILLS.has(text(payable.kind)) || text(object(payable.source).type) === "receipt") return null;
+  const payee = object(payable.payee_ref), vendorRef = object(payable.vendor_ref), kind = text(payee.kind);
+  if (PEOPLE.has(kind)) return null;
+  if (kind === "organization_connection") {
+    // An outside company that is not one of our suppliers is a subcontractor: its bills are pay.
+    return costs.suppliers.has(text(payee.id)) ? { supplierId: text(payee.id), name: text(payee.name) } : null;
+  }
+  const name = text(payee.name || vendorRef.name);
+  return name ? { supplierId: text(vendorRef.id && costs.suppliers.has(text(vendorRef.id)) ? vendorRef.id : ""), name } : null;
+}
+
+async function syncPayableBill(pass: Pass, payable: Obj) {
+  const ourId = text(payable.id), link = await readLink(pass.org, pass.acct, "bill", ourId);
+  if (text(payable.status) === "void") return removeIfSent(pass, "bill", ourId);
+  if (!costKindReady(pass, "bills") && !link?.qbId) return null;
+  const supplier = payableSupplier(await loadCosts(pass), payable);
+  if (!supplier) return null;
+  const vendor = await first(pass, "bill", ourId, () => vendorFor(pass, supplier));
+  const job = await jobFor(pass, text(payable.project_id));
+  const targets = array(payable.expense_target_keys).map(text);
+  const po = await purchaseOrderFor(pass, targets);
+  return step(pass, "bill", ourId, async () => {
+    const description = text(payable.notes) || `Bill from ${supplier.name}`;
+    const payload: Obj = {
+      VendorRef: { value: text(vendor.qbId) }, TxnDate: day(payable.created_at), ...(day(payable.due_at) ? { DueDate: day(payable.due_at) } : {}),
+      Line: [costLine(Math.round(Number(payable.amount_cents || 0)), description, pass.settings.accounts.bills, job, linkedTo(po))],
+      ...(text(object(payable.metadata).document_number) ? { DocNumber: text(object(payable.metadata).document_number).slice(0, 21) } : {}),
+      PrivateNote: `FirstMate bill ${ourId}`.slice(0, 4000), ...placement(pass, text(payable.branch_id)),
+    };
+    return put(pass, "bill", ourId, payload, link);
+  });
+}
+
+/** A receipt as Money shows it: the person's corrections over what was read from it. */
+function receiptFacts(receipt: Obj) {
+  const extraction = object(receipt.extraction), overrides = object(receipt.user_overrides);
+  const pick = (key: string) => Object.hasOwn(overrides, key) ? overrides[key] : extraction[key];
+  const attribution = object(receipt.attribution);
+  return {
+    total: Math.max(0, Math.round(Number(pick("total_cents") || 0))), currency: text(pick("currency") || "USD").toUpperCase(),
+    vendor: text(pick("vendor_name")), title: text(pick("title") || object(receipt.file).file_name || "Receipt"), date: day(pick("purchase_date") || receipt.uploaded_at || receipt.created_at),
+    dueDate: day(pick("due_date")), number: text(pick("document_number")), credit: text(extraction.amount_direction).toLowerCase() === "credit" || text(pick("document_kind")) === "credit_memo",
+    targets: [...new Set(array(receipt.attributed_target_keys).length ? array(receipt.attributed_target_keys) : array(receipt.target_keys).length ? array(receipt.target_keys) : array(attribution.target_keys))].map(text).filter(Boolean),
+  };
+}
+/** A receipt counted on a project: applied, a purchase (not a credit), in dollars, filed under something. Same as Money counts it. */
+function receiptCounts(receipt: Obj) {
+  const facts = receiptFacts(receipt);
+  return text(receipt.status) === "applied" && facts.total > 0 && facts.currency === "USD" && !facts.credit && facts.targets.length > 0;
+}
+
+async function syncReceiptBill(pass: Pass, receipt: Obj) {
+  const ourId = text(receipt.id), link = await readLink(pass.org, pass.acct, "bill", ourId);
+  if (!receiptCounts(receipt)) return link?.qbId ? removeIfSent(pass, "bill", ourId) : link;
+  if (!costKindReady(pass, "bills") && !link?.qbId) return null;
+  const facts = receiptFacts(receipt);
+  const vendor = await first(pass, "bill", ourId, () => vendorFor(pass, { supplierId: "", name: facts.vendor }));
+  const job = await jobFor(pass, text(receipt.project_id));
+  const po = await purchaseOrderFor(pass, facts.targets);
+  return step(pass, "bill", ourId, async () => {
+    const payload: Obj = {
+      VendorRef: { value: text(vendor.qbId) }, TxnDate: facts.date, ...(facts.dueDate ? { DueDate: facts.dueDate } : {}),
+      Line: [costLine(facts.total, facts.title, pass.settings.accounts.bills, job, linkedTo(po))],
+      ...(facts.number ? { DocNumber: facts.number.slice(0, 21) } : {}),
+      PrivateNote: `FirstMate receipt ${ourId}`.slice(0, 4000), ...placement(pass, text(receipt.branch_id)),
+    };
+    return put(pass, "bill", ourId, payload, link);
+  });
+}
+
+// ── Expenses (supplemental project expenses) ──────────────────────────────────
+
+/**
+ * A supplemental expense is spent once its actual amount is entered. Where receipts are filed under it, the receipts
+ * are the record (each a bill), so the expense itself is not sent as well.
+ */
+function expenseSpent(costs: Costs, expense: Obj) {
+  if (text(expense.status || "active") !== "active" || expense.actual_override_cents === null || expense.actual_override_cents === undefined) return 0;
+  const key = `supplemental_expense:${text(expense.id)}`;
+  if (costs.receipts.some(r => receiptCounts(r) && receiptFacts(r).targets.includes(key))) return 0;
+  return Math.max(0, Math.round(Number(expense.actual_override_cents || 0)));
+}
+
+async function syncExpense(pass: Pass, expense: Obj) {
+  const ourId = text(expense.id), link = await readLink(pass.org, pass.acct, "expense", ourId);
+  const spent = expenseSpent(await loadCosts(pass), expense);
+  if (!spent) return link?.qbId ? removeIfSent(pass, "expense", ourId) : link;
+  if (!costKindReady(pass, "expenses") && !link?.qbId) return null;
+  const job = await jobFor(pass, text(expense.project_id));
+  return step(pass, "expense", ourId, async () => {
+    const paidFrom = text(pass.settings.accounts.expensesPaidFrom);
+    const fromType = text(array(object(pass.account.reference).accounts).map(object).find(a => text(a.id) === paidFrom)?.type);
+    const payload: Obj = {
+      PaymentType: fromType === "Credit Card" ? "CreditCard" : "Cash", AccountRef: { value: paidFrom }, TxnDate: day(expense.created_at),
+      Line: [costLine(spent, [text(expense.title), text(expense.notes)].filter(Boolean).join(" - "), pass.settings.accounts.expenses, job)],
+      PrivateNote: `FirstMate expense ${ourId}`.slice(0, 4000), ...placement(pass, text(expense.branch_id)),
+    };
+    return put(pass, "expense", ourId, payload, link);
+  });
+}
+
+/** The cost side's work for one pass, in the order records depend on each other: estimates, orders, bills, expenses. */
+async function costWork(pass: Pass): Promise<Array<() => Promise<unknown>>> {
+  const s = pass.settings, start = s.startDate;
+  // A kind that is off is still read when something of it was sent, so a removal here reaches QuickBooks.
+  const sent = new Set((await listLinks(pass.org, pass.acct)).filter(l => ["estimate", "purchase_order", "bill", "expense"].includes(text(l.kind)) && l.qbId).map(l => `${l.kind}:${l.ourId}`));
+  const any = s.send.estimates || s.send.purchaseOrders || s.send.bills || s.send.expenses || sent.size > 0;
+  if (!any) return [];
+  const costs = await loadCosts(pass);
+  const was = (kind: string, id: string) => sent.has(`${kind}:${id}`);
+  const types = new Set(s.estimates.documentTypes);
+  const estimates = costs.documents.filter(d => (types.has(text(d.document_type)) && text(d.project_id) && estimateDate(d) >= start) || was("estimate", text(d.id)));
+  const orderKeys = new Set<string>();
+  const orders = costs.orders.filter(o => (o.projectId && day(o.orderedAt) >= start) || was("purchase_order", purchaseOrderKey(o))).filter(o => !orderKeys.has(purchaseOrderKey(o)) && orderKeys.add(purchaseOrderKey(o)));
+  const payables = costs.payables.filter(p => day(p.created_at) >= start || was("bill", text(p.id)));
+  const receipts = costs.receipts.filter(r => day(receiptFacts(r).date) >= start || was("bill", text(r.id)));
+  const expenses = costs.expenses.filter(e => day(e.created_at) >= start || was("expense", text(e.id)));
+  return [
+    ...estimates.map(d => () => syncEstimate(pass, d)),
+    ...orders.map(o => () => syncPurchaseOrder(pass, o)),
+    ...payables.map(p => () => syncPayableBill(pass, p)),
+    ...receipts.map(r => () => syncReceiptBill(pass, r)),
+    ...expenses.map(e => () => syncExpense(pass, e)),
+  ];
+}
+
 // ── In: what changed in QuickBooks ────────────────────────────────────────────
 
 async function pullChanges(pass: Pass) {
@@ -511,6 +926,7 @@ async function runPass(org: string, account: Obj) {
     ...transactions.filter(t => text(t.kind) === "customer_payment" && text(t.direction) === "inbound" && text(object(t.metadata).source) !== "quickbooks" && (PAYMENT_DONE.has(text(t.status)) || PAYMENT_UNDONE.has(text(t.status)))).map(t => () => syncPayment(pass, t)),
     ...transactions.filter(t => text(t.kind) === "customer_refund").map(t => () => syncRefund(pass, t)),
     ...pass.payouts.filter(p => ["paid", "completed", "arrived"].includes(text(p.status).toLowerCase()) && day(p.arrived_at || p.created_at) >= pass.settings.startDate).map(p => () => syncDeposit(pass, p)),
+    ...await costWork(pass),
   ];
   for (const run of work) { if (exhausted) break; await attempt(run); }
   const counts = await countLinks(org, acct);

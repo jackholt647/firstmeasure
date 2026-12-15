@@ -25,7 +25,9 @@ proposals are a few hundred rows.
 **Today.** Each pass of an organization's QuickBooks sync (`loadPass` in `integrations/quickbooks/sync.ts`) lists the
 whole `payment_invoices`, `payment_allocations`, `payment_transactions` and `payment_payouts` collections. It maps
 every record dated on or after the start date to its QuickBooks payload and compares hashes with its link, read one by
-one. It runs every five minutes per connected company. Nothing is written for unchanged records, but they are all read.
+one. The cost side does the same with `documents`, `material_orders`, `materials_calculus_ledgers`,
+`payment_payables`, `payment_receipts` and `payment_expense_items`. It runs every five minutes per connected company.
+Nothing is written for unchanged records, but they are all read.
 
 **Where the change goes.** Use `payment_events` (or an `updated_at` index on these collections) as a change feed with
 a stored watermark, and read links in one query per pass.

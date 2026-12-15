@@ -10,6 +10,7 @@ The code is `public/v1/integrations/quickbooks/`:
 | File | What it holds |
 | --- | --- |
 | `connection.ts` | The account, its settings, connect and disconnect. |
+| `defaults.ts` | The `quickbooks_defaults` config library entry: defaults for every setting. |
 | `client.ts` | The QuickBooks API and the sample company. |
 | `setup.ts` | The company's own lists and setup checks. |
 | `matching.ts` | First-connect customer matching. |
@@ -31,7 +32,9 @@ no employees, time or payroll.
 - **Disconnect.** Disconnecting revokes the tokens and stops sending. What is already in QuickBooks stays. Links are
   kept unless `forget` is passed, so a reconnect to the same company does not send everything twice.
 - **Sample company.** On development hosts (`QUICKBOOKS_SAMPLES=1` elsewhere) a **sample company** stands in for
-  QuickBooks, seeded with a small chart of accounts, items, tax codes, payment methods and one customer.
+  QuickBooks, seeded with a small chart of accounts (with accounts payable, a job expenses cost account and a credit
+  card), items, tax codes, payment methods, one customer and one vendor. Refreshing its lists adds any newer seed rows
+  to an existing sample company.
   - It behaves like QuickBooks: ids, SyncToken checks, unique names, request ids that return the first result,
     invalid references, invoice balances that payments reduce, voids, and change data.
   - The view lists its books.
@@ -42,7 +45,17 @@ no employees, time or payroll.
 
 Setup reads the company's lists (accounts, items, tax codes, payment methods, locations, classes) and never changes
 them. It guesses each choice from the names and types QuickBooks uses and never overwrites a choice once made. Sending
-cannot start while a needed choice is missing (`setupProblems`). Each choice has a default; nothing is decided in code.
+cannot start while a needed choice is missing (`setupProblems`).
+
+**Defaults are data.** The defaults for every setting below that is not an account or item (what to send, projects,
+branches, tax, payments from QuickBooks, which documents are estimates and when) are the config library entry
+`quickbooks_defaults/default` (`config-library/snapshot/quickbooks_defaults/default.json`, edited through the config
+library, never by hand). Without the entry nothing is sent until an administrator turns it on.
+
+**Cost-side choices wait without blocking.** A cost-side kind whose account or item is missing is listed in the
+account's `waitingOn` (`waitingChoices` in `setup.ts`) and shown on the card; that kind is not sent, everything else
+keeps sending. A company connected before the cost side existed keeps working until someone makes those choices
+(refreshing the lists guesses them).
 
 | Setting | Choices (default first) |
 | --- | --- |
@@ -56,7 +69,13 @@ cannot start while a needed choice is missing (`setupProblems`). Each choice has
 | `accounts.fees` | The expense account for processing fees. |
 | `accounts.refunds` | The account refunds are paid from. |
 | `branches`, `locations` | With more than one branch: branches as QuickBooks locations or classes, one per branch. |
-| `send.*` | Turn off customers, invoices, payments, refunds or deposits. |
+| `estimates.when` | `accepted` (an estimate goes once the customer signs), `sent` (it goes once sent, Pending, and becomes Accepted when signed). |
+| `estimates.documentTypes` | Which document types are estimates (default proposal and change order). |
+| `items.estimates` | The item estimate lines are recorded to (guess: the sales item). |
+| `accounts.purchaseOrders`, `accounts.bills` | The cost account purchase order and bill lines are recorded to (guess: a materials cost of goods sold account). |
+| `accounts.expenses` | The cost account project expenses are recorded to (guess: a job or other costs account). |
+| `accounts.expensesPaidFrom` | The bank or credit card account project expenses are paid from. |
+| `send.*` | Customers, invoices, payments, refunds, deposits, estimates, purchase orders, bills, expenses. |
 
 ## What goes out
 
@@ -64,7 +83,8 @@ The sync is `syncAccount` in `sync.ts`, run by the platform worker (`quickbooks`
 
 - **When it runs.** Every 5 minutes; 15 s later when its write budget (60) ran out; on **Send now**; and at once when
   Intuit's webhook names the company.
-- **Order.** Invoices first, each making its customer (and project) as needed; then payments, refunds and deposits.
+- **Order.** Invoices first, each making its customer (and project) as needed; then payments, refunds and deposits;
+  then the cost side: estimates, purchase orders, bills from payables, bills from receipts, expenses.
 
 | Ours | QuickBooks |
 | --- | --- |
@@ -76,6 +96,12 @@ The sync is `syncAccount` in `sync.ts`, run by the platform worker (`quickbooks`
 | Payment failed, returned or voided | The payment is **voided** there. |
 | Refund | **RefundReceipt**: from the refunds account, on the sales item. |
 | Processor payout (arrived) | **Deposit**. |
+| Estimate document (proposal, change order), accepted or sent | **Estimate**, `TxnStatus` Pending, Accepted, Rejected (declined) or Closed (expired). |
+| Material order or ledger order | **PurchaseOrder** to the supplier's **Vendor**. |
+| Supplier payable | **Bill**, linked to its purchase order where there is one. |
+| Supplier receipt (applied) | **Bill**, linked the same way. |
+| Project expense with an actual amount | **Purchase** (cash or credit card) from the paid-from account. |
+| Any of these removed (voided, archived, cancelled, no longer counted) | **Deleted** there: QuickBooks cannot void these. |
 
 - **Invoice.**
   - Customer: the project's sub-customer, or the customer.
@@ -94,6 +120,56 @@ The sync is `syncAccount` in `sync.ts`, run by the platform worker (`quickbooks`
   - Processing fees as a negative line to the fees account.
   - Whatever else the processor netted (refunds, disputes) as one more line to the fees account, so the deposit
     equals what reached the bank.
+
+## The cost side
+
+Every cost line is an account line (`AccountBasedExpenseLineDetail`) with `CustomerRef` the project's sub-customer
+(or the customer) and `BillableStatus: NotBillable`, so QuickBooks' job costing reports show what each job cost. A
+cost record whose project has no customer is refused on the record ("no customer") and waits.
+
+**What we store, and what goes.** Read before mapping (2026-12-14):
+
+- **Material orders** (`material_orders`).
+  - `vendor` {name, email}, `items` with `quoted_total` and `projected_total` in dollars, `status`, `ordered_at`.
+  - `metadata` holds `supplier_id`, `po_number`, `po_document_id` and `combined_list_ids` (one order can cover
+    several lists).
+  - Each item is a purchase order line at `quoted_total`, else `projected_total`. A cancelled order is not sent;
+    when every order on a purchase order is cancelled, it is deleted.
+- **Ledger orders** (`orders[]` on a `materials_calculus_ledgers` document).
+  - `supplier`, `reference`, `at`, lines of allocations with `quantity`, `cancelled`, `returned` and `unit_cost` in
+    dollars.
+  - Each line is quantity less cancelled and returned, times unit cost.
+- **Purchase order documents** (`documents`, type `purchase_order`).
+  - `params` {po_number, supplier, lines with `total_cents`, `delivery_cents`, notes}.
+  - When an order names one (`po_document_id`), that document is the purchase order: its lines and delivery are sent,
+    its number is the `DocNumber`, and every order that names it shares the one QuickBooks purchase order.
+- **Suppliers** (organization connections with the material supplier or equipment rental role, `listSuppliers`).
+  - Name, order email, phone. An order's supplier is its `supplier_id`, else its vendor name.
+  - Vendors are adopted like customers: an unlinked vendor with the same email, then phone, then name where nothing
+    disagrees. Otherwise created, with name clashes handled the same way.
+- **Payables** (`payment_payables`).
+  - `kind` is the expense category; `payee_ref` names an organization connection, a user, a group or a manual payee.
+  - Only supplier bills go: a connection that is a supplier, or a manual payee. People, groups, outside companies
+    that are not suppliers (subcontractors), and the `labor`, `reimbursement` and payroll kinds stay here.
+  - A payable made from a receipt is skipped, because the receipt goes.
+  - The bill links its purchase order when the payable's targets name exactly one material list with one.
+- **Receipts** (`payment_receipts`).
+  - `extraction` overridden by `user_overrides`: vendor, total, purchase and due date, document number.
+  - Only an applied receipt that Money counts as a cost goes, as a Bill: the brief asked for receipts as bills. A
+    receipt is usually already paid, so in QuickBooks it shows as an open bill until it is paid there. Bill payments
+    are not sent.
+- **Project expenses** (`payment_expense_items`).
+  - `projected_cents` and `actual_override_cents` (null means nothing spent yet), `status`, `project_id`.
+  - Only an active expense with an actual amount goes. If a counted receipt is filed under the expense, the receipt
+    goes and the expense does not, so the cost is not counted twice.
+- **Estimates** (`documents` whose type is in `estimates.documentTypes`).
+  - Priced with `documentCheckoutPricing` from the sent snapshot's params, without pricing adjustments.
+  - Each top-level row with an amount is a line on `items.estimates`, then tax as set. `AcceptedDate` is the signing
+    date.
+  - A draft is not sent; a voided one is deleted.
+
+**Not sent.** Payroll, subcontractor bills and hours (Jack, 2026-12-14); bill payments; legacy Proposals V1 records.
+Nothing on the cost side comes back from QuickBooks.
 
 ## Customers already in QuickBooks
 
@@ -123,6 +199,8 @@ Each pass first reads QuickBooks' change data (`cdc`, Invoice and Payment) since
   (`quickbooks-ref`, `<account>:<entity>:<QuickBooks id>`). The link holds the QuickBooks id, the last SyncToken, a
   hash of what was sent and a state:
   - `synced`, `matched` or `voided`;
+  - `deleted`, for an estimate, purchase order, bill or expense removed there (sent again as a new record if it
+    comes back);
   - `failed`, with QuickBooks' own message, retried on its own after 15 min, doubling to a day.
 - **Re-sending.** A record is written again only when what we would send changes, as a sparse update. A stale
   SyncToken is read again once. Writes carry a request id derived from the record and its content, so a retried write
@@ -167,8 +245,7 @@ These steps are Jack's: they need an Intuit developer account.
 
 ## Not built
 
-- Phase 2, the cost side: estimates from proposals and documents, purchase orders from material orders (suppliers as
-  vendors), supplier bills and receipts, and supplemental project expenses.
+- Bill payments, and anything on the cost side coming back from QuickBooks.
 - Tax outside the US: lines carry no tax code unless the company is in the US, which is enough for `tax: "line"`
   only.
 - Price book items are not created as QuickBooks items: every invoice line goes to the one sales item, because our
