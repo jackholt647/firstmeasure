@@ -11,16 +11,17 @@ import type { AgentRun, AgentTool } from "../agents/types.js";
 import { asObject, cleanText, toolError, type JsonObject } from "../agents/util.js";
 import { hasPermission, type PlatformAuthContext } from "../platform/auth.js";
 import { isCapabilityEnabled } from "../platform/capabilities.js";
-import { PlatformError } from "../platform/errors.js";
+import { PlatformError, conflict, notFound } from "../platform/errors.js";
 import { resolveContact } from "../contacts/service.js";
 import { projectContactLinks } from "../contacts/records.js";
 import { normalizeEmailAddress } from "../email/engine.js";
 import { listSenderIdentities } from "../messaging/communications_storage.js";
 import { parseAgenticSubject, pushWidgetRender, registerAgenticContext } from "../flows/agentic.js";
-import { assertBroadcast, estimatedSmsSegments, recipientAccess, smsAddressOf, smsMarketingBlock } from "./phone/broadcast.js";
+import { assertBroadcast, campaign, commandBroadcast, estimatedSmsSegments, recipientAccess, smsAddressOf, smsMarketingBlock } from "./phone/broadcast.js";
 import { messagePolicy } from "./phone/messaging.js";
 import { canUseLine } from "./phone/service.js";
-import { emailMarketingOptOut } from "./list-messaging.js";
+import { assertListEmail, commandEmailRun, emailMarketingOptOut } from "./list-messaging.js";
+import * as store from "./calls/storage.js";
 
 export const BLAST_FLOW_ID = "blast";
 export const BLAST_WIDGET = "blast";
@@ -128,7 +129,7 @@ export async function blastSetup(ctx: PlatformAuthContext, channel: BlastChannel
   if (channel === "email") {
     if (!comms || !await isCapabilityEnabled(ctx.orgId, "comms.email")) return { channel, status: "needs_setup" as const, reason: "email_off", senders: [] };
     if (!hasPermission(ctx, BLAST_SEND)) return { channel, status: "not_allowed" as const, reason: "permission", senders: [] };
-    return { channel, status: "ready" as const, reason: "", senders: [] };
+    return { channel, status: "ready" as const, reason: "", senders: [], schedule: BLAST_SCHEDULE_ON_EVENTS };
   }
   if (!comms || !await isCapabilityEnabled(ctx.orgId, "comms.sms")) return { channel, status: "needs_setup" as const, reason: "sms_off", senders: [] };
   try { assertBroadcast(ctx); } catch { return { channel, status: "not_allowed" as const, reason: "permission", senders: [] }; }
@@ -138,7 +139,64 @@ export async function blastSetup(ctx: PlatformAuthContext, channel: BlastChannel
     if (row.status === "active" && await canUseLine(ctx, address)) senders.push({ id: cleanText(row.id), label: cleanText(row.display_name) || address, address, schedule: (await messagePolicy(ctx.orgId, address)).schedule });
   }
   if (!senders.length) return { channel, status: "needs_setup" as const, reason: "no_line", senders };
-  return { channel, status: "ready" as const, reason: "", senders };
+  return { channel, status: "ready" as const, reason: "", senders, schedule: BLAST_SCHEDULE_ON_EVENTS };
+}
+
+// ---- Scheduled blasts: a prepared draft started by its schedule event ---------------------------------------------
+
+/**
+ * Whether the form offers Schedule. A scheduled blast is a prepared, unlaunched draft (the writer never gets a time) and
+ * a schedule action event (docs/architecture/schedule-events.md, audience `{ kind: "broadcast", channel, run_id }`) whose
+ * minute sweep calls `launchPreparedBlast` when it comes due: the event is the one clock, so moving or deleting it in any
+ * calendar moves or cancels the send. Off until the sweep knows the broadcast audience and the `marketing_text` /
+ * `marketing_email` types exist; until then the form sends now only.
+ */
+export const BLAST_SCHEDULE_ON_EVENTS = false;
+export const BLAST_SCHEDULE_TYPES = { sms: "marketing_text", email: "marketing_email" } as const;
+
+const EMAIL_RUN = "list_email_run";
+const isConflict = (error: unknown) => error instanceof PlatformError && error.statusCode === 409;
+type Launched = { channel: BlastChannel; run_id: string; status: string; started: boolean; idempotency_key: string };
+
+/**
+ * Starts a prepared draft now, as `ctx` (the planner at run time), through the writer's own start: the broadcast's
+ * `start` or the email run's. The writer checks the send permission, the feature and the line again. Idempotent: a draft
+ * that already left draft (started by an earlier call with this or any key, or by its owner) is not started again and
+ * answers `started: false` with its status; a canceled one (its event was deleted) throws `blast_abandoned`.
+ */
+export async function launchPreparedBlast(ctx: PlatformAuthContext, channel: BlastChannel, runId: string, { idempotencyKey = "" } = {}): Promise<Launched> {
+  const read = async () => channel === "sms" ? await campaign(ctx, runId) : await (async () => { assertListEmail(ctx); const found = await store.resource(ctx.orgId, EMAIL_RUN, runId); if (!found) throw notFoundRun(); return found; })();
+  const answer = (found: store.Json, started: boolean): Launched => ({ channel, run_id: runId, status: cleanText(found.status), started, idempotency_key: idempotencyKey });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const found = await read();
+    const status = cleanText(found.status);
+    if (status === "canceled") throw conflict("blast_abandoned", "This blast was canceled.");
+    if (status !== "draft") return answer(found, false);
+    try {
+      const saved = channel === "sms"
+        ? await commandBroadcast(ctx, runId, { action: "start", revision: Number(found.revision), confirmed: true })
+        : await commandEmailRun(ctx, runId, { action: "start", revision: Number(found.revision), confirmed: true });
+      return answer(saved as store.Json, true);
+    } catch (error) { if (!isConflict(error) || attempt) throw error; } // a second caller started it meanwhile: read again
+  }
+  throw conflict("blast_launch_conflict", "This blast changed. Try again.");
+}
+const notFoundRun = () => notFound("list_email_missing", "This email was not found.");
+export const launchSmsBroadcastNow = (ctx: PlatformAuthContext, runId: string, options: { idempotencyKey?: string } = {}) => launchPreparedBlast(ctx, "sms", runId, options);
+export const launchEmailRunNow = (ctx: PlatformAuthContext, runId: string, options: { idempotencyKey?: string } = {}) => launchPreparedBlast(ctx, "email", runId, options);
+
+/**
+ * Abandons a prepared draft whose event was deleted: a draft is canceled (it never sends); one already started or
+ * finished is left alone and answers `abandoned: false`. Repeating it is harmless.
+ */
+export async function abandonPreparedBlast(ctx: PlatformAuthContext, channel: BlastChannel, runId: string) {
+  const found = channel === "sms" ? await campaign(ctx, runId) : await store.resource(ctx.orgId, EMAIL_RUN, runId);
+  if (!found) return { channel, run_id: runId, abandoned: false, status: "missing" };
+  if (cleanText(found.status) !== "draft") return { channel, run_id: runId, abandoned: cleanText(found.status) === "canceled", status: cleanText(found.status) };
+  const saved = channel === "sms"
+    ? await commandBroadcast(ctx, runId, { action: "cancel", revision: Number(found.revision), confirmed: true })
+    : await commandEmailRun(ctx, runId, { action: "cancel", revision: Number(found.revision), confirmed: true });
+  return { channel, run_id: runId, abandoned: true, status: cleanText((saved as store.Json).status) };
 }
 
 // ---- Messages and merge fields ------------------------------------------------------------------------------------
