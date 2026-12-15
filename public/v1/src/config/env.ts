@@ -285,6 +285,8 @@ export const env = {
   openaiAudioStructureModel: process.env.OPENAI_AUDIO_STRUCTURE_MODEL ?? "gpt-realtime-2.1-mini",
   openaiAudioStructureTimeoutMs: readNumber("OPENAI_AUDIO_STRUCTURE_TIMEOUT_MS", 45_000),
   openaiTranslationModel: process.env.OPENAI_TRANSLATION_MODEL ?? "gpt-5.4-nano",
+  // The short "About your company" summary in the assistant's prompt (GP-649).
+  openaiAboutCompanyModel: process.env.OPENAI_ABOUT_COMPANY_MODEL ?? process.env.OPENAI_TRANSLATION_MODEL ?? "gpt-5.4-nano",
   openaiTranslationTimeoutMs: readNumber("OPENAI_TRANSLATION_TIMEOUT_MS", 12_000),
   openaiReceiptModel: process.env.OPENAI_RECEIPT_MODEL ?? "gpt-5.6-luna",
   openaiReceiptTimeoutMs: readNumber("OPENAI_RECEIPT_TIMEOUT_MS", 45_000),

@@ -1,9 +1,13 @@
 // Per-branch assistant settings, stored as the `assistant_settings` branch
 // module (same idiom as live chat settings). The capability registry decides
 // whether the assistant exists at all; these settings shape how it behaves.
+// The assistant cannot be turned off by a company (GP-649): too much of the platform (setups, workflows, actions other
+// apps start) runs through it. A company limits what it may do and see (allow_*, data_scope); `enabled` stays in the
+// shape for older callers and is always true. `custom_instructions` is the "About your company" text: reference the
+// agent reads, never a system prompt (personalization.ts keeps its short summary for the prompt).
 
 import { readBranchModule, saveBranchModule } from "../platform/storage.js";
-import { readAssistantOrganizationInstructions, saveAssistantOrganizationInstructions } from "./personalization.js";
+import { ABOUT_COMPANY_MAX_CHARS, readAssistantOrganizationInstructions, saveAssistantOrganizationInstructions } from "./personalization.js";
 
 export type AssistantSettings = {
   enabled: boolean;
@@ -61,9 +65,10 @@ export function normalizeAssistantSettings(value: unknown): AssistantSettings {
   const raw = asObject(value);
   const scope = asObject(raw.data_scope);
   return {
-    enabled: asBoolean(raw.enabled, defaults.enabled),
+    // Always on; a stored `false` from before GP-649 is ignored.
+    enabled: true,
     assistant_name: cleanText(raw.assistant_name).slice(0, 80) || defaults.assistant_name,
-    custom_instructions: String(raw.custom_instructions ?? "").slice(0, 4_000),
+    custom_instructions: String(raw.custom_instructions ?? "").slice(0, ABOUT_COMPANY_MAX_CHARS),
     allow_actions: asBoolean(raw.allow_actions, defaults.allow_actions),
     allow_notes: asBoolean(raw.allow_notes, defaults.allow_notes),
     allow_messaging: asBoolean(raw.allow_messaging, defaults.allow_messaging),

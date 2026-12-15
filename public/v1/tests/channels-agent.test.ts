@@ -287,7 +287,7 @@ test("an enabled FirstMate Assistant always has a default direct-message convers
   );
 });
 
-test("a disabled FirstMate Assistant does not seed a direct-message conversation", async () => {
+test("the FirstMate Assistant cannot be turned off: enabled false still seeds its direct-message conversation (GP-649)", async () => {
   const client = createSessionClient();
   const { orgId } = await register(client);
   await client.request("PUT", `/v1/agents/organizations/${orgId}/agents/assistant/settings`, {
@@ -296,10 +296,8 @@ test("a disabled FirstMate Assistant does not seed a direct-message conversation
 
   const listed = await client.request("GET", `/v1/channels/organizations/${orgId}/channels`);
   assert.equal(
-    listed.channels.some((channel: any) =>
-      channel.assistant_dm === true
-    ),
-    false
+    listed.channels.filter((channel: any) => channel.assistant_dm === true).length,
+    1
   );
 });
 

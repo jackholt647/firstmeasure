@@ -17,11 +17,19 @@ Each tool call refreshes the human principal and checks current permissions.
    record `global_assistant_instructions`. The Company Settings page displays
    them to company administrators. Editing requires a platform session with
    `manage_company_settings` and a verified full internal admin identity.
-3. **Organization instructions** use `assistant_organization_instructions`,
-   keyed by organization. The settings API retains the `custom_instructions`
-   field; if no organization record exists it reads the legacy branch value.
-   The first settings save writes the organization record. Company
-   administrators edit them in Company Settings.
+3. **About your company** (GP-649; formerly "Organization instructions") is what
+   the company says about itself, not a system prompt. It lives in
+   `assistant_organization_instructions` (`instructions`, up to 50,000
+   characters), keyed by organization; the settings API keeps the
+   `custom_instructions` field name. On save the server stores a short
+   `summary` (at most 600 characters; shorter text is its own summary) made by
+   one `requestOpenAIResponse` call with usage purpose `about_company_summary`,
+   and a cut-off of the text when that call fails (rows saved before GP-649 use
+   the cut-off). Resaving the same text keeps the summary. Only the summary goes
+   into the prompt, under "About the organization", as background; the
+   `read_about_company` tool returns the full text when a question needs it. The
+   summary is never sent to a browser. Company administrators edit the text in
+   Settings › AI Agents.
 4. **User interaction instructions** live in `assistant_profiles`, keyed by
    organization and user. A user edits only their own profile in Company
    Settings. They are loaded on every authenticated assistant turn.
@@ -32,10 +40,23 @@ GP-371), and the prompt text itself has none, since the model copies it. In an
 agentic flow's conversation `finishReply` also turns any it still writes into a comma.
 
 Platform rules take precedence over editable platform instructions, then
-organization instructions, then personal instructions and saved memories.
+personal instructions and saved memories; "About the organization" is background,
+never instructions.
 Editable text is treated as preferences and cannot grant permissions or
 override action gates. Admin or personal edits apply to the next turn; no
 process cache is used.
+
+## The assistant cannot be turned off
+
+Setups, workflows and actions other apps start run through the assistant, so a
+company cannot switch it off (GP-649). `normalizeAssistantSettings` always
+returns `enabled: true` (a stored `false` is ignored) and there is no master
+switch in Settings › AI Agents or in the assistant's own settings. A company
+limits what it may do (`allow_actions`, `allow_notes`, `allow_messaging`) and
+see (`data_scope`), and everything still follows each person's permissions.
+Whether the app exists for an organization at all is the `apps.assistant`
+platform flag. The notification and terminology assistants share these
+settings and get no settings card of their own.
 
 ## Memory and history
 
@@ -160,7 +181,7 @@ The app manifest exposes Assistant in the Apps launcher through
 opens a complete in-window settings view in docked, floating and full layouts.
 Personalization and Memory belong to the signed-in user. Company administrators
 also get Capabilities, Agents and Advanced tabs. These expose the assistant's
-name, organization instructions, action and data switches, every registered
+name, About your company, action and data switches, every registered
 agent's common and advanced settings, and the platform-wide instructions
 (editable only by a verified platform administrator). Saves use the existing
 permission-checked assistant and agent APIs. No settings link leaves the
@@ -291,7 +312,7 @@ The default-on Notifications feature has thin authenticated routes under the
 platform API so FirstMeasure-only accounts can use this focused conversation without
 enabling expanded platform access or the full assistant app. Catalog and resource
 checks still limit choices to enabled apps and authorized data. Threads are personal;
-mutations require CSRF. Company assistant enabled/allow_actions settings remain in
+mutations require CSRF. Company assistant allow_actions and data settings remain in
 effect. Read [notification declarations and configuration](notifications.md) for
 matching, duplicate prevention, delivery authorization and the preference contract.
 

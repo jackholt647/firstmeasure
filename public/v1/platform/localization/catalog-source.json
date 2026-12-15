@@ -16362,7 +16362,28 @@
     "m_9ae6508915c494": "Stop waiting for a reply after",
     "m_4b99865b7d9e8d": "Appointment types",
     "m_744709d066fbc1": "Who sees confirmation status",
-    "m_f0848798dba93f": "At a set time on the day"
+    "m_f0848798dba93f": "At a set time on the day",
+    "m_eb8484b9cb0a31": "The assistant in the top bar is always there for your team: it answers questions, sets things up and gets work done. What it sees and does follows the permissions of the person using it, within the limits you set here.",
+    "m_fb0daa881646fa": "What your team calls the assistant.",
+    "m_ba07c64e0b34c5": "About your company",
+    "m_b6e0df7132f8b7": "Tell the assistant about your business: what you do, where you work, who your customers are and what matters to you. It keeps this in mind when it helps your team.",
+    "m_75fed668d02531": "For example: We are a family-owned roofing company in Austin, Texas. We do residential replacements and storm repairs, and we care about clean job sites and fast follow-ups.",
+    "m_1df121aabb23c0": "Turn off anything the assistant should not do for your company. It can always answer questions and help with setup.",
+    "m_160e44730df5ce": "Limit the data it can read. Each person still sees only what their own permissions allow.",
+    "m_2f4bc4981e8118": "These apply to the assistant in every company. Only platform administrators see and edit them.",
+    "m_4c585cecbe1b17": "Your preferences",
+    "m_4fc71f77544788": "How the assistant should work with you. These apply only to your own conversations.",
+    "m_3d144e21ed6149": "For example: Keep answers short and show money in whole dollars.",
+    "m_5bd16b6a71b083": "Other AI agents",
+    "m_1a7e1869146b70": "Agents that work inside specific apps. Turn one off, rename it or give it instructions for your company. Their own settings stay in their apps.",
+    "m_e4e3a9645b8bfc": "Create and complete to-dos, move pipeline stages, schedule project events and run automations.",
+    "m_2b19db68e152ca": "Send texts and emails to customers, always confirmed in the chat first. Also needs the Assistant Customer Messaging feature in Developer Settings.",
+    "m_da7bc4f7c3f1bd": "Project details, stages and contacts on projects.",
+    "m_d3da48b5a73f5b": "Business metrics and reports.",
+    "m_b33ed12aec4935": "Proposals, invoices, contracts and reports.",
+    "m_e959f4698dab86": "Recent activity across the platform.",
+    "m_32a4501990e20e": "Use saved memories",
+    "m_11ea1bdf3aef78": "Bring what the assistant remembers about you into your conversations."
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Add Work",
@@ -20116,7 +20137,11 @@
     "m_f6be4945ed2669": {
       "message": "Close {v4}",
       "format": "icu"
-    }
+    },
+    "m_dd6927648da8f9": "The name your team sees, and what your company says about itself. The assistant keeps this in mind for everyone.",
+    "m_ba07c64e0b34c5": "About your company",
+    "m_9e670888bc87df": "What you do, where you work, who your customers are and what matters to you.",
+    "m_e0d6b22d67658c": "Save company details"
   },
   "platform-banners": {
     "m_54fe29d1908de6": "Dismiss",
