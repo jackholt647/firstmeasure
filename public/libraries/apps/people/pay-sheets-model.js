@@ -115,6 +115,8 @@
   };
   const unitWord = (unit, count = 2, short = false) => { const known = UNITS[text(unit)]; if (!known) return text(unit); return short ? known.short : Number(count) === 1 ? known.one : known.many; };
   const money = (cents, options = {}) => {
+    // A rate left out for someone without payroll access is not zero.
+    if (cents === undefined || cents === null) return options.blank ?? '—';
     const value = Number(cents || 0) / 100;
     const whole = Number.isInteger(value) && !options.cents;
     return `$${value.toLocaleString(undefined, { minimumFractionDigits:whole ? 0 : 2, maximumFractionDigits:2 })}`;

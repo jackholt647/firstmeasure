@@ -225,7 +225,7 @@ number that a person has to catch. When writing or reviewing a sheet:
 
 Provider `pay-sheets`. A pay sheet is a compensation record:
 
-- `catalog` — every sheet. `manage_company_settings`.
+- `catalog` — every sheet. `manage_company_settings`; rates need `manage_payroll` ("Who sees rates").
 - `requirements` — per sheet, the schemas it covers and each declared input
   with its source and whether it is required. `manage_company_settings`. This is
   the consumer side of the data layer: compare it with
@@ -239,14 +239,43 @@ Provider `pay-sheets`. A pay sheet is a compensation record:
   `manage_projects`. An agent proposing a sheet checks it here first.
 
 Actions `pay-sheets.sheet.save` and `pay-sheets.sheet.archive` need
-`manage_company_settings`. The price book setup's labor step writes one-line
+`manage_company_settings` and, from a person, `manage_payroll`. The price book setup's labor step writes one-line
 sheets through `pay-sheets.sheet.save` (`labor.setup.apply`,
 [guided experiences](guided-experiences.md)). The HTTP routes are under
 `/v1/materials/organizations/:orgId/pay-sheets` and
-`…/projects/:projectId/pay-sheets/evaluate`, with the same permissions.
+`…/projects/:projectId/pay-sheets/evaluate`, with the same permissions, and an evaluation's line rates
+need `manage_payroll` as well.
 Documents, scope code and the assistant read these views when granted them.
 
 Material calculations do not yet publish their declared inputs the same way.
+
+## Who sees rates
+
+Jack, 2026-12-14: what one assignee is paid needs the payroll permission (`manage_payroll`; administrators have it),
+in FirstMate itself and through the API alike. Before, pay sheets were read with `manage_company_settings` and
+evaluated with `manage_projects`, rates included.
+
+- **Reading.** People without `manage_payroll` still see every sheet (inputs, lines, what each pays for, equipment,
+  duration), so labor lists can be built and checked, but not the amounts: a sheet's `entries[].rate_cents`,
+  `entries[].minimum_cents` and `equipment[].rate_cents`, and each evaluated line's `rate_cents`. Line amounts and job
+  totals stay, as job costing. The editor's routes leave the fields out and mark the sheet `rates_withheld` (the list
+  answers `rates_visible: false`); the published views carry `"x-fm-requires-permission": "manage_payroll"` on the same
+  fields, which the publication layer applies to every context with a person (signed in, the assistant, an app, an API
+  connection) and lists in `withheld` (docs/architecture/api-access.md, "Sensitive fields"). Automations and system
+  contexts are unchanged.
+- **Changing.** Saving or archiving a sheet needs `manage_payroll` too (`pay_rates_payroll_required`), because a sheet
+  saved without its rates would lose them: the routes, `pay-sheets.sheet.save` and `.archive`, and the workforce
+  setup when it is sent pay (`labor.setup.apply`).
+- **Screens.** The editor opens such a sheet read only, with "Rates need payroll access" above it and a dash where each
+  amount was; Add and the other changes are hidden (People action `pay_sheets.edit` needs `manage_payroll`). The
+  workforce setup has no pay page for that person (`can.pay` false, `can.pay_needs: "manage_payroll"`) and says on its
+  summary that pay needs payroll access.
+- **Not covered.** Labor lists and commitments still carry the rate on each line they were written at, because a work
+  order sent to a crew is priced; `labor.list.generate`, its preview and the assignee comparison follow labor list
+  access (`manage_projects`) as before. Open question for Jack.
+
+Code: `labor/pay-access.ts`; tests `tests/api-sensitive-fields.test.ts` (rates through a key and in the app),
+`tests/pay-sheets-editor-browser.test.mjs` (the editor without payroll access).
 
 ## The editor
 

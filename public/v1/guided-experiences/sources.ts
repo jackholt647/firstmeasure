@@ -1,6 +1,15 @@
 import { roofingSetupOptions, roofingSupplierPresets } from "../pricebook/setups/roofing.js";
 import { laborSetupOptions } from "../labor/labor-setup.js";
 import { registerGuidedSource } from "./registry.js";
+import { seesPay } from "../labor/pay-access.js";
+import type { PlatformAuthContext } from "../platform/auth.js";
+
+/** The labor setup's options for this person: each crew's pay only for people with payroll access (labor/pay-access.ts). */
+async function laborSetupOptionsFor(auth: PlatformAuthContext) {
+  const options = await laborSetupOptions(auth.orgId);
+  if (seesPay(auth)) return options;
+  return { ...options, assignees: options.assignees.map(({ pay: _pay, ...row }) => row), can: { ...options.can, pay: false, pay_needs: "manage_payroll" } };
+}
 
 /**
  * Guided sources: code that fills a setup step's options on the server when the experience is read (product catalogs,
@@ -14,7 +23,7 @@ export function ensureGuidedSources() {
   registered = true;
   // Products, rules and prices for the organization's price region. The chooser context supplies the region.
   registerGuidedSource("pricebook.roofing_setup", (_ctx, chooser) => roofingSetupOptions(chooser.organization.state, chooser.organization.region));
-  registerGuidedSource("labor.setup", (ctx) => laborSetupOptions(ctx.orgId));
+  registerGuidedSource("labor.setup", async (ctx) => laborSetupOptionsFor(ctx));
   registerGuidedSource("operations.suppliers", () => ({ suppliers: roofingSupplierPresets() }));
-  registerGuidedSource("operations.workforce", (ctx) => laborSetupOptions(ctx.orgId));
+  registerGuidedSource("operations.workforce", async (ctx) => laborSetupOptionsFor(ctx));
 }

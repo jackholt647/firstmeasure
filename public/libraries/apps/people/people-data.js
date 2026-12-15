@@ -146,9 +146,9 @@
     'roles.view':{ all:WORKFORCE, any:ADMIN, server:'GET /v1/workforce/organizations/:org/access/catalog' },
     'roles.edit':{ all:WORKFORCE, any:ADMIN, server:'POST|PATCH|DELETE /v1/workforce/organizations/:org/access/roles' },
     'compensation':{ all:['expanded_access', 'pay_engine'], any:['manage_payroll', 'manage_company_settings'], server:'/v1/payroll pay setups and defaults (PayrollAPI.pay)' },
-    /* Pay sheets: compensation records, read and written with company settings access (docs/architecture/pay-sheets.md). */
+    /* Pay sheets: compensation records, read with company settings access; rates are seen and changed only with payroll access (docs/architecture/pay-sheets.md). */
     'pay_sheets':{ all:['materials_app', 'manage_company_settings'], server:'GET /v1/materials/organizations/:org/pay-sheets, .../pay-sheets/kinds-of-work, .../pay-sheets/overview' },
-    'pay_sheets.edit':{ all:['materials_app', 'manage_company_settings'], server:'POST|PATCH|DELETE /v1/materials/organizations/:org/pay-sheets (pay-sheets.sheet.save, pay-sheets.sheet.archive)' },
+    'pay_sheets.edit':{ all:['materials_app', 'manage_company_settings', 'manage_payroll'], server:'POST|PATCH|DELETE /v1/materials/organizations/:org/pay-sheets (pay-sheets.sheet.save, pay-sheets.sheet.archive)' },
     'pay_sheets.try':{ all:['materials_app', 'manage_company_settings', 'manage_projects'], server:'POST /v1/materials/organizations/:org/projects/:projectId/pay-sheets/try' },
     /* How a person is paid: employee or independent contractor. Seen and changed with Compensation. */
     'users.classification_view':{ all:['expanded_access', 'payroll_app'], any:['manage_payroll', 'manage_company_settings'], server:'GET /v1/workforce/organizations/:org/users (worker_classification)' },

@@ -1327,7 +1327,7 @@ export function mount(el, ctx, lifted = ''){
       <header>${icon(row.kind === GROUP ? 'fa-users' : 'fa-handshake')}<strong title="${esc(row.name)}">${esc(row.name)}</strong>${shown().some((other) => other.kind !== row.kind) ? kindTag(row) : ''}</header>
       <section class="gxw-sec"><h4>${esc(L('gx_wfs_does', 'What they do'))}</h4>${does ? `<div class="gxw-tile-does">${does}</div>` : `<p class="gxw-none">${esc(L('gx_wfs_done_does_none', 'Nothing picked'))}</p>`}</section>
       ${row.kind === GROUP ? `<section class="gxw-sec"><h4>${esc(L('gx_wfs_members_title', 'Who’s on it'))}</h4>${members.length ? `<div class="gxw-people">${members.map(person).join('')}</div>` : `<p class="gxw-none">${esc(L('gx_wfs_done_nobody', 'Nobody yet. Add them in People.'))}</p>`}</section>` : ''}
-      ${payable() ? `<section class="gxw-sec"><h4>${esc(L('gx_wfs_done_pay', 'Pay'))}</h4><p${payLine ? '' : ' class="gxw-none"'}>${esc(payLine || L('gx_wfs_done_no_pay', 'Pay not set yet'))}</p></section>` : ''}
+      ${payable() ? `<section class="gxw-sec"><h4>${esc(L('gx_wfs_done_pay', 'Pay'))}</h4><p${payLine ? '' : ' class="gxw-none"'}>${esc(payLine || L('gx_wfs_done_no_pay', 'Pay not set yet'))}</p></section>` : can().pay_needs ? `<section class="gxw-sec"><h4>${esc(L('gx_wfs_done_pay', 'Pay'))}</h4><p class="gxw-none">${esc(L('gx_wfs_pay_needs_payroll', 'Pay needs payroll access: someone with payroll access sets how each is paid.'))}</p></section>` : ''}
     </article>`;
   }
   function drawDone(){
