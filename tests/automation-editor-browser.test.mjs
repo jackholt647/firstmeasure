@@ -300,6 +300,16 @@ test('a phone: a bottom tray, the form in the chat, and a layout switch keeps wh
     assert.equal(await page.locator('.fmaf.is-phone').count(), 1);
     const wide = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
     assert.ok(wide, 'no sideways scroll');
+    // GP-671: the header has its title (a hidden line break once squeezed it to nothing), and the opening rests at the
+    // very top with no top fade, the scrollbar on the right (no right-to-left scroller on one column).
+    const head = await page.evaluate(() => {
+      const title = document.querySelector('.fmaf.is-phone [data-fmaf-title]'), msgs = document.querySelector('.fmaf.is-phone .fma-msgs');
+      return { text: title?.textContent || '', width: title?.getBoundingClientRect().width || 0, scrollTop: msgs?.scrollTop, fade: msgs?.style.getPropertyValue('--fma-fade-top') || '0px', direction: msgs && getComputedStyle(msgs).direction };
+    });
+    assert.ok(head.text && head.width > 40, `the title shows (${JSON.stringify(head)})`);
+    assert.equal(head.scrollTop, 0, 'the opening rests at the top');
+    assert.equal(head.fade, '0px', 'no top fade over nothing');
+    assert.equal(head.direction, 'ltr');
     await shot(page, 'phone-tray');
     // Typed on the phone, then the screen gets wide: the same form moves beside the conversation, with what was typed.
     await page.fill(`${form} [data-ae-title]`, 'Typed on a phone');

@@ -344,6 +344,11 @@
       .fmaf.is-phone .fmaf-ws .fma-ws-agent,.fmaf.is-phone .fmaf-ws[data-side=right] .fma-ws-agent{padding:0 4px}
       .fmaf.is-phone .fmaf-ws .fma-ws-compose,.fmaf.is-phone .fmaf-ws[data-side=right] .fma-ws-compose{position:relative;z-index:6;padding:6px 10px calc(8px + var(--fm-window-safe-bottom,env(safe-area-inset-bottom,0px)));background:#fff}
       .fmaf.is-phone .fma-ws-chat{position:relative}
+      /* One column on a phone (GP-671): the scrollbar on the right as everywhere else, not the left an agent on the left keeps
+         beside a desktop's other side (GP-345), and the bubbles back on their usual sides. */
+      .fmaf.is-phone .fmaf-ws.fma-ws .fma-msgs{direction:ltr}
+      .fmaf.is-phone .fmaf-ws.fma-ws .fma-msgs>:is(.fma-msg.assistant,.fma-msg-source,.fma-actions,.fma-pending,.fma-panel-chip,.fma-wcard){align-self:flex-start}
+      .fmaf.is-phone .fmaf-ws.fma-ws .fma-msgs>.fma-msg.user{align-self:flex-end}
       /* The pane (Jack): a viewer over the conversation that grows down from the header, leaving the latest exchange (the
          mini chat, --fmaf-mini) and the message box under it; back to the chat it shrinks away. */
       .fmaf.is-phone .fmaf-content{position:absolute;left:0;right:0;top:0;bottom:auto;z-index:5;height:0;overflow:hidden;background:#fff;box-shadow:0 10px 18px -14px rgba(16,24,40,.45);visibility:hidden;pointer-events:none;transition:height .42s cubic-bezier(.16,1,.3,1),visibility 0s linear .42s}
@@ -409,7 +414,8 @@
       .fmaf-bar,.fmaf-bar-end{display:flex;align-items:center;gap:10px;min-width:0}.fmaf-bar{flex:1 1 auto}.fmaf-bar-end{flex:none}
       .fmaf-bar:empty,.fmaf-bar-end:empty,.fmaf-bar-break{display:none}
       .fmaf.is-phone.has-bar .fmaf-head{flex-wrap:wrap;row-gap:6px}
-      .fmaf.is-phone .fmaf-bar-break{display:block;order:4;flex-basis:100%;height:0}
+      /* Only with a bar (GP-671): the header's one row otherwise, where a full-width break squeezed the title to nothing. */
+      .fmaf.is-phone.has-bar .fmaf-bar-break{display:block;order:4;flex-basis:100%;height:0}
       .fmaf.is-phone .fmaf-bar{order:5;flex:1 1 0;padding-left:6px}.fmaf.is-phone .fmaf-bar-end{order:6}
       /* The opener's tabs on a phone (GP-599): a row of their own; a tap draws the widget in the conversation. */
       .fmaf.is-phone.has-tabs .fmaf-head{flex-wrap:wrap;row-gap:6px}
@@ -796,7 +802,10 @@
       const room = parseFloat(getComputedStyle(msgs).paddingBottom) || 0;
       const bottom = msgs.scrollHeight - msgs.clientHeight, tight = bottom - room;
       const top = newest ? msgs.scrollTop + newest.getBoundingClientRect().top - msgs.getBoundingClientRect().top - 8 : bottom;
-      msgs.scrollTop = Math.max(0, top >= bottom ? bottom : top >= tight ? tight : top);
+      // Nothing above the newest message but the conversation's own padding (the opening, GP-671): rest at the very top,
+      // so the top fade (shown once scrolled) does not suggest an earlier conversation there is not.
+      const lead = parseFloat(getComputedStyle(msgs).paddingTop) || 0;
+      msgs.scrollTop = Math.max(0, top >= bottom ? bottom : top >= tight ? tight : top <= lead ? 0 : top);
     };
     const grew = typeof ResizeObserver === 'function' ? new ResizeObserver(() => follow()) : null;
     const watch = (msgs) => {
