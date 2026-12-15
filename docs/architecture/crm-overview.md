@@ -601,7 +601,7 @@ In the flowchart style a click on a stage tile still narrows the list widget.
 
 Jack, 2026-12-15. Who may change a pipeline's stages is `/map`'s `editable` on that pipeline (the server decides; the
 overview never infers it). For them the Pipeline widget has an **edit mode**; its ⋯ menu has Edit pipeline / Done editing
-pipeline (per widget, not saved in the view), **off until the person turns it on**. Nothing about it shows for anyone else.
+(per widget, not saved in the view), **off until the person turns it on**. Nothing about it shows for anyone else.
 
 In edit mode, on the boards of an editable pipeline:
 - a **+ in the gap** before a stage column (or after the last one) inserts a stage there (the dashboard's
