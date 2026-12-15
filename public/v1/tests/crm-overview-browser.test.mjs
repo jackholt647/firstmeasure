@@ -291,7 +291,9 @@ function phoneLinesThroughBoards(T){
     }
   }
   // The seam between levels runs across the page, never down it.
-  const seams = [...phone.querySelectorAll(':scope > .crm-ov-seam')].map((el) => el.getBoundingClientRect()).map((r) => [Math.round(r.width) > 100, Math.round(r.height) <= 2]);
+  // With room on both sides (GP-672): more than between two rows of one pipeline.
+  const room = (el) => { const r = el.getBoundingClientRect(), a = el.previousElementSibling?.getBoundingClientRect(), b = el.nextElementSibling?.getBoundingClientRect(); return !!a && !!b && r.top - a.bottom >= 36 && b.top - r.bottom >= 36; };
+  const seams = [...phone.querySelectorAll(':scope > .crm-ov-seam')].map((el) => [el.getBoundingClientRect(), room(el)]).map(([r, roomy]) => [Math.round(r.width) > 100, Math.round(r.height) <= 2, roomy]);
   return { lines: lines.length, carry: lines.filter((l) => l.classList.contains('is-carry')).length, through, seams };
 }
 /** The pipeline widget alone (it may sit below the fold at a narrow width). */
@@ -1339,7 +1341,7 @@ test('the pipeline boards: the phone layout', async () => {
         }
         assert.ok(cross.carry >= 2, `the carry is drawn: ${JSON.stringify(cross)}`);
         assert.deepEqual(cross.through, [], 'no phone line goes through a board');
-        assert.deepEqual(cross.seams, [[true, true]], `the seam is a line across: ${JSON.stringify(cross)}`);
+        assert.deepEqual(cross.seams, [[true, true, true]], `the seam is a line across, with room around it: ${JSON.stringify(cross)}`);
       }
       if (n === 3) {
         // The ⋯ menu is a bottom tray; a tap on a board pops nothing (no cards).
