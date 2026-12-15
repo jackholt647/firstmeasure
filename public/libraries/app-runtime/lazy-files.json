@@ -6,6 +6,7 @@
   "libraries/training-api/training-api.js",
   "libraries/flows/flow-editor.js",
   "libraries/flows/flow-script-editor.js",
+  "libraries/canvassing-api/canvassing-api.js",
   "libraries/doc-editor/firstmate-doc-editor.js",
   "libraries/visual-editor/firstmate-visual-editor.js",
   "libraries/doc-present/firstmate-presentation-editor.js",
@@ -20,6 +21,7 @@
   "libraries/apps/equipment/app.js",
   "libraries/apps/documents/studio.js",
   "libraries/apps/web-editor/app.js",
+  "libraries/apps/canvassing/app.js",
   "libraries/apps/automations/app.js"
  ],
  "routed": {
@@ -43,7 +45,6 @@
   ]
  },
  "start": {
-  "libraries/apps/canvassing/app.js": "Registers the Canvassing tab itself (Portal.apps.registerPortalApp) when it runs: waiting, the tab never appears (GP-555).",
   "libraries/apps/chat/app.js": "Keeps the unread count of the Communications tab current from page start.",
   "libraries/apps/checklists/app.js": "A project window asks its panelHtml() before the tab is opened.",
   "libraries/apps/contacts/app.js": "Registers the My Contacts tab itself (Portal.apps.registerPortalApp) when it runs, when platform.contacts is on: waiting, the tab never appears (GP-555).",
@@ -102,6 +103,9 @@
  "needs": {
   "libraries/apps/automations-hub/app.js": [
    "libraries/flows/flow-editor.js"
+  ],
+  "libraries/apps/canvassing/app.js": [
+   "libraries/canvassing-api/canvassing-api.js"
   ],
   "libraries/apps/crm/app.js": [
    "libraries/apps/automations/app.js"
@@ -172,6 +176,10 @@
   "libraries/apps/automations/app.js",
   "libraries/apps/billing/app.js",
   "libraries/apps/canvassing/app.js",
+  "libraries/apps/canvassing/knock-sheet.js",
+  "libraries/apps/canvassing/map-layer.js",
+  "libraries/apps/canvassing/settings.js",
+  "libraries/apps/canvassing/territories.js",
   "libraries/apps/channels/app.js",
   "libraries/apps/chat/app.js",
   "libraries/apps/checklists/app.js",
@@ -287,6 +295,7 @@
   "libraries/brand-colorize/brand-colorize.js",
   "libraries/brand-kit/brand-kit.js",
   "libraries/camera-capture/camera-capture.js",
+  "libraries/canvassing-api/canvassing-api.js",
   "libraries/channels-api/channels-api.js",
   "libraries/channels-ui/channels-ui.js",
   "libraries/comms-api/comms-api.js",

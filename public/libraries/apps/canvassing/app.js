@@ -1,467 +1,858 @@
-/* public/libraries/apps/canvassing/app.js
- * Canvassing management tab for Platform.
+/* libraries/apps/canvassing/app.js
+ * The Canvassing app (portal.canvassing; docs/architecture/canvassing.md, "The browser").
  *
- * This is a manager surface for branch canvassing pins and settings. The mobile
- * canvasser app uses the same CanvassingAPI library and pin model.
+ * The apps manifest declares the tab (initialAppDefinitions) and this file registers its mount, so the tab exists
+ * while the app is offered (its welcome shows in More apps) and nothing here runs at page start: the file waits in
+ * lazy-files.json and loads, with map-layer.js, knock-sheet.js, territories.js, settings.js and the API client, on
+ * the first open. Nothing is asked of the server until then.
+ *
+ * Phone (≤820px): a full-screen Google map with floating controls, the person's location (only while the tab is
+ * seen), a strip with today's numbers, and the door's bottom sheet (window manager mobileSheet). Desktop: filters,
+ * today and the doors in view beside the map, the same sheet as a side panel. Doors are read for the area in view
+ * (GET /doors?bbox=) when the map settles and patched by id and revision; realtime `canvassing.changed` re-reads
+ * the doors it names. Nothing polls.
  */
 (function(){
-  const Portal = window.Portal || {};
-  const util = Portal.util || {};
-  const $ = util.$ || ((sel, root=document) => root.querySelector(sel));
-  const escapeHtml = util.escapeHtml || ((value) => String(value ?? ''));
-  const APP = window.__APP || {};
+  const fmtText = (text, vars) => String(text).replace(/\{(\w+)\}/g, (match, name) => vars && vars[name] != null ? String(vars[name]) : match);
+  const runtime = window.FirstMateEmbeddableApps;
+  const NS = window.FirstMateCanvassing = window.FirstMateCanvassing || {};
+  const STYLE_REV = '20261215-gp642b';
+  const SCRIPT_SRC = document.currentScript?.src || '';
+  const PHONE = '(max-width: 820px)';
+  const MIN_DOOR_ZOOM = 11;
+  const AREA_DEBOUNCE_MS = 350;
+  const FIX_MAX_AGE_MS = 120000;
 
-  const state = {
-    mounted: false,
-    root: null,
-    map: null,
-    markerLayer: null,
-    pins: [],
-    settings: null,
-    activeStatus: 'all'
-  };
+  const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const safeColor = (value) => /^#[0-9a-f]{3,8}$/i.test(String(value || '')) ? String(value) : '#94a3b8';
+  const safeIcon = (value) => /^fa-[a-z0-9-]{1,40}$/.test(String(value || '')) ? String(value) : 'fa-circle';
+  const isPhone = () => !!window.matchMedia?.(PHONE)?.matches;
+  const toast = (title, body, ok = true) => window.Portal?.ui?.showToast?.(title, body || '', ok);
+  const ask = async (text) => !!(await window.confirm(text));
 
-  function orgId(){ return String(APP.userOrgId || '').trim(); }
-  function branchId(){ return String(window.Portal?.branchModules?.currentBranchId?.() || APP.userBranchId || APP.branchId || 'default').trim() || 'default'; }
+  let instance = null;
 
-  function toast(title, body, ok = true){
-    if (window.Portal?.ui?.showToast) window.Portal.ui.showToast(title, body, ok);
+  function orgId(){ return String(window.__APP?.userOrgId || window.Portal?.cfg?.orgId || '').trim(); }
+  function branchId(){ return String(window.Portal?.branchModules?.currentBranchId?.() || window.__APP?.userBranchId || 'default').trim() || 'default'; }
+
+  function ensureStyles(){
+    const existing = document.getElementById('canvassing-app-styles');
+    if (existing) return existing.sheet ? Promise.resolve() : new Promise((resolve) => { existing.addEventListener('load', resolve, { once: true }); existing.addEventListener('error', resolve, { once: true }); setTimeout(resolve, 8000); });
+    const link = document.createElement('link');
+    link.id = 'canvassing-app-styles';
+    link.rel = 'stylesheet';
+    const script = SCRIPT_SRC || [...document.scripts].map((s) => s.src).find((s) => /\/apps\/canvassing\/app\.js/.test(s)) || '';
+    const href = script ? script.replace(/app\.js(\?.*)?$/, 'canvassing.css$1') : '/libraries/apps/canvassing/canvassing.css';
+    link.href = `${href}${href.includes('?') ? '&' : '?'}s=${STYLE_REV}`;
+    const ready = new Promise((resolve) => { link.addEventListener('load', resolve, { once: true }); link.addEventListener('error', resolve, { once: true }); setTimeout(resolve, 8000); });
+    document.head.appendChild(link);
+    return ready;
   }
 
-  function injectCss(){
-    const css = `
-      .canvassing-shell{height:100%;display:grid;grid-template-columns:minmax(320px,390px) 1fr;background:#f6f7f9;min-height:0}
-      .canvassing-side{background:#fff;border-right:1px solid var(--border,#dadce0);display:flex;flex-direction:column;min-height:0}
-      .canvassing-head{padding:18px 18px 12px;border-bottom:1px solid var(--border,#dadce0)}
-      .canvassing-head h2{margin:0;font-size:20px;letter-spacing:0;font-weight:1000;color:#202124}
-      .canvassing-head p{margin:6px 0 0;color:#6b7280;font-size:13px;font-weight:750;line-height:1.35}
-      .canvassing-actions{display:flex;gap:8px;margin-top:14px}
-      .canvassing-actions button,.canvassing-btn{border:1px solid var(--border,#dadce0);background:#fff;border-radius:8px;padding:9px 11px;font-weight:950;cursor:pointer;color:#202124}
-      .canvassing-actions .primary,.canvassing-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
-      .canvassing-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px 18px;border-bottom:1px solid var(--border,#dadce0)}
-      .canvassing-stat{background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px;padding:10px}
-      .canvassing-stat .num{font-size:20px;font-weight:1000;color:#111827}
-      .canvassing-stat .lbl{font-size:11px;font-weight:900;text-transform:uppercase;color:#6b7280;margin-top:2px}
-      .canvassing-filter{display:flex;gap:8px;overflow:auto;padding:12px 18px;border-bottom:1px solid var(--border,#dadce0)}
-      .canvassing-chip{white-space:nowrap;border:1px solid #d1d5db;background:#fff;border-radius:999px;padding:7px 10px;font-size:12px;font-weight:950;cursor:pointer}
-      .canvassing-chip.active{background:#111827;color:#fff;border-color:#111827}
-      .canvassing-list{overflow:auto;padding:10px 12px;display:flex;flex-direction:column;gap:8px;min-height:0}
-      .canvassing-pin-row{border:1px solid #e5e7eb;background:#fff;border-radius:8px;padding:11px;cursor:pointer}
-      .canvassing-pin-row:hover{border-color:#cbd5e1;background:#fbfdff}
-      .canvassing-pin-row .top{display:flex;justify-content:space-between;gap:10px;align-items:start}
-      .canvassing-pin-row .title{font-weight:1000;color:#111827;font-size:13px;line-height:1.2}
-      .canvassing-pin-row .meta{font-size:12px;color:#6b7280;font-weight:750;margin-top:5px;line-height:1.35}
-      .canvassing-status-dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:6px;box-shadow:0 0 0 2px #fff,0 0 0 3px rgba(0,0,0,.16)}
-      .canvassing-map-wrap{position:relative;min-width:0;min-height:0}
-      #canvassingMap{position:absolute;inset:0;background:#e5e7eb}
-      .canvassing-panel{position:absolute;right:14px;top:14px;width:min(360px,calc(100% - 28px));background:#fff;border:1px solid rgba(0,0,0,.08);box-shadow:0 16px 40px rgba(0,0,0,.14);border-radius:8px;display:none;z-index:800}
-      .canvassing-panel.open{display:block}
-      .canvassing-panel .inner{padding:14px}
-      .canvassing-panel h3{margin:0 0 10px;font-size:15px;font-weight:1000;color:#111827}
-      .canvassing-field{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
-      .canvassing-field label{font-size:11px;font-weight:950;text-transform:uppercase;color:#6b7280}
-      .canvassing-field input,.canvassing-field textarea,.canvassing-field select{border:1px solid #d1d5db;border-radius:8px;padding:9px 10px;font:inherit;font-size:13px;background:#fff}
-      .canvassing-field textarea{min-height:70px;resize:vertical}
-      .canvassing-panel-actions{display:flex;gap:8px;margin-top:12px}
-      .canvassing-panel-actions button{flex:1}
-      .canvassing-settings{border-top:1px solid #e5e7eb;padding-top:12px;margin-top:12px}
-      .canvassing-status-grid{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
-      @media(max-width:900px){.canvassing-shell{grid-template-columns:1fr}.canvassing-side{height:45vh;border-right:0;border-bottom:1px solid var(--border,#dadce0)}.canvassing-map-wrap{height:55vh}}
-      @media(max-width:820px){body.fm-mobile-tab-title .canvassing-head h2,body.fm-mobile-tab-title .canvassing-head p{display:none}.canvassing-head{padding-top:12px}}
-    `;
-    if (util.injectCSS) util.injectCSS('canvassing_tab', css);
-    else {
-      const style = document.createElement('style');
-      style.textContent = css;
-      document.head.appendChild(style);
-    }
+  function mount(context = {}){
+    const host = context.roots?.main || context.root;
+    if (!host) return { destroy(){} };
+    instance?.destroy();
+    instance = createApp(host);
+    return { destroy(){ instance?.destroy(); instance = null; } };
   }
 
-  async function ensureLeaflet(){
-    if (window.L) return;
-    if (!document.querySelector('link[data-canvassing-leaflet]')) {
-      const link = document.createElement('link');
-      link.rel = 'stylesheet';
-      link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
-      link.dataset.canvassingLeaflet = '1';
-      document.head.appendChild(link);
-    }
-    await new Promise((resolve, reject) => {
-      const existing = document.querySelector('script[data-canvassing-leaflet]');
-      if (existing) {
-        existing.addEventListener('load', resolve, { once:true });
-        existing.addEventListener('error', reject, { once:true });
+  function createApp(host){
+    const api = window.CanvassingAPI;
+    const S = {
+      org: orgId(), branch: branchId(), config: null, outcomes: [], you: {}, enabled: true,
+      doors: new Map(), territories: [], people: new Map(), team: [],
+      filters: { outcome: '', user: '', territory_id: '', due: false, since: '' },
+      today: null, map: null, panel: null, current: null, areaTimer: 0, areaAbort: null, areaSeq: 0,
+      truncated: false, zoomedOut: true, watchId: null, fix: null, following: false, centredOnce: false,
+      shown: true, unsubscribe: null, unroute: null, destroyed: false, mapType: 'roadmap', drawing: null
+    };
+    const root = document.createElement('div');
+    root.className = 'cv-app';
+    root.innerHTML = `
+      <aside class="cv-side" aria-label="${esc((globalThis.PlatformLanguage?.text("canvassing","m_82512d9190bc98","Doors in view") ?? "Doors in view"))}">
+        <div class="cv-today" data-cv-today></div>
+        <div class="cv-filters" data-cv-filters></div>
+        <div class="cv-list-head" data-cv-count></div>
+        <ul class="cv-list" data-cv-list></ul>
+      </aside>
+      <section class="cv-map">
+        <div class="cv-map-host" data-cv-map></div>
+        <div class="cv-float cv-float-top">
+          <label class="cv-search"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><input data-cv-search type="search" placeholder="${esc((globalThis.PlatformLanguage?.text("canvassing","m_b8cf20a8534aaa","Search an address") ?? "Search an address"))}" autocomplete="off" enterkeyhint="search"></label>
+          <button type="button" class="cv-fab cv-phone-only" data-cv-filter-open aria-label="${esc((globalThis.PlatformLanguage?.text("canvassing","m_0d8247840db54d","Filters") ?? "Filters"))}"><i class="fas fa-sliders" aria-hidden="true"></i><span class="cv-fab-dot" data-cv-filter-dot hidden></span></button>
+        </div>
+        <div class="cv-float cv-float-right">
+          <button type="button" class="cv-fab" data-cv-maptype aria-label="${esc((globalThis.PlatformLanguage?.text("canvassing","m_4e79abf4cb5e17","Satellite") ?? "Satellite"))}"><i class="fas fa-satellite" aria-hidden="true"></i></button>
+          <button type="button" class="cv-fab" data-cv-territories hidden aria-label="${esc((globalThis.PlatformLanguage?.text("canvassing","m_60e5f7c5fefef2","Territories") ?? "Territories"))}"><i class="fas fa-draw-polygon" aria-hidden="true"></i></button>
+          <button type="button" class="cv-fab" data-cv-settings hidden aria-label="${esc((globalThis.PlatformLanguage?.text("canvassing","m_141bec1a8f993b","Canvassing settings") ?? "Canvassing settings"))}"><i class="fas fa-gear" aria-hidden="true"></i></button>
+        </div>
+        <button type="button" class="cv-fab cv-locate" data-cv-locate aria-label="${esc((globalThis.PlatformLanguage?.text("canvassing","m_eb2eb50a585898","Show where I am") ?? "Show where I am"))}"><i class="fas fa-location-crosshairs" aria-hidden="true"></i></button>
+        <div class="cv-today cv-today-float cv-phone-only" data-cv-today-phone></div>
+        <div class="cv-status" data-cv-status hidden></div>
+        <div class="cv-draw-bar" data-cv-draw hidden>
+          <div class="cv-draw-text" data-cv-draw-text></div>
+          <div class="cv-row-actions">
+            <button type="button" class="cv-btn" data-cv-draw-undo>${esc((globalThis.PlatformLanguage?.text("canvassing","m_2d9479a26b766c","Undo point") ?? "Undo point"))}</button>
+            <button type="button" class="cv-btn" data-cv-draw-cancel>${esc((globalThis.PlatformLanguage?.text("canvassing","m_cbef679b21abb4","Cancel") ?? "Cancel"))}</button>
+            <button type="button" class="cv-btn cv-btn-primary" data-cv-draw-done disabled>${esc((globalThis.PlatformLanguage?.text("canvassing","m_8cb6b086a0e69c","Done") ?? "Done"))}</button>
+          </div>
+        </div>
+      </section>
+      <aside class="cv-panel" data-cv-panel hidden>
+        <header class="cv-panel-head"><h2 data-cv-panel-title></h2><button type="button" class="cv-icon-btn" data-cv-panel-close aria-label="${esc((globalThis.PlatformLanguage?.text("canvassing","m_3742924668fb10","Close") ?? "Close"))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></header>
+        <div class="cv-panel-body" data-cv-panel-body></div>
+      </aside>`;
+    root.hidden = true;
+    host.appendChild(root);
+    const $ = (selector) => root.querySelector(selector);
+
+    /* ---------- Start ---------- */
+    async function start(){
+      await ensureStyles();
+      if (S.destroyed) return;
+      root.hidden = false;
+      if (!api || !NS.MapLayer) { status((globalThis.PlatformLanguage?.text("canvassing","m_e1085e5027080c","Canvassing could not load. Please try again.") ?? "Canvassing could not load. Please try again.")); return; }
+      setStatus((globalThis.PlatformLanguage?.text("canvassing","m_d2da77452877dd","Loading…") ?? "Loading…"));
+      let config;
+      try {
+        [config] = await Promise.all([api.config.get(S.org, { branchId: S.branch }), loadTeam()]);
+      } catch (error) {
+        status(error.status === 403 ? (globalThis.PlatformLanguage?.text("canvassing","m_3d1b8dcdc964b5","You do not have access to canvassing here.") ?? "You do not have access to canvassing here.") : (globalThis.PlatformLanguage?.text("canvassing","m_e1085e5027080c","Canvassing could not load. Please try again.") ?? "Canvassing could not load. Please try again."), error.message);
         return;
       }
-      const script = document.createElement('script');
-      script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
-      script.dataset.canvassingLeaflet = '1';
-      script.onload = resolve;
-      script.onerror = reject;
-      document.head.appendChild(script);
-    });
-  }
-
-  function statusById(id){
-    return (state.settings?.statuses || []).find((status) => String(status.id) === String(id)) || {};
-  }
-
-  function statusLabel(id){
-    const status = statusById(id);
-    return status.label || String(id || '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-  }
-
-  function statusColor(id){
-    return statusById(id).color || '#2563eb';
-  }
-
-  function filteredPins(){
-    return state.pins.filter((pin) => state.activeStatus === 'all' || pin.status_id === state.activeStatus);
-  }
-
-  function pinTitle(pin){
-    return pin.title || pin.address || `${Number(pin.coordinates?.lat || 0).toFixed(5)}, ${Number(pin.coordinates?.lng || 0).toFixed(5)}`;
-  }
-
-  function renderStats(root){
-    const total = state.pins.length;
-    const leadCount = state.pins.filter((pin) => pin.platform_project_id).length;
-    const today = new Date().toISOString().slice(0,10);
-    const todayCount = state.pins.filter((pin) => String(pin.updated_at || '').slice(0,10) === today).length;
-    $('.canvassing-stats', root).innerHTML = [
-      ['Pins', total],
-      ['Today', todayCount],
-      ['Leads', leadCount]
-    ].map(([label, num]) => `<div class="canvassing-stat"><div class="num">${num}</div><div class="lbl">${label}</div></div>`).join('');
-  }
-
-  function renderFilters(root){
-    const statuses = state.settings?.statuses || [];
-    const chips = [{ id:'all', label:(globalThis.PlatformLanguage?.text("canvassing","m_61df468d92e238","All") ?? "All") }, ...statuses.filter((status) => status.id !== 'deleted')];
-    $('.canvassing-filter', root).innerHTML = chips.map((status) => `
-      <button class="canvassing-chip ${state.activeStatus === status.id ? 'active' : ''}" data-status="${escapeHtml(status.id)}">
-        ${status.id !== 'all' ? `<span class="canvassing-status-dot" style="background:${escapeHtml(status.color || statusColor(status.id))}"></span>` : ''}
-        ${escapeHtml(status.label)}
-      </button>
-    `).join('');
-    $('.canvassing-filter', root).querySelectorAll('[data-status]').forEach((button) => {
-      button.addEventListener('click', () => {
-        state.activeStatus = button.dataset.status || 'all';
-        window.Portal?.navigation?.replace?.({ canvassingStatus:state.activeStatus === 'all' ? null : state.activeStatus }, { source:'canvassing-filter', ownedKeys:['canvassingStatus'] });
-        render(root);
+      if (S.destroyed) return;
+      applyConfig(config);
+      S.map = NS.MapLayer.create($('[data-cv-map]'), {
+        onIdle: () => scheduleArea(),
+        onTapMap: (point) => openDraft(point),
+        onTapDoor: (id) => openDoorById(id)
       });
-    });
-  }
-
-  function renderList(root){
-    const pins = filteredPins();
-    $('.canvassing-list', root).innerHTML = pins.length ? pins.map((pin) => `
-      <div class="canvassing-pin-row" data-pin-id="${escapeHtml(pin.id)}">
-        <div class="top">
-          <div>
-            <div class="title">${escapeHtml(pinTitle(pin))}</div>
-            <div class="meta"><span class="canvassing-status-dot" style="background:${escapeHtml(statusColor(pin.status_id))}"></span>${escapeHtml(statusLabel(pin.status_id))}</div>
-          </div>
-          <div class="meta">${escapeHtml(new Date(pin.updated_at || Date.now()).toLocaleDateString(globalThis.PlatformLanguage?.formatLocale?.()))}</div>
-        </div>
-        <div class="meta">${escapeHtml(pin.contact?.name || pin.contact?.phone || pin.notes || '')}</div>
-      </div>
-    `).join('') : `<div class="canvassing-pin-row"><div class="title">${(globalThis.PlatformLanguage?.htmlText("canvassing","m_1e41b6ab3f6265","No pins yet") ?? "No pins yet")}</div><div class="meta">${(globalThis.PlatformLanguage?.htmlText("canvassing","m_99c929975502fe","Click the map to create the first canvassing pin.") ?? "Click the map to create the first canvassing pin.")}</div></div>`;
-    $('.canvassing-list', root).querySelectorAll('[data-pin-id]').forEach((row) => {
-      row.addEventListener('click', () => openPinPanel(state.pins.find((pin) => pin.id === row.dataset.pinId)));
-    });
-  }
-
-  function markerIcon(pin){
-    const color = statusColor(pin.status_id);
-    return window.L.divIcon({
-      className: 'canvassing-marker',
-      html: `<div style="width:18px;height:18px;border-radius:50%;background:${color};border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35)"></div>`,
-      iconSize: [24,24],
-      iconAnchor: [12,12]
-    });
-  }
-
-  function renderMarkers(){
-    if (!state.map || !state.markerLayer) return;
-    state.markerLayer.clearLayers();
-    filteredPins().forEach((pin) => {
-      const lat = Number(pin.coordinates?.lat);
-      const lng = Number(pin.coordinates?.lng);
-      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
-      const marker = window.L.marker([lat, lng], { icon: markerIcon(pin) });
-      marker.on('click', () => openPinPanel(pin));
-      state.markerLayer.addLayer(marker);
-    });
-  }
-
-  function render(root){
-    renderStats(root);
-    renderFilters(root);
-    renderList(root);
-    renderMarkers();
-  }
-
-  async function load(root){
-    if (!orgId()) return;
-    const result = await window.CanvassingAPI.pins.list(orgId(), branchId());
-    state.pins = result.pins || [];
-    state.settings = result.settings || (await window.CanvassingAPI.settings.get(orgId(), branchId())).settings;
-    render(root);
-  }
-
-  function closePinPanel(options = {}){
-    $('#canvassingPinPanel')?.classList.remove('open');
-    if (!options.fromRoute && !window.Portal?.navigation?.applying) {
-      window.Portal?.navigation?.backOrClose?.(['pin'], { pin:null }, { source:'canvassing-pin-close' });
+      const ok = await S.map.ready;
+      if (S.destroyed) return;
+      if (!ok) { status((globalThis.PlatformLanguage?.text("canvassing","m_6de59f6f988872","The map could not load. Check your connection and try again.") ?? "The map could not load. Check your connection and try again.")); return; }
+      setStatus('');
+      S.map.setOutcomes(S.outcomes);
+      S.map.map().addListener('dragstart', () => setFollowing(false));
+      bindSearch();
+      renderFilters();
+      renderToday();
+      await loadTerritories();
+      if (!S.enabled) status((globalThis.PlatformLanguage?.text("canvassing","m_9f7bcee071d524","Canvassing is off in this branch.") ?? "Canvassing is off in this branch."), S.you.can_configure ? (globalThis.PlatformLanguage?.text("canvassing","m_5f27eab5c78bdb","Turn it on in Canvassing settings.") ?? "Turn it on in Canvassing settings.") : '');
+      startLocation();
+      S.unsubscribe = window.PlatformRealtime?.subscribe?.(S.org, 'canvassing.changed', onRealtime, { onResync: () => scheduleArea(0) }) || null;
+      S.unroute = window.Portal?.navigation?.registerHandler?.('canvassing-door', { priority: 450, apply: applyRoute }) || null;
+      applyRoute(window.Portal?.navigation?.read?.() || {});
     }
-  }
 
-  function openPinPanel(pin = null, coordinates = null, options = {}){
-    const panel = $('#canvassingPinPanel');
-    if (!panel) return;
-    const statuses = (state.settings?.statuses || []).filter((status) => status.id !== 'deleted');
-    const contact = pin?.contact || {};
-    panel.dataset.pinId = pin?.id || '';
-    panel.dataset.lat = coordinates?.lat ?? pin?.coordinates?.lat ?? '';
-    panel.dataset.lng = coordinates?.lng ?? pin?.coordinates?.lng ?? '';
-    panel.classList.add('open');
-    if (!options.fromRoute && pin?.id) window.Portal?.navigation?.push?.({ tab:'canvassing', pin:pin.id }, { source:'canvassing-pin-open', ownedKeys:['pin'] });
-    panel.innerHTML = `
-      <div class="inner">
-        <h3>${String(pin ? 'Canvassing Pin' : 'New Pin')}</h3>
-        <div class="canvassing-field"><label>${(globalThis.PlatformLanguage?.htmlText("canvassing","m_1352cafa75b8da","Status") ?? "Status")}</label><select id="canvassingPinStatus">${String(statuses.map((status) => `<option value="${escapeHtml(status.id)}" ${String(pin?.status_id || state.settings?.default_status_id || 'new') === String(status.id) ? 'selected' : ''}>${escapeHtml(status.label)}</option>`).join(''))}</select></div>
-        <div class="canvassing-field"><label>${(globalThis.PlatformLanguage?.htmlText("canvassing","m_53d803cdbe9ab1","Address") ?? "Address")}</label><input id="canvassingPinAddress" value="${String(escapeHtml(pin?.address || ''))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("canvassing","m_5a1140e15aac38","Address or nearest property") ?? "Address or nearest property")}"></div>
-        <div class="canvassing-field"><label>${(globalThis.PlatformLanguage?.htmlText("canvassing","m_46c8aea84388c3","Contact") ?? "Contact")}</label><input id="canvassingPinName" value="${String(escapeHtml(contact.name || ''))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("canvassing","m_8cf345002184e5","Name") ?? "Name")}"></div>
-        <div class="canvassing-field"><label>${(globalThis.PlatformLanguage?.htmlText("canvassing","m_ed04c65845180f","Phone") ?? "Phone")}</label><input id="canvassingPinPhone" value="${String(escapeHtml(contact.phone || ''))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("canvassing","m_ed04c65845180f","Phone") ?? "Phone")}"></div>
-        <div class="canvassing-field"><label>${(globalThis.PlatformLanguage?.htmlText("canvassing","m_de7d6168ae1ad6","Notes") ?? "Notes")}</label><textarea id="canvassingPinNotes" placeholder="${(globalThis.PlatformLanguage?.htmlText("canvassing","m_de7d6168ae1ad6","Notes") ?? "Notes")}">${String(escapeHtml(pin?.notes || ''))}</textarea></div>
-        <div class="canvassing-panel-actions">
-          <button class="canvassing-btn" id="canvassingClosePin">${(globalThis.PlatformLanguage?.htmlText("canvassing","m_3742924668fb10","Close") ?? "Close")}</button>
-          <button class="canvassing-btn primary" id="canvassingSavePin">${(globalThis.PlatformLanguage?.htmlText("canvassing","m_5bab3e72de1ebf","Save") ?? "Save")}</button>
-        </div>
-        ${String(pin ? `<div class="canvassing-panel-actions"><button class="canvassing-btn primary" id="canvassingPromotePin">${(globalThis.PlatformLanguage?.htmlText("canvassing","m_c97dbb6c0270fb","Create Lead") ?? "Create Lead")}</button><button class="canvassing-btn" id="canvassingDeletePin">${(globalThis.PlatformLanguage?.htmlText("canvassing","m_4fc60207629a44","Delete") ?? "Delete")}</button></div>` : '')}
-      </div>
-    `;
-    $('#canvassingClosePin').addEventListener('click', () => closePinPanel());
-    $('#canvassingSavePin').addEventListener('click', () => savePanelPin());
-    $('#canvassingPromotePin')?.addEventListener('click', () => promotePanelPin());
-    $('#canvassingDeletePin')?.addEventListener('click', () => deletePanelPin());
-  }
+    function applyConfig(config){
+      S.config = config || {};
+      S.outcomes = (config?.outcomes || []).slice().sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+      S.you = config?.you || {};
+      S.enabled = config?.settings?.enabled !== false;
+      $('[data-cv-territories]').hidden = !S.you.can_manage;
+      $('[data-cv-settings]').hidden = !S.you.can_configure;
+      S.map?.setOutcomes(S.outcomes);
+    }
 
-  function panelPinPayload(){
-    const panel = $('#canvassingPinPanel');
-    const pinId = panel?.dataset.pinId || '';
+    async function loadTeam(){
+      try {
+        const result = await api.team.list(S.org, { branchId: S.branch });
+        S.team = Array.isArray(result?.people) ? result.people : [];
+        S.people = new Map(S.team.map((person) => [String(person.user_id), person]));
+      } catch { S.team = []; }
+    }
+
+    async function loadTerritories(){
+      try {
+        const result = await api.territories.list(S.org, { branchId: S.branch });
+        S.territories = Array.isArray(result?.territories) ? result.territories : [];
+      } catch { S.territories = []; }
+      S.map?.setTerritories(S.territories);
+      renderFilters();
+      if (S.panel?.key === 'territories') openTerritoryList();
+    }
+
+    function status(title, detail){
+      const el = $('[data-cv-status]');
+      el.hidden = !title;
+      el.innerHTML = title ? `<strong>${esc(title)}</strong>${detail ? `<span>${esc(detail)}</span>` : ''}` : '';
+      if (S.you?.can_configure && !S.enabled && title) {
+        el.insertAdjacentHTML('beforeend', `<button type="button" class="cv-btn" data-cv-status-settings>${esc((globalThis.PlatformLanguage?.text("canvassing","m_141bec1a8f993b","Canvassing settings") ?? "Canvassing settings"))}</button>`);
+      }
+    }
+    function setStatus(text){ status(text); }
+
+    /* ---------- Doors in view ---------- */
+    function scheduleArea(delay = AREA_DEBOUNCE_MS){
+      clearTimeout(S.areaTimer);
+      S.areaTimer = setTimeout(loadArea, delay);
+    }
+
+    async function loadArea(){
+      if (!S.map || S.destroyed || !S.enabled) return;
+      const box = S.map.bbox();
+      const zoom = S.map.map()?.getZoom?.() || 0;
+      if (!box) return;
+      S.zoomedOut = zoom < MIN_DOOR_ZOOM;
+      if (S.zoomedOut) {
+        S.areaAbort?.abort();
+        S.doors.clear();
+        S.map.retainDoors([]);
+        S.truncated = false;
+        renderList();
+        return;
+      }
+      S.areaAbort?.abort();
+      const controller = typeof AbortController === 'function' ? new AbortController() : null;
+      S.areaAbort = controller;
+      const seq = ++S.areaSeq;
+      const filters = {};
+      if (S.filters.outcome) filters.outcome = S.filters.outcome;
+      if (S.filters.user) filters.user = S.filters.user;
+      if (S.filters.territory_id) filters.territory_id = S.filters.territory_id;
+      if (S.filters.due) filters.due = 1;
+      if (S.filters.since) filters.since = sinceDate(S.filters.since);
+      try {
+        const result = await api.doors.list(S.org, box, filters, { branchId: S.branch, signal: controller?.signal });
+        if (seq !== S.areaSeq || S.destroyed) return;
+        const doors = Array.isArray(result?.doors) ? result.doors : [];
+        const keep = new Set(doors.map((door) => String(door.id)));
+        if (S.current?.door?.id) keep.add(String(S.current.door.id));
+        for (const id of [...S.doors.keys()]) if (!keep.has(id)) S.doors.delete(id);
+        mergeDoors(doors);
+        S.map.retainDoors(keep);
+        S.truncated = result?.truncated === true;
+        renderList();
+      } catch (error) {
+        if (error?.name === 'AbortError') return;
+        if (seq === S.areaSeq) toast((globalThis.PlatformLanguage?.text("canvassing","m_62999c6f0c0dd5","Doors could not load") ?? "Doors could not load"), error.message, false);
+      }
+    }
+
+    function sinceDate(value){
+      const days = { today: 0, week: 7, month: 30 }[value];
+      if (days == null) return '';
+      const date = new Date();
+      date.setHours(0, 0, 0, 0);
+      date.setDate(date.getDate() - days);
+      return date.toISOString();
+    }
+
+    /** Merge doors by id and revision; returns the doors that changed. Markers are patched, never all redrawn. */
+    function mergeDoors(doors){
+      const changed = [];
+      for (const door of doors || []) {
+        const id = String(door?.id || '');
+        if (!id) continue;
+        const known = S.doors.get(id);
+        if (known && known.revision != null && door.revision != null && Number(door.revision) < Number(known.revision)) continue;
+        if (known && known.revision != null && Number(door.revision) === Number(known.revision) && known.outcome_id === door.outcome_id && !!known.archived_at === !!door.archived_at) continue;
+        if (door.archived_at) S.doors.delete(id); else S.doors.set(id, door);
+        changed.push(door);
+      }
+      if (changed.length) S.map?.upsertDoors(changed);
+      return changed;
+    }
+
+    function matchesFilters(door){
+      const f = S.filters;
+      if (f.outcome && door.outcome_id !== f.outcome) return false;
+      if (f.user && String(door.last_knock_user_id || '') !== f.user) return false;
+      if (f.territory_id && String(door.territory_id || '') !== f.territory_id) return false;
+      if (f.due && !(door.revisit_after && new Date(door.revisit_after) <= new Date())) return false;
+      if (f.since && !(door.outcome_at && door.outcome_at >= sinceDate(f.since))) return false;
+      const box = S.map?.bbox();
+      if (box && !(door.lat >= box[0] && door.lat <= box[2] && door.lng >= box[1] && door.lng <= box[3])) return false;
+      return true;
+    }
+
+    /* ---------- Realtime ---------- */
+    async function onRealtime(event){
+      const payload = event?.payload || {};
+      if (payload.branch_id && String(payload.branch_id) !== S.branch) return;
+      const doorIds = [...new Set((payload.door_ids || []).map(String))];
+      if (Array.isArray(payload.territory_ids) && payload.territory_ids.length) loadTerritories();
+      if (!doorIds.length || S.zoomedOut) return;
+      if (doorIds.length > 200) { scheduleArea(0); return; }
+      // One read for the doors that changed (GET /doors?ids=); the open door's sheet also wants its knocks.
+      const openId = String(S.current?.door?.id || '');
+      const [listed] = await Promise.all([
+        api.doors.list(S.org, null, { ids: doorIds.join(',') }, { branchId: S.branch }).catch(() => null),
+        openId && doorIds.includes(openId) ? refreshDoor(openId) : null
+      ]);
+      if (S.destroyed || !listed) return;
+      const found = new Map((listed.doors || []).map((door) => [String(door.id), door]));
+      const fresh = [];
+      for (const id of doorIds) {
+        const door = found.get(id);
+        if (!door || door.archived_at || !matchesFilters(door)) { if (S.doors.delete(id)) S.map.removeDoor(id); continue; }
+        fresh.push(door);
+      }
+      mergeDoors(fresh);
+      renderList();
+    }
+
+    /* ---------- Desktop list ---------- */
+    const LIST_LIMIT = 200;
+    function doorTitle(door){ return door.address || `${Number(door.lat).toFixed(5)}, ${Number(door.lng).toFixed(5)}`; }
+    function outcomeOf(id){ return S.outcomes.find((outcome) => String(outcome.id) === String(id || '')) || null; }
+    function renderList(){
+      const count = $('[data-cv-count]');
+      const doors = [...S.doors.values()].sort((a, b) => String(b.outcome_at || '').localeCompare(String(a.outcome_at || '')) || doorTitle(a).localeCompare(doorTitle(b)));
+      const countText = S.zoomedOut ? (globalThis.PlatformLanguage?.text("canvassing","m_d5e05a3e29656a","Zoom in to see doors.") ?? "Zoom in to see doors.")
+        : S.truncated ? ((values) => globalThis.PlatformLanguage?.text("canvassing","m_0ca0ab9563cc0b","Showing the first {count} doors. Zoom in to see them all.",values) ?? fmtText("Showing the first {count} doors. Zoom in to see them all.",values))({ count: doors.length })
+        : ((values) => globalThis.PlatformLanguage?.text("canvassing","m_0ce66a3ffd6f60","{count} doors in view",values) ?? fmtText("{count} doors in view",values))({ count: doors.length });
+      if (count.textContent !== countText) count.textContent = countText;
+      if (isPhone()) return;
+      const list = $('[data-cv-list]');
+      const shown = doors.slice(0, LIST_LIMIT);
+      const rows = new Map([...list.children].map((li) => [li.dataset.doorId, li]));
+      let before = list.firstElementChild;
+      for (const door of shown) {
+        const id = String(door.id);
+        let li = rows.get(id);
+        rows.delete(id);
+        const outcome = outcomeOf(door.outcome_id);
+        const sig = `${door.revision}|${door.outcome_id}|${door.address}|${outcome?.color}|${outcome?.label}|${S.current?.door?.id === door.id}`;
+        if (!li) { li = document.createElement('li'); li.dataset.doorId = id; }
+        if (li.dataset.sig !== sig) {
+          li.dataset.sig = sig;
+          li.className = `cv-list-row${S.current?.door?.id === door.id ? ' is-selected' : ''}`;
+          li.innerHTML = `<button type="button" data-cv-open-door="${esc(id)}">
+            <span class="cv-dot" style="--chip:${door.do_not_knock ? '#991b1b' : safeColor(outcome?.color)}"></span>
+            <span class="cv-list-main"><strong>${esc(doorTitle(door))}</strong>
+              <span class="cv-meta">${esc([outcome?.label || (globalThis.PlatformLanguage?.text("canvassing","m_88323afe58d91e","Not knocked") ?? "Not knocked"), door.knock_count ? ((values) => globalThis.PlatformLanguage?.text("canvassing","m_6bf0a86ddff07c","{count} knocks",values) ?? fmtText("{count} knocks",values))({ count: door.knock_count }) : '', door.project_id ? (globalThis.PlatformLanguage?.text("canvassing","m_a63709a1d4eb08","Lead") ?? "Lead") : ''].filter(Boolean).join(' · '))}</span></span>
+          </button>`;
+        }
+        if (li !== before) list.insertBefore(li, before);
+        before = li.nextElementSibling;
+      }
+      for (const li of rows.values()) li.remove();
+      if (!shown.length && !list.querySelector('.cv-empty')) list.innerHTML = `<li class="cv-empty">${esc(S.zoomedOut ? (globalThis.PlatformLanguage?.text("canvassing","m_d5e05a3e29656a","Zoom in to see doors.") ?? "Zoom in to see doors.") : (globalThis.PlatformLanguage?.text("canvassing","m_184e05d911a644","No doors here yet. Tap a house on the map to knock it.") ?? "No doors here yet. Tap a house on the map to knock it."))}</li>`;
+      else if (shown.length) list.querySelector('.cv-empty')?.remove();
+    }
+
+    /* ---------- Filters ---------- */
+    function filterHtml(){
+      const f = S.filters;
+      const option = (value, label, selected) => `<option value="${esc(value)}" ${selected ? 'selected' : ''}>${esc(label)}</option>`;
+      return `
+        <label class="cv-field"><span>${esc((globalThis.PlatformLanguage?.text("canvassing","m_fc3186dc27cdbe","Outcome") ?? "Outcome"))}</span><select data-cv-filter="outcome">${option('', (globalThis.PlatformLanguage?.text("canvassing","m_b78f9081f7e23f","Any outcome") ?? "Any outcome"), !f.outcome)}${S.outcomes.map((o) => option(o.id, o.label, f.outcome === o.id)).join('')}</select></label>
+        <label class="cv-field"><span>${esc((globalThis.PlatformLanguage?.text("canvassing","m_a74884fbc706f0","Rep") ?? "Rep"))}</span><select data-cv-filter="user">${option('', (globalThis.PlatformLanguage?.text("canvassing","m_ba4c0181dbbab5","Everyone") ?? "Everyone"), !f.user)}${S.team.map((p) => option(p.user_id, p.name || p.user_id, f.user === String(p.user_id))).join('')}</select></label>
+        <label class="cv-field"><span>${esc((globalThis.PlatformLanguage?.text("canvassing","m_a8a41e5daf08ea","Territory") ?? "Territory"))}</span><select data-cv-filter="territory_id">${option('', (globalThis.PlatformLanguage?.text("canvassing","m_d082ebb4dce65d","Any territory") ?? "Any territory"), !f.territory_id)}${S.territories.filter((t) => t.status !== 'archived').map((t) => option(t.id, t.name || (globalThis.PlatformLanguage?.text("canvassing","m_1a45d4feab18fa","Untitled territory") ?? "Untitled territory"), f.territory_id === String(t.id))).join('')}</select></label>
+        <label class="cv-field"><span>${esc((globalThis.PlatformLanguage?.text("canvassing","m_440e83d5c8316b","Last knocked") ?? "Last knocked"))}</span><select data-cv-filter="since">${option('', (globalThis.PlatformLanguage?.text("canvassing","m_f57025acd22a28","Any time") ?? "Any time"), !f.since)}${option('today', (globalThis.PlatformLanguage?.text("canvassing","m_23929ba4ba84dd","Today") ?? "Today"), f.since === 'today')}${option('week', (globalThis.PlatformLanguage?.text("canvassing","m_c1e4d1e5a02b34","Last 7 days") ?? "Last 7 days"), f.since === 'week')}${option('month', (globalThis.PlatformLanguage?.text("canvassing","m_f7935277bb452f","Last 30 days") ?? "Last 30 days"), f.since === 'month')}</select></label>
+        <label class="cv-check"><input type="checkbox" data-cv-filter="due" ${f.due ? 'checked' : ''}><span>${esc((globalThis.PlatformLanguage?.text("canvassing","m_641846ca137554","Revisit due") ?? "Revisit due"))}</span></label>`;
+    }
+    function renderFilters(){
+      const host = $('[data-cv-filters]');
+      const html = filterHtml();
+      if (host.dataset.html !== html) { host.dataset.html = html; host.innerHTML = html; }
+      const active = Object.values(S.filters).some(Boolean);
+      $('[data-cv-filter-dot]').hidden = !active;
+    }
+    function onFilterChange(event){
+      const input = event.target.closest('[data-cv-filter]');
+      if (!input) return;
+      const key = input.dataset.cvFilter;
+      S.filters[key] = input.type === 'checkbox' ? input.checked : input.value;
+      renderFilters();
+      scheduleArea(0);
+    }
+
+    /* ---------- Today ---------- */
+    function renderToday(){
+      const me = S.people.get(String(S.you.user_id || ''));
+      if (!S.today) {
+        S.today = {
+          doors: Number(me?.knocks ?? me?.knocks_today ?? 0) || 0,
+          conversations: Number(me?.conversations ?? me?.conversations_today ?? 0) || 0,
+          appointments: Number(me?.appointments ?? me?.appointments_today ?? 0) || 0
+        };
+      }
+      const html = [
+        ['doors', (globalThis.PlatformLanguage?.text("canvassing","m_8ae2e9a6cede9b","Doors") ?? "Doors"), 'fa-door-closed'],
+        ['conversations', (globalThis.PlatformLanguage?.text("canvassing","m_3b98e0aa5ece6e","Talks") ?? "Talks"), 'fa-comments'],
+        ['appointments', (globalThis.PlatformLanguage?.text("canvassing","m_b8bf208aedd013","Appts") ?? "Appts"), 'fa-calendar-check']
+      ].map(([key, label, icon]) => `<div class="cv-stat" data-cv-stat="${key}"><i class="fas ${icon}" aria-hidden="true"></i><strong>${Number(S.today[key] || 0)}</strong><span>${esc(label)}</span></div>`).join('');
+      const label = `<div class="cv-today-label">${esc((globalThis.PlatformLanguage?.text("canvassing","m_23929ba4ba84dd","Today") ?? "Today"))}</div>`;
+      for (const el of [$('[data-cv-today]'), $('[data-cv-today-phone]')]) if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = label + html; }
+    }
+
+    /* ---------- Location ---------- */
+    function startLocation(){
+      if (S.watchId != null || !navigator.geolocation?.watchPosition || !S.shown || document.visibilityState === 'hidden') return;
+      S.watchId = navigator.geolocation.watchPosition((position) => {
+        S.fix = { lat: position.coords.latitude, lng: position.coords.longitude, accuracy: position.coords.accuracy, at: Date.now() };
+        S.map?.setLocation(S.fix);
+        if (!S.centredOnce && !S.current && !S.drawing) { S.centredOnce = true; S.map?.panTo(S.fix, 18); }
+        else if (S.following) S.map?.panTo(S.fix);
+      }, () => {}, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
+    }
+    function stopLocation(){
+      if (S.watchId != null) navigator.geolocation?.clearWatch?.(S.watchId);
+      S.watchId = null;
+    }
+    function setFollowing(on){
+      S.following = !!on;
+      $('[data-cv-locate]').classList.toggle('is-on', S.following);
+    }
+    function onVisibility(){ if (document.visibilityState === 'hidden') stopLocation(); else startLocation(); }
+    document.addEventListener('visibilitychange', onVisibility);
+
+    function deviceFix(){
+      const fix = S.fix;
+      if (!fix || Date.now() - fix.at > FIX_MAX_AGE_MS) return null;
+      return { lat: fix.lat, lng: fix.lng, accuracy_m: Math.round(Number(fix.accuracy) || 0) };
+    }
+
+    /* ---------- Search ---------- */
+    function bindSearch(){
+      const input = $('[data-cv-search]');
+      const places = window.google?.maps?.places;
+      if (places?.Autocomplete) {
+        try {
+          const auto = new places.Autocomplete(input, { fields: ['geometry', 'formatted_address', 'place_id'], types: ['address'] });
+          auto.addListener('place_changed', () => {
+            const place = auto.getPlace();
+            const location = place?.geometry?.location;
+            if (location) S.map.panTo({ lat: location.lat(), lng: location.lng() }, 19);
+          });
+        } catch {}
+      }
+      input.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' || !input.value.trim()) return;
+        event.preventDefault();
+        geocoder()?.geocode({ address: input.value.trim() }, (results, code) => {
+          const location = code === 'OK' ? results?.[0]?.geometry?.location : null;
+          if (location) { S.map.panTo({ lat: location.lat(), lng: location.lng() }, 19); input.blur(); }
+          else toast((globalThis.PlatformLanguage?.text("canvassing","m_1985f4d07c9a94","Address not found") ?? "Address not found"), input.value.trim(), false);
+        });
+      });
+    }
+    let geocoderInstance = null;
+    function geocoder(){
+      if (!geocoderInstance && window.google?.maps?.Geocoder) geocoderInstance = new window.google.maps.Geocoder();
+      return geocoderInstance;
+    }
+
+    /* ---------- The panel: desktop side panel, phone bottom sheet ---------- */
+    function openPanel({ key, title, render, onClose }){
+      closePanel({ quiet: true });
+      const phone = isPhone() && !!window.FirstMateWindows?.attach;
+      let element, body, win = null;
+      if (phone) {
+        element = document.createElement('aside');
+        element.className = 'cv-sheet-window';
+        element.hidden = true;
+        element.innerHTML = `<header class="cv-sheet-window-head"><h2></h2></header><div class="cv-sheet-window-body"></div>`;
+        document.body.appendChild(element);
+        element.querySelector('h2').textContent = title;
+        body = element.querySelector('.cv-sheet-window-body');
+        win = window.FirstMateWindows.attach({
+          element, header: element.querySelector('header'), title: element.querySelector('h2'), body,
+          host: document.body, name: `canvassing-${key.split(':')[0]}`, label: title, mode: 'fullscreen',
+          mobileSheet: true, titleMenu: false, allowFullscreen: false,
+          onClose: () => closePanel()
+        });
+        win.setVisible(true);
+      } else {
+        element = $('[data-cv-panel]');
+        $('[data-cv-panel-title]').textContent = title;
+        body = $('[data-cv-panel-body]');
+        element.hidden = false;
+        root.classList.add('has-panel');
+      }
+      const panel = { key, element, body, win, onClose, handle: null };
+      S.panel = panel;
+      panel.handle = render(body) || null;
+      return panel;
+    }
+
+    function closePanel(options = {}){
+      const panel = S.panel;
+      if (!panel) return;
+      S.panel = null;
+      panel.handle?.destroy?.();
+      if (panel.win) { panel.win.setVisible?.(false); panel.win.destroy?.(); panel.element.remove(); }
+      else { panel.element.hidden = true; panel.body.innerHTML = ''; root.classList.remove('has-panel'); }
+      panel.onClose?.(options);
+    }
+
+    /* ---------- A door ---------- */
+    function territoryAt(point){
+      if (!point) return null;
+      const inside = S.territories.filter((t) => t.status !== 'archived' && Array.isArray(t.polygon) && t.polygon.length > 2 && NS.MapLayer.pointInPolygon(point, t.polygon));
+      return inside.find((t) => t.kind === 'no_knock') || inside[0] || null;
+    }
+
+    function sheetContext(){
+      const current = S.current;
+      return {
+        door: current.door, knocks: current.knocks, knocksLoaded: current.knocksLoaded, outcomes: S.outcomes, you: S.you,
+        people: S.people, territory: territoryAt(current.door),
+        onKnock, onSaveDetails, onPromote, onArchive: archiveDoor, onOpenProject: openProject
+      };
+    }
+
+    function openDoorPanel(door, options = {}){
+      // Close what is open first: its onClose clears S.current.
+      closePanel({ quiet: true });
+      S.current = { door, knocks: [], knocksLoaded: !door.id };
+      S.map.select(door.id || '');
+      openPanel({
+        key: `door:${door.id || 'new'}`,
+        title: door.id ? (globalThis.PlatformLanguage?.text("canvassing","m_46d0d436a9d811","Door") ?? "Door") : (globalThis.PlatformLanguage?.text("canvassing","m_66d8a4b428767b","New door") ?? "New door"),
+        render: (body) => { S.current.sheet = NS.KnockSheet.render(body, sheetContext()); return S.current.sheet; },
+        onClose: (closeOptions) => {
+          const wasId = S.current?.door?.id;
+          S.current = null;
+          S.map?.select('');
+          renderList();
+          if (wasId && !closeOptions.quiet && !closeOptions.fromRoute && !window.Portal?.navigation?.applying) {
+            window.Portal?.navigation?.backOrClose?.(['door'], { door: null }, { source: 'canvassing-door-close' });
+          }
+        }
+      });
+      if (door.id && !options.fromRoute) window.Portal?.navigation?.push?.({ tab: 'canvassing', door: door.id }, { source: 'canvassing-door-open', ownedKeys: ['door'] });
+      renderList();
+    }
+
+    /** Open a door's sheet at once (from what the map has, or a placeholder) and fill it from GET /doors/:id. */
+    function openDoorById(id, options = {}){
+      if (S.drawing) return;
+      const key = String(id);
+      const known = S.doors.get(key);
+      openDoorPanel(known || { id: key, address: '', locating: true }, options);
+      return refreshDoor(key, { pan: !known });
+    }
+
+    /** Re-read a door; patch its marker and, if it is the open one, its sheet. */
+    async function refreshDoor(id, options = {}){
+      try {
+        const result = await api.doors.get(S.org, id, { branchId: S.branch });
+        if (S.destroyed || !result?.door) return;
+        if (!result.door.archived_at && matchesFilters(result.door)) mergeDoors([result.door]);
+        if (String(S.current?.door?.id || '') !== String(id)) return;
+        S.current.door = result.door;
+        S.current.knocks = Array.isArray(result.knocks) ? result.knocks : [];
+        S.current.knocksLoaded = true;
+        S.current.sheet?.update(sheetContext());
+        if (options.pan) S.map.panTo(result.door, 18);
+      } catch (error) {
+        toast((globalThis.PlatformLanguage?.text("canvassing","m_9c4f1b041d6fcf","The door could not load") ?? "The door could not load"), error.message, false);
+      }
+    }
+
+    function openDraft(point){
+      if (S.drawing || !S.enabled) return;
+      const draft = { lat: point.lat, lng: point.lng, address: '', place_id: '', locating: true };
+      openDoorPanel(draft);
+      geocoder()?.geocode({ location: point }, (results, code) => {
+        if (S.current?.door !== draft) return;
+        const best = code === 'OK' ? (results || []).find((r) => (r.types || []).some((t) => t === 'street_address' || t === 'premise' || t === 'subpremise')) || results?.[0] : null;
+        draft.locating = false;
+        if (best) { draft.address = best.formatted_address || ''; draft.place_id = best.place_id || ''; }
+        S.current.sheet?.update(sheetContext());
+      });
+      if (!geocoder()) { draft.locating = false; S.current.sheet?.update(sheetContext()); }
+    }
+
+    function applyRoute(route = {}){
+      if (route.tab && route.tab !== 'canvassing') return;
+      const id = route.door ? String(route.door) : '';
+      if (!id) { if (S.panel?.key?.startsWith('door:') && S.current?.door?.id) closePanel({ fromRoute: true }); return; }
+      if (S.current?.door?.id && String(S.current.door.id) === id) return;
+      openDoorById(id, { fromRoute: true });
+    }
+
+    async function onKnock(outcome, details){
+      const current = S.current;
+      if (!current) return false;
+      const door = current.door;
+      if (outcome.appointment && typeof NS.setAppointment === 'function') {
+        try {
+          const result = await NS.setAppointment(door, { outcome, details, branchId: S.branch });
+          const doorId = result?.door?.id || door.id;
+          if (result?.door) mergeDoors([result.door]);
+          if (doorId && S.current === current) {
+            if (!current.door.id) { current.door = { ...current.door, id: doorId }; S.panel.key = `door:${doorId}`; }
+            await refreshDoor(doorId);
+          }
+          return !!result;
+        } catch (error) { toast((globalThis.PlatformLanguage?.text("canvassing","m_f77c88ac3ff3b2","The appointment could not be set") ?? "The appointment could not be set"), error.message, false); return false; }
+      }
+      const territory = territoryAt(door);
+      if (!outcome.do_not_knock && (door.do_not_knock || territory?.kind === 'no_knock')) {
+        const text = door.do_not_knock ? (globalThis.PlatformLanguage?.text("canvassing","m_567c05d5d0a90e","This home asked not to be knocked. Record a knock anyway?") ?? "This home asked not to be knocked. Record a knock anyway?") : (globalThis.PlatformLanguage?.text("canvassing","m_13ded6260e9f8b","This door is in a no-knock area. Record a knock anyway?") ?? "This door is in a no-knock area. Record a knock anyway?");
+        if (!(await ask(text))) return false;
+      }
+      const body = { outcome_id: outcome.id, idempotency_key: api.idempotencyKey() };
+      if (door.id) body.door_id = door.id;
+      else body.door = { lat: door.lat, lng: door.lng, address: door.address || undefined, place_id: door.place_id || undefined };
+      if (details?.note) body.note = details.note;
+      if (details?.contact) body.contact = details.contact;
+      const device = deviceFix();
+      if (device) body.device = device;
+      current.sheet?.setBusy(true);
+      try {
+        const result = await api.knocks.create(S.org, body, { branchId: S.branch });
+        if (S.destroyed) return false;
+        const saved = result?.door;
+        if (saved?.id) {
+          mergeDoors([saved]);
+          if (S.current === current) {
+            const wasNew = !current.door.id;
+            current.door = saved;
+            current.knocksLoaded = true;
+            if (result.knock && !result.duplicate && !current.knocks.some((k) => k.id === result.knock.id)) current.knocks = [result.knock, ...current.knocks];
+            S.map.select(saved.id);
+            if (wasNew) {
+              S.panel.key = `door:${saved.id}`;
+              window.Portal?.navigation?.push?.({ tab: 'canvassing', door: saved.id }, { source: 'canvassing-door-open', ownedKeys: ['door'] });
+            }
+          }
+        }
+        if (!result?.duplicate) {
+          S.today.doors += 1;
+          if (outcome.contact) S.today.conversations += 1;
+          if (outcome.appointment) S.today.appointments += 1;
+          renderToday();
+        }
+        toast(outcome.label, saved?.address || '', true);
+        renderList();
+        return true;
+      } catch (error) {
+        toast((globalThis.PlatformLanguage?.text("canvassing","m_52c5d6c62958d9","The knock was not saved") ?? "The knock was not saved"), error.message, false);
+        return false;
+      } finally {
+        if (S.current === current) { current.sheet?.setBusy(false); current.sheet?.update(sheetContext()); }
+      }
+    }
+
+    async function onSaveDetails(details){
+      const door = S.current?.door;
+      if (!door?.id) return false;
+      const patch = { expected_revision: door.revision };
+      if (details.note) patch.notes = [door.notes, details.note].filter(Boolean).join('\n');
+      if (details.contact) patch.contact = details.contact;
+      if (Object.keys(patch).length === 1) return false;
+      try {
+        const result = await api.doors.patch(S.org, door.id, patch, { branchId: S.branch });
+        if (result?.door) { mergeDoors([result.door]); if (S.current?.door?.id === door.id) { S.current.door = result.door; S.current.sheet?.update(sheetContext()); } }
+        toast((globalThis.PlatformLanguage?.text("canvassing","m_2de4cae9c9682b","Details saved") ?? "Details saved"), door.address || '', true);
+        return true;
+      } catch (error) {
+        toast((globalThis.PlatformLanguage?.text("canvassing","m_5774f738e28f04","Details were not saved") ?? "Details were not saved"), error.message, false);
+        return false;
+      }
+    }
+
+    async function onPromote(details){
+      const door = S.current?.door;
+      if (!door?.id) return;
+      try {
+        const lead = {};
+        if (details?.contact) lead.contact = details.contact;
+        if (details?.note) lead.summary = details.note;
+        const result = await api.doors.promote(S.org, door.id, lead, { branchId: S.branch });
+        const projectId = result?.project_id || result?.project?.id || result?.door?.project_id;
+        if (result?.door) mergeDoors([result.door]);
+        if (S.current?.door?.id === door.id) {
+          S.current.door = { ...(result?.door || door), project_id: projectId || result?.door?.project_id || door.project_id };
+          S.current.sheet?.update(sheetContext());
+        }
+        toast(result?.duplicate ? (globalThis.PlatformLanguage?.text("canvassing","m_6d10eedb5a2e7a","Already a lead") ?? "Already a lead") : (globalThis.PlatformLanguage?.text("canvassing","m_546e337a0ad168","Lead created") ?? "Lead created"), door.address || '', true);
+      } catch (error) {
+        toast((globalThis.PlatformLanguage?.text("canvassing","m_00a7551b7ce09e","The lead was not created") ?? "The lead was not created"), error.message, false);
+      }
+    }
+
+    function openProject(projectId){
+      if (!projectId) return;
+      if (window.FirstMateProjectWindows?.open) window.FirstMateProjectWindows.open(projectId);
+      else window.Portal?.navigation?.push?.({ tab: 'projects', project: projectId }, { source: 'canvassing-open-lead' });
+    }
+
+    async function archiveDoor(){
+      const door = S.current?.door;
+      if (!door?.id || !(await ask((globalThis.PlatformLanguage?.text("canvassing","m_42acc64fa6e056","Archive this door? It disappears from the map; its knocks are kept.") ?? "Archive this door? It disappears from the map; its knocks are kept.")))) return;
+      try {
+        await api.doors.archive(S.org, door.id, { branchId: S.branch });
+        S.doors.delete(String(door.id));
+        S.map.removeDoor(door.id);
+        closePanel();
+        renderList();
+        toast((globalThis.PlatformLanguage?.text("canvassing","m_7988b0530ade00","Door archived") ?? "Door archived"), door.address || '', true);
+      } catch (error) {
+        toast((globalThis.PlatformLanguage?.text("canvassing","m_8750990574e583","The door was not archived") ?? "The door was not archived"), error.message, false);
+      }
+    }
+
+    /* ---------- Territories (managers) ---------- */
+    function openTerritoryList(){
+      openPanel({
+        key: 'territories',
+        title: (globalThis.PlatformLanguage?.text("canvassing","m_60e5f7c5fefef2","Territories") ?? "Territories"),
+        render: (body) => NS.Territories.list(body, {
+          territories: S.territories,
+          onNew: () => startDrawing(null),
+          onEdit: (id) => { const t = S.territories.find((x) => String(x.id) === String(id)); if (t) openTerritoryEditor(t); },
+          onFocus: (id) => { const t = S.territories.find((x) => String(x.id) === String(id)); if (t) S.map.fitPoints((t.polygon || []).map(([lat, lng]) => ({ lat, lng }))); }
+        })
+      });
+    }
+
+    function openTerritoryEditor(territory){
+      openPanel({
+        key: `territory:${territory.id || 'new'}`,
+        title: territory.id ? (globalThis.PlatformLanguage?.text("canvassing","m_640c525d2de9d5","Edit territory") ?? "Edit territory") : (globalThis.PlatformLanguage?.text("canvassing","m_7b2d8d36994435","New territory") ?? "New territory"),
+        render: (body) => NS.Territories.editor(body, {
+          territory, people: S.team,
+          onCancel: () => openTerritoryList(),
+          onRedraw: () => startDrawing(territory),
+          onArchive: async () => {
+            if (!(await ask((globalThis.PlatformLanguage?.text("canvassing","m_1e221eaff3a55d","Archive this territory?") ?? "Archive this territory?")))) return;
+            try { await api.territories.archive(S.org, territory.id, { branchId: S.branch }); toast((globalThis.PlatformLanguage?.text("canvassing","m_1a8bc5a78f6227","Territory archived") ?? "Territory archived"), territory.name || '', true); await loadTerritories(); openTerritoryList(); }
+            catch (error) { toast((globalThis.PlatformLanguage?.text("canvassing","m_a7dddc24549c0a","The territory was not archived") ?? "The territory was not archived"), error.message, false); }
+          },
+          onSave: async (payload) => {
+            if (!payload.name) { toast((globalThis.PlatformLanguage?.text("canvassing","m_981799df06d733","Name the territory") ?? "Name the territory"), '', false); return; }
+            if ((payload.polygon || []).length < 3) { toast((globalThis.PlatformLanguage?.text("canvassing","m_5aa2d6211e76ab","Draw the outline first") ?? "Draw the outline first"), (globalThis.PlatformLanguage?.text("canvassing","m_2fff13a77d295a","Tap at least three corners on the map.") ?? "Tap at least three corners on the map."), false); return; }
+            try {
+              if (territory.id) await api.territories.patch(S.org, territory.id, { ...payload, expected_revision: territory.revision }, { branchId: S.branch });
+              else await api.territories.create(S.org, payload, { branchId: S.branch });
+              toast((globalThis.PlatformLanguage?.text("canvassing","m_7ff891ef03ea33","Territory saved") ?? "Territory saved"), payload.name, true);
+              await loadTerritories();
+              openTerritoryList();
+            } catch (error) { toast((globalThis.PlatformLanguage?.text("canvassing","m_e04e3d740d0f52","The territory was not saved") ?? "The territory was not saved"), error.message, false); }
+          }
+        })
+      });
+    }
+
+    function startDrawing(territory){
+      closePanel({ quiet: true });
+      const draft = { ...(territory || { kind: 'turf', color: NS.Territories.COLORS[0], assignee_refs: [] }) };
+      S.drawing = draft;
+      const bar = $('[data-cv-draw]');
+      bar.hidden = false;
+      root.classList.add('is-drawing');
+      const update = (points) => {
+        $('[data-cv-draw-text]').textContent = points.length < 3 ? ((values) => globalThis.PlatformLanguage?.text("canvassing","m_4dac9aa607bf73","Tap the corners of the territory on the map ({count} so far).",values) ?? fmtText("Tap the corners of the territory on the map ({count} so far).",values))({ count: points.length }) : ((values) => globalThis.PlatformLanguage?.text("canvassing","m_c0ff36ed45ac3c","{count} corners. Tap Done when the outline is closed.",values) ?? fmtText("{count} corners. Tap Done when the outline is closed.",values))({ count: points.length });
+        $('[data-cv-draw-done]').disabled = points.length < 3;
+      };
+      S.map.startDrawing([], update);
+    }
+    function finishDrawing(save){
+      const draft = S.drawing;
+      if (!draft) return;
+      const points = S.map.stopDrawing();
+      S.drawing = null;
+      $('[data-cv-draw]').hidden = true;
+      root.classList.remove('is-drawing');
+      if (!save) { if (draft.id) openTerritoryEditor(draft); else openTerritoryList(); return; }
+      openTerritoryEditor({ ...draft, polygon: points.map((p) => [Number(p.lat.toFixed(7)), Number(p.lng.toFixed(7))]) });
+    }
+
+    /* ---------- Settings ---------- */
+    function openSettings(){
+      openPanel({
+        key: 'settings',
+        title: (globalThis.PlatformLanguage?.text("canvassing","m_141bec1a8f993b","Canvassing settings") ?? "Canvassing settings"),
+        render: (body) => NS.Settings.render(body, {
+          outcomes: S.outcomes, enabled: S.enabled,
+          onCancel: () => closePanel(),
+          onSave: async (patch) => {
+            try {
+              const result = await api.config.save(S.org, patch, { branchId: S.branch });
+              applyConfig(result?.outcomes ? { ...S.config, ...result, you: result.you || S.you } : { ...S.config, outcomes: patch.outcomes, settings: { enabled: patch.enabled } });
+              renderFilters();
+              renderList();
+              status(S.enabled ? '' : (globalThis.PlatformLanguage?.text("canvassing","m_9f7bcee071d524","Canvassing is off in this branch.") ?? "Canvassing is off in this branch."));
+              if (S.enabled) scheduleArea(0);
+              closePanel();
+              toast((globalThis.PlatformLanguage?.text("canvassing","m_4fcaedcd5796ec","Canvassing settings saved") ?? "Canvassing settings saved"), '', true);
+            } catch (error) { toast((globalThis.PlatformLanguage?.text("canvassing","m_5caaab8ee97371","Settings were not saved") ?? "Settings were not saved"), error.message, false); }
+          }
+        })
+      });
+    }
+
+    /* ---------- Controls ---------- */
+    function onClick(event){
+      const open = event.target.closest('[data-cv-open-door]');
+      if (open) { const door = S.doors.get(open.dataset.cvOpenDoor); if (door) { S.map.panTo(door, 18); openDoorById(door.id); } return; }
+      if (event.target.closest('[data-cv-panel-close]')) { closePanel(); return; }
+      if (event.target.closest('[data-cv-maptype]')) {
+        const type = S.map?.setMapType(S.map.mapType() === 'hybrid' ? 'roadmap' : 'hybrid');
+        const button = $('[data-cv-maptype]');
+        button.classList.toggle('is-on', type === 'hybrid');
+        button.querySelector('i').className = `fas ${type === 'hybrid' ? 'fa-map' : 'fa-satellite'}`;
+        button.setAttribute('aria-label', type === 'hybrid' ? (globalThis.PlatformLanguage?.text("canvassing","m_9afd0eccc8e530","Map") ?? "Map") : (globalThis.PlatformLanguage?.text("canvassing","m_4e79abf4cb5e17","Satellite") ?? "Satellite"));
+        return;
+      }
+      if (event.target.closest('[data-cv-locate]')) {
+        if (!navigator.geolocation) { toast((globalThis.PlatformLanguage?.text("canvassing","m_678a8b963ad06f","Location is not available on this device") ?? "Location is not available on this device"), '', false); return; }
+        startLocation();
+        const next = !S.following;
+        setFollowing(next);
+        if (next && S.fix) S.map.panTo(S.fix, 18);
+        return;
+      }
+      if (event.target.closest('[data-cv-filter-open]')) {
+        openPanel({ key: 'filters', title: (globalThis.PlatformLanguage?.text("canvassing","m_0d8247840db54d","Filters") ?? "Filters"), render: (body) => {
+          body.innerHTML = `<div class="cv-panel-pad cv-filters">${filterHtml()}</div>`;
+          body.addEventListener('change', onFilterChange);
+          return { destroy(){ body.removeEventListener('change', onFilterChange); body.innerHTML = ''; } };
+        } });
+        return;
+      }
+      if (event.target.closest('[data-cv-territories]')) { openTerritoryList(); return; }
+      if (event.target.closest('[data-cv-settings],[data-cv-status-settings]')) { openSettings(); return; }
+      if (event.target.closest('[data-cv-draw-undo]')) { S.map.undoDrawPoint(); return; }
+      if (event.target.closest('[data-cv-draw-cancel]')) { finishDrawing(false); return; }
+      if (event.target.closest('[data-cv-draw-done]')) { finishDrawing(true); return; }
+    }
+    root.addEventListener('click', onClick);
+    root.addEventListener('change', onFilterChange);
+
+    start();
+
     return {
-      ...(pinId ? { id: pinId } : {}),
-      coordinates: {
-        lat: Number(panel?.dataset.lat),
-        lng: Number(panel?.dataset.lng)
-      },
-      status_id: $('#canvassingPinStatus')?.value || 'new',
-      address: $('#canvassingPinAddress')?.value || '',
-      contact: {
-        name: $('#canvassingPinName')?.value || '',
-        phone: $('#canvassingPinPhone')?.value || ''
-      },
-      notes: $('#canvassingPinNotes')?.value || ''
+      root,
+      state: S,
+      show(){ S.shown = true; startLocation(); },
+      hide(){ S.shown = false; stopLocation(); setFollowing(false); },
+      destroy(){
+        if (S.destroyed) return;
+        S.destroyed = true;
+        clearTimeout(S.areaTimer);
+        S.areaAbort?.abort();
+        stopLocation();
+        closePanel({ quiet: true });
+        S.unsubscribe?.();
+        S.unroute?.();
+        document.removeEventListener('visibilitychange', onVisibility);
+        root.removeEventListener('click', onClick);
+        root.removeEventListener('change', onFilterChange);
+        S.map?.destroy();
+        root.remove();
+      }
     };
   }
 
-  async function savePanelPin(){
-    const payload = panelPinPayload();
-    if (!Number.isFinite(payload.coordinates.lat) || !Number.isFinite(payload.coordinates.lng)) {
-      toast((globalThis.PlatformLanguage?.text("canvassing","m_c8563e08f09a81","Missing location") ?? "Missing location"), (globalThis.PlatformLanguage?.text("canvassing","m_4356dd392ba95a","A canvassing pin needs map coordinates.") ?? "A canvassing pin needs map coordinates."), false);
-      return;
-    }
-    try {
-      const result = payload.id
-        ? await window.CanvassingAPI.pins.patch(orgId(), branchId(), payload.id, payload)
-        : await window.CanvassingAPI.pins.create(orgId(), branchId(), payload);
-      closePinPanel();
-      await load(document.getElementById('tab_canvassing'));
-      toast((globalThis.PlatformLanguage?.text("canvassing","m_ef132e8733d91b","Pin saved") ?? "Pin saved"), result.pin?.address || result.pin?.status_label || 'Canvassing pin updated.');
-    } catch (error) {
-      toast((globalThis.PlatformLanguage?.text("canvassing","m_8247bf44835dd1","Pin save failed") ?? "Pin save failed"), error.message, false);
-    }
-  }
+  // For tests and the sibling issues: the open app's state, read-only use.
+  NS.app = () => instance;
 
-  async function promotePanelPin(){
-    const payload = panelPinPayload();
-    if (!payload.id) return;
-    try {
-      await window.CanvassingAPI.pins.promote(orgId(), branchId(), payload.id, payload);
-      closePinPanel();
-      await load(document.getElementById('tab_canvassing'));
-      toast((globalThis.PlatformLanguage?.text("canvassing","m_546e337a0ad168","Lead created") ?? "Lead created"), payload.address || 'The canvassing pin is now a Platform lead.');
-    } catch (error) {
-      toast((globalThis.PlatformLanguage?.text("canvassing","m_f0680f044b3c64","Lead creation failed") ?? "Lead creation failed"), error.message, false);
-    }
-  }
-
-  async function deletePanelPin(){
-    const pinId = $('#canvassingPinPanel')?.dataset.pinId || '';
-    if (!pinId) return;
-    try {
-      await window.CanvassingAPI.pins.remove(orgId(), branchId(), pinId);
-      closePinPanel();
-      await load(document.getElementById('tab_canvassing'));
-      toast((globalThis.PlatformLanguage?.text("canvassing","m_6d3a2ea4f71a36","Pin deleted") ?? "Pin deleted"), (globalThis.PlatformLanguage?.text("canvassing","m_927411b5fb78a2","The canvassing pin was removed.") ?? "The canvassing pin was removed."));
-    } catch (error) {
-      toast((globalThis.PlatformLanguage?.text("canvassing","m_cf2c70cfda409b","Delete failed") ?? "Delete failed"), error.message, false);
-    }
-  }
-
-  async function initMap(root){
-    await ensureLeaflet();
-    if (state.map) {
-      setTimeout(() => state.map.invalidateSize(), 80);
-      return;
-    }
-    state.map = window.L.map('canvassingMap', { zoomControl: true }).setView([47.6062, -122.3321], 10);
-    window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap'
-    }).addTo(state.map);
-    state.markerLayer = window.L.layerGroup().addTo(state.map);
-    state.map.on('click', async (event) => {
-      const coordinates = { lat: event.latlng.lat, lng: event.latlng.lng };
-      openPinPanel(null, coordinates);
-      try {
-        const geo = await window.CanvassingAPI.geocode.reverse(coordinates.lat, coordinates.lng);
-        const address = geo?.result?.display_name || '';
-        const input = $('#canvassingPinAddress');
-        if (input && !input.value) input.value = address;
-      } catch {}
-    });
-    setTimeout(() => state.map.invalidateSize(), 120);
-    renderMarkers();
-  }
-
-  function mount(root){
-    injectCss();
-    state.root = root;
-    state.activeStatus = window.Portal?.navigation?.read?.().canvassingStatus || 'all';
-    root.innerHTML = `
-      <div class="canvassing-shell">
-        <section class="canvassing-side">
-          <div class="canvassing-head">
-            <h2>${(globalThis.PlatformLanguage?.htmlText("canvassing","m_88f66f0b968bb2","Canvassing") ?? "Canvassing")}</h2>
-            <p>${(globalThis.PlatformLanguage?.htmlText("canvassing","m_4fbc4684a1260c","Manage branch canvassers, field pins, and promote promising doors into Platform leads.") ?? "Manage branch canvassers, field pins, and promote promising doors into Platform leads.")}</p>
-            <div class="canvassing-actions">
-              <button class="primary" id="canvassingRefresh"><i class="fas fa-rotate"></i>${(globalThis.PlatformLanguage?.htmlText("canvassing","m_4f524800833039"," Refresh") ?? " Refresh")}</button>
-              <a class="canvassing-btn" href="/apps/canvassing/" target="_blank"><i class="fas fa-mobile-screen"></i>${(globalThis.PlatformLanguage?.htmlText("canvassing","m_d220fd8b0204c9"," App") ?? " App")}</a>
-            </div>
-          </div>
-          <div class="canvassing-stats"></div>
-          <div class="canvassing-filter"></div>
-          <div class="canvassing-list"></div>
-        </section>
-        <section class="canvassing-map-wrap">
-          <div id="canvassingMap"></div>
-          <div class="canvassing-panel" id="canvassingPinPanel"></div>
-        </section>
-      </div>
-    `;
-    $('#canvassingRefresh', root).addEventListener('click', () => load(root).catch((error) => toast((globalThis.PlatformLanguage?.text("canvassing","m_0d3ee333048643","Refresh failed") ?? "Refresh failed"), error.message, false)));
-    load(root).then(() => { initMap(root); restorePinRoute(); }).catch((error) => {
-      root.querySelector('.canvassing-list').innerHTML = `<div class="canvassing-pin-row"><div class="title">${(globalThis.PlatformLanguage?.htmlText("canvassing","m_5998d9f05fec0a","Canvassing unavailable") ?? "Canvassing unavailable")}</div><div class="meta">${String(escapeHtml(error.message))}</div></div>`;
-    });
-  }
-
-  function onShow(){
-    if (state.map) setTimeout(() => state.map.invalidateSize(), 80);
-  }
-
-  function restorePinRoute(route = window.Portal?.navigation?.read?.() || {}){
-    const nextStatus = route.canvassingStatus || 'all';
-    if (nextStatus !== state.activeStatus) { state.activeStatus = nextStatus; if (state.root) render(state.root); }
-    if (route.tab !== 'canvassing' || !route.pin) {
-      if ($('#canvassingPinPanel')?.classList.contains('open')) closePinPanel({ fromRoute:true });
-      return;
-    }
-    const pin = state.pins.find((item) => String(item.id) === String(route.pin));
-    if (pin) openPinPanel(pin, null, { fromRoute:true });
-  }
-  window.Portal?.navigation?.registerHandler?.('canvassing-pin', { priority:450, apply:restorePinRoute });
-
-  let tabRegistered = false;
-  let syncTimer = null;
-  let pendingSync = false;
-  function appsReady(){
-    return !!window.Portal?.apps?.registerPortalApp && !!window.Portal?.tabs?.renderTabs && !!document.getElementById('mainPanels');
-  }
-
-  function queueSync(delay = 0){
-    if (syncTimer) clearTimeout(syncTimer);
-    syncTimer = setTimeout(() => {
-      syncTimer = null;
-      syncCanvassingTab();
-    }, delay);
-  }
-
-  function registerCanvassingTab(){
-    if (tabRegistered) return;
-    if (!appsReady()) {
-      queueSync(100);
-      return;
-    }
-    tabRegistered = true;
-    window.Portal.apps.registerPortalApp({
-      id: 'portal.canvassing',
-      tabId: 'canvassing',
-      title: (globalThis.PlatformLanguage?.text("canvassing","m_88f66f0b968bb2","Canvassing") ?? "Canvassing"),
-      icon: 'fa-map-location-dot',
-      order: 55,
-      fullBleed: true,
-      mount,
-      onShow
-    });
-    window.Portal.tabs.renderTabs?.();
-  }
-
-  function unregisterCanvassingTab(){
-    if (!tabRegistered || !window.Portal?.apps?.unregisterPortalApp) return;
-    tabRegistered = false;
-    window.Portal.apps.unregisterPortalApp('canvassing');
-  }
-
-  async function syncCanvassingTab(){
-    if (pendingSync) return;
-    if (!orgId() || !window.CanvassingAPI?.settings) {
-      queueSync(150);
-      return;
-    }
-    pendingSync = true;
-    try {
-      if (window.Portal?.appFlags?.load) await window.Portal.appFlags.load();
-      if (window.Portal?.appFlags?.has && !window.Portal.appFlags.has('canvassing', 'app')) {
-        unregisterCanvassingTab();
-        return;
-      }
-      const result = await window.CanvassingAPI.settings.get(orgId(), branchId());
-      if (result?.settings?.enabled === false) unregisterCanvassingTab();
-      else registerCanvassingTab();
-    } catch (error) {
-      const status = Number(error?.status || 0);
-      const code = String(error?.data?.error || error?.message || '').toLowerCase();
-      if (status === 403 && (code.includes('app_flag_disabled') || code.includes('canvassing_disabled'))) {
-        unregisterCanvassingTab();
-      } else {
-        registerCanvassingTab();
-      }
-    } finally {
-      pendingSync = false;
-    }
-  }
-
-  window.addEventListener('fm:canvassing:settings-changed', (event) => {
-    if (event?.detail?.enabled === false) unregisterCanvassingTab();
-    else queueSync();
+  if (!runtime?.registerApp) return;
+  runtime.registerApp({
+    id: 'portal.canvassing', package: 'canvassing', kind: 'portal_tab',
+    title: (globalThis.PlatformLanguage?.text("canvassing","m_88f66f0b968bb2","Canvassing") ?? "Canvassing"), label: (globalThis.PlatformLanguage?.text("canvassing","m_88f66f0b968bb2","Canvassing") ?? "Canvassing"), icon: 'fa-map-location-dot', order: 55,
+    surfaces: ['portal_tab'], regions: ['main'], visible: true, fullBleed: true,
+    access: { capability: 'canvassing.app' },
+    mount,
+    onShow(){ instance?.show(); },
+    onHide(){ instance?.hide(); }
   });
-
-  window.addEventListener('fm:platform-session:updated', () => queueSync());
-  window.addEventListener('fm:app-flags:updated', () => queueSync());
-  window.addEventListener('fm:perms:updated', () => queueSync());
-  document.addEventListener('DOMContentLoaded', () => queueSync());
-  queueSync();
 })();
