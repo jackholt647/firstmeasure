@@ -1401,7 +1401,7 @@
       { id:'money', allowed:canPayments, icon:'fas fa-wallet', title:(globalThis.PlatformLanguage?.text("settings","m_05cb9dd7e5a780","Money") ?? "Money"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_790fe8426d5dcc","Payment defaults, payouts, disputes, and accounts.") ?? "Payment defaults, payouts, disputes, and accounts."), tabId:'csTabMoney', paneId:'csPaneMoney' },
       { id:'calls', allowed:canCallWorkflows, icon:'fas fa-phone', title:(globalThis.PlatformLanguage?.text("settings","phone_call_lists","Call Lists") ?? "Call Lists"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_cb8b711a9efc4a","Configure call lists, assignments, follow-ups, and outcomes.") ?? "Configure call lists, assignments, follow-ups, and outcomes."), tabId:'csTabCalls', paneId:'csPaneCalls' },
       { id:'contacts', allowed:canContacts, icon:'fas fa-address-book', term:'contacts.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_6fe082da60f3b0","Contacts") ?? "Contacts"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_3b1e71af416b42","Import contacts and review prior imports.") ?? "Import contacts and review prior imports."), tabId:'csTabContacts', paneId:'csPaneContacts' },
-      { id:'connections', allowed:canCompany && appFlag('platform', 'connections'), icon:'fas fa-plug', title:'Connections', subtitle:'Connect external tools, publish data, and automate workflows.', tabId:'csTabConnections', paneId:'csPaneConnections' },
+      { id:'connections', allowed:canCompany && appFlag('platform', 'connections'), icon:'fas fa-plug', title:'Connections', subtitle:'Manage connectors, social posts, lead imports and calendar sync.', tabId:'csTabConnections', paneId:'csPaneConnections' },
       { id:'equipment', allowed:canEquipment, icon:'fas fa-truck-pickup', term:'equipment.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_2813f320a63b94","Equipment") ?? "Equipment"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_d081ea6e554702","Configure equipment types and operating defaults.") ?? "Configure equipment types and operating defaults."), tabId:'csTabEquipment', paneId:'csPaneEquipment' },
       { id:'live_chat', allowed:canLiveChat, icon:'fas fa-comments', term:'settings.live_chat_tab', title:(globalThis.PlatformLanguage?.text("settings","m_1405ecd3fe696b","Live Chat") ?? "Live Chat"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_24e86bac9b5986","Configure chat availability, behavior, and appearance.") ?? "Configure chat availability, behavior, and appearance."), tabId:'csTabLiveChat', paneId:'csPaneLiveChat' },
       { id:'comms', allowed:canComms, icon:'fas fa-tower-broadcast', term:'settings.comms_tab', title:(globalThis.PlatformLanguage?.text("settings","m_643fa01aa77d59","Communications") ?? "Communications"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_a57e07cfe360a2","Communication preferences and reusable message templates.") ?? "Communication preferences and reusable message templates."), tabId:'csTabComms', paneId:'csPaneComms' },
@@ -9926,10 +9926,15 @@
       }catch(error){host.innerHTML=`<div class="cs-note">${escapeHtml(error?.message||(globalThis.PlatformLanguage?.text("api-access","section_unavailable","API & agents could not be loaded.") ?? "API & agents could not be loaded."))}</div>`;delete host.dataset.apiAccessMounted;}
     }
     async function renderConnectionsSettings(){
-      const host=panel.querySelector('#csPaneConnections');if(!host||host.dataset.connectionsMounted)return;
+      const host=panel.querySelector('#csPaneConnections');if(!host)return;
+      if(host.dataset.connectionsMounted){
+        try { await host.connectionPanel?.refreshOverview?.(); }
+        catch (_) { const status=host.querySelector('[data-status]');if(status)status.textContent='Could not refresh connection status.'; }
+        return;
+      }
       host.dataset.connectionsMounted='1';host.textContent='Loading connections…';
-      try {if(!window.FirstMateConnections)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/libraries/apps/settings/connections.js?v=20261214-qbo7';script.onload=resolve;script.onerror=reject;document.head.append(script);});
-        await window.FirstMateConnections.mount(host,{orgId:currentOrgId()});
+      try {if(!window.FirstMateConnections)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/libraries/apps/settings/connections.js?v=20261215-services';script.onload=resolve;script.onerror=reject;document.head.append(script);});
+        host.connectionPanel=await window.FirstMateConnections.mount(host,{orgId:currentOrgId()});
       }catch(error){host.textContent=error.message||'Could not load connections.';delete host.dataset.connectionsMounted;}
     }
     function setSubTab(which, options = {}){
@@ -11098,7 +11103,7 @@
           <div data-lead-sources-panel></div>
         `;
         const sourceHost=panelEmail.querySelector('[data-lead-sources-panel]');
-        (async()=>{if(!window.FirstMateConnections)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/libraries/apps/settings/connections.js?v=20261214-qbo7';script.onload=resolve;script.onerror=reject;document.head.append(script);});if(sourceHost.isConnected){leadSourcesController=await window.FirstMateConnections.mountLeadSources(sourceHost,{orgId,branchId,inboxElement:panelEmail.querySelector('.cs-row')});if(!sourceHost.isConnected)leadSourcesController.destroy();else leadPane._leadSourcesController=leadSourcesController;}})().catch(error=>{sourceHost.textContent=error.message;});
+        (async()=>{if(!window.FirstMateConnections)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/libraries/apps/settings/connections.js?v=20261215-services';script.onload=resolve;script.onerror=reject;document.head.append(script);});if(sourceHost.isConnected){leadSourcesController=await window.FirstMateConnections.mountLeadSources(sourceHost,{orgId,branchId,inboxElement:panelEmail.querySelector('.cs-row')});if(!sourceHost.isConnected)leadSourcesController.destroy();else leadPane._leadSourcesController=leadSourcesController;}})().catch(error=>{sourceHost.textContent=error.message;});
         $('#liCopyEmail', panelEmail)?.addEventListener('click', async () => {
           const button = $('#liCopyEmail', panelEmail);
           try {

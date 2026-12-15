@@ -5,6 +5,27 @@ The staff templates `social_post` and `social_post_now` live in the config libra
 `flow_template` defaults. The first opens scheduling and the other opens manual sharing.
 A company can copy either into its own flow. Both include prompts for roofing companies.
 
+## Settings and demo companies
+
+Settings → Connections reads the Google Calendar and QuickBooks account summaries, the
+lead-import sources publication and the organization's connections list. The post actions
+appear when the caller can inspect a social post. A service's lead intake, calendar sync
+and publishing permissions are independent. Never treat a working lead webhook, a sample
+account or a verified developer app as a publishing grant.
+
+The Signup Suite preset `demo_roofing_company` explicitly enables CRM, views, Connections,
+lead import, Calendar and QuickBooks in its signup layer. These switches expose the tools.
+The customer still chooses accounts. Keep external credentials out of demo copies.
+
+The local files in `public/libraries/service-icons` come from the
+[Google Calendar icon](https://ssl.gstatic.com/calendar/images/dynamiclogo_2020q4/calendar_31_2x.png),
+[Google Ads](https://www.gstatic.com/images/branding/product/2x/ads_48dp.png),
+[Google Business Profile](https://www.gstatic.com/images/branding/product/2x/google_my_business_48dp.png),
+[YouTube](https://www.gstatic.com/images/branding/product/2x/youtube_48dp.png) and the
+[X toolkit](https://about.x.com/en/who-we-are/brand-toolkit). Use original artwork
+beside product names, following [Google's guidance](https://about.google/brand-resource-center/guidance/apis/).
+Use generic feature icons when permission for this placement is unclear.
+
 ## Building a flow
 
 Declare a staff Agentic Flow widget with this reference. Use section `all` for a complete
