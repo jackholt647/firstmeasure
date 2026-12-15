@@ -25945,14 +25945,26 @@
     "status_expired": "Expired",
     "kind_oauth": "Connected app",
     "revoke": "Revoke",
-    "revoke_confirm_title": "Revoke “{name}”?",
+    "revoke_confirm_title": {
+      "message": "Revoke “{name}”?",
+      "format": "icu"
+    },
     "revoke_confirm_text": "Anything using this key stops working at its next request. This cannot be undone.",
-    "revoke_confirm_other": "This connection belongs to {person}. Anything using it stops working at its next request. This cannot be undone.",
+    "revoke_confirm_other": {
+      "message": "This connection belongs to {person}. Anything using it stops working at its next request. This cannot be undone.",
+      "format": "icu"
+    },
     "revoke_yes": "Revoke key",
     "cancel": "Cancel",
-    "revoked_toast": "“{name}” was revoked.",
+    "revoked_toast": {
+      "message": "“{name}” was revoked.",
+      "format": "icu"
+    },
     "revoke_failed": "The key could not be revoked. Try again.",
-    "show_inactive": "Show revoked and expired ({count})",
+    "show_inactive": {
+      "message": "Show revoked and expired ({count})",
+      "format": "icu"
+    },
     "hide_inactive": "Hide revoked and expired",
     "apps_title": "Connected apps",
     "apps_text": "Apps you connect with a “Connect” button, like claude.ai or ChatGPT, will appear here too. Until then, use a key.",
@@ -25975,7 +25987,10 @@
     "form_creating": "Creating…",
     "form_name_required": "Give the key a name.",
     "create_failed": "The key could not be made. Try again.",
-    "created_title": "Your key for “{name}”",
+    "created_title": {
+      "message": "Your key for “{name}”",
+      "format": "icu"
+    },
     "created_once": "Copy it now. For your security it is shown only this once; if you lose it, revoke it and make a new one.",
     "key_label": "API key",
     "copy": "Copy",
@@ -25983,7 +25998,10 @@
     "copy_failed": "Select the text and copy it.",
     "setup_other": "Other setups",
     "done": "Done",
-    "expires_on": "Expires {date}",
+    "expires_on": {
+      "message": "Expires {date}",
+      "format": "icu"
+    },
     "client_other": "Other",
     "setup_claude_code": "Claude Code",
     "setup_claude_code_1": "Run this in a terminal. Add --scope user to use FirstMate in every project.",
