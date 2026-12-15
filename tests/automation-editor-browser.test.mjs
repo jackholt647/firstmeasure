@@ -430,21 +430,30 @@ test('lead routing: the default alone, "Add a condition" with the source\'s fiel
   await routingPage({ width: 1280, height: 900 }, async (page, api, log) => {
     await mountRouting(page);
     await page.waitForSelector('#popover [data-ae-summary]');
-    assert.equal(await summaryText(page).then((t) => t.split('\n').slice(1).join(' ')), 'New leads from Free inspection web form go to Sales › Appointment.');
+    assert.equal(await summaryText(page), 'New leads from Free inspection web form go to Sales › Appointment.');
+    // One sentence, no card repeating it: "Goes to [Sales] › [Appointment]", with "Add a condition" under it.
+    assert.equal(await page.locator('#popover .fmae-summary').count(), 0, 'no summary card');
+    assert.equal(await page.locator('#popover [data-ae-r-default] .fmae-word').first().innerText(), 'Goes to');
+    const lineBox = await page.locator('#popover [data-ae-r-default]').boundingBox(), addBox = await page.locator('#popover [data-ae-r-branch-add]').boundingBox();
+    assert.ok(addBox.y > lineBox.y, '"Add a condition" under the sentence');
+    const pill = await page.locator('#popover [data-ae-r-pipeline="default"]').evaluate((n) => { const cs = getComputedStyle(n); return { h: n.getBoundingClientRect().height, r: parseFloat(cs.borderTopLeftRadius) }; });
+    assert.ok(pill.h <= 26 && pill.r >= 12, `pill-shaped and low (${JSON.stringify(pill)})`);
     assert.equal(await page.locator('#popover [data-ae-r-branch]').count(), 0, 'simple: the default only');
     assert.ok(await page.locator('#popover [data-ae-r-default-shared]').count(), 'the organization\'s default, said so');
     assert.equal(await page.locator('#popover [data-ae-save]').isDisabled(), true, 'nothing to save yet');
     await shot(page, 'routing-simple');
     await page.click('#popover [data-ae-r-branch-add]');
     const chips = page.locator('#popover [data-ae-r-fields="0"] [data-ae-r-add]');
-    assert.deepEqual((await chips.allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim()), ['Roof age 25, 12', 'Insurance claim', 'Source kind web_form', 'Tags storm, hail']);
+    assert.deepEqual((await chips.allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim()), ['Roof age 25', 'Insurance claim', 'Source kind web_form', 'Tags storm']);
     await chips.filter({ hasText: 'Roof age' }).click();
     assert.equal(await page.inputValue('#popover [data-ae-r-op="0.0"]'), 'greater_than');
     await page.fill('#popover input[data-ae-r-value="0.0"]', '20');
     await page.selectOption('#popover [data-ae-r-pipeline="0"]', 'tpl_insurance');
     assert.equal(await page.inputValue('#popover [data-ae-r-stage="0"]'), 'inspection');
     assert.match(await summaryText(page), /New leads from Free inspection web form go to Sales › Appointment\.\nIf roof age is over 20 years, they go to Insurance claim › Inspection\./);
-    assert.match(await page.locator('#popover [data-ae-r-default]').innerText(), /Otherwise go to/);
+    assert.match(await page.locator('#popover [data-ae-r-default] .fmae-word').first().innerText(), /Otherwise goes to/);
+    assert.equal(await page.locator('#popover [data-ae-r-branch="0"] .fmae-route-line .fmae-word').first().innerText(), 'When');
+    assert.equal(await page.locator('#popover [data-ae-r-fields="0"]').count(), 0, 'the field chips put away once the branch is set');
     await shot(page, 'routing-condition');
     await page.click('#popover [data-ae-save]');
     await page.waitForSelector('#popover [data-ae-saved]');
@@ -483,6 +492,7 @@ test('lead routing: conditions of each kind, order, an empty value stops the sav
     assert.match(await summaryText(page), /If source kind is call, they stay new leads\./i);
     await page.click('#popover [data-ae-r-up="1"]');
     assert.match(await page.locator('#popover [data-ae-r-branch="0"]').innerText(), /Source kind/);
+    await page.click('#popover [data-ae-r-and="1"]');
     await page.locator('#popover [data-ae-r-fields="1"] [data-ae-r-add]').filter({ hasText: 'Roof age' }).click();
     await page.fill('#popover input[data-ae-r-value="1.2"]', '');
     await page.click('#popover [data-ae-save]');
@@ -595,8 +605,12 @@ test('lead routing: what happens next (the organization rules on lead.received f
   await routingPage({ width: 1280, height: 900 }, async (page) => {
     await mountRouting(page);
     await page.waitForSelector('#popover [data-ae-r-next]');
-    const items = (await page.locator('#popover [data-ae-r-open]').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
-    assert.deepEqual(items, ['Assign web leads to Dana When a new lead arrives: Assign it to Dana', 'When a new lead arrives: Tag it storm off Every source']);
+    const items = (await page.locator('#popover [data-ae-r-toggle]').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
+    assert.deepEqual(items, ['Assign web leads to Dana', 'When a new lead arrives: Tag it storm off every source'], 'one line each');
+    for (const row of await page.locator('#popover [data-ae-r-toggle]').all()) assert.ok((await row.boundingBox()).height < 34, 'one line');
+    assert.equal(await page.locator('#popover [data-ae-r-open]').count(), 0, 'the detail behind a click');
+    await page.click('#popover [data-ae-r-toggle="A-X1"]');
+    assert.match(await page.locator('#popover [data-ae-r-rule="A-X1"] .fmae-next-more').innerText(), /When a new lead arrives: Assign it to Dana/);
     await shot(page, 'routing-next');
     // By default it opens the editor by ref, over the page.
     await page.click('#popover [data-ae-r-open="A-X1"]');
@@ -610,6 +624,7 @@ test('lead routing: what happens next (the organization rules on lead.received f
       window.FirstMateAutomationEditor.mount(host, { organizationId: 'org_test', compact: true, agent: false, target: { source_id: 'src_free' }, onOpenAutomation: (ref) => window.__opened.push(ref) });
     });
     await page.waitForSelector('#popover [data-ae-r-next]');
+    await page.click('#popover [data-ae-r-toggle="A-T2"]');
     await page.click('#popover [data-ae-r-open="A-T2"]');
     assert.deepEqual(await page.evaluate(() => window.__opened), ['A-T2'], 'a host opens it its own way');
     assert.equal(await page.locator('.fmae-overlay').count(), 0);

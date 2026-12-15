@@ -235,7 +235,29 @@
 .fmae-next-item:hover,.fmae-next-item:focus-visible{border-color:var(--ae-accent-c);outline:none}
 .fmae-next-title{font-weight:600}
 .fmae-next-words{flex-basis:100%;color:var(--ae-muted-c);line-height:1.4}
-.fmae-next-badge{margin-left:auto;font-size:11px;color:var(--ae-muted-c);border:1px solid var(--ae-line-c);border-radius:999px;padding:1px 7px}
+.fmae-next-badge{flex:none;font-size:11px;color:var(--ae-muted-c);border:1px solid var(--ae-line-c);border-radius:999px;padding:0 7px;line-height:17px}
+/* Routing as one sentence: "When [field] [is] [value], goes to [Sales] › [Appointment]", pills inline. */
+.fmae-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.fmae-route-line{display:flex;flex-wrap:wrap;align-items:center;gap:5px 6px;font-size:13px;line-height:24px}
+.fmae-route-line .fmae-word{color:var(--ae-muted-c)}
+.fmae .fmae-route-line select,.fmae .fmae-route-line input{appearance:none;-webkit-appearance:none;field-sizing:content;width:auto;max-width:100%;min-width:0;height:24px;padding:0 9px;border-radius:999px;font-size:12.5px;font-weight:600;line-height:22px;color:var(--ae-accent-c);background-color:color-mix(in srgb,var(--ae-accent-c) 8%,var(--ae-surface-c));border:1px solid color-mix(in srgb,var(--ae-accent-c) 28%,var(--ae-line-c))}
+.fmae .fmae-route-line select{padding-right:21px;cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23667085' stroke-width='1.6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 8px center}
+.fmae .fmae-route-line input,.fmae .fmae-route-line .fmae-cond input[type=text],.fmae .fmae-route-line .fmae-cond input[type=number],.fmae .fmae-route-line .fmae-cond input[type=date]{flex:none;min-width:48px;font-weight:500;color:var(--ae-text-c)}
+@supports not (field-sizing:content){.fmae .fmae-route-line input{width:96px}.fmae .fmae-route-line input[type=number]{width:64px}}
+.fmae-route-line .fmae-cond{display:contents}
+.fmae-route-line .fmae-cond-field{font-weight:600;padding:0;border:0;background:none;font-size:13px}
+.fmae-route-tools{display:inline-flex;margin-left:auto}
+.fmae .fmae-route-line .fmae-btn.is-small{padding:2px 5px;font-size:11.5px}
+.fmae-link{all:unset;cursor:pointer;font-size:12.5px;font-weight:600;color:var(--ae-accent-c);display:inline-flex;align-items:center;gap:5px}
+.fmae-link:focus-visible{outline:2px solid var(--ae-accent-c);border-radius:4px}
+.fmae-tag{font-size:11px;color:var(--ae-muted-c);border:1px solid var(--ae-line-c);border-radius:999px;padding:0 7px;line-height:17px}
+.fmae.is-routing .fmae-branches{gap:10px}
+.fmae.is-routing .fmae-branch{border:0;border-left:2px solid var(--ae-line-c);border-radius:0;padding:0 0 0 10px;gap:6px;background:transparent}
+.fmae.is-routing .fmae-chip{padding:3px 9px;font-size:12px}
+.fmae-next-item{flex-wrap:nowrap;align-items:center;padding:5px 10px;gap:8px}
+.fmae-next-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fmae-next-more{display:flex;align-items:flex-start;gap:8px;padding:4px 10px 2px;font-size:12px;color:var(--ae-muted-c);line-height:1.4}
+.fmae-next-more span{flex:1}
 .fmae .fam-marks i{color:var(--ae-accent-c)}
 .fmae-summary>.fam-marks{display:inline-flex;gap:4px;font-size:13px}
 /* Compact (a popover beside a board, about 360-420 px): the form alone, tighter. */
@@ -718,6 +740,7 @@
     const sourceId = text(obj(options.target).source_id);
     const state = { model: null, templates: [], fields: [], rules: [], source: { id: sourceId, name: '' }, revision: 0, routingOn: true, read: null,
       draft: null, original: '', advanced: false, readOnly: options.readOnly === true, denied: false, ask: null, note: '', error: '', saving: false, saved: false, destroyed: false };
+    Object.assign(state, { picking: null, openRule: null, moreFields: false });
     el.classList.add('fmae', 'is-routing');
     if (options.compact === true) el.classList.add('is-compact');
     applyStyle(el, options.style);
@@ -787,18 +810,22 @@
       }
       return lines;
     }
-    function summaryHtml(){
+    // The sentence the form reads as: shown when it cannot be changed, otherwise kept for screen readers (the visible
+    // form is the same sentence, with its parts as pills).
+    function summaryHtml(visible){
+      const lines = summaryLines().map((line) => `<p>${esc(line)}</p>`).join('');
+      if (!visible) return `<div class="fmae-sr" data-ae-summary>${lines}</div>`;
       const mark = '<span class="fam-marks" aria-hidden="true"><i class="fas fa-arrow-right-to-bracket"></i><i class="fas fa-route"></i></span>';
-      return `<div class="fmae-summary" data-ae-summary>${mark}<div class="fmae-summary-text"><strong>${esc(sourceName())}</strong>${summaryLines().map((line) => `<p>${esc(line)}</p>`).join('')}</div></div>`;
+      return `<div class="fmae-summary" data-ae-summary>${mark}<div class="fmae-summary-text">${lines}</div></div>`;
     }
 
     // ---- Drawing ----
     function placeHtml(p, at){
       const pipelineOptions = pipelines().map((t) => `<option value="${esc(t.id)}" ${p.entry === 'scope' && t.id === p.template_id ? 'selected' : ''}>${esc(t.name || t.id)}</option>`).join('');
-      const stay = `<option value="__unscoped" ${p.entry === 'unscoped' ? 'selected' : ''}>${esc(L('ae_r_stay_option', 'Stay a new {lead}', { lead: words.lead() }))}</option>`;
+      const stay = `<option value="__unscoped" ${p.entry === 'unscoped' ? 'selected' : ''}>${esc(L('ae_r_stay_new', 'New {leads}', { leads: words.leads() }))}</option>`;
       const stages = p.entry === 'scope' ? stagesOf(p.template_id) : [];
       const stageSelect = stages.length ? `<select data-ae-r-stage="${at}" aria-label="${esc(L('ae_stage', 'Stage'))}">${stages.map((s, i) => `<option value="${esc(s.id)}" ${text(s.id) === p.stage_id || (!p.stage_id && i === 0) ? 'selected' : ''}>${esc(s.title)}</option>`).join('')}</select>` : '';
-      return `<select data-ae-r-pipeline="${at}" aria-label="${esc(L('ae_pipeline', 'Pipeline'))}">${pipelineOptions}${stay}</select>${stageSelect}`;
+      return `<select data-ae-r-pipeline="${at}" aria-label="${esc(L('ae_pipeline', 'Pipeline'))}">${pipelineOptions}${stay}</select>${stageSelect ? `<span class="fmae-word" aria-hidden="true">›</span>${stageSelect}` : ''}`;
     }
     function valueHtml(c, i, k){
       const f = fieldOf(c.field), kind = routeKind(f), at = `${i}.${k}`;
@@ -815,27 +842,25 @@
       const ranked = rankRouteFields(state.fields), rest = Math.max(0, ranked.length - ROUTE_FIELDS_FIRST);
       const shown = state.moreFields || rest <= 1 ? ranked : ranked.slice(0, ROUTE_FIELDS_FIRST);
       const toggle = rest > 1 ? `<button type="button" class="fmae-chip fmae-chip-more" data-ae-r-more="${i}" aria-expanded="${state.moreFields ? 'true' : 'false'}">${esc(state.moreFields ? L('ae_r_fewer_fields', 'Fewer fields') : L('ae_r_more_fields', 'More fields ({count})', { count: rest }))}</button>` : '';
-      return `<div><p class="fmae-chips-label">${esc(L('ae_r_check', 'Check'))}</p><div class="fmae-chips" data-ae-r-fields="${i}">${shown.map((f) => {
-        const samples = routeKind(f) === 'boolean' ? [] : arr(f.samples).map(String).filter(Boolean).slice(0, 2).map((v) => v.length > 24 ? `${v.slice(0, 23)}…` : v);
+      return `<div><p class="fmae-chips-label">${esc(L('ae_r_pick', 'When this is true'))}</p><div class="fmae-chips" data-ae-r-fields="${i}">${shown.map((f) => {
+        const samples = routeKind(f) === 'boolean' ? [] : arr(f.samples).map(String).filter(Boolean).slice(0, 1).map((v) => v.length > 20 ? `${v.slice(0, 19)}…` : v);
         return `<button type="button" class="fmae-chip" data-ae-r-add="${i}" data-ae-r-path="${esc(f.path)}">${esc(f.label || f.path)}${samples.length ? ` <span class="fmae-sample">${esc(samples.join(', '))}</span>` : ''}</button>`;
       }).join('')}${toggle}</div></div>`;
     }
     const othersWords = (b) => b.others.includes('*') ? L('ae_r_shared_all', 'This rule routes every source.') : L('ae_r_shared_some', 'This rule also routes {names}.', { names: b.others.join(', ') || L('ae_r_other_sources', 'other sources') });
     function branchHtml(b, i){
-      const count = state.draft.branches.length;
-      const conditions = b.formula.conditions.map((c, k) => {
+      const count = state.draft.branches.length, conds = b.formula.conditions;
+      const joiner = `<span class="fmae-word">${esc(b.formula.match === 'any' ? L('ae_r_or', 'or') : L('ae_r_and', 'and'))}</span>`;
+      const conditions = conds.map((c, k) => {
         const f = fieldOf(c.field), ops = ROUTE_OPERATORS[routeKind(f)].includes(c.operator) ? ROUTE_OPERATORS[routeKind(f)] : [c.operator, ...ROUTE_OPERATORS[routeKind(f)]];
-        return `<div class="fmae-cond" data-ae-r-cond="${i}.${k}"><span class="fmae-cond-field">${esc(f.label || c.field)}</span><select data-ae-r-op="${i}.${k}" aria-label="${esc(L('ae_r_op', 'How'))}">${ops.map((op) => `<option value="${op}" ${op === c.operator ? 'selected' : ''}>${esc(operatorLabel(op))}</option>`).join('')}</select>${valueHtml(c, i, k)}<button type="button" class="fmae-btn is-small is-ghost" data-ae-r-drop="${i}.${k}" aria-label="${esc(L('ae_r_drop', 'Remove this condition'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>`;
-      }).join('');
-      return `<li class="fmae-branch" data-ae-r-branch="${i}">
-        <div class="fmae-branch-head"><span>${esc(b.formula.conditions.length > 1 ? (b.formula.match === 'any' ? L('ae_r_if_any', 'If any of these') : L('ae_r_if_all', 'If all of these')) : L('ae_r_if', 'If'))}</span>${b.title ? `<span class="fmae-note">${esc(b.title)}</span>` : ''}
-          <span class="fmae-grow"></span>
-          ${i > 0 ? `<button type="button" class="fmae-btn is-small is-ghost" data-ae-r-up="${i}" aria-label="${esc(L('ae_r_up', 'Check this one earlier'))}"><i class="fas fa-arrow-up" aria-hidden="true"></i></button>` : ''}
-          ${i < count - 1 ? `<button type="button" class="fmae-btn is-small is-ghost" data-ae-r-down="${i}" aria-label="${esc(L('ae_r_down', 'Check this one later'))}"><i class="fas fa-arrow-down" aria-hidden="true"></i></button>` : ''}
-          <button type="button" class="fmae-btn is-small is-ghost" data-ae-r-remove="${i}" aria-label="${esc(L('ae_r_remove', 'Remove this branch'))}"><i class="fas fa-trash-can" aria-hidden="true"></i></button></div>
-        ${conditions}
-        ${fieldChipsHtml(i)}
-        <div class="fmae-route-go"><span>${esc(L('ae_r_then', 'Then go to'))}</span>${placeHtml(b, i)}</div>
+        return `<span class="fmae-cond" data-ae-r-cond="${i}.${k}"><span class="fmae-cond-field">${esc(f.label || c.field)}</span><select data-ae-r-op="${i}.${k}" aria-label="${esc(L('ae_r_op', 'How'))}">${ops.map((op) => `<option value="${op}" ${op === c.operator ? 'selected' : ''}>${esc(operatorLabel(op))}</option>`).join('')}</select>${valueHtml(c, i, k)}<button type="button" class="fmae-btn is-small is-ghost" data-ae-r-drop="${i}.${k}" aria-label="${esc(L('ae_r_drop', 'Remove this condition'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></span>`;
+      }).join(joiner);
+      const picking = !conds.length || state.picking === i;
+      const tools = `<span class="fmae-route-tools">${i > 0 ? `<button type="button" class="fmae-btn is-small is-ghost" data-ae-r-up="${i}" aria-label="${esc(L('ae_r_up', 'Check this one earlier'))}"><i class="fas fa-arrow-up" aria-hidden="true"></i></button>` : ''}${i < count - 1 ? `<button type="button" class="fmae-btn is-small is-ghost" data-ae-r-down="${i}" aria-label="${esc(L('ae_r_down', 'Check this one later'))}"><i class="fas fa-arrow-down" aria-hidden="true"></i></button>` : ''}<button type="button" class="fmae-btn is-small is-ghost" data-ae-r-remove="${i}" aria-label="${esc(L('ae_r_remove', 'Remove this branch'))}"><i class="fas fa-trash-can" aria-hidden="true"></i></button></span>`;
+      return `<li class="fmae-branch" data-ae-r-branch="${i}"${b.title ? ` title="${esc(b.title)}"` : ''}>
+        <div class="fmae-route-line"><span class="fmae-word">${esc(L('ae_r_when', 'When'))}</span>${conditions || `<span class="fmae-word">…</span>`}${conds.length && !picking ? `<button type="button" class="fmae-link" data-ae-r-and="${i}"><i class="fas fa-plus" aria-hidden="true"></i>${esc(L('ae_r_and', 'and'))}</button>` : ''}</div>
+        <div class="fmae-route-line"><span class="fmae-word">${esc(L('ae_r_goes_lower', 'goes to'))}</span>${placeHtml(b, i)}${tools}</div>
+        ${picking ? fieldChipsHtml(i) : ''}
         ${b.shared ? `<div class="fmae-shared" data-ae-r-shared="${i}"><i class="fas fa-link" aria-hidden="true"></i><span class="fmae-grow">${esc(othersWords(b))} ${esc(L('ae_r_shared_change', 'Changing it here gives this source its own copy.'))}</span></div>` : ''}
       </li>`;
     }
@@ -850,10 +875,11 @@
     /** The organization rules that run next for these leads (assign, tag, tell someone), each opening by its ref. */
     function nextHtml(){
       if (!state.rules.length) return '';
-      return `<div data-ae-r-next><p class="fmae-chips-label">${esc(L('ae_r_next', 'Then, for every new {lead} from here', { lead: words.lead() }))}</p><ul class="fmae-next">${state.rules.map((r) => {
+      return `<div data-ae-r-next><p class="fmae-chips-label">${esc(L('ae_r_then_label', 'Then'))}</p><ul class="fmae-next">${state.rules.map((r) => {
         const w = obj(r.words), then = arr(w.then).length ? arr(w.then) : arr(r.then);
         const line = [text(w.when || r.when), then.map(text).filter(Boolean).join('; ')].filter(Boolean).join(': ');
-        return `<li><button type="button" class="fmae-next-item" data-ae-r-open="${esc(r.ref)}"><span class="fmae-next-title">${esc(text(r.title) || line || r.ref)}${r.enabled === false ? ` <span class="fmae-sample">${esc(L('ae_off', 'off'))}</span>` : ''}</span>${line && text(r.title) ? `<span class="fmae-next-words">${esc(line)}</span>` : ''}${text(r.match) === 'every_source' ? `<span class="fmae-next-badge">${esc(L('ae_r_every_source', 'Every source'))}</span>` : ''}</button></li>`;
+        const open = state.openRule === r.ref;
+        return `<li data-ae-r-rule="${esc(r.ref)}"><button type="button" class="fmae-next-item" data-ae-r-toggle="${esc(r.ref)}" aria-expanded="${open ? 'true' : 'false'}"><span class="fmae-next-title">${esc(text(r.title) || line || r.ref)}</span>${r.enabled === false ? `<span class="fmae-tag">${esc(L('ae_off', 'off'))}</span>` : ''}${text(r.match) === 'every_source' ? `<span class="fmae-next-badge">${esc(L('ae_r_every_source_tag', 'every source'))}</span>` : ''}<i class="fas fa-chevron-${open ? 'up' : 'down'}" aria-hidden="true" style="font-size:10px;color:var(--ae-muted-c)"></i></button>${open ? `<div class="fmae-next-more"><span>${esc(line || text(r.title))}</span><button type="button" class="fmae-link" data-ae-r-open="${esc(r.ref)}">${esc(L('ae_r_open', 'Open'))}</button></div>` : ''}</li>`;
       }).join('')}</ul></div>`;
     }
     const isDirty = () => JSON.stringify(routingBody(state.draft)) !== state.original;
@@ -861,14 +887,13 @@
       if (state.destroyed) return;
       if (state.denied) { el.innerHTML = `<p class="fmae-readonly" data-ae-readonly><i class="fas fa-lock" aria-hidden="true"></i>${esc(L('ae_r_denied', 'Where new {leads} go is set by people with company settings access.', { leads: words.leads() }))}</p>`; return; }
       const d = state.draft;
-      if (state.readOnly) { el.innerHTML = `${summaryHtml()}<p class="fmae-readonly" data-ae-readonly><i class="fas fa-lock" aria-hidden="true"></i>${esc(L('ae_read_only', 'You can see this automation. Changing it needs company settings access.'))}</p>`; return; }
+      if (state.readOnly) { el.innerHTML = `${summaryHtml(true)}<p class="fmae-readonly" data-ae-readonly><i class="fas fa-lock" aria-hidden="true"></i>${esc(L('ae_read_only', 'You can see this automation. Changing it needs company settings access.'))}</p>`; return; }
       const dirty = isDirty();
       el.innerHTML = `${summaryHtml()}
         ${state.routingOn ? '' : `<p class="fmae-note" data-ae-r-off><i class="fas fa-circle-info" aria-hidden="true"></i> ${esc(L('ae_r_off', 'Lead routing rules are off for your company, so only the default applies until they are turned on in Settings › Lead routing.'))}</p>`}
         ${state.advanced ? `<ol class="fmae-branches" data-ae-r-branches>${d.branches.map(branchHtml).join('')}</ol>` : ''}
-        <div class="fmae-row"><button type="button" class="fmae-btn is-small" data-ae-r-branch-add><i class="fas fa-plus" aria-hidden="true"></i>${esc(state.advanced ? L('ae_r_add_branch', 'Add a branch') : L('ae_r_add_condition', 'Add a condition'))}</button></div>
-        <div class="fmae-route-go" data-ae-r-default><span>${esc(state.advanced ? L('ae_r_otherwise', 'Otherwise go to') : L('ae_r_go', 'New {leads} go to', { leads: words.leads() }))}</span>${placeHtml(d.default, 'default')}</div>
-        ${!d.default.own ? `<p class="fmae-note" data-ae-r-default-shared>${esc(L('ae_r_default_org', 'This is your company’s default for every source. Changing it here sets this source’s own.'))}</p>` : ''}
+        <div class="fmae-route-line" data-ae-r-default><span class="fmae-word">${esc(state.advanced ? L('ae_r_otherwise_goes', 'Otherwise goes to') : L('ae_r_goes', 'Goes to'))}</span>${placeHtml(d.default, 'default')}${!d.default.own ? `<span class="fmae-tag" data-ae-r-default-shared title="${esc(L('ae_r_default_org', 'This is your company’s default for every source. Changing it here sets this source’s own.'))}">${esc(L('ae_r_company_default', 'company default'))}</span>` : ''}</div>
+        <div><button type="button" class="fmae-link" data-ae-r-branch-add><i class="fas fa-plus" aria-hidden="true"></i>${esc(L('ae_r_add_condition', 'Add a condition'))}</button></div>
         ${nextHtml()}
         ${state.note ? `<p class="fmae-note" data-ae-note><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(state.note)}</p>` : ''}
         ${state.error ? `<p class="fmae-error" role="alert" data-ae-error>${esc(state.error)}</p>` : ''}
@@ -892,13 +917,15 @@
       else if (t.dataset.aeROp !== undefined) { const c = condAt(t.dataset.aeROp); if (c) { c.operator = t.value; if (NO_VALUE.has(c.operator)) c.value = ''; } }
       else if (t.dataset.aeRValue !== undefined && t.tagName === 'SELECT') { const c = condAt(t.dataset.aeRValue); if (c) c.value = routeKind(fieldOf(c.field)) === 'boolean' ? t.value === 'true' : t.value; touched(); redrawSummary(); return; }
       else return;
-      touched(); draw();
+      state.picking = null; touched(); draw();
     });
     el.addEventListener('click', (event) => {
       const t = event.target.closest('button'); if (!t || !el.contains(t) || !state.draft || t.disabled) return;
       const d = state.draft;
       if (t.dataset.aeRMore !== undefined) { state.moreFields = !state.moreFields; draw(); el.querySelector(`[data-ae-r-more="${t.dataset.aeRMore}"]`)?.focus?.(); return; }
-      if (t.matches('[data-ae-r-branch-add]')) { d.branches.push({ id: `new_${shortId()}`, rule_id: '', title: '', description: '', enabled: true, formula: { match: 'all', conditions: [] }, entry: d.default.entry, template_id: d.default.template_id, stage_id: d.default.stage_id, shared: false, others: [], original: '' }); state.advanced = true; }
+      if (t.dataset.aeRToggle !== undefined) { state.openRule = state.openRule === t.dataset.aeRToggle ? null : t.dataset.aeRToggle; draw(); el.querySelector(`[data-ae-r-toggle="${t.dataset.aeRToggle}"]`)?.focus?.(); return; }
+      if (t.dataset.aeRAnd !== undefined) { state.picking = Number(t.dataset.aeRAnd); draw(); el.querySelector(`[data-ae-r-fields="${t.dataset.aeRAnd}"] [data-ae-r-add]`)?.focus?.(); return; }
+      if (t.matches('[data-ae-r-branch-add]')) { state.picking = d.branches.length; d.branches.push({ id: `new_${shortId()}`, rule_id: '', title: '', description: '', enabled: true, formula: { match: 'all', conditions: [] }, entry: d.default.entry, template_id: d.default.template_id, stage_id: d.default.stage_id, shared: false, others: [], original: '' }); state.advanced = true; }
       else if (t.dataset.aeRAdd !== undefined) {
         const b = d.branches[Number(t.dataset.aeRAdd)], f = fieldOf(t.dataset.aeRPath), kind = routeKind(f); if (!b) return;
         const sample = arr(f.samples)[0];
@@ -907,9 +934,9 @@
         b.formula.conditions.push({ field: f.path, operator: ROUTE_OPERATORS[kind][0], value: kind === 'boolean' ? true : kind === 'number' ? (Number.isFinite(Number(sample)) && text(sample) !== '' ? Number(sample) : '') : arr(f.options).length ? text(arr(f.options)[0]?.value ?? arr(f.options)[0]) : (sample ?? '') });
       }
       else if (t.dataset.aeRDrop !== undefined) { const [i, k] = t.dataset.aeRDrop.split('.').map(Number); d.branches[i]?.formula.conditions.splice(k, 1); }
-      else if (t.dataset.aeRRemove !== undefined) { d.branches.splice(Number(t.dataset.aeRRemove), 1); if (!d.branches.length) state.advanced = false; }
-      else if (t.dataset.aeRUp !== undefined) { const i = Number(t.dataset.aeRUp); [d.branches[i - 1], d.branches[i]] = [d.branches[i], d.branches[i - 1]]; }
-      else if (t.dataset.aeRDown !== undefined) { const i = Number(t.dataset.aeRDown); [d.branches[i + 1], d.branches[i]] = [d.branches[i], d.branches[i + 1]]; }
+      else if (t.dataset.aeRRemove !== undefined) { d.branches.splice(Number(t.dataset.aeRRemove), 1); state.picking = null; if (!d.branches.length) state.advanced = false; }
+      else if (t.dataset.aeRUp !== undefined) { state.picking = null; const i = Number(t.dataset.aeRUp); [d.branches[i - 1], d.branches[i]] = [d.branches[i], d.branches[i - 1]]; }
+      else if (t.dataset.aeRDown !== undefined) { state.picking = null; const i = Number(t.dataset.aeRDown); [d.branches[i + 1], d.branches[i]] = [d.branches[i], d.branches[i + 1]]; }
       else if (t.dataset.aeROpen) {
         const ref = t.dataset.aeROpen;
         if (typeof options.onOpenAutomation === 'function') options.onOpenAutomation(ref);
@@ -921,7 +948,7 @@
       else if (t.matches('[data-ae-save]')) { save(false); return; }
       else return;
       touched(); draw();
-      if (t.dataset.aeRAdd !== undefined) el.querySelector(`[data-ae-r-branch="${t.dataset.aeRAdd}"] .fmae-cond:last-of-type [data-ae-r-value]`)?.focus?.();
+      if (t.dataset.aeRAdd !== undefined) [...el.querySelectorAll(`[data-ae-r-branch="${t.dataset.aeRAdd}"] .fmae-cond [data-ae-r-value]`)].pop()?.focus?.();
     });
     async function save(split){
       const problem = routingProblem(state.draft);
