@@ -996,6 +996,45 @@ test('the pipeline boards: edit mode', async () => {
     await page.waitForSelector('.crm-ov-ask', { state: 'detached', timeout: 5000 });
     assert.deepEqual(EDIT.restores.slice(restoresBefore), [{ version: current - 1, expected_revision: current }], 'restores that version');
     await page.waitForFunction(() => /Restored version/.test(document.querySelector('.crm-ov-toast')?.innerText || ''), null, { timeout: 5000 });
+    // Placing boards by hand: hold a stage's header and drop it under the next stage, in that stage's column.
+    await page.waitForTimeout(600);
+    const colOf = (key) => page.evaluate(([T, key]) => { const b = document.querySelector(`${T} .crm-ov-bseg[data-ov-level="0"] [data-ov-board="${key}"]`); const cols = [...document.querySelectorAll(`${T} .crm-ov-bseg[data-ov-level="0"] .crm-ov-bcol`)]; return b ? cols.indexOf(b.parentElement) : -1; }, [TILE, key]);
+    const keys = await page.locator(`${TILE} .crm-ov-bseg[data-ov-level="0"] .crm-ov-bd[data-ov-stage]`).evaluateAll((els) => els.map((e) => e.dataset.ovBoard));
+    const [moved, target] = [keys[0], keys[1]];
+    const from = await colOf(moved), into = await colOf(target);
+    assert.notEqual(from, into);
+    const h = await page.locator(`${TILE} [data-ov-board="${moved}"] .fm-stage-head`).boundingBox(), t = await page.locator(`${TILE} [data-ov-board="${target}"]`).boundingBox();
+    await page.mouse.move(h.x + 40, h.y + 8);
+    await page.mouse.down();
+    await page.waitForTimeout(260);
+    assert.equal(await page.locator('.crm-ov-ghost').count(), 1, 'the board lifts after a hold');
+    for (let i = 1; i <= 8; i++) { await page.mouse.move(h.x + 40 + (t.x + t.width / 2 - h.x - 40) * i / 8, h.y + 8 + (t.y + t.height - 10 - h.y - 8) * i / 8); await page.waitForTimeout(40); }
+    await page.waitForTimeout(500);
+    assert.equal(await page.locator(`${TILE} .is-drag-src`).count(), 1, 'the drop place is marked');
+    await shot(page, 'boards-drag');
+    await page.mouse.up();
+    await page.waitForTimeout(700);
+    assert.equal(await page.locator('.crm-ov-ghost').count(), 0);
+    const stagesWith = (key) => page.evaluate(([T, key]) => document.querySelector(`${T} .crm-ov-bseg[data-ov-level="0"] [data-ov-board="${key}"]`)?.parentElement.querySelectorAll(':scope > .crm-ov-bd[data-ov-stage]').length || 0, [TILE, key]);
+    assert.ok(await stagesWith(moved) >= 2, 'it sits in another stage\'s column');
+    const placedAt = await colOf(moved);
+    assert.equal(await page.locator(`${TILE} .crm-ov-pop`).count(), 0, 'a drag opens no popover');
+    // Kept as the widget's layout: a redraw (Board, then Overview again) keeps it.
+    await page.locator('.crm-head [data-layout="board"]').click();
+    await page.waitForSelector('.crm-board');
+    await page.locator('.crm-head [data-layout="overview"]').click();
+    await page.waitForSelector(`${TILE} .crm-ov-bd`, { timeout: 20000 });
+    await page.waitForTimeout(800);
+    assert.deepEqual([await colOf(moved), await stagesWith(moved) >= 2], [placedAt, true], 'the layout is kept');
+    // Ctrl+Z puts it back.
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.locator('body').press('Control+z');
+    await page.waitForTimeout(800);
+    assert.equal(await colOf(moved), from, 'undo puts it back');
+    // Edit mode is the widget's own and starts off when it is drawn again: on once more.
+    await page.locator(`${TILE} [data-fmd-menu]`).click();
+    await page.locator('.fmd-menu [role^="menuitem"]', { hasText: 'Edit pipeline' }).click();
+    await page.waitForSelector(`${TILE} [data-ov-edit="on"]`, { timeout: 3000 });
     // Off from the menu: the tools go, the boards stay.
     await page.locator(`${TILE} [data-fmd-menu]`).click();
     await page.locator('.fmd-menu [role^="menuitem"]', { hasText: 'Done editing' }).click();

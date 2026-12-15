@@ -651,6 +651,28 @@ in place asks and saves the same way. A failed save stays on the board in plain 
 and Cancel; the detail goes to the console, never a route or status. The automation editor asks the same question for its own saves. After any save the map is read again
 (`ctx.reloadMap`) and the boards glide to their new places. On a phone (below) the +s are always shown, at the rows' edges.
 
+#### Placing boards by hand
+
+Jack, 2026-12-15. In edit mode, pressing and holding a board's header (about 200 ms; with a mouse, moving it 5 px
+also starts) lifts the board: a copy follows the pointer and the level is drawn again with the board in the slot
+under the pointer, shown faded with a dashed outline, so the other boards glide aside and the arrows re-route live (the
+router's rule that no line passes through a board holds for any arrangement). The slots are above or below any board
+in a column, a new column between two columns (the pointer in the gutter) or after the last; sources may go in any
+column. Escape (or a cancelled pointer) puts it back; a short click is still the popover. A finger must hold before it
+moves (a move first is a scroll).
+
+The result is the Pipeline widget's own option, `options.layout[template_id] = { boardKey: { c, o } }` (column and
+order of every board on that level after the drop, keys without the level prefix: `st:<stage>`, `oc:<outcome>`, a
+source's key), written with the dashboard's `change` like any widget option and saved with the view (an unsaved view
+change until the person saves). `graphOf` applies it before the router plans: named boards go to their column and
+order, boards it does not name (added later) stay where the map puts them, and empty columns close up. **Reset layout**
+in the ⋯ menu (edit mode, when there is one) forgets it for the pipelines on screen. A placement and a reset join the
+undo stack as layout entries (the layout before and after; no server). The phone layout keeps the map's order.
+
+**Hand-off exits.** A hand-off board's `exits` (where that pipeline ends on this map: Lost, another hand-off, a
+stage) are drawn as arrows out of it in the destination's colour (an exit `via: "lost"` dashed, as manual moves are),
+so a hand-off placed under a stage shows where its leads go next.
+
 #### Undo and redo
 
 Jack, 2026-12-15. **Ctrl+Z** undoes the person's own last pipeline edit made in this overview and **Ctrl+Shift+Z** (or
