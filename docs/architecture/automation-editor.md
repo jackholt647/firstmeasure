@@ -58,27 +58,36 @@ compact form on the page is the one filled.
 
 `target: { source_id }` edits what happens to a new lead from one source, shown
 as one automation: the trigger (a new lead arrives from that source), ordered
-branches (if a condition, go to a pipeline and its entry stage, plus tags and an
-assignee where the source's routing takes them) and the default (otherwise).
-It reads and writes only through the CRM's per-source routing routes
-(`GET`/`PUT /v1/crm/organizations/:org/sources/:source/routing`, the PUT with
-the `expected_revision` it read, and `GET .../fields`), which are a view of the
+branches (if a condition, go to a pipeline and its entry stage, or stay a new
+lead) and the default (otherwise). It reads and writes only the CRM's
+per-source routing ([CRM overview](crm-overview.md), "Routing by source"):
+`GET`/`PUT /v1/crm/organizations/:org/sources/:source/routing`, the PUT with the
+`expected_revision` it read, and `GET .../fields`. That is a view of the
 organization's intake routing (`scopes/router.ts`); nothing here routes a lead.
+Routing cannot assign or tag a lead (those are organization rules on
+`lead.received`), so the form offers neither.
 
 - With no branches it is the default alone ("New leads go to"); "Add a
   condition" adds the first branch and the default becomes "Otherwise go to".
-- Conditions are on the source's own fields (form fields, `lead_source` data,
-  tags), offered as chips with sample values from recent leads; operators come
-  from the one condition contract (`work/conditions.ts`) by the field's type.
+- A branch's `when` is the one condition contract (`work/conditions.ts`,
+  `match: all`) without the source clause. Conditions are on the source's own
+  fields (form answers, `lead_source.*`, tags), offered as chips with sample
+  values from its recent leads; operators follow the field's type.
 - The summary reads like the others: "New leads from Free inspection web form go
-  to Sales › Appointment. If roof age is over 20 years, they go to Insurance
-  claim › Inspection."
-- A branch the server says other sources share (`shared_with`) asks to split it;
-  Save sends `split: [branch id]` and the server gives this source its own copy.
-- A 409 says someone else changed it; a 403 on reading shows who may change it.
-
-The agent does not fill routing (its fill tool makes automations), so routing
-opens as the form alone, also in a window.
+  to Sales › Appointment. If roof age is over 20, they go to Insurance claim ›
+  Inspection."
+- The organization's default is sent as `null` while it is unchanged; changing
+  it here gives the source its own default.
+- A branch other sources share says which. Changing or removing one asks first
+  ("Give this source its own copy?") and saves with `split: true`; a
+  `409 routing_rule_shared` from the server asks the same.
+- `409 routing_changed` says someone else changed it; a 403 on reading shows who
+  may change it; a `400` shows the server's first error.
+- The page's assistant fills it with `source_routing_fill`
+  (`crm/source-routing-agent.ts`): the form provides `ui_context.source_routing`
+  (`sr_source_id`, `sr_revision`, `sr_branches`, `sr_fields`, in short words) and
+  applies a `source_routing_draft` for its own source. Nothing is saved until
+  the person presses Save. It has no conversation of its own, also in a window.
 
 ## Opening at once
 
@@ -146,4 +155,5 @@ conversation subject and its access, the fill tool) and
 `tests/automation-editor-browser.test.mjs` (create with the agent, preset,
 push yes and no, edit by ref, read-only, form without the agent, phone tray,
 fast open, compact with the assistant's fill, lead routing read, edit and save,
-condition chips from fields, shared rules split, conflict and no access).
+condition chips from fields, the split ask and the server's 409s, no access,
+and the assistant's routing draft).

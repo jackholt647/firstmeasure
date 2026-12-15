@@ -629,6 +629,9 @@
   // ---- The agent around it: the agentic flow, or the form alone ----------------------------------------------------
 
   // ---- Lead routing: what happens to a new lead from one source (target.source_id) -------------------------------
+  // The CRM's per-source routing (crm/source-routing.ts, docs/architecture/crm-overview.md "Routing by source"): a view of
+  // intake routing. Branches run in order; `when` is the one condition contract without the source clause; `then` is a
+  // place. The default is the source's own catch-all rule, or the organization's (sent as null while unchanged).
   const ROUTE_OPERATORS = {
     text: ['equals', 'not_equals', 'contains', 'starts_with', 'is_present', 'is_missing'],
     number: ['greater_than', 'less_than', 'greater_or_equal', 'less_or_equal', 'equals'],
@@ -642,39 +645,56 @@
     equals: L('ae_op_equals', 'is'), not_equals: L('ae_op_not_equals', 'is not'), contains: L('ae_op_contains', 'contains'), not_contains: L('ae_op_not_contains', 'does not contain'),
     starts_with: L('ae_op_starts_with', 'starts with'), is_present: L('ae_op_is_present', 'has a value'), is_missing: L('ae_op_is_missing', 'is empty'),
     greater_than: L('ae_op_greater_than', 'is over'), less_than: L('ae_op_less_than', 'is under'), greater_or_equal: L('ae_op_greater_or_equal', 'is at least'), less_or_equal: L('ae_op_less_or_equal', 'is at most'),
-    before: L('ae_op_before', 'is before'), after: L('ae_op_after', 'is after')
+    before: L('ae_op_before', 'is before'), after: L('ae_op_after', 'is after'), in: L('ae_op_in', 'is any of'), not_in: L('ae_op_not_in', 'is none of')
   }[op] || op);
-  const routeKind = (field) => ROUTE_OPERATORS[text(field?.type)] ? text(field.type) : (arr(field?.options).length ? 'select' : 'text');
-  const routingPath = (orgId, sourceId, branchId, rest = 'routing') => v1(`crm/organizations/${enc(orgId)}/sources/${enc(sourceId)}/${rest}?branch_id=${enc(branchId || 'default')}`);
-  /** The routing as the form edits it: the default and the branches, each with its formula, where it goes and its extras. */
-  function routingDraft(answer){
-    const routing = obj(answer);
-    const place = (value) => { const v = obj(value); return { entry: text(v.entry) === 'unscoped' ? 'unscoped' : 'scope', template_id: text(v.template_id), stage_id: text(v.stage_id) }; };
+  const routeKind = (field) => text(field?.group) === 'tags' || text(field?.key) === 'tags' ? 'tags' : ROUTE_OPERATORS[text(field?.type)] ? text(field.type) : (arr(field?.options).length ? 'select' : 'text');
+  const routingPath = (orgId, sourceId, rest = 'routing') => v1(`crm/organizations/${enc(orgId)}/sources/${enc(sourceId)}/${rest}`);
+  const placeOf = (then) => { const t = obj(then); return { entry: text(t.entry) === 'unscoped' ? 'unscoped' : 'scope', template_id: text(t.template_id), stage_id: text(t.stage_id) }; };
+  const placeBody = (p) => p.entry === 'unscoped' ? { entry: 'unscoped' } : { entry: 'scope', template_id: p.template_id, ...(p.stage_id ? { stage_id: p.stage_id } : {}) };
+  const whenBody = (b) => b.formula.conditions.length ? { match: b.formula.match, rules: b.formula.conditions.map((c) => ({ field: c.field, operator: c.operator, ...(NO_VALUE.has(c.operator) ? {} : { value: c.value }) })) } : null;
+  const branchKey = (b) => JSON.stringify({ enabled: b.enabled, when: whenBody(b), then: placeBody(b) });
+  /**
+   * The routing as the form edits it, from the server's answer (`{ routing }` or the routing itself) or an agent's
+   * draft (the PUT body), keeping what the form already knew of shared rules (`known`, by rule id).
+   */
+  function routingDraft(answer, known = null){
+    const routing = obj(obj(answer).routing && !obj(answer).branches ? obj(answer).routing : answer);
+    const before = new Map(arr(known?.branches).map((b) => [b.rule_id, b]));
+    const branches = arr(routing.branches).map((b) => {
+      const was = before.get(text(b.rule_id));
+      const others = arr(b.other_sources).length ? arr(b.other_sources) : arr(was?.others);
+      const branch = {
+        id: text(b.rule_id) || `new_${shortId()}`, rule_id: text(b.rule_id), title: text(b.title ?? was?.title), description: text(b.description ?? was?.description), enabled: b.enabled !== false,
+        formula: { match: text(obj(b.when).match) === 'any' ? 'any' : 'all', conditions: arr(obj(b.when).rules).map((c) => ({ field: text(c.field), operator: text(c.operator) || 'equals', value: c.value ?? '' })) },
+        ...placeOf(b.then), shared: b.shared === true || (b.shared === undefined && was?.shared === true), others: others.map((o) => text(o?.id) === '*' ? '*' : text(o?.label || o?.id)).filter(Boolean)
+      };
+      branch.original = was?.original ?? (branch.rule_id ? branchKey(branch) : '');
+      return branch;
+    });
+    const d = routing.default;
+    const fromOrg = d === null ? true : text(obj(d).from) === 'organization';
+    const place = placeOf(d === null ? known?.default : obj(d).then);
+    const orgPlace = fromOrg && d !== null ? JSON.stringify(placeBody(place)) : known?.default?.orgPlace || '';
+    return { branches, default: { ...place, own: !fromOrg, orgPlace, rule_id: text(obj(d).rule_id) } };
+  }
+  /** What the server is sent. The default is null while it is still the organization's and unchanged. */
+  function routingBody(draft){
+    const d = draft.default, place = placeBody(d);
+    const keepOrg = !d.own && d.orgPlace === JSON.stringify(place);
     return {
-      default: { ...place(routing.default), shared: obj(routing.default).shared === true },
-      branches: arr(routing.branches).map((b) => ({
-        id: text(b.id) || `branch_${shortId()}`, title: text(b.title), description: text(b.description), enabled: b.enabled !== false,
-        formula: { match: text(obj(b.formula).match) === 'any' ? 'any' : 'all', conditions: arr(obj(b.formula).conditions).map((c) => ({ field: text(c.field), operator: text(c.operator) || 'equals', value: c.value ?? '' })) },
-        ...place(b), assignee_ids: arr(b.assignee_ids).map(text).filter(Boolean), tags: arr(b.tags).map(text).filter(Boolean), shared_with: arr(b.shared_with).map(text).filter(Boolean)
-      }))
+      branches: draft.branches.map((b) => ({ ...(b.rule_id ? { rule_id: b.rule_id } : {}), ...(b.title ? { title: b.title } : {}), ...(b.description ? { description: b.description } : {}), enabled: b.enabled, when: whenBody(b), then: placeBody(b) })),
+      default: keepOrg ? null : { then: place }
     };
   }
-  /** What the server is sent: no `shared` or `shared_with` (the server's to say), no extras the source does not take. */
-  function routingBody(draft, supports = {}){
-    const place = (p) => p.entry === 'unscoped' ? { entry: 'unscoped', template_id: '' } : { entry: 'scope', template_id: p.template_id, ...(p.stage_id ? { stage_id: p.stage_id } : {}) };
-    return {
-      default: place(draft.default),
-      branches: draft.branches.map((b) => ({
-        id: b.id, ...(b.title ? { title: b.title } : {}), ...(b.description ? { description: b.description } : {}), enabled: b.enabled,
-        formula: { match: b.formula.match, conditions: b.formula.conditions.map((c) => ({ field: c.field, operator: c.operator, ...(NO_VALUE.has(c.operator) ? {} : { value: c.value }) })) },
-        ...place(b), ...(supports.assignee ? { assignee_ids: b.assignee_ids } : {}), ...(supports.tags ? { tags: b.tags } : {})
-      }))
-    };
+  /** The shared rules this draft changes or leaves out (Save asks to split them first). */
+  function sharedChanges(draft, original){
+    const now = new Map(draft.branches.map((b) => [b.rule_id, b]));
+    return arr(original?.branches).filter((b) => b.shared && b.rule_id && (!now.has(b.rule_id) || branchKey(now.get(b.rule_id)) !== b.original));
   }
   /** Why it cannot be saved yet, or ''. */
   function routingProblem(draft){
     for (const [i, b] of draft.branches.entries()) {
-      if (!b.formula.conditions.length) return L('ae_r_no_condition', 'Branch {n} needs a condition: pick a field to check.', { n: i + 1 });
+      if (!b.formula.conditions.length && !b.rule_id) return L('ae_r_no_condition', 'Branch {n} needs a condition: pick a field to check.', { n: i + 1 });
       const empty = b.formula.conditions.find((c) => !NO_VALUE.has(c.operator) && text(Array.isArray(c.value) ? c.value.join('') : c.value) === '');
       if (empty) return L('ae_r_no_value', 'Branch {n} needs a value for each condition.', { n: i + 1 });
       if (b.entry === 'scope' && !b.template_id) return L('ae_r_no_place', 'Branch {n} needs a {pipeline} to go to.', { n: i + 1, pipeline: words.pipeline() });
@@ -689,8 +709,8 @@
     const orgId = text(options.organizationId || options.orgId || root.__APP?.userOrgId || root.__APP?.orgId);
     const branchId = text(options.branchId) || 'default';
     const sourceId = text(obj(options.target).source_id);
-    const state = { model: null, marks: null, templates: [], fields: [], source: { id: sourceId, name: '' }, revision: 0, supports: { assignee: false, tags: false }, people: [],
-      draft: null, original: '', splits: new Set(), advanced: false, readOnly: options.readOnly === true, denied: false, error: '', saving: false, saved: false, destroyed: false };
+    const state = { model: null, templates: [], fields: [], source: { id: sourceId, name: '' }, revision: 0, routingOn: true, read: null,
+      draft: null, original: '', advanced: false, readOnly: options.readOnly === true, denied: false, ask: null, note: '', error: '', saving: false, saved: false, destroyed: false };
     el.classList.add('fmae', 'is-routing');
     if (options.compact === true) el.classList.add('is-compact');
     applyStyle(el, options.style);
@@ -699,28 +719,32 @@
     const pipelines = () => state.templates.filter((t) => t.enabled !== false && !t.archived_at && state.model.stagesOf(t.definition).length);
     const templateOf = (id) => state.templates.find((t) => t.id === id) || null;
     const stagesOf = (id) => templateOf(id) ? state.model.stagesOf(templateOf(id).definition) : [];
-    const fieldOf = (path) => state.fields.find((f) => text(f.path) === path) || { path, label: path, type: 'text' };
+    const fieldOf = (path) => state.fields.find((f) => f.path === path) || { path, label: path, type: 'text' };
     const sourceName = () => text(state.source.name) || sourceId;
 
     function accept(answer){
-      const a = obj(answer);
-      state.source = { id: sourceId, name: text(obj(a.source).name) };
+      const a = obj(obj(answer).routing || answer);
+      state.source = { id: sourceId, name: text(obj(a.source).label || obj(a.source).name) };
       state.revision = Number(a.revision || 0);
-      state.supports = { assignee: obj(a.supports).assignee === true || arr(a.branches).some((b) => Array.isArray(b?.assignee_ids)), tags: obj(a.supports).tags === true || arr(a.branches).some((b) => Array.isArray(b?.tags)) };
-      state.people = arr(a.assignees).map((p) => ({ id: text(p.id), name: text(p.name || p.label || p.id) })).filter((p) => p.id);
+      state.routingOn = a.routing_on !== false;
       state.draft = routingDraft(a);
-      state.original = JSON.stringify(routingBody(state.draft, state.supports));
+      state.read = routingDraft(a);
+      state.original = JSON.stringify(routingBody(state.draft));
       state.advanced = state.draft.branches.length > 0;
-      state.splits = new Set();
+      state.ask = null; state.note = '';
     }
     async function load(){
-      const [model, marks] = await Promise.all([needModel(), needMarks().catch(() => null)]);
-      state.model = model; state.marks = marks;
+      state.model = await needModel();
       let routing;
-      try { [routing] = await Promise.all([api().request(routingPath(orgId, sourceId, branchId)), readTemplates(orgId, branchId).then((t) => { state.templates = t; })]); }
+      try { [routing] = await Promise.all([api().request(routingPath(orgId, sourceId)), readTemplates(orgId, branchId).then((t) => { state.templates = t; })]); }
       catch (error) { if ([401, 403].includes(Number(error?.status))) { state.readOnly = true; state.denied = true; return; } throw error; }
       accept(routing);
-      try { state.fields = arr((await api().request(routingPath(orgId, sourceId, branchId, 'fields')))?.fields).filter((f) => text(f?.path)); } catch (_) { state.fields = []; }
+      try {
+        const answer = obj(await api().request(routingPath(orgId, sourceId, 'fields')));
+        const tags = arr(answer.tags).map((t) => text(t?.tag)).filter(Boolean);
+        state.fields = arr(answer.fields).map((f) => ({ ...f, path: text(f.key || f.path), samples: arr(f.samples).length ? f.samples : (text(f.group) === 'tags' ? tags : []) })).filter((f) => f.path);
+        if (!state.fields.some((f) => f.path === 'tags') && tags.length) state.fields.push({ path: 'tags', key: 'tags', label: L('ae_r_tags', 'Tags'), group: 'tags', type: 'text', samples: tags });
+      } catch (_) { state.fields = []; }
     }
 
     // ---- Words ----
@@ -733,25 +757,20 @@
     }
     function valueWords(c){
       const f = fieldOf(c.field);
-      const option = arr(f.options).find((o) => String(o.value) === String(c.value));
+      const option = arr(f.options).find((o) => String(o?.value ?? o) === String(c.value));
       return text(option?.label ?? (Array.isArray(c.value) ? c.value.join(', ') : c.value));
     }
     function conditionWords(c){
       const f = fieldOf(c.field), label = lower(text(f.label) || c.field), kind = routeKind(f);
       if (kind === 'boolean') return String(c.value) === 'false' ? L('ae_r_bool_no', 'not {field}', { field: label }) : label;
-      const unit = text(f.unit);
-      return [label, operatorLabel(c.operator), NO_VALUE.has(c.operator) ? '' : `${valueWords(c)}${unit ? ` ${unit}` : ''}`].filter(Boolean).join(' ');
+      return [label, operatorLabel(c.operator), NO_VALUE.has(c.operator) ? '' : valueWords(c)].filter(Boolean).join(' ');
     }
-    const goes = (place) => place.entry === 'unscoped' ? place : null;
-    function sentence(key, fallback, values, place){
-      return goes(place) ? L(`${key}_stay`, fallback.replace('go to {place}', '{place}'), values) : L(key, fallback, values);
-    }
+    const sentence = (key, fallback, values, place) => place.entry === 'unscoped' ? L(`${key}_stay`, fallback.replace('go to {place}', '{place}'), values) : L(key, fallback, values);
     function summaryLines(){
       const d = state.draft, lines = [];
-      const branches = d.branches.filter((b) => b.enabled && b.formula.conditions.length);
-      const head = { leads: words.leads(), source: sourceName(), place: placeWords(d.default) };
-      lines.push(sentence('ae_r_default_line', 'New {leads} from {source} go to {place}.', head, d.default));
-      for (const b of branches) {
+      lines.push(sentence('ae_r_default_line', 'New {leads} from {source} go to {place}.', { leads: words.leads(), source: sourceName(), place: placeWords(d.default) }, d.default));
+      for (const b of d.branches) {
+        if (!b.enabled || !b.formula.conditions.length) continue;
         const joiner = b.formula.match === 'any' ? ` ${L('ae_r_or', 'or')} ` : ` ${L('ae_r_and', 'and')} `;
         lines.push(sentence('ae_r_branch_line', 'If {conditions}, they go to {place}.', { conditions: b.formula.conditions.map(conditionWords).join(joiner), place: placeWords(b) }, b));
       }
@@ -774,28 +793,27 @@
       const f = fieldOf(c.field), kind = routeKind(f), at = `${i}.${k}`;
       if (NO_VALUE.has(c.operator)) return '';
       if (kind === 'boolean') return `<select data-ae-r-value="${at}" aria-label="${esc(L('ae_r_value', 'Value'))}"><option value="true" ${String(c.value) !== 'false' ? 'selected' : ''}>${esc(L('ae_r_yes', 'Yes'))}</option><option value="false" ${String(c.value) === 'false' ? 'selected' : ''}>${esc(L('ae_r_no', 'No'))}</option></select>`;
-      if (arr(f.options).length) return `<select data-ae-r-value="${at}" aria-label="${esc(L('ae_r_value', 'Value'))}"><option value=""></option>${arr(f.options).map((o) => `<option value="${esc(o.value)}" ${String(o.value) === String(c.value) ? 'selected' : ''}>${esc(o.label ?? o.value)}</option>`).join('')}</select>`;
+      if (arr(f.options).length) return `<select data-ae-r-value="${at}" aria-label="${esc(L('ae_r_value', 'Value'))}"><option value=""></option>${arr(f.options).map((o) => { const value = o?.value ?? o; return `<option value="${esc(value)}" ${String(value) === String(c.value) ? 'selected' : ''}>${esc(o?.label ?? value)}</option>`; }).join('')}</select>`;
       const type = kind === 'number' ? 'number' : kind === 'date' ? 'date' : 'text';
       const sample = arr(f.samples).map(String).filter(Boolean)[0];
       return `<input type="${type}" data-ae-r-value="${at}" value="${esc(Array.isArray(c.value) ? c.value.join(', ') : c.value)}" ${sample ? `placeholder="${esc(L('ae_r_eg', 'e.g. {value}', { value: sample }))}"` : ''} aria-label="${esc(L('ae_r_value', 'Value'))}">`;
     }
     function fieldChipsHtml(i){
-      if (!state.fields.length) return `<p class="fmae-note">${esc(L('ae_r_no_fields', 'This source has not sent any fields to check yet.'))}</p>`;
+      if (!state.fields.length) return `<p class="fmae-note">${esc(L('ae_r_no_fields', 'No leads from this source yet, so there is nothing to check.'))}</p>`;
       return `<div><p class="fmae-chips-label">${esc(L('ae_r_check', 'Check'))}</p><div class="fmae-chips" data-ae-r-fields="${i}">${state.fields.map((f) => {
         const samples = routeKind(f) === 'boolean' ? [] : arr(f.samples).map(String).filter(Boolean).slice(0, 2);
         return `<button type="button" class="fmae-chip" data-ae-r-add="${i}" data-ae-r-path="${esc(f.path)}">${esc(f.label || f.path)}${samples.length ? ` <span class="fmae-sample">${esc(samples.join(', '))}</span>` : ''}</button>`;
       }).join('')}</div></div>`;
     }
+    const othersWords = (b) => b.others.includes('*') ? L('ae_r_shared_all', 'This rule routes every source.') : L('ae_r_shared_some', 'This rule also routes {names}.', { names: b.others.join(', ') || L('ae_r_other_sources', 'other sources') });
     function branchHtml(b, i){
       const count = state.draft.branches.length;
-      const shared = b.shared_with.length && !state.splits.has(b.id) ? `<div class="fmae-shared" data-ae-r-shared="${i}"><i class="fas fa-link" aria-hidden="true"></i><span class="fmae-grow">${esc(L('ae_r_shared', 'Also used by {n} other sources. A change here changes it for them too.', { n: b.shared_with.length }))}</span><button type="button" class="fmae-btn is-small" data-ae-r-split="${i}">${esc(L('ae_r_split', 'Split for this source'))}</button></div>`
-        : state.splits.has(b.id) ? `<p class="fmae-note" data-ae-r-split-note>${esc(L('ae_r_split_note', 'Saved as this source’s own; the others keep theirs.'))}</p>` : '';
       const conditions = b.formula.conditions.map((c, k) => {
-        const f = fieldOf(c.field);
-        return `<div class="fmae-cond" data-ae-r-cond="${i}.${k}"><span class="fmae-cond-field">${esc(f.label || c.field)}</span><select data-ae-r-op="${i}.${k}" aria-label="${esc(L('ae_r_op', 'How'))}">${ROUTE_OPERATORS[routeKind(f)].map((op) => `<option value="${op}" ${op === c.operator ? 'selected' : ''}>${esc(operatorLabel(op))}</option>`).join('')}</select>${valueHtml(c, i, k)}<button type="button" class="fmae-btn is-small is-ghost" data-ae-r-drop="${i}.${k}" aria-label="${esc(L('ae_r_drop', 'Remove this condition'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>`;
+        const f = fieldOf(c.field), ops = ROUTE_OPERATORS[routeKind(f)].includes(c.operator) ? ROUTE_OPERATORS[routeKind(f)] : [c.operator, ...ROUTE_OPERATORS[routeKind(f)]];
+        return `<div class="fmae-cond" data-ae-r-cond="${i}.${k}"><span class="fmae-cond-field">${esc(f.label || c.field)}</span><select data-ae-r-op="${i}.${k}" aria-label="${esc(L('ae_r_op', 'How'))}">${ops.map((op) => `<option value="${op}" ${op === c.operator ? 'selected' : ''}>${esc(operatorLabel(op))}</option>`).join('')}</select>${valueHtml(c, i, k)}<button type="button" class="fmae-btn is-small is-ghost" data-ae-r-drop="${i}.${k}" aria-label="${esc(L('ae_r_drop', 'Remove this condition'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>`;
       }).join('');
       return `<li class="fmae-branch" data-ae-r-branch="${i}">
-        <div class="fmae-branch-head"><span>${esc(L('ae_r_if', 'If'))}</span>${b.formula.conditions.length > 1 ? `<select data-ae-r-match="${i}" aria-label="${esc(L('ae_r_match', 'Match'))}"><option value="all" ${b.formula.match === 'all' ? 'selected' : ''}>${esc(L('ae_r_all', 'all of these'))}</option><option value="any" ${b.formula.match === 'any' ? 'selected' : ''}>${esc(L('ae_r_any', 'any of these'))}</option></select>` : ''}
+        <div class="fmae-branch-head"><span>${esc(b.formula.conditions.length > 1 ? (b.formula.match === 'any' ? L('ae_r_if_any', 'If any of these') : L('ae_r_if_all', 'If all of these')) : L('ae_r_if', 'If'))}</span>${b.title ? `<span class="fmae-note">${esc(b.title)}</span>` : ''}
           <span class="fmae-grow"></span>
           ${i > 0 ? `<button type="button" class="fmae-btn is-small is-ghost" data-ae-r-up="${i}" aria-label="${esc(L('ae_r_up', 'Check this one earlier'))}"><i class="fas fa-arrow-up" aria-hidden="true"></i></button>` : ''}
           ${i < count - 1 ? `<button type="button" class="fmae-btn is-small is-ghost" data-ae-r-down="${i}" aria-label="${esc(L('ae_r_down', 'Check this one later'))}"><i class="fas fa-arrow-down" aria-hidden="true"></i></button>` : ''}
@@ -803,12 +821,18 @@
         ${conditions}
         ${fieldChipsHtml(i)}
         <div class="fmae-route-go"><span>${esc(L('ae_r_then', 'Then go to'))}</span>${placeHtml(b, i)}</div>
-        ${state.supports.tags ? `<label class="fmae-field">${esc(L('ae_r_tags', 'Tags'))}<input type="text" data-ae-r-tags="${i}" value="${esc(b.tags.join(', '))}" placeholder="${esc(L('ae_r_tags_ph', 'storm, insurance'))}"></label>` : ''}
-        ${state.supports.assignee && state.people.length ? `<label class="fmae-field">${esc(L('ae_r_assignee', 'Assign to'))}<select data-ae-r-assignee="${i}"><option value="">${esc(L('ae_r_nobody', 'As routing decides'))}</option>${state.people.map((p) => `<option value="${esc(p.id)}" ${b.assignee_ids[0] === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>` : ''}
-        ${shared}
+        ${b.shared ? `<div class="fmae-shared" data-ae-r-shared="${i}"><i class="fas fa-link" aria-hidden="true"></i><span class="fmae-grow">${esc(othersWords(b))} ${esc(L('ae_r_shared_change', 'Changing it here gives this source its own copy.'))}</span></div>` : ''}
       </li>`;
     }
-    const isDirty = () => JSON.stringify(routingBody(state.draft, state.supports)) !== state.original || state.splits.size > 0;
+    function askHtml(){
+      const names = state.ask.map((b) => b.title || L('ae_r_a_rule', 'a rule')).join(', ');
+      return `<div class="fmae-ask" data-ae-r-ask role="group" aria-labelledby="fmaeSplit">
+        <h4 id="fmaeSplit">${esc(L('ae_r_split_q', 'Give {source} its own copy of {names}?', { source: sourceName(), names }))}</h4>
+        <p class="fmae-note">${esc(L('ae_r_split_body', 'That rule also routes other sources. Saving makes a copy for this source with your change; the others keep the rule as it is.'))}</p>
+        <div class="fmae-foot"><button type="button" class="fmae-btn" data-ae-r-split-no>${esc(L('ae_cancel', 'Cancel'))}</button><button type="button" class="fmae-btn is-primary" data-ae-r-split-yes>${esc(L('ae_r_split_yes', 'Split and save'))}</button></div>
+      </div>`;
+    }
+    const isDirty = () => JSON.stringify(routingBody(state.draft)) !== state.original;
     function draw(){
       if (state.destroyed) return;
       if (state.denied) { el.innerHTML = `<p class="fmae-readonly" data-ae-readonly><i class="fas fa-lock" aria-hidden="true"></i>${esc(L('ae_r_denied', 'Where new {leads} go is set by people with company settings access.', { leads: words.leads() }))}</p>`; return; }
@@ -816,22 +840,23 @@
       if (state.readOnly) { el.innerHTML = `${summaryHtml()}<p class="fmae-readonly" data-ae-readonly><i class="fas fa-lock" aria-hidden="true"></i>${esc(L('ae_read_only', 'You can see this automation. Changing it needs company settings access.'))}</p>`; return; }
       const dirty = isDirty();
       el.innerHTML = `${summaryHtml()}
+        ${state.routingOn ? '' : `<p class="fmae-note" data-ae-r-off><i class="fas fa-circle-info" aria-hidden="true"></i> ${esc(L('ae_r_off', 'Lead routing rules are off for your company, so only the default applies until they are turned on in Settings › Lead routing.'))}</p>`}
         ${state.advanced ? `<ol class="fmae-branches" data-ae-r-branches>${d.branches.map(branchHtml).join('')}</ol>` : ''}
         <div class="fmae-row"><button type="button" class="fmae-btn is-small" data-ae-r-branch-add><i class="fas fa-plus" aria-hidden="true"></i>${esc(state.advanced ? L('ae_r_add_branch', 'Add a branch') : L('ae_r_add_condition', 'Add a condition'))}</button></div>
         <div class="fmae-route-go" data-ae-r-default><span>${esc(state.advanced ? L('ae_r_otherwise', 'Otherwise go to') : L('ae_r_go', 'New {leads} go to', { leads: words.leads() }))}</span>${placeHtml(d.default, 'default')}</div>
-        ${d.default.shared ? `<p class="fmae-note" data-ae-r-default-shared>${esc(L('ae_r_default_shared', 'This is where every source’s {leads} go when nothing else matches.', { leads: words.leads() }))}</p>` : ''}
+        ${!d.default.own ? `<p class="fmae-note" data-ae-r-default-shared>${esc(L('ae_r_default_org', 'This is your company’s default for every source. Changing it here sets this source’s own.'))}</p>` : ''}
+        ${state.note ? `<p class="fmae-note" data-ae-note><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(state.note)}</p>` : ''}
         ${state.error ? `<p class="fmae-error" role="alert" data-ae-error>${esc(state.error)}</p>` : ''}
-        <div class="fmae-foot">${state.saved && !dirty ? `<span class="fmae-note fmae-grow" data-ae-saved>${esc(L('ae_saved', 'Saved.'))}</span>` : '<span class="fmae-grow"></span>'}<button type="button" class="fmae-btn is-primary" data-ae-save ${state.saving || !dirty ? 'disabled' : ''}>${esc(state.saving ? L('ae_saving', 'Saving…') : L('ae_save', 'Save'))}</button></div>`;
+        ${state.ask ? askHtml() : `<div class="fmae-foot">${state.saved && !dirty ? `<span class="fmae-note fmae-grow" data-ae-saved>${esc(L('ae_saved', 'Saved.'))}</span>` : '<span class="fmae-grow"></span>'}<button type="button" class="fmae-btn is-primary" data-ae-save ${state.saving || !dirty ? 'disabled' : ''}>${esc(state.saving ? L('ae_saving', 'Saving…') : L('ae_save', 'Save'))}</button></div>`}`;
     }
     const redrawSummary = () => { const box = el.querySelector('[data-ae-summary]'); if (box) box.outerHTML = summaryHtml(); const save = el.querySelector('[data-ae-save]'); if (save && !state.saving) save.disabled = !isDirty(); };
     const placeAt = (at) => at === 'default' ? state.draft.default : state.draft.branches[Number(at)];
     const condAt = (at) => { const [i, k] = String(at).split('.').map(Number); return state.draft.branches[i]?.formula.conditions[k]; };
-    const touched = () => { state.saved = false; state.error = ''; };
+    const touched = () => { state.saved = false; state.error = ''; state.ask = null; };
 
     el.addEventListener('input', (event) => {
       const t = event.target; if (!state.draft) return;
       if (t.dataset.aeRValue !== undefined && t.tagName === 'INPUT') { const c = condAt(t.dataset.aeRValue); if (!c) return; c.value = t.type === 'number' ? (t.value === '' ? '' : Number(t.value)) : t.value; }
-      else if (t.dataset.aeRTags !== undefined) { const b = state.draft.branches[Number(t.dataset.aeRTags)]; if (b) b.tags = t.value.split(',').map(text).filter(Boolean); }
       else return;
       touched(); redrawSummary();
     });
@@ -841,44 +866,48 @@
       else if (t.dataset.aeRStage !== undefined) { const p = placeAt(t.dataset.aeRStage); if (p) p.stage_id = t.value; }
       else if (t.dataset.aeROp !== undefined) { const c = condAt(t.dataset.aeROp); if (c) { c.operator = t.value; if (NO_VALUE.has(c.operator)) c.value = ''; } }
       else if (t.dataset.aeRValue !== undefined && t.tagName === 'SELECT') { const c = condAt(t.dataset.aeRValue); if (c) c.value = routeKind(fieldOf(c.field)) === 'boolean' ? t.value === 'true' : t.value; touched(); redrawSummary(); return; }
-      else if (t.dataset.aeRMatch !== undefined) { const b = state.draft.branches[Number(t.dataset.aeRMatch)]; if (b) b.formula.match = t.value === 'any' ? 'any' : 'all'; }
-      else if (t.dataset.aeRAssignee !== undefined) { const b = state.draft.branches[Number(t.dataset.aeRAssignee)]; if (b) b.assignee_ids = t.value ? [t.value] : []; }
       else return;
       touched(); draw();
     });
     el.addEventListener('click', (event) => {
       const t = event.target.closest('button'); if (!t || !el.contains(t) || !state.draft || t.disabled) return;
       const d = state.draft;
-      if (t.matches('[data-ae-r-branch-add]')) { d.branches.push({ id: `branch_${shortId()}`, title: '', description: '', enabled: true, formula: { match: 'all', conditions: [] }, entry: d.default.entry, template_id: d.default.template_id, stage_id: d.default.stage_id, assignee_ids: [], tags: [], shared_with: [] }); state.advanced = true; }
+      if (t.matches('[data-ae-r-branch-add]')) { d.branches.push({ id: `new_${shortId()}`, rule_id: '', title: '', description: '', enabled: true, formula: { match: 'all', conditions: [] }, entry: d.default.entry, template_id: d.default.template_id, stage_id: d.default.stage_id, shared: false, others: [], original: '' }); state.advanced = true; }
       else if (t.dataset.aeRAdd !== undefined) {
         const b = d.branches[Number(t.dataset.aeRAdd)], f = fieldOf(t.dataset.aeRPath), kind = routeKind(f); if (!b) return;
         const sample = arr(f.samples)[0];
-        b.formula.conditions.push({ field: text(f.path), operator: ROUTE_OPERATORS[kind][0], value: kind === 'boolean' ? true : kind === 'number' ? (Number.isFinite(Number(sample)) && text(sample) !== '' ? Number(sample) : '') : arr(f.options).length ? text(arr(f.options)[0]?.value) : (sample ?? '') });
+        // The server takes "all" or a single rule: a second condition makes it "all".
+        if (b.formula.conditions.length) b.formula.match = 'all';
+        b.formula.conditions.push({ field: f.path, operator: ROUTE_OPERATORS[kind][0], value: kind === 'boolean' ? true : kind === 'number' ? (Number.isFinite(Number(sample)) && text(sample) !== '' ? Number(sample) : '') : arr(f.options).length ? text(arr(f.options)[0]?.value ?? arr(f.options)[0]) : (sample ?? '') });
       }
       else if (t.dataset.aeRDrop !== undefined) { const [i, k] = t.dataset.aeRDrop.split('.').map(Number); d.branches[i]?.formula.conditions.splice(k, 1); }
       else if (t.dataset.aeRRemove !== undefined) { d.branches.splice(Number(t.dataset.aeRRemove), 1); if (!d.branches.length) state.advanced = false; }
       else if (t.dataset.aeRUp !== undefined) { const i = Number(t.dataset.aeRUp); [d.branches[i - 1], d.branches[i]] = [d.branches[i], d.branches[i - 1]]; }
       else if (t.dataset.aeRDown !== undefined) { const i = Number(t.dataset.aeRDown); [d.branches[i + 1], d.branches[i]] = [d.branches[i], d.branches[i + 1]]; }
-      else if (t.dataset.aeRSplit !== undefined) { const b = d.branches[Number(t.dataset.aeRSplit)]; if (b) state.splits.add(b.id); }
-      else if (t.matches('[data-ae-save]')) { save(); return; }
+      else if (t.matches('[data-ae-r-split-yes]')) { save(true); return; }
+      else if (t.matches('[data-ae-r-split-no]')) { state.ask = null; draw(); return; }
+      else if (t.matches('[data-ae-save]')) { save(false); return; }
       else return;
       touched(); draw();
       if (t.dataset.aeRAdd !== undefined) el.querySelector(`[data-ae-r-branch="${t.dataset.aeRAdd}"] .fmae-cond:last-of-type [data-ae-r-value]`)?.focus?.();
     });
-    async function save(){
+    async function save(split){
       const problem = routingProblem(state.draft);
       if (problem) { state.error = problem; draw(); return; }
-      state.saving = true; state.error = ''; draw();
+      const changed = sharedChanges(state.draft, state.read);
+      if (changed.length && !split) { state.ask = changed; state.error = ''; draw(); return; }
+      state.saving = true; state.error = ''; state.ask = null; draw();
       try {
-        const body = { ...routingBody(state.draft, state.supports), expected_revision: state.revision, ...(state.splits.size ? { split: [...state.splits] } : {}) };
-        const answer = await api().request(routingPath(orgId, sourceId, branchId), { method: 'PUT', body });
+        const body = { ...routingBody(state.draft), expected_revision: state.revision, ...(split ? { split: true } : {}) };
+        const answer = await api().request(routingPath(orgId, sourceId), { method: 'PUT', body });
         accept(answer); state.saved = true;
-        try { options.onSaved?.({ source_id: sourceId, routing: answer }); } catch (error) { console.warn('[automation-editor] onSaved failed', error); }
+        try { options.onSaved?.({ source_id: sourceId, routing: obj(answer).routing || answer }); } catch (error) { console.warn('[automation-editor] onSaved failed', error); }
       } catch (error) {
-        const status = Number(error?.status);
-        state.error = status === 409 ? L('ae_r_conflict', 'Someone else changed this routing. Close and open it again to see theirs.')
+        const status = Number(error?.status), data = obj(error?.data), code = text(data.error || data.code || error?.code);
+        if (status === 409 && code === 'routing_rule_shared') { const id = text(data.rule_id || obj(data.details).rule_id); state.ask = state.read.branches.filter((b) => b.rule_id === id); if (!state.ask.length) state.ask = [{ title: '' }]; }
+        else state.error = status === 409 ? L('ae_r_conflict', 'Someone else changed lead routing. Close and open it again to see theirs.')
           : status === 403 ? L('ae_read_only', 'You can see this automation. Changing it needs company settings access.')
-          : text(error?.message) || L('ae_save_failed', 'It could not be saved.');
+          : text(arr(obj(data.details).errors)[0] || data.message || error?.message) || L('ae_save_failed', 'It could not be saved.');
       } finally { state.saving = false; draw(); }
     }
 
@@ -886,8 +915,20 @@
     ready.catch(() => {});
     return {
       ready,
-      applyDraft(){},  // the agent does not fill routing: it is changed here
-      context(){ return state.draft ? { ae_mode: state.readOnly ? 'read_only' : 'routing', ae_source_id: sourceId, ae_draft: summaryLines().join(' ').slice(0, 400) } : {}; },
+      /** The agent's draft (source_routing_fill's `source_routing_draft`, the PUT body): applied, not saved. */
+      applyDraft(draft, note){
+        if (!state.draft || state.readOnly) return;
+        const raw = obj(draft), current = state.draft.default;
+        const next = routingDraft({ branches: raw.branches, default: raw.default ? { then: obj(raw.default).then } : null }, state.draft);
+        // null: the organization's default (as known when read); { then }: this source's own.
+        if (!raw.default) next.default = current.orgPlace ? { ...placeOf(JSON.parse(current.orgPlace)), own: false, orgPlace: current.orgPlace, rule_id: '' } : { ...current };
+        state.draft = next; state.advanced = next.branches.length > 0; state.note = text(note); touched(); draw();
+      },
+      context(){
+        if (!state.draft) return {};
+        const branches = state.draft.branches.map((b, i) => `${i + 1}. ${b.rule_id || 'new'}${b.shared ? ' (shared)' : ''}: ${b.formula.conditions.map(conditionWords).join(b.formula.match === 'any' ? ' or ' : ' and ') || 'every lead'} -> ${placeWords(b)}`).join('; ');
+        return { sr_source_id: sourceId, sr_revision: state.revision, sr_mode: state.readOnly ? 'read_only' : 'edit', sr_now: summaryLines().join(' ').slice(0, 200), sr_branches: branches.slice(0, 200), sr_fields: state.fields.map((f) => `${f.path}=${f.label}`).join(', ').slice(0, 200) };
+      },
       refresh(){ if (state.draft || state.denied) draw(); },
       destroy(){ state.destroyed = true; el.innerHTML = ''; el.classList.remove('fmae', 'is-routing', 'is-compact'); }
     };
@@ -902,20 +943,26 @@
    * agent fills (`automation_draft`). The newest compact form on the page is the one it fills.
    */
   const hooked = [];
-  function hookAssistant(formOf){
+  /**
+   * `kind`: 'automation' (ui_context automation_editor, the automation_draft render) or 'routing' (ui_context
+   * source_routing, the source_routing_draft render for this source: source_routing_fill, crm/source-routing-agent.ts).
+   */
+  function hookAssistant(formOf, kind = 'automation', sourceId = ''){
     const A = root.PlatformAssistant;
     if (!A?.provideContext || !A?.watchTurns) return () => {};
-    const entry = { formOf };
+    const entry = { formOf, kind };
     hooked.push(entry);
-    const current = () => hooked[hooked.length - 1] === entry;
-    const stopContext = A.provideContext('automation_editor', () => {
+    const current = () => hooked.filter((e) => e.kind === kind).at(-1) === entry;
+    const key = kind === 'routing' ? 'source_routing' : 'automation_editor';
+    const stopContext = A.provideContext(key, () => {
       if (!current()) return undefined;
       const context = formOf()?.context?.() || {};
-      return Object.keys(context).length ? { ...context, ae_compact: true } : undefined;
+      if (!Object.keys(context).length) return undefined;
+      return kind === 'routing' ? (context.sr_mode === 'read_only' ? undefined : context) : { ...context, ae_compact: true };
     });
     const stopTurns = A.watchTurns((phase, message) => {
       if (phase !== 'done' || !current()) return;
-      const render = arr(message?.data?.renders).find((r) => r?.type === DRAFT_RENDER);
+      const render = arr(message?.data?.renders).find((r) => kind === 'routing' ? r?.type === 'source_routing_draft' && text(r.source_id) === sourceId : r?.type === DRAFT_RENDER);
       if (render) formOf()?.applyDraft(render.draft, render.note);
     });
     return () => { stopContext?.(); stopTurns?.(); const i = hooked.indexOf(entry); if (i >= 0) hooked.splice(i, 1); };
@@ -927,7 +974,7 @@
     const orgId = text(options.organizationId || options.orgId || root.__APP?.userOrgId || root.__APP?.orgId);
     if (!orgId) throw new Error('An organization is required.');
     const target = obj(options.target);
-    let form = null, player = null, watch = null, destroyed = false, failed = false;
+    let form = null, player = null, watch = null, destroyed = false, failed = false, unhookSolo = () => {};
     const routing = !!text(target.source_id);
     const makeForm = (host, extra) => routing ? createRoutingForm(host, options) : createForm(host, options, extra);
     const solo = (headed) => {
@@ -938,13 +985,14 @@
       box.append(body); el.replaceChildren(box);
       box.querySelector('[data-ae-close]')?.addEventListener('click', () => close?.());
       form = makeForm(body);
+      if (routing) unhookSolo = hookAssistant(() => form, 'routing', text(target.source_id));
     };
     // Compact: the form alone, no conversation and no window. The assistant, where it is open on the page, still fills it.
     if (options.compact === true) {
       const box = document.createElement('div');
       el.replaceChildren(box);
       form = makeForm(box);
-      const unhook = routing ? () => {} : hookAssistant(() => form);
+      const unhook = routing ? hookAssistant(() => form, 'routing', text(target.source_id)) : hookAssistant(() => form);
       return {
         refresh(){ form?.refresh(); },
         get form(){ return form; },
@@ -954,7 +1002,7 @@
     const start = async () => {
       const key = keyOf(target);
       // The agent's conversation is asked for by the player itself (no question first): if it cannot open, the form alone.
-      // Lead routing is the form alone: the agent's fill tool makes automations, not routing.
+      // Lead routing has no conversation of its own: the page's assistant fills it (source_routing_fill).
       const wantAgent = !routing && options.agent !== false && options.readOnly !== true && !!root.PlatformAssistant?.workspace && !!root.PlatformAPI?.request;
       if (!wantAgent) { if (!destroyed) solo(inSheet); return; }
       const Flow = root.FirstMateAgenticFlow?.open ? root.FirstMateAgenticFlow : await needPlayer().catch(() => null);
@@ -1002,7 +1050,7 @@
     return {
       refresh(){ form?.refresh(); },
       get form(){ return form; },
-      destroy(){ destroyed = true; watch?.disconnect(); const was = player; player = null; try { was?.close?.({ quiet: true }); } catch (_) {} form?.destroy?.(); el.replaceChildren(); delete el.dataset.aeLayout; }
+      destroy(){ destroyed = true; unhookSolo(); watch?.disconnect(); const was = player; player = null; try { was?.close?.({ quiet: true }); } catch (_) {} form?.destroy?.(); el.replaceChildren(); delete el.dataset.aeLayout; }
     };
   }
 
@@ -1037,5 +1085,5 @@
     return { el: overlay, close, get form(){ return view?.form; } };
   }
 
-  root.FirstMateAutomationEditor = Object.freeze({ open, mount, preload, model: Object.freeze({ routingDraft, routingBody, routingProblem, applyDraft, rowOf, problemOf, pushPreview, keyOf, blankForm, withDescription, findNode }) });
+  root.FirstMateAutomationEditor = Object.freeze({ open, mount, preload, model: Object.freeze({ routingDraft, routingBody, routingProblem, sharedChanges, applyDraft, rowOf, problemOf, pushPreview, keyOf, blankForm, withDescription, findNode }) });
 })();

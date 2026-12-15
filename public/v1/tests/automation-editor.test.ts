@@ -128,4 +128,6 @@ test("the page's assistant keeps what a compact editor says (ui_context automati
   const parsed: any = parseUiContext({ app: "portal.crm", automation_editor: { ae_compact: true, ae_mode: "new", ae_draft: "x".repeat(250), nested: { no: 1 }, ae_where: "Sales › Proposal" } });
   assert.equal(parsed.success, true);
   assert.deepEqual(parsed.data.automation_editor, { ae_compact: true, ae_mode: "new", ae_where: "Sales › Proposal" });
+  const routing: any = parseUiContext({ source_routing: { sr_source_id: "src_free", sr_revision: 7, sr_branches: "1. new: roof age is over 20 -> Insurance claim" } });
+  assert.deepEqual(routing.data.source_routing, { sr_source_id: "src_free", sr_revision: 7, sr_branches: "1. new: roof age is over 20 -> Insurance claim" });
 });

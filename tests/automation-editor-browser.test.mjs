@@ -44,7 +44,7 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewp
   const req = async (url, options = {}) => {
     const res = await fetch(url, { method: options.method || 'GET', headers: { 'content-type': 'application/json' }, body: options.body ? JSON.stringify(options.body) : undefined });
     const body = await res.json().catch(() => ({}));
-    if (!res.ok) { const error = new Error(body.message || body.error || 'failed'); error.status = res.status; throw error; }
+    if (!res.ok) { const error = new Error(body.message || body.error || 'failed'); error.status = res.status; error.data = body; throw error; }
     return body;
   };
   const scopes = (org, branch, rest = '') => location.origin + '/v1/scopes/organizations/' + org + '/branches/' + (branch || 'default') + '/templates' + rest;
@@ -349,36 +349,44 @@ const INSURANCE = { id: 'tpl_insurance', name: 'Insurance claim', version: 1, en
   { id: 'inspection', title: 'Inspection', terminology_key: 'work.stage', children: [] },
   { id: 'adjuster', title: 'Adjuster', terminology_key: 'work.stage', children: [] }
 ] }] } } };
+// As crm/source-routing.ts answers (docs/architecture/crm-overview.md, "Routing by source").
 const ROUTE_FIELDS = [
-  { path: 'form.roof_age', label: 'Roof age', type: 'number', unit: 'years', samples: [25, 12] },
-  { path: 'form.insurance_claim', label: 'Insurance claim', type: 'boolean', samples: [true] },
-  { path: 'lead_source.kind', label: 'Source kind', type: 'select', options: [{ value: 'web_form', label: 'Web form' }, { value: 'call', label: 'Call' }] },
-  { path: 'tags', label: 'Tags', type: 'tags', samples: ['storm'] }
+  { key: 'form_submission.answers.roof_age', label: 'Roof age', type: 'number', group: 'form', samples: [25, 12] },
+  { key: 'form_submission.answers.insurance_claim', label: 'Insurance claim', type: 'boolean', group: 'form', samples: [true] },
+  { key: 'lead_source.kind', label: 'Source kind', type: 'select', group: 'lead_source', options: [{ value: 'web_form', label: 'Web form' }, { value: 'call', label: 'Call' }], samples: ['web_form'] },
+  { key: 'tags', label: 'Tags', type: 'text', group: 'tags', samples: [] }
 ];
-const ROUTING = (extra = {}) => ({ ok: true, source: { id: 'src_free', name: 'Free inspection web form' }, revision: 7, default: { entry: 'scope', template_id: 'tpl_sales', stage_id: 'appointment' }, branches: [], ...extra });
-// The routing routes, on top of the editor's own stub server (overview-server's GET/PUT .../sources/:id/routing and /fields).
-async function routingPage(viewport, run, { routing = ROUTING(), put = 200, get = 200 } = {}){
+const ORG_DEFAULT = { from: 'organization', shared: true, then: { entry: 'scope', template_id: 'tpl_sales', stage_id: 'appointment', template_name: 'Sales', stage_title: 'Appointment' } };
+const ROUTING = (extra = {}) => ({ source: { id: 'src_free', label: 'Free inspection web form', channel: 'web' }, revision: 7, routing_on: true, trigger: { event: 'lead.received' }, branches: [], default: ORG_DEFAULT, unsupported: ['assignee', 'tags'], ...extra });
+const SHARED_STORM = { rule_id: 'storm', title: 'Storm leads', enabled: true, when: { match: 'all', rules: [{ field: 'tags', operator: 'contains', value: 'storm' }] }, then: { entry: 'scope', template_id: 'tpl_insurance', stage_id: 'adjuster' }, shared: true, other_sources: [{ id: 'src_ads', label: 'Facebook ads' }, { id: 'src_calls', label: 'Calls' }] };
+// The routing routes, on top of the editor's own stub server: shared rules need split, the revision must match.
+async function routingPage(viewport, run, { routing = ROUTING(), get = 200 } = {}){
   const log = { puts: [] };
   let current = routing;
   await withPage(viewport, async (page, api) => {
     await page.route('**/v1/crm/organizations/org_test/sources/src_free/**', async (route) => {
       const request = route.request(), url = new URL(request.url());
       const json = (status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-      if (url.pathname.endsWith('/fields')) return json(200, { ok: true, fields: ROUTE_FIELDS });
+      if (url.pathname.endsWith('/fields')) return json(200, { ok: true, source: current.source, recent_leads: 25, fields: ROUTE_FIELDS, tags: [{ tag: 'storm', count: 4 }, { tag: 'hail', count: 2 }] });
       if (request.method() === 'PUT') {
         const body = request.postDataJSON(); log.puts.push(body);
-        if (put !== 200) return json(put, { error: put === 409 ? 'revision_conflict' : 'denied' });
-        const { expected_revision, split, ...rest } = body;
-        current = { ...current, ...rest, revision: current.revision + 1, branches: rest.branches.map((b) => ({ ...b, shared_with: arr(current.branches.find((o) => o.id === b.id)?.shared_with).filter(() => !arr(split).includes(b.id)) })) };
-        return json(200, current);
+        if (body.expected_revision !== current.revision) return json(409, { ok: false, error: 'routing_changed', message: 'Lead routing changed since it was read. Reload it.', details: { revision: current.revision } });
+        for (const shared of current.branches.filter((b) => b.shared || b.server_shared)) {
+          const sent = body.branches.find((b) => b.rule_id === shared.rule_id);
+          const same = sent && JSON.stringify({ e: sent.enabled, w: sent.when, t: { entry: sent.then.entry, template_id: sent.then.template_id, stage_id: sent.then.stage_id } }) === JSON.stringify({ e: shared.enabled, w: shared.when, t: { entry: shared.then.entry, template_id: shared.then.template_id, stage_id: shared.then.stage_id } });
+          if (!same && !body.split) return json(409, { ok: false, error: 'routing_rule_shared', message: 'It also routes other sources.', details: { rule_id: shared.rule_id } });
+        }
+        current = { ...current, revision: current.revision + 1,
+          branches: body.branches.map((b, i) => ({ ...b, rule_id: b.rule_id && !(body.split && (current.branches.find((o) => o.rule_id === b.rule_id)?.shared || current.branches.find((o) => o.rule_id === b.rule_id)?.server_shared)) ? b.rule_id : `src_free_${i + 1}`, shared: false })),
+          default: body.default ? { from: 'source', rule_id: 'src_free_default', then: body.default.then } : current.default };
+        return json(200, { ok: true, routing: current });
       }
-      return get === 200 ? json(200, current) : json(get, { error: 'denied' });
+      return get === 200 ? json(200, { ok: true, routing: current }) : json(get, { ok: false, error: 'denied' });
     });
     await page.route((url) => url.pathname === '/v1/scopes/organizations/org_test/branches/default/templates', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ templates: [TEMPLATE(), INSURANCE] }) }));
     await run(page, api, log);
   });
 }
-const arr = (v) => Array.isArray(v) ? v : [];
 const mountRouting = (page, extra = {}) => page.evaluate((extra) => {
   const host = document.createElement('div'); host.id = 'popover'; host.style.cssText = 'width:400px;margin:20px;padding:14px;background:#fff;border-radius:12px';
   document.body.appendChild(host);
@@ -391,9 +399,9 @@ test('compact: the form alone in a popover (summary, icons, fields; no chat, no 
   await withPage({ width: 1280, height: 860 }, async (page, api) => {
     await page.evaluate(() => {
       // The page's assistant: what the form tells it, and a reply with a draft.
-      window.__ctx = null; window.__turn = null;
-      window.PlatformAssistant.provideContext = (key, read) => { window.__ctx = { key, read }; return () => { window.__ctx = null; }; };
-      window.PlatformAssistant.watchTurns = (listener) => { window.__turn = listener; return () => { window.__turn = null; }; };
+      window.__ctx = {}; window.__turns = [];
+      window.PlatformAssistant.provideContext = (key, read) => { window.__ctx[key] = read; return () => { delete window.__ctx[key]; }; };
+      window.PlatformAssistant.watchTurns = (listener) => { window.__turns.push(listener); return () => { window.__turns = window.__turns.filter((l) => l !== listener); }; };
       const host = document.createElement('div'); host.id = 'popover'; host.style.cssText = 'width:380px;margin:20px;padding:12px;background:#fff';
       document.body.appendChild(host);
       window.__view = window.FirstMateAutomationEditor.mount(host, { organizationId: 'org_test', compact: true, agent: false, target: { scope_template_id: 'tpl_sales', stage_id: 'proposal' } });
@@ -404,18 +412,17 @@ test('compact: the form alone in a popover (summary, icons, fields; no chat, no 
     assert.ok((await page.locator('#popover .fmae').boundingBox()).width <= 380);
     await page.fill('#popover [data-ae-title]', 'Proposal nudge');
     assert.match(await page.locator('#popover [data-ae-summary]').innerText(), /Proposal nudge/, 'the change shows live');
-    const ctx = await page.evaluate(() => ({ key: window.__ctx?.key, value: window.__ctx?.read() }));
-    assert.equal(ctx.key, 'automation_editor');
-    assert.equal(ctx.value.ae_compact, true);
-    assert.equal(ctx.value.ae_mode, 'new');
-    assert.match(ctx.value.ae_draft, /Proposal nudge/);
-    await page.evaluate(() => window.__turn('done', { data: { renders: [{ type: 'automation_draft', draft: { title: 'Two-day text', description: 'Texts after two days.', trigger: 'wait', all_stages: false, stop_on_reply: false, stage_id: '', steps: [{ wait: { value: 2, unit: 'days' }, actions: [{ type: 'text', text: 'Any questions about the proposal?' }] }] } }] } }));
+    const ctx = await page.evaluate(() => window.__ctx.automation_editor?.());
+    assert.equal(ctx.ae_compact, true);
+    assert.equal(ctx.ae_mode, 'new');
+    assert.match(ctx.ae_draft, /Proposal nudge/);
+    await page.evaluate(() => window.__turns.forEach((l) => l('done', { data: { renders: [{ type: 'automation_draft', draft: { title: 'Two-day text', description: 'Texts after two days.', trigger: 'wait', all_stages: false, stop_on_reply: false, stage_id: '', steps: [{ wait: { value: 2, unit: 'days' }, actions: [{ type: 'text', text: 'Any questions about the proposal?' }] }] } }] } })));
     await page.waitForFunction(() => document.querySelector('#popover [data-ae-title]')?.value === 'Two-day text');
     assert.equal(await page.inputValue('#popover textarea[data-ae-field="0.0.text"]'), 'Any questions about the proposal?');
     assert.equal(api.log.puts.length, 0, 'a fill saves nothing: the person presses Save');
     await shot(page, 'compact-filled');
     await page.evaluate(() => window.__view.destroy());
-    assert.equal(await page.evaluate(() => window.__ctx), null, 'gone from the assistant with the form');
+    assert.equal(await page.evaluate(() => Object.keys(window.__ctx).length), 0, 'gone from the assistant with the form');
   });
 });
 
@@ -425,58 +432,57 @@ test('lead routing: the default alone, "Add a condition" with the source\'s fiel
     await page.waitForSelector('#popover [data-ae-summary]');
     assert.equal(await summaryText(page).then((t) => t.split('\n').slice(1).join(' ')), 'New leads from Free inspection web form go to Sales › Appointment.');
     assert.equal(await page.locator('#popover [data-ae-r-branch]').count(), 0, 'simple: the default only');
+    assert.ok(await page.locator('#popover [data-ae-r-default-shared]').count(), 'the organization\'s default, said so');
     assert.equal(await page.locator('#popover [data-ae-save]').isDisabled(), true, 'nothing to save yet');
     await shot(page, 'routing-simple');
     await page.click('#popover [data-ae-r-branch-add]');
     const chips = page.locator('#popover [data-ae-r-fields="0"] [data-ae-r-add]');
-    assert.deepEqual((await chips.allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim()), ['Roof age 25, 12', 'Insurance claim', 'Source kind', 'Tags storm']);
+    assert.deepEqual((await chips.allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim()), ['Roof age 25, 12', 'Insurance claim', 'Source kind web_form', 'Tags storm, hail']);
     await chips.filter({ hasText: 'Roof age' }).click();
     assert.equal(await page.inputValue('#popover [data-ae-r-op="0.0"]'), 'greater_than');
     await page.fill('#popover input[data-ae-r-value="0.0"]', '20');
     await page.selectOption('#popover [data-ae-r-pipeline="0"]', 'tpl_insurance');
     assert.equal(await page.inputValue('#popover [data-ae-r-stage="0"]'), 'inspection');
-    assert.match(await summaryText(page), /New leads from Free inspection web form go to Sales › Appointment\.\nIf roof age is over 20 years, they go to Insurance claim › Inspection\./);
+    assert.match(await summaryText(page), /New leads from Free inspection web form go to Sales › Appointment\.\nIf roof age is over 20, they go to Insurance claim › Inspection\./);
     assert.match(await page.locator('#popover [data-ae-r-default]').innerText(), /Otherwise go to/);
     await shot(page, 'routing-condition');
     await page.click('#popover [data-ae-save]');
     await page.waitForSelector('#popover [data-ae-saved]');
     const put = log.puts[0];
     assert.equal(put.expected_revision, 7);
-    assert.deepEqual(put.default, { entry: 'scope', template_id: 'tpl_sales', stage_id: 'appointment' });
-    assert.equal(put.branches.length, 1);
-    assert.deepEqual(put.branches[0].formula, { match: 'all', conditions: [{ field: 'form.roof_age', operator: 'greater_than', value: 20 }] });
-    assert.equal(put.branches[0].template_id, 'tpl_insurance');
-    assert.equal(put.branches[0].stage_id, 'inspection');
-    assert.ok(!('shared_with' in put.branches[0]) && !('split' in put), 'the server says what is shared');
+    assert.equal(put.default, null, 'the organization\'s default stays the organization\'s');
+    assert.deepEqual(put.branches, [{ enabled: true, when: { match: 'all', rules: [{ field: 'form_submission.answers.roof_age', operator: 'greater_than', value: 20 }] }, then: { entry: 'scope', template_id: 'tpl_insurance', stage_id: 'inspection' } }]);
+    assert.ok(!('split' in put));
     assert.equal(await page.evaluate(() => window.__onSaved.length), 1);
     assert.equal(api.log.puts.length, 0, 'nothing written to a scope template');
-    // Saved again with the new revision.
+    // Saved again with the new revision and the rule id the server gave it; the default becomes this source's own.
     await page.fill('#popover input[data-ae-r-value="0.0"]', '25');
+    await page.selectOption('#popover [data-ae-r-stage="default"]', 'new');
     await page.click('#popover [data-ae-save]');
     await page.waitForFunction(() => document.querySelector('#popover [data-ae-saved]'));
     assert.equal(log.puts[1].expected_revision, 8);
+    assert.equal(log.puts[1].branches[0].rule_id, 'src_free_1');
+    assert.deepEqual(log.puts[1].default, { then: { entry: 'scope', template_id: 'tpl_sales', stage_id: 'new' } });
+    assert.equal(await page.locator('#popover [data-ae-r-default-shared]').count(), 0, 'its own default now');
   });
 });
 
-test('lead routing: conditions of each kind, order, any/all, an empty value stops the save, and back to the default alone', async () => {
+test('lead routing: conditions of each kind, order, an empty value stops the save, and back to the default alone', async () => {
   await routingPage({ width: 1280, height: 900 }, async (page) => {
     await mountRouting(page);
     await page.waitForSelector('#popover [data-ae-summary]');
     await page.click('#popover [data-ae-r-branch-add]');
     await page.locator('#popover [data-ae-r-fields="0"] [data-ae-r-add]').filter({ hasText: 'Insurance claim' }).click();
     await page.locator('#popover [data-ae-r-fields="0"] [data-ae-r-add]').filter({ hasText: 'Tags' }).click();
-    await page.selectOption('#popover [data-ae-r-match="0"]', 'any');
     await page.selectOption('#popover [data-ae-r-pipeline="0"]', 'tpl_insurance');
-    assert.match(await summaryText(page), /If insurance claim or tags contains storm, they go to Insurance claim › Inspection\./);
+    assert.match(await summaryText(page), /If insurance claim and tags contains storm, they go to Insurance claim › Inspection\./);
     await page.click('#popover [data-ae-r-branch-add]');
     await page.locator('#popover [data-ae-r-fields="1"] [data-ae-r-add]').filter({ hasText: 'Source kind' }).click();
     await page.selectOption('#popover [data-ae-r-value="1.0"]', 'call');
     await page.selectOption('#popover [data-ae-r-pipeline="1"]', '__unscoped');
     assert.match(await summaryText(page), /If source kind is call, they stay new leads\./i);
-    // The second is checked first after moving it up.
     await page.click('#popover [data-ae-r-up="1"]');
     assert.match(await page.locator('#popover [data-ae-r-branch="0"]').innerText(), /Source kind/);
-    // A condition without a value is not saved.
     await page.locator('#popover [data-ae-r-fields="1"] [data-ae-r-add]').filter({ hasText: 'Roof age' }).click();
     await page.fill('#popover input[data-ae-r-value="1.2"]', '');
     await page.click('#popover [data-ae-save]');
@@ -489,34 +495,84 @@ test('lead routing: conditions of each kind, order, any/all, an empty value stop
   });
 });
 
-test('lead routing: a rule shared with other sources asks to split; a conflict and no access say so', async () => {
-  const shared = ROUTING({ branches: [{ id: 'storm', enabled: true, formula: { match: 'all', conditions: [{ field: 'tags', operator: 'contains', value: 'storm' }] }, entry: 'scope', template_id: 'tpl_insurance', stage_id: 'adjuster', shared_with: ['src_ads', 'src_calls'] }] });
+test('lead routing: changing a rule other sources share asks to split first, then saves with split', async () => {
   await routingPage({ width: 1280, height: 900 }, async (page, api, log) => {
     await mountRouting(page);
     await page.waitForSelector('#popover [data-ae-r-shared="0"]');
-    assert.match(await page.locator('#popover [data-ae-r-shared="0"]').innerText(), /Also used by 2 other sources/);
+    assert.match(await page.locator('#popover [data-ae-r-shared="0"]').innerText(), /also routes Facebook ads, Calls/);
     assert.match(await summaryText(page), /If tags contains storm, they go to Insurance claim › Adjuster\./);
+    await page.selectOption('#popover [data-ae-r-stage="0"]', 'inspection');
     await shot(page, 'routing-shared');
-    await page.click('#popover [data-ae-r-split="0"]');
-    await page.waitForSelector('#popover [data-ae-r-split-note]');
     await page.click('#popover [data-ae-save]');
+    await page.waitForSelector('#popover [data-ae-r-ask]');
+    assert.match(await page.locator('#popover [data-ae-r-ask]').innerText(), /its own copy of Storm leads/);
+    assert.equal(log.puts.length, 0, 'asked before anything is sent');
+    await shot(page, 'routing-split-ask');
+    await page.click('#popover [data-ae-r-split-yes]');
     await page.waitForSelector('#popover [data-ae-saved]');
-    assert.deepEqual(log.puts[0].split, ['storm']);
+    assert.equal(log.puts[0].split, true);
     assert.equal(await page.locator('#popover [data-ae-r-shared]').count(), 0, 'its own now');
-  }, { routing: shared });
+  }, { routing: ROUTING({ branches: [SHARED_STORM] }) });
+});
+
+test('lead routing: the server\'s answers (a shared rule it found, a conflict, no access) are said in words', async () => {
+  // The form did not know the rule was shared: the 409 routing_rule_shared asks to split all the same.
+  const unknownShared = ROUTING({ branches: [{ ...SHARED_STORM, shared: false, server_shared: true, other_sources: [] }] });
+  await routingPage({ width: 1280, height: 900 }, async (page, api, log) => {
+    await mountRouting(page);
+    await page.waitForSelector('#popover [data-ae-summary]');
+    await page.click('#popover [data-ae-r-remove="0"]');
+    await page.click('#popover [data-ae-save]');
+    await page.waitForSelector('#popover [data-ae-r-ask]');
+    await page.click('#popover [data-ae-r-split-yes]');
+    await page.waitForSelector('#popover [data-ae-saved]');
+    assert.equal(log.puts.at(-1).split, true);
+    assert.deepEqual(log.puts.at(-1).branches, []);
+  }, { routing: unknownShared });
   await routingPage({ width: 1280, height: 900 }, async (page) => {
     await mountRouting(page);
     await page.waitForSelector('#popover [data-ae-summary]');
+    await page.route('**/v1/crm/organizations/org_test/sources/src_free/routing', (route) => route.request().method() === 'PUT' ? route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'routing_changed', message: 'Lead routing changed since it was read. Reload it.' }) }) : route.fallback());
     await page.selectOption('#popover [data-ae-r-stage="default"]', 'new');
     await page.click('#popover [data-ae-save]');
     await page.waitForSelector('#popover [data-ae-error]');
-    assert.match(await page.locator('#popover [data-ae-error]').innerText(), /Someone else changed this routing/);
-  }, { put: 409 });
+    assert.match(await page.locator('#popover [data-ae-error]').innerText(), /Someone else changed lead routing/);
+  });
   await routingPage({ width: 1280, height: 900 }, async (page) => {
     await mountRouting(page);
     await page.waitForSelector('#popover [data-ae-readonly]');
     assert.equal(await page.locator('#popover input, #popover select, #popover [data-ae-save]').count(), 0);
   }, { get: 403 });
+});
+
+test('lead routing and the page\'s assistant: ui_context source_routing, and source_routing_draft for this source fills the form', async () => {
+  await routingPage({ width: 1280, height: 900 }, async (page, api, log) => {
+    await page.evaluate(() => {
+      window.__ctx = {}; window.__turns = [];
+      window.PlatformAssistant.provideContext = (key, read) => { window.__ctx[key] = read; return () => { delete window.__ctx[key]; }; };
+      window.PlatformAssistant.watchTurns = (listener) => { window.__turns.push(listener); return () => { window.__turns = window.__turns.filter((l) => l !== listener); }; };
+    });
+    await mountRouting(page);
+    await page.waitForSelector('#popover [data-ae-summary]');
+    const ctx = await page.evaluate(() => window.__ctx.source_routing?.());
+    assert.equal(ctx.sr_source_id, 'src_free');
+    assert.equal(ctx.sr_revision, 7);
+    assert.match(ctx.sr_fields, /form_submission\.answers\.roof_age=Roof age/);
+    assert.ok(Object.values(ctx).every((v) => typeof v !== 'string' || v.length <= 200), 'short enough for ui_context');
+    const draft = { branches: [{ title: 'Old roofs', when: { match: 'all', rules: [{ field: 'form_submission.answers.roof_age', operator: 'greater_than', value: 20 }] }, then: { entry: 'scope', template_id: 'tpl_insurance', stage_id: 'inspection' } }], default: null };
+    // Another source's draft is not this form's.
+    await page.evaluate((draft) => window.__turns.forEach((l) => l('done', { data: { renders: [{ type: 'source_routing_draft', source_id: 'src_other', draft }] } })), draft);
+    assert.equal(await page.locator('#popover [data-ae-r-branch]').count(), 0);
+    await page.evaluate((draft) => window.__turns.forEach((l) => l('done', { data: { renders: [{ type: 'source_routing_draft', source_id: 'src_free', draft, note: 'I assumed over 20 years.' }] } })), draft);
+    await page.waitForSelector('#popover [data-ae-r-branch="0"]');
+    assert.match(await summaryText(page), /If roof age is over 20, they go to Insurance claim › Inspection\./);
+    assert.match(await page.locator('#popover [data-ae-note]').innerText(), /I assumed over 20 years/);
+    assert.equal(log.puts.length, 0, 'a fill saves nothing');
+    await page.click('#popover [data-ae-save]');
+    await page.waitForSelector('#popover [data-ae-saved]');
+    assert.equal(log.puts[0].default, null);
+    assert.equal(log.puts[0].branches[0].title, 'Old roofs');
+  });
 });
 
 test('lead routing in a window: open({ target: { source_id } }) is the form alone, headed', async () => {
