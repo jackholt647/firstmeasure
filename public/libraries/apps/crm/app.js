@@ -771,6 +771,23 @@
         change: (widgets) => changeDraft((def) => { def.overview = { widgets }; }, { query: false }),
         openDrawer: (rowId) => openDrawer(rowId),
         openAutomations: (scope) => window.FirstMateCrmAutomations?.open?.(scope),
+        // A stage board's menu (FirstMateStageBoard.menu): the view's rows in that stage (its map id, "<template>:<stage>",
+        // as the board groups by stage_id), every one of them, not only those loaded.
+        stageMenu: (stageId) => {
+          const collection = text(state.draft?.collection), of = (row) => { const v = row.stage_id; return Array.isArray(v) ? text(v[0]) : text(v); };
+          const pick = (rows) => arr(rows).filter((row) => of(row) === stageId).map((row) => window.FirstMateCrmActions?.subjectOf?.(row, collection)).filter(Boolean);
+          return {
+            subjects: async () => {
+              const result = state.result, loaded = arr(result?.rows);
+              if (!result || (result.total || 0) <= loaded.length) return pick(loaded);
+              try { return pick((await api().query(orgId, { collection, definition: normalizedDefinition(state.draft.definition), search: state.search, limit: 1000 })).rows); }
+              catch { return pick(loaded); }
+            },
+            subjectTypes: collection === 'contacts' ? ['contact'] : undefined,
+            context: { collection, fields: arr(fields()), meta: state.meta || {}, openWorklist: (rows) => openWorklist(rows) },
+            onDone: () => { state.selected.clear(); query(); }
+          };
+        },
         // With no list widget, Show these rows shows the view as a list filtered to them (an unsaved change).
         showRows: (patch) => changeDraft((def) => {
           const rule = text(patch?.value) ? { field: patch.field, operator: 'in', value: [patch.value] } : { field: patch.field, operator: 'is_missing' };

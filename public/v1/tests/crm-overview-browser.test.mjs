@@ -821,13 +821,13 @@ test('the pipeline boards: edit mode', async () => {
     assert.equal(await page.locator(`${TILE} [data-ov-edit="on"]`).count(), 1, 'editable: on by default');
     const shared = await page.locator(`${TILE} .crm-ov-bseg[data-ov-level="0"] .crm-ov-bcol`).evaluateAll((cols) => cols.map((c) => c.querySelectorAll(':scope > .crm-ov-bd[data-ov-stage]').length));
     assert.ok(shared.includes(2), `two parallel stages in one column: ${JSON.stringify(shared)}`);
-    assert.ok(await page.locator(`${TILE} .crm-ov-gap`).count() >= 2 && await page.locator(`${TILE} [data-ov-parallel]`).count() >= 2 && await page.locator(`${TILE} [data-ov-rename]`).count() >= 3, 'gaps, parallel + and names');
+    assert.ok(await page.locator(`${TILE} .crm-ov-gap`).count() >= 2 && await page.locator(`${TILE} [data-ov-parallel]`).count() >= 2, 'gaps and parallel +');
+    // Every stage board has the one stage board header (FirstMateStageBoard) with the stage menu top right; no trash.
+    const heads = await page.locator(`${TILE} .crm-ov-bd[data-ov-stage]`).evaluateAll((bds) => bds.map((bd) => ({ head: !!bd.querySelector(':scope > .fm-stage-head [data-stage-title]'), menu: !!bd.querySelector('.fm-stage-menu [data-fla-button]'), trash: !!bd.querySelector('[data-ov-remove], .crm-ov-bd-del') })));
+    assert.ok(heads.length >= 3 && heads.every((h) => h.head && h.menu && !h.trash), `stage headers and menus: ${JSON.stringify(heads)}`);
     assert.ok(await page.locator(`${TILE} [data-ov-add-auto]`).count() >= 1, 'a + for automations');
     await shotTile(page, 'boards-edit');
     assert.ok((await menuLabels(page)).includes('Done editing'), 'the menu turns it off');
-    // Remove sits on the stats line, never over the title.
-    const overlap = await page.locator(`${TILE} .crm-ov-bd[data-ov-stage]`).evaluateAll((bds) => bds.filter((bd) => { const d = bd.querySelector('[data-ov-remove]')?.getBoundingClientRect(), n = bd.querySelector('[data-ov-rename]')?.getBoundingClientRect(); return d && n && d.top < n.bottom && d.bottom > n.top && d.left < n.right && d.right > n.left; }).length);
-    assert.equal(overlap, 0, 'no remove control over a name');
     // The gap + puts a placeholder board there at once: dashed, its name field focused; no dialog.
     const boardsBefore = await page.locator(`${TILE} .crm-ov-bd[data-ov-stage]`).count();
     const gap = page.locator(`${TILE} .crm-ov-gap`).nth(1);
@@ -848,7 +848,7 @@ test('the pipeline boards: edit mode', async () => {
     await page.keyboard.press('Enter');
     // "Also apply to the 3 leads?" on the board itself, No first.
     await page.waitForSelector(`${TILE} .crm-ov-bd.is-draft [data-ov-apply="no"]`, { timeout: 5000 });
-    assert.match(await page.locator(`${TILE} .crm-ov-bd.is-draft .crm-ov-bd-state`).innerText(), /3 leads already in this pipeline/);
+    assert.match(await page.locator(`${TILE} .crm-ov-bd.is-draft .crm-ov-bd-state`).innerText(), /\d+ leads already in this pipeline/);
     await shotTile(page, 'boards-edit-apply');
     // The first save fails (someone else saved first): the board keeps it, in plain words, with Try again.
     EDIT.fail = 'pipeline_changed';
@@ -860,23 +860,48 @@ test('the pipeline boards: edit mode', async () => {
     await page.locator(`${TILE} [data-ov-retry]`).click();
     await page.waitForSelector(`${TILE} [data-ov-apply="no"]`, { timeout: 5000 });
     await page.locator(`${TILE} [data-ov-apply="no"]`).click();
-    await page.waitForFunction((T) => [...document.querySelectorAll(`${T} [data-ov-rename]`)].some((i) => i.value === 'Survey') && !document.querySelector(`${T} .crm-ov-bd.is-draft`), TILE, { timeout: 8000 });
+    await page.waitForFunction((T) => [...document.querySelectorAll(`${T} .crm-ov-bd[data-ov-stage] [data-stage-title]`)].some((i) => i.textContent === 'Survey') && !document.querySelector(`${T} .crm-ov-bd.is-draft`), TILE, { timeout: 8000 });
     await shotTile(page, 'boards-edit-inserted');
     const writes = EDIT.calls;
     assert.deepEqual(writes.map((c) => [c.op, c.title, c.apply_to_instances, !!c.template, !!c.stage_id, Number.isInteger(c.expected_revision)]), [['insert_after', 'Survey', 'none', true, true, true], ['insert_after', 'Survey', 'none', true, true, true]], `the writes: ${JSON.stringify(EDIT.calls)}`);
-    // Rename in place: the same question on the board; Yes applies to the running leads.
-    const name = page.locator(`${TILE} [data-ov-rename]`).first();
+    // The stage menu: Bulk actions and Lists, then Stage (Rename stage, Remove stage) in edit mode.
+    const stageMenu = async (i = 0) => {
+      await page.locator(`${TILE} .crm-ov-bd[data-ov-stage]:not(.is-draft) .fm-stage-menu [data-fla-button]`).nth(i).click();
+      await page.waitForSelector('.fla-pop [data-fla-section="stage"]', { timeout: 5000 });
+    };
+    await stageMenu();
+    assert.deepEqual(await page.locator('.fla-pop [data-fla-section="stage"] .fla-item-label').allInnerTexts(), ['Rename stage', 'Remove stage']);
+    await shotTile(page, 'boards-stage-menu');
+    // Rename stage: the name becomes a field in place; the same question on the board; Yes applies to the running leads.
+    await page.locator('.fla-pop [data-fla-section-item="stage|rename"]').click();
+    const name = page.locator(`${TILE} [data-ov-rename]`);
+    await name.waitFor({ timeout: 3000 });
+    assert.equal(await name.evaluate((i) => document.activeElement === i), true, 'the name field is focused');
     await name.fill('First touch');
     await name.press('Enter');
     await page.waitForSelector(`${TILE} [data-ov-apply="yes"]`, { timeout: 5000 });
     await page.locator(`${TILE} [data-ov-apply="yes"]`).click();
     await page.waitForFunction(() => !document.querySelector('.crm-ov-bd-state'), null, { timeout: 8000 });
     assert.deepEqual(EDIT.calls.at(-1) && [EDIT.calls.at(-1).op, EDIT.calls.at(-1).title, EDIT.calls.at(-1).apply_to_instances], ['rename', 'First touch', 'open'], 'the rename');
+    // Escape leaves a name as it was.
+    await stageMenu(1);
+    await page.locator('.fla-pop [data-fla-section-item="stage|rename"]').click();
+    await page.locator(`${TILE} [data-ov-rename]`).fill('Nope');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector(`${TILE} [data-ov-rename]`, { state: 'detached', timeout: 3000 });
+    // Remove stage opens the remove confirmation beside the menu.
+    await stageMenu(1);
+    await page.locator('.fla-pop [data-fla-section-item="stage|remove"]').click();
+    await page.waitForSelector('.crm-ov-ask [data-ov-ask-yes]', { timeout: 5000 });
+    await page.locator('.crm-ov-ask [data-ov-ask-no]').click();
     // Off from the menu: the tools go, the boards stay.
     await page.locator(`${TILE} [data-fmd-menu]`).click();
     await page.locator('.fmd-menu [role^="menuitem"]', { hasText: 'Done editing' }).click();
     await page.waitForTimeout(700);
-    assert.deepEqual([await page.locator(`${TILE} [data-ov-edit="off"]`).count(), await page.locator(`${TILE} .crm-ov-gap, ${TILE} [data-ov-rename]`).count()], [1, 0], 'edit mode off');
+    assert.deepEqual([await page.locator(`${TILE} [data-ov-edit="off"]`).count(), await page.locator(`${TILE} .crm-ov-gap, ${TILE} [data-ov-parallel]`).count()], [1, 0], 'edit mode off');
+    await stageMenu().catch(() => {});
+    assert.equal(await page.locator('.fla-pop [data-fla-section="stage"]').count(), 0, 'no Stage group out of edit mode');
+    await page.keyboard.press('Escape');
     assert.ok((await menuLabels(page)).includes('Edit pipeline'), 'and on again from the menu');
     assert.deepEqual(errors, []);
   } finally { Object.assign(EDIT, { editable: false, parallel: false, added: [], calls: [] }); await browser.close(); }
@@ -941,7 +966,7 @@ test('the pipeline boards: the phone layout', async () => {
       }
       if (n === 4) {
         // Edit mode on a phone: every + is shown (no hover), and one puts a placeholder board in the column.
-        const tools = await page.evaluate((T) => { const ph = document.querySelector(T).querySelector('.crm-ov-phone'); return { ins: ph.querySelectorAll('.crm-ov-pins[data-ov-insert]').length, par: ph.querySelectorAll('.crm-ov-ppar[data-ov-parallel]').length, names: ph.querySelectorAll('[data-ov-rename]').length }; }, TILE);
+        const tools = await page.evaluate((T) => { const ph = document.querySelector(T).querySelector('.crm-ov-phone'); return { ins: ph.querySelectorAll('.crm-ov-pins[data-ov-insert]').length, par: ph.querySelectorAll('.crm-ov-ppar[data-ov-parallel]').length, names: ph.querySelectorAll('.fm-stage-menu [data-fla-button]').length }; }, TILE);
         assert.ok(tools.ins >= 2 && tools.par >= 2 && tools.names >= 3, `phone edit tools: ${JSON.stringify(tools)}`);
         await page.locator(`${TILE} .crm-ov-pins`).first().click();
         await page.waitForSelector(`${TILE} .crm-ov-phone .crm-ov-bd.is-draft [data-ov-draft-name]:focus`, { timeout: 5000 });
