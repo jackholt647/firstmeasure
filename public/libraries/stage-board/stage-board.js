@@ -8,8 +8,11 @@
  *
  *   .fm-stage-col > .fm-stage-head[data-drop-label] > .fm-stage-title-row > .fm-stage-title > .fm-stage-name (.fm-stage-icon, name)
  *                                                                                           + .fm-stage-count
- *                                                                         + .fm-stage-menu (the stage menu)
- *                                                    + .fm-stage-below (the app's own rows: a sum, stats)
+ *                                                                         + .fm-stage-side > .fm-stage-menu (the stage menu)
+ *                                                                                          + .fm-stage-below (the app's stats)
+ *
+ * The header is two columns: the name and the count on the left, the menu and the stats under it on the right, right
+ * aligned (a stat never goes on the left: it only makes the header taller). Two stats share a line when they fit.
  *                 > .fm-stage-list > .fm-stage-card (.fm-stage-card-top > .fm-stage-card-name + .fm-stage-handle,
  *                                                     .fm-stage-card-foot) | .fm-stage-empty
  *
@@ -58,6 +61,12 @@
 .fm-stage-icon{flex:none;font-size:11px;color:var(--stage-color,#667085)}
 .fm-stage-count{font-size:20px;line-height:1.1;font-weight:900;color:var(--fm-text,#101828);font-variant-numeric:tabular-nums;white-space:nowrap}
 .fm-stage-menu{flex:none;display:inline-flex;align-items:center;margin-left:-4px}
+.fm-stage-title-row>.fm-stage-title{flex:1 1 0;align-self:stretch;justify-content:space-between}
+.fm-stage-side{flex:0 1 auto;min-width:0;max-width:60%;display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.fm-stage-side>.fm-stage-menu{margin:0 -4px 0 0}
+.fm-stage-side>.fm-stage-below{max-width:100%;text-align:right}
+.fm-stage-side>.fm-stage-below>*{justify-content:flex-end;margin-top:0;text-align:right}
+.fm-stage-head.has-stats .fm-stage-count{font-size:23px}
 .fm-stage-menu:empty{display:none}
 .fm-stage-action{display:inline-flex;align-items:center;gap:3px;height:24px;padding:0 6px;border:0;border-radius:7px;background:none;color:#667085;cursor:pointer;font-size:12px}
 .fm-stage-action:hover:not(:disabled),.fm-stage-action[aria-expanded="true"]{background:#eef2f7;color:#1f2937}
@@ -277,12 +286,12 @@
   const iconHtml = (icon) => (ICON.test(str(icon)) ? `<i class="fas ${escHtml(icon)} fm-stage-icon" aria-hidden="true"></i>` : '');
   const countText = (count) => (count === null || count === undefined ? '' : String(count));
 
-  /** The header's markup. `below` is the app's own HTML under the title row (a sum, stats); `count` may be HTML via countHtml. */
+  /** The header's markup. `below` is the app's own HTML under the menu on the right (a sum, stats); `count` may be HTML via countHtml. */
   function headHtml(options = {}) {
     const o = obj(options), c = obj(o.classes);
     const drop = str(o.dropLabel) ? ` data-drop-label="${escHtml(o.dropLabel)}"` : '';
     const count = o.countHtml !== undefined ? String(o.countHtml) : escHtml(countText(o.count));
-    return `<${o.tag === 'div' ? 'div' : 'header'} class="${cls('fm-stage-head', c.head)}"${drop}><div class="${cls('fm-stage-title-row', c.row)}"><div class="${cls('fm-stage-title', c.title)}"><span class="${cls('fm-stage-name', c.name)}">${iconHtml(o.icon)}<span data-stage-title>${escHtml(o.name)}</span></span><b class="${cls('fm-stage-count', c.count)}">${count}</b></div><span class="${cls('fm-stage-menu', c.menu)}"></span></div><div class="fm-stage-below">${o.below || ''}</div></${o.tag === 'div' ? 'div' : 'header'}>`;
+    return `<${o.tag === 'div' ? 'div' : 'header'} class="${cls(o.below ? 'fm-stage-head has-stats' : 'fm-stage-head', c.head)}"${drop}><div class="${cls('fm-stage-title-row', c.row)}"><div class="${cls('fm-stage-title', c.title)}"><span class="${cls('fm-stage-name', c.name)}">${iconHtml(o.icon)}<span data-stage-title>${escHtml(o.name)}</span></span><b class="${cls('fm-stage-count', c.count)}">${count}</b></div><span class="fm-stage-side"><span class="${cls('fm-stage-menu', c.menu)}"></span><span class="fm-stage-below">${o.below || ''}</span></span></div></${o.tag === 'div' ? 'div' : 'header'}>`;
   }
   /** Draws the header into a column, or patches the one there: only what changed is written (incremental-refresh.md). */
   function head(col, options = {}) {
@@ -302,8 +311,9 @@
     const count = el.querySelector('.fm-stage-count');
     if (count && o.countHtml === undefined && count.textContent !== countText(o.count)) count.textContent = countText(o.count);
     if (count && o.countHtml !== undefined && count.innerHTML !== String(o.countHtml)) count.innerHTML = String(o.countHtml);
-    const below = el.querySelector(':scope > .fm-stage-below');
+    const below = el.querySelector('.fm-stage-side > .fm-stage-below');
     if (below && o.below !== undefined && below.innerHTML !== String(o.below || '')) below.innerHTML = String(o.below || '');
+    if (o.below !== undefined && el.classList.contains('has-stats') !== Boolean(o.below)) el.classList.toggle('has-stats', Boolean(o.below));
     return el;
   }
 
