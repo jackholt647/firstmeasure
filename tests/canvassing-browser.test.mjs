@@ -271,7 +271,11 @@ test('phone: a door tapped while a dropped pin\'s sheet is open leaves no empty 
     await mount(page);
     await page.evaluate(({ lat, lng }) => window.__fireMap('click', { latLng: new google.maps.LatLng(lat, lng) }), { lat: HERE.lat + .001, lng: HERE.lng });
     await page.waitForSelector('[data-cv-panel].is-inline.is-open .cv-outcome');
-    await page.locator('.cv-pin[data-door-id=d1]').tap();
+    // GP-662: the dropped pin's sheet is tall: its cap leaves only a strip of map (150px) above it, never 60% or 520px.
+    const cap = await page.evaluate(() => { const el = document.querySelector('[data-cv-panel]'); el.style.height = '5000px'; const max = el.getBoundingClientRect().height; el.style.height = ''; return { max, app: document.querySelector('.cv-app').getBoundingClientRect().height }; });
+    assert.ok(Math.abs(cap.max - Math.max(cap.app * .6, cap.app - 150)) <= 1, `inline sheet cap ${cap.max} of ${cap.app}`);
+    // The test map does not pan, so the tall sheet covers d1: click the pin itself.
+    await page.locator('.cv-pin[data-door-id=d1]').dispatchEvent('click');
     await page.waitForSelector('.cv-sheet-window[data-window-sheet=true] .cv-outcome');
     const under = await page.evaluate(() => { const el = document.querySelector('[data-cv-panel]'); return { hidden: el.hidden, open: el.classList.contains('is-open'), inline: el.classList.contains('is-inline'), hasPanel: document.querySelector('.cv-app').classList.contains('has-panel') }; });
     assert.deepEqual(under, { hidden: true, open: false, inline: false, hasPanel: false }, 'the pin\'s inline sheet is put away, not left open and empty under the window');

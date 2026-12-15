@@ -506,7 +506,8 @@
   .cv-filter-block{border:0;padding:0}
   /* Without the window manager the panel is a plain bottom sheet. */
   .cv-panel{left:0;right:0;top:auto;bottom:0;width:auto;max-width:none;max-height:82%;border-radius:18px 18px 0 0;background:var(--fm-surface,#fff);transform:translateY(100%);box-shadow:0 -10px 30px rgba(15,23,42,.22)}
-  .cv-panel.is-inline{max-height:min(60%,520px);padding-bottom:var(--fm-window-safe-bottom,0px)}
+  /* GP-662: tall, leaving a strip of map above it (under the search bar) where the dropped pin can still be dragged. */
+  .cv-panel.is-inline{max-height:max(60%,calc(100% - 150px));padding-bottom:var(--fm-window-safe-bottom,0px)}
     .cv-panel.is-inline .cv-outcome{min-height:64px}
   .cv-panel.is-open{transform:none}
   .cv-dl-bar,.cv-draw-bar{left:10px;right:10px;width:auto;translate:none;bottom:calc(74px + var(--fm-window-safe-bottom,0px));padding:8px 8px 8px 12px;background:var(--fm-surface,#fff)}

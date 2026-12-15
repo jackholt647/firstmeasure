@@ -195,6 +195,23 @@ button.fm-booking-chip{cursor:pointer;transition:background .15s}button.fm-booki
 .fm-booking-check svg{width:72px;height:72px;fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.fm-booking-check circle{fill:#ecfdf3;stroke:#12b76a;stroke-dasharray:151;stroke-dashoffset:151;animation:fmBkDraw .5s .05s var(--fm-bk-ease) forwards}.fm-booking-check path{stroke:#12b76a;stroke-dasharray:36;stroke-dashoffset:36;animation:fmBkDraw .35s .45s ease-out forwards}
 @keyframes fmBkDraw{to{stroke-dashoffset:0}}
 @media(max-width:720px){#fm-booking-dialog.fm-booking-steps{width:100%;height:100dvh;padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left)}#fm-booking-dialog.fm-booking-steps .fm-booking-head{padding-top:max(14px,env(safe-area-inset-top))}}
+/* GP-662: on a phone the dialog is a tall bottom tray over the page's scrim, not full screen: a gap at the top like
+   the window manager's phone sheets, rounded top corners, and the bottom bar padded for the system bar
+   (--fm-window-safe-bottom, which the Android app sets to 0px because it pads the WebView itself). */
+@media(max-width:720px){
+#fm-booking-dialog,#fm-booking-dialog.fm-booking-steps{--fm-bk-safe-bottom:var(--fm-window-safe-bottom,env(safe-area-inset-bottom,0px));inset:auto 0 0 0;top:auto;bottom:0;margin:0;width:100%;max-width:none;height:calc(100dvh - max(56px,12dvh));max-height:none;border:0;border-radius:18px 18px 0 0;box-shadow:0 -12px 40px #10182833}
+#fm-booking-dialog:not(.fm-booking-steps){padding-top:16px;padding-bottom:max(14px,var(--fm-bk-safe-bottom))}
+#fm-booking-dialog.fm-booking-steps .fm-booking-head{padding-top:16px}
+#fm-booking-dialog .fm-booking-footer{padding-bottom:max(12px,var(--fm-bk-safe-bottom))}
+#fm-booking-dialog .fm-booking-sheet-body{padding-bottom:max(20px,var(--fm-bk-safe-bottom))}#fm-booking-dialog .fm-booking-type-foot{padding-bottom:max(14px,var(--fm-bk-safe-bottom))}
+#fm-booking-dialog .fm-booking-sheet.fm-booking-type-sheet{border-radius:18px 18px 0 0}
+#fm-booking-dialog::backdrop{background:#10182873}
+#fm-booking-dialog[open]{animation:fmBkTrayUp .34s cubic-bezier(.22,1,.36,1)}
+#fm-booking-dialog[open]::backdrop{animation:fmBkScrimIn .28s ease}
+}
+@keyframes fmBkTrayUp{from{transform:translateY(100%)}}
+@keyframes fmBkScrimIn{from{opacity:0}}
+@media(prefers-reduced-motion:reduce){#fm-booking-dialog[open],#fm-booking-dialog[open]::backdrop{animation:none}}
 @media(prefers-reduced-motion:reduce){#fm-booking-dialog.fm-booking-steps *,#fm-booking-dialog.fm-booking-steps *:before{animation:none!important;transition:none!important}.fm-booking-check :is(circle,path){stroke-dashoffset:0}}
 /* The staff dialog follows the organization's primary color; the shared calendar's own default stays for public embeds (GP-86). */
 #fm-booking-dialog .fm-availability{--fmle-primary:var(--primary,#d93025)}#fm-booking-dialog .fm-availability :is(.fmle-cal-day.active,.fmle-day-pill.active,.fmle-slot.active,button[type=submit]){color:var(--on-primary,#fff)}
