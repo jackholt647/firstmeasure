@@ -162,10 +162,16 @@ Redirects the hosted clients use: claude.ai and Claude Desktop `https://claude.a
 because FirstMate returns `iss`). Each registers its own through dynamic registration, so nothing is preconfigured.
 
 **The web server must send OAuth discovery to Node.** Clients fetch the root `/.well-known/...` paths first. nginx on a
-dev web node sends everything outside `/v1/` to PHP, which redirected these to `/portal/`, so discovery failed. The
-dev site needs the `location ~ ^/\.well-known/(oauth-protected-resource|oauth-authorization-server|openid-configuration)`
-block in `deploy/digitalocean/nginx-development-web.conf`; `tools/dev-push/host/install.sh` adds it on new nodes.
+dev web node sent everything outside `/v1/` to PHP, which redirected these to `/portal/`, so discovery failed. Since
+2026-12-15 the dev site has the `location ~ ^/\.well-known/(oauth-protected-resource|oauth-authorization-server|openid-configuration)`
+block (exactly these three; `acme-challenge` and the rest still go to PHP), applied in place on the web node (backup
+`firstmeasure-development.before-oauth-well-known-20261215`) and kept identical in
+`deploy/digitalocean/nginx-development-web.conf` and `tools/dev-push/host/install.sh` (which adds it on new nodes).
 Production needs the same block in `nginx-web.conf.template` before OAuth is released there.
+
+Checked on dev 2026-12-15 with the official MCP TypeScript SDK client (what Claude Code and the MCP Inspector use):
+401, protected resource metadata, authorization server metadata at the root well-known path, registration, consent,
+token, `tools/list` and a tool call.
 
 App Studio's per-app keys (`fmak_`) and session replay keys (`fmrk_`) are separate on purpose: they open one app or
 one tool set. They can later be re-expressed as connections with a narrower grant without changing this contract.
@@ -335,7 +341,7 @@ build apps through a connection instead of a per-app key.
 | Lifecycle metadata, API version selection and deprecation warnings, catalog snapshot, changelog | Built 2026-12-14; two operations stable |
 | Sensitive field marker, redaction and provider audit | Live on dev (see "Sensitive fields") |
 | Settings > API & agents, administrator view of every connection | Built 2026-12-14 (`apps/settings/api-agents.js`; setup text shared in `libraries/api-access/agent-setup.js`) |
-| OAuth 2.1 authorization server and consent screen | Built 2026-12-14 (`api-access/oauth.ts`); dev needs the nginx discovery block; CIMD not yet |
+| OAuth 2.1 authorization server and consent screen | Built 2026-12-14 (`api-access/oauth.ts`); on dev with the nginx discovery block (2026-12-15); CIMD not yet |
 | Customer and agent documentation | On dev 2026-12-14: `/documentation/apis/firstmate/`, public `GET /v1/api/reference` (+ `/reference/:kind/:id`, `/reference/changelog`) and `GET /v1/api/llms.txt` (`api-access/reference.ts`, `llms.ts`) |
 | Staff screen to open restricted operations | Later (Jack) |
 
