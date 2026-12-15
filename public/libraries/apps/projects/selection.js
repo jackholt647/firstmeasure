@@ -61,10 +61,6 @@
     .v-seldock-sep[hidden],.v-seldock-actions[hidden]{display:none}
     /* The dock already says how many are checked and has Clear beside Select all: the library's own are not repeated. */
     .v-seldock-actions .fla-bar-count,.v-seldock-actions [data-fla-clear]{display:none}
-    .v-stage-actions .fla-btn{height:26px;padding:0 6px;border-color:transparent;background:transparent;color:#667085}
-    .v-stage-actions .fla-btn:hover,.v-stage-actions .fla-btn[aria-expanded=true]{background:rgba(15,23,42,.06);color:#1f2937}
-    .v-stage-actions{display:inline-flex;align-items:center;flex:none}
-    .v-stage-col.has-actions .v-stage-title{flex:1 1 auto}
     @container (max-width:560px){
       .v-seldock{bottom:calc(10px + env(safe-area-inset-bottom,0px));gap:3px;max-width:calc(100% - 12px)}
       .v-seldock-count strong{padding:0 4px 0 6px}
@@ -367,45 +363,21 @@
      */
     function stageButton(column, info){
       host.injectCSS('viewer_selection', CSS);
-      const row = column?.querySelector(':scope > .v-stage-head .v-stage-title-row');
-      if (!row) return;
-      let holder = row.querySelector(':scope > .v-stage-actions');
-      const library = listActions();
-      if (!info || !library?.button) {
-        if (holder) { holder.remove(); column.classList.remove('has-actions'); }
-        column.__stageActions = null;
-        return;
-      }
-      column.__stageActions = info;
-      const key = JSON.stringify([info.scope, info.count]);
-      if (holder && holder.__stageKey === key && holder.__listActionsLibrary === library) return;
-      // An open dropdown is not redrawn under the person; the next draw brings the new count.
-      if (holder?.querySelector('[aria-expanded="true"]')) return;
-      // The same stage with another count: the library's own button is told, not drawn again.
-      if (holder && holder.__listActionsLibrary === library && holder.__stageScope === JSON.stringify(info.scope) && holder.__listActionsButton?.refresh) {
-        holder.__stageKey = key;
-        holder.__listActionsButton.refresh({ count: info.count });
-        return;
-      }
-      try { holder?.__listActionsButton?.destroy?.(); } catch (error) { /* a button of a library that is gone */ }
-      const fresh = document.createElement('span');
-      fresh.className = 'v-stage-actions';
-      fresh.__stageKey = key;
-      fresh.__stageScope = JSON.stringify(info.scope);
-      fresh.__listActionsLibrary = library;
-      if (holder) holder.replaceWith(fresh); else row.appendChild(fresh);
-      column.classList.add('has-actions');
+      const board = window.FirstMateStageBoard;
+      if (!column || !board?.menu) return;
+      column.__stageActions = info || null;
+      // The stage menu every stage board draws (libraries/stage-board/stage-board.js): drawn once per stage, then told
+      // its new count; never redrawn while it is open.
       try {
-        fresh.__listActionsButton = library.button(fresh, {
-          surface: STAGE_SURFACE,
-          scope: { ...info.scope },
-          count: info.count,
-          variant: 'icon',
+        const menu = info && listActions()?.button ? board.menu(column, {
+          surface: STAGE_SURFACE, scope: { ...info.scope }, count: info.count,
+          name: column.querySelector('[data-stage-title]')?.textContent || '',
           subjectTypes: ['project'],
           subjects: async () => (await column.__stageActions?.subjects?.()) || [],
           onDone: () => host.actionDone?.()
-        }) || null;
-      } catch (error) { console.warn('Projects stages: the action button could not be drawn', error); fresh.remove(); column.classList.remove('has-actions'); }
+        }) : board.menu(column, null);
+        column.classList.toggle('has-actions', !!menu);
+      } catch (error) { console.warn('Projects stages: the stage menu could not be drawn', error); column.classList.remove('has-actions'); }
     }
 
     return { sync, clear, toggle, stageButton, selection, ids: () => [...selected.keys()] };

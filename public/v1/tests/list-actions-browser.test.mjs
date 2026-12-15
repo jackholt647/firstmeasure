@@ -54,6 +54,7 @@ window.__fields = [
 <script src="/libraries/list-actions/list-actions.js?v=test"></script>
 <script src="/libraries/list-actions/handlers-core.js?v=test"></script>
 <script src="/libraries/list-actions/list-actions-editor.js?v=test"></script>
+<script src="/libraries/stage-board/stage-board.js?v=test"></script>
 </head><body><div id="button"></div><div id="bar"></div></body></html>`;
 
 async function defaults() {
@@ -431,6 +432,49 @@ test('Edit these actions: add an existing action, create one from a flow, reorde
     await page.locator('.fla-editor [data-fla-reset]').click();
     await page.waitForFunction(() => !document.querySelector('.fla-editor'));
     assert.equal((await calls(page, 'listActions.saveMenu'))[1][1].menu, null);
+    assert.deepEqual(errors, [], 'no page errors');
+  } finally { await browser.close(); }
+});
+
+test('the stage board\'s stage menu: Set up pill, setup then the same run, and the host\'s Stage group only while editing', async () => {
+  const browser = await launch();
+  try {
+    const actions = (await defaults()).map((a) => a.id === 'text' ? { ...a, unavailable: 'setup' } : a);
+    const { page, errors } = await openPage(browser, { actions, menus: {}, can_edit: false });
+    await page.evaluate(() => {
+      window.__ran = []; window.__guides = []; window.__edits = []; window.__editing = true;
+      window.FirstMateListActions.registerHandler('text', ({ subjects }) => { window.__ran.push(subjects.map((s) => s.project_id)); return { done: subjects.length }; });
+      // The texting setup: once it finishes, the catalog no longer marks text.
+      window.FirstMateGuides = { play: (id, options) => { window.__guides.push([id, options]); window.__catalog.actions = window.__catalog.actions.map((a) => a.id === 'text' ? { ...a, unavailable: undefined } : a); return Promise.resolve({ status: 'completed' }); } };
+      document.getElementById('button').classList.add('fm-stage-menu');
+      window.FirstMateStageBoard.menu(document.getElementById('button'), {
+        orgId: 'org_1', name: 'New', scope: { kind: 'stage', template_id: 'sales_pipeline', stage_id: 'new' }, count: 2,
+        subjects: async () => [{ type: 'project', project_id: 'p1', contact_id: 'c1' }, { type: 'project', project_id: 'p2', contact_id: 'c2' }],
+        edit: { editable: () => true, editing: () => window.__editing, rename: ({ scope }) => window.__edits.push(['rename', scope.stage_id]), remove: ({ scope }) => window.__edits.push(['remove', scope.stage_id]) }
+      });
+    });
+    const open = async () => { await page.locator('#button [data-fla-button]').click(); await page.waitForSelector('.fla-pop [data-fla-run]'); };
+    await open();
+    assert.equal(await page.locator('.fla-pop [data-fla-run="text"] .fla-pill').innerText(), 'Set up');
+    assert.equal(await page.locator('.fla-pop [data-fla-run="text"]').isDisabled(), false, 'a Set up item stays enabled');
+    assert.equal(await page.locator('.fla-pop [data-fla-run="email"] .fla-pill').count(), 0);
+    assert.deepEqual(await page.locator('.fla-pop h5').allInnerTexts(), ['BULK ACTIONS', 'LISTS', 'STAGE'].map((h) => h), 'Bulk actions, Lists, then Stage');
+    assert.deepEqual(await page.locator('.fla-pop [data-fla-section="stage"] .fla-item-label').allInnerTexts(), ['Rename stage', 'Remove stage']);
+    await page.locator('.fla-pop [data-fla-section-item="stage|remove"]').click();
+    assert.deepEqual(await page.evaluate(() => window.__edits), [['remove', 'new']], 'remove is the host\'s own flow');
+
+    // Text: the setup plays fast, then the same run carries on with the same subjects.
+    await open();
+    await page.locator('.fla-pop [data-fla-run="text"]').click();
+    await page.waitForFunction(() => window.__ran.length === 1);
+    assert.deepEqual(await page.evaluate(() => window.__guides), [['comms.setup', { replay: true, fast: true }]]);
+    assert.deepEqual(await page.evaluate(() => window.__ran), [['p1', 'p2']]);
+
+    // Out of edit mode there is no Stage group.
+    await page.evaluate(() => { window.__editing = false; });
+    await open();
+    assert.equal(await page.locator('.fla-pop [data-fla-section="stage"]').count(), 0);
+    assert.equal(await page.locator('.fla-pop [data-fla-run="text"] .fla-pill').count(), 0, 'set up now');
     assert.deepEqual(errors, [], 'no page errors');
   } finally { await browser.close(); }
 });

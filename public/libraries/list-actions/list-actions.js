@@ -57,6 +57,47 @@
     return null;
   }
 
+  // ---- Readiness: is what an action needs set up (a text line, email) ----------------
+  // `fn({ action, orgId })` resolves `{ ready: boolean, experience? }`. Registered by the library that owns the action
+  // (messaging.js for text). The server already marks an action whose feature is off (`unavailable: "setup"`); this
+  // is for what only the browser can tell (no line this person may text from). Answers are kept for half a minute.
+  const readiness = new Map(), readyAnswers = new Map();
+  function registerReadiness(id, fn){
+    const key = text(id);
+    if (!key || typeof fn !== 'function') return () => {};
+    readiness.set(key, fn); readyAnswers.clear();
+    return () => { if (readiness.get(key) === fn) readiness.delete(key); };
+  }
+  /** What an action needs set up first: `{ experience }`, or null when it is ready (or nobody can tell). */
+  async function setupNeeded(action, orgId){
+    const declared = text(obj(action?.setup).experience);
+    if (action?.unavailable === 'setup') return { experience: declared };
+    const check = readiness.get(text(action?.id));
+    if (!check) return null;
+    const key = `${text(orgId)}|${action.id}`, cached = readyAnswers.get(key);
+    if (cached && Date.now() - cached.at < 30000) return cached.need;
+    const answer = obj(await Promise.resolve(check({ action, orgId })).catch(() => null));
+    const need = answer.ready === false ? { experience: text(answer.experience) || declared } : null;
+    readyAnswers.set(key, { at: Date.now(), need });
+    return need;
+  }
+  /**
+   * Plays the setup an action needs (a guided experience, opened fast), then reads the catalog again. Resolves true
+   * when the action is ready to run afterwards.
+   */
+  async function setUp(action, orgId, need){
+    const guides = root.FirstMateGuides || (() => { try { return root.top?.FirstMateGuides; } catch { return null; } })();
+    const experience = text(need?.experience);
+    if (!experience || typeof guides?.play !== 'function') { toast(L('setup_ask', 'Someone who manages company settings needs to set this up first.'), false); return false; }
+    let outcome = null;
+    try { outcome = obj(await guides.play(experience, { replay: true, fast: true })); } catch { outcome = { status: 'failed' }; }
+    if (outcome.status === 'unavailable') { toast(L('setup_ask', 'Someone who manages company settings needs to set this up first.'), false); return false; }
+    readyAnswers.clear();
+    await load(orgId, { force: true });
+    const now = (await load(orgId)).actions.find((a) => a.id === action.id);
+    return !!now && !(await setupNeeded(now, orgId));
+  }
+
   // ---- The catalog (actions and menus), read once per organization ------------------
   const catalogs = new Map();
   function load(orgId = currentOrg(), options = {}){
@@ -109,7 +150,7 @@
 
   /** Why an action cannot be run here, or '' when it can. */
   function unavailable(action, count){
-    if (action.unavailable) return action.unavailable === 'permission' ? L('no_permission', 'You do not have permission to do this.') : L('not_available', 'Not available yet');
+    if (action.unavailable && action.unavailable !== 'setup') return action.unavailable === 'permission' ? L('no_permission', 'You do not have permission to do this.') : L('not_available', 'Not available yet');
     if (!handlerFor(action)) return L('not_available', 'Not available yet');
     const range = obj(action.count);
     if (Number.isFinite(count)) {
@@ -248,8 +289,14 @@
     const orgId = text(options.orgId) || currentOrg();
     const action = typeof actionId === 'object' && actionId ? actionId : await findAction(actionId, orgId);
     if (!action) { toast(L('unknown_action', 'That action is no longer available.'), false); return false; }
-    const handler = handlerFor(action);
-    if (!handler || action.unavailable) { toast(unavailable(action) || L('not_available', 'Not available yet'), false); return false; }
+    let handler = handlerFor(action);
+    if (!handler || (action.unavailable && action.unavailable !== 'setup')) { toast(unavailable(action) || L('not_available', 'Not available yet'), false); return false; }
+    // Not set up yet (no text line, email off): the setup plays first, and the same run carries on when it is done.
+    const need = options.skipSetup ? null : await setupNeeded(action, orgId);
+    if (need) {
+      if (!(await setUp(action, orgId, need))) return false;
+      return run(action.id, { ...options, orgId, skipSetup: true });
+    }
     const anchor = options.anchor || null;
     anchor?.setAttribute?.('aria-busy', 'true');
     let subjects;
@@ -288,16 +335,30 @@
   }
 
   // ---- The dropdown ---------------------------------------------------------------
-  function itemHtml(action, count){
+  function itemHtml(action, count, needs){
     const why = unavailable(action, count);
     const label = labelText(action.label), description = labelText(action.description);
-    return `<button type="button" class="fla-item" role="menuitem" data-fla-run="${esc(action.id)}" ${why ? `disabled title="${esc(why)}"` : description ? `title="${esc(description)}"` : ''}><i class="fas ${icon(action.icon)}" aria-hidden="true"></i><span class="fla-item-label">${esc(label)}</span>${why ? `<span class="fla-item-note">${esc(why)}</span>` : ''}</button>`;
+    const setup = !why && needs?.has(action.id);
+    return `<button type="button" class="fla-item" role="menuitem" data-fla-run="${esc(action.id)}" ${why ? `disabled title="${esc(why)}"` : setup ? `title="${esc(L('setup_tip', 'Not set up yet: set it up, then carry on'))}"` : description ? `title="${esc(description)}"` : ''}><i class="fas ${icon(action.icon)}" aria-hidden="true"></i><span class="fla-item-label">${esc(label)}</span>${why ? `<span class="fla-item-note">${esc(why)}</span>` : setup ? `<span class="fla-pill">${esc(L('setup_pill', 'Set up'))}</span>` : ''}</button>`;
+  }
+  /** The ids of the actions drawn that need setting up first (asked at once; an answer that takes long is left out). */
+  async function needsOf(actions, orgId){
+    const out = new Set();
+    await Promise.race([
+      Promise.all(actions.map(async (a) => { if (await setupNeeded(a, orgId).catch(() => null)) out.add(a.id); })),
+      new Promise((resolve) => setTimeout(resolve, 1500))
+    ]);
+    return out;
+  }
+  /** Sections a surface adds after the actions (a stage's own Stage group): { id, heading, items: [{ id, label, icon, danger?, run({ anchor, scope }) }] }. */
+  function sectionsHtml(sections){
+    return arr(sections).filter((s) => arr(s?.items).length).map((s) => `<div class="fla-section" data-fla-section="${esc(text(s.id))}">${text(s.heading) ? `<h5>${esc(labelText(s.heading))}</h5>` : ''}${arr(s.items).filter((x) => text(x?.id) && typeof x.run === 'function').map((x) => `<button type="button" class="fla-item${x.danger ? ' fla-danger' : ''}" role="menuitem" data-fla-section-item="${esc(`${text(s.id)}|${text(x.id)}`)}" ${x.disabled ? 'disabled' : ''}><i class="fas ${icon(x.icon)}" aria-hidden="true"></i><span class="fla-item-label">${esc(labelText(x.label))}</span></button>`).join('')}</div>`).join('');
   }
   /** `above` is what is already drawn over these (the menu's main part): a group it headed is not headed again. */
-  function groupsHtml(actions, count, above = []){
+  function groupsHtml(actions, count, above = [], needs = null){
     const bulk = actions.filter((a) => a.group !== 'list'), lists = actions.filter((a) => a.group === 'list');
     const headedBulk = above.some((a) => a.group !== 'list'), headedLists = above.some((a) => a.group === 'list');
-    return `${bulk.length ? `${headedBulk ? '' : `<h5>${esc(L('group_bulk', 'Bulk actions'))}</h5>`}${bulk.map((a) => itemHtml(a, count)).join('')}` : ''}${lists.length ? `${headedLists ? '' : `<h5>${esc(L('group_list', 'Lists'))}</h5>`}${lists.map((a) => itemHtml(a, count)).join('')}` : ''}`;
+    return `${bulk.length ? `${headedBulk ? '' : `<h5>${esc(L('group_bulk', 'Bulk actions'))}</h5>`}${bulk.map((a) => itemHtml(a, count, needs)).join('')}` : ''}${lists.length ? `${headedLists ? '' : `<h5>${esc(L('group_list', 'Lists'))}</h5>`}${lists.map((a) => itemHtml(a, count, needs)).join('')}` : ''}`;
   }
   /**
    * Opens the actions dropdown at `anchor`: bulk actions, lists, then a quiet More with the rest and, for people who
@@ -314,17 +375,25 @@
       const editor = catalog.can_edit && root.FirstMateListActionsEditor?.open;
       // Links the surface adds under More (a stage's automations): { id, label, icon, run({ anchor, scope }) }.
       const extras = arr(options.extras).filter((x) => text(x?.id) && typeof x.run === 'function');
-      const empty = !main.length && !more.length;
+      const sections = typeof options.sections === 'function' ? arr(options.sections()) : arr(options.sections);
+      const needs = await needsOf([...main, ...(showMore ? more : [])], orgId);
+      const empty = !main.length && !more.length && !sections.some((s) => arr(s?.items).length);
       const html = `${Number.isFinite(count) && options.heading ? `<div class="fla-pop-head">${esc(options.heading)}</div>` : ''}
-        ${groupsHtml(main, count)}
+        ${groupsHtml(main, count, [], needs)}
+        ${sectionsHtml(sections)}
         ${empty ? `<p class="fla-empty">${esc(L('menu_empty', 'No actions here yet.'))}</p>` : ''}
         ${more.length || editor || extras.length ? `${main.length ? `<button type="button" class="fla-item fla-more" data-fla-more aria-expanded="${showMore}"><i class="fas fa-ellipsis" aria-hidden="true"></i><span class="fla-item-label">${esc(L('more', 'More'))}</span><i class="fas fa-chevron-${showMore ? 'up' : 'down'} fla-more-caret" aria-hidden="true"></i></button>` : ''}
-          <div class="fla-more-body" ${showMore || !main.length ? '' : 'hidden'}>${groupsHtml(more, count, main)}${extras.map((x) => `<button type="button" class="fla-item fla-edit" role="menuitem" data-fla-extra="${esc(x.id)}"><i class="fas ${icon(x.icon)}" aria-hidden="true"></i><span class="fla-item-label">${esc(labelText(x.label))}</span></button>`).join('')}${editor ? `<button type="button" class="fla-item fla-edit" data-fla-edit><i class="fas fa-pen" aria-hidden="true"></i><span class="fla-item-label">${esc(L('edit_actions', 'Edit these actions'))}</span></button>` : ''}</div>` : ''}`;
+          <div class="fla-more-body" ${showMore || !main.length ? '' : 'hidden'}>${groupsHtml(more, count, main, needs)}${extras.map((x) => `<button type="button" class="fla-item fla-edit" role="menuitem" data-fla-extra="${esc(x.id)}"><i class="fas ${icon(x.icon)}" aria-hidden="true"></i><span class="fla-item-label">${esc(labelText(x.label))}</span></button>`).join('')}${editor ? `<button type="button" class="fla-item fla-edit" data-fla-edit><i class="fas fa-pen" aria-hidden="true"></i><span class="fla-item-label">${esc(L('edit_actions', 'Edit these actions'))}</span></button>` : ''}</div>` : ''}`;
       if (pop?.anchor === anchor && pop.el.isConnected) { pop.body.innerHTML = html; pop.place(); return pop.body; }
       const el = popover(anchor, html, { width: 264, alignRight: options.alignRight !== false, role: 'menu', label: L('actions', 'Actions'), className: 'fla-menu', redraw: () => { void draw(); } });
       el.addEventListener('click', (event) => {
         const b = event.target.closest('button'); if (!b || !el.contains(b)) return;
         if (b.dataset.flaMore !== undefined) { showMore = !showMore; void draw(); return; }
+        if (b.dataset.flaSectionItem) {
+          const [sectionId, itemId] = b.dataset.flaSectionItem.split('|');
+          const item = arr(arr(typeof options.sections === 'function' ? options.sections() : options.sections).find((s) => text(s?.id) === sectionId)?.items).find((x) => text(x?.id) === itemId);
+          closePopover(); item?.run({ anchor, scope: obj(options.scope) }); return;
+        }
         if (b.dataset.flaExtra) { const extra = arr(options.extras).find((x) => x.id === b.dataset.flaExtra); closePopover(); extra?.run({ anchor, scope: obj(options.scope) }); return; }
         if (b.dataset.flaEdit !== undefined) { closePopover(); root.FirstMateListActionsEditor.open({ orgId, surface: options.surface, scope: obj(options.scope), anchor, subjectTypes: options.subjectTypes, onSaved: () => load(orgId, { force: true }) }); return; }
         if (b.dataset.flaRun) { const id = b.dataset.flaRun; closePopover(); void run(id, { orgId, subjects: options.subjects, scope: options.scope, anchor, context: options.context, onDone: options.onDone }); }
@@ -436,7 +505,7 @@
   }
 
   root.FirstMateListActions = Object.freeze({
-    SURFACES, registerHandler, hasHandler: (id) => handlers.has(text(id)),
+    SURFACES, registerHandler, hasHandler: (id) => handlers.has(text(id)), registerReadiness, setupNeeded,
     button, bar, run, openMenu,
     load, setCatalog, menu, resolveMenu, menuKey, unavailable, subjectsFor, labelText, ui
   });

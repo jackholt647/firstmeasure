@@ -369,5 +369,12 @@
   FLA.registerHandler('text', textHandler);
   FLA.registerHandler('email', emailHandler);
   FLA.registerHandler('direct_mail', directMailHandler);
+  // Texting is on but there is no line this person may send from: the menu shows Set up, which plays the texting setup
+  // (the action's `setup.experience`) and then carries on. Someone who may not send broadcasts at all is not asked to
+  // set anything up: the compose sheet says why, as before.
+  FLA.registerReadiness?.('text', async ({ action, orgId }) => {
+    const setup = await comms(orgId, '/list-actions/text-setup');
+    return { ready: !(setup?.allowed === true && !(Array.isArray(setup.senders) && setup.senders.length)), experience: String(action?.setup?.experience || '') };
+  });
   root.FirstMateListMessaging = Object.freeze({ openResults });
 })(window);

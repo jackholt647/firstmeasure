@@ -22,6 +22,9 @@
   "requires": {
     "capability": "comms.email"
   },
+  "setup": {
+    "experience": "documents.send_email_setup"
+  },
   "surfaces": {
     "crm.stage": {
       "priority": 20

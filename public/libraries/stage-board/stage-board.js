@@ -1,11 +1,15 @@
 /*
- * Stage boards (GP-528): the one look and the one drag and drop of a board of stage columns, shared by My Projects'
- * Stages view (apps/projects/viewer.js) and the CRM's boards (apps/crm/app.js). Each app draws its own columns and
- * cards with these classes and keeps only what is its own: where the board sits and how it scrolls on a phone, and
- * what a card says (addresses, sums, dates). Change the board's look or its moves here, never in one app.
+ * Stage boards (GP-528): the one look, the one header, the one stage menu and the one drag and drop of a board of
+ * stage columns, shared by My Projects' Stages view (apps/projects/viewer.js), the CRM's Board layout (apps/crm/app.js)
+ * and the CRM Overview's stage boards (apps/crm/overview.js). Each app draws its own columns and cards with these
+ * classes and keeps only what is its own: where the board sits and how it scrolls on a phone, what a card says
+ * (addresses, sums, dates) and what it shows under a header (`below`). Change the board's look, its header, its
+ * menu or its moves here, never in one app.
  *
- *   .fm-stage-col > .fm-stage-head[data-drop-label] > .fm-stage-title-row > .fm-stage-title (.fm-stage-icon, name)
- *                                                                            + .fm-stage-count
+ *   .fm-stage-col > .fm-stage-head[data-drop-label] > .fm-stage-title-row > .fm-stage-title > .fm-stage-name (.fm-stage-icon, name)
+ *                                                                                           + .fm-stage-count
+ *                                                                         + .fm-stage-menu (the stage menu)
+ *                                                    + .fm-stage-below (the app's own rows: a sum, stats)
  *                 > .fm-stage-list > .fm-stage-card (.fm-stage-card-top > .fm-stage-card-name + .fm-stage-handle,
  *                                                     .fm-stage-card-foot) | .fm-stage-empty
  *
@@ -13,7 +17,21 @@
  * bindColumn(zone, { accepts(payload), onDrop(payload) }). move({ root, selector, idOf, id, apply, render, commit,
  * onError }) is a drop: apply() moves the card in the app's data and returns an undo, render() draws that at once, the
  * card flies to its new place, commit() tells the server in the background, and only a refusal flies it back
- * (onError says why). Success says nothing: it did what the person saw.
+ * onError says why). Success says nothing: it did what the person saw.
+ *
+ * The header: headHtml({ name, icon, count, dropLabel, below, classes }) is its markup, for an app that draws in
+ * strings; head(col, sameOptions) draws or patches it in a column element (only what changed is written). classes
+ * adds an app's own class names ({ head, row, title, name, count, menu }) so its phone rules still reach them.
+ *
+ * The stage menu (docs/architecture/list-actions.md, "The stage menu"): menu(col, options) draws its button into the
+ * column's .fm-stage-menu, or tells the button it drew already of a new count; openMenu(anchor, options) opens it from
+ * an app's own button. Bulk actions and Lists come from the list action registry (`surface`, default crm.stage); a
+ * Stage group (Rename stage, Remove stage) shows only while options.edit says the pipeline is editable and edit mode is
+ * on, and calls the app's own rename and remove (no confirm of its own); More has the rest, the stage's automations
+ * and Edit these actions.
+ *   options: { surface?, orgId?, name, scope: { kind: 'stage', template_id, stage_id }, subjects: async () => [], count,
+ *              subjectTypes?, context?, onDone?, extras?, className?,
+ *              edit?: { editable(), editing(), rename({ anchor, scope }), remove({ anchor, scope }) } }
  */
 (function (root) {
   'use strict';
@@ -23,16 +41,23 @@
   const MOVE_MS = 280;
   const EASING = 'cubic-bezier(.2,.8,.2,1)';
   const CSS = `
-.fm-stage-col{min-height:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid color-mix(in srgb,var(--stage-color,#667085) 20%,#e3e7ec);border-top:4px solid var(--stage-color,#667085);border-radius:12px;background:linear-gradient(180deg,#fff 0%,#f8fafc 100%);box-shadow:0 10px 24px rgba(15,23,42,.06);transition:border-color .18s ease,box-shadow .18s ease}
+.fm-stage-col{min-height:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid color-mix(in srgb,var(--stage-color,#667085) 20%,#e3e7ec);border-top:3px solid var(--stage-color,#667085);border-radius:12px;background:linear-gradient(180deg,#fff 0%,#f8fafc 100%);box-shadow:0 10px 24px rgba(15,23,42,.06);transition:border-color .18s ease,box-shadow .18s ease}
 .fm-stage-col.is-drop-target{border-color:var(--stage-color,#667085);box-shadow:0 0 0 3px color-mix(in srgb,var(--stage-color,#667085) 18%,transparent),0 16px 32px rgba(15,23,42,.1)}
-.fm-stage-head{flex:0 0 auto;z-index:1;padding:12px 12px 10px;background:rgba(255,255,255,.92);border-bottom:1px solid rgba(15,23,42,.07)}
+.fm-stage-head{flex:0 0 auto;z-index:1;padding:8px 10px 6px;background:rgba(255,255,255,.92);border-bottom:1px solid rgba(15,23,42,.07)}
 .fm-stage-head[data-drop-label]::after{content:attr(data-drop-label);display:block;height:0;margin-top:0;overflow:hidden;opacity:0;visibility:hidden;transform:translateY(-3px);color:var(--stage-color,#667085);font-size:10px;font-weight:1000;line-height:12px;transition:height .18s ease,margin-top .18s ease,opacity .18s ease,transform .18s ease,visibility 0s linear .18s}
 .fm-stage-col.is-drop-target .fm-stage-head[data-drop-label]::after{height:12px;margin-top:8px;opacity:1;visibility:visible;transform:none;transition:height .18s ease,margin-top .18s ease,opacity .18s ease,transform .18s ease,visibility 0s}
-.fm-stage-title-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.fm-stage-title{flex:1;display:flex;align-items:center;gap:8px;min-width:0;font-size:12px;font-weight:1000;color:#1f2937;letter-spacing:0}
-.fm-stage-title>span:not(.fm-stage-icon){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fm-stage-icon{width:26px;height:26px;flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--stage-color,var(--primary-readable,var(--primary,#d93025)));background:color-mix(in srgb,var(--stage-color,#667085) 10%,#fff);border:1px solid color-mix(in srgb,var(--stage-color,#667085) 22%,#fff);font-size:12px}
-.fm-stage-count{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:26px;height:24px;padding:0 8px;border-radius:999px;background:#eef2f7;color:#536071;font-size:11px;font-weight:1000;font-variant-numeric:tabular-nums}
+.fm-stage-title-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.fm-stage-title{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}
+.fm-stage-name{display:flex;align-items:center;gap:6px;max-width:100%;min-width:0;font-size:12px;font-weight:900;line-height:1.2;color:var(--fm-text,#1f2937);letter-spacing:0}
+.fm-stage-name>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fm-stage-icon{flex:none;font-size:11px;color:var(--stage-color,#667085)}
+.fm-stage-count{font-size:20px;line-height:1.1;font-weight:900;color:var(--fm-text,#101828);font-variant-numeric:tabular-nums;white-space:nowrap}
+.fm-stage-menu{flex:none;display:inline-flex;align-items:center;margin-left:-4px}
+.fm-stage-menu:empty{display:none}
+.fm-stage-action{display:inline-flex;align-items:center;gap:3px;height:24px;padding:0 6px;border:0;border-radius:7px;background:none;color:#667085;cursor:pointer;font-size:12px}
+.fm-stage-action:hover:not(:disabled),.fm-stage-action[aria-expanded="true"]{background:#eef2f7;color:#1f2937}
+.fm-stage-action:disabled{opacity:.4;cursor:default}
+.fm-stage-below:empty{display:none}
 .fm-stage-list{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:7px;padding:9px;overflow:auto;-webkit-overflow-scrolling:touch;transition:background-color .18s ease}
 .fm-stage-col.is-drop-target .fm-stage-list{background:color-mix(in srgb,var(--stage-color,#667085) 7%,#fff)}
 .fm-stage-empty{margin:auto;padding:22px 10px;text-align:center;color:#98a2b3;font-size:12px;font-weight:900;line-height:1.35}
@@ -234,5 +259,119 @@
     }
   }
 
-  root.FirstMateStageBoard = { bindCard, bindColumn, animate, move, ensureStyles, dragging: () => dragging?.payload ?? null };
+  // ---- The header ----------------------------------------------------------------
+  const str = (v) => String(v ?? '').trim();
+  const obj = (v) => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const L = (key, fallback, values) => {
+    const message = root.PlatformLanguage?.text?.('stage-board', key, fallback, values) ?? fallback;
+    return values ? String(message).replace(/\{(\w+)\}/g, (match, name) => values[name] ?? match) : message;
+  };
+  const ICON = /^fa-[a-z0-9-]+$/;
+  const cls = (base, extra) => (str(extra) ? `${base} ${str(extra)}` : base);
+  const iconHtml = (icon) => (ICON.test(str(icon)) ? `<i class="fas ${escHtml(icon)} fm-stage-icon" aria-hidden="true"></i>` : '');
+  const countText = (count) => (count === null || count === undefined ? '' : String(count));
+
+  /** The header's markup. `below` is the app's own HTML under the title row (a sum, stats); `count` may be HTML via countHtml. */
+  function headHtml(options = {}) {
+    const o = obj(options), c = obj(o.classes);
+    const drop = str(o.dropLabel) ? ` data-drop-label="${escHtml(o.dropLabel)}"` : '';
+    const count = o.countHtml !== undefined ? String(o.countHtml) : escHtml(countText(o.count));
+    return `<${o.tag === 'div' ? 'div' : 'header'} class="${cls('fm-stage-head', c.head)}"${drop}><div class="${cls('fm-stage-title-row', c.row)}"><div class="${cls('fm-stage-title', c.title)}"><span class="${cls('fm-stage-name', c.name)}">${iconHtml(o.icon)}<span data-stage-title>${escHtml(o.name)}</span></span><b class="${cls('fm-stage-count', c.count)}">${count}</b></div><span class="${cls('fm-stage-menu', c.menu)}"></span></div><div class="fm-stage-below">${o.below || ''}</div></${o.tag === 'div' ? 'div' : 'header'}>`;
+  }
+  /** Draws the header into a column, or patches the one there: only what changed is written (incremental-refresh.md). */
+  function head(col, options = {}) {
+    if (!col) return null;
+    const o = obj(options);
+    let el = col.querySelector(':scope > .fm-stage-head');
+    if (!el) { col.insertAdjacentHTML('afterbegin', headHtml(o)); return col.querySelector(':scope > .fm-stage-head'); }
+    const drop = str(o.dropLabel);
+    if ((el.getAttribute('data-drop-label') || '') !== drop) { if (drop) el.setAttribute('data-drop-label', drop); else el.removeAttribute('data-drop-label'); }
+    const name = el.querySelector('[data-stage-title]');
+    if (name && name.textContent !== str(o.name)) name.textContent = str(o.name);
+    const icon = el.querySelector('.fm-stage-name > .fm-stage-icon');
+    const wanted = ICON.test(str(o.icon)) ? str(o.icon) : '';
+    if (!wanted) icon?.remove();
+    else if (!icon) el.querySelector('.fm-stage-name')?.insertAdjacentHTML('afterbegin', iconHtml(wanted));
+    else if (!icon.classList.contains(wanted)) icon.className = `fas ${wanted} fm-stage-icon`;
+    const count = el.querySelector('.fm-stage-count');
+    if (count && o.countHtml === undefined && count.textContent !== countText(o.count)) count.textContent = countText(o.count);
+    if (count && o.countHtml !== undefined && count.innerHTML !== String(o.countHtml)) count.innerHTML = String(o.countHtml);
+    const below = el.querySelector(':scope > .fm-stage-below');
+    if (below && o.below !== undefined && below.innerHTML !== String(o.below || '')) below.innerHTML = String(o.below || '');
+    return el;
+  }
+
+  // ---- The stage menu --------------------------------------------------------------
+  /** The Stage group: rename and remove, only while the app says the pipeline is editable and edit mode is on. */
+  function stageSection(options) {
+    const edit = obj(options.edit), scope = obj(options.scope);
+    const on = typeof edit.editable === 'function' && edit.editable() && (typeof edit.editing !== 'function' || edit.editing());
+    if (!on || !str(scope.stage_id)) return [];
+    const items = [];
+    if (typeof edit.rename === 'function') items.push({ id: 'rename', icon: 'fa-pen', label: L('rename', 'Rename stage'), run: (at) => edit.rename({ ...at, scope }) });
+    if (typeof edit.remove === 'function') items.push({ id: 'remove', icon: 'fa-trash-can', danger: true, label: L('remove', 'Remove stage'), run: (at) => edit.remove({ ...at, scope }) });
+    return items.length ? [{ id: 'stage', heading: L('group_stage', 'Stage'), items }] : [];
+  }
+  /** Under More: the stage's automations (crm.md "Automations"), when that screen is loaded. */
+  function automationExtras(scope) {
+    const s = obj(scope);
+    if (!str(s.template_id) || !str(s.stage_id) || !root.FirstMateCrmAutomations?.open) return [];
+    return [{ id: 'automations', icon: 'fa-robot', label: L('automations', 'Automations for this stage'), run: () => root.FirstMateCrmAutomations?.open?.({ template_id: s.template_id, stage_id: s.stage_id }) }];
+  }
+  /** What FirstMateListActions.button and .openMenu take, for one stage. `get` returns the stage's options as they are now. */
+  function menuOptions(get) {
+    const o = obj(get());
+    return {
+      surface: str(o.surface) || 'crm.stage', orgId: o.orgId, scope: obj(o.scope),
+      className: str(o.className) || 'fm-stage-action', variant: 'icon', icon: 'fa-bolt',
+      label: L('actions_for', 'Actions for {name}', { name: str(o.name) }),
+      subjects: (...args) => obj(get()).subjects?.(...args) || [],
+      count: o.count, subjectTypes: o.subjectTypes, context: o.context,
+      onDone: (detail) => obj(get()).onDone?.(detail),
+      extras: [...automationExtras(o.scope), ...(Array.isArray(o.extras) ? o.extras : [])],
+      // Read when the menu opens, so turning edit mode on or off needs no redraw of the button.
+      sections: () => stageSection(obj(get()))
+    };
+  }
+  /**
+   * Draws the stage menu's button into the column's .fm-stage-menu (or `col` itself when it is that slot). Drawn
+   * again only when the stage or the library changed; a new count is told to the button it drew. `options` null
+   * takes it away.
+   */
+  function menu(col, options) {
+    const slot = col?.classList?.contains('fm-stage-menu') ? col : col?.querySelector?.('.fm-stage-menu');
+    if (!slot) return null;
+    const lib = root.FirstMateListActions;
+    const held = slot.__fmStageMenu;
+    if (!options || !lib?.button) {
+      try { held?.button?.destroy?.(); } catch { /* a button of a library that is gone */ }
+      slot.__fmStageMenu = null; slot.innerHTML = '';
+      return null;
+    }
+    const scopeKey = JSON.stringify([str(options.surface) || 'crm.stage', obj(options.scope), str(options.orgId)]);
+    if (held && held.lib === lib && held.scopeKey === scopeKey) {
+      const before = held.options;
+      held.options = { ...options };
+      // An open dropdown is not redrawn under the person; the next draw brings the new count.
+      if (before.count !== options.count && !slot.querySelector('[aria-expanded="true"]')) held.button?.refresh?.({ count: options.count });
+      return held.handle;
+    }
+    try { held?.button?.destroy?.(); } catch { /* a button of a library that is gone */ }
+    const state = { lib, scopeKey, options: { ...options } };
+    state.button = lib.button(slot, menuOptions(() => state.options)) || null;
+    state.handle = {
+      refresh(next) { if (next) menu(col, { ...state.options, ...next }); },
+      destroy() { menu(col, null); }
+    };
+    slot.__fmStageMenu = state;
+    return state.handle;
+  }
+  /** Opens the stage menu from an app's own button. */
+  function openMenu(anchor, options = {}) {
+    const current = { ...options };
+    return root.FirstMateListActions?.openMenu?.(anchor, menuOptions(() => current)) || null;
+  }
+
+  root.FirstMateStageBoard = { bindCard, bindColumn, animate, move, ensureStyles, dragging: () => dragging?.payload ?? null, headHtml, head, menu, openMenu };
 })(typeof window !== 'undefined' ? window : globalThis);
