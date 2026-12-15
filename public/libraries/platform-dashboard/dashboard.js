@@ -1135,7 +1135,8 @@
    * opens its menus through this; never position one inside a tile.
    *   placement: 'below' (default) | 'above' | 'left' | 'right': the side it prefers. It goes on the first side where
    *              all of it fits: the preferred one, its opposite, then the two across (below, above, right, left for a
-   *              popover that prefers below). When none fits it takes the side with the most room and scrolls inside
+   *              popover that prefers below). When none fits it keeps a preferred left or right that is wide enough
+   *              (as tall as the area, scrolling inside); otherwise it takes the side with the most room and scrolls inside
    *              (max-height), and failing that it is clamped into the area (8 px margin) and scrolls: it is always
    *              wholly visible.
    *   bounds:    an element, or a list of them, whose box (cut to the window) is the area it is drawn in, never past it
@@ -1217,7 +1218,10 @@
         // Nothing fits whole: the side with the most room that can still show a useful part, scrolling inside; across
         // (it then covers none of the anchor) when below and above are both short.
         const up = room.above > room.below ? 'above' : 'below', across = room.right >= room.left ? 'right' : 'left';
-        if (room[up] >= 160) { side = up; cap = room[up]; }
+        const want = opts.placement === 'left' || opts.placement === 'right' ? opts.placement : '';
+        // One that asked for a side keeps it when it is wide enough there: beside the anchor, as tall as the area.
+        if (want && w <= room[want]) { side = want; cap = bh - 2 * M; }
+        else if (room[up] >= 160) { side = up; cap = room[up]; }
         else if (w <= room[across]) { side = across; cap = bh - 2 * M; }
         else side = 'clamp';
       }
