@@ -615,3 +615,56 @@ test('lead routing: what happens next (the organization rules on lead.received f
     assert.equal(await page.locator('.fmae-overlay').count(), 0);
   }, { routing: ROUTING({ rules }) });
 });
+
+test('lead routing: the most useful fields first, the rest under "More fields" (one rule for every source)', async () => {
+  // Google LSA's fields as dev answers them: kind of lead first, ids, timestamps and billing state last.
+  const P = 'lead_source.provider_fields.';
+  const LSA = [
+    { key: 'lead_source.kind', label: 'Kind of source', type: 'text', group: 'lead_source', samples: ['connection_lead'] },
+    { key: 'lead_source.provider', label: 'Provider', type: 'text', group: 'lead_source', samples: ['google_lsa'] },
+    { key: 'lead_source.channel', label: 'Channel', type: 'text', group: 'lead_source', samples: ['paid'] },
+    { key: P + 'campaign', label: 'campaign', type: 'text', group: 'provider', samples: ['customers/1234567890/campaigns/5550001'] },
+    { key: P + 'category_id', label: 'category id', type: 'text', group: 'provider', samples: ['xcat:service_area_business_roofer'] },
+    { key: P + 'created_at_google', label: 'created at google', type: 'text', group: 'provider', samples: ['2026-12-11 01:21:08'] },
+    { key: P + 'credit_state', label: 'credit state', type: 'text', group: 'provider', samples: ['PENDING'] },
+    { key: P + 'customer_id', label: 'customer id', type: 'text', group: 'provider', samples: ['1234567890'] },
+    { key: P + 'feedback_submitted', label: 'feedback submitted', type: 'boolean', group: 'provider', samples: [false] },
+    { key: P + 'lead_charged', label: 'lead charged', type: 'boolean', group: 'provider', samples: [true, false] },
+    { key: P + 'lead_status', label: 'lead status', type: 'text', group: 'provider', samples: ['BOOKED', 'ACTIVE'] },
+    { key: P + 'lead_type', label: 'lead type', type: 'text', group: 'provider', samples: ['PHONE_CALL', 'MESSAGE'] },
+    { key: P + 'locale', label: 'locale', type: 'text', group: 'provider', samples: ['en'] },
+    { key: P + 'resource_name', label: 'resource name', type: 'text', group: 'provider', samples: ['customers/1234567890/localServicesLeads/1'] },
+    { key: P + 'service_id', label: 'service id', type: 'text', group: 'provider', samples: ['roof_repair'] },
+    { key: P + 'tracking_extension', label: 'tracking extension', type: 'text', group: 'provider', samples: ['4471'] },
+    { key: P + 'tracking_number', label: 'tracking number', type: 'text', group: 'provider', samples: ['+15125550100'] }
+  ];
+  await routingPage({ width: 1280, height: 900 }, async (page) => {
+    const order = await page.evaluate((fields) => window.FirstMateAutomationEditor.model.rankRouteFields(fields).map((f) => f.label), LSA);
+    assert.deepEqual(order.slice(0, 6), ['Kind of source', 'Provider', 'Channel', 'category id', 'lead type', 'service id']);
+    for (const technical of ['customer id', 'resource name', 'tracking number', 'tracking extension', 'created at google', 'credit state']) assert.ok(order.indexOf(technical) > order.indexOf('lead status'), `${technical} after lead status`);
+    // A form's questions come before everything; a server rank wins.
+    const withForm = await page.evaluate((fields) => window.FirstMateAutomationEditor.model.rankRouteFields([...fields, { key: 'form_submission.answers.roof_age', label: 'Roof age', type: 'number', group: 'form', samples: [25] }, { key: 'x.zz', label: 'Pinned', rank: -1 }]).map((f) => f.label).slice(0, 3), LSA);
+    assert.deepEqual(withForm, ['Pinned', 'Roof age', 'Kind of source']);
+  });
+});
+
+test('lead routing: five field chips, "More fields" shows the rest and hides them again', async () => {
+  const many = Array.from({ length: 9 }, (_, i) => ({ key: `lead_source.provider_fields.thing_${i}`, label: `thing ${i}`, type: 'text', group: 'provider', samples: [`v${i}`] }));
+  await routingPage({ width: 1280, height: 900 }, async (page) => {
+    await page.route('**/v1/crm/organizations/org_test/sources/src_free/fields', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, fields: [...many, { key: 'lead_source.provider_fields.customer_id', label: 'customer id', type: 'text', group: 'provider', samples: ['1234567890'] }, { key: 'form_submission.answers.roof_age', label: 'Roof age', type: 'number', group: 'form', samples: [25] }], tags: [] }) }));
+    await mountRouting(page);
+    await page.waitForSelector('#popover [data-ae-summary]');
+    await page.click('#popover [data-ae-r-branch-add]');
+    const chips = () => page.locator('#popover [data-ae-r-fields="0"] [data-ae-r-add]').allInnerTexts().then((a) => a.map((t) => t.replace(/\s+/g, ' ').trim().split(' ').slice(0, 2).join(' ')));
+    assert.deepEqual(await chips(), ['Roof age', 'thing 0', 'thing 1', 'thing 2', 'thing 3']);
+    assert.match(await page.locator('#popover [data-ae-r-more="0"]').innerText(), /More fields \(6\)/);
+    await shot(page, 'routing-fields-first');
+    await page.click('#popover [data-ae-r-more="0"]');
+    const all = await chips();
+    assert.equal(all.length, 11);
+    assert.equal(all.at(-1), 'customer id', 'ids last');
+    assert.match(await page.locator('#popover [data-ae-r-more="0"]').innerText(), /Fewer fields/);
+    await page.click('#popover [data-ae-r-more="0"]');
+    assert.equal((await chips()).length, 5);
+  });
+});
