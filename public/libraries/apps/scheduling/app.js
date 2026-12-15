@@ -10921,7 +10921,7 @@
       key:'scheduling-timeline-options',
       label:`${groupTitle} · ${shownTitle}`,
       summary:shownFiltered ? `${groupLabel} · ${ganttVisibleKinds.size}/${GANTT_SHOWN_OPTIONS.length}` : groupLabel,
-      icon:'fa-sliders',
+      icon:'fa-bars-staggered',
       active:shownFiltered,
       phone,
       body
