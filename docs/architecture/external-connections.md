@@ -54,7 +54,9 @@ The catalog combines product-supplied guidance with organization-owned playbooks
 and packages. CompanyCam currently has guidance, not a shipped or verified
 CompanyCam connector. Tenant-authored packages are not automatically shared with
 other customers. Additional product connectors can be curated into the catalog;
-no production QuickBooks/Gmail integration is claimed by this change.
+no production QuickBooks/Gmail integration is claimed by this change. QuickBooks Online was later built as a host
+adapter ([quickbooks](quickbooks.md)) on [provider apps](provider-apps.md): services reached through one
+FirstMate-registered app, with each organization's account context (such as a realm id) kept on its connection.
 
 Saving a draft never changes the active version. Activation uses optimistic
 revisions and explicitly selected operations. Defaults resolve to the active

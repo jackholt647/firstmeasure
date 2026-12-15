@@ -674,6 +674,10 @@ export function startIntegrationScheduler() {
   let calendars=false;
   const calendarTimer=setInterval(()=>{if(calendars)return;calendars=true;void runPlatformTask("google-calendar",30000,async()=>(await import("./google-calendar.js")).googleCalendarTick()).catch(()=>undefined).finally(()=>{calendars=false;});},30000);
   calendarTimer.unref();
+  // QuickBooks Online (quickbooks/sync.ts): due companies, a few per tick.
+  let books=false;
+  const quickbooksTimer=setInterval(()=>{if(books)return;books=true;void runPlatformTask("quickbooks",30000,async()=>(await import("./quickbooks/sync.js")).quickbooksTick()).catch(()=>undefined).finally(()=>{books=false;});},30000);
+  quickbooksTimer.unref();
   let importing=false;
   const leadTimer=setInterval(()=>{if(importing)return;importing=true;void runPlatformTask("integration-leads",5000,integrationLeadTick).catch(()=>undefined).finally(()=>{importing=false;});},5000);
   leadTimer.unref();
@@ -685,6 +689,7 @@ export function startIntegrationScheduler() {
     clearInterval(leadTimer);
     clearInterval(lsaTimer);
     clearInterval(calendarTimer);
+    clearInterval(quickbooksTimer);
   };
 }
 

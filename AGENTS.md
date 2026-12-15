@@ -888,6 +888,19 @@ sessions, identities or per-user secrets. Run
 `tests/company-cache-postgres.test.ts` and `tests/postgres-request-usage.test.ts`
 for changes here.
 
+## Provider apps and QuickBooks
+
+Read [provider apps](docs/architecture/provider-apps.md) before adding a service
+that every organization signs in to through one FirstMate-registered app, and
+[QuickBooks](docs/architecture/quickbooks.md) before changing what is sent to
+or read from QuickBooks Online. The app's client and webhook secret come from
+server config, never from an organization; each organization's tokens stay in
+the connection vault and its account context (the realm id) on its connection.
+App-wide webhooks only reach connections whose own context names the account,
+and adapters read the changes themselves. A connection never switches to a
+different outside account. Payroll does not go to QuickBooks: it is the
+payroll CSV exports. Run `tests/quickbooks.test.ts` for changes here.
+
 ## Realtime: one stream per page
 
 Read [realtime](docs/architecture/realtime.md) before adding anything that
