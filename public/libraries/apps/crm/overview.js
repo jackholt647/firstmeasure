@@ -410,7 +410,7 @@
 .crm-ov-legend-lines li{display:flex;align-items:center;gap:8px}
 @media (prefers-reduced-motion:reduce){.crm-ov-bd,.crm-ov-bedge,.crm-ov-bhead{transition:none}}
 /* The phone layout (widget narrower than 560 px): one column down the page, arrows top to bottom. */
-.crm-ov-phone{position:relative;display:flex;flex-direction:column;gap:28px;padding:2px 2px 8px 12px}
+.crm-ov-phone{position:relative;display:flex;flex-direction:column;gap:28px;padding:2px 12px 8px}
 .crm-ov-plevel{display:flex;flex-direction:column;gap:28px;position:relative;z-index:1}
 .crm-ov-prow{display:grid;grid-template-columns:repeat(var(--n,1),minmax(0,1fr));gap:8px;align-items:start;position:relative}
 /* Edit mode on a phone: no hover, so the +s are always shown, at the row's edges clear of the arrows (which leave
@@ -430,7 +430,9 @@
 .crm-ov-phone>.crm-ov-arrows{position:absolute;left:0;top:0;pointer-events:none;overflow:visible;z-index:0}
 .crm-ov-pline{fill:none;stroke-width:1.6;stroke-linecap:round}
 .crm-ov-pline.is-manual,.crm-ov-pline.is-carry{stroke-dasharray:4 4}
-.crm-ov-phone .crm-ov-seam{margin:0}
+/* The seam between two levels: a line across the page (never down it), its label above it at the left, over the lines. */
+.crm-ov-phone>.crm-ov-seam{position:relative;z-index:1;top:auto;bottom:auto;left:auto;right:auto;width:auto;height:1px;margin:0}
+.crm-ov-phone>.crm-ov-seam .crm-ov-seam-label{padding-right:6px;background:var(--fm-surface,#fff)}
 .crm-ov-psrc{border:1px dashed var(--crm-line-strong,#d0d5dd);border-radius:12px;padding:8px 10px;background:var(--fm-surface,#fff)}
 .crm-ov-psrc-group+.crm-ov-psrc-group{margin-top:10px;padding-top:8px;border-top:1px solid var(--crm-line,#eaecf0)}
 .crm-ov-psrc h6{display:flex;align-items:center;gap:6px;margin:0 0 4px;font-size:11.5px;font-weight:800;color:var(--crm-muted,#667085)}
@@ -1400,7 +1402,9 @@
             for (const r of later) into(r, gapAbove(r), here, SPINE);
           }
         }
-        // The opened hand-off: from its board down the seam into the next level's first row.
+        // The opened hand-off: from its board down the seam into the next level's first row. When rows of this level lie
+        // below its board, it never crosses them: it drops just under its own row, runs to the right-hand gutter (the
+        // phone's right padding; the left one holds the spine), down the edge and back in above the next level (GP-669).
         const next = phoneRows.find((r) => r.k === k + 1), key = chain[k];
         if (next && key && lv[k + 1]) {
           const from = [...boxes.keys()].find((x) => x.startsWith(`oc:${PRE(k)}`) && surface.querySelector(`[data-ov-board="${CSS.escape(x)}"].is-selected`));
@@ -1408,8 +1412,14 @@
           if (from && firstRow) {
             const f = boxes.get(from), color = escHtml(pipelineColor(lv[k + 1].p.template_id)), fx = Math.round((f.l + f.r) / 2);
             const tops = firstRow.map((x) => boxes.get(x)).filter(Boolean), y = Math.round(Math.min(...tops.map((t) => t.t)) - 10);
-            line(`M${fx} ${f.b}V${y}`, color, ' is-carry');
-            const xs = [fx, ...tops.map((t) => Math.round((t.l + t.r) / 2))];
+            const at = rows.findIndex((r) => r.includes(from)), below = rows.slice(at + 1).some((r) => r.some((x) => boxes.has(x)));
+            let down = fx;
+            if (at >= 0 && below) {
+              const rowB = Math.max(...rows[at].map((x) => boxes.get(x)?.b || 0)), y1 = Math.round(rowB + 7);
+              down = Math.round(Math.max(...[...boxes.values()].map((b) => b.r)) + 6);
+              line(`M${fx} ${f.b}V${y1}H${down}V${y}`, color, ' is-carry');
+            } else line(`M${fx} ${f.b}V${y}`, color, ' is-carry');
+            const xs = [down, ...tops.map((t) => Math.round((t.l + t.r) / 2))];
             if (Math.max(...xs) - Math.min(...xs) > 1) line(`M${Math.min(...xs)} ${y}H${Math.max(...xs)}`, color, ' is-carry');
             for (const t of tops) { const x = Math.round((t.l + t.r) / 2); line(`M${x} ${y}V${t.t - 1}`, color, ' is-carry'); head(x, t.t - 1, color); }
           }
