@@ -1,0 +1,33 @@
+{
+  "kind": "quickbooks_defaults",
+  "id": "default",
+  "revision": 1,
+  "sha256": "4c6dd90bc55be27038c875daef0f1a1e7d04fe4adf37311fda38adbf5a6fe9ca",
+  "title": "QuickBooks connection defaults",
+  "updated_at": "2026-12-15T02:47:21.621Z",
+  "updated_by": "snapshot",
+  "data": {
+    "send": {
+      "customers": true,
+      "invoices": true,
+      "payments": true,
+      "refunds": true,
+      "deposits": true,
+      "estimates": true,
+      "purchaseOrders": true,
+      "bills": true,
+      "expenses": true
+    },
+    "projects": "sub_customer",
+    "branches": "none",
+    "tax": "line",
+    "paymentsFromQuickBooks": "record",
+    "estimates": {
+      "when": "accepted",
+      "documentTypes": [
+        "proposal",
+        "change_order"
+      ]
+    }
+  }
+}

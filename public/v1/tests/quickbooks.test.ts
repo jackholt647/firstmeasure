@@ -219,6 +219,132 @@ test("the sample company receives customers, projects, invoices, payments, refun
   assert.match(voided.PrivateNote, /^Voided/);
 });
 
+test("the cost side reaches the sample company: estimates, purchase orders, bills and expenses, each on the job", async () => {
+  const owner = sessionClient();
+  const { orgId } = await register(owner);
+  const projectId = "proj_qbo_costs", today = new Date().toISOString();
+  await owner.request("PUT", `/v1/platform/organizations/${orgId}/projects/${projectId}`, { data: { id: projectId, title: "Garcia roof", address: "9 Oak Ave, Springfield, IL 62704" }, metadata: { kind: "platform_project" } });
+  await putProjectContacts(owner, orgId, projectId, [{ primary: true, name: "Ana Garcia", email: "ana@example.test" }]);
+  const { upsertDocument } = await import("../platform/storage.js");
+  const { saveDocumentInstance } = await import("../documents/storage.js");
+
+  const { account } = await owner.request("POST", base(orgId), { mode: "sample" });
+  // Setup guesses the cost side from the company's lists: the Services item for estimate lines, Supplies & Materials
+  // (cost of goods sold) for orders and bills, Job Expenses for expenses, paid from the bank.
+  assert.equal(account.settings.items.estimates, "1");
+  assert.equal(account.settings.accounts.purchaseOrders, "6");
+  assert.equal(account.settings.accounts.bills, "6");
+  assert.equal(account.settings.accounts.expenses, "10");
+  assert.equal(account.settings.accounts.expensesPaidFrom, "4");
+  // The defaults are the config library's entry, not code.
+  assert.deepEqual(account.settings.estimates, { when: "accepted", documentTypes: ["proposal", "change_order"] });
+  assert.equal(account.settings.send.purchaseOrders, true);
+
+  // A signed proposal (an estimate), and a draft that is not one yet.
+  const proposal = { organization_id: orgId, project_id: projectId, document_type: "proposal", title: "Garcia roof proposal", status: "signed", delivery: { sent_at: today, signed_at: today },
+    params: { scope_items: [{ name: "Tear-off", amount_cents: 300_000 }, { name: "Architectural shingles", amount_cents: 700_000 }], tax_percent: 0 }, created_at: today };
+  await saveDocumentInstance(orgId, "doc_qbo_proposal", { id: "doc_qbo_proposal", ...proposal });
+  await saveDocumentInstance(orgId, "doc_qbo_draft", { id: "doc_qbo_draft", ...proposal, status: "draft", delivery: {} });
+  // A material list ordered from Norton (already a vendor in the books, found by its email), with its purchase order number.
+  await upsertDocument(orgId, "material_lists", { id: "ml_qbo_shingles", data: { id: "ml_qbo_shingles", project_id: projectId, title: "Shingles", resource_type: "material", status: "ordered", current_items: [] } }, { replace: true });
+  await upsertDocument(orgId, "material_orders", { id: "material_order_qbo_1", data: { id: "material_order_qbo_1", project_id: projectId, material_list_id: "ml_qbo_shingles", status: "ordered", ordered_at: today,
+    vendor: { name: "Norton Lumber", email: "materials@norton.test" }, title: "Shingles", metadata: { po_number: "PO-1001" },
+    items: [{ name: "Shingles", quantity: 30, unit: "bundle", projected_total: 1200 }, { name: "Starter strip", quantity: 2, unit: "bundle", projected_total: 80, quoted_total: 75 }] } }, { replace: true });
+  // A generated set's order, kept on the project's materials ledger, to a supplier QuickBooks does not have yet.
+  await upsertDocument(orgId, "materials_calculus_ledgers", { id: "ledger_qbo", data: { project_id: projectId, sets: [], deliveries: [], orders: [{ id: "order_qbo_gutters", supplier: "ABC Supply", reference: "Gutters", at: today,
+    lines: [{ id: "a1", set_id: "set_gutters", line_id: "l1", quantity: 4, cancelled: 0, received: 0, returned: 0, unit_cost: 25, currency: "USD", line: { name: "Gutter", order_unit: "piece" } }] }] } }, { replace: true });
+  // Norton's bill for the shingles, filed under the list; and a crew's labor bill, which is pay and never goes.
+  const bill = (await owner.request("POST", `${money(orgId)}/payables`, { project_id: projectId, amount_cents: 127_500, kind: "material_order", due_at: "2030-01-15", notes: "Norton invoice 5521",
+    payee_ref: { kind: "manual_payee", name: "Norton Lumber" }, expense_target_keys: ["scope_resource_list:ml_qbo_shingles"] })).payable;
+  await owner.request("POST", `${money(orgId)}/payables`, { project_id: projectId, amount_cents: 400_000, kind: "labor", payee_ref: { kind: "manual_payee", name: "Joe's Roofing Crew" } });
+  // A receipt from the hardware store, filed under the same list.
+  await upsertDocument(orgId, "payment_receipts", { id: "receipt_qbo_1", data: { id: "receipt_qbo_1", project_id: projectId, status: "applied", uploaded_at: today,
+    extraction: { vendor_name: "Home Depot", title: "Home Depot #4410", total_cents: 4_599, currency: "USD", document_number: "4410-22" }, attributed_target_keys: ["scope_resource_list:ml_qbo_shingles"] } }, { replace: true });
+  // A dumpster paid for (actual entered), and a budget line with nothing spent yet.
+  const dumpster = (await owner.request("POST", `${money(orgId)}/projects/${projectId}/expenses`, { title: "Dumpster rental", actual_cents: 35_000 })).expense;
+  await owner.request("POST", `${money(orgId)}/projects/${projectId}/expenses`, { title: "Permit", projected_cents: 15_000 });
+
+  await owner.request("PATCH", base(orgId), { enabled: true, settings: { startDate: "2020-01-01" } });
+  const synced = (await owner.request("POST", `${base(orgId)}/sync`, {})).account;
+  assert.equal(synced.lastError, "", synced.lastError);
+  assert.equal(synced.waiting, 0);
+  const books = async (entity: string) => (await owner.request("GET", `${base(orgId)}/sample/${entity}`)).rows as any[];
+  const job = (await books("Customer")).find(c => c.Job === true && c.DisplayName === "Garcia roof");
+  assert.ok(job, "the project is a sub-customer");
+
+  const estimates = await books("Estimate");
+  assert.equal(estimates.length, 1, "the draft is not an estimate yet");
+  assert.equal(estimates[0].CustomerRef.value, job.Id);
+  assert.equal(estimates[0].TxnStatus, "Accepted");
+  assert.equal(estimates[0].TotalAmt, 10_000);
+  assert.deepEqual(estimates[0].Line.map((l: any) => [l.Description, l.SalesItemLineDetail.ItemRef.value, l.Amount]), [["Tear-off", "1", 3_000], ["Architectural shingles", "1", 7_000]]);
+
+  const vendors = await books("Vendor");
+  assert.equal(vendors.filter(v => /Norton/.test(v.DisplayName)).length, 1, "Norton is adopted by its email, not made twice");
+  assert.ok(vendors.some(v => v.DisplayName === "ABC Supply"));
+  assert.ok(vendors.some(v => v.DisplayName === "Home Depot"));
+  assert.ok(!vendors.some(v => /Joe's/.test(v.DisplayName)), "a labor bill is pay and does not go");
+
+  const orders = await books("PurchaseOrder");
+  const norton = orders.find(o => o.VendorRef.value === "1");
+  assert.equal(norton.DocNumber, "PO-1001");
+  assert.equal(norton.TotalAmt, 1_275, "the supplier's quote wins over the projected price");
+  for (const line of norton.Line) {
+    assert.equal(line.AccountBasedExpenseLineDetail.AccountRef.value, "6");
+    assert.equal(line.AccountBasedExpenseLineDetail.CustomerRef.value, job.Id, "every cost line is on the job");
+  }
+  const gutters = orders.find(o => o.VendorRef.value !== "1");
+  assert.equal(gutters.TotalAmt, 100);
+  assert.match(gutters.Line[0].Description, /Gutter · 4 piece/);
+
+  const bills = await books("Bill");
+  assert.equal(bills.length, 2);
+  const nortonBill = bills.find(b => b.VendorRef.value === "1");
+  assert.equal(nortonBill.TotalAmt, 1_275);
+  assert.equal(nortonBill.DueDate, "2030-01-15");
+  assert.equal(nortonBill.Line[0].LinkedTxn[0].TxnId, norton.Id, "the bill names the purchase order it bills");
+  assert.equal(nortonBill.Line[0].LinkedTxn[0].TxnType, "PurchaseOrder");
+  const receiptBill = bills.find(b => b.VendorRef.value !== "1");
+  assert.equal(receiptBill.TotalAmt, 45.99);
+  assert.equal(receiptBill.DocNumber, "4410-22");
+  assert.equal(receiptBill.Line[0].AccountBasedExpenseLineDetail.CustomerRef.value, job.Id);
+
+  const purchases = await books("Purchase");
+  assert.equal(purchases.length, 1, "only what was spent goes");
+  assert.equal(purchases[0].TotalAmt, 350);
+  assert.equal(purchases[0].AccountRef.value, "4");
+  assert.equal(purchases[0].PaymentType, "Cash");
+  assert.equal(purchases[0].Line[0].AccountBasedExpenseLineDetail.AccountRef.value, "10");
+  assert.equal(purchases[0].Line[0].AccountBasedExpenseLineDetail.CustomerRef.value, job.Id);
+
+  // The view counts each kind of record.
+  for (const kind of ["estimate", "purchase_order", "bill", "expense", "vendor"]) assert.ok(synced.counts[kind]?.synced || synced.counts[kind]?.matched, `${kind} is counted`);
+
+  // A second pass writes nothing.
+  const snapshot = async () => JSON.stringify(await Promise.all(["Estimate", "PurchaseOrder", "Bill", "Purchase", "Vendor"].map(books)));
+  const before = await snapshot();
+  await owner.request("POST", `${base(orgId)}/sync`, {});
+  assert.equal(await snapshot(), before);
+
+  // Removed here, removed there: a voided bill and an archived expense are deleted in QuickBooks.
+  await owner.request("DELETE", `${money(orgId)}/payables/${bill.id}`);
+  await owner.request("PATCH", `${money(orgId)}/projects/${projectId}/expenses/${dumpster.id}`, { status: "archived" });
+  await owner.request("POST", `${base(orgId)}/sync`, {});
+  assert.equal((await books("Bill")).length, 1);
+  assert.equal((await books("Purchase")).length, 0);
+
+  // A cost-side choice left empty holds back only its own records; everything else keeps going.
+  await owner.request("PATCH", base(orgId), { settings: { accounts: { expenses: "" } } });
+  const state = (await owner.request("GET", base(orgId))).account;
+  assert.deepEqual(state.problems, []);
+  assert.ok(state.waitingOn.some((w: any) => w.kind === "expenses"));
+  await owner.request("POST", `${money(orgId)}/projects/${projectId}/expenses`, { title: "Porta-john", actual_cents: 9_000 });
+  const after = (await owner.request("POST", `${base(orgId)}/sync`, {})).account;
+  assert.equal(after.status, "active");
+  assert.equal(after.enabled, true);
+  assert.equal((await books("Purchase")).length, 0, "expenses wait for their account");
+});
+
 test("a record QuickBooks refuses is kept with its reason and retried without holding up the rest", async () => {
   const owner = sessionClient();
   const { orgId } = await register(owner);

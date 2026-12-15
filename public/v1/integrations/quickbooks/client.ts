@@ -35,6 +35,8 @@ export type QboClient = {
   update(entity: string, body: Obj, requestId: string): Promise<QboEntity>;
   /** Voids a transaction (invoice, payment, sales or refund receipt): it stays in the books with a zero amount. */
   void(entity: string, id: string, syncToken: string, requestId: string): Promise<QboEntity>;
+  /** Deletes a transaction QuickBooks cannot void (estimate, purchase order, bill, expense). */
+  delete(entity: string, id: string, syncToken: string, requestId: string): Promise<QboEntity>;
   /** Entities of these kinds changed since the time (QuickBooks looks back at most 30 days). */
   changes(entities: string[], since: string): Promise<Record<string, QboEntity[]>>;
 };
@@ -91,6 +93,7 @@ export function quickbooksClient(org: string, connectionId: string, realmId: str
     async create(entity, body, requestId) { return object((await call("POST", path(entity), { requestid: requestId }, body))[entity]) as QboEntity; },
     async update(entity, body, requestId) { return object((await call("POST", path(entity), { requestid: requestId }, { ...body, sparse: true }))[entity]) as QboEntity; },
     async void(entity, id, syncToken, requestId) { return object((await call("POST", path(entity), { operation: "void", requestid: requestId }, { Id: id, SyncToken: syncToken }))[entity]) as QboEntity; },
+    async delete(entity, id, syncToken, requestId) { return object((await call("POST", path(entity), { operation: "delete", requestid: requestId }, { Id: id, SyncToken: syncToken }))[entity]) as QboEntity; },
     async changes(entities, since) {
       const result: Record<string, QboEntity[]> = Object.fromEntries(entities.map(e => [e, []]));
       const response = object(await call("GET", "cdc", { entities: entities.join(","), changedSince: since }));
@@ -125,6 +128,9 @@ function seed(): Array<[string, Obj]> {
     account("6", "Cost of Goods Sold", "Cost of Goods Sold", "SuppliesMaterialsCogs"),
     account("7", "Sales Tax Payable", "Other Current Liability", "SalesTaxPayable"),
     account("8", "Accounts Receivable (A/R)", "Accounts Receivable", "AccountsReceivable"),
+    account("9", "Accounts Payable (A/P)", "Accounts Payable", "AccountsPayable"),
+    account("10", "Job Expenses", "Cost of Goods Sold", "OtherCostsOfServiceCos"),
+    account("11", "Company Credit Card", "Credit Card", "CreditCard"),
     ["Item", { Id: "1", Name: "Services", Type: "Service", Active: true, IncomeAccountRef: { value: "2", name: "Services" } }],
     ["Item", { Id: "2", Name: "Materials", Type: "NonInventory", Active: true, IncomeAccountRef: { value: "1", name: "Sales of Product Income" } }],
     ["Item", { Id: "3", Name: "Sales Tax Collected", Type: "Service", Active: true, IncomeAccountRef: { value: "7", name: "Sales Tax Payable" } }],
@@ -136,6 +142,8 @@ function seed(): Array<[string, Obj]> {
     ["Term", { Id: "1", Name: "Due on receipt", DueDays: 0, Active: true }],
     ["Term", { Id: "2", Name: "Net 30", DueDays: 30, Active: true }],
     // A customer already in the books, so first-connect matching has something to find.
+    // A supplier already in the books, so purchase orders to it adopt it rather than make a second vendor.
+    ["Vendor", { Id: "1", DisplayName: "Norton Lumber and Building Materials", CompanyName: "Norton Lumber and Building Materials", PrimaryEmailAddr: { Address: "materials@norton.test" }, PrimaryPhone: { FreeFormNumber: "(650) 555-1212" }, Active: true, Balance: 0 }],
     ["Customer", { Id: "1", DisplayName: "Amy's Bird Sanctuary", GivenName: "Amy", FamilyName: "Lauterbach", PrimaryEmailAddr: { Address: "birds@intuit.test" }, PrimaryPhone: { FreeFormNumber: "(650) 555-3311" }, Active: true, Balance: 0, Job: false }],
   ];
 }
@@ -158,8 +166,8 @@ export async function seedSampleCompany(org: string, account: string) {
     if (!(await read(org, SAMPLE_KIND, key))) await save(org, SAMPLE_KIND, key, { entity, ...value, SyncToken: "0", MetaData: { CreateTime: stamp, LastUpdatedTime: stamp } }, 0);
   }
 }
-export async function sampleRows(org: string, account: string, entity?: string) {
-  const rows = (await list(org, SAMPLE_KIND)).filter(r => text(r.id).startsWith(`${account}:`) && !text(r.id).includes(":~"));
+export async function sampleRows(org: string, account: string, entity?: string, options: { deleted?: boolean } = {}) {
+  const rows = (await list(org, SAMPLE_KIND)).filter(r => text(r.id).startsWith(`${account}:`) && !text(r.id).includes(":~") && (options.deleted || r.status !== "Deleted"));
   return rows.filter(r => !entity || r.entity === entity).map(r => ({ entity: text(r.entity), ...strip(r) }));
 }
 export async function clearSampleCompany(org: string, account: string) {
@@ -179,7 +187,7 @@ function sampleAmounts(entity: string, body: Obj, prior: Obj | null) {
 }
 
 export function sampleClient(org: string, account: string): QboClient {
-  const all = async (entity: string) => (await sampleRows(org, account, entity)) as QboEntity[];
+  const all = async (entity: string, deleted = false) => (await sampleRows(org, account, entity, { deleted })) as QboEntity[];
   const touch = (value: Obj, prior: Obj | null) => {
     const stamp = new Date().toISOString();
     return { ...value, MetaData: { CreateTime: object(prior?.MetaData).CreateTime || stamp, LastUpdatedTime: stamp } };
@@ -197,19 +205,28 @@ export function sampleClient(org: string, account: string): QboClient {
         throw new QuickBooksError(400, "6240", `Duplicate Name Exists Error: The name supplied already exists. : Another customer, vendor or employee is already using this name.`);
   };
   const references = async (body: Obj) => {
+    const exists = async (entity: string, id: string) => {
+      if (id && !(await read(org, SAMPLE_KIND, sampleKey(account, entity, id)))) throw new QuickBooksError(400, "2500", `Invalid Reference Id: ${entity} ${id} does not exist`);
+    };
     for (const line of Array.isArray(body.Line) ? body.Line.map(object) : []) {
-      const item = text(object(object(line.SalesItemLineDetail).ItemRef).value);
-      if (item && !(await read(org, SAMPLE_KIND, sampleKey(account, "Item", item)))) throw new QuickBooksError(400, "2500", `Invalid Reference Id: Item ${item} does not exist`);
-      const target = text(object(object(line.DepositLineDetail).AccountRef).value);
-      if (target && !(await read(org, SAMPLE_KIND, sampleKey(account, "Account", target)))) throw new QuickBooksError(400, "2500", `Invalid Reference Id: Account ${target} does not exist`);
+      await exists("Item", text(object(object(line.SalesItemLineDetail).ItemRef).value));
+      await exists("Item", text(object(object(line.ItemBasedExpenseLineDetail).ItemRef).value));
+      await exists("Account", text(object(object(line.DepositLineDetail).AccountRef).value));
+      const expense = object(line.AccountBasedExpenseLineDetail);
+      await exists("Account", text(object(expense.AccountRef).value));
+      await exists("Customer", text(object(expense.CustomerRef).value));
+      for (const linked of Array.isArray(line.LinkedTxn) ? line.LinkedTxn.map(object) : [])
+        if (["PurchaseOrder", "Estimate"].includes(text(linked.TxnType))) await exists(text(linked.TxnType), text(linked.TxnId));
     }
-    for (const field of ["DepositToAccountRef"]) {
-      const target = text(object(body[field]).value);
-      if (target && !(await read(org, SAMPLE_KIND, sampleKey(account, "Account", target)))) throw new QuickBooksError(400, "2500", `Invalid Reference Id: Account ${target} does not exist`);
-    }
-    const customer = text(object(body.CustomerRef).value || object(body.ParentRef).value);
-    if (customer && !(await read(org, SAMPLE_KIND, sampleKey(account, "Customer", customer)))) throw new QuickBooksError(400, "2500", `Invalid Reference Id: Customer ${customer} does not exist`);
+    for (const field of ["DepositToAccountRef", "AccountRef", "APAccountRef"]) await exists("Account", text(object(body[field]).value));
+    await exists("Vendor", text(object(body.VendorRef).value));
+    const entity = object(body.EntityRef);
+    if (text(entity.value)) await exists(text(entity.type) || "Vendor", text(entity.value));
+    await exists("Customer", text(object(body.CustomerRef).value || object(body.ParentRef).value));
   };
+  // QuickBooks numbers each transaction line; an update keeps the ids of the lines it sends.
+  const numberLines = (body: Obj) => Array.isArray(body.Line)
+    ? { Line: body.Line.map((l: Obj, index: number) => ({ ...l, Id: text(l.Id) || String(index + 1) })) } : {};
   const applyPayment = async (payment: Obj, sign: 1 | -1) => {
     for (const line of Array.isArray(payment.Line) ? payment.Line.map(object) : [])
       for (const linked of Array.isArray(line.LinkedTxn) ? line.LinkedTxn.map(object) : []) {
@@ -227,7 +244,7 @@ export function sampleClient(org: string, account: string): QboClient {
       const rows = await all(entity);
       return /Active\s*=\s*true/i.test(where) ? rows.filter(r => r.Active !== false) : rows;
     },
-    async read(entity, id) { const row = await read(org, SAMPLE_KIND, sampleKey(account, entity, id)); return row ? strip(row) : null; },
+    async read(entity, id) { const row = await read(org, SAMPLE_KIND, sampleKey(account, entity, id)); return row && row.status !== "Deleted" ? strip(row) : null; },
     async create(entity, body, requestId) {
       return db().transaction(async () => {
         const again = await replay(requestId);
@@ -235,7 +252,7 @@ export function sampleClient(org: string, account: string): QboClient {
         await uniqueName(entity, body);
         await references(body);
         const id = await sampleNext(org, account, entity);
-        const value: Obj = touch({ entity, ...body, ...sampleAmounts(entity, body, null), Id: id, SyncToken: "0", ...(NAMED.has(entity) && body.Active === undefined ? { Active: true } : {}) }, null);
+        const value: Obj = touch({ entity, ...body, ...numberLines(body), ...sampleAmounts(entity, body, null), Id: id, SyncToken: "0", ...(NAMED.has(entity) && body.Active === undefined ? { Active: true } : {}) }, null);
         if (entity === "Invoice" && !value.DocNumber) value.DocNumber = String(1000 + Number(id));
         await save(org, SAMPLE_KIND, sampleKey(account, entity, id), value, 0);
         if (entity === "Payment") await applyPayment(value, 1);
@@ -254,7 +271,7 @@ export function sampleClient(org: string, account: string): QboClient {
         await references({ ...prior, ...body });
         const { id: _i, revision, ...rest } = prior, { sparse: _s, ...changes } = body;
         if (entity === "Payment") await applyPayment(rest, -1);
-        const value = touch({ ...rest, ...changes, ...sampleAmounts(entity, { ...rest, ...changes }, rest), SyncToken: String(Number(prior.SyncToken || 0) + 1) }, prior);
+        const value = touch({ ...rest, ...changes, ...numberLines(changes), ...sampleAmounts(entity, { ...rest, ...changes }, rest), SyncToken: String(Number(prior.SyncToken || 0) + 1) }, prior);
         await save(org, SAMPLE_KIND, key, value, Number(revision));
         if (entity === "Payment") await applyPayment(value, 1);
         await remember(requestId, entity, text(body.Id));
@@ -276,10 +293,25 @@ export function sampleClient(org: string, account: string): QboClient {
         return strip(value);
       }, `quickbooks-sample:${org}:${account}`);
     },
+    async delete(entity, id, syncToken, requestId) {
+      return db().transaction(async () => {
+        const again = await replay(requestId);
+        if (again) return again;
+        const key = sampleKey(account, entity, id), prior = await read(org, SAMPLE_KIND, key);
+        if (!prior) throw new QuickBooksError(400, "610", "Object Not Found");
+        if (text(prior.SyncToken) !== text(syncToken)) throw new QuickBooksError(400, "5010", "Stale Object Error: You and someone else are editing the same thing.");
+        // QuickBooks keeps a deleted transaction out of every list; change data reports it as Deleted.
+        const { id: _i, revision, ...rest } = prior;
+        const token = String(Number(prior.SyncToken || 0) + 1);
+        await save(org, SAMPLE_KIND, key, touch({ ...rest, status: "Deleted", SyncToken: token }, prior), Number(revision));
+        await remember(requestId, entity, id);
+        return { Id: id, SyncToken: token, status: "Deleted" } as QboEntity;
+      }, `quickbooks-sample:${org}:${account}`);
+    },
     async changes(entities, since) {
       const after = Date.parse(since);
       const result: Record<string, QboEntity[]> = {};
-      for (const entity of entities) result[entity] = (await all(entity)).filter(r => Date.parse(text(object(r.MetaData).LastUpdatedTime)) > after);
+      for (const entity of entities) result[entity] = (await all(entity, true)).filter(r => Date.parse(text(object(r.MetaData).LastUpdatedTime)) > after);
       return result;
     },
   };

@@ -212,7 +212,7 @@
         const builtin = root.querySelector("[data-builtin]");
         let grid = builtin.querySelector(".ic-grid");
         if (!grid) { grid = document.createElement("div"); grid.className = "ic-grid"; grid.style.marginBottom = "16px"; builtin.append(grid); }
-        grid.insertAdjacentHTML("beforeend", `<button class="ic-card" data-quickbooks><div class="ic-brand"><span class="ic-logo" aria-hidden="true" style="background:#e7f6ec;color:#2ca01c">qb</span><h3>QuickBooks Online</h3></div><p class="ic-muted">Send customers, invoices, payments and deposits to your books.</p><span class="ic-badge" data-quickbooks-badge>QuickBooks</span></button>`);
+        grid.insertAdjacentHTML("beforeend", `<button class="ic-card" data-quickbooks><div class="ic-brand"><span class="ic-logo" aria-hidden="true" style="background:#e7f6ec;color:#2ca01c">qb</span><h3>QuickBooks Online</h3></div><p class="ic-muted">Send customers, invoices, payments, deposits and job costs to your books.</p><span class="ic-badge" data-quickbooks-badge>QuickBooks</span></button>`);
         grid.querySelector("[data-quickbooks]").onclick = () => quickbooksView();
         quickbooksCall(orgId, "GET", "").then((r) => { const b = grid.querySelector("[data-quickbooks-badge]"); if (!b) return; const a = r.account; b.textContent = !a ? "Not connected" : a.status === "authorizing" ? "Finish signing in" : !a.enabled ? "Set up" : a.lastError ? "Needs attention" : "Sending"; b.classList.toggle("active", !!a && a.enabled && !a.lastError); }).catch(() => undefined);
       }
@@ -255,7 +255,7 @@
     function quickbooksView() {
       current = null;
       shell();
-      root.querySelector("[data-main]").innerHTML = `<button data-back>← All connections</button><header class="ic-header" style="margin-top:20px"><div class="ic-brand"><span class="ic-logo" aria-hidden="true" style="background:#e7f6ec;color:#2ca01c">qb</span><div><h2>QuickBooks Online</h2><p class="ic-muted">Your customers, invoices, payments and deposits in your books, without typing them twice.</p></div></div></header>`;
+      root.querySelector("[data-main]").innerHTML = `<button data-back>← All connections</button><header class="ic-header" style="margin-top:20px"><div class="ic-brand"><span class="ic-logo" aria-hidden="true" style="background:#e7f6ec;color:#2ca01c">qb</span><div><h2>QuickBooks Online</h2><p class="ic-muted">Your customers, invoices, payments, deposits and job costs in your books, without typing them twice.</p></div></div></header>`;
       root.querySelector("[data-back]").onclick = () => { quickbooksController?.destroy(); quickbooksController = null; refresh().catch((e) => status(e.message, true)); };
       const host = document.createElement("div");
       host.className = "ls";
@@ -734,10 +734,12 @@
     const pill=(tone,label)=>`<span class="ls-badge" data-tone="${esc(tone)}">${esc(label)}</span>`;
     const act=async(button,label,work)=>{const done=busyButton(button,label);status("");try{await work();}catch(error){status(error.message,true);}finally{done();}};
     const openIntuit=url=>{const w=window.open(url,"fm-quickbooks","width=560,height=720");if(!w)location.assign(url);};
-    const KINDS={customer:"Customers",project:"Projects",invoice:"Invoices",payment:"Payments",refund:"Refunds",deposit:"Deposits",payment_in:"Payments from QuickBooks"};
-    const NOUN={customer:"Customer",project:"Project",invoice:"Invoice",payment:"Payment",refund:"Refund",deposit:"Deposit",payment_in:"QuickBooks payment"};
+    const KINDS={customer:"Customers",project:"Projects",invoice:"Invoices",payment:"Payments",refund:"Refunds",deposit:"Deposits",payment_in:"Payments from QuickBooks",estimate:"Estimates",vendor:"Vendors",purchase_order:"Purchase orders",bill:"Bills",expense:"Expenses"};
+    const NOUN={customer:"Customer",project:"Project",invoice:"Invoice",payment:"Payment",refund:"Refund",deposit:"Deposit",payment_in:"QuickBooks payment",estimate:"Estimate",vendor:"Vendor",purchase_order:"Purchase order",bill:"Bill",expense:"Expense"};
+    const SENDS={customers:"Customer changes",invoices:"Invoices",payments:"Payments",refunds:"Refunds",deposits:"Processor deposits and fees",estimates:"Estimates",purchaseOrders:"Purchase orders (suppliers as vendors)",bills:"Supplier bills and receipts",expenses:"Project expenses"};
     const option=(list,value,label="Choose…")=>`<option value="">${esc(label)}</option>${list.map(x=>`<option value="${esc(x.id)}"${String(x.id)===String(value||"")?" selected":""}>${esc(x.name)}</option>`).join("")}`;
     const counted=c=>Object.keys(KINDS).filter(k=>c?.[k]).map(k=>[k,c[k]]).map(([k,v])=>`${esc(KINDS[k])}: ${esc((v.synced||0)+(v.matched||0))}${v.failed?` (${esc(v.failed)} not sent)`:""}`).join(" · ");
+    const costs=["Cost of Goods Sold","Expense","Other Expense"];
     const setupForm=a=>{
       const s=a.settings,ref=a.reference||{},acc=ref.accounts||[],items=ref.items||[];
       const of=(...types)=>acc.filter(x=>types.includes(x.type));
@@ -756,14 +758,24 @@
         <label>Refunds are paid from<select name="accounts.refunds">${option(of("Bank","Other Current Asset"),s.accounts.refunds)}</select></label>
         ${branches.length>1?`<label>Branches<select name="branches"><option value="none"${s.branches==="none"?" selected":""}>Not tracked in QuickBooks</option><option value="location"${s.branches==="location"?" selected":""}>As QuickBooks locations</option><option value="class"${s.branches==="class"?" selected":""}>As QuickBooks classes</option></select></label>
           ${s.branches!=="none"?branches.map(b=>`<label>${esc(b.name)}<select name="locations.${esc(b.id)}">${option(places,s.locations[b.id],"Not tracked")}</select></label>`).join(""):""}`:""}
-        <fieldset style="border:0;padding:0;margin:4px 0"><legend class="ls-label">What to send</legend>${["customers","invoices","payments","refunds","deposits"].map(k=>`<label class="ls-check"><input type="checkbox" name="send.${k}"${s.send[k]?" checked":""}><span>${esc({customers:"Customer changes",invoices:"Invoices",payments:"Payments",refunds:"Refunds",deposits:"Processor deposits and fees"}[k])}</span></label>`).join("")}</fieldset>
+        <p class="ls-label" style="margin-top:6px">Job costs</p>
+        <p class="ls-meta" style="margin-top:-6px">Every cost line goes on the project's sub-customer, so QuickBooks' job costing reports show what each job cost. Payroll, crews' and subcontractors' bills and hours are not sent: pay reaches your books through the payroll exports.</p>
+        <label>Estimates are sent<select name="estimates.when"><option value="accepted"${s.estimates.when==="accepted"?" selected":""}>Once the customer accepts them</option><option value="sent"${s.estimates.when==="sent"?" selected":""}>Once sent, then marked accepted when signed</option></select></label>
+        <fieldset style="border:0;padding:0;margin:0"><legend class="ls-meta">Documents that are estimates</legend>${(state.documentTypes||[]).filter(t=>["proposal","change_order","contract","scope_of_work","generic"].includes(t.id)||s.estimates.documentTypes.includes(t.id)).map(t=>`<label class="ls-check"><input type="checkbox" data-qb-estimate-type value="${esc(t.id)}"${s.estimates.documentTypes.includes(t.id)?" checked":""}><span>${esc(t.label)}</span></label>`).join("")}</fieldset>
+        <label>Estimate lines go to item<select name="items.estimates">${option(items,s.items.estimates)}</select></label>
+        <label>Purchase orders are recorded to<select name="accounts.purchaseOrders">${option(of(...costs),s.accounts.purchaseOrders)}</select></label>
+        <label>Supplier bills and receipts are recorded to<select name="accounts.bills">${option(of(...costs),s.accounts.bills)}</select></label>
+        <label>Project expenses are recorded to<select name="accounts.expenses">${option(of(...costs),s.accounts.expenses)}</select></label>
+        <label>Project expenses are paid from<select name="accounts.expensesPaidFrom">${option(of("Bank","Credit Card"),s.accounts.expensesPaidFrom)}</select></label>
+        <fieldset style="border:0;padding:0;margin:4px 0"><legend class="ls-label">What to send</legend>${Object.keys(SENDS).map(k=>`<label class="ls-check"><input type="checkbox" name="send.${k}"${s.send[k]?" checked":""}><span>${esc(SENDS[k])}</span></label>`).join("")}</fieldset>
         <p class="ls-meta">Lists come from your company (refreshed ${esc(ago(a.referenceAt))}). <button type="button" class="ls-btn quiet" data-qb-reference>Refresh lists</button></p>
         <div class="ls-actions"><button type="submit" class="ls-btn">Save</button>${a.enabled?"":`<button type="button" class="ls-btn primary" data-qb-start>Save and start sending</button>`}</div></form>`;
     };
     const readSetup=form=>{
-      const out={accounts:{},items:{},locations:{},send:{}};
+      const out={accounts:{},items:{},locations:{},send:{},estimates:{}};
       for(const el of form.elements){if(!el.name)continue;const [group,key]=el.name.split(".");
         if(key){out[group][key]=el.type==="checkbox"?el.checked:el.value;}else out[group]=el.value;}
+      out.estimates.documentTypes=[...form.querySelectorAll("[data-qb-estimate-type]:checked")].map(el=>el.value);
       if(!Object.keys(out.locations).length)delete out.locations;
       return out;
     };
@@ -772,7 +784,7 @@
       const a=state?.account,configured=!!state?.configured?.oauth;
       if(!a){
         body.innerHTML=`<div class="ls-section" style="border-top:0">
-          <p>Connect your QuickBooks Online company and FirstMate sends what happens here to your books: customers, each project as a sub-customer, invoices, the payments applied to them, refunds, and processor payouts as deposits with the fees split out.</p>
+          <p>Connect your QuickBooks Online company and FirstMate sends what happens here to your books: customers, each project as a sub-customer, invoices, the payments applied to them, refunds, and processor payouts as deposits with the fees split out. Job costs go too: accepted estimates, material orders as purchase orders, supplier bills and receipts, and project expenses, each on its job.</p>
           <p class="ls-meta" style="margin-top:8px">QuickBooks' own balance comes back to each invoice, and a payment you enter in QuickBooks is recorded here. Your chart of accounts and items stay as they are: you choose which ones we use. Customers already in QuickBooks are matched, not duplicated.</p>
           <div class="ls-actions" style="margin-top:14px">${configured?`<button type="button" class="ls-btn primary" data-qb-connect>Connect to QuickBooks</button>`:""}${state?.samplesAllowed?`<button type="button" class="ls-btn${configured?"":" primary"}" data-qb-sample>Try with a sample company</button>`:""}</div>
           ${configured?"":`<p class="ls-meta" style="margin-top:8px">Connecting to QuickBooks isn't set up on this server yet${state?.samplesAllowed?". A sample company shows how it works.":"."}</p>`}</div>`;
@@ -785,6 +797,7 @@
           <p class="ls-meta">${counted(a.counts)||"Nothing sent yet"} · checked ${esc(ago(a.lastSyncAt))}</p>
           ${a.lastError?`<p class="ls-error">${esc(a.lastError)}</p>`:""}
           ${(a.problems||[]).length&&!a.enabled?`<p class="ls-meta">${esc(a.problems[0])}</p>`:""}
+          ${(a.waitingOn||[]).map(w=>`<p class="ls-meta">${esc(SENDS[w.kind]||w.kind)} wait: ${esc(w.message)}</p>`).join("")}
         </div><div class="ls-item-actions">${a.status==="authorizing"?`<button type="button" class="ls-btn primary" data-qb-reauth>Sign in to QuickBooks</button>`:a.enabled?`<button type="button" class="ls-btn" data-qb-sync>Send now</button><button type="button" class="ls-btn" data-qb-pause>Pause</button>`:""}${a.mode==="quickbooks"&&a.status!=="authorizing"?`<button type="button" class="ls-btn" data-qb-reauth>Reconnect</button>`:""}<button type="button" class="ls-btn quiet" data-qb-remove>Disconnect</button></div></div></div>
         ${a.status==="authorizing"?"":`<div class="ls-section"><div class="ls-section-head"><p class="ls-label">Setup</p>${a.enabled?`<button type="button" class="ls-btn quiet" data-qb-toggle>${showSetup?"Hide":"Change setup"}</button>`:""}</div>${showSetup?setupForm(a):""}</div>
         <div class="ls-section"><div class="ls-section-head"><p class="ls-label">Customers already in QuickBooks</p><button type="button" class="ls-btn" data-qb-matches>${matches?"Reload":"Match customers"}</button></div>
@@ -793,7 +806,7 @@
             ${matches.customers.some(m=>m.contact&&!m.linked)?`<div class="ls-actions" style="margin-top:10px"><button type="submit" class="ls-btn primary">Match the checked customers</button></div>`:""}</form>`:""}</div>
         <div class="ls-section"><p class="ls-label">Needs attention</p>${failed.length||warned.length?`<div class="ls-items">${[...failed,...warned.filter(w=>w.state!=="failed")].map(r=>`<div class="ls-item"><div class="ls-item-main"><div class="ls-item-title"><strong>${esc(NOUN[r.kind]||r.kind)} ${esc(r.id)}</strong>${r.state==="failed"?pill("attention","Not sent"):pill("muted","Check")}</div><p class="ls-${r.state==="failed"?"error":"meta"}">${esc(r.error||r.warning)}</p>${r.retryAt?`<p class="ls-meta">Tried again ${esc(new Date(r.retryAt).toLocaleString())} on its own.</p>`:""}</div>${r.state==="failed"?`<div class="ls-item-actions"><button type="button" class="ls-btn" data-qb-retry="${esc(r.kind)}:${esc(r.id)}">Try again now</button></div>`:""}</div>`).join("")}</div>`:`<p class="ls-meta">Nothing. Every record that should be in QuickBooks is there.</p>`}</div>
         ${a.mode==="sample"?`<div class="ls-section"><div class="ls-section-head"><p class="ls-label">The sample company's books</p><button type="button" class="ls-btn" data-qb-books>${books?"Reload":"Show"}</button></div><p class="ls-meta">This stands in for QuickBooks on this development server.</p>
-          ${books?Object.entries(books).map(([entity,rows])=>`<p class="ls-label" style="margin-top:10px">${esc(entity)} (${rows.length})</p>${rows.slice(-12).map(r=>`<p class="ls-meta">#${esc(r.Id)} ${esc(r.DisplayName||r.DocNumber||r.PrivateNote||"")}${r.TotalAmt!=null?` · ${esc(Number(r.TotalAmt).toFixed(2))}`:""}${r.Balance!=null&&entity==="Invoice"?` · balance ${esc(Number(r.Balance).toFixed(2))}`:""}${r.Job?" · sub-customer":""}</p>`).join("")}`).join(""):""}</div>`:""}`}`;
+          ${books?Object.entries(books).map(([entity,rows])=>`<p class="ls-label" style="margin-top:10px">${esc(entity)} (${rows.length})</p>${rows.slice(-12).map(r=>`<p class="ls-meta">#${esc(r.Id)} ${esc(r.DisplayName||r.DocNumber||r.PrivateNote||"")}${r.TotalAmt!=null?` · ${esc(Number(r.TotalAmt).toFixed(2))}`:""}${r.Balance!=null&&entity==="Invoice"?` · balance ${esc(Number(r.Balance).toFixed(2))}`:""}${r.Job?" · sub-customer":""}${r.TxnStatus?` · ${esc(r.TxnStatus)}`:""}${r.Line?.some(l=>l.LinkedTxn?.some(t=>t.TxnType==="PurchaseOrder"))?" · against a purchase order":""}</p>`).join("")}`).join(""):""}</div>`:""}`}`;
       }
       const patch=b=>quickbooksCall(orgId,"PATCH","",b);
       body.querySelector("[data-qb-connect]")?.addEventListener("click",e=>act(e.currentTarget,"Opening QuickBooks…",async()=>{const r=await quickbooksCall(orgId,"POST","",{mode:"quickbooks"});await load();if(r.authorizeUrl)openIntuit(r.authorizeUrl);}));
@@ -814,7 +827,7 @@
       if(matchForm)matchForm.onsubmit=ev=>{ev.preventDefault();const pairs=[...matchForm.querySelectorAll("[data-qb-pair]:checked")].map(i=>matches.customers[Number(i.dataset.qbPair)]).filter(m=>m.contact&&!m.linked).map(m=>({quickbooksId:m.quickbooks.id,contactId:m.contact.id}));
         act(matchForm.querySelector("[type=submit]"),"Matching…",async()=>{const r=await quickbooksCall(orgId,"POST","/matches",{pairs});matches=await quickbooksCall(orgId,"GET","/matches");await load();status(`${r.linked} ${r.linked===1?"customer":"customers"} matched.`);});};
       body.querySelectorAll("[data-qb-retry]").forEach(b=>b.addEventListener("click",e=>act(e.currentTarget,"Queued…",async()=>{const [kind,...rest]=b.dataset.qbRetry.split(":");await quickbooksCall(orgId,"POST",`/records/${enc(kind)}/${enc(rest.join(":"))}/retry`,{});if(state?.account?.enabled)await quickbooksCall(orgId,"POST","/sync",{});await load();})));
-      body.querySelector("[data-qb-books]")?.addEventListener("click",e=>act(e.currentTarget,"Loading…",async()=>{books={};for(const entity of ["Customer","Invoice","Payment","RefundReceipt","Deposit"])books[entity]=(await quickbooksCall(orgId,"GET",`/sample/${entity}`)).rows;render();}));
+      body.querySelector("[data-qb-books]")?.addEventListener("click",e=>act(e.currentTarget,"Loading…",async()=>{books={};for(const entity of ["Customer","Invoice","Payment","RefundReceipt","Deposit","Estimate","Vendor","PurchaseOrder","Bill","Purchase"])books[entity]=(await quickbooksCall(orgId,"GET",`/sample/${entity}`)).rows;render();}));
       body.querySelector("[data-qb-remove]")?.addEventListener("click",e=>act(e.currentTarget,"Disconnecting…",async()=>{
         const ok=await (window.PlatformUI?.confirm?window.PlatformUI.confirm("Stop sending to QuickBooks? What is already in your books stays there.",{title:"Disconnect QuickBooks",okLabel:"Disconnect"}):Promise.resolve(window.confirm("Stop sending to QuickBooks?")));
         if(!ok)return;await quickbooksCall(orgId,"DELETE","");matches=null;books=null;await load();}));

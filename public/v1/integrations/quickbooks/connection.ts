@@ -6,6 +6,7 @@ import { db, id as newId, list, read, save, now } from "../storage.js";
 import { beginAppAuthorization, connectionContext, forgetAppConnection, providerAppConfig, type AppConnectionConsumer } from "../provider-apps.js";
 import { clearSampleCompany, quickbooksClient, sampleClient, seedSampleCompany, type QboClient, type QboEnvironment } from "./client.js";
 import type { Obj } from "../contracts.js";
+import { SEND_KINDS, quickbooksDefaults, type SendKind } from "./defaults.js";
 
 // One QuickBooks Online company per organization (docs/architecture/quickbooks.md). The account record holds the
 // organization's choices; tokens are in the connection vault and the realm id is the connection's account context
@@ -30,12 +31,14 @@ export async function quickbooksEnvironment(): Promise<QboEnvironment> {
 }
 
 /**
- * What the organization chooses. Every choice has an industry default; none is decided in code.
+ * What the organization chooses. Every choice has a default in the config library (`quickbooks_defaults/default`,
+ * defaults.ts) or is guessed from the company's own lists (setup.ts); none is decided in code.
  * - startDate: only records dated on or after it go to QuickBooks (older ones are usually already there).
  * - projects: each project as a sub-customer of its customer, or invoices straight to the customer.
  * - branches: branches as QuickBooks locations or classes, or not at all.
  * - tax: our tax as its own line (QuickBooks totals always match ours), or taxable lines that QuickBooks taxes itself.
  * - paymentsFromQuickBooks: a payment entered in QuickBooks against an invoice we sent is recorded here, or only shown.
+ * - estimates: which document types are estimates, and whether they go once accepted or once sent.
  */
 export const settingsSchema = z.object({
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
@@ -48,38 +51,52 @@ export const settingsSchema = z.object({
     bank: z.string().max(40).optional(),
     fees: z.string().max(40).optional(),
     refunds: z.string().max(40).optional(),
+    /** The cost account purchase order lines, bill lines and expense lines are recorded to (job costing). */
+    purchaseOrders: z.string().max(40).optional(),
+    bills: z.string().max(40).optional(),
+    expenses: z.string().max(40).optional(),
+    /** The bank or credit card account project expenses are paid from. */
+    expensesPaidFrom: z.string().max(40).optional(),
   }).strict().optional(),
   /** `sales`: the item every invoice line is recorded to; `tax`: the item sales tax lines are recorded to (tax "line"). */
   items: z.object({
     sales: z.string().max(40).optional(),
     tax: z.string().max(40).optional(),
+    /** The item estimate lines are recorded to. */
+    estimates: z.string().max(40).optional(),
+  }).strict().optional(),
+  estimates: z.object({
+    when: z.enum(["accepted", "sent"]).optional(),
+    documentTypes: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
   }).strict().optional(),
   locations: z.record(z.string().max(40)).optional(),
-  send: z.object({
-    customers: z.boolean().optional(),
-    invoices: z.boolean().optional(),
-    payments: z.boolean().optional(),
-    refunds: z.boolean().optional(),
-    deposits: z.boolean().optional(),
-  }).strict().optional(),
+  send: z.object(Object.fromEntries(SEND_KINDS.map(kind => [kind, z.boolean().optional()])) as Record<SendKind, z.ZodOptional<z.ZodBoolean>>).strict().optional(),
 }).strict();
 export type QuickBooksSettings = {
   startDate: string; projects: "sub_customer" | "none"; branches: "none" | "location" | "class"; tax: "line" | "quickbooks";
   paymentsFromQuickBooks: "record" | "show"; accounts: Record<string, string>; items: Record<string, string>; locations: Record<string, string>;
-  send: { customers: boolean; invoices: boolean; payments: boolean; refunds: boolean; deposits: boolean };
+  estimates: { when: "accepted" | "sent"; documentTypes: string[] };
+  send: Record<SendKind, boolean>;
 };
 export function effectiveSettings(account: Obj): QuickBooksSettings {
-  const s = object(account.settings);
+  const s = object(account.settings), d = quickbooksDefaults(), chosen = object(s.estimates);
+  // The library entry is the default. Without it (never on a real host: it ships in the snapshot) nothing is sent
+  // until chosen, and each other choice is its first option.
+  const pick = <T extends string>(value: unknown, options: readonly T[], fallback: T | undefined): T => options.includes(value as T) ? value as T : fallback && options.includes(fallback) ? fallback : options[0]!;
   return {
     startDate: text(s.startDate) || text(account.connectedAt).slice(0, 10),
-    projects: s.projects === "none" ? "none" : "sub_customer",
-    branches: s.branches === "location" || s.branches === "class" ? s.branches : "none",
-    tax: s.tax === "quickbooks" ? "quickbooks" : "line",
-    paymentsFromQuickBooks: s.paymentsFromQuickBooks === "show" ? "show" : "record",
+    projects: pick(s.projects, ["sub_customer", "none"] as const, d?.projects),
+    branches: pick(s.branches, ["none", "location", "class"] as const, d?.branches),
+    tax: pick(s.tax, ["line", "quickbooks"] as const, d?.tax),
+    paymentsFromQuickBooks: pick(s.paymentsFromQuickBooks, ["record", "show"] as const, d?.paymentsFromQuickBooks),
     accounts: object(s.accounts) as Record<string, string>,
     items: object(s.items) as Record<string, string>,
     locations: object(s.locations) as Record<string, string>,
-    send: { customers: true, invoices: true, payments: true, refunds: true, deposits: true, ...object(s.send) },
+    estimates: {
+      when: pick(chosen.when, ["accepted", "sent"] as const, d?.estimates.when),
+      documentTypes: Array.isArray(chosen.documentTypes) ? (chosen.documentTypes as unknown[]).map(text).filter(Boolean) : [...(d?.estimates.documentTypes || [])],
+    },
+    send: Object.fromEntries(SEND_KINDS.map(kind => [kind, typeof object(s.send)[kind] === "boolean" ? object(s.send)[kind] as boolean : d?.send[kind] === true])) as Record<SendKind, boolean>,
   };
 }
 
@@ -89,7 +106,7 @@ export function publicAccount(account: Obj) {
     enabled: account.enabled === true, companyName: account.companyName || "", realmId: account.realmId || "",
     settings: effectiveSettings(account), connectedAt: account.connectedAt || "", connectedBy: account.connectedBy || "",
     lastSyncAt: account.lastSyncAt || "", nextSyncAt: account.nextSyncAt || "", lastError: account.lastError || "",
-    counts: object(account.counts), matchedAt: account.matchedAt || "", referenceAt: object(account.reference).at || "",
+    counts: object(account.counts), matchedAt: account.matchedAt || "", referenceAt: object(account.reference).at || "", waiting: Number(account.waiting || 0),
   };
 }
 
@@ -119,8 +136,11 @@ export async function quickbooksState(ctx: PlatformAuthContext) {
   const config = await providerAppConfig("intuit"), account = await currentAccount(ctx.orgId);
   const { readStructureBranches } = await import("../../workforce/organization-structure.js");
   const branches = (await readStructureBranches(ctx.orgId).catch(() => [])).filter(b => b.status !== "archived").map(b => ({ id: b.id, name: b.name }));
+  const { setupProblems, waitingChoices } = await import("./setup.js");
+  const { listDocumentTypes } = await import("../../documents/types/registry.js");
   return { configured: { oauth: config.configured, webhookUrl: config.webhookUrl }, environment: await quickbooksEnvironment(), samplesAllowed: samplesAllowed(), branches,
-    account: account ? { ...publicAccount(account), reference: object(account.reference), problems: (await import("./setup.js")).setupProblems(account) } : null };
+    documentTypes: listDocumentTypes().map(t => ({ id: t.id, label: t.label })),
+    account: account ? { ...publicAccount(account), reference: object(account.reference), problems: setupProblems(account), waitingOn: waitingChoices(account) } : null };
 }
 
 const connectSchema = z.object({ mode: z.enum(["quickbooks", "sample"]).default("quickbooks") }).strict();
@@ -165,6 +185,7 @@ export async function updateQuickBooks(ctx: PlatformAuthContext, raw: unknown) {
   if (input.settings?.items) settings.items = { ...object(object(account.settings).items), ...input.settings.items };
   if (input.settings?.locations) settings.locations = { ...object(object(account.settings).locations), ...input.settings.locations };
   if (input.settings?.send) settings.send = { ...object(object(account.settings).send), ...input.settings.send };
+  if (input.settings?.estimates) settings.estimates = { ...object(object(account.settings).estimates), ...input.settings.estimates };
   if (input.enabled) {
     if (!["setup", "active", "error"].includes(text(account.status))) throw conflict("quickbooks_not_ready", "Finish signing in to QuickBooks first.");
     const { setupProblems } = await import("./setup.js");
