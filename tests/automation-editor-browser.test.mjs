@@ -351,7 +351,7 @@ const INSURANCE = { id: 'tpl_insurance', name: 'Insurance claim', version: 1, en
 ] }] } } };
 // As crm/source-routing.ts answers (docs/architecture/crm-overview.md, "Routing by source").
 const ROUTE_FIELDS = [
-  { key: 'form_submission.answers.roof_age', label: 'Roof age', type: 'number', group: 'form', samples: [25, 12] },
+  { key: 'form_submission.answers.roof_age', label: 'Roof age', type: 'number', group: 'form', unit: 'years', samples: [25, 12] },
   { key: 'form_submission.answers.insurance_claim', label: 'Insurance claim', type: 'boolean', group: 'form', samples: [true] },
   { key: 'lead_source.kind', label: 'Source kind', type: 'select', group: 'lead_source', options: [{ value: 'web_form', label: 'Web form' }, { value: 'call', label: 'Call' }], samples: ['web_form'] },
   { key: 'tags', label: 'Tags', type: 'text', group: 'tags', samples: [] }
@@ -443,7 +443,7 @@ test('lead routing: the default alone, "Add a condition" with the source\'s fiel
     await page.fill('#popover input[data-ae-r-value="0.0"]', '20');
     await page.selectOption('#popover [data-ae-r-pipeline="0"]', 'tpl_insurance');
     assert.equal(await page.inputValue('#popover [data-ae-r-stage="0"]'), 'inspection');
-    assert.match(await summaryText(page), /New leads from Free inspection web form go to Sales › Appointment\.\nIf roof age is over 20, they go to Insurance claim › Inspection\./);
+    assert.match(await summaryText(page), /New leads from Free inspection web form go to Sales › Appointment\.\nIf roof age is over 20 years, they go to Insurance claim › Inspection\./);
     assert.match(await page.locator('#popover [data-ae-r-default]').innerText(), /Otherwise go to/);
     await shot(page, 'routing-condition');
     await page.click('#popover [data-ae-save]');
@@ -567,7 +567,7 @@ test('lead routing and the page\'s assistant: ui_context source_routing, and sou
     assert.equal(await page.locator('#popover [data-ae-r-branch]').count(), 0);
     await page.evaluate((draft) => window.__turns.forEach((l) => l('done', { data: { renders: [{ type: 'source_routing_draft', source_id: 'src_free', draft, note: 'I assumed over 20 years.' }] } })), draft);
     await page.waitForSelector('#popover [data-ae-r-branch="0"]');
-    assert.match(await summaryText(page), /If roof age is over 20, they go to Insurance claim › Inspection\./);
+    assert.match(await summaryText(page), /If roof age is over 20 years, they go to Insurance claim › Inspection\./);
     assert.match(await page.locator('#popover [data-ae-note]').innerText(), /I assumed over 20 years/);
     assert.equal(log.puts.length, 0, 'a fill saves nothing');
     await page.click('#popover [data-ae-save]');
