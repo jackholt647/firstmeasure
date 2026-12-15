@@ -8869,109 +8869,97 @@
     try { root.localStorage?.setItem(TOUCH_SLOT_HEIGHT_KEY, String(Math.round(value * 10) / 10)); } catch (error) {}
   }
 
-  /* Rows leaving and arriving (GP-645): a host that is about to redraw a Timeline or a lane view with fewer or more
-   * rows (Sales or Production turned off or on) calls animateRowChange(getContainer, redraw). Rows are matched by key
-   * across the redraw: the rows that stay slide to their new place, rows that went fade and fold away from where they
-   * were, new rows fade in. Only transform and opacity animate, for a third of a second, and never with reduced motion.
-   * Each row is one key: a Timeline row by its lane, a lane view's grid row by its resource. */
+  /* Rows leaving and arriving (GP-645): a host about to redraw with fewer or more rows (Sales or Production turned off
+   * or on) calls animateRowChange(getContainer, redraw, { units }). Units are matched by key across the redraw: the
+   * ones that stay slide from where they were (and a grown one unrolls to its new height), ones that went fade and fold
+   * away where they were, new ones fade in. Only transform, opacity and clip-path animate, for a third of a second,
+   * and nothing moves with reduced motion. By default the units are a Timeline's rows (one per lane); a host passes
+   * units(container) => { content, units:[{ key, node }] } for its own blocks (Scheduling's Routing panes). */
   const ROW_MOTION_MS = 320;
   const ROW_MOTION_EASE = 'cubic-bezier(.2,.8,.2,1)';
-  function rowMotionUnits(container){
-    const units = new Map();
-    const gantt = container?.querySelector('.psv-gantt-body');
-    if (gantt) {
-      const top = gantt.getBoundingClientRect().top;
-      let previous = '';
-      const seen = new Map();
-      [...gantt.children].filter((node) => node.classList.contains('psv-gantt-row')).forEach((row) => {
-        const lane = row.querySelector(':scope > [data-psv-gantt-lane]')?.dataset.psvGanttLane || '';
-        // Unkeyed rows (a project's Add row) belong to the keyed row before them.
-        let key = lane || `${previous}::${row.className.replace(/\s+/g, '.')}`;
-        const count = seen.get(key) || 0;
-        seen.set(key, count + 1);
-        if (count) key = `${key}#${count}`;
-        if (lane) previous = lane;
-        const rect = row.getBoundingClientRect();
-        units.set(key, { nodes:[row], top:rect.top - top, height:rect.height });
-      });
-      return { kind:'gantt', content:gantt, units };
-    }
-    const grid = container?.querySelector('.prs-resource-time-grid, .prs-resource-grid, .psv-grid.psv-resource-grid');
-    if (!grid) return null;
-    const top = grid.getBoundingClientRect().top;
-    const rows = new Map();
-    [...grid.children].forEach((node) => {
-      const row = parseInt(node.style?.gridRowStart, 10);
-      if (!(row > 1)) return;
-      if (!rows.has(row)) rows.set(row, []);
-      rows.get(row).push(node);
+  function ganttMotionUnits(container){
+    const body = container?.querySelector('.psv-gantt-body');
+    if (!body) return null;
+    let previous = '';
+    const seen = new Map();
+    const units = [...body.children].filter((node) => node.classList.contains('psv-gantt-row')).map((row) => {
+      const lane = row.querySelector(':scope > [data-psv-gantt-lane]')?.dataset.psvGanttLane || '';
+      // Unkeyed rows (a project's Add row) belong to the keyed row before them.
+      let key = lane || `${previous}::${row.className.trim().replace(/\s+/g, '.')}`;
+      const count = seen.get(key) || 0;
+      seen.set(key, count + 1);
+      if (count) key = `${key}#${count}`;
+      if (lane) previous = lane;
+      return { key, node:row };
     });
-    rows.forEach((nodes) => {
-      const keyed = nodes.find((node) => node.dataset?.prsResource != null || node.dataset?.psvUser != null);
-      const label = nodes.find((node) => node.style?.gridColumnStart === '1');
-      let key = keyed ? `${keyed.dataset.prsResource ?? keyed.dataset.psvUser}|${keyed.dataset.psvLane || ''}` : `label:${(label?.textContent || '').trim()}`;
-      while (units.has(key)) key += '+';
-      const rects = nodes.map((node) => node.getBoundingClientRect()).filter((rect) => rect.height > 0);
-      if (!rects.length) return;
-      const rowTop = Math.min(...rects.map((rect) => rect.top));
-      units.set(key, { nodes, top:rowTop - top, height:Math.max(...rects.map((rect) => rect.bottom)) - rowTop });
-    });
-    return { kind:'grid', content:grid, units, columns:getComputedStyle(grid).gridTemplateColumns, left:grid.getBoundingClientRect().left };
+    return { content:body, units };
   }
-  function animateRowChange(getContainer, redraw){
+  function measureMotionUnits(found){
+    if (!found?.content) return null;
+    const origin = found.content.getBoundingClientRect();
+    const units = new Map();
+    (found.units || []).forEach(({ key, node }) => {
+      if (!key || !node || units.has(key)) return;
+      const rect = node.getBoundingClientRect();
+      if (!rect.width && !rect.height) return;
+      units.set(key, { node, left:rect.left - origin.left + found.content.scrollLeft, top:rect.top - origin.top + found.content.scrollTop, width:rect.width, height:rect.height });
+    });
+    return { content:found.content, units };
+  }
+  function animateRowChange(getContainer, redraw, options = {}){
     const container = () => (typeof getContainer === 'function' ? getContainer() : getContainer);
+    const collect = typeof options.units === 'function' ? options.units : ganttMotionUnits;
     const reduced = root.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
-    const before = reduced ? null : rowMotionUnits(container());
+    const canAnimate = !reduced && typeof Element !== 'undefined' && typeof Element.prototype.animate === 'function';
+    const before = canAnimate ? measureMotionUnits(collect(container())) : null;
     redraw?.();
-    if (!before || typeof Element === 'undefined' || typeof Element.prototype.animate !== 'function') return;
-    const after = rowMotionUnits(container());
-    if (!after || after.kind !== before.kind) return;
+    if (!before) return;
+    const after = measureMotionUnits(collect(container()));
+    if (!after) return;
     const timing = (delay = 0) => ({ duration:ROW_MOTION_MS, delay, easing:ROW_MOTION_EASE, fill:'backwards' });
-    // Rows that stay slide from where they were.
     after.units.forEach((unit, key) => {
       const old = before.units.get(key);
-      if (!old) return;
-      const dy = Math.round(old.top - unit.top);
-      if (Math.abs(dy) < 1) return;
-      unit.nodes.forEach((node) => node.animate([{ transform:`translateY(${dy}px)` }, { transform:'none' }], timing()));
+      if (!old) {
+        // New: fades in once the others have started to make room.
+        unit.node.animate([{ opacity:0, transform:'translateY(-6px)' }, { opacity:1, transform:'none' }], timing(90));
+        return;
+      }
+      // Stays: slides from where it was; grown taller, it unrolls from its old height.
+      const dx = Math.round(old.left - unit.left), dy = Math.round(old.top - unit.top);
+      const grown = Math.round(unit.height - old.height);
+      if (!dx && !dy && grown < 2) return;
+      const from = { transform:dx || dy ? `translate(${dx}px,${dy}px)` : 'none' };
+      const to = { transform:'none' };
+      if (grown >= 2) { from.clipPath = `inset(0 0 ${grown}px 0)`; to.clipPath = 'inset(0 0 0 0)'; }
+      unit.node.animate([from, to], timing());
     });
-    // New rows fade in once the others have started to make room.
-    after.units.forEach((unit, key) => {
-      if (before.units.has(key)) return;
-      unit.nodes.forEach((node) => node.animate([{ opacity:0, transform:'translateY(-6px)' }, { opacity:1, transform:'none' }], timing(90)));
-    });
-    // Rows that went: their last picture fades and folds where it was, over the new rows, then goes.
+    // Gone: its last picture fades and folds where it was, over the redrawn view, then is removed.
     const ghosts = [];
+    const host = after.content;
+    const restorePosition = getComputedStyle(host).position === 'static' ? host.style.position : null;
     before.units.forEach((unit, key) => {
       if (after.units.has(key)) return;
-      const ghost = document.createElement('div');
-      ghost.className = 'psv-row-ghost';
+      const ghost = unit.node.cloneNode(true);
+      ghost.removeAttribute('id');
+      ghost.querySelectorAll('[id]').forEach((child) => child.removeAttribute('id'));
+      ghost.classList.add('psv-motion-ghost');
       ghost.setAttribute('aria-hidden', 'true');
-      ghost.style.cssText = `position:absolute;left:0;right:0;top:${unit.top}px;height:${unit.height}px;z-index:4;pointer-events:none;overflow:hidden;transform-origin:50% 0;background:#fff`;
-      if (before.kind === 'grid') {
-        ghost.style.display = 'grid';
-        ghost.style.gridTemplateColumns = before.columns;
-        ghost.style.gridTemplateRows = `${unit.height}px`;
-        ghost.style.width = `${after.content.scrollWidth}px`;
-        ghost.style.right = 'auto';
-      }
-      unit.nodes.forEach((node) => {
-        const copy = node.cloneNode(true);
-        copy.removeAttribute('id');
-        copy.querySelectorAll?.('[id]').forEach((child) => child.removeAttribute('id'));
-        if (before.kind === 'grid') { copy.style.gridRowStart = '1'; copy.style.gridRowEnd = 'auto'; }
-        else copy.style.position = 'relative';
-        ghost.appendChild(copy);
-      });
-      after.content.appendChild(ghost);
+      ghost.setAttribute('inert', '');
+      Object.assign(ghost.style, { position:'absolute', left:`${unit.left}px`, top:`${unit.top}px`, width:`${unit.width}px`, height:`${unit.height}px`, margin:'0', zIndex:'4', pointerEvents:'none', transformOrigin:'50% 0', boxSizing:'border-box' });
       ghosts.push(ghost);
-      const fade = ghost.animate([{ opacity:1, transform:'none' }, { opacity:0, transform:'scaleY(.55)' }], { duration:ROW_MOTION_MS * 0.75, easing:'cubic-bezier(.4,0,.6,1)', fill:'forwards' });
-      fade.onfinish = fade.oncancel = () => ghost.remove();
     });
-    // The Timeline's link lines are drawn for the new rows: they appear once the rows have arrived.
-    after.content.querySelectorAll(':scope > .psv-gantt-links').forEach((svg) => svg.animate([{ opacity:0 }, { opacity:1 }], { duration:160, delay:ROW_MOTION_MS, fill:'backwards' }));
-    // A ghost never outlives its moment, even if an animation is dropped.
-    if (ghosts.length) setTimeout(() => ghosts.forEach((ghost) => ghost.remove()), ROW_MOTION_MS + 200);
+    // The Timeline's link lines are drawn for the new rows: they come back once the rows have arrived.
+    host.querySelectorAll(':scope > .psv-gantt-links').forEach((svg) => svg.animate([{ opacity:0 }, { opacity:1 }], { duration:160, delay:ROW_MOTION_MS, fill:'backwards' }));
+    if (!ghosts.length) return;
+    if (restorePosition !== null) host.style.position = 'relative';
+    ghosts.forEach((ghost) => {
+      host.appendChild(ghost);
+      ghost.animate([{ opacity:1, transform:'none' }, { opacity:0, transform:'scaleY(.6)' }], { duration:ROW_MOTION_MS * 0.75, easing:'cubic-bezier(.4,0,.6,1)', fill:'forwards' });
+    });
+    setTimeout(() => {
+      ghosts.forEach((ghost) => ghost.remove());
+      if (restorePosition !== null && host.isConnected) host.style.position = restorePosition;
+    }, ROW_MOTION_MS);
   }
 
   root.PlatformScheduleView = {
