@@ -65,7 +65,8 @@ export async function copyRecords(now = Date.now()) {
   const found: Array<{ id: string; org_id: string; alive: boolean; setup: JsonObject }> = [];
   for (const record of await sandboxStore.listTestOrgs()) {
     const suite = object(record.suite), setup = object(suite.setup);
-    if (!Object.keys(object(suite.copy)).length || setup.status !== "running") continue;
+    // A copy waiting for its master to finish building is not copying yet (service.ts `startWaitingCopies`).
+    if (!Object.keys(object(suite.copy)).length || setup.status !== "running" || setup.waiting_for) continue;
     const started = Date.parse(String(setup.started_at || ""));
     const alive = (Number.isFinite(started) && now - started < COPY_GRACE_MS) || await copyAlive(String(record.id));
     found.push({ id: String(record.id), org_id: String(record.org_id), alive, setup });

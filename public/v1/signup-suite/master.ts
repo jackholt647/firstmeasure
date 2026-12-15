@@ -11,7 +11,8 @@
  *   03:00 in the company's time zone), when the generator's code changes (`generatorVersion`) and when the configuration
  *   a new company is made from changes (`configVersion`: the signup workflow and its switches, capability defaults,
  *   templates); while a rebuild
- *   runs, the previous master is still copied. Once the new one is ready, the old one is removed after half an hour
+ *   runs, the previous master is still copied, unless it was built by older generator code: then a launch waits for
+ *   the new one (`awaitedMaster`). Once the new one is ready, the old one is removed after half an hour
  *   (a copy in progress reads it). Dates are as built: a master is at most about a day old.
  * - One build at a time: a master build starts only while no other Suite demo build runs.
  *
@@ -232,6 +233,38 @@ function pickReady(masters: MasterView[]) {
     .sort((a, b) => Number(b.version === current) - Number(a.version === current) || Date.parse(b.built_at) - Date.parse(a.built_at))[0] || null;
 }
 
+/** The generator half of a master's version (`generatorVersion`; the other half is `configVersion`). */
+const generatorOf = (version: string) => version.split(".")[0] || "";
+
+/**
+ * The master a launch with this plan waits for instead of copying: one of the current generator code still building
+ * (or stopped by a release, which resumes), when the newest ready master was built by older generator code. Its copy
+ * would miss what the demo company gained since (pipelines, sources, sample leads); configuration differences alone
+ * never make a launch wait, because a copy is given those at launch (`applyConfigChanges`).
+ */
+export async function awaitedMaster(plan: JsonObject, masters?: MasterView[]) {
+  if (env.isProduction || !copyable(plan) || !copySupported()) return null;
+  const keys = planKeys(plan);
+  const mine = (masters || (await masterStatus()).masters).filter((entry) => keys.includes(entry.key));
+  const current = generatorVersion();
+  const ready = pickReady(mine);
+  if (ready && generatorOf(ready.version) === current) return null;
+  return mine.filter((entry) => (entry.state === "building" || entry.state === "stopped") && generatorOf(entry.version) === current)
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] || null;
+}
+
+/** One master as a waiting copy needs it: its state and how far its build is, or null when it is gone. */
+export async function masterById(id: string) {
+  const { masters } = await masterStatus();
+  return masters.find((entry) => entry.id === id) || null;
+}
+
+/** The newest ready master with this key, whatever generator built it: a waiting copy's fallback when its master failed. */
+export async function readyMasterForKey(key: string) {
+  if (env.isProduction || !key) return null;
+  return pickReady((await masterStatus()).masters.filter((entry) => entry.key === key));
+}
+
 /** The masters as the Suite shows them, per target: the one copied now, the one building, and why nothing builds. */
 export async function masterSummary() {
   const [{ doc, masters }, targets] = await Promise.all([masterStatus(), masterTargets().catch(() => [] as MasterTarget[])]);
@@ -262,8 +295,10 @@ export async function masterAvailability(plan: JsonObject) {
   if (!copyable(plan)) return null;
   const { masters } = await masterStatus();
   const keys = planKeys(plan);
-  const ready = copySupported() ? await readyMaster(plan, masters) : null;
-  return { ready: ready ? 1 : 0, building: masters.filter((entry) => keys.includes(entry.key) && entry.state === "building").length, built_at: ready?.built_at || "" };
+  const waits = await awaitedMaster(plan, masters);
+  const ready = copySupported() && !waits ? await readyMaster(plan, masters) : null;
+  return { ready: ready ? 1 : 0, building: masters.filter((entry) => keys.includes(entry.key) && entry.state === "building").length, built_at: ready?.built_at || "",
+    ...(waits ? { waits: { done: waits.done, total: waits.total } } : {}) };
 }
 
 /** Is any Suite demo build going: a Fully set up launch still setting up, or any demo history running? */

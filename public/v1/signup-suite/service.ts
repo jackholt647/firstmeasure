@@ -335,6 +335,9 @@ export async function launch(input: LaunchInput, options: LaunchOptions = {}) {
   const presetId = text(input.preset_id, 80);
   if (launchLayer === "configured" && !options.master) {
     const masters = await import("./master.js");
+    // A master of newer demo code still building is waited for (in the background), not skipped for an older one.
+    const awaited = options.background ? await masters.awaitedMaster(plan as unknown as JsonObject).catch(() => null) : null;
+    if (awaited) return launchCopy(awaited, plan, organization, presetId, options, { waiting: true });
     const master = masters.copySupported() ? await masters.readyMaster(plan as unknown as JsonObject).catch(() => null) : null;
     if (master) return launchCopy(master, plan, organization, presetId, options);
   }
@@ -397,7 +400,7 @@ export async function launch(input: LaunchInput, options: LaunchOptions = {}) {
  * every department) with this launch's login. Recorded at once with its setup running; the copy (about a minute) goes
  * on in the background when `background`, and the Suite signs in through Open when it is done.
  */
-async function launchCopy(master: { id: string; org_id: string; built_at: string; version: string }, plan: Resolved, organization: ReturnType<typeof launchOrganization>, presetId: string, options: LaunchOptions) {
+async function launchCopy(master: { id: string; org_id: string; built_at: string; version: string; key?: string }, plan: Resolved, organization: ReturnType<typeof launchOrganization>, presetId: string, options: LaunchOptions, how: { waiting?: boolean } = {}) {
   const masterRecord = await sandboxStore.readTestOrg(master.id);
   if (!masterRecord) throw notFound("suite_master_gone", "The master company was removed while it was being copied; launch again.");
   const { generateSandboxId } = await import("../signup-sandbox/storage.js");
@@ -419,13 +422,15 @@ async function launchCopy(master: { id: string; org_id: string; built_at: string
     ...(named ? { name_asked: organization.name, name_suffixed: named.suffixed } : {}),
     copy: { master: master.id, master_org_id: master.org_id, master_built_at: master.built_at, version: master.version, owner_identity_id: ownerIdentityId,
       config: await launchConfigState(plan), ...(Object.keys(object(object(object(masterRecord.suite).master).config)).length ? { master_config: object(object(object(masterRecord.suite).master).config) } : {}),
-      ...(plan.setup.synthetic?.categories?.lead_import === true ? { seed: ["lead_import"] } : {}) },
-    setup: { status: "running", started_at: at }, setup_report: [] };
+      ...(master.key ? { key: master.key } : {}), ...(plan.setup.synthetic?.categories?.lead_import === true ? { seed: ["lead_import"] } : {}) },
+    // Waiting for a master still building: the copy starts when it is ready (`startWaitingCopies`).
+    setup: { status: "running", started_at: at, ...(how.waiting ? { waiting_for: master.id } : {}) }, setup_report: [] };
   await sandboxStore.saveTestOrg({ schema_version: sandboxStore.schemaVersion, kind: "signup_sandbox_test_org", id: instanceId, org_id: orgId, org_name: orgName,
     identity_id: freshId(ownerIdentityId, orgId), email, password, workflow_id: masterRecord.workflow_id, workflow_title: masterRecord.workflow_title,
     ...(Array.isArray(masterRecord.completed_stage_ids) ? { completed_stage_ids: masterRecord.completed_stage_ids } : {}), created_at: at, suite });
   let authContext: PlatformAuthContext | null = null;
-  if (options.background) void withChangeSource({ kind: "system", tool: `signup_suite${presetId ? `:${presetId}` : ""}` }, () => resumeCopy(instanceId)).catch((error) => console.warn("Signup Suite copy stopped; the sweep resumes it", instanceId, error));
+  if (how.waiting) { /* started by the copy sweep once its master is ready */ }
+  else if (options.background) void withChangeSource({ kind: "system", tool: `signup_suite${presetId ? `:${presetId}` : ""}` }, () => resumeCopy(instanceId)).catch((error) => console.warn("Signup Suite copy stopped; the sweep resumes it", instanceId, error));
   else {
     const outcome = await resumeCopy(instanceId);
     if (outcome !== "complete") {
@@ -483,7 +488,7 @@ async function saveSetup(instanceId: string, change: (setup: JsonObject, suite: 
 export async function resumeCopy(instanceId: string, options: { resumed?: boolean } = {}): Promise<"complete" | "stopped" | "failed" | "busy" | "skipped"> {
   const record = await sandboxStore.readTestOrg(instanceId);
   const suite = object(record?.suite), copy = object(suite.copy), setup = object(suite.setup);
-  if (!record || !Object.keys(copy).length || setup.status !== "running") return "skipped";
+  if (!record || !Object.keys(copy).length || setup.status !== "running" || text(setup.waiting_for)) return "skipped";
   const lock = await tryHoldCopyLock(instanceId);
   if (!lock) return "busy";
   try {
@@ -640,11 +645,46 @@ async function seedCopyLeadImport(orgId: string, identityId: string) {
  * one of them. Returns the instances it started.
  */
 export async function resumeStoppedCopies(now = Date.now()) {
-  const started: string[] = [];
+  const started: string[] = await startWaitingCopies().catch((error) => { console.warn("Signup Suite: waiting copies not checked", error); return [] as string[]; });
   for (const entry of await copyRecords(now)) {
     if (entry.alive) continue;
     started.push(entry.id);
     void resumeCopy(entry.id, { resumed: true }).catch((error) => console.warn("Signup Suite copy stopped again; the sweep resumes it", entry.id, error));
+  }
+  return started;
+}
+
+/**
+ * Starts the copies that were waiting for a master still building (`launchCopy` with `waiting`) once it is ready, from
+ * that master. One whose master failed or was removed copies the newest ready master with the same key instead, and
+ * fails only when there is none. Run by the copy sweep (every 30 s). Returns the instances it started.
+ */
+export async function startWaitingCopies() {
+  const masters = await import("./master.js");
+  const started: string[] = [];
+  for (const record of await sandboxStore.listTestOrgs()) {
+    const suite = object(record.suite), setup = object(suite.setup), copy = object(suite.copy);
+    const waitingFor = text(setup.waiting_for);
+    if (!waitingFor || setup.status !== "running") continue;
+    const awaited = await masters.masterById(waitingFor);
+    if (awaited && awaited.state !== "ready" && awaited.state !== "failed" && awaited.state !== "gone") continue;
+    const chosen = awaited?.state === "ready" ? awaited : await masters.readyMasterForKey(text(copy.key) || awaited?.key || "");
+    const instanceId = String(record.id);
+    if (!chosen) {
+      await saveSetup(instanceId, (now) => now.status === "running" ? { ...now, status: "failed", finished_at: nowIso(), error: "The master company it waited for failed, and there is no other to copy. Launch again." } : null);
+      continue;
+    }
+    // Claimed by one process: whoever clears `waiting_for` starts it.
+    let claimed = false;
+    await saveSetup(instanceId, (now) => {
+      if (now.status !== "running" || text(now.waiting_for) !== waitingFor) return null;
+      claimed = true;
+      const { waiting_for: _waiting, ...rest } = now;
+      return { ...rest, started_at: nowIso(), waited_for: waitingFor };
+    }, { master: chosen.id, master_org_id: chosen.org_id, master_built_at: chosen.built_at, version: chosen.version });
+    if (!claimed) continue;
+    started.push(instanceId);
+    void withChangeSource({ kind: "system", tool: "signup_suite" }, () => resumeCopy(instanceId)).catch((error) => console.warn("Signup Suite copy stopped; the sweep resumes it", instanceId, error));
   }
   return started;
 }
