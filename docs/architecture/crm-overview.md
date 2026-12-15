@@ -285,10 +285,19 @@ above stays. Nothing is per trade or per organization; it comes from the scopes,
 - **Source boards.** The level's `sources` sit on the left as small dashed mini boards (label, channel icon, count,
   ⚡). A source routed to another pipeline says "To <name>". "New leads" is one of them when it has rows and no source
   stands for it (or a source routes to new leads). Linked levels have none.
-- **Outcome boards.** Won, Cancelled, Lost, the hand-offs and the field moves are stacked in one column with gutters,
-  so every column is full height. Each is tinted with a side stripe (green, amber, red, brand, grey) and shows its
-  count, value, window and its own automations. Lost's card is the Lost lane's (reasons, Show these rows), and in this
-  style it replaces the lane. A hand-off board carries » and opens its pipeline as before.
+- **Outcome boards.** With a won stage (`won_stage_id`, Signed; Jack, 2026-12-15) the stages before it come first,
+  then one column with the won stage over Cancelled and Lost, then a column of the hand-offs and field moves:
+  - The won stage keeps its stage board (count, days, ⚡, its automations by phase) in the won tint, with "n in 30
+    days" from its `won.count_30d`. There is no separate Won board, even for a "won" exit the map lists.
+  - Lost's arrows come from the stages in its `from` (the bus along the bottom), never from Signed unless the data
+    says so. The hand-offs' arrows come from Signed, straight across.
+  - Without a won stage every outcome is in one column after the stages: those reached only from the last column
+    first, those reached by the bus under them, so no riser crosses a straight line.
+
+  Each outcome is tinted with a side stripe (green, amber, red, its pipeline's colour, grey) and shows its count,
+  value and window. Lost's card is the Lost lane's (reasons, Show these rows), and in this style it replaces the lane.
+  A hand-off board is only its name, count and » / × (its move is its arrow, not an automation row) and opens its
+  pipeline.
 
 **Arrows** come from `public/libraries/apps/crm/flow-router.js` (`FirstMateFlowRouter`, pure, unit-tested in
 `tests/crm-flow-router.test.mjs`):
@@ -302,18 +311,29 @@ above stays. Nothing is per trade or per organization; it comes from the scopes,
   lead there drops a short in-shoot into the lane, and one trunk runs along it, up a riser in the gutter and into the
   destination, carrying the only head. Lanes are ordered by destination (lower outcomes take deeper lanes, with risers
   nearer their column), so trunks to different destinations never cross.
-- Colour is the destination's: the stage's own, won green, lost red, cancelled amber, a hand-off the brand. Moves by
-  hand (`from` not in `auto_from`) are dashed and lighter.
+- Colour is the destination's: the stage's own, the won stage and Won green, lost red, cancelled amber, a hand-off its
+  pipeline's first stage. Moves by hand (`from` not in `auto_from`) are dashed and lighter.
+- **Edge lanes.** Nothing is reserved along the widget's outer edges: the last column sits flush. A line that must run
+  along an outer edge (an opened hand-off going down to a level below) gets an edge lane, `edgeInset(n)` (14 px, plus
+  7 per extra line), by which that level moves inward only while the line exists. `carry()` runs it in the middle of
+  its lane, never on a board's border or the edge, straight down across the seam, then left along its own lane under
+  the seam into the level below. The bottom bus already has its own channel (`--bd-ch`) inside the widget.
 - Routing runs only when the layout or the data changes, never on hover. Hovering dims the other arrows with classes,
   and an unchanged route writes nothing.
 
 **Widths.** `BOARD_MIN` (150 px, one constant in `overview.js`) is the narrowest any stage, outcome or pipeline board
 is drawn; `SOURCE_MIN` (108 px) applies to source boards.
 
-- A level's minimum is its boards at those widths plus the router's gutters. Levels share a row while they fit, and an
-  opened level that does not fit wraps below its parent.
-- When any level does not fit even on a row of its own, the widget falls back to the compact tiles below. Boards are
-  never squeezed, never overlap and never scroll sideways.
+- A level's minimum is its boards at those widths plus the router's gutters. Boards are never narrower and never
+  overlap.
+- **Open hand-offs** is the Pipeline widget's setting (`options.open`, its Settings…): **To the right** (the default)
+  keeps the levels in one row; once they are wider than the widget, the widget's own board area scrolls sideways
+  (never the page), with a soft fade at an edge that has more. Shift+wheel and trackpads scroll it as usual. Opening a
+  hand-off scrolls it into view as part of the glide (all of it and as much as fits to its left: the seam, the last
+  stage before it); closing scrolls back to where it was. Arrows are in the scrolled surface, so scrolling moves them
+  and routes nothing. **Below** puts each opened level on a row under its parent.
+- Below `TILES_BELOW` (480 px of widget width: a phone, where a source, one stage column and its outcomes do not fit
+  at their minimum) the widget draws the compact tiles instead.
 
 **Heights.** Each level wants the height its boards need and has a least height (`levelMinHeight`): every stacked
 board at its minimum, with an outcome down to one line. The widget asks the dashboard for that least (`minHeight`).
@@ -321,8 +341,9 @@ When the levels want more than the widget has, they share it: each gives up the 
 least, so both levels stay in view and nothing scrolls the page. A stage board's list scrolls inside it, and outcomes
 that no longer fit at full size go **slim** (icon, name and count on one line; the card has the rest).
 
-**Summary** reads Won and Lost in its window from the same outcome counts the boards show (`/map`), never from the
-view's rows, which a filter may limit to open leads. Without `/map` it counts the rows.
+**Summary** reads Won and Lost in its window from the numbers the boards show (`/map`: the won stage's
+`won.count_30d`, else the Won outcome; Lost's count), never from the view's rows, which a filter may limit to open
+leads. Without `/map` it counts the rows.
 - The height a level wants comes from its data (rows per board, capped at 560 px), never from the height it was given.
   Filling the overview's height, rows share it.
 
