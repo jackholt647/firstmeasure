@@ -44,6 +44,13 @@
       throw new Error(result.message || "Could not complete this request.");
     return result;
   }
+  // Display marks are never account credentials or evidence of an OAuth grant.
+  function serviceMark(key) {
+    if (key === "x") return '<span class="ic-mark" aria-hidden="true"><img class="ic-x" alt="" src="/libraries/service-icons/x.svg"></span>';
+    const image = {calendar:"calendar",ads:"ads",google:"google_my_business",youtube:"youtube"}[key];
+    const glyph = {inbox:"inbox",facebook:"flag",instagram:"camera",threads:"at",x:"comment",linkedin:"briefcase",tiktok:"video",book:"book"}[key];
+    return `<span class="ic-mark" aria-hidden="true">${image ? `<img alt="" src="/libraries/service-icons/${image}.png">` : `<i class="fas fa-${glyph||"plug"}"></i>`}</span>`;
+  }
   function styles() {
     if (document.getElementById("fm-connections-style")) return;
     const style = document.createElement("style");
@@ -110,6 +117,36 @@
     .ls form[data-review-form]{grid-column:1/-1;display:grid;gap:8px;padding:12px;background:var(--fm-surface-muted,#f8fafc);border-radius:10px}.ls form[data-review-form] label{display:grid;gap:4px;margin:0;font-size:12px;font-weight:600;color:#475467}.ls form[data-review-form] input,.ls form[data-review-form] select{height:34px;padding:0 10px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:8px;font:inherit;font-size:13px;width:100%}
     @media(max-width:900px){.il-home{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}.il-mobile-nav{display:flex;gap:4px;padding:8px 12px;border-bottom:1px solid var(--fm-border,#e4e7ec)}.il-mobile-nav button{font:inherit;font-size:13px;font-weight:600;border:1px solid var(--fm-border,#e4e7ec);border-radius:8px;padding:7px 11px;background:var(--fm-surface,#fff);color:#344054;cursor:pointer}.il-mobile-nav button[aria-selected=true]{background:#eef4ff;color:var(--primary,#175cd3);border-color:#b2ccff}.il-home>.ic-chat{border:0}.il-root[data-mobile-view=sources] .il-home>.ic-chat{display:none}.il-root[data-mobile-view=assistant] .il-main{display:none}.il-main{padding:14px}.ls .ls-grid{grid-template-columns:minmax(0,1fr)}.ls .ls-item{flex-direction:column}.ls .ls-item-actions{max-width:none;justify-content:flex-start}.ls .ic-row.ls-delivery{grid-template-columns:minmax(0,1fr)}}
 `;
+    style.textContent += `
+    .ic-root:not(.ic-workspace){--ic-line:var(--fm-border,#e4e7ec);color:var(--fm-text,#182230);container:connections/inline-size}
+    .ic-root .ic-main [hidden]{display:none!important}
+    .ic-root .ic-services{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,395px),1fr));align-items:start;gap:16px}
+    .ic-services section,.ic-root .ic-plan{border:1px solid var(--ic-line);border-radius:14px;background:var(--fm-surface,#fff);overflow:hidden}
+    .ic-root .ic-services h3{margin:0;padding:14px 16px}
+    .ic-mark img.ic-x{background:#000;padding:6px;border-radius:6px;width:32px;height:32px}
+    .ic-root .ic-plan{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;padding:16px;margin-bottom:16px;background:var(--fm-brand-soft,var(--fm-surface,#fff))}
+    .ic-plan>div:first-child{flex:1 1 250px}
+    .ic-root .ic-services [data-service]{font:inherit;font-size:14px;display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:14px 16px;border:none;border-radius:0;border-top:1px solid var(--ic-line);background:transparent;color:inherit}
+    .ic-root .ic-services button[data-service]:hover{background:var(--fm-hover,#f8fafc)}
+    .ic-services .ic-info{flex:1;min-width:0;overflow-wrap:anywhere}
+    .ic-services .ic-info small,.ic-plan [data-plan-state]{display:block;color:var(--fm-text-2,#475467);font-size:13px;line-height:1.45;margin-top:3px}
+    .ic-services .ic-state{font-size:12px;font-weight:600;text-align:center;line-height:1.4;border-radius:20px;background:var(--fm-bg,#f2f4f7);padding:4px 9px;max-width:35%}
+    .ic-services [data-tone=active] .ic-state{color:var(--fm-success,#067647);background:var(--fm-success-soft,#ecfdf3)}
+    .ic-services [data-tone=attention] .ic-state{color:var(--fm-warning,#93370d);background:var(--fm-warning-soft,#fffaeb)}
+    .ic-services [data-tone=sample] .ic-state{color:var(--fm-info,#175cd3);background:var(--fm-info-soft,#eff8ff)}
+    .ic-root h3.ic-custom-title{margin:24px 0 12px}
+    .ic-root .ic-mark,.ls .ic-mark{display:grid;place-items:center;flex:0 0 36px;width:36px;height:36px;font-size:18px;border-radius:10px;background:var(--fm-bg,#f2f4f7)}
+    .ic-mark img{width:26px;height:26px;object-fit:contain}
+    .ic-root:not(.ic-workspace) :is(.ic-card,.ic-search,.ic-plan button:not(.ic-primary)){background:var(--fm-surface,#fff);color:var(--fm-text,#182230);border-color:var(--ic-line)}
+    .ic-root:not(.ic-workspace) .ic-muted{color:var(--fm-text-2,#667085)}
+    .ic-root:not(.ic-workspace) button.ic-primary{color:var(--on-primary,#fff);background:var(--primary,#175cd3)}
+    @container connections (max-width:460px){
+      .ic-root .ic-services [data-service]{gap:9px;padding:12px;flex-wrap:wrap}
+      .ic-services .ic-info{flex-basis:calc(100% - 50px)}
+      .ic-services .ic-state{margin-left:45px;max-width:none}
+      .ic-root .ic-plan button{flex:auto}
+      .ic-root .ic-grid{grid-template-columns:minmax(0,1fr)}
+    }`;
     document.head.append(style);
   }
   async function mountCredential(container, org, requestId, options = {}) {
@@ -183,7 +220,9 @@
       c.logo && /^data:image\/(png|jpeg|webp);base64,/.test(c.logo)
         ? `<img class="ic-logo" src="${esc(c.logo)}" alt="">`
         : `<span class="ic-logo" aria-hidden="true">${esc(c.name.slice(0, 1).toUpperCase())}</span>`;
+    let leadController = null;
     function shell(withAssistant = false) {
+      leadController?.destroy();leadController=null;
       assistant?.destroy();
       assistant = null;
       root.classList.toggle("ic-workspace", withAssistant);
@@ -198,52 +237,153 @@
     function home() {
       current = null;
       shell();
-      root.querySelector("[data-main]").innerHTML =
-        `<header class="ic-header"><div><h2>Connections</h2><p class="ic-muted">Bring your tools, data, and workflows together.</p></div><button class="ic-primary" data-new>＋ New connection</button></header><div data-builtin></div><input class="ic-search" data-search aria-label="Search connections" placeholder="Search your connections…">`;
-      // Google Calendar sync (platform.google_calendar, docs/architecture/google-calendar-sync.md): built in, per person.
-      if (window.PlatformAPI?.appFlags?.has?.("platform", "google_calendar")) {
-        const builtin = root.querySelector("[data-builtin]");
-        builtin.innerHTML = `<div class="ic-grid" style="margin-bottom:16px"><button class="ic-card" data-google-calendar><div class="ic-brand"><span class="ic-logo" aria-hidden="true"><i class="fa-regular fa-calendar"></i></span><h3>Google Calendar</h3></div><p class="ic-muted">Keep your schedule and a Google calendar in step, both ways.</p><span class="ic-badge" data-google-calendar-badge>Your calendar</span></button></div>`;
-        builtin.querySelector("[data-google-calendar]").onclick = () => googleCalendarView();
-        calendarCall(orgId, "GET", "").then((r) => { const b = builtin.querySelector("[data-google-calendar-badge]"); if (!b) return; const a = r.account; b.textContent = !a ? "Not connected" : a.status === "authorizing" ? "Finish signing in" : !a.enabled ? "Paused" : a.lastError ? "Needs attention" : "Syncing"; b.classList.toggle("active", !!a && a.enabled && !a.lastError); }).catch(() => undefined);
-      }
-      // QuickBooks Online (platform.quickbooks, docs/architecture/quickbooks.md): built in, one company per organization.
-      if (window.PlatformAPI?.appFlags?.has?.("platform", "quickbooks")) {
-        const builtin = root.querySelector("[data-builtin]");
-        let grid = builtin.querySelector(".ic-grid");
-        if (!grid) { grid = document.createElement("div"); grid.className = "ic-grid"; grid.style.marginBottom = "16px"; builtin.append(grid); }
-        grid.insertAdjacentHTML("beforeend", `<button class="ic-card" data-quickbooks><div class="ic-brand"><span class="ic-logo" aria-hidden="true" style="background:#e7f6ec;color:#2ca01c">qb</span><h3>QuickBooks Online</h3></div><p class="ic-muted">Send customers, invoices, payments, deposits and job costs to your books.</p><span class="ic-badge" data-quickbooks-badge>QuickBooks</span></button>`);
-        grid.querySelector("[data-quickbooks]").onclick = () => quickbooksView();
-        quickbooksCall(orgId, "GET", "").then((r) => { const b = grid.querySelector("[data-quickbooks-badge]"); if (!b) return; const a = r.account; b.textContent = !a ? "Not connected" : a.status === "authorizing" ? "Finish signing in" : !a.enabled ? "Set up" : a.lastError ? "Needs attention" : "Sending"; b.classList.toggle("active", !!a && a.enabled && !a.lastError); }).catch(() => undefined);
-      }
+      const main = root.querySelector("[data-main]");
+      main.innerHTML = `<header class="ic-header"><div><h2>Connections</h2><p class="ic-muted">Review what each service can do for this company.</p></div><button type="button" class="ic-primary" data-new>＋ New connection</button></header>
+        <input type="search" class="ic-search" data-search aria-label="Search connections" placeholder="Search services, accounts or features…">
+        <section class="ic-plan" data-planner hidden><div><h3>Social posts</h3><span data-plan-state role="status">Checking access…</span></div></section>
+        <div class="ic-services" data-services></div>`;
+      const search = main.querySelector("[data-search]");
+      const services = main.querySelector("[data-services]");
+      const plan = main.querySelector("[data-planner]");
+      const has = (group,key) => !!window.PlatformAPI?.appFlags?.has?.(group,key);
+      const enabled = key => has("platform",key);
       const content = root.querySelector("[data-content]");
-      const cards = (query) => {
-        const filtered = items.filter((c) =>
-          c.name.toLowerCase().includes(query),
-        );
-        content.innerHTML = filtered.length
-          ? `<div class="ic-grid">${filtered.map((c) => `<button class="ic-card" data-id="${esc(c.id)}"><div class="ic-brand">${logo(c)}<h3>${esc(c.name)}</h3></div><p class="ic-muted">${esc(c.description || "Connect data and automate your workflows.")}</p><span class="ic-badge ${c.enabled ? "active" : ""}">${c.enabled ? "Active" : c.activeVersion ? "Paused" : "Setup in progress"}</span></button>`).join("")}</div>`
-          : `<div class="ic-empty"><span class="ic-logo">↗</span><h3>${items.length ? "No matches" : "Your tools, connected"}</h3><p class="ic-muted">${items.length ? "Try a different name." : "Tell the assistant what you want to connect. It will guide setup, collect credentials securely, and help build your workflows."}</p><button class="ic-primary" data-new>Set up a connection</button></div>`;
-        content
-          .querySelectorAll("[data-id]")
-          .forEach((b) => (b.onclick = guarded(() => detail(b.dataset.id))));
-        content.querySelector("[data-new]")?.addEventListener(
-          "click",
-          guarded(() => setup("setup")),
-        );
+      const groups = new Map();
+      const query = () => search.value.toLowerCase().trim();
+      const filter = () => {
+        const q = query();
+        for(const group of groups.values()){
+          const rows = Array.from(group.querySelectorAll("[data-service]"));
+          rows.forEach(row => row.hidden = !(group.dataset.provider+" "+row.textContent+" "+row.dataset.service).toLowerCase().includes(q));
+          group.hidden = rows.every(row => row.hidden);
+        }
+        plan.hidden = !plan.dataset.enabled || !("social posts marketing schedule share "+plan.textContent).toLowerCase().includes(q);
+        const filtered = items.filter(c => [c.name,c.description,c.enabled?"Active":c.activeVersion?"Paused":"Setup"].join(" ").toLowerCase().includes(q));
+        const found = !plan.hidden || Array.from(groups.values()).some(g=>!g.hidden);
+        content.innerHTML = filtered.length ? `<h3 class="ic-custom-title">Other connections</h3>
+          <div class="ic-grid">${filtered.map(c=>`<button type="button" class="ic-card" data-id="${esc(c.id)}"><div class="ic-brand">${logo(c)}<h3>${esc(c.name)}</h3></div><p class="ic-muted">${esc(c.description || "Connect data and automate your workflows.")}</p><span class="ic-badge ${c.enabled?"active":""}">${c.enabled?"Active":c.activeVersion?"Paused":"Setup in progress"}</span></button>`).join("")}</div>`
+          : found ? "" : `<p class="ic-muted">${q?"No matching services.":"Choose New connection to set up your first service."}</p>`;
+        content.querySelectorAll("[data-id]").forEach(b=>b.onclick=guarded(()=>detail(b.dataset.id)));
       };
-      cards("");
-      root.querySelector("[data-search]").oninput = (e) =>
-        cards(e.target.value.toLowerCase());
-      root.querySelector("[data-main] [data-new]").onclick = guarded(() =>
-        setup("setup"),
-      );
+      search.oninput = filter;
+      main.querySelector("[data-new]").onclick = guarded(()=>setup("setup"));
+      function row(provider,name,description,icon,action,key=""){
+        if(!groups.has(provider)){
+          const group=document.createElement("section");
+          group.dataset.provider=provider;
+          group.innerHTML=`<h3>${esc(provider)}</h3>`;
+          services.append(group);
+          groups.set(provider,group);
+        }
+        const el=document.createElement(action?"button":"div");
+        el.dataset.service=key;
+        if(action){el.type="button";el.onclick=guarded(action);}
+        el.innerHTML=`${serviceMark(icon)}<span class="ic-info"><strong>${esc(name)}</strong><small></small></span><span class="ic-state"></span>${action?'<i class="fas fa-chevron-right" aria-hidden="true"></i>':""}`;
+        groups.get(provider).append(el);
+        const update=(state,detail=description,tone="")=>{
+          el.querySelector("small").textContent=detail;
+          el.querySelector(".ic-state").textContent=state;
+          el.dataset.tone=tone;
+        };
+        update("Checking…");
+        return {el,update};
+      }
+      // Cache the signed-in person's results for this render only. A previous tab's
+      // slow request must never populate a different company's settings.
+      const load = (promise,success,failure) => promise.then(result=>{
+        if(!disposed && root.contains(main)){success(result);filter();}
+      }).catch(()=>{if(!disposed && root.contains(main)){failure();filter();}});
+      function account(provider,name,icon,key,call,open,description){
+        if(!enabled(key))return;
+        const calendar=key==="google_calendar";
+        const {el,update}=row(provider,name,description,icon,open);
+        el.setAttribute(calendar?"data-google-calendar":"data-quickbooks","");
+        load(call(orgId,"GET",""),({account:a})=>{
+          if(!a)return update("Not connected");
+          const sample=a.mode==="sample",sandbox=a.environment==="sandbox";
+          const identity=calendar ? a.googleEmail||a.calendarName : a.companyName;
+          const feature=calendar ? (a.events==="all"?"All events":"My events")+" · two-way sync" :
+            ["Customers","invoices","payments",a.settings?.projects==="sub_customer"?"projects":""].filter(Boolean).join(", ");
+          const label=[sample?"Sample":sandbox?"Sandbox":"",identity,feature].filter(Boolean).join(" · ");
+          if(a.status==="authorizing")return update("Finish sign-in",label,"attention");
+          if(a.lastError||a.status==="error")return update("Needs attention",label,"attention");
+          if(!a.enabled)return update(calendar?"Paused":"Sending off",label);
+          update(sample?"Sample on":sandbox?"Sandbox on":calendar?"Syncing":"Sending",label,sample||sandbox?"sample":"active");
+        },()=>update("Status unavailable",description,"attention"));
+      }
+      account("Google","Google Calendar","calendar","google_calendar",calendarCall,googleCalendarView,"Two-way sync for your schedule");
+      const leadRows = [];
+      const lead = (provider,name,key,icon) => {
+        if(!enabled("lead_import"))return;
+        const entry=row(provider,name,"Import leads",icon,async()=>{
+          shell();
+          const body=root.querySelector("[data-content]");
+          body.innerHTML='<button type="button" data-back>← All connections</button><div data-lead-panel></div>';
+          body.querySelector("[data-back]").onclick=guarded(refresh);
+          const handle=await mountLeadSource(body.querySelector("[data-lead-panel]"),{orgId,source:key});
+          if(disposed||!root.contains(body))handle.destroy();else leadController=handle;
+        });
+        leadRows.push({...entry,key});
+      };
+      lead("Google","Local Services Ads","google_lsa","ads");
+      lead("Meta","Facebook Lead Ads","facebook_lead_ads","inbox");
+      if(leadRows.length)load(readLeadSources(orgId),sources=>{
+        for(const {update,key} of leadRows){
+          const source=sources.find(s=>s.id===key);
+          if(!source){update("Unavailable");continue;}
+          if(!source.ready){update("Off",offNote(source));continue;}
+          const list=source.items;
+          if(!list.length){update("Not connected");continue;}
+          const active=list.filter(i=>i.status==="active"&&!i.sample);
+          const attention=list.some(i=>["setup","attention"].includes(i.status));
+          const sample=list.some(i=>i.sample&&i.status==="active");
+          update(attention?"Needs attention":active.length?"Importing":sample?"Sample on":"Paused",
+            list.map(i=>[i.name,i.sample?"Sample":"",ITEM_LABEL[i.status]].filter(Boolean).join(" · ")).join(" / "),
+            attention?"attention":active.length?"active":sample?"sample":"");
+        }
+      },()=>leadRows.forEach(r=>r.update("Status unavailable","Import leads","attention")));
+      account("Accounting","QuickBooks Online","book","quickbooks",quickbooksCall,quickbooksView,"Send company records to your books");
+      const api=window.PlatformAPI;
+      if(has("apps","crm") && has("crm","views") && api?.publication?.invoke){
+        plan.dataset.enabled="true";
+        const message=plan.querySelector("[data-plan-state]");
+        load(api.publication.invoke(orgId,"social-post.inspect",{scope:"organization",organizationId:orgId},{}),({value})=>{
+          if(value?.delivery!=="manual"||!Array.isArray(value.checks))throw Error();
+          message.textContent="Planning is on. Schedule a reminder or share from your device. Automatic publishing is off.";
+          const actions=document.createElement("div");
+          actions.className="ic-actions";
+          for(const [id,label] of [["social_post","Schedule a post"],["social_post_now","Share now"]]){
+            const button=document.createElement("button");
+            button.type="button";button.textContent=label;
+            if(id==="social_post")button.className="ic-primary";
+            button.onclick=guarded(async()=>{
+              button.disabled=true;
+              try{
+                if(!window.FirstMateAgenticFlow?.open)await new Promise((resolve,reject)=>{
+                  const script=document.createElement("script");
+                  script.src="/libraries/flows/agentic.js?v=20261215-services";
+                  script.onload=resolve;script.onerror=()=>reject(new Error("Could not load the post creator."));
+                  document.head.append(script);
+                });
+                if(!disposed&&root.contains(main))window.FirstMateAgenticFlow.open(null,{orgId,flowId:id});
+              }finally{button.disabled=false;}
+            });
+            actions.append(button);
+          }
+          plan.append(actions);
+          for(const c of value.checks){
+            const provider=["facebook","instagram","threads"].includes(c.channel)?"Meta":["google","youtube"].includes(c.channel)?"Google":"Other social networks";
+            row(provider,c.name,"",c.channel,null,"social posts publishing").update("Manual only",c.note);
+          }
+        },()=>{message.textContent="Post planning is unavailable for this account.";});
+      }
+      filter();
     }
     let calendarController = null;
     function googleCalendarView() {
       current = null;
       shell();
-      root.querySelector("[data-main]").innerHTML = `<button data-back>← All connections</button><header class="ic-header" style="margin-top:20px"><div class="ic-brand"><span class="ic-logo" aria-hidden="true"><i class="fa-regular fa-calendar"></i></span><div><h2>Google Calendar</h2><p class="ic-muted">Your schedule in Google Calendar, and changes made there back in FirstMate.</p></div></div></header>`;
+      root.querySelector("[data-main]").innerHTML = `<button data-back>← All connections</button><header class="ic-header" style="margin-top:20px"><div class="ic-brand">${serviceMark("calendar")}<div><h2>Google Calendar</h2><p class="ic-muted">Your schedule in Google Calendar, and changes made there back in FirstMate.</p></div></div></header>`;
       root.querySelector("[data-back]").onclick = () => { calendarController?.destroy(); calendarController = null; refresh().catch((e) => status(e.message, true)); };
       const host = document.createElement("div");
       host.className = "ls";
@@ -255,7 +395,7 @@
     function quickbooksView() {
       current = null;
       shell();
-      root.querySelector("[data-main]").innerHTML = `<button data-back>← All connections</button><header class="ic-header" style="margin-top:20px"><div class="ic-brand"><span class="ic-logo" aria-hidden="true" style="background:#e7f6ec;color:#2ca01c">qb</span><div><h2>QuickBooks Online</h2><p class="ic-muted">Your customers, invoices, payments, deposits and job costs in your books, without typing them twice.</p></div></div></header>`;
+      root.querySelector("[data-main]").innerHTML = `<button data-back>← All connections</button><header class="ic-header" style="margin-top:20px"><div class="ic-brand">${serviceMark("book")}<div><h2>QuickBooks Online</h2><p class="ic-muted">Your customers, invoices, payments, deposits and job costs in your books, without typing them twice.</p></div></div></header>`;
       root.querySelector("[data-back]").onclick = () => { quickbooksController?.destroy(); quickbooksController = null; refresh().catch((e) => status(e.message, true)); };
       const host = document.createElement("div");
       host.className = "ls";
@@ -586,6 +726,7 @@
     return {
       destroy() {
         disposed = true;
+        leadController?.destroy();calendarController?.destroy();quickbooksController?.destroy();
         assistant?.destroy();
       },
       refresh,
@@ -608,7 +749,7 @@
   const STATUS_LABEL={connected:"Connected",attention:"Needs attention",available:"Not set up",off:"Off"};
   const ITEM_LABEL={active:"Importing",paused:"Paused",attention:"Needs attention",setup:"Finish setup"};
   const badge=(tone,label)=>`<span class="ls-badge" data-tone="${esc(tone)}">${esc(label)}</span>`;
-  const mark=s=>`<span class="ls-mark"${s.color?` style="--ls-brand:${esc(s.color)}"`:""} aria-hidden="true"><i class="${esc(s.icon||"fa-solid fa-inbox")}"></i></span>`;
+  const mark=s=>s.setup==="google_lsa"?serviceMark("ads"):s.id==="facebook_lead_ads"?serviceMark("inbox"):`<span class="ls-mark"${s.color?` style="--ls-brand:${esc(s.color)}"`:""} aria-hidden="true"><i class="${esc(s.icon||"fa-solid fa-inbox")}"></i></span>`;
   const sourceBadge=s=>s.status==="available"?"":badge(s.status,s.status==="off"?`Needs ${s.requires.filter(r=>!r.on).map(r=>r.label).join(" and ")}`:s.status==="connected"&&s.items.length>1?`${s.items.length} connected`:STATUS_LABEL[s.status]||s.status);
   const offNote=s=>`Needs ${s.requires.filter(r=>!r.on).map(r=>r.label).join(" and ")}, which ${s.requires.filter(r=>!r.on).length>1?"are":"is"} off for your company.`;
   const ago=v=>{if(!v)return"never";const m=Math.round((Date.now()-Date.parse(v))/60000);return m<1?"just now":m<60?`${m} min ago`:new Date(v).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});};

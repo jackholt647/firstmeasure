@@ -4,15 +4,22 @@
   'use strict';
   const sessions = new WeakMap();
   const icons = {
-    facebook: 'facebook',
-    instagram: 'instagram',
-    tiktok: 'tiktok',
-    google: 'google',
-    youtube: 'youtube',
-    linkedin: 'linkedin',
-    threads: 'threads',
-    x: 'x-twitter',
+    facebook: 'flag',
+    instagram: 'camera',
+    tiktok: 'video',
+    google: 'google_my_business.png',
+    youtube: 'youtube.png',
+    linkedin: 'briefcase',
+    threads: 'at',
+    x: 'x.svg',
   };
+  function destinationMark(key) {
+    const file = icons[key];
+    if (!file) return '';
+    return file.includes('.')
+      ? `<img alt="" width="22" height="22" src="/libraries/service-icons/${file}">`
+      : `<i class="fas fa-${file}" aria-hidden="true"></i>`;
+  }
   const esc = (s) =>
     String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const icon = (name) => '<i aria-hidden="true" class="fas fa-' + name + '"></i>';
@@ -61,6 +68,7 @@
 .fm-social section:last-child{border:0}
 .fm-social .targets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
 .fm-social .targets button{position:relative;display:grid;grid-template-columns:22px minmax(0,1fr);align-items:center;justify-items:start;justify-content:start;text-align:left;gap:4px;min-width:0;padding:11px;font-size:12.5px;line-height:1.3;overflow-wrap:anywhere}
+.fm-social .targets img{grid-row:span 2;object-fit:contain}.fm-social [data-channel=x] img{background:#000;padding:4px;border-radius:5px;box-sizing:border-box}
 .fm-social .targets i{font-size:19px;grid-row:span 2}.fm-social .targets small{grid-column:2}.fm-social .targets button{padding-right:22px}
 .fm-social button[aria-pressed=true]{color:var(--brand);background:color-mix(in srgb,var(--brand) 6%,var(--sheet));border-color:var(--brand);box-shadow:inset 0 0 0 .5px var(--brand)}
 .fm-social .targets button[aria-pressed=true]::after{content:'✓';position:absolute;right:9px;top:8px;font-weight:800}
@@ -332,7 +340,7 @@
         checks
           .map(
             (c) =>
-              `<button type="button" data-channel="${c.channel}" aria-pressed="${p.channels.includes(c.channel)}" title="${esc(c.note)}"><i class="fab fa-${icons[c.channel]}" aria-hidden="true"></i>${esc(c.channel === 'google' ? 'Google' : c.name)}<small>${c.needsMedia ? (c.channel === 'youtube' ? 'Video' : 'Media') : 'Text or media'} · ${c.limit}</small></button>`,
+              `<button type="button" data-channel="${c.channel}" aria-pressed="${p.channels.includes(c.channel)}" title="${esc(c.note)}">${destinationMark(c.channel)}${esc(c.channel === 'google' ? 'Business Profile' : c.name)}<small>${c.needsMedia ? (c.channel === 'youtube' ? 'Video' : 'Media') : 'Text or media'} · ${c.limit}</small></button>`,
           )
           .join(''),
       );
