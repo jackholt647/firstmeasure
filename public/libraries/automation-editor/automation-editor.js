@@ -774,7 +774,10 @@
       try {
         const answer = obj(await api().request(routingPath(orgId, sourceId, 'fields')));
         const tags = arr(answer.tags).map((t) => text(t?.tag)).filter(Boolean);
-        state.fields = arr(answer.fields).map((f) => ({ ...f, path: text(f.key || f.path), samples: arr(f.samples).length ? f.samples : (text(f.group) === 'tags' ? tags : []) })).filter((f) => f.path);
+        // What says which source a lead is from cannot be a branch condition (the server refuses it): lead_source.source_id
+        // always, and lead_source.kind for a source the catalog does not know ("raw:<kind>"), which is that kind.
+        const notConditions = new Set(['lead_source.source_id', ...(sourceId.startsWith('raw:') ? ['lead_source.kind'] : [])]);
+        state.fields = arr(answer.fields).map((f) => ({ ...f, path: text(f.key || f.path), samples: arr(f.samples).length ? f.samples : (text(f.group) === 'tags' ? tags : []) })).filter((f) => f.path && !notConditions.has(f.path));
         if (!state.fields.some((f) => f.path === 'tags') && tags.length) state.fields.push({ path: 'tags', key: 'tags', label: L('ae_r_tags', 'Tags'), group: 'tags', type: 'text', samples: tags });
       } catch (_) { state.fields = []; }
     }

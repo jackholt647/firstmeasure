@@ -83,6 +83,9 @@ Routing cannot assign or tag a lead (those are organization rules on
   what kind of lead it is (kind, provider, channel, type, category, service),
   then tags, then the rest; ids, record names, numbers, timestamps and billing
   state last. A `rank` sent with a field wins.
+  A source the catalog does not know has the id `raw:<lead_source.kind>`
+  (encoded in the path); for it `lead_source.kind` is not offered, and
+  `lead_source.source_id` never is, since the server refuses both in a `when`.
 - The words (screen readers, read-only, `sr_now`): "New leads from Free
   inspection web form go to Sales › Appointment. If roof age is over 20, they go
   to Insurance claim › Inspection."
