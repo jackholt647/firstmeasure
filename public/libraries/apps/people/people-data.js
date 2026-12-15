@@ -532,6 +532,24 @@
         if (explicit.length) on = explicit.some((layer) => obj(layer.settings[appId]).options[option.key] === true);
         options[option.key] = on;
       });
+      // GP-641: the home app per device, on the experience entry: groups and departments (the last that says), then
+      // roles (the first), passing over an app not shown on that device, as the server resolves it.
+      if (appId === 'experience') {
+        const self = inheritedFrom({ roleIds, memberships });
+        const home = {};
+        const said = (setting) => obj(obj(obj(setting).params).home);
+        const layers = [...memberships].reverse().map((layer) => ({ label:layer.label, home:said(layer.settings.experience) }))
+          .concat(roles.map((entry) => ({ label:text(entry.name, entry.id), home:said(roleSetting(entry)) })));
+        (state.deviceTypes.length ? state.deviceTypes.map((type) => type.id) : ['desktop', 'mobile']).forEach((device) => {
+          for (const layer of layers) {
+            if (typeof layer.home[device] !== 'string') continue;
+            const target = text(layer.home[device]);
+            if (!target) break;
+            if (target !== appId && self(target).visible[device] === true) { home[device] = target; sources.add(layer.label); break; }
+          }
+        });
+        return { visible, options, sources:[...sources], home };
+      }
       return { visible, options, sources:[...sources] };
     };
   }

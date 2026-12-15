@@ -19,6 +19,11 @@
  *   grid.getValue()   grid.setValue(value)   grid.refresh()   grid.overrideCount()   grid.destroy()
  *
  * A device an app does not exist on shows as absent and cannot be turned on.
+ *
+ * GP-641: under each app tile in Apps, "Home on this device" has one house per
+ * device: the app that device opens on when no route asks for one. It is kept
+ * in the experience entry's params (`experience.params.home[device] = app id`,
+ * `""` for none); `inherited('experience').home` is what the levels above say.
  */
 (function(){
   'use strict';
@@ -68,6 +73,12 @@
       .pp-app-reset{visibility:hidden}
       .pp-app.overridden .pp-app-reset{visibility:visible;color:var(--pp-warn)}
       .pp-app-restrict[aria-pressed="true"]{color:var(--pp-danger,#b42318)}
+      .pp-app-home{padding-right:35px}
+      .pp-apps.restrictable .pp-app-home{padding-right:66px}
+      .pp-app-home .pp-app-cell{height:22px;font-size:11px}
+      .pp-app-home .pp-app-cell[aria-pressed="false"]::after{content:none}
+      .pp-app-home .pp-app-cell.absent::after{content:none}
+      .pp-app-home .pp-app-cell:disabled:not([aria-pressed="true"]){color:#e4e7ec}
       @container (max-width:620px){
         .pp-apps-legend{display:none}
         .pp-apps-grid{grid-template-columns:minmax(0,1fr)}
@@ -89,6 +100,7 @@
     { id:'mobile', label:t('phone', 'Phone'), icon:kit.ICONS.mobile }
   ];
   const plain = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  const EXPERIENCE = 'experience';
 
   /** One level's setting for an app, with empty parts dropped; null when it says nothing. */
   function compact(setting){
@@ -132,10 +144,18 @@
     };
     const optionOn = (appId, key) => { const own = ownOption(appId, key); return own == null ? above(appId).options[key] === true : own; };
     const overridden = (appId) => compact(value[appId]) != null;
+    // GP-641: the home app per device. Mine says something for a device when it has the key ('' = no home).
+    const ownHomes = () => plain(plain(mine(EXPERIENCE).params).home);
+    const homeOf = (platformId) => {
+      const own = ownHomes();
+      if (typeof own[platformId] === 'string') return own[platformId];
+      return String(plain(options.inherited?.(EXPERIENCE)?.home)[platformId] || '');
+    };
+    const canBeHome = (app) => (app.surface || 'portal_tab') === 'portal_tab' && (app.devices || []).length > 0 && app.id !== EXPERIENCE;
     const overrideCount = () => apps.filter((app) => overridden(app.id)).length;
     const deviceLabel = (platformId) => platforms.find((platform) => platform.id === platformId)?.label || platformId;
 
-    container.innerHTML = `<div class="pp pp-apps" data-settings-autosave="off">
+    container.innerHTML = `<div class="pp pp-apps${restrictable ? ' restrictable' : ''}" data-settings-autosave="off">
       <div class="pp-apps-bar">
         ${sections.length > 1 ? `<div class="pp-seg" role="tablist" aria-label="${esc(t('app_sections', 'Kind of app'))}">${showAll ? `<button type="button" role="tab" data-apps-section="${ALL}" aria-selected="${active === ALL}">${esc(t('all', 'All'))}</button>` : ''}${sections.map((section) => `<button type="button" role="tab" data-apps-section="${esc(section.id)}" aria-selected="${section.id === active}"><i class="fas ${esc(section.icon || 'fa-table-columns')}" aria-hidden="true"></i>${esc(section.label)}<span class="pp-seg-count" data-apps-section-count="${esc(section.id)}"></span></button>`).join('')}</div>` : ''}
         <label class="pp-search"><i class="fas ${kit.ICONS.search}" aria-hidden="true"></i><input type="search" data-apps-search placeholder="${esc(t('search_apps', 'Search apps'))}" aria-label="${esc(t('search_apps', 'Search apps'))}" autocomplete="off" spellcheck="false"></label>
@@ -173,8 +193,15 @@
         const from = above(app.id).options[option.key] === true;
         return `<div class="pp-app-option${own ? ' overridden' : ''}" data-apps-option-row="${esc(option.key)}"><span class="pp-app-option-label"${tip([option.description, own ? (from ? t('inherits_on', 'Inherited: on') : t('inherits_off', 'Inherited: off')) : ''].filter(Boolean).join(' • '))}>${esc(option.label)}</span><button type="button" class="pp-app-switch" role="switch" data-apps-option="${esc(option.key)}" aria-checked="${on}" aria-label="${esc(`${app.title}: ${option.label}`)}" ${readOnly || isRestricted ? 'disabled' : ''}></button></div>`;
       }).join('');
+      const homeRow = canBeHome(app) ? `<div class="pp-app-option pp-app-home${platforms.some((platform) => ownHomes()[platform.id] === app.id) ? ' overridden' : ''}" data-apps-home-row><span class="pp-app-option-label"${tip(t('home_app_tip', 'The app this device opens on. Only for someone who has the app on that device; a person\'s own choice wins over their roles, groups and departments.'))}>${esc(t('home_on_device', 'Home on this device'))}</span><span class="pp-app-cells">${platforms.map((platform) => {
+        if (!exists(app, platform.id)) return `<span class="pp-app-cell absent" aria-hidden="true"></span>`;
+        const home = homeOf(platform.id) === app.id;
+        const label = home ? t('home_on', 'Home on {platform}', { platform:platform.label }) : t('make_home_on', 'Make home on {platform}', { platform:platform.label });
+        const disabled = readOnly || isRestricted || (!home && !shown(app.id, platform.id));
+        return `<button type="button" class="pp-app-cell" data-apps-home="${esc(platform.id)}" aria-pressed="${home}" aria-label="${esc(`${app.title}: ${label}`)}"${tip(label)} ${disabled ? 'disabled' : ''}><i class="fas fa-house" aria-hidden="true"></i></button>`;
+      }).join('')}</span></div>` : '';
       const restrictButton = restrictable && !deviceless ? `<button type="button" class="pp-icon-btn pp-app-restrict" data-apps-restrict aria-pressed="${isRestricted}" aria-label="${esc(t('restrict_app', 'Restrict: hidden everywhere and refused by the server'))}"${tip(t('restrict_app', 'Restrict: hidden everywhere and refused by the server'))} ${readOnly ? 'disabled' : ''}><i class="fas fa-lock" aria-hidden="true"></i></button>` : '';
-      return `<div class="pp-app${isOverridden ? ' overridden' : ''}${isRestricted ? ' restricted' : ''}${anyShown ? '' : ' off'}" data-apps-id="${esc(app.id)}"><div class="pp-app-main"><i class="fas ${esc(app.icon || 'fa-table-cells-large')}" aria-hidden="true"></i><span class="pp-app-title"${tip([app.description, isOverridden ? inherited : ''].filter(Boolean).join(' • '))}>${esc(app.title)}</span><span class="pp-app-cells">${cells}</span>${restrictButton}<button type="button" class="pp-icon-btn pp-app-reset" data-apps-reset aria-label="${esc(t('reset_to_inherited', 'Back to inherited'))}"${tip(t('reset_to_inherited', 'Back to inherited'))} ${readOnly || !isOverridden ? 'disabled' : ''}><i class="fas ${kit.ICONS.inherited}" aria-hidden="true"></i></button></div>${optionRows}</div>`;
+      return `<div class="pp-app${isOverridden ? ' overridden' : ''}${isRestricted ? ' restricted' : ''}${anyShown ? '' : ' off'}" data-apps-id="${esc(app.id)}"><div class="pp-app-main"><i class="fas ${esc(app.icon || 'fa-table-cells-large')}" aria-hidden="true"></i><span class="pp-app-title"${tip([app.description, isOverridden ? inherited : ''].filter(Boolean).join(' • '))}>${esc(app.title)}</span><span class="pp-app-cells">${cells}</span>${restrictButton}<button type="button" class="pp-icon-btn pp-app-reset" data-apps-reset aria-label="${esc(t('reset_to_inherited', 'Back to inherited'))}"${tip(t('reset_to_inherited', 'Back to inherited'))} ${readOnly || !isOverridden ? 'disabled' : ''}><i class="fas ${kit.ICONS.inherited}" aria-hidden="true"></i></button></div>${optionRows}${homeRow}</div>`;
     }
     const sectionIndex = (app) => { const index = sections.findIndex((section) => section.id === (app.surface || 'portal_tab')); return index < 0 ? sections.length : index; };
     function visible(){
@@ -207,6 +234,25 @@
     function change(appId, edit, focusSelector){
       if (readOnly) return;
       const setting = { ...mine(appId), visible:{ ...plain(mine(appId).visible) }, options:{ ...plain(mine(appId).options) } };
+      if (edit.home) {
+        // The home lives on the experience entry, not on this app; it moves off whichever app had it on that device.
+        const entry = { ...mine(EXPERIENCE) };
+        const params = { ...plain(entry.params) };
+        const home = { ...plain(params.home) };
+        const inheritedHome = String(plain(options.inherited?.(EXPERIENCE)?.home)[edit.home] || '');
+        const target = homeOf(edit.home) === appId ? '' : appId;
+        if (target === inheritedHome) delete home[edit.home];
+        else home[edit.home] = target;
+        if (Object.keys(home).length) params.home = home; else delete params.home;
+        entry.params = params;
+        const next = compact(entry);
+        if (next) value = { ...value, [EXPERIENCE]: next };
+        else { value = { ...value }; delete value[EXPERIENCE]; }
+        render();
+        gridEl.querySelector(`[data-apps-id="${CSS.escape(appId)}"] [data-apps-home="${CSS.escape(edit.home)}"]`)?.focus({ preventScroll:true });
+        options.onChange?.({ ...value }, EXPERIENCE);
+        return;
+      }
       if (edit.reset) { value = { ...value }; delete value[appId]; }
       else {
         if (edit.device) {
@@ -245,6 +291,8 @@
       if (reset && !reset.disabled) { change(appId, { reset:true }, '[data-apps-cell]'); return; }
       const restrict = event.target.closest('[data-apps-restrict]');
       if (restrict && !restrict.disabled) { change(appId, { restrict:true }, '[data-apps-restrict]'); return; }
+      const home = event.target.closest('[data-apps-home]');
+      if (home && !home.disabled) { change(appId, { home:home.dataset.appsHome }); return; }
       const option = event.target.closest('[data-apps-option]');
       if (option && !option.disabled) { change(appId, { option:option.dataset.appsOption }, `[data-apps-option="${CSS.escape(option.dataset.appsOption)}"]`); return; }
       const cell = event.target.closest('[data-apps-cell]');

@@ -434,6 +434,28 @@ opens on it when no tab is asked for (`defaultPortalTab`). Once the column has
 an order, a newly pinned app joins it at the bottom. The overlay lists pinned
 tiles in the same order.
 
+**Home app per device (GP-641).** A role, group, department or person can name
+the app a device type opens on: `{ experience: { params: { home: { mobile:
+"portal.canvassing" } } } }`, stored with the layer's app settings beside the
+experience options (`HOME_APP_PARAM` in `experience-options.ts`). It resolves
+per device in `resolveHomeApps` (`workforce/access.ts`): the person's own
+setting, then their groups and departments (the last one that says), then their
+roles (the first, in the order they hold them); with nothing said there is no
+home and the portal opens on the left column's first app, as before. A layer
+that names an app the person does not have on that device (hidden, restricted,
+off for the organization, offered but not started) or that is not a portal tab
+is passed over; `""` means "no home" and stops there. The session sends the
+result as `app_experience.home` (`{ mobile?: app id, desktop?: app id }`; the
+sources are in `access_profile.home_apps`), and `defaultPortalTab` opens that
+app when no route asks for a tab and it is in the left column's list on this
+device type (`FirstMateEmbeddableApps.device()`). Kept simple on purpose: the
+person's own left-column order does not beat a role's home; only a home the
+person sets themselves does. People › App experience shows it as "Home on this
+device" under each app tile, one house per device, for roles, groups,
+departments and the person (`app-grid.js`); a hidden app cannot be made home.
+It is not a permission. The Canvasser persona sets Canvassing as the phone's
+home ([sales app](sales-app.md), "Canvasser").
+
 While the apps overlay is open, the left column's section headers (Apps, To Do,
 Channels, AI) are replaced by switches listing every section the person could
 have, on or off (Channels only once Channels is on and the person has it).
