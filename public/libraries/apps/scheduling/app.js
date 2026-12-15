@@ -313,7 +313,6 @@
     .dash-type-chip.active{color:#101828;border-color:color-mix(in srgb,var(--dash-chip-color) 45%,#fff);background:color-mix(in srgb,var(--dash-chip-color) 8%,#fff)}
     .dash-type-chip.active .dash-type-chip-box{background:var(--dash-chip-color)}
     .dash-type-chip.active .dash-type-chip-box i{opacity:1}
-    .dash-body.schedule-mode.gantt-mode{grid-template-columns:minmax(0,1fr)}
     /* Narrower desktops keep the toolbar on one row: Routing/Timeline become
      * icon buttons (named by their tooltip) and the chips tighten. */
     ${appWidthCss('compact', 'max-width:1320px', `
@@ -322,7 +321,6 @@
       .dash-type-chips>.dash-control-label{display:none}
       .dash-type-chip{padding:0 9px 0 5px}
     `)}
-    .dash-body.schedule-mode.gantt-mode .dash-right{display:none}
     /* GP-479: the calendar fills the body edge to edge (no gutter); what waits to be placed is a column at the
      * right edge, opened and folded from the header (GP-354's folded rail took a grey column of its own). */
     .dash-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:0;padding:0;overflow:hidden;background:#fff}
@@ -612,6 +610,9 @@
     .dash-placement-busy [data-prs-confirm],.dash-placement-busy .prs-draft-confirm{pointer-events:none;opacity:.5;cursor:progress}
     .dash-key-place:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:-2px}
     .dash-placement-banner[data-saving]>span{color:#475467}.dash-placement-banner[data-saving]>span i{margin-right:4px}
+    /* GP-639: the Timeline's banner saves the staged draft (its bars have no ✓). */
+    .dash-placement-save{height:28px;flex:0 0 auto;border:1px solid transparent;border-radius:8px;background:var(--primary,#d93025);color:var(--on-primary,#fff);padding:0 11px;font:inherit;font-size:11px;font-weight:950;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:5px}.dash-placement-save:hover{filter:brightness(.95)}.dash-placement-save:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
+    .dash-schedule-card:has(>.dash-placement-banner) .dash-gantt-view .psv-gantt-scroll{padding-bottom:var(--dash-banner-space,68px);scroll-padding-bottom:var(--dash-banner-space,68px);box-sizing:border-box}
     .dash-placement-cancel{height:28px;flex:0 0 auto;border:1px solid rgba(15,23,42,.14);border-radius:8px;background:#fff;color:#344054;padding:0 10px;font:inherit;font-size:11px;font-weight:950;cursor:pointer;white-space:nowrap}.dash-placement-cancel:hover{background:#f8fafc}.dash-placement-cancel:disabled{opacity:.5;cursor:not-allowed;background:#fff}
     .dash-routing-flag.double-booked{background:#fee2e2;color:#b42318;border:1px solid #fca5a5}
     .dash-schedule-view .prs-work-chip.dash-double-booked{outline:2px solid #f04438;outline-offset:-2px}
@@ -3377,8 +3378,15 @@
     const confirmVerb = touch ? 'tap' : 'click';
     if (item.kind === 'vehicle') {
       text = start ? `${name} is booked as a draft. Drag it to adjust, then ${confirmVerb} ✓ to save.` : `${touch ? 'Touch and hold' : 'Click'} a crew's vehicle lane to book ${name}.`;
+    } else if (start && surface === 'gantt') {
+      text = `${name} is placed as a draft on ${escapeHtml(start.toLocaleDateString([], { weekday:'short', month:'short', day:'numeric' }))}${ganttPlacementAssigneeNote()}. ${touch ? 'Tap' : 'Click'} another day${ganttGroupBy === 'resource' ? ' or row' : ''} to move it, then Save.`;
     } else if (start) {
       text = `${name} is placed as a draft on ${escapeHtml(start.toLocaleDateString([], { weekday:'short', month:'short', day:'numeric' }))}. Drag it to adjust, then ${confirmVerb} ✓ on it to save.`;
+    } else if (surface === 'gantt') {
+      // GP-639: one click (tap) on a day places it; in Group by Resource the row picks who does it.
+      text = item.kind === 'sales' && item.scheduled
+        ? `${name} has no salesperson. ${touch ? 'Tap' : 'Click'} a day in a person's row (Group by Resource) to assign it.`
+        : `${touch ? 'Tap' : 'Click'} a day on the timeline to place ${name}${ganttGroupBy === 'resource' ? ' (a crew or person’s row assigns it to them)' : ''}.`;
     } else if (item.kind === 'sales' && item.scheduled && placementHasUnsavedEdits(item)) {
       const who = draftAssigneeNames(appointmentScheduleDraft);
       text = `${name} has unsaved changes${who ? ` (assigned to ${escapeHtml(who)})` : ''}. ${touch ? 'Tap' : 'Click'} ✓ on it to save, or drag it to a new time.`;
@@ -3402,13 +3410,21 @@
       return `<div class="dash-placement-banner" data-placement-banner data-saving="1" role="status" aria-busy="true"><i class="fas fa-location-crosshairs" aria-hidden="true"></i><span><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> ${escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_placement_saving","Saving…") ?? "Saving…")}</span><button type="button" class="dash-placement-cancel" data-placement-cancel disabled title="${escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_placement_saving_no_cancel_short","Saving — can’t cancel now") ?? "Saving — can’t cancel now")}">Cancel</button></div>`;
     }
     const past = !!start && placementDateIsPast(start);
-    return `<div class="dash-placement-banner ${past ? 'past' : ''}" data-placement-banner role="status"><i class="fas fa-location-crosshairs" aria-hidden="true"></i><span>${text}</span>${start ? placementRosterSlotHtml(item) : ''}${past ? '<span class="dash-placement-banner-warn"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> Date is in the past</span>' : ''}<button type="button" class="dash-placement-cancel" data-placement-cancel title="${touch ? 'Stop placing' : 'Stop placing (Esc)'}">Cancel${touch ? '' : ' <span aria-hidden="true">· Esc</span>'}</button></div>`;
+    const saveButton = surface === 'gantt' && start && item.kind !== 'vehicle'
+      ? `<button type="button" class="dash-placement-save" data-placement-save title="Save this placement"><i class="fas fa-check" aria-hidden="true"></i>Save</button>`
+      : '';
+    return `<div class="dash-placement-banner ${past ? 'past' : ''}" data-placement-banner role="status"><i class="fas fa-location-crosshairs" aria-hidden="true"></i><span>${text}</span>${start ? placementRosterSlotHtml(item) : ''}${past ? '<span class="dash-placement-banner-warn"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> Date is in the past</span>' : ''}${saveButton}<button type="button" class="dash-placement-cancel" data-placement-cancel title="${touch ? 'Stop placing' : 'Stop placing (Esc)'}">Cancel${touch ? '' : ' <span aria-hidden="true">· Esc</span>'}</button></div>`;
   }
   function bindPlacementBanner(scope = rootEl){
     scope?.querySelectorAll?.('[data-placement-cancel]').forEach((btn) => btn.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
       cancelPlacement();
+    }));
+    scope?.querySelectorAll?.('[data-placement-save]').forEach((btn) => btn.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      confirmGanttPlacement();
     }));
     // The floating banner must not cover the calendar's last row: the
     // calendar scrollers get that much room at the bottom (CSS var). On a
@@ -3451,7 +3467,7 @@
   // Updates the banner in place after a draft changes without a full render.
   function refreshPlacementBanner(){
     const current = rootEl?.querySelector('[data-placement-banner]');
-    const html = placementBannerHtml(viewMode === 'appointment_schedule' ? 'routing' : 'calendar');
+    const html = placementBannerHtml(viewMode === 'appointment_schedule' ? 'routing' : viewMode === 'gantt' ? 'gantt' : 'calendar');
     if (!current || !html) return;
     const holder = document.createElement('div');
     holder.innerHTML = html;
@@ -3801,7 +3817,7 @@
   // The column is folded when the person folded it, or (until they choose) when nothing waits.
   function schedulingRailFolded(){
     if (crewMode) return true;
-    if (!dataLoaded || viewMode === 'gantt' || isMobileScheduleLayout()) return false;
+    if (!dataLoaded || isMobileScheduleLayout()) return false;
     return railChoice === null ? schedulingRailEmpty() : !railChoice;
   }
   /* GP-539: opening slides the column in; folding slides it out, then the calendar takes its room. */
@@ -10622,7 +10638,98 @@
     ];
   }
   function renderGanttShell(){
-    return `<div class="dash-card dash-schedule-card"><div id="dashGanttView" class="dash-schedule-view dash-gantt-view" data-patch-opaque></div></div>`;
+    // GP-639: placing from the To place column (or, on a phone, the same dock Routing has) shows the banner here.
+    return `<div class="dash-card dash-schedule-card">${placementBannerHtml('gantt')}<div id="dashGanttView" class="dash-schedule-view dash-gantt-view" data-patch-opaque></div>${ganttMobilePlacementDock()}</div>`;
+  }
+  function ganttMobilePlacementDock(){
+    if (!isMobileScheduleLayout() || crewMode || !canEditSchedule()) return '';
+    const scope = selectedPlacementKind() === 'sales' ? 'sales' : scheduleTypeActive('production') ? 'production' : scheduleTypeActive('sales') ? 'sales' : '';
+    return scope ? renderMobileRoutingPlacementDock(scope) : '';
+  }
+  /* GP-639: placing on the Timeline. The To place selection, its staged drafts and the writers are the ones
+   * Calendar and Routing use (applyEventCalendarDraft, confirmProductionDraft, confirmDashboardDraft, ...): a click
+   * on a day stages the draft there, the banner's Save commits it. */
+  function ganttPlacementActive(){
+    const item = placementWaitingItem();
+    return !!item && item.kind !== 'vehicle' && canEditSchedule() && !scheduleInitialLoading();
+  }
+  // The staged drafts drawn on the Timeline, as bars flagged __draft.
+  function ganttPlacementDrafts(){
+    if (!ganttPlacementActive()) return [];
+    const ids = placementDraftIds();
+    const kind = selectedPlacementKind();
+    const draft = selectedEventCalendarDraft();
+    const list = kind === 'production' && productionScheduleBundleDrafts.length
+      ? productionScheduleBundleDrafts
+      : (draft?.start ? [draft] : []);
+    return list
+      .filter((entry) => entry?.start && (ids.has(clean(entry.id)) || ids.has(clean(entry.event_id))))
+      .map((entry) => {
+        const stored = allEvents.find((event) => String(event.id || '') === String(entry.id || entry.event_id || ''));
+        const project = eventProject(stored || entry);
+        return { ...(stored || {}), ...draftWithIsoRange(entry), project_id:clean(entry.project_id || stored?.project_id || project?.id), status:'scheduled', __draft:true };
+      });
+  }
+  // How many days the ghost under the pointer spans: the waiting item's natural length.
+  function ganttPlacementDays(){
+    const today = startOfDay(new Date());
+    const placed = placementNaturalRange({ ...eventCalendarDefaultDraftPayload({ start:today, end:addDays(today, 1), allDay:true }), start:today, end:addDays(today, 1), all_day:true, schedule_granularity:'date' });
+    const start = validDate(placed?.start), end = validDate(placed?.end);
+    if (!start || !end || placed.all_day === false) return 1;
+    return Math.max(1, Math.round((startOfDay(end).getTime() - startOfDay(start).getTime()) / 86400000));
+  }
+  // The resource a Timeline row stands for, as the subject the assignment writers take (null: keep the draft's own).
+  function ganttRowSubject(resource = null){
+    const kind = clean(resource?.kind);
+    const id = clean(resource?.id);
+    if (!kind || !id || kind === 'equipment_unit') return null;
+    if (kind === 'organization_user') {
+      const user = users.find((entry) => clean(entry.id) === id);
+      return { ...(user || {}), id, name:clean(user?.name || user?.email || resource.name) || id, subject_type:'organization_user' };
+    }
+    const workforce = workforceResources.find((entry) => clean(entry.id) === id && clean(entry.subject_type || entry.resource_kind || 'resource_group') === kind);
+    return workforce ? { ...workforce, subject_type:kind } : null;
+  }
+  function ganttPlacementAssigneeNote(){
+    const kind = selectedPlacementKind();
+    if (ganttGroupBy !== 'resource') return '';
+    const label = kind === 'sales'
+      ? clean(salesAssignmentLabel(salesDraftAssignment(appointmentScheduleDraft, selectedScheduleEvent())))
+      : kind === 'production' ? clean(workCrewName(productionScheduleDraft || {})) : '';
+    return label && label !== 'Unassigned' ? ` for ${escapeHtml(label)}` : '';
+  }
+  function placeOnGanttDay(day, meta = {}){
+    if (!ganttPlacementActive()) return false;
+    if (placementSaveInFlight) { placementSaveBusy('save'); return false; }
+    const start = startOfDay(validDate(day));
+    if (!start) return false;
+    const end = addDays(start, 1);
+    const base = eventCalendarDefaultDraftPayload({ start, end, allDay:true });
+    const next = placementNaturalRange({ ...base, start, end, all_day:true, schedule_granularity:'date' });
+    applyEventCalendarDraft(next);
+    const kind = selectedPlacementKind();
+    const subject = ganttRowSubject(meta?.resource);
+    if (subject && kind === 'production' && productionScheduleDraft) {
+      productionScheduleDraft = { ...productionScheduleDraft, ...assignmentPayloadForSubject(subject, productionScheduleDraft) };
+      const label = workCrewName(productionScheduleDraft);
+      if (label) productionScheduleDraft.assignee_label = label;
+    } else if (subject && kind === 'sales' && subject.subject_type === 'organization_user') {
+      const event = selectedScheduleEvent();
+      appointmentScheduleDraft = { ...(appointmentScheduleDraft || {}), assignment:assignmentPayloadForSubject(subject, event || {}), user:subject };
+    }
+    if (kind === 'production' && productionScheduleBundleKey) productionScheduleBundleDrafts = scheduleBundleDrafts(productionScheduleDraft || next);
+    render();
+    refreshPlacementEditor();
+    return true;
+  }
+  // The banner's Save: the same writers as the calendar draft's ✓.
+  function confirmGanttPlacement(){
+    const item = placementWaitingItem();
+    if (!item?.start || item.kind === 'vehicle') return;
+    const kind = selectedPlacementKind() || scheduleMode;
+    if (kind === 'materials') return confirmMaterialDraft();
+    if (kind === 'production') return productionScheduleBundleKey ? confirmProductionBundleDraft() : confirmProductionDraft();
+    return confirmDashboardDraft();
   }
   function renderGanttScheduleView(){
     const mount = rootEl?.querySelector('#dashGanttView');
@@ -10633,7 +10740,15 @@
     }
     restoreGanttCollapsed();
     const canEdit = ganttCanEdit();
-    const ganttEvents = ganttVisibleEvents();
+    // GP-639: staged placement drafts replace their stored (unscheduled) item, or add a row (new project work).
+    const placementDrafts = ganttPlacementDrafts();
+    const draftById = new Map(placementDrafts.map((draft) => [String(draft.id || ''), draft]));
+    const shownEvents = ganttVisibleEvents();
+    const ganttEvents = [
+      ...shownEvents.map((event) => draftById.get(String(event.id || '')) || event),
+      ...placementDrafts.filter((draft) => !shownEvents.some((event) => String(event.id || '') === String(draft.id || '')))
+    ];
+    const placingItem = ganttPlacementActive() ? placementWaitingItem() : null;
     const projectIds = new Set(ganttEvents.map((event) => String(event.project_id || '')));
     const ganttProjects = projects
       .filter((project) => projectIds.has(String(project.id || '')))
@@ -10673,6 +10788,8 @@
       showTodayButton:false,
       readOnly: !canEdit,
       onReadOnlyDragAttempt: scheduleReadOnlyDragAttempt,
+      // GP-639: placing the To place selection: a click (tap) on a day stages it; nothing else moves meanwhile.
+      placement: placingItem ? { title:placingItem.label, days:ganttPlacementDays(), lockItems:true, onPlace:(day, meta) => placeOnGanttDay(day, meta) } : null,
       otherEventsLabel: (globalThis.PlatformLanguage?.text("scheduling","m_timeline_other_events","Company & equipment events") ?? "Company & equipment events"),
       emptyLabel: activeScheduleTypes().length ? 'Nothing matches the schedules shown. Turn on more schedule types above.' : 'Turn on Sales, Production, or Other above to see the timeline.',
       onViewportChange(range){
@@ -10701,6 +10818,7 @@
         persistGanttCollapsed();
       },
       onEventClick(event, meta = {}){
+        if (isPlacementDraftEvent(event) && event.__draft === true) { openPlacementDraftEditor(event, meta.element || null); return; }
         if (event.__project_rollup === true) openGanttProject(event);
         // A section is named and filled in its own dialog; its bar sets its
         // dates.
@@ -11620,7 +11738,7 @@
       surfaces,
       departments:departmentChips ? { key:'scheduling-departments', items:departmentFilterItems(), extraHtml:departmentGroupButtonsHtml() } : null,
       newEvent:appointmentButton ? { attrs:`data-new-appointment${setupPending ? ' data-setup-pending' : ''}`, title:setupPending ? appointmentSetupText() : '', html:setupPending ? appointmentSetupTagHtml() : '' } : null,
-      column:viewMode !== 'gantt' && !crewMode ? { open:!schedulingRailFolded(), count:schedulingRailCount(), attrs:'data-rail-toggle' } : null,
+      column:!crewMode ? { open:!schedulingRailFolded(), count:schedulingRailCount(), attrs:'data-rail-toggle' } : null,
       settings:canOpenSchedulingSettings() ? { label:settingsLabel, attrs:'data-schedule-settings' } : null
     }) || '';
     return `${String(mobileToolbarMarkup)}${headerHtml}`;
