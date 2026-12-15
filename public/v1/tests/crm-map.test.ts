@@ -677,6 +677,8 @@ test("editing a pipeline's stages from the map: permission, revision, push to ru
   assert.equal(pipeline.editable, true);
   const base = `/v1/crm/organizations/${orgId}/pipelines/map_sale`;
   assert.equal((await client.request("GET", `${base}/instances`)).open, 1, "one lead runs this pipeline");
+  assert.equal(pipeline.open_count, 1, "the map counts the open leads for editors");
+  assert.deepEqual(await client.request("GET", `${base}/instances?count_only=1`), { ok: true, open: 1 });
 
   // Insert after Visit, not pushed: the map shows it at once; the running lead keeps its version.
   const inserted = await client.request("POST", `${base}/stages`, { op: "insert_after", stage_id: "map_sale:visit", title: "Inspection", expected_revision: pipeline.revision });

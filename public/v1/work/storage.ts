@@ -50,7 +50,7 @@ export function getWorkDatabase() {
   const nextPath = resolvedDatabasePath();
   if (database && databasePath === nextPath) return database;
   void closeWorkDatabase();
-  database = openSqlStore({ id: "work", schemaVersion: 8, filename: nextPath, initialize: initializeSchema });
+  database = openSqlStore({ id: "work", schemaVersion: 9, filename: nextPath, initialize: initializeSchema });
   databasePath = nextPath;
   return database;
 }
@@ -302,6 +302,8 @@ async function initializeSchema(db: SqlStore) {
   // Reads of one kind of event across a company (the CRM funnel's milestones, the overview's Lost lane) come off this
   // index instead of reading every event the company has had.
   (await db.exec("CREATE INDEX IF NOT EXISTS work_events_org_type_idx ON work_events(organization_id, type, created_at)"));
+  // A pipeline's open leads are counted by template (crm/api.ts, "apply to the N leads already in this pipeline?").
+  (await db.exec("CREATE INDEX IF NOT EXISTS work_plans_template_idx ON work_plans(organization_id, template_id, status)"));
   (await db.exec("CREATE INDEX IF NOT EXISTS work_events_plan_idx ON work_events(organization_id, plan_id, created_at DESC) WHERE plan_id IS NOT NULL"));
   (await db.exec("CREATE INDEX IF NOT EXISTS work_events_node_idx ON work_events(organization_id, node_id, created_at DESC) WHERE node_id IS NOT NULL"));
   // stats/sync.ts reads MAX(event_sequence) and the next page after a cursor per
@@ -412,6 +414,13 @@ export async function createPlanRecord(input: JsonObject) {
 export async function readPlanRecord(orgId: string, planId: string) {
   const row = (await getWorkDatabase().prepare("SELECT * FROM work_plans WHERE organization_id = ? AND id = ?").get(orgId, planId));
   return row ? planFromRow(row) : null;
+}
+
+/** Open plans (pending, active, paused) per template in one branch: the instances a template push could reach. */
+export async function countOpenPlansByTemplate(orgId: string, branchId = "default") {
+  const rows = await getWorkDatabase().prepare(`SELECT template_id, COUNT(*) AS n FROM work_plans WHERE organization_id = ? AND status IN ('pending','active','paused')
+    AND COALESCE(NULLIF(branch_id, ''), 'default') = ? AND template_id IS NOT NULL AND template_id <> '' GROUP BY template_id`).all(orgId, branchId || "default");
+  return new Map(rows.map((row) => [String(row.template_id), Number(row.n) || 0]));
 }
 
 export async function listPlanRecords(orgId: string, options: JsonObject = {}) {

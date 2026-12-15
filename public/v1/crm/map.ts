@@ -71,6 +71,10 @@ export type MapPipeline = {
   editable: boolean;
   /** The scope template's version: send it as `expected_revision` with a stage edit. */
   revision?: number;
+  /** The same, by the name the version history uses. */
+  version?: number;
+  /** Open leads (or projects) running this pipeline, every one, not only the view's: "apply to the N leads?". Editors only. */
+  open_count?: number;
   stages: MapStage[]; edges: MapEdge[]; exits: MapExit[];
   entry?: { count: number; automations: number; label: string };
   /** Lead sources before the first stage (scope pipelines; at most MAX_SOURCES, the most leads first). */
@@ -135,6 +139,8 @@ export type MapInput = {
   };
   /** Whether the viewer may edit scope pipelines' stages. */
   editable?: boolean;
+  /** Open plans per template (work/storage.ts countOpenPlansByTemplate), when the viewer may edit. */
+  openCounts?: Map<string, number>;
   /** The reason a sale cancelled in its window is lost with (crm/rescission.ts). */
   cancelledReason?: string;
   /** The automation a cancellation-window step runs. */
@@ -337,7 +343,8 @@ function scopePipeline(template: JsonObject, rows: CrmRow[], entries: Automation
   const won = wonIn30Days(rows, templateId, input);
   return {
     id: `pipeline:${templateId}`, kind: "scope", label: text(template.name || object(template.definition).name) || templateId, template_id: templateId,
-    color: look.color, icon: look.icon, editable: !!input.editable, revision: Number(template.version || 0),
+    color: look.color, icon: look.icon, editable: !!input.editable, revision: Number(template.version || 0), version: Number(template.version || 0),
+    ...(input.openCounts ? { open_count: input.openCounts.get(templateId) || 0 } : {}),
     stages: stages.map(stage => {
       const id = text(stage.id);
       return {
