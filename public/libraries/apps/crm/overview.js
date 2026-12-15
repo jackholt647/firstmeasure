@@ -480,6 +480,10 @@
 .crm-ov-pipeline .crm-ov-bd.is-pending{transition:none}
 .crm-ov-ask{position:absolute;z-index:30;display:flex;flex-direction:column;gap:10px;padding:12px;font-size:12.5px;color:var(--fm-text,#101828);background:var(--fm-surface,#fff);border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:12px;box-shadow:0 16px 40px rgba(16,24,40,.18);animation:crm-ov-fade-in .15s ease-out both}
 .crm-ov-ask h4{margin:0;font-size:13px;font-weight:800}
+.crm-ov-boards.is-editing .crm-ov-bd-head,.crm-ov-boards.is-editing .fm-stage-head,.crm-ov-boards.is-editing .crm-ov-src{touch-action:pan-y}
+.crm-ov-ghost{box-shadow:0 18px 40px rgba(16,24,40,.25);transform-origin:center;opacity:.96;cursor:grabbing;transition:none}
+.crm-ov-bd.is-drag-src,.crm-ov-src.is-drag-src{opacity:.35;outline:2px dashed var(--stage-color,var(--primary,#d93025));outline-offset:2px}
+.is-dragging-board,.is-dragging-board *{cursor:grabbing!important;user-select:none}
 .crm-ov-hist{max-height:min(460px,62vh);overflow:auto;margin:0 -4px;padding:0 4px}
 .crm-ov-hist ol{margin:0;padding:0;list-style:none;display:flex;flex-direction:column}
 .crm-ov-hist-row{padding:8px 2px;border-top:1px solid var(--crm-line,#eaecf0)}
@@ -1068,6 +1072,8 @@
       }
       groups = [...(sources.length ? [sources.map((s) => item('source', s))] : []), ...cols.map((c) => c.map((s) => item('stage', s))), ...groups];
       const keyOf = (x) => x.kind === 'source' ? x.it.key : x.kind === 'stage' ? stageKey(x.it.id) : outKey(x.it);
+      // Boards the person placed by hand ("Placing boards by hand").
+      groups = placedGroups(groups, text(p.template_id), keyOf);
       const columns = groups.map((c) => c.map(keyOf));
       const color = new Map(arr(p.stages).map((s) => [stageKey(s.id), safeColor(s.color)]));
       if (won) color.set(stageKey(won.id), OUTCOME_COLORS.won);
@@ -1089,6 +1095,12 @@
       }
       for (const e of arr(p.edges)) if (stageById(p, e.to)) add(text(e.from) ? stageKey(e.from) : entry ? 'entry' : '', stageKey(e.to), e.kind === 'automatic' ? 'auto' : 'order');
       for (const o of outcomes) { const auto = new Set(arr(o.auto_from)); for (const f of arr(o.from)) if (stageById(p, f)) add(stageKey(f), outKey(o), auto.has(f) ? 'auto' : 'manual'); }
+      // Where a hand-off's pipeline ends on this map (`exits`: Lost, another hand-off, a stage), in the destination's colour.
+      for (const o of outcomes) for (const x of arr(o.exits)) {
+        const to = obj(x.to), id = text(to.id);
+        const dest = to.kind === 'stage' ? (stageById(p, id) ? stageKey(id) : '') : (() => { const t = outcomes.find((y) => y.id === id); return t ? outKey(t) : ''; })();
+        if (dest) add(outKey(o), dest, x.via === 'lost' ? 'manual' : 'order');
+      }
       return { columns, groups, edges, sources, outcomes, cols, won, nSrc };
     }
     /** The narrowest a level can be drawn: every board at its minimum and every gutter the router asks for. */
@@ -1864,7 +1876,7 @@
      * Opacity and transform only (CSS, "Motion"), none with reduced motion.
      */
     // A redraw that replaced the board a popover belongs to closes the popover (it would point at nothing).
-    function render(fresh = -1, keepMode = false){ draw(fresh, keepMode); wireMenus(); if (boardPop && !popEl?.isConnected) closeBoardPop(); }
+    function render(fresh = -1, keepMode = false){ draw(fresh, keepMode); wireMenus(); markDrag(); if (boardPop && !popEl?.isConnected) closeBoardPop(); }
     function draw(fresh = -1, keepMode = false){
       const list = pipelines();
       sized = null;
@@ -2422,6 +2434,13 @@
       if (v.undo.length > UNDO_MAX) v.undo.splice(0, v.undo.length - UNDO_MAX);
       v.redo = []; keepStack(template, v);
     }
+    /** A placement (or Reset layout): the widget's layout before and after; undo sets it back, no server. */
+    function rememberLayout(template, before, after, what){
+      const v = undoStack(template);
+      v.undo.push({ kind: 'layout', before: before || null, after: after || null, what: text(what), t: Date.now() });
+      if (v.undo.length > UNDO_MAX) v.undo.splice(0, v.undo.length - UNDO_MAX);
+      v.redo = []; keepStack(template, v);
+    }
     const revisionOf = (template) => Number(allPipelines().find((x) => text(x.template_id) === template)?.revision) || 0;
     function restoreTo(template, version, apply){
       const send = (withApply) => request(`${pipelinePath(ctx.orgId, template)}/restore`, { method: 'POST', body: { version, expected_revision: revisionOf(template), ...(withApply ? { apply_to_instances: 'open' } : {}) } });
@@ -2440,6 +2459,12 @@
       }
       if (!pick) return;
       const { template, v, entry } = pick, L = ctx.L;
+      if (entry.kind === 'layout') {
+        (redo ? v.redo : v.undo).pop(); (redo ? v.undo : v.redo).push({ ...entry, t: Date.now() }); keepStack(template, v);
+        glide(() => { setLayout(template, redo ? entry.after : entry.before); render(-1, true); });
+        toast(redo ? L('ov_redone', 'Redone: {what}', { what: entry.what }) : L('ov_undone', 'Undone: {what}', { what: entry.what }), redo ? L('ov_undo', 'Undo') : L('ov_redo', 'Redo'), () => undoRedo(!redo));
+        return;
+      }
       undoing = true;
       try {
         await restoreTo(template, redo ? entry.after : entry.before, entry.apply);
@@ -2534,6 +2559,125 @@
       }, 400);
     }
     function onHistory(event){ openHistory(event.detail?.anchor || host, ''); }
+    // ---- Placing boards by hand -------------------------------------------------------------------------------------
+    // Jack, 2026-12-15: in edit mode a board's header pressed and held (about 200 ms, or moved a few px with a mouse)
+    // lifts the board; the others glide aside and the arrows re-route live as it passes (the level is drawn with the
+    // board in the slot under the pointer, marked as the drop place). It drops above or below a board in a column,
+    // between two columns (a new column) or after the last; sources may go in any column. Escape puts it back. The
+    // result is the Pipeline widget's `options.layout[template_id]`: { boardKey: { c, o } } (column and order, keys
+    // without the level prefix), saved with the view like any widget option; boards it does not name stay where the
+    // map puts them. Reset layout (⋯) forgets it; Ctrl+Z undoes a placement.
+    const baseKey = (key) => text(key).replace(/^(st:|oc:)~\d+~/, '$1');
+    const layouts = () => obj(obj(ctx.options).layout);
+    function layoutOf(template){ return drag && drag.template === template && drag.layout ? drag.layout : obj(layouts()[template]); }
+    /** The level's groups with the person's placements applied: placed boards to their column and order, the rest kept. */
+    function placedGroups(groups, template, keyOf){
+      const lay = layoutOf(template); if (!Object.keys(lay).length) return groups;
+      const want = (x) => { const v = lay[baseKey(keyOf(x))]; return v && Number.isInteger(Number(v.c)) && Number(v.c) >= 0 && Number(v.c) < 40 ? v : null; };
+      const n = Math.max(groups.length, ...groups.flat().map((x) => (Number(want(x)?.c) || 0) + 1));
+      const cols = Array.from({ length: n }, () => []);
+      groups.forEach((c, ci) => c.forEach((x, ri) => { const v = want(x); cols[v ? Number(v.c) : ci].push({ x, o: v && Number.isFinite(Number(v.o)) ? Number(v.o) : ri + 0.5, ri }); }));
+      return cols.map((c) => c.sort((a, b) => a.o - b.o || a.ri - b.ri).map((e) => e.x)).filter((c) => c.length);
+    }
+    function setLayout(template, value){
+      const next = { ...layouts() };
+      if (value && Object.keys(value).length) next[template] = value; else delete next[template];
+      const options = { ...obj(ctx.options) };
+      if (Object.keys(next).length) options.layout = next; else delete options.layout;
+      ctx.change?.({ options });
+    }
+    let drag = null, press = null, swallowClick = false;
+    const DRAG_HOLD = 200, DRAG_MOVE = 5;
+    function onDragDown(event){
+      if (event.button !== 0 || !editing || !boardMode || phoneMode || drag) return;
+      const t = event.target, head = t.closest?.('.crm-ov-bd-head, .fm-stage-head, .crm-ov-src');
+      const el = head?.closest('[data-ov-board]'), seg = el?.closest('.crm-ov-bseg[data-ov-level]');
+      if (!el || !seg || !host.contains(el) || el.classList.contains('is-draft') || t.closest('.fm-stage-menu, input, select, textarea, [data-ov-rename]')) return;
+      const k = Number(seg.dataset.ovLevel), p = levels()[k]?.p; if (!p || !canEdit(p)) return;
+      press = { el, k, p, x: event.clientX, y: event.clientY, id: event.pointerId, touch: event.pointerType === 'touch', timer: setTimeout(() => press && startDrag(press.x, press.y), DRAG_HOLD) };
+      window.addEventListener('pointermove', onDragMove, true);
+      window.addEventListener('pointerup', onDragUp, true);
+      window.addEventListener('pointercancel', onDragCancel, true);
+    }
+    function startDrag(x, y){
+      const pr = press; press = null; clearTimeout(pr?.timer);
+      if (!pr || !pr.el.isConnected) return;
+      closeBoardPop(); closeMenu();
+      const r = pr.el.getBoundingClientRect(), template = text(pr.p.template_id);
+      const ghost = pr.el.cloneNode(true);
+      ghost.classList.add('crm-ov-ghost'); ghost.removeAttribute('data-ov-board'); ghost.querySelectorAll('[data-ov-board]').forEach((n) => n.removeAttribute('data-ov-board'));
+      Object.assign(ghost.style, { position: 'fixed', left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, margin: '0', zIndex: '2147482000', pointerEvents: 'none' });
+      document.body.appendChild(ghost);
+      drag = { k: pr.k, template, full: pr.el.dataset.ovBoard, key: baseKey(pr.el.dataset.ovBoard), ghost, dx: x - r.left, dy: y - r.top, before: layouts()[template] ? structuredClone(layouts()[template]) : null, layout: null, sig: '', at: null };
+      host.classList.add('is-dragging-board');
+      markDrag();
+      moveDrag(x, y);
+    }
+    function markDrag(){ if (!drag) return; host.querySelector(`.crm-ov-bseg[data-ov-level="${drag.k}"] [data-ov-board="${CSS.escape(drag.full)}"]`)?.classList.add('is-drag-src'); }
+    function onDragMove(event){
+      if (press && !drag) {
+        const moved = Math.hypot(event.clientX - press.x, event.clientY - press.y);
+        // A mouse starts on a small move; a finger that moves before the hold is scrolling.
+        if (moved > DRAG_MOVE) { if (press.touch) cancelPress(); else startDrag(event.clientX, event.clientY); }
+        return;
+      }
+      if (!drag) return;
+      event.preventDefault();
+      moveDrag(event.clientX, event.clientY);
+    }
+    /** The ghost follows the pointer; the slot under it is drawn (others glide, arrows re-route) when it changes. */
+    function moveDrag(x, y){
+      drag.ghost.style.transform = `translate(${x - drag.dx - parseFloat(drag.ghost.style.left)}px,${y - drag.dy - parseFloat(drag.ghost.style.top)}px)`;
+      // After a redraw that moved the columns, wait for the pointer to travel a little before choosing again.
+      if (drag.at && Math.hypot(x - drag.at.x, y - drag.at.y) < 18) return;
+      const seg = host.querySelector(`.crm-ov-bseg[data-ov-level="${drag.k}"]`); if (!seg) return;
+      const cols = [...seg.querySelectorAll('.crm-ov-bcol')].filter((c) => c.closest('.crm-ov-bseg') === seg);
+      const keysIn = (c) => [...c.querySelectorAll('[data-ov-board]')].filter((b) => b.parentElement === c && b.dataset.ovBoard !== drag.full);
+      const groups = cols.map((c) => keysIn(c).map((b) => ({ key: baseKey(b.dataset.ovBoard), rect: b.getBoundingClientRect() })));
+      const rects = cols.map((c) => c.getBoundingClientRect());
+      let ci = rects.findIndex((r) => x >= r.left && x <= r.right), fresh = false;
+      if (ci < 0) { const after = rects.findIndex((r) => x < r.left); ci = after < 0 ? rects.length : after; fresh = true; }
+      const list = groups.map((g) => g.map((b) => b.key));
+      if (fresh) list.splice(ci, 0, [drag.key]);
+      else list[ci].splice(groups[ci].filter((b) => (b.rect.top + b.rect.bottom) / 2 < y).length, 0, drag.key);
+      const layout = {};
+      list.filter((c) => c.length).forEach((c, i) => c.forEach((key, o) => { layout[key] = { c: i, o }; }));
+      const sig = JSON.stringify(layout);
+      if (sig === drag.sig) return;
+      drag.sig = sig; drag.layout = layout; drag.at = { x, y };
+      glide(() => { render(-1, true); markDrag(); });
+    }
+    function cancelPress(){ if (press) clearTimeout(press.timer); press = null; if (!drag) unlisten(); }
+    function unlisten(){
+      window.removeEventListener('pointermove', onDragMove, true);
+      window.removeEventListener('pointerup', onDragUp, true);
+      window.removeEventListener('pointercancel', onDragCancel, true);
+    }
+    function endDrag(keep){
+      const d = drag; drag = null; unlisten();
+      if (!d) return;
+      d.ghost.remove(); host.classList.remove('is-dragging-board');
+      swallowClick = true; setTimeout(() => { swallowClick = false; }, 0);
+      const changed = keep && d.layout && JSON.stringify(d.layout) !== JSON.stringify(d.before || {});
+      if (changed) {
+        rememberLayout(d.template, d.before, d.layout, ctx.L('ov_did_place', 'Moved {name}', { name: boardName(d.full) }));
+        setLayout(d.template, d.layout);
+      }
+      glide(() => render(-1, true));
+    }
+    function onDragUp(){ if (drag) endDrag(true); else cancelPress(); }
+    function onDragCancel(){ if (drag) endDrag(false); else cancelPress(); }
+    function onDragKey(event){ if (drag && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); endDrag(false); } }
+    function onClickCapture(event){ if (swallowClick) { swallowClick = false; event.preventDefault(); event.stopPropagation(); } }
+    const boardName = (full) => text(host.querySelector(`[data-ov-board="${CSS.escape(full)}"] [data-stage-title], [data-ov-board="${CSS.escape(full)}"] .crm-ov-src-title, [data-ov-board="${CSS.escape(full)}"] .crm-ov-bd-title`)?.textContent) || ctx.L('ov_board', 'the board');
+    /** Reset layout (⋯): every pipeline on screen goes back to where the map puts its boards. */
+    function onResetLayout(){
+      for (const l of levels()) {
+        const template = text(l?.p?.template_id), was = layouts()[template];
+        if (template && was) { rememberLayout(template, structuredClone(was), null, ctx.L('ov_did_reset_layout', 'Reset the layout')); setLayout(template, null); }
+      }
+      glideNext = true;
+    }
     /** Edit mode from the ⋯ menu. */
     function onEditToggle(){ editing = !editing; if (!editing && edit?.phase !== 'saving') edit = null; glide(() => render(-1, true)); }
     host.addEventListener('mouseover', onOver);
@@ -2545,6 +2689,10 @@
     host.addEventListener('input', onDraftInput);
     host.addEventListener('ov:edit-toggle', onEditToggle);
     host.addEventListener('ov:history', onHistory);
+    host.addEventListener('ov:reset-layout', onResetLayout);
+    host.addEventListener('pointerdown', onDragDown);
+    host.addEventListener('click', onClickCapture, true);
+    document.addEventListener('keydown', onDragKey, true);
     host.addEventListener('scroll', onScroll, { capture: true, passive: true });
     const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(scheduleArrows) : null;
     resize?.observe(host);
@@ -2569,8 +2717,9 @@
         closeMenu(); clearTimeout(leaving); moving = false; resize?.disconnect(); if (raf) cancelAnimationFrame(raf); if (fading) cancelAnimationFrame(fading);
         host.removeEventListener('scroll', onScroll, { capture: true });
         document.removeEventListener('keydown', onUndoKey); toastEl?.remove(); closeBoardPop();
+        if (drag) endDrag(false); cancelPress(); host.removeEventListener('click', onClickCapture, true); document.removeEventListener('keydown', onDragKey, true);
         // The host may be mounted again (another style): this widget's listeners leave with it.
-        for (const [type, fn] of [['mouseover', onOver], ['mouseout', onOut], ['focusin', onFocus], ['click', onClick], ['keydown', onKey], ['focusout', onRename], ['ov:edit-toggle', onEditToggle], ['ov:history', onHistory]]) host.removeEventListener(type, fn);
+        for (const [type, fn] of [['mouseover', onOver], ['mouseout', onOut], ['focusin', onFocus], ['click', onClick], ['keydown', onKey], ['focusout', onRename], ['ov:edit-toggle', onEditToggle], ['ov:history', onHistory], ['ov:reset-layout', onResetLayout], ['pointerdown', onDragDown]]) host.removeEventListener(type, fn);
         host.innerHTML = '';
       }
     };
@@ -2751,7 +2900,7 @@
       if (w.style === 'flowchart') return [];
       // Edit mode, for whoever may edit one of the drawn pipelines (the widget marks it: data-ov-edit on/off).
       const drawn = c?.head?.closest('.fmd-tile')?.querySelector('[data-ov-edit]'), edit = drawn?.dataset.ovEdit;
-      return [...(edit ? [{ icon: edit === 'on' ? 'fa-check' : 'fa-pen', label: edit === 'on' ? T('ov_edit_done', 'Done editing') : T('ov_edit_pipeline', 'Edit pipeline'), run: () => drawn.dispatchEvent(new CustomEvent('ov:edit-toggle')) }] : []), ...(edit === 'on' ? [{ icon: 'fa-clock-rotate-left', label: T('ov_history', 'History…'), run: () => drawn.dispatchEvent(new CustomEvent('ov:history', { detail: { anchor: drawn.closest('.fmd-tile')?.querySelector('[data-fmd-menu]') || c?.head } })) }] : []), { icon: 'fa-shapes', label: T('ov_legend', 'Legend'), run: openLegend }];
+      return [...(edit ? [{ icon: edit === 'on' ? 'fa-check' : 'fa-pen', label: edit === 'on' ? T('ov_edit_done', 'Done editing') : T('ov_edit_pipeline', 'Edit pipeline'), run: () => drawn.dispatchEvent(new CustomEvent('ov:edit-toggle')) }] : []), ...(edit === 'on' && Object.keys(obj(w.options?.layout)).length ? [{ icon: 'fa-table-columns', label: T('ov_reset_layout', 'Reset layout'), run: () => drawn.dispatchEvent(new CustomEvent('ov:reset-layout')) }] : []), ...(edit === 'on' ? [{ icon: 'fa-clock-rotate-left', label: T('ov_history', 'History…'), run: () => drawn.dispatchEvent(new CustomEvent('ov:history', { detail: { anchor: drawn.closest('.fmd-tile')?.querySelector('[data-fmd-menu]') || c?.head } })) }] : []), { icon: 'fa-shapes', label: T('ov_legend', 'Legend'), run: openLegend }];
     } });
   registerWidget('summary', { title: T('ov_w_summary', 'Summary'), description: T('ov_d_summary', 'The numbers for this view'), icon: 'fa-gauge-high', span: 6, minSpan: 3, thumbnail: thumb('stats'), height: { grow: 1, min: 110 }, key: (ctx) => ctx.L('ov_key_in_view', '{n} in this view', { n: rowsKey(ctx).toLocaleString() }), styles: [{ id: 'stats', label: T('ov_style_stats', 'Numbers') }], defaultStyle: 'stats',
     settings: { fields: [{ key: 'options.stats', type: 'list', label: T('ov_set_stats', 'Numbers to show'), choices: SUMMARY_STATS.map((s) => ({ value: s.id, label: s.label })) }] }, mount: mountSummary });
