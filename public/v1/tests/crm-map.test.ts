@@ -334,6 +334,22 @@ test("hand-offs part-way: exits from a middle stage, a chain, one pipeline reach
   // The chain: the claim and the repair are drawn linked, and the claim hands off to roofing.
   assert.deepEqual(map.linked.map(p => p.template_id), ["claim", "fix", "roofing"]);
   assert.deepEqual(map.linked[0]!.outcomes.filter(o => o.kind === "pipeline").map(o => [o.pipeline_id, o.from]), [["roofing", ["claim:approved"]]]);
+  // Where the hand-off boards end, on this map: the claim's Approved goes to this map's Roofing and its Lost to this
+  // map's Lost; the repair just finishes, so it has no arrows out.
+  const ends = (id: string) => { const o = selling.outcomes.find(item => item.pipeline_id === id)!; return [o.exits, o.closes]; };
+  assert.deepEqual(ends("claim"), [[
+    { to: { kind: "outcome", id: "pipeline:sale>lost" }, via: "lost", label: "Lost" },
+    { to: { kind: "outcome", id: "pipeline:sale>pipeline:roofing" }, via: "handoff", label: "roofing" }
+  ], false]);
+  assert.deepEqual(ends("fix"), [[], true]);
+  assert.deepEqual(ends("roofing"), [[], true]);
+  // The claim's own lost column is "Denied": the arrow says so. Not a sales pipeline, the column is still its lost end.
+  (claim.definition.work_plan as any).metadata = { canceled_column: { id: "cancelled", title: "Denied" } };
+  const denied = buildCrmMap(base({ templates: [sale, claim, fix, roofing], rows, entries, salesTemplateIds: ["sale"], salesCategoryIds: ["sale"], losses: [] })).pipelines[0]!;
+  assert.deepEqual(denied.outcomes.find(o => o.pipeline_id === "claim")!.exits!.map(e => [e.via, e.label]), [["handoff", "roofing"], ["lost", "Denied"]]);
+  // An end that lands on nothing shown here is left out: without Roofing on this map, the claim only has its Lost.
+  const noRoof = buildCrmMap(base({ templates: [sale, claim, fix, roofing], rows, entries: entries.filter(e => e.ref !== "S-roof"), salesTemplateIds: ["sale", "claim"], salesCategoryIds: ["sale", "claim"], losses: [] })).pipelines[0]!;
+  assert.deepEqual(noRoof.outcomes.find(o => o.pipeline_id === "claim")!.exits!.map(e => e.via), ["lost"]);
 });
 
 test("a projects view draws the scopes its projects are in, production too, with no won or lost ends", async () => {

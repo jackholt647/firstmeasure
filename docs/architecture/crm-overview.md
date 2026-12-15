@@ -292,6 +292,13 @@ above stays. Nothing is per trade or per organization; it comes from the scopes,
 - **A routing rule may name an entry stage** (`rules[].stage_id`, scopes/router.ts `enterAtStage`): the scope starts,
   then every stage the entry stage waits for is skipped with its open work (reason `intake_routing`). `/map` lands that
   source board's arrow on the stage (`sources[].to.id`). The demos route "Free inspection web form" to Appointment.
+- **Where a hand-off board ends.** Each `kind: "pipeline"` outcome carries `exits[]`
+  (`{to: {kind: "outcome"|"stage", id}, via: "handoff"|"lost"|"won", label, count_30d?}`, `crm/map.ts` `handOffEnds`):
+  that pipeline's own ends resolved onto this map, one level. Its hand-offs land on this map's outcome for the same
+  pipeline (an insurance claim's Approved on Roofing), or this pipeline's first stage when they come back; its Lost,
+  cancelled or own lost column (`canceled_column`, "Denied") on this map's Lost; its won (an outcome, or a stage that
+  marks won) on this map's won end. Ends that land on nothing shown are left out. `closes: true` when it has no ends
+  at all (Repair just finishes).
 
 ### Editing stages from the map
 
