@@ -258,7 +258,7 @@
       .fmaf.is-headless>.fmaf-head{display:none}
       .fmaf-head{display:flex;align-items:center;gap:12px;padding:20px 24px 8px 32px;flex:none;min-width:0}
       .fmaf-action{color:#667085}
-      .fmaf-edit-agent{color:#7a5af8}
+      .fmaf-edit-agent{color:#7a5af8}.fmaf-edit-agent[hidden]{display:none}
       .fmaf-editor{position:absolute;top:0;right:0;bottom:0;width:min(1180px,90%);z-index:5;display:flex;flex-direction:column;background:#fff;box-shadow:-24px 0 60px rgba(15,23,42,.18);border-left:1px solid #eaecf0}
       .fmaf-editor-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid #eaecf0}
       .fmaf-editor-body{flex:1;min-height:0;overflow:auto}
@@ -1290,7 +1290,9 @@
     // ---- Edit mode (Ctrl+Shift+E, GP-317): "Edit agent" opens the flow's agent (instructions, opening, steps, widgets,
     // the files behind them) in the agentic flow editor (GP-319) over the right side; saving reloads the header here.
     const editButton = frame.querySelector('[data-fmaf-edit-agent]');
-    const syncEdit = () => { editButton.hidden = !root.FirstMateEditables?.active; };
+    // Only for whoever may edit agents (the agentic flow editor is the development tools audience's, flows/agentic-editor.ts),
+    // and only in edit mode.
+    const syncEdit = () => { editButton.hidden = !(root.FirstMateEditables?.active && devTools()); };
     syncEdit();
     const offEdit = root.FirstMateEditables?.on?.('change', syncEdit);
     let agentEditor = null;

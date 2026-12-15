@@ -247,8 +247,18 @@ test('read only is what the server says: a host\'s readOnly never locks out some
 
 test('read only: without company settings access it is the same window with the agent, the form locked, nothing filled', async () => {
   await withPage({ width: 1440, height: 900 }, async (page, api) => {
-    await page.evaluate((entry) => { window.FirstMateAutomationEditor.open({ organizationId: 'org_test', target: { ref: 'A-X1' }, entry: { ...entry, when: entry.words.when, then: entry.words.then, phase: 'enter' } }); }, ENTRY);
+    // The server's opening for someone who may only look (automations/editor.ts): questions, no presets.
+    await page.evaluate((entry) => {
+      window.Portal.permissions = { view_projects: true };
+      window.__messages = [{ id: 'o1', role: 'assistant', content: 'You can look at this automation here; changing it needs company settings access. Ask me anything about it.', data: { source: 'agentic_flow_opening', flow_id: 'automation_edit', suggested_replies: ['When does this run?', 'Who does it affect?', 'What does it send?'], renders: [{ type: 'agentic_widget', widget: 'automation', inline: true }] } }];
+      window.FirstMateAutomationEditor.open({ organizationId: 'org_test', target: { ref: 'A-X1' }, entry: { ...entry, when: entry.words.when, then: entry.words.then, phase: 'enter' } });
+    }, ENTRY);
     await page.waitForSelector(`[data-ae-layout=side] ${form} [data-ae-readonly]`);
+    await page.waitForFunction(() => /Ask me anything about it/.test(document.querySelector('.fmaf')?.innerText || ''));
+    const chat = await page.locator('.fmaf').innerText();
+    assert.doesNotMatch(chat, /Tell me what should happen|Text new leads right away/, 'no create opening or presets, not even for a moment');
+    assert.match(chat, /When does this run\?/);
+    assert.equal(await page.locator('[data-fmaf-edit-agent]').isVisible(), false, 'Edit agent is for whoever may edit agents');
     assert.equal(api.log.conversations.length, 1, 'the agent, to explain it');
     assert.match(await page.locator(`${form} [data-ae-summary]`).innerText(), /See you soon/);
     assert.equal(await page.locator(`${form} input, ${form} textarea, ${form} select, ${form} [data-ae-save]`).count(), 0);

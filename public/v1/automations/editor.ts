@@ -8,7 +8,8 @@
 import type { AgentRun, AgentTool } from "../agents/types.js";
 import { asObject, cleanText, toolError, type JsonObject } from "../agents/util.js";
 import { validateConditions } from "../work/conditions.js";
-import { parseAgenticSubject, pushWidgetRender, registerAgenticContext } from "../flows/agentic.js";
+import { parseAgenticSubject, pushWidgetRender, registerAgenticContext, registerAgenticOpening } from "../flows/agentic.js";
+import { hasPermission, type PlatformAuthContext } from "../platform/auth.js";
 
 export const AUTOMATION_EDIT_FLOW_ID = "automation_edit";
 /** The render the widget applies: `{ type, draft, note? }`. */
@@ -129,9 +130,29 @@ export const automationEditorTools: AgentTool[] = [{
 
 export const automationEditorInstructions = `In the automation editor (ui_context surface agentic_flow, flow_id ${AUTOMATION_EDIT_FLOW_ID}) the person makes or changes ONE automation. When they say what they want, call automation_editor_fill with the whole automation, then say in a line or two what you filled in. Never claim it is saved: they press Save, and Save asks them whether it should also reach the leads already in the pipeline. Ask only what you cannot reasonably assume (default to texts for short reminders, and to the stage the editor shows). A move (to another stage, won or lost, starting another pipeline) is not made here: it is an arrow on the pipeline. For anything the form cannot express (another trigger such as a document being viewed, leaving the stage), say so plainly and offer the closest it can do.`;
 
+/** Who may change automations (the editor's reads and saves); anyone else with the conversation may only ask about one. */
+export const mayChangeAutomations = (ctx: PlatformAuthContext) => hasPermission(ctx, "manage_company_settings");
+
+/**
+ * The opening for someone who may only look: no presets to create from, questions to ask instead. It does not say what
+ * the automation does: they may not read automations (the inventory needs manage_company_settings), and the form beside
+ * it already shows what the page they opened it from could show them.
+ */
+export const READ_ONLY_OPENING = {
+  content: "You can look at this automation here; changing it needs company settings access. Ask me anything about it.",
+  suggested_replies: ["When does this run?", "Who does it affect?", "What does it send?"],
+  composer_placeholder: "Ask about this automation"
+};
+registerAgenticOpening(AUTOMATION_EDIT_FLOW_ID, async (ctx, _subject, lines) => {
+  if (mayChangeAutomations(ctx)) return lines;
+  const widgets = lines.find((line) => Array.isArray(line.widgets) && line.widgets.length)?.widgets;
+  return [{ ...READ_ONLY_OPENING, suggested_replies: [...READ_ONLY_OPENING.suggested_replies], ...(widgets ? { widgets } : {}) }];
+});
+
 /** The editor's per-turn context: where it is, the presets it offers, what its form can say. */
-registerAgenticContext(AUTOMATION_EDIT_FLOW_ID, async (_ctx, about) => {
+registerAgenticContext(AUTOMATION_EDIT_FLOW_ID, async (ctx, about) => {
   const key = cleanText(about.automation_key);
+  if (!mayChangeAutomations(ctx)) return `In the automation editor (flow_id ${AUTOMATION_EDIT_FLOW_ID}) this person may look at ONE automation but not change it (that needs company settings access). Explain it and answer their questions from ui_context ae_draft and ae_where only: when it runs, what it does, who it reaches. Do not fill the form, do not offer to change it, and do not call automations_* tools. If they want a change, say who can make it (someone with company settings access).`;
   return `${automationEditorInstructions}
 ${key.startsWith("A-") ? `This conversation is about the automation ${key}: read it with automations_get before changing it.` : "This conversation makes a new automation."}
 The editor's ui_context says where it is: ae_mode (new, edit or read_only), ae_where (pipeline and stage, in words), ae_template_id, ae_stage_id, ae_stage_ids (the pipeline's stages, id=title), ae_ref, ae_draft (the form now, in words) and ae_presets (the preset automations it offers, by title). In read_only mode (the person may look but not change automations) explain it and answer their questions from ae_draft and ae_where; do not fill it, do not offer to change it, and say that changing it needs company settings access.`;

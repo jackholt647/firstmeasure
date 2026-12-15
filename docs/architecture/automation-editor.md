@@ -152,7 +152,16 @@ opened an admin read-only). Read-only is the same window with the agent beside
 it, which explains the automation and answers questions; `automation_editor_fill`
 refuses a read-only editor (`ae_mode: read_only`) and needs
 `manage_company_settings` anyway. Without the agent the form alone is a window
-sized to it (`.fmae-sheet.is-solo`), never a near-empty full-size one.
+sized to it (`.fmae-sheet.is-solo`), never a near-empty full-size one. Their
+opening is the server's (`registerAgenticOpening`, `READ_ONLY_OPENING` in
+`automations/editor.ts`): "Ask me anything about it" with question chips (When
+does this run? Who does it affect? What does it send?), no presets to create
+from. It does not say what the automation does, since they may not read
+automations; the form beside it shows what their page could. The page skips the
+fast open's cached opening when its own permissions say the person lacks
+`manage_company_settings`, so the create opening never flashes. The workspace's
+"Edit agent" shows only in edit mode for the development tools audience (who may
+edit agents).
 
 ## The agent
 
