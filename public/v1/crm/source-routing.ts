@@ -113,14 +113,30 @@ async function context(orgId: string, sourceId: string) {
   return { catalog, source: source as unknown as JsonObject, routing, templates, labels, key };
 }
 
+/** The stage a pipeline's leads enter when nothing names one: its first stage that waits on no other. */
+function firstStage(template: JsonObject | undefined) {
+  const stages: JsonObject[] = [];
+  const visit = (nodes: unknown[]) => nodes.map(object).forEach((node) => {
+    const children = list(node.children);
+    if (text(node.terminology_key) === "work.stage" || !children.length) stages.push(node); else visit(children);
+  });
+  visit(list(object(object(template?.definition).work_plan).root_nodes));
+  return stages.find((node) => !list(node.depends_on).length) || stages[0];
+}
+
+/**
+ * Where a rule's leads land, in words: the pipeline and the stage. A rule with no stage enters the pipeline's first
+ * stage, which is named (`entry_stage_id`, `stage_title`) and never left blank; `stage_id` stays as the rule has it.
+ */
 function destination(then: Then, templates: JsonObject[]) {
-  if (then.entry === "unscoped" || !then.template_id) return { words: "arrives as a new lead with no pipeline", template_name: "", stage_title: "" };
+  if (then.entry === "unscoped" || !then.template_id) return { words: "arrives as a new lead with no pipeline", template_name: "", stage_title: "", entry_stage_id: "" };
   const template = templates.find((item) => text(item.id) === then.template_id);
   const name = text(template?.name) || then.template_id;
-  let stageTitle = "";
-  const visit = (nodes: unknown[]) => nodes.map(object).forEach((node) => { if (text(node.id) === then.stage_id) stageTitle = text(node.title); visit(list(node.children)); });
+  let stageTitle = "", entryStage = "";
+  const visit = (nodes: unknown[]) => nodes.map(object).forEach((node) => { if (text(node.id) === then.stage_id) { stageTitle = text(node.title); entryStage = text(node.id); } visit(list(node.children)); });
   if (then.stage_id) visit(list(object(object(template?.definition).work_plan).root_nodes));
-  return { words: `starts “${name}”${stageTitle ? ` at “${stageTitle}”` : ""}`, template_name: name, stage_title: stageTitle };
+  else { const first = firstStage(template); if (first) { stageTitle = text(first.title) || text(first.id); entryStage = text(first.id); } }
+  return { words: `starts “${name}”${stageTitle ? ` at “${stageTitle}”` : ""}`, template_name: name, stage_title: stageTitle, entry_stage_id: entryStage };
 }
 
 /** Which `lead.received` organization rules run for a source's leads: a rule whose conditions name the source
@@ -171,7 +187,7 @@ export async function readSourceRouting(orgId: string, sourceId: string) {
     const where = destination(then, templates);
     const entry = {
       rule_id: text(rule.id), title: text(rule.title), ...(text(rule.description) ? { description: text(rule.description) } : {}), enabled: rule.enabled !== false,
-      when: related.when, then: { ...then, template_name: where.template_name, stage_title: where.stage_title },
+      when: related.when, then: { ...then, template_name: where.template_name, stage_title: where.stage_title, entry_stage_id: where.entry_stage_id },
       shared: related.kind === "shared", ...(related.kind === "shared" ? { other_sources: related.others.map((id) => id === "*" ? { id: "*", label: "Every source" } : { id, label: labels.get(id) || (id.startsWith(RAW) ? humanize(id.slice(RAW.length)) : id) }) } : {}),
       english: `${related.when ? `If ${conditionWords(related.when)}, it` : "It"} ${where.words}.`
     };
@@ -183,7 +199,7 @@ export async function readSourceRouting(orgId: string, sourceId: string) {
   const fallbackWhere = destination(fallback, templates);
   const byDefault = own ? { ...own, from: "source", english: `Otherwise it ${ownWords}.` } : {
     rule_id: "", from: "organization", shared: true, other_sources: [{ id: "*", label: "Every source" }],
-    then: { ...fallback, template_name: fallbackWhere.template_name, stage_title: fallbackWhere.stage_title }, english: `Otherwise it ${fallbackWhere.words}.`
+    then: { ...fallback, template_name: fallbackWhere.template_name, stage_title: fallbackWhere.stage_title, entry_stage_id: fallbackWhere.entry_stage_id }, english: `Otherwise it ${fallbackWhere.words}.`
   };
   const active = on ? branches.filter((branch) => branch.enabled !== false) : [];
   return {
