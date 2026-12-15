@@ -1204,14 +1204,15 @@
         .ct-list-projects .ct-chip-more{pointer-events:none;padding:2px 4px;background:transparent;color:#667085}
       }
       .ct-shell :is(.ct-mobile-count,.ct-row-quick,.ct-row-meta,.ct-sheet-head){display:none}
-      /* Phone: the portal's mobile top bar carries the title, so the content starts with one compact control row. */
+      /* Phone: the portal's mobile top bar carries the title, so the content starts with one compact control row, right
+         aligned. The count (.ct-mobile-count, the slot's adopted `count` item) stays hidden here too: it only repeated the
+         top bar's "My Contacts" (GP-665). */
       @media(max-width:820px){
         .main-panels:has(>#tab_contacts.active.ct-workspace-open){padding:0;background:#fff}
         #tab_contacts.ct-workspace-open{background:#fff}
         .ct-shell .ct-top{flex-direction:row;align-items:center;gap:8px;padding:2px 0 12px}
         .ct-shell .ct-title{display:none}
         .ct-shell .ct-tools{display:flex;flex-wrap:nowrap;justify-content:flex-end;align-items:center;gap:8px;width:100%}
-        .ct-shell .ct-mobile-count{display:block;margin-right:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#667085;font-size:13px;font-weight:800}
         .ct-shell .ct-segment{height:40px;border-radius:12px}
         .ct-shell .ct-segment button{width:42px;padding:0;justify-content:center;transition:background-color .18s ease,color .18s ease}
         .ct-shell .ct-segment button span,.ct-shell .ct-action span,.ct-shell summary.ct-select>span{display:none}
