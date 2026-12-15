@@ -336,12 +336,21 @@ is drawn; `SOURCE_MIN` (108 px) applies to source boards.
 
 - A level's minimum is its boards at those widths plus the router's gutters. Boards are never narrower and never
   overlap.
-- **Open hand-offs** is the Pipeline widget's setting (`options.open`, its Settings…): **To the right** (the default)
-  keeps the levels in one row; once they are wider than the widget, the widget's own board area scrolls sideways
-  (never the page), with a soft fade at an edge that has more. Shift+wheel and trackpads scroll it as usual. Opening a
-  hand-off scrolls it into view as part of the glide (all of it and as much as fits to its left: the seam, the last
-  stage before it); closing scrolls back to where it was. Arrows are in the scrolled surface, so scrolling moves them
-  and routes nothing. **Below** puts each opened level on a row under its parent.
+- **Open hand-offs** is the Pipeline widget's setting (`options.open`, its Settings…, saved in the view):
+  - **Auto** (the default, Jack 2026-12-15): side by side when the levels fit with nothing to scroll; otherwise below
+    when the widget is tall enough for every board body to keep `STACK_BODY` (240 px, beside `BOARD_MIN`), else to the
+    right. It decides from the widget's own size (never the window's), only when the size, the layout or the data
+    changes, with `STACK_HYST` (24 px) either way so it never flips at the line. With a level open that does not fit
+    beside its parent it asks the dashboard for the height stacking needs (the same in either mode, so what it asks
+    never depends on what it got); whether it gets it decides. The panel says what it is doing ("Auto, now: to the
+    right"; `data-ov-open` on the widget).
+  - **Always to the right** keeps the levels in one row; once they are wider than the widget, the widget's own board
+    area scrolls sideways (never the page), with a soft fade at an edge that has more. Shift+wheel and trackpads scroll
+    it as usual. Opening a hand-off scrolls it into view as part of the glide (all of it and as much as fits to its
+    left: the seam, the last stage before it); closing scrolls back to where it was. Arrows are in the scrolled
+    surface, so scrolling moves them and routes nothing.
+  - **Always below** puts each opened level on a row under its parent, the levels sharing the height.
+  - A change of mode (Auto deciding again, or a new setting) is the same glide: the level slides right or drops below.
 - Below `TILES_BELOW` (480 px of widget width: a phone, where a source, one stage column and its outcomes do not fit
   at their minimum) the widget draws the compact tiles instead.
 

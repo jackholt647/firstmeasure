@@ -557,6 +557,20 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
         inset: parseFloat(tile.querySelector('.crm-ov-bseg[data-ov-level="0"]')?.style.paddingRight) || 0
       };
     });
+    /** The widget's "Open hand-offs" setting, through its ⋯ menu; returns the options as the panel shows them. */
+    const setOpen = async (value) => {
+      await page.locator(`${TILE} [data-fmd-menu]`).click();
+      await page.locator('.fmd-menu [data-fmd-settings]').click();
+      const sel = page.locator('.fmd-settings select');
+      const labels = await sel.evaluate((s) => [...s.options].map((o) => o.textContent));
+      await sel.selectOption(value);
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(700);
+      return labels;
+    };
+    // The first part draws hand-offs always to the right; Auto has its own part below.
+    assert.deepEqual((await setOpen('right')).slice(1), ['Always to the right', 'Always below'], 'the three choices');
+    await page.mouse.move(2, 2);
     const closed = await report();
     if (process.env.CRM_OV_MEASURE) console.log('BOARDS', JSON.stringify(closed));
     await shotTile(page, 'boards-2000');
@@ -673,11 +687,7 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
     // and the line to it runs in an edge lane that moves the level inward only while it is there.
     await page.setViewportSize({ width: 1600, height: 1080 });
     await page.waitForTimeout(400);
-    await page.locator(`${TILE} [data-fmd-menu]`).click();
-    await page.locator('.fmd-menu [data-fmd-settings]').click();
-    await page.locator('.fmd-settings select').selectOption('below');
-    await page.keyboard.press('Escape');
-    await page.waitForTimeout(300);
+    await setOpen('below');
     assert.equal(await page.locator(`${TILE} .crm-ov-boards.is-below`).count(), 1, 'below');
     await page.locator(`${TILE} [data-ov-expand="0|pipeline:test_install"]`).click();
     await page.waitForTimeout(700);
@@ -689,6 +699,45 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
     await page.locator(`${TILE} [data-ov-expand="0|pipeline:test_install"]`).click();
     await page.waitForTimeout(700);
     assert.equal((await report()).inset, 0, 'closed: no edge line, no inset');
+
+    // Auto (the default): the opened pipeline stacks below in a tall widget and opens to the right, scrolling sideways,
+    // in a short one; it decides from the widget's own size, switches once each way across the line and never flips.
+    await page.setViewportSize({ width: 1600, height: 700 });
+    await page.waitForTimeout(500);
+    await setOpen('auto');
+    await page.locator(`${TILE} [data-ov-expand="0|pipeline:test_install"]`).click();
+    await page.waitForTimeout(900);
+    await page.mouse.move(2, 2);
+    const short = await report();
+    await shotTile(page, 'boards-auto-short');
+    assert.deepEqual([short.segs, short.wrapped, short.sideways > 1, short.inView, short.pageSideways <= 0], [2, 0, true, true, true], `auto, short: to the right ${JSON.stringify(short)}`);
+    const nowLabel = (await setOpen('auto'))[0];
+    assert.equal(nowLabel, 'Auto, now: to the right', 'the setting says what Auto is doing');
+    const modeAt = async (h) => {
+      await page.setViewportSize({ width: 1600, height: h });
+      await page.waitForTimeout(900);
+      const r = await report();
+      assert.deepEqual(await idle(), { mutations: 0, running: 0 }, `settled at ${h}`);
+      return r;
+    };
+    const heights = [700, 780, 860, 940, 1020, 1100, 1180, 1260, 1340, 1420, 1500];
+    const up = [];
+    for (const h of heights) up.push((await modeAt(h)).wrapped);
+    const tall = await report();
+    await page.mouse.move(2, 2);
+    await shotTile(page, 'boards-auto-tall');
+    assert.deepEqual([tall.segs, tall.wrapped, tall.inner <= 1, tall.page <= 0, tall.hidden, tall.overlaps], [2, 1, true, true, 0, []], `auto, tall: below ${JSON.stringify(tall)}`);
+    assert.equal((await setOpen('auto'))[0], 'Auto, now: below');
+    const down = [];
+    for (const h of [...heights].reverse()) down.push((await modeAt(h)).wrapped);
+    const switches = (list) => list.filter((x, i) => i && x !== list[i - 1]).length;
+    assert.deepEqual([switches(up), switches(down), up[0], down.at(-1)], [1, 1, 0, 0], `one switch each way: up ${up} down ${[...down].reverse()}`);
+    // Near the line it holds: a few pixels either way change nothing.
+    const at = heights[up.indexOf(1)];
+    await modeAt(at);
+    for (const h of [at - 6, at, at - 6, at]) assert.equal((await modeAt(h)).wrapped, 1, `holds below at ${h}`);
+    await page.locator(`${TILE} [data-ov-expand="0|pipeline:test_install"]`).click();
+    await page.waitForTimeout(700);
 
     // Narrow (a phone): the widget draws the compact tiles.
     await page.setViewportSize({ width: 460, height: 900 });
