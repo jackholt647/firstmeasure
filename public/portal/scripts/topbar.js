@@ -108,6 +108,7 @@
     mobileTopbar?.classList.toggle('topbar-enabled', !!visible);
     if (notifications) notifications.hidden = !visible;
     if (more) more.hidden = !visible;
+    syncPhoneSearchTakeover();
   }
 
   // --- Phone header search ---------------------------------------------------
@@ -155,6 +156,63 @@
     }
     toggle.hidden = !icon;
     toggle.setAttribute('aria-label', phrase('ptb_search', 'Search'));
+    syncPhoneSearchTakeover();
+  }
+
+  // GP-666: an app whose main search belongs in the header (Settings, Canvassing) takes the header search over
+  // while it is the open tab on a phone: same field, same place and style, its own placeholder ("Search
+  // settings"), and the app's search runs instead of the global one. The app calls
+  // Portal.topbar.takeOverPhoneSearch(tabId, { placeholder, bind(input, field) => cleanup }) when it mounts (again
+  // on a re-render; the newest wins) and the returned release when it goes. While a takeover is on, <html> carries
+  // data-fm-phone-search-takeover="<tabId>" so the app hides its own field on phones. Leaving the tab gives the
+  // field back to the global search ("Search"). Desktop is unchanged: the header field is phone only.
+  const phoneSearchTakeovers = new Map();
+  let activeTakeover = null;
+
+  function endPhoneSearchTakeover(input, { keepValue = false } = {}){
+    const current = activeTakeover;
+    activeTakeover = null;
+    try { current?.cleanup?.(); } catch {}
+    document.documentElement.removeAttribute('data-fm-phone-search-takeover');
+    if (!input) return;
+    delete input.dataset.searchTakeover;
+    if (!keepValue) input.value = '';
+    const label = phrase('ptb_search', 'Search');
+    input.placeholder = label;
+    input.setAttribute('aria-label', label);
+  }
+
+  function syncPhoneSearchTakeover(){
+    const input = $('#mobilePlatformGlobalSearch');
+    const enabled = !!$('.mobile-topbar')?.classList.contains('topbar-enabled');
+    const tabId = phoneSearchTabId;
+    const entry = enabled && tabId ? phoneSearchTakeovers.get(tabId) || null : null;
+    if (activeTakeover?.entry === entry) return;
+    const sameTab = !!entry && activeTakeover?.tabId === tabId;
+    endPhoneSearchTakeover(input, { keepValue:sameTab });
+    if (!entry || !input) return;
+    if (!sameTab) closeSearchResults();
+    input.dataset.searchTakeover = tabId;
+    input.placeholder = entry.placeholder;
+    input.setAttribute('aria-label', entry.label || entry.placeholder);
+    document.documentElement.setAttribute('data-fm-phone-search-takeover', tabId);
+    let cleanup = null;
+    try { cleanup = entry.bind?.(input, input.closest('.platform-search')) || null; } catch (error) { console.warn('[topbar] phone search takeover failed', error); }
+    activeTakeover = { tabId, entry, cleanup };
+  }
+
+  function takeOverPhoneSearch(tabId, options = {}){
+    const id = cleanText(tabId);
+    const placeholder = cleanText(options.placeholder);
+    if (!id || !placeholder || typeof options.bind !== 'function') return () => {};
+    const entry = { placeholder, label:cleanText(options.label), bind:options.bind };
+    phoneSearchTakeovers.set(id, entry);
+    syncPhoneSearchTakeover();
+    return () => {
+      if (phoneSearchTakeovers.get(id) !== entry) return;
+      phoneSearchTakeovers.delete(id);
+      syncPhoneSearchTakeover();
+    };
   }
 
   function bindPhoneSearch(){
@@ -685,7 +743,9 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     leftOwner: () => leftSlotOwner,
     // Phones: whether the portal is in its phone layout, and a bottom sheet for a top bar action.
     isPhone: phoneLayout,
-    phoneSheet
+    phoneSheet,
+    // GP-666: an app's own search takes the phone header search over while its tab is open (see above).
+    takeOverPhoneSearch
   };
 
   // --- Messages dropdown (personal channels inbox) --------------------------
@@ -2027,14 +2087,18 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     setTopbarVisible(true);
     ensureSearchPhotoStyles();
     document.querySelectorAll('[data-platform-search-input]').forEach((search) => {
+      // GP-666: while an app has taken the phone header search over, its own handlers answer this field.
+      const takenOver = () => !!search.dataset.searchTakeover;
       search.addEventListener('input', () => {
+        if (takenOver()) return;
         cancelSearch();
         searchTimer = setTimeout(() => runSearch(search).catch(() => null), 120);
       });
       search.addEventListener('focus', () => {
-        if (cleanText(search.value)) runSearch(search).catch(() => null);
+        if (!takenOver() && cleanText(search.value)) runSearch(search).catch(() => null);
       });
       search.addEventListener('keydown', (event) => {
+        if (takenOver()) return;
         if (event.key === 'Escape') {
           search.value = '';
           closeSearchResults();
