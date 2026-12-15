@@ -31,6 +31,9 @@
    * below, then the widget falls back to compact tiles; a board is never squeezed. A source's mini board may be
    * narrower (SOURCE_MIN). */
   const BOARD_MIN = 150, SOURCE_MIN = 108, SEAM = 22;
+  /** Below this widget width (a phone: not even a source, one stage column and its outcomes at their minimum, with
+   * gutters) the pipeline draws the compact tiles; anything wider gets the boards and scrolls sideways inside itself. */
+  const TILES_BELOW = 480;
   const spanOf = (v) => { if (v === 'half') return 6; if (v === 'full') return 12; const n = Math.round(Number(v)); return Number.isFinite(n) && n >= 1 ? Math.min(12, n) : 12; };
 
   // ---- The registry ----------------------------------------------------------------------------------------------
@@ -343,6 +346,20 @@
 .crm-ov-bd.is-field{--stage-color:#667085}
 .crm-ov-bd.is-outcome .crm-ov-bd-stats>b{font-size:17px}
 .crm-ov-bd.is-outcome{flex-shrink:1}
+/* To the right (default) the levels keep one row and the widget scrolls sideways; below, each level has a row. */
+.crm-ov-surface.crm-ov-boards.is-across{flex-wrap:nowrap}
+.crm-ov-surface.crm-ov-boards.is-below>.crm-ov-bseg{flex:1 0 100%}
+.crm-ov-boards-scroll{overflow-x:auto}
+.crm-ov-boards-scroll.has-more-r{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}
+.crm-ov-boards-scroll.has-more-l{-webkit-mask-image:linear-gradient(to right,transparent,#000 28px);mask-image:linear-gradient(to right,transparent,#000 28px)}
+.crm-ov-boards-scroll.has-more-l.has-more-r{-webkit-mask-image:linear-gradient(to right,transparent,#000 28px,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,transparent,#000 28px,#000 calc(100% - 28px),transparent)}
+/* The won stage (Signed) stands over Lost: a stage board in the won tint; the outcomes under it keep their size. */
+.crm-ov-bd.is-won{border-left:4px solid var(--stage-color);background:color-mix(in srgb,var(--stage-color) 6%,var(--fm-surface,#fff))}
+.crm-ov-bcol.has-won>.crm-ov-bd.is-outcome{flex:0 1 auto}
+/* A hand-off or field move is its name, count and » / ×: only as tall as that. */
+.crm-ov-bd.is-outcome.is-pipeline:not(.has-list),.crm-ov-bd.is-outcome.is-field:not(.has-list){flex:0 1 auto}
+.crm-ov-bd-won{display:inline-flex;align-items:center;gap:4px;color:var(--stage-color)}
+.crm-ov-bseg.is-slim .crm-ov-bcol.has-won>.crm-ov-bd.is-outcome{flex:0 1 34px}
 /* Slim outcomes: when levels share a short widget, each outcome is one line (icon, name, count); its card has the rest. */
 .crm-ov-bseg.is-slim .crm-ov-bd.is-outcome{min-height:34px;flex:1 1 34px;justify-content:center}
 .crm-ov-bseg.is-slim .crm-ov-bd.is-outcome>.crm-ov-bd-list,.crm-ov-bseg.is-slim .crm-ov-bd.is-outcome .crm-ov-bd-stats>span{display:none}
@@ -883,7 +900,8 @@
     /** A level's outcomes: the map's, and any exit they lack (no map: every exit), then the Lost lane. */
     function outcomesOf(p){
       const known = arr(p.outcomes), have = new Set(known.map(outcomeKey));
-      const out = [...known, ...exitsOf(p).filter((x) => !have.has(x.key)).filter((x) => x.kind !== 'new_leads').map((x) => { const from = [...new Set(x.edges.map((e) => text(e.from)).filter(Boolean))]; return { id: x.key, kind: x.kind, label: x.label, count: null, value_cents: 0, from, auto_from: from, refs: x.edges.flatMap((e) => arr(e.refs)), automation_list: [], ...(x.kind === 'pipeline' ? { pipeline_id: x.key.slice('pipeline:'.length) } : {}), ...(x.kind === 'field' ? { field_key: x.key.slice('field:'.length) } : {}) }; })];
+      // A won stage (Signed) is the win: no Won board beside it, even for a "won" exit the map lists.
+      const out = [...known.filter((o) => !(o.kind === 'won' && wonStageOf(p))), ...exitsOf(p).filter((x) => !have.has(x.key)).filter((x) => x.kind !== 'new_leads' && !(x.kind === 'won' && wonStageOf(p))).map((x) => { const from = [...new Set(x.edges.map((e) => text(e.from)).filter(Boolean))]; return { id: x.key, kind: x.kind, label: x.label, count: null, value_cents: 0, from, auto_from: from, refs: x.edges.flatMap((e) => arr(e.refs)), automation_list: [], ...(x.kind === 'pipeline' ? { pipeline_id: x.key.slice('pipeline:'.length) } : {}), ...(x.kind === 'field' ? { field_key: x.key.slice('field:'.length) } : {}) }; })];
       const lost = lostOf(p);
       if (lost && !out.some((o) => o.kind === 'lost')) out.push({ id: 'lost', kind: 'lost', label: 'Lost', count: Number(lost.total) || 0, value_cents: Number(lost.value_cents) || 0, from: arr(p.stages).map((s) => s.id), auto_from: [], refs: arr(lost.refs), automation_list: [], window_days: lost.window_days });
       return out;
@@ -895,16 +913,37 @@
       if (hasEntry(p) && (!list.length || list.some((s) => obj(s.to).kind === 'new_leads'))) list.push({ key: 'entry', entry: true, label: text(p.entry.label) || ctx.L('ov_new_leads', 'New leads'), count: Number(p.entry.count) || 0, automations: Number(p.entry.automations) || 0, automation_list: [] });
       return list;
     }
-    /** A level's boards in columns and the edges between them, coloured by where they go. */
+    /** A sales pipeline's won stage (Signed, /map's `won_stage_id`): it stands with the outcomes, over Lost. */
+    const wonStageOf = (p) => { const id = text(p?.won_stage_id); return id ? stageById(p, id) : null; };
+    const isEnd = (o) => o.kind === 'won' || o.kind === 'lost' || o.kind === 'cancelled';
+    /** A board a column holds: a source, a stage or an outcome. */
+    const item = (kind, it) => ({ kind, it });
+    /**
+     * A level's boards in columns and the edges between them, coloured by where they go. With a won stage: the stages
+     * before it, then a column with the won stage over Won/Cancelled/Lost, then the hand-offs and field moves. Without
+     * one: every outcome in one column after the stages, those reached only from the last column (straight lines)
+     * first and those reached by the bus under them, so a riser never crosses a straight line.
+     */
     function graphOf(p, k){
       const prefix = PRE(k), stageKey = (id) => `st:${prefix}${id}`, outKey = (o) => `oc:${prefix}${o.id}`;
-      const cols = columnsOf(p), first = cols[0] || [], sources = sourcesOf(p, k);
-      // Outcomes reached only from the last column (straight lines) stack first, those reached by the bus under them,
-      // so a riser climbing to its outcome never crosses a straight line (the map's order within each).
-      const last = new Set((cols[cols.length - 1] || []).map((s) => s.id)), direct = (o) => arr(o.from).every((f) => last.has(f));
-      const all = outcomesOf(p), outcomes = [...all.filter(direct), ...all.filter((o) => !direct(o))];
-      const columns = [...(sources.length ? [sources.map((s) => s.key)] : []), ...cols.map((c) => c.map((s) => stageKey(s.id))), ...(outcomes.length ? [outcomes.map(outKey)] : [])];
+      const won = wonStageOf(p), sources = sourcesOf(p, k);
+      const cols = columnsOf(p).map((c) => c.filter((s) => s !== won)).filter((c) => c.length), first = cols[0] || (won ? [won] : []);
+      const all = outcomesOf(p);
+      let outcomes, groups;
+      if (won) {
+        const ends = all.filter(isEnd), hands = all.filter((o) => !isEnd(o));
+        outcomes = [...ends, ...hands];
+        groups = [[item('stage', won), ...ends.map((o) => item('outcome', o))], ...(hands.length ? [hands.map((o) => item('outcome', o))] : [])];
+      } else {
+        const last = new Set((cols[cols.length - 1] || []).map((s) => s.id)), direct = (o) => arr(o.from).every((f) => last.has(f));
+        outcomes = [...all.filter(direct), ...all.filter((o) => !direct(o))];
+        groups = outcomes.length ? [outcomes.map((o) => item('outcome', o))] : [];
+      }
+      groups = [...(sources.length ? [sources.map((s) => item('source', s))] : []), ...cols.map((c) => c.map((s) => item('stage', s))), ...groups];
+      const keyOf = (x) => x.kind === 'source' ? x.it.key : x.kind === 'stage' ? stageKey(x.it.id) : outKey(x.it);
+      const columns = groups.map((c) => c.map(keyOf));
       const color = new Map(arr(p.stages).map((s) => [stageKey(s.id), safeColor(s.color)]));
+      if (won) color.set(stageKey(won.id), OUTCOME_COLORS.won);
       for (const o of outcomes) color.set(outKey(o), outcomeColor(o));
       const edges = [], seen = new Map();
       const add = (from, to, weight) => {
@@ -922,7 +961,7 @@
       }
       for (const e of arr(p.edges)) if (stageById(p, e.to)) add(text(e.from) ? stageKey(e.from) : entry ? 'entry' : '', stageKey(e.to), e.kind === 'automatic' ? 'auto' : 'order');
       for (const o of outcomes) { const auto = new Set(arr(o.auto_from)); for (const f of arr(o.from)) if (stageById(p, f)) add(stageKey(f), outKey(o), auto.has(f) ? 'auto' : 'manual'); }
-      return { columns, edges, sources, outcomes, cols };
+      return { columns, groups, edges, sources, outcomes, cols, won };
     }
     /** The narrowest a level can be drawn: every board at its minimum and every gutter the router asks for. */
     function levelMin(g, plan){
@@ -932,26 +971,25 @@
     function levelHeight(g){
       const visible = !!ctx.map?.automations_visible;
       const listH = (list) => visible && list.length ? 8 + new Set(list.map((a) => a.phase)).size * 19 + list.length * 33 : 30;
-      const stages = Math.max(0, ...g.cols.map((c) => c.reduce((h, s) => h + 62 + listH(arr(s.automation_list)), 0) + (c.length - 1) * 8));
-      const outs = g.outcomes.reduce((h, o) => h + 58 + Math.min(arr(o.automation_list).length, 3) * 33, 0) + Math.max(0, g.outcomes.length - 1) * 8;
-      const srcs = g.sources.length * 62 + Math.max(0, g.sources.length - 1) * 8;
-      return Math.round(Math.min(Math.max(stages, outs, srcs, 230), 560));
+      const each = (x) => x.kind === 'source' ? 62 : x.kind === 'stage' ? 62 + listH(arr(x.it.automation_list)) : isEnd(x.it) ? 58 + Math.min(arr(x.it.automation_list).length, 3) * 33 : 46;
+      return Math.round(Math.min(Math.max(230, ...g.groups.map((c) => c.reduce((h, x) => h + each(x), 0) + (c.length - 1) * 8)), 560));
     }
     /** The least height a level's columns need: every stacked board at its minimum (an outcome down to its header, its
      * automations scrolling inside it; a stage with its header and a row), so a stack is never cut or spilled when
      * levels share the overview's height, and the boards shrink before the page has to scroll. */
     function levelMinHeight(g){
-      const stack = (n, each) => n * each + Math.max(0, n - 1) * 8;
-      const outs = g.outcomes.length * 34 + Math.max(0, g.outcomes.length - 1) * 8;
-      return Math.ceil(Math.max(110, outs, stack(g.sources.length, 58), ...g.cols.map((c) => stack(c.length, 96))));
+      const each = (x) => x.kind === 'source' ? 58 : x.kind === 'stage' ? 96 : 34;
+      return Math.ceil(Math.max(110, ...g.groups.map((c) => c.reduce((h, x) => h + each(x), 0) + (c.length - 1) * 8)));
     }
-    /** Whether every level's boards fit across the widget (each on a row of its own if need be). */
+    /** Boards, unless the widget is phone-narrow (TILES_BELOW): wider chains scroll sideways inside the widget. */
     function boardsFit(){
       if (ctx.style === 'flowchart' || !Router()) return false;
-      const room = host.clientWidth - 14;
+      const room = host.clientWidth;
       if (room <= 0) return boardMode;
-      return levels().every((l, k) => { const g = graphOf(l.p, k); return levelMin(g, Router().plan(g)) <= room; });
+      return room >= TILES_BELOW;
     }
+    /** Where an opened hand-off goes: to the right (the default; the chain scrolls sideways) or below. */
+    const openBelow = () => obj(ctx.options).open === 'below';
     const PHASES = () => ({ enter: ctx.L('ov_phase_enter', 'On entering'), during: ctx.L('ov_phase_during', 'While here'), exit: ctx.L('ov_phase_exit', 'On leaving') });
     /** A board's automations by phase: two marks (when, then), the "when" and a short "then". Counts only when hidden. */
     function rowsHtml(list, total, owner, flat = false){
@@ -968,8 +1006,8 @@
       }).join('');
     }
     function stageBoardHtml(p, s, k){
-      const L = ctx.L, esc = escHtml, total = Number(obj(s.automations).total) || 0;
-      return `<div class="crm-ov-bd${k ? ' is-linked' : ''}" data-ov-stage="${esc(s.id)}" data-ov-board="st:${esc(PRE(k) + s.id)}" style="--stage-color:${esc(safeColor(s.color))}"><button type="button" class="crm-ov-bd-head" data-ov-stage="${esc(s.id)}" aria-haspopup="dialog"><span class="crm-ov-bd-title">${esc(s.title)}</span><span class="crm-ov-bd-stats"><b>${countHtml(s.count, k > 0)}</b>${s.avg_days_in_stage != null ? `<span><i class="fas fa-hourglass-half" aria-hidden="true"></i>${esc(L('ov_days_short', '{n}d', { n: s.avg_days_in_stage }))}</span>` : ''}${bolt(total)}</span></button><div class="crm-ov-bd-list">${rowsHtml(arr(s.automation_list), total, { p, stageId: s.id, color: s.color })}</div></div>`;
+      const L = ctx.L, esc = escHtml, total = Number(obj(s.automations).total) || 0, won = s === wonStageOf(p), w = obj(s.won);
+      return `<div class="crm-ov-bd${k ? ' is-linked' : ''}${won ? ' is-won' : ''}" data-ov-stage="${esc(s.id)}" data-ov-board="st:${esc(PRE(k) + s.id)}" style="--stage-color:${esc(won ? OUTCOME_COLORS.won : safeColor(s.color))}"><button type="button" class="crm-ov-bd-head" data-ov-stage="${esc(s.id)}" aria-haspopup="dialog"><span class="crm-ov-bd-title">${esc(s.title)}</span><span class="crm-ov-bd-stats"><b>${countHtml(s.count, k > 0)}</b>${s.avg_days_in_stage != null ? `<span><i class="fas fa-hourglass-half" aria-hidden="true"></i>${esc(L('ov_days_short', '{n}d', { n: s.avg_days_in_stage }))}</span>` : ''}${won && w.count_30d != null ? `<span class="crm-ov-bd-won" title="${esc(L('ov_won_30d', '{n} won in the last 30 days', { n: Number(w.count_30d) || 0 }))}"><i class="fas fa-trophy" aria-hidden="true"></i>${esc(L('ov_won_30d_short', '{n} in 30 days', { n: Number(w.count_30d) || 0 }))}</span>` : ''}${bolt(total)}</span></button><div class="crm-ov-bd-list">${rowsHtml(arr(s.automation_list), total, { p, stageId: s.id, color: s.color })}</div></div>`;
     }
     function pipelineName(id){ return [...arr(ctx.map?.pipelines), ...arr(ctx.map?.linked)].find((q) => text(q.template_id) === text(id))?.label || ''; }
     function sourceHtml(s){
@@ -990,24 +1028,30 @@
     function outcomeHtml(lv, k, o){
       const L = ctx.L, esc = escHtml, p = lv[k].p, prefix = PRE(k), key = outcomeKey(o);
       const x = exitsOf(p).find((e) => e.key === key), target = x && targetOf(p, x, seenUpTo(lv, k));
-      const selected = !!target && !!lv[k + 1] && chain[k] === key, label = outcomeLabel(p, o), list = arr(o.automation_list);
+      const selected = !!target && !!lv[k + 1] && chain[k] === key, label = outcomeLabel(p, o), list = [...arr(o.automation_list)];
       const act = target ? `data-ov-expand="${esc(`${k}|${key}`)}" aria-expanded="${selected}" aria-label="${esc(selected ? L('ov_collapse_pipeline', 'Close {name}', { name: target.label }) : L('ov_expand_pipeline', 'Show {name} after this', { name: target.label }))}"` : 'aria-haspopup="dialog"';
       const days = Number(o.window_days) || (o.kind === 'lost' || o.kind === 'won' ? Number(lostOf(p)?.window_days) || 0 : 0);
+      // A hand-off's move is its arrow, not an automation row: the board is its name, count and » / ×.
+      if (!isEnd(o)) list.length = 0;
       return `<div class="crm-ov-bd is-outcome is-${esc(o.kind)}${list.length ? ' has-list' : ''}${selected ? ' is-selected' : ''}"${o.kind === 'pipeline' ? ` style="--stage-color:${esc(outcomeColor(o))}"` : ''} data-ov-outcome="${esc(prefix + o.id)}" data-ov-board="oc:${esc(prefix + o.id)}"><button type="button" class="crm-ov-bd-head" data-ov-outcome="${esc(prefix + o.id)}" ${act}><span class="crm-ov-bd-title"><i class="fas ${outcomeIcon(o.kind)}" aria-hidden="true"></i><span>${esc(label)}</span>${target ? `<i class="fas ${selected ? 'fa-xmark' : 'fa-angles-right'} crm-ov-exit-go" aria-hidden="true"></i>` : ''}</span><span class="crm-ov-bd-stats">${o.count != null ? `<b>${countHtml(o.count)}</b>` : ''}${o.value_cents ? `<span>${esc(shortMoney(o.value_cents))}</span>` : ''}${days ? `<span>${esc(L('ov_days_window', '{n} days', { n: days }))}</span>` : ''}</span></button>${list.length ? `<div class="crm-ov-bd-list">${rowsHtml(list, list.length, { p, stageId: '', color: outcomeColor(o) }, true)}</div>` : ''}</div>`;
     }
     /** Every level is a segment: (seam,) sources, stage columns, outcomes; the gutters are the router's. */
     function boardsHtml(){
-      const lv = levels(); autoRows = []; plans = [];
+      const lv = levels(), below = openBelow(), mins = []; autoRows = []; plans = [];
       const segs = lv.map((l, k) => {
         const g = graphOf(l.p, k), plan = Router().plan(g); plans[k] = plan;
-        const gut = (i) => i ? ` style="margin-left:${plan.gutter(i)}px"` : '';
-        const parts = []; let i = 0;
-        if (g.sources.length) { parts.push(`<div class="crm-ov-bcol is-sources">${g.sources.map(sourceHtml).join('')}</div>`); i++; }
-        for (const c of g.cols) { parts.push(`<div class="crm-ov-bcol"${gut(i)}>${c.map((s) => stageBoardHtml(l.p, s, k)).join('')}</div>`); i++; }
-        if (g.outcomes.length) parts.push(`<div class="crm-ov-bcol is-outcomes"${gut(i)}>${g.outcomes.map((o) => outcomeHtml(lv, k, o)).join('')}</div>`);
-        return `<div class="crm-ov-seg crm-ov-bseg" data-ov-level="${k}" data-ov-seg="${escHtml(`${k}|${text(l.p.template_id) || l.p.id}`)}" style="--bd-min:${levelMin(g, plan)}px;--bd-h:${Math.max(levelHeight(g), levelMinHeight(g))}px;--bd-minh:${levelMinHeight(g)}px;--bd-ch:${plan.channel}px">${k ? seamHtml(l.p) : ''}${parts.join('')}</div>`;
+        // Below, the line to the next level runs down the right edge in an edge lane: the level moves inward by it.
+        const inset = below && lv[k + 1] ? Router().edgeInset(1) : 0, min = levelMin(g, plan) + inset; mins.push(min);
+        const html = (x) => x.kind === 'source' ? sourceHtml(x.it) : x.kind === 'stage' ? stageBoardHtml(l.p, x.it, k) : outcomeHtml(lv, k, x.it);
+        const parts = g.groups.map((c, i) => {
+          const cls = c[0].kind === 'source' ? ' is-sources' : c.some((x) => x.kind === 'outcome') ? ` is-outcomes${c.some((x) => x.kind === 'stage') ? ' has-won' : ''}` : '';
+          return `<div class="crm-ov-bcol${cls}"${i ? ` style="margin-left:${plan.gutter(i)}px"` : ''}>${c.map(html).join('')}</div>`;
+        });
+        return `<div class="crm-ov-seg crm-ov-bseg" data-ov-level="${k}" data-ov-seg="${escHtml(`${k}|${text(l.p.template_id) || l.p.id}`)}" style="--bd-min:${min}px;--bd-h:${Math.max(levelHeight(g), levelMinHeight(g))}px;--bd-minh:${levelMinHeight(g)}px;--bd-ch:${plan.channel}px${inset ? `;padding-right:${inset}px` : ''}">${k ? seamHtml(l.p) : ''}${parts.join('')}</div>`;
       });
-      return `<div class="crm-ov-scroll crm-ov-boards-scroll"><div class="crm-ov-surface crm-ov-boards${lv.length > 1 ? ' is-open' : ''}" style="--bd-col:${BOARD_MIN}px;--bd-src:${SOURCE_MIN}px">${segs.join('')}<svg class="crm-ov-arrows" aria-hidden="true"></svg></div></div>`;
+      // To the right, the levels keep one row and the widget scrolls sideways once they are wider than it.
+      const width = below ? Math.max(...mins) : mins.reduce((n, m) => n + m, 0) + (mins.length - 1) * 44;
+      return `<div class="crm-ov-scroll crm-ov-boards-scroll"><div class="crm-ov-surface crm-ov-boards ${below ? 'is-below' : 'is-across'}${lv.length > 1 ? ' is-open' : ''}" style="--bd-col:${BOARD_MIN}px;--bd-src:${SOURCE_MIN}px;min-width:${width + 4}px">${segs.join('')}<svg class="crm-ov-arrows" aria-hidden="true"></svg></div></div>`;
     }
     /** A box in the surface's coordinates, from layout offsets (a board mid-glide is measured where it lands). */
     function offsetBox(el, surface){
@@ -1053,9 +1097,9 @@
         const rowMin = mins.get(tops[i]) || 0, rowPref = rows.get(tops[i]) || 0;
         const given = filling ? Math.max(least, (share.get(tops[i]) || 0) - ch) : squeeze != null ? Math.max(least, rowMin + (rowPref - rowMin) * squeeze - ch) : 0;
         const value = given ? `${Math.floor(given)}px` : '';
-        // Outcomes go slim when full ones (54 px each) would not fit the height this level gets.
-        const n = s.querySelector(':scope > .is-outcomes')?.childElementCount || 0, full = n * 54 + Math.max(0, n - 1) * 8;
-        toggle(s, 'is-slim', n > 0 && (given || parseFloat(sc.getPropertyValue('--bd-h')) || 0) < full);
+        // Outcomes go slim when full ones (54 px each, a won stage above them 140) would not fit the height this level gets.
+        const full = Math.max(0, ...[...s.querySelectorAll(':scope > .is-outcomes')].map((c) => { const n = c.childElementCount, won = c.querySelector(':scope > .is-won') ? 1 : 0; return (n - won) * 54 + won * 140 + Math.max(0, n - 1) * 8; }));
+        toggle(s, 'is-slim', full > 0 && (given || parseFloat(sc.getPropertyValue('--bd-h')) || 0) < full);
         if (s.style.getPropertyValue('--bd-fillh') !== value) { if (value) s.style.setProperty('--bd-fillh', value); else s.style.removeProperty('--bd-fillh'); }
       }
     }
@@ -1091,9 +1135,10 @@
             d = Math.abs(y - fy) < 6 ? `M${from.r},${fy} H${b.l - 1}` : `M${from.r},${fy} H${mx - 5} Q${mx},${fy} ${mx},${fy + s1 * 5} V${y - s1 * 5} Q${mx},${y} ${mx + 5},${y} H${b.l - 1}`;
             h = { x: b.l, y: Math.abs(y - fy) < 6 ? fy : y, dir: 'right' };
           } else {
-            const x = Math.min(from.r + 14, surface.clientWidth - 3), y = b.t - 10, cx = b.l + 24;
-            d = `M${from.r},${fy} H${x - 5} Q${x},${fy} ${x},${fy + 5} V${y - 5} Q${x},${y} ${x - 5},${y} H${cx + 5} Q${cx},${y} ${cx},${y + 5} V${b.t - 1}`;
-            h = { x: cx, y: b.t, dir: 'down' };
+            // Round the right edge in its edge lane (reserved by the level's inset), straight down across the seam, then
+            // along its own lane under the seam into the level below.
+            const c = R.carry({ from, to: b, index: 0, under: 10 });
+            d = c.d; h = c.head;
           }
           const hc = handoffColor(lv[k].p.template_id);
           out.push(`<path class="crm-ov-bedge is-auto is-carry" d="${d}" style="stroke:${hc}" data-from="oc:${esc(PRE(k - 1) + o.id)}" data-to="${esc(id)}"/>`);
@@ -1109,9 +1154,28 @@
       if (reveal >= 0) {
         const scroller = surface.parentElement, seg = surface.querySelector(`.crm-ov-seg[data-ov-level="${reveal}"]`);
         reveal = -1;
-        if (seg && scroller && scroller.scrollHeight > scroller.clientHeight + 1 && (seg.offsetTop < scroller.scrollTop || seg.offsetTop + Math.min(seg.offsetHeight, scroller.clientHeight) > scroller.scrollTop + scroller.clientHeight)) scroller.scrollTop = Math.max(0, seg.offsetTop - 30);
+        if (seg && scroller && !openBelow()) { const x = revealLeft(scroller, seg); if (Math.abs(scroller.scrollLeft - x) > 1) scroller.scrollLeft = x; }
+        else if (seg && scroller && scroller.scrollHeight > scroller.clientHeight + 1 && (seg.offsetTop < scroller.scrollTop || seg.offsetTop + Math.min(seg.offsetHeight, scroller.clientHeight) > scroller.scrollTop + scroller.clientHeight)) scroller.scrollTop = Math.max(0, seg.offsetTop - 30);
       }
+      fades(surface.parentElement);
     }
+    /** Where the widget scrolls to show an opened level: all of it, and as much as fits to its left (its seam, the
+     * last stage before it), else its start with the seam. */
+    function revealLeft(scroller, seg){
+      const max = scroller.scrollWidth - scroller.clientWidth; if (max <= 0) return 0;
+      const left = seg.offsetLeft - 60, right = seg.offsetLeft + seg.offsetWidth + 4;
+      return Math.round(Math.max(0, Math.min(max, Math.min(left, Math.max(0, right - scroller.clientWidth)))));
+    }
+    /** A soft fade at an edge that has more to scroll to (classes, written only when they change). */
+    function fades(scroller){
+      if (!scroller?.classList.contains('crm-ov-boards-scroll')) return;
+      const max = scroller.scrollWidth - scroller.clientWidth;
+      toggle(scroller, 'has-more-l', max > 1 && scroller.scrollLeft > 1);
+      toggle(scroller, 'has-more-r', max > 1 && scroller.scrollLeft < max - 1);
+    }
+    let fading = 0;
+    const onScroll = (event) => { const t = event.target; if (!t?.classList?.contains('crm-ov-boards-scroll') || fading) return; fading = requestAnimationFrame(() => { fading = 0; fades(t); }); };
+    let leftBefore = [];
     /** Hovering a board or a row brings its arrows forward; the others dim. */
     function emphasizeBoard(el){
       const svg = host.querySelector('.crm-ov-boards > .crm-ov-arrows'); if (!svg) return;
@@ -1135,10 +1199,19 @@
       const keyOf = (el) => el.dataset.ovBoard || `seam:${el.closest('[data-ov-seg]')?.dataset.ovSeg}`;
       const before = new Map([...surface0.querySelectorAll('[data-ov-board], .crm-ov-seam')].map((el) => [keyOf(el), el.getBoundingClientRect()]));
       const oldSegs = new Map([...surface0.querySelectorAll(':scope > .crm-ov-bseg')].map((s) => [s.dataset.ovSeg, { el: s, rect: s.getBoundingClientRect(), wrapped: s.classList.contains('is-wrapped') }]));
+      const n0 = oldSegs.size, left0 = surface0.parentElement.scrollLeft;
       apply();
       const surface = host.querySelector('.crm-ov-surface.crm-ov-boards');
       if (!surface) return;
       fitBoards(surface);
+      // Sideways, the widget scrolls as part of the glide: to the opened level, or back to where it was before it
+      // opened. Set before the boards are measured, so the scroll is in the motion, never a jump.
+      const scroller = surface.parentElement, segs1 = surface.querySelectorAll(':scope > .crm-ov-bseg');
+      if (!openBelow() && scroller) {
+        if (segs1.length > n0) { leftBefore[segs1.length - 1] = left0; scroller.scrollLeft = revealLeft(scroller, segs1[segs1.length - 1]); reveal = -1; }
+        else scroller.scrollLeft = segs1.length < n0 ? leftBefore[n0 - 1] ?? 0 : revealLeft(scroller, segs1[segs1.length - 1]);
+        fades(scroller);
+      }
       moving = true; surface.classList.add('is-moving');
       const anims = [], base = surface.getBoundingClientRect(), segs = [...surface.querySelectorAll(':scope > .crm-ov-bseg')];
       for (const seg of segs) {
@@ -1489,7 +1562,9 @@
       const motion = !still();
       boardMode = style === 'board' && boardsFit();
       if (boardMode) { Marks()?.ensureStyles(); fresh = -1; }
+      const kept = host.querySelector('.crm-ov-boards-scroll'), keepLeft = kept?.scrollLeft || 0, keepTop = kept?.scrollTop || 0;
       host.innerHTML = `${switcherHtml(list)}${boardMode ? boardsHtml() : surfaceHtml(style === 'flowchart', motion ? fresh : -1)}`;
+      if (boardMode) { const sc = host.querySelector('.crm-ov-boards-scroll'); if (sc) { sc.scrollLeft = keepLeft; sc.scrollTop = keepTop; } }
       host.dataset.ovStyle = style;
       drawnArrows = '';
       const surface = host.querySelector('.crm-ov-surface');
@@ -1623,6 +1698,7 @@
     host.addEventListener('focusin', onFocus);
     host.addEventListener('click', onClick);
     host.addEventListener('keydown', onKey);
+    host.addEventListener('scroll', onScroll, { capture: true, passive: true });
     const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(scheduleArrows) : null;
     resize?.observe(host);
     render();
@@ -1633,13 +1709,14 @@
       /** Boards: the least their stacks need (tiles: nothing beyond the kind's minimum). */
       minHeight: () => boardMode ? least : 0,
       update(next){
-        const key = JSON.stringify([next.style, [...arr(next.map?.pipelines), ...arr(next.map?.linked)].map((p) => [p.id, p.stages.map((s) => [s.id, s.count, s.value_cents, s.avg_days_in_stage, s.column, s.automations, s.automation_list]), p.edges, p.exits, p.entry, p.lost, p.sources, p.outcomes]), next.map?.automations_visible, pipelinesOf(next).map((p) => [p.id, p.stages.map((s) => [s.id, s.count, s.value_cents])])]);
+        const key = JSON.stringify([next.style, [...arr(next.map?.pipelines), ...arr(next.map?.linked)].map((p) => [p.id, p.stages.map((s) => [s.id, s.count, s.value_cents, s.avg_days_in_stage, s.column, s.automations, s.automation_list]), p.edges, p.exits, p.entry, p.lost, p.sources, p.outcomes, p.won_stage_id, arr(p.stages).map((s) => s.won)]), next.map?.automations_visible, obj(next.options).open, pipelinesOf(next).map((p) => [p.id, p.stages.map((s) => [s.id, s.count, s.value_cents])])]);
         ctx = next;
         if (key === last) { scheduleArrows(); return; }
         last = key; render();
       },
       destroy(){
-        card.close(); closeMenu(); clearTimeout(leaving); moving = false; resize?.disconnect(); if (raf) cancelAnimationFrame(raf);
+        card.close(); closeMenu(); clearTimeout(leaving); moving = false; resize?.disconnect(); if (raf) cancelAnimationFrame(raf); if (fading) cancelAnimationFrame(fading);
+        host.removeEventListener('scroll', onScroll, { capture: true });
         // The host may be mounted again (another style): this widget's listeners leave with it.
         for (const [type, fn] of [['mouseover', onOver], ['mouseout', onOut], ['focusin', onFocus], ['click', onClick], ['keydown', onKey]]) host.removeEventListener(type, fn);
         host.innerHTML = '';
@@ -1666,10 +1743,15 @@
       const recent = (key) => rows.filter((r) => Date.parse(text(r[key])) >= since).length;
       // Won and lost read what the pipeline's outcome boards show (the map's records for its window), so the two never
       // disagree; the view's rows hold only open leads once a filter hides the closed ones. No map: the rows.
+      // A pipeline with a won stage (Signed) has no Won outcome: its stage's `won.count_30d` is the count.
+      const wonStage = (q) => arr(q.stages).find((s) => text(s.id) === text(q.won_stage_id) && s.won);
       const ended = (kind) => {
-        const ps = arr(ctx.map?.pipelines).filter((q) => arr(q.outcomes).length || (kind === 'lost' && q.lost));
+        const ps = arr(ctx.map?.pipelines).filter((q) => arr(q.outcomes).length || (kind === 'lost' && q.lost) || (kind === 'won' && wonStage(q)));
         if (!ps.length) return null;
-        return ps.reduce((n, q) => { const o = arr(q.outcomes).find((x) => x.kind === kind); return n + (Number(o ? o.count : kind === 'lost' ? obj(q.lost).total : 0) || 0); }, 0);
+        return ps.reduce((n, q) => {
+          const s = kind === 'won' && wonStage(q); if (s) return n + (Number(s.won.count_30d) || 0);
+          const o = arr(q.outcomes).find((x) => x.kind === kind); return n + (Number(o ? o.count : kind === 'lost' ? obj(q.lost).total : 0) || 0);
+        }, 0);
       };
       const value = arr(result.groups).length ? arr(result.groups).reduce((n, g) => n + (Number(g.value_cents) || 0), 0) : rows.reduce((n, r) => n + (Number(r.value_cents) || 0), 0);
       const days = rows.map((r) => r.days_in_stage).filter((d) => d != null && Number.isFinite(Number(d))).map(Number);
@@ -1804,7 +1886,8 @@
     words: svg(`${[0, 1, 2].map((i) => `<path d="M14 ${20 + i * 22}h4" stroke="currentColor" stroke-width="4" opacity=".7"/>${box(26, 16 + i * 22, 100 - i * 18, 8, .45)}`).join('')}`)
   };
   const thumb = (fallback) => (style) => THUMBS[style] || THUMBS[fallback];
-  registerWidget('pipeline', { title: T('ov_w_pipeline', 'Pipeline'), description: T('ov_d_pipeline', 'Where the rows are, stage by stage, and where they go next'), icon: 'fa-diagram-next', span: 12, minSpan: 6, thumbnail: thumb('board'), height: { grow: 2, min: 195 }, key: (ctx) => ctx.L('ov_key_in_pipeline', '{n} in the pipeline', { n: rowsKey(ctx).toLocaleString() }), styles: [{ id: 'board', label: T('ov_style_board', 'Board') }, { id: 'flowchart', label: T('ov_style_flowchart', 'Flowchart') }], defaultStyle: 'board', mount: mountPipeline, menu: (w) => w.style === 'flowchart' ? [] : [{ icon: 'fa-shapes', label: T('ov_legend', 'Legend'), run: openLegend }] });
+  registerWidget('pipeline', { title: T('ov_w_pipeline', 'Pipeline'), description: T('ov_d_pipeline', 'Where the rows are, stage by stage, and where they go next'), icon: 'fa-diagram-next', span: 12, minSpan: 6, thumbnail: thumb('board'), height: { grow: 2, min: 195 }, key: (ctx) => ctx.L('ov_key_in_pipeline', '{n} in the pipeline', { n: rowsKey(ctx).toLocaleString() }), styles: [{ id: 'board', label: T('ov_style_board', 'Board') }, { id: 'flowchart', label: T('ov_style_flowchart', 'Flowchart') }], defaultStyle: 'board', mount: mountPipeline,
+    settings: { fields: [{ key: 'options.open', type: 'select', label: T('ov_set_open', 'Open hand-offs'), default: 'right', options: [{ value: 'right', label: T('ov_open_right', 'To the right') }, { value: 'below', label: T('ov_open_below', 'Below') }] }] }, menu: (w) => w.style === 'flowchart' ? [] : [{ icon: 'fa-shapes', label: T('ov_legend', 'Legend'), run: openLegend }] });
   registerWidget('summary', { title: T('ov_w_summary', 'Summary'), description: T('ov_d_summary', 'The numbers for this view'), icon: 'fa-gauge-high', span: 6, minSpan: 3, thumbnail: thumb('stats'), height: { grow: 1, min: 110 }, key: (ctx) => ctx.L('ov_key_in_view', '{n} in this view', { n: rowsKey(ctx).toLocaleString() }), styles: [{ id: 'stats', label: T('ov_style_stats', 'Numbers') }], defaultStyle: 'stats',
     settings: { fields: [{ key: 'options.stats', type: 'list', label: T('ov_set_stats', 'Numbers to show'), choices: SUMMARY_STATS.map((s) => ({ value: s.id, label: s.label })) }] }, mount: mountSummary });
   registerWidget('list', { title: T('ov_w_list', 'List'), description: T('ov_d_list', 'The rows themselves; a stage you pick narrows it'), icon: 'fa-list', span: 6, minSpan: 3, thumbnail: thumb('compact'), height: { grow: 1, min: 110 }, key: (ctx) => ctx.L('ov_key_rows', '{n} rows', { n: rowsKey(ctx).toLocaleString() }), styles: [{ id: 'compact', label: T('ov_style_compact', 'Compact') }], defaultStyle: 'compact',

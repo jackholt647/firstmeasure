@@ -136,12 +136,15 @@ function withHandoffs(raw) {
   scope.exits.push({ from: scope.stages[0].id, to: { kind: 'lost', label: 'Lost' }, refs: ['test:marks-lost'], label: 'Lost' });
   if (!Number(scope.lost?.total)) scope.lost = { window_days: 30, total: 5, value_cents: 1250000, by_stage: [{ stage_id: scope.stages[0].id, count: 3 }, { stage_id: scope.stages[1].id, count: 2 }], reasons: [{ label: 'Went with another company', count: 3 }, { label: 'Price', count: 2 }], refs: [] };
   // Won and lost in the window, as the server counts them from the records (the Summary must show the same).
-  scope.outcomes = Array.isArray(scope.outcomes) ? scope.outcomes : [];
-  const last = scope.stages[scope.stages.length - 1].id;
-  for (const [kind, count] of [['won', 4], ['lost', 5]]) {
-    const o = scope.outcomes.find((x) => x.kind === kind);
-    if (o) { if (!Number(o.count)) o.count = count; } else scope.outcomes.push({ id: kind, kind, label: kind === 'won' ? 'Won' : 'Lost', count, value_cents: 0, from: kind === 'won' ? [last] : scope.stages.map((x) => x.id), auto_from: [], refs: [], automation_list: [], window_days: 30 });
-  }
+  // The won stage (Signed), as the server sends it: won_stage_id, `won` on that stage, no Won outcome, and Lost reached
+  // from the stages before it.
+  const signed = scope.stages[scope.stages.length - 1], before = scope.stages.slice(0, -1).map((x) => x.id);
+  scope.won_stage_id = signed.id;
+  signed.won = { count_30d: 4, value_cents: 0 };
+  scope.outcomes = (Array.isArray(scope.outcomes) ? scope.outcomes : []).filter((o) => o.kind !== 'won');
+  const lostOut = scope.outcomes.find((o) => o.kind === 'lost');
+  if (lostOut) Object.assign(lostOut, { count: Number(lostOut.count) || 5, from: before, auto_from: (lostOut.auto_from || []).filter((f) => before.includes(f)) });
+  else scope.outcomes.push({ id: 'lost', kind: 'lost', label: 'Lost', count: 5, value_cents: 0, from: before, auto_from: [], refs: [], automation_list: [], window_days: 30 });
   if (bigCounts) scope.stages.forEach((st, i) => { st.count = [150, 1240, 87, 312, 64, 9][i % 6]; st.value_cents = st.count * 1_450_000; st.avg_days_in_stage = 3 + i; st.automations = { total: 3 + i, by_topic: { messages: 2, tasks: 1 + i } }; });
   // A chain: Install hands off to Warranty, and Warranty back to the sales pipeline (already shown: a plain pill).
   const install = linked('test_install', 'Install', ['Order', 'Install', 'Inspect']), warranty = linked('test_warranty', 'Warranty', ['Registered', 'Claim']);
@@ -522,10 +525,10 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
     await page.waitForSelector(`${TILE} .crm-ov-bd`, { timeout: 20000 });
     await settle(page);
     // Summary's Won and Lost are the outcome boards' numbers.
-    await page.waitForSelector(`${TILE} .crm-ov-bd.is-outcome.is-won`, { timeout: 20000 });
+    await page.waitForSelector(`${TILE} .crm-ov-bd.is-won`, { timeout: 20000 });
     await settle(page);
     const ends = await page.evaluate((T) => {
-      const board = (kind) => document.querySelector(`${T} .crm-ov-bd.is-outcome.is-${kind} .crm-ov-bd-stats b .is-full`)?.textContent.trim();
+      const board = (kind) => kind === 'won' ? String(parseInt(document.querySelector(`${T} .crm-ov-bd.is-won .crm-ov-bd-won`)?.textContent || '', 10)) : document.querySelector(`${T} .crm-ov-bd.is-outcome.is-${kind} .crm-ov-bd-stats b .is-full`)?.textContent.trim();
       const stat = (re) => [...document.querySelectorAll('.fmd-tile[data-kind="summary"] .crm-ov-stat')].find((x) => re.test(x.querySelector('small').textContent))?.querySelector('b').textContent.trim();
       return { won: [board('won'), stat(/^Won/)], lost: [board('lost'), stat(/^Lost/)] };
     }, TILE);
@@ -540,14 +543,18 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
       const overlaps = [];
       for (let i = 0; i < boards.length; i++) for (let j = i + 1; j < boards.length; j++) if (hit(boards[i].r, boards[j].r)) overlaps.push(`${boards[i].id} x ${boards[j].id}`);
       const scroll = tile.querySelector('.crm-ov-scroll'), heads = [...tile.querySelectorAll('.crm-ov-arrows .crm-ov-bhead')].map((h) => h.dataset.to);
-      const outcomes = [...tile.querySelectorAll('.crm-ov-bseg[data-ov-level="0"] .is-outcomes > .crm-ov-bd')].map((el) => el.className.match(/is-(won|lost|cancelled|pipeline|field)/)?.[1]);
+      const outcomes = [...tile.querySelectorAll('.crm-ov-bseg[data-ov-level="0"] > .is-outcomes')].map((c) => [...c.children].map((el) => el.classList.contains('is-won') ? 'signed' : el.className.match(/is-(won|lost|cancelled|pipeline|field)/)?.[1]));
+      const last = [...tile.querySelectorAll('.crm-ov-bseg:not(.is-gone)')].pop(), lr = last && R(last), sr = R(scroll);
+      const signedToLost = [...tile.querySelectorAll('.crm-ov-arrows .crm-ov-bedge')].filter((p) => /lost$/.test(p.dataset.to) && String(p.dataset.from).split(' ').some((f) => f === tile.querySelector('.crm-ov-bd.is-won')?.dataset.ovBoard)).length;
       const rows = [...tile.querySelectorAll('.crm-ov-bd-row')];
       const spills = [...tile.querySelectorAll('.crm-ov-bseg:not(.is-gone) [data-ov-board]')].filter((el) => R(el).bottom > R(el.closest('.crm-ov-bseg')).bottom + 1).map((el) => el.dataset.ovBoard);
       return {
         spills, inner: scroll.scrollHeight - scroll.clientHeight, page: document.documentElement.scrollHeight - innerHeight, hidden: [...tile.querySelectorAll('.crm-ov-bseg:not(.is-gone)')].filter((s) => R(s).top < R(scroll).top - 1 || R(s).bottom > R(scroll).bottom + 1).length, wrapped: tile.querySelectorAll('.crm-ov-bseg.is-wrapped').length, narrowest: Math.round(Math.min(...boards.filter((b) => !b.src).map((b) => b.r.width))), overlaps, sideways: scroll.scrollWidth - scroll.clientWidth,
         outcomes, heads, rows: rows.length, marked: rows.filter((r) => r.querySelectorAll('.fam-mark').length === 2).length,
         segs: tile.querySelectorAll('.crm-ov-bseg:not(.is-gone)').length, tiles: tile.querySelectorAll('.crm-ov-stage').length,
-        seams: [...tile.querySelectorAll('.crm-ov-seam-label')].map((s) => s.textContent.trim()), carry: tile.querySelectorAll('.crm-ov-bedge.is-carry').length
+        seams: [...tile.querySelectorAll('.crm-ov-seam-label')].map((s) => s.textContent.trim()), carry: tile.querySelectorAll('.crm-ov-bedge.is-carry').length,
+        pageSideways: document.documentElement.scrollWidth - innerWidth, left: Math.round(scroll.scrollLeft), inView: !!lr && lr.left >= sr.left - 1 && (lr.right <= sr.right + 1 || lr.left <= sr.left + 80), signedToLost,
+        inset: parseFloat(tile.querySelector('.crm-ov-bseg[data-ov-level="0"]')?.style.paddingRight) || 0
       };
     });
     const closed = await report();
@@ -556,11 +563,14 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
     assert.equal(closed.tiles, 0, 'boards, not tiles, when they fit');
     assert.ok(closed.narrowest >= 150, `no stage or outcome board is narrower than BOARD_MIN: ${closed.narrowest}`);
     assert.deepEqual(closed.overlaps, [], 'no board overlaps another');
-    assert.ok(closed.sideways <= 1, 'no sideways scroll');
+    assert.ok(closed.sideways <= 1 && closed.pageSideways <= 0, 'no sideways scroll while it fits');
     assert.equal(closed.marked, closed.rows, 'every automation row has its two marks (when, then)');
-    // The hand-offs (reached only from the last stage) stack above Won and Lost (reached from every stage by the bus).
-    const firstBus = closed.outcomes.findIndex((k) => k === 'won' || k === 'lost');
-    assert.ok(firstBus > 0 && closed.outcomes.slice(0, firstBus).every((k) => k === 'pipeline') && closed.outcomes.includes('lost'), `outcomes stacked: ${closed.outcomes}`);
+    // Signed stands over Lost in one column (no Won board); the hand-offs are the column after it.
+    assert.deepEqual(closed.outcomes.length, 2, `two outcome columns: ${JSON.stringify(closed.outcomes)}`);
+    assert.deepEqual([closed.outcomes[0][0], closed.outcomes[0].includes('lost'), closed.outcomes[0].includes('won')], ['signed', true, false], `Signed over Lost: ${JSON.stringify(closed.outcomes)}`);
+    assert.ok(closed.outcomes[1].length >= 2 && closed.outcomes[1].every((k) => k === 'pipeline'), `hand-offs after Signed: ${JSON.stringify(closed.outcomes)}`);
+    assert.equal(closed.signedToLost, 0, 'no arrow from Signed to Lost');
+    assert.equal(closed.inset, 0, 'no line along the edge: no inset');
     // One head per destination for the buses: Lost and Won are reached from every stage, by one trunk each.
     const lostHeads = closed.heads.filter((to) => /^oc:[^~].*lost$/.test(to)).length;
     assert.equal(lostHeads, 1, `one arrowhead into Lost: ${closed.heads}`);
@@ -608,7 +618,7 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
     assert.deepEqual([opened.segs, opened.seams], [2, ['Install pipeline']], 'Install opened after Sales');
     assert.ok(opened.carry >= 1, 'the hand-off carries on into Install');
     assert.deepEqual(opened.overlaps, [], 'opened: no board overlaps another');
-    assert.ok(opened.narrowest >= 150 && opened.sideways <= 1, `opened: boards at least 150, no sideways scroll: ${opened.narrowest}`);
+    assert.ok(opened.narrowest >= 150 && opened.pageSideways <= 0 && opened.inView && opened.wrapped === 0, `opened to the right, in view, the page never sideways: ${JSON.stringify(opened)}`);
     assert.deepEqual(await idle(), { mutations: 0, running: 0 }, 'after the glide: no mutations, no animations');
     // Swapping slides one out and the other in, and leaves nothing behind.
     await page.locator(`${TILE} [data-ov-expand="0|pipeline:test_service"]`).click();
@@ -628,23 +638,59 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
     assert.equal((await report()).segs, 2);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
 
-    // Two rows (the hand-off wrapped below) share the height: no stack is cut or spills out of its level, both stay in
-    // view, and neither the widget nor the page scrolls (1600 is the room a 1920 screen leaves beside the sidebar).
-    for (const [w, h] of [[1600, 1080]]) {
+    // Narrower than the chain: it scrolls sideways inside the widget (never the page), boards stay at least 150 px, the
+    // levels keep one row, and opening scrolls the opened pipeline into view (1600 is the room a 1920 screen leaves
+    // beside the sidebar).
+    for (const [w, h] of [[1600, 1080], [1440, 900]]) {
       await page.setViewportSize({ width: w, height: h });
       await page.waitForTimeout(600);
+      await page.locator(`${TILE} [data-ov-expand="0|pipeline:test_install"]`).click();
+      await page.waitForTimeout(700);
+      await page.locator(`${TILE} [data-ov-expand="0|pipeline:test_install"]`).click();
+      await page.waitForTimeout(700);
+      await page.mouse.move(2, 2);
+      await page.waitForTimeout(200);
       const at = await report();
       await shotTile(page, `boards-${w}-open`);
-      assert.deepEqual([at.spills, at.overlaps, at.sideways <= 1, at.inner <= 1, at.hidden, at.page <= 0], [[], [], true, true, 0, true], `${w}x${h}, open: ${JSON.stringify(at)}`);
+      assert.deepEqual([at.segs, at.wrapped, at.sideways > 1, at.pageSideways <= 0, at.page <= 0, at.inView, at.left > 0, at.narrowest >= 150, at.spills, at.overlaps, at.inner <= 1], [2, 0, true, true, true, true, true, true, [], [], true], `${w}x${h}, open: ${JSON.stringify(at)}`);
+      assert.deepEqual(await idle(), { mutations: 0, running: 0 }, `${w}: settled`);
+      // Scrolling sideways moves the arrows with the boards and routes nothing again.
+      await page.mouse.move(2, 2);
+      const arrows = await page.locator(`${TILE} .crm-ov-arrows`).evaluate((svg) => svg.innerHTML.replace(/ is-hot/g, ''));
+      await page.locator(`${TILE} .crm-ov-boards-scroll`).evaluate((s) => { s.scrollLeft = 0; });
+      await page.waitForTimeout(200);
+      const after = await page.locator(`${TILE} .crm-ov-arrows`).evaluate((svg) => svg.innerHTML.replace(/ is-hot/g, ''));
+      { let i = 0; while (i < after.length && after[i] === arrows[i]) i++; assert.equal(after, arrows, `scrolling routes nothing again (at ${i}: ${arrows.slice(i - 40, i + 60)} | ${after.slice(i - 40, i + 60)})`); }
+      assert.equal(await page.locator(`${TILE} .crm-ov-boards-scroll.has-more-r`).count(), 1, 'a fade where there is more');
     }
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.waitForTimeout(600);
-    const two = await report();
-    await shotTile(page, 'boards-1440-open');
-    assert.deepEqual([two.segs, two.spills, two.overlaps, two.sideways <= 1, two.narrowest >= 150, two.inner <= 1, two.hidden, two.page <= 0], [2, [], [], true, true, true, 0, true], `1440, open: ${JSON.stringify(two)}`);
+    // Closing scrolls back.
+    await page.locator(`${TILE} [data-ov-expand="0|pipeline:test_install"]`).click();
+    await page.waitForTimeout(700);
+    assert.equal((await report()).segs, 1, 'closed again');
 
-    // Narrow: the boards do not fit at 150 px, so the widget draws the compact tiles (never squeezed, never sideways).
-    await page.setViewportSize({ width: 900, height: 900 });
+    // The "below" setting: the hand-off opens under its pipeline, the levels share the height (no scrolling up and down),
+    // and the line to it runs in an edge lane that moves the level inward only while it is there.
+    await page.setViewportSize({ width: 1600, height: 1080 });
+    await page.waitForTimeout(400);
+    await page.locator(`${TILE} [data-fmd-menu]`).click();
+    await page.locator('.fmd-menu [data-fmd-settings]').click();
+    await page.locator('.fmd-settings select').selectOption('below');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator(`${TILE} .crm-ov-boards.is-below`).count(), 1, 'below');
+    await page.locator(`${TILE} [data-ov-expand="0|pipeline:test_install"]`).click();
+    await page.waitForTimeout(700);
+    await page.mouse.move(2, 2);
+    await page.waitForTimeout(200);
+    const under = await report();
+    await shotTile(page, 'boards-1600-below');
+    assert.deepEqual([under.segs, under.wrapped, under.inner <= 1, under.hidden, under.page <= 0, under.spills, under.overlaps, under.carry >= 1, under.inset], [2, 1, true, 0, true, [], [], true, 14], `below: ${JSON.stringify(under)}`);
+    await page.locator(`${TILE} [data-ov-expand="0|pipeline:test_install"]`).click();
+    await page.waitForTimeout(700);
+    assert.equal((await report()).inset, 0, 'closed: no edge line, no inset');
+
+    // Narrow (a phone): the widget draws the compact tiles.
+    await page.setViewportSize({ width: 460, height: 900 });
     await page.waitForSelector(`${TILE} .crm-ov-stage`, { timeout: 5000 });
     const narrow = await report();
     assert.deepEqual([narrow.tiles > 0, narrow.narrowest === Infinity || Number.isNaN(narrow.narrowest) || narrow.narrowest >= 150, narrow.sideways <= 1], [true, true, true], `narrow: ${JSON.stringify(narrow)}`);

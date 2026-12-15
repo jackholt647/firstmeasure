@@ -20,10 +20,17 @@
  * then by the destination's height in its column (lower ones deeper), and in a gutter a lower destination's riser is
  * nearer its column: then no trunk crosses another trunk. A board's shoots leave its bottom with the deepest lane
  * leftmost. Boards in one column joined by an edge get a short vertical arrow.
+ *
+ * Edge lanes. Nothing is reserved along the outer edges by default: the last column sits flush with the widget. A line
+ * that must run along an outer edge (an opened hand-off going round to a level below) gets an edge lane:
+ * edgeInset(n) is the room n such lines need (EDGE, plus LANE per extra line), by which the columns move inward only
+ * while such a line exists, and carry({ from, to, index, under }) runs line `index` in its lane, never on a board's
+ * border or the widget's edge, straight down across the seam and then along its own lane `under` px above the level
+ * below.
  */
 (function(root){
   'use strict';
-  const LANE = 7, RISER = 6, R = 5;
+  const LANE = 7, RISER = 6, R = 5, EDGE = 14;
   const num = (v) => Math.round(v * 10) / 10;
 
   function plan(input){
@@ -149,6 +156,18 @@
     return { paths, heads };
   }
 
-  const api = Object.freeze({ plan, route, headPath, LANE, RISER });
+  /** The room n lines along an outer edge need: none without one. */
+  const edgeInset = (n) => n > 0 ? EDGE + (n - 1) * LANE : 0;
+  /** A line from `from`'s right side round the outer edge (lane `index`) and down into `to`, a board in a level below. */
+  function carry({ from, to, index = 0, under = 10 }){
+    const fy = (from.t + from.b) / 2, x = from.r + EDGE / 2 + index * LANE, y = to.t - under - index * LANE, cx = to.l + 24;
+    return {
+      x: num(x), y: num(y),
+      d: `M${num(from.r)},${num(fy)} H${num(x - R)} Q${num(x)},${num(fy)} ${num(x)},${num(fy + R)} V${num(y - R)} Q${num(x)},${num(y)} ${num(x - R)},${num(y)} H${num(cx + R)} Q${num(cx)},${num(y)} ${num(cx)},${num(y + R)} V${num(to.t - 1)}`,
+      head: head(cx, to.t, 'down')
+    };
+  }
+
+  const api = Object.freeze({ plan, route, headPath, edgeInset, carry, LANE, RISER, EDGE });
   root.FirstMateFlowRouter = api;
 })(typeof window !== 'undefined' ? window : globalThis);

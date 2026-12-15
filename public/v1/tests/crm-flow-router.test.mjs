@@ -119,3 +119,52 @@ test('route: boards in one column into one destination join one spine and one he
   assert.deepEqual(paths.map((p) => p.role), ['shoot', 'shoot', 'shoot', 'trunk']);
   assert.equal(paths[3].from, 's1 s2 s3');
 });
+
+test('edge lanes: no line along the edge reserves nothing; one reserves its lane and runs inside it', () => {
+  assert.equal(router.edgeInset(0), 0, 'no edge line, no inset: the last column sits flush');
+  assert.equal(router.edgeInset(1), router.EDGE);
+  assert.equal(router.edgeInset(2), router.EDGE + router.LANE);
+  // A hand-off board flush right in the level above, the first stage of the level below.
+  const boxes = { stage: { l: 0, t: 0, r: 150, b: 300 }, roofing: { l: 300, t: 0, r: 450, b: 40 }, gutters: { l: 300, t: 48, r: 450, b: 88 }, pre: { l: 0, t: 360, r: 150, b: 500 } };
+  const inset = router.edgeInset(1), edge = boxes.roofing.r + inset;
+  const c = router.carry({ from: boxes.roofing, to: boxes.pre });
+  const xs = Object.values(boxes).flatMap((b) => [b.l, b.r]);
+  assert.ok(c.x > boxes.roofing.r && c.x < edge, `inside its lane: ${c.x}`);
+  assert.equal(xs.includes(c.x), false, 'never on a board edge');
+  // Down past the hand-offs below it outside them, then along its own lane under the seam, into the board below.
+  for (const [x1, y1, x2, y2] of segments(c.d)) if (x1 === x2 && y2 - y1 > 20) assert.equal(x1, c.x);
+  assert.ok(c.y < boxes.pre.t && c.y > boxes.stage.b, `its run sits between the levels: ${c.y}`);
+  assert.deepEqual([c.head.x, c.head.y, c.head.dir], [boxes.pre.l + 24, boxes.pre.t, 'down']);
+});
+
+test('route: stages, then Signed over Lost, then the hand-offs from Signed', () => {
+  // Three full-height stages; Signed (a stage board) over Lost; three hand-offs stacked after them.
+  const boxes = {
+    s1: { l: 0, t: 0, r: 150, b: 300 }, s2: { l: 180, t: 0, r: 330, b: 300 }, s3: { l: 360, t: 0, r: 510, b: 300 },
+    signed: { l: 540, t: 0, r: 690, b: 230 }, lost: { l: 540, t: 238, r: 690, b: 300 },
+    roof: { l: 720, t: 0, r: 870, b: 44 }, gut: { l: 720, t: 52, r: 870, b: 96 }, sid: { l: 720, t: 104, r: 870, b: 148 }
+  };
+  const columns = [['s1'], ['s2'], ['s3'], ['signed', 'lost'], ['roof', 'gut', 'sid']];
+  const edges = [
+    { from: 's1', to: 's2', color: '#2' }, { from: 's2', to: 's3', color: '#3' }, { from: 's3', to: 'signed', color: '#g' },
+    ...['s1', 's2', 's3'].map((from) => ({ from, to: 'lost', color: '#l', weight: 'manual' })),
+    ...['roof', 'gut', 'sid'].map((to) => ({ from: 'signed', to, color: '#h', weight: 'auto' }))
+  ];
+  const plan = router.plan({ columns, edges });
+  assert.equal(plan.lanes, 1, 'only Lost takes the bus');
+  const floor = 300, { paths, heads } = router.route(plan, { boxes, floor: floor + 4 });
+  // One head per destination, each at its destination; none from Signed into Lost.
+  assert.deepEqual(heads.map((h) => h.to).sort(), ['gut', 'lost', 'roof', 's2', 's3', 'sid', 'signed']);
+  assert.equal(paths.filter((p) => p.to === 'lost' && p.from.split(' ').includes('signed')).length, 0);
+  for (const to of ['roof', 'gut', 'sid']) assert.deepEqual(paths.filter((p) => p.to === to).map((p) => [p.from, p.role]), [['signed', 'direct']]);
+  // No line to one destination crosses a line to another, and nothing runs through a board.
+  const lines = paths.filter((p) => p.role !== 'shoot').map((p) => ({ to: p.to, segs: segments(p.d) }));
+  for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) {
+    if (lines[i].to === lines[j].to) continue;
+    for (const a of lines[i].segs) for (const b of lines[j].segs) assert.equal(cross(a, b), false, `${lines[i].to} crosses ${lines[j].to}`);
+  }
+  const inside = (x, y, b) => x > b.l + 1 && x < b.r - 1 && y > b.t + 1 && y < b.b - 1;
+  for (const p of paths.filter((q) => q.role !== 'shoot')) for (const [x1, y1, x2, y2] of segments(p.d)) {
+    for (const [id, b] of Object.entries(boxes)) if (id !== p.to && !p.from.split(' ').includes(id)) assert.equal(inside((x1 + x2) / 2, (y1 + y2) / 2, b), false, `${p.to} line passes through ${id}`);
+  }
+});
