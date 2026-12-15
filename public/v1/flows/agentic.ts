@@ -41,6 +41,7 @@ import { createSharedThread, findSharedThread, sharedThreadLock } from "../assis
 
 export const AGENTIC_SUBJECT = "agentic-flow:";
 /** Who may open a blast's conversation: the send permission of the email run and the SMS broadcast (comms/blast.ts). */
+export const AUTOMATION_CONVERSATION_PERMISSION = "manage_company_settings|view_projects|manage_projects";
 const BLAST_SEND_PERMISSION = "send_comms|send_communications|manage_communications|manage_company_settings";
 const ID = /^[a-z0-9][a-z0-9_.:-]{0,159}$/i;
 
@@ -423,9 +424,10 @@ const safeJson = (value: unknown) => { try { return JSON.parse(String(value || "
 async function requireConversationAccess(ctx: PlatformAuthContext, flow: AgenticFlow, record: string) {
   if (flow.definition.agent?.widgets.some(w=>w.source==="social_post") && flow.definition.agent.subject==="none" &&
       personalParts(record)?.userId!==ctx.userId) throw forbidden("private_post_thread");
-  // The automation editor's conversation: the person's own, and only for those who may change automations.
+  // The automation editor's conversation: the person's own, for those who may change automations or see leads (read only:
+  // the fill tool needs manage_company_settings, automations/editor.ts).
   if (flow.definition.agent!.subject === "automation") {
-    if (!hasPermission(ctx, "manage_company_settings")) throw forbidden("permission_denied", "Company settings permission is required.");
+    if (!hasPermission(ctx, AUTOMATION_CONVERSATION_PERMISSION)) throw forbidden("permission_denied", "Project access is required.");
     if (record && !record.startsWith(`${ctx.userId}.`)) throw forbidden("permission_denied", "This conversation is someone else's.");
     return;
   }

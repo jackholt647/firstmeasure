@@ -2,10 +2,11 @@
  * The automation editor (docs/architecture/automation-editor.md): make or change ONE automation, with the agent on by
  * default. It is the agentic flow `automation_edit` (config library `flow_template/automation_edit`) played by the one flow
  * player (libraries/flows/agentic.js) with its host widget `automation`: beside the conversation when the editor's own box is
- * 720px or wider, in the conversation (`inChat`) when narrower, switching as the box changes. Without the assistant, without the flow, or for someone who may not change
- * automations, the same form is drawn alone.
+ * 720px or wider, in the conversation (`inChat`) when narrower, switching as the box changes. Without the assistant or without the flow, the same form is drawn
+ * alone, sized to it. Someone who may only look gets it read only, with the agent to explain it.
  *
  *   FirstMateAutomationEditor.open({ organizationId, branchId?, target, entry?, readOnly?, agent?, style?, onSaved?, onClose? })
+ *   (readOnly is not read: whether the person may change it is what the server's reads say.)
  *     -> { el, close() }          // a window over the page; a bottom tray when the overlay is narrow (container query)
  *   FirstMateAutomationEditor.mount(el, sameOptions) -> { destroy(), refresh() }   // in place, for embedding
  *
@@ -278,11 +279,13 @@
 .fmae-solo-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 .fmae-solo-head h2{margin:0;font-size:16px;flex:1}
 .fmae-sheet-body>.fmaf{flex:1;min-height:0}
+.fmae-sheet.is-solo{height:auto;max-height:92%}
 [data-ae-layout=side] .fmaf .fmaf-chips,[data-ae-layout=side] .fmaf .fma-wcard{display:none}  /* one widget, already beside the chat */
 @container fmae-overlay (min-width:720px){
   .fmae-frame{align-items:center;padding:24px}
   .fmae-sheet{width:min(1200px,92cqw);height:min(86cqh,calc(100% - 48px));border-radius:18px;box-shadow:0 24px 60px rgba(16,24,40,.3);padding-bottom:0}
   .fmae-grab{display:none}
+  .fmae-sheet.is-solo{width:min(640px,92cqw);height:auto;max-height:min(86cqh,calc(100% - 48px))}
 }
 `;
   function ensureStyles(){
@@ -305,7 +308,9 @@
       model: null, marks: null, templates: [], rules: [], rulesRevision: 0, presets: { triggers: [], automations: [] },
       mode: target.ref ? 'edit' : 'new', kind: 'crm', entry: options.entry ? clone(options.entry) : null, ref: text(target.ref),
       where: target.new_leads ? 'new_leads' : 'stage', templateId: text(target.scope_template_id), stageId: text(target.stage_id), original: null,
-      form: null, error: '', note: '', saving: false, ask: null, saved: false, readOnly: options.readOnly === true, destroyed: false, presetId: ''
+      // Read only is what the server says (its reads need manage_company_settings, as its saves), never the host's
+      // `readOnly`: a host's edit mode or guess must not lock out someone who may change it.
+      form: null, error: '', note: '', saving: false, ask: null, saved: false, readOnly: false, destroyed: false, presetId: ''
     };
     el.classList.add('fmae');
     if (options.compact === true) el.classList.add('is-compact');
@@ -335,7 +340,6 @@
     async function load(){
       const [model, marks] = await Promise.all([needModel(), needMarks().catch(() => null)]);
       state.model = model; state.marks = marks;
-      if (state.readOnly) { state.kind = 'readonly'; return; }
       // Someone who may not read automations sees what the host gave, read only.
       if (state.ref) {
         let detail;
@@ -646,7 +650,7 @@
         return {
           ae_mode: state.readOnly ? 'read_only' : state.mode, ae_where: cut(where), ae_template_id: cut(state.where === 'stage' ? state.templateId : ''), ae_stage_id: cut(state.stageId), ae_ref: cut(state.ref),
           ae_stage_ids: cut(stages().map((s) => `${text(s.id)}=${text(s.title)}`).join(', ')),
-          ae_draft: cut(state.form && state.kind === 'crm' ? `${text(state.form.title)}: ${state.model.describeAutomation(state.form, state.where).join(' ')}` : text(state.entry?.words?.summary || state.entry?.title)),
+          ae_draft: cut(state.form && state.kind === 'crm' ? `${text(state.form.title)}: ${state.model.describeAutomation(state.form, state.where).join(' ')}` : [text(state.entry?.title), text(state.entry?.words?.summary) || [text(state.entry?.words?.when || state.entry?.when), ...arr(state.entry?.words?.then || state.entry?.then).map(text)].filter(Boolean).join('. ')].filter(Boolean).join(': ')),
           ae_presets: cut(state.presets.automations.map((p) => text(p.title)).join(', '))
         };
       },
@@ -741,7 +745,7 @@
     const branchId = text(options.branchId) || 'default';
     const sourceId = text(obj(options.target).source_id);
     const state = { model: null, templates: [], fields: [], rules: [], source: { id: sourceId, name: '' }, revision: 0, routingOn: true, read: null,
-      draft: null, original: '', advanced: false, readOnly: options.readOnly === true, denied: false, ask: null, note: '', error: '', saving: false, saved: false, destroyed: false };
+      draft: null, original: '', advanced: false, readOnly: false, denied: false, ask: null, note: '', error: '', saving: false, saved: false, destroyed: false };
     Object.assign(state, { picking: null, openRule: null, moreFields: false });
     el.classList.add('fmae', 'is-routing');
     if (options.compact === true) el.classList.add('is-compact');
@@ -1053,6 +1057,8 @@
     const routing = !!text(target.source_id);
     const makeForm = (host, extra) => routing ? createRoutingForm(host, options) : createForm(host, options, extra);
     const solo = (headed) => {
+      // The form alone is as tall as it is (a window, or the tray), never a near-empty full-size window.
+      el.closest('.fmae-sheet')?.classList.add('is-solo');
       const box = document.createElement('div');
       box.className = 'fmae-solo';
       if (headed) box.innerHTML = `<div class="fmae-solo-head"><h2>${esc(routing ? L('ae_r_heading', 'Lead routing') : text(target.ref) ? L('ae_title_edit', 'Automation') : L('ae_title_new', 'New automation'))}</h2>${close ? `<button type="button" class="fmae-btn is-ghost" data-ae-close aria-label="${esc(L('ae_close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : ''}</div>`;
@@ -1078,7 +1084,8 @@
       const key = keyOf(target);
       // The agent's conversation is asked for by the player itself (no question first): if it cannot open, the form alone.
       // Lead routing has no conversation of its own: the page's assistant fills it (source_routing_fill).
-      const wantAgent = !routing && options.agent !== false && options.readOnly !== true && !!root.PlatformAssistant?.workspace && !!root.PlatformAPI?.request;
+      // Also for someone who may only look: the agent explains it (its fill tool is refused there, server and form).
+      const wantAgent = !routing && options.agent !== false && !!root.PlatformAssistant?.workspace && !!root.PlatformAPI?.request;
       if (!wantAgent) { if (!destroyed) solo(inSheet); return; }
       const Flow = root.FirstMateAgenticFlow?.open ? root.FirstMateAgenticFlow : await needPlayer().catch(() => null);
       if (!Flow || destroyed) { if (!destroyed) solo(inSheet); return; }
@@ -1093,6 +1100,7 @@
         el.dataset.aeLayout = wide ? 'side' : 'chat';
         // Wide (the box's own width, docs/architecture/automation-editor.md): the conversation on one side and the form
         // on the other, the form shown from the start. Narrow: the form in the conversation, as on a phone.
+        el.closest('.fmae-sheet')?.classList.remove('is-solo');
         player = Flow.open(el, {
           orgId, flowId: FLOW_ID, subject: { automation_key: key }, inChat: !wide, phone: !wide, ...(wide ? { open: WIDGET } : {}),
           // Fast open: the opening line and the form with the window, the conversation behind them (one after another).

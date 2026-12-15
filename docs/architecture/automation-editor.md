@@ -143,14 +143,23 @@ second matcher and nothing in the engine changed.
 apply to the N leads already in this pipeline?" with No as the default. Yes
 saves with `apply_to_instances: "open"`.
 
-**Read-only.** When the inventory answers 401 or 403 the form is read-only and
-the agent is not offered.
+**Read-only is what the server says.** The editor's reads need
+`manage_company_settings`, as its saves do: when they answer 401 or 403 the form
+is read-only (what the host passed, its controls gone, "Changing it needs company
+settings access"). A host's `readOnly` is not read: a host's edit mode or guess
+must never lock out someone who may change it (an Overview with edit mode off
+opened an admin read-only). Read-only is the same window with the agent beside
+it, which explains the automation and answers questions; `automation_editor_fill`
+refuses a read-only editor (`ae_mode: read_only`) and needs
+`manage_company_settings` anyway. Without the agent the form alone is a window
+sized to it (`.fmae-sheet.is-solo`), never a near-empty full-size one.
 
 ## The agent
 
 The conversation subject kind is `automation`: the record is
 `<userId>.<key>`, so a conversation is the person's own, never shared, and needs
-`manage_company_settings`. `agentic_flow_start` refuses this flow: it is opened
+`manage_company_settings`, or `view_projects`/`manage_projects` to ask about one
+read only (`AUTOMATION_CONVERSATION_PERMISSION`, `flows/agentic.ts`). `agentic_flow_start` refuses this flow: it is opened
 only from an automation.
 
 The agent is the shared assistant with one extra tool,

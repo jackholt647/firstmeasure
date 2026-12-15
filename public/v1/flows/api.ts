@@ -96,7 +96,7 @@ export const registerFlowsApi: FastifyPluginAsync = async (app) => {
     // `switch` (GP-390): the carried conversation switched to another document flow, so it takes that flow's title.
     const input = z.object({ document_id: z.string().trim().max(160).optional(), project_id: z.string().trim().max(160).optional(), contact_id: z.string().trim().max(160).optional(), form_id: z.string().trim().max(160).optional(), automation_key: z.string().trim().max(120).optional(), blast_key: z.string().trim().max(120).optional(), continue_thread: z.string().trim().max(160).optional(), reopen: z.boolean().optional(), restart: z.boolean().optional(), switch: z.boolean().optional() }).strict().parse(request.body ?? {});
     const ctx = await auth(request);
-    const { ensureAgenticFlowConversation } = await import("./agentic.js");
+    const { ensureAgenticFlowConversation, AUTOMATION_CONVERSATION_PERMISSION } = await import("./agentic.js");
     if (input.document_id) {
       // The document must be one the person may see (its department), as the documents routes check.
       const [{ readDocumentInstance }, { requireDocumentDepartmentAccess }] = await Promise.all([import("../documents/storage.js"), import("../documents/service.js")]);
@@ -109,8 +109,9 @@ export const registerFlowsApi: FastifyPluginAsync = async (app) => {
       if (!hasPermission(ctx, "manage_company_settings")) throw forbidden("permission_denied", "Company settings permission is required.");
       await (await import("../forms/service.js")).getForm(ctx, input.form_id);
     }
-    // The automation editor's (automation-editor.md): whoever may change the company's automations.
-    if (input.automation_key && !hasPermission(ctx, "manage_company_settings")) throw forbidden("permission_denied", "Company settings permission is required.");
+    // The automation editor's (automation-editor.md): whoever may change the company's automations, and whoever may see
+    // leads, to ask about one read only (its fill tool needs manage_company_settings and refuses a read-only editor).
+    if (input.automation_key && !hasPermission(ctx, AUTOMATION_CONVERSATION_PERMISSION)) throw forbidden("permission_denied", "Project access is required.");
     // A blast's (blasts.md): whoever may send messages to customers.
     if (input.blast_key && !hasPermission(ctx, "send_comms|send_communications|manage_communications|manage_company_settings")) throw forbidden("permission_denied", "Permission to send messages to customers is required.");
     const { restart, ...about } = input;

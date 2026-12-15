@@ -84,7 +84,9 @@ const compactEditor = (run: AgentRun) => {
   const editor = asObject(asObject(run.input?.ui_context).automation_editor);
   return editor.ae_compact === true && ["new", "edit"].includes(cleanText(editor.ae_mode));
 };
-const inEditor = (run: AgentRun) => inFlow(run) || compactEditor(run);
+/** The editor in the flow says read_only when the person may only look (or a host showed it so): never filled then. */
+const readOnlyFlow = (run: AgentRun) => cleanText(asObject(run.input?.ui_context).ae_mode) === "read_only";
+const inEditor = (run: AgentRun) => (inFlow(run) && !readOnlyFlow(run)) || compactEditor(run);
 
 const actionSchema = { type: "object", properties: {
   type: { type: "string", enum: [...DRAFT_ACTION_TYPES], description: "text: a text to the customer; email: an email to the customer; call_list: add the lead to a call list; todo: a to-do for the team." },
@@ -132,7 +134,7 @@ registerAgenticContext(AUTOMATION_EDIT_FLOW_ID, async (_ctx, about) => {
   const key = cleanText(about.automation_key);
   return `${automationEditorInstructions}
 ${key.startsWith("A-") ? `This conversation is about the automation ${key}: read it with automations_get before changing it.` : "This conversation makes a new automation."}
-The editor's ui_context says where it is: ae_mode (new, edit or read_only), ae_where (pipeline and stage, in words), ae_template_id, ae_stage_id, ae_stage_ids (the pipeline's stages, id=title), ae_ref, ae_draft (the form now, in words) and ae_presets (the preset automations it offers, by title). In read_only mode explain it and do not fill.`;
+The editor's ui_context says where it is: ae_mode (new, edit or read_only), ae_where (pipeline and stage, in words), ae_template_id, ae_stage_id, ae_stage_ids (the pipeline's stages, id=title), ae_ref, ae_draft (the form now, in words) and ae_presets (the preset automations it offers, by title). In read_only mode (the person may look but not change automations) explain it and answer their questions from ae_draft and ae_where; do not fill it, do not offer to change it, and say that changing it needs company settings access.`;
 });
 
 /** For tests and the inventory: the widget's render of a reply, if any. */
