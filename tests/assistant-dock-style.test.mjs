@@ -97,3 +97,13 @@ test('the Full Screen pill sits at the bottom right of the greeting\'s replies, 
   assert.match(SOURCE, /\.fma-drawer\[data-fma-opener-shown\] \.fma-composer\{border-top:0;\}/);
   assert.doesNotMatch(SOURCE, /\.fma-opener-last>\.fma-large-pill\{margin-left:0;\}/);
 });
+
+// GP-651: a dropdown opened beside the docked column (the CRM's view picker, its "…" menu) drew under it. The column
+// sits just over the page it is beside (z-index 0, after the panels) and under anything an app lays over that page
+// with a z-index of its own; only over a map (float, fade) does it rise above the content.
+test('app menus open over the docked column, not under it', () => {
+  assert.match(SOURCE, /\.fma-drawer\.fma-docked\{position:absolute;z-index:0;/);
+  assert.match(SOURCE, /\.fma-drawer\.fma-docked:is\(\[data-edge=float\],\[data-edge=fade\]\)\{z-index:60;\}/);
+  // The column comes after the tab panels, so at z-index 0 it is still over their own (unstacked) content.
+  assert.match(SOURCE, /host\.append\(els\.drawer\);/);
+});
