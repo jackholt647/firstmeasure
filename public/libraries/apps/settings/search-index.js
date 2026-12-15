@@ -4,7 +4,7 @@ window.FirstMateSettingsIndex = {
   "inputs": [
     [
       "libraries/apps/settings/company.js",
-      "6bcb16090d2bbcb748e4545487ca3a7efef485fd5b72392da634f54de1bd88c4"
+      "75eb447dfff47910a2cd47594455d432723ca6e49c7c975181ba95338baf7578"
     ],
     [
       "libraries/appointment-booking/settings.js",
@@ -111,6 +111,10 @@ window.FirstMateSettingsIndex = {
       "be49258db4549165a24e1e70b91d5c9fd0c02dbf7200d4ec6cde543746c8a4d9"
     ],
     [
+      "libraries/apps/settings/api-agents.js",
+      "0ce97b5c82347b32eb74eeb88a1b927ba1f547340ce7438ae64c0498418555ad"
+    ],
+    [
       "libraries/apps/settings/automations.js",
       "8fce3b4ef53d691033546ac7770ffbb4646af4a0fae49b620050614b2b3bafc2"
     ],
@@ -124,7 +128,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/connections.js",
-      "e23481f21acc3fd1cfd9aafe848afc67ae8509272e44b7224300cc5cb8e06d7e"
+      "72563286909f9ee8b7fe0c4b0c9d3ec4c4c7fb39e225b1ab01b1941402dff5cb"
     ],
     [
       "libraries/apps/settings/contacts.js",
@@ -208,6 +212,15 @@ window.FirstMateSettingsIndex = {
     ]
   ],
   "entries": [
+    {
+      "section": "api_access",
+      "tab": "API & agents",
+      "title": "API & agents",
+      "description": "Connect your own AI agents and programs to FirstMate.",
+      "view": "",
+      "kind": "section",
+      "selector": ""
+    },
     {
       "section": "app_download",
       "tab": "App download",
@@ -2441,6 +2454,16 @@ window.FirstMateSettingsIndex = {
     {
       "section": "connections",
       "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "All day",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"allDay\"]"
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
       "view": "assistant",
       "source": "libraries/apps/settings/connections.js",
       "title": "Assistant",
@@ -2457,6 +2480,16 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "heading",
       "selector": ""
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Branches",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"branches\"]"
     },
     {
       "section": "connections",
@@ -2502,10 +2535,40 @@ window.FirstMateSettingsIndex = {
       "tab": "Connections",
       "view": "",
       "source": "libraries/apps/settings/connections.js",
+      "title": "Customer changes",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"send\\.customers\"]"
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Customers already in QuickBooks",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
       "title": "Display name",
       "description": "",
       "kind": "control",
       "selector": "[data-name=\"\"]"
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Ends",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"end\"]"
     },
     {
       "section": "connections",
@@ -2526,6 +2589,36 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": "[data-lsa-customer=\"\"]"
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Google Calendar",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Invoice lines go to item",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"items\\.sales\"]"
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Invoices",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"send\\.invoices\"]"
     },
     {
       "section": "connections",
@@ -2572,7 +2665,107 @@ window.FirstMateSettingsIndex = {
       "tab": "Connections",
       "view": "",
       "source": "libraries/apps/settings/connections.js",
+      "title": "Needs attention",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Notes",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"description\"]"
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Payments",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"send\\.payments\"]"
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Payments are deposited to",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"accounts\\.deposit\"]"
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Payments entered in QuickBooks",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"paymentsFromQuickBooks\"]"
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Processing fees are recorded to",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"accounts\\.fees\"]"
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Processor deposits and fees",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"send\\.deposits\"]"
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Processor payouts arrive in",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"accounts\\.bank\"]"
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Projects",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"projects\"]"
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
       "title": "Published data",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "QuickBooks Online",
       "description": "",
       "kind": "heading",
       "selector": ""
@@ -2602,7 +2795,77 @@ window.FirstMateSettingsIndex = {
       "tab": "Connections",
       "view": "",
       "source": "libraries/apps/settings/connections.js",
+      "title": "Recent notes",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
       "title": "Recent runs",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Refunds",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"send\\.refunds\"]"
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Refunds are paid from",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"accounts\\.refunds\"]"
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Sales tax",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"tax\"]"
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Sales tax lines go to item",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"items\\.tax\"]"
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Send records dated on or after",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"startDate\"]"
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Setup",
       "description": "",
       "kind": "heading",
       "selector": ""
@@ -2632,10 +2895,50 @@ window.FirstMateSettingsIndex = {
       "tab": "Connections",
       "view": "",
       "source": "libraries/apps/settings/connections.js",
+      "title": "Starts",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"start\"]"
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
       "title": "Tell Google when a lead is won or lost",
       "description": "Sends Google's lead feedback once per lead when its opportunity is won (booked) or lost. Only outcomes after you turn this on are sent.",
       "kind": "control",
       "selector": "[data-lsa-feedbackfm_dynamic=\"\"]"
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "The sample calendar, as Google shows it",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "The sample company's books",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "Title",
+      "description": "",
+      "kind": "control",
+      "selector": "[name=\"summary\"]"
     },
     {
       "section": "connections",
@@ -2656,6 +2959,16 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": ""
+    },
+    {
+      "section": "connections",
+      "tab": "Connections",
+      "view": "",
+      "source": "libraries/apps/settings/connections.js",
+      "title": "What goes to Google",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-gcal-events=\"\"]"
     },
     {
       "section": "connections",
