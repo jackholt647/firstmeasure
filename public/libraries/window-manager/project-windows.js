@@ -547,7 +547,7 @@
   }
   function reloadWindow(record){
     showOpening(record);
-    record.api=null;record.childAttached=false;record.projectRead=null;record.routeMirrorReady=false;record.started=Date.now();
+    record.api=null;record.childAttached=false;record.childChrome=null;record.projectRead=null;record.routeMirrorReady=false;record.started=Date.now();
     const url=new URL(root.location.href);url.search='';url.hash='';url.searchParams.set('projectWindow',record.token);
     // replace() keeps the reload out of the page's history (Back would otherwise step through the frame).
     try{record.frame.contentWindow.location.replace(url.href);}catch(_){record.frame.src=url.href;}
@@ -644,7 +644,11 @@
       // A reload puts the window back where it was (GP-148).
       restoreKey:()=>record.projectId ? 'project:'+record.projectId : ''
     };
-    if(record.controller)record.controller.rebindChrome(controllerOptions);
+    // The child's header is hidden until setVisible(true): while the opening shell shows, the window's controls (its
+    // close X above all) stay in the opening header, so a window that is still loading can be closed at once (GP-653).
+    const loadingChrome=()=>({header:record.loading.querySelector('header'),title:record.loading.querySelector('.fm-project-loading-title'),controlsHost:record.loading.querySelector('.r-window-bar-actions')});
+    if(!loadingShell)record.childChrome={header:options.header,title:options.title,controlsHost:options.controlsHost};
+    if(record.controller)record.controller.rebindChrome(record.shellVisible ? controllerOptions : {...controllerOptions,...loadingChrome()});
     else{
       record.controller=root.FirstMateWindows.attach(controllerOptions);
       // The document's own opening mode must not undo it.
@@ -662,7 +666,9 @@
           // refreshes must not put the portal's boot cover above it.
           child.document.body.classList.remove('platform-booting');
           child.document.getElementById('fmPlatformBootCover')?.remove();
-          record.shellVisible=true;record.priorityHeaderAbort?.abort();record.loading.remove();
+          record.shellVisible=true;record.priorityHeaderAbort?.abort();
+          if(record.childChrome)record.controller.rebindChrome(record.childChrome);
+          record.loading.remove();
           child.FirstMateWindowShell?.revealTabs?.(child.document.getElementById('rProjectViewerTabs'),record.openingTabIds);
         }
         record.controller.setVisible(value);placement(record.controller.state);
