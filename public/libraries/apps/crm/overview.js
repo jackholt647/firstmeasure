@@ -480,6 +480,19 @@
 .crm-ov-pipeline .crm-ov-bd.is-pending{transition:none}
 .crm-ov-ask{position:absolute;z-index:30;display:flex;flex-direction:column;gap:10px;padding:12px;font-size:12.5px;color:var(--fm-text,#101828);background:var(--fm-surface,#fff);border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:12px;box-shadow:0 16px 40px rgba(16,24,40,.18);animation:crm-ov-fade-in .15s ease-out both}
 .crm-ov-ask h4{margin:0;font-size:13px;font-weight:800}
+.crm-ov-ask [data-ov-rm-body]{display:flex;flex-direction:column;gap:8px;max-height:min(440px,60vh);overflow:auto}
+.crm-ov-rm-sec{margin:0;padding:8px 10px;border:1px solid var(--crm-line,#eaecf0);border-left:3px solid var(--fm-warning,#f79009);border-radius:9px;display:flex;flex-direction:column;gap:4px}
+.crm-ov-rm-sec.is-done{border-left-color:var(--fm-success,#12b76a)}
+.crm-ov-rm-sec legend{padding:0 4px;margin-left:-4px;font-weight:800;font-size:12px;color:var(--fm-text,#101828)}
+.crm-ov-rm-opt{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:2px 0;cursor:pointer}
+.crm-ov-rm-opt select,.crm-ov-rm-pick select,.crm-ov-rm-opt input[type=text]{flex:1 1 140px;min-width:0;height:28px;font:inherit;font-size:12px;padding:0 6px;border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:7px;background:var(--fm-surface,#fff);color:inherit}
+.crm-ov-rm-names,.crm-ov-rm-note{margin:0;font-size:11.5px;color:var(--crm-muted,#667085)}
+.crm-ov-rm-picks{flex-basis:100%;display:flex;flex-direction:column;gap:4px;padding-left:22px}
+.crm-ov-rm-pick{display:flex;align-items:center;gap:6px;font-weight:700}
+.crm-ov-rm-pick span{font-weight:500;color:var(--crm-muted,#667085)}
+.crm-ov-rm-warn{padding:8px 10px;border-radius:9px;background:var(--fm-warning-soft,#fffaeb);color:var(--fm-warning-text,#93370d);display:flex;flex-direction:column;gap:4px}
+.crm-ov-rm-warn p{margin:0;color:inherit}
+.crm-ov-rm-warn i{margin-right:6px}
 .crm-ov-toast{position:fixed;z-index:2147483000;left:50%;bottom:24px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;max-width:min(520px,calc(100vw - 24px));padding:9px 10px 9px 14px;font-size:13px;font-weight:600;color:var(--fm-surface,#fff);background:var(--fm-text,#101828);border-radius:10px;box-shadow:0 12px 32px rgba(16,24,40,.28);animation:crm-ov-toast-in .15s ease-out both}
 @keyframes crm-ov-toast-in{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){.crm-ov-toast{animation:none}}
@@ -2245,47 +2258,132 @@
     }
     function reread(){ glideNext = true; return Promise.resolve(ctx.reloadMap?.()); }
     /** A small panel by the control: the dashboard's popover (a tray on a phone, through the same layer). */
-    function ask(anchor, html, wire){
+    function ask(anchor, html, wire, width = 300){
       const el = document.createElement('div'); el.className = 'crm-ov-ask'; el.innerHTML = html;
       return new Promise((resolve) => {
         let done = false;
         const finish = (v) => { if (done) return; done = true; pop?.close?.(); resolve(v); };
-        const pop = window.FirstMateDashboard?.popover?.(anchor, el, { tray: () => phoneMode, width: 300, from: host, placement: 'below', align: 'center', bounds: boundsOf(host), onClose: () => finish(null) });
+        const pop = window.FirstMateDashboard?.popover?.(anchor, el, { tray: () => phoneMode, width, from: host, placement: 'below', align: 'center', bounds: boundsOf(host), onClose: () => finish(null) });
         if (!pop) { resolve(null); return; }
         wire(el, finish);
       });
     }
     /**
-     * Removing a stage: a confirmation by its remove control, then "Also apply to the N leads…" when there are any
-     * (No unless ticked), then the write; an error is said in plain words in the same panel.
+     * Removing a stage (Jack, 2026-12-15; docs/architecture/crm-overview.md "Removing a stage"): the panel by the menu
+     * reads what the stage holds (`GET …/stages/:id/impact`) and asks only what it needs: where its leads go (another
+     * stage, stay where they are, or lost), what happens to its automations (move or delete), what else sends leads to it
+     * (point it elsewhere or delete), and what the stages after it follow (as before it, or picked). Other places that
+     * name it are warnings (a view of the person's own can be updated). Remove stays off until every needed choice is
+     * made. With nothing affected it is the plain confirmation. The leads question ("also apply to the N leads already
+     * in this pipeline") is the same as for every edit.
      */
     function askRemove(anchor, k, id){
       const L = ctx.L, esc = escHtml, p = levels()[k]?.p, s = stageById(p || {}, id), template = text(p?.template_id); if (!s || !template) return;
-      const n = leadCount(template);
-      const actions = (no, yes, cls = 'is-danger') => `<div class="crm-ov-ask-actions"><button type="button" data-ov-ask-no>${esc(no)}</button><button type="button" class="${cls}" data-ov-ask-yes>${esc(yes)}</button></div>`;
-      ask(anchor, `<h4>${esc(L('ov_remove_title', 'Remove {name}?', { name: s.title }))}</h4><p>${esc(L('ov_remove_body', 'The stage leaves this pipeline, with the automations that act in it.'))}</p><div data-ov-ask-leads></div>${actions(L('ov_cancel', 'Cancel'), L('ov_remove', 'Remove'))}`, (el, finish) => {
-        const yes = el.querySelector('[data-ov-ask-yes]'), leads = el.querySelector('[data-ov-ask-leads]');
+      const n = leadCount(template), bareId = text(id).startsWith(`${template}:`) ? text(id).slice(template.length + 1) : text(id);
+      const others = arr(p.stages).filter((x) => x.id !== s.id && !x.draft);
+      const bareOf = (sid) => text(sid).startsWith(`${template}:`) ? text(sid).slice(template.length + 1) : text(sid);
+      const stageOptions = (pick) => others.map((x) => `<option value="${esc(bareOf(x.id))}"${bareOf(x.id) === pick ? ' selected' : ''}>${esc(x.title)}</option>`).join('');
+      const actions = `<div class="crm-ov-ask-actions"><button type="button" data-ov-ask-no>${esc(L('ov_cancel', 'Cancel'))}</button><button type="button" class="is-danger" data-ov-ask-yes>${esc(L('ov_remove', 'Remove'))}</button></div>`;
+      ask(anchor, `<h4>${esc(L('ov_remove_title', 'Remove {name}?', { name: s.title }))}</h4><div data-ov-rm-body><p class="crm-ov-ask-wait"><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i> ${esc(L('ov_rm_reading', 'Checking what this stage holds…'))}</p></div><div data-ov-ask-leads></div>${actions}`, (el, finish) => {
+        const yes = el.querySelector('[data-ov-ask-yes]'), body = el.querySelector('[data-ov-rm-body]'), leads = el.querySelector('[data-ov-ask-leads]');
+        let impact = null;
         yes.disabled = true;
-        leads.innerHTML = `<p class="crm-ov-ask-wait"><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i> ${esc(L('ov_apply_counting', 'Checking the leads in this pipeline…'))}</p>`;
-        Promise.resolve(n).then((count) => {
-          leads.innerHTML = count ? `<label><input type="checkbox" data-ov-ask-apply><span>${esc(L('ov_apply_existing', 'Apply to the {n} leads already here', { n: count }))}</span></label>` : '';
-          yes.disabled = false;
+        const prev = arr(p.edges).find((e) => e.to === s.id)?.from, next = arr(p.edges).find((e) => e.from === s.id && stageById(p, e.to))?.to;
+        const fallback = bareOf(prev || next || others[0]?.id || '');
+        const radio = (group, value, label, extra = '') => `<label class="crm-ov-rm-opt"><input type="radio" name="ov-rm-${group}" value="${value}"><span>${esc(label)}</span>${extra}</label>`;
+        const section = (key, title, inner) => `<fieldset class="crm-ov-rm-sec" data-ov-rm="${key}"><legend>${esc(title)}</legend>${inner}</fieldset>`;
+        const draw = (im) => {
+          impact = im; const parts = [], needs = arr(im.needs_choices);
+          if (im.last_stage) { body.innerHTML = `<p class="crm-ov-ask-err" role="alert">${esc(L('ov_err_last', 'A pipeline needs at least one stage.'))}</p>`; return; }
+          const lc = Number(obj(im.leads).count) || 0, ac = Number(obj(im.automations).count) || 0, ic = Number(obj(im.inbound).count) || 0;
+          if (needs.includes('leads') || lc) {
+            const opts = arr(obj(im.leads).options);
+            parts.push(section('leads', (lc === 1 ? L('ov_rm_leads_one', '1 lead is in this stage') : L('ov_rm_leads', '{n} leads are in this stage', { n: lc })),
+              (opts.includes('move') ? radio('leads', 'move', L('ov_rm_leads_move', 'Move them to'), `<select data-ov-rm-to="leads">${stageOptions(fallback)}</select>`) : '')
+              + (opts.includes('leave') ? radio('leads', 'leave', L('ov_rm_leads_leave', 'Leave them where they are')) : '')
+              + (opts.includes('lost') ? radio('leads', 'lost', L('ov_rm_leads_lost', 'Mark them lost'), `<input type="text" data-ov-rm-reason placeholder="${esc(L('ov_rm_reason', 'Reason'))}" maxlength="500">`) : '')));
+          }
+          if (needs.includes('automations') || ac) {
+            const names = arr(obj(im.automations).items).slice(0, 4).map((a) => text(a.title)).filter(Boolean);
+            parts.push(section('automations', (ac === 1 ? L('ov_rm_autos_one', '1 automation acts in this stage') : L('ov_rm_autos', '{n} automations act in this stage', { n: ac })),
+              (names.length ? `<p class="crm-ov-rm-names">${esc(names.join(' · '))}${ac > names.length ? ' …' : ''}</p>` : '')
+              + radio('automations', 'move', L('ov_rm_autos_move', 'Move them to'), `<select data-ov-rm-to="automations">${stageOptions(fallback)}</select>`)
+              + radio('automations', 'delete', L('ov_rm_autos_delete', 'Delete them'))));
+          }
+          if (needs.includes('inbound') || ic) {
+            const names = arr(obj(im.inbound).items).slice(0, 4).map((x) => text(x.template_name) ? `${text(x.title)} (${text(x.template_name)})` : text(x.title)).filter(Boolean);
+            parts.push(section('inbound', (ic === 1 ? L('ov_rm_inbound_one', '1 other thing sends leads to this stage') : L('ov_rm_inbound', '{n} other things send leads to this stage', { n: ic })),
+              (names.length ? `<p class="crm-ov-rm-names">${esc(names.join(' · '))}${ic > names.length ? ' …' : ''}</p>` : '')
+              + radio('inbound', 'retarget', L('ov_rm_inbound_retarget', 'Send them to'), `<select data-ov-rm-to="inbound">${stageOptions(fallback)}</select>`)
+              + radio('inbound', 'delete', L('ov_rm_inbound_delete', 'Delete them'))));
+          }
+          const out = arr(obj(im.arrows).out), reconnect = arr(obj(im.arrows).reconnect);
+          if (out.length) {
+            const follows = (deps) => deps.length ? deps.map((d) => text(stageById(p, d)?.title || stageById(p, `${template}:${d}`)?.title || others.find((x) => bareOf(x.id) === d)?.title) || d).join(', ') : L('ov_rm_start', 'the start of the pipeline');
+            const picks = out.map((o) => { const now = arr(reconnect.find((r) => r.stage_id === o.stage_id)?.depends_on)[0] || ''; return `<label class="crm-ov-rm-pick">${esc(o.title)} <span>${esc(L('ov_rm_follows', 'follows'))}</span><select data-ov-rm-dep="${esc(o.stage_id)}"><option value="">${esc(L('ov_rm_start', 'the start of the pipeline'))}</option>${others.filter((x) => bareOf(x.id) !== o.stage_id).map((x) => `<option value="${esc(bareOf(x.id))}"${bareOf(x.id) === now ? ' selected' : ''}>${esc(x.title)}</option>`).join('')}</select></label>`; }).join('');
+            parts.push(section('arrows', L('ov_rm_arrows', 'The stages after it'),
+              radio('arrows', 'reconnect', out.map((o) => L('ov_rm_reconnect', '{name} follows {prev}', { name: o.title, prev: follows(arr(reconnect.find((r) => r.stage_id === o.stage_id)?.depends_on)) })).join('; '))
+              + radio('arrows', 'pick', L('ov_rm_pick', 'Choose what they follow'), `<div class="crm-ov-rm-picks">${picks}</div>`)));
+          }
+          const refs = arr(obj(im.references).items), fixable = refs.filter((r) => r.fixable);
+          if (refs.length) parts.push(`<div class="crm-ov-rm-warn" role="note"><p><i class="fas fa-triangle-exclamation" aria-hidden="true"></i>${esc(L('ov_rm_refs', 'Also named in: {names}', { names: refs.slice(0, 5).map((r) => text(r.name) || text(r.id)).join(', ') + (refs.length > 5 ? ' …' : '') }))}</p>${fixable.length ? `<label><input type="checkbox" data-ov-rm-fix><span>${esc(L('ov_rm_fix', 'Update my views to the stage the leads go to'))}</span></label>` : ''}</div>`);
+          const sibs = arr(im.parallel_siblings);
+          if (sibs.length) parts.push(`<p class="crm-ov-rm-note">${esc(L('ov_rm_siblings', '{names} stays; it no longer runs beside this stage.', { names: sibs.map((x) => text(x.title)).join(', ') }))}</p>`);
+          body.innerHTML = parts.length ? parts.join('') : `<p>${esc(L('ov_remove_body_empty', 'Nothing is in this stage. It leaves the pipeline.'))}</p>`;
+          // Defaults: the arrows reconnect as before; everything else is the person's choice.
+          const re = body.querySelector('input[name="ov-rm-arrows"][value="reconnect"]'); if (re) re.checked = true;
+          check();
+        };
+        const val = (group) => body.querySelector(`input[name="ov-rm-${group}"]:checked`)?.value || '';
+        const to = (group) => text(body.querySelector(`[data-ov-rm-to="${group}"]`)?.value);
+        // Every choice the stage needs is made (and lost has a reason, a move a stage).
+        function check(){
+          if (!impact || impact.last_stage) { yes.disabled = true; return; }
+          const needs = arr(impact.needs_choices), ok = needs.every((key) => {
+            const v = val(key); if (!v) return false;
+            if (v === 'move' || (key === 'inbound' && v === 'retarget')) return !!to(key);
+            if (v === 'lost') return !!text(body.querySelector('[data-ov-rm-reason]')?.value);
+            return true;
+          });
+          yes.disabled = !ok;
+          body.querySelectorAll('.crm-ov-rm-sec').forEach((sec) => sec.classList.toggle('is-done', !!val(sec.dataset.ovRm)));
+        }
+        function choices(){
+          const c = {};
+          const lv = val('leads'); if (lv) c.leads = lv === 'move' ? { action: 'move', to_stage_id: to('leads') } : lv === 'lost' ? { action: 'lost', reason: text(body.querySelector('[data-ov-rm-reason]')?.value) } : { action: 'leave' };
+          const av = val('automations'); if (av) c.automations = av === 'move' ? { action: 'move', to_stage_id: to('automations') } : { action: 'delete' };
+          const iv = val('inbound'); if (iv) c.inbound = iv === 'retarget' ? { action: 'retarget', to_stage_id: to('inbound') } : { action: 'delete' };
+          if (val('arrows') === 'pick') { const depends_on = {}; body.querySelectorAll('[data-ov-rm-dep]').forEach((sel) => { depends_on[sel.dataset.ovRmDep] = sel.value ? [sel.value] : []; }); c.arrows = { action: 'pick', depends_on }; }
+          else c.arrows = { action: 'reconnect' };
+          if (body.querySelector('[data-ov-rm-fix]')?.checked) c.references = { fix: true, ...(to('leads') && lv === 'move' ? { to_stage_id: to('leads') } : to('inbound') ? { to_stage_id: to('inbound') } : {}) };
+          return c;
+        }
+        body.addEventListener('change', check); body.addEventListener('input', check);
+        // Choosing a stage in a select chooses its option.
+        body.addEventListener('focusin', (e) => { const opt = e.target.closest('.crm-ov-rm-opt'); const r = opt && e.target !== opt.querySelector('input[type=radio]') && opt.querySelector('input[type=radio]'); if (r && !r.checked) { r.checked = true; check(); } });
+        const showError = (msg) => { el.querySelector('.crm-ov-ask-err')?.remove(); el.querySelector('.crm-ov-ask-actions').insertAdjacentHTML('beforebegin', `<p class="crm-ov-ask-err" role="alert">${esc(msg)}</p>`); };
+        request(`${pipelinePath(ctx.orgId, template)}/stages/${encodeURIComponent(bareId)}/impact`).then((r) => draw(obj(r?.impact)), (error) => {
+          console.warn('[crm overview] stage impact', error?.status, error?.data || error);
+          body.innerHTML = `<p>${esc(L('ov_remove_body', 'The stage leaves this pipeline, with the automations that act in it.'))}</p>`;
+          impact = { needs_choices: [] }; yes.disabled = false;
         });
+        Promise.resolve(n).then((count) => { leads.innerHTML = count ? `<label><input type="checkbox" data-ov-ask-apply><span>${esc(L('ov_apply_existing', 'Apply to the {n} leads already here', { n: count }))}</span></label>` : ''; });
         yes.addEventListener('click', async () => {
           yes.disabled = true;
-          const apply = el.querySelector('[data-ov-ask-apply]')?.checked ? 'open' : 'none';
-          try { const done = await stageWrite(ctx.orgId, template, { op: 'remove', stage_id: id, expected_revision: Number(p.revision) || 0, apply_to_instances: apply }); remember(template, Number(p.revision) || 0, Number(done?.revision) || 0, L('ov_did_remove', 'Removed {name}', { name: s.title }), apply); }
+          const apply = el.querySelector('[data-ov-ask-apply]')?.checked ? 'open' : 'none', revision = Number(impact?.revision) || Number(p.revision) || 0;
+          try { const done = await stageWrite(ctx.orgId, template, { op: 'remove', stage_id: bareId, expected_revision: revision, apply_to_instances: apply, choices: choices() }); remember(template, revision, Number(done?.revision) || 0, L('ov_did_remove', 'Removed {name}', { name: s.title }), apply); }
           catch (error) {
-            el.querySelector('.crm-ov-ask-err')?.remove();
-            el.querySelector('.crm-ov-ask-actions').insertAdjacentHTML('beforebegin', `<p class="crm-ov-ask-err" role="alert">${esc(editError(error))}</p>`);
-            if (text(error?.data?.code) === 'pipeline_changed') ctx.reloadMap?.();
-            yes.disabled = false; return;
+            const code = text(error?.data?.code);
+            if (code === 'choices_required' && error?.data?.impact) { draw(obj(error.data.impact)); showError(L('ov_rm_choose', 'Choose what happens to what this stage holds.')); return; }
+            showError(code === 'choices_lost_not_sales' ? L('ov_rm_lost_not_sales', 'Only leads in a sales pipeline can be marked lost.') : editError(error));
+            if (code === 'pipeline_changed') ctx.reloadMap?.();
+            check(); return;
           }
           finish(true); reread();
         });
         el.querySelector('[data-ov-ask-no]').addEventListener('click', () => finish(false));
         setTimeout(() => el.querySelector('[data-ov-ask-no]').focus(), 0);
-      });
+      }, 380);
     }
     // ---- Undo and redo ----------------------------------------------------------------------------------------------
     // Jack, 2026-12-15: Ctrl+Z / Ctrl+Shift+Z (Cmd on a Mac) undo and redo the person's own pipeline edits made here, one

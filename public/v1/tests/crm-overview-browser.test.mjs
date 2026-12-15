@@ -21,7 +21,7 @@ let bigCounts = false;
 let SOURCE_COUNT = 8, sourceTotal = 0;
 /** Edit mode in the harness's map: `editable`, two parallel stages, stages the stubbed stage writer added; its calls.
  * handoffs: how many hand-off boards the sales pipeline has (3 without extra exits). */
-const EDIT = { editable: false, parallel: false, added: [], calls: [], handoffs: 3, fail: '', revision: 5, restores: [], restoreFail: '' };
+const EDIT = { editable: false, parallel: false, added: [], calls: [], handoffs: 3, fail: '', revision: 5, restores: [], restoreFail: '', impact: null };
 /**
  * The Pipeline widget's "Open hand-offs" choice, through its ⋯ menu (a section like Style and Size); returns the
  * section's items as [label, hint].
@@ -204,6 +204,17 @@ async function openPage(browser, viewport, harness = HARNESS, { boards = false }
     // The stage writer (crm/overview.js stageWrite, the server's is tests/crm-map.test.ts), stubbed: 3 leads are
     // running the pipeline; a write adds the stage.
     if (/\/pipelines\/[^/]+\/instances$/.test(url.pathname)) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, open: 3, instances: [{ title: 'Lead A' }, { title: 'Lead B' }, { title: 'Lead C' }] }) });
+    // What removing a stage touches (crm/stage-removal.ts stageImpact), stubbed: EDIT.impact, else 2 leads, an automation,
+    // the next stage following it and a view of the person's own naming it.
+    if (/\/pipelines\/[^/]+\/stages\/[^/]+\/impact$/.test(url.pathname)) {
+      const stageId = decodeURIComponent(url.pathname.split('/').at(-2));
+      const impact = EDIT.impact || { revision: EDIT.revision, stage: { stage_id: stageId, title: 'X' }, last_stage: false,
+        leads: { count: 2, items: [], options: ['move', 'leave', 'lost'] }, automations: { count: 1, items: [{ title: 'Remove from call lists' }], options: ['move', 'delete'] },
+        arrows: { into: [], out: [{ stage_id: 'next', title: 'Next stage' }], reconnect: [{ stage_id: 'next', depends_on: [] }], options: ['reconnect', 'pick'] },
+        inbound: { count: 0, items: [], options: ['retarget', 'delete'] }, references: { count: 1, items: [{ kind: 'view', id: 'v1', name: 'My leads', fixable: true }] },
+        parallel_siblings: [], needs_choices: ['leads', 'automations'] };
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, impact }) });
+    }
     if (/\/pipelines\/[^/]+\/stages$/.test(url.pathname)) {
       const body = JSON.parse(request.postData() || '{}'); EDIT.calls.push({ ...body, template: url.pathname.split('/').at(-2) });
       // EDIT.fail: the next write fails with that code (the server's error shape), once.
@@ -935,8 +946,37 @@ test('the pipeline boards: edit mode', async () => {
     // Remove stage opens the remove confirmation beside the menu.
     await stageMenu(1);
     await page.locator('.fla-pop [data-fla-section-item="stage|remove"]').click();
-    await page.waitForSelector('.crm-ov-ask [data-ov-ask-yes]', { timeout: 5000 });
+    await page.waitForSelector('.crm-ov-ask [data-ov-rm="leads"]', { timeout: 5000 });
+    // It asks only what the stage needs: its leads and its automations; the arrows reconnect unless picked; a view is a warning.
+    const ask = page.locator('.crm-ov-ask');
+    assert.deepEqual(await ask.locator('[data-ov-rm]').evaluateAll((els) => els.map((e) => e.dataset.ovRm)), ['leads', 'automations', 'arrows']);
+    assert.match(await ask.locator('.crm-ov-rm-warn').innerText(), /My leads/);
+    assert.equal(await ask.locator('[data-ov-ask-yes]').isDisabled(), true, 'Remove waits for the choices');
+    await ask.locator('input[name="ov-rm-leads"][value="lost"]').check();
+    assert.equal(await ask.locator('[data-ov-ask-yes]').isDisabled(), true, 'lost needs a reason');
+    await ask.locator('[data-ov-rm-reason]').fill('Duplicate');
+    await ask.locator('input[name="ov-rm-leads"][value="move"]').check();
+    await ask.locator('input[name="ov-rm-automations"][value="delete"]').check();
+    assert.equal(await ask.locator('[data-ov-ask-yes]').isDisabled(), false, 'every choice made');
+    await shot(page, 'boards-remove-impact');
+    await ask.locator('[data-ov-rm-fix]').check();
+    const before = EDIT.calls.length;
+    await ask.locator('[data-ov-ask-yes]').click();
+    await page.waitForSelector('.crm-ov-ask', { state: 'detached', timeout: 5000 });
+    const removal = EDIT.calls[before];
+    assert.equal(removal.op, 'remove');
+    assert.equal(removal.choices.leads.action, 'move');
+    assert.ok(removal.choices.leads.to_stage_id, 'to a stage');
+    assert.deepEqual([removal.choices.automations, removal.choices.arrows, removal.choices.references.fix], [{ action: 'delete' }, { action: 'reconnect' }, true]);
+    // A stage that holds nothing: the plain confirmation.
+    EDIT.impact = { revision: EDIT.revision, stage: {}, last_stage: false, leads: { count: 0, options: [] }, automations: { count: 0, items: [] }, arrows: { out: [], reconnect: [] }, inbound: { count: 0, items: [] }, references: { count: 0, items: [] }, parallel_siblings: [], needs_choices: [] };
+    await page.waitForTimeout(800);
+    await stageMenu(1);
+    await page.locator('.fla-pop [data-fla-section-item="stage|remove"]').click();
+    await page.waitForFunction(() => /Nothing is in this stage/.test(document.querySelector('.crm-ov-ask')?.innerText || ''), null, { timeout: 5000 });
+    assert.equal(await ask.locator('[data-ov-ask-yes]').isDisabled(), false);
     await page.locator('.crm-ov-ask [data-ov-ask-no]').click();
+    EDIT.impact = null;
     // Off from the menu: the tools go, the boards stay.
     await page.locator(`${TILE} [data-fmd-menu]`).click();
     await page.locator('.fmd-menu [role^="menuitem"]', { hasText: 'Done editing' }).click();
@@ -947,7 +987,7 @@ test('the pipeline boards: edit mode', async () => {
     await page.keyboard.press('Escape');
     assert.ok((await menuLabels(page)).includes('Edit pipeline'), 'and on again from the menu');
     assert.deepEqual(errors, []);
-  } finally { Object.assign(EDIT, { editable: false, parallel: false, added: [], calls: [], restores: [], restoreFail: '' }); await browser.close(); }
+  } finally { Object.assign(EDIT, { editable: false, parallel: false, added: [], calls: [], restores: [], restoreFail: '', impact: null }); await browser.close(); }
 });
 
 // A click on a board opens its popover beside it (Jack, 2026-12-15): a stage's automations, an outcome's where from and

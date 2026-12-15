@@ -397,6 +397,17 @@ an intake rule is retargeted, or on delete keeps its match and loses its entry s
 with `removed_work: "skip"` unless the caller says otherwise. The answer adds `leads`, `outside`, `fixed` and
 `warnings`.
 
+**In the overview** (Jack, 2026-12-15), Remove stage in the stage menu opens a panel by the menu (a tray on a phone)
+that reads the impact and asks only what it needs, one section each: where the leads go (Move them to a stage, Leave
+them where they are, or Mark them lost with a reason), what happens to the automations (Move them to a stage, or Delete
+them), what else sends leads there (Send them to a stage, or Delete them), and the stages after it (what `reconnect`
+makes them follow, chosen by default, or Choose what they follow, one select each; none is the start of the pipeline).
+References are one warning, with "Update my views to the stage the leads go to" when any are `fixable`; parallel
+siblings are a note. Nothing is chosen for the person except the arrows: Remove stays off until every
+`needs_choices` section has an answer (lost needs its reason). A stage that holds nothing is the plain confirmation.
+The running-leads question is the same checkbox as before. A `choices_required` answer redraws the panel from its
+impact; other errors are said in plain words in the panel. Undo restores the version before ("Undo and redo").
+
 #### Version history
 
 Every save of a pipeline is a stored version (`scope_template_versions`). `GET …/pipelines/:templateId/versions`
