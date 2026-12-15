@@ -164,7 +164,7 @@
         for (const part of chunked(contacts)) revision = (await comms(orgId, runPath('/audience'), { method: 'POST', body: { contacts: part, revision } })).revision;
       }
       if (scheduledFor) {
-        const made = await api().request(v1(`crm/organizations/${enc(orgId)}/schedule-actions`), { method: 'POST', body: { type_id: SCHEDULE_TYPES[channel], label, input: {}, audience: { kind: 'broadcast', channel, run_id: id }, start_at: scheduledFor, repeat: null } });
+        const made = await api().request(v1(`crm/organizations/${enc(orgId)}/schedule-actions`), { method: 'POST', body: { type_id: SCHEDULE_TYPES[channel], label, input: {}, audience: { kind: 'broadcast', channel, run_id: id }, start_at: scheduledFor, repeat: null, time_zone: (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (_) { return ''; } })() } });
         return { id, kind: sms ? 'text' : 'email', event_id: text(made?.action?.id || made?.id) };
       }
       await control('start', revision);

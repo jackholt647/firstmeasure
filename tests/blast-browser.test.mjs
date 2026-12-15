@@ -252,7 +252,8 @@ test('an email blast: subject, body and the unsubscribe footer in the preview, s
     assert.deepEqual(api.log.audience[0].contacts.map((c) => c.contact_id), ['c_ann', 'c_bob', 'c_di']);
     assert.deepEqual(api.log.control, [], 'prepared, not started');
     assert.equal(api.log.actions.length, 1);
-    assert.deepEqual({ ...api.log.actions[0], label: undefined }, { type_id: 'marketing_email', label: undefined, input: {}, audience: { kind: 'broadcast', channel: 'email', run_id: api.log.runs[0].id }, start_at: new Date(at).toISOString(), repeat: null });
+    assert.deepEqual({ ...api.log.actions[0], label: undefined, time_zone: undefined }, { type_id: 'marketing_email', label: undefined, input: {}, audience: { kind: 'broadcast', channel: 'email', run_id: api.log.runs[0].id }, start_at: new Date(at).toISOString(), repeat: null, time_zone: undefined });
+    assert.ok(api.log.actions[0].time_zone, 'the person\'s own time zone goes with it');
     const scheduled = await page.evaluate(() => window.__result);
     assert.equal(scheduled.status, 'scheduled');
     assert.equal(scheduled.id, api.log.runs[0].id);
