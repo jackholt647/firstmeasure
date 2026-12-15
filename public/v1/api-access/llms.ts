@@ -60,7 +60,7 @@ export function llmsText(origin: string, options: { full?: boolean } = {}) {
     "",
     "## Availability",
     "",
-    "Each operation is available, read_only (the key or role cannot make changes), restricted (off for connected agents until FirstMate support turns it on for the organization) or not_permitted (the person's role does not allow it). Restricted today: sending texts, emails, calls and messages; sending documents for signature; every change to payments and payroll. Tell the person when something is unavailable; never work around it.",
+    "Each operation is available, read_only (the key or role cannot make changes), restricted (off for connected agents until FirstMate support turns it on for the organization) or not_permitted (the person's role does not allow it). Restricted today: sending texts, emails, calls and messages; sending documents for signature; every change to payments and payroll. Tell the person when something is unavailable; never work around it. Reads follow the person: an agent reads everything its person may read (pay rates need the Manage payroll permission). Passwords, secrets, tokens and card or bank account numbers are never returned.",
     "",
     "## Versions",
     "",
