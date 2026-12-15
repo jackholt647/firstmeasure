@@ -109,7 +109,7 @@ export async function readSourceRouting(orgId: string, sourceId: string) {
     revision: Number(routing.revision || 0), routing_on: on,
     trigger: { event: "lead.received", label: `A new lead arrives from “${label}”` },
     branches, default: byDefault,
-    english: [`When a new lead arrives from “${label}”:`, ...active.map((branch) => text(branch.english)), text(byDefault.english)].join(" "),
+    english: [`When a new lead arrives from “${label}”:`, ...active.map((branch) => text(branch.english)), active.length ? text(byDefault.english) : text(byDefault.english).replace(/^Otherwise it/, "it")].join(" "),
     // What a branch cannot set yet: who the lead is assigned to and its tags are organization rules on lead.received.
     unsupported: ["assignee", "tags"]
   };
