@@ -6896,7 +6896,106 @@
     void openUserModal(person, items, { fromRoute:true, tab:route.userTab || 'photos' });
   }
   window.Portal?.navigation?.registerHandler?.('photo-user-profile', { priority:510, apply:restoreUserRoute });
+  // Standalone search uses the Feed mosaic and thumbnail pipeline without changing the active Feed.
+  function openPhotoSearch({ query, search, open }){
+    injectStyles();
+    injectCSS('pf-photo-search', `
+      .pf-photo-search{box-sizing:border-box;width:min(1160px,96vw);height:90dvh;max-height:96dvh;padding:0;border:0;border-radius:18px;background:var(--fm-elevated,#fff);color:var(--fm-text,#101828);box-shadow:0 24px 90px #10182840}
+      .pf-photo-search::backdrop{background:#10182888}
+      .pf-photo-search .pf-wrap{color:inherit}
+      .pf-photo-search header,.pf-photo-search .pf-refine{display:flex;align-items:center;gap:10px;padding:16px 20px 0;flex-wrap:wrap}
+      .pf-photo-search h2{margin:0 auto 0 0;font-size:20px}
+      .pf-photo-search :is(input,select,.pf-dismiss){box-sizing:border-box;min-width:0;max-width:100%;border:1px solid var(--fm-border,#d0d5dd);background:inherit;color:inherit;border-radius:10px;padding:9px 12px;font:inherit}
+      .pf-photo-search input{flex:2 1 300px}
+      .pf-photo-search select{flex:1 1 150px;width:150px}
+      .pf-photo-search option{background:var(--fm-elevated,#fff)}
+      .pf-photo-search .pf-dismiss{cursor:pointer;font-size:22px;line-height:1}
+      .pf-photo-search [role=status]{padding:12px 20px;font-size:13px}
+      .pf-photo-search .pf-matches{overflow:auto;min-height:0;padding:0 20px 20px;overscroll-behavior:contain}
+      .pf-photo-search .pf-match-label{display:block;padding:9px;font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      @media(max-width:600px){.pf-photo-search .pf-refine{display:grid;grid-template-columns:1fr 1fr}.pf-photo-search input{grid-column:1/-1}.pf-photo-search select{width:100%}}
+    `);
+    const dialog = document.createElement('dialog');
+    dialog.className = 'pf-photo-search';
+    dialog.setAttribute('aria-label','Photo search');
+    dialog.innerHTML = `<div class="pf-wrap" data-density="mosaic" data-feed-grid>
+      <header><h2>Photo search</h2><button type="button" class="pf-dismiss" aria-label="Close photo search">&times;</button></header>
+      <div class="pf-refine">
+        <input type="search" autofocus aria-label="Search photos" placeholder="Describe what you see in the photo">
+        <select aria-label="Project"><option value="">All projects</option></select>
+        <select aria-label="Uploaded"><option value="">Any upload date</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="365">Last year</option></select>
+      </div>
+      <div role="status"></div>
+      <div class="pf-matches"><div class="pf-feed-grid"></div></div>
+    </div>`;
+    const input = dialog.querySelector('input');
+    const [project, days] = dialog.querySelectorAll('select');
+    const status = dialog.querySelector('[role=status]');
+    const grid = dialog.querySelector('.pf-feed-grid');
+    let rows = [], timer, request;
+    const projectKey = row => row.raw.project_id || '__unpaired';
+    function renderMatches(){
+      const cutoff = Date.now() - Number(days.value) * 86400000;
+      const matches = rows.filter(row => (!project.value || projectKey(row) === project.value)
+        && (!days.value || Date.parse(row.raw.uploaded_at) >= cutoff));
+      status.textContent = rows.length
+        ? `${matches.length} of ${rows.length === 100 ? 'the top ' : ''}${rows.length} matching ${rows.length === 1 ? 'photo' : 'photos'}`
+        : 'No matching photos. Try another description.';
+      grid.innerHTML = matches.map((row, index) => {
+        const label = row.subtitle || row.title;
+        const item = { id:row.id, photo:{ media_id:row.id, thumb:row.raw.thumb_url, alt:row.title } };
+        return `<article class="pf-feed-card pf-feed-media-card pf-tile">
+          <button type="button" class="pf-thumb" aria-label="${escapeHtml([row.title,row.subtitle].filter(Boolean).join(' / '))}" data-match="${index}">${mediaThumbHtml(item)}</button>
+          <span class="pf-match-label">${escapeHtml(label)}</span></article>`;
+      }).join('');
+      grid.parentElement.scrollTop = 0;
+      bindThumbLoading(grid);
+      grid.onclick = event => {
+        const button = event.target.closest('[data-match]');
+        if (!button) return;
+        dialog.close();
+        open(matches[button.dataset.match]);
+      };
+    }
+    async function refresh(){
+      clearTimeout(timer);
+      request?.abort();
+      const text = input.value.trim();
+      grid.replaceChildren();
+      project.length = 1;
+      project.disabled = days.disabled = true;
+      if (text.length < 2) { status.textContent = 'Type at least two characters.'; return; }
+      status.textContent = 'Searching photos...';
+      request = new AbortController();
+      const { signal } = request;
+      try {
+        const results = await search(text, { limit:100, signal });
+        if (signal.aborted) return;
+        rows = results;
+        const projects = new Map(rows.map(row => [projectKey(row), row.raw.project_id ? row.subtitle || row.raw.project_id : 'No project']));
+        for (const [id, label] of projects) project.add(new Option(label, id));
+        project.disabled = days.disabled = !rows.length;
+        renderMatches();
+      } catch {
+        if (!signal.aborted) status.textContent = 'Could not search photos. Try again.';
+      }
+    }
+    input.value = query;
+    input.oninput = () => {
+      request?.abort();
+      clearTimeout(timer);
+      timer = setTimeout(refresh, 250);
+    };
+    project.onchange = days.onchange = renderMatches;
+    dialog.querySelector('button').onclick = () => dialog.close();
+    dialog.onclose = () => { clearTimeout(timer); request?.abort(); dialog.remove(); };
+    document.body.append(dialog);
+    dialog.showModal();
+    refresh();
+  }
+
   window.Portal.PhotoFeed = {
+    openPhotoSearch,
     openUserModal,
     openTrash,
     trashStats,
