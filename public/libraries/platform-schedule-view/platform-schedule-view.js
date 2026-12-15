@@ -8902,7 +8902,7 @@
       if (!key || !node || units.has(key)) return;
       const rect = node.getBoundingClientRect();
       if (!rect.width && !rect.height) return;
-      units.set(key, { node, left:rect.left - origin.left + found.content.scrollLeft, top:rect.top - origin.top + found.content.scrollTop, width:rect.width, height:rect.height });
+      units.set(key, { node, left:rect.left - origin.left + found.content.scrollLeft, top:rect.top - origin.top + found.content.scrollTop, width:rect.width, height:rect.height, background:getComputedStyle(node).backgroundColor });
     });
     return { content:found.content, units };
   }
@@ -8945,7 +8945,9 @@
       ghost.classList.add('psv-motion-ghost');
       ghost.setAttribute('aria-hidden', 'true');
       ghost.setAttribute('inert', '');
-      Object.assign(ghost.style, { position:'absolute', left:`${unit.left}px`, top:`${unit.top}px`, width:`${unit.width}px`, height:`${unit.height}px`, margin:'0', zIndex:'4', pointerEvents:'none', transformOrigin:'50% 0', boxSizing:'border-box' });
+      // Opaque, so the units sliding up into its place pass under it rather than through it.
+      const fill = unit.background && !/^(transparent|rgba\(0, 0, 0, 0\))$/.test(unit.background) ? unit.background : 'var(--fm-surface,#fff)';
+      Object.assign(ghost.style, { position:'absolute', left:`${unit.left}px`, top:`${unit.top}px`, width:`${unit.width}px`, height:`${unit.height}px`, margin:'0', zIndex:'4', pointerEvents:'none', boxSizing:'border-box', background:fill });
       ghosts.push(ghost);
     });
     // The Timeline's link lines are drawn for the new rows: they come back once the rows have arrived.
@@ -8954,7 +8956,8 @@
     if (restorePosition !== null) host.style.position = 'relative';
     ghosts.forEach((ghost) => {
       host.appendChild(ghost);
-      ghost.animate([{ opacity:1, transform:'none' }, { opacity:0, transform:'scaleY(.6)' }], { duration:ROW_MOTION_MS * 0.75, easing:'cubic-bezier(.4,0,.6,1)', fill:'forwards' });
+      // Folds up from its bottom edge at the pace the units below slide up, fading as it goes.
+      ghost.animate([{ opacity:1, clipPath:'inset(0 0 0 0)' }, { opacity:.2, clipPath:'inset(0 0 100% 0)' }], { duration:ROW_MOTION_MS, easing:ROW_MOTION_EASE, fill:'forwards' });
     });
     setTimeout(() => {
       ghosts.forEach((ghost) => ghost.remove());
