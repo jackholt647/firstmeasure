@@ -162,6 +162,7 @@ export const DOCUMENT_WIDGET_CATALOG: Array<Record<string, unknown>> = [
   { id: "doc.line_items", version: 1, title: "Line items", category: "data", icon: "fa-table-list" },
   { id: "doc.payment_schedule", version: 1, title: "Payment schedule", category: "commerce", icon: "fa-calendar-days" },
   { id: "doc.pay_now", version: 1, title: "Pay now", category: "commerce", icon: "fa-credit-card" },
+  { id: "doc.financing", version: 1, title: "Financing", category: "commerce", icon: "fa-hand-holding-dollar" },
   { id: "doc.signature", version: 1, title: "Signature", category: "input", icon: "fa-signature" },
   { id: "doc.form_field", version: 1, title: "Form field", category: "input", icon: "fa-i-cursor" },
   { id: "doc.workflow_field", version: 1, title: "Workflow field", category: "input", icon: "fa-list-check" },

@@ -8213,6 +8213,10 @@ async function publicCustomerPortalPayload(uuid: string, preview: boolean, baseU
     },
     notifications: found.access_mode === "guest" || preview ? [] : await portalNotifications(found.orgId,String(found.document.id)),
     feedback: found.access_mode === "guest" ? null : activeBundle.feedback,
+    // Customer financing (docs/architecture/financing.md): a card linking to the FirstMate financing page, with its disclosures.
+    financing: found.access_mode === "guest" ? null : await import("../financing/service.js")
+      .then(({ financingPlacement }) => financingPlacement(found.orgId, "portal", { projectId: cleanText(project.id), company: cleanText(org.name) }))
+      .catch(() => null),
     portal_pages: found.access_mode === "guest" ? null : activeBundle.portal_pages,
     tabs,
     chat: found.access_mode === "guest" ? null : await portalChatHandoff(found.orgId, project, customer, preview),

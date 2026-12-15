@@ -95,6 +95,19 @@
 .fmdoc-pay-now-qr { display: flex; flex-direction: column; align-items: center; gap: 3pt; margin-top: 8pt; }
 .fmdoc-pay-now-qr svg { width: 58pt; height: 58pt; }
 .fmdoc-pay-now-qr-hint { font-size: 7pt; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #667085; }
+.fmdoc-financing { box-sizing: border-box; width: 100%; height: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10pt; align-items: stretch; padding: 8pt; border: 1px solid #d0d5dd; border-radius: 8pt; background: #fff; overflow: hidden; }
+.fmdoc-financing-media { height: 100%; aspect-ratio: 1 / 1; max-height: 96pt; display: grid; place-items: center; border-radius: 6pt; }
+.fmdoc-financing-media svg { width: 100%; height: 100%; display: block; }
+.fmdoc-financing-media.is-icon { background: color-mix(in srgb, var(--fmdoc-primary, var(--fm-primary, #2563eb)) 12%, #fff); color: var(--fmdoc-primary, var(--fm-primary, #2563eb)); font-size: 26pt; }
+.fmdoc-financing-copy { display: flex; flex-direction: column; min-width: 0; gap: 2pt; }
+.fmdoc-financing-headline { font-size: 11pt; font-weight: 800; line-height: 1.2; color: #101828; }
+.fmdoc-financing-body { font-size: 8.5pt; line-height: 1.3; color: #475467; }
+.fmdoc-financing-action { margin: 3pt 0 2pt; }
+.fmdoc-financing-hint { display: inline-block; font-size: 7.5pt; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--fmdoc-primary, var(--fm-primary, #2563eb)); line-height: 16pt; }
+.fmdoc-financing-button { display: inline-block; box-sizing: border-box; height: 16pt; line-height: 16pt; padding: 0 10pt; border-radius: 5pt; background: var(--fmdoc-primary, var(--fm-primary, #2563eb)); color: #fff !important; font-size: 8pt; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.fmdoc-financing-disclosures { margin-top: auto; display: grid; gap: 1.5pt; }
+.fmdoc-financing-disclosures p { margin: 0; font-size: 6.5pt; line-height: 1.3; color: #475467; }
+.fmdoc-financing-note { font-size: 7pt; color: #b54708; font-weight: 600; }
 .fmdoc-pay-now-confirm { margin-top: 6pt; font-size: 9pt; font-weight: 700; color: #047857; }
 .fmdoc-measure-title { margin: 0 0 6pt; font-size: 9pt; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--fmdoc-primary, var(--fm-primary, #2563eb)); }
 .fmdoc-measure-summary { margin-top: 6pt; font-size: 9pt; font-weight: 700; color: #475467; }
@@ -2498,6 +2511,86 @@
   // ---------------------------------------------------------------------------
   // doc.qr
   // ---------------------------------------------------------------------------
+
+  // ---------------------------------------------------------------------------
+  // doc.financing — the financing placement (docs/architecture/financing.md).
+  // Printed: a QR code to the FirstMate financing page. Online: a button to it.
+  // Both draw the same box (media square, copy, action line, disclosures), so
+  // a proposal's layout is the same on paper and on screen. The server's
+  // resolver returns null while the organization has financing on documents
+  // off: then nothing is drawn, except a sample in the editor.
+  // ---------------------------------------------------------------------------
+
+  function financingView(ctx) {
+    const data = isObject(ctx.data) ? ctx.data : null;
+    if (data && cleanText(data.url)) return { view: data, sample: false };
+    if (!ctx.authoring && !ctx.preview) return { view: null, sample: false };
+    return {
+      sample: true,
+      view: {
+        url: "https://1m8.ai/v1/financing/sample",
+        headline: "Financing available",
+        body: "See financing options for your project.",
+        cta: "See financing options",
+        scan_hint: "Scan to see financing options",
+        disclosures: ["The lending partners' required disclosures print here."]
+      }
+    };
+  }
+
+  function renderFinancing(el, ctx, printed) {
+    clearEl(el);
+    const { view, sample } = financingView(ctx);
+    if (!view) return null;
+    const box = h("div", "fmdoc-financing");
+    const media = h("div", "fmdoc-financing-media" + (printed ? "" : " is-icon"));
+    if (printed) {
+      const svgMarkup = QR.svg(cleanText(view.url), { color: "#111111" });
+      if (svgMarkup) media.innerHTML = svgMarkup;
+    } else {
+      const icon = h("i", "fa-solid fa-hand-holding-dollar");
+      icon.setAttribute("aria-hidden", "true");
+      media.appendChild(icon);
+    }
+    box.appendChild(media);
+    const copy = h("div", "fmdoc-financing-copy");
+    copy.appendChild(h("div", "fmdoc-financing-headline", view.headline));
+    if (cleanText(view.body)) copy.appendChild(h("div", "fmdoc-financing-body", view.body));
+    const action = h("div", "fmdoc-financing-action");
+    if (printed) {
+      action.appendChild(h("span", "fmdoc-financing-hint", view.scan_hint));
+    } else if (ctx.authoring || sample) {
+      action.appendChild(h("span", "fmdoc-financing-button", view.cta));
+    } else {
+      const link = h("a", "fmdoc-financing-button", view.cta);
+      link.href = cleanText(view.url);
+      link.target = "_blank";
+      link.rel = "noopener";
+      action.appendChild(link);
+    }
+    copy.appendChild(action);
+    if (sample) copy.appendChild(h("div", "fmdoc-financing-note", "Shown to customers while Customer Financing and Financing on Documents are on."));
+    const disclosures = h("div", "fmdoc-financing-disclosures");
+    (Array.isArray(view.disclosures) ? view.disclosures : []).forEach((text) => {
+      if (cleanText(text)) disclosures.appendChild(h("p", "", text));
+    });
+    copy.appendChild(disclosures);
+    box.appendChild(copy);
+    el.appendChild(box);
+    return {};
+  }
+
+  register({
+    id: "doc.financing",
+    version: 1,
+    title: (globalThis.PlatformLanguage?.text("doc-widgets","fin_widget_title","Financing") ?? "Financing"),
+    icon: "fa-hand-holding-dollar",
+    category: "commerce",
+    defaults: { config: {}, frame: { w: 480, h: 132 } },
+    configPanel: [],
+    renderStatic(el, ctx) { return renderFinancing(el, ctx, true); },
+    renderInteractive(el, ctx) { return renderFinancing(el, ctx, false); }
+  });
 
   register({
     id: "doc.qr",

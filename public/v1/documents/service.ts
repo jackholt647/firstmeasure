@@ -2334,6 +2334,15 @@ async function sendDocumentLocked(orgId: string, documentId: string, input: Json
     const typeDef = typeDefinitionFor(cleanText(updated.document_type));
     const language = await serverLanguage(resolveContext(), ["notifications"], snapshot.language_snapshot as LanguageSnapshot | undefined);
     const copy = documentEmailCopy(language, typeDef, updated);
+    // Customer financing (docs/architecture/financing.md): with Financing in Document Emails on, the email ends with
+    // the financing line and its disclosures, unless this send turned it off. Never on a private document (a purchase order).
+    const financing = input.include_financing === false || privateType ? null : await import("../financing/service.js")
+      .then(async ({ financingPlacement, financingEmailText }) => {
+        const company = cleanText(asObject(await readOrganization(orgId).catch(() => ({}))).name);
+        const view = await financingPlacement(orgId, "email", { projectId: cleanText(updated.project_id), company });
+        return view ? financingEmailText(view) : null;
+      })
+      .catch(() => null);
     for (const recipient of recipients) {
       const email = cleanText(recipient.email);
       if (!email) continue;
@@ -2341,7 +2350,7 @@ async function sendDocumentLocked(orgId: string, documentId: string, input: Json
       const result = await sendDocumentEmail(orgId, updated, {
         to: email,
         subject: copy.subject,
-        text: copy.text(cleanText(recipient.name), cleanText(input.message), input.include_portal !== false ? recipientUrl(recipient) : ""),
+        text: [copy.text(cleanText(recipient.name), cleanText(input.message), input.include_portal !== false ? recipientUrl(recipient) : ""), ...(financing ? ["", financing] : [])].join("\n"),
         userId: ctx.userId,
         metadata: { document_id: cleanText(updated.id), snapshot_id: cleanText(snapshot.id) },
         idempotencyKey: `document_email:${cleanText(snapshot.id)}:${email}:${cleanText(recipient.signer_id || recipient.role || "copy")}`,

@@ -246,6 +246,7 @@ made were fixed at that moment. The seeds and the generators were then deleted;
 | `slot_overlay` (the library's own patch of a slot, applied before an organization's) | 0 | [edit mode](edit-mode.md#destinations) | no |
 | `flow_launch_default` (which candidate a flow launch point opens when the organization chose none; id = the point) | 0 | [flows](flows.md#launch-points-gp-320) | no (an organization's choice is its `flow_launch_defaults` branch module) |
 | `lead_source` (the tiles of Settings › Lead import and the `leads.source` widget; read with what is connected by `lead-import.sources`) | 8 | [lead import](lead-import.md#sources) | no |
+| `financing_offer`, `financing_placement` (financing products homeowners are sent to, and the copy of the placements and the financing page) | 0, 0 (written on dev) | [financing](financing.md) | no |
 
 ## Production (not built)
 
