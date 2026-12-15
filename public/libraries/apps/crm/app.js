@@ -1430,7 +1430,8 @@
         .crm-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
         .crm-vd-from{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 0 0;font-size:12px;color:var(--crm-muted,#667085)}
         .crm-vd-from i{color:var(--primary-readable,#d93025)}
-        .crm-vd-from span{flex:1;min-width:0}
+        .crm-vd-from span{flex:1 1 calc(100% - 24px);min-width:0}
+        .crm-vd-from button{margin-left:18px}
         .crm-so-lead{font-weight:500;line-height:1.4}
         [data-start-over] .crm-nvp-list{max-height:min(340px,calc(100vh - 260px))}
         .crm-so-now{font-style:normal;font-weight:600;font-size:11px;color:var(--primary-readable,#d93025);margin-left:4px}
