@@ -269,7 +269,7 @@ export const blastInstructions = `In a blast (ui_context surface agentic_flow, f
 
 /** The blast's per-turn context: which channel, how many people, the message now. */
 registerAgenticContext(BLAST_FLOW_ID, async () => `${blastInstructions}
-The form's ui_context says: bl_channel (sms or email), bl_count (how many will get it), bl_excluded (how many are left out and why), bl_source (where the people came from), bl_subject and bl_body (the message now), bl_when (now, or the scheduled time) and bl_state (compose, sending, sent or scheduled). Once bl_state is sent or scheduled, only answer questions about it.`);
+The form's ui_context says: bl_channel (sms or email), bl_count (how many will get it), bl_excluded (how many are left out and why), bl_source (where the people came from), bl_subject and bl_body (the message now), bl_when (now, or the scheduled time) and bl_state (compose, sending, sent or scheduled). Once bl_state is sent or scheduled, only answer questions about it. Sent means it has started: messages go out at the line's pace (texts only in its sending hours), so never say everyone has received it.`);
 
 /** For tests: the widget's render of a reply, if any. */
 export const blastDraftRenderOf = (renders: JsonObject[]) => renders.find((render) => cleanText(asObject(render).type) === BLAST_DRAFT_RENDER) || null;
