@@ -122,6 +122,27 @@ test("a source's routing reads as one automation: ordered branches, shared rules
   assert.deepEqual([mailer.default.from, mailer.default.then.template_id], ["organization", "sr_sale"]);
 });
 
+test("what happens next: the lead.received organization rules for this source, as inventory entries", async () => {
+  const { client, orgId, userId, api } = await setup();
+  const { readAutomationRules, saveAutomationRules } = await import("../work/rules.js");
+  const current = await readAutomationRules(orgId, "default");
+  const note = (id: string, title: string, conditions?: unknown) => ({ id, enabled: true, title, description: `${title}.`, event: "lead.received", automation: "notification.create.v1", input: { title }, ...(conditions ? { conditions } : {}) });
+  await saveAutomationRules(orgId, "default", { expected_revision: current.revision, rules: [...current.rules as any[],
+    note("n_all", "Tell the office"),
+    note("n_inspect", "Tell the inspector", { match: "all", rules: [{ field: "lead_source.source_id", operator: "equals", value: "inspect" }, { field: "lead_source.utm_source", operator: "equals", value: "google" }] }),
+    note("n_mailer", "Tell marketing", { "lead_source.source_id": "mailer" }),
+    { id: "n_other_event", enabled: true, title: "Not new leads", description: "x.", event: "project.created", automation: "notification.create.v1", input: { title: "x" } }
+  ] }, { authorUserId: userId });
+  const { routing } = await client.request("GET", `${api}/sources/inspect/routing`);
+  const mine = routing.rules.filter((r: any) => ["n_all", "n_inspect", "n_mailer", "n_other_event"].includes(r.edit.rule_id));
+  assert.deepEqual(mine.map((r: any) => [r.edit.rule_id, r.match, r.edit.where]).sort(), [["n_all", "every_source", "rules"], ["n_inspect", "this_source", "rules"]]);
+  const inspector = mine.find((r: any) => r.edit.rule_id === "n_inspect");
+  assert.match(inspector.ref, /^A-/);
+  assert.match(inspector.words.summary, /google/i, "its other conditions stay in its words");
+  const mailer = (await client.request("GET", `${api}/sources/mailer/routing`)).routing.rules.map((r: any) => r.edit.rule_id);
+  assert.ok(mailer.includes("n_mailer") && mailer.includes("n_all") && !mailer.includes("n_inspect"));
+});
+
 test("writing a source's routing: round-trip, changes, a stale revision refused, a shared rule split", async () => {
   const { client, orgId, api } = await setup();
   const { readIntakeRouting } = await import("../scopes/router.js");

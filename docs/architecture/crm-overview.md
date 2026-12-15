@@ -318,8 +318,12 @@ The source's own rule with no other condition is its **default**, and rules afte
     `when` is the rule's conditions without the source clause, in the one condition contract, or `null`;
   - `default`: the source's own (`from: "source"`) or the organization's (`from: "organization"`, `shared: true`);
   - `english`;
-  - `unsupported: ["assignee", "tags"]`. Who a new lead is assigned to and its tags are organization rules on
-    `lead.received`, not routing.
+  - `unsupported: ["assignee", "tags"]` (also `supports: {assignee: false, tags: false}`). Who a new lead is assigned
+    to and its tags are organization rules on `lead.received`, not routing;
+  - `rules`: those organization rules that run for this source's leads ("what happens next"). Each is the automation
+    inventory's entry (`ref`, `words`, `edit`, `revision`, ...) plus `match`: `this_source` (its conditions name this
+    source) or `every_source` (they name no source). Its other conditions stay in its words. They are edited through
+    the existing rules route, never through source routing.
 - `GET …/sources/:sourceId/fields` returns `{fields[{key, label, type, group, options?, form_id?, samples}], forms, tags, recent_leads}`.
   The fields come from three places:
   - a website form's questions (`form_submission.answers.<param>`), from the definitions of the forms the source
