@@ -31,7 +31,7 @@
   const fmtText = (text, vars) => String(text).replace(/\{(\w+)\}/g, (match, name) => vars && vars[name] != null ? String(vars[name]) : match);
   const runtime = window.FirstMateEmbeddableApps;
   const NS = window.FirstMateCanvassing = window.FirstMateCanvassing || {};
-  const STYLE_REV = '20261215-ui3';
+  const STYLE_REV = '20261215-ui4';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const PHONE = '(max-width: 820px)';
   const AREA_DEBOUNCE_MS = 350;
@@ -1007,7 +1007,12 @@
             if (!saved?.id) return;
             if (S.draft === door) { S.draft = null; S.map.setDraft?.(null, { adopt: true }); }
             mergeDoors([saved]);
-            if (S.current === current && !current.door.id) { current.door = { ...current.door, ...saved }; S.panel.key = `door:${saved.id}`; current.knocksLoaded = true; }
+            if (S.current === current && !current.door.id) {
+              current.door = { ...current.door, ...saved }; S.panel.key = `door:${saved.id}`; current.knocksLoaded = true;
+              $('[data-cv-panel-title]').textContent = L('m_46d0d436a9d811', 'Door');
+              $('[data-cv-panel-icon]').innerHTML = icon('fa-door-closed');
+              current.sheet?.update(sheetContext());
+            }
           };
           const result = await NS.setAppointment(door, { outcome, details, branchId: S.branch, note: details?.note || '', device: deviceFix() || undefined, onDoorSaved: adopt });
           const doorId = result?.door?.id || door.id;
