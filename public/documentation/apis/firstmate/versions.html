@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="How FirstMate API operations are versioned, what stable means, and how deprecation works.">
+  <title>Versions and deprecation | FirstMate API</title>
+  <link rel="stylesheet" href="../../styles.css">
+  <link rel="alternate" type="text/plain" title="FirstMate API for language models" href="https://app.1m8.ai/v1/api/llms.txt">
+</head>
+<body data-page="fm-versions">
+  <div class="docs-shell">
+    <aside class="sidebar">
+      <a class="brand" href="../../index.html" aria-label="FirstMate API documentation home"><img class="brand-logo" src="../../../images/logo_red.png" alt="First Mate" onerror="this.hidden=true;this.nextElementSibling.hidden=false;"><span class="brand-fallback" hidden>First Mate</span><span class="brand-label">API Documentation</span></a>
+      <button class="button mobile-nav-toggle" id="mobileNavToggle" type="button" aria-expanded="false">Browse docs</button>
+      <div class="search-box"><label for="docsSearch">Search docs</label><input id="docsSearch" type="search" autocomplete="off" placeholder="Search agents, keys, reports"><div class="search-results" id="searchResults" hidden></div></div>
+      <nav class="nav" aria-label="Documentation navigation">
+        <details class="nav-section" open><summary>API Library</summary><div class="nav-links"><a href="../../index.html" data-nav="home">Overview</a><a href="../../apis/index.html" data-nav="apis">APIs</a><a href="../../libraries/index.html" data-nav="libraries">Libraries</a></div></details>
+        <details class="nav-section" open><summary>FirstMate API</summary><div class="nav-links"><a href="index.html" data-nav="fm-overview">Overview</a><a href="connect.html" data-nav="fm-connect">Connect your agent</a><a href="keys.html" data-nav="fm-keys">Keys and permissions</a><a href="limits.html" data-nav="fm-limits">What agents cannot do</a><a href="http.html" data-nav="fm-http">Calling the API directly</a><a href="versions.html" data-nav="fm-versions">Versions and deprecation</a><a href="reference.html" data-nav="fm-reference">Operation reference</a><a href="changelog.html" data-nav="fm-changelog">Changelog</a><div class="endpoint-nav-label">For agents</div><a href="https://app.1m8.ai/v1/api/llms.txt" data-origin-link>llms.txt</a></div></details>
+        <details class="nav-section"><summary>FirstMeasure</summary><div class="nav-links"><a href="../../apis/firstmeasure/index.html" data-nav="firstmeasure">Reference</a><a href="../../apis/firstmeasure/index.html#quickstart">Quickstart</a><a href="../../apis/firstmeasure/index.html#tester">Sandbox explorer</a></div></details>
+      </nav>
+    </aside>
+    <main class="main"><div class="page-grid">
+      <div class="page-column">
+        <section class="hero compact"><p class="eyebrow">FirstMate API</p><h1>Versions and deprecation</h1><p class="hero-copy">What may change, what never will, and how much notice you get.</p></section>
+        <div class="content">
+          <section class="section" id="versions"><h2>Every operation has a version</h2>
+            <p>Each data export and action has an id and a version, written <code>id@version</code>. You can pin a version in any call. Without one you get the newest <strong>stable</strong> version, or the newest version when none is stable yet.</p>
+          </section>
+          <section class="section" id="lifecycle"><h2>Beta, stable, deprecated</h2>
+            <table><thead><tr><th>Stage</th><th>What it promises</th></tr></thead><tbody>
+              <tr><td><span class="badge test">Beta</span></td><td>Works, and may change. Most operations start here. Pin the version if you depend on it, and watch the changelog.</td></tr>
+              <tr><td><span class="badge get">Stable</span></td><td>Never changes in a way that breaks you. A breaking change becomes a new version, and the old one keeps working.</td></tr>
+              <tr><td><span class="badge">Deprecated</span></td><td>A stable version that will be retired. It has a sunset date at least six months away and names its replacement. It works until then.</td></tr>
+            </tbody></table>
+            <p>The <a href="reference.html">operation reference</a> shows each operation's stage. An operation with no stage shown is beta.</p>
+          </section>
+          <section class="section" id="deprecation"><h2>How you hear about a deprecation</h2>
+            <ul>
+              <li>Over HTTP, calls to a deprecated version carry <code>Deprecation</code> and <code>Sunset</code> headers.</li>
+              <li>Over MCP, results carry a <code>warnings</code> field your agent can relay.</li>
+              <li>The <a href="changelog.html">changelog</a> lists every new version, deprecation and removal.</li>
+            </ul>
+          </section>
+          <section class="section" id="guarantee"><h2>How the promise is kept</h2>
+            <p>FirstMate keeps a record of every stable version's shape. A release that would change one incompatibly, or remove one before its sunset date, fails before it ships.</p>
+          </section>
+          <section class="section" id="transport"><h2>The API itself</h2>
+            <p>The routes under <code>/v1/api</code> and the MCP tools change only by adding to them. A breaking change to the API itself would be a new <code>/v2/api</code> alongside it, never a change to v1.</p>
+          </section>
+        </div>
+      </div>
+      <aside class="right-rail">
+        <div class="rail-card"><h2>MCP server</h2><code class="base-url" data-mcp-url>https://app.1m8.ai/v1/api/mcp</code><p>One URL for every agent. Send your key as <code>Authorization: Bearer fmpk_...</code>.</p><a class="button primary" href="connect.html">Connect your agent</a></div>
+        <div class="rail-card"><h2>It acts as you</h2><p>A connection can do what its person can do in FirstMate, and nothing more. Revoke the key and it stops at once.</p><a class="button" href="keys.html">Keys and permissions</a></div>
+        <div class="rail-card"><h2>For agents</h2><p>Point an agent at <a href="https://app.1m8.ai/v1/api/llms.txt" data-origin-link>llms.txt</a> for a plain-text guide, or at the <a href="https://app.1m8.ai/v1/api/reference?summary=1" data-origin-link>reference as JSON</a>.</p></div>
+      </aside>
+    </div></main>
+  </div>
+  <script src="../../app.js"></script>
+  <script src="clients.js"></script>
+  <script src="firstmate.js"></script>
+</body>
+</html>

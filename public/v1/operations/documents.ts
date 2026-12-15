@@ -147,11 +147,19 @@ export async function generateOperationsScope(ctx:PublicationContext,selection:J
   }
   return {items:scope?staffToggles(items):items};
 }
+/** What each Operations workflow step does, for agents and the API reference. */
+const OPERATIONS_DESCRIPTIONS:Record<string,string>={
+  'operations.document.prepare':'Start or reopen the Operations scope or proposal document for a project (path scope or proposal). Returns the document, its workflow and template, and the pieces of work (roofing, gutters, siding) this company offers with the measurements each needs.',
+  'operations.document.save':'Save the Operations document\'s inputs (params) and which workflow steps are done. Pass the document\'s current revision as expected_revision; a stale revision is refused.',
+  'operations.document.resolve':'Read an Operations document with its inputs resolved into the values the document shows (items, quantities, prices, totals). Changes nothing.',
+  'operations.scope.complete':'Finish an Operations scope: freeze the document as a snapshot and publish it as the project\'s scope. Pass the current revision as expected_revision. Repeating it on an unchanged document returns the same snapshot.',
+  'operations.scope.generate':'Work out scope line items from chosen pieces of work (up to 3 of roofing, gutters, siding) and their measurements, priced from the company\'s price book. Changes nothing; save the result with operations.document.save.'
+};
 let registered=false;
 export function registerOperationsDocumentPublication(){
   if(registered)return;registered=true;
   const id=z.string().trim().min(1).max(150),record=z.record(z.unknown());
-  const add=(name:string,schema:z.ZodTypeAny,effect:'read'|'write',execute:(ctx:PublicationContext,input:any)=>Promise<unknown>)=>registerAction({id:name,version:'1',domain:'operations',implementation:backendImplementationDigest(),description:name,inputSchema:zodToJsonSchema(schema,{$refStrategy:'none'}) as JsonObject,outputSchema:{type:'object'},policy,effect,executionKinds:['api','agent','module'],idempotency:effect==='write'?'required':'none',validateInput:value=>{schema.parse(value);},execute:async(ctx,target,value)=>execute({...ctx,projectId:target.projectId},schema.parse(value))});
+  const add=(name:string,schema:z.ZodTypeAny,effect:'read'|'write',execute:(ctx:PublicationContext,input:any)=>Promise<unknown>)=>registerAction({id:name,version:'1',domain:'operations',implementation:backendImplementationDigest(),description:OPERATIONS_DESCRIPTIONS[name]||name,inputSchema:zodToJsonSchema(schema,{$refStrategy:'none'}) as JsonObject,outputSchema:{type:'object'},policy,effect,executionKinds:['api','agent','module'],idempotency:effect==='write'?'required':'none',validateInput:value=>{schema.parse(value);},execute:async(ctx,target,value)=>execute({...ctx,projectId:target.projectId},schema.parse(value))});
   add('operations.document.prepare',z.object({project_id:id,path:z.enum(['scope','proposal']),document_id:id.optional()}).strict(),'write',prepareOperationsDocument);
   add('operations.document.save',z.object({document_id:id,expected_revision:z.number().int().positive(),params:record,current_step:id.optional(),completed_steps:z.array(id).optional()}).strict(),'write',saveOperationsDocument);
   add('operations.document.resolve',z.object({document_id:id}).strict(),'read',async(ctx,input)=>resolveDocumentInstance(ctx.organizationId,await owned(ctx,input.document_id)));

@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="REST routes, targets, Idempotency-Key, errors and rate limits for the FirstMate API.">
+  <title>Calling the API directly | FirstMate API</title>
+  <link rel="stylesheet" href="../../styles.css">
+  <link rel="alternate" type="text/plain" title="FirstMate API for language models" href="https://app.1m8.ai/v1/api/llms.txt">
+</head>
+<body data-page="fm-http">
+  <div class="docs-shell">
+    <aside class="sidebar">
+      <a class="brand" href="../../index.html" aria-label="FirstMate API documentation home"><img class="brand-logo" src="../../../images/logo_red.png" alt="First Mate" onerror="this.hidden=true;this.nextElementSibling.hidden=false;"><span class="brand-fallback" hidden>First Mate</span><span class="brand-label">API Documentation</span></a>
+      <button class="button mobile-nav-toggle" id="mobileNavToggle" type="button" aria-expanded="false">Browse docs</button>
+      <div class="search-box"><label for="docsSearch">Search docs</label><input id="docsSearch" type="search" autocomplete="off" placeholder="Search agents, keys, reports"><div class="search-results" id="searchResults" hidden></div></div>
+      <nav class="nav" aria-label="Documentation navigation">
+        <details class="nav-section" open><summary>API Library</summary><div class="nav-links"><a href="../../index.html" data-nav="home">Overview</a><a href="../../apis/index.html" data-nav="apis">APIs</a><a href="../../libraries/index.html" data-nav="libraries">Libraries</a></div></details>
+        <details class="nav-section" open><summary>FirstMate API</summary><div class="nav-links"><a href="index.html" data-nav="fm-overview">Overview</a><a href="connect.html" data-nav="fm-connect">Connect your agent</a><a href="keys.html" data-nav="fm-keys">Keys and permissions</a><a href="limits.html" data-nav="fm-limits">What agents cannot do</a><a href="http.html" data-nav="fm-http">Calling the API directly</a><a href="versions.html" data-nav="fm-versions">Versions and deprecation</a><a href="reference.html" data-nav="fm-reference">Operation reference</a><a href="changelog.html" data-nav="fm-changelog">Changelog</a><div class="endpoint-nav-label">For agents</div><a href="https://app.1m8.ai/v1/api/llms.txt" data-origin-link>llms.txt</a></div></details>
+        <details class="nav-section"><summary>FirstMeasure</summary><div class="nav-links"><a href="../../apis/firstmeasure/index.html" data-nav="firstmeasure">Reference</a><a href="../../apis/firstmeasure/index.html#quickstart">Quickstart</a><a href="../../apis/firstmeasure/index.html#tester">Sandbox explorer</a></div></details>
+      </nav>
+    </aside>
+    <main class="main"><div class="page-grid">
+      <div class="page-column">
+        <section class="hero compact"><p class="eyebrow">FirstMate API</p><h1>Calling the API directly</h1><p class="hero-copy">Your own program can use plain HTTP. It reaches the same operations, with the same checks, as an agent over MCP.</p></section>
+        <div class="content">
+          <section class="section" id="base"><h2>Base URL and authentication</h2>
+            <p>All routes live under one base URL. Send your key on every request.</p>
+            <pre><code><span data-api-base>https://app.1m8.ai/v1/api</span>
+Authorization: Bearer fmpk_...</code></pre>
+            <div class="callout warning">Call the API from a server. Never put a key in a web page or an app you hand out.</div>
+          </section>
+          <section class="section" id="routes"><h2>Routes</h2>
+            <table><thead><tr><th>Route</th><th>What it does</th></tr></thead><tbody>
+              <tr><td><code>GET /catalog?q=&amp;kind=&amp;available=1</code></td><td>Search what this key can see. <code>kind</code> is <code>data</code> or <code>action</code>. Each result has its availability.</td></tr>
+              <tr><td><code>GET /operations/{kind}/{id}?version=</code></td><td>One operation's schemas, version and availability.</td></tr>
+              <tr><td><code>POST /data/read</code></td><td>Read one data export: <code>{ "id", "target"?, "args"?, "version"? }</code>.</td></tr>
+              <tr><td><code>POST /data/list</code></td><td>A page of a listable export: add <code>"limit"</code> (1 to 200) and the <code>"cursor"</code> from the previous page.</td></tr>
+              <tr><td><code>POST /actions/invoke</code></td><td>Run an action: <code>{ "action", "input", "target"?, "version"? }</code> with an <code>Idempotency-Key</code> header.</td></tr>
+              <tr><td><code>GET /how-tos?q=</code>, <code>GET /how-tos/{id}</code></td><td>Checked step-by-step recipes for business tasks that use several operations.</td></tr>
+              <tr><td><code>POST /mcp</code></td><td>The same API as an MCP server (JSON-RPC over Streamable HTTP).</td></tr>
+              <tr><td><code>GET /reference</code>, <code>GET /llms.txt</code></td><td>The public reference and the plain-text guide. No key needed.</td></tr>
+            </tbody></table>
+          </section>
+          <section class="section" id="example"><h2>Example</h2>
+            <pre><code>curl "<span data-api-base>https://app.1m8.ai/v1/api</span>/catalog?q=contacts" \
+  -H "Authorization: Bearer $FIRSTMATE_API_KEY"
+
+curl -X POST "<span data-api-base>https://app.1m8.ai/v1/api</span>/data/list" \
+  -H "Authorization: Bearer $FIRSTMATE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "id": "contacts.records", "limit": 20 }'</code></pre>
+            <p>Find the ids you need in the <a href="reference.html">operation reference</a> or with <code>/catalog</code>.</p>
+          </section>
+          <section class="section" id="targets"><h2>Targets</h2>
+            <p>A target says where an operation applies. Leave it out for organization data. Project data needs the project:</p>
+            <pre><code>{ "scope": "project", "projectId": "..." }</code></pre>
+            <p>A key reaches only its own organization. The reference lists the scopes each operation supports.</p>
+          </section>
+          <section class="section" id="data-results"><h2>Reading data</h2>
+            <p>A read answers with a <code>status</code>: <code>ready</code> (the value is there), <code>missing</code>, <code>pending</code>, <code>denied</code> or <code>error</code>. A list answers with <code>items</code> and, when there are more, a <code>nextCursor</code>.</p>
+          </section>
+          <section class="section" id="idempotency"><h2>Idempotency-Key</h2>
+            <p>Every <code>/actions/invoke</code> call needs an <code>Idempotency-Key</code> header: any unique string, such as a UUID. If a request fails on the network, send it again with the same key and the same body. FirstMate returns the first result and never does the change twice.</p>
+            <p>Use a new key for each new change. Over MCP the same idea is the <code>idempotency_key</code> argument of <code>firstmate_invoke</code>.</p>
+          </section>
+          <section class="section" id="errors"><h2>Errors</h2>
+            <p>Every error is JSON with a stable code and a sentence you can show a person:</p>
+            <pre><code>{ "ok": false, "error": "api_idempotency_required", "message": "Send an Idempotency-Key header (any unique string). Reuse it to retry the same request safely." }</code></pre>
+            <table><thead><tr><th>HTTP</th><th>Common codes</th><th>Meaning</th></tr></thead><tbody>
+              <tr><td>400</td><td><code>api_input_invalid</code>, <code>api_idempotency_required</code>, <code>api_target_invalid</code>, <code>api_project_required</code></td><td>The request is not in the expected shape. <code>api_input_invalid</code> includes <code>issues</code>.</td></tr>
+              <tr><td>401</td><td><code>invalid_api_key</code></td><td>The key is wrong, expired, revoked, or no longer allowed to connect.</td></tr>
+              <tr><td>403</td><td><code>api_tenant_denied</code> and permission codes</td><td>Not allowed: another organization, a restricted action, a read-only key, or the person's role.</td></tr>
+              <tr><td>404</td><td><code>source_unknown</code> and others</td><td>No such operation, version or record.</td></tr>
+              <tr><td>429</td><td><code>api_rate_limited</code></td><td>Too many calls. Wait a minute.</td></tr>
+              <tr><td>500</td><td><code>api_failed</code></td><td>Something failed on our side. It is safe to retry an action with the same Idempotency-Key.</td></tr>
+            </tbody></table>
+          </section>
+          <section class="section" id="limits"><h2>Rate limits</h2>
+            <p>Each connection may make 180 calls a minute. Past that, calls answer 429 with <code>api_rate_limited</code> until the minute is up.</p>
+          </section>
+          <section class="section" id="mcp-http"><h2>MCP details</h2>
+            <p>The MCP server answers <code>POST</code> with JSON. It has no event stream and keeps no sessions, so <code>GET</code> and <code>DELETE</code> answer 405. It speaks MCP protocol versions 2025-06-18, 2025-03-26 and 2024-11-05. Batches of up to 20 messages are accepted.</p>
+          </section>
+        </div>
+      </div>
+      <aside class="right-rail">
+        <div class="rail-card"><h2>MCP server</h2><code class="base-url" data-mcp-url>https://app.1m8.ai/v1/api/mcp</code><p>One URL for every agent. Send your key as <code>Authorization: Bearer fmpk_...</code>.</p><a class="button primary" href="connect.html">Connect your agent</a></div>
+        <div class="rail-card"><h2>It acts as you</h2><p>A connection can do what its person can do in FirstMate, and nothing more. Revoke the key and it stops at once.</p><a class="button" href="keys.html">Keys and permissions</a></div>
+        <div class="rail-card"><h2>For agents</h2><p>Point an agent at <a href="https://app.1m8.ai/v1/api/llms.txt" data-origin-link>llms.txt</a> for a plain-text guide, or at the <a href="https://app.1m8.ai/v1/api/reference?summary=1" data-origin-link>reference as JSON</a>.</p></div>
+      </aside>
+    </div></main>
+  </div>
+  <script src="../../app.js"></script>
+  <script src="clients.js"></script>
+  <script src="firstmate.js"></script>
+</body>
+</html>

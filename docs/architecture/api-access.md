@@ -167,6 +167,8 @@ Base path `/v1/api` (route access declared in `api-access/route-access.ts`):
 | `POST /v1/api/data/read`, `/data/list` | Read published data |
 | `POST /v1/api/actions/invoke` | Run an action (requires `Idempotency-Key`) |
 | `GET /v1/api/how-tos`, `/how-tos/:id` | The how-to index |
+| `GET /v1/api/reference`, `/reference/:kind/:id`, `/reference/changelog` | Public, no key: every operation a connection can see (open or restricted, with reason, permission names, lifecycle, schemas; `?summary=1` without schemas). No organization data |
+| `GET /v1/api/llms.txt` | Public plain-text guide for language models, built from the same sources |
 | `GET/POST/DELETE /v1/api/organizations/:orgId/keys` | Key management, signed-in session |
 
 MCP tools: `firstmate_search`, `firstmate_describe`, `firstmate_read`, `firstmate_list`, `firstmate_invoke`,
@@ -305,7 +307,7 @@ build apps through a connection instead of a per-app key.
 | Sensitive field marker, redaction and provider audit | Live on dev (see "Sensitive fields") |
 | Settings > API & agents, administrator view of every connection | Built 2026-12-14 (`apps/settings/api-agents.js`; setup text shared in `libraries/api-access/agent-setup.js`) |
 | OAuth 2.1 authorization server and consent screen | Planned |
-| Customer and agent documentation | Planned |
+| Customer and agent documentation | On dev 2026-12-14: `/documentation/apis/firstmate/`, public `GET /v1/api/reference` (+ `/reference/:kind/:id`, `/reference/changelog`) and `GET /v1/api/llms.txt` (`api-access/reference.ts`, `llms.ts`) |
 | Staff screen to open restricted operations | Later (Jack) |
 
 ## Files and tests

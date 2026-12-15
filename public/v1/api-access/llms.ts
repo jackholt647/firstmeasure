@@ -1,0 +1,87 @@
+import { MCP_INSTRUCTIONS, MCP_TOOLS } from "./mcp.js";
+import { referenceOperations } from "./reference.js";
+
+/**
+ * `GET /v1/api/llms.txt`: the FirstMate API explained to a language model in plain text (the llms.txt convention:
+ * a title, a one-paragraph summary, then sections of links and facts). Everything here comes from the same sources
+ * as the MCP server and the reference, so it cannot drift from them. Built once per origin per process.
+ */
+const cache = new Map<string, string>();
+
+export function llmsText(origin: string) {
+  const cached = cache.get(origin);
+  if (cached) return cached;
+  const operations = referenceOperations();
+  const docs = `${origin}/documentation/apis/firstmate`;
+  const areas = new Map<string, typeof operations>();
+  for (const operation of operations) areas.set(operation.area, [...(areas.get(operation.area) || []), operation]);
+  const line = (text: string) => text.replace(/\s+/g, " ").trim();
+  const text = [
+    "# FirstMate API",
+    "",
+    "> FirstMate runs home-improvement and trades businesses: projects, contacts and leads, schedules, documents, materials, assignees, payments, payroll and more. The FirstMate API lets an agent or a program use FirstMate as one person in one organization, with exactly that person's permissions. It is an MCP server and a plain HTTP API over the same operations.",
+    "",
+    "Every call acts as the person who made the key. A connection can never do more than that person can do in FirstMate, and revoking the key, the person's role or the organization's API switch stops it at the next call.",
+    "",
+    "## Connect",
+    "",
+    `- MCP endpoint (Streamable HTTP, JSON responses, no sessions): ${origin}/v1/api/mcp`,
+    "- Authentication: send `Authorization: Bearer fmpk_...`. A person makes a key in FirstMate under Settings > API & agents. Keys are shown once; keep them out of committed files.",
+    "- A key's scope is `read` or `read_write`. A `read` key can read and search but runs no action that changes anything.",
+    `- Setup for Claude Code, Claude Desktop, Codex, Cursor, Antigravity, ChatGPT and plain HTTP: ${docs}/connect.html`,
+    "",
+    "## How to work (the tool loop)",
+    "",
+    MCP_INSTRUCTIONS,
+    "",
+    "## MCP tools",
+    "",
+    ...MCP_TOOLS.map((tool) => `- ${tool.name}${tool.readOnly ? "" : " (changes data)"}: ${line(tool.description)}`),
+    "",
+    "## HTTP",
+    "",
+    `Base: ${origin}/v1/api. Every route takes the same bearer key. Errors are JSON: { "ok": false, "error": "<code>", "message": "<sentence>" }.`,
+    "",
+    "- GET /catalog?q=words&kind=data|action&available=1: what this connection can see, with availability",
+    "- GET /operations/{data|action}/{id}?version=: one operation's schemas and availability",
+    "- POST /data/read { id, target?, args?, version? }: read one data export",
+    "- POST /data/list { id, target?, args?, limit?, cursor? }: page through a listable export",
+    "- POST /actions/invoke { action, input, target?, version? } with header Idempotency-Key: run an action",
+    "- GET /how-tos?q=, GET /how-tos/{id}: checked recipes for multi-step business tasks",
+    "- Targets: organization scope is the default; project data needs { \"scope\": \"project\", \"projectId\": \"...\" }.",
+    "- Rate limit: 180 calls a minute per connection.",
+    "",
+    "## Availability",
+    "",
+    "Each operation is available, read_only (the key or role cannot make changes), restricted (off for connected agents until FirstMate support turns it on for the organization) or not_permitted (the person's role does not allow it). Restricted today: sending texts, emails, calls and messages; sending documents for signature; every change to payments and payroll. Tell the person when something is unavailable; never work around it.",
+    "",
+    "## Versions",
+    "",
+    "Operations are versioned (id@version). Without a version you get the newest stable version, or the newest version when none is stable. A stable version never changes incompatibly; a deprecated one keeps working until its sunset date (at least 6 months out) and names its replacement.",
+    "",
+    "## Docs",
+    "",
+    `- [Overview](${docs}/index.html): what the API is`,
+    `- [Connect your agent](${docs}/connect.html): setup for each client`,
+    `- [Keys and permissions](${docs}/keys.html)`,
+    `- [What agents cannot do](${docs}/limits.html)`,
+    `- [Calling the API directly](${docs}/http.html)`,
+    `- [Versions and deprecation](${docs}/versions.html)`,
+    `- [Operation reference](${docs}/reference.html)`,
+    `- [Changelog](${docs}/changelog.html)`,
+    `- [Reference as JSON](${origin}/v1/api/reference): every operation with schemas; ?summary=1 for ids and descriptions only`,
+    "",
+    "## Operations",
+    "",
+    `${operations.length} operations. Descriptions only; call firstmate_describe (or GET /operations/...) for schemas. [restricted] means off for connected agents.`,
+    "",
+    ...[...areas.entries()].flatMap(([area, entries]) => [
+      `### ${area}`,
+      "",
+      ...entries.map((entry) => `- ${entry.kind} ${entry.id}${entry.effect === "read" ? "" : ` (${entry.effect})`}${entry.exposure === "restricted" ? " [restricted]" : ""}: ${line(entry.description) || "No description yet."}`),
+      ""
+    ])
+  ].join("\n");
+  cache.set(origin, text);
+  return text;
+}
