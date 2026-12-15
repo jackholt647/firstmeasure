@@ -45,9 +45,12 @@ test('My Contacts on a phone: no doubled title, one control row, tappable rows, 
  try{
   const {page,errors}=await contactsPage(browser,PHONE);
   assert.equal(await page.locator('.ct-title').isVisible(),false,'the mobile header carries the title and icon');
-  assert.equal(await page.locator('.ct-mobile-count').textContent(),'3 contacts');
-  const row=await page.evaluate(()=>[...document.querySelectorAll('.ct-mobile-count,.ct-segment,[data-contact-type-filter],[data-ct-open-import],[data-ct-manage]>summary')].map(e=>{const r=e.getBoundingClientRect();return{top:Math.round(r.top+r.height/2),right:r.right};}));
-  assert.equal(new Set(row.map(r=>r.top)).size,1,'count and controls share one row');
+  // GP-665: no small "contacts" caption under the top bar's "My Contacts"; the controls sit on the right.
+  assert.equal(await page.locator('.ct-mobile-count').isVisible(),false,'the top bar already names the tab');
+  const toolsRight=await page.evaluate(()=>{const t=document.querySelector('.ct-tools').getBoundingClientRect();const last=[...document.querySelectorAll('.ct-tools > *')].filter(e=>e.getBoundingClientRect().width).pop().getBoundingClientRect();return Math.round(t.right-last.right);});
+  assert.ok(toolsRight<=2,'the control row is right aligned');
+  const row=await page.evaluate(()=>[...document.querySelectorAll('.ct-segment,[data-contact-type-filter],[data-ct-open-import],[data-ct-manage]>summary')].map(e=>{const r=e.getBoundingClientRect();return{top:Math.round(r.top+r.height/2),right:r.right};}));
+  assert.equal(new Set(row.map(r=>r.top)).size,1,'the controls share one row');
   assert.ok(row.every(r=>r.right<=390),'the control row fits the phone');
   assert.deepEqual(await page.locator('#ctViewTiles,#ctViewList,[data-ct-open-import],[data-ct-manage]>summary').evaluateAll(e=>e.map(b=>b.getAttribute('aria-label'))),['Tiles','List','Import contacts','Manage view'],'icon-only controls keep their names');
   const avery=page.locator('.ct-table-row').filter({hasText:'Avery Morgan'});
