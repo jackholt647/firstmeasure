@@ -11,8 +11,12 @@
  * steps; the blocks share one booking and book it through the appointments writer (PlatformAPI.appointments.book).
  * All writes use authenticated APIs. Every caller opens it the same way:
  *
- *   FirstMateBooking.open({ orgId, projectId, lockProject, date, steps, onBooked })
+ *   FirstMateBooking.open({ orgId, projectId, lockProject, date, steps, typeIds, onBooked })
  *
+ * `typeIds` (appointment type ids, the ids in the catalog's presets) limits the booking to those types: only they are
+ * offered, with no Custom or New type (canvassing passes the branch's `appointment_type_ids`, GP-658). With exactly one,
+ * it is chosen already: a phone starts at the next step (the type step is passed over, Back never returns to it) and a
+ * page shows the type locked. Ids the catalog no longer has are dropped; when none is left every type is offered.
  * `onBooked({ event_id, project_id, event })` runs once the appointment is saved. `open` resolves with the dialog once
  * it is drawn (its `close` event is when the person is done), or with nothing when one is already open.
  */
@@ -62,16 +66,20 @@
     const api = window.PlatformAPI;
     const orgId = clean(options.orgId || window.Portal?.cfg?.userOrgId || window.__APP?.userOrgId);
     if (!orgId || !api?.appointments?.book) throw new Error('Appointment booking is unavailable in this session.');
-    const [flow] = await Promise.all([readFlow(api, orgId), ensureStyle()]);
+    const asked = [...new Set((Array.isArray(options.typeIds) ? options.typeIds : []).map(clean).filter(Boolean))];
+    const [flow, , catalog] = await Promise.all([readFlow(api, orgId), ensureStyle(), asked.length ? api.appointments.catalog(orgId).catch(() => null) : null]);
     if (active?.isConnected) return;
+    // The types this booking offers: the asked ones the catalog still has (none left: every type, never an empty step).
+    const presets = Array.isArray(catalog?.catalog?.presets) ? catalog.catalog.presets : [];
+    const typeIds = asked.filter(id => presets.some(preset => preset?.id === id));
     window.FirstMateAppointmentConfiguration.ensureStyle();
-    const asked = clean(flow.style?.id === 'booking_dialog' ? flow.style.params?.layout : '') || 'auto';
-    const stepped = asked === 'steps' || (asked !== 'page' && (options.steps ?? !!window.matchMedia?.('(max-width:720px)').matches));
-    return play(flow, { api, orgId, options, layout: stepped ? 'steps' : 'page' });
+    const layoutAsked = clean(flow.style?.id === 'booking_dialog' ? flow.style.params?.layout : '') || 'auto';
+    const stepped = layoutAsked === 'steps' || (layoutAsked !== 'page' && (options.steps ?? !!window.matchMedia?.('(max-width:720px)').matches));
+    return play(flow, { api, orgId, options, layout: stepped ? 'steps' : 'page', typeIds, catalog: typeIds.length ? catalog : null });
   }
 
   /** Plays the booking flow: the style's frame, every step's blocks mounted once, then one step at a time (or the page). */
-  async function play(flow, { api, orgId, options, layout }){
+  async function play(flow, { api, orgId, options, layout, typeIds = [], catalog = null }){
     const F = window.FirstMateFlows;
     const previousFocus = document.activeElement;
     const P = step => step?.presentation && typeof step.presentation === 'object' ? step.presentation : {};
@@ -82,12 +90,16 @@
     const skipped = step => !(page && P(step).page === true) && (Array.isArray(P(step).skip_when) ? P(step).skip_when : []).some(rule => rule === 'project_locked' && lockedProject);
     const steps = flow.steps.filter(step => !skipped(step));
     const byId = id => steps.find(step => step.id === id) || null;
+    // A step passed over: the type step when the caller left one type (`typeIds`), chosen already. It is still mounted
+    // (it holds the type's configuration and the Advanced sheet) but never shown, and no path leads back to it.
+    const fixedType = !page && typeIds.length === 1;
+    const passed = step => fixedType && Array.isArray(step?.blocks) && step.blocks.length > 0 && step.blocks.every(block => block.kind === 'module' && block.options?.part === 'type');
     // The path: from the start along each step's `next` (a step the flow leaves out passes on to where it would go).
     const path = [];
     for (let id = flow.start, guard = 0; id && guard < 40; guard += 1) {
       const step = flow.steps.find(entry => entry.id === id);
       if (!step || path.includes(id)) break;
-      if (!skipped(step)) path.push(id);
+      if (!skipped(step) && !passed(step)) path.push(id);
       id = typeof step.next === 'string' ? step.next : null;
     }
     const shownSteps = page ? steps.filter(step => P(step).page === true) : steps;
@@ -103,6 +115,7 @@
     const ready = new Promise(resolve => { markReady = resolve; });
     const hub = {
       api, orgId, options, layout, dialog, frame, ready: () => markReady(),
+      typeIds, catalog, fixedType,
       parts: shownSteps.flatMap(step => (step.blocks || []).filter(block => block.kind === 'module' && block.options?.part).map(block => block.options.part)),
       current: () => current,
       sync: () => sync(),
@@ -167,7 +180,7 @@
       });
     }
     function go(name, { focus = true } = {}){
-      if (page || closing || !byId(name) || name === current || session()?.busy) return;
+      if (page || closing || !byId(name) || passed(byId(name)) || name === current || session()?.busy) return;
       // Never past a step that is not answered yet (Time waits for a project, an address or No project).
       const at = path.indexOf(name);
       if (at > 0) { const open = path.slice(0, at).find(id => !valid(id)); if (open && open !== current) name = open; else if (open) return; }
