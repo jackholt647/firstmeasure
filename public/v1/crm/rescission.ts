@@ -10,6 +10,10 @@ import { evaluateConditions, validateConditions } from "../work/conditions.js";
 // first matching rule. Industries without rescission have no such step.
 
 export const RESCISSION_MODULE = "crm_rescission";
+/** The reason a sale cancelled in its window is lost with, unless the person gives another. */
+export const CANCELLED_IN_WINDOW_REASON = "Cancelled in the cancellation window";
+/** The automation a sales scope's cancellation-window step runs. */
+export const RESCISSION_AUTOMATION = "sales.startRescission.v1";
 const text = (value: unknown) => String(value ?? "").trim();
 const object = (value: unknown): JsonObject => value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : {};
 
@@ -154,7 +158,7 @@ export async function cancelSaleInWindow(orgId: string, projectId: string, input
     const open = (await listNodeRecords(orgId, { plan_id: text(plan.id), open_only: true })).find(node => object(object(node.metadata).rescission).deadline);
     if (!open) continue;
     const { setOpportunityOutcome } = await import("../work/opportunities.js");
-    return await setOpportunityOutcome(orgId, { plan_id: text(plan.id), outcome: "lost", reason: text(input.reason) || "Cancelled in the cancellation window", actor_user_id: input.actor_user_id });
+    return await setOpportunityOutcome(orgId, { plan_id: text(plan.id), outcome: "lost", reason: text(input.reason) || CANCELLED_IN_WINDOW_REASON, actor_user_id: input.actor_user_id });
   }
   throw conflict("rescission_window_closed", "This sale has no open cancellation window.");
 }

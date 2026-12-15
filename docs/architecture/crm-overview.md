@@ -210,6 +210,43 @@ One `work_events` range read (the organization's events since the window start, 
 plus one plan and one node read per lost plan, on every `/map` of an opportunities view
 (`docs/optimization-backlog.md`, "CRM views build every row on every query").
 
+### Flowchart data: stage lists, sources, outcomes
+
+`/map` also carries what the flowchart of full-height boards draws (2026-12-14). All of it is additive: every field
+above stays. Nothing is per trade or per organization; it comes from the scopes, the source catalog and routing.
+
+- **`stages[].automation_list`**: every inventory entry acting in the stage (`group.stage_id`) as
+  `{ ref, title, when, then, phase, trigger: { kind, event, label }, topic, enabled, edit }`, `when`/`then` from the
+  entry's `words`. `phase` (`crm/map.ts automationPhase`): a hook on the stage node itself is `enter` when it readies
+  or starts (so what entering Signed does, even marking won, is `enter`) and `exit` when it completes or is skipped; a
+  sequence is `enter` (it starts with its work item); anything else that moves the lead (a stage, won, lost, a
+  pipeline) is `exit`; the rest (events such as a proposal viewed, timers, replies, hooks on work inside the stage) is
+  `during`. Ordered enter, during, exit, then title. Field pipelines: an entry that moves is `exit`, else `during`.
+- **`sources[]`** (scope pipelines in `pipelines`; `linked` ones have none): the source catalog's sources as entry
+  boards `{ id, label (path label), channel, count, to, routed, refs, automation_list }`. `count` is the view's open
+  leads (`new_lead` or `open`) stamped with that source (`receiveLead` stamps the first source whose rules match, the
+  condition contract) that are in this pipeline or still new leads. `to` is intake routing run on a lead carrying
+  the source (`scopes/router.ts matchIntakeRule` on `{ source, lead_source: { source_id, source_path,
+  source_channel } }`): the first matching rule, else routing's default (`routed: false`). A scope that is this
+  pipeline is `{ kind: "stage", id: <first stage> }`, another is `{ kind: "pipeline", id }`, no scope is
+  `{ kind: "new_leads" }`. `refs`/`automation_list` are the routing entry that decides it (phase `enter`). A source
+  with no open leads shows only when a rule routes it into this pipeline; an inactive one only with leads. At most
+  `MAX_SOURCES` (8), most leads first: a display cap, not a shortcut. Leads with no source are not on a board (the
+  `entry` "New leads" count still has them).
+- **`outcomes[]`**: the ends, `{ id, kind, label, count, value_cents, from, auto_from, refs, automation_list,
+  pipeline_id?, field_key?, window_days? }`, ordered won, cancelled, lost, pipelines, fields. `auto_from` are the
+  stages an automation moves there from (the `exits`); a sales pipeline (built-in `sales` category) always has Won
+  and Lost with `from` every stage, since a person marks a sale won or lost anywhere. Won counts the window's
+  `opportunity.won` events whose plan is still won (`crm/lost.ts recentWins`), Lost the Lost lane's losses less the
+  cancelled ones. **Cancelled** exists only when the scope has a cancellation-window step (a stage, or work in it,
+  running `sales.startRescission.v1`): it counts losses that left that stage or carry the cancellation reason
+  (`CANCELLED_IN_WINDOW_REASON`, what `cancelSaleInWindow` records), `from` is that stage, and its refs are the
+  automations that start the window. A hand-off (`kind: "pipeline"`, the template's name) counts the view's rows in
+  that pipeline, like a linked pipeline. A move back to new leads is not an end and is only in `exits`. `lost` and
+  `exits` are unchanged (the lane still counts every loss).
+- With the inventory hidden from the viewer (`automations_visible: false`) every `refs` and `automation_list` is
+  empty; counts, routes and arrows stay.
+
 **Board style** (default): each stage is a full-height rounded column styled like a board column
 (coloured top border, `--stage-color`, the `fm-stage-*` look) with no cards: title, count, value,
 days in stage and one ⚡ automations badge. Title, count and that footer are in normal flow, so nothing is drawn over

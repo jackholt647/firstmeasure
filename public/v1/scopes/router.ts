@@ -156,6 +156,13 @@ export async function saveIntakeRouting(orgId: string, branchId: string, value: 
 
 /** Where a lead enters: the first enabled matching rule, else the default. */
 export function resolveIntakeEntry(routing: JsonObject, project: JsonObject): IntakeEntry {
+  const rule = matchIntakeRule(routing, project);
+  if (rule) return cleanText(rule.entry) === "unscoped" ? { entry: "unscoped" } : { entry: "scope", template_id: cleanText(rule.template_id) };
+  return defaultIntakeEntry(routing);
+}
+
+/** The first enabled routing rule that matches the project and leads somewhere, or null when the default applies. */
+export function matchIntakeRule(routing: JsonObject, project: JsonObject): JsonObject | null {
   const rules = cleanText(routing.routing_mode) === "default" ? [] : asArray(routing.rules).map(asObject);
   for (const rule of rules) {
     if (rule.enabled === false) continue;
@@ -165,8 +172,13 @@ export function resolveIntakeEntry(routing: JsonObject, project: JsonObject): In
     const matches = asArray(formula.conditions).length
       ? formulaMatchesProject(formula, project)
       : conditionsMatchProject(asObject(rule.conditions), project);
-    if (matches) return unscoped ? { entry: "unscoped" } : { entry: "scope", template_id: cleanText(rule.template_id) };
+    if (matches) return rule;
   }
+  return null;
+}
+
+/** Where a lead goes when no routing rule matches. */
+export function defaultIntakeEntry(routing: JsonObject): IntakeEntry {
   return cleanText(routing.default_entry) === "unscoped" || !cleanText(routing.default_template_id)
     ? { entry: "unscoped" }
     : { entry: "scope", template_id: cleanText(routing.default_template_id) };
