@@ -418,6 +418,12 @@ colour, icon; "Restored version N" when a version equals an earlier one). `POST 
 automations come back with it. `apply_to_instances: "none"|"open"` (default `"none"`) and `removed_work` work as on the
 stages route, so undo and redo reuse the edit's answer about running leads; with `"open"` the reply adds `instances`.
 
+**In the overview** (Jack, 2026-12-15), edit mode adds **History…** to the Pipeline widget's ⋯ menu: a panel under
+the ⋯ (a tray on a phone) listing the versions newest first, 30 at a time (Show older versions), each with who, when
+and up to six of its changes; the current one is marked Now and every other has **Restore this version**, sent with
+the current revision. After a restore the map is read again (the boards glide), a toast says "Restored version N" with
+Undo, and the restore joins the undo stack. With hand-offs open, a row of pipeline names picks which history.
+
 What a Pipeline edit can change outside the template keeps the same kind of history in `config_versions`
 (`work/config-versions.ts`), recorded by each module's own writer: intake routing (`routing`), the source catalog
 (`sources`) and the organization's automation rules, new-lead rules among them (`rules`). The first save records what

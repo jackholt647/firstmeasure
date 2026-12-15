@@ -223,6 +223,11 @@ async function openPage(browser, viewport, harness = HARNESS, { boards = false }
       EDIT.revision++;
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, stage_id: 'x', revision: EDIT.revision }) });
     }
+    // A pipeline's versions (crm/pipeline-history.ts), stubbed: the current one and two before it.
+    if (/\/pipelines\/[^/]+\/versions$/.test(url.pathname)) {
+      const v = (n, changes, name) => ({ version: n, at: '2026-12-15T10:0' + (n % 10) + ':00Z', author_user_id: name ? 'u1' : '', author_name: name || '', by: name ? 'person' : 'system', changes });
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, current: EDIT.revision, versions: [v(EDIT.revision, ['Renamed stage “New Lead” to “First touch”'], 'Jack Holt'), v(EDIT.revision - 1, ['Added stage “Survey”'], 'Jack Holt'), v(EDIT.revision - 2, ['Created'])] }) });
+    }
     // Restoring a version (undo and redo): a new version; EDIT.restoreFail refuses the next one with that code.
     if (/\/pipelines\/[^/]+\/restore$/.test(url.pathname)) {
       const body = JSON.parse(request.postData() || '{}'); EDIT.restores.push(body);
@@ -977,6 +982,20 @@ test('the pipeline boards: edit mode', async () => {
     assert.equal(await ask.locator('[data-ov-ask-yes]').isDisabled(), false);
     await page.locator('.crm-ov-ask [data-ov-ask-no]').click();
     EDIT.impact = null;
+    // History…: the versions, who, when and what changed; Restore this version on an older one.
+    await page.locator(`${TILE} [data-fmd-menu]`).click();
+    await page.locator('.fmd-menu [role^="menuitem"]', { hasText: 'History' }).click();
+    await page.waitForSelector('.crm-ov-ask [data-ov-hist-version]', { timeout: 5000 });
+    const rows = page.locator('.crm-ov-ask [data-ov-hist-version]');
+    assert.equal(await rows.count(), 3);
+    assert.match(await rows.first().innerText(), /Jack Holt[\s\S]*Now[\s\S]*First touch/);
+    assert.equal(await rows.first().locator('[data-ov-hist-restore]').count(), 0, 'the current version has no restore');
+    await shot(page, 'boards-history');
+    const current = EDIT.revision, restoresBefore = EDIT.restores.length;
+    await rows.nth(1).locator('[data-ov-hist-restore]').click();
+    await page.waitForSelector('.crm-ov-ask', { state: 'detached', timeout: 5000 });
+    assert.deepEqual(EDIT.restores.slice(restoresBefore), [{ version: current - 1, expected_revision: current }], 'restores that version');
+    await page.waitForFunction(() => /Restored version/.test(document.querySelector('.crm-ov-toast')?.innerText || ''), null, { timeout: 5000 });
     // Off from the menu: the tools go, the boards stay.
     await page.locator(`${TILE} [data-fmd-menu]`).click();
     await page.locator('.fmd-menu [role^="menuitem"]', { hasText: 'Done editing' }).click();
