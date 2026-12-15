@@ -403,6 +403,59 @@ test('phone: an app with its own search folds the header search into an icon lef
   } finally { await browser.close(); }
 });
 
+// GP-666: an app whose main search belongs in the header (Settings, Canvassing) takes the phone header search over
+// while it is the open tab: same field and place, its own placeholder, its own handlers instead of the global search.
+test('phone: an app takes the header search over while its tab is open, and gives it back', async () => {
+  const settings = await read('libraries/apps/settings/company.js');
+  assert.match(settings, /takeOverPhoneSearch\?\.\('company_settings'/, 'Settings takes the header search over');
+  assert.match(settings, /html\[data-fm-phone-search-takeover="company_settings"\][^{]*\.cs-settings-search\{display:none\}/, 'Settings hides its own field on a phone');
+  const canvassing = await read('libraries/apps/canvassing/app.js');
+  assert.match(canvassing, /takeOverPhoneSearch\?\.\('canvassing'/, 'Canvassing takes the header search over');
+  const browser = await launch();
+  try {
+    const { context, page, errors } = await openShell(browser, { width: 433, height: 814 });
+    await page.evaluate(() => {
+      window.typed = [];
+      window.released = 0;
+      window.FirstMateEmbeddableApps = { getApp: (id) => ({ id }) };
+      window.dispatchEvent(new CustomEvent('fm:portal-tab:activated', { detail: { id: 'company_settings' } }));
+      window.releaseTakeover = window.Portal.topbar.takeOverPhoneSearch('company_settings', {
+        placeholder: 'Search settings',
+        bind: (input) => {
+          const onInput = () => window.typed.push(input.value);
+          input.addEventListener('input', onInput);
+          return () => { input.removeEventListener('input', onInput); window.released += 1; };
+        }
+      });
+    });
+    const search = page.locator('#mobilePlatformGlobalSearch');
+    assert.equal(await search.isVisible(), true, 'the same header field, in the same place');
+    assert.equal(await search.getAttribute('placeholder'), 'Search settings');
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.fmPhoneSearchTakeover), 'company_settings');
+    await search.fill('notif');
+    await page.waitForTimeout(250);
+    assert.deepEqual(await page.evaluate(() => window.typed), ['notif'], "the app's search runs");
+    assert.equal(await page.locator('#mobilePlatformSearchResults').evaluate((el) => el.classList.contains('visible')), false, 'not the global search');
+    // Leaving the tab gives the field back to the global search, emptied.
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('fm:portal-tab:activated', { detail: { id: 'projects' } })));
+    assert.equal(await search.getAttribute('placeholder'), 'Search');
+    assert.equal(await search.inputValue(), '');
+    assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-fm-phone-search-takeover')), false);
+    assert.equal(await page.evaluate(() => window.released), 1);
+    await search.fill('Elm');
+    assert.deepEqual(await page.evaluate(() => window.typed), ['notif'], 'the app no longer hears the field');
+    // Back on the tab it takes over again; releasing it (the app closed) hands the field back.
+    await search.fill('');
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('fm:portal-tab:activated', { detail: { id: 'company_settings' } })));
+    assert.equal(await search.getAttribute('placeholder'), 'Search settings');
+    await page.evaluate(() => window.releaseTakeover());
+    assert.equal(await search.getAttribute('placeholder'), 'Search');
+    assert.equal(await page.evaluate(() => window.released), 2);
+    assert.deepEqual(errors, []);
+    await context.close();
+  } finally { await browser.close(); }
+});
+
 test('phone: two header actions or fewer show as icon buttons instead of More, a third brings More back', async () => {
   const browser = await launch();
   try {

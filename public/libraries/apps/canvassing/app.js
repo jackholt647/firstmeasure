@@ -247,11 +247,33 @@
       syncInsets();
       bindSearch($('[data-cv-search]'));
       bindSearch($('[data-cv-search-phone]'));
-      // GP-666: on a phone the portal header's search is Canvassing's address search ("Search an address") while this
-      // tab is open; the map's own floating field is hidden then (canvassing.css, html[data-fm-phone-search-takeover]).
+      // GP-666: on a phone the portal header's search field is Canvassing's address search ("Search an address")
+      // while this tab is open, and the map's own floating field is hidden (canvassing.css,
+      // html[data-fm-phone-search-takeover]). Google's Autocomplete cannot be taken off a field again, so it lives on
+      // a field of Canvassing's own that stands in for the header's while the tab is open, styled by the header.
       S.releasePhoneSearch = window.Portal?.topbar?.takeOverPhoneSearch?.('canvassing', {
         placeholder: L('m_b8cf20a8534aaa', 'Search an address'),
-        bind: (input) => (S.destroyed ? null : bindSearch(input))
+        bind: (input) => {
+          if (S.destroyed) return null;
+          if (!S.headerSearch) {
+            const field = document.createElement('input');
+            field.type = 'search';
+            field.autocomplete = 'off';
+            field.enterKeyHint = 'search';
+            field.placeholder = L('m_b8cf20a8534aaa', 'Search an address');
+            field.setAttribute('aria-label', field.placeholder);
+            field.dataset.cvSearchHeader = '';
+            bindSearch(field);
+            S.headerSearch = field;
+          }
+          input.style.display = 'none';
+          input.after(S.headerSearch);
+          return () => {
+            S.headerSearch.value = '';
+            S.headerSearch.remove();
+            input.style.display = '';
+          };
+        }
       }) || null;
       renderFilters();
       renderToday();
@@ -781,24 +803,20 @@
     }
 
     /* ---------- Search ---------- */
-    // Returns a cleanup that detaches it again (GP-666: the portal header field is only Canvassing's while its tab is open).
     function bindSearch(input){
-      if (!input) return null;
+      if (!input) return;
       const go = (location) => { setFollowing(false); S.map.panTo({ lat: location.lat(), lng: location.lng() }, 19); input.blur(); };
       const places = window.google?.maps?.places;
-      const pacBefore = new Set(document.querySelectorAll('.pac-container'));
-      let auto = null;
       if (places?.Autocomplete) {
         try {
-          auto = new places.Autocomplete(input, { fields: ['geometry', 'formatted_address', 'place_id'], types: ['address'] });
+          const auto = new places.Autocomplete(input, { fields: ['geometry', 'formatted_address', 'place_id'], types: ['address'] });
           auto.addListener('place_changed', () => {
             const location = auto.getPlace()?.geometry?.location;
             if (location) go(location);
           });
         } catch {}
       }
-      const pac = [...document.querySelectorAll('.pac-container')].filter((node) => !pacBefore.has(node));
-      const onKey = (event) => {
+      input.addEventListener('keydown', (event) => {
         if (event.key !== 'Enter' || !input.value.trim()) return;
         event.preventDefault();
         geocoder()?.geocode({ address: input.value.trim() }, (results, code) => {
@@ -806,15 +824,7 @@
           if (location) go(location);
           else toast((globalThis.PlatformLanguage?.text("canvassing","m_1985f4d07c9a94","Address not found") ?? "Address not found"), input.value.trim(), false);
         });
-      };
-      input.addEventListener('keydown', onKey);
-      return () => {
-        input.removeEventListener('keydown', onKey);
-        const events = window.google?.maps?.event;
-        if (auto && events) { try { events.clearInstanceListeners(auto); events.clearInstanceListeners(input); } catch {} }
-        pac.forEach((node) => node.remove());
-        input.classList.remove('pac-target-input');
-      };
+      });
     }
     let geocoderInstance = null;
     function geocoder(){
