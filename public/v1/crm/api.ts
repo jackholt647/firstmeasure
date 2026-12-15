@@ -123,7 +123,7 @@ export async function readCrmMap(ctx: PlatformAuthContext, orgId: string, collec
     leads ? timing.time("routing", () => readIntakeRouting(orgId, "default").catch(() => null)) : null
   ]);
   const intake = routing ? {
-    rule: (context: JsonObject) => { const rule = matchIntakeRule(routing as unknown as JsonObject, context); return rule ? { id: text(rule.id), entry: text(rule.entry), template_id: text(rule.template_id) } : null; },
+    rule: (context: JsonObject) => { const rule = matchIntakeRule(routing as unknown as JsonObject, context); return rule ? { id: text(rule.id), entry: text(rule.entry), template_id: text(rule.template_id), stage_id: text(rule.stage_id) } : null; },
     fallback: defaultIntakeEntry(routing as unknown as JsonObject)
   } : undefined;
   return buildCrmMap({
