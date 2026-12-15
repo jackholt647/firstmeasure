@@ -1354,6 +1354,31 @@ test('the pipeline boards: the phone layout', async () => {
         await page.locator(`${TILE} .crm-ov-phone [data-ov-stage] .crm-ov-bd-head`).first().click();
         await page.waitForTimeout(300);
         assert.equal(await page.locator('.crm-ov-card, .fmd-layer .fmd-pop').count(), 0, 'no card on a tap');
+        // GP-670: a source placed by hand in the first stage's column (desktop "Placing boards by hand") is a source tile
+        // in that stage's row: dashed like every source, out of the panel, its own line's start, and a tap opens its tray.
+        const where = await page.evaluate((T) => {
+          const ph = document.querySelector(T).querySelector('.crm-ov-phone'), src = [...ph.querySelectorAll('.crm-ov-psrc [data-ov-source]')].pop();
+          return { template: ph.querySelector('.crm-ov-plevel[data-ov-level="0"]').dataset.ovSeg.split('|').slice(1).join('|'), source: src.dataset.ovSource, label: src.querySelector('span').textContent, stage: ph.querySelector('.crm-ov-prow:not(.is-sources) [data-ov-board^="st:"]').dataset.ovBoard };
+        }, TILE);
+        const def = { filter: { match: 'all', rules: [] }, sort: [{ key: 'created_at', dir: 'desc' }], group_by: 'stage_id', layout: 'overview', columns: [], search: '', description: '',
+          overview: { widgets: [{ id: 'w1', kind: 'pipeline', style: 'board', span: 12, options: { layout: { [where.template]: { [where.stage]: { c: 1, o: 0 }, [where.source]: { c: 1, o: 1 } } } } }] } };
+        const made = await app.inject({ method: 'POST', url: `/v1/crm/organizations/${orgId}/views`, headers: { cookie: `fm_platform_session=${session.session}; fm_platform_session_csrf=${session.csrf}`, 'x-csrf-token': session.csrf }, payload: { collection: 'opportunities', name: 'GP-670 placed source', visibility: 'private', definition: def } });
+        assert.equal(made.statusCode, 201, made.body);
+        const placed = await openPage(browser, { width: 375, height: 812 }, HARNESS, { boards: true });
+        await pickView(placed.page, 'GP-670 placed source');
+        await placed.page.waitForSelector(`${TILE} .crm-ov-phone .crm-ov-prow > .crm-ov-src`, { timeout: 20000 });
+        await placed.page.waitForTimeout(500);
+        const tile = await placed.page.evaluate(([T, w]) => {
+          const ph = document.querySelector(T).querySelector('.crm-ov-phone'), el = ph.querySelector('.crm-ov-prow > .crm-ov-src'), row = el.parentElement;
+          return { key: el.dataset.ovBoard, dashed: getComputedStyle(el).borderLeftStyle, withStage: !!row.querySelector(`[data-ov-board="${w.stage}"]`), inPanel: !!ph.querySelector(`.crm-ov-psrc [data-ov-source="${w.source}"]`), outcomes: ph.querySelectorAll(`.crm-ov-bd.is-outcome[data-ov-board="oc:${w.source}"], .crm-ov-bd.is-outcome[data-ov-outcome="undefined"]`).length };
+        }, [TILE, where]);
+        assert.deepEqual(tile, { key: where.source, dashed: 'dashed', withStage: true, inPanel: false, outcomes: 0 }, `the placed source is a source tile beside its stage: ${JSON.stringify(tile)}`);
+        await placed.page.locator(`${TILE} .crm-ov-prow > .crm-ov-src`).click();
+        await placed.page.waitForSelector('.fmd-layer .crm-ov-pop', { timeout: 5000 });
+        assert.match(await placed.page.locator('.fmd-layer .crm-ov-pop h4').first().textContent(), new RegExp(where.label), 'a tap opens the source\'s tray');
+        await shot(placed.page, 'phone-placed-source');
+        assert.deepEqual(placed.errors, []);
+        await placed.page.close();
       }
       if (n === 4) {
         // Edit mode on a phone (turned on from the ⋯ menu): every + is shown (no hover), and one puts a placeholder board in the column.
