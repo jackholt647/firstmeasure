@@ -801,7 +801,7 @@
     function fieldChipsHtml(i){
       if (!state.fields.length) return `<p class="fmae-note">${esc(L('ae_r_no_fields', 'No leads from this source yet, so there is nothing to check.'))}</p>`;
       return `<div><p class="fmae-chips-label">${esc(L('ae_r_check', 'Check'))}</p><div class="fmae-chips" data-ae-r-fields="${i}">${state.fields.map((f) => {
-        const samples = routeKind(f) === 'boolean' ? [] : arr(f.samples).map(String).filter(Boolean).slice(0, 2);
+        const samples = routeKind(f) === 'boolean' ? [] : arr(f.samples).map(String).filter(Boolean).slice(0, 2).map((v) => v.length > 24 ? `${v.slice(0, 23)}…` : v);
         return `<button type="button" class="fmae-chip" data-ae-r-add="${i}" data-ae-r-path="${esc(f.path)}">${esc(f.label || f.path)}${samples.length ? ` <span class="fmae-sample">${esc(samples.join(', '))}</span>` : ''}</button>`;
       }).join('')}</div></div>`;
     }
@@ -926,8 +926,17 @@
       },
       context(){
         if (!state.draft) return {};
-        const branches = state.draft.branches.map((b, i) => `${i + 1}. ${b.rule_id || 'new'}${b.shared ? ' (shared)' : ''}: ${b.formula.conditions.map(conditionWords).join(b.formula.match === 'any' ? ' or ' : ' and ') || 'every lead'} -> ${placeWords(b)}`).join('; ');
-        return { sr_source_id: sourceId, sr_revision: state.revision, sr_mode: state.readOnly ? 'read_only' : 'edit', sr_now: summaryLines().join(' ').slice(0, 200), sr_branches: branches.slice(0, 200), sr_fields: state.fields.map((f) => `${f.path}=${f.label}`).join(', ').slice(0, 200) };
+        // Places as ids (template_id/stage_id) so the agent can send them back; names for everything else.
+        const at = (p) => p.entry === 'unscoped' ? 'unscoped' : `${p.template_id}/${p.stage_id || text(stagesOf(p.template_id)[0]?.id)}`;
+        const branches = state.draft.branches.map((b, i) => `${i + 1}. ${b.rule_id || 'new'}${b.shared ? ' (shared)' : ''}: ${b.formula.conditions.map((c) => `${c.field} ${c.operator} ${NO_VALUE.has(c.operator) ? '' : JSON.stringify(c.value)}`.trim()).join(b.formula.match === 'any' ? ' or ' : ' and ') || 'every lead'} -> ${at(b)}`).join('; ');
+        const cut = (v) => text(v).slice(0, 200);
+        return {
+          sr_source_id: sourceId, sr_revision: state.revision, sr_mode: state.readOnly ? 'read_only' : 'edit', sr_now: cut(summaryLines().join(' ')),
+          sr_default: cut(`${at(state.draft.default)} (${state.draft.default.own ? "this source's own" : "the organization's default: send default null to keep it"})`),
+          sr_branches: cut(branches || 'none'),
+          sr_pipelines: cut(pipelines().map((t) => `${t.id}=${text(t.name)}: ${stagesOf(t.id).map((st) => text(st.id)).join(',')}`).join('; ')),
+          sr_fields: cut(state.fields.map((f) => `${f.path}=${f.label}`).join(', '))
+        };
       },
       refresh(){ if (state.draft || state.denied) draw(); },
       destroy(){ state.destroyed = true; el.innerHTML = ''; el.classList.remove('fmae', 'is-routing', 'is-compact'); }

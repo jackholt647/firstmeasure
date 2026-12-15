@@ -558,6 +558,8 @@ test('lead routing and the page\'s assistant: ui_context source_routing, and sou
     assert.equal(ctx.sr_source_id, 'src_free');
     assert.equal(ctx.sr_revision, 7);
     assert.match(ctx.sr_fields, /form_submission\.answers\.roof_age=Roof age/);
+    assert.match(ctx.sr_default, /^tpl_sales\/appointment \(the organization's default/);
+    assert.match(ctx.sr_pipelines, /tpl_insurance=Insurance claim: inspection,adjuster/);
     assert.ok(Object.values(ctx).every((v) => typeof v !== 'string' || v.length <= 200), 'short enough for ui_context');
     const draft = { branches: [{ title: 'Old roofs', when: { match: 'all', rules: [{ field: 'form_submission.answers.roof_age', operator: 'greater_than', value: 20 }] }, then: { entry: 'scope', template_id: 'tpl_insurance', stage_id: 'inspection' } }], default: null };
     // Another source's draft is not this form's.
