@@ -105,11 +105,25 @@ export async function readCrmMap(ctx: PlatformAuthContext, orgId: string, collec
   ]);
   const { rows, definition: parsed } = matchingRows(result, { definition, search }, ctx);
   // The Lost lane counts every visible lead's loss, not only the view's rows: a view usually shows open leads.
-  const { recentLosses, LOST_WINDOW_DAYS } = await import("./lost.js");
-  const losses = collection === "opportunities"
-    ? await timing.time("losses", () => recentLosses(orgId, new Map(result.rows.map(row => [text(row.project_id), Number(row.value_cents) || 0]))))
-    : undefined;
+  const { recentLosses, recentWins, LOST_WINDOW_DAYS } = await import("./lost.js");
+  const { readSourceCatalog, withPaths } = await import("./sources.js");
+  const { readIntakeRouting, matchIntakeRule, defaultIntakeEntry } = await import("../scopes/router.js");
+  const { CANCELLED_IN_WINDOW_REASON, RESCISSION_AUTOMATION } = await import("./rescission.js");
+  const leads = collection === "opportunities";
+  const valueOf = new Map(result.rows.map(row => [text(row.project_id), Number(row.value_cents) || 0]));
+  const [losses, wins, catalog, routing] = await Promise.all([
+    leads ? timing.time("losses", () => recentLosses(orgId, valueOf)) : undefined,
+    leads ? timing.time("wins", () => recentWins(orgId, valueOf)) : undefined,
+    leads ? timing.time("source_catalog", () => readSourceCatalog(orgId).catch(() => null)) : null,
+    leads ? timing.time("routing", () => readIntakeRouting(orgId, "default").catch(() => null)) : null
+  ]);
+  const intake = routing ? {
+    rule: (context: JsonObject) => { const rule = matchIntakeRule(routing as unknown as JsonObject, context); return rule ? { id: text(rule.id), entry: text(rule.entry), template_id: text(rule.template_id) } : null; },
+    fallback: defaultIntakeEntry(routing as unknown as JsonObject)
+  } : undefined;
   return buildCrmMap({
+    wins, sources: catalog ? withPaths(catalog.sources) : undefined, intake,
+    cancelledReason: CANCELLED_IN_WINDOW_REASON, rescissionAutomation: RESCISSION_AUTOMATION,
     collection, result, rows, definition: parsed, templates: templates as JsonObject[],
     salesTemplateIds: (templates as JsonObject[]).filter(t => t.enabled !== false && isSalesTemplate(t.definition)).map(t => text(t.id)),
     salesCategoryIds: (templates as JsonObject[]).filter(t => isSalesTemplate(t.definition)).map(t => text(t.id)),

@@ -73,3 +73,29 @@ export async function recentLosses(orgId: string, valueOf: Map<string, number>, 
   });
   return records.filter((record): record is LostRecord => !!record);
 }
+
+export type WonRecord = { plan_id: string; project_id: string; template_id: string; value_cents: number; at: string };
+
+/**
+ * Sales plans won in the last `days` days and still won, one record per plan, for projects `valueOf` knows: the
+ * overview's Won outcome. Reads the window's `opportunity.won` events, then the plans in one read.
+ */
+export async function recentWins(orgId: string, valueOf: Map<string, number>, options: { days?: number; now?: number } = {}): Promise<WonRecord[]> {
+  const since = new Date((options.now ?? Date.now()) - (options.days ?? LOST_WINDOW_DAYS) * DAY).toISOString();
+  const events = await getWorkDatabase().prepare(`SELECT project_id,plan_id,created_at FROM work_events
+    WHERE organization_id=? AND type='opportunity.won' AND created_at>=? AND plan_id IS NOT NULL AND plan_id<>'' ORDER BY created_at`).all(orgId, since) as JsonObject[];
+  const latest = new Map<string, JsonObject>();
+  for (const event of events) if (valueOf.has(text(event.project_id))) latest.set(text(event.plan_id), event);
+  const ids = [...latest.keys()], plans = new Map<string, JsonObject>();
+  for (let i = 0; i < ids.length; i += 500) {
+    const chunk = ids.slice(i, i + 500), marks = chunk.map(() => "?").join(",");
+    for (const row of await getWorkDatabase().prepare(`SELECT * FROM work_plans WHERE organization_id=? AND id IN (${marks})`).all(orgId, ...chunk)) {
+      const plan = planFromRow(row); plans.set(text(plan.id), plan);
+    }
+  }
+  return [...latest.values()].flatMap((event): WonRecord[] => {
+    const plan = plans.get(text(event.plan_id));
+    if (!plan || plan.sales !== true || text(plan.outcome) !== "won" || !text(plan.template_id)) return [];
+    return [{ plan_id: text(plan.id), project_id: text(event.project_id), template_id: text(plan.template_id), value_cents: valueOf.get(text(event.project_id)) || 0, at: text(event.created_at) }];
+  });
+}
