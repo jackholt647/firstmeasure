@@ -197,3 +197,30 @@ test("mapping: all-day events use the organization's local days and the footer i
   assert.equal(moved.duration_minutes, 2 * 24 * 60);
   assert.match(m.googleEventId("acct", "project:p1:e1"), /^[a-v0-9]{5,1024}$/, "a valid Google event id");
 });
+
+test("what to share: action events go out by their schedule layer, marketing is off until switched on, a change applies on the next sync", async () => {
+  const owner = sessionClient();
+  const { orgId, userId } = await register(owner);
+  const { saveCalendarEventDocument } = await import("../platform/api.js");
+  const action = async (id: string, layer: string, by: string, day: number) => saveCalendarEventDocument(orgId, id, { data: { id, title: id, kind: "scheduled_action", schedule_layer: layer, status: "scheduled", start_at: hour(15, day), end_at: hour(16, day), created_by_user_id: by, action_ref: { id: `sact_${id}`, action: "todo", paused: false } }, metadata: { kind: "calendar_event" } }, true);
+  await action("sales_mine", "sales", userId, 4);
+  await action("sales_theirs", "sales", "someone_else", 5);
+  await action("marketing_mine", "marketing", userId, 6);
+
+  const state = await owner.request("GET", base(orgId));
+  const defaults = Object.fromEntries(state.layers.map((layer: any) => [layer.id, layer.shared_by_default]));
+  assert.deepEqual(defaults, { sales: true, marketing: false }, "sales follows the connection's choice; marketing is off by default");
+
+  const { account } = await owner.request("POST", base(orgId), { mode: "sample", events: "mine" });
+  assert.deepEqual(account.layers, {});
+  await owner.request("POST", `${base(orgId)}/sync`, {});
+  const titles = async () => ((await owner.request("GET", `${base(orgId)}/sample/events`)).events as any[]).map((event) => event.summary).sort();
+  assert.deepEqual(await titles(), ["sales_mine"], "my own sales action goes out; someone else's and marketing do not");
+
+  const changed = await owner.request("PATCH", base(orgId), { layers: { marketing: true, sales: false } });
+  assert.deepEqual(changed.account.layers, { marketing: true, sales: false });
+  await owner.request("POST", `${base(orgId)}/sync`, {});
+  assert.deepEqual(await titles(), ["marketing_mine"], "the next sync takes the sales action off and puts marketing on");
+
+  await assert.rejects(owner.request("PATCH", base(orgId), { layers: { nonsense: true } }), /schedule layer|400/);
+});
