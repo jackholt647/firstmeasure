@@ -53,8 +53,12 @@ const missing = async <T>(run: () => Promise<T>): Promise<T | null> => {
 };
 
 // ---- Roles --------------------------------------------------------------------------------------------------------
-/** `only`: the role sees exactly the apps it shows. `clock`: Today shows the time clock. */
-type RoleSpec = { id: string; name: string; description: string; only?: boolean; clock?: boolean; level: number; permissions: string[]; base?: string[]; show?: string[]; hide?: string[]; field?: string[]; params?: Record<string, JsonObject>; departmentOnly?: boolean };
+/**
+ * `only`: the role sees exactly the apps it shows. `clock`: Today shows the time clock. `persona`: the role is that
+ * seeded system role (GP-641): nothing is created, and a role this generator made earlier under the same id is
+ * brought to the persona's permissions and apps.
+ */
+type RoleSpec = { id: string; name: string; description: string; only?: boolean; clock?: boolean; level: number; permissions: string[]; base?: string[]; show?: string[]; hide?: string[]; field?: string[]; params?: Record<string, JsonObject>; departmentOnly?: boolean; persona?: string };
 const SUPERVISOR_FIELD = ['crew.dashboard.view', 'crew.projects.view', 'crew.projects.view_all_production', 'crew.schedule.view', 'crew.receipts.upload', 'crew.reimbursements.request', 'crew.materials.view', 'crew.materials.append', 'crew.checklists.view', 'crew.checklists.complete', 'crew.checklists.manage', 'crew.checklists.supervise', 'crew.change_orders.view', 'crew.change_orders.manage', 'crew.payments.view', 'crew.signatures.present', 'crew.workflows.add'];
 const SUPERVISOR_APPS = ['portal.crew_overview', 'portal.crew_schedule', 'portal.crew_receipts', 'project.crew_overview', 'project.field_customer', 'project.crew_materials', 'project.crew_checklists', 'project.crew_change_orders', 'project.crew_payments', 'project.crew_signatures'];
 const SALES_FIELD = ['sales.dashboard.view', 'sales.schedule.view', 'sales.followups.manage', 'sales.earnings.view', 'sales.documents.view_status', 'sales.money.view_status', 'sales.stats.view_own', 'crew.projects.view', 'crew.signatures.present', 'crew.workflows.add', 'crew.checklists.view', 'crew.checklists.complete'];
@@ -92,9 +96,8 @@ export const ROOFING_ROLES: RoleSpec[] = [
   { id: 'call_center_rep', name: 'Inside Sales Rep', description: 'Works inbound calls and web leads and books inspection appointments.', level: 10,
     permissions: ['view_projects', 'view_contacts', 'view_schedule', 'view_comms', 'view_proposals', 'manage_projects', 'manage_schedule', 'send_communications', 'sales.stats.view_own'],
     show: ['portal.contacts', 'portal.scheduling', 'portal.chat'], hide: [...MONEY_TABS, 'portal.photos_feed', 'portal.canvassing', 'portal.company_settings', 'project.money', 'project.measurements'] },
-  { id: 'canvasser', name: 'Canvasser', description: 'Knocks doors after storms and sets inspection appointments.', only: true, level: 8,
-    permissions: ['sales.dashboard.view', 'sales.schedule.view', 'sales.followups.manage', 'sales.earnings.view', 'sales.stats.view_own'],
-    field: ['portal.sales_overview', 'portal.sales_schedule', 'portal.sales_earnings'] },
+  // The seeded Canvasser persona (GP-641): Canvassing is the phone's home, with Schedule and Earnings.
+  { id: 'canvasser', name: 'Canvasser', description: 'Knocks doors, records what happened and sets appointments at the door.', level: 8, permissions: [], persona: 'canvasser' },
   { id: 'warehouse_lead', clock: true, name: 'Warehouse & Yard Lead', description: 'Receives and stages material, loads trucks and looks after the yard and equipment.', only: true, level: 14,
     permissions: ['crew.dashboard.view', 'crew.projects.view', 'crew.schedule.view', 'crew.receipts.upload', 'crew.reimbursements.request', 'crew.materials.view', 'crew.materials.append', 'equipment.view', 'equipment.manage'],
     field: ['portal.crew_overview', 'portal.crew_schedule', 'portal.crew_receipts', 'project.crew_overview', 'project.crew_materials'] },
@@ -322,9 +325,13 @@ async function seedRoles(orgId: string, counts: Counts) {
     for (const base of spec.base || []) Object.assign(permissions, personas.get(base)?.permissions || {});
     for (const key of spec.permissions) permissions[key] = true;
     if (spec.departmentOnly) permissions = Object.fromEntries(Object.entries(permissions).filter(([key, allowed]) => allowed && isDepartmentScopeablePermission(key)));
-    const input = { name: spec.name, description: spec.description, permissions, app_defaults: appDefaults(spec, catalog), metadata: { ...metadata, level: spec.level } };
+    const persona = spec.persona ? personas.get(spec.persona) : undefined;
+    if (persona) permissions = { ...persona.permissions };
+    const input = { name: spec.name, description: spec.description, permissions, app_defaults: persona ? persona.app_defaults as unknown as Record<string, JsonObject> : appDefaults(spec, catalog), metadata: { ...metadata, level: spec.level } };
     // Someone's own role of the same name is used as it is; a role this generator made is brought up to date.
     const found = existing.find((role) => role.id === spec.id) || existing.find((role) => role.name.toLowerCase() === spec.name.toLowerCase());
+    // The persona's own seeded role is the organization's: used as it is, never counted as someone else's.
+    if (persona && (!found || found.is_system)) { ids.set(spec.id, found?.id || persona.id); continue; }
     if (!found) { ids.set(spec.id, (await access.createAccessRole(orgId, { id: spec.id, ...input })).id); counts.created = (counts.created || 0) + 1; continue; }
     ids.set(spec.id, found.id);
     if (!ours(found.metadata)) { counts.reused = (counts.reused || 0) + 1; continue; }

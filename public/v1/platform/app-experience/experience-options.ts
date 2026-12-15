@@ -12,6 +12,14 @@
 /** The key the options are stored under in every layer's app settings. It is not an app id. */
 export const EXPERIENCE_SETTINGS_ID = "experience";
 
+/**
+ * GP-641: the home app on each device, stored in the same entry's params: `{ experience: { params: { home: { mobile:
+ * "portal.canvassing" } } } }`. Device type -> a portal tab app id; `""` says "no home: the first app in the left
+ * column". It resolves person, then groups and departments, then roles (`resolveHomeApps` in workforce/access.ts) and
+ * counts only for an app the person has on that device. It is not a permission.
+ */
+export const HOME_APP_PARAM = "home";
+
 export type ExperienceOptionDefinition = {
   key: string;
   label: string;

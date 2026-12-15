@@ -413,7 +413,10 @@ export function publicAuthContext(ctx: PlatformAuthContext) {
       launcher_app_ids: [...launcherAppIds(), ...appEntitlements.filter((entry) => entry.id.startsWith(CUSTOM_APP_PREFIX) && entry.surface === "portal_tab").map((entry) => entry.id)],
       // Settings of the whole experience (GP-563, experience-options.ts): whether they arrange their own apps, which
       // project window buttons show by default. Without a resolved profile every option is its default.
-      options: accessProfile?.experience_options?.values || Object.fromEntries(experienceOptionDefinitions().map((option) => [option.key, option.default]))
+      options: accessProfile?.experience_options?.values || Object.fromEntries(experienceOptionDefinitions().map((option) => [option.key, option.default])),
+      // GP-641: the app each device type opens on when no route asks for one (device -> app id); a device it leaves out
+      // opens on the left column's first app.
+      home: accessProfile?.home_apps?.values || {}
     },
     impersonation: impersonatedByEmail ? {
       active: true,

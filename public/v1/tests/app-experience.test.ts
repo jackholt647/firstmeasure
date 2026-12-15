@@ -224,6 +224,66 @@ test("seeded roles give each kind of work its apps and nothing else", async () =
   for (const id of ["portal.sales_overview", "portal.sales_earnings", "portal.crew_receipts", "portal.crew_timesheets", "project.crew_materials", "project.crew_change_orders"]) assert.equal(sales.has(id), false, id);
 });
 
+test("the home app resolves per device: roles, then groups and departments, then the person, only where they have the app (GP-641)", async () => {
+  const { resolveAppEntitlements, resolveHomeApps, normalizeMembershipAppDefaults } = await import("../workforce/access.js");
+  const effectiveByKey = await everythingOn();
+  const home = (input: Json) => {
+    const entitlements = resolveAppEntitlements({ effectiveByKey, ...input });
+    return resolveHomeApps({ ...input, entitlements });
+  };
+  const apps = { "portal.canvassing": { visible: true }, "portal.crew_schedule": { visible: true }, "portal.crew_payouts": { visible: true } };
+  const canvasser = role("canvasser", { ...apps, experience: { params: { home: { mobile: "portal.canvassing" } } } });
+  const scheduler = role("scheduler", { ...apps, experience: { params: { home: { mobile: "portal.crew_schedule", desktop: "portal.crew_schedule" } } } });
+
+  // Nothing said: no home on any device, as before.
+  assert.deepEqual(home({ roles: [role("plain", apps)] }).values, {});
+  // A role's home, on the device it names only.
+  assert.deepEqual(home({ roles: [canvasser] }), { values: { mobile: "portal.canvassing" }, sources: { mobile: "role_default" } });
+  // Several roles: the first, in the order the person holds them, that names one.
+  assert.equal(home({ roles: [canvasser, scheduler] }).values.mobile, "portal.canvassing");
+  assert.equal(home({ roles: [scheduler, canvasser] }).values.mobile, "portal.crew_schedule");
+  assert.equal(home({ roles: [canvasser, scheduler] }).values.desktop, "portal.crew_schedule", "each device on its own");
+
+  // A group or department wins over roles (the last one that says); the person's own setting over all of them.
+  const group = { source: "group_default" as const, defaults: normalizeMembershipAppDefaults({ experience: { params: { home: { mobile: "portal.crew_payouts" } } } }) };
+  assert.deepEqual(home({ roles: [canvasser], membership: [group] }), { values: { mobile: "portal.crew_payouts" }, sources: { mobile: "group_default" } });
+  const own = normalizeAppDefaults({ experience: { params: { home: { mobile: "portal.crew_schedule" } } } });
+  assert.deepEqual(home({ roles: [canvasser], membership: [group], overrides: own }), { values: { mobile: "portal.crew_schedule" }, sources: { mobile: "user_override" } });
+  // The person can say "no home": their left column's first app.
+  const none = normalizeAppDefaults({ experience: { params: { home: { mobile: "" } } } });
+  assert.deepEqual(home({ roles: [canvasser], overrides: none }).values, {});
+
+  // Only an app they have on that device: hidden on phones, the next layer's home counts, else none.
+  const noPhoneCanvassing = normalizeAppDefaults({ "portal.canvassing": { visible: { mobile: false } } });
+  assert.deepEqual(home({ roles: [canvasser], overrides: noPhoneCanvassing }).values, {});
+  assert.equal(home({ roles: [canvasser, scheduler], overrides: noPhoneCanvassing }).values.mobile, "portal.crew_schedule");
+  // An app the organization has off, a project view or an unknown id is never a home.
+  const off = resolveAppEntitlements({ effectiveByKey: { ...effectiveByKey, "canvassing.app": false }, roles: [canvasser] });
+  assert.deepEqual(resolveHomeApps({ roles: [canvasser], entitlements: off }).values, {});
+  const projectView = role("view", { "project.photos": { visible: true }, experience: { params: { home: { mobile: "project.photos", desktop: "portal.nope" } } } });
+  assert.deepEqual(home({ roles: [projectView] }).values, {});
+});
+
+test("the Canvasser persona opens on Canvassing on a phone, with Schedule and Earnings and no office apps (GP-641)", async () => {
+  const { factoryPersonaDefinitions, resolveAppEntitlements, resolveHomeApps, resolveExperienceOptions, DEFAULT_ACCESS_ROLE_IDS } = await import("../workforce/access.js");
+  const effectiveByKey = await everythingOn();
+  const definition = factoryPersonaDefinitions().find((entry) => entry.id === DEFAULT_ACCESS_ROLE_IDS.canvasser)!;
+  assert.equal(definition.name, "Canvasser");
+  const canvasser = role(definition.id, definition.app_defaults, definition.permissions);
+  const entitlements = resolveAppEntitlements({ effectiveByKey, roles: [canvasser], permissions: definition.permissions });
+  const allowed = new Set(entitlements.filter((entry) => entry.allowed).map((entry) => entry.id));
+  for (const id of ["portal.canvassing", "portal.crew_schedule", "portal.crew_payouts"]) assert.ok(allowed.has(id), id);
+  for (const id of ["portal.viewer", "portal.company_settings", "portal.contacts", "portal.payroll", "portal.crew_overview", "portal.sales_overview", "portal.sales_schedule", "portal.sales_earnings"]) assert.equal(allowed.has(id), false, id);
+  assert.equal(entitlements.find((entry) => entry.id === "portal.crew_payouts")!.params.presentation, "commissions");
+  assert.deepEqual(resolveHomeApps({ roles: [canvasser], entitlements }).values, { mobile: "portal.canvassing" });
+  assert.equal(resolveExperienceOptions({ roles: [canvasser] }).values.arrange_apps, false);
+  // Canvassing's app gate is theirs; managing territories, other people's doors, the outcomes or the company's people is not.
+  for (const key of ["manage_canvassing", "view_canvassing", "manage_company_settings", "manage_company_users", "*"]) assert.notEqual(definition.permissions[key], true, key);
+  // The Salesperson still does not get Canvassing unless the organization shows it.
+  const salesperson = factoryPersonaDefinitions().find((entry) => entry.id === "salesperson")!;
+  assert.equal(resolveAppEntitlements({ effectiveByKey, roles: [role("salesperson", salesperson.app_defaults)] }).find((entry) => entry.id === "portal.canvassing")!.allowed, false);
+});
+
 test("crew roles have the project's Photos, keep their apps as given, and see Notes, the camera and the Agent (GP-563)", async () => {
   const { factoryPersonaDefinitions, resolveAppEntitlements, resolveExperienceOptions, normalizeMembershipAppDefaults } = await import("../workforce/access.js");
   const effectiveByKey = await everythingOn();
@@ -430,6 +490,17 @@ test("the server gives each person their apps and gates routes by them", async (
   const session = async (person: Person) => await person.client.request("GET", "/v1/platform/auth/session") as Json;
   const allowed = async (person: Person) => new Set(((await session(person)).app_entitlements as Json[]).filter((entry) => entry.allowed).map((entry) => entry.id));
 
+  await t.test("a Canvasser's phone opens on Canvassing when the organization has it (GP-641)", async () => {
+    const canvasser = await createPerson(owner, orgId, suffix, "canvasser", ["canvasser"]);
+    const { saveCapabilityValues } = await import("../platform/capabilities.js");
+    await saveCapabilityValues(orgId, { "canvassing.app": false });
+    assert.deepEqual((await session(canvasser)).app_experience.home, {}, "Canvassing off: no home");
+    await saveCapabilityValues(orgId, { "canvassing.app": true });
+    const value = await session(canvasser);
+    assert.deepEqual(value.app_experience.home, { mobile: "portal.canvassing" });
+    assert.deepEqual(value.access_profile.home_apps.sources, { mobile: "role_default" });
+  });
+
   await t.test("the session carries the apps, their devices and the device types", async () => {
     const value = await session(crew);
     assert.ok(Array.isArray(value.app_experience.device_types.types));
@@ -439,6 +510,7 @@ test("the server gives each person their apps and gates routes by them", async (
     assert.equal(today.params.time_clock_enabled, true);
     assert.equal(value.app_experience.options.new_button_time_clock, true, "the crew's New button is their time clock (GP-565)");
     assert.equal((await session(office)).app_experience.options.new_button_time_clock, false);
+    assert.deepEqual(value.app_experience.home, {}, "no home app unless a layer names one (GP-641)");
     assert.equal(value.membership.application_access, undefined);
     assert.equal(value.access_profile.application_access, undefined);
     const crewApps = await allowed(crew);
