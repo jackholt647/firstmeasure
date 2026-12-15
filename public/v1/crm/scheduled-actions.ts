@@ -56,7 +56,8 @@ const sum = (reasons: Record<string, number>) => Object.values(reasons).reduce((
 const textInput = z.object({ sender_identity_id: z.string().trim().regex(/^[a-zA-Z0-9_-]{1,180}$/), template: z.string().trim().min(1).max(1600) }).strict();
 const emailInput = z.object({ subject: z.string().trim().min(1).max(300), body: z.string().trim().min(1).max(20_000), footer: z.string().trim().max(600).default("") }).strict();
 const todoInput = z.object({ title: z.string().trim().min(1).max(160), who: z.string().trim().max(200).regex(/^(|user:.+|role:.+)$/).default(""), due_days: z.number().int().min(0).max(365).optional() }).strict();
-const postInput = z.object({ text: z.string().trim().min(1).max(5000), channels: z.array(z.string().trim().min(1).max(40)).max(10).default([]) }).strict();
+import { postSchema, requireReadyPost, handoff, assertPlanner } from "../social/posts.js";
+const legacyPost = z.object({ text: z.string().trim().min(1).max(5000), channels: z.array(z.string().trim().min(1).max(40)).max(10).default([]) }).strict();
 const PLACEHOLDERS = /\{\{\s*(?!(?:name|first_name|last_name|company_name)\s*\}\})[^}]*\}\}/;
 
 /** The line a text goes from, checked as the person: registered, active and one they may use. */
@@ -67,6 +68,8 @@ async function textLine(ctx: PlatformAuthContext, senderId: string) {
   if (!line || !await canUseLine(ctx, text(line.address))) throw forbidden("crm_schedule_sender_denied", "Choose a registered text line you can send from.");
   return line;
 }
+
+const postInput = z.union([legacyPost, z.object({post:postSchema}).strict()]);
 
 export const UNATTENDED: Record<string, Runner> = {
   /** A text broadcast (docs/architecture/phone-marketing.md): consent, sending hours, pacing and STOP are the engine's. */
@@ -168,11 +171,11 @@ export const UNATTENDED: Record<string, Runner> = {
  */
 const POST: Runner = {
   input: postInput as unknown as z.ZodType<JsonObject>,
-  async check(ctx) { if (!hasPermission(ctx, "manage_projects")) throw forbidden("schedule_post_denied", "You need permission to manage projects to plan a post, because its reminder is a to-do."); },
+  async check(ctx,input) { assertPlanner(ctx); if(input.post) await requireReadyPost(ctx,input.post); },
   async run(ctx, _subjects, input, runKey, label) {
     const { createTodo } = await import("../work/todos.js");
     const where = (Array.isArray(input.channels) ? input.channels : []).map(text).filter(Boolean).join(", ");
-    await createTodo(ctx.orgId, { id: `${runKey}_post`.slice(0, 160), title: `Post: ${label}`.slice(0, 160), body: `${text(input.text)}${where ? `\n\nWhere: ${where}` : ""}`, assigned_user_ids: [ctx.userId] }, ctx);
+    await createTodo(ctx.orgId, { id: `${runKey}_post`.slice(0, 160), title: `Post: ${label}`.slice(0, 160), body: input.post ? handoff(postSchema.parse(input.post),ctx.orgId) : `${text(input.text)}${where ? `\n\nWhere: ${where}` : ""}`, assigned_user_ids: [ctx.userId] }, ctx);
     return { done: 1, failed: 0, skipped: 0, reasons: {}, ref: runKey };
   }
 };

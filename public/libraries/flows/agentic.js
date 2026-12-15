@@ -830,7 +830,7 @@
     // ---- Drawing a widget in its pane.
     const mountCtx = (ref, render, pane) => ({
       orgId, subject:{ ...subject }, flow:state.flow, widget:ref, render:render || null, conversation:state.answer, element:pane,
-      initialDate:options.initialDate,
+      initialDate:options.initialDate, initialCaption:options.initialCaption, initialChannels:options.initialChannels,
       // A phone (GP-366): `inline`, drawn in the conversation (compact, the chat's width), else the full-screen pane.
       phone, inline:inChat && 'fmaLive' in pane.dataset,
       // A widget's own button ({ icon, label, title?, confirm?, go?, run }): on a phone the pane's, floating in it, left of the
@@ -1107,7 +1107,7 @@
             let extra = {};
             try { extra = options.getContext?.() || {}; } catch (_) {}
             const pane=state.panes.get(state.current);
-            if (pane?.ref?.source==='social_post') Object.assign(extra,pane.handle?.context?.() || {});
+            if (pane?.ref?.source==='social_post') extra={...extra,...pane.handle?.context?.()};
             // `tab`: the flow is where the person is, so the frame's project tab offers none of its questions here.
             return { surface:'agentic_flow', tab:`agentic.${flowId}`.slice(0, 80), flow_id:flowId, ...subject, widget:state.current, widgets_open:state.opened.join(',').slice(0, 200), ...(phone ? { layout:'phone' } : {}), ...extra, ...(state.sayContext || {}) };
           },
@@ -1247,7 +1247,7 @@
       panel.querySelector('[data-fmaf-editor-close]').addEventListener('click', done);
       agentEditor = { destroy(){} };
       try {
-        const { mountAgenticFlowEditor } = await import(new URL('agentic-flow-editor.js?v=20261201-gp440', SCRIPT_SRC || `${location.origin}/libraries/flows/agentic.js`).href);
+        const { mountAgenticFlowEditor } = await import(new URL('agentic-flow-editor.js?v=20261215-social', SCRIPT_SRC || `${location.origin}/libraries/flows/agentic.js`).href);
         const csrf = () => { const name = text(root.__APP?.platformSessionCookieName) || 'fm_platform_session'; const prefix = `${encodeURIComponent(`${name}_csrf`)}=`; let jar = ''; try { jar = document.cookie; } catch (_) {} const cookie = jar.split(';').map((part) => part.trim()).find((part) => part.startsWith(prefix)); try { return cookie ? decodeURIComponent(cookie.slice(prefix.length)) : ''; } catch (_) { return ''; } };
         const api = async (path, opts = {}) => {
           const method = (opts.method || 'GET').toUpperCase();

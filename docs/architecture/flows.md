@@ -1,5 +1,7 @@
 # Flows: the one runtime for every step-by-step UI
 
+See [Social posts](social-posts.md) for the reusable staff composer, destination checks and calendar handoff.
+
 Status: v1 (call scripts and staff workflows) built and live on dev since 2026-11-23. The unified
 library below was decided by Jack on 2026-11-27; **phase 0 (foundations) is built** (2026-11-27, see
 "What phase 0 built" below) and the later phases are designed, not built; the build order is

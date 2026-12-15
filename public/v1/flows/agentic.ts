@@ -71,6 +71,7 @@ export function agenticSubject(flow: FlowDefinition & { id?: string }, flowId: s
   const kind = flow.agent?.subject || "none";
   let record = kind === "document" ? cleanText(subject.document_id) : kind === "project" ? cleanText(subject.project_id) : kind === "form" ? cleanText(subject.form_id) : "";
   if (record && !ID.test(record)) throw badRequest("agentic_flow_subject_invalid", "That record id is not valid.");
+  if (kind === "none" && flow.agent?.widgets.some(w=>w.source==="social_post") && cleanText(userId)) record = personalRecord(cleanText(userId));
   if (!record && ensuresProject(flow) && cleanText(userId)) record = personalRecord(cleanText(userId), cleanText(subject.contact_id));
   if (kind !== "none" && !record) throw badRequest("agentic_flow_subject_required", `This flow works on a ${kind}: say which.`);
   return `${AGENTIC_SUBJECT}${flowId}${record ? `:${record}` : ""}`;
@@ -408,6 +409,8 @@ const safeJson = (value: unknown) => { try { return JSON.parse(String(value || "
 
 /** A conversation kept with a document is everyone's who may see it (GP-331): checked again on every turn. */
 async function requireConversationAccess(ctx: PlatformAuthContext, flow: AgenticFlow, record: string) {
+  if (flow.definition.agent?.widgets.some(w=>w.source==="social_post") && flow.definition.agent.subject==="none" &&
+      personalParts(record)?.userId!==ctx.userId) throw forbidden("private_post_thread");
   // A form's conversation (GP-584) is for those who may change the company's forms, about a form of this organization.
   if (flow.definition.agent!.subject === "form" && record) {
     if (!hasPermission(ctx, "manage_company_settings")) throw forbidden("permission_denied", "Company settings permission is required.");
@@ -459,6 +462,7 @@ This flow works on a project and does not have one yet. Before anything else, fi
   const asks = (widget: WidgetRef) => widget.source === "step" ? ` (asks the step "${flow.definition.steps.find((step) => step.id === widget.step)?.title || widget.step}"${run?.answered[widget.step || ""] ? ", answered" : ""})`
     : widget.source === "setup_step" ? ` (asks the setup step ${widget.setup_step}${setupSteps.find((step) => step.id === widget.setup_step)?.answered ? ", answered" : ""})`
     : widget.source === "guided_step" ? ` (a page of the setup ${String(widget.config?.experience)}${widget.config?.complete === true ? "; its Done finishes the setup" : ""})`
+    : widget.source === "social_post" ? ` (social post ${String(widget.config?.section||"all")}. Use social-post.inspect with {} for format limits and account guidance, social-post.draft.read with slot "${flow.id}" for their saved copy. Unsaved edits may differ. agentic_flow_show set.social_caption and set.social_title suggest copy that the person may accept. Never send, schedule or change consent via set. Delivery is a calendar reminder or the person's manual share. Never claim automatic posting.)`
     : widget.source === "automations" ? " (their automations as CRM settings › Automations shows them: what happens to new leads, in every stage of each pipeline and to contacts, each in plain words with its on/off switch; they open one to change it or add a new one in it themselves; its Done says they are set)"
     : widget.source === "project_picker" ? " (the project picker: search, recent projects and New project; a pick goes on about that project by itself, New project tells you it is a new one)"
     : widget.source === "report_order" ? ` (the report order's ${String(widget.config?.section || "order")}: what the person picks there comes back as their message; when they answer in words instead, show it again with set)`
@@ -484,7 +488,7 @@ Answered so far in this flow:
 ${answeredSteps.join("\n")}` : run ? "\nNo step of this flow is answered yet." : ""}` : "";
   return `## ${agent.title || flow.definition.name} (an agentic flow)
 You are the left side of the "${agent.title || flow.definition.name}" workspace (flow ${flow.id}, version ${flow.version}). The right side shows one widget at a time; its header lists the widgets opened so far. There are no step numbers: never mention steps, say what you are doing. On a phone (the navigation metadata says layout: phone) there is no right side: every widget is drawn in the conversation under your message and the document opens full screen, so never say where a widget is on the screen ("on the right", "on the left"): name it ("pick one from the list", "the measurements").${record}${domain ? `\n${domain}` : ""}${projectFirst}
-This conversation is kept with what the flow sets and shared by everyone in the company who opens it: earlier messages may be someone else's, and a "How can I help you ..." line, or your last question said again right after itself, means it was opened again, so pick up from what was done.
+${personal ? "This conversation is personal to the person using this flow." : `This conversation is kept with what the flow sets and shared by everyone in the company who opens it: earlier messages may be someone else's, and a "How can I help you ..." line, or your last question said again right after itself, means it was opened again, so pick up from what was done.`}
 ${agent.instructions}
 
 Steps to work through with the person, in order (skip what they do not need, go back when they ask):
@@ -564,7 +568,7 @@ export const agenticFlowTools: AgentTool[] = [
       title: { type: "string", description: "Optional: the card's title." },
       rows: { type: "array", items: { type: "object", properties: { label: { type: "string" }, value: { type: "string" } }, required: ["label", "value"], additionalProperties: false }, description: "Optional: up to 6 label/value rows for the card." },
       set: { type: "object", description: "Optional: values the widget takes, when the person answered in words what it asks. The report order: property_type (residential, commercial, multifamily), scope (roof, exterior), expedite (an option key), addons (the add-ons wanted, comma separated, or none), notes (the note for the technician), confirm_location (true), place (true: place the order that waited for credit).",
-        properties: { property_type: { type: "string", enum: ["residential", "commercial", "multifamily"] }, scope: { type: "string", enum: ["roof", "exterior"] }, expedite: { type: "string" }, addons: { type: "string" }, notes: { type: "string" }, confirm_location: { type: "boolean" }, place: { type: "boolean" } }, additionalProperties: false }
+        properties: { social_caption: {type:"string",maxLength:5000}, social_title: {type:"string",maxLength:100}, property_type: { type: "string", enum: ["residential", "commercial", "multifamily"] }, scope: { type: "string", enum: ["roof", "exterior"] }, expedite: { type: "string" }, addons: { type: "string" }, notes: { type: "string" }, confirm_location: { type: "boolean" }, place: { type: "boolean" } }, additionalProperties: false }
     }, required: ["widget"], additionalProperties: false },
     publication: { effect: "read" },
     gate: (run) => isAgentic(run) ? true : "This is only for an agentic flow's workspace.",
@@ -735,7 +739,7 @@ export function closeWidgetRender(run: AgentRun, widget: string) {
 }
 /** `set` (GP-342): the values a widget takes (the report order's property type, scope, expedite), short strings and booleans only. */
 const widgetValues = (set: JsonObject | undefined) => Object.fromEntries(Object.entries(set || {}).filter(([key, value]) => /^[a-z_]{1,40}$/.test(key) && (typeof value === "boolean" || (typeof value === "string" && value.trim()))).slice(0, 8)
-  .map(([key, value]) => [key, typeof value === "string" ? value.trim().slice(0, 80) : value]));
+  .map(([key, value]) => [key, typeof value === "string" ? value.trim().slice(0, key === "social_caption" ? 5000 : key === "social_title" ? 100 : 80) : value]));
 export function pushWidgetRender(run: AgentRun, render: { widget: string; open?: boolean; inline?: boolean; title?: string; rows?: JsonObject[]; note?: string; set?: JsonObject }) {
   const earlier = run.renders.findIndex((entry) => entry.type === "agentic_widget" && entry.widget === render.widget);
   if (earlier >= 0) run.renders.splice(earlier, 1);

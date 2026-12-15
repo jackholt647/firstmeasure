@@ -15,6 +15,7 @@ import { registerFeedbackSetupPublication } from '../../feedback/setup.js';
 import { registerDocumentSetupPublication } from '../../documents/setup.js';
 import { registerSetupStepPublication } from '../../guided-experiences/publication.js';
 import { registerSandboxSetupActions } from '../../signup-sandbox/setup-actions.js';
+import { registerSocialPosts } from '../../social/publication.js';
 import {registerPhoneMarketingPublication} from '../../comms/phone/marketing-publication.js';
 import {registerPhonePublication} from '../../comms/phone/publication.js';
 import {registerResourceTypePublication} from '../../materials/resource-types-publication.js';
@@ -75,6 +76,7 @@ export function initializePublication() {
   registerCallPublication();
   registerPhonePublication();
   registerPhoneMarketingPublication();
+  registerSocialPosts();
   registerListMessagingPublication();
   registerCallAnalysisPublication();
   registerSupervisionPublication();

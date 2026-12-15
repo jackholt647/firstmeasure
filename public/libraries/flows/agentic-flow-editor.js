@@ -247,8 +247,8 @@ export function mountAgenticFlowEditor(root, options) {
     view.catalog.forEach((entry) => { if (!apps.has(entry.app || 'platform')) apps.set(entry.app || 'platform', []); apps.get(entry.app || 'platform').push(entry); });
     return `<select class="fm-dc-input fm-dc-af-pick" ${attribute} aria-label="${esc(T('dc_af_add_widget', 'Add a widget'))}"><option value="">${esc(T('dc_af_add_widget', 'Add a widget…'))}</option>
       ${own.length ? `<optgroup label="${esc(T('dc_af_group_flow', "This flow's widgets"))}">${own.map((w) => `<option value="flow:${esc(w.id)}">${esc(w.label || w.id)} (${esc(w.source === 'platform' ? w.widget : T('dc_af_host', 'host'))})</option>`).join('')}</optgroup>` : ''}
-      <optgroup label="${esc(T('dc_af_group_social','Social posts'))}">${Object.entries(socialSections).map(([key,label])=>`<option value="social_post:${key}">${esc(label)}</option>`).join('')}</optgroup>
       <optgroup label="${esc(T('dc_af_group_host', "The surface's widgets"))}">${hosts.map((w) => `<option value="host:${esc(w.id)}">${esc(w.label || w.id)}</option>`).join('') || `<option disabled>${esc(T('dc_af_no_host', 'None announced: open the flow on this page'))}</option>`}</optgroup>
+      <optgroup label="${esc(T('dc_af_group_social','Social posts'))}">${Object.entries(socialSections).map(([key,label])=>`<option value="social_post:${key}">${esc(label)}</option>`).join('')}</optgroup>
       ${[...apps].map(([app, list]) => `<optgroup label="${esc(T('dc_af_group_catalog', 'Widget catalog'))}: ${esc(app)}">${list.map((entry) => `<option value="platform:${esc(entry.id)}@${esc(entry.version)}" title="${esc(entry.description)}">${esc(entry.title)} · ${esc(entry.id)} v${esc(entry.version)}</option>`).join('')}</optgroup>`).join('')}</select>`;
   }
 

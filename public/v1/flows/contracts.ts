@@ -155,7 +155,7 @@ const widgetRef = z.object({
    * (`config.section`: picker, the suppliers to choose from and the ones saved; prices, a supplier's price list and price
    * sheet; ordering, its order email, delivery fee and branches), libraries/flows/agentic-supplier-widgets.js.
    */
-  source: z.enum(["host", "platform", "step", "setup_step", "guided_step", "automations", "project_picker", "report_order", "report_status", "invoice", "payments_setup", "document", "feedback", "suppliers"]).default("host"),
+  source: z.enum(["host", "platform", "step", "setup_step", "guided_step", "automations", "project_picker", "report_order", "report_status", "invoice", "payments_setup", "document", "feedback", "suppliers", "social_post"]).default("host"),
   /** `platform`: the catalog widget's id, version and configuration. */
   widget: z.string().trim().max(120).regex(/^[a-z0-9_.-]+$/i).optional(),
   /** `step`: the step's id. */
@@ -286,6 +286,11 @@ export const flowSchemaV2 = z.object({
     flow.agent.widgets.forEach((widget, w) => {
       if (widgets.has(widget.id)) issue(`Widget "${widget.id}" is declared twice.`, ["agent", "widgets", w, "id"]);
       widgets.add(widget.id);
+      if (widget.source === "social_post") {
+        const options = z.object({ section:z.enum(["all","compose","destinations","delivery"]).optional(), timing:z.enum(["schedule","now"]).optional() }).strict();
+        if (flow.audience !== "staff" || !options.safeParse(widget.config || {}).success)
+          issue("Social post widgets need a staff flow and a valid section and timing.", ["agent","widgets",w]);
+      }
       if (widget.source === "platform" && !widget.widget) issue(`Widget "${widget.id}" needs the catalog widget it shows.`, ["agent", "widgets", w, "widget"]);
       if (widget.source === "step" && !steps.has(widget.step || "")) issue(`Widget "${widget.id}" shows a step this flow does not have.`, ["agent", "widgets", w, "step"]);
       if (widget.source === "setup_step" && !widget.setup_step) issue(`Widget "${widget.id}" needs the setup step it asks.`, ["agent", "widgets", w, "setup_step"]);
