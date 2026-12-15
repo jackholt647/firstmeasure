@@ -4,13 +4,13 @@
   'use strict';
   const sessions = new WeakMap();
   const icons = {
-    facebook: 'flag',
-    instagram: 'camera',
-    tiktok: 'video',
+    facebook: 'facebook.svg',
+    instagram: 'instagram.svg',
+    tiktok: 'tiktok.svg',
     google: 'google_my_business.png',
     youtube: 'youtube.png',
-    linkedin: 'briefcase',
-    threads: 'at',
+    linkedin: 'linkedin.svg',
+    threads: 'threads.svg',
     x: 'x.svg',
   };
   function destinationMark(key) {
