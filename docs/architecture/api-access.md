@@ -103,26 +103,23 @@ The published catalog was already careful: no export or output declares a bank o
 number, a tax id, SSN or EIN, a government id, a password, a secret, a token, an API key or an OAuth credential. Lead
 import says it never publishes credentials; `widget-objects.secure-entry` publishes only `available: true`; payroll
 artifact and call recording links are signed-in routes, not bearer links; `documents.signed` publishes a signed
-snapshot's parameters, never the signature image or the signing ledger. So the marks added are:
+snapshot's parameters, never the signature image or the signing ledger. So no declared field is marked today, and
+what is withheld is:
 
 | Export / action | Field | Why |
 |---|---|---|
-| `pay-sheets.catalog` | `[].entries[].rate_cents`, `[].entries[].minimum_cents`, `[].equipment[].rate_cents` | What one assignee is paid, readable with `view_materials` (not a payroll permission) |
-| `pay-sheets.sheet.save` (output) | `entries[].rate_cents`, `entries[].minimum_cents`, `equipment[].rate_cents` | The same sheet, returned after saving |
-| `workforce-setup.status` | `assignees[].pay` | Each crew's or subcontractor's method and rate |
-| Any open part of any export (custom fields, metadata, document params) | keys named as above | Values nobody can mark ahead of time |
+| Any open part of any export or action output (custom fields, metadata, document params) | keys named as above | Values nobody can mark ahead of time |
 
 Left readable on purpose: payroll and payments exports (Jack: read-only, not hidden; none of them carries an account
-number), job-level labor totals (`pay-sheets.evaluation`, `labor-commitments.project`, `labor-completion.*`,
-`project-closeout.*`), which are job costing rather than one person's rate, and contact `birthday`, which is ordinary
-CRM data.
+number); crew and subcontractor pay rates (`pay-sheets.catalog`, the output of `pay-sheets.sheet.save`,
+`workforce-setup.status` `assignees[].pay`; Jack, 2026-12-14: connected agents may read them); job-level labor totals
+(`pay-sheets.evaluation`, `labor-commitments.project`, `labor-completion.*`, `project-closeout.*`), which are job
+costing rather than one person's rate; and contact `birthday`, which is ordinary CRM data.
 
 For Jack:
 
-1. **Pay sheets.** Withholding the rates means a connected agent cannot review or copy an assignee's pay sheet, and
-   `labor.setup.apply`'s output (an open object) still echoes the pay the caller sent. The code calls crew pay
-   "commercial" (it is mostly subcontractor and crew piece rates); if that is how you see it, remove the three marks
-   and the one on `workforce-setup.status`.
+1. **Pay sheets: decided** (2026-12-14). Crew and subcontractor pay rates are readable by connected agents; the marks
+   the first audit put on them were removed.
 2. **Job-level labor totals** show what a crew earns on a job, so a rate can be worked out from them. Left readable.
 3. **Custom fields.** A company can make a user field called "SSN" or "Bank account" (a `text` field). The open-part
    rule catches names like `ssn` and `bank_account_number`, but not `social` or `w9`. A "sensitive" switch on a custom
