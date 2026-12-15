@@ -122,3 +122,10 @@ test("a compact editor open on the page: the page's assistant may fill it (no wi
   assert.ok(turn.renders.some((render: any) => render.type === "automation_draft"));
   assert.ok(!turn.renders.some((render: any) => render.type === "agentic_widget"), "no flow widget in the page's assistant");
 });
+
+test("the page's assistant keeps what a compact editor says (ui_context automation_editor, bounded scalars)", async () => {
+  const { parseUiContext } = await import("../assistant/api.js");
+  const parsed: any = parseUiContext({ app: "portal.crm", automation_editor: { ae_compact: true, ae_mode: "new", ae_draft: "x".repeat(250), nested: { no: 1 }, ae_where: "Sales › Proposal" } });
+  assert.equal(parsed.success, true);
+  assert.deepEqual(parsed.data.automation_editor, { ae_compact: true, ae_mode: "new", ae_where: "Sales › Proposal" });
+});

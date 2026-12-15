@@ -64,16 +64,22 @@ function shortStrings(value: unknown) {
   return Object.fromEntries(Object.entries(value).filter(([key, item]) => key.length <= 60 && typeof item === "string" && item.length <= 200).slice(0, 32));
 }
 const uiContextStrings = z.preprocess(shortStrings, z.record(z.string(), z.string()));
+function shortScalars(value: unknown) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  return Object.fromEntries(Object.entries(value).filter(([key, item]) => key.length <= 60 && isUiContextScalar(item)).slice(0, 16));
+}
 const uiContextShape = {navigation:z.unknown().transform(sanitizeNavigationContext).optional(),tutorial:z.unknown().transform(sanitizeTutorialContext).optional(),displayed_widgets:z.array(z.object({instance_id:z.string().max(160),panel_id:z.string().max(160).optional(),widget:z.object({id:z.string().max(160),version:z.string().max(40),type:z.string().max(160).optional(),target:z.record(z.string(),z.unknown()),config:z.record(z.string(),z.unknown()).optional()}),...displayedWidgetSelection}).transform(dropEmptySelection)).max(32).optional(),surface:z.string().max(80).optional(),crm:crmUiContext.optional(),projectId:z.string().max(160).optional(),tab:z.string().max(80).optional(),tray:z.string().max(80).optional(),trays:z.array(z.string().max(80)).max(24).optional(),minimized:z.boolean().optional(),projectOpen:z.boolean().optional(),transferredFromProject:z.string().max(160).optional(),contactId:z.string().max(160).optional(),app:z.string().max(80).optional(),app_label:z.string().max(160).optional(),route:uiContextStrings.optional(),detail:uiContextStrings.optional(),
   // The Automations app (docs/architecture/automations-app.md): the rows selected, the one open, its pipeline and its filters.
-  selected_refs:z.array(z.string().max(20)).max(50).optional(),open_ref:z.string().max(20).optional(),scope:z.object({template_id:z.string().max(180).optional()}).optional(),filters:uiContextStrings.optional()};
+  selected_refs:z.array(z.string().max(20)).max(50).optional(),open_ref:z.string().max(20).optional(),scope:z.object({template_id:z.string().max(180).optional()}).optional(),filters:uiContextStrings.optional(),
+  // A compact automation editor open on the page (docs/architecture/automation-editor.md, "Compact"): what its form shows, in words.
+  automation_editor:z.preprocess(shortScalars, z.record(z.string(), uiContextScalar)).optional()};
 function boundedUiContext(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return value;
   const extras = Object.entries(value).filter(([key, item]) => !(key in uiContextShape) && key.length <= 60 && isUiContextScalar(item)).slice(0, UI_CONTEXT_EXTRA_KEYS);
   return { ...Object.fromEntries(Object.entries(value).filter(([key]) => key in uiContextShape)), ...Object.fromEntries(extras) };
 }
 const uiContextSchema = z.preprocess(boundedUiContext, z.object(uiContextShape).catchall(uiContextScalar));
-const parseUiContext = (value: unknown) => uiContextSchema.safeParse(value);
+export const parseUiContext = (value: unknown) => uiContextSchema.safeParse(value);
 
 
 const USE_PERMISSION = "use_assistant|view_projects|manage_projects|manage_company_settings";
