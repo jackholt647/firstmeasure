@@ -92,7 +92,7 @@ async function doorRows(ctx: PublicationContext, ref: SourceRef) {
 const KNOCK_FIELDS: Record<string, JsonSchema> = {
   id: str, assignee_key: str, user_id: str, user_name: str, at: str, branch_id: str, door_id: str, territory_id: str, project_id: str,
   outcome_id: str, outcome_label: str, contact: bool, lead_eligible: bool, appointment: bool, do_not_knock: bool, event_id: str,
-  distance_m: { type: ["number", "null"] }, appointment_at: str, appointment_status: str, appointment_sat_at: str
+  distance_m: { type: ["number", "null"] }, appointment_at: str, appointment_status: str, appointment_sat_at: str, list_id: str, door_kind: str
 };
 
 type KnockRange = { branchId?: string; userId?: string; from?: string; through?: string; limit: number };
@@ -137,6 +137,7 @@ async function knockRows(ctx: PublicationContext, range: KnockRange) {
       door_id: knock.door_id, territory_id: knock.door_territory_id, project_id: knock.door_project_id, outcome_id: knock.outcome_id,
       outcome_label: text(outcome.label), contact: outcome.contact === true, lead_eligible: outcome.lead_eligible === true, appointment: outcome.appointment === true,
       do_not_knock: outcome.do_not_knock === true, event_id: knock.event_id, distance_m: knock.distance_m,
+      list_id: knock.list_id, door_kind: knock.lead_project_id ? "lead" : "cold",
       ...(await appointmentOf(ctx.organizationId, knock.door_project_id, knock.event_id, projects, now))
     });
   }
@@ -196,7 +197,7 @@ export function registerCanvassingPublication() {
       read: async (ctx, ref) => ({ value: await doorRows(ctx, ref) })
     },
     knocks: {
-      description: "Every knock, one row each, newest first: who knocked (`user_id`, `user_name`, `assignee_key` organization_user:<id>), when (`at`), the door, its territory and lead project, the outcome and what it means (`contact`: a conversation; `lead_eligible`; `appointment`: set at the door; `do_not_knock`), the appointment booked (`event_id`, `appointment_at`, `appointment_status`, and `appointment_sat_at`: when it ended, once its time has passed and it was not canceled) and how far the rep stood from the door (`distance_m`). Select by period on `at` and by rep (`user_id` or `assignee_key` equals) and it is answered from the index; a read without a selection gives the newest 5,000 (args from, through, user_id, branch_id narrow it). All branches unless args.branch_id.",
+      description: "Every knock, one row each, newest first: who knocked (`user_id`, `user_name`, `assignee_key` organization_user:<id>), when (`at`), the door, its territory and lead project, the outcome and what it means (`contact`: a conversation; `lead_eligible`; `appointment`: set at the door; `do_not_knock`), the appointment booked (`event_id`, `appointment_at`, `appointment_status`, and `appointment_sat_at`: when it ended, once its time has passed and it was not canceled) how far the rep stood from the door (`distance_m`), the door-knocking list it ticked off (`list_id`) and whether the door was already a lead's house (`door_kind`: lead or cold). Select by period on `at` and by rep (`user_id` or `assignee_key` equals) and it is answered from the index; a read without a selection gives the newest 5,000 (args from, through, user_id, branch_id narrow it). All branches unless args.branch_id.",
       schema: rowsOf(KNOCK_FIELDS), schemaVersion: "1", access: readAccess(["manage_payroll"]),
       units: { distance_m: "metres" },
       argsSchema: { type: "object", properties: { from: str, through: str, user_id: str, branch_id: str }, additionalProperties: false },

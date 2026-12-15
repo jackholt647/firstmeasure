@@ -2528,6 +2528,7 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/navigation/portal-navigation.js?v=<?= portalAssetVersion('../libraries/navigation/portal-navigation.js') ?>"></script>
   <script src="../libraries/list-actions/list-runner.js?v=<?= portalAssetVersion('../libraries/list-actions/list-runner.js') ?>"></script>
   <script src="../libraries/list-actions/lists.js?v=<?= portalAssetVersion('../libraries/list-actions/lists.js') ?>"></script>
+  <script src="../libraries/list-actions/door-knocking.js?v=<?= portalAssetVersion('../libraries/list-actions/door-knocking.js') ?>"></script>
   <script src="../libraries/navigation/platform-navigator.js?v=<?= portalAssetVersion('../libraries/navigation/platform-navigator.js') ?>" defer></script>
   <script src="../libraries/setup-wizard/setup-wizard.js?v=<?= portalAssetVersion('../libraries/setup-wizard/setup-wizard.js') ?>"></script>
   <script src="landing/shared/signup-widget.js?v=<?= portalAssetVersion('landing/shared/signup-widget.js') ?>"></script>

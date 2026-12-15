@@ -141,6 +141,8 @@ export const TABLE_RULES: Record<string, TableRule> = {
   canvassing_knocks: { copy: "skip", why: "Knocks belong to the doors, which a copy does not bring (GP-640)." },
   canvassing_territories: { copy: "skip", why: "Territories are drawn over the source's streets; a copy's canvassing starts empty (GP-640)." },
   canvassing_imports: { copy: "skip", why: "Says the source's old pins were read; the copy has none (its old pin documents are not copied)." },
+  canvassing_lists: { copy: "skip", why: "Door-knocking lists are the source's leads and people; a copy's canvassing starts empty (GP-640)." },
+  canvassing_list_entries: { copy: "skip", why: "The doors on the source's door-knocking lists, which a copy does not bring (GP-640)." },
   assignee_tracking_snaps: { copy: "skip", why: "Road-snapped paths of recorded journeys: a cache the copy fills again when a journey is viewed." },
   ...group({ copy: "skip", why: WHY.provider } as TableRule, ["messaging_organizations", "messaging_phone_number_ownership", "messaging_provider_operations", "sms_compliance_profiles", "email_tenants", "customer_voice_resources", "customer_call_operations", "phone_tracking_sessions", "phone_tracking_call_index", "phone_broadcast_recipients"]),
   ...group({ copy: "skip", why: WHY.usage } as TableRule, ["communication_usage_events", "communication_billing_commitments", "customer_voice_usage", "chat_ai_usage_events", "platform_billing_records", "platform_billing_usage", "platform_billing_sms_reservations"]),

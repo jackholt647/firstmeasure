@@ -6,7 +6,7 @@
  */
 import path from "node:path";
 import { env } from "../src/config/env.js";
-import { openSqlStore, type SqlStore } from "../platform/sql_store.js";
+import { ensureSqlColumn, openSqlStore, type SqlStore } from "../platform/sql_store.js";
 
 let store: SqlStore | undefined;
 let storePath = "";
@@ -18,7 +18,7 @@ export function canvassingStore() {
   void store?.close();
   storePath = next;
   // Bump schemaVersion when a column or table is added: PostgreSQL re-runs initialize only when it rises.
-  store = openSqlStore({ id: "canvassing", schemaVersion: 1, filename: next, initialize: async (db) => {
+  store = openSqlStore({ id: "canvassing", schemaVersion: 2, filename: next, initialize: async (db) => {
     await db.exec(`
       CREATE TABLE IF NOT EXISTS canvassing_doors (
         organization_id TEXT NOT NULL,
@@ -107,7 +107,48 @@ export function canvassingStore() {
         pins INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (organization_id, branch_id)
       );
+
+      CREATE TABLE IF NOT EXISTS canvassing_lists (
+        organization_id TEXT NOT NULL,
+        id TEXT NOT NULL,
+        branch_id TEXT NOT NULL,
+        name TEXT NOT NULL DEFAULT '',
+        assignee_refs_json TEXT NOT NULL DEFAULT '[]',
+        scheduled_on TEXT NOT NULL DEFAULT '',
+        territory_id TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'open',
+        source_json TEXT NOT NULL DEFAULT '{}',
+        created_by TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        revision INTEGER NOT NULL DEFAULT 1,
+        PRIMARY KEY (organization_id, id)
+      );
+      CREATE INDEX IF NOT EXISTS canvassing_lists_branch ON canvassing_lists (organization_id, branch_id, status);
+
+      CREATE TABLE IF NOT EXISTS canvassing_list_entries (
+        organization_id TEXT NOT NULL,
+        list_id TEXT NOT NULL,
+        door_id TEXT NOT NULL,
+        position INTEGER NOT NULL DEFAULT 0,
+        project_id TEXT NOT NULL DEFAULT '',
+        contact_id TEXT NOT NULL DEFAULT '',
+        label TEXT NOT NULL DEFAULT '',
+        state TEXT NOT NULL DEFAULT 'pending',
+        knock_id TEXT NOT NULL DEFAULT '',
+        outcome_id TEXT NOT NULL DEFAULT '',
+        knocked_at TEXT NOT NULL DEFAULT '',
+        knocked_by TEXT NOT NULL DEFAULT '',
+        added_at TEXT NOT NULL,
+        PRIMARY KEY (organization_id, list_id, door_id)
+      );
+      CREATE INDEX IF NOT EXISTS canvassing_list_entries_door ON canvassing_list_entries (organization_id, door_id, state);
+      CREATE INDEX IF NOT EXISTS canvassing_list_entries_project ON canvassing_list_entries (organization_id, project_id);
+      CREATE INDEX IF NOT EXISTS canvassing_list_entries_contact ON canvassing_list_entries (organization_id, contact_id);
     `);
+    // A knock names the door-knocking list it was made from, and the lead the door already was (empty: a cold knock).
+    await ensureSqlColumn(db, "canvassing_knocks", "list_id", "TEXT NOT NULL DEFAULT ''");
+    await ensureSqlColumn(db, "canvassing_knocks", "lead_project_id", "TEXT NOT NULL DEFAULT ''");
   } });
   return store;
 }
@@ -131,6 +172,10 @@ export type Knock = {
   id: string; organization_id: string; door_id: string; branch_id: string; user_id: string; at: string; outcome_id: string;
   note: string; contact_id: string; event_id: string; device: { lat: number; lng: number; accuracy_m: number | null } | null;
   distance_m: number | null; idempotency_key: string; created_at: string;
+  /** The door-knocking list the knock ticked off (empty when it was on none). */
+  list_id: string;
+  /** The lead the door already was when it was knocked; empty for a cold knock on a house that was no lead. */
+  lead_project_id: string;
 };
 
 export type Territory = {
@@ -158,7 +203,8 @@ export function knockFromRow(row: Row): Knock {
     id: text(row.id), organization_id: text(row.organization_id), door_id: text(row.door_id), branch_id: text(row.branch_id), user_id: text(row.user_id),
     at: text(row.at), outcome_id: text(row.outcome_id), note: text(row.note), contact_id: text(row.contact_id), event_id: text(row.event_id),
     device: lat === null || lng === null ? null : { lat, lng, accuracy_m: num(row.device_accuracy_m) },
-    distance_m: num(row.distance_m), idempotency_key: text(row.idempotency_key), created_at: text(row.created_at)
+    distance_m: num(row.distance_m), idempotency_key: text(row.idempotency_key), created_at: text(row.created_at),
+    list_id: text(row.list_id), lead_project_id: text(row.lead_project_id)
   };
 }
 
@@ -241,10 +287,10 @@ export async function queryDoorRows(orgId: string, query: DoorQuery) {
 
 export async function insertKnock(db: SqlStore, knock: Knock) {
   const result = await db.prepare(`INSERT INTO canvassing_knocks
-    (organization_id,id,door_id,branch_id,user_id,at,outcome_id,note,contact_id,event_id,device_lat,device_lng,device_accuracy_m,distance_m,idempotency_key,created_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`).run(knock.organization_id, knock.id, knock.door_id, knock.branch_id, knock.user_id,
+    (organization_id,id,door_id,branch_id,user_id,at,outcome_id,note,contact_id,event_id,device_lat,device_lng,device_accuracy_m,distance_m,idempotency_key,created_at,list_id,lead_project_id)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`).run(knock.organization_id, knock.id, knock.door_id, knock.branch_id, knock.user_id,
     knock.at, knock.outcome_id, knock.note, knock.contact_id, knock.event_id, knock.device?.lat ?? null, knock.device?.lng ?? null,
-    knock.device?.accuracy_m ?? null, knock.distance_m, knock.idempotency_key, knock.created_at);
+    knock.device?.accuracy_m ?? null, knock.distance_m, knock.idempotency_key, knock.created_at, knock.list_id || "", knock.lead_project_id || "");
   return Number(result.changes || 0) > 0;
 }
 
@@ -351,4 +397,127 @@ export async function queryKnocksWithDoors(orgId: string, query: KnockQuery & { 
   return rows.map((row): KnockWithDoor => ({
     ...knockFromRow(row), door_territory_id: text(row.door_territory_id), door_project_id: text(row.door_project_id), door_department_ids: list(row.door_department_ids_json)
   }));
+}
+
+// --- Door-knocking lists ----------------------------------------------------------------------------------------------
+
+export type DoorList = {
+  id: string; organization_id: string; branch_id: string; name: string; assignee_refs: string[]; scheduled_on: string; territory_id: string;
+  status: "open" | "archived"; source: Record<string, unknown>; created_by: string; created_at: string; updated_at: string; revision: number;
+};
+
+export type DoorListEntry = {
+  organization_id: string; list_id: string; door_id: string; position: number; project_id: string; contact_id: string; label: string;
+  state: "pending" | "knocked" | "skipped"; knock_id: string; outcome_id: string; knocked_at: string; knocked_by: string; added_at: string;
+};
+
+function object(value: unknown): Record<string, unknown> {
+  try { const parsed = JSON.parse(text(value) || "{}"); return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {}; } catch { return {}; }
+}
+
+export function doorListFromRow(row: Row): DoorList {
+  return {
+    id: text(row.id), organization_id: text(row.organization_id), branch_id: text(row.branch_id), name: text(row.name),
+    assignee_refs: list(row.assignee_refs_json), scheduled_on: text(row.scheduled_on), territory_id: text(row.territory_id),
+    status: text(row.status) === "archived" ? "archived" : "open", source: object(row.source_json), created_by: text(row.created_by),
+    created_at: text(row.created_at), updated_at: text(row.updated_at), revision: Number(row.revision || 1)
+  };
+}
+
+export function doorListEntryFromRow(row: Row): DoorListEntry {
+  const state = text(row.state);
+  return {
+    organization_id: text(row.organization_id), list_id: text(row.list_id), door_id: text(row.door_id), position: Number(row.position || 0),
+    project_id: text(row.project_id), contact_id: text(row.contact_id), label: text(row.label),
+    state: state === "knocked" || state === "skipped" ? state : "pending", knock_id: text(row.knock_id), outcome_id: text(row.outcome_id),
+    knocked_at: text(row.knocked_at), knocked_by: text(row.knocked_by), added_at: text(row.added_at)
+  };
+}
+
+const LIST_COLUMNS = ["organization_id", "id", "branch_id", "name", "assignee_refs_json", "scheduled_on", "territory_id", "status", "source_json",
+  "created_by", "created_at", "updated_at", "revision"] as const;
+
+function doorListValues(l: DoorList) {
+  return [l.organization_id, l.id, l.branch_id, l.name, JSON.stringify(l.assignee_refs), l.scheduled_on, l.territory_id, l.status,
+    JSON.stringify(l.source || {}), l.created_by, l.created_at, l.updated_at, l.revision];
+}
+
+/** Inserts the list unless one with its id is there (a retried create); answers whether it did. */
+export async function insertDoorList(db: SqlStore, doorList: DoorList) {
+  const result = await db.prepare(`INSERT INTO canvassing_lists (${LIST_COLUMNS.join(",")}) VALUES (${LIST_COLUMNS.map(() => "?").join(",")}) ON CONFLICT DO NOTHING`)
+    .run(...doorListValues(doorList));
+  return Number(result.changes || 0) > 0;
+}
+
+export async function updateDoorList(db: SqlStore, doorList: DoorList, expected: number) {
+  const columns = LIST_COLUMNS.filter((column) => column !== "organization_id" && column !== "id");
+  const result = await db.prepare(`UPDATE canvassing_lists SET ${columns.map((column) => `${column}=?`).join(",")}
+    WHERE organization_id=? AND id=? AND revision=?`).run(...doorListValues(doorList).slice(2), doorList.organization_id, doorList.id, expected);
+  return Number(result.changes || 0) > 0;
+}
+
+export async function readDoorListRow(db: SqlStore, orgId: string, id: string) {
+  const row = await db.prepare("SELECT * FROM canvassing_lists WHERE organization_id=? AND id=?").get(orgId, id);
+  return row ? doorListFromRow(row) : null;
+}
+
+export async function listDoorListRows(orgId: string, branchId: string, includeArchived = false) {
+  const rows = await canvassingStore().prepare(`SELECT * FROM canvassing_lists WHERE organization_id=? AND branch_id=?${includeArchived ? "" : " AND status='open'"}
+    ORDER BY created_at DESC, id LIMIT 500`).all(orgId, branchId);
+  return rows.map(doorListFromRow);
+}
+
+/** Adds the door to the list unless it is on it already; answers whether it did. */
+export async function insertDoorListEntry(db: SqlStore, entry: DoorListEntry) {
+  const result = await db.prepare(`INSERT INTO canvassing_list_entries
+    (organization_id,list_id,door_id,position,project_id,contact_id,label,state,knock_id,outcome_id,knocked_at,knocked_by,added_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`).run(entry.organization_id, entry.list_id, entry.door_id, entry.position,
+    entry.project_id, entry.contact_id, entry.label, entry.state, entry.knock_id, entry.outcome_id, entry.knocked_at, entry.knocked_by, entry.added_at);
+  return Number(result.changes || 0) > 0;
+}
+
+export async function doorListEntries(db: SqlStore, orgId: string, listId: string) {
+  const rows = await db.prepare("SELECT * FROM canvassing_list_entries WHERE organization_id=? AND list_id=? ORDER BY position, door_id").all(orgId, listId);
+  return rows.map(doorListEntryFromRow);
+}
+
+export async function doorListEntryCounts(orgId: string, listIds: string[]) {
+  const counts = new Map<string, { total: number; knocked: number; skipped: number; pending: number }>();
+  if (!listIds.length) return counts;
+  const rows = await canvassingStore().prepare(`SELECT list_id, state, COUNT(*) AS n FROM canvassing_list_entries
+    WHERE organization_id=? AND list_id IN (${listIds.map(() => "?").join(",")}) GROUP BY list_id, state`).all(orgId, ...listIds);
+  for (const row of rows) {
+    const id = text(row.list_id), n = Number(row.n || 0);
+    const count = counts.get(id) || { total: 0, knocked: 0, skipped: 0, pending: 0 };
+    count.total += n;
+    const state = text(row.state);
+    if (state === "knocked") count.knocked += n; else if (state === "skipped") count.skipped += n; else count.pending += n;
+    counts.set(id, count);
+  }
+  return counts;
+}
+
+/** The open lists on which this door waits for a knock made at `at` or later (an offline knock made before the list was made does not count). */
+export async function pendingListEntriesForDoor(db: SqlStore, orgId: string, doorId: string, at: string) {
+  const rows = await db.prepare(`SELECT e.* FROM canvassing_list_entries e JOIN canvassing_lists l ON l.organization_id=e.organization_id AND l.id=e.list_id
+    WHERE e.organization_id=? AND e.door_id=? AND e.state='pending' AND l.status='open' AND e.added_at<=? ORDER BY e.added_at, e.list_id`).all(orgId, doorId, at);
+  return rows.map(doorListEntryFromRow);
+}
+
+export async function setDoorListEntryState(db: SqlStore, orgId: string, listId: string, doorId: string, change: Partial<Pick<DoorListEntry, "state" | "knock_id" | "outcome_id" | "knocked_at" | "knocked_by">>) {
+  const columns = Object.keys(change) as Array<keyof typeof change>;
+  if (!columns.length) return false;
+  const result = await db.prepare(`UPDATE canvassing_list_entries SET ${columns.map((column) => `${column}=?`).join(",")} WHERE organization_id=? AND list_id=? AND door_id=?`)
+    .run(...columns.map((column) => change[column] ?? ""), orgId, listId, doorId);
+  return Number(result.changes || 0) > 0;
+}
+
+export async function deleteDoorListEntry(db: SqlStore, orgId: string, listId: string, doorId: string) {
+  const result = await db.prepare("DELETE FROM canvassing_list_entries WHERE organization_id=? AND list_id=? AND door_id=?").run(orgId, listId, doorId);
+  return Number(result.changes || 0) > 0;
+}
+
+export async function maxDoorListPosition(db: SqlStore, orgId: string, listId: string) {
+  const row = await db.prepare("SELECT MAX(position) AS top FROM canvassing_list_entries WHERE organization_id=? AND list_id=?").get(orgId, listId);
+  return Number(row?.top ?? -1);
 }

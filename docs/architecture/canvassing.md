@@ -12,6 +12,8 @@ people ordinary contacts, and a canvasser's pay ordinary pay rules (GP-640).
 | **door** | One address on the map (a house, a unit). One record per address, ever: knocking it again adds a knock. |
 | **knock** | One visit to a door by one rep: who, when, the outcome, where the rep stood, a note. Append-only. |
 | **outcome** | What happened at a knock (Not home, Not interested, Follow up, Appointment set, ...). Data. |
+| **door-knocking list** | Leads to knock, given to a person or a group (optionally for a day and a territory): each lead is a door, in walking order, ticked off by a knock. Made from the CRM's list action `door_knocking_list`. |
+| **lead door / cold door** | A knock on a door that was already a lead's house (`door_kind: "lead"`) against a knock on a house that was no lead (`"cold"`). |
 | **territory** | A polygon on the map assigned to assignees. `kind: "turf"` is where to knock; `kind: "no_knock"` is an area nobody knocks (a no-solicitation town, a gated estate). |
 
 "Pin" is the old word: the old pin store is read once per branch and turned into doors and knocks (below).
@@ -29,10 +31,15 @@ PostgreSQL on dev and production), tables:
 - `canvassing_knocks` — `organization_id, id, door_id, branch_id, user_id, at, outcome_id, note, contact_id,
   event_id, device_lat, device_lng, device_accuracy_m, distance_m, idempotency_key, created_at`. Unique
   `(organization_id, idempotency_key)`: a knock sent twice (offline replay) is one knock. Indexes
-  `(organization_id, door_id, at)`, `(organization_id, user_id, at)`, `(organization_id, at)`.
+  `(organization_id, door_id, at)`, `(organization_id, user_id, at)`, `(organization_id, at)`. Also `list_id` (the
+  door-knocking list the knock ticked off) and `lead_project_id` (the lead the door already was; empty for a cold knock).
 - `canvassing_territories` — `organization_id, id, branch_id, kind, name, color, polygon_json, min_lat, min_lng,
   max_lat, max_lng, assignee_refs_json, starts_on, ends_on, status, created_by, created_at, updated_at, revision`.
 - `canvassing_imports` — `organization_id, branch_id, imported_at, pins` (the old pins were read for this branch).
+- `canvassing_lists` — `organization_id, id, branch_id, name, assignee_refs_json, scheduled_on, territory_id, status
+  (open, archived), source_json (the action and the CRM scope it came from), created_by, created_at, updated_at, revision`.
+- `canvassing_list_entries` — `organization_id, list_id, door_id, position, project_id, contact_id, label, state
+  (pending, knocked, skipped), knock_id, outcome_id, knocked_at, knocked_by, added_at`; one row per door and list.
 
 `address_key` is the lowercased address with punctuation and repeated spaces removed, or `@lat,lng` rounded to
 5 places (about a metre) when there is no address. A door is found by id, then by `place_id`, then by
@@ -130,10 +137,62 @@ the place. `/config`, `/territories`, `/doors/:id` and each `/doors?bbox=` the m
 should ask for areas it will ask for again (a bbox snapped to a grid), and waiting knocks show in them. The page marks
 a waiting door with `PlatformOfflineUI.waitingBadge({ record: <door id> })` (or the knock's key).
 
+## Door-knocking lists
+
+The CRM (a stage, a view, checked rows) and My Projects send leads to knock through the list action
+`door_knocking_list` (config library `list_action/door_knocking_list`, source copy
+`tools/list-actions/defaults/door_knocking_list.json`; handler `public/libraries/list-actions/door-knocking.js`, on the
+portal page at start like the other list handlers). It asks for a name, who knocks (a person or a group of users from
+the assignee base), and optionally a day and a territory, then `POST /door-lists`. Service: `canvassing/lists.ts`.
+
+- **Placing a lead.** A project subject is placed at its project's stored map point (`projectSatellitePoint`, written
+  by the project location lookup, `projects/location.ts`); up to 25 leads a request that have an address but no point
+  yet are looked up on the spot (`locateProject`), the rest wait for the worker's sweep. A contact subject is placed at
+  its open lead's house (`contactProjectIds`). The subjects must be ones the person may see (`allowedSubjects`, the
+  CRM's row access). Every lead not placed is answered in `skipped` with its `reason` and name, never dropped:
+  `unavailable`, `not_found`, `no_project`, `no_address`, `no_location` (an address the lookup did not find),
+  `do_not_knock` (the door at that address asked not to be knocked), `already_on_list`.
+- **The door.** Each lead finds the door at its address (`address_key`) or makes one with the lead's `project_id` and
+  contact; a cold door at that address with no lead takes the lead; an archived one is put back on the map. A list
+  holds a door once; leads are in walking order (nearest next door, from the first lead sent).
+- **Knocks tick it off.** `recordKnock` marks the door knocked on every open list it waits on, in the knock's
+  transaction (an offline knock made before the door was put on a list does not count), and the knock keeps the list
+  it was made from (`list_id`, the one the rep named, else the first) and `lead_project_id`. Nothing counts progress
+  by hand: `progress` (`total, knocked, skipped, remaining`) is read from the entries. A rep can skip a door or put it
+  back; only a knock makes it knocked.
+- **Results on the lead.** A knock on a lead's door is `canvassing.knock.recorded` on that lead's project
+  (`project_id`), with `door_kind: "lead"`, `list_id`, the lead's `contact_id` and `summary: "Door knock: <outcome>"`,
+  so it shows in the project's and the contact's history (their Activity) and reaches the lead's pipelines: a stage
+  can move on it (an external trigger or a scope binding on `canvassing.knock.recorded`, conditioned on
+  `payload.appointment` or `payload.outcome_id`), and an appointment set at the door is also booked on the lead's
+  project through the booking dialog, so the pipeline's own appointment triggers run. A cold knock has
+  `door_kind: "cold"` and no project until the door is promoted.
+- **Who.** Making, changing, adding to or putting away a list needs `manage_canvassing`. A list is seen by its
+  assignees (the person, or a member of the group) and by canvassing managers; anyone else gets 404. The routes are
+  open to the Canvassing app, the CRM and My Projects (`DOOR_LIST_APPS` in `api.ts`).
+- **With `key`** (the handler sends one per run) a retried create answers the list it made (`duplicate: true`).
+
+| Route | Who | What |
+| --- | --- | --- |
+| `GET /door-lists?mine=1&ids=&status=all` | assignees, managers | `{ lists: [{ id, name, assignee_refs, scheduled_on, territory_id, status, source, progress }] }` |
+| `GET /door-lists/assignees` | `manage_canvassing` | `{ assignees: [{ key, kind, name, member_count }] }` (people and groups of users) |
+| `POST /door-lists` | `manage_canvassing` | `{ key?, name, assignee_refs: ["organization_user:<id>" or "resource_group:<id>"], scheduled_on?, territory_id?, subjects: [{ type, project_id?, contact_id? }] (≤ 2000), source? }` → `{ list, entries, added, skipped, skipped_counts, duplicate }` |
+| `GET /door-lists/:id` | assignees, managers | `{ list, entries: [{ door_id, position, project_id, contact_id, label, state, knock_id, outcome_id, knocked_at, knocked_by, door }], outcomes }` |
+| `PATCH /door-lists/:id` | `manage_canvassing` | `name, assignee_refs, scheduled_on, territory_id, status` (`archived` puts it away) |
+| `POST /door-lists/:id/entries` | `manage_canvassing` | `{ subjects }`: more leads, answered like a create |
+| `PATCH /door-lists/:id/entries/:doorId` | assignees, managers | `{ state: "skipped" or "pending" }` |
+| `DELETE /door-lists/:id/entries/:doorId` | `manage_canvassing` | takes the door off the list |
+
+`FirstMateDoorLists.progress(orgId, listIds)` (the handler's library) answers each list's progress for a surface that
+shows it next to the action; the handler resolves with `{ list_id, name, progress, added, skipped, skipped_counts }`.
+In Canvassing, a rep opens their lists from the map (phone and desktop); `?tab=canvassing&door_list=<id>` or the
+`fm:canvassing:open-door-list` event opens one.
+
 ## Merges
 
 `contacts/references.ts` registers `canvassingReferenceAdapter` (`canvassing/service.ts`): a contact merge repoints
-`canvassing_knocks.contact_id` and a door's `contact_ids`, a project merge a door's `project_id`. Doors change
+`canvassing_knocks.contact_id`, `canvassing_list_entries.contact_id` and a door's `contact_ids`; a project merge a
+door's `project_id`, `canvassing_list_entries.project_id` and `canvassing_knocks.lead_project_id`. Doors change
 through their revision and publish `canvassing.changed`.
 
 ## Events
@@ -143,7 +202,7 @@ conditions (`payload_types`: string, boolean, id, date, number, list):
 
 | Event | When | Payload |
 | --- | --- | --- |
-| `canvassing.knock.recorded` | a knock is recorded (not a replayed one) | `knock_id, door_id, user_id, outcome_id, outcome_label, contact, lead_eligible, appointment, do_not_knock, territory_id, branch_id, project_id, contact_id, event_id, address, new_door, distance_m, at` |
+| `canvassing.knock.recorded` | a knock is recorded (not a replayed one) | `knock_id, door_id, user_id, outcome_id, outcome_label, contact, lead_eligible, appointment, do_not_knock, territory_id, branch_id, project_id, contact_id, event_id, address, new_door, distance_m, at, door_kind (lead, cold), lead_project_id, list_id, list_ids, summary` |
 | `canvassing.door.promoted` | a door becomes a lead | `door_id, project_id, contact_id, canvasser_user_id, address, territory_id, branch_id` |
 | `canvassing.territory.assigned` | a territory is saved with people on it | `territory_id, name, assignee_refs, branch_id` |
 
@@ -204,7 +263,7 @@ The sample pay rules (`payroll/sample-pay-rules.ts`) and the **Canvasser** plan:
 ## Realtime
 
 Every write publishes `canvassing.changed` (`publishRealtimeEvent`, at most once a second per organization) with
-`{ branch_id, door_ids, territory_ids }`. Open maps re-read those doors (`GET /doors/:id`) and patch their markers;
+`{ branch_id, door_ids, territory_ids, list_ids }`. Open maps re-read those doors (`GET /doors/:id`) and patch their markers;
 nothing polls. Pages subscribe with `PlatformRealtime.subscribe(orgId, "canvassing.changed", ...)`.
 
 ## Permissions
@@ -232,7 +291,7 @@ the last other status and the project), then records the import. The old documen
 
 ## Tests
 
-`tests/canvassing.test.ts` (routes, permissions, the import, appointment knocks, offline replays, merges, the
+`tests/canvassing.test.ts` (routes, permissions, the import, appointment knocks, offline replays, merges, door-knocking lists, the
 events and default rules, publication, the canvasser field and the Canvasser plan, one door per address, knock
 idempotency); the offline case in `tests/offline-contracts.test.ts`;
 `tests/canvassing-browser.test.mjs` (the app) and `tests/canvassing-appointment-browser.test.mjs` (appointment.js,
