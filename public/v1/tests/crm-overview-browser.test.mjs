@@ -816,6 +816,32 @@ test('the pipeline boards: sources fit, colours, Pipeline alone fills and stacks
         assert.equal(new Set(hands.map((h) => h.color)).size, hands.length, `a colour each: ${JSON.stringify(hands)}`);
         const install = hands.find((h) => /test_install/.test(h.id));
         assert.deepEqual([install?.color, /fa-house-chimney/.test(install?.icon || '')], ['#dc2626', true], `Install's own colour and icon: ${JSON.stringify(install)}`);
+        // A hand-off's card counts no automations (its move is the arrow) and opens beside the stack, never over the
+        // hand-off below it.
+        const handoffs = page.locator(`${TILE} .crm-ov-bd.is-outcome.is-pipeline`);
+        await handoffs.first().hover();
+        await page.waitForSelector('.crm-ov-card', { timeout: 5000 });
+        const handCard = await page.evaluate((T) => {
+          const c = document.querySelector('.crm-ov-card').getBoundingClientRect(), list = [...document.querySelectorAll(`${T} .crm-ov-bd.is-outcome.is-pipeline`)].map((e) => e.getBoundingClientRect());
+          return { text: document.querySelector('.crm-ov-card').innerText, covers: list.filter((r) => c.left < r.right && c.right > r.left && c.top < r.bottom && c.bottom > r.top).length };
+        }, TILE);
+        assert.deepEqual([/\d+ automations?\b/i.test(handCard.text), handCard.covers], [false, 0], `hand-off card: ${JSON.stringify(handCard)}`);
+        await page.mouse.move(2, 2);
+        await page.waitForTimeout(400);
+        // One order in every form: most leads first, ties by label; collapsing never reorders, "+N more" is last.
+        const order = () => page.locator(`${TILE} .crm-ov-bseg[data-ov-level="0"] .crm-ov-src`).evaluateAll((list) => list.map((e) => ({ label: e.querySelector('.crm-ov-src-title').innerText.trim(), count: Number(e.dataset.ovCount), folded: e.matches('.is-group, .is-more'), more: e.matches('.is-more') })));
+        const sorted = (rows) => rows.every((r, i) => !i || rows[i - 1].count > r.count || (rows[i - 1].count === r.count && rows[i - 1].label.localeCompare(r.label) <= 0));
+        const before = await order();
+        await page.setViewportSize({ width: 1600, height: 520 });
+        await page.waitForTimeout(900);
+        const after = await order();
+        await page.setViewportSize({ width: 1600, height: 700 });
+        await page.waitForTimeout(900);
+        const singles = after.filter((r) => !r.folded), firstFolded = after.findIndex((r) => r.folded);
+        assert.ok(sorted(before.filter((r) => !r.folded)) && sorted(singles), `sorted by count: ${JSON.stringify({ before, after })}`);
+        assert.deepEqual(singles.map((r) => r.label), before.filter((r) => singles.some((s) => s.label === r.label)).map((r) => r.label), 'collapsing keeps the order');
+        assert.ok(firstFolded < 0 || after.slice(firstFolded).every((r) => r.folded), 'folded rows come after the single ones');
+        assert.ok(!after.some((r) => r.more) || after.at(-1).more, '"+N more" is last');
       }
       assert.deepEqual(errors, []);
       await page.close();
@@ -1034,7 +1060,7 @@ test('View › Edit layout: insert from the library, resize with the neighbour, 
     // One View button: Filters, Display and the overview's widgets.
     await page.locator('.crm-head [data-view-pop]').click();
     await page.waitForSelector('.crm-pop [data-vp="edit"]');
-    assert.deepEqual(await page.locator('.crm-pop [data-vp]').evaluateAll((els) => els.map((el) => el.dataset.vp)), ['filters', 'display', 'edit', 'add']);
+    assert.deepEqual(await page.locator('.crm-pop [data-vp]').evaluateAll((els) => els.map((el) => el.dataset.vp)), ['filters', 'display', 'edit', 'add', 'details', 'start_over']);
     await shot(page, 'ov-10-view-menu');
     await page.locator('.crm-pop [data-vp="edit"]').click();
     await page.waitForSelector('.crm-ov.is-editing .fmd-gap');

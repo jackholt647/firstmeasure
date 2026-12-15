@@ -610,6 +610,8 @@
     if (Math.abs(n) >= 1e4) return `$${Math.round(n / 1e3)}k`;
     return money(cents);
   };
+  /** "1 automation", "3 automations". */
+  function autoCount(L, n){ return Number(n) === 1 ? L('ov_automation_one', '1 automation') : L('ov_automation_count', '{n} automations', { n: Number(n) }); }
   const safeColor = (c) => /^#[0-9a-f]{3,8}$/i.test(text(c)) ? text(c) : '#667085';
   const TOPIC_ICONS = { messages: 'fa-comment', tasks: 'fa-list-check', pipeline: 'fa-diagram-next', notifications: 'fa-bell', payments: 'fa-credit-card', documents: 'fa-file-lines', feedback: 'fa-star', other: 'fa-bolt' };
   /** An inventory entry in one line of plain English. */
@@ -652,7 +654,7 @@
       draw(model, null);
       // An exit's card opens to its left, level with it, so it never covers the exits (and their expand buttons) below;
       // anything else, or an exit with no room to its left, opens below.
-      const beside = anchor.matches('[data-ov-exit]');
+      const beside = anchor.matches('[data-ov-exit]') || !!anchor.closest('.crm-ov-bd.is-outcome.is-pipeline');
       const opened = pop = window.FirstMateDashboard.popover(anchor, card, { hover: true, width: 300, from: root, placement: beside ? 'left' : 'below', align: beside ? 'start' : 'center', gap: beside ? 8 : 6, point, bounds: boundsOf(root), onClose: (reason) => {
         if (pop !== opened) return;
         const a = anchorEl; a?.removeAttribute('aria-expanded');
@@ -671,7 +673,7 @@
       const autos = model.loadEntries ? (listed == null
         ? `<p class="crm-ov-card-dim"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> ${esc(l('ov_loading_automations', 'Loading automations'))}</p>`
         : listed.length ? `<ul class="crm-ov-card-autos">${listed.slice(0, 12).map((e) => { const line = entryLine(e); return `<li title="${esc(e.ref)}">${e.phase && window.FirstMateAutomationMarks ? window.FirstMateAutomationMarks.html(e, l) : `<i class="fas ${isTransition(e) ? 'fa-right-long crm-ov-move' : esc(TOPIC_ICONS[e.topic] || 'fa-bolt')}" aria-hidden="true"></i>`}<span><b>${esc(line.title)}</b>${line.detail ? `<small>${esc(line.detail)}</small>` : ''}</span></li>`; }).join('')}${listed.length > 12 ? `<li class="crm-ov-card-dim">${esc(l('ov_more_automations', '{n} more', { n: listed.length - 12 }))}</li>` : ''}</ul>`
-        : model.automationCount ? `<p class="crm-ov-card-dim">${esc(l('ov_automation_count', '{n} automations', { n: model.automationCount }))}</p>` : `<p class="crm-ov-card-dim">${esc(l('ov_no_automations', 'No automations here'))}</p>`) : (model.automationCount ? `<p class="crm-ov-card-dim">${esc(l('ov_automation_count', '{n} automations', { n: model.automationCount }))}</p>` : '');
+        : model.automationCount ? `<p class="crm-ov-card-dim">${esc(autoCount(l, model.automationCount))}</p>` : `<p class="crm-ov-card-dim">${esc(l('ov_no_automations', 'No automations here'))}</p>`) : (model.automationCount ? `<p class="crm-ov-card-dim">${esc(autoCount(l, model.automationCount))}</p>` : '');
       card.innerHTML = `<div class="crm-ov-card-head"><span class="crm-ov-card-dot" style="--stage-color:${esc(safeColor(model.color))}"></span>${model.marks && window.FirstMateAutomationMarks ? window.FirstMateAutomationMarks.html(model.marks, l) : ''}<b>${esc(model.title)}</b>${model.kindLabel ? `<span class="crm-ov-card-kind">${esc(model.kindLabel)}</span>` : ''}</div>
         ${stats.length ? `<dl class="crm-ov-card-stats">${stats.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>` : ''}
         ${model.words ? `<dl class="crm-ov-card-words"><dt>${esc(l('ov_when', 'When'))}</dt><dd>${esc(model.words.when)}</dd><dt>${esc(l('ov_then', 'Then'))}</dt><dd>${model.words.then.length > 1 ? `<ul>${model.words.then.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : esc(model.words.then[0] || '')}</dd></dl>${model.off ? `<p class="crm-ov-card-dim">${esc(l('ov_automation_off', 'Turned off'))}</p>` : ''}` : ''}
@@ -785,7 +787,7 @@
     /** A count, with its abbreviation ("1.2k") for a tile too narrow for it. */
     const abbr = (n) => n < 1000 ? n.toLocaleString() : n < 1e4 ? `${(Math.floor(n / 100) / 10).toString()}k` : n < 1e6 ? `${Math.floor(n / 1000)}k` : `${(Math.floor(n / 1e5) / 10).toString()}M`;
     const countHtml = (value, blankZero) => { const n = Number(value) || 0; if (blankZero && !n) return ''; return `<span class="is-full">${escHtml(n.toLocaleString())}</span><span class="is-abbr" aria-hidden="true">${escHtml(abbr(n))}</span>`; };
-    const bolt = (n, cls = 'crm-ov-bolt') => Number(n) ? `<span class="${cls}" title="${escHtml(ctx.L('ov_automation_count', '{n} automations', { n: Number(n) }))}"><i class="fas fa-bolt" aria-hidden="true"></i>${Number(n)}</span>` : '';
+    const bolt = (n, cls = 'crm-ov-bolt') => Number(n) ? `<span class="${cls}" title="${escHtml(autoCount(ctx.L, Number(n)))}"><i class="fas fa-bolt" aria-hidden="true"></i>${Number(n)}</span>` : '';
     function columnsOf(p){
       const cols = new Map();
       for (const s of arr(p.stages)) { const c = Number.isFinite(Number(s.column)) ? Number(s.column) : 0; cols.set(c, [...(cols.get(c) || []), s]); }
@@ -793,7 +795,7 @@
     }
     /** The entry box (new leads before any stage; a field's "not set"): shown when it has rows, automations or an edge out. */
     const hasEntry = (p) => !!p.entry && (Number(p.entry.count) > 0 || Number(p.entry.automations) > 0 || arr(p.edges).some((e) => !text(e.from)));
-    const entryChip = (p) => Number(p.entry?.automations) ? `<span class="crm-ov-chip" title="${escHtml(ctx.L('ov_automation_count', '{n} automations', { n: p.entry.automations }))}"><i class="fas fa-bolt" aria-hidden="true"></i>${Number(p.entry.automations)}</span>` : '';
+    const entryChip = (p) => Number(p.entry?.automations) ? `<span class="crm-ov-chip" title="${escHtml(autoCount(ctx.L, p.entry.automations))}"><i class="fas fa-bolt" aria-hidden="true"></i>${Number(p.entry.automations)}</span>` : '';
     const exitIcon = (kind) => ({ won: 'fa-trophy', lost: 'fa-circle-xmark', pipeline: 'fa-diagram-next', new_leads: 'fa-inbox', field: 'fa-tag' }[kind] || 'fa-arrow-right');
     /** The pipeline's Lost lane (sales pipelines, from /map), or null. */
     const lostOf = (p) => p && p.lost && typeof p.lost === 'object' ? p.lost : null;
@@ -943,11 +945,16 @@
       return out;
     }
     /** The first level's entry boards: its sources, and New leads when it has rows and nothing else stands for it. */
+    /**
+     * The one order of sources, in every form (full, one line, grouped): most leads first, ties by label. "Other" and
+     * "No source" sort by their count like any other; only "+N more" (shownSources) is always last.
+     */
+    const bySourceCount = (a, b) => (Number(b.count) || 0) - (Number(a.count) || 0) || text(a.label).localeCompare(text(b.label));
     function sourcesOf(p, k){
       if (k) return [];
       const list = arr(p.sources).map((s) => ({ ...s, key: `sr:${text(s.id)}` }));
       if (hasEntry(p) && (!list.length || list.some((s) => obj(s.to).kind === 'new_leads'))) list.push({ key: 'entry', entry: true, label: text(p.entry.label) || ctx.L('ov_new_leads', 'New leads'), count: Number(p.entry.count) || 0, automations: Number(p.entry.automations) || 0, automation_list: [] });
-      return list;
+      return list.sort(bySourceCount);
     }
     /** How many rows the first level's source column has room for (Infinity: every source; fitBoards sets it). */
     let srcRows = Infinity;
@@ -967,15 +974,19 @@
     function shownSources(p, k){
       const all = sourcesOf(p, k);
       if (!Number.isFinite(srcRows) || all.length <= srcRows) return all;
-      const entry = all.filter((s) => s.entry), list = all.filter((s) => !s.entry).sort((a, b) => (Number(b.count) || 0) - (Number(a.count) || 0));
+      // Rows that stay single keep sourcesOf's order (New leads is never folded); groups follow, "+N more" is last.
+      const entry = all.filter((s) => s.entry), list = all.filter((s) => !s.entry);
+      const single = (xs) => all.filter((s) => s.entry || xs.includes(s));
       const room = Math.max(2, srcRows - entry.length), sum = (xs) => xs.reduce((n, s) => n + (Number(s.count) || 0), 0);
       const group = (members, r) => ({ key: `sg:${r}`, group: true, members, label: moreLabel(p, members, members[0].to), count: sum(members), to: members[0].to, routed: members.every((m) => m.routed), channel: '', automation_list: [] });
       for (let keep = Math.min(list.length, room); keep >= 0; keep--) {
         const rest = list.slice(keep), routes = [...new Set(rest.map(routeOf))];
-        if (keep + routes.length <= room) return [...list.slice(0, keep), ...routes.map((r) => { const m = rest.filter((s) => routeOf(s) === r); return m.length === 1 ? m[0] : group(m, r); }), ...entry];
+        if (keep + routes.length > room) continue;
+        const parts = routes.map((r) => rest.filter((s) => routeOf(s) === r)), alone = parts.filter((m) => m.length === 1).map((m) => m[0]);
+        return [...single([...list.slice(0, keep), ...alone]), ...parts.filter((m) => m.length > 1).map((m) => group(m, routeOf(m[0])))];
       }
       const keep = room - 1, rest = list.slice(keep);
-      return [...list.slice(0, keep), { key: 'sm:more', more: true, members: rest, label: moreLabel(p, rest, null), count: sum(rest), channel: '', automation_list: [] }, ...entry];
+      return [...single(list.slice(0, keep)), { key: 'sm:more', more: true, members: rest, label: moreLabel(p, rest, null), count: sum(rest), channel: '', automation_list: [] }];
     }
     /** A sales pipeline's won stage (Signed, /map's `won_stage_id`): it stands with the outcomes, over Lost. */
     const wonStageOf = (p) => { const id = text(p?.won_stage_id); return id ? stageById(p, id) : null; };
@@ -1089,7 +1100,7 @@
     /** A board's automations by phase: two marks (when, then), the "when" and a short "then". Counts only when hidden. */
     function rowsHtml(list, total, owner, flat = false){
       const L = ctx.L, esc = escHtml, M = Marks(), PH = PHASES();
-      if (!list.length) return total ? `<p class="crm-ov-bd-none"><i class="fas fa-bolt" aria-hidden="true"></i>${esc(L('ov_automation_count', '{n} automations', { n: total }))}</p>` : `<p class="crm-ov-bd-none is-empty">${esc(L('ov_no_automations', 'No automations here'))}</p>`;
+      if (!list.length) return total ? `<p class="crm-ov-bd-none"><i class="fas fa-bolt" aria-hidden="true"></i>${esc(autoCount(L, total))}</p>` : `<p class="crm-ov-bd-none is-empty">${esc(L('ov_no_automations', 'No automations here'))}</p>`;
       return ['enter', 'during', 'exit'].map((ph) => {
         const items = list.filter((a) => (PH[a.phase] ? a.phase : 'during') === ph);
         if (!items.length) return '';
@@ -1382,7 +1393,8 @@
       return {
         title: outcomeLabel(q, o), color: outcomeColor(o), kindLabel: L('ov_outcome', 'Outcome'),
         stats: [[L('ov_count', 'Rows'), o.count == null ? '' : Number(o.count).toLocaleString()], [L('ov_value', 'Value'), money(o.value_cents)], [L('ov_outcome_from', 'From'), from.length > 3 ? L('ov_outcome_from_n', '{n} stages', { n: from.length }) : from.join(', ')]],
-        automationCount: list.length || arr(o.refs).length,
+        // A hand-off is a move, drawn as an arrow: its card counts no automations.
+        automationCount: o.kind === 'pipeline' ? 0 : list.length || arr(o.refs).length,
         loadEntries: list.length ? () => Promise.resolve(asEntries(list)) : null,
         openAutomations: templateId ? () => ctx.openAutomations({ template_id: templateId }) : null
       };

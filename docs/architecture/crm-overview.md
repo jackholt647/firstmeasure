@@ -299,7 +299,9 @@ above stays. Nothing is per trade or per organization; it comes from the scopes,
     the marks and what the arrows mean.
 - **Source boards.** The level's `sources` sit on the left as small dashed mini boards (label, channel icon, count,
   ⚡). A source routed to another pipeline says "To <name>". "New leads" is one of them when it has rows and no source
-  stands for it (or a source routes to new leads). Linked levels have none. Sources never make the widget scroll
+  stands for it (or a source routes to new leads). Linked levels have none. Sources are in one order in every form
+  (full, one line, grouped): most leads first, ties by label, "Other" and "No source" by their count like any other;
+  only "+N more" is always last (Jack, 2026-12-15). Sources never make the widget scroll
   (Jack, 2026-12-15); while they do not fit the column's height, in this order:
   1. each goes to one line (icon, label, count; 28 px);
   2. the largest stay one per row at the top and the rest are grouped by where they go (same `to`, routed or by default alike) at
@@ -335,6 +337,8 @@ above stays. Nothing is per trade or per organization; it comes from the scopes,
   lead there drops a short in-shoot into the lane, and one trunk runs along it, up a riser in the gutter and into the
   destination, carrying the only head. Lanes are ordered by destination (lower outcomes take deeper lanes, with risers
   nearer their column), so trunks to different destinations never cross.
+- A hand-off's card counts no automations (its move is the arrow) and opens beside the stack, not over the hand-off
+  below it. Counts read "1 automation", "3 automations" (, ).
 - Colour is the destination's: the stage's own, the won stage and Won green, lost red, cancelled amber, a hand-off its
   pipeline's. Moves by hand (`from` not in `auto_from`) are dashed and lighter.
 - **Colours and icons** come from /map (`color`, `icon` on pipelines, stages and outcomes): a stage board's top edge
