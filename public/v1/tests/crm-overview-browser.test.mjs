@@ -825,6 +825,9 @@ test('the pipeline boards: edit mode', async () => {
     // Every stage board has the one stage board header (FirstMateStageBoard) with the stage menu top right; no trash.
     const heads = await page.locator(`${TILE} .crm-ov-bd[data-ov-stage]`).evaluateAll((bds) => bds.map((bd) => ({ head: !!bd.querySelector(':scope > .fm-stage-head [data-stage-title]'), menu: !!bd.querySelector('.fm-stage-menu [data-fla-button]'), trash: !!bd.querySelector('[data-ov-remove], .crm-ov-bd-del') })));
     assert.ok(heads.length >= 3 && heads.every((h) => h.head && h.menu && !h.trash), `stage headers and menus: ${JSON.stringify(heads)}`);
+    // The count reads once (the abbreviated copy is hidden), as the map counts it.
+    const counts = await page.locator(`${TILE} .crm-ov-bseg[data-ov-level="0"] .crm-ov-bd[data-ov-stage] .fm-stage-count`).allInnerTexts();
+    assert.ok(counts.length && counts.every((c) => /^\d[\d,]*$/.test(c.trim())), `counts read once: ${JSON.stringify(counts)}`);
     assert.ok(await page.locator(`${TILE} [data-ov-add-auto]`).count() >= 1, 'a + for automations');
     await shotTile(page, 'boards-edit');
     assert.ok((await menuLabels(page)).includes('Done editing'), 'the menu turns it off');
