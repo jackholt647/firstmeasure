@@ -310,7 +310,16 @@ everything floats over it.
   do. Clicks add corners, with a line following the pointer, and a click on the first corner closes the outline; an
   existing territory opens closed. Every corner drags, the dot in the middle of an edge is pulled out into a new
   corner, and a double-click (or right-click) removes one. Undo takes back the last change; Escape cancels, Enter is
-  Done. The outline stays on the map while its form is open (`previewOutline`).
+  Done. The outline stays on the map while its form is open (`previewOutline`). Territories do not overlap unless
+  **Allow overlap** (in the bar, off each time) is on: the part other territories of the same kind already cover is
+  left out as the outline is drawn (`clipOutline`, the vendored `polygon-clipping` in `libraries/vendor`; turf is not cut
+  around no-knock areas, which sit inside turf on purpose). The corners the cut makes sit on the other outline's edge
+  and are shown, not dragged; if the cut splits the outline only the largest part is kept, and one inside it is joined
+  in by a zero-width cut. A kind changed in the form after drawing clips again on save. Corner handles are placed with
+  `translate`, so their hover `scale` grows them in place.
+- **Name, phone and note** opens as a card under the outcomes. The phone is the platform phone input
+  (`libraries/phone-input`, calling codes from the signup options): it formats as typed and is saved in E.164. A phone
+  that is not complete, or an email that is not valid, stops the knock or save with a message by the field.
 - **Loading doors:** doors are read for the area in view at any zoom (at most 2000 a read, which the count says).
   The outcome chips filter in the page, so their counts stay true. The camera opens where the person left it, else
   on the branch's doors; on a phone the first location fix wins.

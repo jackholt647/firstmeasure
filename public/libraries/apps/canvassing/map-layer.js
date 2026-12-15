@@ -110,6 +110,7 @@
     .cv-vertex:hover{scale:1.35;box-shadow:0 0 0 6px rgba(17,24,39,.14),0 2px 6px rgba(15,23,42,.3)}
     .cv-vertex.is-dragging{scale:1.45;cursor:grabbing;background:#111827;box-shadow:0 0 0 8px rgba(17,24,39,.16),0 6px 14px rgba(15,23,42,.35)}
     .cv-vertex.is-new{animation:cv-vertex-in .26s ${OVERSHOOT} both}
+    .cv-vertex-fixed{position:absolute;left:0;top:0;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:2px;background:#fff;border:2px solid #64748b;box-sizing:border-box;rotate:45deg;pointer-events:auto;cursor:not-allowed}
     .cv-vertex.is-closer{background:var(--primary,#d93025);border-color:#fff;cursor:pointer;animation:cv-closer 1.4s ease-out infinite}
     .cv-vertex.is-closer:hover{scale:1.5}
     .cv-midpoint{width:12px;height:12px;margin:-6px 0 0 -6px;background:rgba(255,255,255,.75);border:2px solid rgba(17,24,39,.55);opacity:.85}
@@ -144,6 +145,44 @@
     const dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
     const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
     return 12742000 * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+
+  /**
+   * clipOutline(points, others) — the outline less the area other outlines cover (polygonClipping, the vendored
+   * polygon-clipping bundle). Points are { lat, lng }; others are lists of them. Answers { points, cut, pieces,
+   * fixed } where `fixed` marks the corners the cut made (on another outline's edge). A piece cut off is dropped (the
+   * largest is kept: a territory is one outline); an outline inside this one is joined in by a zero-width cut so it
+   * stays left out. Without the library, or with nothing overlapping, the points come back as they are.
+   */
+  function clipOutline(points, others){
+    const list = (points || []).filter((p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lng));
+    const same = { points: list, cut: false, pieces: 1, fixed: list.map(() => false) };
+    const pc = window.polygonClipping;
+    if (!pc?.difference || list.length < 3 || !(others || []).length) return same;
+    const ring = (pts) => { const r = pts.map((p) => [Number(p.lng), Number(p.lat)]); r.push(r[0].slice()); return r; };
+    const box = (pts) => pts.reduce((b, p) => [Math.min(b[0], p.lng), Math.min(b[1], p.lat), Math.max(b[2], p.lng), Math.max(b[3], p.lat)], [Infinity, Infinity, -Infinity, -Infinity]);
+    const mine = box(list);
+    const near = others.filter((o) => o && o.length >= 3).filter((o) => { const b = box(o); return b[0] <= mine[2] && b[2] >= mine[0] && b[1] <= mine[3] && b[3] >= mine[1]; });
+    if (!near.length) return same;
+    let result;
+    try { result = pc.difference([ring(list)], ...near.map((o) => [ring(o)])); } catch { return same; }
+    if (!result?.length) return { points: [], cut: true, pieces: 0, fixed: [] };
+    const area = (r) => Math.abs(r.reduce((sum, [x1, y1], i) => { const [x2, y2] = r[(i + 1) % r.length]; return sum + x1 * y2 - x2 * y1; }, 0) / 2);
+    const open = (r) => r.slice(0, -1);
+    const best = result.map((polygon) => polygon.map(open)).sort((a, b) => area(b[0]) - area(a[0]))[0];
+    let outer = best[0];
+    // Each hole joined to the outer ring by a zero-width cut at its nearest corners.
+    for (const hole of best.slice(1)) {
+      let bi = 0, bj = 0, bd = Infinity;
+      outer.forEach(([x1, y1], i) => hole.forEach(([x2, y2], j) => { const d = (x1 - x2) ** 2 + (y1 - y2) ** 2; if (d < bd) { bd = d; bi = i; bj = j; } }));
+      const loop = [...hole.slice(bj), ...hole.slice(0, bj), hole[bj]];
+      outer = [...outer.slice(0, bi + 1), ...loop, outer[bi], ...outer.slice(bi + 1)];
+    }
+    const drawn = new Set(list.map((p) => `${p.lng.toFixed(9)},${p.lat.toFixed(9)}`));
+    const out = outer.map(([lng, lat]) => ({ lat, lng }));
+    const changed = result.length > 1 || out.length !== list.length || out.some((p) => !drawn.has(`${p.lng.toFixed(9)},${p.lat.toFixed(9)}`));
+    if (!changed) return same;
+    return { points: out, cut: true, pieces: result.length, fixed: out.map((p) => !drawn.has(`${p.lng.toFixed(9)},${p.lat.toFixed(9)}`)) };
   }
 
   function ensureStyles(){
@@ -616,8 +655,16 @@
       previewOutline(null);
       const g = window.google.maps;
       const list = (points || []).map((p) => ({ lat: Number(p.lat ?? p[0]), lng: Number(p.lng ?? p[1]) })).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+      const hideId = String(options.hideId || '');
+      // The other outlines of the same kind: turf is not cut around no-knock areas (they sit inside turf on purpose).
+      const noKnock = options.kind === 'no_knock';
+      const others = [...state.territories.entries()].filter(([id, entry]) => id !== hideId && (entry.territory?.kind === 'no_knock') === noKnock)
+        .map(([, entry]) => (entry.territory.polygon || []).map((pair) => ({ lat: Number(pair[0]), lng: Number(pair[1]) })));
       const drawing = state.drawing = {
-        points: list, closed: list.length >= 3, onChange, history: [], hideId: String(options.hideId || ''), cursor: null, drag: null,
+        points: list, closed: list.length >= 3, onChange, history: [], hideId, cursor: null, drag: null,
+        others, allowOverlap: !!options.allowOverlap, shape: null, fixedEls: [], clipFrame: 0,
+        ghost: new g.Polyline({ map: state.map, path: [], strokeOpacity: 0, clickable: false, zIndex: 4,
+          icons: [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: .55, strokeColor: '#111827', scale: 2 }, offset: '0', repeat: '8px' }] }),
         line: new g.Polygon({ map: state.map, paths: [], strokeColor: '#111827', strokeWeight: 2.5, strokeOpacity: .95, fillColor: '#111827', fillOpacity: .1, clickable: false, zIndex: 5 }),
         rubber: new g.Polyline({ map: state.map, path: [], strokeOpacity: 0, clickable: false, zIndex: 5,
           icons: [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: .8, strokeColor: '#111827', scale: 2.5 }, offset: '0', repeat: '10px' }] }),
@@ -683,7 +730,7 @@
     function redrawOutline(changed){
       const d = state.drawing;
       if (!d) return;
-      d.line.setPaths(d.points);
+      drawShape();
       d.line.setOptions({ fillOpacity: d.closed ? .12 : .05 });
       drawRubber();
       // Corner handles, reused by index; the first one closes an open outline.
@@ -715,7 +762,45 @@
         d.mids[index].dataset.cvMid = String(index);
       }
       positionOutline();
-      if (changed) d.onChange?.(d.points.map((p) => ({ ...p })), { closed: d.closed, canUndo: d.history.length > 0 });
+      if (changed) tell();
+    }
+    function tell(){
+      const d = state.drawing;
+      if (!d) return;
+      d.onChange?.(d.points.map((p) => ({ ...p })), { closed: d.closed, canUndo: d.history.length > 0, cut: !!d.shape?.cut, pieces: d.shape?.pieces ?? 1, empty: !!d.shape?.cut && !d.shape.points.length, allowOverlap: d.allowOverlap });
+    }
+    /** The outline as it will be saved: the corners drawn, less what other outlines cover unless overlap is allowed. */
+    function drawShape(){
+      const d = state.drawing;
+      if (!d) return;
+      d.shape = d.allowOverlap || d.points.length < 3 ? null : clipOutline(d.points, d.others);
+      const cut = !!d.shape?.cut;
+      d.line.setPaths(cut ? d.shape.points : d.points);
+      // What was drawn shows as a dashed line where it differs from what is kept.
+      d.ghost.setPath(cut && d.points.length >= 3 ? [...d.points, d.points[0]] : []);
+      // The corners the cut made sit on the other outline's edge: shown, not dragged.
+      const fixed = cut ? d.shape.points.filter((_, i) => d.shape.fixed[i]) : [];
+      while (d.fixedEls.length > fixed.length) d.fixedEls.pop().remove();
+      fixed.forEach((point, i) => {
+        let el = d.fixedEls[i];
+        if (!el) { el = d.fixedEls[i] = document.createElement('div'); el.className = 'cv-vertex-fixed'; el.title = t('map_outline_fixed', 'On the edge of another territory'); d.box.prepend(el); }
+        el.__point = point;
+      });
+    }
+    /** setDrawOverlap(allow) — lets the outline overlap other territories (off: the overlap is left out). */
+    function setDrawOverlap(allow){
+      const d = state.drawing;
+      if (!d || d.allowOverlap === !!allow) return;
+      d.allowOverlap = !!allow;
+      drawShape();
+      positionOutline();
+      tell();
+    }
+    /** The outline as it will be saved (the clipped shape, or the corners drawn). */
+    function drawnShape(){
+      const d = state.drawing;
+      if (!d) return [];
+      return (d.shape?.cut ? d.shape.points : d.points).map((p) => ({ ...p }));
     }
     function positionOutline(){
       const d = state.drawing;
@@ -723,15 +808,14 @@
       if (!d || !projection) return;
       if (!d.box.isConnected && state.layer?.div) state.layer.div.appendChild(d.box);
       const px = (point) => projection.fromLatLngToDivPixel(new window.google.maps.LatLng(point.lat, point.lng));
-      d.points.forEach((point, index) => {
-        const p = px(point), el = d.els[index];
-        if (p && el) el.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px)`;
-      });
+      // `translate`, not `transform`: a hovered handle's `scale` would otherwise scale its offset and fling it off its point.
+      const place = (el, point) => { const p = point && px(point); if (p && el) el.style.translate = `${Math.round(p.x)}px ${Math.round(p.y)}px`; };
+      d.points.forEach((point, index) => place(d.els[index], point));
       d.mids.forEach((el, index) => {
         const a = d.points[index], b = d.points[(index + 1) % d.points.length];
-        const p = a && b ? px(midpoint(a, b)) : null;
-        if (p) el.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px)`;
+        place(el, a && b ? midpoint(a, b) : null);
       });
+      d.fixedEls.forEach((el) => place(el, el.__point));
     }
     function bindOutline(d){
       const box = d.box;
@@ -773,9 +857,10 @@
         const point = pointAt(drag, event);
         if (!point) return;
         d.points[drag.index] = point;
-        d.line.setPaths(d.points);
         drawRubber();
         positionOutline();
+        // The cut follows the drag, at most once a frame.
+        if (!d.clipFrame) d.clipFrame = requestAnimationFrame(() => { d.clipFrame = 0; if (state.drawing !== d) return; drawShape(); positionOutline(); });
       });
       const end = (event) => {
         const drag = d.drag;
@@ -819,6 +904,8 @@
       if (!d) return [];
       d.line.setMap(null);
       d.rubber.setMap(null);
+      d.ghost.setMap(null);
+      if (d.clipFrame) cancelAnimationFrame(d.clipFrame);
       d.moveListener?.remove();
       d.box.remove();
       state.drawing = null;
@@ -826,7 +913,9 @@
       if (hidden) hidden.polygon.setMap(state.map);
       state.map?.setOptions({ draggableCursor: null, disableDoubleClickZoom: false });
       host.classList.remove('is-drawing-map', 'is-dragging-corner');
-      return d.points;
+      // What is saved: the clipped outline; `drawn` keeps the corners as drawn (a later kind change clips again).
+      const shape = d.allowOverlap || !d.shape?.cut ? d.points : d.shape.points;
+      return Object.assign(shape.map((p) => ({ ...p })), { drawn: d.points.map((p) => ({ ...p })), allowOverlap: d.allowOverlap });
     }
 
     /* ---------- The draft pin (a door being placed) ---------- */
@@ -1095,7 +1184,7 @@
 
     return {
       ready, bbox, setOutcomes, upsertDoors, removeDoor, retainDoors, select, setHot, setTerritories, setListMarks,
-      startDrawing, undoDrawPoint, stopDrawing, previewOutline, isDrawing: () => !!state.drawing, setLocation, panTo, flyTo, fitPoints,
+      startDrawing, undoDrawPoint, stopDrawing, previewOutline, setDrawOverlap, drawnShape, territoryOutlines: (kind, hideId) => [...state.territories.entries()].filter(([id, entry]) => id !== String(hideId || '') && (entry.territory?.kind === 'no_knock') === (kind === 'no_knock')).map(([, entry]) => (entry.territory.polygon || []).map((pair) => ({ lat: Number(pair[0]), lng: Number(pair[1]) }))), isDrawing: () => !!state.drawing, setLocation, panTo, flyTo, fitPoints,
       setInsets, setDraft, draftPoint: () => state.draft ? { ...state.draft.point } : null, cancelCamera, setMapType,
       mapType: () => state.mapType, map: () => state.map, markerCount: () => state.markers.size,
       markerFor: (id) => state.markers.get(String(id))?.el || null, destroy
@@ -1113,5 +1202,5 @@
     return inside;
   }
 
-  NS.MapLayer = { create, ensureMaps, mapsReady, pointInPolygon, metresBetween, esc, safeColor, safeIcon };
+  NS.MapLayer = { create, ensureMaps, mapsReady, pointInPolygon, metresBetween, clipOutline, esc, safeColor, safeIcon };
 })();

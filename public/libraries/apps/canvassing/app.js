@@ -31,7 +31,7 @@
   const fmtText = (text, vars) => String(text).replace(/\{(\w+)\}/g, (match, name) => vars && vars[name] != null ? String(vars[name]) : match);
   const runtime = window.FirstMateEmbeddableApps;
   const NS = window.FirstMateCanvassing = window.FirstMateCanvassing || {};
-  const STYLE_REV = '20261215-ui6';
+  const STYLE_REV = '20261215-ui8';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const PHONE = '(max-width: 820px)';
   const AREA_DEBOUNCE_MS = 350;
@@ -170,7 +170,7 @@
         </div>
         <div class="cv-ctl-group" data-cv-work-group>
           <button type="button" class="cv-ctl cv-phone-only" data-cv-lists hidden aria-label="${esc(L('dl_lists', 'Door-knocking lists'))}">${icon('fa-route')}<span class="cv-fab-badge" data-cv-lists-badge hidden></span></button>
-          ${ctl('data-cv-team-open hidden', 'fa-users', L('ui_team', 'Team'), 'data-cv-phone')}
+          ${ctl('data-cv-team-open hidden', 'fa-users', L('ui_team', 'Team'), 'data-cv-phone-ctl')}
         </div>
         <div class="cv-ctl-group" data-cv-manage-group hidden>
           ${ctl('data-cv-territories hidden', 'fa-draw-polygon', L('m_60e5f7c5fefef2', 'Territories'))}
@@ -191,7 +191,8 @@
         <div class="cv-status" data-cv-status hidden></div>
         <div class="cv-draw-bar" data-cv-draw hidden>
           <div class="cv-draw-text" data-cv-draw-text></div>
-          <div class="cv-row-actions">
+          <div class="cv-draw-actions">
+            <label class="cv-switch" title="${esc(L('ui_outline_overlap_tip', 'Off: the part of the outline other territories already cover is left out.'))}"><input type="checkbox" data-cv-draw-overlap><span class="cv-switch-track" aria-hidden="true"></span><span>${esc(L('ui_outline_overlap', 'Allow overlap'))}</span></label>
             <button type="button" class="cv-btn" data-cv-draw-undo disabled><i class="fas fa-rotate-left" aria-hidden="true"></i>${esc(L('ui_outline_undo', 'Undo'))}</button>
             <button type="button" class="cv-btn" data-cv-draw-cancel>${esc((globalThis.PlatformLanguage?.text("canvassing","m_cbef679b21abb4","Cancel") ?? "Cancel"))}</button>
             <button type="button" class="cv-btn cv-btn-primary" data-cv-draw-done disabled>${esc((globalThis.PlatformLanguage?.text("canvassing","m_8cb6b086a0e69c","Done") ?? "Done"))}</button>
@@ -1632,6 +1633,11 @@
           },
           onSave: async (payload) => {
             if (!payload.name) { toast((globalThis.PlatformLanguage?.text("canvassing","m_981799df06d733","Name the territory") ?? "Name the territory"), '', false); return; }
+            // The kind changed after drawing: the outline is cut again against the territories of its new kind.
+            if (!territory.allowOverlap && Array.isArray(territory.drawn) && territory.drawnKind && payload.kind !== territory.drawnKind) {
+              const clipped = NS.MapLayer.clipOutline(territory.drawn, S.map.territoryOutlines(payload.kind, territory.id));
+              payload.polygon = clipped.points.map((p) => [Number(p.lat.toFixed(7)), Number(p.lng.toFixed(7))]);
+            }
             if ((payload.polygon || []).length < 3) { toast((globalThis.PlatformLanguage?.text("canvassing","m_5aa2d6211e76ab","Draw the outline first") ?? "Draw the outline first"), (globalThis.PlatformLanguage?.text("canvassing","m_2fff13a77d295a","Tap at least three corners on the map.") ?? "Tap at least three corners on the map."), false); return; }
             try {
               if (territory.id) await api.territories.patch(S.org, territory.id, { ...payload, expected_revision: territory.revision }, { branchId: S.branch });
@@ -1659,16 +1665,23 @@
       syncInsets();
       const update = (points, info = {}) => {
         const count = points.length;
-        $('[data-cv-draw-text]').textContent = info.closed
+        let text = info.closed
           ? L('ui_outline_edit', 'Drag a corner to move it, or the dot in the middle of an edge to add one. Double-click a corner to remove it.')
           : count < 3
             ? L('ui_outline_add', 'Click the map to add corners ({count} so far).', { count })
             : L('ui_outline_close', '{count} corners. Click the first corner, or Done, to close the outline.', { count });
-        $('[data-cv-draw-done]').disabled = count < 3;
+        if (info.empty) text = L('ui_outline_inside', 'This outline is all inside other territories. Turn on Allow overlap to keep it.');
+        else if (info.cut) text += ' ' + (info.pieces > 1 ? L('ui_outline_cut_split', 'Other territories split it: only the largest part is kept.') : L('ui_outline_cut', 'The part other territories cover is left out.'));
+        const el = $('[data-cv-draw-text]');
+        if (el.textContent !== text) el.textContent = text;
+        $('[data-cv-draw-done]').disabled = count < 3 || !!info.empty;
         $('[data-cv-draw-undo]').disabled = !info.canUndo;
       };
-      const points = (draft.polygon || []).map(([lat, lng]) => ({ lat: Number(lat), lng: Number(lng) }));
-      S.map.startDrawing(points, update, { hideId: draft.id || '' });
+      const overlap = $('[data-cv-draw-overlap]');
+      overlap.checked = false; // off every time (GP-640): territories do not overlap unless asked
+      draft.drawnKind = draft.kind === 'no_knock' ? 'no_knock' : 'turf';
+      const points = (draft.drawn || draft.polygon || []).map((p) => Array.isArray(p) ? { lat: Number(p[0]), lng: Number(p[1]) } : { lat: Number(p.lat), lng: Number(p.lng) });
+      S.map.startDrawing(points, update, { hideId: draft.id || '', kind: draft.drawnKind, allowOverlap: false });
       if (points.length >= 3) S.map.fitPoints(points, { maxZoom: 18 });
       document.addEventListener('keydown', onDrawKey, true);
     }
@@ -1691,7 +1704,8 @@
       root.classList.remove('is-drawing');
       syncInsets();
       if (!save) { if (draft.id || draft.name) openTerritoryEditor(draft); else openTerritoryList(); return; }
-      openTerritoryEditor({ ...draft, polygon: points.map((p) => [Number(p.lat.toFixed(7)), Number(p.lng.toFixed(7))]) });
+      const pair = (p) => [Number(p.lat.toFixed(7)), Number(p.lng.toFixed(7))];
+      openTerritoryEditor({ ...draft, polygon: points.map(pair), drawn: points.drawn || points, allowOverlap: !!points.allowOverlap });
     }
 
     /* ---------- Settings ---------- */
@@ -1782,6 +1796,8 @@
       if (event.target.closest('[data-cv-territories]')) { if (S.panel?.key === 'territories') closePanel(); else openTerritoryList(); return; }
       if (event.target.closest('[data-cv-settings],[data-cv-status-settings]')) { if (S.panel?.key === 'settings') closePanel(); else openSettings(); return; }
       if (event.target.closest('[data-cv-draw-undo]')) { S.map.undoDrawPoint(); return; }
+      const overlapToggle = event.target.closest('[data-cv-draw-overlap]');
+      if (overlapToggle) { S.map.setDrawOverlap?.(overlapToggle.checked); return; }
       if (event.target.closest('[data-cv-draw-cancel]')) { finishDrawing(false); return; }
       if (event.target.closest('[data-cv-draw-done]')) { finishDrawing(true); return; }
     }

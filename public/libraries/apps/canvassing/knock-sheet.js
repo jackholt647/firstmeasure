@@ -27,6 +27,17 @@
    *        onPromote(details), onArchive(), onOpenProject(id), onClose(),
    *        listEntry: { list_name, position, label, state } | null, onListEntry(state), onNextDoor(), hasNextDoor }
    */
+  /** The calling codes the platform offers (the signup options, as Settings' company phone reads them), once a page. */
+  let phoneOptionsPromise = null;
+  function phoneOptions(){
+    const params = new URLSearchParams({ lang: window.PlatformLanguage?.context?.().locale || '', locale: navigator.language || '' });
+    try { params.set('time_zone', Intl.DateTimeFormat().resolvedOptions().timeZone || ''); } catch {}
+    phoneOptionsPromise ??= fetch(`/v1/platform/auth/signup-options?${params}`, { credentials: 'include' })
+      .then((response) => response.ok ? response.json() : Promise.reject(new Error('Phone countries unavailable')))
+      .catch((error) => { phoneOptionsPromise = null; throw error; });
+    return phoneOptionsPromise;
+  }
+
   function render(body, initial){
     let ctx = { ...initial };
     body.innerHTML = `
@@ -38,17 +49,21 @@
           <div class="cv-sheet-list" data-cv-list-entry hidden></div>
         </div>
         <div class="cv-outcomes" data-cv-outcomes role="group" aria-label="${esc((globalThis.PlatformLanguage?.text("canvassing","m_bc195f9dcdf974","Record a knock") ?? "Record a knock"))}"></div>
-        <details class="cv-details" data-cv-details-box>
-          <summary>${esc((globalThis.PlatformLanguage?.text("canvassing","m_7ba58b31fd28bf","Name, phone and note") ?? "Name, phone and note"))}</summary>
-          <div class="cv-fields">
-            <label class="cv-field"><span>${esc((globalThis.PlatformLanguage?.text("canvassing","m_8cf345002184e5","Name") ?? "Name"))}</span><input data-cv-name autocomplete="off" enterkeyhint="next"></label>
-            <label class="cv-field"><span>${esc((globalThis.PlatformLanguage?.text("canvassing","m_ed04c65845180f","Phone") ?? "Phone"))}</span><input data-cv-phone type="tel" autocomplete="off" inputmode="tel" enterkeyhint="next"></label>
-            <label class="cv-field"><span>${esc((globalThis.PlatformLanguage?.text("canvassing","m_5d2b9327181e33","Email") ?? "Email"))}</span><input data-cv-email type="email" autocomplete="off" inputmode="email" enterkeyhint="next"></label>
-            <label class="cv-field cv-field-wide"><span>${esc((globalThis.PlatformLanguage?.text("canvassing","m_963906ea70bf9a","Note") ?? "Note"))}</span><textarea data-cv-note rows="2"></textarea></label>
-          </div>
-          <div class="cv-detail-hint" data-cv-detail-hint></div>
-          <div class="cv-row-actions"><button type="button" class="cv-btn" data-cv-save-details>${esc((globalThis.PlatformLanguage?.text("canvassing","m_b4160d56f7d42f","Save details") ?? "Save details"))}</button></div>
-        </details>
+        <section class="cv-info" data-cv-details-box>
+          <button type="button" class="cv-info-toggle" data-cv-info-toggle aria-expanded="false">
+            <span class="cv-info-icon" aria-hidden="true"><i class="fas fa-address-card"></i></span>
+            <span class="cv-info-title"><strong>${esc((globalThis.PlatformLanguage?.text("canvassing","m_7ba58b31fd28bf","Name, phone and note") ?? "Name, phone and note"))}</strong><small data-cv-info-sum>${esc((globalThis.PlatformLanguage?.text("canvassing","ui_info_sum","Optional · saved with the knock") ?? "Optional · saved with the knock"))}</small></span>
+            <i class="fas fa-chevron-down cv-info-chev" aria-hidden="true"></i>
+          </button>
+          <div class="cv-info-body" data-cv-info-body><div class="cv-info-inner">
+            <label class="cv-input cv-input-wide"><i class="fas fa-user" aria-hidden="true"></i><input data-cv-name autocomplete="off" enterkeyhint="next" placeholder="${esc((globalThis.PlatformLanguage?.text("canvassing","m_8cf345002184e5","Name") ?? "Name"))}" aria-label="${esc((globalThis.PlatformLanguage?.text("canvassing","m_8cf345002184e5","Name") ?? "Name"))}"></label>
+            <div class="cv-input cv-input-phone" data-cv-phone-row><i class="fas fa-phone" aria-hidden="true"></i><input data-cv-phone type="tel" autocomplete="off" inputmode="tel" enterkeyhint="next" placeholder="${esc((globalThis.PlatformLanguage?.text("canvassing","m_ed04c65845180f","Phone") ?? "Phone"))}" aria-label="${esc((globalThis.PlatformLanguage?.text("canvassing","m_ed04c65845180f","Phone") ?? "Phone"))}"></div>
+            <label class="cv-input"><i class="fas fa-envelope" aria-hidden="true"></i><input data-cv-email type="email" autocomplete="off" inputmode="email" enterkeyhint="next" placeholder="${esc((globalThis.PlatformLanguage?.text("canvassing","m_5d2b9327181e33","Email") ?? "Email"))}" aria-label="${esc((globalThis.PlatformLanguage?.text("canvassing","m_5d2b9327181e33","Email") ?? "Email"))}"></label>
+            <label class="cv-input cv-input-wide cv-input-note"><i class="fas fa-pen" aria-hidden="true"></i><textarea data-cv-note rows="2" placeholder="${esc((globalThis.PlatformLanguage?.text("canvassing","ui_note_placeholder","Note for this door") ?? "Note for this door"))}" aria-label="${esc((globalThis.PlatformLanguage?.text("canvassing","m_963906ea70bf9a","Note") ?? "Note"))}"></textarea></label>
+            <div class="cv-info-error" data-cv-info-error role="alert" hidden></div>
+            <div class="cv-info-foot"><span class="cv-detail-hint" data-cv-detail-hint></span><button type="button" class="cv-btn cv-btn-primary cv-btn-sm" data-cv-save-details><i class="fas fa-check" aria-hidden="true"></i>${esc((globalThis.PlatformLanguage?.text("canvassing","m_b4160d56f7d42f","Save details") ?? "Save details"))}</button></div>
+          </div></div>
+        </section>
         <div class="cv-row-actions" data-cv-lead-row></div>
         <section class="cv-history">
           <h3>${esc((globalThis.PlatformLanguage?.text("canvassing","m_b511a8d3576d8c","Knocks") ?? "Knocks"))}</h3>
@@ -58,12 +73,59 @@
       </div>`;
     const $ = (selector) => body.querySelector(selector);
 
+    /* The phone field is the platform's phone input (libraries/phone-input): a calling-code picker, the number in its
+       country's format as it is typed, E.164 to save. Attached the first time the section opens. */
+    let phone = null;
+    function attachPhone(){
+      const input = $('[data-cv-phone]');
+      const library = window.FirstMatePhoneInput;
+      if (phone || !library?.attach || input.__cvPhoneStart) return;
+      input.__cvPhoneStart = phoneOptions().then((options) => {
+        if (!input.isConnected || phone) return;
+        const countries = options.phone_countries || options.countries || [];
+        if (!countries.length) return;
+        phone = library.attach({ input, countries, country: String(ctx.country || options.country || options.detected_country || 'US').toUpperCase() });
+      }).catch(() => { input.__cvPhoneStart = null; });
+    }
+    /** What is wrong with the details typed, or ''. */
+    function problem(){
+      const phoneInput = $('[data-cv-phone]'), emailInput = $('[data-cv-email]');
+      const typed = phoneInput.value.trim();
+      if (typed) {
+        const digits = typed.replace(/\D/g, '');
+        const valid = phone?.valid ? phone.valid() : digits.length >= 7 && digits.length <= 15;
+        if (!valid) return { field: phoneInput, text: (globalThis.PlatformLanguage?.text("canvassing","ui_phone_invalid","That phone number is not complete for the country chosen.") ?? "That phone number is not complete for the country chosen.") };
+      }
+      if (emailInput.value.trim() && !emailInput.checkValidity()) return { field: emailInput, text: (globalThis.PlatformLanguage?.text("canvassing","ui_email_invalid","That email address is not valid.") ?? "That email address is not valid.") };
+      return null;
+    }
+    /** Shows what is wrong (opening the section) and answers false, or clears it and answers true. */
+    function check(){
+      const issue = problem();
+      const box = $('[data-cv-info-error]');
+      body.querySelectorAll('.cv-input.is-invalid').forEach((el) => el.classList.remove('is-invalid'));
+      if (!issue) { box.hidden = true; box.textContent = ''; return true; }
+      setOpen(true);
+      box.textContent = issue.text;
+      box.hidden = false;
+      issue.field.closest('.cv-input')?.classList.add('is-invalid');
+      issue.field.focus();
+      return false;
+    }
+    function setOpen(open){
+      const section = $('[data-cv-details-box]');
+      if (section.classList.contains('is-open') === open) return;
+      section.classList.toggle('is-open', open);
+      $('[data-cv-info-toggle]').setAttribute('aria-expanded', String(open));
+      if (open) { attachPhone(); setTimeout(() => { if (section.classList.contains('is-open') && !body.contains(document.activeElement?.closest?.('.cv-info-inner') || null)) $('[data-cv-name]').focus({ preventScroll: true }); }, 220); }
+    }
     function details(){
-      const contact = { name: $('[data-cv-name]').value.trim(), phone: $('[data-cv-phone]').value.trim(), email: $('[data-cv-email]').value.trim() };
+      const typedPhone = $('[data-cv-phone]').value.trim();
+      const contact = { name: $('[data-cv-name]').value.trim(), phone: typedPhone ? (phone?.e164?.() || typedPhone) : '', email: $('[data-cv-email]').value.trim() };
       const note = $('[data-cv-note]').value.trim();
       return { contact: contact.name || contact.phone || contact.email ? contact : null, note };
     }
-    function clearDetails(){ for (const input of body.querySelectorAll('[data-cv-name],[data-cv-phone],[data-cv-email],[data-cv-note]')) input.value = ''; }
+    function clearDetails(){ for (const input of body.querySelectorAll('[data-cv-name],[data-cv-phone],[data-cv-email],[data-cv-note]')) input.value = ''; $('[data-cv-info-error]').hidden = true; }
 
     function outcomeById(id){ return (ctx.outcomes || []).find((outcome) => String(outcome.id) === String(id)) || null; }
 
@@ -185,11 +247,12 @@
       const outcomeButton = event.target.closest('[data-cv-outcome]');
       if (outcomeButton && !outcomeButton.disabled) {
         const outcome = outcomeById(outcomeButton.dataset.cvOutcome);
-        if (outcome) Promise.resolve(ctx.onKnock?.(outcome, details())).then((ok) => { if (ok) clearDetails(); });
+        if (outcome && check()) Promise.resolve(ctx.onKnock?.(outcome, details())).then((ok) => { if (ok) clearDetails(); });
         return;
       }
-      if (event.target.closest('[data-cv-save-details]')) { Promise.resolve(ctx.onSaveDetails?.(details())).then((ok) => { if (ok) clearDetails(); }); return; }
-      if (event.target.closest('[data-cv-promote]')) { ctx.onPromote?.(details()); return; }
+      if (event.target.closest('[data-cv-info-toggle]')) { setOpen(!$('[data-cv-details-box]').classList.contains('is-open')); return; }
+      if (event.target.closest('[data-cv-save-details]')) { if (check()) Promise.resolve(ctx.onSaveDetails?.(details())).then((ok) => { if (ok) clearDetails(); }); return; }
+      if (event.target.closest('[data-cv-promote]')) { if (check()) ctx.onPromote?.(details()); return; }
       if (event.target.closest('[data-cv-open-project]')) { ctx.onOpenProject?.(ctx.door?.project_id); return; }
       if (event.target.closest('[data-cv-archive]')) { ctx.onArchive?.(); return; }
       const same = event.target.closest('[data-cv-open-same]');
