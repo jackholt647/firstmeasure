@@ -4892,7 +4892,7 @@
       .fm-sidebar-apps-reordering .fm-link[data-sidebar-app]{transition:none}
       .fm-link.is-reordering{z-index:3;cursor:grabbing;background:#fff;box-shadow:0 8px 20px rgba(15,23,42,.18)}
       .fm-link.is-reordering .fm-sidebar-app-move{opacity:0!important}
-      .sidebar.sidebar-compact.sidebar-manual:not(.sidebar-compact-expanded) .fm-sidebar-app-move,.sidebar.sidebar-compact.sidebar-manual:not(.sidebar-compact-expanded) .fm-sidebar-app-home{display:none}
+      @media(min-width:821px){.sidebar.sidebar-compact.sidebar-manual:not(.sidebar-compact-expanded) .fm-sidebar-app-move,.sidebar.sidebar-compact.sidebar-manual:not(.sidebar-compact-expanded) .fm-sidebar-app-home{display:none}}
       .fm-advanced-apps-column{position:absolute;z-index:3;top:calc(-1 * clamp(10px,1.5vw,24px));left:calc(-1 * clamp(10px,1.5vw,24px));display:flex;align-items:center;gap:8px}
       .fm-advanced-apps-width{display:flex;gap:2px;padding:3px;border:1px solid rgba(255,255,255,.18);border-radius:11px;background:rgba(16,24,40,.92);box-shadow:0 6px 18px rgba(0,0,0,.24)}
       .fm-advanced-apps-width button{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 11px;border:0;border-radius:8px;background:transparent;color:rgba(255,255,255,.72);font:inherit;font-size:11px;font-weight:900;cursor:pointer;transition:background .16s ease,color .16s ease}
@@ -4902,7 +4902,7 @@
       @media(max-width:820px){.fm-advanced-apps-column{display:none}}
       .fm-advanced-app-home{margin-right:.4em;color:var(--primary-readable,var(--primary,#d93025));font-size:.9em}
       .fm-sidebar-sections{display:none}
-      .sidebar.sidebar-instant-tooltips.sidebar-compact:not(.sidebar-compact-expanded) .sidebar-mode-tabs{display:none!important}
+      @media(min-width:821px){.sidebar.sidebar-instant-tooltips.sidebar-compact:not(.sidebar-compact-expanded) .sidebar-mode-tabs{display:none!important}}
       .fm-sidebar-section{position:relative;display:flex;align-items:center;justify-content:center;min-width:0;min-height:28px;padding:0 8px;border:0;background:transparent;color:#202124;font:inherit;font-size:12px;font-weight:950;line-height:1;cursor:pointer;transition:background .16s ease,color .16s ease}
       .fm-sidebar-section>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-decoration:line-through transparent;text-decoration-thickness:1.5px;transition:text-decoration-color .16s ease}
       .fm-sidebar-section:not(.is-on){color:#a0a6b1}
@@ -4959,11 +4959,13 @@
       .fm-more-apps-foot button{width:100%;border:0;border-radius:9px;background:transparent;padding:8px 6px;color:#475467;font:inherit;font-size:11px;font-weight:900;cursor:pointer;text-align:center}
       .fm-more-apps-foot button:hover,.fm-more-apps-foot button:focus-visible{background:#f5f6f8;color:var(--primary-readable,var(--primary,#d93025));outline:none}
       @media(prefers-reduced-motion:reduce){.fm-more-apps-popover:not([hidden]),.fm-more-apps-popover.closing{animation:none}}
-      .sidebar.sidebar-compact:not(.sidebar-hover-expanded):not(.sidebar-compact-edge-held):not(.sidebar-compact-expanded):not(.sidebar-advanced-apps-open:not(.sidebar-manual)) #sidebarBottomLinks.sidebar-launchers-split{grid-template-columns:1fr;grid-template-rows:none;grid-auto-flow:row;grid-auto-rows:auto 1px;gap:4px}
-      .sidebar.sidebar-compact:not(.sidebar-hover-expanded):not(.sidebar-compact-edge-held):not(.sidebar-compact-expanded):not(.sidebar-advanced-apps-open:not(.sidebar-manual)) #sidebarBottomLinks.sidebar-launchers-integrated{flex-direction:column;gap:4px;padding-bottom:15px}
-      .sidebar.sidebar-compact:not(.sidebar-hover-expanded):not(.sidebar-compact-edge-held):not(.sidebar-compact-expanded):not(.sidebar-advanced-apps-open:not(.sidebar-manual)) #sidebarBottomLinks.sidebar-launchers-integrated>.sidebar-launcher-icon{flex:none;width:28px}
-      .sidebar.sidebar-compact:not(.sidebar-hover-expanded):not(.sidebar-compact-edge-held):not(.sidebar-compact-expanded):not(.sidebar-advanced-apps-open:not(.sidebar-manual)) .sidebar-launcher-divider{justify-self:center;width:22px;height:1px;flex-basis:1px}
-      @media(max-width:820px){.sidebar.sidebar-compact:not(.sidebar-hover-expanded):not(.sidebar-compact-edge-held):not(.sidebar-compact-expanded):not(.sidebar-advanced-apps-open:not(.sidebar-manual)) .fm-more-apps-popover{right:auto;left:42px;bottom:0;width:min(340px,calc(100vw - 56px));transform-origin:0 100%}}
+      /* The thin column is desktop only: on a phone the left column is the full-width drawer, so its launchers stay in a row (GP-654). */
+      @media(min-width:821px){
+        .sidebar.sidebar-compact:not(.sidebar-hover-expanded):not(.sidebar-compact-edge-held):not(.sidebar-compact-expanded):not(.sidebar-advanced-apps-open:not(.sidebar-manual)) #sidebarBottomLinks.sidebar-launchers-split{grid-template-columns:1fr;grid-template-rows:none;grid-auto-flow:row;grid-auto-rows:auto 1px;gap:4px}
+        .sidebar.sidebar-compact:not(.sidebar-hover-expanded):not(.sidebar-compact-edge-held):not(.sidebar-compact-expanded):not(.sidebar-advanced-apps-open:not(.sidebar-manual)) #sidebarBottomLinks.sidebar-launchers-integrated{flex-direction:column;gap:4px;padding-bottom:15px}
+        .sidebar.sidebar-compact:not(.sidebar-hover-expanded):not(.sidebar-compact-edge-held):not(.sidebar-compact-expanded):not(.sidebar-advanced-apps-open:not(.sidebar-manual)) #sidebarBottomLinks.sidebar-launchers-integrated>.sidebar-launcher-icon{flex:none;width:28px}
+        .sidebar.sidebar-compact:not(.sidebar-hover-expanded):not(.sidebar-compact-edge-held):not(.sidebar-compact-expanded):not(.sidebar-advanced-apps-open:not(.sidebar-manual)) .sidebar-launcher-divider{justify-self:center;width:22px;height:1px;flex-basis:1px}
+      }
       @media(min-width:821px){
         .fm-more-apps-popover{position:fixed;left:var(--fm-more-apps-left,16px);right:auto;bottom:var(--fm-more-apps-bottom,70px);width:var(--fm-more-apps-width,min(960px,calc(100vw - 32px)));height:var(--fm-more-apps-height,640px);max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);box-sizing:border-box;flex-direction:column;padding:clamp(16px,1.5vw,24px);border-radius:20px;transform-origin:var(--fm-more-apps-caret-left,32px) 100%}
         .fm-more-apps-popover:not([hidden]){display:flex}
