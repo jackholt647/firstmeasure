@@ -41,15 +41,11 @@ async function authorizeDomainTarget(action: string, ctx: PublicationContext, ta
     service.requireDocumentDepartmentAccess(principal, await service.readDocumentInstance(ctx.organizationId, target.id), action.endsWith(".issue") || action.endsWith(".send") ? "issue_documents" : "view_projects");
   }
   if (target.id && action.startsWith("canvassing.")) {
-    const pin = await (await import("../../canvassing/service.js")).readPin(ctx.organizationId, target.branchId || ctx.branchId || "default", target.id);
-    if (!matchesDepartmentFilter(principal, pin)) throw forbidden("canvassing_department_denied", "This pin is outside your department view.");
+    // Throws when the door is outside this person's department view.
+    await (await import("../../canvassing/service.js")).readDoor(principal, target.id);
   }
   if (action.startsWith("comms.project.")) await (await import("../../comms/calls/service.js")).projectContext(principal,project(target));
-  if (action.startsWith("canvassing.")) {
-    await (await import("../../canvassing/service.js")).requireCanvassingAppFlag(ctx.organizationId);
-    const settings = await (await import("../storage.js")).readBranchModule(ctx.organizationId,ctx.branchId || "default","canvassing").catch(() => null);
-    if (settings?.data?.enabled === false) throw forbidden("canvassing_disabled","Canvassing is disabled for this branch.");
-  }
+  if (action.startsWith("canvassing.")) await (await import("../../canvassing/service.js")).requireCanvassing(ctx.organizationId, ctx.branchId || "default");
   // Pairing checks each photo and the project itself (projects/media-assignment.ts).
   if (action.startsWith("media.") && action !== "media.item.assign" && action !== "media.item.unassign") {
     const media = await (await import("../storage.js")).readMediaMetadata(ctx.organizationId,id(target));
@@ -202,21 +198,16 @@ export function registerDomainActions() {
   publish({ id:"payments.payment.refund",description:"Refund a payment through its provider; uncertain outcomes require reconciliation.",permission:manage,effect:"external",properties:{values:object},required:["values"],execute:async(c,t,i)=>(await import("../../payments/storage.js")).refundPayment(c.organizationId,id(t),(await import("../../payments/schemas.js")).refundPaymentSchema.parse(values(i)),auth(c)) });
   publish({ id:"payments.ledger.list",description:"The organization's payment ledger: payments, charges and refunds recorded in FirstMate, with amounts in cents, project, status and dates. Read-only.",permission:view,effect:"read",execute:async c=>(await import("../../payments/storage.js")).listLedger(c.organizationId) });
 
-  publish({ id:"canvassing.pins.list",description:"Read pins in the execution branch after checking canvassing settings.",permission:"",capabilities:["canvassing.app"],effect:"read",execute:async c=>{
+  publish({ id:"canvassing.pins.list",description:"Doors canvassed in the execution branch (at most 2,000): location, address, the last knock's outcome, rep and date, territory and linked project. values.bbox (south,west,north,east) narrows it to an area.",permission:"",capabilities:["canvassing.app"],effect:"read",properties:{values:object},execute:async(c,_t,i)=>{
     const service=await import("../../canvassing/service.js");
-    return (await service.listPins(c.organizationId,c.branchId || "default")).filter(pin=>matchesDepartmentFilter(auth(c),pin));
+    const bbox=values(i).bbox?service.parseBbox(values(i).bbox):{south:-90,west:-180,north:90,east:180};
+    return (await service.listDoors(auth(c),c.branchId || "default",{bbox})).doors;
   } });
-  publish({ id:"canvassing.pin.save",description:"Create or update a canvassing pin, retaining actor and event provenance.",permission:"",capabilities:["canvassing.app"],properties:{values:object},required:["values"],execute:async(c,t,i)=>{
+  publish({ id:"canvassing.pin.save",description:"Record a knock at a door (values: outcome_id, door {lat,lng,address} or target.id for a known door, note, contact {name,phone,email}, idempotency_key), or with target.id and no outcome_id change the door's address, notes, do_not_knock or revisit_after.",permission:"",capabilities:["canvassing.app"],properties:{values:object},required:["values"],execute:async(c,t,i,execution)=>{
     const service=await import("../../canvassing/service.js");
-    const branch=c.branchId || "default";
-    await service.ensureCanvassingEnabled(c.organizationId,branch);
-    const body:Input={...values(i),...(t.id?{id:t.id}:{})};
-    if(!t.id && body.id) throw badRequest("action_target_id_required","Existing pin ids must be supplied as target ids.");
-    const current=t.id?await service.readPin(c.organizationId,branch,t.id):{};
-    if(!matchesDepartmentFilter(auth(c),{...current,...body}))throw forbidden("canvassing_department_denied","This pin is outside your department view.");
-    const pin=await service.savePin(c.organizationId,branch,body,service.actorFromContext(auth(c) as unknown as Input));
-    if(!t.id) await (await import("../../work/engine.js")).emitWorkEvent({organization_id:c.organizationId,branch_id:branch,type:"canvassing.pin.created",idempotency_key:`canvassing.pin.created:${pin.id}`,payload:{pin_id:pin.id,address:pin.address,status_id:pin.status_id},context:{actor_user_id:auth(c).userId}});
-    return pin;
+    const input=values(i);
+    if(t.id && !input.outcome_id) return (await service.patchDoor(auth(c),t.id,input)).door;
+    return service.recordKnock(auth(c),c.branchId || "default",{...input,...(t.id?{door_id:t.id}:{}),idempotency_key:String(input.idempotency_key||`action:${execution.receiptId}`)});
   } });
   publish({ id:"firstmeasure.exteriors.quote",description:"Calculate current full-house report pricing with exterior feature access enforced.",permission:view,properties:{count:{type:"integer",minimum:1,maximum:10},projectType:{type:"string",enum:["residential","commercial","multifamily"]}},effect:"read",execute:async(c,_t,i)=>{
     const service=await import("../../firstmeasure/exteriors.js");

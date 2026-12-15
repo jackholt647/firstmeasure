@@ -1,33 +1,35 @@
-import { randomBytes } from "node:crypto";
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+/**
+ * Canvassing (docs/architecture/canvassing.md): doors, knocks, outcomes and territories.
+ *
+ * Every writer here is called with a verified session (`PlatformAuthContext`); nothing takes an actor, organization
+ * or role from a request body. The server owns a door's outcome, knock count, project and revision.
+ */
+import { createHash, randomBytes } from "node:crypto";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
-import type { FastifyPluginAsync } from "fastify";
-import { ZodError, z } from "zod";
-
-import { authContextFromRequest, hashPassword, requirePlatformAuth } from "../platform/auth.js";
+import { hasPermission, type PlatformAuthContext } from "../platform/auth.js";
 import { isAppFlagEnabled } from "../platform/app_flags.js";
-import { badRequest, forbidden, PlatformError, notFound, unauthorized } from "../platform/errors.js";
-import {
-  addIdentityMembership,
-  createIdentity,
-  findIdentityByEmail,
-  listDocuments,
-  readBranchModule,
-  saveBranchModule,
-  upsertDocument,
-  type JsonObject
-} from "../platform/storage.js";
+import { badRequest, conflict, forbidden, notFound } from "../platform/errors.js";
+import { readBranchModule, readDocument, saveBranchModule, type JsonObject } from "../platform/storage.js";
+import { libraryData } from "../config-library/library.js";
 import { env } from "../src/config/env.js";
 import { isFirstMeasurePostgresEnabled } from "../src/database/postgres.js";
-import { listSharedDocuments, mutateSharedDocument, readSharedDocument } from "../src/database/shared_documents.js";
-import { emitWorkEvent } from "../work/engine.js";
+import { listSharedDocuments } from "../src/database/shared_documents.js";
+import { canAccessDepartmentResource, matchesDepartmentFilter, relevantDepartmentContext } from "../workforce/department-access.js";
+import {
+  CANVASSING_OUTCOMES_ID, CANVASSING_OUTCOMES_KIND, canvassingOutcomeListSchema, canvassingOutcomesSchema, sortOutcomes, type CanvassingOutcome
+} from "./outcomes.js";
+import {
+  canvassingStore, findDoorRow, importRecorded, insertDoor, insertKnock, insertTerritory, knockByIdempotencyKey, knockCountsByUser,
+  knocksForDoor, listTerritoryRows, queryDoorRows, readDoorRow, readTerritoryRow, recordImport, updateDoor, updateTerritory,
+  type Door, type DoorQuery, type Knock, type Territory
+} from "./store.js";
 
-const objectBodySchema = z.object({}).passthrough();
-const CANVASSING_MODULE_ID = "canvassing";
-const DEFAULT_BRANCH_ID = "default";
-const CANVASSING_MANAGER_ROLES = ["canvassing_manager", "canvassing_admin"];
-const CANVASSING_USER_ROLES = ["canvasser", ...CANVASSING_MANAGER_ROLES];
+export const CANVASSING_APP = ["portal.canvassing"];
+export const CANVASSING_MODULE_ID = "canvassing";
+export const DEFAULT_BRANCH_ID = "default";
+export const DOOR_LIMIT = 2000;
 
 export function cleanText(value: unknown) {
   return String(value ?? "").trim();
@@ -37,399 +39,616 @@ export function asObject(value: unknown): JsonObject {
   return value && typeof value === "object" && !Array.isArray(value) ? { ...(value as JsonObject) } : {};
 }
 
-function asArray(value: unknown) {
-  return Array.isArray(value) ? value : [];
-}
-
 export function nowIso() {
   return new Date().toISOString();
-}
-
-function sanitizeId(value: unknown, fallback = "item") {
-  return cleanText(value)
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]+/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-|-$/g, "")
-    || `${fallback}_${randomBytes(6).toString("hex")}`;
 }
 
 function generatedId(prefix: string) {
   return `${prefix}_${Date.now().toString(36)}${randomBytes(5).toString("hex")}`;
 }
 
-function storageRoot() {
-  return path.resolve(process.cwd(), env.canvassingStorageRoot);
+function derivedId(prefix: string, ...parts: string[]) {
+  return `${prefix}_${createHash("sha256").update(parts.join(":")).digest("hex").slice(0, 24)}`;
 }
 
-function pinDir(orgId: string, branchId: string) {
-  return path.join(storageRoot(), "organizations", sanitizeId(orgId, "org"), "branches", sanitizeId(branchId || DEFAULT_BRANCH_ID, "branch"), "pins");
+export function branchOf(value: unknown) {
+  return cleanText(value) || DEFAULT_BRANCH_ID;
 }
 
-function pinPath(orgId: string, branchId: string, pinId: string) {
-  return path.join(pinDir(orgId, branchId), `${sanitizeId(pinId, "pin")}.json`);
+// --- Settings and outcomes ----------------------------------------------------------------------------------------
+
+/** The platform's outcomes: the library entry. */
+export function libraryOutcomes(): CanvassingOutcome[] {
+  const parsed = canvassingOutcomesSchema.safeParse(libraryData(CANVASSING_OUTCOMES_KIND, CANVASSING_OUTCOMES_ID));
+  return parsed.success ? sortOutcomes(parsed.data.outcomes) : [];
 }
 
-function pinKey(orgId: string, branchId: string, pinId: string) {
+async function readModule(orgId: string, branchId: string) {
+  try {
+    return asObject((await readBranchModule(orgId, branchId, CANVASSING_MODULE_ID)).data);
+  } catch {
+    return {};
+  }
+}
+
+export type CanvassingConfig = { enabled: boolean; outcomes: CanvassingOutcome[]; own_outcomes: boolean };
+
+/** The branch's settings and outcomes. Reading never writes. */
+export async function readCanvassingConfig(orgId: string, branchId: string): Promise<CanvassingConfig> {
+  const data = await readModule(orgId, branchId);
+  const own = canvassingOutcomeListSchema.safeParse(data.outcomes);
   return {
-    namespace: "canvassing",
-    scope: `${sanitizeId(orgId, "org")}:${sanitizeId(branchId || DEFAULT_BRANCH_ID, "branch")}`,
-    collection: "pins",
-    id: sanitizeId(pinId, "pin")
+    enabled: data.enabled !== false,
+    outcomes: own.success ? sortOutcomes(own.data) : libraryOutcomes(),
+    own_outcomes: own.success
   };
 }
 
-async function writeJsonAtomic(filePath: string, value: unknown) {
-  await mkdir(path.dirname(filePath), { recursive: true });
-  const tempPath = path.join(path.dirname(filePath), `.${path.basename(filePath)}.${randomBytes(4).toString("hex")}.tmp`);
-  try {
-    await writeFile(tempPath, `${JSON.stringify(value, null, 2)}\n`);
-    try {
-      await rename(tempPath, filePath);
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      if (process.platform !== "win32" || (code !== "EPERM" && code !== "EEXIST")) throw error;
-      await rm(filePath, { force: true });
-      await rename(tempPath, filePath);
-    }
-  } finally {
-    await rm(tempPath, { force: true });
-  }
-}
-
-async function readJson(filePath: string) {
-  try {
-    return JSON.parse(await readFile(filePath, "utf8")) as JsonObject;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") throw notFound("pin_not_found", "The requested canvassing pin was not found.");
-    throw error;
-  }
-}
-
-export function defaultCanvassingSettings(existing: JsonObject = {}) {
-  const labels = asObject(existing.labels);
-  const pinStatuses = asObject(labels.pin_statuses);
-  const statuses = Array.isArray(existing.statuses) && existing.statuses.length
-    ? existing.statuses
-    : [
-      { id: "new", color: "#2563eb", order: 10, lead_eligible: true },
-      { id: "no_answer", color: "#f59e0b", order: 20, lead_eligible: false },
-      { id: "not_interested", color: "#64748b", order: 30, lead_eligible: false },
-      { id: "follow_up", color: "#8b5cf6", order: 40, lead_eligible: true },
-      { id: "appointment_set", color: "#16a34a", order: 50, lead_eligible: true },
-      { id: "lead_created", color: "#0f766e", order: 60, lead_eligible: false },
-      { id: "deleted", color: "#991b1b", order: 999, lead_eligible: false }
-    ];
-  return {
-    schema_version: 1,
-    enabled: existing.enabled !== false,
-    canvasser_role_id: cleanText(existing.canvasser_role_id || "canvasser"),
-    default_status_id: cleanText(existing.default_status_id || "new"),
-    lead_stage_id: cleanText(existing.lead_stage_id || "new_lead"),
-    statuses,
-    labels: {
-      ...labels,
-      pin_statuses: {
-        new: "New",
-        no_answer: "No Answer",
-        not_interested: "Not Interested",
-        follow_up: "Follow Up",
-        appointment_set: "Appointment Set",
-        lead_created: "Lead Created",
-        deleted: "Deleted",
-        ...pinStatuses
+/** Saves the branch's switch and, when given, its own outcomes (`outcomes: null` goes back to the platform's list). */
+export async function saveCanvassingConfig(orgId: string, branchId: string, input: JsonObject) {
+  const current = await readModule(orgId, branchId);
+  const next: JsonObject = { ...current, schema_version: 2 };
+  // The old pin settings (statuses, labels) are not outcomes; they are dropped on the first save.
+  for (const key of ["statuses", "labels", "default_status_id", "lead_stage_id", "canvasser_role_id"]) delete next[key];
+  if (input.enabled !== undefined) next.enabled = input.enabled !== false;
+  if (input.outcomes === null) delete next.outcomes;
+  else if (input.outcomes !== undefined) {
+    const parsed = canvassingOutcomeListSchema.safeParse(input.outcomes);
+    if (!parsed.success) throw badRequest("invalid_outcomes", parsed.error.issues.map((issue) => `${issue.path.join(".") || "outcomes"}: ${issue.message}`).join(" "));
+    const used = new Set(parsed.data.map((outcome) => outcome.id));
+    for (const outcome of (await readCanvassingConfig(orgId, branchId)).outcomes) {
+      if (!used.has(outcome.id) && await outcomeInUse(orgId, branchId, outcome.id)) {
+        throw badRequest("outcome_in_use", `Knocks already have the outcome ${outcome.id}: retire it instead of removing it.`);
       }
     }
-  };
-}
-
-function labelForStatus(settings: JsonObject, statusId: string) {
-  return cleanText(asObject(asObject(settings.labels).pin_statuses)[statusId]) || statusId.replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
-}
-
-export function statusesWithLabels(settings: JsonObject) {
-  return asArray(settings.statuses).map((entry) => {
-    const status = asObject(entry);
-    const id = cleanText(status.id);
-    return id ? { ...status, id, label: labelForStatus(settings, id) } : null;
-  }).filter(Boolean);
-}
-
-export async function ensureCanvassingSettings(orgId: string, branchId: string) {
-  let current: JsonObject = {};
-  try {
-    current = asObject((await readBranchModule(orgId, branchId, CANVASSING_MODULE_ID)).data);
-  } catch {
-    current = {};
+    next.outcomes = sortOutcomes(parsed.data);
   }
-  const settings = defaultCanvassingSettings(current);
-  const module = await saveBranchModule(orgId, branchId, CANVASSING_MODULE_ID, {
-    data: settings,
-    metadata: { kind: "branch_canvassing_settings", source: "canvassing_api" }
-  }, { replace: true });
-  return { module, settings: { ...settings, statuses: statusesWithLabels(settings) } };
+  await saveBranchModule(orgId, branchId, CANVASSING_MODULE_ID, { data: next, metadata: { kind: "branch_canvassing_settings", source: "canvassing_api" } }, { replace: true });
+  return readCanvassingConfig(orgId, branchId);
 }
 
-export async function ensureCanvassingEnabled(orgId: string, branchId: string) {
-  if (!(await isAppFlagEnabled(orgId, "canvassing", "app"))) throw forbidden("app_flag_disabled", "Canvassing is not enabled for this organization.");
-  const result = await ensureCanvassingSettings(orgId, branchId);
-  if (result.settings.enabled === false) throw forbidden("canvassing_disabled", "Canvassing is disabled for this branch.");
-  return result;
+async function outcomeInUse(orgId: string, branchId: string, outcomeId: string) {
+  return !!(await canvassingStore().prepare("SELECT 1 AS found FROM canvassing_knocks WHERE organization_id=? AND branch_id=? AND outcome_id=? LIMIT 1")
+    .get(orgId, branchId, outcomeId));
 }
 
 export async function requireCanvassingAppFlag(orgId: string) {
   if (!(await isAppFlagEnabled(orgId, "canvassing", "app"))) throw forbidden("app_flag_disabled", "Canvassing is not enabled for this organization.");
 }
 
-function statusExists(settings: JsonObject, statusId: string) {
-  return statusesWithLabels(settings).some((status) => cleanText(asObject(status).id) === statusId);
+/** The organization switch, the branch switch, and the old pins read once. Answers the branch's config. */
+export async function requireCanvassing(orgId: string, branchId: string) {
+  await requireCanvassingAppFlag(orgId);
+  const config = await readCanvassingConfig(orgId, branchId);
+  if (!config.enabled) throw forbidden("canvassing_disabled", "Canvassing is disabled for this branch.");
+  await importLegacyPins(orgId, branchId, config);
+  return config;
 }
 
-function normalizeCoordinates(value: unknown) {
-  const input = asObject(value);
-  const lat = Number(input.lat ?? input.latitude);
-  const lng = Number(input.lng ?? input.lon ?? input.longitude);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw badRequest("invalid_coordinates", "Pin coordinates require numeric lat and lng.");
-  return { lat, lng };
+export function canManageCanvassing(ctx: PlatformAuthContext) {
+  return hasPermission(ctx, "manage_canvassing");
 }
 
-export function normalizeContact(value: unknown) {
-  const input = asObject(value);
-  const phones = asArray(input.phones).map(cleanText).filter(Boolean);
-  const phone = cleanText(input.phone || phones[0] || "");
-  return {
-    name: cleanText(input.name),
-    email: cleanText(input.email).toLowerCase(),
-    phone,
-    phones: phones.length ? phones : (phone ? [phone] : [])
+export function canConfigureCanvassing(ctx: PlatformAuthContext) {
+  return hasPermission(ctx, "manage_company_settings");
+}
+
+function outcomeById(config: CanvassingConfig, id: string) {
+  return config.outcomes.find((outcome) => outcome.id === id) || null;
+}
+
+// --- Doors --------------------------------------------------------------------------------------------------------
+
+/** One door per address: the lowercased address without punctuation, or the point to about a metre. */
+export function addressKey(address: string, lat: number, lng: number) {
+  const key = cleanText(address).toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
+  return key || `@${lat.toFixed(5)},${lng.toFixed(5)}`;
+}
+
+function coordinate(value: unknown, name: string, limit: number) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || Math.abs(number) > limit) throw badRequest("invalid_coordinates", `${name} must be a number between -${limit} and ${limit}.`);
+  return number;
+}
+
+/** Metres between two points (haversine). */
+export function distanceMetres(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
+  const rad = Math.PI / 180, earth = 6371008.8;
+  const dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * earth * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** Whether a point is inside a polygon of [lat, lng] corners (ray casting). */
+export function pointInPolygon(point: { lat: number; lng: number }, polygon: Array<[number, number]>) {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [latI, lngI] = polygon[i]!, [latJ, lngJ] = polygon[j]!;
+    if ((lngI > point.lng) !== (lngJ > point.lng) && point.lat < ((latJ - latI) * (point.lng - lngI)) / (lngJ - lngI) + latI) inside = !inside;
+  }
+  return inside;
+}
+
+function territoryForPoint(territories: Territory[], point: { lat: number; lng: number }) {
+  return territories.find((t) => t.kind === "turf" && point.lat >= t.bbox.min_lat && point.lat <= t.bbox.max_lat
+    && point.lng >= t.bbox.min_lng && point.lng <= t.bbox.max_lng && pointInPolygon(point, t.polygon)) || null;
+}
+
+/** What a page is sent about a door. */
+export function publicDoor(door: Door, config?: CanvassingConfig) {
+  const outcome = config && door.outcome_id ? outcomeById(config, door.outcome_id) : null;
+  const { organization_id: _org, address_key: _key, ...rest } = door;
+  return { ...rest, outcome_label: outcome?.label || "", outcome_color: outcome?.color || "" };
+}
+
+function doorVisible(ctx: PlatformAuthContext, door: Door, departmentId = "") {
+  const resource = { organization_id: door.organization_id, department_ids: door.department_ids };
+  return matchesDepartmentFilter(ctx, resource, departmentId) && canAccessDepartmentResource(ctx, resource);
+}
+
+export function parseBbox(value: unknown) {
+  const parts = cleanText(value).split(",").map(Number);
+  if (parts.length !== 4 || parts.some((part) => !Number.isFinite(part))) throw badRequest("invalid_bbox", "bbox is south,west,north,east.");
+  const [south, west, north, east] = parts as [number, number, number, number];
+  if (south > north || Math.abs(south) > 90 || Math.abs(north) > 90 || Math.abs(west) > 180 || Math.abs(east) > 180) throw badRequest("invalid_bbox", "bbox is south,west,north,east.");
+  return { south, west, north, east };
+}
+
+export async function listDoors(ctx: PlatformAuthContext, branchId: string, query: Omit<DoorQuery, "branchId" | "limit"> & { limit?: number; departmentId?: string }) {
+  const config = await requireCanvassing(ctx.orgId, branchId);
+  if (!query.bbox && !query.territoryId && !query.ids?.length) throw badRequest("area_required", "Ask for doors in an area (bbox), a territory or by ids.");
+  if (query.includeArchived && !canManageCanvassing(ctx)) query = { ...query, includeArchived: false };
+  const limit = Math.max(1, Math.min(DOOR_LIMIT, Number(query.limit) || DOOR_LIMIT));
+  const { doors, truncated } = await queryDoorRows(ctx.orgId, { ...query, branchId, limit });
+  return { doors: doors.filter((door) => doorVisible(ctx, door, query.departmentId)).map((door) => publicDoor(door, config)), truncated, outcomes: config.outcomes };
+}
+
+async function visibleDoor(ctx: PlatformAuthContext, doorId: string, branchId?: string) {
+  const door = await readDoorRow(canvassingStore(), ctx.orgId, cleanText(doorId));
+  if (!door || (branchId && door.branch_id !== branchId)) throw notFound("door_not_found", "The requested door was not found.");
+  if (!doorVisible(ctx, door)) throw forbidden("canvassing_department_denied", "This door is outside your department view.");
+  return door;
+}
+
+export async function readDoor(ctx: PlatformAuthContext, doorId: string) {
+  const door = await visibleDoor(ctx, doorId);
+  const config = await requireCanvassing(ctx.orgId, door.branch_id);
+  return { door: publicDoor(door, config), knocks: (await knocksForDoor(ctx.orgId, door.id)).map(publicKnock) };
+}
+
+export function publicKnock(knock: Knock) {
+  const { organization_id: _org, idempotency_key: _key, ...rest } = knock;
+  return rest;
+}
+
+export type KnockInput = {
+  door_id?: string;
+  door?: { lat?: unknown; lng?: unknown; address?: unknown; place_id?: unknown };
+  outcome_id?: string;
+  note?: string;
+  contact?: { name?: unknown; phone?: unknown; email?: unknown };
+  device?: { lat?: unknown; lng?: unknown; accuracy_m?: unknown };
+  at?: string;
+  event_id?: string;
+  idempotency_key?: string;
+};
+
+function knockTime(value: unknown, now: string) {
+  const at = cleanText(value);
+  if (!at) return now;
+  const time = Date.parse(at);
+  // A knock made offline arrives later; one dated in the future is the device's clock, so it is now.
+  if (!Number.isFinite(time)) throw badRequest("invalid_knock_time", "at must be a date and time.");
+  return time > Date.now() + 5 * 60_000 ? now : new Date(time).toISOString();
+}
+
+function addDays(at: string, days: number) {
+  return new Date(Date.parse(at) + days * 86_400_000).toISOString();
+}
+
+async function contactForKnock(orgId: string, branchId: string, input: KnockInput["contact"]) {
+  const contact = asObject(input);
+  const name = cleanText(contact.name), phone = cleanText(contact.phone), email = cleanText(contact.email).toLowerCase();
+  if (!name && !phone && !email) return "";
+  const records = await import("../contacts/records.js");
+  const fields: JsonObject = { ...(name ? { name } : {}), ...(phone ? { phone } : {}), ...(email ? { email } : {}) };
+  if (phone || email) {
+    const match = (await records.findExactMatches(orgId, fields))[0];
+    if (match) return cleanText(match.id);
+  }
+  return cleanText((await records.createContact(orgId, { ...fields, branch_ids: [branchId], source: "canvassing" })).id);
+}
+
+/**
+ * Records a knock at a door, finding or making the door. A knock sent again with the same idempotency key (an
+ * offline replay) answers the first one with `duplicate: true` and changes nothing.
+ */
+export async function recordKnock(ctx: PlatformAuthContext, branchId: string, input: KnockInput) {
+  const orgId = ctx.orgId;
+  const config = await requireCanvassing(orgId, branchId);
+  const key = cleanText(input.idempotency_key);
+  if (!key || key.length > 120) throw badRequest("idempotency_key_required", "A knock needs an idempotency_key made on the device (at most 120 characters).");
+  const db = canvassingStore();
+  const existing = await knockByIdempotencyKey(db, orgId, key);
+  if (existing) return { ...(await readDoor(ctx, existing.door_id)), knock: publicKnock(existing), duplicate: true };
+
+  const outcome = outcomeById(config, cleanText(input.outcome_id));
+  if (!outcome || outcome.retired) throw badRequest("invalid_outcome", `Unknown canvassing outcome '${cleanText(input.outcome_id)}'.`);
+  const now = nowIso(), at = knockTime(input.at, now);
+  const deviceInput = asObject(input.device);
+  const device = deviceInput.lat !== undefined && deviceInput.lng !== undefined
+    ? { lat: coordinate(deviceInput.lat, "device.lat", 90), lng: coordinate(deviceInput.lng, "device.lng", 180), accuracy_m: Number.isFinite(Number(deviceInput.accuracy_m)) ? Number(deviceInput.accuracy_m) : null }
+    : null;
+
+  let door: Door | null = null;
+  if (cleanText(input.door_id)) door = await visibleDoor(ctx, cleanText(input.door_id), branchId);
+  let newDoor: Door | null = null;
+  if (!door) {
+    const place = asObject(input.door);
+    const lat = coordinate(place.lat, "door.lat", 90), lng = coordinate(place.lng, "door.lng", 180);
+    const address = cleanText(place.address).slice(0, 300), placeId = cleanText(place.place_id).slice(0, 200);
+    const keyed = addressKey(address, lat, lng);
+    door = await findDoorRow(db, orgId, branchId, placeId, keyed);
+    if (door && !doorVisible(ctx, door)) throw forbidden("canvassing_department_denied", "This door is outside your department view.");
+    if (!door) {
+      const territory = territoryForPoint(await listTerritoryRows(orgId, branchId), { lat, lng });
+      newDoor = {
+        id: generatedId("door"), organization_id: orgId, branch_id: branchId, lat, lng, address, address_key: keyed, place_id: placeId,
+        territory_id: territory?.id || "", outcome_id: "", outcome_at: "", knock_count: 0, last_knock_user_id: "", revisit_after: "", do_not_knock: false,
+        contact_ids: [], project_id: "", department_ids: relevantDepartmentContext(ctx).member_department_ids || [], notes: "", created_by: ctx.userId,
+        created_at: now, updated_at: now, archived_at: "", revision: 0
+      };
+      door = newDoor;
+    }
+  }
+
+  const contactId = await contactForKnock(orgId, branchId, input.contact);
+  const knock: Knock = {
+    id: derivedId("knock", orgId, key), organization_id: orgId, door_id: door.id, branch_id: branchId, user_id: ctx.userId, at,
+    outcome_id: outcome.id, note: cleanText(input.note).slice(0, 4000), contact_id: contactId, event_id: cleanText(input.event_id),
+    device, distance_m: device ? Math.round(distanceMetres(device, door) * 10) / 10 : null, idempotency_key: key, created_at: now
   };
-}
 
-export function actorFromContext(ctx: JsonObject) {
-  const user = asObject(ctx.user);
-  return {
-    user_id: cleanText(ctx.userId || ctx.user_id),
-    identity_id: cleanText(ctx.identityId || ctx.identity_id),
-    name: cleanText(user.name || ctx.name),
-    email: cleanText(user.email || ctx.email)
-  };
-}
-
-function normalizeRoles(value: unknown, fallback: string[] = ["canvasser"]) {
-  const roles = asArray(value).map(cleanText).filter(Boolean);
-  return roles.length ? [...new Set(roles)] : fallback;
-}
-
-function canManageCanvassing(ctx: JsonObject) {
-  const user = asObject(ctx.user);
-  const permissions = asObject(ctx.permissions);
-  const role = cleanText(ctx.role || user.role);
-  const roles = normalizeRoles(user.roles, []);
-  return permissions["*"] === true
-    || permissions.manage_company_users === true
-    || ["owner", "admin", "super_admin"].includes(role)
-    || roles.some((item) => CANVASSING_MANAGER_ROLES.includes(item));
-}
-
-export async function requireCanvassingManager(request: Parameters<typeof authContextFromRequest>[0], orgId: string) {
-  const ctx = await authContextFromRequest(request);
-  if (!ctx) throw unauthorized("authentication_required", "Authentication required.");
-  if (ctx.orgId !== orgId) throw forbidden("organization_forbidden", "This session cannot access the requested organization.");
-  if (!canManageCanvassing(ctx as unknown as JsonObject)) throw forbidden("canvassing_manager_required", "Canvassing manager access is required.");
-  return ctx;
-}
-
-function publicUserDocument(doc: JsonObject) {
-  const data = asObject(doc.data);
-  return {
-    id: doc.id,
-    ...data,
-    roles: normalizeRoles(data.roles, []),
-    permissions: asObject(data.permissions)
-  };
-}
-
-function canvassingRolePreset(role: string) {
-  const normalized = CANVASSING_MANAGER_ROLES.includes(role) ? "canvassing_manager" : "canvasser";
-  if (normalized === "canvassing_manager") {
-    return {
-      role: "canvassing_manager",
-      roles: ["canvasser", "canvassing_manager"],
-      permissions: { manage_canvassing: true, manage_company_users: true }
+  const saved = await db.transaction(async (tx) => {
+    const again = await knockByIdempotencyKey(tx, orgId, key);
+    if (again) return { knock: again, door: (await readDoorRow(tx, orgId, again.door_id))!, duplicate: true };
+    let current = newDoor ? null : await readDoorRow(tx, orgId, door!.id);
+    if (newDoor) {
+      // Two reps making the same door at once: the second finds the first's.
+      current = await findDoorRow(tx, orgId, branchId, newDoor.place_id, newDoor.address_key);
+      if (!current) { await insertDoor(tx, { ...newDoor, revision: 1 }); current = { ...newDoor, revision: 1 }; }
+      knock.door_id = current.id;
+      knock.distance_m = device ? Math.round(distanceMetres(device, current) * 10) / 10 : null;
+    }
+    if (!current) throw notFound("door_not_found", "The requested door was not found.");
+    await insertKnock(tx, knock);
+    const latest = !current.outcome_at || knock.at >= current.outcome_at;
+    const next: Door = {
+      ...current,
+      knock_count: current.knock_count + 1,
+      ...(latest ? {
+        outcome_id: outcome.id, outcome_at: knock.at, last_knock_user_id: knock.user_id,
+        revisit_after: outcome.revisit_days ? addDays(knock.at, outcome.revisit_days) : "",
+        do_not_knock: outcome.do_not_knock ? true : current.do_not_knock
+      } : {}),
+      contact_ids: contactId && !current.contact_ids.includes(contactId) ? [...current.contact_ids, contactId] : current.contact_ids,
+      updated_at: now, revision: current.revision + 1
     };
+    if (!(await updateDoor(tx, next, current.revision))) throw conflict("door_changed", "The door changed while the knock was saved; send it again.");
+    return { knock, door: next, duplicate: false };
+  }, orgId);
+
+  if (!saved.duplicate) {
+    noteCanvassingChanged(orgId, branchId, { doors: [saved.door.id] });
+    await emitCanvassingEvent(ctx, "canvassing.knock.recorded", saved.door, {
+      knock_id: saved.knock.id, outcome_id: saved.knock.outcome_id, outcome_label: outcome.label, contact: outcome.contact,
+      lead_eligible: outcome.lead_eligible, appointment: outcome.appointment, do_not_knock: outcome.do_not_knock, contact_id: saved.knock.contact_id,
+      event_id: saved.knock.event_id, distance_m: saved.knock.distance_m, at: saved.knock.at, new_door: saved.door.knock_count === 1
+    }, `canvassing.knock.recorded:${saved.knock.id}`);
   }
-  return {
-    role: "canvasser",
-    roles: ["canvasser"],
-    permissions: { manage_canvassing: true }
-  };
+  return { door: publicDoor(saved.door, config), knock: publicKnock(saved.knock), duplicate: saved.duplicate };
 }
 
-function normalizePin(input: JsonObject, existing: JsonObject | null, settings: JsonObject, actor: JsonObject) {
+export type DoorPatch = { address?: unknown; notes?: unknown; do_not_knock?: unknown; revisit_after?: unknown; expected_revision?: unknown };
+
+/** The door's own fields. Its creator or a canvassing manager; empty strings clear. */
+export async function patchDoor(ctx: PlatformAuthContext, doorId: string, patch: DoorPatch) {
+  const current = await visibleDoor(ctx, doorId);
+  const config = await requireCanvassing(ctx.orgId, current.branch_id);
+  if (current.created_by !== ctx.userId && !canManageCanvassing(ctx)) throw forbidden("canvassing_manager_required", "Only the rep who added this door or a canvassing manager can change it.");
+  const expected = patch.expected_revision === undefined ? current.revision : Number(patch.expected_revision);
+  if (expected !== current.revision) throw conflict("door_changed", "The door changed since it was read.");
   const now = nowIso();
-  const current = asObject(existing);
-  const statusId = cleanText(input.status_id || input.status || current.status_id || settings.default_status_id || "new");
-  if (!statusExists(settings, statusId)) throw badRequest("invalid_pin_status", `Unknown canvassing pin status '${statusId}'.`);
-  const coordinates = input.coordinates ? normalizeCoordinates(input.coordinates) : normalizeCoordinates(current.coordinates || input);
-  const previousStatus = cleanText(current.status_id);
-  const history = Array.isArray(current.status_history) ? [...current.status_history] : [];
-  if (!current.id || previousStatus !== statusId || input.note || input.status_note) {
-    history.push({
-      status_id: statusId,
-      label: labelForStatus(settings, statusId),
-      note: cleanText(input.note || input.status_note),
-      actor,
-      at: now
-    });
+  const next: Door = { ...current, updated_at: now, revision: current.revision + 1 };
+  if (patch.address !== undefined) { next.address = cleanText(patch.address).slice(0, 300); next.address_key = addressKey(next.address, next.lat, next.lng); }
+  if (patch.notes !== undefined) next.notes = cleanText(patch.notes).slice(0, 4000);
+  if (patch.do_not_knock !== undefined) next.do_not_knock = patch.do_not_knock === true;
+  if (patch.revisit_after !== undefined) {
+    const value = cleanText(patch.revisit_after);
+    if (value && !Number.isFinite(Date.parse(value))) throw badRequest("invalid_revisit_after", "revisit_after must be a date.");
+    next.revisit_after = value ? new Date(Date.parse(value)).toISOString() : "";
   }
-  return {
-    schema_version: 1,
-    id: cleanText(current.id || input.id || generatedId("pin")),
-    organization_id: cleanText(current.organization_id || input.organization_id),
-    branch_id: cleanText(current.branch_id || input.branch_id || DEFAULT_BRANCH_ID),
-    department_ids: Array.isArray(input.department_ids) ? [...new Set(input.department_ids.map(cleanText).filter(Boolean))] : (current.department_ids || []),
-    coordinates,
-    status_id: statusId,
-    status_label: labelForStatus(settings, statusId),
-    status_history: history,
-    title: cleanText(input.title || current.title),
-    address: cleanText(input.address || current.address),
-    contact: normalizeContact(input.contact || current.contact),
-    notes: cleanText(input.notes || current.notes),
-    source: cleanText(input.source || current.source || "canvassing"),
-    platform_project_id: cleanText(input.platform_project_id || current.platform_project_id),
-    lead_created_at: cleanText(input.lead_created_at || current.lead_created_at),
-    created_by: asObject(current.created_by).user_id ? current.created_by : actor,
-    created_at: cleanText(current.created_at) || now,
-    updated_at: now,
-    metadata: { ...asObject(current.metadata), ...asObject(input.metadata) }
-  };
+  if (!(await updateDoor(canvassingStore(), next, current.revision))) throw conflict("door_changed", "The door changed since it was read.");
+  noteCanvassingChanged(ctx.orgId, next.branch_id, { doors: [next.id] });
+  return { door: publicDoor(next, config) };
 }
 
-export async function listPins(orgId: string, branchId: string) {
-  if (isFirstMeasurePostgresEnabled()) {
-    const key = pinKey(orgId, branchId, "list");
-    const pins = await listSharedDocuments<JsonObject>({ namespace: key.namespace, scope: key.scope, collection: key.collection });
-    return pins.filter((pin) => cleanText(pin.status_id) !== "deleted").sort((a, b) => cleanText(b.updated_at).localeCompare(cleanText(a.updated_at)));
-  }
-  const dir = pinDir(orgId, branchId);
-  await mkdir(dir, { recursive: true });
-  const entries = await readdir(dir, { withFileTypes: true });
-  const pins = [];
-  for (const entry of entries) {
-    if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
-    const pin = await readJson(path.join(dir, entry.name));
-    if (cleanText(pin.status_id) !== "deleted") pins.push(pin);
-  }
-  return pins.sort((a, b) => cleanText(b.updated_at).localeCompare(cleanText(a.updated_at)));
+/** Archives a door (managers). Its knocks stay. */
+export async function archiveDoor(ctx: PlatformAuthContext, doorId: string) {
+  if (!canManageCanvassing(ctx)) throw forbidden("canvassing_manager_required", "Archiving a door needs Manage canvassing.");
+  const current = await visibleDoor(ctx, doorId);
+  const config = await requireCanvassing(ctx.orgId, current.branch_id);
+  if (current.archived_at) return { door: publicDoor(current, config) };
+  const next: Door = { ...current, archived_at: nowIso(), updated_at: nowIso(), revision: current.revision + 1 };
+  if (!(await updateDoor(canvassingStore(), next, current.revision))) throw conflict("door_changed", "The door changed since it was read.");
+  noteCanvassingChanged(ctx.orgId, next.branch_id, { doors: [next.id] });
+  return { door: publicDoor(next, config) };
 }
 
-export async function readPin(orgId: string, branchId: string, pinId: string) {
-  if (isFirstMeasurePostgresEnabled()) {
-    const pin = await readSharedDocument<JsonObject>(pinKey(orgId, branchId, pinId));
-    if (!pin) throw notFound("pin_not_found", "The requested canvassing pin was not found.");
-    return pin;
-  }
-  return await readJson(pinPath(orgId, branchId, pinId));
+/** Who gets the credit for a door's lead: the rep of its latest lead-eligible knock, else whoever added the door. */
+async function canvasserFor(orgId: string, door: Door, config: CanvassingConfig) {
+  const knocks = await knocksForDoor(orgId, door.id, 200);
+  const eligible = knocks.find((knock) => outcomeById(config, knock.outcome_id)?.lead_eligible);
+  return cleanText(eligible?.user_id || knocks[0]?.user_id || door.created_by);
 }
 
-export async function savePin(orgId: string, branchId: string, input: JsonObject, actor: JsonObject) {
-  const { settings } = await ensureCanvassingSettings(orgId, branchId);
-  if (isFirstMeasurePostgresEnabled()) {
-    const requestedId = cleanText(input.id) || generatedId("pin");
-    return mutateSharedDocument<JsonObject>(
-      pinKey(orgId, branchId, requestedId),
-      (current) => normalizePin({ ...input, id: requestedId, organization_id: orgId, branch_id: branchId }, Object.keys(current).length ? current : null, settings, actor),
-      { create: () => ({}) }
-    );
+/**
+ * The door becomes a lead through `receiveLead` (docs/architecture/opportunities.md): one lead per door, so promoting
+ * it again answers the lead it made.
+ */
+export async function promoteDoor(ctx: PlatformAuthContext, doorId: string, input: JsonObject = {}) {
+  const door = await visibleDoor(ctx, doorId);
+  const config = await requireCanvassing(ctx.orgId, door.branch_id);
+  if (door.project_id) {
+    const project = await readDocument(ctx.orgId, "projects", door.project_id).catch(() => null);
+    if (project) return { door: publicDoor(door, config), project: { id: project.id }, duplicate: true };
   }
-  let existing: JsonObject | null = null;
-  const pinId = cleanText(input.id);
-  if (pinId) {
-    try {
-      existing = await readPin(orgId, branchId, pinId);
-    } catch {}
-  }
-  const pin = normalizePin({ ...input, organization_id: orgId, branch_id: branchId }, existing, settings, actor);
-  await writeJsonAtomic(pinPath(orgId, branchId, cleanText(pin.id)), pin);
-  return pin;
+  const outcome = door.outcome_id ? outcomeById(config, door.outcome_id) : null;
+  if (door.do_not_knock) throw badRequest("door_do_not_knock", "This door is marked do not knock.");
+  if (outcome && !outcome.lead_eligible && input.force !== true) throw badRequest("outcome_not_lead_eligible", `A door whose last outcome is ${outcome.label} does not become a lead.`);
+  const extraContact = await contactForKnock(ctx.orgId, door.branch_id, asObject(input.contact));
+  const contactIds = [...new Set([...door.contact_ids, ...(extraContact ? [extraContact] : [])])];
+  const canvasser = await canvasserFor(ctx.orgId, door, config);
+  const leadId = `lead_door_${createHash("sha256").update(`${ctx.orgId}:${door.id}`).digest("hex").slice(0, 32)}`;
+  // A lead made before the door could record it (a retry after a failure) is the door's lead.
+  const made = await readDocument(ctx.orgId, "projects", leadId).catch(() => null);
+  const { receiveLead } = await import("../leads/receive.js");
+  const lead = made ? { project: { id: made.id }, contacts: [] } : await receiveLead(ctx.orgId, {
+    branch_id: door.branch_id,
+    project_id: leadId,
+    source: {
+      kind: "canvassing", provider: "Canvassing", confidence: 1, raw: { door_id: door.id, outcome_id: door.outcome_id },
+      door_id: door.id, coordinates: { lat: door.lat, lng: door.lng }, outcome_id: door.outcome_id, outcome_label: outcome?.label || "",
+      canvasser: { user_id: canvasser }, promoted_by: { user_id: ctx.userId }
+    },
+    address: door.address,
+    title: cleanText(input.title) || door.address || "Canvassing lead",
+    summary: cleanText(input.summary) || door.notes || "Created from a canvassed door.",
+    contacts: contactIds.map((id) => ({ contact_id: id })),
+    notification: { source: "canvassing_lead_import", title: "New canvassing lead", context: { door_id: door.id } }
+  } as Parameters<typeof receiveLead>[1]);
+  const projectId = cleanText(asObject(lead.project).id);
+  const saved = await canvassingStore().transaction(async (tx) => {
+    const current = await readDoorRow(tx, ctx.orgId, door.id);
+    if (!current) throw notFound("door_not_found", "The requested door was not found.");
+    const next: Door = { ...current, project_id: projectId, contact_ids: [...new Set([...current.contact_ids, ...contactIds])], updated_at: nowIso(), revision: current.revision + 1 };
+    if (!(await updateDoor(tx, next, current.revision))) throw conflict("door_changed", "The door changed while the lead was made; try again.");
+    return next;
+  }, ctx.orgId);
+  noteCanvassingChanged(ctx.orgId, saved.branch_id, { doors: [saved.id] });
+  await emitCanvassingEvent(ctx, "canvassing.door.promoted", saved, { project_id: projectId, canvasser_user_id: canvasser }, `canvassing.door.promoted:${saved.id}`, projectId);
+  return { door: publicDoor(saved, config), project: { id: projectId }, contacts: lead.contacts, duplicate: false, canvasser_user_id: canvasser };
 }
 
-export async function listCanvassingUsers(orgId: string) {
-  const docs = await listDocuments(orgId, "users");
-  return docs
-    .map(publicUserDocument)
-    .filter((user) => normalizeRoles(user.roles, []).some((role) => CANVASSING_USER_ROLES.includes(role)))
-    .sort((a, b) => cleanText(asObject(a).name || asObject(a).email).localeCompare(cleanText(asObject(b).name || asObject(b).email)));
-}
+// --- Territories --------------------------------------------------------------------------------------------------
 
-export async function createOrInviteCanvassingUser(orgId: string, branchId: string, input: JsonObject) {
-  const email = cleanText(input.email).toLowerCase();
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw badRequest("invalid_email", "A valid canvasser email is required.");
-  const preset = canvassingRolePreset(cleanText(input.role || input.canvassing_role || "canvasser"));
-  const password = cleanText(input.password);
-  let identity: JsonObject | null = null;
-  let createdIdentity = false;
-  try {
-    identity = await findIdentityByEmail(email);
-  } catch {
-    identity = await createIdentity({
-      email,
-      password_hash: password ? await hashPassword(password) : "",
-      password_algo: password ? "bcrypt" : "pending-invite",
-      name: cleanText(input.name),
-      phone: cleanText(input.phone),
-      status: "active",
-      metadata: {
-        source: "canvassing_invite",
-        invite_pending: !password
-      }
-    });
-    createdIdentity = true;
-  }
-  const identityId = cleanText(identity.id);
-  const userId = cleanText(input.id || `user_${identityId.replace(/^identity_/, "")}`);
-  const data = {
-    identity_id: identityId,
-    email,
-    name: cleanText(input.name || identity.name),
-    phone: cleanText(input.phone || identity.phone),
-    role: preset.role,
-    roles: preset.roles,
-    branch_id: branchId,
-    status: cleanText(input.status || (password ? "active" : "invited")),
-    permissions: preset.permissions,
-    profile: {},
-    metadata: {
-      source: "canvassing_app",
-      invite_pending: !password,
-      invited_at: nowIso(),
-      ...asObject(input.metadata)
-    }
-  };
-  // Inviting an existing member replaces their record: never the owner's or the last super admin's (1M8-245).
-  await (await import("../platform/api.js")).assertOrgUserWriteKeepsAdmin(orgId, userId, data);
-  const user = await upsertDocument(orgId, "users", {
-    id: userId,
-    data,
-    metadata: {
-      kind: "organization_user",
-      identity_id: identityId,
-      source: "canvassing_app"
-    }
-  }, { replace: true });
-  await addIdentityMembership(identityId, orgId, userId, preset.role);
-  return { user: publicUserDocument(user), identity: { id: identityId, email }, created_identity: createdIdentity, invite_pending: !password };
-}
-
-export async function reverseGeocode(lat: number, lng: number, host = "local.firstmate") {
-  const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${encodeURIComponent(String(lat))}&lon=${encodeURIComponent(String(lng))}`;
-  const response = await fetch(url, {
-    headers: {
-      "User-Agent": `FirstMateCanvassing/1.0 (${host})`,
-      Accept: "application/json"
-    }
+function polygonOf(value: unknown) {
+  if (!Array.isArray(value) || value.length < 3 || value.length > 500) throw badRequest("invalid_polygon", "A territory is a polygon of 3 to 500 [lat, lng] points.");
+  return value.map((point, index) => {
+    const pair = Array.isArray(point) ? point : [asObject(point).lat, asObject(point).lng];
+    return [coordinate(pair[0], `polygon[${index}].lat`, 90), coordinate(pair[1], `polygon[${index}].lng`, 180)] as [number, number];
   });
-  if (!response.ok) throw badRequest("reverse_geocode_failed", "Reverse geocoding failed.");
-  return await response.json();
+}
+
+function bboxOf(polygon: Array<[number, number]>) {
+  return {
+    min_lat: Math.min(...polygon.map((p) => p[0])), max_lat: Math.max(...polygon.map((p) => p[0])),
+    min_lng: Math.min(...polygon.map((p) => p[1])), max_lng: Math.max(...polygon.map((p) => p[1]))
+  };
+}
+
+function dateOnly(value: unknown, name: string) {
+  const text = cleanText(value);
+  if (!text) return "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) throw badRequest("invalid_date", `${name} is a date (YYYY-MM-DD).`);
+  return text;
+}
+
+function assigneeRefs(value: unknown) {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length > 200) throw badRequest("invalid_assignees", "assignee_refs is a list of assignee keys (type:id).");
+  return [...new Set(value.map(cleanText).filter((ref) => /^[a-z_]+:[A-Za-z0-9_.:-]+$/.test(ref)))];
+}
+
+export function publicTerritory(territory: Territory) {
+  const { organization_id: _org, ...rest } = territory;
+  return rest;
+}
+
+export async function listTerritories(ctx: PlatformAuthContext, branchId: string, includeArchived = false) {
+  await requireCanvassing(ctx.orgId, branchId);
+  return { territories: (await listTerritoryRows(ctx.orgId, branchId, includeArchived && canManageCanvassing(ctx))).map(publicTerritory) };
+}
+
+/** Doors inside the territory's area take its id; doors it no longer covers lose it. */
+async function retagDoors(orgId: string, branchId: string) {
+  const db = canvassingStore();
+  const territories = await listTerritoryRows(orgId, branchId);
+  const rows = await db.prepare("SELECT id, lat, lng, territory_id FROM canvassing_doors WHERE organization_id=? AND branch_id=?").all(orgId, branchId);
+  const changed: string[] = [];
+  for (const row of rows) {
+    const id = cleanText(territoryForPoint(territories, { lat: Number(row.lat), lng: Number(row.lng) })?.id);
+    if (id === cleanText(row.territory_id)) continue;
+    await db.prepare("UPDATE canvassing_doors SET territory_id=?, revision=revision+1, updated_at=? WHERE organization_id=? AND id=?").run(id, nowIso(), orgId, cleanText(row.id));
+    changed.push(cleanText(row.id));
+  }
+  return changed;
+}
+
+export async function saveTerritory(ctx: PlatformAuthContext, branchId: string, territoryId: string, input: JsonObject) {
+  if (!canManageCanvassing(ctx)) throw forbidden("canvassing_manager_required", "Territories need Manage canvassing.");
+  await requireCanvassing(ctx.orgId, branchId);
+  const db = canvassingStore();
+  const now = nowIso();
+  const current = territoryId ? await readTerritoryRow(db, ctx.orgId, territoryId) : null;
+  if (territoryId && (!current || current.branch_id !== branchId)) throw notFound("territory_not_found", "The requested territory was not found.");
+  const polygon = input.polygon !== undefined ? polygonOf(input.polygon) : current?.polygon;
+  if (!polygon) throw badRequest("invalid_polygon", "A territory needs a polygon.");
+  const kind = input.kind === undefined ? current?.kind || "turf" : cleanText(input.kind) === "no_knock" ? "no_knock" : cleanText(input.kind) === "turf" ? "turf" : null;
+  if (!kind) throw badRequest("invalid_territory_kind", "kind is turf or no_knock.");
+  const color = input.color === undefined ? current?.color || "" : cleanText(input.color);
+  if (color && !/^#[0-9a-fA-F]{6}$/.test(color)) throw badRequest("invalid_color", "color is #rrggbb.");
+  const status = input.status === undefined ? current?.status || "active" : cleanText(input.status) === "archived" ? "archived" : "active";
+  const next: Territory = {
+    id: current?.id || generatedId("territory"), organization_id: ctx.orgId, branch_id: branchId, kind,
+    name: (input.name === undefined ? current?.name || "" : cleanText(input.name)).slice(0, 80) || "Territory",
+    color, polygon, bbox: bboxOf(polygon), assignee_refs: assigneeRefs(input.assignee_refs) ?? current?.assignee_refs ?? [],
+    starts_on: input.starts_on === undefined ? current?.starts_on || "" : dateOnly(input.starts_on, "starts_on"),
+    ends_on: input.ends_on === undefined ? current?.ends_on || "" : dateOnly(input.ends_on, "ends_on"),
+    status, created_by: current?.created_by || ctx.userId, created_at: current?.created_at || now, updated_at: now, revision: (current?.revision || 0) + 1
+  };
+  if (current) {
+    const expected = input.expected_revision === undefined ? current.revision : Number(input.expected_revision);
+    if (!(await updateTerritory(db, next, expected))) throw conflict("territory_changed", "The territory changed since it was read.");
+  } else {
+    await insertTerritory(db, next);
+  }
+  const doors = await retagDoors(ctx.orgId, branchId);
+  noteCanvassingChanged(ctx.orgId, branchId, { doors, territories: [next.id] });
+  if (!current || JSON.stringify(current.assignee_refs) !== JSON.stringify(next.assignee_refs)) {
+    await emitCanvassingEvent(ctx, "canvassing.territory.assigned", null, { territory_id: next.id, name: next.name, kind: next.kind, assignee_refs: next.assignee_refs, branch_id: branchId }, `canvassing.territory.assigned:${next.id}:${next.revision}`);
+  }
+  return { territory: publicTerritory(next) };
+}
+
+// --- Team -----------------------------------------------------------------------------------------------------------
+
+export async function teamToday(ctx: PlatformAuthContext, branchId: string, since: string) {
+  await requireCanvassing(ctx.orgId, branchId);
+  const counts = await knockCountsByUser(ctx.orgId, branchId, since);
+  const { readDocument: read } = await import("../platform/storage.js");
+  const people = [];
+  for (const row of counts) {
+    const user = await read(ctx.orgId, "users", row.user_id).catch(() => null);
+    people.push({ user_id: row.user_id, name: cleanText(asObject(user?.data).name || asObject(user?.data).email), knocks: row.knocks, last_knock_at: row.last_at });
+  }
+  return { since, people: people.sort((a, b) => b.knocks - a.knocks) };
+}
+
+// --- Realtime and events ------------------------------------------------------------------------------------------
+
+const pending = new Map<string, { branchId: string; doors: Set<string>; territories: Set<string>; timer: NodeJS.Timeout }>();
+
+/** Open maps re-read the doors that changed (`canvassing.changed`, at most once a second per organization and branch). */
+export function noteCanvassingChanged(orgId: string, branchId: string, changed: { doors?: string[]; territories?: string[] }) {
+  const key = `${orgId}\u0000${branchId}`;
+  let entry = pending.get(key);
+  if (!entry) {
+    entry = {
+      branchId, doors: new Set(), territories: new Set(), timer: setTimeout(() => {
+        const current = pending.get(key);
+        pending.delete(key);
+        if (!current) return;
+        void import("../platform/realtime.js").then(({ publishRealtimeEvent }) => publishRealtimeEvent({
+          organization_id: orgId, topic: "canvassing.changed",
+          payload: { branch_id: current.branchId, door_ids: [...current.doors].slice(0, 500), territory_ids: [...current.territories] }
+        })).catch(() => {});
+      }, 250)
+    };
+    entry.timer.unref?.();
+    pending.set(key, entry);
+  }
+  for (const id of changed.doors || []) entry.doors.add(id);
+  for (const id of changed.territories || []) entry.territories.add(id);
+}
+
+async function emitCanvassingEvent(ctx: PlatformAuthContext, type: string, door: Door | null, payload: JsonObject, idempotencyKey: string, projectId = "") {
+  const { emitWorkEvent } = await import("../work/engine.js");
+  await emitWorkEvent({
+    organization_id: ctx.orgId,
+    branch_id: door?.branch_id || cleanText(payload.branch_id) || DEFAULT_BRANCH_ID,
+    ...(projectId || door?.project_id ? { project_id: projectId || door!.project_id } : {}),
+    type,
+    idempotency_key: idempotencyKey,
+    payload: door ? { door_id: door.id, address: door.address, lat: door.lat, lng: door.lng, territory_id: door.territory_id, ...payload } : payload,
+    context: { actor_user_id: ctx.userId }
+  });
+}
+
+// --- The old pins ---------------------------------------------------------------------------------------------------
+
+const LEGACY_OUTCOMES: Record<string, string> = { no_answer: "not_home", not_interested: "not_interested", follow_up: "follow_up", appointment_set: "appointment_set" };
+
+async function legacyPins(orgId: string, branchId: string): Promise<JsonObject[]> {
+  const safe = (value: string, fallback: string) => cleanText(value).toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "") || fallback;
+  if (isFirstMeasurePostgresEnabled()) {
+    return listSharedDocuments<JsonObject>({ namespace: "canvassing", scope: `${safe(orgId, "org")}:${safe(branchId, "branch")}`, collection: "pins" }).catch(() => []);
+  }
+  const dir = path.join(path.resolve(process.cwd(), env.canvassingStorageRoot), "organizations", safe(orgId, "org"), "branches", safe(branchId, "branch"), "pins");
+  const names = await readdir(dir).catch(() => [] as string[]);
+  const pins: JsonObject[] = [];
+  for (const name of names) {
+    if (!name.endsWith(".json")) continue;
+    try { pins.push(JSON.parse(await readFile(path.join(dir, name), "utf8"))); } catch { /* an unreadable pin is skipped */ }
+  }
+  return pins;
+}
+
+/** The old pin store, read once per branch: each pin becomes a door and its status history knocks (docs, "The old pins"). */
+export async function importLegacyPins(orgId: string, branchId: string, config: CanvassingConfig) {
+  const db = canvassingStore();
+  if (await importRecorded(db, orgId, branchId)) return 0;
+  const pins = await legacyPins(orgId, branchId);
+  const known = new Set(config.outcomes.map((outcome) => outcome.id));
+  let imported = 0;
+  await db.transaction(async (tx) => {
+    if (await importRecorded(tx, orgId, branchId)) return;
+    for (const pin of pins) {
+      const coordinates = asObject(pin.coordinates);
+      const lat = Number(coordinates.lat), lng = Number(coordinates.lng);
+      const pinId = cleanText(pin.id);
+      if (!pinId || !Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+      const doorId = derivedId("door", orgId, "pin", pinId);
+      if (await readDoorRow(tx, orgId, doorId)) continue;
+      const created = cleanText(pin.created_at) || nowIso();
+      const address = cleanText(pin.address);
+      const knocks: Knock[] = [];
+      const history = Array.isArray(pin.status_history) ? pin.status_history.map(asObject) : [];
+      history.forEach((entry, index) => {
+        const outcomeId = LEGACY_OUTCOMES[cleanText(entry.status_id)] || "";
+        if (!outcomeId || !known.has(outcomeId)) return;
+        const at = cleanText(entry.at) || created;
+        knocks.push({
+          id: derivedId("knock", orgId, "pin", pinId, String(index)), organization_id: orgId, door_id: doorId, branch_id: branchId,
+          user_id: cleanText(asObject(entry.actor).user_id), at, outcome_id: outcomeId, note: cleanText(entry.note), contact_id: "", event_id: "",
+          device: null, distance_m: null, idempotency_key: `legacy-pin:${pinId}:${index}`, created_at: at
+        });
+      });
+      const last = knocks[knocks.length - 1];
+      const outcome = last ? config.outcomes.find((item) => item.id === last.outcome_id) : null;
+      await insertDoor(tx, {
+        id: doorId, organization_id: orgId, branch_id: branchId, lat, lng, address, address_key: addressKey(address, lat, lng), place_id: "",
+        territory_id: "", outcome_id: last?.outcome_id || "", outcome_at: last?.at || "", knock_count: knocks.length, last_knock_user_id: last?.user_id || "",
+        revisit_after: last && outcome?.revisit_days ? addDays(last.at, outcome.revisit_days) : "", do_not_knock: false, contact_ids: [],
+        project_id: cleanText(pin.platform_project_id), department_ids: Array.isArray(pin.department_ids) ? pin.department_ids.map(cleanText).filter(Boolean) : [],
+        notes: [cleanText(pin.notes), [cleanText(asObject(pin.contact).name), cleanText(asObject(pin.contact).phone), cleanText(asObject(pin.contact).email)].filter(Boolean).join(" · ")].filter(Boolean).join("\n"),
+        created_by: cleanText(asObject(pin.created_by).user_id), created_at: created, updated_at: cleanText(pin.updated_at) || created,
+        archived_at: cleanText(pin.status_id) === "deleted" ? cleanText(pin.updated_at) || created : "", revision: 1
+      });
+      for (const knock of knocks) await insertKnock(tx, knock);
+      imported += 1;
+    }
+    await recordImport(tx, orgId, branchId, imported, nowIso());
+  }, orgId);
+  return imported;
 }

@@ -465,7 +465,7 @@ test("the server gives each person their apps and gates routes by them", async (
   });
 
   await t.test("a route that belongs to an app needs that app", async () => {
-    const pins = `/v1/canvassing/organizations/${orgId}/branch/default/pins`;
+    const pins = `/v1/canvassing/organizations/${orgId}/doors?bbox=0,0,1,1`;
     const canvassingOn = (await allowed(office)).has("portal.canvassing");
     if (canvassingOn) {
       assert.notEqual(await office.client.outcome("GET", pins), APP_DENIED);

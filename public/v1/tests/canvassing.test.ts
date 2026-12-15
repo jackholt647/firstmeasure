@@ -74,6 +74,7 @@ before(async () => {
 
 after(async () => {
   if (app) await app.close();
+  await (await import("../canvassing/store.js")).closeCanvassingStore();
   await closePlatformFixtureStores();
   if (storageRoot) {
     try {
@@ -95,33 +96,6 @@ async function register(client: ReturnType<typeof createSessionClient>) {
     organization_id: `org_canvas_${suffix}`,
     global: {
       app_flags: { canvassing: { app: true } }
-    }
-  });
-  await enableExpandedPlatformFixture(data.organization.id);
-  return { orgId: data.organization.id as string };
-}
-
-async function registerStandaloneCanvassing(client: ReturnType<typeof createSessionClient>) {
-  const suffix = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-  const data = await client.request("POST", "/v1/platform/auth/register", {
-    phone: nextTestPhone(),
-    email: `canvas-owner-${suffix}@example.test`,
-    password: "correct horse battery staple",
-    name: "Canvas Owner",
-    company: "Standalone Canvas Org",
-    organization_id: `org_canvas_standalone_${suffix}`,
-    membership: {
-      role: "owner",
-      roles: ["canvasser", "canvassing_manager"],
-      permissions: { "*": true, manage_canvassing: true, manage_company_users: true }
-    },
-    organization: {
-      metadata: { signup_app: "canvassing", signup_type: "standalone" }
-    },
-    global: {
-      app_flags: { canvassing: { app: true } },
-      product_mode: "canvassing_standalone",
-      billing: { status: "not_required_for_canvassing" }
     }
   });
   await enableExpandedPlatformFixture(data.organization.id);
@@ -153,96 +127,199 @@ test("Generic Platform lead endpoint creates the project and contacts, and the l
   assert.deepEqual([note?.title, note?.frontend_action?.kind, note?.target_role_ids], ["Contact new lead", "open_project", ["inside_sales", "sales_appointments"]]);
 });
 
-test("Canvassing pins stay lightweight and promote into Platform leads", async () => {
+
+async function createRep(owner: ReturnType<typeof createSessionClient>, orgId: string, label: string, roleIds = ["viewer"]) {
+  const suffix = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  const email = `canvass-${label}-${suffix}@example.test`, password = `canvass ${label} password`;
+  const created = await owner.request("POST", `/v1/platform/organizations/${orgId}/users`, { data: { email, password, name: `Rep ${label}`, status: "active", role: "viewer", send_invite: false } });
+  const userId = String(created.document.id);
+  await owner.request("PATCH", `/v1/workforce/organizations/${orgId}/users/${userId}/profile`, { access_role_ids: roleIds });
   const client = createSessionClient();
-  const { orgId } = await register(client);
+  await client.request("POST", "/v1/platform/auth/login", { email, password, organization_id: orgId });
+  return { userId, client };
+}
 
-  const settings = await client.request("GET", `/v1/canvassing/organizations/${orgId}/branch/default/settings`);
-  assert.ok(settings.settings.statuses.some((status: any) => status.id === "follow_up" && status.label === "Follow Up"));
-
-  const saved = await client.request("POST", `/v1/canvassing/organizations/${orgId}/branch/default/pins`, {
-    coordinates: { lat: 47.61, lng: -122.33 },
-    status_id: "follow_up",
-    address: "22 Canvas Court",
-    contact: { name: "Casey Canvas", phone: "555-300-4000" },
-    notes: "Interested in a roof quote."
-  });
-  assert.equal(saved.pin.status_id, "follow_up");
-  assert.equal(saved.pin.platform_project_id, "");
-
-  const promoted = await client.request("POST", `/v1/canvassing/organizations/${orgId}/branch/default/pins/${saved.pin.id}/promote`, {
-    summary: "Canvasser spoke with homeowner."
-  });
-  assert.equal(promoted.project.data.source, "canvassing");
-  assert.equal(promoted.project.data.address, "22 Canvas Court");
-  assert.equal(promoted.pin.status_id, "lead_created");
-  assert.equal(promoted.pin.platform_project_id, promoted.project.id);
-
-  const projects = await client.request("GET", `/v1/platform/organizations/${orgId}/projects`);
-  assert.equal(projects.documents.length, 1);
-  assert.equal(projects.documents[0].data.lead_source.pin_id, saved.pin.id);
+const knockBody = (extra: Record<string, unknown> = {}) => ({
+  door: { lat: 47.61, lng: -122.33, address: "22 Canvas Court, Seattle" },
+  outcome_id: "not_home",
+  idempotency_key: `k_${Math.random().toString(36).slice(2)}`,
+  ...extra
 });
 
-test("Disabled branch canvassing blocks operational routes but keeps settings editable", async () => {
+test("a knock finds or makes one door per address, and a replayed knock is one knock", async () => {
   const client = createSessionClient();
   const { orgId } = await register(client);
-  const disabled = await client.request("PUT", `/v1/canvassing/organizations/${orgId}/branch/default/settings`, {
-    data: { enabled: false }
-  });
-  assert.equal(disabled.settings.enabled, false);
+  const base = `/v1/canvassing/organizations/${orgId}`;
 
-  const response = await client.raw("GET", `/v1/canvassing/organizations/${orgId}/branch/default/pins`);
-  assert.equal(response.statusCode, 403);
-  assert.match(response.body, /canvassing_disabled/);
+  const config = await client.request("GET", `${base}/config`);
+  assert.ok(config.outcomes.some((outcome: any) => outcome.id === "follow_up" && outcome.label === "Follow up"));
+  assert.equal(config.you.can_manage, true);
 
-  const settings = await client.request("GET", `/v1/canvassing/organizations/${orgId}/branch/default/settings`);
-  assert.equal(settings.settings.enabled, false);
+  const first = await client.request("POST", `${base}/knocks`, knockBody({ idempotency_key: "replay-1", device: { lat: 47.6101, lng: -122.33, accuracy_m: 8 } }));
+  assert.equal(first.duplicate, false);
+  assert.equal(first.door.knock_count, 1);
+  assert.equal(first.door.outcome_id, "not_home");
+  assert.ok(first.door.revisit_after > first.knock.at, "Not home is due again");
+  assert.ok(first.knock.distance_m > 10 && first.knock.distance_m < 12, `distance ${first.knock.distance_m}`);
+  assert.equal(first.door.organization_id, undefined);
+
+  const replay = await client.request("POST", `${base}/knocks`, knockBody({ idempotency_key: "replay-1" }));
+  assert.equal(replay.duplicate, true);
+  assert.equal(replay.knock.id, first.knock.id);
+
+  // Same address, written differently: the same door.
+  const second = await client.request("POST", `${base}/knocks`, knockBody({ door: { lat: 47.61001, lng: -122.33001, address: "22 canvas court seattle" }, outcome_id: "follow_up", contact: { name: "Casey Canvas", phone: "555-300-4000" } }));
+  assert.equal(second.door.id, first.door.id);
+  assert.equal(second.door.knock_count, 2);
+  assert.equal(second.door.outcome_id, "follow_up");
+  assert.equal(second.door.contact_ids.length, 1, "the contact taken at the door is a contact");
+
+  const detail = await client.request("GET", `${base}/doors/${first.door.id}`);
+  assert.deepEqual(detail.knocks.map((knock: any) => knock.outcome_id), ["follow_up", "not_home"]);
+
+  const inView = await client.request("GET", `${base}/doors?bbox=47.6,-122.34,47.62,-122.32`);
+  assert.deepEqual(inView.doors.map((door: any) => door.id), [first.door.id]);
+  const elsewhere = await client.request("GET", `${base}/doors?bbox=40,-75,41,-74`);
+  assert.equal(elsewhere.doors.length, 0);
+  assert.equal((await client.raw("GET", `${base}/doors`)).statusCode, 400, "a list needs an area");
+
+  const bad = await client.raw("POST", `${base}/knocks`, knockBody({ outcome_id: "made_up" }));
+  assert.equal(bad.statusCode, 400);
+  assert.match(bad.body, /invalid_outcome/);
+  const noKey = await client.raw("POST", `${base}/knocks`, { ...knockBody(), idempotency_key: "" });
+  assert.equal(noKey.statusCode, 400);
 });
 
-test("Canvassing app flag hides the canvassing API before branch settings", async () => {
+test("a door becomes one lead through receiveLead, and the server owns the door's project", async () => {
   const client = createSessionClient();
   const { orgId } = await register(client);
+  const base = `/v1/canvassing/organizations/${orgId}`;
+  const notHome = await client.request("POST", `${base}/knocks`, knockBody());
+  const refused = await client.raw("POST", `${base}/doors/${notHome.door.id}/promote`, {});
+  assert.equal(refused.statusCode, 400);
+  assert.match(refused.body, /outcome_not_lead_eligible/);
+
+  // A body cannot point the door at another project, or mark it a lead.
+  const other = await client.request("POST", `/v1/platform/organizations/${orgId}/leads`, { branch_id: "default", source_kind: "embedded_form", address: "1 Other Street", summary: "Not this door" });
+  const patched = await client.request("PATCH", `${base}/doors/${notHome.door.id}`, { project_id: other.project.id, platform_project_id: other.project.id, knock_count: 99, notes: "Dog in the yard" });
+  assert.equal(patched.door.project_id, "");
+  assert.equal(patched.door.knock_count, 1);
+  assert.equal(patched.door.notes, "Dog in the yard");
+  const cleared = await client.request("PATCH", `${base}/doors/${notHome.door.id}`, { notes: "" });
+  assert.equal(cleared.door.notes, "", "an empty note clears it");
+
+  await client.request("POST", `${base}/knocks`, knockBody({ door_id: notHome.door.id, outcome_id: "follow_up", contact: { name: "Pat Door", email: "pat.door@example.test" } }));
+  const promoted = await client.request("POST", `${base}/doors/${notHome.door.id}/promote`, { summary: "Wants a roof quote." });
+  assert.equal(promoted.duplicate, false);
+  assert.equal(promoted.door.project_id, promoted.project.id);
+  const { readDocument } = await import("../platform/storage.js");
+  const project = await readDocument(orgId, "projects", promoted.project.id);
+  assert.equal(project.data.source, "canvassing");
+  assert.equal(project.data.lead_source.door_id, notHome.door.id);
+  assert.equal(project.data.address, "22 Canvas Court, Seattle");
+  assert.equal(project.data.contacts[0].email, "pat.door@example.test");
+  const again = await client.request("POST", `${base}/doors/${notHome.door.id}/promote`, {});
+  assert.equal(again.duplicate, true);
+  assert.equal(again.project.id, promoted.project.id);
+});
+
+test("reps change only their own doors; managers archive doors and draw territories", async () => {
+  const owner = createSessionClient();
+  const { orgId } = await register(owner);
+  const base = `/v1/canvassing/organizations/${orgId}`;
+  const rep = await createRep(owner, orgId, "rep");
+  const repConfig = await rep.client.request("GET", `${base}/config`);
+  assert.deepEqual([repConfig.you.can_manage, repConfig.you.can_configure], [false, false]);
+
+  const ownersDoor = await owner.request("POST", `${base}/knocks`, knockBody());
+  const repsDoor = await rep.client.request("POST", `${base}/knocks`, knockBody({ door: { lat: 47.62, lng: -122.35, address: "9 Rep Road" } }));
+  assert.equal((await rep.client.raw("PATCH", `${base}/doors/${ownersDoor.door.id}`, { notes: "mine now" })).statusCode, 403);
+  assert.equal((await rep.client.request("PATCH", `${base}/doors/${repsDoor.door.id}`, { notes: "Gate code 1234" })).door.notes, "Gate code 1234");
+  assert.equal((await rep.client.raw("DELETE", `${base}/doors/${repsDoor.door.id}`)).statusCode, 403);
+  assert.equal((await rep.client.raw("POST", `${base}/territories`, { name: "Mine", polygon: [[47, -123], [48, -123], [48, -122]] })).statusCode, 403);
+  assert.equal((await rep.client.raw("PUT", `${base}/config`, { enabled: false })).statusCode, 403);
+
+  const territory = await owner.request("POST", `${base}/territories`, {
+    name: "Capitol Hill", color: "#2563eb", assignee_refs: [`user:${rep.userId}`],
+    polygon: [[47.6, -122.34], [47.6, -122.32], [47.62, -122.32], [47.62, -122.34]]
+  });
+  assert.equal(territory.territory.kind, "turf");
+  const inside = await owner.request("GET", `${base}/doors/${ownersDoor.door.id}`);
+  assert.equal(inside.door.territory_id, territory.territory.id, "a door inside a territory takes its id");
+  assert.equal((await owner.request("GET", `${base}/doors/${repsDoor.door.id}`)).door.territory_id, "");
+  const listed = await rep.client.request("GET", `${base}/territories`);
+  assert.deepEqual(listed.territories.map((entry: any) => entry.id), [territory.territory.id]);
+  const inTerritory = await rep.client.request("GET", `${base}/doors?territory_id=${territory.territory.id}`);
+  assert.deepEqual(inTerritory.doors.map((door: any) => door.id), [ownersDoor.door.id]);
+
+  const archived = await owner.request("DELETE", `${base}/doors/${repsDoor.door.id}`);
+  assert.ok(archived.door.archived_at);
+  const view = await owner.request("GET", `${base}/doors?bbox=47,-123,48,-122`);
+  assert.deepEqual(view.doors.map((door: any) => door.id), [ownersDoor.door.id]);
+
+  const team = await owner.request("GET", `${base}/team`);
+  assert.deepEqual(team.people.map((person: any) => person.knocks).sort(), [1, 1]);
+});
+
+test("outcomes are data: a branch's own list, never removing one knocks use", async () => {
+  const client = createSessionClient();
+  const { orgId } = await register(client);
+  const base = `/v1/canvassing/organizations/${orgId}`;
+  const { readBranchModule } = await import("../platform/storage.js");
+  await client.request("GET", `${base}/config`);
+  await assert.rejects(readBranchModule(orgId, "default", "canvassing"), undefined, "reading the settings writes nothing");
+
+  const library = (await client.request("GET", `${base}/config`)).outcomes;
+  await client.request("POST", `${base}/knocks`, knockBody({ outcome_id: "not_interested" }));
+  const removing = await client.raw("PUT", `${base}/config`, { outcomes: library.filter((outcome: any) => outcome.id !== "not_interested") });
+  assert.equal(removing.statusCode, 400);
+  assert.match(removing.body, /outcome_in_use/);
+  const own = await client.request("PUT", `${base}/config`, { outcomes: [...library.map((outcome: any) => outcome.id === "not_interested" ? { ...outcome, retired: true } : outcome), { id: "door_hanger", label: "Door hanger left", color: "#0ea5e9", icon: "fa-tag", order: 15 }] });
+  assert.equal(own.own_outcomes, true);
+  assert.ok(own.outcomes.some((outcome: any) => outcome.id === "door_hanger"));
+  const retired = await client.raw("POST", `${base}/knocks`, knockBody({ outcome_id: "not_interested" }));
+  assert.equal(retired.statusCode, 400, "a retired outcome is not picked again");
+  assert.equal((await client.request("POST", `${base}/knocks`, knockBody({ outcome_id: "door_hanger" }))).door.outcome_id, "door_hanger");
+  const back = await client.request("PUT", `${base}/config`, { outcomes: null });
+  assert.equal(back.own_outcomes, false);
+});
+
+test("the branch switch and the organization switch close canvassing", async () => {
+  const client = createSessionClient();
+  const { orgId } = await register(client);
+  const base = `/v1/canvassing/organizations/${orgId}`;
+  await client.request("PUT", `${base}/config`, { enabled: false });
+  const closed = await client.raw("GET", `${base}/doors?bbox=0,0,1,1`);
+  assert.equal(closed.statusCode, 403);
+  assert.match(closed.body, /canvassing_disabled/);
+  assert.equal((await client.request("GET", `${base}/config`)).settings.enabled, false);
+
   const { saveGlobal } = await import("../platform/storage.js");
-  await saveGlobal(orgId, {
-    data: {
-      app_flags: { platform: { expanded_access: true },
-        canvassing: { app: false }
-      }
-    }
-  }, { replace: false });
-
-  const flags = await client.request("GET", `/v1/platform/organizations/${orgId}/app-flags`);
-  assert.equal(flags.enabled.canvassing.includes("app"), false);
-
-  const settings = await client.raw("GET", `/v1/canvassing/organizations/${orgId}/branch/default/settings`);
-  assert.equal(settings.statusCode, 403);
-  assert.match(settings.body, /app_flag_disabled/);
+  await saveGlobal(orgId, { data: { app_flags: { platform: { expanded_access: true }, canvassing: { app: false } } } }, { replace: false });
+  const off = await client.raw("GET", `${base}/config`);
+  assert.equal(off.statusCode, 403);
+  assert.match(off.body, /app_flag_disabled/);
 });
 
-test("Standalone canvassing owner can add canvassers and managers", async () => {
+test("old pins become doors and knocks once; the geocoding proxy is gone", async () => {
   const client = createSessionClient();
-  const { orgId } = await registerStandaloneCanvassing(client);
+  const { orgId } = await register(client);
+  const pinDir = path.join(storageRoot, "canvassing", "organizations", orgId.toLowerCase().replace(/[^a-z0-9_-]+/g, "-"), "branches", "default", "pins");
+  await mkdir(pinDir, { recursive: true });
+  await writeFile(path.join(pinDir, "pin_old.json"), JSON.stringify({
+    id: "pin_old", coordinates: { lat: 47.61, lng: -122.33 }, status_id: "follow_up", address: "5 Legacy Lane", platform_project_id: "",
+    contact: { name: "Lee Legacy", phone: "555-111-2222" }, notes: "Old note", created_at: "2026-01-02T03:04:05.000Z", updated_at: "2026-01-03T03:04:05.000Z",
+    status_history: [{ status_id: "new", at: "2026-01-02T03:04:05.000Z" }, { status_id: "no_answer", at: "2026-01-02T04:00:00.000Z" }, { status_id: "follow_up", at: "2026-01-03T03:04:05.000Z", note: "Call back" }]
+  }));
+  const base = `/v1/canvassing/organizations/${orgId}`;
+  const doors = await client.request("GET", `${base}/doors?bbox=47,-123,48,-122`);
+  assert.equal(doors.doors.length, 1);
+  const door = doors.doors[0];
+  assert.deepEqual([door.address, door.outcome_id, door.knock_count], ["5 Legacy Lane", "follow_up", 2]);
+  assert.match(door.notes, /Old note[\s\S]*Lee Legacy/);
+  const detail = await client.request("GET", `${base}/doors/${door.id}`);
+  assert.deepEqual(detail.knocks.map((knock: any) => knock.outcome_id), ["follow_up", "not_home"]);
+  assert.equal((await client.request("GET", `${base}/doors?bbox=47,-123,48,-122`)).doors.length, 1, "read once");
 
-  const created = await client.request("POST", `/v1/canvassing/organizations/${orgId}/branch/default/users`, {
-    name: "Door Rep",
-    email: `door-rep-${Date.now()}@example.test`,
-    role: "canvasser",
-    password: "temporary password"
-  });
-  assert.equal(created.user.role, "canvasser");
-  assert.deepEqual(created.user.roles, ["canvasser"]);
-  assert.equal(created.invite_pending, false);
-
-  const invited = await client.request("POST", `/v1/canvassing/organizations/${orgId}/branch/default/users`, {
-    name: "Canvas Manager",
-    email: `canvas-manager-${Date.now()}@example.test`,
-    role: "canvassing_manager"
-  });
-  assert.equal(invited.user.role, "canvassing_manager");
-  assert.ok(invited.user.roles.includes("canvassing_manager"));
-  assert.equal(invited.invite_pending, true);
-
-  const users = await client.request("GET", `/v1/canvassing/organizations/${orgId}/branch/default/users`);
-  assert.ok(users.users.some((user: any) => user.email === created.user.email));
-  assert.ok(users.users.some((user: any) => user.email === invited.user.email));
+  assert.equal((await createSessionClient().raw("GET", "/v1/canvassing/geocode/reverse?lat=40.7&lng=-74")).statusCode, 401, "no anonymous geocoding");
 });
