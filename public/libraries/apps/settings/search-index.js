@@ -373,16 +373,6 @@ window.FirstMateSettingsIndex = {
       "tab": "AI Agents",
       "view": "",
       "source": "libraries/apps/settings/company.js",
-      "title": "Assistant enabled",
-      "description": "Master switch — when off, the assistant refuses to run for everyone.",
-      "kind": "control",
-      "selector": "[data-assistant-key=\"enabled\"]"
-    },
-    {
-      "section": "assistant",
-      "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
       "title": "Assistant name",
       "description": "",
       "kind": "control",
@@ -413,8 +403,8 @@ window.FirstMateSettingsIndex = {
       "tab": "AI Agents",
       "view": "",
       "source": "libraries/apps/settings/company.js",
-      "title": "Organization instructions",
-      "description": "",
+      "title": "About your company",
+      "description": "Tell the assistant about your business: what you do, where you work, who your customers are and what matters to you.",
       "kind": "control",
       "selector": "[data-assistant-field=\"custom_instructions\"]"
     },

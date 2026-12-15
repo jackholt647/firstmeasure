@@ -214,7 +214,9 @@ async function initializeSchema(db: SqlStore) {
     // instead of reading every schedule of every organization. '' means not worked out yet (due at once).
     ["agent_schedules", "next_fire_at", "TEXT NOT NULL DEFAULT ''"],
     ["agent_threads", "run_token", "TEXT NOT NULL DEFAULT ''"],
-    ["agent_threads", "run_lease_until", "TEXT NOT NULL DEFAULT ''"]
+    ["agent_threads", "run_lease_until", "TEXT NOT NULL DEFAULT ''"],
+    // "About your company" (GP-649): the short version the assistant's prompt carries; the full text stays in instructions.
+    ["assistant_organization_instructions", "summary", "TEXT NOT NULL DEFAULT ''"]
   ];
   for (const [table, column, declaration] of columns) {
     if (db.isPostgres) await db.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${column} ${declaration}`);

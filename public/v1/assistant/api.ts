@@ -448,7 +448,6 @@ export const registerAssistantApi: FastifyPluginAsync = async (app) => {
     const { sdp } = z.object({ sdp: z.string().min(1).max(60000).startsWith("v=0") }).parse(request.body);
     const { thread, messages } = await readThreadForAgent(ASSISTANT_AGENT_ID, orgId, getParam(request.params, "threadId"), ctx.userId);
     const settings = await loadAgentSettings(ASSISTANT_AGENT_ID, orgId, cleanText(thread.branch_id) || ctx.branchId || "default");
-    if (settings.enabled === false) throw forbidden("agent_disabled", "The assistant is turned off for this company.");
     await projectConversationContext(ctx, cleanText(thread.subject_id));
     await channelConversationContext(ctx, cleanText(thread.subject_id));
     await (await import('../integrations/assistant.js')).connectionContext(ctx, cleanText(thread.subject_id));

@@ -188,6 +188,52 @@ test("assistant settings round-trip with normalization", async () => {
   assert.equal((await loadAssistantSettings(orgId, "another_branch")).custom_instructions, "Always call projects 'jobs'.");
 });
 
+test("the assistant cannot be turned off, and About your company reaches the prompt only as a short summary (GP-649)", async () => {
+  const client = createSessionClient();
+  const { orgId } = await register(client);
+  const base = `/v1/assistant/organizations/${orgId}`;
+  const personalization = await import("../assistant/personalization.js");
+  const summarized: string[] = [];
+  personalization.setAboutCompanySummarizerForTests(async (text) => { summarized.push(text); return "Acme Roofing: storm repairs in Austin."; });
+  try {
+    const about = `We are Acme Roofing. ${"We fix storm damage across central Texas. ".repeat(300)}FULL-TEXT-MARKER`;
+    assert.ok(about.length > 4_000, "longer than the old 4,000 character cap");
+    const saved = await client.request("PUT", `${base}/settings`, { settings: { enabled: false, custom_instructions: about } });
+    assert.equal(saved.settings.enabled, true, "a stored or sent enabled:false is ignored");
+    assert.equal(saved.settings.custom_instructions, about, "the full text is kept");
+    assert.equal(summarized.length, 1);
+    const reread = await client.request("GET", `${base}/settings`);
+    assert.equal(reread.settings.enabled, true);
+    assert.equal(reread.settings.custom_instructions, about);
+    assert.doesNotMatch(JSON.stringify(reread), /storm repairs in Austin/, "the summary never reaches the browser");
+    // Saving other settings with the same text keeps the summary rather than making it again.
+    await client.request("PUT", `${base}/settings`, { settings: { custom_instructions: about, allow_notes: false } });
+    assert.equal(summarized.length, 1);
+
+    const thread = await client.request("POST", `${base}/threads`, {});
+    const mock = mockOpenAI([
+      { output: [functionCall("read_about_company", {}, "about_1")] },
+      { output: [functionCall("report_result", { status: "success", summary: "Okay." }, "call_1")] },
+      { output: [messageOutput("Okay.")] }
+    ]);
+    try {
+      const reply = await client.request("POST", `${base}/threads/${thread.thread.id}/messages`, { message: "What do we do?" });
+      assert.notEqual(reply.status, "failed");
+      const prompt = String((mock.calls[0] as any).input[0].content);
+      assert.match(prompt, /## About the organization\n[^\n]*\nAcme Roofing: storm repairs in Austin\./);
+      assert.doesNotMatch(prompt, /FULL-TEXT-MARKER/, "the full text stays out of the prompt");
+      assert.match(JSON.stringify((mock.calls[1] as any).input), /FULL-TEXT-MARKER/, "read_about_company returns the full text");
+    } finally { mock.restore(); }
+
+    // A summary that fails falls back to the start of the text, cut short.
+    personalization.setAboutCompanySummarizerForTests(async () => { throw new Error("down"); });
+    await client.request("PUT", `${base}/settings`, { settings: { custom_instructions: `${about} more` } });
+    const fallback = await personalization.readAboutCompanySummary(orgId);
+    assert.ok(fallback.startsWith("We are Acme Roofing."));
+    assert.ok(fallback.length <= personalization.ABOUT_COMPANY_SUMMARY_MAX_CHARS);
+  } finally { personalization.setAboutCompanySummarizerForTests(null); }
+});
+
 test("assistant answers a lookup question through tools and reports success", async () => {
   const client = createSessionClient();
   const { orgId } = await register(client);
@@ -346,7 +392,8 @@ test("personal instructions and saved memories persist across assistant threads"
   try {
     await client.request("POST", `${base}/threads/${thread.thread.id}/messages`, { message: "What do you remember?" });
     const prompt = String((mock.calls[0] as any).input[0].content);
-    assert.match(prompt, /Organization instructions\nCall projects jobs/);
+    assert.match(prompt, /## About the organization\n[^\n]*read_about_company[^\n]*\nCall projects jobs\./);
+    assert.doesNotMatch(prompt, /Organization instructions/);
     assert.match(prompt, /User interaction instructions\nKeep answers brief/);
     assert.match(prompt, /I prefer morning appointments/);
     assert.match(prompt, /platform_search/);
@@ -869,8 +916,9 @@ test("voice creation uses the existing server key, keeps ownership and CSRF gate
     globalThis.fetch = (async()=>new Response(JSON.stringify({error:{message:"secret-provider-detail"}}),{status:403})) as typeof fetch;
     const denied=await client.raw("POST",url,{sdp:"v=0"});
     assert.equal(denied.statusCode,503);assert.doesNotMatch(denied.body,/secret-provider-detail/);
+    // The assistant cannot be turned off (GP-649): enabled:false is ignored, so voice is not refused for it.
     await client.request("PUT",`/v1/assistant/organizations/${orgId}/settings`,{settings:{enabled:false}});
-    assert.equal((await client.raw("POST",url,{sdp:"v=0"})).statusCode,403);
+    assert.doesNotMatch((await client.raw("POST",url,{sdp:"v=0"})).body,/agent_disabled/);
   } finally {globalThis.fetch=original;}
 });
 
