@@ -153,7 +153,8 @@ test("writing a source's routing: round-trip, changes, a stale revision refused,
   changed.branches[0].then = { entry: "scope", template_id: "sr_sale" };
   const refused = await client.raw("PUT", `${api}/sources/inspect/routing`, changed);
   assert.equal(refused.statusCode, 409);
-  ({ routing } = await client.request("PUT", `${api}/sources/inspect/routing`, { ...changed, split: true }));
+  assert.equal((await client.raw("PUT", `${api}/sources/inspect/routing`, { ...changed, split: ["r_other"] })).statusCode, 409, "split names the rules it splits");
+  ({ routing } = await client.request("PUT", `${api}/sources/inspect/routing`, { ...changed, split: ["r_shared"] }));
   assert.deepEqual(routing.branches.slice(0, 1).map((b: any) => [b.shared, b.then.template_id]), [[false, "sr_sale"]]);
   const rules = (await readIntakeRouting(orgId, "default")).rules as any[];
   assert.deepEqual(rules.find(r => r.id === "r_shared").formula.conditions[0], { id: "condition_1", field: "lead_source.source_id", operator: "in", value: ["mailer"] });

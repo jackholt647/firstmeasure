@@ -111,7 +111,7 @@ export async function readSourceRouting(orgId: string, sourceId: string) {
     branches, default: byDefault,
     english: [`When a new lead arrives from “${label}”:`, ...active.map((branch) => text(branch.english)), active.length ? text(byDefault.english) : text(byDefault.english).replace(/^Otherwise it/, "it")].join(" "),
     // What a branch cannot set yet: who the lead is assigned to and its tags are organization rules on lead.received.
-    unsupported: ["assignee", "tags"]
+    unsupported: ["assignee", "tags"], supports: { assignee: false, tags: false }
   };
 }
 
@@ -126,7 +126,7 @@ export const sourceRoutingInputSchema = z.object({
   /** The source's own default, or null to use the organization's. */
   default: z.object({ then: thenSchema }).passthrough().nullable().optional(),
   /** Change shared rules for this source by giving it its own copy (and taking it out of the shared rule). */
-  split: z.boolean().optional(),
+  split: z.union([z.boolean(), z.array(z.string().trim().min(1).max(200)).max(50)]).optional(),
   expected_revision: z.number().int().min(0)
 }).strict();
 export type SourceRoutingInput = z.infer<typeof sourceRoutingInputSchema>;
@@ -185,6 +185,8 @@ export async function saveSourceRouting(ctx: PlatformAuthContext, sourceId: stri
 
   // Shared rules the source keeps unchanged stay where they are; changed or dropped ones need `split`.
   const keptShared = new Set<string>();
+  // split: true for every shared rule, or the ids of the shared rules to split.
+  const splits = (id: string) => input.split === true || (Array.isArray(input.split) && input.split.includes(id));
   const excludeFrom = new Set<string>();
   // Own rules go right after the kept shared rule before them in the branches' order (null: before the first one).
   const groups = new Map<string | null, JsonObject[]>();
@@ -198,7 +200,7 @@ export async function saveSourceRouting(ctx: PlatformAuthContext, sourceId: stri
       const was = related.get(id)!;
       const unchanged = stable(was.when) === stable(branch.when ?? null) && sameThen(thenOf(current), { entry: branch.then.entry, template_id: text(branch.then.template_id), stage_id: text(branch.then.stage_id) }) && (branch.enabled ?? true) === (current.enabled !== false);
       if (unchanged) { keptShared.add(id); anchor = id; continue; }
-      if (!input.split) throw conflict("routing_rule_shared", `“${text(current.title) || id}” also routes other sources. Save with split to give this source its own copy.`, { rule_id: id });
+      if (!splits(id)) throw conflict("routing_rule_shared", `“${text(current.title) || id}” also routes other sources. Save with split to give this source its own copy.`, { rule_id: id });
       excludeFrom.add(id);
       place(ownRule(branch, newId(`${id}_${sourceId}`)));
       continue;
@@ -206,7 +208,7 @@ export async function saveSourceRouting(ctx: PlatformAuthContext, sourceId: stri
     place(ownRule(branch, current ? id : newId(`${sourceId}_route`)));
   }
   for (const id of sharedIds) if (!keptShared.has(id) && !excludeFrom.has(id)) {
-    if (!input.split) throw conflict("routing_rule_shared", `“${text(read.get(id)!.title) || id}” also routes other sources. Save with split to stop it routing this one.`, { rule_id: id });
+    if (!splits(id)) throw conflict("routing_rule_shared", `“${text(read.get(id)!.title) || id}” also routes other sources. Save with split to stop it routing this one.`, { rule_id: id });
     excludeFrom.add(id);
   }
   // The source's own default keeps its rule's id and words.
