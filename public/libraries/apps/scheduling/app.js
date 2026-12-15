@@ -390,9 +390,12 @@
     .dash-card{background:#fff;border:1px solid rgba(15,23,42,.08);border-radius:18px;overflow:hidden}
     .dash-schedule-card{flex:1;min-height:0;box-sizing:border-box;display:flex;flex-direction:column;background:transparent;border:0;border-radius:0;overflow:hidden}
     .dash-schedule-view{flex:1;min-height:0;min-width:0;overflow:hidden}
-    .dash-schedule-split{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;justify-content:flex-start;gap:8px;overflow:hidden}
-    .dash-schedule-pane{min-height:0;min-width:0;display:flex;flex:0 1 auto;flex-direction:column;overflow:hidden}
-    .dash-schedule-pane-title{flex:0 0 auto;min-height:30px;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;font-size:11px;font-weight:1000;text-transform:uppercase;letter-spacing:.06em;color:#667085;padding:0 0 6px}
+    .dash-schedule-split{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;justify-content:flex-start;gap:0;overflow:hidden}
+    .dash-schedule-pane{min-height:0;min-width:0;display:flex;flex:0 1 auto;flex-direction:column;overflow:hidden;box-sizing:border-box}
+    .dash-schedule-pane-title{flex:0 0 auto;min-height:30px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:11px;font-weight:1000;text-transform:uppercase;letter-spacing:.06em;color:#667085;padding:10px 12px 8px;box-sizing:border-box;flex-wrap:wrap;row-gap:6px}
+    /* GP-637: panes in the Routing split are divided by a rule, and their lane labels line up with the pane title. */
+    .dash-schedule-split>.dash-schedule-pane+.dash-schedule-pane{border-top:1px solid rgba(15,23,42,.10)}
+    .dash-schedule-split:not(.mobile-routing) :is(.prs-resource-corner,.prs-resource-label,.psv-person){padding-left:12px}
     .dash-schedule-pane-heading{display:flex;align-items:baseline;gap:8px;min-width:0}
     .dash-routing-date{color:#101828;font-size:12px;font-weight:1000;letter-spacing:0;text-transform:none;white-space:nowrap}
     .dash-routing-scale{display:inline-flex;align-items:center;gap:2px;padding:2px;border:1px solid rgba(15,23,42,.10);border-radius:9px;background:#fff;text-transform:none;letter-spacing:0}
@@ -899,6 +902,7 @@
       .dash-schedule-split.mobile-routing .dash-schedule-pane{flex:1 1 auto;height:0;min-height:0}
       .dash-schedule-split.mobile-routing .dash-schedule-pane-title{min-height:30px;padding:3px 6px 4px;align-items:center;justify-content:flex-end}
       .dash-schedule-split.mobile-routing .dash-schedule-pane-title>span:first-child{display:none}
+      .dash-schedule-split.mobile-routing .dash-schedule-pane-title.plain{display:none}
       .dash-schedule-split.mobile-routing .dash-routing-scale{border-radius:8px}
       .dash-schedule-split.mobile-routing .dash-routing-scale button{height:23px;padding:0 7px}
       .dash-schedule-split.mobile-routing .prs-resource-scroll{touch-action:pan-x;overscroll-behavior-x:contain}
@@ -9649,13 +9653,42 @@
     }
     return `<div class="dash-routing-placement-dock"><strong>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2e5bd1a487b333","Projects to place") ?? "Projects to place")}</strong><div class="dash-routing-placement-track">${String(tiles.length ? tiles.join('') : `<div class="dash-routing-placement-empty">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_8b9aa12deed5b3","No projects waiting to be placed.") ?? "No projects waiting to be placed.")}</div>`)}</div></div>`;
   }
-  function renderDepartmentRouting(){
-    return `<div class="dash-card dash-schedule-card">${[...schedulingDepartments().filter(d=>!['sales','production'].includes(d.id)),{id:'other',label:departmentFiltersOffered()?'No department':(globalThis.PlatformLanguage?.text("scheduling","m_4a04382820d2e1","Other") ?? "Other")}].filter(d=>departmentVisible(d.id)).map(d=>`<section class="dash-routing-pane"><h3>${escapeHtml(d.label)}</h3><div data-department-routing="${escapeHtml(d.id)}" data-patch-opaque></div></section>`).join('')}</div>`;
+  // GP-637: departments other than Sales and Production (and work with no
+  // department) get a pane of their own in the Routing split, drawn like the
+  // Production pane (one lane per assignee, by day), only while they have
+  // scheduled work in the days the pane shows. An empty department draws
+  // nothing: no stray calendar under the split.
+  const DEPARTMENT_ROUTING_PAST_DAYS = 7;
+  const DEPARTMENT_ROUTING_DAYS = 30;
+  function departmentRoutingEvents(department){
+    const start = startOfDay(addDays(anchorDate, -DEPARTMENT_ROUTING_PAST_DAYS));
+    const end = addDays(start, DEPARTMENT_ROUTING_DAYS);
+    return allEvents.filter((event) => {
+      if (!eventIsScheduled(event)) return false;
+      const departments = eventDepartments(event);
+      if (department === 'other' ? departments.length : !departments.includes(department)) return false;
+      const from = validDate(eventStart(event));
+      const to = validDate(eventEnd(event)) || from;
+      return !!from && from < end && to >= start;
+    });
+  }
+  function departmentRoutingPanes(){
+    if (crewMode) return [];
+    const otherLabel = departmentFiltersOffered() ? (globalThis.PlatformLanguage?.text("scheduling","m_1219b46c201c34","No department") ?? "No department") : (globalThis.PlatformLanguage?.text("scheduling","m_4a04382820d2e1","Other") ?? "Other");
+    return [...schedulingDepartments().filter((d) => !['sales','production'].includes(d.id)), { id:'other', label:otherLabel }]
+      .filter((d) => departmentVisible(d.id) && departmentRoutingEvents(d.id).length)
+      .map((d) => ({ id:`department:${d.id}`, department:d.id, label:d.label }));
+  }
+  function departmentRoutingPane(pane){
+    return `<div class="dash-schedule-pane" data-routing-pane="${escapeHtml(pane.id)}">
+      <div class="dash-schedule-pane-title plain"><span class="dash-schedule-pane-heading"><span>${escapeHtml(pane.label)}</span></span></div>
+      <div class="dash-schedule-view" data-department-routing="${escapeHtml(pane.department)}" data-patch-opaque></div>
+    </div>`;
   }
   function mountDepartmentRouting(){
     rootEl.querySelectorAll('[data-department-routing]').forEach(mount=>{
       const department=mount.dataset.departmentRouting;
-      const events=allEvents.filter(event=>eventIsScheduled(event)&&(department==='other'?!eventDepartments(event).length:eventDepartments(event).includes(department)));
+      const events=departmentRoutingEvents(department);
       const resources=new Map();const lanes=[];
       events.forEach(event=>{
         const refs=Array.isArray(event.resource_refs)&&event.resource_refs.length?event.resource_refs:((event.assigned_user_ids||[]).map(id=>({kind:'organization_user',id,name:id})));
@@ -9663,27 +9696,31 @@
         if(!assignments.length)lanes.push(event);
         assignments.forEach(ref=>{const id=`${ref.kind}:${ref.id}`;resources.set(id,{id,name:ref.name||ref.id});lanes.push({...event,__departmentLane:id});});
       });
-      window.PlatformScheduleView?.renderProjectRangeScheduler?.(mount,{Scheduling:window.PlatformScheduling,config:schedulingConfig,events:lanes,resources:[...resources.values()],date:anchorDate,mode:'week',dayCount:30,pastDays:7,showToolbar:false,allowCreate:false,allowEdit:false,resourceIdForItem:event=>event.__departmentLane||'',unassignedLabel:'Unassigned',onEventClick:(event,meta)=>openPlacedCalendarEvent(allEvents.find(e=>e.id===event.id)||event,meta)});
+      const render=window.PlatformScheduleView?.renderResourceDayScheduler||window.PlatformScheduleView?.renderProjectRangeScheduler;
+      render?.(mount,{Scheduling:window.PlatformScheduling,config:schedulingConfig,events:lanes,resources:[...resources.values()],date:anchorDate,mode:'week',dayCount:DEPARTMENT_ROUTING_DAYS,pastDays:DEPARTMENT_ROUTING_PAST_DAYS,smartScroll:false,showToolbar:false,allowCreate:false,allowEdit:false,resourceIdForItem:event=>event.__departmentLane||'',resourceLabel:workResourceLabel(),resourceHeader:workResourceLabel(),unassignedLabel:'Unassigned',mobileResourceRows:isMobileScheduleLayout(),mobileCompactResourceHeaders:isMobileScheduleLayout(),onEventClick:(event,meta)=>openPlacedCalendarEvent(allEvents.find(e=>e.id===event.id)||event,meta)});
     });
   }
   function renderAppointmentSchedule(){
-    const additionalDepartments=renderDepartmentRouting();
+    const departmentPanes = departmentRoutingPanes();
     const availablePanes = [
       showSalesSchedule ? { id:'sales', label:(globalThis.PlatformLanguage?.text("scheduling","m_2680c31facb03d","Sales") ?? "Sales"), mount:'dashScheduleViewSales', scale:salesRoutingScale } : null,
-      showProductionSchedule ? { id:'production', label:(globalThis.PlatformLanguage?.text("scheduling","m_c2e6380e130020","Production") ?? "Production"), mount:'dashScheduleViewProduction', scale:productionRoutingScale } : null
+      showProductionSchedule ? { id:'production', label:(globalThis.PlatformLanguage?.text("scheduling","m_c2e6380e130020","Production") ?? "Production"), mount:'dashScheduleViewProduction', scale:productionRoutingScale } : null,
+      ...departmentPanes
     ].filter(Boolean);
+    const paneHtml = (pane) => pane.department ? departmentRoutingPane(pane) : routingPane(pane.label, pane.mount, pane.scale);
     if (!availablePanes.length) {
-      return additionalDepartments;
+      return '<div class="dash-card dash-schedule-card"></div>';
     }
     if (!isMobileScheduleLayout()) {
-      return `<div class="dash-card dash-schedule-card">${placementBannerHtml('routing')}<div class="dash-schedule-split">${availablePanes.map((pane) => routingPane(pane.label, pane.mount, pane.scale)).join('')}</div></div>${additionalDepartments}`;
+      return `<div class="dash-card dash-schedule-card">${placementBannerHtml('routing')}<div class="dash-schedule-split">${availablePanes.map(paneHtml).join('')}</div></div>`;
     }
     if (!availablePanes.some((pane) => pane.id === mobileRoutingPane)) {
       mobileRoutingPane = availablePanes.some((pane) => pane.id === scheduleMode) ? scheduleMode : availablePanes[0].id;
     }
     const activePane = availablePanes.find((pane) => pane.id === mobileRoutingPane) || availablePanes[0];
-    const tabs = ("<div class=\"dash-routing-tabs\" role=\"tablist\" aria-label=\"" + (globalThis.PlatformLanguage?.text("scheduling","m_584e2a4849003b","Routing schedule") ?? "Routing schedule") + "\">" + String(availablePanes.map((pane) => `<button type="button" class="dash-routing-tab ${pane.id === activePane.id ? 'active' : ''}" data-mobile-routing-pane="${pane.id}" role="tab" aria-selected="${pane.id === activePane.id ? 'true' : 'false'}">${escapeHtml(pane.label)}</button>`).join('')) + "</div>");
-    return `<div class="dash-card dash-schedule-card">${tabs}${placementBannerHtml('routing')}<div class="dash-schedule-split mobile-routing">${routingPane(activePane.label, activePane.mount, activePane.scale)}</div>${renderMobileRoutingPlacementDock(activePane.id)}</div>${additionalDepartments}`;
+    const tabs = ("<div class=\"dash-routing-tabs\" role=\"tablist\" aria-label=\"" + (globalThis.PlatformLanguage?.text("scheduling","m_584e2a4849003b","Routing schedule") ?? "Routing schedule") + "\">" + String(availablePanes.map((pane) => `<button type="button" class="dash-routing-tab ${pane.id === activePane.id ? 'active' : ''}" data-mobile-routing-pane="${escapeHtml(pane.id)}" role="tab" aria-selected="${pane.id === activePane.id ? 'true' : 'false'}">${escapeHtml(pane.label)}</button>`).join('')) + "</div>");
+    const dock = activePane.department ? '' : renderMobileRoutingPlacementDock(activePane.id);
+    return `<div class="dash-card dash-schedule-card">${tabs}${placementBannerHtml('routing')}<div class="dash-schedule-split mobile-routing">${paneHtml(activePane)}</div>${dock}</div>`;
   }
   function renderEventCalendarShell(){
     return `<div class="dash-card dash-schedule-card">${placementBannerHtml('calendar')}<div id="dashEventCalendarView" class="dash-schedule-view" data-patch-opaque></div></div>`;
@@ -9953,7 +9990,7 @@
     if (isMobileScheduleLayout() && split.classList.contains('mobile-routing')) return;
     const available = split.clientHeight;
     if (!available) return;
-    const gap = panes.length > 1 ? 8 * (panes.length - 1) : 0;
+    const gap = panes.length > 1 ? (parseFloat(getComputedStyle(split).rowGap) || 0) * (panes.length - 1) : 0;
     const usableHeight = Math.max(0, available - gap);
     const desiredHeights = panes.map((pane) => {
       const title = pane.querySelector('.dash-schedule-pane-title');
@@ -11898,7 +11935,7 @@
     };
     document.addEventListener('pointerdown', bind._mobileControlsDocHandler, true);
     bound.all('[data-mobile-routing-pane]').forEach((btn) => btn.addEventListener('click', () => {
-      const nextPane = btn.dataset.mobileRoutingPane === 'production' ? 'production' : 'sales';
+      const nextPane = clean(btn.dataset.mobileRoutingPane) || 'sales';
       if (nextPane === mobileRoutingPane) return;
       mobileRoutingPane = nextPane;
       resetScheduleScrollPersistence();
