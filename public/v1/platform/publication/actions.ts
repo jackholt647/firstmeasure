@@ -9,6 +9,7 @@ import { authorizePublication, requireClientGrant } from "./context.js";
 import { actionExposure } from "./exposure.js";
 import { contentHash, jsonClone, validateJson } from "./validation.js";
 import { publishedActionPermission } from "./permission-bundles.js";
+import { redactSensitive, redactsSensitive } from "./sensitive.js";
 
 export type ActionDefinition = {
   id: string; version: string; implementation: string; domain: string; description: string;
@@ -107,6 +108,13 @@ export async function authorizeActionResult(ctx: PublicationContext, ref: Action
   if (def.effect === "read" || def.effect === "compute") await authorizePublication(ctx, ref.target, def.policy, def.id);
 }
 
+/** An action result as an outside connection receives it: sensitive output fields removed and named (sensitive.ts). */
+function withheldFor<T extends { value: unknown }>(ctx: PublicationContext, schema: JsonSchema, result: T): T & { withheld?: string[] } {
+  if (!redactsSensitive(ctx)) return result;
+  const redacted = redactSensitive(schema, result.value);
+  return redacted.withheld.length ? { ...result, value: redacted.value, withheld: redacted.withheld } : result;
+}
+
 export async function invokeAction(ctx: PublicationContext, ref: ActionRef, input: unknown, options: InvocationOptions = {}) {
   if (ref.action.startsWith('external.')) await (await import('../../integrations/publication.js')).loadConnectionPublications(ctx.organizationId);
   const def = definitions.get(`${ref.action}@${ref.version || latest.get(ref.action)}`);
@@ -130,7 +138,7 @@ export async function invokeAction(ctx: PublicationContext, ref: ActionRef, inpu
       const previous = await store.prepare("SELECT * FROM publication_action_receipts WHERE id=? AND organization_id=?").get(receiptId, ctx.organizationId);
       if (!previous || previous.request_hash !== requestHash) throw conflict("action_idempotency_conflict", "This idempotency key was already used with different input.");
       if (previous.state !== "succeeded") throw conflict("action_outcome_uncertain", "This operation is running or its outcome requires reconciliation; it will not be repeated automatically.");
-      return { value: JSON.parse(String(previous.result_json)), receipt: { id: receiptId, status: "succeeded" as const, replayed: true, action: def.id, version: def.version, implementation: def.implementation } };
+      return withheldFor(ctx, def.outputSchema, { value: JSON.parse(String(previous.result_json)), receipt: { id: receiptId, status: "succeeded" as const, replayed: true, action: def.id, version: def.version, implementation: def.implementation } });
     }
   }
   try {
@@ -138,7 +146,8 @@ export async function invokeAction(ctx: PublicationContext, ref: ActionRef, inpu
     const value = jsonClone((await withChangeSource({ kind: changeKindForExecution(ctx.executionKind), action: def.id, invocation_id: receiptId, ...(ctx.auth?.userId ? { user_id: ctx.auth.userId } : {}), ...(ctx.app ? { tool: `app:${ctx.app.appId}` } : {}), ...(ctx.client ? { tool: `client:${ctx.client.connectionId}` } : {}) }, async () => def.execute(ctx, ref.target, clean as Record<string, unknown>, { receiptId, ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}) }))) ?? null);
     validateJson(def.outputSchema, value, "action output");
     if (store) await store.prepare("UPDATE publication_action_receipts SET state='succeeded',result_json=?,updated_at=? WHERE id=?").run(JSON.stringify(value), new Date().toISOString(), receiptId);
-    return { value, receipt: { id: receiptId, status: "succeeded" as const, replayed: false, action: def.id, version: def.version, implementation: def.implementation } };
+    // The receipt keeps the whole output; only what leaves for an outside connection loses its sensitive fields.
+    return withheldFor(ctx, def.outputSchema, { value, receipt: { id: receiptId, status: "succeeded" as const, replayed: false, action: def.id, version: def.version, implementation: def.implementation } });
   } catch (error) {
     // A thrown error does not prove the effect did not happen (provider timeout, lost DB response).
     if (store) await store.prepare("UPDATE publication_action_receipts SET state='uncertain',updated_at=? WHERE id=?").run(new Date().toISOString(), receiptId).catch(() => undefined);
