@@ -50,11 +50,33 @@ test('names stay on one line and shrink to fit, never broken mid-word (GP-473)',
   for (const line of core.split('\n').filter((l) => l.includes('.fm-advanced-app-open strong'))) assert.doesNotMatch(line, /overflow-wrap:anywhere/);
   // One fit pass for both layouts, measured together after one reset.
   assert.equal(core.match(/fitAppLabels\(labelSize\);/g)?.length, 2, 'phone and desktop both fit their labels');
-  assert.match(core, /const measured = labels\.map\(\(label\) => \[label\.scrollWidth, label\.clientWidth\]\);/);
+  // Measured unclamped, to the fraction of a pixel, against the room its
+  // button has: a name a fraction too wide was cut to "Communicatio…" (GP-674).
+  assert.match(core, /label\.classList\.add\('is-measuring'\)/);
+  assert.match(core, /return \[label\.getBoundingClientRect\(\)\.width, Math\.max\(0, room\)\];/);
+  assert.match(core, /\.fm-advanced-app-open strong\.is-measuring\{max-width:none;overflow:visible;text-overflow:clip\}/);
+  assert.doesNotMatch(core, /natural <= room \+ 1\)/);
   // Several words that would need a font below the floor wrap at a space.
   assert.match(core, /\.fm-advanced-app-open strong\.is-wrapped\{[^}]*white-space:normal/);
 });
 
 test('a closed sub-view list adds no blank space under the last row', () => {
   assert.ok(compactLines(pins).some((line) => /:not\(\.is-expanded\):not\(:has\(:focus-visible\)\) \.fm-advanced-app-subviews\{top:auto;bottom:0\}/.test(line)));
+});
+
+// GP-674: on a phone (no hover) every tile that can be pinned shows its pin,
+// the name and chevron are centred together, and the chevron is a button a
+// finger can hit that opens the app's list; the list stays on screen.
+test('phones show every pin, centre the name and give the chevron a finger-sized target (GP-674)', () => {
+  assert.ok(compactLines(core).some((line) => /\.is-compact \.fm-advanced-app-tile\.is-unpinned>\.fm-advanced-app-pin\{visibility:visible;opacity:1;pointer-events:auto/.test(line)), 'unpinned pin shown on phones');
+  assert.match(core, /@media\(hover:none\)\{\.fm-advanced-apps-overlay \.fm-advanced-app-tile\.is-unpinned>\.fm-advanced-app-pin\{visibility:visible/);
+  const tile = compactLines(pins).find((line) => line.includes('.is-compact .fm-advanced-app-tile.has-subviews{'));
+  assert.match(tile || '', /justify-content:center/, 'name and chevron centred, not pushed to the right edge');
+  const toggle = compactLines(pins).find((line) => line.includes('.is-compact .fm-advanced-app-subviews-toggle{'));
+  assert.match(toggle || '', /width:20px;height:20px/);
+  const target = compactLines(pins).find((line) => line.includes('.is-compact .fm-advanced-app-subviews-toggle:after{'));
+  const [top, right, bottom, left] = (target?.match(/inset:(-?\d+)px (-?\d+)px (-?\d+)px (-?\d+)px/) || []).slice(1).map(Number);
+  assert.ok(20 - left - right >= 44 && 20 - top - bottom >= 44, `chevron target at least 44px square (${target})`);
+  assert.match(pins, /--fm-subviews-shift/);
+  assert.match(pins, /A tap anywhere else closes an open list/);
 });
