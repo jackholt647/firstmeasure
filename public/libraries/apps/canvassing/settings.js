@@ -43,7 +43,10 @@
       .map((outcome) => ({ ...outcome, tags: Array.isArray(outcome.tags) ? outcome.tags.slice() : [], _k: String(++seq) }));
     const rowOf = (key) => rows.find((row) => row._k === key) || null;
     let types = null;   // the appointment types once read: [{ id, label }]
+    // The types a rep may book at a door, as the server resolved them: the ones picked, or (never saved) the sales types
+    // (GP-661). Picked is allowed; every type picked is every type.
     const chosenTypes = new Set(Array.isArray(ctx.appointmentTypeIds) ? ctx.appointmentTypeIds : []);
+    const typesTip = () => T('m_e29dcce7616577', 'The appointment types a rep can book from a door. New companies start with their sales appointments.');
     let menu = null;    // { kind, key, el }
     let drag = null;
 
@@ -88,8 +91,7 @@
           <ol class="cv-oe-list" data-cv-oe-list>${rows.map(rowHtml).join('')}</ol>
           <button type="button" class="cv-btn cv-oe-add" data-cv-add><i class="fas fa-plus" aria-hidden="true"></i>${esc(T('m_5f980c8e0a1ee8', 'Add outcome'))}</button>
           <section class="cv-oe-appts" data-cv-appts>
-            <h3 class="cv-h">${esc(T('m_a49ad366b259b0', 'Appointments at the door'))}</h3>
-            <p class="cv-meta">${esc(T('m_73615b1a3c7bb3', 'The types a rep can book from a door. None picked: every type.'))}</p>
+            <h3 class="cv-h cv-oe-appts-h">${esc(T('m_a49ad366b259b0', 'Appointments at the door'))}<button type="button" class="cv-icon-btn cv-oe-tip" data-cv-types-tip data-fm-tooltip="${esc(typesTip())}" aria-label="${esc(typesTip())}"><i class="fas fa-circle-info" aria-hidden="true"></i></button></h3>
             <div data-cv-types>${typesHtml()}</div>
           </section>
           <div class="cv-row-actions cv-oe-actions">
@@ -279,9 +281,13 @@
       }
       const opener = target.closest('[data-cv-menu-open]');
       if (opener) { openMenu(opener.dataset.cvMenuOpen, opener); return; }
+      // Touch has no hover: a tap on the info mark shows its tip (the shared tooltip).
+      const tip = target.closest('[data-cv-types-tip]');
+      if (tip) { window.PlatformUI?.showTooltip?.(tip, { force: true }); return; }
       const type = target.closest('[data-cv-type]');
       if (type) {
         const id = type.dataset.cvType;
+        body.querySelector('[data-cv-types-note]')?.remove();
         if (chosenTypes.has(id)) chosenTypes.delete(id); else chosenTypes.add(id);
         type.setAttribute('aria-pressed', String(chosenTypes.has(id)));
         return;
@@ -344,6 +350,13 @@
     const onSubmit = (event) => {
       event.preventDefault();
       closeMenu();
+      // At least one type stays bookable at a door (the server refuses none).
+      if (types && !types.some((type) => chosenTypes.has(type.id))) {
+        const host = body.querySelector('[data-cv-types]');
+        if (host && !host.querySelector('[data-cv-types-note]')) host.insertAdjacentHTML('beforeend', `<p class="cv-meta cv-oe-types-note" data-cv-types-note role="alert">${esc(T('m_d33da0f65b1567', 'Pick at least one appointment type.'))}</p>`);
+        host?.scrollIntoView?.({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+        return;
+      }
       const taken = new Set(rows.filter((row) => !row._new).map((row) => row.id));
       const outcomes = rows.filter((row) => String(row.label || '').trim()).map((row, index) => {
         const { _new, _k, ...clean } = row;

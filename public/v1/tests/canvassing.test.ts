@@ -322,10 +322,20 @@ test("outcomes are data: a branch's own list, never removing one knocks use", as
   const tagged = await client.request("PUT", `${base}/config`, { outcomes: own.outcomes.map((outcome: any) => outcome.id === "door_hanger" ? { ...outcome, tags: [" Flyer ", "flyer", "Gate"] } : outcome) });
   assert.deepEqual(tagged.outcomes.find((outcome: any) => outcome.id === "door_hanger").tags, ["flyer", "Gate"], "an outcome keeps its own tags, once each");
   assert.equal((await client.raw("PUT", `${base}/config`, { outcomes: own.outcomes.map((outcome: any) => ({ ...outcome, tags: ["x".repeat(31)] })) })).statusCode, 400);
+  // Never picked: the branch's sales appointment types (the default catalog's `sales`), marked as the default (GP-661).
+  const fresh = (await client.request("GET", `${base}/config`)).settings;
+  assert.deepEqual([fresh.appointment_type_ids, fresh.appointment_types_default], [["sales"], true], "the default is the sales types");
   const typed = await client.request("PUT", `${base}/config`, { appointment_type_ids: ["sales_appointment", "sales_appointment", "bad id!"] });
   assert.deepEqual(typed.settings.appointment_type_ids, ["sales_appointment"], "the types a rep may book at a door, once each");
+  assert.equal(typed.settings.appointment_types_default, false);
   assert.equal(typed.own_outcomes, true, "saving the types keeps the branch's own outcomes");
-  assert.deepEqual((await client.request("PUT", `${base}/config`, { appointment_type_ids: [] })).settings.appointment_type_ids, [], "none listed: every type");
+  const every = await client.request("PUT", `${base}/config`, { appointment_type_ids: ["sales", "production"] });
+  assert.deepEqual(every.settings.appointment_type_ids, ["sales", "production"], "every type picked is kept as picked");
+  const none = await client.raw("PUT", `${base}/config`, { appointment_type_ids: [] });
+  assert.equal(none.statusCode, 400, "a door always has a type to book");
+  assert.match(none.body, /appointment_types_required/);
+  const reset = (await client.request("PUT", `${base}/config`, { appointment_type_ids: null })).settings;
+  assert.deepEqual([reset.appointment_type_ids, reset.appointment_types_default], [["sales"], true], "null goes back to the default");
   const back = await client.request("PUT", `${base}/config`, { outcomes: null });
   assert.equal(back.own_outcomes, false);
 });
