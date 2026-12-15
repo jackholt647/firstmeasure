@@ -185,13 +185,14 @@
 /* Insertion points between and beside widgets */
 .fmd-gaps{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:6}
 .fmd-gap{position:absolute;pointer-events:auto;display:flex;align-items:center;justify-content:center;border:0;padding:0;background:none;cursor:copy}
-.fmd-gap::before{content:"";position:absolute;z-index:0;translate:var(--fmd-dx,0px) var(--fmd-dy,0px);border-radius:3px;background:var(--fmd-accent);opacity:0;transition:opacity .14s ease-out,transform .18s cubic-bezier(.2,.8,.2,1)}
+.fmd-gap::before{content:"";position:absolute;z-index:0;pointer-events:none;translate:var(--fmd-dx,0px) var(--fmd-dy,0px);border-radius:3px;background:var(--fmd-accent);opacity:0;transition:opacity .14s ease-out,transform .18s cubic-bezier(.2,.8,.2,1)}
 .fmd-gap.is-v::before{width:3px;top:6px;bottom:6px;left:calc(50% - 1.5px);transform:scaleY(.2)}
 .fmd-gap.is-h::before{height:3px;left:6px;right:6px;top:calc(50% - 1.5px);transform:scaleX(.2)}
 /* The + sits on its line, centred and drawn above it (a ring parts the two); at an outer edge both move inward together. */
-.fmd-gap>span{position:relative;z-index:1;translate:var(--fmd-dx,0px) var(--fmd-dy,0px);width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:99px;background:var(--fmd-accent);color:var(--on-primary,#fff);font-size:11px;box-shadow:0 0 0 2px var(--fm-surface,#fff),0 0 0 3px rgba(16,24,40,.1);opacity:0;transform:scale(.6);transition:opacity .14s ease-out,transform .18s cubic-bezier(.2,.8,.2,1)}
+.fmd-gap>span{position:relative;z-index:1;pointer-events:none;translate:var(--fmd-dx,0px) var(--fmd-dy,0px);width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:99px;background:var(--fmd-accent);color:var(--on-primary,#fff);font-size:11px;box-shadow:0 0 0 2px var(--fm-surface,#fff),0 0 0 3px rgba(16,24,40,.1);opacity:0;transform:scale(.6);transition:opacity .14s ease-out,transform .18s cubic-bezier(.2,.8,.2,1)}
 .fmd-gap:hover::before,.fmd-gap:focus-visible::before,.fmd-gap.is-on::before{opacity:1;transform:none}
-.fmd-gap:hover>span,.fmd-gap:focus-visible>span,.fmd-gap.is-on>span{opacity:1;transform:none}
+.fmd-gap:hover>span,.fmd-gap:focus-visible>span,.fmd-gap.is-on>span{opacity:1;transform:none;pointer-events:auto}
+/* Hidden, a + moved in from an edge lies over the widget (its resize edge): it takes the pointer only while shown. */
 .fmd-gap:focus-visible{outline:none}
 .fmd.is-busy .fmd-gaps{display:none}
 /* The widget library */
@@ -617,8 +618,9 @@
       if (list.length >= max) { gapsLayer.replaceChildren(); return; }
       const rows = pack(list, band), out = [];
       const pad = 14;
-      // Where the layout puts the tiles (offsets), never where an animation draws them this frame.
-      const boxes = rows.map((row) => row.items.map((it) => { const t = instances.get(it.widget.id)?.tile; return { it, r: t && slot(t) }; }).filter((x) => x.r));
+      // Where the layout puts the tiles: their exact boxes, or while one eases to its place, its layout offsets (whole
+      // pixels), never where the animation draws it this frame.
+      const boxes = rows.map((row) => row.items.map((it) => { const t = instances.get(it.widget.id)?.tile; return { it, r: t && (t._morph ? slot(t) : t.getBoundingClientRect()) }; }).filter((x) => x.r));
       const gridBox = grid.getBoundingClientRect();
       boxes.forEach((row, ri) => {
         if (!row.length) return;

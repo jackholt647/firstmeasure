@@ -217,9 +217,12 @@ test('edit mode: the + of every gap is whole inside the dashboard, and a removal
     const cx = c.left + c.width / 2, cy = c.top + c.height / 2, h = g.classList.contains('is-h');
     const onLine = h ? [cx + 8, line.y] : [line.x, cy + 8];
     const hit = (x, y) => { const e = document.elementFromPoint(x, y); return !!e && sp.contains(e); };
+    const out = { gap: g.dataset.fmdGap + g.dataset.fmdGapMode, centred: Math.abs(cx - line.x) < 1 && Math.abs(cy - line.y) < 1, centre: hit(cx, cy), line: hit(...onLine) };
     g.classList.remove('is-on'); sp.style.transition = '';
-    return { gap: g.dataset.fmdGap + g.dataset.fmdGapMode, centred: Math.abs(cx - line.x) < 1 && Math.abs(cy - line.y) < 1, centre: hit(cx, cy), line: hit(...onLine) };
-  }).filter((x) => !(x.centred && x.centre && x.line)));
+    // Hidden, it never takes the pointer from what is under it (a widget's resize edge).
+    out.hidden = !hit(cx, cy) || g.contains(document.elementFromPoint(cx, cy)) && !sp.contains(document.elementFromPoint(cx, cy));
+    return out;
+  }).filter((x) => !(x.centred && x.centre && x.line && x.hidden)));
   assert.deepEqual(painted, [], 'every + sits centred on its line and paints above it');
   // Remove w3: w1 grows into its row, eased (scaled from its old box, its contents scaled back), and then nothing runs.
   const before = await page.$eval('[data-fmd-widget="w1"]', (t) => t.offsetHeight);
