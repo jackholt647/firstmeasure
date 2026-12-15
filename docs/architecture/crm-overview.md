@@ -498,6 +498,22 @@ be affected the person is asked "Also apply to the N leads already in this pipel
 answer is sent as `apply_to_existing`. The automation editor asks the same question for its own saves. After any save
 the map is read again (`ctx.reloadMap`) and the boards glide to their new places.
 
+### Phone layout
+
+Jack, 2026-12-15. When the Pipeline widget itself is narrower than 560 px (its own width, measured, with 16 px of
+hysteresis; never the screen's), the boards run **down the page**: nothing scrolls sideways and nothing scrolls inside
+the widget, which asks the dashboard for its whole height (the page scrolls).
+- **Sources** are one panel at the top, grouped by where they go (the collapsed form's grouping, drawn larger), each
+  group a two-column list; one arrow per group into the stage it feeds.
+- Each **stage column** is a row; boards that stand side by side (parallel stages, Signed beside Lost, the hand-offs)
+  are tiled at most three a row in as few rows as can be, as even as can be (4: 2+2; 7: 3+2+2).
+- Boards with no automations (Lost, hand-offs, an empty stage outside edit mode) are **thin**: name, count and ».
+- Arrows run **top to bottom**: between two rows the lines merge into one bus and split to each board below,
+  arrowheads in the destination's colour; rows a set of boards was tiled onto are reached by a spine in the left
+  margin. An opened hand-off's level follows below its seam, its line dashed.
+- Cards, the edit panels and the dashboard's ⋯ menu open as **bottom trays** (`FirstMateDashboard.popover`'s
+  `tray`, decided from the container's width). Open hand-offs (right/below) is not offered: below is the only way.
+
 ## Stage transitions (inventory)
 
 Each inventory entry gains a derived, optional `moves`:

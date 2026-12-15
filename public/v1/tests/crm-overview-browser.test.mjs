@@ -19,8 +19,9 @@ let app = null, storageRoot = '', session = null, orgId = '', userId = '';
 let bigCounts = false;
 /** How many lead sources the boards' map carries (withHandoffs), and what they add up to. */
 let SOURCE_COUNT = 8, sourceTotal = 0;
-/** Edit mode in the harness's map: `editable`, two parallel stages, stages the stubbed stage writer added; its calls. */
-const EDIT = { editable: false, parallel: false, added: [], calls: [] };
+/** Edit mode in the harness's map: `editable`, two parallel stages, stages the stubbed stage writer added; its calls.
+ * handoffs: how many hand-off boards the sales pipeline has (3 without extra exits). */
+const EDIT = { editable: false, parallel: false, added: [], calls: [], handoffs: 3 };
 /**
  * The Pipeline widget's "Open hand-offs" choice, through its ⋯ menu (a section like Style and Size); returns the
  * section's items as [label, hint].
@@ -159,6 +160,7 @@ function withHandoffs(raw) {
   });
   scope.exits.push({ from: scope.stages[scope.stages.length - 1].id, to: { kind: 'pipeline', id: 'test_install', label: 'Starts “Install”' }, refs: [], label: 'Starts Install' });
   scope.exits.push({ from: scope.stages[0].id, to: { kind: 'pipeline', id: 'test_service', label: 'Starts “Service”' }, refs: [], label: 'Starts Service' });
+  for (let i = 3; i < EDIT.handoffs; i++) scope.exits.push({ from: scope.stages[scope.stages.length - 1].id, to: { kind: 'pipeline', id: `test_extra${i}`, label: `Starts “Extra ${i}”` }, refs: [], label: `Starts Extra ${i}` });
   // The Lost lane (the server half is tests/crm-map.test.ts): an automated "lost" exit, which the lane replaces as a
   // pill, and the last 30 days' losses by stage. Used as the server sends it once it does.
   scope.exits.push({ from: scope.stages[0].id, to: { kind: 'lost', label: 'Lost' }, refs: ['test:marks-lost'], label: 'Lost' });
@@ -773,13 +775,12 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
     await page.locator(`${TILE} [data-ov-expand="0|pipeline:test_install"]`).click();
     await page.waitForTimeout(700);
 
-    // Narrow (a phone): the widget draws the compact tiles.
+    // Narrow (a phone): the boards run down the page (the phone layout; its own test below).
     await page.setViewportSize({ width: 460, height: 900 });
-    await page.waitForSelector(`${TILE} .crm-ov-stage`, { timeout: 5000 });
+    await page.waitForSelector(`${TILE} .crm-ov-phone`, { timeout: 5000 });
     await page.waitForTimeout(600);
-    const narrow = await report();
-    assert.deepEqual([narrow.tiles > 0, narrow.narrowest === Infinity || Number.isNaN(narrow.narrowest) || narrow.narrowest >= 150, narrow.sideways <= 1], [true, true, true], `narrow: ${JSON.stringify(narrow)}`);
-    await shotTile(page, 'boards-900-tiles');
+    assert.equal(await page.locator(`${TILE}`).evaluate((t) => t.scrollWidth - t.clientWidth), 0, 'narrow: nothing sideways');
+    await shotTile(page, 'boards-900-phone');
     // Wide again: boards.
     await page.setViewportSize({ width: 2000, height: 1150 });
     await page.waitForSelector(`${TILE} .crm-ov-bd`, { timeout: 5000 });
@@ -855,6 +856,68 @@ test('the pipeline boards: edit mode', async () => {
     assert.ok((await menuLabels(page)).includes('Edit pipeline'), 'and on again from the menu');
     assert.deepEqual(errors, []);
   } finally { Object.assign(EDIT, { editable: false, parallel: false, added: [], calls: [] }); await browser.close(); }
+});
+
+// The phone layout (a widget under 560 px wide): one column down the page, nothing sideways and nothing scrolling inside
+// the widget; sources one grouped panel; parallel boards tiled at most three a row in as few rows as can be; cards as
+// trays.
+test('the pipeline boards: the phone layout', async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+  const TILE = '.fmd-tile[data-kind="pipeline"]';
+  try {
+    for (const n of [3, 4, 7]) {
+      EDIT.handoffs = n;
+      const { page, errors } = await openPage(browser, { width: 375, height: 812 }, HARNESS, { boards: true });
+      await pickView(page, 'Pipeline');
+      await page.waitForSelector('.crm-board');
+      await settle(page);
+      await page.locator('.crm-head [data-layout="overview"]').click();
+      await page.waitForSelector(`${TILE} .crm-ov-phone`, { timeout: 20000 });
+      await settle(page);
+      await page.waitForTimeout(700);
+      const got = await page.evaluate((T) => {
+        const t = document.querySelector(T), body = t.querySelector('.fmd-body') || t, phone = t.querySelector('.crm-ov-phone');
+        const rows = [...phone.querySelectorAll('.crm-ov-prow')].filter((r) => r.querySelector('.crm-ov-bd.is-pipeline')).map((r) => r.querySelectorAll(':scope > .crm-ov-bd').length);
+        const items = [...phone.querySelectorAll('.crm-ov-psrc [data-ov-count]')];
+        const boards = [...phone.querySelectorAll('.crm-ov-bd')].map((b) => b.getBoundingClientRect());
+        return {
+          page: document.documentElement.scrollWidth - innerWidth, tile: t.scrollWidth - t.clientWidth,
+          inner: Math.max(...[...t.querySelectorAll('*')].map((e) => getComputedStyle(e).overflowY !== 'visible' && e.clientHeight > 2 ? e.scrollHeight - e.clientHeight : 0)),
+          handoffRows: rows, groups: phone.querySelectorAll('.crm-ov-psrc-group').length, sum: items.reduce((n, e) => n + Number(e.dataset.ovCount), 0),
+          outside: boards.filter((r) => r.left < -1 || r.right > innerWidth + 1).length, clipped: Math.round(phone.getBoundingClientRect().bottom - t.getBoundingClientRect().bottom), phoneH: phone.offsetHeight, tileH: t.offsetHeight, arrows: phone.querySelectorAll('.crm-ov-arrows .crm-ov-phead').length
+        };
+      }, TILE);
+      const expect = { 3: [3], 4: [2, 2], 7: [3, 2, 2] }[n];
+      assert.deepEqual([got.page <= 0, got.tile <= 0, got.outside, got.handoffRows, got.clipped <= 0], [true, true, 0, expect, true], `${n} hand-offs at 375: ${JSON.stringify(got)}`);
+      await shot(page, `phone-${n}`);
+      if (n === 7 && SHOTS) {
+        // The whole column in one picture (a window as tall as the page).
+        const tall = 1500;
+        await page.setViewportSize({ width: 375, height: Math.min(4000, tall + 40) });
+        await page.waitForTimeout(500);
+        await shot(page, 'phone-7-full');
+        await page.setViewportSize({ width: 375, height: 812 });
+        await page.waitForTimeout(400);
+      }
+      assert.ok(got.inner <= 1, `no scrolling inside the widget: ${JSON.stringify(got)}`);
+      assert.ok(got.groups >= 1 && got.sum === sourceTotal && got.arrows >= 3, `sources grouped, arrows drawn: ${JSON.stringify(got)}`);
+      if (n === 3) {
+        await page.locator(`${TILE} .crm-ov-phone [data-ov-stage] .crm-ov-bd-head`).first().click();
+        await page.waitForSelector('.crm-ov-card.fmd-tray', { timeout: 5000 });
+        await page.waitForTimeout(400);
+        const tray = await page.locator('.crm-ov-card.fmd-tray').evaluate((c) => { const r = c.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), bottom: Math.round(r.bottom) }; });
+        assert.deepEqual(tray, { left: 0, right: 375, bottom: 812 }, 'the card is a bottom tray');
+        await shot(page, 'phone-tray');
+        await page.keyboard.press('Escape');
+        await page.locator(`${TILE} [data-fmd-menu]`).click();
+        await page.waitForSelector('.fmd-menu.fmd-tray', { timeout: 5000 });
+        await shot(page, 'phone-menu');
+        await page.keyboard.press('Escape');
+      }
+      assert.deepEqual(errors, []);
+      await page.close();
+    }
+  } finally { EDIT.handoffs = 3; await browser.close(); }
 });
 
 // Sources never make the pipeline scroll (3, 8 and 15 of them in a short widget) and their rows add up; every hand-off

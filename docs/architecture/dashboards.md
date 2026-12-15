@@ -190,6 +190,9 @@ the element is no longer inside the widget, its clicks and keys do not bubble to
 Its own CSS must not depend on an ancestor (use the carried tokens with a fallback). The library's ⋯ menu and
 settings panel, the CRM pipeline's stage, edge and Lost cards and its exits menu all use it.
 
+A popover passes `tray: true` (or a function) to dock as a bottom tray, the way a phone shows a sheet; decide it from
+the container's width, never the screen's. A dashboard narrower than 480 px opens its own ⋯ menu and panels as trays.
+
 One thing at a time: a hover card passes `hover: true`. Opening any other popover (a menu, a panel) closes the open
 hover cards, and a hover card does not open while one is open (it closes at once with reason `'suppressed'`), unless
 its anchor is inside that popover (a card for an item of its own menu).

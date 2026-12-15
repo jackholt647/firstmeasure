@@ -144,6 +144,10 @@
 .fmd-item:hover,.fmd-item:focus-visible{background:var(--fm-hover,rgba(16,24,40,.05));outline:none}
 .fmd-item.is-danger{color:var(--fm-danger,#b42318)}.fmd-item.is-danger>i{color:inherit}
 .fmd-blank{visibility:hidden}
+/* A popover as a bottom tray (narrow containers: phones). */
+.fmd-tray{left:0!important;right:0!important;top:auto!important;bottom:0!important;width:auto!important;max-height:75vh!important;overflow:auto!important;border-radius:16px 16px 0 0!important;box-shadow:0 -12px 40px rgba(16,24,40,.22)!important;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))!important;animation:fmd-tray-in .2s cubic-bezier(.2,.8,.2,1) both}
+@keyframes fmd-tray-in{from{transform:translateY(32px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.fmd-tray{animation:none}}
 .fmd-item>.fmd-hint{margin-left:auto;padding-left:8px;font-size:11.5px;color:var(--fm-text-4,#98a2b3);white-space:nowrap}
 .fmd-settings{width:320px;padding:12px}
 .fmd-settings>header{display:flex;align-items:center;gap:8px;margin:0 0 8px}
@@ -848,7 +852,8 @@
     function closeMenu(){ menu?.pop?.close(); }
     /** Menus and the settings panel are drawn in the popover layer, so a tile never cuts them off. */
     function popAt(el, anchor, width, scroll = 'close'){
-      const pop = popover(anchor, el, { width, align: 'end', from: root, scroll, onClose: (reason) => {
+      // A narrow dashboard (a phone) shows its menus and panels as trays.
+      const pop = popover(anchor, el, { width, align: 'end', from: root, scroll, tray: () => root.clientWidth > 0 && root.clientWidth < 480, onClose: (reason) => {
         if (menu?.pop !== pop) return;
         const b = menu.button; b?.setAttribute('aria-expanded', 'false'); menu = null;
         if (reason === 'escape' && b?.isConnected) b.focus({ preventScroll: true });
@@ -1150,6 +1155,8 @@
    *   dismiss:   false to close it only through the handle (default: a press outside it and its anchor, Escape, a
    *              scroll outside it or a window resize close it).
    *   scroll:    'close' (default) or 'follow': a panel the person works in (settings) moves with its anchor instead.
+   *   tray:      true (or a function answering it when placed) to dock it at the bottom of the window as a tray, the
+   *              way a phone shows a sheet; decide it from the container's width, never the screen's.
    *   hover:     true for a hover card: opening a menu or panel closes it, and it does not open over one (unless its
    *              anchor is inside that one); it then closes at once with reason 'suppressed'.
    *   onClose(reason): after it closes: 'outside' | 'escape' | 'scroll' | 'resize' | 'close' | 'suppressed'.
@@ -1230,6 +1237,10 @@
     }
     function place(){
       if (!open || !anchor?.isConnected) return;
+      // A tray is docked, not placed: its CSS puts it along the bottom of the window.
+      const tray = typeof opts.tray === 'function' ? !!opts.tray() : !!opts.tray;
+      el.classList.toggle('fmd-tray', tray);
+      if (tray) { el.style.left = ''; el.style.top = ''; el.dataset.fmdPlaced = 'tray'; return; }
       const list = areas(), widest = Math.max(...list.map((B) => B.right - B.left)), box = anchor.getBoundingClientRect();
       if (opts.width) el.style.width = `${Math.min(opts.width, widest - 2 * M)}px`;
       el.style.maxHeight = ''; el.style.overflow = '';
