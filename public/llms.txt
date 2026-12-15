@@ -1,0 +1,29 @@
+# FirstMate
+
+> FirstMate is software for home-improvement and trades businesses: projects, contacts and leads, schedules, documents and proposals, materials, crews and other assignees, payments and payroll. Agents can use FirstMate through the FirstMate MCP server, acting as one signed-in person with exactly that person's permissions.
+
+Links below are relative to the address you read this file from. The FirstMate MCP server is at /v1/api/mcp on this same host. For example, if you read https://example.1m8.ai/llms.txt, the server is https://example.1m8.ai/v1/api/mcp.
+
+To install it, follow the install guide first. It gives the exact command or settings for each agent. The person must approve the connection: either they sign in to FirstMate in their browser and allow the agent, or they make a key in FirstMate under Settings › API & agents and give it to you. Never guess or invent a key.
+
+## Install the FirstMate MCP server
+
+- [Install guide for agents (Markdown)](/v1/api/install.md): the exact command or config for Claude Code, Codex, Cursor, Antigravity, Claude Desktop, claude.ai and ChatGPT, built for this host
+- [Install page](/documentation/apis/firstmate/install.html): the same guide for people, with an Add to Cursor button
+
+## Use the API
+
+- [FirstMate API for agents](/v1/api/llms.txt): how the API works, the MCP tools, the HTTP routes, availability and versions
+- [Every operation](/v1/api/llms-full.txt): each data export and action with its description
+- [Operation reference as JSON](/v1/api/reference?summary=1): ids and descriptions; drop ?summary=1 for schemas
+
+## Docs
+
+- [FirstMate API overview](/documentation/apis/firstmate/index.html)
+- [Connect your agent](/documentation/apis/firstmate/connect.html)
+- [Keys and permissions](/documentation/apis/firstmate/keys.html)
+- [What agents cannot do](/documentation/apis/firstmate/limits.html)
+
+## Optional
+
+- [All API documentation](/documentation/index.html): the FirstMate API and the FirstMeasure reports API

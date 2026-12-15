@@ -86,7 +86,7 @@ test("reference describes sandbox limits and authoritative launch pricing", () =
 });
 
 const firstmateDir = path.join(docsRoot, "apis", "firstmate");
-const firstmatePages = ["index", "connect", "keys", "limits", "http", "versions", "reference", "changelog"].map((name) => path.join(firstmateDir, `${name}.html`));
+const firstmatePages = ["index", "install", "connect", "keys", "limits", "http", "versions", "reference", "changelog"].map((name) => path.join(firstmateDir, `${name}.html`));
 
 test("every FirstMate API page exists, shares the navigation, and loads its scripts", () => {
   for (const file of firstmatePages) {
@@ -139,4 +139,45 @@ test("connect uses the shared setup snippets, adds key-out-of-file forms, and ne
   assert.match(script, /FirstMateAgentSetup/);
   assert.doesNotMatch(script, /localStorage|sessionStorage|document\.cookie/);
   assert.match(script, /pagehide[\s\S]{0,60}keyInput\.value = ""/);
+});
+
+test("the install page and root llms.txt lead an agent to the install guide, from the shared setup module", async () => {
+  const shared = (await import(pathToFileURL(path.resolve(docsRoot, "..", "libraries", "api-access", "agent-setup.js")).href)).default;
+  const installs = shared.installs({ origin: "https://app.1m8.ai" });
+  assert.deepEqual(installs.map((entry) => entry.id), ["claude-code", "codex", "cursor", "antigravity", "claude-app", "chatgpt", "mcp"]);
+  const all = (entry) => [...entry.steps, ...entry.signIn].map((step) => step.code || "").join("\n");
+  const byId = Object.fromEntries(installs.map((entry) => [entry.id, entry]));
+  assert.match(all(byId["claude-code"]), /^claude mcp add --transport http firstmate https:\/\/app\.1m8\.ai\/v1\/api\/mcp$/m);
+  assert.match(all(byId["claude-code"]), /^claude mcp login firstmate$/m);
+  assert.match(all(byId.codex), /^codex mcp add firstmate --url https:\/\/app\.1m8\.ai\/v1\/api\/mcp$/m);
+  assert.match(all(byId.antigravity), /"serverUrl"/);
+  for (const entry of installs) {
+    assert.ok(entry.who === "agent" || entry.who === "person");
+    for (const step of [...entry.steps, ...entry.signIn]) { assert.ok(step.text); if (step.language === "json") JSON.parse(step.code); assert.doesNotMatch(step.code || "", /fmpk_/, `${entry.id} sign-in install must not need a key`); }
+  }
+  assert.equal(byId.chatgpt.who, "person");
+  assert.equal(byId["claude-app"].who, "person");
+  const link = shared.cursorInstallLink("https://app.1m8.ai");
+  const url = new URL(link);
+  assert.equal(url.protocol, "cursor:");
+  assert.equal(url.searchParams.get("name"), "firstmate");
+  assert.deepEqual(JSON.parse(Buffer.from(url.searchParams.get("config"), "base64").toString("utf8")), { url: "https://app.1m8.ai/v1/api/mcp" });
+  const page = textByFile.get(path.join(firstmateDir, "install.html"));
+  assert.match(page, /id="installTabs"/);
+  assert.match(page, /\/v1\/api\/install\.md/);
+  assert.match(page, /Settings › API &amp; agents/);
+  const script = textByFile.get(path.join(firstmateDir, "firstmate.js"));
+  assert.match(script, /shared\.installs\(/);
+  assert.match(script, /cursorInstallLink\(origin\)/);
+  const llms = await readFile(path.resolve(docsRoot, "..", "llms.txt"), "utf8");
+  assert.match(llms, /^# FirstMate\n\n> /);
+  assert.ok(llms.indexOf("/v1/api/install.md") < llms.indexOf("/v1/api/llms.txt"), "llms.txt points to the install guide first");
+  assert.match(llms, /\/v1\/api\/mcp/);
+  assert.match(llms, /Settings › API & agents/);
+  assert.doesNotMatch(llms, /dev\.1m8\.ai/);
+  for (const marker of ["local" + "host", "127.0" + ".0.1"]) assert.ok(!llms.includes(marker));
+  for (const href of llms.match(/\]\((\/documentation\/[^)#?]+)/g) || []) {
+    const file = path.resolve(docsRoot, "..", href.slice(3));
+    await stat(file).catch(() => assert.fail(`llms.txt links a missing page ${href.slice(2)}`));
+  }
 });

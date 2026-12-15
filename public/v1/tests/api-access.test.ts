@@ -275,4 +275,18 @@ test("the public reference and llms.txt describe every operation a connection se
   assert.equal(llms.body.includes(ORG), false);
   const spoofed = await app.inject({ method: "GET", url: "/v1/api/llms.txt", headers: { host: "evil.example" } });
   assert.match(spoofed.body, /https:\/\/app\.1m8\.ai\/v1\/api\/mcp/, "links point at our own host only");
+  assert.match(llms.body, /https:\/\/dev\.1m8\.ai\/v1\/api\/install\.md/);
+  const install = await app.inject({ method: "GET", url: "/v1/api/install.md", headers: { host: "dev.1m8.ai" } });
+  assert.equal(install.statusCode, 200);
+  assert.match(String(install.headers["content-type"]), /text\/markdown/);
+  assert.equal(install.headers["access-control-allow-origin"], "*");
+  assert.match(install.body, /^# Install the FirstMate MCP server/);
+  assert.match(install.body, /^claude mcp add --transport http firstmate https:\/\/dev\.1m8\.ai\/v1\/api\/mcp$/m);
+  assert.match(install.body, /^codex mcp add firstmate --url https:\/\/dev\.1m8\.ai\/v1\/api\/mcp$/m);
+  assert.match(install.body, /cursor:\/\/anysphere\.cursor-deeplink\/mcp\/install\?name=firstmate&config=/);
+  assert.match(install.body, /Settings › API & agents/);
+  assert.match(install.body, /organization\.profile/);
+  assert.equal(install.body.includes(ORG), false);
+  const installSpoofed = await app.inject({ method: "GET", url: "/v1/api/install.md", headers: { host: "evil.example" } });
+  assert.doesNotMatch(installSpoofed.body, /evil\.example/);
 });

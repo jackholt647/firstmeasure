@@ -12,6 +12,7 @@ import { deprecationHeaders } from "./versions.js";
 import { registerOAuthRoutes, wwwAuthenticate } from "./oauth.js";
 import { readOrganizationPolicy, setOrganizationPolicy } from "./policy.js";
 import { llmsText } from "./llms.js";
+import { installMarkdown } from "./install.js";
 import { changelog, reference, referenceOperation } from "./reference.js";
 
 /**
@@ -83,6 +84,10 @@ export async function registerApiAccess(app: FastifyInstance) {
   app.get("/llms-full.txt", async (request, reply) => {
     publicCache(reply);
     return reply.type("text/plain; charset=utf-8").send(llmsText(publicOrigin(request), { full: true }));
+  });
+  app.get("/install.md", async (request, reply) => {
+    publicCache(reply);
+    return reply.type("text/markdown; charset=utf-8").send(installMarkdown(publicOrigin(request)));
   });
 
   // --- OAuth for hosted clients (api-access/oauth.ts)

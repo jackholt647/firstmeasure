@@ -204,6 +204,7 @@ Base path `/v1/api` (route access declared in `api-access/route-access.ts`):
 | `GET /v1/api/how-tos`, `/how-tos/:id` | The how-to index |
 | `GET /v1/api/reference`, `/reference/:kind/:id`, `/reference/changelog` | Public, no key: every operation a connection can see (open or restricted, with reason, permission names, lifecycle, schemas; `?summary=1` without schemas). No organization data |
 | `GET /v1/api/llms.txt`, `/llms-full.txt` | Public plain-text guide for language models, built from the same sources; the full one lists every operation |
+| `GET /v1/api/install.md` | Public: how an agent installs the MCP server, built from `libraries/api-access/agent-setup.js` `installs()` (the same text as the install page). The site root `/llms.txt` (a static file, relative links) points here first |
 | `GET/POST/DELETE /v1/api/organizations/:orgId/keys` | Key management, signed-in session |
 
 MCP tools: `firstmate_search`, `firstmate_describe`, `firstmate_read`, `firstmate_list`, `firstmate_invoke`,
@@ -343,6 +344,7 @@ build apps through a connection instead of a per-app key.
 | Settings > API & agents, administrator view of every connection | Built 2026-12-14; one list since GP-647 (2026-12-15): own keys, or every connection with whose it is for administrators (`apps/settings/api-agents.js`; setup text shared in `libraries/api-access/agent-setup.js`) |
 | OAuth 2.1 authorization server and consent screen | Built 2026-12-14 (`api-access/oauth.ts`); on dev with the nginx discovery block (2026-12-15); CIMD not yet |
 | Customer and agent documentation | On dev 2026-12-14: `/documentation/apis/firstmate/`, public `GET /v1/api/reference` (+ `/reference/:kind/:id`, `/reference/changelog`) and `GET /v1/api/llms.txt` (`api-access/reference.ts`, `llms.ts`) |
+| Agent self-install | On dev 2026-12-15: root `/llms.txt` (static `public/llms.txt`; production serves it on `app.1m8.ai` with no nginx change, and the marketing site `1m8.ai` needs its own copy pointing at `app.1m8.ai`), `/documentation/apis/firstmate/install.html`, `GET /v1/api/install.md`, Cursor install deeplink; registry entry drafted in `deploy/mcp-registry/` (not published) |
 | Staff screen to open restricted operations | Later (Jack) |
 
 ## Files and tests
