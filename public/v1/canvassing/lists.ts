@@ -145,7 +145,11 @@ async function placeSubjects(ctx: PlatformAuthContext, subjects: Subject[]) {
       project = candidates.find((p) => projectSatellitePoint(p.data)) || candidates.find((p) => cleanText(p.data.address)) || candidates[0] || null;
       if (!project) { skip("no_project"); continue; }
     }
-    const label = cleanText(project.data.title || project.data.name || project.data.address);
+    const contacts = Array.isArray(project.data.contacts) ? project.data.contacts.map(asObject) : [];
+    const contactId = subject.contact_id || cleanText(project.data.primary_contact_id) || cleanText(contacts[0]?.contact_id || contacts[0]?.id);
+    // What the rep sees on the door: the person, else the lead's title or address.
+    const person = contacts.find((c) => cleanText(c.contact_id || c.id) === contactId) || contacts[0] || {};
+    const label = cleanText(person.name || [person.first_name, person.last_name].map(cleanText).filter(Boolean).join(" ") || project.data.title || project.data.name || project.data.address);
     const address = cleanText(project.data.address);
     let point = projectSatellitePoint(project.data);
     if (!point && address && located < LOCATE_NOW_LIMIT) {
@@ -153,8 +157,6 @@ async function placeSubjects(ctx: PlatformAuthContext, subjects: Subject[]) {
       if (await locateProject(ctx.orgId, project.id).catch(() => "error") === "found") point = projectSatellitePoint((await readProject(ctx.orgId, project.id))?.data || {});
     }
     if (!point) { skip(address ? "no_location" : "no_address", label); continue; }
-    const contacts = Array.isArray(project.data.contacts) ? project.data.contacts.map(asObject) : [];
-    const contactId = subject.contact_id || cleanText(project.data.primary_contact_id) || cleanText(contacts[0]?.contact_id || contacts[0]?.id);
     placed.push({ subject, project_id: project.id, contact_id: contactId, label, lat: point.lat, lng: point.lng, address, department_ids: strings(project.data.department_ids) });
   }
   return { placed, skipped };
