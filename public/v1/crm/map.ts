@@ -332,7 +332,7 @@ function scopePipeline(template: JsonObject, rows: CrmRow[], entries: Automation
   // Opportunities say `state`, projects `phase`.
   const newLeads = rows.filter(row => !text(row.stage_id) && (text(row.state) === "new_lead" || text(row.phase) === "new_lead"));
   const look = templateLook(template, templateId);
-  const wonPick = wonStageOf(stages, mine, (input.salesCategoryIds || []).includes(templateId));
+  const wonPick = wonStageOf(stages, mine, (input.salesCategoryIds || []).includes(templateId), column);
   const wonStage = wonPick?.id || "";
   const won = wonIn30Days(rows, templateId, input);
   return {
@@ -476,14 +476,16 @@ function cancellationStages(stages: JsonObject[], automation: string): string[] 
  * (`marks_won`). A sales pipeline whose sale is marked won only by hand has none; there it is the first stage that
  * hands the lead to another pipeline (`hands_off`: the sold job starts production), since that is where a sale ends.
  */
-function wonStageOf(stages: JsonObject[], mine: AutomationEntry[], sales: boolean): { id: string; by: "marks_won" | "hands_off" } | null {
+function wonStageOf(stages: JsonObject[], mine: AutomationEntry[], sales: boolean, column: (id: string) => number = () => 0): { id: string; by: "marks_won" | "hands_off" } | null {
   const from = (kinds: string[]) => new Set(mine.flatMap(entry => (entry.moves || []).filter(move => kinds.includes(move.to.kind)).map(move => text(move.from_stage_id) || text(entry.group.stage_id))));
-  const marks = from(["won"]);
-  const marked = text(stages.find(stage => marks.has(text(stage.id)))?.id);
+  // The latest such stage in the order stages run: an earlier one that hands off is an exit part-way (an insurance
+  // claim or a repair chosen at the appointment), not where the pipeline is won. Ties keep template order.
+  const latest = (ids: Set<string>) => text(stages.map((stage, index) => ({ id: text(stage.id), index })).filter(stage => ids.has(stage.id))
+    .sort((a, b) => column(b.id) - column(a.id) || a.index - b.index)[0]?.id);
+  const marked = latest(from(["won"]));
   if (marked) return { id: marked, by: "marks_won" };
   if (!sales) return null;
-  const hands = from(["pipeline"]);
-  const handing = text(stages.find(stage => hands.has(text(stage.id)))?.id);
+  const handing = latest(from(["pipeline"]));
   return handing ? { id: handing, by: "hands_off" } : null;
 }
 
