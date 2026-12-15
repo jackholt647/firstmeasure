@@ -28,6 +28,7 @@ FirstMateAutomationEditor.open({
 }) // -> { close() }
 
 FirstMateAutomationEditor.mount(element, sameOptions) // in place, no modal
+FirstMateAutomationEditor.preload(orgId)             // ready to open at once (edit mode on)
 ```
 
 `open` is a window `min(1200px, 92%)` wide and 86% tall where the overlay is
@@ -35,6 +36,17 @@ FirstMateAutomationEditor.mount(element, sameOptions) // in place, no modal
 overlay). It is registered with `Portal.modals` and
 closes on Escape or a tap outside. Styles come from `--ae-*` variables, which
 fall back to the `--fm-*` tokens, so a host restyles it by setting either.
+
+## Opening at once
+
+People make many automations in a row, so each open is instant. The editor opens the player with `fast: true`
+([flows](flows.md), "Fast open"): the opening line and the form come with the window and the conversation loads behind
+them. It asks for no conversation of its own first; if the player cannot open one (`onError`) the form opens alone. A
+new automation's form draws from the pipelines, presets and new-lead rules this page already read for the organization
+(the caller's pipeline and stage on them) and reads them again behind; editing one by ref waits for its inventory entry.
+`FirstMateAutomationEditor.preload(orgId)` loads the scripts, the player and the flow and reads those lists, so even
+the first open is instant: a host calls it when its edit mode turns on. Measured on dev at 1440x900, warm: under
+150 ms from the call to the line and the form (was about 1.2 s to the form and 3 s to the line).
 
 ## What it writes
 

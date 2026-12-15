@@ -31,7 +31,7 @@
   if (root.FirstMateAutomationEditor) return;
   const SCRIPT_SRC = document.currentScript?.src || '';
   const FLOW_ID = 'automation_edit', WIDGET = 'automation', DRAFT_RENDER = 'automation_draft';
-  const FLOWS_VERSION = '20261215-ae1', CRM_VERSION = '20261215-ae1', MARKS_VERSION = '20261215-boards10';
+  const FLOWS_VERSION = '20261215-ae4', CRM_VERSION = '20261215-ae1', MARKS_VERSION = '20261215-boards10';
   const text = (v) => String(v ?? '').trim();
   const arr = (v) => Array.isArray(v) ? v : [];
   const obj = (v) => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
@@ -65,6 +65,33 @@
   const needModel = () => need('apps/crm/automations.js', () => !!root.FirstMateCrmAutomations?.model, CRM_VERSION).then(() => root.FirstMateCrmAutomations.model);
   const needMarks = () => need('automation-marks/marks.js', () => !!root.FirstMateAutomationMarks, MARKS_VERSION).then(() => { root.FirstMateAutomationMarks.ensureStyles?.(); return root.FirstMateAutomationMarks; });
   const needPlayer = () => need('flows/agentic.js', () => !!root.FirstMateAgenticFlow?.open, FLOWS_VERSION).then(() => root.FirstMateAgenticFlow);
+
+  // ---- What a new automation's form starts from, kept per organization for this page: the pipelines, the presets and
+  // the new-lead rules. A new automation draws from it at once and reads it again behind (fast open, one after another).
+  const DATA = new Map();
+  const dataKey = (orgId, branchId) => `${orgId}:${branchId || 'default'}`;
+  const readTemplates = (orgId, branchId) => root.PlatformAPI.scopes.list(orgId, branchId, { includeDisabled: true }).then((answer) => arr(answer?.templates));
+  const readPresets = (orgId) => root.PlatformAPI.request(v1(`flows/organizations/${enc(orgId)}/flows/${FLOW_ID}`)).then((answer) => {
+    const ref = arr(obj(obj(answer?.flow?.definition).agent).widgets).find((widget) => widget.id === WIDGET);
+    const presets = obj(obj(ref?.config).presets);
+    return { triggers: arr(presets.triggers).filter((p) => text(p.id) && text(p.label)), automations: arr(presets.automations).filter((p) => text(p.id) && text(p.title)) };
+  }, () => ({ triggers: [], automations: [] }));
+  const readRules = (orgId, branchId) => root.PlatformAPI.request(v1(`work/organizations/${enc(orgId)}/branches/${enc(branchId)}/automation-rules`)).then((rules) => ({ rules: arr(rules?.rules), revision: Number(rules?.revision || 0) }));
+  function keep(orgId, branchId, part){ const key = dataKey(orgId, branchId); DATA.set(key, { ...(DATA.get(key) || {}), ...part }); }
+  /**
+   * Gets the editor ready to open at once (a host calls it when its edit mode turns on): its scripts, the flow player and
+   * the flow, the pipelines and the presets. Safe to call again; nothing is drawn.
+   */
+  function preload(orgId, branchId = 'default'){
+    orgId = text(orgId || root.__APP?.userOrgId || root.__APP?.orgId);
+    if (!orgId || !root.PlatformAPI?.request) return Promise.resolve();
+    return Promise.all([
+      needModel().catch(() => null), needMarks().catch(() => null),
+      needPlayer().then((Flow) => Flow?.preload?.(orgId, FLOW_ID)).catch(() => null),
+      readTemplates(orgId, branchId).then((templates) => keep(orgId, branchId, { templates })).catch(() => null),
+      readPresets(orgId).then((presets) => keep(orgId, branchId, { presets }))
+    ]).then(() => undefined);
+  }
 
   // ---- Pure parts (exported as `model` for tests) ----------------------------------------------------------------
   const blankAction = (type = 'text') => ({ type, text: '', subject: '', title: '', list_title: '', list_key: '' });
@@ -239,20 +266,17 @@
     const stageTitle = (id) => text(stages().find((s) => text(s.id) === id)?.title);
 
     async function loadPresets(){
-      try {
-        const answer = await api().request(v1(`flows/organizations/${enc(orgId)}/flows/${FLOW_ID}`));
-        const ref = arr(obj(obj(answer?.flow?.definition).agent).widgets).find((widget) => widget.id === WIDGET);
-        const presets = obj(obj(ref?.config).presets);
-        state.presets = { triggers: arr(presets.triggers).filter((p) => text(p.id) && text(p.label)), automations: arr(presets.automations).filter((p) => text(p.id) && text(p.title)) };
-      } catch (_) { state.presets = { triggers: [], automations: [] }; }
+      state.presets = await readPresets(orgId);
+      keep(orgId, branchId, { presets: state.presets });
     }
     async function loadRules(){
-      const rules = await api().request(v1(`work/organizations/${enc(orgId)}/branches/${enc(branchId)}/automation-rules`));
-      state.rules = arr(rules?.rules); state.rulesRevision = Number(rules?.revision || 0);
+      const read = await readRules(orgId, branchId);
+      state.rules = read.rules; state.rulesRevision = read.revision;
+      keep(orgId, branchId, { rules: read.rules, rulesRevision: read.revision });
     }
     async function loadTemplates(){
-      const answer = await api().scopes.list(orgId, branchId, { includeDisabled: true });
-      state.templates = arr(answer?.templates);
+      state.templates = await readTemplates(orgId, branchId);
+      keep(orgId, branchId, { templates: state.templates });
     }
 
     async function load(){
@@ -266,7 +290,16 @@
         catch (error) { if ([401, 403].includes(Number(error?.status))) { state.kind = 'readonly'; state.readOnly = true; return; } throw error; }
         state.entry = obj(detail?.entry);
       }
-      try { await Promise.all([loadTemplates(), loadPresets(), state.where === 'new_leads' || state.ref ? loadRules() : null]); }
+      // A new one starts from what this page already read (the caller's pipeline and stage on it), read again behind;
+      // anything else waits for its reads.
+      const kept = DATA.get(dataKey(orgId, branchId));
+      const fromKept = state.mode === 'new' && kept?.templates && kept.presets && (state.where !== 'new_leads' || kept.rules);
+      if (fromKept) {
+        state.templates = kept.templates; state.presets = kept.presets;
+        if (kept.rules) { state.rules = kept.rules; state.rulesRevision = kept.rulesRevision || 0; }
+        Promise.all([loadTemplates(), loadPresets(), state.where === 'new_leads' ? loadRules() : null]).catch(() => {});
+      }
+      else try { await Promise.all([loadTemplates(), loadPresets(), state.where === 'new_leads' || state.ref ? loadRules() : null]); }
       catch (error) { if ([401, 403].includes(Number(error?.status))) { state.kind = 'readonly'; state.readOnly = true; return; } throw error; }
       if (state.mode === 'new') {
         if (state.where === 'stage') {
@@ -574,19 +607,13 @@
   /** The conversation key: the person's own conversation about this automation (a ref), or a new one each time. */
   const keyOf = (target) => text(target.ref) ? text(target.ref).toUpperCase() : `new.${text(target.scope_template_id) || 'leads'}.${text(target.stage_id) || 'any'}.${shortId()}`.replace(/[^a-z0-9_.:-]/gi, '_').slice(0, 110);
 
-  async function agentAvailable(orgId, key){
-    if (!root.PlatformAssistant?.workspace || !root.PlatformAPI?.request) return false;
-    try { await root.PlatformAPI.request(v1(`flows/organizations/${enc(orgId)}/agentic/${FLOW_ID}/conversation`), { method: 'POST', body: { automation_key: key } }); return true; }
-    catch (_) { return false; }
-  }
-
   /** Draws the editor in `el`: the agentic flow when the agent is on and available, else the form alone. */
   function mountIn(el, options, { inSheet = false, close = null } = {}){
     ensureStyles();
     const orgId = text(options.organizationId || options.orgId || root.__APP?.userOrgId || root.__APP?.orgId);
     if (!orgId) throw new Error('An organization is required.');
     const target = obj(options.target);
-    let form = null, player = null, watch = null, destroyed = false;
+    let form = null, player = null, watch = null, destroyed = false, failed = false;
     const solo = (headed) => {
       const box = document.createElement('div');
       box.className = 'fmae-solo';
@@ -598,10 +625,10 @@
     };
     const start = async () => {
       const key = keyOf(target);
-      const wantAgent = options.agent !== false && options.readOnly !== true;
-      if (!wantAgent || !(await agentAvailable(orgId, key).catch(() => false))) { if (!destroyed) solo(inSheet); return; }
-      if (destroyed) return;
-      const Flow = await needPlayer().catch(() => null);
+      // The agent's conversation is asked for by the player itself (no question first): if it cannot open, the form alone.
+      const wantAgent = options.agent !== false && options.readOnly !== true && !!root.PlatformAssistant?.workspace && !!root.PlatformAPI?.request;
+      if (!wantAgent) { if (!destroyed) solo(inSheet); return; }
+      const Flow = root.FirstMateAgenticFlow?.open ? root.FirstMateAgenticFlow : await needPlayer().catch(() => null);
       if (!Flow || destroyed) { if (!destroyed) solo(inSheet); return; }
       // One form for the whole visit: a layout switch moves it, so what the person typed stays.
       const box = document.createElement('div');
@@ -616,6 +643,9 @@
         // on the other, the form shown from the start. Narrow: the form in the conversation, as on a phone.
         player = Flow.open(el, {
           orgId, flowId: FLOW_ID, subject: { automation_key: key }, inChat: !wide, phone: !wide, ...(wide ? { open: WIDGET } : {}),
+          // Fast open: the opening line and the form with the window, the conversation behind them (one after another).
+          fast: true,
+          onError(){ if (destroyed || failed) return; failed = true; const old = player; player = null; watch?.disconnect(); try { old?.close({ quiet: true }); } catch (_) {} form?.destroy?.(); solo(inSheet); },
           title: text(target.ref) ? L('ae_title_edit', 'Automation') : L('ae_title_new', 'New automation'),
           widgets: { [WIDGET]: {
             label: L('ae_widget', 'Automation'), size: 'normal', phone: 'inline',
@@ -629,8 +659,8 @@
           onClose(){ if (!destroyed && player) close?.(); }
         });
       };
-      // Laid out first, then measured: the box's own width decides, and a later change across it switches the layout.
-      await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+      // The box's own width decides (it is laid out: the overlay is in the page with its size before this runs), and a
+      // later change across it switches the layout.
       if (destroyed) return;
       let wide = !isNarrow(el);
       play(wide);
@@ -678,5 +708,5 @@
     return { el: overlay, close, get form(){ return view?.form; } };
   }
 
-  root.FirstMateAutomationEditor = Object.freeze({ open, mount, model: Object.freeze({ applyDraft, rowOf, problemOf, pushPreview, keyOf, blankForm, withDescription, findNode }) });
+  root.FirstMateAutomationEditor = Object.freeze({ open, mount, preload, model: Object.freeze({ applyDraft, rowOf, problemOf, pushPreview, keyOf, blankForm, withDescription, findNode }) });
 })();

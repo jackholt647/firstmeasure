@@ -28,8 +28,14 @@
  *       button and the flow's title as a pill over it, and the widgets in a card beside it, its tabs and the bar at the
  *       card's top (the layout of the docked assistant beside an app)
  *     thread?                // the conversation to open again (GP-377: a chained one, back from the checkout)
+ *     fast?: true,           // fast open (the automation editor): the opening lines show at once (no intro, no typing,
+ *       the pop sound still plays) and the opener's widget the opening shows with them, in the window's first frame when
+ *       the flow is known in this page (an earlier open, or preload()); the conversation then loads under them. Later
+ *       replies as usual. Any opener may pass it for any flow
+ *     onError?(error)        // the flow or its conversation could not be opened (the opener may draw its own fallback)
  *   }) -> { show(widgetId), refresh(widgetId?), refreshTabs(), close(), restart(), setChatHidden(hidden), chatHidden, current,
  *     assistant, flow, flowId, element }
+ *   FirstMateAgenticFlow.preload(orgId, flowId) -> Promise   // reads the flow once, so a fast open draws at once
  *   mount ctx: { orgId, subject, flow, widget (its ref), render (the render that opened it), conversation (the route's whole
  *     answer), open(id), say(text), close(), setProject(projectId), paneAction({ icon, label, confirm?, go?, run }) };
  *     a widget's refresh(render) gets the render that showed it again (its `set` values, GP-342)
@@ -141,6 +147,32 @@
     try { data = raw ? JSON.parse(raw) : null; } catch (_) {}
     if (!response.ok || data?.ok === false) { const error = new Error(text(data?.message || data?.error) || `Request failed (${response.status})`); error.status = response.status; error.data = data; throw error; }
     return data;
+  }
+
+  // ---- Fast open: what a flow opens with, kept for this page (its view and opening lines, per organization), from an
+  // open's answer or preload(). A fast open draws from it at once and the conversation's own answer replaces it.
+  const VIEWS = new Map(), PRELOADS = new Map();
+  const viewKey = (orgId, flowId) => `${orgId}:${flowId}`;
+  /** The opening lines a new conversation starts with, from the flow's `agent.opening` (as the route builds them). */
+  const openingOf = (flow) => (Array.isArray(flow?.agent?.opening) ? flow.agent.opening : []).filter((line) => text(line?.content)).map((line) => ({ content:text(line.content), data:{
+    source:'agentic_flow_opening', ...(Array.isArray(line.suggested_replies) && line.suggested_replies.length ? { suggested_replies:line.suggested_replies } : {}),
+    ...(text(line.composer_placeholder) ? { composer_placeholder:text(line.composer_placeholder) } : {}),
+    ...(Array.isArray(line.widgets) && line.widgets.length ? { renders:line.widgets.map((widget) => ({ type:'agentic_widget', widget, inline:true })) } : {}) } }));
+  function remember(orgId, flowId, flow, opening){
+    if (!flow?.agent) return;
+    VIEWS.set(viewKey(orgId, flowId), { flow, opening:Array.isArray(opening) && opening.length ? opening : openingOf(flow) });
+  }
+  function preload(orgId, flowId){
+    orgId = text(orgId); flowId = text(flowId);
+    if (!orgId || !flowId) return Promise.resolve(null);
+    const key = viewKey(orgId, flowId);
+    if (VIEWS.has(key)) return Promise.resolve(VIEWS.get(key));
+    if (!PRELOADS.has(key)) PRELOADS.set(key, request(`organizations/${encodeURIComponent(orgId)}/flows/${encodeURIComponent(flowId)}`).then((answer) => {
+      const definition = answer?.flow?.definition;
+      if (definition?.agent && !VIEWS.has(key)) remember(orgId, flowId, { id:flowId, version:answer.flow.version, name:definition.name, icon:definition.icon, color:definition.color, style:definition.style || { id:'agentic_workspace', params:{} }, agent:definition.agent, steps:Array.isArray(definition.steps) ? definition.steps : [] });
+      return VIEWS.get(key) || null;
+    }).catch(() => null).finally(() => PRELOADS.delete(key)));
+    return PRELOADS.get(key);
   }
 
   // ---- Platform widgets on demand: the runtime, the entry (from a fresh catalog when the page cached an older one) and
@@ -438,6 +470,8 @@
     // `inChat` (GP-379): a desktop draws the widgets in the conversation too, as a phone does; only a pane widget (`phone:
     // 'pane'`, the Ops configuration's whole lists) opens on the other side.
     const inChat = phone || options.inChat === true;
+    // Fast open (the automation editor, one after another): no intro, and what the flow opens with drawn at once.
+    const fast = options.fast === true;
     const frame = document.createElement('section');
     // `header: false` (GP-577, the agentic document viewer): the opener's own screen is the header (the document's top bar
     // beside the conversation), so the workspace draws none; the opener turns the conversation off and on (setChatHidden).
@@ -1048,8 +1082,9 @@
       const opening = given || named || (asksWithReplies ? '' : text(agent.open));
       // A new conversation plays its opening lines in first (the assistant's intro): the widget it opens on comes up
       // once they have been said, not before the question is asked (Jack, GP-317).
+      remember(orgId, flowId, state.flow, openingLines.map((message) => ({ content:text(message.content), data:message.data || {} })));
       const fresh = (messages || []).length > 0 && openingLines.length === messages.length && messages.every((message) => text(message?.role) === 'assistant');
-      const introMs = fresh && !reduced() ? 500 + (messages || []).reduce((sum, message) => sum + Math.min(1500, 600 + text(message?.content).length * 8) + 650, 0) : 0;
+      const introMs = fresh && !reduced() && !fast ? 500 + (messages || []).reduce((sum, message) => sum + Math.min(1500, 600 + text(message?.content).length * 8) + 650, 0) : 0;
       for (const message of messages || []) applyRenders(message?.data?.renders, { restoring:true });
       // Opened again, the opening's widget comes first in the header, so the last one the replies opened is what shows.
       if (opening && refOf(opening) && (!introMs || given) && !state.opened.includes(opening)) state.opened.unshift(opening);
@@ -1070,6 +1105,8 @@
     }).catch((error) => {
       if (state.closed || chained !== state.chained) return;
       console.warn('[agentic-flow] could not open', error);
+      try { options.onError?.(error); } catch (_) {}
+      if (state.closed) return;
       // Nothing opened: the reason is said in the centred conversation, which has nothing else to show (GP-349).
       const message = error?.status === 403 ? t('agentic_forbidden', 'You do not have access to this.') : (text(error?.message) || t('agentic_load_failed', 'This could not be opened.'));
       waiting(message);
@@ -1081,6 +1118,24 @@
         agentOff(message);
       }
     });
+    // Fast open with the flow known in this page: its title, the opening lines (handed to the assistant below) and the
+    // opener's widget the opening shows, all now; the answer then loads as it does, without the intro.
+    const known = fast && !text(options.thread) ? VIEWS.get(viewKey(orgId, flowId)) : null;
+    if (known) {
+      state.flow = known.flow;
+      const agent = state.flow.agent || {};
+      heading = { title:text(options.title) || text(agent.title) || text(state.flow.name), icon:text(agent.icon) || text(state.flow.icon), flowId };
+      frame.querySelector('[data-fmaf-title]').textContent = heading.title;
+      if (ICON.test(heading.icon)) frame.querySelector('[data-fmaf-icon]').className = `fas ${heading.icon}`;
+      if (!style.chat_side && state.flow.style?.params?.chat_side === 'right') workspace?.setSide('right');
+      const renders = known.opening.flatMap((line) => Array.isArray(line.data?.renders) ? line.data.renders : []);
+      const named = renders.filter((render) => render?.type === 'agentic_widget' && refOf(text(render.widget)) && !inlineOnly(refOf(text(render.widget)))).map((render) => text(render.widget)).at(-1);
+      const asks = Array.isArray(known.opening.at(-1)?.data?.suggested_replies) && known.opening.at(-1).data.suggested_replies.length > 0 && !renders.length;
+      const opening = (refOf(text(options.open)) ? text(options.open) : '') || named || (asks ? '' : text(agent.open));
+      // Only the opener's own widget: a platform one waits for its source, as on any open. After this call has set up the
+      // rest of the workspace (the conversation's hooks), still before the first paint.
+      if (opening && hostOf(refOf(opening))) queueMicrotask(() => { if (!state.closed && state.chained === 0) show(opening); });
+    }
     load(first);
 
     // ---- The assistant, in the flow's conversation. Opened by a refresh, the workspace can come before the page's
@@ -1102,6 +1157,8 @@
           orgId,
           conversations:false,
           intro:true,
+          // Fast open: the opening lines at once (when known, drawn before the conversation loads), no intro.
+          ...(fast ? { fast:true, ...(known?.opening?.length ? { provisional:known.opening } : {}) } : {}),
           ...(options.welcome ? { welcome:options.welcome } : {}),
           getContext:() => {
             let extra = {};
@@ -1426,7 +1483,7 @@
   }
 
   // `styles` (GP-604): the workspace's look for a frame drawn elsewhere (the assistant's large view uses `.fmaf`).
-  root.FirstMateAgenticFlow = { version:VERSION, open, registerSource, styles:injectStyles };
+  root.FirstMateAgenticFlow = { version:VERSION, open, preload, registerSource, styles:injectStyles };
   for (const [name, definition] of Array.isArray(root.__fmAgenticSources) ? root.__fmAgenticSources : []) {
     try { registerSource(name, definition); } catch (error) { console.warn('[agentic-flow] widget source refused', name, error); }
   }

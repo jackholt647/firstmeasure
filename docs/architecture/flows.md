@@ -535,6 +535,15 @@ Step.agent = { say: [], instructions?, widgets?: WidgetId[],     // what the age
     setup panel beside it or under it. People build in place (the hub's setup `automations.setup`, splitting leads,
     connecting boards), saved through the hub's own routes; Done, or the hub's setup finishing (`fmah:setup-finished`),
     says what the chart shows now. The agent has no tool that changes boards or rules here.
+- **Fast open** (the [automation editor](automation-editor.md), Jack 2026-12-15): `FirstMateAgenticFlow.open(el, { fast: true })`
+  is an option of the call, never of the flow's data: any opener may open any agentic flow fast. The flow's view and
+  opening lines are kept per organization for the page (from any open's answer, or `FirstMateAgenticFlow.preload(orgId,
+  flowId)`, which reads the flow once). With them known, the title, the opening lines and the opener's own (host) widget
+  the opening shows come with the window, before the conversation's request answers: the assistant shows the lines at
+  once (`surface.fast` with `surface.provisional`: no intro, no typing bubble, no entrance; the pop sound plays) and puts
+  the conversation's own messages in their place when it loads. A platform widget still waits for its source. A message
+  written before the conversation has loaded waits for it and goes into it (never a new thread). Later replies are as
+  on any open. `onError(error)` tells the opener the flow or its conversation could not be opened.
 - **The Ops configuration editor as an agentic flow** (GP-374), `flow_template/ops_configuration` (config library):
   `FirstMateCalculationsEditor.open` (the Ops tab's Materials header, Settings > Reports > Default materials and labor;
   same API) plays it over the page with the editor's host widgets (`calculations-editor.js`): `lists` (materials, labor
