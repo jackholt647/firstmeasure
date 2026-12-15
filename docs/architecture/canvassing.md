@@ -73,21 +73,31 @@ Config library kind `canvassing_outcomes`, one entry `default`:
 
 `contact`: a conversation happened (contact rate). `lead_eligible`: the door can become a lead. `appointment`: the
 outcome is set by booking an appointment, not picked by hand. `do_not_knock`: sets the door's `do_not_knock`.
-`revisit_days`: the door is due again after that many days. An organization's own list is the branch module
-`canvassing` (`data.outcomes`), only when it changed it; otherwise the library entry is used live. The module also
-holds `enabled` (canvassing on in that branch, default true). Reading settings never writes.
+`revisit_days`: the door is due again after that many days. `tags` (optional, up to 12, 30 characters each): the
+organization's own words for the outcome; they change nothing by themselves and travel on `canvassing.knock.recorded`
+as `outcome_tags`, so rules can match them. An organization's own list is the branch module `canvassing`
+(`data.outcomes`), only when it changed it; otherwise the library entry is used live. Reading settings never writes.
+Canvassing is on wherever the organization's app flag `canvassing.app` is: there is no per-branch switch (an old
+`enabled` in the module is ignored and dropped on the next save, GP-656; `settings.enabled` is always true).
+`appointment_type_ids` (module, optional): the appointment types (appointment preset ids from
+`PlatformAPI.appointments.catalog`) a rep may book at a door; none listed means every type. The booking dialog opened
+from a door offers only those, and goes straight to the one when there is one.
+
+Canvassing settings (`settings.js`) draws each outcome as one line (drag grip on its left edge, label, colour, icon
+menu, ⋯ menu with Delete) with its tags under it: the four flags above are the behaviour tags (Conversation, Can
+become a lead, Requires appointment, Do not knock again, marked with a bolt), the rest are the organization's own.
 
 ## Routes
 
 `public/v1/canvassing/api.ts`, under `/v1/canvassing/organizations/:orgId`. Every route requires a signed-in
 session of that organization and the app (`requirePlatformAuth({ app: ["portal.canvassing"] })`), the
-organization switch, and the branch enabled. Writes need CSRF. The branch is `branch_id` (query or body), default
+organization switch (`canvassing.app`). Writes need CSRF. The branch is `branch_id` (query or body), default
 `default`. Department filters apply to doors as to every other resource.
 
 | Route | Who | What |
 | --- | --- | --- |
-| `GET /config` | app | `{ outcomes, settings: { enabled }, you: { user_id, can_manage, can_configure } }` |
-| `PUT /config` | `manage_company_settings` | `{ outcomes?, enabled? }` → the branch module |
+| `GET /config` | app | `{ outcomes, settings: { enabled, appointment_type_ids }, you: { user_id, can_manage, can_configure } }` |
+| `PUT /config` | `manage_company_settings` | `{ outcomes?, appointment_type_ids? }` → the branch module |
 | `GET /doors?bbox=s,w,n,e` | app | doors in the area, max 2,000 (`truncated: true` past that); filters `outcome`, `user`, `territory_id`, `since`, `due=1` (revisit due), `include_archived=1` (managers) |
 | `GET /doors/:id` | app | `{ door, knocks }` (latest 100 knocks, newest first) |
 | `POST /knocks` | app | `{ door_id? , door?: { lat, lng, address, place_id }, outcome_id, note?, contact?: { name, phone, email }, device?: { lat, lng, accuracy_m }, at?, idempotency_key }` → `{ door, knock, duplicate }`; finds or makes the door |
@@ -210,7 +220,7 @@ conditions (`payload_types`: string, boolean, id, date, number, list):
 
 | Event | When | Payload |
 | --- | --- | --- |
-| `canvassing.knock.recorded` | a knock is recorded (not a replayed one) | `knock_id, door_id, user_id, outcome_id, outcome_label, contact, lead_eligible, appointment, do_not_knock, territory_id, branch_id, project_id, contact_id, event_id, address, new_door, distance_m, at, door_kind (lead, cold), lead_project_id, list_id, list_ids, summary` |
+| `canvassing.knock.recorded` | a knock is recorded (not a replayed one) | `knock_id, door_id, user_id, outcome_id, outcome_label, contact, lead_eligible, appointment, do_not_knock, outcome_tags, territory_id, branch_id, project_id, contact_id, event_id, address, new_door, distance_m, at, door_kind (lead, cold), lead_project_id, list_id, list_ids, summary` |
 | `canvassing.door.promoted` | a door becomes a lead | `door_id, project_id, contact_id, canvasser_user_id, address, territory_id, branch_id` |
 | `canvassing.territory.assigned` | a territory is saved with people on it | `territory_id, name, assignee_refs, branch_id` |
 

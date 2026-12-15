@@ -25,6 +25,8 @@ export const canvassingOutcomeSchema = z.object({
   do_not_knock: z.boolean().default(false),
   /** The door is due again this many days after the knock; none: not due. */
   revisit_days: z.number().int().min(1).max(730).optional(),
+  /** The organization's own tags (Canvassing settings); they change nothing by themselves and travel on the knock event. */
+  tags: z.array(z.string().trim().min(1).max(30)).max(12).transform((tags) => [...new Map(tags.map((tag) => [tag.toLowerCase(), tag])).values()]).optional(),
   /** Hidden from the outcome buttons (kept for old knocks). */
   retired: z.boolean().default(false)
 }).strict();

@@ -71,7 +71,7 @@ export const registerCanvassingApi: FastifyPluginAsync = async (app) => {
     await requireCanvassingAppFlag(ctx.orgId);
     const config = await readCanvassingConfig(ctx.orgId, branchId);
     return {
-      ok: true, branch_id: branchId, outcomes: config.outcomes, own_outcomes: config.own_outcomes, settings: { enabled: config.enabled },
+      ok: true, branch_id: branchId, outcomes: config.outcomes, own_outcomes: config.own_outcomes, settings: { enabled: config.enabled, appointment_type_ids: config.appointment_type_ids },
       you: { user_id: ctx.userId, can_manage: canManageCanvassing(ctx), can_configure: canConfigureCanvassing(ctx) }
     };
   });
@@ -81,8 +81,11 @@ export const registerCanvassingApi: FastifyPluginAsync = async (app) => {
     await requireCanvassingAppFlag(ctx.orgId);
     const branchId = branchFrom(request);
     const input = body(request);
-    const config = await saveCanvassingConfig(ctx.orgId, branchId, { ...(input.enabled !== undefined ? { enabled: input.enabled } : {}), ...(input.outcomes !== undefined ? { outcomes: input.outcomes } : {}) });
-    return { ok: true, branch_id: branchId, outcomes: config.outcomes, own_outcomes: config.own_outcomes, settings: { enabled: config.enabled } };
+    const config = await saveCanvassingConfig(ctx.orgId, branchId, {
+      ...(input.outcomes !== undefined ? { outcomes: input.outcomes } : {}),
+      ...(input.appointment_type_ids !== undefined ? { appointment_type_ids: input.appointment_type_ids } : {})
+    });
+    return { ok: true, branch_id: branchId, outcomes: config.outcomes, own_outcomes: config.own_outcomes, settings: { enabled: config.enabled, appointment_type_ids: config.appointment_type_ids } };
   });
 
   app.get("/organizations/:orgId/doors", async (request) => {
