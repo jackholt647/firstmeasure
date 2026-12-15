@@ -799,7 +799,7 @@
     // Schedule layers (planned texts, emails, to-dos, posts): one switch each; a layer never chosen follows its default.
     const layerOn=(layer,choices)=>choices&&typeof choices[layer.id]==="boolean"?choices[layer.id]:layer.shared_by_default!==false;
     const layersChoice=choices=>{const list=state?.layers||[];if(!list.length)return"";
-      return `<div class="ls-fields" data-gcal-layers style="margin-top:8px"><p class="ls-meta" style="margin:0 0 4px">Planned actions on the schedule</p>${list.map(l=>`<label style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-gcal-layer="${esc(l.id)}" style="min-width:0;width:16px;height:16px"${layerOn(l,choices)?" checked":""}><span><i class="${esc(l.icon)}" aria-hidden="true" style="color:${esc(l.color||"inherit")};margin-right:4px"></i>${esc(l.title)}</span></label>`).join("")}</div>`;};
+      return `<div data-gcal-layers style="margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px"><p class="ls-meta" style="margin:0;flex-basis:100%">Planned actions on the schedule</p>${list.map(l=>`<label style="display:inline-flex;flex-direction:row;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" data-gcal-layer="${esc(l.id)}" style="min-width:0;width:16px;height:16px"${layerOn(l,choices)?" checked":""}><span><i class="${esc(l.icon)}" aria-hidden="true" style="color:${esc(l.color||"inherit")};margin-right:4px"></i>${esc(l.title)}</span></label>`).join("")}</div>`;};
     const chosenLayers=()=>Object.fromEntries([...body.querySelectorAll("[data-gcal-layer]")].map(i=>[i.dataset.gcalLayer,i.checked]));
     const sampleEditor=()=>{
       const e=editing&&editing!=="new"?samples.find(x=>x.id===editing):null,allDay=!!e?.start?.date;
