@@ -5896,15 +5896,17 @@
         col = document.createElement('section');
         col.className = 'v-stage-col fm-stage-col';
         col.dataset.stage = stageId;
-        const dropLabel = stageId.startsWith('__no_') ? '' : ` data-drop-label="${escapeHtml(globalThis.PlatformLanguage?.text('projects','projects_drop_here','Drop to move here') ?? 'Drop to move here')}"`;
-        col.innerHTML = `<div class="v-stage-head fm-stage-head"${dropLabel}><div class="v-stage-title-row fm-stage-title-row"><div class="v-stage-title fm-stage-title"><span class="v-stage-icon fm-stage-icon"><i class="fas fa-layer-group"></i></span><span data-stage-title></span></div><span class="v-stage-count fm-stage-count"></span></div></div><div class="v-stage-list fm-stage-list"></div>`;
+        col.innerHTML = '<div class="v-stage-list fm-stage-list"></div>';
       }
       col.style.setProperty('--stage-color', column.color || '#667085');
       if (!stageId.startsWith('__no_')) bindStageColumnDrop(col, stageId);
-      const title = col.querySelector('[data-stage-title]');
-      if (title && title.textContent !== column.title) title.textContent = column.title;
-      const count = col.querySelector('.v-stage-count');
-      if (count && count.textContent !== String(column.items.length)) count.textContent = String(column.items.length);
+      // The header every stage board draws (libraries/stage-board/stage-board.js): icon and name, the count under them,
+      // the stage menu at the top right. Patched in place when the column is already there.
+      window.FirstMateStageBoard.head(col, {
+        name: column.title, icon: column.icon, count: column.items.length,
+        dropLabel: stageId.startsWith('__no_') ? '' : (globalThis.PlatformLanguage?.text('projects','projects_drop_here','Drop to move here') ?? 'Drop to move here'),
+        classes: { head: 'v-stage-head', row: 'v-stage-title-row', title: 'v-stage-title', count: 'v-stage-count', menu: 'v-stage-actions' }
+      });
       mountStageItems(col.querySelector('.v-stage-list'), column.items);
       projectSelectionController()?.stageButton(col, stageActionInfo(column, workBoard));
       if (col !== cursor) board.insertBefore(col, cursor || null);
@@ -6027,7 +6029,7 @@
           const project = lastProjectsById.get(String(card.project_id || '')) || {};
           return { ...card, ...project, board_field_values:card.board_field_values, board_field_errors:card.board_field_errors, id: card.project_id || project.id, plan_id:card.plan_id, stage_id:column.id, manual_stage_override:card.manual_stage_override === true, title: project.title || card.title, address: project.address || card.address };
         }).filter((project) => project.id && visibleIds.has(String(project.id)));
-        return { id:column.id, title:column.title || (globalThis.PlatformLanguage?.text("projects","m_43f2c4d59757a1","Stage") ?? "Stage"), color:column.color || selected?.color || '#667085', items };
+        return { id:column.id, title:column.title || (globalThis.PlatformLanguage?.text("projects","m_43f2c4d59757a1","Stage") ?? "Stage"), color:column.color || selected?.color || '#667085', icon:column.icon || '', items };
       });
   }
   function renderStagesView(){

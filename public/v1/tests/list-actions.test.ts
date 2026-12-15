@@ -130,7 +130,7 @@ test("the catalog: platform actions, capabilities, permissions; editing needs ma
   const url = `/v1/platform/organizations/${orgId}/list-actions`;
   const catalog = await owner.request("GET", url);
   assert.equal(catalog.can_edit, true);
-  for (const id of ["text", "email", "todo", "tag", "assign", "move_stage", "start_scope", "follow_up", "mark_lost", "merge", "direct_mail", "call_list", "worklist"]) {
+  for (const id of ["text", "email", "todo", "tag", "assign", "move_stage", "start_scope", "follow_up", "mark_lost", "merge", "call_list", "worklist"]) {
     assert.ok(catalog.actions.some((action: { id: string; origin: string }) => action.id === id && action.origin === "platform"), `the catalog has ${id}`);
   }
   assert.deepEqual(catalog.menus, {});
@@ -142,6 +142,21 @@ test("the catalog: platform actions, capabilities, permissions; editing needs ma
   assert.equal(ids((await owner.request("GET", url)).actions).includes("call_list"), false, "call lists are off");
   await saveCapabilityValues(orgId, { "crm.call_lists": true });
   assert.equal(ids((await owner.request("GET", url)).actions).includes("call_list"), true);
+
+  // Direct mail is behind crm.direct_mail, off by default: left out until the flag is on.
+  assert.equal(ids(catalog.actions).includes("direct_mail"), false, "direct mail is off by default");
+  await saveCapabilityValues(orgId, { "crm.direct_mail": true });
+  assert.equal(ids((await owner.request("GET", url)).actions).includes("direct_mail"), true, "direct mail with its flag on");
+  await saveCapabilityValues(orgId, { "crm.direct_mail": false });
+
+  // An action that names its setup is offered while its feature is off, marked "setup" (a Set up pill), not left out.
+  const textBefore = catalog.actions.find((action: { id: string }) => action.id === "text");
+  assert.deepEqual(textBefore.setup, { experience: "comms.setup" });
+  assert.equal(textBefore.unavailable, undefined);
+  await saveCapabilityValues(orgId, { "comms.sms": false });
+  const textOff = (await owner.request("GET", url)).actions.find((action: { id: string }) => action.id === "text");
+  assert.equal(textOff?.unavailable, "setup", "texting off: offered with Set up");
+  await saveCapabilityValues(orgId, { "comms.sms": true });
 
   // A member draws the buttons; an action that needs a permission they lack is marked, not hidden; they cannot edit.
   const member = await memberClient(orgId);
@@ -167,7 +182,7 @@ test("menus resolve stage, then pipeline, then surface, then the platform defaul
   // The platform default: what the entries say, in priority order, the rest behind More.
   const platform = await menu({});
   assert.deepEqual(ids(platform.main), ["text", "email", "todo", "call_list", "worklist"]);
-  assert.deepEqual(ids(platform.more), ["tag", "assign", "move_stage", "follow_up", "mark_lost", "direct_mail"]);
+  assert.deepEqual(ids(platform.more), ["tag", "assign", "move_stage", "follow_up", "mark_lost"]);
   assert.deepEqual(ids((await menu({}, "crm.selection")).main).slice(0, 7), ["worklist", "assign", "start_scope", "follow_up", "mark_lost", "tag", "merge"]);
   assert.deepEqual(ids(resolveListActionMenu(await read(), "crm.selection", {}, { subjectTypes: ["contact"] }).main).includes("assign"), false, "contacts get no project-only action");
 

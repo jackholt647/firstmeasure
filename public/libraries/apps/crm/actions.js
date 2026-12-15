@@ -61,30 +61,30 @@
       });
     }
 
-    /** An action button at the right of every board column's head: the rows of that column, as filtered. */
+    /**
+     * The stage menu at the right of every board column's head (FirstMateStageBoard.menu, the same one the Overview's
+     * stage boards and My Projects' Stages draw): the rows of that column, as filtered.
+     */
     function board(content){
       for (const b of columnButtons) b.destroy();
       columnButtons = [];
       const key = ctx.groupKey();
       content?.querySelectorAll('.crm-col').forEach((col) => {
-        const row = col.querySelector('.crm-col-title-row'); if (!row) return;
         const value = text(col.dataset.col);
-        const slot = document.createElement('span');
-        slot.className = 'crm-col-actions';
-        row.appendChild(slot);
         const at = value.indexOf(':');
         const stage = key === 'stage_id' && at > 0 ? { template_id: value.slice(0, at), stage_id: value.slice(at + 1) } : {};
         const draft = ctx.draft();
         const count = col.querySelectorAll('.crm-card').length;
-        columnButtons.push(lib.button(slot, {
-          surface: 'crm.stage', orgId, className: 'crm-col-action', variant: 'icon', icon: 'fa-bolt',
-          label: ctx.text('column_actions', 'Actions for {name}', { name: text(col.getAttribute('aria-label')) }),
+        const options = {
+          surface: 'crm.stage', orgId, name: text(col.getAttribute('aria-label')),
           scope: stage.template_id ? { kind: 'stage', ...stage } : { kind: 'view', view: { id: text(draft?.id), name: text(draft?.name), collection: collection() }, group: { key, value } },
           subjects: async () => subjects((await allRows()).filter((r) => groupValue(r, key) === value)),
           count, subjectTypes: subjectTypes(), context: context(), onDone: done,
-          // What automation does in this stage (the automations view, crm.md "Automations"), when that library is loaded.
-          extras: stage.template_id && root.FirstMateCrmAutomations?.open ? [{ id: 'automations', icon: 'fa-robot', label: ctx.text('stage_automations', 'Automations for this stage'), run: () => root.FirstMateCrmAutomations?.open?.(stage) }] : []
-        }));
+          // Rename and remove, when the host can edit this pipeline (none in the Board layout today).
+          edit: stage.template_id && typeof ctx.stageEdit === 'function' ? ctx.stageEdit(stage) : null
+        };
+        const menu = root.FirstMateStageBoard?.menu(col, options);
+        if (menu) columnButtons.push(menu);
       });
     }
 

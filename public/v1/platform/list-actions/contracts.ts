@@ -44,11 +44,17 @@ export const listActionSchema = z.object({
   /** The registered automation that does the same thing unattended, when one exists. */
   automation: z.string().trim().min(1).max(160).optional(),
   requires: z.object({ capability: z.string().trim().min(1).max(120).optional(), permission: z.string().trim().min(1).max(120).optional() }).strict().optional(),
+  /**
+   * The guided experience that sets up what this action needs (texting, email). With it, an action whose
+   * `requires.capability` is off is listed as `unavailable: "setup"` (drawn enabled, with a Set up pill) instead of left
+   * out; running it plays the setup first, then carries on with the same subjects.
+   */
+  setup: z.object({ experience: z.string().trim().regex(/^[a-z0-9_.-]{1,120}$/) }).strict().optional(),
   /** Platform actions only: the surfaces whose platform default menu lists this action, in `priority` order; `more` puts it behind More. */
   surfaces: z.record(z.enum(LIST_ACTION_SURFACES), placementSchema).optional()
 }).strict();
 export type ListAction = z.infer<typeof listActionSchema>;
-export type CatalogAction = ListAction & { origin: "platform" | "organization"; unavailable?: "permission" };
+export type CatalogAction = ListAction & { origin: "platform" | "organization"; unavailable?: "permission" | "setup" };
 
 /**
  * One layer of a menu, in the slot overlay's shape (docs/architecture/slots.md, "Overlay"): a patch over the layer

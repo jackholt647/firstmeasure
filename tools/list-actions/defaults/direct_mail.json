@@ -18,6 +18,9 @@
     "kind": "coming_soon",
     "waitlist": "direct_mail"
   },
+  "requires": {
+    "capability": "crm.direct_mail"
+  },
   "surfaces": {
     "crm.stage": {
       "priority": 160,

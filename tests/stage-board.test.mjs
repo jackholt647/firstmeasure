@@ -13,6 +13,8 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const shared = read('public/libraries/stage-board/stage-board.js');
 const viewer = read('public/libraries/apps/projects/viewer.js');
 const crm = read('public/libraries/apps/crm/app.js');
+const crmActions = read('public/libraries/apps/crm/actions.js');
+const selection = read('public/libraries/apps/projects/selection.js');
 const crmCss = read('public/libraries/apps/crm/crm.css');
 const manifest = read('public/libraries/apps/firstmate-apps-manifest.js');
 const portal = read('public/portal/index.php');
@@ -43,12 +45,21 @@ test('both boards load the shared stage board before their own code', () => {
 });
 
 test('both boards draw with the shared classes and drag through the shared library', () => {
-  for (const name of ['fm-stage-col', 'fm-stage-head', 'fm-stage-title', 'fm-stage-icon', 'fm-stage-count', 'fm-stage-list', 'fm-stage-empty', 'fm-stage-card', 'fm-stage-card-name', 'fm-stage-handle', 'fm-stage-card-foot']) {
+  for (const name of ['fm-stage-col', 'fm-stage-list', 'fm-stage-empty', 'fm-stage-card', 'fm-stage-card-name', 'fm-stage-handle', 'fm-stage-card-foot']) {
     assert.match(viewer, new RegExp(`\\b${name}\\b`), `projects uses ${name}`);
-    // The CRM's column head reads like its overview's stage boards (icon and name, the count large underneath), not the shared head.
-    if (!['fm-stage-title', 'fm-stage-icon', 'fm-stage-count'].includes(name)) assert.match(crm, new RegExp(`\\b${name}\\b`), `crm uses ${name}`);
+    assert.match(crm, new RegExp(`\\b${name}\\b`), `crm uses ${name}`);
     assert.ok(sharedRules.some((rule) => rule.selector.split(/[\s>,:.\[]+/).includes(name)), `shared css styles ${name}`);
   }
+  // One header and one stage menu: the library draws them; no board builds its own.
+  for (const name of ['fm-stage-head', 'fm-stage-title', 'fm-stage-name', 'fm-stage-icon', 'fm-stage-count', 'fm-stage-menu', 'fm-stage-action']) {
+    assert.ok(sharedRules.some((rule) => rule.selector.split(/[\s>,:.\[]+/).includes(name)), `shared css styles ${name}`);
+    for (const [app, source] of [['projects', viewer], ['crm', crm]]) assert.doesNotMatch(source, new RegExp(`class="[^"]*\\b${name}\\b`), `${app} draws no ${name} of its own`);
+  }
+  assert.match(viewer, /FirstMateStageBoard\.head\(/);
+  assert.match(crm, /FirstMateStageBoard\.headHtml\(/);
+  assert.match(selection, /board\.menu\(column/);
+  assert.match(crmActions, /FirstMateStageBoard\?\.menu\(col/);
+  for (const source of [selection, crmActions]) assert.doesNotMatch(source, /\.button\(\w+, \{\s*surface: '(crm|projects)\.stage'/, 'no stage button of its own');
   for (const source of [viewer, crm]) {
     assert.match(source, /FirstMateStageBoard[^\n]*bindCard|\.bindCard\(/);
     assert.match(source, /\.bindColumn\(/);

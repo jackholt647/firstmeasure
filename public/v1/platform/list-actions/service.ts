@@ -45,7 +45,8 @@ export type ListActionCatalog = {
 
 /**
  * Everything a page needs to draw every action button of an organization: the actions this person's organization has
- * (an action whose capability is off is left out; one needing a permission the person lacks is marked, never hidden)
+ * (an action whose capability is off is left out, or marked "setup" when it names the setup that turns it on; one
+ * needing a permission the person lacks is marked, never hidden)
  * and every menu layer, keyed by `listActionMenuKey`. The browser resolves, as with slots.
  */
 export async function listActionCatalog(ctx: PlatformAuthContext): Promise<ListActionCatalog> {
@@ -62,7 +63,8 @@ export async function listActionCatalog(ctx: PlatformAuthContext): Promise<ListA
     const capability = action.requires?.capability;
     if (capability) {
       if (!capabilities.has(capability)) capabilities.set(capability, await can(ctx, capability).catch(() => false));
-      if (!capabilities.get(capability)) continue;
+      // Off: left out, unless the action names the setup that turns it on (it is offered with a Set up pill).
+      if (!capabilities.get(capability)) { if (action.setup?.experience) actions.push({ ...action, unavailable: "setup" }); continue; }
     }
     const permission = action.requires?.permission;
     actions.push(permission && !hasPermission(ctx, permission) ? { ...action, unavailable: "permission" } : action);

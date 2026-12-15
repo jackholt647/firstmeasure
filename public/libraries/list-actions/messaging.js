@@ -369,5 +369,23 @@
   FLA.registerHandler('text', textHandler);
   FLA.registerHandler('email', emailHandler);
   FLA.registerHandler('direct_mail', directMailHandler);
+  // Is the channel set up? The menu shows a Set up pill when it is not, which plays the action's `setup.experience` and
+  // then carries on with the same subjects. The blast (libraries/blast/blast.js, docs/architecture/blasts.md) answers
+  // when it is on the page; without it, texting asks for a line this person may send from. Someone who may not send at
+  // all is not asked to set anything up: the handler says why.
+  const readiness = (channel) => async ({ action, orgId, count }) => {
+    const experience = String(action?.setup?.experience || '');
+    // One project on text opens the ordinary conversation, which sends from the person's own line.
+    if (channel === 'sms' && count === 1) return { ready: true };
+    if (root.FirstMateBlast?.check) {
+      const answer = await root.FirstMateBlast.check({ channel, organizationId: orgId });
+      return { ready: answer?.status !== 'needs_setup', experience };
+    }
+    if (channel !== 'sms') return { ready: true };
+    const setup = await comms(orgId, '/list-actions/text-setup');
+    return { ready: !(setup?.allowed === true && !(Array.isArray(setup.senders) && setup.senders.length)), experience };
+  };
+  FLA.registerReadiness?.('text', readiness('sms'));
+  FLA.registerReadiness?.('email', readiness('email'));
   root.FirstMateListMessaging = Object.freeze({ openResults });
 })(window);

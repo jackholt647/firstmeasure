@@ -26,6 +26,11 @@
 .fla-item:disabled>i:first-child{color:#d0d5dd}
 .fla-item-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fla-item-note{flex:none;font-size:11px;color:#98a2b3}
+/* Not set up yet (docs/architecture/list-actions.md, "Setting up first"): still enabled; a click sets it up, then runs. */
+.fla-pill{flex:none;padding:1px 7px;border-radius:999px;background:var(--fm-surface-2,#fef3f2);color:var(--primary-readable,#b42318);font-size:10.5px;font-weight:800;line-height:16px;border:1px solid color-mix(in srgb,var(--primary-readable,#b42318) 30%,transparent)}
+/* A surface's own section after the actions (a stage's Stage group). */
+.fla-section{margin-top:4px;padding-top:2px;border-top:1px solid var(--fm-border,#eaecf0)}
+.fla-item.fla-danger,.fla-item.fla-danger>i:first-child{color:#b42318}
 .fla-more,.fla-edit{color:#667085;font-size:12px}
 .fla-more{margin-top:4px;border-top:1px solid #eaecf0;border-radius:0 0 7px 7px;padding-top:7px}
 .fla-more-caret{font-size:9px;color:#98a2b3}

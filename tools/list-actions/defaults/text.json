@@ -22,6 +22,9 @@
   "requires": {
     "capability": "comms.sms"
   },
+  "setup": {
+    "experience": "comms.setup"
+  },
   "surfaces": {
     "crm.stage": {
       "priority": 10

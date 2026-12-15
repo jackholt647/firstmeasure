@@ -229,7 +229,7 @@ test('the CRM tab: views, filters, the board, the drawer, a worklist, reports, s
     // stage name on the left; the view has one in the header where the Worklist button was.
     const columns = await page.locator('.crm-board .crm-col').evaluateAll((cols) => cols.map((col) => {
       // The stage name's line (the count sits large under it, as on the overview's stage boards).
-      const title = (col.querySelector('.crm-col-name') || col.querySelector('.crm-col-title')).getBoundingClientRect(), button = col.querySelector('.crm-col-actions [data-fla-button]')?.getBoundingClientRect(), head = col.querySelector('.crm-col-head').getBoundingClientRect();
+      const title = col.querySelector('.fm-stage-name').getBoundingClientRect(), button = col.querySelector('.fm-stage-menu [data-fla-button]')?.getBoundingClientRect(), head = col.querySelector('.crm-col-head').getBoundingClientRect();
       return { has: !!button, right: !!button && button.left > title.left && button.right <= head.right + 1, row: !!button && Math.abs((button.top + button.bottom) / 2 - (title.top + title.bottom) / 2) < 6, cards: col.querySelectorAll('.crm-card').length, disabled: col.querySelector('[data-fla-button]')?.disabled };
     }));
     assert.ok(columns.every((c) => c.has && c.right && c.row), `every column has its action button on the right of the stage name: ${JSON.stringify(columns)}`);

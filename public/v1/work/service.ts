@@ -40,6 +40,7 @@ import { isIntakePlan, isNewLead, isScopePlan, opportunitySummary } from "./oppo
 /** The column a sales board shows new leads in (docs/architecture/opportunities.md). */
 export const NEW_LEADS_COLUMN_ID = "__new_leads";
 import { isIntakeTemplate, isSalesTemplate, templateCategoryIds } from "../scopes/categories.js";
+import { templateLook } from "../crm/map.js";
 
 function cleanText(value: unknown) {
   return String(value ?? "").trim();
@@ -1053,12 +1054,15 @@ async function buildWorkBoards(orgId: string, options: JsonObject, ctx?: Publica
       const metadata = asObject(blueprint.metadata);
       const color = cleanText(template.color || definition.color || metadata.board_color || "#1769aa");
       const stages = asArray(root.children).map(asObject).filter((node) => cleanText(node.terminology_key).endsWith("stage"));
+      // The stage's icon, else its pipeline's (the same look the CRM's boards and Overview draw, crm/map.ts).
+      const look = templateLook(template, templateId);
       const columns = stages.map((stage, index) => ({
         id: cleanText(stage.id),
         template_node_id: cleanText(stage.id),
         title: cleanText(stage.title || `Stage ${index + 1}`),
         description: cleanText(stage.description),
         color: cleanText(stage.color || asObject(stage.metadata).color || color),
+        icon: cleanText(stage.icon || asObject(stage.metadata).icon) || look.icon,
         sort_order: index,
         cards: []
       }));
@@ -1071,6 +1075,7 @@ async function buildWorkBoards(orgId: string, options: JsonObject, ctx?: Publica
           title: cleanText(canceledColumn.title || "Cancelled"),
           description: cleanText(canceledColumn.description),
           color: cleanText(canceledColumn.color || "#667085"),
+          icon: cleanText(canceledColumn.icon) || "fa-ban",
           sort_order: Number(canceledColumn.sort_order || 10_000),
           cards: []
         });

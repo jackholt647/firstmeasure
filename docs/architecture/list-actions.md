@@ -38,6 +38,7 @@ type ListAction = {
     | { kind: "coming_soon"; waitlist: string }                    // shows the notice and records interest
   automation?: string              // the registered automation that does the same thing unattended, when one exists
   requires?: { capability?: string; permission?: string }
+  setup?: { experience: string }   // the guided experience that sets up what it needs (see "Setting up first")
 }
 ```
 
@@ -53,6 +54,57 @@ The dropdown shows two groups, **Bulk actions** and **Lists**, then a quiet **Mo
 with the rest and, for people with `manage_company_settings`, **Edit these actions**
 (add an existing action, create one from a flow, reorder, hide). A group's heading is
 not repeated under More when the menu already shows it above.
+
+## Setting up first
+
+An action whose channel is not set up yet is still offered: its item carries a small
+**Set up** pill and stays enabled. A click plays the action's `setup.experience` (a
+guided experience, `FirstMateGuides.play(id, { replay: true, fast: true })`), reads the
+catalog again and, when the action is ready, runs it on the same subjects; nothing is
+asked twice. Two things say an action is not set up:
+
+- **The server**, for a feature that is off: an action with `requires.capability` off
+  is left out of the catalog, unless it names `setup`, when it is listed with
+  `unavailable: "setup"`.
+- **The browser**, for what only it can tell: `FirstMateListActions.registerReadiness(id,
+  ({ action, orgId }) => ({ ready, experience? }))`, registered by the library that owns
+  the action. `messaging.js` registers `text`: texting is on but there is no line this
+  person may send from (`GET .../list-actions/text-setup`). Answers are kept for half a
+  minute.
+
+`text` names `comms.setup` (Communications, which starts on phone) and `email` names
+`documents.send_email_setup` (email alone). Both need `manage_company_settings`; anyone
+else is told that someone who manages company settings needs to set it up.
+
+## The stage menu (`libraries/stage-board/stage-board.js`)
+
+Every stage board draws the same header and the same dropdown: the CRM's Board layout,
+the CRM Overview's stage boards and My Projects' Stages. Both belong to the stage board
+library (`FirstMateStageBoard`), never to an app:
+
+- `headHtml({ name, icon, count, countHtml?, dropLabel, below, classes, tag })` is the
+  header's markup (the stage's icon in its colour beside the name, the count large under
+  them, the menu's slot at the top right, then `below`: the app's own rows, such as the
+  CRM's sum or the Overview's stats). `head(col, options)` draws it into a column or
+  patches the one there, writing only what changed. `classes` adds an app's own class
+  names (`head`, `row`, `title`, `name`, `count`, `menu`) for its phone layout.
+- `menu(col, { surface, orgId, name, scope, subjects, count, subjectTypes, context, onDone,
+  extras, edit })` draws the dropdown's button in the header (drawn once per stage, then
+  told its new count; never redrawn while open; `null` takes it away);
+  `openMenu(anchor, options)` opens it from an app's own button. `surface` is
+  `crm.stage` (default) or `projects.stage`.
+
+The menu is Bulk actions and Lists from the menus above, then a **Stage** group (Rename
+stage, Remove stage) only while `edit.editable()` and `edit.editing()` are true, then More
+(the rest, Automations for this stage, Edit these actions). Rename and remove are the
+app's own (`edit: { editable(), editing(), rename({ anchor, scope }), remove({ anchor, scope }) }`):
+the Overview passes its rename and its remove flow (impact and choices), so the menu adds
+no confirm of its own. Underneath it is `FirstMateListActions.openMenu` with `sections` (a
+host's own groups after the actions: `[{ id, heading, items: [{ id, label, icon, danger?,
+run({ anchor, scope }) }] }]`, a function read when the menu opens).
+
+A door-knocking list joins Lists by being registered as a `list_action` with a
+`crm.stage` placement (GP-640); the menu has no code for it.
 
 ## Server (`public/v1/platform/list-actions/`)
 
@@ -260,7 +312,9 @@ takes one back. This is an opt-out mechanism, not a compliance statement: the em
 carries no postal address and no `List-Unsubscribe` header, and one-to-one and
 automated emails do not read the opt-out.
 
-**`direct_mail`** is `run.kind: "coming_soon"` with its own handler: a notice, and
+**`direct_mail`** is behind the feature flag `crm.direct_mail` (off by default,
+`requires.capability`), so the menus leave it out until direct mail is built. With the
+flag on it is `run.kind: "coming_soon"` with its own handler: a notice, and
 **Join the waitlist**, which invokes the published action `list-actions.waitlist.join`
 (`{ waitlist }`, run as the person, `api` only). It saves the organization, the person
 and when, once; joining again returns the first time. The notice reads

@@ -1158,6 +1158,13 @@ const definitions: CapabilityDefinition[] = [
     description: "Cancellation windows for sales, by state, age or kind of sale, used by scopes with a rescission step."
   },
   {
+    key: "crm.direct_mail",
+    kind: "feature",
+    parent: "apps.crm",
+    label: "Direct Mail",
+    description: "Direct mail in the list action menus (a letter or postcard to everyone on a list). Off until direct mail is built; when off the menus leave it out."
+  },
+  {
     key: "crm.call_lists",
     kind: "feature",
     parent: "apps.crm",

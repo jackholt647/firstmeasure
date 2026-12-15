@@ -147,25 +147,11 @@
 
 /* Board (GP-521, GP-528): columns, cards, the drop state and the move are the shared stage board
    (libraries/stage-board/stage-board.js, .fm-stage-*), the same as My Projects' Stages. Only the CRM's own is here:
-   how the board sits and scrolls, a column's sum and action button, and what a card says. */
+   how the board sits and scrolls, a column's sum and what a card says. */
 .crm-content:has(>.crm-board){border:0;border-radius:0;background:none}
 .crm-board{display:flex;gap:12px;padding:2px 2px 12px;height:100%;min-height:320px;align-items:stretch}
 .crm-col{--stage-color:#667085;flex:1 0 270px;min-width:270px}
-.crm-col.fm-stage-col{border-top-width:3px}
-/* The column head reads like the overview's stage boards (crm-overview.md): the stage's icon and name in its colour's
-   accent, the count large underneath; the column's action stays on the right. */
-.crm-col-head.fm-stage-head{padding:8px 10px 6px}
-.crm-col-head .crm-col-title-row{align-items:flex-start}
-.crm-col-title{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}
-.crm-col-name{display:flex;align-items:center;gap:6px;max-width:100%;min-width:0;font-size:12px;font-weight:900;line-height:1.2;color:var(--fm-text,#1f2937)}
-.crm-col-name>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.crm-col-name i{font-size:11px;color:var(--stage-color,#667085)}
-.crm-col-title>.crm-col-count{font-size:20px;line-height:1.1;font-weight:900;color:var(--fm-text,#101828);font-variant-numeric:tabular-nums;white-space:nowrap}
-/* The column's action button (docs/architecture/list-actions.md): stage name on the left, count and button on the right. */
-.crm-col-actions{flex:none;display:inline-flex;margin-left:-4px}
-.crm-col-action{display:inline-flex;align-items:center;gap:3px;height:24px;padding:0 6px;border:0;border-radius:7px;background:none;color:#667085;cursor:pointer;font-size:12px}
-.crm-col-action:hover:not(:disabled),.crm-col-action[aria-expanded="true"]{background:#eef2f7;color:#1f2937}
-.crm-col-action:disabled{opacity:.4;cursor:default}
+/* The column's header and its stage menu are the stage board's (FirstMateStageBoard.headHtml and .menu). */
 .crm-head-listactions{display:inline-flex}
 .crm-head-actions .crm-btn .fla-caret{margin-left:-1px}
 .crm-col-sum{display:flex;align-items:center;gap:6px;margin-top:8px;color:var(--crm-muted);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
