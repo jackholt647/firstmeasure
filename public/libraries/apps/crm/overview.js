@@ -480,6 +480,22 @@
 .crm-ov-pipeline .crm-ov-bd.is-pending{transition:none}
 .crm-ov-ask{position:absolute;z-index:30;display:flex;flex-direction:column;gap:10px;padding:12px;font-size:12.5px;color:var(--fm-text,#101828);background:var(--fm-surface,#fff);border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:12px;box-shadow:0 16px 40px rgba(16,24,40,.18);animation:crm-ov-fade-in .15s ease-out both}
 .crm-ov-ask h4{margin:0;font-size:13px;font-weight:800}
+.crm-ov-hist{max-height:min(460px,62vh);overflow:auto;margin:0 -4px;padding:0 4px}
+.crm-ov-hist ol{margin:0;padding:0;list-style:none;display:flex;flex-direction:column}
+.crm-ov-hist-row{padding:8px 2px;border-top:1px solid var(--crm-line,#eaecf0)}
+.crm-ov-hist-row:first-child{border-top:0}
+.crm-ov-hist-head{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}
+.crm-ov-hist-head b{font-weight:800}
+.crm-ov-hist-head span{color:var(--crm-muted,#667085);font-size:11.5px}
+.crm-ov-hist-head em,.crm-ov-hist-head button{margin-left:auto}
+.crm-ov-hist-head em{font-style:normal;font-size:11px;font-weight:800;padding:1px 7px;border-radius:999px;color:var(--on-primary,#fff);background:var(--primary,#d93025)}
+.crm-ov-hist-head button,.crm-ov-hist-older{height:26px;padding:0 9px;border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:7px;background:var(--fm-surface,#fff);color:inherit;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.crm-ov-hist-head button:hover,.crm-ov-hist-older:hover{background:var(--crm-hover,#f2f4f7)}
+.crm-ov-hist .crm-ov-hist-row ul{margin:4px 0 0;padding-left:16px;color:var(--crm-muted,#536071);font-size:12px;max-height:none}
+.crm-ov-hist-older{margin:8px auto 2px;display:block}
+.crm-ov-hist-tabs{display:flex;flex-wrap:wrap;gap:4px}
+.crm-ov-hist-tabs button{height:26px;padding:0 9px;border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:999px;background:var(--fm-surface,#fff);color:inherit;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.crm-ov-hist-tabs button[aria-selected="true"]{border-color:var(--primary,#d93025);color:var(--primary-readable,var(--primary,#d93025))}
 .crm-ov-ask [data-ov-rm-body]{display:flex;flex-direction:column;gap:8px;max-height:min(440px,60vh);overflow:auto}
 .crm-ov-rm-sec{margin:0;padding:8px 10px;border:1px solid var(--crm-line,#eaecf0);border-left:3px solid var(--fm-warning,#f79009);border-radius:9px;display:flex;flex-direction:column;gap:4px}
 .crm-ov-rm-sec.is-done{border-left-color:var(--fm-success,#12b76a)}
@@ -2464,6 +2480,60 @@
       undoRedo(redo);
     }
     document.addEventListener('keydown', onUndoKey);
+    // ---- History ----------------------------------------------------------------------------------------------------
+    // Jack, 2026-12-15: in edit mode the ⋯ menu has History…: the pipeline's versions, newest first, with who, when and
+    // what changed in words (`GET …/versions`), and Restore this version on each older one (`POST …/restore`, a new
+    // version: history only grows). The boards glide to the restored pipeline; the restore joins the undo stack.
+    // With hand-offs open, a row of names picks which pipeline's history.
+    let historyShown = 30;
+    function openHistory(anchor, template){
+      const L = ctx.L, esc = escHtml;
+      const shown = levels().map((l) => l?.p).filter((p) => p && canEdit(p) && text(p.template_id));
+      const p = shown.find((x) => text(x.template_id) === template) || shown[0]; if (!p) return;
+      const tid = text(p.template_id);
+      const when = (at) => { const d = new Date(at); return Number.isNaN(+d) ? '' : d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); };
+      const tabs = shown.length > 1 ? `<div class="crm-ov-hist-tabs" role="tablist">${shown.map((x) => `<button type="button" role="tab" aria-selected="${text(x.template_id) === tid}" data-ov-hist-tab="${esc(text(x.template_id))}">${esc(pipelineName(x.template_id) || x.label)}</button>`).join('')}</div>` : '';
+      ask(anchor, `<h4>${esc(L('ov_hist_title', 'History of {name}', { name: pipelineName(tid) || p.label }))}</h4>${tabs}<div class="crm-ov-hist" data-ov-hist><p class="crm-ov-ask-wait"><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i> ${esc(L('ov_hist_reading', 'Reading its versions…'))}</p></div><div class="crm-ov-ask-actions"><button type="button" data-ov-ask-no>${esc(L('ov_close', 'Close'))}</button></div>`, (el, finish) => {
+        const list = el.querySelector('[data-ov-hist]');
+        let data = null;
+        const draw = () => {
+          const versions = arr(data?.versions), current = Number(data?.current) || 0;
+          if (!versions.length) { list.innerHTML = `<p>${esc(L('ov_hist_none', 'No versions yet.'))}</p>`; return; }
+          list.innerHTML = `<ol>${versions.slice(0, historyShown).map((v) => {
+            const now = Number(v.version) === current, who = text(v.author_name) || (v.by === 'system' ? L('ov_hist_system', 'FirstMate') : L('ov_hist_someone', 'Someone'));
+            const changes = arr(v.changes).slice(0, 6).map((c) => `<li>${esc(c)}</li>`).join('') + (arr(v.changes).length > 6 ? `<li>${esc(L('ov_hist_more', 'and {n} more', { n: arr(v.changes).length - 6 }))}</li>` : '');
+            return `<li class="crm-ov-hist-row${now ? ' is-now' : ''}" data-ov-hist-version="${Number(v.version)}"><div class="crm-ov-hist-head"><b>${esc(L('ov_hist_version', 'Version {n}', { n: Number(v.version) }))}</b><span>${esc(who)} · ${esc(when(v.at))}</span>${now ? `<em>${esc(L('ov_hist_now', 'Now'))}</em>` : `<button type="button" data-ov-hist-restore="${Number(v.version)}">${esc(L('ov_hist_restore', 'Restore this version'))}</button>`}</div><ul>${changes}</ul></li>`;
+          }).join('')}</ol>${versions.length > historyShown ? `<button type="button" class="crm-ov-hist-older" data-ov-hist-older>${esc(L('ov_hist_older', 'Show older versions'))}</button>` : ''}`;
+        };
+        request(`${pipelinePath(ctx.orgId, tid)}/versions`).then((r) => { data = r; draw(); }, (error) => {
+          console.warn('[crm overview] versions', error?.status, error?.data || error);
+          list.innerHTML = `<p class="crm-ov-ask-err" role="alert">${esc(Number(error?.status) === 403 ? L('ov_err_forbidden', 'You can’t edit this pipeline.') : L('ov_hist_failed', 'Its history couldn’t be read. Try again.'))}</p>`;
+        });
+        el.addEventListener('click', async (e) => {
+          const tab = e.target.closest('[data-ov-hist-tab]');
+          if (tab && tab.dataset.ovHistTab !== tid) { finish(false); openHistory(anchor, tab.dataset.ovHistTab); return; }
+          if (e.target.closest('[data-ov-hist-older]')) { historyShown += 30; draw(); return; }
+          const go = e.target.closest('[data-ov-hist-restore]'); if (!go) return;
+          const version = Number(go.dataset.ovHistRestore), before = Number(data?.current) || revisionOf(tid);
+          go.disabled = true; go.innerHTML = `<i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>`;
+          try {
+            const done = await request(`${pipelinePath(ctx.orgId, tid)}/restore`, { method: 'POST', body: { version, expected_revision: before } });
+            const what = L('ov_did_restore', 'Restored version {n}', { n: version });
+            remember(tid, before, Number(done?.revision) || 0, what);
+            finish(true); await reread();
+            toast(what, L('ov_undo', 'Undo'), () => undoRedo(false));
+          } catch (error) {
+            const code = text(error?.data?.code);
+            el.querySelector('.crm-ov-ask-err')?.remove();
+            el.querySelector('.crm-ov-ask-actions').insertAdjacentHTML('beforebegin', `<p class="crm-ov-ask-err" role="alert">${esc(code === 'pipeline_changed' ? L('ov_err_changed', 'Someone else changed this pipeline. Reload to see their change.') : editError(error))}</p>`);
+            if (code === 'pipeline_changed') { ctx.reloadMap?.(); request(`${pipelinePath(ctx.orgId, tid)}/versions`).then((r) => { data = r; draw(); }, () => {}); }
+            else { go.disabled = false; go.textContent = L('ov_hist_restore', 'Restore this version'); }
+          }
+        });
+        el.querySelector('[data-ov-ask-no]').addEventListener('click', () => finish(false));
+      }, 400);
+    }
+    function onHistory(event){ openHistory(event.detail?.anchor || host, ''); }
     /** Edit mode from the ⋯ menu. */
     function onEditToggle(){ editing = !editing; if (!editing && edit?.phase !== 'saving') edit = null; glide(() => render(-1, true)); }
     host.addEventListener('mouseover', onOver);
@@ -2474,6 +2544,7 @@
     host.addEventListener('focusout', onRename);
     host.addEventListener('input', onDraftInput);
     host.addEventListener('ov:edit-toggle', onEditToggle);
+    host.addEventListener('ov:history', onHistory);
     host.addEventListener('scroll', onScroll, { capture: true, passive: true });
     const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(scheduleArrows) : null;
     resize?.observe(host);
@@ -2499,7 +2570,7 @@
         host.removeEventListener('scroll', onScroll, { capture: true });
         document.removeEventListener('keydown', onUndoKey); toastEl?.remove(); closeBoardPop();
         // The host may be mounted again (another style): this widget's listeners leave with it.
-        for (const [type, fn] of [['mouseover', onOver], ['mouseout', onOut], ['focusin', onFocus], ['click', onClick], ['keydown', onKey], ['focusout', onRename], ['ov:edit-toggle', onEditToggle]]) host.removeEventListener(type, fn);
+        for (const [type, fn] of [['mouseover', onOver], ['mouseout', onOut], ['focusin', onFocus], ['click', onClick], ['keydown', onKey], ['focusout', onRename], ['ov:edit-toggle', onEditToggle], ['ov:history', onHistory]]) host.removeEventListener(type, fn);
         host.innerHTML = '';
       }
     };
@@ -2680,7 +2751,7 @@
       if (w.style === 'flowchart') return [];
       // Edit mode, for whoever may edit one of the drawn pipelines (the widget marks it: data-ov-edit on/off).
       const drawn = c?.head?.closest('.fmd-tile')?.querySelector('[data-ov-edit]'), edit = drawn?.dataset.ovEdit;
-      return [...(edit ? [{ icon: edit === 'on' ? 'fa-check' : 'fa-pen', label: edit === 'on' ? T('ov_edit_done', 'Done editing') : T('ov_edit_pipeline', 'Edit pipeline'), run: () => drawn.dispatchEvent(new CustomEvent('ov:edit-toggle')) }] : []), { icon: 'fa-shapes', label: T('ov_legend', 'Legend'), run: openLegend }];
+      return [...(edit ? [{ icon: edit === 'on' ? 'fa-check' : 'fa-pen', label: edit === 'on' ? T('ov_edit_done', 'Done editing') : T('ov_edit_pipeline', 'Edit pipeline'), run: () => drawn.dispatchEvent(new CustomEvent('ov:edit-toggle')) }] : []), ...(edit === 'on' ? [{ icon: 'fa-clock-rotate-left', label: T('ov_history', 'History…'), run: () => drawn.dispatchEvent(new CustomEvent('ov:history', { detail: { anchor: drawn.closest('.fmd-tile')?.querySelector('[data-fmd-menu]') || c?.head } })) }] : []), { icon: 'fa-shapes', label: T('ov_legend', 'Legend'), run: openLegend }];
     } });
   registerWidget('summary', { title: T('ov_w_summary', 'Summary'), description: T('ov_d_summary', 'The numbers for this view'), icon: 'fa-gauge-high', span: 6, minSpan: 3, thumbnail: thumb('stats'), height: { grow: 1, min: 110 }, key: (ctx) => ctx.L('ov_key_in_view', '{n} in this view', { n: rowsKey(ctx).toLocaleString() }), styles: [{ id: 'stats', label: T('ov_style_stats', 'Numbers') }], defaultStyle: 'stats',
     settings: { fields: [{ key: 'options.stats', type: 'list', label: T('ov_set_stats', 'Numbers to show'), choices: SUMMARY_STATS.map((s) => ({ value: s.id, label: s.label })) }] }, mount: mountSummary });
