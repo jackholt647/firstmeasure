@@ -376,7 +376,9 @@ export async function sourceFields(orgId: string, sourceId: string) {
   }
   const LEAD_FIELDS: [string, string][] = [["lead_source.kind", "Kind of source"], ["lead_source.provider", "Provider"], ["lead_source.form_name", "Form"], ["lead_source.page_url", "Page"],
     ["lead_source.referrer", "Referrer"], ["lead_source.utm_source", "UTM source"], ["lead_source.utm_medium", "UTM medium"], ["lead_source.utm_campaign", "UTM campaign"], ["lead_source.channel", "Channel"]];
-  const fields: JsonObject[] = LEAD_FIELDS.filter(([key]) => samples.has(key) || ["lead_source.kind", "lead_source.provider"].includes(key))
+  // Never the fields that name the source itself (a branch's `when` may not use them): the catalog id, and a raw source's kind.
+  const fields: JsonObject[] = LEAD_FIELDS.filter(([name]) => name !== SOURCE_FIELD && !(key.raw && name === key.field))
+    .filter(([name]) => samples.has(name) || ["lead_source.kind", "lead_source.provider"].includes(name))
     .map(([key, label]) => ({ key, label, type: "text", group: "lead_source", samples: [...(samples.get(key) || [])] }));
   for (const key of [...providerKeys].sort()) fields.push({ key: `lead_source.provider_fields.${key}`, label: key.replace(/[_-]+/g, " "), type: "text", group: "provider", samples: [...(samples.get(`lead_source.provider_fields.${key}`) || [])] });
 

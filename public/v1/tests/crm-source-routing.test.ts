@@ -259,7 +259,9 @@ test("a source the catalog does not know (raw:<kind>) has routing too: read from
   assert.equal(read.default.from, "organization");
   assert.equal(read.english, "When a new lead arrives from “Referral”: it starts “Sale” at “Call”.", "a rule with no stage names the first one");
   assert.deepEqual([read.default.then.stage_id, read.default.then.entry_stage_id, read.default.then.stage_title], [undefined, "call", "Call"]);
-  assert.equal((await client.request("GET", `${path}/fields`)).recent_leads, 1);
+  const rawFields = await client.request("GET", `${path}/fields`);
+  assert.equal(rawFields.recent_leads, 1);
+  assert.equal(rawFields.fields.some((f: any) => ["lead_source.kind", "lead_source.source_id"].includes(f.key)), false, "never the fields that name the source");
 
   const inspectBefore = (await client.request("GET", `${api}/sources/inspect/routing`)).routing.branches.map((b: any) => b.rule_id);
   const saved = (await client.request("PUT", `${path}/routing`, { branches: [], default: { then: { entry: "scope", template_id: "sr_fix", stage_id: "scheduled" } }, expected_revision: read.revision })).routing;
