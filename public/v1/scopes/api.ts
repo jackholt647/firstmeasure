@@ -99,8 +99,10 @@ export const registerScopesApi: FastifyPluginAsync = async (app) => {
 
   app.put("/organizations/:orgId/branches/:branchId/intake-routing", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_company_settings" });
-    return { ok: true, routing: await saveIntakeRouting(orgId, getParam(request.params, "branchId") || "default", objectSchema.parse(request.body ?? {})) };
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_company_settings" });
+    // The person is recorded on the version history (work/config-versions.ts).
+    const { withChangeSource } = await import("../history/source.js");
+    return { ok: true, routing: await withChangeSource({ kind: "person", user_id: ctx.userId }, () => saveIntakeRouting(orgId, getParam(request.params, "branchId") || "default", objectSchema.parse(request.body ?? {}))) };
   });
 
   // Starts a scope on a project: a new lead's first scope (a board drop, the

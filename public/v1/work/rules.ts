@@ -229,6 +229,7 @@ export async function saveAutomationRules(orgId: string, branchId: string, value
   const normalized = raw.map(normalizeRule);
   assertRulesValid(normalized);
   const rules = normalized.filter((rule, index) => !unchangedDefault(raw[index], rule));
+  const before = await readBranchModule(orgId, branchId || "default", AUTOMATION_RULES_MODULE_ID).then((module) => asObject(module.data), () => ({ schema_version: 1, rules: [] }));
   // Custom code in a rule reads and writes with the permissions of whoever saved the rules last
   // (work/automations/code.ts), the way a scope's code runs as its publisher.
   const module = await saveBranchModule(orgId, branchId || "default", AUTOMATION_RULES_MODULE_ID, {
@@ -237,6 +238,8 @@ export async function saveAutomationRules(orgId: string, branchId: string, value
     metadata: { kind: "branch_automation_rules", ...(options.authorUserId ? { author_user_id: options.authorUserId } : {}) }
   }, { replace: true });
   await (await import('../integrations/usage.js')).indexConnectionUses(orgId,`organization-rules:${branchId}`,{rules});
+  // Version history (work/config-versions.ts): every save, restorable.
+  await (await import("./config-versions.js")).recordConfigVersion(orgId, branchId, AUTOMATION_RULES_MODULE_ID, { before, after: asObject(module.data), author_user_id: options.authorUserId });
   // What the organization now runs, the same view readAutomationRules gives.
   return { rules: withDefaults(asArray(asObject(module.data).rules).map(normalizeRule)), revision: Number(module.revision || 0) };
 }
