@@ -536,15 +536,6 @@ A scheduled action runs one list action on a view's rows at a time:
   (the creator's current access, the rows the view gives them then), through the list action's
   unattended handler, with the same caps, opt-outs and quiet hours as a clicked run. A view or
   action that no longer exists, or a creator who lost access, skips the run and says why.
-- **Audience** (`audience`, stored as `audience_json`): `{ kind: "rows" }` (this view's rows, the
-  default), `{ kind: "view", view_id }` (another saved view's rows) or `{ kind: "none" }` (no one: it is
-  done once, e.g. one to-do). Each action says which it takes (texts and emails need people; a to-do can
-  be done once). The audience view is read at run time with the creator's fresh authorization, like the
-  view itself; a view they cannot read, or one deleted, skips the run and says why. An outreach view has
-  no rows, so its actions default to no one and need another view to reach people. `GET` returns, per
-  item, how many it would reach now (`reach`, `?reach=0` skips it) and the audience view names; the
-  widget shows both. `planned` lists actions not built yet: "Publish a post" (no audience; needs a
-  Facebook or Instagram page connection) is shown as coming later and cannot be scheduled.
 - The automations inventory lists each one (source `scheduled_action`, group = the view), with
   title, description and words like any other entry.
 - **Schedule widget**: a horizontal time axis (now → the next ~90 days, scrollable; `agenda` style

@@ -16,7 +16,7 @@ import { readRouting, saveRouting, ROUTING_PROGRAM, SCORING_PROGRAM, ROUTING_FIE
 import { contactRulesAsRules, readContactRules, saveContactRules } from "./contact-rules.js";
 import { ensureCrmConversation } from "./assistant.js";
 import { automationTotals, leadAutomationActivity } from "./automation-activity.js";
-import { ACTION_AUDIENCES, PLANNED_ACTIONS, SCHEDULABLE_ACTIONS, scheduleReach, upcomingContactDates, createScheduledAction, deleteScheduledAction, listOrganizationScheduledActions, listScheduledActions, updateScheduledAction } from "./scheduled-actions.js";
+import { SCHEDULABLE_ACTIONS, upcomingContactDates, createScheduledAction, deleteScheduledAction, listOrganizationScheduledActions, listScheduledActions, updateScheduledAction } from "./scheduled-actions.js";
 import { rowAccess } from "./records.js";
 import { listDocuments, readDocument } from "../platform/storage.js";
 import { notFound } from "../platform/errors.js";
@@ -67,7 +67,7 @@ export class CrmTiming {
 /** The rows of one collection, for one viewer. */
 export async function collectionFor(ctx: PlatformAuthContext | null, orgId: string, collection: CrmCollection, options: { withMilestones?: boolean; timing?: CrmTiming } = {}) {
   const timing = options.timing || new CrmTiming();
-  // An outreach view lists nothing: what it holds is its scheduled actions, each reaching a view of people or no one.
+  // An outreach view lists nothing: what it holds is what goes out (the Schedule widget on its overview).
   if (collection === "outreach") return { rows: [], fields: [], labels: {} };
   const src = await timing.time("sources", crmSources(orgId, timing));
   if (collection === "contacts") return timing.time("contact_rows", contactRows(src, ctx));
@@ -215,9 +215,7 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     // `?dates=<days>` adds contact date automations (birthdays) that fall in the next days, for light markers.
     const days = Math.min(400, Math.max(0, Number(object(request.query).dates) || 0));
     const contactDates = days ? await upcomingContactDates(ctx, viewId, days).catch(() => []) : [];
-    // How many each would reach now (`?reach=0` leaves it out), and who can reach whom.
-    const reach = text(object(request.query).reach) === "0" ? { reach: {}, audience_names: {} } : await scheduleReach(ctx, await readView(ctx, viewId), scheduled);
-    return { ok: true, scheduled_actions: scheduled, contact_dates: contactDates, schedulable: SCHEDULABLE_ACTIONS, audiences: ACTION_AUDIENCES, planned: PLANNED_ACTIONS, ...reach, can_share: canManageSharedViews(ctx), user_id: ctx.userId };
+    return { ok: true, scheduled_actions: scheduled, contact_dates: contactDates, schedulable: SCHEDULABLE_ACTIONS, can_share: canManageSharedViews(ctx), user_id: ctx.userId };
   });
   app.post("/organizations/:orgId/views/:viewId/scheduled-actions", async (request, reply) => {
     const orgId = param(request, "orgId");

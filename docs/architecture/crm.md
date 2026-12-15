@@ -114,6 +114,13 @@ view's collection after it is made: filters, sort, group and columns whose field
 kept, the rest are dropped with a note saying which, and it is an ordinary unsaved change. Saving a view
 checks the permission of the collection it now lists.
 
+**Nothing set at the start is final.** View › **Name, icon and description** edits those and shows the
+suggestion the view started from; View › **Start over from a suggestion** puts another suggestion's
+collection, filters, sort, grouping and layout on the open view. Both are ordinary unsaved changes (Discard
+undoes them) and keep the view's id, sharing, pins, overview widgets (unless it leaves Outreach) and what is
+scheduled on it, so a view set up wrong is fixed in place, never deleted and made again. An icon that came
+with the old suggestion follows the new one; one the person chose stays.
+
 **Who sees a view.** `private` (the owner), `roles` (named roles), `everyone`. A view
 can be pinned by default for roles; `*` pins it for everyone. Sharing a view or
 making it a role's default needs `manage_company_settings`. Changing a view in the
@@ -670,7 +677,7 @@ kept and shown, and are edited through the API or presets).
 Validation: `tests/crm-views.test.ts` (collections, views, results, sources, spend,
 the funnel, presets, tracking tags and the cancellation window),
 `tests/crm-view-suggestions.test.ts` (suggestions, pins, the projects and outreach collections,
-changing what a view lists), `tests/crm-scheduled-actions.test.ts` (audiences),
+changing what a view lists),
 `tests/crm-rescission.test.ts` (deadlines and rules), `tests/crm-routing.test.ts` (routing
 by turns, capacity, fallback and rules, scoring, passing on untouched leads),
 `tests/contact-triggers.test.ts` (contact automations on created, tagged, changed and dated
