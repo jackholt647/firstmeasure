@@ -227,8 +227,13 @@ test("outcomes: the won stage is the won end; lost before it; cancelled with a c
   // An automation that moves to lost after the won stage still draws its arrow.
   const lostLate = entry("O-late", { id: "pipeline:sale", stage_id: "window" }, { moves: [{ from_stage_id: "window", to: { kind: "lost", label: "Lost" } }] });
   assert.deepEqual(buildCrmMap({ ...input, entries: [...entries, lostLate] }).pipelines[0]!.outcomes.find(o => o.kind === "lost")!.from, ["sale:new", "sale:window"]);
-  // No stage marks won: a Won outcome stands in, by hand from every stage, counted the same way; Lost from every stage.
-  const unmarked = buildCrmMap({ ...input, entries: entries.filter(e => e.ref !== "O-won") }).pipelines[0]!;
+  assert.equal(pipeline.won_stage_by, "marks_won");
+  // Won only by hand: the first stage that hands off to another pipeline is the won stage.
+  const byHand = buildCrmMap({ ...input, entries: entries.filter(e => e.ref !== "O-won") }).pipelines[0]!;
+  assert.deepEqual([byHand.won_stage_id, byHand.won_stage_by, byHand.outcomes.map(o => o.kind)], ["sale:window", "hands_off", ["cancelled", "lost", "pipeline"]]);
+  assert.deepEqual(byHand.outcomes.find(o => o.kind === "lost")!.from, ["sale:new", "sale:close"]);
+  // No stage marks won or hands off: a Won outcome stands in, by hand from every stage, counted the same way; Lost from every stage.
+  const unmarked = buildCrmMap({ ...input, entries: entries.filter(e => e.ref !== "O-won" && e.ref !== "O-hand") }).pipelines[0]!;
   assert.equal(unmarked.won_stage_id, undefined);
   assert.deepEqual(unmarked.outcomes.filter(o => o.kind === "won" || o.kind === "lost").map(o => [o.kind, o.count, o.value_cents, o.from]), [["won", 1, 900, all], ["lost", 1, 100, all]]);
   // The Lost lane is as it was: every loss.

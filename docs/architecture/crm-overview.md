@@ -234,8 +234,9 @@ above stays. Nothing is per trade or per organization; it comes from the scopes,
   `MAX_SOURCES` (8), most leads first: a display cap, not a shortcut. Leads with no source are not on a board (the
   `entry` "New leads" count still has them).
 - **`won_stage_id`** and **`stages[].won`**: a scope's won stage is the first stage, in template order, with an
-  automation in it that moves to won (e.g. Signed, whose entering marks the sale won). Nothing is per trade: it is
-  whatever stage marks won. That stage is the pipeline's won end (Jack, 2026-12-14: there is no separate won status,
+  automation in it that moves to won (e.g. Signed, whose entering marks the sale won; `won_stage_by: "marks_won"`). In
+  a sales pipeline whose sale is marked won only by hand, it is the first stage that hands the lead to another
+  pipeline (`"hands_off"`: Signed starting Roofing, Gutters or Siding). Nothing is per trade. That stage is the pipeline's won end (Jack, 2026-12-14: there is no separate won status,
   Signed is won) and carries `won: { count_30d, value_cents }`: the view's rows in this pipeline with `won_at` in the
   last 30 days, the same count as the Summary widget's "Won in 30 days".
 - **`outcomes[]`**: the ends, `{ id, kind, label, count, value_cents, from, auto_from, refs, automation_list,

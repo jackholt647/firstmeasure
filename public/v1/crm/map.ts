@@ -60,6 +60,9 @@ export type MapPipeline = {
   /** The stage that marks the sale won (an automation in it moves to won), e.g. Signed; absent when none does. It is
    * the pipeline's won end, so `outcomes` then has no separate `won`. */
   won_stage_id?: string;
+  /** How the won stage was found: an automation in it marks won, or (a sales pipeline won only by hand) it is the
+   * first stage that hands the lead to another pipeline. */
+  won_stage_by?: "marks_won" | "hands_off";
   /** The pipeline's ends: won (only without a won stage), lost, cancelled (with a cancellation window), and pipelines or fields it hands off to. */
   outcomes: MapOutcome[];
   /** Sales pipelines only (built-in `sales` category): leads lost in the last `window_days`, by the stage they left. */
@@ -280,7 +283,8 @@ function scopePipeline(template: JsonObject, rows: CrmRow[], entries: Automation
   const byStage = new Map<string, CrmRow[]>();
   for (const row of rows) if (text(row.scope_template_id) === templateId) byStage.set(text(row.stage_id), [...(byStage.get(text(row.stage_id)) || []), row]);
   const newLeads = rows.filter(row => !text(row.stage_id) && text(row.state) === "new_lead");
-  const wonStage = wonStageOf(stages, mine);
+  const wonPick = wonStageOf(stages, mine, (input.salesCategoryIds || []).includes(templateId));
+  const wonStage = wonPick?.id || "";
   const won = wonIn30Days(rows, templateId, input);
   return {
     id: `pipeline:${templateId}`, kind: "scope", label: text(template.name || object(template.definition).name) || templateId, template_id: templateId,
@@ -296,7 +300,7 @@ function scopePipeline(template: JsonObject, rows: CrmRow[], entries: Automation
         ...(id === wonStage ? { won } : {})
       };
     }),
-    ...(wonStage ? { won_stage_id: rowId(wonStage) } : {}),
+    ...(wonPick ? { won_stage_id: rowId(wonPick.id), won_stage_by: wonPick.by } : {}),
     edges: [...order, ...edges], exits,
     entry: { count: newLeads.length, automations: entries.filter(entry => entry.group.kind === "new_leads").length, label: "New leads" },
     sources: sourceBoards(templateId, stages, column, rows, entries, input),
@@ -383,10 +387,20 @@ function cancellationStages(stages: JsonObject[], automation: string): string[] 
   return stages.filter(runs).map(stage => text(stage.id));
 }
 
-/** The stage that marks the sale won: the first, in template order, with an automation in it that moves to won. */
-function wonStageOf(stages: JsonObject[], mine: AutomationEntry[]): string {
-  const marks = new Set(mine.flatMap(entry => (entry.moves || []).filter(move => move.to.kind === "won").map(move => text(move.from_stage_id) || text(entry.group.stage_id))));
-  return text(stages.find(stage => marks.has(text(stage.id)))?.id);
+/**
+ * The stage that is the sale won: the first, in template order, with an automation in it that moves to won
+ * (`marks_won`). A sales pipeline whose sale is marked won only by hand has none; there it is the first stage that
+ * hands the lead to another pipeline (`hands_off`: the sold job starts production), since that is where a sale ends.
+ */
+function wonStageOf(stages: JsonObject[], mine: AutomationEntry[], sales: boolean): { id: string; by: "marks_won" | "hands_off" } | null {
+  const from = (kinds: string[]) => new Set(mine.flatMap(entry => (entry.moves || []).filter(move => kinds.includes(move.to.kind)).map(move => text(move.from_stage_id) || text(entry.group.stage_id))));
+  const marks = from(["won"]);
+  const marked = text(stages.find(stage => marks.has(text(stage.id)))?.id);
+  if (marked) return { id: marked, by: "marks_won" };
+  if (!sales) return null;
+  const hands = from(["pipeline"]);
+  const handing = text(stages.find(stage => hands.has(text(stage.id)))?.id);
+  return handing ? { id: handing, by: "hands_off" } : null;
 }
 
 /** The pipeline's leads won in the last 30 days: the view's rows with `won_at` in the window, as Summary counts them. */
