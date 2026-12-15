@@ -1123,7 +1123,8 @@
    *              (max-height), and failing that it is clamped into the area (8 px margin) and scrolls: it is always
    *              wholly visible.
    *   bounds:    an element, or a list of them, whose box (cut to the window) is the area it is drawn in, never past it
-   *              on any side (default the window). With a list, each is tried in turn and it goes in the first where it
+   *              on any side (default the window). An entry may instead be a function returning a box ({ left, top,
+   *              right, bottom } in the window), for an area no one element has. With a list, each is tried in turn and it goes in the first where it
    *              fits whole; the last is the one it is clamped into when none does. A host gives its content area (below
    *              its header) and then its whole box: the card covers the header only when nothing else fits, and never
    *              the page's side bar or a docked panel beside the host.
@@ -1171,10 +1172,10 @@
     /** The areas it may be drawn in, in the window's coordinates: each bound's box cut to the window. */
     function areas(){
       const vw = window.innerWidth, vh = window.innerHeight, win = { left: 0, top: 0, right: vw, bottom: vh };
-      const list = (Array.isArray(opts.bounds) ? opts.bounds : [opts.bounds]).filter((b) => b?.isConnected).map((b) => {
-        const r = b.getBoundingClientRect();
+      const list = (Array.isArray(opts.bounds) ? opts.bounds : [opts.bounds]).filter((b) => typeof b === 'function' || b?.isConnected).map((b) => {
+        const r = typeof b === 'function' ? b() : b.getBoundingClientRect();
         return { left: Math.max(r.left, 0), top: Math.max(r.top, 0), right: Math.min(r.right, vw), bottom: Math.min(r.bottom, vh) };
-      }).filter((r) => r.right - r.left > 2 * M + 40 && r.bottom - r.top > 2 * M + 40);
+      }).filter((r) => Number.isFinite(r.left + r.top + r.right + r.bottom) && r.right - r.left > 2 * M + 40 && r.bottom - r.top > 2 * M + 40);
       return list.length ? list : [win];
     }
     /** Where it goes inside area B: { side, left, top, cap }, or null when it fits whole nowhere there (unless last). */
