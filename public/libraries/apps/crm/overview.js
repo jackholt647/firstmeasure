@@ -480,6 +480,11 @@
 .crm-ov-pipeline .crm-ov-bd.is-pending{transition:none}
 .crm-ov-ask{position:absolute;z-index:30;display:flex;flex-direction:column;gap:10px;padding:12px;font-size:12.5px;color:var(--fm-text,#101828);background:var(--fm-surface,#fff);border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:12px;box-shadow:0 16px 40px rgba(16,24,40,.18);animation:crm-ov-fade-in .15s ease-out both}
 .crm-ov-ask h4{margin:0;font-size:13px;font-weight:800}
+.crm-ov-toast{position:fixed;z-index:2147483000;left:50%;bottom:24px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;max-width:min(520px,calc(100vw - 24px));padding:9px 10px 9px 14px;font-size:13px;font-weight:600;color:var(--fm-surface,#fff);background:var(--fm-text,#101828);border-radius:10px;box-shadow:0 12px 32px rgba(16,24,40,.28);animation:crm-ov-toast-in .15s ease-out both}
+@keyframes crm-ov-toast-in{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.crm-ov-toast{animation:none}}
+.crm-ov-toast button{flex:none;height:28px;padding:0 10px;border:0;border-radius:7px;font:inherit;font-weight:800;color:inherit;background:rgba(255,255,255,.16);cursor:pointer}
+.crm-ov-toast button:hover,.crm-ov-toast button:focus-visible{background:rgba(255,255,255,.26);outline:none}
 /* A board's popover (a click on a stage, outcome or source board). */
 .crm-ov-pop{display:flex;flex-direction:column;max-height:min(560px,80vh);font-size:12.5px;color:var(--fm-text,#101828);background:var(--fm-surface,#fff);border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:12px;box-shadow:0 16px 40px rgba(16,24,40,.18);overflow:hidden;animation:crm-ov-fade-in .15s ease-out both}
 .crm-ov-pop-head{flex:none;display:flex;align-items:flex-start;gap:9px;padding:11px 12px 9px;border-top:3px solid var(--stage-color,#667085);border-bottom:1px solid var(--crm-line,#eaecf0)}
@@ -2020,7 +2025,7 @@
       const to = obj(s.to), where = to.kind === 'stage' ? `${p.label} › ${text(stageById(p, text(to.id))?.title)}` : to.kind === 'pipeline' ? pipelineName(to.id) : L('ov_new_leads', 'New leads');
       const members = arr(s.members);
       const english = members.length ? `<ul class="crm-ov-pop-list">${members.map((m) => `<li>${esc(m.label)}<small>${esc(String(Number(m.count) || 0))}</small></li>`).join('')}</ul><p class="crm-ov-pop-note">${esc(L('ov_pop_go_to', 'Their leads go to {where}.', { where }))}</p>`
-        : `<p class="crm-ov-pop-note">${esc(s.routed ? L('ov_pop_routed_to', 'A routing rule sends its leads to {where}.', { where }) : L('ov_pop_default_to', 'Its leads go to {where}, as every lead does by default.', { where }))}</p>`;
+        : `<p class="crm-ov-pop-note">${esc(s.entry ? L('ov_pop_entry', 'Every lead that no routing rule sends elsewhere starts here.') : s.routed ? L('ov_pop_routed_to', 'A routing rule sends its leads to {where}.', { where }) : L('ov_pop_default_to', 'Its leads go to {where}, as every lead does by default.', { where }))}</p>`;
       const ref = obj(s.routing_ref), AE = window.FirstMateAutomationEditor, live = !!text(ref.source_id) && !!AE?.mount;
       return {
         label: s.label,
@@ -2166,6 +2171,7 @@
         return;
       }
       if (edit !== mine) return;
+      remember(mine.template, Number(p.revision) || 0, Number(result?.revision) || 0, mine.op === 'rename' ? ctx.L('ov_did_rename_to', 'Renamed {old} to {name}', { old: text(stageById(p, mine.stageId)?.title), name: mine.title }) : ctx.L('ov_did_add', 'Added {name}', { name: mine.title }), mine.apply ? 'open' : 'none');
       // The new board takes the placeholder's place: its key changes to the saved stage's before the map is read, so
       // the glide matches it to itself (no flash, no jump); the placeholder is dropped once the map has the stage.
       if (mine.op !== 'rename') {
@@ -2231,7 +2237,11 @@
       const AE = window.FirstMateAutomationEditor;
       if (!AE?.open) { ctx.openAutomations?.(target.ref ? {} : { template_id: target.scope_template_id, stage_id: target.stage_id }); return; }
       // readOnly unless the map says this person may edit the pipeline (manage_company_settings, as the editor's Save).
-      AE.open({ organizationId: ctx.orgId, target, ...(entry ? { entry } : {}), readOnly, onSaved: () => reread() });
+      // A save that changed a pipeline on screen joins the undo stack (its revision before and after).
+      const before = new Map(allPipelines().map((x) => [text(x.template_id), Number(x.revision) || 0]));
+      AE.open({ organizationId: ctx.orgId, target, ...(entry ? { entry } : {}), readOnly, onSaved: () => reread().then(() => {
+        for (const x of allPipelines()) { const was = before.get(text(x.template_id)); if (was && Number(x.revision) > was) remember(text(x.template_id), was, Number(x.revision), ctx.L('ov_did_automation', 'Changed automations')); }
+      }) });
     }
     function reread(){ glideNext = true; return Promise.resolve(ctx.reloadMap?.()); }
     /** A small panel by the control: the dashboard's popover (a tray on a phone, through the same layer). */
@@ -2263,7 +2273,8 @@
         });
         yes.addEventListener('click', async () => {
           yes.disabled = true;
-          try { await stageWrite(ctx.orgId, template, { op: 'remove', stage_id: id, expected_revision: Number(p.revision) || 0, apply_to_instances: el.querySelector('[data-ov-ask-apply]')?.checked ? 'open' : 'none' }); }
+          const apply = el.querySelector('[data-ov-ask-apply]')?.checked ? 'open' : 'none';
+          try { const done = await stageWrite(ctx.orgId, template, { op: 'remove', stage_id: id, expected_revision: Number(p.revision) || 0, apply_to_instances: apply }); remember(template, Number(p.revision) || 0, Number(done?.revision) || 0, L('ov_did_remove', 'Removed {name}', { name: s.title }), apply); }
           catch (error) {
             el.querySelector('.crm-ov-ask-err')?.remove();
             el.querySelector('.crm-ov-ask-actions').insertAdjacentHTML('beforebegin', `<p class="crm-ov-ask-err" role="alert">${esc(editError(error))}</p>`);
@@ -2276,6 +2287,85 @@
         setTimeout(() => el.querySelector('[data-ov-ask-no]').focus(), 0);
       });
     }
+    // ---- Undo and redo ----------------------------------------------------------------------------------------------
+    // Jack, 2026-12-15: Ctrl+Z / Ctrl+Shift+Z (Cmd on a Mac) undo and redo the person's own pipeline edits made here, one
+    // stack per pipeline kept for the tab (sessionStorage). An edit is the pipeline's version before and after it; undo
+    // restores the version before (POST …/restore with the current revision, so someone else's change in between is a
+    // plain refusal, never overwritten) and redo the one after. The leads question is not asked again: the edit's answer
+    // is reused. Never while a field has focus. docs/architecture/crm-overview.md "Undo and redo".
+    const UNDO_MAX = 30;
+    const undoKey = (template) => `crm-ov-undo:${text(ctx.orgId)}:${template}`;
+    function undoStack(template){
+      try { const v = JSON.parse(sessionStorage.getItem(undoKey(template)) || 'null'); if (v && Array.isArray(v.undo) && Array.isArray(v.redo)) return v; } catch {}
+      return { undo: [], redo: [] };
+    }
+    function keepStack(template, v){ try { sessionStorage.setItem(undoKey(template), JSON.stringify(v)); } catch {} }
+    /** One edit made here: `before` and `after` are the pipeline's revisions; `what` says it in words. */
+    function remember(template, before, after, what, apply = 'none'){
+      if (!template || !(Number(before) > 0) || !(Number(after) > Number(before))) return;
+      const v = undoStack(template);
+      v.undo.push({ before: Number(before), after: Number(after), what: text(what), apply: apply === 'open' ? 'open' : 'none', t: Date.now() });
+      if (v.undo.length > UNDO_MAX) v.undo.splice(0, v.undo.length - UNDO_MAX);
+      v.redo = []; keepStack(template, v);
+    }
+    const revisionOf = (template) => Number(allPipelines().find((x) => text(x.template_id) === template)?.revision) || 0;
+    function restoreTo(template, version, apply){
+      const send = (withApply) => request(`${pipelinePath(ctx.orgId, template)}/restore`, { method: 'POST', body: { version, expected_revision: revisionOf(template), ...(withApply ? { apply_to_instances: 'open' } : {}) } });
+      // The route may not take apply_to_instances yet: a refusal of its shape (400 with no code) is sent again without it.
+      return send(apply === 'open').catch((error) => { if (apply === 'open' && Number(error?.status) === 400 && !text(error?.data?.code)) return send(false); throw error; });
+    }
+    let undoing = false;
+    async function undoRedo(redo){
+      if (undoing) return;
+      // The newest edit among the pipelines on screen.
+      const shown = [...new Set(levels().map((l) => text(l?.p?.template_id)).filter(Boolean))];
+      let pick = null;
+      for (const template of shown) {
+        const v = undoStack(template), list = redo ? v.redo : v.undo, last = list[list.length - 1];
+        if (last && (!pick || last.t > pick.entry.t)) pick = { template, v, entry: last };
+      }
+      if (!pick) return;
+      const { template, v, entry } = pick, L = ctx.L;
+      undoing = true;
+      try {
+        await restoreTo(template, redo ? entry.after : entry.before, entry.apply);
+        (redo ? v.redo : v.undo).pop();
+        // The other side now restores from where this restore left the pipeline (a restore is a new version).
+        await reread();
+        const now = revisionOf(template), moved = { ...entry, t: Date.now() };
+        if (redo) { moved.after = now; v.undo.push(moved); } else { moved.before = now; v.redo.push(moved); }
+        keepStack(template, v);
+        toast(redo ? L('ov_redone', 'Redone: {what}', { what: entry.what }) : L('ov_undone', 'Undone: {what}', { what: entry.what }), redo ? L('ov_undo', 'Undo') : L('ov_redo', 'Redo'), () => undoRedo(!redo));
+      } catch (error) {
+        const code = text(error?.data?.code);
+        console.warn('[crm overview] undo', error?.status, code, error?.data || error);
+        if (code === 'pipeline_changed') { (redo ? v.redo : v.undo).length = 0; keepStack(template, v); ctx.reloadMap?.(); }
+        toast(code === 'pipeline_changed' ? L('ov_undo_changed', 'This pipeline changed since, so that can’t be undone here.') : Number(error?.status) === 403 ? L('ov_err_forbidden', 'You can’t edit this pipeline.') : L('ov_undo_failed', 'That couldn’t be undone. Try again.'));
+      } finally { undoing = false; }
+    }
+    // A small message at the bottom, with one action (Redo or Undo); it stays a few seconds.
+    let toastEl = null, toastTimer = 0;
+    function toast(message, actionLabel, action){
+      toastEl?.remove(); clearTimeout(toastTimer);
+      const el = toastEl = document.createElement('div');
+      el.className = 'crm-ov-toast'; el.setAttribute('role', 'status');
+      el.innerHTML = `<span>${escHtml(message)}</span>${action ? `<button type="button">${escHtml(actionLabel)}</button>` : ''}`;
+      el.querySelector('button')?.addEventListener('click', () => { el.remove(); action(); });
+      document.body.appendChild(el);
+      toastTimer = setTimeout(() => el.remove(), action ? 6000 : 4000);
+    }
+    function onUndoKey(event){
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || String(event.key).toLowerCase() !== 'z' && String(event.key).toLowerCase() !== 'y') return;
+      if (!host.isConnected || !host.getClientRects().length) return;
+      // Only for the page itself or the overview: never in a field, and never inside another app or dialog.
+      const t = event.target;
+      if (t?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) return;
+      if (t && t !== document.body && t !== document.documentElement && !host.contains(t)) return;
+      const redo = String(event.key).toLowerCase() === 'y' || event.shiftKey;
+      event.preventDefault();
+      undoRedo(redo);
+    }
+    document.addEventListener('keydown', onUndoKey);
     /** Edit mode from the ⋯ menu. */
     function onEditToggle(){ editing = !editing; if (!editing && edit?.phase !== 'saving') edit = null; glide(() => render(-1, true)); }
     host.addEventListener('mouseover', onOver);
@@ -2309,6 +2399,7 @@
       destroy(){
         closeMenu(); clearTimeout(leaving); moving = false; resize?.disconnect(); if (raf) cancelAnimationFrame(raf); if (fading) cancelAnimationFrame(fading);
         host.removeEventListener('scroll', onScroll, { capture: true });
+        document.removeEventListener('keydown', onUndoKey); toastEl?.remove(); closeBoardPop();
         // The host may be mounted again (another style): this widget's listeners leave with it.
         for (const [type, fn] of [['mouseover', onOver], ['mouseout', onOut], ['focusin', onFocus], ['click', onClick], ['keydown', onKey], ['focusout', onRename], ['ov:edit-toggle', onEditToggle]]) host.removeEventListener(type, fn);
         host.innerHTML = '';

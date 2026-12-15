@@ -21,7 +21,7 @@ let bigCounts = false;
 let SOURCE_COUNT = 8, sourceTotal = 0;
 /** Edit mode in the harness's map: `editable`, two parallel stages, stages the stubbed stage writer added; its calls.
  * handoffs: how many hand-off boards the sales pipeline has (3 without extra exits). */
-const EDIT = { editable: false, parallel: false, added: [], calls: [], handoffs: 3, fail: '' };
+const EDIT = { editable: false, parallel: false, added: [], calls: [], handoffs: 3, fail: '', revision: 5, restores: [], restoreFail: '' };
 /**
  * The Pipeline widget's "Open hand-offs" choice, through its ⋯ menu (a section like Style and Size); returns the
  * section's items as [label, hint].
@@ -145,6 +145,7 @@ function withHandoffs(raw) {
   if (!scope) return raw;
   // Edit mode (EDIT): who may edit, two stages in one column, and the stages the stubbed writer added.
   scope.editable = !!EDIT.editable;
+  scope.revision = EDIT.revision;
   if (EDIT.parallel && scope.stages.length > 3) scope.stages[2].column = scope.stages[1].column;
   for (const add of EDIT.added) {
     const at = scope.stages.findIndex((s) => s.id === add.after);
@@ -208,7 +209,15 @@ async function openPage(browser, viewport, harness = HARNESS, { boards = false }
       // EDIT.fail: the next write fails with that code (the server's error shape), once.
       if (EDIT.fail) { const code = EDIT.fail; EDIT.fail = ''; return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ statusCode: 409, code, error: 'Conflict', message: 'POST /v1/crm/… 409 raw detail', details: { revision: 9 } }) }); }
       if (/^insert_|^add_parallel$/.test(body.op)) EDIT.added.push({ op: body.op, after: body.stage_id, id: `test:new${EDIT.added.length}`, title: body.title });
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, stage_id: 'x', revision: 2 }) });
+      EDIT.revision++;
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, stage_id: 'x', revision: EDIT.revision }) });
+    }
+    // Restoring a version (undo and redo): a new version; EDIT.restoreFail refuses the next one with that code.
+    if (/\/pipelines\/[^/]+\/restore$/.test(url.pathname)) {
+      const body = JSON.parse(request.postData() || '{}'); EDIT.restores.push(body);
+      if (EDIT.restoreFail) { const code = EDIT.restoreFail; EDIT.restoreFail = ''; return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ statusCode: 409, code, error: 'Conflict', message: 'changed' }) }); }
+      EDIT.revision++;
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, revision: EDIT.revision, restored_from: body.version }) });
     }
     if (url.pathname.startsWith('/v1/')) {
       const started = Date.now();
@@ -895,6 +904,28 @@ test('the pipeline boards: edit mode', async () => {
     await page.locator(`${TILE} [data-ov-apply="yes"]`).click();
     await page.waitForFunction(() => !document.querySelector('.crm-ov-bd-state'), null, { timeout: 8000 });
     assert.deepEqual(EDIT.calls.at(-1) && [EDIT.calls.at(-1).op, EDIT.calls.at(-1).title, EDIT.calls.at(-1).apply_to_instances], ['rename', 'First touch', 'open'], 'the rename');
+    // Undo (Ctrl+Z): the version before the rename comes back, with its leads answer reused; the toast offers Redo.
+    await page.waitForTimeout(300);
+    const at = EDIT.revision;
+    await page.locator('body').press('Control+z');
+    await page.waitForSelector('.crm-ov-toast', { timeout: 5000 });
+    assert.match(await page.locator('.crm-ov-toast').innerText(), /Undone: Renamed \S.* to First touch/);
+    assert.deepEqual(EDIT.restores.at(-1), { version: at - 1, expected_revision: at, apply_to_instances: 'open' }, 'undo restores the version before');
+    await shot(page, 'boards-undo-toast');
+    await page.locator('.crm-ov-toast button', { hasText: 'Redo' }).click();
+    await page.waitForFunction((n) => document.querySelector('.crm-ov-toast')?.innerText.includes('Redone'), null, { timeout: 5000 });
+    assert.deepEqual(EDIT.restores.at(-1), { version: at, expected_revision: at + 1, apply_to_instances: 'open' }, 'redo restores the version after');
+    // Ctrl+Shift+Z with nothing left to redo does nothing; Ctrl+Z in a field is the field's.
+    const sent = EDIT.restores.length;
+    await page.locator('body').press('Control+Shift+z');
+    await page.locator('.crm-search input, input[type="search"]').first().press('Control+z');
+    await page.waitForTimeout(400);
+    assert.equal(EDIT.restores.length, sent, 'nothing to redo, and not from a field');
+    // Someone else changed it since: a plain refusal.
+    EDIT.restoreFail = 'pipeline_changed';
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.locator('body').press('Control+z');
+    await page.waitForFunction(() => /changed since/.test(document.querySelector('.crm-ov-toast')?.innerText || ''), null, { timeout: 5000 });
     // Escape leaves a name as it was.
     await stageMenu(1);
     await page.locator('.fla-pop [data-fla-section-item="stage|rename"]').click();
@@ -916,7 +947,7 @@ test('the pipeline boards: edit mode', async () => {
     await page.keyboard.press('Escape');
     assert.ok((await menuLabels(page)).includes('Edit pipeline'), 'and on again from the menu');
     assert.deepEqual(errors, []);
-  } finally { Object.assign(EDIT, { editable: false, parallel: false, added: [], calls: [] }); await browser.close(); }
+  } finally { Object.assign(EDIT, { editable: false, parallel: false, added: [], calls: [], restores: [], restoreFail: '' }); await browser.close(); }
 });
 
 // A click on a board opens its popover beside it (Jack, 2026-12-15): a stage's automations, an outcome's where from and
