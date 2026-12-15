@@ -50,7 +50,7 @@ test('the data key leaves out URL signatures and read times', () => {
 });
 
 test('the calendars draw themselves: their mounts are opaque to the patch', () => {
-  for (const mount of ['id="dashEventCalendarView" class="dash-schedule-view" data-patch-opaque', 'id="dashGanttView" class="dash-schedule-view dash-gantt-view" data-patch-opaque', 'id="${id}" class="dash-schedule-view" data-patch-opaque', 'data-department-routing="${escapeHtml(d.id)}" data-patch-opaque']) {
+  for (const mount of ['id="dashEventCalendarView" class="dash-schedule-view" data-patch-opaque', 'id="dashGanttView" class="dash-schedule-view dash-gantt-view" data-patch-opaque', 'id="${id}" class="dash-schedule-view" data-patch-opaque', 'data-department-routing="${escapeHtml(pane.department)}" data-patch-opaque']) {
     assert.ok(app.includes(mount), mount);
   }
 });

@@ -320,12 +320,23 @@ test('project scheduling mode uses branch-configurable Routing terminology', asy
 });
 
 test('global Routing panes size to their rows and switch detail independently', () => {
-  assert.match(schedulingSource, /\.dash-schedule-split\{[\s\S]*?justify-content:flex-start;gap:8px/);
+  assert.match(schedulingSource, /\.dash-schedule-split\{[\s\S]*?justify-content:flex-start;gap:0/);
   assert.match(schedulingSource, /function fitRoutingScheduleHeights\(\)[\s\S]*?desiredHeights[\s\S]*?remainingHeight \/ remainingPanes[\s\S]*?pane\.style\.height/);
   assert.match(schedulingSource, /let salesRoutingScale = 'hourly';[\s\S]*?let productionRoutingScale = 'daily';/);
   assert.match(schedulingSource, /data-routing-scale-scope="\$\{scope\.toLowerCase\(\)\}"/);
   assert.match(schedulingSource, /salesRoutingScale === 'daily'[\s\S]*?renderResourceDayScheduler/);
   assert.match(schedulingSource, /productionRoutingScale === 'hourly'[\s\S]*?renderResourceTimeScheduler/);
+});
+
+test('GP-637: other departments are Routing panes in the split, only while they have work, with padded titles', () => {
+  // No separate card (the stray "No department" calendar) under the split.
+  assert.doesNotMatch(schedulingSource, /additionalDepartments|renderDepartmentRouting/);
+  assert.match(schedulingSource, /function departmentRoutingPanes\(\)[\s\S]*?departmentVisible\(d\.id\) && departmentRoutingEvents\(d\.id, \{ shownFrom:true \}\)\.length/);
+  assert.match(schedulingSource, /function renderAppointmentSchedule\(\)[\s\S]*?\.\.\.departmentPanes[\s\S]*?<div class="dash-schedule-split">\$\{availablePanes\.map\(paneHtml\)\.join\(''\)\}<\/div><\/div>`/);
+  assert.match(schedulingSource, /function mountDepartmentRouting\(\)[\s\S]*?renderResourceDayScheduler/);
+  assert.match(schedulingSource, /\.dash-schedule-pane-title\{[^}]*padding:10px 12px 8px/);
+  assert.match(schedulingSource, /\.dash-schedule-split>\.dash-schedule-pane\+\.dash-schedule-pane\{border-top:/);
+  assert.match(schedulingSource, /const gap = panes\.length > 1 \? \(parseFloat\(getComputedStyle\(split\)\.rowGap\) \|\| 0\)/);
 });
 
 test('Routing placement supports keyboard history and full hover previews', () => {

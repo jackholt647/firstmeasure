@@ -9656,13 +9656,14 @@
   // GP-637: departments other than Sales and Production (and work with no
   // department) get a pane of their own in the Routing split, drawn like the
   // Production pane (one lane per assignee, by day), only while they have
-  // scheduled work in the days the pane shows. An empty department draws
-  // nothing: no stray calendar under the split.
+  // scheduled work from the Routing date on (what the pane opens on; it also
+  // draws the week before). A department with nothing there draws nothing: no
+  // empty calendar under the split.
   const DEPARTMENT_ROUTING_PAST_DAYS = 7;
   const DEPARTMENT_ROUTING_DAYS = 30;
-  function departmentRoutingEvents(department){
-    const start = startOfDay(addDays(anchorDate, -DEPARTMENT_ROUTING_PAST_DAYS));
-    const end = addDays(start, DEPARTMENT_ROUTING_DAYS);
+  function departmentRoutingEvents(department, { shownFrom = false } = {}){
+    const start = startOfDay(addDays(anchorDate, shownFrom ? 0 : -DEPARTMENT_ROUTING_PAST_DAYS));
+    const end = addDays(startOfDay(addDays(anchorDate, -DEPARTMENT_ROUTING_PAST_DAYS)), DEPARTMENT_ROUTING_DAYS);
     return allEvents.filter((event) => {
       if (!eventIsScheduled(event)) return false;
       const departments = eventDepartments(event);
@@ -9676,7 +9677,7 @@
     if (crewMode) return [];
     const otherLabel = departmentFiltersOffered() ? (globalThis.PlatformLanguage?.text("scheduling","m_1219b46c201c34","No department") ?? "No department") : (globalThis.PlatformLanguage?.text("scheduling","m_4a04382820d2e1","Other") ?? "Other");
     return [...schedulingDepartments().filter((d) => !['sales','production'].includes(d.id)), { id:'other', label:otherLabel }]
-      .filter((d) => departmentVisible(d.id) && departmentRoutingEvents(d.id).length)
+      .filter((d) => departmentVisible(d.id) && departmentRoutingEvents(d.id, { shownFrom:true }).length)
       .map((d) => ({ id:`department:${d.id}`, department:d.id, label:d.label }));
   }
   function departmentRoutingPane(pane){
