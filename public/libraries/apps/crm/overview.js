@@ -317,7 +317,7 @@
 .crm-ov-bd-title .crm-ov-exit-go{margin-left:auto;color:var(--crm-muted,#667085)}
 .crm-ov-bd-stats{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;width:100%;color:var(--crm-muted,#536071);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
 .crm-ov-bd-stats>b{margin-right:auto;font-size:20px;line-height:1.1;font-weight:900;color:var(--fm-text,#101828);white-space:nowrap}
-.crm-ov-bd-stats>b .is-abbr{display:none}
+.crm-ov-bd-stats>b .is-abbr,.crm-ov-bd .fm-stage-count .is-abbr{display:none}
 .crm-ov-bd-stats>span{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
 .crm-ov-bd-stats i{font-size:9px;color:var(--crm-faint,#98a2b3)}
 .crm-ov-bd-stats .crm-ov-bolt i{color:inherit}
