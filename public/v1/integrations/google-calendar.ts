@@ -710,7 +710,7 @@ export async function syncAccount(org: string, key: string) {
         if (our && !cancelled && Number.isFinite(end) && end > Date.now() + FUTURE_DAYS * 86_400_000) continue;
         budget--;
         if (link.state !== "removed_in_google") await client.remove(calendarId, link.googleId);
-        await dropLink(org, acctId, link.googleId);
+        await dropLink(org, acctId, link.googleId); byOur.delete(link.ourKey);
         counts.out++;
       }
       const previous = object(acct.counts);
