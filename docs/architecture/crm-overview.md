@@ -358,7 +358,8 @@ is drawn; `SOURCE_MIN` (108 px) applies to source boards.
 board at its minimum, with an outcome down to one line. The widget asks the dashboard for that least (`minHeight`).
 When the levels want more than the widget has, they share it: each gives up the same share of what it has above its
 least, so both levels stay in view and nothing scrolls the page. A stage board's list scrolls inside it, and outcomes
-that no longer fit at full size go **slim** (icon, name and count on one line; the card has the rest).
+that no longer fit at full size go **slim** (icon, name and count on one line; the card has the rest), and so do
+sources (label and count on one line, 28 px each), so a long list of lead sources never makes the overview scroll.
 
 **Summary** reads Won and Lost in its window from the numbers the boards show (`/map`: the won stage's
 `won.count_30d`, else the Won outcome; Lost's count), never from the view's rows, which a filter may limit to open
