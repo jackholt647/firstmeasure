@@ -396,7 +396,8 @@
 .crm-ov-bedge.is-carry{stroke-dasharray:5 4}
 .crm-ov-bhead{transition:opacity .16s ease-out}
 .crm-ov-arrows.has-hot>:not(.is-hot){opacity:.12}
-.crm-ov-arrows.has-hot>.crm-ov-bedge.is-hot{opacity:1;stroke-width:2.2}
+.crm-ov-hot>.crm-ov-bedge{opacity:1;stroke-width:2.2}
+.crm-ov-hot>.crm-ov-bedge.is-manual{opacity:.9}
 .crm-ov-boards.is-moving>.crm-ov-arrows{visibility:hidden}
 /* The legend (the widget's ⋯ menu). Drawn in the popover layer: no ancestor styles. */
 .crm-ov-legend{padding:12px 14px;background:var(--fm-surface,#fff);border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:12px;box-shadow:0 16px 40px rgba(16,24,40,.18);font-size:12px;color:var(--fm-text,#344054)}
@@ -982,6 +983,8 @@
     const CHANNEL_ICONS = { phone: 'fa-phone', call: 'fa-phone', web: 'fa-globe', website: 'fa-globe', form: 'fa-globe', email: 'fa-envelope', sms: 'fa-comment-sms', text: 'fa-comment-sms', referral: 'fa-handshake', partner: 'fa-handshake', paid: 'fa-bullhorn', ads: 'fa-bullhorn', marketplace: 'fa-store', walk_in: 'fa-door-open', import: 'fa-file-import', api: 'fa-plug' };
     const GLIDE = { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' };
     let boardMode = false, autoRows = [], plans = [], drawnArrows = '', moving = false, least = 0;
+    // Each edge's own whole line (the router's `edges`, and the open hand-off's carries): what a highlight draws.
+    let hotRoutes = [], hotId = '';
     // The phone layout: below PHONE_BELOW px of the widget's own width the boards run down the page (never the screen's
     // width: a narrow panel on a desktop gets it too). 16 px of hysteresis so a width on the line never flips it.
     let phoneMode = false;
@@ -1182,7 +1185,7 @@
         return `<div class="crm-ov-bd-phase">${flat ? '' : `<h6>${esc(PH[ph])}</h6>`}${items.map((a) => {
           const n = autoRows.push({ a, ...owner }) - 1, then = arr(a.then).map(text).filter(Boolean);
           const when = text(a.when) || text(obj(a.trigger).label), short = then[0] || text(a.title) || when;
-          return `<button type="button" data-fm-fulltext="${esc([when, then.join(', ')].filter(Boolean).join(' → '))}" class="crm-ov-bd-row${a.enabled === false ? ' is-off' : ''}" data-ov-auto="${n}" data-fm-fulltext="${esc([when, then.length ? then.join(', ') : short].filter((t, i, all) => t && all.indexOf(t) === i).join(' → '))}" aria-haspopup="dialog">${M ? M.html(a, L) : ''}<span class="crm-ov-bd-row-text"><small>${esc(when)}</small><b>${esc(short)}${then.length > 1 ? `<em>+${then.length - 1}</em>` : ''}</b></span></button>`;
+          return `<button type="button" class="crm-ov-bd-row${a.enabled === false ? ' is-off' : ''}" data-ov-auto="${n}" data-fm-fulltext="${esc([when, then.length ? then.join(', ') : short].filter((t, i, all) => t && all.indexOf(t) === i).join(' → '))}" aria-haspopup="dialog">${M ? M.html(a, L) : ''}<span class="crm-ov-bd-row-text"><small>${esc(when)}</small><b>${esc(short)}${then.length > 1 ? `<em>+${then.length - 1}</em>` : ''}</b></span></button>`;
         }).join('')}</div>`;
       }).join('') + add('', true);
     }
@@ -1489,7 +1492,7 @@
       if (m !== mode) { glide(() => { mode = m; render(-1, true); }); return; }
       // A different number of source rows is a different column: drawn again (a change of size, never a hover).
       if (fitBoards(surface)) { render(-1, true); return; }
-      const esc = escHtml, R = Router(), out = [], heads = [];
+      const esc = escHtml, R = Router(), out = [], heads = [], routes = [];
       const segs = [...surface.children].filter((c) => c.classList.contains('crm-ov-bseg') && !c.classList.contains('is-gone'));
       const boxesOf = (seg) => { const boxes = {}; for (const el of seg.querySelectorAll('[data-ov-board]')) { const b = offsetBox(el, surface); if (b) boxes[el.dataset.ovBoard] = b; } return boxes; };
       const all = segs.map(boxesOf);
@@ -1497,6 +1500,7 @@
         const plan = plans[k]; if (!plan) return;
         const boxes = all[k], floor = Math.max(0, ...Object.entries(boxes).filter(([id]) => id.startsWith('st:')).map(([, b]) => b.b));
         const r = R.route(plan, { boxes, floor });
+        routes.push(...(r.edges || []));
         for (const p of r.paths) out.push(`<path class="crm-ov-bedge is-${p.weight || 'order'} is-${p.role}" d="${p.d}" style="stroke:${p.color}" data-from="${esc(p.from)}" data-to="${esc(p.to)}"/>`);
         for (const h of r.heads) heads.push(`<path class="crm-ov-bhead" d="${R.headPath(h)}" style="fill:${h.color}" data-to="${esc(h.to)}"/>`);
       });
@@ -1522,6 +1526,7 @@
           const hc = handoffColor(lv[k].p.template_id);
           out.push(`<path class="crm-ov-bedge is-auto is-carry" d="${d}" style="stroke:${hc}" data-from="oc:${esc(PRE(k - 1) + o.id)}" data-to="${esc(id)}"/>`);
           heads.push(`<path class="crm-ov-bhead" d="${R.headPath(h)}" style="fill:${hc}" data-to="${esc(id)}"/>`);
+          routes.push({ from: `oc:${PRE(k - 1)}${o.id}`, to: id, color: hc, weight: 'auto', carry: true, d, head: h });
         }
       }
       let wide = surface.clientWidth, tall = surface.clientHeight;
@@ -1529,7 +1534,12 @@
       if (svg.getAttribute('width') !== String(wide)) svg.setAttribute('width', String(wide));
       if (svg.getAttribute('height') !== String(tall)) svg.setAttribute('height', String(tall));
       const html = out.join('') + heads.join('');
-      if (html !== drawnArrows || svg.childElementCount !== out.length + heads.length) { svg.innerHTML = html; drawnArrows = html; }
+      hotRoutes = routes;
+      if (html !== drawnArrows || svg.querySelectorAll(':scope > path').length !== out.length + heads.length) {
+        svg.innerHTML = html; drawnArrows = html;
+        // The highlight follows a redraw (its lines are drawn again from the new routes).
+        const was = hotId; hotId = ''; if (was) emphasizeId(was);
+      }
       if (reveal >= 0) {
         const scroller = surface.parentElement, seg = surface.querySelector(`.crm-ov-seg[data-ov-level="${reveal}"]`);
         reveal = -1;
@@ -1557,16 +1567,21 @@
     const onScroll = (event) => { const t = event.target; if (!t?.classList?.contains('crm-ov-boards-scroll') || fading) return; fading = requestAnimationFrame(() => { fading = 0; fades(t); }); };
     let leftBefore = [];
     /** Hovering a board or a row brings its arrows forward; the others dim. */
-    function emphasizeBoard(el){
+    function emphasizeBoard(el){ emphasizeId(el?.closest?.('[data-ov-board]')?.dataset.ovBoard || ''); }
+    /** A board's lines forward: every edge into or out of it drawn again whole, head and all, in a layer above every other
+     * line (the shared trunks and spines are never recoloured in place, so nothing else lights and nothing is cut off
+     * under another line); the rest dims. */
+    function emphasizeId(id){
       const svg = host.querySelector('.crm-ov-boards > .crm-ov-arrows'); if (!svg) return;
-      const id = el?.closest?.('[data-ov-board]')?.dataset.ovBoard || '';
-      let any = false;
-      for (const path of svg.children) {
-        const hot = !!id && (path.dataset.to === id || String(path.dataset.from || '').split(' ').includes(id));
-        if (hot !== path.classList.contains('is-hot')) path.classList.toggle('is-hot', hot);
-        any ||= hot;
+      if (id === hotId) return; hotId = id;
+      svg.querySelector(':scope > .crm-ov-hot')?.remove();
+      const R = Router(), mine = id ? hotRoutes.filter((e) => e.from === id || e.to === id) : [];
+      if (mine.length && R) {
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('class', 'crm-ov-hot is-hot');
+        g.innerHTML = mine.map((e) => `<path class="crm-ov-bedge is-${e.weight || 'order'}${e.carry ? ' is-carry' : ''}" d="${e.d}" style="stroke:${e.color}" data-from="${escHtml(e.from)}" data-to="${escHtml(e.to)}"/>`).join('') + mine.map((e) => `<path class="crm-ov-bhead" d="${R.headPath(e.head)}" style="fill:${e.head.color || e.color}" data-to="${escHtml(e.to)}"/>`).join('');
+        svg.appendChild(g);
       }
-      if (any !== svg.classList.contains('has-hot')) svg.classList.toggle('has-hot', any);
+      if (!!mine.length !== svg.classList.contains('has-hot')) svg.classList.toggle('has-hot', !!mine.length);
     }
     /**
      * Opening, closing or swapping a hand-off: what stays glides to its new place (FLIP, transforms only) while the

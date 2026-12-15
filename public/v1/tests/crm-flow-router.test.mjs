@@ -71,7 +71,7 @@ test('plan: lanes and gutters from the topology alone', () => {
 test('route: one head per destination, each at the destination, and no line to one destination crosses another', () => {
   const { boxes, floor } = layout();
   const plan = router.plan({ columns, edges });
-  const { paths, heads } = router.route(plan, { boxes, floor });
+  const { paths, heads, edges: own } = router.route(plan, { boxes, floor });
   // Heads: the three stage order arrows, three hand-offs, and one each for Won and Lost (their trunks).
   const byDest = new Map(); for (const h of heads) byDest.set(h.to, (byDest.get(h.to) || 0) + 1);
   assert.deepEqual(Object.fromEntries(byDest), { appt: 1, proposal: 1, signed: 1, roofing: 1, gutters: 1, siding: 1, won: 1, lost: 1 });
@@ -95,8 +95,22 @@ test('route: one head per destination, each at the destination, and no line to o
     const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
     for (const [id, b] of Object.entries(boxes)) if (id !== p.to && !p.from.split(' ').includes(id)) assert.equal(inside(mx, my, b), false, `${p.to} line passes through ${id}`);
   }
+  // Each edge's own line (what a highlight draws): one per edge, from its source's box to its destination's head, never
+  // running back on itself.
+  assert.deepEqual(own.map((e) => `${e.from}>${e.to}`).sort(), plan.edges.map((e) => `${e.from}>${e.to}`).sort());
+  const on = ([x, y], b) => x >= b.l - 1 && x <= b.r + 1 && y >= b.t - 1 && y <= b.b + 1;
+  for (const e of own) {
+    const first = e.points[0], last = e.points[e.points.length - 1];
+    assert.ok(on(first, boxes[e.from]), `${e.from}>${e.to}: starts on its source`);
+    assert.ok(Math.hypot(e.head.x - last[0], e.head.y - last[1]) <= 1.5 && e.head.to === e.to, `${e.from}>${e.to}: ends at its head`);
+    for (let i = 2; i < e.points.length; i++) {
+      const [a, b, c] = [e.points[i - 2], e.points[i - 1], e.points[i]];
+      const back = (a[0] === b[0] && b[0] === c[0] && Math.sign(b[1] - a[1]) * Math.sign(c[1] - b[1]) < 0) || (a[1] === b[1] && b[1] === c[1] && Math.sign(b[0] - a[0]) * Math.sign(c[0] - b[0]) < 0);
+      assert.equal(back, false, `${e.from}>${e.to}: runs back at ${b}`);
+    }
+  }
   // Pure: the same input gives the same output.
-  assert.deepEqual(router.route(router.plan({ columns, edges }), { boxes, floor }), { paths, heads });
+  assert.deepEqual(router.route(router.plan({ columns, edges }), { boxes, floor }), { paths, heads, edges: own });
 });
 
 test('route: an elbow where two boards do not overlap, and a short arrow between boards in one column', () => {
