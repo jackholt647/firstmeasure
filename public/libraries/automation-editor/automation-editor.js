@@ -678,7 +678,9 @@
   }[op] || op);
   const routeKind = (field) => text(field?.group) === 'tags' || text(field?.key) === 'tags' ? 'tags' : ROUTE_OPERATORS[text(field?.type)] ? text(field.type) : (arr(field?.options).length ? 'select' : 'text');
   const routingPath = (orgId, sourceId, rest = 'routing') => v1(`crm/organizations/${enc(orgId)}/sources/${enc(sourceId)}/${rest}`);
-  const placeOf = (then) => { const t = obj(then); return { entry: text(t.entry) === 'unscoped' ? 'unscoped' : 'scope', template_id: text(t.template_id), stage_id: text(t.stage_id) }; };
+  // stage_id is what the rule says (may be empty); entry_stage is where its leads land (the server's entry_stage_id), shown
+  // when stage_id is empty and never sent: writing it into stage_id would change a rule other sources may share.
+  const placeOf = (then) => { const t = obj(then); return { entry: text(t.entry) === 'unscoped' ? 'unscoped' : 'scope', template_id: text(t.template_id), stage_id: text(t.stage_id), entry_stage: text(t.entry_stage_id) }; };
   const placeBody = (p) => p.entry === 'unscoped' ? { entry: 'unscoped' } : { entry: 'scope', template_id: p.template_id, ...(p.stage_id ? { stage_id: p.stage_id } : {}) };
   const whenBody = (b) => b.formula.conditions.length ? { match: b.formula.match, rules: b.formula.conditions.map((c) => ({ field: c.field, operator: c.operator, ...(NO_VALUE.has(c.operator) ? {} : { value: c.value }) })) } : null;
   const branchKey = (b) => JSON.stringify({ enabled: b.enabled, when: whenBody(b), then: placeBody(b) });
@@ -751,6 +753,8 @@
     const stagesOf = (id) => templateOf(id) ? state.model.stagesOf(templateOf(id).definition) : [];
     const fieldOf = (path) => state.fields.find((f) => f.path === path) || { path, label: path, type: 'text' };
     const sourceName = () => text(state.source.name) || sourceId;
+    /** The stage leads land in: the rule's own, else the server's entry stage, else the pipeline's first. */
+    const landing = (p) => p.stage_id || (stagesOf(p.template_id).some((st) => text(st.id) === p.entry_stage) ? p.entry_stage : text(stagesOf(p.template_id)[0]?.id));
 
     function accept(answer){
       const a = obj(obj(answer).routing || answer);
@@ -787,7 +791,7 @@
       if (p.entry === 'unscoped') return L('ae_r_stay', 'stay new {leads}', { leads: words.leads() });
       const t = templateOf(p.template_id);
       const stages = stagesOf(p.template_id);
-      const stage = stages.find((s) => text(s.id) === p.stage_id) || (p.stage_id ? null : stages[0]);
+      const stage = stages.find((s) => text(s.id) === landing(p));
       return [text(t?.name || p.template_id), text(stage?.title)].filter(Boolean).join(' › ') || L('ae_r_nowhere', 'nowhere yet');
     }
     function valueWords(c){
@@ -827,7 +831,7 @@
       const pipelineOptions = pipelines().map((t) => `<option value="${esc(t.id)}" ${p.entry === 'scope' && t.id === p.template_id ? 'selected' : ''}>${esc(t.name || t.id)}</option>`).join('');
       const stay = `<option value="__unscoped" ${p.entry === 'unscoped' ? 'selected' : ''}>${esc(L('ae_r_stay_new', 'New {leads}', { leads: words.leads() }))}</option>`;
       const stages = p.entry === 'scope' ? stagesOf(p.template_id) : [];
-      const stageSelect = stages.length ? `<select data-ae-r-stage="${at}" aria-label="${esc(L('ae_stage', 'Stage'))}">${stages.map((s, i) => `<option value="${esc(s.id)}" ${text(s.id) === p.stage_id || (!p.stage_id && i === 0) ? 'selected' : ''}>${esc(s.title)}</option>`).join('')}</select>` : '';
+      const stageSelect = stages.length ? `<select data-ae-r-stage="${at}" aria-label="${esc(L('ae_stage', 'Stage'))}">${stages.map((s, i) => `<option value="${esc(s.id)}" ${text(s.id) === landing(p) ? 'selected' : ''}>${esc(s.title)}</option>`).join('')}</select>` : '';
       return `<select data-ae-r-pipeline="${at}" aria-label="${esc(L('ae_pipeline', 'Pipeline'))}">${pipelineOptions}${stay}</select>${stageSelect ? `<span class="fmae-word" aria-hidden="true">›</span>${stageSelect}` : ''}`;
     }
     function valueHtml(c, i, k){
@@ -915,7 +919,7 @@
     });
     el.addEventListener('change', (event) => {
       const t = event.target; if (!state.draft) return;
-      if (t.dataset.aeRPipeline !== undefined) { const p = placeAt(t.dataset.aeRPipeline); if (!p) return; if (t.value === '__unscoped') { p.entry = 'unscoped'; p.template_id = ''; p.stage_id = ''; } else { p.entry = 'scope'; p.template_id = t.value; p.stage_id = text(stagesOf(t.value)[0]?.id); } }
+      if (t.dataset.aeRPipeline !== undefined) { const p = placeAt(t.dataset.aeRPipeline); if (!p) return; if (t.value === '__unscoped') { p.entry = 'unscoped'; p.template_id = ''; p.stage_id = ''; } else { p.entry = 'scope'; p.template_id = t.value; p.stage_id = text(stagesOf(t.value)[0]?.id); p.entry_stage = ''; } }
       else if (t.dataset.aeRStage !== undefined) { const p = placeAt(t.dataset.aeRStage); if (p) p.stage_id = t.value; }
       else if (t.dataset.aeROp !== undefined) { const c = condAt(t.dataset.aeROp); if (c) { c.operator = t.value; if (NO_VALUE.has(c.operator)) c.value = ''; } }
       else if (t.dataset.aeRValue !== undefined && t.tagName === 'SELECT') { const c = condAt(t.dataset.aeRValue); if (c) c.value = routeKind(fieldOf(c.field)) === 'boolean' ? t.value === 'true' : t.value; touched(); redrawSummary(); return; }
@@ -983,13 +987,13 @@
         const raw = obj(draft), current = state.draft.default;
         const next = routingDraft({ branches: raw.branches, default: raw.default ? { then: obj(raw.default).then } : null }, state.draft);
         // null: the organization's default (as known when read); { then }: this source's own.
-        if (!raw.default) next.default = current.orgPlace ? { ...placeOf(JSON.parse(current.orgPlace)), own: false, orgPlace: current.orgPlace, rule_id: '' } : { ...current };
+        if (!raw.default) next.default = current.orgPlace ? { ...placeOf(JSON.parse(current.orgPlace)), entry_stage: current.entry_stage, own: false, orgPlace: current.orgPlace, rule_id: '' } : { ...current };
         state.draft = next; state.advanced = next.branches.length > 0; state.note = text(note); touched(); draw();
       },
       context(){
         if (!state.draft) return {};
         // Places as ids (template_id/stage_id) so the agent can send them back; names for everything else.
-        const at = (p) => p.entry === 'unscoped' ? 'unscoped' : `${p.template_id}/${p.stage_id || text(stagesOf(p.template_id)[0]?.id)}`;
+        const at = (p) => p.entry === 'unscoped' ? 'unscoped' : `${p.template_id}/${landing(p)}`;
         const branches = state.draft.branches.map((b, i) => `${i + 1}. ${b.rule_id || 'new'}${b.shared ? ' (shared)' : ''}: ${b.formula.conditions.map((c) => `${c.field} ${c.operator} ${NO_VALUE.has(c.operator) ? '' : JSON.stringify(c.value)}`.trim()).join(b.formula.match === 'any' ? ' or ' : ' and ') || 'every lead'} -> ${at(b)}`).join('; ');
         const cut = (v) => text(v).slice(0, 200);
         return {

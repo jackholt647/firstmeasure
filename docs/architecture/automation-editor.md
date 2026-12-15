@@ -89,6 +89,9 @@ Routing cannot assign or tag a lead (those are organization rules on
 - The words (screen readers, read-only, `sr_now`): "New leads from Free
   inspection web form go to Sales › Appointment. If roof age is over 20, they go
   to Insurance claim › Inspection."
+- A rule that names no stage shows the stage its leads land in (`entry_stage_id`)
+  and is sent back as read, with no stage: writing that stage into it would be
+  a change, and a split for a shared rule.
 - The organization's default is sent as `null` while it is unchanged; changing
   it here gives the source its own default.
 - A branch other sources share says which. Changing or removing one asks first
