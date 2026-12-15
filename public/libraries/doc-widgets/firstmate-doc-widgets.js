@@ -95,8 +95,8 @@
 .fmdoc-pay-now-qr { display: flex; flex-direction: column; align-items: center; gap: 3pt; margin-top: 8pt; }
 .fmdoc-pay-now-qr svg { width: 58pt; height: 58pt; }
 .fmdoc-pay-now-qr-hint { font-size: 7pt; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #667085; }
-.fmdoc-financing { box-sizing: border-box; width: 100%; height: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10pt; align-items: stretch; padding: 8pt; border: 1px solid #d0d5dd; border-radius: 8pt; background: #fff; overflow: hidden; }
-.fmdoc-financing-media { height: 100%; aspect-ratio: 1 / 1; max-height: 96pt; display: grid; place-items: center; border-radius: 6pt; }
+.fmdoc-financing { box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 72pt minmax(0, 1fr); gap: 10pt; align-items: start; padding: 8pt; border: 1px solid #d0d5dd; border-radius: 8pt; background: #fff; break-inside: avoid; }
+.fmdoc-financing-media { width: 72pt; height: 72pt; display: grid; place-items: center; border-radius: 6pt; }
 .fmdoc-financing-media svg { width: 100%; height: 100%; display: block; }
 .fmdoc-financing-media.is-icon { background: color-mix(in srgb, var(--fmdoc-primary, var(--fm-primary, #2563eb)) 12%, #fff); color: var(--fmdoc-primary, var(--fm-primary, #2563eb)); font-size: 26pt; }
 .fmdoc-financing-copy { display: flex; flex-direction: column; min-width: 0; gap: 2pt; }
@@ -105,7 +105,7 @@
 .fmdoc-financing-action { margin: 3pt 0 2pt; }
 .fmdoc-financing-hint { display: inline-block; font-size: 7.5pt; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--fmdoc-primary, var(--fm-primary, #2563eb)); line-height: 16pt; }
 .fmdoc-financing-button { display: inline-block; box-sizing: border-box; height: 16pt; line-height: 16pt; padding: 0 10pt; border-radius: 5pt; background: var(--fmdoc-primary, var(--fm-primary, #2563eb)); color: #fff !important; font-size: 8pt; font-weight: 700; text-decoration: none; white-space: nowrap; }
-.fmdoc-financing-disclosures { margin-top: auto; display: grid; gap: 1.5pt; }
+.fmdoc-financing-disclosures { margin-top: 2pt; display: grid; gap: 1.5pt; }
 .fmdoc-financing-disclosures p { margin: 0; font-size: 6.5pt; line-height: 1.3; color: #475467; }
 .fmdoc-financing-note { font-size: 7pt; color: #b54708; font-weight: 600; }
 .fmdoc-pay-now-confirm { margin-top: 6pt; font-size: 9pt; font-weight: 700; color: #047857; }
@@ -2586,6 +2586,9 @@
     title: (globalThis.PlatformLanguage?.text("doc-widgets","fin_widget_title","Financing") ?? "Financing"),
     icon: "fa-hand-holding-dollar",
     category: "commerce",
+    resizeAxes: "horizontal",
+    // Grows to its text, so a disclosure is never cut off; both versions have the same lines, so the same height.
+    heightMode: "content",
     defaults: { config: {}, frame: { w: 480, h: 132 } },
     configPanel: [],
     renderStatic(el, ctx) { return renderFinancing(el, ctx, true); },
