@@ -614,7 +614,9 @@ if it has `lost` (a sales pipeline).
 outcome or hand-off, a lead source), anywhere but one of its controls (an automation row, the stage menu, an edit
 control, », a field), opens its **popover** beside it, on the side with more room, inside the CRM's content (never
 under the side bar), a bottom tray on a phone. Outside or Escape closes it; one is open at a time; its board stays
-marked and its lines forward while it is open. A redraw that replaces the board closes it.
+marked and its lines forward while it is open. A redraw that replaces the board closes it. A source's popover is wider
+(460 px, for the routing form) and is placed again when the form has loaded, so it stays beside the board and inside
+the window, scrolling inside when it is taller than the room.
 
 **The end of the line.** A stage or outcome board that no drawn arrow leaves closes on a thick right edge in its own
 colour, titled "End of the line" (Lost, the won stage, a hand-off whose pipeline finishes there, `closes`, and any stage

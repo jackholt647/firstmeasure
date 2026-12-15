@@ -1130,6 +1130,12 @@ test('the pipeline boards: a click opens a board\'s popover', async () => {
     await page.waitForSelector('.fmd-layer .crm-ov-pop', { timeout: 3000 });
     assert.ok(await page.locator('.crm-ov-pop .crm-ov-pop-note, .crm-ov-pop [data-ov-pop-form]').count() >= 1, 'where its leads go');
     assert.equal(await placed(), 'right', 'a source: on its right');
+    // Its routing form loads after it opens and can be tall: it is placed again, still beside the board, wider than a
+    // stage's, inside the window and scrolling inside.
+    await page.locator('.fmd-layer .crm-ov-pop').evaluate((el) => { const filler = document.createElement('div'); filler.style.height = '1400px'; filler.dataset.testFiller = ''; (el.querySelector('.crm-ov-pop-body') || el).appendChild(filler); });
+    await page.waitForTimeout(300);
+    const tall = await page.evaluate(() => { const p = document.querySelector('.fmd-layer .crm-ov-pop').getBoundingClientRect(), b = document.querySelector('.crm-ov-src.is-open').getBoundingClientRect(); return { side: document.querySelector('.fmd-layer .crm-ov-pop').dataset.fmdPlaced, top: p.top, bottom: p.bottom, vh: innerHeight, beside: p.left >= b.right - 1, width: Math.round(p.width) }; });
+    assert.ok(tall.side === 'right' && tall.beside && tall.top >= 0 && tall.bottom <= tall.vh && tall.width >= 420, `a tall source popover stays beside and inside: ${JSON.stringify(tall)}`);
     await shot(page, 'boards-pop-source');
     await page.keyboard.press('Escape');
     assert.deepEqual(errors, []);

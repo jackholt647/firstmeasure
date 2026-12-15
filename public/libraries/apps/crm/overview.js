@@ -1182,7 +1182,7 @@
         return `<div class="crm-ov-bd-phase">${flat ? '' : `<h6>${esc(PH[ph])}</h6>`}${items.map((a) => {
           const n = autoRows.push({ a, ...owner }) - 1, then = arr(a.then).map(text).filter(Boolean);
           const when = text(a.when) || text(obj(a.trigger).label), short = then[0] || text(a.title) || when;
-          return `<button type="button" class="crm-ov-bd-row${a.enabled === false ? ' is-off' : ''}" data-ov-auto="${n}" data-fm-fulltext="${esc([when, then.length ? then.join(', ') : short].filter((t, i, all) => t && all.indexOf(t) === i).join(' → '))}" aria-haspopup="dialog">${M ? M.html(a, L) : ''}<span class="crm-ov-bd-row-text"><small>${esc(when)}</small><b>${esc(short)}${then.length > 1 ? `<em>+${then.length - 1}</em>` : ''}</b></span></button>`;
+          return `<button type="button" data-fm-fulltext="${esc([when, then.join(', ')].filter(Boolean).join(' → '))}" class="crm-ov-bd-row${a.enabled === false ? ' is-off' : ''}" data-ov-auto="${n}" data-fm-fulltext="${esc([when, then.length ? then.join(', ') : short].filter((t, i, all) => t && all.indexOf(t) === i).join(' → '))}" aria-haspopup="dialog">${M ? M.html(a, L) : ''}<span class="crm-ov-bd-row-text"><small>${esc(when)}</small><b>${esc(short)}${then.length > 1 ? `<em>+${then.length - 1}</em>` : ''}</b></span></button>`;
         }).join('')}</div>`;
       }).join('') + add('', true);
     }
@@ -2041,7 +2041,11 @@
       const r = el.getBoundingClientRect(), area = boundsOf(host)[0]?.getBoundingClientRect?.() || { left: 0, right: window.innerWidth };
       const placement = area.right - r.right >= r.left - area.left ? 'right' : 'left';
       el.classList.add('is-open'); emphasize(el); popFor = id; popEl = el;
-      const opened = boardPop = window.FirstMateDashboard?.popover?.(el, body, { tray: () => phoneMode, width: 340, from: host, placement, align: 'start', bounds: boundsOf(host), point: { y: event?.clientY }, onClose: () => {
+      // A source holds the routing form (rules and their conditions): it gets more width.
+      const wide = el.matches('.crm-ov-src');
+      let grow = null, again = 0;
+      const opened = boardPop = window.FirstMateDashboard?.popover?.(el, body, { tray: () => phoneMode, width: wide ? 460 : 340, from: host, placement, align: 'start', bounds: boundsOf(host), point: { y: event?.clientY }, onClose: () => {
+        grow?.disconnect(); if (again) cancelAnimationFrame(again);
         el.classList.remove('is-open');
         popForm?.destroy?.(); popForm = null;
         if (boardPop === opened) { boardPop = null; popFor = ''; popEl = null; emphasize(null); }
@@ -2058,6 +2062,13 @@
       });
       filled.mount?.(body);
       opened.place?.();
+      // A part that loads after it opened (the routing form) changes its height: placed again, so it stays beside the
+      // board and inside the window, scrolling inside when it is taller than the room.
+      if (typeof ResizeObserver === 'function') {
+        let seen = body.offsetHeight;
+        grow = new ResizeObserver(() => { if (again || !opened.open) return; again = requestAnimationFrame(() => { again = 0; const h = body.scrollHeight; if (Math.abs(h - seen) < 2) return; seen = h; opened.place?.(); }); });
+        grow.observe(body); for (const c of body.children) grow.observe(c);
+      }
     }
     /** What a board's popover says: { html, label, mount? } (mount: a live part, the lead routing form). */
     function popHtml(el, rows){
