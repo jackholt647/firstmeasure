@@ -251,6 +251,8 @@ export async function ensureBaseViews(orgId: string) {
 /** The preset key of a sales pipeline's own board view. */
 export const pipelineViewKey = (templateId: string) => `pipeline_${templateId}`;
 const PIPELINE_CHECK_MS = 60_000;
+/** Pipeline boards sit after every base and pack view in the menu. */
+const PIPELINE_VIEW_POSITION = 1000;
 const pipelinesChecked = new Map<string, number>();
 /**
  * A board per sales pipeline (docs/architecture/crm.md, "A board per pipeline"). With one sales pipeline the base
@@ -267,8 +269,10 @@ export async function ensurePipelineViews(orgId: string, options: { force?: bool
   const { isSalesTemplate } = await import("../scopes/categories.js");
   const sales = (await listScopeTemplates(orgId, "default")).filter(template => isSalesTemplate(template.definition));
   if (sales.length < 2) return 0;
-  return installPresetViews(orgId, sales.map(template => ({
+  // After the base views (New leads first) whether they were installed before or after these boards.
+  return installPresetViews(orgId, sales.map((template, index) => ({
     key: pipelineViewKey(String(template.id)), name: String(template.name || template.id).slice(0, 80), collection: "opportunities" as const, pinned: true,
+    position: PIPELINE_VIEW_POSITION + index,
     definition: {
       filter: all(any("state", ["open"]), any("scope_template_id", [String(template.id)])), layout: "board", group_by: "stage_id", sort: [{ key: "created_at", dir: "desc" }],
       icon: "fa-table-columns"
