@@ -846,7 +846,20 @@
       if (!panel) return;
       S.panel = null;
       if (panel.win) { panel.handle?.destroy?.(); panel.win.setVisible?.(false); panel.win.destroy?.(); panel.element.remove(); }
-      else if (options.quiet) { panel.handle?.destroy?.(); panel.body.innerHTML = ''; }
+      else if (options.quiet) {
+        panel.handle?.destroy?.();
+        panel.body.innerHTML = '';
+        // Quiet: another panel usually opens in this one's place at once. When none does, or it is a phone's sheet
+        // window (a door tapped while a dropped pin's inline sheet was open), put the app's panel away now; left
+        // open it stayed docked at the bottom, empty, under the old address, once the window closed (GP-660).
+        queueMicrotask(() => {
+          if ((S.panel && !S.panel.win) || closing) return;
+          panel.element.classList.remove('is-open', 'is-inline');
+          panel.element.hidden = true;
+          root.classList.remove('has-panel');
+          syncInsets();
+        });
+      }
       else {
         // Slides out with its content, then empties.
         finishClosing();
