@@ -533,10 +533,17 @@ export async function resumeCopy(instanceId: string, options: { resumed?: boolea
     const branding = organization ? await applyBranding(orgId, organization) : {};
     // A copy of a master made before every app setup was finished: finished now, so nobody in it sees a Setup pill.
     await (await import("../development/demo-company/index.js")).installDemoAppSetups(orgId, "signup_suite_copy").catch((error) => console.warn("Signup Suite copy: app setups not marked finished", instanceId, error));
+    // The demo company's setup as the code has it now (boards, results, sources, intake rules, dashboards:
+    // development/demo-company/setup.ts), so a setup change reaches the next copy without rebuilding the master.
+    const demoSetup = await copyDemoSetup(orgId, String(record.identity_id), "setup")
+      .catch((error) => ({ error: String((error as Error).message || error).slice(0, 300) }) as JsonObject);
     // The configuration edited since the master was built (switches, settings, presets): the copy gets it now.
     const configChanges = await applyConfigChanges(orgId, String(record.identity_id), object(copy.master_config), object(copy.config))
       .catch((error) => ({ error: String((error as Error).message || error).slice(0, 300) }) as JsonObject);
     // Outside connections are never copied (org-copy rules), so the master has no lead import: the copy seeds its own.
+    // Its demo sources' leads (the master's history makes none), once routing and rules are as above.
+    const demoLeads = await copyDemoSetup(orgId, String(record.identity_id), "leads")
+      .catch((error) => ({ error: String((error as Error).message || error).slice(0, 300) }) as JsonObject);
     const leadImport = Array.isArray(copy.seed) && copy.seed.includes("lead_import")
       ? await seedCopyLeadImport(orgId, String(record.identity_id)).catch((error) => ({ error: String((error as Error).message || error).slice(0, 300) })) : null;
     const latest = await sandboxStore.readTestOrg(instanceId);
@@ -544,7 +551,7 @@ export async function resumeCopy(instanceId: string, options: { resumed?: boolea
     if (!latest) { await deleteOrganizationData(orgId).catch(() => null); await forgetLaunchBranding(instanceId); return "failed"; }
     const startedAt = Date.parse(text(setup.started_at));
     await saveSetup(instanceId, (now) => ({ ...now, status: "complete", finished_at: nowIso() }), { ms: result.ms, rows: Object.values(result.rows).reduce((sum, n) => sum + n, 0), objects: result.objects, timings: result.timings,
-      seconds: Number.isFinite(startedAt) ? Math.round((Date.now() - startedAt) / 100) / 10 : 0, ...(Object.keys(branding).length ? { branding } : {}), ...(leadImport ? { lead_import: leadImport as unknown as JsonObject } : {}), config_changes: configChanges });
+      seconds: Number.isFinite(startedAt) ? Math.round((Date.now() - startedAt) / 100) / 10 : 0, ...(Object.keys(branding).length ? { branding } : {}), ...(leadImport ? { lead_import: leadImport as unknown as JsonObject } : {}), config_changes: configChanges, demo_setup: demoSetup, demo_leads: demoLeads });
     await forgetLaunchBranding(instanceId);
     return "complete";
   } finally { await lock.release(); }
@@ -622,6 +629,19 @@ export async function applyConfigChanges(orgId: string, identityId: string, befo
     report.setup = await runSetupLayer(ctx, { synthetic: undefined, setups, steps } as unknown as Resolved["setup"]) as unknown as JsonObject;
   }
   return Object.keys(report).length ? report : { unchanged: true };
+}
+
+/** A copy's demo company setup or its demo source leads (development/demo-company/setup.ts), as the copy's owner. */
+async function copyDemoSetup(orgId: string, identityId: string, part: "setup" | "leads") {
+  const { listDocuments } = await import("../platform/storage.js");
+  const owner = (await listDocuments(orgId, "users")).find((user) => text(object(user.data).identity_id) === identityId);
+  if (!owner) throw new Error("The copy's owner was not found.");
+  const { backgroundAuthContext } = await import("../platform/auth.js");
+  const ctx = await backgroundAuthContext(orgId, String(owner.id));
+  const setup = await import("../development/demo-company/setup.js");
+  const began = Date.now();
+  const done = await withChangeSource({ kind: "system", tool: "signup_suite_copy" }, () => part === "setup" ? setup.applyDemoSetup(ctx) : setup.seedDemoSourceLeads(ctx));
+  return { ...done, ms: Date.now() - began } as JsonObject;
 }
 
 /** A copy's sample lead import (development/lead-import-samples.ts), connected and polled as the copy's owner. */

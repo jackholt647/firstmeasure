@@ -16,32 +16,8 @@ import type { DemoTrade, DemoTrades } from './profile.js';
 import { libraryData } from '../../config-library/library.js';
 import { addSalesExits, demoInsuranceClaimDefinition, demoInspectionRoutingRule, demoRepairDefinition, DEMO_EXIT_OUTCOMES, DEMO_INSPECTION_SOURCE } from './exits.js';
 
-export const DEMO_BOARD_ID = 'generic_roofing';
-export const DEMO_BOARD_ROOT = 'roofing_phase';
-export const DEMO_LOST_COLUMN = 'cancelled';
-/** Stage key -> [stage node id, title, colour]. Ids are the boards' own node ids; keys are what callers use. */
-export const DEMO_SALES_STAGES = {
-  first_call: ['demo_first_call', 'First call', '#667085'],
-  appointment: ['demo_appointment', 'Appointment', '#6b5ca5'],
-  proposal: ['demo_proposal', 'Proposal', '#0e7490'],
-  signed: ['demo_signed', 'Signed', '#16a34a']
-} as const;
-/** The same stages on every production board. */
-export const DEMO_PRODUCTION_STAGES = {
-  materials: ['demo_materials', 'Pre-production', '#7c3aed'],
-  scheduled: ['demo_scheduled', 'Scheduled', '#2563eb'],
-  in_production: ['demo_in_production', 'In production', '#d97706'],
-  completed: ['demo_completed', 'Completed', '#059669'],
-  closed_out: ['demo_closed_out', 'Closed out', '#475467']
-} as const;
-export const DEMO_STAGES = { ...DEMO_SALES_STAGES, ...DEMO_PRODUCTION_STAGES } as const;
-export type DemoStageKey = keyof typeof DEMO_STAGES;
-/** Each trade's production board: id, name, colour, icon, the tag that starts it, and who does the work. */
-export const DEMO_PRODUCTION_BOARDS: Record<DemoTrade, { id: string; name: string; color: string; icon: string; tag: string; description: string }> = {
-  roofing: { id: 'demo_roofing', name: 'Roofing', color: '#dc2626', icon: 'fa-house-chimney', tag: 'Roofing', description: 'Signed roofing jobs, installed by our roofing groups: pre-production (permits, material order and delivery), schedule, install, completion and close-out.' },
-  gutters: { id: 'demo_gutters', name: 'Gutters', color: '#0891b2', icon: 'fa-water', tag: 'Gutters', description: 'Signed gutter jobs, installed by our gutter subcontractors: pre-production (permits, material order and delivery), schedule, install, completion and close-out.' },
-  siding: { id: 'demo_siding', name: 'Siding', color: '#65a30d', icon: 'fa-border-all', tag: 'Siding', description: 'Signed siding jobs, installed by our siding subcontractors: pre-production (permits, material order and delivery), schedule, install, completion and close-out.' }
-};
+export { DEMO_BOARD_ID, DEMO_BOARD_ROOT, DEMO_LOST_COLUMN, DEMO_SALES_STAGES, DEMO_PRODUCTION_STAGES, DEMO_STAGES, DEMO_PRODUCTION_BOARDS, DEMO_PRODUCTION_INSTANCE, type DemoStageKey } from './board-ids.js';
+import { DEMO_BOARD_ID, DEMO_BOARD_ROOT, DEMO_LOST_COLUMN, DEMO_SALES_STAGES, DEMO_PRODUCTION_STAGES, DEMO_STAGES, DEMO_PRODUCTION_BOARDS, DEMO_PRODUCTION_INSTANCE, type DemoStageKey } from './board-ids.js';
 
 /** The platform board each trade's crew work comes from: its board-level bindings (the to-dos a crew visit gives whoever is on it) are the demo board's too. */
 const LIBRARY_BOARDS: Record<DemoTrade, string> = { roofing: 'roof_replacement', gutters: 'gutters', siding: 'siding_replacement' };
@@ -53,8 +29,6 @@ function crewVisitBindings(trade: DemoTrade): JsonObject[] {
   const bindings = object(object(library.work_plan).automation_bindings)[CREW_VISIT_EVENT];
   return Array.isArray(bindings) ? JSON.parse(JSON.stringify(bindings)) as JsonObject[] : [];
 }
-/** The instance key the Signed stage's bindings start production with: one production plan per trade per project. */
-export const DEMO_PRODUCTION_INSTANCE = 'sold';
 
 const stageNodes = (entries: readonly (readonly [string, string, string])[]) => entries.map(([id, title, color], index) => ({
   id, title, terminology_key: 'work.stage', completion_mode: 'manual',
@@ -126,7 +100,10 @@ const object = (value: unknown): JsonObject => value && typeof value === 'object
 const rootNode = (definition: unknown) => (object(object(definition).work_plan).root_nodes as JsonObject[] | undefined)?.[0];
 const stageIds = (definition: unknown) => ((rootNode(definition)?.children as JsonObject[] | undefined) || []).map((node) => text(node.id));
 /** What the generator owns of a board: its stages, the Signed stage's production bindings and the board's own bindings. */
-const shape = (definition: unknown) => JSON.stringify([stageIds(definition), text(object(definition).name), ((rootNode(definition)?.children as JsonObject[] | undefined) || []).map((node) => [object(node.automation_bindings), node.external_triggers || [], node.timers || []]), object(object(object(definition).work_plan).automation_bindings)]);
+// Key order is not compared: a saved template comes back with its keys in the store's order.
+const sorted = (value: unknown): unknown => Array.isArray(value) ? value.map(sorted)
+  : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value as JsonObject).sort().map((key) => [key, sorted((value as JsonObject)[key])])) : value;
+const shape = (definition: unknown) => JSON.stringify(sorted([stageIds(definition), text(object(definition).name), ((rootNode(definition)?.children as JsonObject[] | undefined) || []).map((node) => [object(node.automation_bindings), node.external_triggers || [], node.timers || []]), object(object(object(definition).work_plan).automation_bindings)]));
 
 /**
  * Saves the Sales board (replacing the MVP pipeline's stages) and a production board per trade the company has, turns
@@ -161,8 +138,12 @@ export async function installDemoBoard(ctx: PlatformAuthContext, trades: Partial
   // The free inspection form's leads enter Sales at Appointment; everything else starts at the first call.
   const { saveSourceCatalog, readSourceCatalog } = await import('../../crm/sources.js');
   const catalog = await readSourceCatalog(ctx.orgId) as unknown as { sources?: JsonObject[] };
-  if (!(catalog.sources || []).some((source) => text(source.id) === DEMO_INSPECTION_SOURCE.id)) {
-    await saveSourceCatalog(ctx.orgId, { ...catalog, sources: [...(catalog.sources || []), { ...DEMO_INSPECTION_SOURCE, position: (catalog.sources || []).length }] });
+  // Added, or brought up to date (a copy of an older master gets the current source, `setup.ts`), keeping its place.
+  const listed = (catalog.sources || []).map(({ path_label: _label, depth: _depth, ...rest }) => rest as JsonObject);
+  const at = listed.findIndex((source) => text(source.id) === DEMO_INSPECTION_SOURCE.id);
+  const wanted = { ...DEMO_INSPECTION_SOURCE, position: at >= 0 ? listed[at]!.position ?? at : listed.length } as JsonObject;
+  if (at < 0 || JSON.stringify(listed[at]) !== JSON.stringify({ ...listed[at], ...wanted })) {
+    await saveSourceCatalog(ctx.orgId, { ...catalog, sources: at < 0 ? [...listed, wanted] : listed.map((source, index) => index === at ? { ...source, ...wanted } : source) } as never);
   }
   const inspection = demoInspectionRoutingRule(DEMO_BOARD_ID, DEMO_SALES_STAGES.appointment[0]);
   const routing = await readIntakeRouting(ctx.orgId, branchId);
@@ -177,8 +158,10 @@ export async function installDemoBoard(ctx: PlatformAuthContext, trades: Partial
   const config = await readWorkConfiguration(ctx.orgId, branchId) as JsonObject;
   const followUps = object(config.follow_ups);
   const outcomes = Array.isArray(followUps.outcomes) ? followUps.outcomes as JsonObject[] : [];
-  const missing = DEMO_EXIT_OUTCOMES.filter((outcome) => !outcomes.some((item) => text(item.id) === outcome.id));
-  if (missing.length) await saveWorkConfiguration(ctx.orgId, branchId, { ...config, follow_ups: { ...followUps, outcomes: [...outcomes, ...missing] } });
+  // Added, or brought up to date where they differ (a copy of an older master), keeping their place.
+  const merged = [...outcomes.map((item) => { const ours = DEMO_EXIT_OUTCOMES.find((outcome) => outcome.id === text(item.id)); return ours ? { ...item, ...ours } : item; }),
+    ...DEMO_EXIT_OUTCOMES.filter((outcome) => !outcomes.some((item) => text(item.id) === outcome.id))];
+  if (JSON.stringify(merged) !== JSON.stringify(outcomes)) await saveWorkConfiguration(ctx.orgId, branchId, { ...config, follow_ups: { ...followUps, outcomes: merged } });
   return {
     boardId: DEMO_BOARD_ID, boardRootId: DEMO_BOARD_ROOT, lostColumnId: DEMO_LOST_COLUMN, changed,
     productionBoards: Object.fromEntries(on.map((trade) => [trade, DEMO_PRODUCTION_BOARDS[trade].id])) as Partial<Record<DemoTrade, string>>,
