@@ -107,7 +107,8 @@
     "window-view-editor",
     "list-actions",
     "invoices-batch",
-    "api-access"
+    "api-access",
+    "api-oauth"
   ],
   "namespaces": {
     "api-access": "api-access.04762db4154b8e55.json",
@@ -245,6 +246,7 @@
     "window-view-editor": "window-view-editor.5da02dd41355525a.json",
     "list-actions": "list-actions.61ccaa06066c6e9b.json",
     "invoices-batch": "invoices-batch.1f55e9f7a0d5cbc2.json",
-    "project-overview": "project-overview.96f45f0e4fc3d909.json"
+    "project-overview": "project-overview.96f45f0e4fc3d909.json",
+    "api-oauth": "api-oauth.b00987826f084afe.json"
   }
 }
