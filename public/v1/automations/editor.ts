@@ -78,7 +78,13 @@ export function normalizeAutomationDraft(input: unknown): { draft: AutomationDra
   };
 }
 
-const inEditor = (run: AgentRun) => parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId))?.flowId === AUTOMATION_EDIT_FLOW_ID;
+const inFlow = (run: AgentRun) => parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId))?.flowId === AUTOMATION_EDIT_FLOW_ID;
+/** A compact editor open on the page (a popover beside a board) says so in ui_context; the page's assistant fills it. */
+const compactEditor = (run: AgentRun) => {
+  const editor = asObject(asObject(run.input?.ui_context).automation_editor);
+  return editor.ae_compact === true && ["new", "edit"].includes(cleanText(editor.ae_mode));
+};
+const inEditor = (run: AgentRun) => inFlow(run) || compactEditor(run);
 
 const actionSchema = { type: "object", properties: {
   type: { type: "string", enum: [...DRAFT_ACTION_TYPES], description: "text: a text to the customer; email: an email to the customer; call_list: add the lead to a call list; todo: a to-do for the team." },
@@ -90,7 +96,7 @@ const actionSchema = { type: "object", properties: {
 
 export const automationEditorTools: AgentTool[] = [{
   name: "automation_editor_fill",
-  description: "In the automation editor only: fill the editor's form with the automation the person described, replacing what it shows. The person reviews it and presses Save themselves; this saves nothing. Send the whole automation every time (read the current one from the conversation and ui_context ae_draft, or automations_get for ae_ref), with a short title and a plain-English description.",
+  description: "In the automation editor only (its own conversation, or ui_context automation_editor when one is open on the page): fill the editor's form with the automation the person described, replacing what it shows. The person reviews it and presses Save themselves; this saves nothing. Send the whole automation every time (read the current one from the conversation and ui_context ae_draft, or automations_get for ae_ref), with a short title and a plain-English description.",
   parameters: { type: "object", properties: {
     title: { type: "string", description: "A short name, e.g. \"Text new appointments a reminder\"." },
     description: { type: "string", description: "Plain English for the people who run the business: when it runs, what it does and why." },
@@ -114,7 +120,7 @@ export const automationEditorTools: AgentTool[] = [{
     const { draft, errors } = normalizeAutomationDraft(args);
     if (errors.length) return toolError(...errors);
     run.renders.push({ type: AUTOMATION_DRAFT_RENDER, draft: draft as unknown as JsonObject, ...(cleanText(args.note) ? { note: dashless(clip(args.note, 200)) } : {}) });
-    pushWidgetRender(run, { widget: AUTOMATION_WIDGET, inline: true });
+    if (inFlow(run)) pushWidgetRender(run, { widget: AUTOMATION_WIDGET, inline: true });
     return { ok: true, filled: true, steps: draft.steps.length, next: "Say in one or two short lines what you filled in, and that they can change anything or press Save." };
   }
 }];

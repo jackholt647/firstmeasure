@@ -105,3 +105,20 @@ test("automation_editor_fill hands the form a checked draft and saves nothing", 
   assert.ok(refused.error || refused.ok === false, JSON.stringify(refused));
   assert.equal(wrong.renders.length, 0);
 });
+
+test("a compact editor open on the page: the page's assistant may fill it (no widget render), never in read only", async () => {
+  await import("../src/app.js").catch(() => null);
+  const { automationEditorTools } = await import("../automations/editor.js");
+  const fill = automationEditorTools.find((tool) => tool.name === "automation_editor_fill")!;
+  const owner = person("owner");
+  const panel = (editor: any) => ({ ...run(owner, "main"), input: { ui_context: { automation_editor: editor } } });
+  assert.equal(fill.gate!(panel({ ae_compact: true, ae_mode: "new" })), true);
+  assert.equal(fill.gate!(panel({ ae_compact: true, ae_mode: "edit" })), true);
+  assert.match(String(fill.gate!(panel({ ae_compact: true, ae_mode: "read_only" }))), /only for the automation editor/);
+  assert.match(String(fill.gate!(panel({ ae_mode: "new" }))), /only for the automation editor/, "only a compact editor says so");
+  const turn = panel({ ae_compact: true, ae_mode: "new" });
+  const result: any = await fill.execute(turn, { title: "Text right away", description: "Texts new appointments.", trigger: "enter", steps: [{ actions: [{ type: "text", text: "Hi!" }] }] });
+  assert.equal(result.ok, true);
+  assert.ok(turn.renders.some((render: any) => render.type === "automation_draft"));
+  assert.ok(!turn.renders.some((render: any) => render.type === "agentic_widget"), "no flow widget in the page's assistant");
+});
