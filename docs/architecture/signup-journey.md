@@ -231,6 +231,23 @@ by hand until the website sends it (a tracking token later).
     company is created (terminology, role app options, its own setup steps)
     waits for a rebuild. A master built before 2026-12-07 has no
     configuration kept, and its copies are given nothing.
+  - *Demo company setup at launch.* The demo company's setup is
+    configuration the demo history does not depend on: its boards and the
+    exits between them, CRM results, lead sources, intake rules, referral
+    partners and dashboards (`development/demo-company/setup.ts`, from
+    `board.ts`, `exits.ts`, `crm.ts`, `dashboards.ts`). Every copy runs it
+    from the current code when it is made (`applyDemoSetup`, before
+    *Configuration at launch*), so a pipeline or source change reaches the
+    next launch without rebuilding the master. Each step adds what is
+    missing and updates what differs (a board is saved only when its
+    stages, bindings, triggers or timers differ, compared without key
+    order), so a second run changes nothing. Then each demo source's leads
+    (`DEMO_SOURCE_LEADS`, the four Free inspection web form leads) arrive
+    through `receiveLead` (`seedDemoSourceLeads`), with stable request ids so
+    a retried copy makes no more. What it did and how long it took is
+    `suite.copy.demo_setup` and `suite.copy.demo_leads` (about 1.5 and 3.5
+    seconds in the tests). The board and stage ids the history moves
+    projects through are `board-ids.ts`, which is part of the history.
   - *Lead import.* Outside connections are never copied, so the synthetic
     category `lead_import` (a sample Google LSA account and a few email and
     API deliveries, `development/lead-import-samples.ts`) is left out of a
@@ -246,7 +263,8 @@ by hand until the website sends it (a tracking token later).
     target has no ready master, its master was built by another generator
     version (`generatorVersion`, a hash of the demo-company, demo-history,
     demo-payments and demo-reports code and the company profiles, leaving out
-    how a run is started, resumed and watched, which shapes no data), was
+    how a run is started, resumed and watched, which shapes no data, and the
+    setup files a copy runs at launch, `SETUP_FILES`), was
     built from other configuration (`configVersion`, a hash of the
     configuration library kinds a new company's records are made from: the
     templates and libraries it is given, not the kinds a copy is given at

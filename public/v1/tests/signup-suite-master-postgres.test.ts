@@ -116,6 +116,25 @@ test("a Fully set up launch copies the ready master, takes the launch's name and
     const suiteRecord = (await sandboxStore.readTestOrg(String(launched.testOrg.id)))!.suite as Record<string, any>;
     assert.equal(suiteRecord.copy.master, ready?.id);
     assert.ok(suiteRecord.copy.ms >= 0 && suiteRecord.copy.rows > 0, JSON.stringify(suiteRecord.copy));
+    // The demo company's setup comes from the current code at launch, not from the master (which here has none): the
+    // boards with the exits, the results, the free inspection source and its rule, and that source's demo leads.
+    assert.ok(suiteRecord.copy.demo_setup && !suiteRecord.copy.demo_setup.error, JSON.stringify(suiteRecord.copy));
+    assert.equal(suiteRecord.copy.demo_leads?.error, undefined, JSON.stringify(suiteRecord.copy.demo_leads));
+    const { readScopeTemplate } = await import("../scopes/storage.js");
+    // (The stand-in master has no trade boards, so no Insurance claim, which ends on Roofing.)
+    for (const board of ["generic_roofing", "repair"]) assert.ok(await readScopeTemplate(copyOrg, "default", board), `${board} is set up in the copy`);
+    assert.equal(((await (await import("../scopes/router.js")).readIntakeRouting(copyOrg, "default")).rules.find((rule) => rule.id === "free_inspection_to_appointment"))?.stage_id, "demo_appointment");
+    const inspectionLeads = async () => (await storage.listDocuments(copyOrg, "projects")).filter((project) => ((project.data as Record<string, any>).lead_source || {}).source_id === "free_inspection_form").length;
+    assert.equal(await inspectionLeads(), 4, "the free inspection source's demo leads");
+    // Run again (a retried copy): nothing changes and no lead is made twice.
+    const { backgroundAuthContext } = await import("../platform/auth.js");
+    const ownerIdentity = String((await sandboxStore.readTestOrg(String(launched.testOrg.id)))!.identity_id);
+    const owner = (await storage.listDocuments(copyOrg, "users")).find((user) => String((user.data as Record<string, unknown>).identity_id) === ownerIdentity);
+    const ownerCtx = await backgroundAuthContext(copyOrg, String(owner!.id));
+    const setupCode = await import("../development/demo-company/setup.js");
+    assert.equal((await setupCode.applyDemoSetup(ownerCtx)).boards_changed, false, "a second run changes no board");
+    assert.deepEqual((await setupCode.seedDemoSourceLeads(ownerCtx)).free_inspection_form, { created: 0, skipped: 4 });
+    assert.equal(await inspectionLeads(), 4);
 
     // The master is nobody's launch.
     const listed = (await suite.listInstances()).map((entry) => entry.id);

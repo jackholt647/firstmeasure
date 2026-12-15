@@ -126,19 +126,25 @@ let version = "";
 /** How a run is started, resumed, watched and stopped, and the report corpus tools: none of it shapes the data, so a
  * change there does not rebuild the master. */
 const PLUMBING = new Set(["demo-history/index", "demo-history/status", "demo-history/worker", "demo-history/builder", "demo-history/builder-queue", "demo-reports/cli", "demo-reports/build-corpus"]);
+/**
+ * The demo company's setup (development/demo-company/setup.ts): configuration the history does not depend on, which
+ * every copy is given at launch from the current code. A change to these rebuilds no master.
+ */
+const SETUP_FILES = new Set(["demo-company/board", "demo-company/exits", "demo-company/crm", "demo-company/dashboards", "demo-company/setup"]);
 /** The demo generator's code that shapes the data (demo-company, demo-history, demo-payments, demo-reports, company
- * profiles; not PLUMBING): a change rebuilds the master. */
+ * profiles; not PLUMBING, not SETUP_FILES): a change rebuilds the master. */
 export function generatorVersion() {
   if (version) return version;
   const here = path.dirname(fileURLToPath(import.meta.url));
   const hash = createHash("sha256");
   const generator = path.join(here, "..", "development");
+  const skipped = (name: string) => PLUMBING.has(name) || SETUP_FILES.has(name);
   const add = (target: string) => {
     let entries: string[] = [];
     try { entries = statSync(target).isDirectory() ? readdirSync(target).sort().map((name) => path.join(target, name)) : [target]; } catch { return; }
     for (const entry of entries) {
       if (statSync(entry).isDirectory()) add(entry);
-      else if (/\.(ts|js|json)$/.test(entry) && !PLUMBING.has(path.relative(generator, entry).split(path.sep).join("/").replace(/\.(ts|js)$/, ""))) hash.update(path.basename(entry)).update(readFileSync(entry));
+      else if (/\.(ts|js|json)$/.test(entry) && !skipped(path.relative(generator, entry).split(path.sep).join("/").replace(/\.(ts|js)$/, ""))) hash.update(path.basename(entry)).update(readFileSync(entry));
     }
   };
   for (const dir of ["demo-company", "demo-history", "demo-payments", "demo-reports"]) add(path.join(here, "..", "development", dir));
