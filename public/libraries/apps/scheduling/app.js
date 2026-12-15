@@ -12617,10 +12617,13 @@
   /* GP-645: turning Sales, Production or a department off or on in the Timeline or Routing: the rows that go fade and
    * fold away, the rest slide into place and new rows fade in (PlatformScheduleView.animateRowChange). */
   function renderWithRowMotion(){
-    const mountSelector = viewMode === 'gantt' ? '#dashGanttView' : viewMode === 'appointment_schedule' ? '#dashScheduleView' : '';
     const animate = window.PlatformScheduleView?.animateRowChange;
-    if (!mountSelector || typeof animate !== 'function' || !dataLoaded) { render(); return; }
-    animate(() => rootEl?.querySelector(mountSelector), () => render());
+    if (!['gantt', 'appointment_schedule'].includes(viewMode) || typeof animate !== 'function' || !dataLoaded) { render(); return; }
+    if (viewMode === 'gantt') { animate(() => rootEl?.querySelector('#dashGanttView'), () => render()); return; }
+    // Routing: one pane per schedule (Sales, Production, each department).
+    animate(() => rootEl?.querySelector('.dash-schedule-split'), () => render(), {
+      units:(split) => split ? { content:split, units:[...split.children].filter((node) => node.dataset.routingPane).map((node) => ({ key:node.dataset.routingPane, node })) } : null
+    });
   }
   function render(){
     if (!rootEl) return;
