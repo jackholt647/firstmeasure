@@ -31,7 +31,7 @@
   const fmtText = (text, vars) => String(text).replace(/\{(\w+)\}/g, (match, name) => vars && vars[name] != null ? String(vars[name]) : match);
   const runtime = window.FirstMateEmbeddableApps;
   const NS = window.FirstMateCanvassing = window.FirstMateCanvassing || {};
-  const STYLE_REV = '20261215-ui';
+  const STYLE_REV = '20261215-ui2';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const PHONE = '(max-width: 820px)';
   const AREA_DEBOUNCE_MS = 350;
@@ -348,7 +348,7 @@
         const tray = $('[data-cv-tray]');
         if (S.trayOpen && tray?.offsetWidth) insets.left = tray.offsetWidth + 34;
         const panel = $('[data-cv-panel]');
-        if (S.panel && !S.panel.win && panel?.offsetWidth) insets.right = panel.offsetWidth + 34;
+        if (S.panel && !S.panel.win && panel?.offsetWidth) insets.right = panel.offsetWidth + 34 + 56; // and the map buttons beside it
       }
       if (!$('[data-cv-dl-bar]').hidden) insets.bottom += 90;
       S.map.setInsets(insets);
@@ -888,6 +888,7 @@
           }
         }
       });
+      if (door.id) keepInView(door, () => S.current?.door === door, `.cv-pin[data-door-id="${CSS.escape(door.id)}"]`);
       if (door.id && !options.fromRoute) window.Portal?.navigation?.push?.({ tab: 'canvassing', door: door.id }, { source: 'canvassing-door-open', ownedKeys: ['door'] });
       renderList();
     }
@@ -918,6 +919,21 @@
       }
     }
 
+    /** Desktop: once the panel has slid in, a pin close to the panel, the map buttons or the tray (or hidden in a
+     *  cluster) slides into the open part of the map with its label. */
+    function keepInView(point, still, selector){
+      if (isPhone() || !point || !Number.isFinite(Number(point.lat)) || !Number.isFinite(Number(point.lng))) return;
+      setTimeout(() => {
+        if (!S.map || !still()) return;
+        syncInsets();
+        const el = root.querySelector(selector);
+        const pin = el && !el.classList.contains('is-clustered') ? el.getBoundingClientRect() : null;
+        const panel = $('[data-cv-panel]').getBoundingClientRect();
+        const tray = S.trayOpen ? $('[data-cv-tray]').getBoundingClientRect() : null;
+        if (!pin || !pin.width || pin.right + 110 > panel.left || (tray && pin.left - 110 < tray.right) || pin.top < 70) S.map.panTo(point);
+      }, reducedMotion() ? 0 : 340);
+    }
+
     /** A tap on the map: a pin drops there for the door (drag it onto the right house) and the panel asks what happened. */
     function openDraft(point){
       if (S.drawing || !S.enabled) return;
@@ -929,6 +945,7 @@
       S.map.setDraft?.(point);
       // Keep the pin in the part of the map the sheet leaves (a phone's sheet covers the bottom).
       if (isPhone()) requestAnimationFrame(() => { syncInsets(); S.map.panTo(point); });
+      else keepInView(point, () => S.draft === draft, '.cv-draft');
       locateDraft(draft);
     }
     /** The pin was dragged or moved: look the address up again. */
@@ -1630,7 +1647,7 @@
     /* ---------- Controls ---------- */
     function onClick(event){
       const open = event.target.closest('[data-cv-open-door]');
-      if (open) { const door = S.doors.get(open.dataset.cvOpenDoor) || listDoor(open.dataset.cvOpenDoor); if (door) { setFollowing(false); S.map.panTo(door, 18); openDoorById(door.id); } return; }
+      if (open) { const door = S.doors.get(open.dataset.cvOpenDoor) || listDoor(open.dataset.cvOpenDoor); if (door) { setFollowing(false); openDoorById(door.id); syncInsets(); S.map.panTo(door, 18); } return; }
       const group = event.target.closest('[data-cv-group]');
       if (group) { toggleGroup(group.dataset.cvGroup); return; }
       const tab = event.target.closest('[data-cv-tab]');
