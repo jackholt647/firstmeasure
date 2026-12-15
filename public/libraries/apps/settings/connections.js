@@ -250,6 +250,9 @@
       const content = root.querySelector("[data-content]");
       const groups = new Map();
       const query = () => search.value.toLowerCase().trim();
+      const capabilities = c => c.enabled && Array.isArray(c.enabledOperations)
+        ? c.enabledOperations.map(id=>String(id).replace(/[._-]+/g," ")).join(", ") : "";
+      let lastList;
       const filter = () => {
         const q = query();
         for(const group of groups.values()){
@@ -258,10 +261,14 @@
           group.hidden = rows.every(row => row.hidden);
         }
         plan.hidden = !plan.dataset.enabled || !("social posts marketing schedule share "+plan.textContent).toLowerCase().includes(q);
-        const filtered = items.filter(c => [c.name,c.description,c.enabled?"Active":c.activeVersion?"Paused":"Setup"].join(" ").toLowerCase().includes(q));
+        const filtered = items.filter(c => [c.name,c.description,capabilities(c),c.enabled?"Active":c.activeVersion?"Paused":"Setup"].join(" ").toLowerCase().includes(q));
         const found = !plan.hidden || Array.from(groups.values()).some(g=>!g.hidden);
+        // Background status reads must not replace a focused custom connection.
+        const listKey = JSON.stringify([q,filtered.length ? true : found]);
+        if(lastList===listKey)return;
+        lastList=listKey;
         content.innerHTML = filtered.length ? `<h3 class="ic-custom-title">Other connections</h3>
-          <div class="ic-grid">${filtered.map(c=>`<button type="button" class="ic-card" data-id="${esc(c.id)}"><div class="ic-brand">${logo(c)}<h3>${esc(c.name)}</h3></div><p class="ic-muted">${esc(c.description || "Connect data and automate your workflows.")}</p><span class="ic-badge ${c.enabled?"active":""}">${c.enabled?"Active":c.activeVersion?"Paused":"Setup in progress"}</span></button>`).join("")}</div>`
+          <div class="ic-grid">${filtered.map(c=>`<button type="button" class="ic-card" data-id="${esc(c.id)}"><div class="ic-brand">${logo(c)}<h3>${esc(c.name)}</h3></div><p class="ic-muted">${esc(c.description || "Connect data and automate your workflows.")}</p>${capabilities(c)?`<p>On · ${esc(capabilities(c))}</p>`:""}<span class="ic-badge ${c.enabled?"active":""}">${c.enabled?"Active":c.activeVersion?"Paused":"Setup in progress"}</span></button>`).join("")}</div>`
           : found ? "" : `<p class="ic-muted">${q?"No matching services.":"Choose New connection to set up your first service."}</p>`;
         content.querySelectorAll("[data-id]").forEach(b=>b.onclick=guarded(()=>detail(b.dataset.id)));
       };
@@ -730,6 +737,9 @@
         assistant?.destroy();
       },
       refresh,
+      refreshOverview() {
+        if (!disposed && root.querySelector("[data-services]")) return refresh();
+      },
     };
   }
   // ── Lead import (GP-585; docs/architecture/lead-import.md, "Sources") ───────────────────────────────────────────────
