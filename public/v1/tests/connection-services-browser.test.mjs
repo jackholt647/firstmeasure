@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { assess, postSchema } from '../social/posts.ts';
 
 const file = (name) => fileURLToPath(new URL('../../' + name, import.meta.url));
-test('company connections group live services, distinguish samples, respect access and launch both social flows', async () => {
+test('company connections group live services, tag what each feeds, distinguish samples and respect access', async () => {
   const browser = await chromium.launch({
     executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   });
@@ -78,16 +78,20 @@ test('company connections group live services, distinguish samples, respect acce
     const group = (name) => page.locator('[data-provider="' + name + '"]');
     await group('Google').getByText('Syncing').waitFor();
     await group('Accounting').getByText('Sample on').waitFor();
-    assert.equal(await page.getByText('Manual only', { exact: true }).count(), 8);
+    assert.equal(await page.getByText('Manual', { exact: true }).count(), 8);
+    // GP-668: every row says which parts of FirstMate it feeds; social networks are only for posts.
+    assert.equal(await page.locator('.ic-tag', { hasText: /^Social posts$/ }).count(), 8);
+    assert.match(await page.locator('[data-quickbooks] .ic-tags').innerText(), /Invoices[\s\S]*Payments/);
+    assert.match(await page.locator('[data-google-calendar] .ic-tags').innerText(), /Schedule/);
     assert.match(await group('Meta').innerText(), /Importing/);
     assert.match(await group('Google').innerText(), /Paused/);
-    assert.equal(await page.locator('[data-tone=active]').count(), 2);
-    await page.getByRole('button', { name: 'Schedule a post' }).click();
-    await page.getByRole('button', { name: 'Share now' }).click();
-    assert.deepEqual(await page.evaluate(() => opens), [
-      { orgId: 'roof', flowId: 'social_post' },
-      { orgId: 'roof', flowId: 'social_post_now' },
-    ]);
+    assert.equal(await page.locator('[data-provider] [data-tone=active]').count(), 2);
+    // GP-668: no title, no social post planner; search and New share one header row.
+    assert.equal(await page.locator('.ic-main h2').count(), 0);
+    assert.equal(await page.getByRole('button', { name: 'Schedule a post' }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: 'Share now' }).count(), 0);
+    assert.equal(await page.locator('.ic-bar').getByRole('button', { name: 'New', exact: true }).count(), 1);
+    assert.equal(await page.locator('.ic-bar').getByRole('searchbox').count(), 1);
     await page.evaluate(() => Promise.all([document.fonts.ready, ...Array.from(document.images, (img) => img.decode())]));
     // GP-667: every connection shows its own brand mark (a loaded image), never a generic glyph.
     assert.deepEqual(
@@ -102,8 +106,8 @@ test('company connections group live services, distinguish samples, respect acce
     const search = page.getByRole('searchbox');
     await search.fill('instagram');
     assert.equal(await page.locator('[data-service]:visible').count(), 1);
-    await search.fill('jobs read');
-    await page.getByText('On · jobs read').waitFor();
+    await search.fill('social posts');
+    assert.equal(await page.locator('[data-service]:visible').count(), 8);
     await search.fill('estimator');
     assert.equal(await page.locator('[data-id=custom]:visible').count(), 1);
     await search.fill('');
@@ -116,14 +120,20 @@ test('company connections group live services, distinguish samples, respect acce
         return m.scrollWidth <= m.clientWidth;
       }),
     );
+    const bar = await page.evaluate(() => {
+      const r = (s) => document.querySelector(s).getBoundingClientRect();
+      return { search: r('.ic-bar .ic-search'), button: r('.ic-bar [data-new]') };
+    });
+    assert.ok(Math.abs(bar.search.top + bar.search.height / 2 - (bar.button.top + bar.button.height / 2)) < 2, 'search and New on one row');
+    assert.ok(bar.search.right <= bar.button.left, 'search left of New');
     await page.evaluate(async () => {
       PlatformAPI.publication.invoke = async () => {
         throw Error('denied');
       };
       await handle.refresh();
     });
-    await page.getByText(/unavailable for this account/).waitFor();
-    assert.equal(await page.getByRole('button', { name: 'Share now' }).count(), 0);
+    await group('Google').getByText('Syncing').waitFor();
+    assert.equal(await page.locator('[data-service=social]').count(), 0);
     await page.evaluate(async () => {
       PlatformAPI.appFlags.has = () => false;
       await handle.refresh();

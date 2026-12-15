@@ -55,6 +55,18 @@
     const glyph = {inbox:"inbox",book:"book"}[key];
     return `<span class="ic-mark" aria-hidden="true">${image ? `<img${TILE_ICONS.has(key)?' class="ic-tile"':""} alt="" src="/libraries/service-icons/${image}">` : `<i class="fas fa-${glyph||"plug"}"></i>`}</span>`;
   }
+  // GP-668: what each built-in service is for, in one short line, and the parts of FirstMate it feeds (tags). A tag
+  // names where the connection's data shows up, so a service that only posts to social media says so.
+  const SERVICES={
+    google_calendar:{description:"Your FirstMate schedule in Google Calendar, both ways",tags:["Schedule"]},
+    google_lsa:{description:"Leads and calls from your Local Services ads",tags:["Leads","Call recordings"]},
+    facebook_lead_ads:{description:"Leads from your Facebook and Instagram lead forms",tags:["Leads"]},
+    quickbooks:{description:"Keeps your books in step with FirstMate",tags:["Customers","Invoices","Payments","Purchasing"]},
+    social:{description:"You share posts from your device",tags:["Social posts"]},
+  };
+  const tagList=tags=>(tags||[]).length?`<span class="ic-tags">${tags.map(t=>`<span class="ic-tag">${esc(t)}</span>`).join("")}</span>`:"";
+  // The top of every connection screen: back to the list, then the service, its tags and one line on what it does.
+  const detailTop=({mark="",title,description="",tags=[],badge="",actions=""})=>`<nav class="ic-nav"><button type="button" class="ic-back" data-back><i class="fas fa-chevron-left" aria-hidden="true"></i>Connections</button>${actions?`<div class="ic-actions">${actions}</div>`:""}</nav>${title?`<header class="ic-head">${mark}<div class="ic-head-text"><h2>${esc(title)}</h2>${description?`<p class="ic-muted">${esc(description)}</p>`:""}${tags.length||badge?`<div class="ic-head-meta">${badge}${tagList(tags)}</div>`:""}</div></header>`:""}`;
   function styles() {
     if (document.getElementById("fm-connections-style")) return;
     const style = document.createElement("style");
@@ -65,6 +77,9 @@
     #tab_company_settings[data-cs-tab=connections],#tab_company_settings[data-cs-tab=connections]>.cs-wrap,#tab_company_settings[data-cs-tab=connections] .cs-layout,#tab_company_settings[data-cs-tab=connections] .cs-main{height:100%;min-height:0;overflow:hidden;box-sizing:border-box}
     .cs-main>.cs-card:has(>#csPaneConnections.active){height:100%;min-height:0;overflow:hidden;padding:0}
     #csPaneConnections.active{display:grid;height:100%;min-height:0}#csPaneConnections:not(.active){display:none}
+    /* GP-668: on phones Settings runs edge to edge (company.js pulls .cs-wrap 12px past the portal's padding). Clipping the
+       tab here cut that off again and left a grey frame round Connections and Lead import. */
+    @media(max-width:820px){#tab_company_settings:is([data-cs-tab=connections],[data-cs-tab=lead_import]){overflow:visible}#tab_company_settings:is([data-cs-tab=connections],[data-cs-tab=lead_import])>.cs-wrap{height:calc(100% + 24px)}}
     @media(max-width:900px){.ic-workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.ic-workspace>.ic-main{max-height:35dvh;padding:12px}.ic-chat{border-left:0;border-top:1px solid var(--ic-line)}.ic-header{align-items:flex-start;flex-wrap:wrap}.ic-root h2:not(.ic-chat *){font-size:21px}.ic-row{flex-wrap:wrap}}
 
   `;
@@ -125,31 +140,79 @@
     .ic-root:not(.ic-workspace){--ic-line:var(--fm-border,#e4e7ec);color:var(--fm-text,#182230);container:connections/inline-size}
     .ic-root .ic-main [hidden]{display:none!important}
     .ic-root .ic-services{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,395px),1fr));align-items:start;gap:16px}
-    .ic-services section,.ic-root .ic-plan{border:1px solid var(--ic-line);border-radius:14px;background:var(--fm-surface,#fff);overflow:hidden}
+    .ic-services section{border:1px solid var(--ic-line);border-radius:14px;background:var(--fm-surface,#fff);overflow:hidden}
     .ic-root .ic-services h3{margin:0;padding:14px 16px}
     .ic-mark img.ic-x{background:#000;padding:6px;border-radius:6px;width:32px;height:32px}.ic-mark img.ic-tile{width:32px;height:32px}
-    .ic-root .ic-plan{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;padding:16px;margin-bottom:16px;background:var(--fm-brand-soft,var(--fm-surface,#fff))}
-    .ic-plan>div:first-child{flex:1 1 250px}
     .ic-root .ic-services [data-service]{font:inherit;font-size:14px;display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:14px 16px;border:none;border-radius:0;border-top:1px solid var(--ic-line);background:transparent;color:inherit}
     .ic-root .ic-services button[data-service]:hover{background:var(--fm-hover,#f8fafc)}
     .ic-services .ic-info{flex:1;min-width:0;overflow-wrap:anywhere}
-    .ic-services .ic-info small,.ic-plan [data-plan-state]{display:block;color:var(--fm-text-2,#475467);font-size:13px;line-height:1.45;margin-top:3px}
+    .ic-services .ic-info small{display:block;color:var(--fm-text-2,#475467);font-size:13px;line-height:1.45;margin-top:3px}
     .ic-services .ic-state{font-size:12px;font-weight:600;text-align:center;line-height:1.4;border-radius:20px;background:var(--fm-bg,#f2f4f7);padding:4px 9px;max-width:35%}
     .ic-services [data-tone=active] .ic-state{color:var(--fm-success,#067647);background:var(--fm-success-soft,#ecfdf3)}
     .ic-services [data-tone=attention] .ic-state{color:var(--fm-warning,#93370d);background:var(--fm-warning-soft,#fffaeb)}
     .ic-services [data-tone=sample] .ic-state{color:var(--fm-info,#175cd3);background:var(--fm-info-soft,#eff8ff)}
-    .ic-root h3.ic-custom-title{margin:24px 0 12px}
     .ic-root .ic-mark,.ls .ic-mark{display:grid;place-items:center;flex:0 0 36px;width:36px;height:36px;font-size:18px;border-radius:10px;background:var(--fm-bg,#f2f4f7)}
     .ic-mark img{width:26px;height:26px;object-fit:contain}
-    .ic-root:not(.ic-workspace) :is(.ic-card,.ic-search,.ic-plan button:not(.ic-primary)){background:var(--fm-surface,#fff);color:var(--fm-text,#182230);border-color:var(--ic-line)}
+    .ic-root:not(.ic-workspace) :is(.ic-card,.ic-search){background:var(--fm-surface,#fff);color:var(--fm-text,#182230);border-color:var(--ic-line)}
     .ic-root:not(.ic-workspace) .ic-muted{color:var(--fm-text-2,#667085)}
     .ic-root:not(.ic-workspace) button.ic-primary{color:var(--on-primary,#fff);background:var(--primary,#175cd3)}
     @container connections (max-width:460px){
       .ic-root .ic-services [data-service]{gap:9px;padding:12px;flex-wrap:wrap}
       .ic-services .ic-info{flex-basis:calc(100% - 50px)}
       .ic-services .ic-state{margin-left:45px;max-width:none}
-      .ic-root .ic-plan button{flex:auto}
       .ic-root .ic-grid{grid-template-columns:minmax(0,1fr)}
+    }
+    /* GP-668: search and New in one row; tags for what a connection feeds; one compact top for every connection screen;
+       long explanations fold into a "details" a person opens. */
+    .ic-root .ic-bar{position:sticky;top:-16px;z-index:2;display:flex;align-items:center;gap:8px;margin:-16px -16px 16px;padding:12px 16px;background:var(--fm-surface,#fff);border-bottom:1px solid var(--ic-line)}
+    .ic-root label.ic-find{position:relative;display:block;flex:1;min-width:0;margin:0}
+    .ic-find>i{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--fm-text-2,#667085);font-size:13px;pointer-events:none}
+    .ic-root label.ic-find>input{height:40px;padding:0 12px 0 34px;border-radius:10px;max-width:none;margin:0}
+    .ic-root button.ic-new{display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 16px;font-weight:600;flex:none;white-space:nowrap}
+    .ic-root .ic-services h3{font-size:12px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;color:var(--fm-text-2,#667085);padding:10px 16px}
+    .ic-services .ic-info strong{display:block;font-weight:600;line-height:1.3}
+    .ic-services .ic-info small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+    .ic-services .ic-state{flex:none;white-space:nowrap}
+    .ic-services [data-service]>.fa-chevron-right{color:var(--fm-text-2,#98a2b3);font-size:12px}
+    .ic-root .ic-custom{margin-top:16px}
+    .ic-root .ic-mark .ic-logo{width:100%;height:100%;border-radius:inherit;padding:3px;font-size:16px}
+    .ic-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+    .ic-tag{display:inline-block;font-size:11.5px;font-weight:600;line-height:18px;padding:0 7px;border-radius:6px;white-space:nowrap;border:1px solid var(--ic-line,#e4e7ec);background:var(--fm-surface,#fff);color:var(--fm-text-2,#475467)}
+    .ic-root .ic-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-4px 0 12px}
+    .ic-root button.ic-back{display:inline-flex;align-items:center;gap:7px;border:0;background:none;padding:6px 8px 6px 0;color:var(--primary-readable,var(--primary,#175cd3));font-weight:600}
+    .ic-root button.ic-back:hover{background:none;text-decoration:underline}
+    .ic-nav .ic-actions{flex-wrap:nowrap}.ic-root .ic-nav .ic-actions button{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;white-space:nowrap}
+    .ic-root .ic-nav button.ic-icon{width:36px;height:36px;padding:0;justify-content:center}
+    .ic-root .ic-head{display:flex;gap:12px;align-items:flex-start;margin:0 0 16px}
+    .ic-root .ic-head>.ic-mark,.ic-root .ic-head>.ic-logo{flex:0 0 44px;width:44px;height:44px}
+    .ic-root .ic-head-text{min-width:0;flex:1}
+    .ic-root .ic-head h2{font-size:20px;letter-spacing:-.3px;line-height:1.25;margin:0;overflow-wrap:anywhere}
+    .ic-root .ic-head p.ic-muted{margin:3px 0 0;font-size:13.5px;line-height:1.45}
+    .ic-head-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}.ic-head-meta .ic-tags{margin:0}
+    .ls .ls-source-text .ic-tags{margin-top:8px}
+    .ic-root .ls>.ls-section:first-child{padding-top:0}
+    .ic-root .ls>.ls-section>.ls-item{border:1px solid var(--ls-line);border-radius:12px}
+    :is(.ic-root,.ls) details.ic-more{margin:0 0 12px}
+    :is(.ic-root,.ls) details.ic-more>summary{list-style:none;display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--fm-text-2,#475467);cursor:pointer;padding:4px 0}
+    .ic-more>summary::-webkit-details-marker{display:none}
+    .ic-more>summary::after{content:"";width:6px;height:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg);transition:transform .15s}
+    .ic-more[open]>summary::after{transform:translateY(1px) rotate(-135deg)}
+    :is(.ic-root,.ls) details.ic-more p{margin:6px 0 0}
+    .ic-root [data-library]{border:1px solid var(--ic-line);border-radius:12px;overflow:hidden;margin:12px 0}.ic-root [data-library]:empty{display:none}
+    .ic-root [data-library]>p{margin:0;padding:12px 14px}
+    .ic-root button.ic-pick{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;width:100%;text-align:left;margin:0;padding:12px 14px;border:0;border-radius:0;border-top:1px solid var(--ic-line);background:transparent;color:inherit}
+    .ic-root button.ic-pick:first-child{border-top:0}.ic-pick>i{grid-column:2;grid-row:1/3;color:var(--fm-text-2,#98a2b3);font-size:12px}
+    .ic-root .ic-library{margin-top:0}
+    @container connections (max-width:460px){
+      .ic-root .ic-main{padding:12px}
+      .ic-root .ic-bar{top:-12px;margin:-12px -12px 12px;padding:10px 12px}
+      .ic-root .ic-services{gap:12px}
+      .ic-root .ic-services [data-service]{flex-wrap:nowrap;align-items:center;padding:12px}
+      .ic-services .ic-info{flex-basis:auto}
+      .ic-services .ic-state{margin-left:0;max-width:110px;overflow:hidden;text-overflow:ellipsis}
+      .ic-root .ic-services h3{padding:10px 12px}
+      .ic-root .ic-head h2{font-size:18px}
+      .ic-root .ic-nav .ic-actions button:not(.ic-icon){padding:7px 10px}
     }`;
     document.head.append(style);
   }
@@ -242,13 +305,11 @@
       current = null;
       shell();
       const main = root.querySelector("[data-main]");
-      main.innerHTML = `<header class="ic-header"><div><h2>Connections</h2><p class="ic-muted">Review what each service can do for this company.</p></div><button type="button" class="ic-primary" data-new>＋ New connection</button></header>
-        <input type="search" class="ic-search" data-search aria-label="Search connections" placeholder="Search services, accounts or features…">
-        <section class="ic-plan" data-planner hidden><div><h3>Social posts</h3><span data-plan-state role="status">Checking access…</span></div></section>
+      // GP-668: one row, search and New. The settings page already says where you are, so no title or subtitle.
+      main.innerHTML = `<header class="ic-bar"><label class="ic-find"><i class="fas fa-search" aria-hidden="true"></i><input type="search" class="ic-search" data-search aria-label="Search connections" placeholder="Search connections"></label><button type="button" class="ic-primary ic-new" data-new><i class="fas fa-plus" aria-hidden="true"></i>New</button></header>
         <div class="ic-services" data-services></div>`;
       const search = main.querySelector("[data-search]");
       const services = main.querySelector("[data-services]");
-      const plan = main.querySelector("[data-planner]");
       const has = (group,key) => !!window.PlatformAPI?.appFlags?.has?.(group,key);
       const enabled = key => has("platform",key);
       const content = root.querySelector("[data-content]");
@@ -264,21 +325,20 @@
           rows.forEach(row => row.hidden = !(group.dataset.provider+" "+row.textContent+" "+row.dataset.service).toLowerCase().includes(q));
           group.hidden = rows.every(row => row.hidden);
         }
-        plan.hidden = !plan.dataset.enabled || !("social posts marketing schedule share "+plan.textContent).toLowerCase().includes(q);
         const filtered = items.filter(c => [c.name,c.description,capabilities(c),c.enabled?"Active":c.activeVersion?"Paused":"Setup"].join(" ").toLowerCase().includes(q));
-        const found = !plan.hidden || Array.from(groups.values()).some(g=>!g.hidden);
+        const found = Array.from(groups.values()).some(g=>!g.hidden);
         // Background status reads must not replace a focused custom connection.
         const listKey = JSON.stringify([q,filtered.length ? true : found]);
         if(lastList===listKey)return;
         lastList=listKey;
-        content.innerHTML = filtered.length ? `<h3 class="ic-custom-title">Other connections</h3>
-          <div class="ic-grid">${filtered.map(c=>`<button type="button" class="ic-card" data-id="${esc(c.id)}"><div class="ic-brand">${logo(c)}<h3>${esc(c.name)}</h3></div><p class="ic-muted">${esc(c.description || "Connect data and automate your workflows.")}</p>${capabilities(c)?`<p>On · ${esc(capabilities(c))}</p>`:""}<span class="ic-badge ${c.enabled?"active":""}">${c.enabled?"Active":c.activeVersion?"Paused":"Setup in progress"}</span></button>`).join("")}</div>`
-          : found ? "" : `<p class="ic-muted">${q?"No matching services.":"Choose New connection to set up your first service."}</p>`;
+        // Connections made with the assistant: the same rows as the built-in services, under their own heading.
+        content.innerHTML = filtered.length ? `<div class="ic-services ic-custom"><section><h3>Your connections</h3>${filtered.map(c=>`<button type="button" data-id="${esc(c.id)}" data-service="custom" data-tone="${c.enabled?"active":""}"><span class="ic-mark" aria-hidden="true">${logo(c)}</span><span class="ic-info"><strong>${esc(c.name)}</strong><small>${esc(c.description || "Made with the assistant")}</small>${tagList([c.leadImport?"Leads":"",c.enabledOperations?.length?"Data":""].filter(Boolean))}</span><span class="ic-state">${c.enabled?"Active":c.activeVersion?"Paused":"Setting up"}</span><i class="fas fa-chevron-right" aria-hidden="true"></i></button>`).join("")}</section></div>`
+          : found ? "" : `<p class="ic-muted ic-none">${q?"No matching connections.":"Choose New to connect your first service."}</p>`;
         content.querySelectorAll("[data-id]").forEach(b=>b.onclick=guarded(()=>detail(b.dataset.id)));
       };
       search.oninput = filter;
       main.querySelector("[data-new]").onclick = guarded(()=>setup("setup"));
-      function row(provider,name,description,icon,action,key=""){
+      function row(provider,name,description,icon,action,key="",tags=[]){
         if(!groups.has(provider)){
           const group=document.createElement("section");
           group.dataset.provider=provider;
@@ -289,7 +349,7 @@
         const el=document.createElement(action?"button":"div");
         el.dataset.service=key;
         if(action){el.type="button";el.onclick=guarded(action);}
-        el.innerHTML=`${serviceMark(icon)}<span class="ic-info"><strong>${esc(name)}</strong><small></small></span><span class="ic-state"></span>${action?'<i class="fas fa-chevron-right" aria-hidden="true"></i>':""}`;
+        el.innerHTML=`${serviceMark(icon)}<span class="ic-info"><strong>${esc(name)}</strong><small></small>${tagList(tags)}</span><span class="ic-state"></span>${action?'<i class="fas fa-chevron-right" aria-hidden="true"></i>':""}`;
         groups.get(provider).append(el);
         const update=(state,detail=description,tone="")=>{
           el.querySelector("small").textContent=detail;
@@ -304,10 +364,10 @@
       const load = (promise,success,failure) => promise.then(result=>{
         if(!disposed && root.contains(main)){success(result);filter();}
       }).catch(()=>{if(!disposed && root.contains(main)){failure();filter();}});
-      function account(provider,name,icon,key,call,open,description){
+      function account(provider,name,icon,key,call,open){
         if(!enabled(key))return;
-        const calendar=key==="google_calendar";
-        const {el,update}=row(provider,name,description,icon,open);
+        const calendar=key==="google_calendar",{description,tags}=SERVICES[key];
+        const {el,update}=row(provider,name,description,icon,open,key,tags);
         el.setAttribute(calendar?"data-google-calendar":"data-quickbooks","");
         load(call(orgId,"GET",""),({account:a})=>{
           if(!a)return update("Not connected");
@@ -322,18 +382,19 @@
           update(sample?"Sample on":sandbox?"Sandbox on":calendar?"Syncing":"Sending",label,sample||sandbox?"sample":"active");
         },()=>update("Status unavailable",description,"attention"));
       }
-      account("Google","Google Calendar","calendar","google_calendar",calendarCall,googleCalendarView,"Two-way sync for your schedule");
+      account("Google","Google Calendar","calendar","google_calendar",calendarCall,googleCalendarView);
       const leadRows = [];
       const lead = (provider,name,key,icon) => {
         if(!enabled("lead_import"))return;
-        const entry=row(provider,name,"Import leads",icon,async()=>{
+        const entry=row(provider,name,SERVICES[key].description,icon,async()=>{
           shell();
+          root.querySelector("[data-main]").innerHTML=detailTop({});
+          root.querySelector("[data-back]").onclick=guarded(refresh);
           const body=root.querySelector("[data-content]");
-          body.innerHTML='<button type="button" data-back>← All connections</button><div data-lead-panel></div>';
-          body.querySelector("[data-back]").onclick=guarded(refresh);
-          const handle=await mountLeadSource(body.querySelector("[data-lead-panel]"),{orgId,source:key});
+          body.innerHTML='<div data-lead-panel></div>';
+          const handle=await mountLeadSource(body.querySelector("[data-lead-panel]"),{orgId,source:key,tags:SERVICES[key].tags});
           if(disposed||!root.contains(body))handle.destroy();else leadController=handle;
-        });
+        },key,SERVICES[key].tags);
         leadRows.push({...entry,key});
       };
       lead("Google","Local Services Ads","google_lsa","ads");
@@ -353,40 +414,18 @@
             attention?"attention":active.length?"active":sample?"sample":"");
         }
       },()=>leadRows.forEach(r=>r.update("Status unavailable","Import leads","attention")));
-      account("Accounting","QuickBooks Online","quickbooks","quickbooks",quickbooksCall,quickbooksView,"Send company records to your books");
+      account("Accounting","QuickBooks Online","quickbooks","quickbooks",quickbooksCall,quickbooksView);
+      // Social networks: posting only, shared by hand from the device (social/posts.ts). Planning and sharing posts lives
+      // with the schedule, not here (GP-668); the rows say which networks are covered and that they are for posts.
       const api=window.PlatformAPI;
       if(has("apps","crm") && has("crm","views") && api?.publication?.invoke){
-        plan.dataset.enabled="true";
-        const message=plan.querySelector("[data-plan-state]");
         load(api.publication.invoke(orgId,"social-post.inspect",{scope:"organization",organizationId:orgId},{}),({value})=>{
-          if(value?.delivery!=="manual"||!Array.isArray(value.checks))throw Error();
-          message.textContent="Planning is on. Schedule a reminder or share from your device. Automatic publishing is off.";
-          const actions=document.createElement("div");
-          actions.className="ic-actions";
-          for(const [id,label] of [["social_post","Schedule a post"],["social_post_now","Share now"]]){
-            const button=document.createElement("button");
-            button.type="button";button.textContent=label;
-            if(id==="social_post")button.className="ic-primary";
-            button.onclick=guarded(async()=>{
-              button.disabled=true;
-              try{
-                if(!window.FirstMateAgenticFlow?.open)await new Promise((resolve,reject)=>{
-                  const script=document.createElement("script");
-                  script.src="/libraries/flows/agentic.js?v=20261215-services";
-                  script.onload=resolve;script.onerror=()=>reject(new Error("Could not load the post creator."));
-                  document.head.append(script);
-                });
-                if(!disposed&&root.contains(main))window.FirstMateAgenticFlow.open(null,{orgId,flowId:id});
-              }finally{button.disabled=false;}
-            });
-            actions.append(button);
-          }
-          plan.append(actions);
+          if(value?.delivery!=="manual"||!Array.isArray(value.checks))return;
           for(const c of value.checks){
-            const provider=["facebook","instagram","threads"].includes(c.channel)?"Meta":["google","youtube"].includes(c.channel)?"Google":"Other social networks";
-            row(provider,c.name,"",c.channel,null,"social posts publishing").update("Manual only",c.note);
+            const provider=["facebook","instagram","threads"].includes(c.channel)?"Meta":["google","youtube"].includes(c.channel)?"Google":"Social networks";
+            row(provider,c.name,SERVICES.social.description,c.channel,null,"social",SERVICES.social.tags).update("Manual");
           }
-        },()=>{message.textContent="Post planning is unavailable for this account.";});
+        },()=>{});
       }
       filter();
     }
@@ -394,7 +433,7 @@
     function googleCalendarView() {
       current = null;
       shell();
-      root.querySelector("[data-main]").innerHTML = `<button data-back>← All connections</button><header class="ic-header" style="margin-top:20px"><div class="ic-brand">${serviceMark("calendar")}<div><h2>Google Calendar</h2><p class="ic-muted">Your schedule in Google Calendar, and changes made there back in FirstMate.</p></div></div></header>`;
+      root.querySelector("[data-main]").innerHTML = detailTop({mark:serviceMark("calendar"),title:"Google Calendar",...SERVICES.google_calendar});
       root.querySelector("[data-back]").onclick = () => { calendarController?.destroy(); calendarController = null; refresh().catch((e) => status(e.message, true)); };
       const host = document.createElement("div");
       host.className = "ls";
@@ -406,7 +445,7 @@
     function quickbooksView() {
       current = null;
       shell();
-      root.querySelector("[data-main]").innerHTML = `<button data-back>← All connections</button><header class="ic-header" style="margin-top:20px"><div class="ic-brand">${serviceMark("quickbooks")}<div><h2>QuickBooks Online</h2><p class="ic-muted">Your customers, invoices, payments, deposits and job costs in your books, without typing them twice.</p></div></div></header>`;
+      root.querySelector("[data-main]").innerHTML = detailTop({mark:serviceMark("quickbooks"),title:"QuickBooks Online",...SERVICES.quickbooks});
       root.querySelector("[data-back]").onclick = () => { quickbooksController?.destroy(); quickbooksController = null; refresh().catch((e) => status(e.message, true)); };
       const host = document.createElement("div");
       host.className = "ls";
@@ -416,10 +455,9 @@
     }
     async function setup(key, prompt = "") {
       shell(true);
-      root.querySelector("[data-main]").innerHTML =
-        `<header class="ic-header"><div><button data-back>← Connections</button><h2 style="margin-top:12px">${key === "setup" ? "Connect a tool" : "Connection assistant"}</h2><p class="ic-muted">Describe the service and what you want it to do.</p></div></header>`;
+      root.querySelector("[data-main]").innerHTML = detailTop({title:key === "setup" ? "New connection" : "Connection assistant",description:"Find a service, or tell the assistant what to connect."});
       root.querySelector("[data-content]").innerHTML =
-        `<div class="ic-card"><h3>Start with what you need</h3><p class="ic-muted">An existing connector, setup guidance, or a custom API—we’ll find the right starting point.</p><p>API keys and passwords belong in the secure form the assistant opens, never in a message.</p></div><div class="ic-library"><label>Find a service<input data-library-search placeholder="CompanyCam, a supplier, or another API"></label><div data-library></div></div>`;
+        `<div class="ic-library"><label class="ic-find"><i class="fas fa-search" aria-hidden="true"></i><input type="search" data-library-search aria-label="Find a service" placeholder="CompanyCam, a supplier or any API"></label><div data-library></div><details class="ic-more"><summary>Passwords and API keys</summary><p class="ic-muted">Never type them in the chat. The assistant opens a secure form for them.</p></details></div>`;
       root.querySelector("[data-back]").onclick = guarded(refresh);
       const library = root.querySelector("[data-library]");
       let searchGeneration = 0;
@@ -431,7 +469,7 @@
           entries
             .map(
               (e) =>
-                `<button class="ic-card" style="display:block;width:100%;margin:10px 0" data-service="${esc(e.name)}"><strong>${esc(e.name)}</strong><br><span class="ic-muted ic-small">${e.connector ? "Connector available" : "Setup guidance available"}</span></button>`,
+                `<button type="button" class="ic-pick" data-service="${esc(e.name)}"><strong>${esc(e.name)}</strong><span class="ic-muted ic-small">${e.connector ? "Ready to connect" : "Setup guide"}</span><i class="fas fa-chevron-right" aria-hidden="true"></i></button>`,
             )
             .join("") ||
           '<p class="ic-muted">No saved guide yet. The assistant can investigate this API.</p>';
@@ -486,8 +524,12 @@
       current = data;
       shell();
       const c = data.connection;
+      // Tags say where this connection's work shows up: published data, automations, lead intake.
+      const tags=[data.definition.leadImport?"Leads":"",data.definition.resources?.length?"Data":"",data.automations?.length?"Automations":""].filter(Boolean);
       root.querySelector("[data-main]").innerHTML =
-        `<button data-back>← All connections</button><header class="ic-header" style="margin-top:20px"><div class="ic-brand">${logo(c)}<div><h2>${esc(c.name)}</h2><span class="ic-badge ${c.enabled ? "active" : ""}">${c.enabled ? "Active" : c.activeVersion ? "Paused" : "Draft"}</span></div></div><div class="ic-actions"><button data-assistant>Ask assistant</button><button data-refresh>Refresh</button></div></header><p class="ic-muted">${esc(c.description || data.definition.description)}</p><nav class="ic-tabs" role="tablist">${["overview", "data", "automations", "access", "activity", "setup"].map((t) => `<button role="tab" aria-selected="${tab === t}" data-tab="${t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join("")}</nav>`;
+        detailTop({mark:`<span class="ic-mark">${logo(c)}</span>`,title:c.name,description:c.description || data.definition.description,tags,
+          badge:`<span class="ic-badge ${c.enabled ? "active" : ""}">${c.enabled ? "Active" : c.activeVersion ? "Paused" : "Draft"}</span>`,
+          actions:`<button type="button" class="ic-icon" data-refresh aria-label="Refresh" data-fm-tooltip="Refresh"><i class="fas fa-rotate-right" aria-hidden="true"></i></button><button type="button" data-assistant><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>Ask assistant</button>`})+`<nav class="ic-tabs" role="tablist">${["overview", "data", "automations", "access", "activity", "setup"].map((t) => `<button role="tab" aria-selected="${tab === t}" data-tab="${t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join("")}</nav>`;
       root.querySelector("[data-back]").onclick = () => {
         current = null;
         refresh().catch((e) => status(e.message, true));
@@ -822,9 +864,9 @@
       const a=state?.account,configured=!!state?.configured?.oauth;
       if(!a){
         body.innerHTML=`<div class="ls-section" style="border-top:0">
-          <p>Connect your Google account and FirstMate adds a calendar to it with the events you're on: jobs, appointments, deliveries and anything else on your schedule. Each event carries its project, customer, people and a link back to FirstMate.</p>
-          <p class="ls-meta" style="margin-top:8px">Change an event's title, time or notes in Google and FirstMate is updated, with the same checks as a change made here. Events you add to that calendar in Google come onto your FirstMate schedule. FirstMate can only see and change the calendar it makes, never your other calendars.</p>
-          <div style="margin:14px 0">${eventsChoice("mine",state?.canSyncAll)}${layersChoice(null)}</div>
+          <details class="ic-more"><summary>How the sync works</summary><p class="ls-meta">FirstMate adds a calendar to your Google account with the events you're on: jobs, appointments, deliveries and the rest of your schedule. Each event carries its project, customer, people and a link back to FirstMate.</p>
+          <p class="ls-meta">Change an event's title, time or notes in Google and FirstMate is updated, with the same checks as a change made here. Events you add to that calendar in Google come onto your FirstMate schedule. FirstMate only sees and changes the calendar it makes, never your other calendars.</p></details>
+          <div style="margin:4px 0 14px">${eventsChoice("mine",state?.canSyncAll)}${layersChoice(null)}</div>
           <div class="ls-actions">${configured?`<button type="button" class="ls-btn primary" data-gcal-connect><i class="fa-brands fa-google" aria-hidden="true"></i>Sign in with Google</button>`:""}${state?.samplesAllowed?`<button type="button" class="ls-btn${configured?"":" primary"}" data-gcal-sample>Try with a sample calendar</button>`:""}</div>
           ${configured?"":`<p class="ls-meta" style="margin-top:8px">Signing in with Google isn't set up on this server yet${state?.samplesAllowed?". A sample calendar shows how the sync works.":"."}</p>`}</div>`;
       }else{
@@ -920,7 +962,7 @@
         ${branches.length>1?`<label>Branches<select name="branches"><option value="none"${s.branches==="none"?" selected":""}>Not tracked in QuickBooks</option><option value="location"${s.branches==="location"?" selected":""}>As QuickBooks locations</option><option value="class"${s.branches==="class"?" selected":""}>As QuickBooks classes</option></select></label>
           ${s.branches!=="none"?branches.map(b=>`<label>${esc(b.name)}<select name="locations.${esc(b.id)}">${option(places,s.locations[b.id],"Not tracked")}</select></label>`).join(""):""}`:""}
         <p class="ls-label" style="margin-top:6px">Job costs</p>
-        <p class="ls-meta" style="margin-top:-6px">Every cost line goes on the project's sub-customer, so QuickBooks' job costing reports show what each job cost. Payroll and subcontractor bills and hours are not sent: pay reaches your books through the payroll exports.</p>
+        <details class="ic-more" style="margin-top:-6px"><summary>How job costs are sent</summary><p class="ls-meta">Every cost line goes on the project's sub-customer, so QuickBooks' job costing reports show what each job cost. Payroll and subcontractor bills and hours are not sent: pay reaches your books through the payroll exports.</p></details>
         <label>Estimates are sent<select name="estimates.when"><option value="accepted"${s.estimates.when==="accepted"?" selected":""}>Once the customer accepts them</option><option value="sent"${s.estimates.when==="sent"?" selected":""}>Once sent, then marked accepted when signed</option></select></label>
         <fieldset style="border:0;padding:0;margin:0"><legend class="ls-meta">Documents that are estimates</legend>${(state.documentTypes||[]).filter(t=>["proposal","change_order","contract","scope_of_work","generic"].includes(t.id)||s.estimates.documentTypes.includes(t.id)).map(t=>`<label class="ls-check"><input type="checkbox" data-qb-estimate-type value="${esc(t.id)}"${s.estimates.documentTypes.includes(t.id)?" checked":""}><span>${esc(t.label)}</span></label>`).join("")}</fieldset>
         <label>Estimate lines go to item<select name="items.estimates">${option(items,s.items.estimates)}</select></label>
@@ -945,9 +987,9 @@
       const a=state?.account,configured=!!state?.configured?.oauth;
       if(!a){
         body.innerHTML=`<div class="ls-section" style="border-top:0">
-          <p>Connect your QuickBooks Online company and FirstMate sends what happens here to your books: customers, each project as a sub-customer, invoices, the payments applied to them, refunds, and processor payouts as deposits with the fees split out. Job costs go too: accepted estimates, material orders as purchase orders, supplier bills and receipts, and project expenses, each on its job.</p>
-          <p class="ls-meta" style="margin-top:8px">QuickBooks' own balance comes back to each invoice, and a payment you enter in QuickBooks is recorded here. Your chart of accounts and items stay as they are: you choose which ones we use. Customers already in QuickBooks are matched, not duplicated.</p>
-          <div class="ls-actions" style="margin-top:14px">${configured?`<button type="button" class="ls-btn primary" data-qb-connect>Connect to QuickBooks</button>`:""}${state?.samplesAllowed?`<button type="button" class="ls-btn${configured?"":" primary"}" data-qb-sample>Try with a sample company</button>`:""}</div>
+          <details class="ic-more"><summary>What gets sent</summary><p class="ls-meta">Customers, each project as a sub-customer, invoices, the payments applied to them, refunds, and processor payouts as deposits with the fees split out. Job costs go too: accepted estimates, material orders as purchase orders, supplier bills and receipts, and project expenses, each on its job.</p>
+          <p class="ls-meta">QuickBooks' own balance comes back to each invoice, and a payment you enter in QuickBooks is recorded here. Your chart of accounts and items stay as they are: you choose which ones we use. Customers already in QuickBooks are matched, not duplicated.</p></details>
+          <div class="ls-actions" style="margin-top:4px">${configured?`<button type="button" class="ls-btn primary" data-qb-connect>Connect to QuickBooks</button>`:""}${state?.samplesAllowed?`<button type="button" class="ls-btn${configured?"":" primary"}" data-qb-sample>Try with a sample company</button>`:""}</div>
           ${configured?"":`<p class="ls-meta" style="margin-top:8px">Connecting to QuickBooks isn't set up on this server yet${state?.samplesAllowed?". A sample company shows how it works.":"."}</p>`}</div>`;
       }else{
         const tone=a.status==="authorizing"?["attention","Waiting for QuickBooks sign-in"]:a.status==="error"?["attention","Needs attention"]:!a.enabled?["off","Not sending yet"]:a.lastError?["attention","Needs attention"]:["connected","Sending"];
@@ -962,7 +1004,7 @@
         </div><div class="ls-item-actions">${a.status==="authorizing"?`<button type="button" class="ls-btn primary" data-qb-reauth>Sign in to QuickBooks</button>`:a.enabled?`<button type="button" class="ls-btn" data-qb-sync>Send now</button><button type="button" class="ls-btn" data-qb-pause>Pause</button>`:""}${a.mode==="quickbooks"&&a.status!=="authorizing"?`<button type="button" class="ls-btn" data-qb-reauth>Reconnect</button>`:""}<button type="button" class="ls-btn quiet" data-qb-remove>Disconnect</button></div></div></div>
         ${a.status==="authorizing"?"":`<div class="ls-section"><div class="ls-section-head"><p class="ls-label">Setup</p>${a.enabled?`<button type="button" class="ls-btn quiet" data-qb-toggle>${showSetup?"Hide":"Change setup"}</button>`:""}</div>${showSetup?setupForm(a):""}</div>
         <div class="ls-section"><div class="ls-section-head"><p class="ls-label">Customers already in QuickBooks</p><button type="button" class="ls-btn" data-qb-matches>${matches?"Reload":"Match customers"}</button></div>
-          <p class="ls-meta">${a.matchedAt?`Matched ${esc(ago(a.matchedAt))}. `:""}Pair the customers your books already have with your contacts so nothing is entered twice. Customers with the same email are paired on their own.</p>
+          <p class="ls-meta">${a.matchedAt?`Matched ${esc(ago(a.matchedAt))}. `:""}Pair them with your contacts so nothing is entered twice.</p>
           ${matches?`<form data-qb-match-form><div class="ls-items">${matches.customers.length?matches.customers.map((m,i)=>`<label class="ls-item" style="cursor:pointer"><div class="ls-item-main"><div class="ls-item-title">${m.contact&&!m.linked?`<input type="checkbox" data-qb-pair="${i}" checked style="width:18px;height:18px;margin:0 6px 0 0;flex:none">`:""}<strong>${esc(m.quickbooks.name)}</strong>${m.linked?pill("connected","Matched"):m.contact?pill("muted",`Same ${m.reason}`):pill("off","No contact found")}</div><p class="ls-meta">${esc(m.quickbooks.email||m.quickbooks.phone||"")}${m.contact?` → ${esc(m.contact.name)}${m.contact.email?` (${esc(m.contact.email)})`:""}`:""}</p></div></label>`).join(""):`<p class="ls-meta">QuickBooks has no customers yet.</p>`}</div>
             ${matches.customers.some(m=>m.contact&&!m.linked)?`<div class="ls-actions" style="margin-top:10px"><button type="submit" class="ls-btn primary">Match the checked customers</button></div>`:""}</form>`:""}</div>
         <div class="ls-section"><p class="ls-label">Needs attention</p>${failed.length||warned.length?`<div class="ls-items">${[...failed,...warned.filter(w=>w.state!=="failed")].map(r=>`<div class="ls-item"><div class="ls-item-main"><div class="ls-item-title"><strong>${esc(NOUN[r.kind]||r.kind)} ${esc(r.id)}</strong>${r.state==="failed"?pill("attention","Not sent"):pill("muted","Check")}</div><p class="ls-${r.state==="failed"?"error":"meta"}">${esc(r.error||r.warning)}</p>${r.retryAt?`<p class="ls-meta">Tried again ${esc(new Date(r.retryAt).toLocaleString())} on its own.</p>`:""}</div>${r.state==="failed"?`<div class="ls-item-actions"><button type="button" class="ls-btn" data-qb-retry="${esc(r.kind)}:${esc(r.id)}">Try again now</button></div>`:""}</div>`).join("")}</div>`:`<p class="ls-meta">Nothing. Every record that should be in QuickBooks is there.</p>`}</div>
@@ -1106,7 +1148,7 @@
       setup?.destroy?.();setup=null;
       if(!s){host.innerHTML=`<article class="ls-source">${onBack?'<button type="button" class="ls-back" data-ls-back>← All sources</button>':""}<p class="ls-meta">This lead source isn't available.</p></article>`;host.querySelector("[data-ls-back]")?.addEventListener("click",onBack);return;}
       host.innerHTML=`<article class="ls-source" data-ls-view="${esc(s.id)}">${onBack?'<button type="button" class="ls-back" data-ls-back>← All sources</button>':""}
-        <header class="ls-source-head">${mark(s)}<div class="ls-source-text"><h3>${esc(s.title)}</h3><p>${esc(s.description)}</p></div>${sourceBadge(s)}</header>
+        <header class="ls-source-head">${mark(s)}<div class="ls-source-text"><h3>${esc(s.title)}</h3><p>${esc(s.description)}</p>${tagList(options.tags)}</div>${sourceBadge(s)}</header>
         <div class="ls-body" data-ls-body>${s.ready?"":`<div class="ls-enable"><p>${esc(offNote(s))}</p><button type="button" class="ls-btn primary" data-ls-enable>Turn on ${esc(s.requires.filter(r=>!r.on).map(r=>r.label).join(" and "))}</button></div>`}</div>
         <p class="ls-status" data-ls-status aria-live="polite"></p></article>`;
       host.querySelector("[data-ls-back]")?.addEventListener("click",onBack);
