@@ -3687,8 +3687,7 @@
     let home = strip || row;
     if (replies) {
       // The last question and the pill share one unbreakable line: the question wraps its words before the pill wraps.
-      const last = [...replies.children].filter((node) => node !== pill && !node.classList.contains('fma-opener-last')).pop()
-        || replies.querySelector('.fma-opener-last');
+      const last = replies.lastElementChild === pill ? pill.previousElementSibling : replies.lastElementChild;
       if (last?.classList.contains('fma-opener-last')) home = last;
       else if (last) {
         home = document.createElement('span'); home.className = 'fma-opener-last';
