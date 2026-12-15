@@ -67,8 +67,8 @@ const PORTAL_STUB = `
     cfg: { orgId: '${ORG}' }, util: {}, ui: { showToast(title, body, ok){ (window.__toasts ||= []).push({ title, ok }); } },
     navigation: {
       read: () => ({ ...window.__route }),
-      push(next){ patch(next); }, replace(next){ patch(next); },
-      backOrClose(keys, next){ patch(next); },
+      push(next){ (window.__nav ||= []).push(['push', next.door ?? null]); patch(next); }, replace(next){ (window.__nav ||= []).push(['replace', next.door ?? null]); patch(next); },
+      backOrClose(keys, next){ (window.__nav ||= []).push(['close', null]); patch(next); },
       registerHandler(id, handler){ handlers.push(handler); return () => {}; }
     }
   };
@@ -279,11 +279,18 @@ test('desktop: the doors in view grouped by outcome in the floating tray, outcom
     assert.equal(calls.filter((call) => call.path === '/knocks').length, 1);
     await page.waitForSelector('.cv-group[data-key="g:follow_up"] .cv-row[data-door=d2]');
 
+    // Only the first door opened is a history step: another door replaces it, so a close never walks back through
+    // every door opened before (GP-640).
+    await page.click('.cv-row[data-door=d1]');
+    await page.waitForFunction(() => document.querySelector('[data-cv-address]')?.textContent?.startsWith('101'));
+    assert.deepEqual(await page.evaluate(() => window.__nav.filter(([, door]) => door !== undefined)), [['push', 'd2'], ['replace', 'd1']]);
+
     // A tap on an empty spot: a new door whose address comes from Google's geocoder; its knock sends the door.
     await page.evaluate(({ lat, lng }) => window.__fireMap('click', { latLng: new google.maps.LatLng(lat, lng) }), { lat: HERE.lat + .001, lng: HERE.lng });
     await page.waitForFunction(() => document.querySelector('[data-cv-address]')?.textContent === '1 Draft Way, Dallas, TX');
     assert.equal(await page.locator('.cv-draft').count(), 1, 'a pin drops where the map was clicked');
     assert.match(await page.locator('[data-cv-sub]').innerText(), /Drag the pin onto the right house/);
+    assert.deepEqual((await page.evaluate(() => window.__nav)).at(-1), ['replace', null], 'a new pin takes the open door out of the route');
     // Closing the new door takes its pin away.
     await page.click('[data-cv-panel-close]');
     await page.waitForFunction(() => !document.querySelector('.cv-draft') || document.querySelector('.cv-draft').classList.contains('is-leaving'));
