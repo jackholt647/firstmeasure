@@ -267,6 +267,11 @@
 .fmae.is-compact .fmae-step{padding:8px;gap:6px}
 .fmae.is-compact textarea{min-height:52px}
 .fmae.is-compact [data-ae-description]{min-height:40px}
+/* The description grows with its words (GP-671: a phone showed three lines in a two-line box with a scrollbar). */
+.fmae [data-ae-description]{field-sizing:content;max-height:220px}
+/* Narrow (a phone's conversation, GP-671): the marks beside the name only, and what it does the summary's full width
+   under them, not a column indented past the marks. */
+@container fmae (max-width:420px){.fmae:not(.is-routing) .fmae-summary{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:8px;row-gap:4px;align-items:center}.fmae:not(.is-routing) .fmae-summary .fam-marks{margin-top:0}.fmae:not(.is-routing) .fmae-summary-text{display:contents}.fmae:not(.is-routing) .fmae-summary-text>strong{grid-column:2}.fmae:not(.is-routing) .fmae-summary-text>:not(strong){grid-column:1/-1}}
 @container fmae (max-width:420px){.fmae-step-when{font-size:12.5px}.fmae-foot{justify-content:stretch}.fmae-foot .fmae-btn{flex:1}}
 .fmae-overlay{position:fixed;inset:0;z-index:2147483300;container:fmae-overlay/size;background:rgba(16,24,40,.45)}
 .fmae-frame{height:100%;display:flex;align-items:flex-end;justify-content:center}
@@ -397,7 +402,7 @@
       if (state.kind === 'readonly' || state.kind === 'describe') {
         const entry = obj(state.entry), w = obj(entry.words);
         const when = text(entry.when || w.when), then = arr(entry.then).length ? arr(entry.then) : arr(w.then);
-        return `<div class="fmae-summary" data-ae-summary>${marksHtml(entry)}<div class="fmae-summary-text"><strong>${esc(text(entry.title) || when || state.ref)}</strong>${when ? `<p>${esc(when)}</p>` : ''}${then.length ? `<ul class="fmae-lines">${then.map((line) => `<li>${esc(line)}</li>`).join('')}</ul>` : ''}${text(w.only_if) ? `<p>${esc(w.only_if)}</p>` : ''}${text(entry.description) ? `<p class="fmae-note">${esc(entry.description)}</p>` : ''}</div></div>`;
+        return `<div class="fmae-summary" data-ae-summary>${marksHtml(entry)}<div class="fmae-summary-text"><strong>${esc(text(entry.title) || when || state.ref)}</strong>${when && text(entry.title) ? `<p>${esc(when)}</p>` : ''}${then.length ? `<ul class="fmae-lines">${then.map((line) => `<li>${esc(line)}</li>`).join('')}</ul>` : ''}${text(w.only_if) ? `<p>${esc(w.only_if)}</p>` : ''}${text(entry.description) ? `<p class="fmae-note">${esc(entry.description)}</p>` : ''}</div></div>`;
       }
       const form = state.form, lines = state.model.describeAutomation(form, state.where).map(spoken);
       return `<div class="fmae-summary" data-ae-summary>${marksHtml(rowOf(form, state.where))}<div class="fmae-summary-text"><strong>${esc(text(form.title) || L('ae_untitled', 'New automation'))}</strong>${lines.map((line) => `<p>${esc(line)}</p>`).join('')}</div></div>`;
