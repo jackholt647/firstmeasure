@@ -50,7 +50,7 @@
   function create(host, hooks = {}){
     const state = {
       map: null, layer: null, markers: new Map(), clusters: new Map(), outcomes: new Map(),
-      territories: new Map(), selectedId: '', location: null, locationEl: null, drawing: null,
+      territories: new Map(), selectedId: '', location: null, locationEl: null, drawing: null, listMarks: new Map(),
       mapType: 'roadmap', destroyed: false, listeners: []
     };
     const canvas = document.createElement('div');
@@ -120,14 +120,32 @@
     function paintMarker(entry, force){
       const door = entry.door;
       const outcome = outcomeOf(door);
-      const look = `${door.outcome_id || ''}|${door.do_not_knock ? 1 : 0}|${outcome?.color || ''}|${outcome?.icon || ''}|${door.project_id ? 1 : 0}`;
+      const mark = state.listMarks.get(String(door.id)) || null;
+      const look = `${door.outcome_id || ''}|${door.do_not_knock ? 1 : 0}|${outcome?.color || ''}|${outcome?.icon || ''}|${door.project_id ? 1 : 0}|${mark ? `${mark.state}:${mark.n}` : ''}`;
       if (!force && entry.look === look) return;
       entry.look = look;
       entry.el.style.setProperty('--pin-color', door.do_not_knock ? '#991b1b' : outcome ? safeColor(outcome.color) : '#94a3b8');
       const icon = door.do_not_knock ? 'fa-ban' : outcome ? safeIcon(outcome.icon) : 'fa-house';
       entry.el.querySelector('i').className = `fas ${icon}`;
       entry.el.classList.toggle('is-lead', !!door.project_id);
-      entry.el.setAttribute('aria-label', [door.address, outcome?.label].filter(Boolean).join(', '));
+      // A door on the open door-knocking list: its place in the walking order, a tick once knocked, grey when skipped.
+      entry.el.classList.toggle('is-listed', !!mark);
+      for (const name of ['pending', 'knocked', 'skipped']) entry.el.classList.toggle(`is-list-${name}`, mark?.state === name);
+      let badge = entry.el.querySelector('.cv-pin-n');
+      const badgeText = mark ? (mark.state === 'knocked' ? '\u2713' : String(mark.n || '')) : '';
+      if (badgeText && !badge) { badge = document.createElement('b'); badge.className = 'cv-pin-n'; badge.setAttribute('aria-hidden', 'true'); entry.el.appendChild(badge); }
+      if (badge && !badgeText) badge.remove();
+      else if (badge && badge.textContent !== badgeText) badge.textContent = badgeText;
+      entry.el.setAttribute('aria-label', [door.address, outcome?.label, mark?.label].filter(Boolean).join(', '));
+    }
+
+    /**
+     * Marks the doors of the open door-knocking list: Map(door id → { state: pending|knocked|skipped, n, label }), or
+     * null to clear. Only pins whose mark changed are touched.
+     */
+    function setListMarks(marks){
+      state.listMarks = marks instanceof Map ? marks : new Map();
+      for (const entry of state.markers.values()) paintMarker(entry);
     }
 
     /** Add or patch doors (by id + revision). Doors not given are left alone. */
@@ -378,7 +396,7 @@
     }
 
     return {
-      ready, bbox, setOutcomes, upsertDoors, removeDoor, retainDoors, select, setTerritories,
+      ready, bbox, setOutcomes, upsertDoors, removeDoor, retainDoors, select, setTerritories, setListMarks,
       startDrawing, undoDrawPoint, stopDrawing, isDrawing: () => !!state.drawing, setLocation, panTo, fitPoints, setMapType,
       mapType: () => state.mapType, map: () => state.map, markerCount: () => state.markers.size,
       markerFor: (id) => state.markers.get(String(id))?.el || null, destroy

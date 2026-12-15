@@ -13,6 +13,11 @@
  * saved like any read and answered from the device; a knock waiting here shows in them and in the door's own read.
  * The page marks a waiting door or knock with `PlatformOfflineUI.waitingBadge({ record: <door id or knock key> })`.
  *
+ * Door-knocking lists: the person's lists (`GET /door-lists?mine=1`) and each list the page opened
+ * (`GET /door-lists/:id`, its doors in walking order) are saved reads like the others, so a list opened with a
+ * connection works without one. A knock waiting here ticks its door off in them as the server will when it arrives
+ * (every open list the door waits on), and moves their progress. Skipping a door or putting it back needs a connection.
+ *
  * Promoting a door, setting an appointment (the booking dialog), editing or archiving a door and territories need
  * a connection.
  */
@@ -61,6 +66,10 @@
       const door = (Array.isArray(found.json && found.json.doors) ? found.json.doors : []).find((item) => item && item.id === id);
       if (door) return door;
     }
+    for (const found of await ctx.find('GET ' + CANVASSING + '/door-lists/:list')) {
+      const entry = (Array.isArray(found.json && found.json.entries) ? found.json.entries : []).find((item) => item && item.door_id === id && isObject(item.door));
+      if (entry) return entry.door;
+    }
     return null;
   }
 
@@ -69,6 +78,7 @@
     const lists = [await ctx.saved(`${base(ctx)}/config?branch_id=${enc(branchOf(ctx))}`), await ctx.saved(`${base(ctx)}/config`)];
     for (const found of await ctx.find('GET ' + CANVASSING + '/config')) lists.push(found.json);
     for (const found of await ctx.find('GET ' + CANVASSING + '/doors')) lists.push(found.json);
+    for (const found of await ctx.find('GET ' + CANVASSING + '/door-lists/:list')) lists.push(found.json);
     for (const list of lists) {
       const outcome = (Array.isArray(list && list.outcomes) ? list.outcomes : []).find((item) => item && item.id === id);
       if (outcome) return outcome;
@@ -96,11 +106,45 @@
       latest ? { outcome_id: outcome.id, outcome_at: knockAt, last_knock_user_id: ctx.user, revisit_after: revisit, do_not_knock: outcome.do_not_knock === true || door.do_not_knock === true, outcome_label: text(outcome.label), outcome_color: text(outcome.color) } : {});
     const device = isObject(body.device) && Number.isFinite(number(body.device.lat)) && Number.isFinite(number(body.device.lng))
       ? { lat: number(body.device.lat), lng: number(body.device.lng), accuracy_m: Number.isFinite(number(body.device.accuracy_m)) ? number(body.device.accuracy_m) : null } : null;
+    // As the route: the lead the door already was, and the list the rep was working (else the first the door waits on).
+    const waitingOn = [...(await listsWaitingOn(ctx, next.id))];
+    const wanted = text(body.list_id);
     const knock = {
       id: await stableId('knock', `${ctx.org}:${key}`), door_id: next.id, branch_id: next.branch_id, user_id: ctx.user, at: knockAt, outcome_id: outcome.id,
-      note: text(body.note).slice(0, 4000), contact_id: '', event_id: text(body.event_id), device, distance_m: null, created_at: at
+      note: text(body.note).slice(0, 4000), contact_id: '', event_id: text(body.event_id), device, distance_m: null, created_at: at,
+      list_id: waitingOn.includes(wanted) ? wanted : waitingOn[0] || '', lead_project_id: text(door.project_id)
     };
     return { ok: true, door: next, knock, duplicate: false };
+  }
+
+  /** A saved read of one door-knocking list with the door ticked off (a pending entry only, as the server does). */
+  function tickedList(json, door, knock) {
+    if (!json || !isObject(json.list) || !Array.isArray(json.entries) || json.list.status === 'archived') return json;
+    if (!json.entries.some((entry) => entry && entry.door_id === door.id && entry.state === 'pending')) return json;
+    const entries = json.entries.map((entry) => (entry && entry.door_id === door.id && entry.state === 'pending'
+      ? Object.assign({}, entry, { state: 'knocked', knock_id: knock.id, outcome_id: knock.outcome_id, knocked_at: knock.at, knocked_by: knock.user_id, door: Object.assign({}, entry.door || {}, door) })
+      : entry));
+    const progress = { total: 0, knocked: 0, skipped: 0, remaining: 0 };
+    for (const entry of entries) {
+      if (!entry) continue;
+      progress.total += 1;
+      if (entry.state === 'knocked') progress.knocked += 1;
+      else if (entry.state === 'skipped') progress.skipped += 1;
+      else progress.remaining += 1;
+    }
+    return Object.assign({}, json, { list: Object.assign({}, json.list, { progress }), entries });
+  }
+
+  /** The ids of the open lists, as saved here, on which the door still waits to be knocked. */
+  async function listsWaitingOn(ctx, doorId) {
+    const ids = new Set();
+    if (!doorId || doorId.startsWith(LOCAL)) return ids;
+    for (const found of await ctx.find('GET ' + CANVASSING + '/door-lists/:list')) {
+      const json = found.json;
+      if (!json || !isObject(json.list) || json.list.status === 'archived' || !Array.isArray(json.entries)) continue;
+      if (json.entries.some((entry) => entry && entry.door_id === doorId && entry.state === 'pending')) ids.add(text(json.list.id));
+    }
+    return ids;
   }
 
   /** Whether a door list asked with these filters shows the door. */
@@ -134,9 +178,27 @@
         },
         label: (ctx) => FMOffline.label('sync_canvassing_knock', 'Knock', text(placeOf(ctx.body) && ctx.body.door.address) || text(ctx.body.outcome_id)),
         respond: (ctx) => madeKnock(ctx),
-        effects: (ctx) => {
+        effects: async (ctx) => {
           const { door, knock } = ctx.response;
+          const waitingOn = await listsWaitingOn(ctx, door.id);
+          const listEffects = waitingOn.size ? [
+            {
+              match: 'GET ' + CANVASSING + '/door-lists/:list', when: (m) => waitingOn.has(m.list),
+              apply: (json) => tickedList(json, door, knock)
+            },
+            {
+              match: 'GET ' + CANVASSING + '/door-lists',
+              apply: (json) => (json && Array.isArray(json.lists) ? Object.assign({}, json, {
+                lists: json.lists.map((list) => {
+                  if (!list || !waitingOn.has(text(list.id)) || !isObject(list.progress)) return list;
+                  const progress = list.progress;
+                  return Object.assign({}, list, { progress: Object.assign({}, progress, { knocked: (Number(progress.knocked) || 0) + 1, remaining: Math.max(0, (Number(progress.remaining) || 0) - 1) }) });
+                })
+              }) : json)
+            }
+          ] : [];
           return [
+            ...listEffects,
             {
               match: 'GET ' + CANVASSING + '/doors/:door', when: (m) => m.door === door.id,
               seed: () => ({ ok: true, door, knocks: [knock] }),

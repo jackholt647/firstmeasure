@@ -22,6 +22,8 @@
 .cv-fab:hover{background:var(--fm-surface-2,#f8fafc)}
 .cv-fab.is-on{background:var(--primary,#d93025);color:var(--on-primary,#fff)}
 .cv-fab[hidden]{display:none}
+.cv-fab-badge{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:11px;font-weight:800;line-height:18px;text-align:center;box-shadow:0 0 0 2px var(--fm-surface,#fff)}
+.cv-fab-badge[hidden]{display:none}
 .cv-fab-dot{position:absolute;top:8px;right:8px;width:9px;height:9px;border-radius:50%;background:var(--primary,#d93025);box-shadow:0 0 0 2px var(--fm-surface,#fff)}
 .cv-locate{position:absolute;right:12px;bottom:116px;z-index:3} /* above Google's zoom control */
 .cv-status{position:absolute;z-index:4;left:50%;top:72px;transform:translateX(-50%);max-width:min(420px,calc(100% - 32px));display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 16px;border-radius:12px;background:var(--fm-elevated,#fff);box-shadow:var(--fm-shadow-lg,0 18px 50px rgba(16,24,40,.18));text-align:center}
@@ -34,6 +36,14 @@
 .cv-pin::before{content:"";position:absolute;inset:0;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--pin-color,#94a3b8);box-shadow:0 0 0 2px #fff,0 3px 8px rgba(15,23,42,.35)}
 .cv-pin i{position:relative;display:block;width:30px;line-height:28px;text-align:center;color:#fff;font-size:12px}
 .cv-pin.is-lead::after{content:"";position:absolute;top:-4px;right:-4px;width:10px;height:10px;border-radius:50%;background:#f59e0b;box-shadow:0 0 0 2px #fff}
+/* Door-knocking list mode: the list's doors carry their place in the walking order, a tick once knocked; others fade */
+.cv-pin-n{position:absolute;top:-9px;left:-9px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:10px;font-weight:800;line-height:18px;text-align:center;box-shadow:0 0 0 2px #fff;pointer-events:none}
+.cv-pin.is-list-pending{z-index:1}
+.cv-pin.is-list-pending::before{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--primary,#d93025),0 3px 8px rgba(15,23,42,.35)}
+.cv-pin.is-list-knocked .cv-pin-n{background:#16a34a;color:#fff}
+.cv-pin.is-list-skipped{opacity:.6}
+.cv-pin.is-list-skipped .cv-pin-n{background:#667085;color:#fff}
+.cv-app.in-list .cv-pin:not(.is-listed):not(.is-selected){opacity:.4}
 .cv-pin.is-selected::before{box-shadow:0 0 0 3px #fff,0 0 0 6px var(--pin-color,#94a3b8),0 4px 12px rgba(15,23,42,.4)}
 .cv-pin.is-selected{z-index:2}
 .cv-pin.is-clustered{display:none}
@@ -180,4 +190,41 @@
   .cv-panel{position:absolute;z-index:6;left:0;right:0;bottom:0;max-height:82%;border:0;border-radius:18px 18px 0 0;box-shadow:0 -9px 28px rgba(15,23,42,.3)}
   .cv-draw-bar{bottom:calc(12px + var(--fm-window-safe-bottom,0px))}
   .cv-outcomes{grid-template-columns:repeat(auto-fill,minmax(88px,1fr))}
+}
+
+/* Door-knocking lists: the bar over the map, the lists, the door's place on the list */
+.cv-dl-bar{position:absolute;z-index:4;left:50%;bottom:24px;transform:translateX(-50%);width:min(520px,calc(100% - 24px));display:flex;flex-direction:column;gap:8px;padding:10px 10px 10px 14px;border-radius:14px;background:var(--fm-elevated,#fff);box-shadow:var(--fm-shadow-lg,0 18px 50px rgba(16,24,40,.18)),0 0 0 1px var(--fm-border,#e4e7ec)}
+.cv-dl-bar[hidden]{display:none}
+.cv-dl-bar-row{display:flex;align-items:center;gap:10px;min-width:0}
+.cv-dl-bar-icon{color:var(--primary-readable,#b42318);font-size:16px}
+.cv-dl-bar-text{flex:1;min-width:0;display:flex;flex-direction:column}
+.cv-dl-bar-text strong{font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cv-dl-bar-text span{font-size:12px;color:var(--fm-text-3,#667085);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cv-dl-bar .cv-btn{flex:none}
+.cv-progress{display:block;height:6px;border-radius:3px;background:var(--fm-surface-3,#f2f4f7);overflow:hidden}
+.cv-progress>span{display:block;height:100%;background:var(--fm-success,#16a34a);transform-origin:left center;transform:scaleX(var(--p,0));transition:transform .25s ease}
+.cv-app.is-drawing .cv-dl-bar{display:none!important}
+.cv-dl-lists{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.cv-dl-row{width:100%;display:flex;flex-direction:column;gap:6px;padding:12px;border:1px solid var(--fm-border,#e4e7ec);border-radius:12px;background:var(--fm-surface,#fff);color:inherit;font:inherit;text-align:left;cursor:pointer;touch-action:manipulation}
+.cv-dl-row:hover{background:var(--fm-surface-2,#f8fafc)}
+.cv-dl-row.is-active{border-color:var(--primary,#d93025);box-shadow:0 0 0 1px var(--primary,#d93025)}
+.cv-dl-row-top{display:flex;align-items:baseline;gap:8px;min-width:0}
+.cv-dl-row-top strong{flex:1;min-width:0;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cv-dl-row-top .cv-meta{flex:none}
+.cv-dl-n{flex:none;display:grid;place-items:center;min-width:22px;height:22px;padding:0 5px;border-radius:11px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:11px;font-weight:800}
+.cv-dl-n.is-knocked{background:#16a34a;color:#fff}
+.cv-dl-n.is-skipped{background:var(--fm-surface-3,#f2f4f7);color:var(--fm-text-3,#667085)}
+.cv-dl-door.is-skipped .cv-list-main strong,.cv-dl-door.is-knocked .cv-list-main strong{color:var(--fm-text-3,#667085)}
+.cv-list-row button[disabled]{opacity:.55;cursor:default}
+.cv-sheet-list{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:10px;padding:8px 8px 8px 12px;border-radius:10px;background:var(--fm-surface-3,#f2f4f7);color:var(--fm-text-2,#344054)}
+.cv-sheet-list[hidden]{display:none}
+.cv-sheet-list>i{color:var(--primary-readable,#b42318)}
+.cv-sheet-list-text{flex:1 1 140px;min-width:0;display:flex;flex-direction:column;font-size:13px}
+.cv-sheet-list-text strong{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cv-sheet-list-state{font-size:12px;color:var(--fm-text-3,#667085)}
+.cv-sheet-list-state.is-knocked{color:var(--fm-success,#15803d);font-weight:700}
+.cv-sheet-list .cv-btn{flex:none;min-height:36px;padding:0 10px}
+@media (max-width: 820px){
+  .cv-dl-bar{left:10px;right:10px;width:auto;transform:none;bottom:calc(74px + var(--fm-window-safe-bottom,0px));padding:8px 8px 8px 12px}
+  .cv-app.in-list .cv-locate{bottom:calc(156px + var(--fm-window-safe-bottom,0px))}
 }
