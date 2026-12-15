@@ -10,7 +10,11 @@
  *   FirstMateFlowRouter.route(plan, { boxes, floor })
  *     boxes: { [boardId]: { l, t, r, b } } in one coordinate space; floor: the top of the bottom channel (stage boards
  *     end above it).
- *     -> { paths: [{ d, color, weight, from, to, role: 'direct'|'shoot'|'trunk' }], heads: [{ x, y, dir, color, to }] }
+ *     -> { paths: [{ d, color, weight, from, to, role: 'direct'|'shoot'|'trunk' }], heads: [{ x, y, dir, color, to }],
+ *          edges: [{ from, to, key, color, weight, d, points, head }] }
+ *     `paths` are what is drawn (shared trunks and spines once); `edges` are each edge's own whole line, source to
+ *     destination with its head, cut to its own part of any shared run (no repeated or backtracking points): what a
+ *     highlight draws over the rest.
  *
  * Rules. An edge to the next column is direct: a straight line where the two boards overlap vertically, else an elbow
  * in the left part of the gutter; several boards in one column into one destination join a spine in the gutter and
@@ -81,11 +85,30 @@
     if (h.dir === 'up') return `M${h.x - s},${h.y + l} L${h.x},${h.y} L${h.x + s},${h.y + l} Z`;
     return `M${h.x - l},${h.y - s} L${h.x},${h.y} L${h.x - l},${h.y + s} Z`;
   }
+  /** An edge's own line through orthogonal points: repeated points and straight-through points dropped, corners rounded. */
+  function trace(raw){
+    const pts = [];
+    for (const [x, y] of raw) { const q = [num(x), num(y)], l = pts[pts.length - 1]; if (!l || Math.abs(l[0] - q[0]) > 0.4 || Math.abs(l[1] - q[1]) > 0.4) pts.push(q); }
+    for (let i = 1; i + 1 < pts.length; i++) {
+      const [a, b, c] = [pts[i - 1], pts[i], pts[i + 1]];
+      const same = (a[0] === b[0] && b[0] === c[0] && Math.sign(b[1] - a[1]) === Math.sign(c[1] - b[1])) || (a[1] === b[1] && b[1] === c[1] && Math.sign(b[0] - a[0]) === Math.sign(c[0] - b[0]));
+      if (same) { pts.splice(i, 1); i--; }
+    }
+    const len = (p, q) => Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]), unit = (p, q) => [Math.sign(q[0] - p[0]), Math.sign(q[1] - p[1])];
+    let d = `M${pts[0][0]},${pts[0][1]}`;
+    for (let i = 1; i + 1 < pts.length; i++) {
+      const [a, b, c] = [pts[i - 1], pts[i], pts[i + 1]], r = Math.min(R, len(a, b) / 2, len(b, c) / 2), u = unit(a, b), v = unit(b, c);
+      d += ` L${num(b[0] - u[0] * r)},${num(b[1] - u[1] * r)} Q${b[0]},${b[1]} ${num(b[0] + v[0] * r)},${num(b[1] + v[1] * r)}`;
+    }
+    const z = pts[pts.length - 1];
+    return { d: d + (pts.length > 1 ? ` L${z[0]},${z[1]}` : ''), points: pts };
+  }
   const weightOf = (list) => list.some((e) => e.weight === 'auto') ? 'auto' : list.some((e) => e.weight === 'order') ? 'order' : 'manual';
 
   function route(p, { boxes, floor } = {}){
     const box = (id) => { const b = boxes?.[id]; return b ? { ...b, cx: (b.l + b.r) / 2, cy: (b.t + b.b) / 2, h: b.b - b.t } : null; };
-    const paths = [], heads = [];
+    const paths = [], heads = [], own = [];
+    const keep = (e, to, pts, h) => { const t = trace(pts); own.push({ from: e.from, to, key: e.key, color: e.color || h.color, weight: e.weight, d: t.d, points: t.points, head: h }); };
     const tall = (b) => b.h > 120;
     // Where a trunk enters its destination: low on a tall board (the order arrows use its middle), else its middle.
     const entryY = (b) => tall(b) ? b.b - 18 : b.cy;
@@ -99,7 +122,7 @@
       const riser = p.risers.get(list[0].to), sx = d.l - 12 - (riser ? riser.of * RISER : 0) ;
       const ys = from.map((x) => x.a.cy), top = Math.min(...ys), bottom = Math.max(...ys);
       const ty = Math.min(Math.max((top + bottom) / 2, d.t + 12), d.b - 12);
-      for (const { e, a } of from) { e.fanned = true; paths.push({ d: `M${num(a.r)},${num(a.cy)} H${num(sx)}`, color: e.color, weight: e.weight, from: e.from, to: e.to, role: 'shoot', key: e.key }); }
+      for (const { e, a } of from) { e.fanned = true; keep(e, e.to, [[a.r, a.cy], [sx, a.cy], [sx, ty], [d.l - 1, ty]], head(d.l, ty, 'right', e.color, e.to)); paths.push({ d: `M${num(a.r)},${num(a.cy)} H${num(sx)}`, color: e.color, weight: e.weight, from: e.from, to: e.to, role: 'shoot', key: e.key }); }
       paths.push({ d: `M${num(sx)},${num(Math.min(top, ty))} V${num(Math.max(bottom, ty))} M${num(sx)},${num(ty)} H${num(d.l - 1)}`, color: list[0].color, weight: weightOf(list), from: from.map((x) => x.e.from).join(' '), to: list[0].to, role: 'trunk' });
       heads.push(head(d.l, ty, 'right', list[0].color, list[0].to));
     }
@@ -112,6 +135,7 @@
         const y1 = downward ? a.b : a.t, y2 = downward ? b.t - 1 : b.b + 1;
         paths.push({ d: `M${num(x)},${num(y1)} V${num(y2)}`, color: e.color, weight: e.weight, from: e.from, to: e.to, role: 'direct', key: e.key });
         heads.push(head(x, downward ? b.t : b.b, downward ? 'down' : 'up', e.color, e.to));
+        keep(e, e.to, [[x, y1], [x, y2]], heads[heads.length - 1]);
         continue;
       }
       if (e.route !== 'direct') continue;
@@ -121,10 +145,12 @@
         const y = Math.min(Math.max(want, top + 8), bottom - 8);
         paths.push({ d: `M${num(a.r)},${num(y)} H${num(b.l - 1)}`, color: e.color, weight: e.weight, from: e.from, to: e.to, role: 'direct', key: e.key });
         heads.push(head(b.l, y, 'right', e.color, e.to));
+        keep(e, e.to, [[a.r, y], [b.l - 1, y]], heads[heads.length - 1]);
       } else {
         const x = a.r + 10, y1 = a.cy, y2 = b.cy, s = y2 > y1 ? 1 : -1;
         paths.push({ d: `M${num(a.r)},${num(y1)} H${num(x - R)} Q${num(x)},${num(y1)} ${num(x)},${num(y1 + s * R)} V${num(y2 - s * R)} Q${num(x)},${num(y2)} ${num(x + R)},${num(y2)} H${num(b.l - 1)}`, color: e.color, weight: e.weight, from: e.from, to: e.to, role: 'direct', key: e.key });
         heads.push(head(b.l, y2, 'right', e.color, e.to));
+        keep(e, e.to, [[a.r, y1], [x, y1], [x, y2], [b.l - 1, y2]], heads[heads.length - 1]);
       }
     }
     // Buses: the shoots' ports on each source's bottom, deepest lane leftmost.
@@ -146,7 +172,7 @@
       const riser = p.risers.get(to), columnLeft = Math.min(...p.columns[riser.column].map((id) => box(id)?.l).filter(Number.isFinite));
       const rx = columnLeft - 8 - (riser.of - 1 - riser.index) * RISER, ey = entryY(d);
       const joins = p.edges.filter((e) => e.route === 'join' && e.to === to), color = mine[0]?.color, weight = weightOf([...mine, ...joins]);
-      const xs = [];
+      const xs = [], tail = [[rx, y], [rx, ey], [d.l - 1, ey]], bh = head(d.l, ey, 'right', color, to);
       for (const e of mine) {
         const a = box(e.from); if (!a) continue;
         const lane = p.side?.get(`${e.from}>${to}`);
@@ -154,11 +180,13 @@
           // From its side, in its own lane in the gutter right of its column, down to the bus.
           const x = columnRight(p.col.get(e.from)) + 8 + lane * LANE, sy = Math.min(Math.max(a.cy, a.t + 12), a.b - 12), s = rx >= x ? 1 : -1;
           xs.push(x + s * R);
+          keep(e, to, [[a.r, sy], [x, sy], [x, y], ...tail], { ...bh, color: e.color || color });
           paths.push({ d: `M${num(a.r)},${num(sy)} H${num(x - R)} Q${num(x)},${num(sy)} ${num(x)},${num(sy + R)} V${num(y - R)} Q${num(x)},${num(y)} ${num(x + s * R)},${num(y)}`, color: e.color || color, weight: e.weight, from: e.from, to, role: 'shoot', key: e.key });
           continue;
         }
         const x = port.get(`${e.from}>${to}`), s = rx >= x ? 1 : -1;
         xs.push(x + s * R);
+        keep(e, to, [[x, a.b], [x, y], ...tail], { ...bh, color: e.color || color });
         paths.push({ d: `M${num(x)},${num(a.b)} V${num(y - R)} Q${num(x)},${num(y)} ${num(x + s * R)},${num(y)}`, color: e.color || color, weight: e.weight, from: e.from, to, role: 'shoot', key: e.key });
       }
       // Joins: straight across from the column before into the riser, which reaches up to them.
@@ -167,6 +195,7 @@
         const a = box(e.from); if (!a) continue;
         const top = Math.max(a.t, d.t), bottom = Math.min(a.b, d.b);
         const jy = bottom - top >= 16 ? Math.min(Math.max(d.cy, top + 8), bottom - 8) : Math.min(Math.max(a.cy, a.t + 12), a.b - 12);
+        keep(e, to, [[a.r, jy], [rx, jy], [rx, ey], [d.l - 1, ey]], { ...bh, color: e.color || color });
         paths.push({ d: `M${num(a.r)},${num(jy)} H${num(rx)}`, color: e.color || color, weight: e.weight, from: e.from, to, role: 'shoot', key: e.key });
         reach = Math.min(reach, jy);
         xs.push(rx);
@@ -183,7 +212,7 @@
       paths.push({ d: path, color, weight, from: mine.map((e) => e.from).join(' '), to, role: 'trunk' });
       heads.push(head(d.l, ey, 'right', color, to));
     }
-    return { paths, heads };
+    return { paths, heads, edges: own };
   }
 
   /** The room n lines along an outer edge need: none without one. */

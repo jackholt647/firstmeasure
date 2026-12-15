@@ -659,11 +659,13 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
     assert.deepEqual(await idle(), { mutations: 0, running: 0 }, 'idle: no mutations, no animations');
 
     // Hovering a board brings its arrows forward and routes nothing again.
-    const before = await page.locator(`${TILE} .crm-ov-arrows`).evaluate((svg) => svg.innerHTML);
+    // The base lines (the highlight is a layer of its own over them).
+    const base = (svg) => { const c = svg.cloneNode(true); c.querySelector('.crm-ov-hot')?.remove(); return c.innerHTML; };
+    const before = await page.locator(`${TILE} .crm-ov-arrows`).evaluate(base);
     await page.locator(`${TILE} .crm-ov-bd[data-ov-stage] .crm-ov-bd-head`).first().hover();
     await page.waitForTimeout(250);
     assert.ok(await page.locator(`${TILE} .crm-ov-arrows.has-hot`).count() === 1, 'its arrows are brought forward');
-    assert.equal((await page.locator(`${TILE} .crm-ov-arrows`).evaluate((svg) => svg.innerHTML)).replace(/ is-hot/g, ''), before, 'hovering routes nothing again');
+    assert.equal(await page.locator(`${TILE} .crm-ov-arrows`).evaluate(base), before, 'hovering routes nothing again');
     await page.mouse.move(2, 2);
     await page.keyboard.press('Escape');
 
@@ -1059,6 +1061,80 @@ test('the pipeline boards: edit mode', async () => {
 // A click on a board opens its popover beside it (Jack, 2026-12-15): a stage's automations, an outcome's where from and
 // where next, a source's routing; on the side with more room; one at a time; outside or Escape closes; a click on one of
 // the board's own controls (an automation row, the stage menu) is that control's, not the popover's.
+// Hovering a board brings forward exactly its own lines, each drawn whole over the rest: it starts on its source, ends
+// at its destination with a head, and never runs back on itself (Jack, 2026-12-15: heads missing, lines cut off under
+// others, a lane running backwards, an unrelated lost line lit).
+test('the pipeline boards: hovering a board highlights exactly its own whole lines', async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+  const TILE = '.fmd-tile[data-kind="pipeline"]';
+  try {
+    Object.assign(EDIT, { editable: false, parallel: false, added: [], calls: [] });
+    const { page, errors } = await openPage(browser, { width: 2000, height: 1150 }, HARNESS, { boards: true });
+    await pickView(page, 'Pipeline');
+    await page.waitForSelector('.crm-board');
+    await settle(page);
+    await page.locator('.crm-head [data-layout="overview"]').click();
+    await page.waitForSelector(`${TILE} .crm-ov-bd`, { timeout: 20000 });
+    await settle(page);
+    await page.waitForTimeout(600);
+    const check = (id) => page.locator(TILE).evaluate((tile, id) => {
+      const svg = tile.querySelector('.crm-ov-boards > .crm-ov-arrows'), surface = svg.parentElement;
+      // What is drawn: a base line's data-from lists every source it carries into data-to.
+      const want = new Set();
+      for (const p of svg.querySelectorAll(':scope > path.crm-ov-bedge')) for (const f of String(p.dataset.from).split(' ').filter(Boolean)) if (f === id || p.dataset.to === id) want.add(`${f}>${p.dataset.to}`);
+      const g = svg.querySelector(':scope > .crm-ov-hot'), lines = g ? [...g.querySelectorAll('.crm-ov-bedge')] : [], heads = g ? [...g.querySelectorAll('.crm-ov-bhead')] : [];
+      const got = new Set(lines.map((p) => `${p.dataset.from}>${p.dataset.to}`));
+      const S = surface.getBoundingClientRect(), box = (key) => { const el = surface.querySelector(`[data-ov-board="${CSS.escape(key)}"]`); if (!el) return null; const r = el.getBoundingClientRect(); return { l: r.left - S.left, t: r.top - S.top, r: r.right - S.left, b: r.bottom - S.top }; };
+      const near = (pt, b) => b && pt[0] >= b.l - 3 && pt[0] <= b.r + 3 && pt[1] >= b.t - 3 && pt[1] <= b.b + 3 && (Math.abs(pt[0] - b.l) <= 3 || Math.abs(pt[0] - b.r) <= 3 || Math.abs(pt[1] - b.t) <= 3 || Math.abs(pt[1] - b.b) <= 3);
+      const bad = [];
+      lines.forEach((p, i) => {
+        // The points it passes, in order (a curve's control point is its corner).
+        const pts = []; let at = [0, 0];
+        for (const [, cmd, args] of p.getAttribute('d').matchAll(/([MLHVQ])([^MLHVQ]*)/g)) {
+          const n = (args.match(/-?\d+(\.\d+)?/g) || []).map(Number);
+          if (cmd === 'H') at = [n[0], at[1]]; else if (cmd === 'V') at = [at[0], n[0]];
+          else if (cmd === 'Q') { pts.push([n[0], n[1]]); at = [n[2], n[3]]; } else at = [n[0], n[1]];
+          pts.push(at);
+        }
+        const name = `${p.dataset.from}>${p.dataset.to}`;
+        if (!near(pts[0], box(p.dataset.from))) bad.push(`${name}: starts off its source`);
+        if (!near(pts[pts.length - 1], box(p.dataset.to))) bad.push(`${name}: ends off its destination ${JSON.stringify(pts.slice(-2))} ${JSON.stringify(box(p.dataset.to))}`);
+        const h = heads[i], tip = h && (h.getAttribute('d').match(/-?\d+(\.\d+)?/g) || []).map(Number);
+        if (!h || h.dataset.to !== p.dataset.to || !tip || Math.hypot(tip[2] - pts[pts.length - 1][0], tip[3] - pts[pts.length - 1][1]) > 3) bad.push(`${name}: no head at its end`);
+        for (let j = 2; j < pts.length; j++) {
+          const [a, b, c] = [pts[j - 2], pts[j - 1], pts[j]];
+          if ((Math.abs(a[0] - b[0]) < 0.1 && Math.abs(b[0] - c[0]) < 0.1 && Math.sign(b[1] - a[1]) * Math.sign(c[1] - b[1]) < 0) || (Math.abs(a[1] - b[1]) < 0.1 && Math.abs(b[1] - c[1]) < 0.1 && Math.sign(b[0] - a[0]) * Math.sign(c[0] - b[0]) < 0)) bad.push(`${name}: runs back at ${b}`);
+        }
+      });
+      const last = svg.lastElementChild === g;
+      return { want: [...want].sort(), got: [...got].sort(), bad, last: !g || last, dim: svg.classList.contains('has-hot') === !!lines.length };
+    }, id);
+    const boards = async () => page.locator(`${TILE} .crm-ov-bseg:not(.is-gone) [data-ov-board]`).evaluateAll((els) => els.map((e) => e.dataset.ovBoard));
+    const hoverAll = async () => {
+      for (const id of await boards()) {
+        const el = page.locator(`${TILE} [data-ov-board="${id}"]`).first();
+        await el.hover({ force: true, position: { x: 10, y: 8 } });
+        await page.waitForTimeout(60);
+        const r = await check(id);
+        assert.deepEqual(r.got, r.want, `${id}: the lines lit are its own`);
+        assert.deepEqual(r.bad, [], `${id}: each lit line whole, with its head, never running back`);
+        assert.ok(r.last && r.dim, `${id}: drawn above every other line`);
+      }
+      await page.mouse.move(2, 2); await page.waitForTimeout(60);
+      assert.equal(await page.locator(`${TILE} .crm-ov-hot`).count(), 0, 'leaving takes the highlight away');
+    };
+    await hoverAll();
+    // A stage that other lines pass under, for the record.
+    const second = page.locator(`${TILE} .crm-ov-bseg[data-ov-level="0"] .crm-ov-bd[data-ov-stage]`).nth(1);
+    await second.hover({ force: true, position: { x: 10, y: 8 } });
+    await shot(page, 'boards-hover-stage');
+    // With a hand-off open, its carried lines too.
+    const go = page.locator(`${TILE} .crm-ov-bseg[data-ov-level="0"] [data-ov-expand]`).first();
+    if (await go.count()) { await go.click(); await page.waitForSelector(`${TILE} .crm-ov-bseg[data-ov-level="1"]`, { timeout: 5000 }); await settle(page); await page.waitForTimeout(600); await hoverAll(); }
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 test('the pipeline boards: a click opens a board\'s popover', async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   const TILE = '.fmd-tile[data-kind="pipeline"]';

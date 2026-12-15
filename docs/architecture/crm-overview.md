@@ -621,6 +621,12 @@ marked and its lines forward while it is open. A redraw that replaces the board 
 (460 px, for the routing form) and is placed again when the form has loaded, so it stays beside the board and inside
 the window, scrolling inside when it is taller than the room.
 
+**Highlighting a board's lines.** Hovering a board (or its popover being open, or a drag) draws each of its edges, in
+or out, again as a whole line with its own head in a layer above every other line, and dims the rest. The lines come
+from the router's `edges` (`flow-router.js`): each edge's own path from its source to its head, cut to its part of any
+shared trunk, spine or lane, with no repeated or backtracking points. The drawn trunks are never recoloured in place, so
+a highlight never lights another board's line or stops where it passes under one.
+
 **The end of the line.** A stage or outcome board that no drawn arrow leaves closes on a thick right edge in its own
 colour, titled "End of the line" (Lost, the won stage, a hand-off whose pipeline finishes there, `closes`, and any stage
 with nothing after it). It is read from the edges the map draws, never from names. A hand-off with no drawn exit that does
