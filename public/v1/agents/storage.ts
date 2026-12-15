@@ -43,7 +43,7 @@ export function getAgentsDatabase() {
   const nextPath = resolvedDatabasePath();
   if (database && databasePath === nextPath) return database;
   void closeAgentsDatabase();
-  database = openSqlStore({ id: "agents", schemaVersion: 8, filename: nextPath, initialize: initializeSchema });
+  database = openSqlStore({ id: "agents", schemaVersion: 9, filename: nextPath, initialize: initializeSchema });
   databasePath = nextPath;
   return database;
 }
