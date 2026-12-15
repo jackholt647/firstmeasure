@@ -118,8 +118,8 @@
   // from the shared header toggles like every other view.
   let ganttVisibleKinds = new Set(['labor', 'equipment', 'deliveries']);
   let ganttVisibleRange = null;
-  let ganttShownMenuOpen = false;
-  let ganttShownDocHandler = null;
+  // GP-645: Fit pressed in the header's zoom (the scale is the one Fit chose).
+  let ganttFitActive = false;
   let ganttZoomPersistTimer = null;
   let schedulePrefsApplied = false;
   // GP-494: the link named the view / Show chips, or the person changed
@@ -654,21 +654,6 @@
     .dash-event-recurrence-fields [hidden]{display:none!important}
     .dash-event-recurrence-fields input,.dash-event-recurrence-fields select{width:100%;height:32px;box-sizing:border-box;border:1px solid rgba(15,23,42,.14);border-radius:8px;background:#fff;color:#101828;padding:0 8px;font:inherit;font-size:12px;font-weight:800;text-transform:none;letter-spacing:0}
     .dash-event-recurrence-note{grid-column:1/-1;font-size:11px;line-height:1.35;color:#667085}
-    .dash-gantt-groupby{display:flex;align-items:center;gap:6px;flex:1;flex-wrap:wrap;padding:0}
-    .dash-gantt-groupby span{font-size:10.5px;font-weight:950;letter-spacing:.05em;text-transform:uppercase;color:#667085}
-    .dash-gantt-groupby-btn{appearance:none;border:1px solid rgba(15,23,42,.12);border-radius:8px;background:#fff;color:#475467;padding:5px 11px;font:850 11px/1 inherit;cursor:pointer}
-    .dash-gantt-groupby-btn.active{background:var(--primary,#d93025);border-color:transparent;color:var(--on-primary,#fff)}
-    .dash-gantt-shown-wrap{position:relative}
-    .dash-gantt-shown-btn{height:28px;border:1px solid rgba(15,23,42,.12);border-radius:8px;background:#fff;color:#475467;padding:0 10px;display:inline-flex;align-items:center;gap:7px;font:850 11px/1 inherit;cursor:pointer}
-    .dash-gantt-shown-btn.active{border-color:rgba(var(--primary-rgb,217,48,37),.3);background:rgba(var(--primary-rgb,217,48,37),.06);color:var(--primary-readable,var(--primary,#d93025))}
-    .dash-gantt-shown-menu{position:absolute;left:0;top:34px;z-index:40;width:260px;max-width:calc(100vw - 16px);box-sizing:border-box;border:1px solid #e4e7ec;border-radius:14px;background:#fff;box-shadow:0 20px 55px rgba(15,23,42,.2);padding:8px}
-    .dash-gantt-shown-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 7px 9px}
-    .dash-gantt-shown-head strong{font-size:13px;color:#101828}.dash-gantt-shown-head button{width:26px;height:26px;border:0;border-radius:8px;background:#f2f4f7;color:#475467;cursor:pointer}
-    .dash-gantt-shown-options{display:grid;gap:5px;border-top:1px solid #f2f4f7;padding-top:7px}
-    .dash-gantt-shown-option{height:34px;border:1px solid #e4e7ec;border-radius:9px;background:#fff;color:#475467;padding:0 9px;display:grid;grid-template-columns:17px 18px minmax(0,1fr);align-items:center;gap:7px;text-align:left;font:inherit;font-size:11px;font-weight:900;cursor:pointer}
-    .dash-gantt-shown-option:hover{background:#f8fafc}.dash-gantt-shown-option.active{border-color:rgba(var(--primary-rgb,217,48,37),.28);background:rgba(var(--primary-rgb,217,48,37),.06);color:#101828}
-    .dash-gantt-shown-check{width:15px;height:15px;border:1px solid #d0d5dd;border-radius:5px;background:#fff;display:grid;place-items:center}.dash-gantt-shown-check i{font-size:8px;opacity:0;color:#fff}
-    .dash-gantt-shown-option.active .dash-gantt-shown-check{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}.dash-gantt-shown-option.active .dash-gantt-shown-check i{opacity:1}
     .dash-event-equipment{position:relative;border:1px solid rgba(15,23,42,.08);border-radius:12px;padding:8px 10px;background:#fbfcfe;display:grid;gap:8px}
     .dash-event-equipment-head{min-height:28px;display:flex;align-items:center;gap:8px;min-width:0;padding-right:36px}
     .dash-event-equipment-head .dash-event-equipment-empty{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -814,8 +799,6 @@
       .dash-schedule-view .psv-resource-label-main{flex-wrap:wrap;row-gap:2px;justify-content:flex-start}
       .dash-schedule-view .psv-resource-label-name{flex:1 1 100%;font-size:10.5px;line-height:1.2;letter-spacing:-.1px}
       .dash-schedule-view .psv-resource-label-actions:empty{display:none}
-      /* Timeline "Items shown" opens toward the screen's middle. */
-      .dash-gantt-shown-menu{left:auto;right:0}
       .dash-shell>.dash-toolbar{display:none}
       .psh-sheet .dash-rail-title{display:none}
       .dash-shell .prs-mobile-toolbar{flex:0 0 50px;gap:2px}
@@ -10810,10 +10793,6 @@
   function renderGanttScheduleView(){
     const mount = rootEl?.querySelector('#dashGanttView');
     if (!mount || !window.PlatformScheduleView?.renderGanttScheduler || !schedulingConfig) return;
-    if (ganttShownDocHandler) {
-      ganttShownDocHandler();
-      ganttShownDocHandler = null;
-    }
     restoreGanttCollapsed();
     const canEdit = ganttCanEdit();
     // GP-639: staged placement drafts replace their stored (unscheduled) item, or add a row (new project work).
@@ -10830,23 +10809,6 @@
       .filter((project) => projectIds.has(String(project.id || '')))
       .map((project) => ({ ...project, display_name:projectTitle(project) }))
       .sort((a, b) => String(a.display_name || '').localeCompare(String(b.display_name || ''), undefined, { sensitivity:'base' }) || String(a.id || '').localeCompare(String(b.id || '')));
-    const shownOptions = [
-      ['labor', 'Labor', 'fa-helmet-safety'],
-      ['equipment', 'Equipment', 'fa-truck-pickup'],
-      ['deliveries', 'Deliveries', 'fa-truck-ramp-box']
-    ];
-    const productionDetailAvailable = scheduleTypeActive('production');
-    const groupControls = `<div class="dash-gantt-groupby"><span class="dash-segmented" role="group" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_8b0eeec3c3b8c8","Group by") ?? "Group by")}"><span class="dash-segmented-label">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_8b0eeec3c3b8c8","Group by") ?? "Group by")}</span>${String([
-      ['project', 'Project'], ['resource', 'Resource']
-    ].map(([id, label]) => `<button type="button" class="dash-gantt-groupby-btn ${ganttGroupBy === id ? 'active' : ''}" data-gantt-group-by="${id}" aria-pressed="${ganttGroupBy === id ? 'true' : 'false'}"${id === 'resource' ? ' title="One row per crew, person or unit. Dragging a bar changes its dates; open the item to change who it is assigned to."' : ''}>${label}</button>`).join(''))}</span>
-      ${productionDetailAvailable ? `<div class="dash-gantt-shown-wrap">
-        <button type="button" class="dash-gantt-shown-btn ${String(ganttShownMenuOpen || ganttVisibleKinds.size !== shownOptions.length ? 'active' : '')}" data-gantt-shown aria-expanded="${String(ganttShownMenuOpen ? 'true' : 'false')}" aria-haspopup="true"${ganttShownMenuOpen ? '' : ' title="Choose which production work is shown"'}><i class="fas fa-sliders"></i><span>${ganttVisibleKinds.size === shownOptions.length ? 'All production' : `${ganttVisibleKinds.size} of ${shownOptions.length} production`}</span></button>
-        ${String(ganttShownMenuOpen ? `<div class="dash-gantt-shown-menu" data-gantt-shown-menu>
-          <div class="dash-gantt-shown-head"><strong>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_80fdf3a3a8501b","Items shown") ?? "Items shown")}</strong><button type="button" data-gantt-shown-close aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_3742924668fb10","Close") ?? "Close")}"><i class="fas fa-xmark"></i></button></div>
-          <div class="dash-gantt-shown-options">${shownOptions.map(([id, label, icon]) => `<button type="button" class="dash-gantt-shown-option ${ganttVisibleKinds.has(id) ? 'active' : ''}" data-gantt-kind="${id}" aria-pressed="${ganttVisibleKinds.has(id) ? 'true' : 'false'}"><span class="dash-gantt-shown-check"><i class="fas fa-check"></i></span><i class="fas ${icon}"></i><span>${label}</span></button>`).join('')}</div>
-        </div>` : '')}
-      </div>` : ''}
-    </div>`;
     window.PlatformScheduleView.renderGanttScheduler(mount, {
       Scheduling: window.PlatformScheduling,
       config: schedulingConfig,
@@ -10861,7 +10823,9 @@
       pxPerDay: ganttZoomPxPerDay || undefined,
       collapsedGroupIds: ganttCollapsedGroups,
       modeLabel: window.Portal?.terminology?.get?.('scheduling.gantt_view', 'Timeline') || 'Timeline',
-      toolbarLeadingHtml:groupControls,
+      // GP-645: zoom, Group by and Items shown live in the Scheduling header; the timeline runs edge to edge under it.
+      showToolbar:false,
+      surface:'flush',
       stateKey:`scheduling:${ganttGroupBy}`,
       showTodayButton:false,
       readOnly: !canEdit,
@@ -10886,6 +10850,8 @@
       },
       onZoomChange(next){
         ganttZoomPxPerDay = Number(next) || 0;
+        ganttFitActive = ganttControls()?.fitActive?.() === true;
+        syncGanttZoomControls();
         clearTimeout(ganttZoomPersistTimer);
         ganttZoomPersistTimer = setTimeout(() => persistSchedulePreference({ gantt_zoom:ganttZoomPxPerDay }), 350);
       },
@@ -10921,66 +10887,80 @@
         onProjectAddGroup(project, meta){ createGanttSection(project, meta); }
       } : {})
     });
-    // One delegated listener per mount: the timeline keeps its toolbar DOM
-    // across re-renders, so per-render binding would stack handlers.
-    if (!mount.__dashGanttControlsBound) {
-      mount.__dashGanttControlsBound = true;
-      mount.addEventListener('click', (clickEvent) => {
-        const groupBtn = clickEvent.target.closest?.('[data-gantt-group-by]');
-        if (groupBtn && mount.contains(groupBtn)) {
-          const next = clean(groupBtn.dataset.ganttGroupBy) || 'project';
-          if (next === ganttGroupBy) return;
-          ganttGroupBy = next;
-          persistSchedulePreference({ gantt_group_by:ganttGroupBy });
-          renderGanttScheduleView();
-          return;
-        }
-        const kindBtn = clickEvent.target.closest?.('[data-gantt-kind]');
-        if (kindBtn && mount.contains(kindBtn)) {
-          const kind = clean(kindBtn.dataset.ganttKind);
-          if (ganttVisibleKinds.has(kind)) ganttVisibleKinds.delete(kind);
-          else ganttVisibleKinds.add(kind);
-          ganttShownMenuOpen = true;
-          renderGanttScheduleView();
-          return;
-        }
-        if (clickEvent.target.closest?.('[data-gantt-shown-close]')) {
-          ganttShownMenuOpen = false;
-          renderGanttScheduleView();
-          return;
-        }
-        if (clickEvent.target.closest?.('[data-gantt-shown]')) {
-          ganttShownMenuOpen = !ganttShownMenuOpen;
-          renderGanttScheduleView();
-        }
+  }
+  /* GP-645: the Timeline's settings in the Scheduling header. */
+  const GANTT_SHOWN_OPTIONS = [['labor', 'Labor', 'fa-helmet-safety'], ['equipment', 'Equipment', 'fa-truck-pickup'], ['deliveries', 'Deliveries', 'fa-truck-ramp-box']];
+  function ganttZoomControlHtml(){
+    const view = window.PlatformScheduleView;
+    if (!window.PlatformScheduleHeader?.zoomHtml || !view?.ganttSliderFromZoom) return '';
+    return window.PlatformScheduleHeader.zoomHtml({
+      value:view.ganttSliderFromZoom(ganttZoomPxPerDay || 60),
+      label:globalThis.PlatformLanguage?.text("platform-schedule-view","m_2e8f0246df6a69","Timeline zoom") ?? "Timeline zoom",
+      sliderAttrs:'data-gantt-zoom-slider',
+      fit:{ label:'Fit', title:'Fit all scheduled work', on:ganttFitActive, attrs:'data-gantt-fit' }
+    });
+  }
+  // Group by and Items shown, one dropdown; on a phone the zoom goes in it too.
+  function ganttOptionsMenuHtml(phone = false){
+    const header = window.PlatformScheduleHeader;
+    if (!header?.menuHtml) return '';
+    const groupTitle = globalThis.PlatformLanguage?.text("scheduling","m_8b0eeec3c3b8c8","Group by") ?? "Group by";
+    const shownTitle = globalThis.PlatformLanguage?.text("scheduling","m_80fdf3a3a8501b","Items shown") ?? "Items shown";
+    const productionDetailAvailable = scheduleTypeActive('production');
+    const shownFiltered = productionDetailAvailable && ganttVisibleKinds.size !== GANTT_SHOWN_OPTIONS.length;
+    const body = [
+      phone ? `<div class="psh-pop-head">${escapeHtml(globalThis.PlatformLanguage?.text("platform-schedule-view","m_2e8f0246df6a69","Timeline zoom") ?? "Timeline zoom")}</div><div class="psh-pop-row">${ganttZoomControlHtml()}</div>` : '',
+      header.menuSectionHtml({ title:groupTitle, radio:true, items:[
+        { label:'Project', icon:'fa-folder', on:ganttGroupBy !== 'resource', attrs:'data-gantt-group-by="project"' },
+        { label:'Resource', icon:'fa-users', on:ganttGroupBy === 'resource', attrs:'data-gantt-group-by="resource"', title:'One row per crew, person or unit. Dragging a bar changes its dates; open the item to change who it is assigned to.' }
+      ] }),
+      productionDetailAvailable ? header.menuSectionHtml({ title:shownTitle, items:GANTT_SHOWN_OPTIONS.map(([id, label, icon]) => ({ label, icon, on:ganttVisibleKinds.has(id), attrs:`data-gantt-kind="${id}"` })) }) : ''
+    ].join('');
+    const groupLabel = ganttGroupBy === 'resource' ? 'By resource' : 'By project';
+    return header.menuHtml({
+      key:'scheduling-timeline-options',
+      label:`${groupTitle} · ${shownTitle}`,
+      summary:shownFiltered ? `${groupLabel} · ${ganttVisibleKinds.size}/${GANTT_SHOWN_OPTIONS.length}` : groupLabel,
+      icon:'fa-sliders',
+      active:shownFiltered,
+      phone,
+      body
+    });
+  }
+  // A zoom from the timeline itself (pinch, Ctrl+wheel, Fit) moves the header's slider with it, without a redraw.
+  function syncGanttZoomControls(){
+    const view = window.PlatformScheduleView;
+    rootEl?.querySelectorAll('[data-gantt-zoom-slider]').forEach((slider) => {
+      if (document.activeElement !== slider && view?.ganttSliderFromZoom) slider.value = String(view.ganttSliderFromZoom(ganttZoomPxPerDay || 60));
+    });
+    rootEl?.querySelectorAll('[data-gantt-fit]').forEach((button) => button.setAttribute('aria-pressed', ganttFitActive ? 'true' : 'false'));
+  }
+  function bindGanttHeaderControls(bound){
+    bound.all('[data-gantt-zoom-slider]').forEach((slider) => {
+      let frame = 0;
+      slider.addEventListener('input', () => {
+        if (frame) cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          const view = window.PlatformScheduleView;
+          if (view?.ganttZoomFromSlider) ganttControls()?.setZoom?.(view.ganttZoomFromSlider(slider.value));
+        });
       });
-    }
-    const shownMenu = mount.querySelector('[data-gantt-shown-menu]');
-    const shownButton = mount.querySelector('[data-gantt-shown]');
-    if (shownMenu && shownButton) {
-      setTimeout(() => {
-        if (!shownMenu.isConnected) return;
-        const dismiss = () => {
-          ganttShownMenuOpen = false;
-          renderGanttScheduleView();
-        };
-        const removePointer = bindOutsidePointerDismiss(shownMenu, dismiss, [shownButton]);
-        // Escape closes only this menu (the topmost layer) and returns focus
-        // to its button.
-        const onKey = (keyEvent) => {
-          if (keyEvent.key !== 'Escape' || document.querySelector('.dash-event-popover, .fm-dialog-backdrop')) return;
-          keyEvent.preventDefault();
-          keyEvent.stopPropagation();
-          dismiss();
-          rootEl?.querySelector('#dashGanttView [data-gantt-shown]')?.focus();
-        };
-        document.addEventListener('keydown', onKey, true);
-        ganttShownDocHandler = () => {
-          removePointer();
-          document.removeEventListener('keydown', onKey, true);
-        };
-      }, 0);
-    }
+    });
+    bound.all('[data-gantt-fit]').forEach((button) => button.addEventListener('click', () => ganttControls()?.fit?.()));
+    bound.all('[data-gantt-group-by]').forEach((button) => button.addEventListener('click', () => {
+      const next = clean(button.dataset.ganttGroupBy) === 'resource' ? 'resource' : 'project';
+      if (next === ganttGroupBy) return;
+      ganttGroupBy = next;
+      persistSchedulePreference({ gantt_group_by:ganttGroupBy });
+      render();
+    }));
+    bound.all('[data-gantt-kind]').forEach((button) => button.addEventListener('click', () => {
+      const kind = clean(button.dataset.ganttKind);
+      if (ganttVisibleKinds.has(kind)) ganttVisibleKinds.delete(kind);
+      else ganttVisibleKinds.add(kind);
+      render();
+    }));
   }
   /* When the editor opened from a Timeline bar closes (Save, Cancel, Esc,
    * outside click), keyboard focus goes back to that bar instead of <body>. */
@@ -11745,7 +11725,7 @@
     const mobileDepartments = `${departmentChips ? `<span class="dash-mobile-menu-wrap"><button type="button" class="dash-mobile-control dash-mobile-show" data-mobile-schedule-menu aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2ea71a7fc7dec5","Choose schedules to show") ?? "Choose schedules to show")}" aria-expanded="${String(mobileScheduleMenuOpen ? 'true' : 'false')}"><i class="fas fa-sliders"></i><i class="fas fa-chevron-down" style="font-size:8px"></i></button>${String(mobileScheduleMenuOpen ? `<div class="dash-mobile-popover schedules" role="menu" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_92e47dd97f2a57","Schedules to show") ?? "Schedules to show")}"><button type="button" class="${showSalesSchedule ? 'active' : ''}" data-schedule-type-toggle="sales" role="menuitemcheckbox" aria-checked="${showSalesSchedule ? 'true' : 'false'}"><i class="fas fa-handshake"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2680c31facb03d","Sales") ?? "Sales")}</button><button type="button" class="${showProductionSchedule ? 'active' : ''}" data-schedule-type-toggle="production" role="menuitemcheckbox" aria-checked="${showProductionSchedule ? 'true' : 'false'}"><i class="fas fa-helmet-safety"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_c2e6380e130020","Production") ?? "Production")}</button><button type="button" class="${showOtherSchedule ? 'active' : ''}" data-schedule-type-toggle="other" role="menuitemcheckbox" aria-checked="${showOtherSchedule ? 'true' : 'false'}"${viewMode === 'appointment_schedule' ? ` disabled aria-disabled="true" title="${escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_other_not_in_routing","Routing shows sales and production lanes only") ?? "Routing shows sales and production lanes only")}"` : ''}><i class="fas fa-calendar-plus"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_4a04382820d2e1","Other") ?? "Other")}</button></div>` : '')}</span>` : ''}`;
     const mobileToolbarExtras = window.PlatformScheduleHeader?.phoneToolsHtml?.({
       departmentsHtml:mobileDepartments,
-      extraHtml:mobileViewOnly,
+      extraHtml:`${mobileViewOnly}${viewMode === 'gantt' ? ganttOptionsMenuHtml(true) : ''}`,
       column:crewMode ? null : { open:mobileTrayOpen, attrs:'data-mobile-tray-open' },
       settings:canOpenSchedulingSettings() ? { label:settingsLabel, attrs:'data-schedule-settings' } : null,
       newEvent:appointmentButton ? { attrs:`data-new-appointment${setupPending ? ' data-setup-pending' : ''}`, title:setupPending ? appointmentSetupText() : '', html:setupPending ? appointmentSetupTagHtml() : '' } : null
@@ -11813,6 +11793,7 @@
       title:aloneItem && !shownTitle.startsWith(aloneItem.title) ? `${aloneItem.title} · ${shownTitle}` : shownTitle,
       titleClass:'dash-title',
       statusHtml:`${viewOnlyNote}${filterIndicator}${refreshingNote}`,
+      headingHtml:viewMode === 'gantt' ? ganttZoomControlHtml() : '',
       nav:{ prev:'data-dash-nav="-1"', today:'data-dash-today', next:'data-dash-nav="1"' },
       views:(calendarShown ? [
         ['day', terminology('scheduling.day_view', 'Day'), 'D'],
@@ -11820,7 +11801,7 @@
         ['week', terminology('scheduling.week_view', 'Week'), 'W'],
         ['month', terminology('scheduling.month_view', 'Month'), 'M']
       ] : []).map(([id, label, short]) => ({ id, label, short, active:viewMode === id, attrs:`data-dash-view="${id}"` })),
-      extraHtml:viewMode !== 'appointment_schedule' ? displayButtons : '',
+      extraHtml:viewMode === 'gantt' ? ganttOptionsMenuHtml() : viewMode !== 'appointment_schedule' ? displayButtons : '',
       surfaces,
       departments:departmentChips ? { key:'scheduling-departments', items:departmentFilterItems(), extraHtml:departmentGroupButtonsHtml() } : null,
       newEvent:appointmentButton ? { attrs:`data-new-appointment${setupPending ? ' data-setup-pending' : ''}`, title:setupPending ? appointmentSetupText() : '', html:setupPending ? appointmentSetupTagHtml() : '' } : null,
@@ -12301,6 +12282,7 @@
       render();
     }));
     bound.all('[data-schedule-settings]').forEach((btn) => btn.addEventListener('click', () => openSchedulingSettings()));
+    bindGanttHeaderControls(bound);
     bound.all('[data-dash-view]').forEach((btn) => btn.addEventListener('click', () => {
       const nextView = scheduleViewFromRoute(btn.dataset.dashView || 'week');
       if (!scheduleViewAllowed(nextView)) return;
@@ -12829,7 +12811,7 @@
   }
   // A menu, a placement in progress or a save: the patch waits for it.
   function schedulingInUse(){
-    return filterMenuOpen || modeMenuOpen || ganttShownMenuOpen || mobileViewMenuOpen || mobileMonthMenuOpen || mobileScheduleMenuOpen
+    return filterMenuOpen || modeMenuOpen || !!rootEl?.querySelector('details[data-psh-menu="scheduling-timeline-options"][open]') || mobileViewMenuOpen || mobileMonthMenuOpen || mobileScheduleMenuOpen
       || mobileTrayClosing || railClosing || placementSaveInFlight || !!placementWaitingItem();
   }
   /* A background load changes only what changed. Nothing differs: no DOM
