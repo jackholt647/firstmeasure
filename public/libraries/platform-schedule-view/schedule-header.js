@@ -89,21 +89,21 @@
     /* A host's dropdown of its own settings (menuHtml): headed sections of checkable rows, and a row for a control. */
     .psh-menu>summary.active{border-color:color-mix(in srgb,var(--primary,#d93025) 40%,#fff);color:var(--primary-readable,var(--primary,#d93025))}
     .psh-menu.left>.psh-pop{right:auto;left:0}
-    .psh-pop-head{padding:8px 10px 3px;color:#667085;font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+    .psh-pop-head{padding:8px 10px 3px;color:var(--fm-text-3,#667085);font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
     .psh-pop-head:first-child{padding-top:4px}
-    .psh-pop>button>.fas:not(.fa-check){width:14px;text-align:center;color:#667085}
-    .psh-pop>button[aria-checked="true"]{color:#101828}
+    .psh-pop>button>.fas:not(.fa-check){width:14px;text-align:center;color:var(--fm-text-3,#667085)}
+    .psh-pop>button[aria-checked="true"]{color:var(--fm-text,#101828)}
     .psh-check.radio{border-radius:50%}
     .psh-pop-row{display:flex;align-items:center;gap:8px;min-height:36px;padding:0 10px}
     .psh-pop-row .psh-zoom{flex:1}
     /* The timeline's zoom (zoomHtml): a slider and Fit, beside the title. */
-    .psh-zoom{display:inline-flex;align-items:center;gap:8px;flex:none;height:32px;padding:0 3px 0 10px;border:1px solid rgba(15,23,42,.12);border-radius:9px;background:#fff;color:#667085}
+    .psh-zoom{display:inline-flex;align-items:center;gap:8px;flex:none;height:32px;padding:0 3px 0 10px;border:1px solid var(--fm-border,rgba(15,23,42,.12));border-radius:9px;background:var(--fm-surface,#fff);color:var(--fm-text-3,#667085)}
     .psh-zoom>i{font-size:12px}
     .psh-zoom-slider{width:120px;min-width:0;margin:0;accent-color:var(--primary,#d93025);cursor:pointer}
     .psh-pop-row .psh-zoom-slider{flex:1;width:auto}
-    .psh-zoom-fit{display:inline-flex;align-items:center;height:26px;padding:0 9px;border:0;border-radius:7px;background:transparent;color:#475467;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
-    .psh-zoom-fit:hover{background:#f2f4f7;color:#101828}
-    .psh-zoom-fit[aria-pressed="true"]{background:color-mix(in srgb,var(--primary,#d93025) 10%,#fff);color:var(--primary-readable,var(--primary,#d93025))}
+    .psh-zoom-fit{display:inline-flex;align-items:center;height:26px;padding:0 9px;border:0;border-radius:7px;background:transparent;color:var(--fm-text-2,#475467);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+    .psh-zoom-fit:hover{background:var(--fm-hover,#f2f4f7);color:var(--fm-text,#101828)}
+    .psh-zoom-fit[aria-pressed="true"]{background:color-mix(in srgb,var(--primary,#d93025) 10%,var(--fm-surface,#fff));color:var(--primary-readable,var(--primary,#d93025))}
     .psh-zoom :is(input,button):focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
     /* The header narrows with its pane (a docked assistant, a project window): words give way to short forms, then to icons. */
     @container psh (max-width:1180px){.psh-view-long{display:none}.psh-view-short{display:inline}}
@@ -114,6 +114,7 @@
     .psh-phone-tools{display:inline-flex;align-items:center;gap:2px;flex:none}
     .psh-phone-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;border:0;border-radius:8px;background:transparent;color:#344054;font:inherit;font-size:14px;cursor:pointer;-webkit-tap-highlight-color:transparent}
     .psh-menu>summary.psh-phone-btn{width:34px;height:34px;min-width:34px;padding:0;border:0;border-radius:8px;background:transparent;font-size:14px}
+    .psh-menu[open]>summary.psh-phone-btn{background:var(--fm-hover,#f2f4f7)}
     .psh-phone-tools .psh-pop{position:fixed;top:auto;right:8px;left:8px;margin-top:6px;min-width:0;max-width:420px;margin-left:auto}
     .psh-phone-btn.active,.psh-phone-btn[aria-pressed="true"]{background:color-mix(in srgb,var(--primary,#d93025) 10%,#fff);color:var(--primary-readable,var(--primary,#d93025))}
     .psh-phone-new{position:relative;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;margin-left:2px;border:0;border-radius:9px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:14px;cursor:pointer}
