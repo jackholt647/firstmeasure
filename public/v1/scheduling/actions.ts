@@ -368,8 +368,10 @@ async function describe(ctx: PlatformAuthContext, item: ScheduleAction, type: Sc
   const who = item.audience.kind === "view" ? `the rows of ${await readView(ctx, item.audience.view_id).then((view) => `the view “${view.name}”`).catch(() => "a view")}`
     : item.audience.kind === "project" ? "this lead" : "";
   const what = type.action === "text" ? "Texts" : type.action === "email" ? "Emails" : type.action === "todo" ? "Adds a to-do for each of" : "Reminds whoever planned it to publish this post";
-  const when = item.repeat ? `Every ${item.repeat.interval > 1 ? `${item.repeat.interval} ` : ""}${{ daily: "day", weekly: "week", monthly: "month", yearly: "year" }[item.repeat.frequency]}${item.repeat.interval > 1 ? "s" : ""}, from ${startAt.slice(0, 10)}` : `On ${startAt.slice(0, 10)}`;
-  return `${what}${who ? ` ${who}` : ""}. ${when}.`;
+  // No date: the event says when, and it can be moved anywhere without this going stale.
+  void startAt;
+  const when = item.repeat ? ` Every ${item.repeat.interval > 1 ? `${item.repeat.interval} ` : ""}${{ daily: "day", weekly: "week", monthly: "month", yearly: "year" }[item.repeat.frequency]}${item.repeat.interval > 1 ? "s" : ""}.` : "";
+  return `${what}${who ? ` ${who}` : ""}.${when}`;
 }
 
 // ---- Reads --------------------------------------------------------------------------------------------------------
