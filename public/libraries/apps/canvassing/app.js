@@ -43,6 +43,7 @@
   const CAMERA_KEY = 'fm_canvassing_camera_v1';
   const TRAY_KEY = 'fm_canvassing_tray_v1';
   const GROUPS_KEY = 'fm_canvassing_groups_v1';
+  const HIDDEN_TERRITORIES_KEY = 'fm_canvassing_hidden_territories_v1';
   const AVATAR_COLORS = ['#2563eb', '#16a34a', '#d97706', '#7c3aed', '#0891b2', '#db2777', '#4f46e5', '#059669'];
 
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -125,6 +126,7 @@
       teamSince: 'today', teamRows: null, teamLoading: false, teamSeq: 0, allLists: null, assigneeNames: null,
       hotId: '', cameraTimer: 0, draft: null
     };
+    S.hiddenTerritories = new Set((readStore(`${HIDDEN_TERRITORIES_KEY}:${S.org}:${S.branch}`, []) || []).map(String));
     let markReady = () => {};
     S.ready = new Promise((resolve) => { markReady = resolve; });
     const root = document.createElement('div');
@@ -234,6 +236,7 @@
       if (!ok) { status((globalThis.PlatformLanguage?.text("canvassing","m_6de59f6f988872","The map could not load. Check your connection and try again.") ?? "The map could not load. Check your connection and try again.")); return; }
       setStatus('');
       S.map.setOutcomes(S.outcomes);
+      S.map.setHiddenTerritories(S.hiddenTerritories);
       S.map.map().addListener('dragstart', () => setFollowing(false));
       syncInsets();
       bindSearch($('[data-cv-search]'));
@@ -1609,9 +1612,22 @@
           territories: S.territories,
           onNew: () => startDrawing(null),
           onEdit: (id) => { const t = S.territories.find((x) => String(x.id) === String(id)); if (t) openTerritoryEditor(t); },
-          onFocus: (id) => { const t = S.territories.find((x) => String(x.id) === String(id)); if (t) S.map.fitPoints((t.polygon || []).map(([lat, lng]) => ({ lat, lng }))); }
+          onFocus: (id) => { const t = S.territories.find((x) => String(x.id) === String(id)); if (t) S.map.fitPoints((t.polygon || []).map(([lat, lng]) => ({ lat, lng }))); },
+          isHidden: (id) => S.hiddenTerritories.has(String(id)),
+          onToggleVisible: (id) => toggleTerritoryVisible(id)
         })
       });
+    }
+
+    /** Shows or hides one territory's outline on this device only (GP-655): kept per organization and branch in
+     * browser storage, never sent to the server. Answers whether it is now hidden. */
+    function hiddenTerritoriesKey(){ return `${HIDDEN_TERRITORIES_KEY}:${S.org}:${S.branch}`; }
+    function toggleTerritoryVisible(id){
+      const key = String(id);
+      if (S.hiddenTerritories.has(key)) S.hiddenTerritories.delete(key); else S.hiddenTerritories.add(key);
+      writeStore(hiddenTerritoriesKey(), [...S.hiddenTerritories]);
+      S.map?.setHiddenTerritories?.(S.hiddenTerritories);
+      return S.hiddenTerritories.has(key);
     }
 
     function openTerritoryEditor(territory){
