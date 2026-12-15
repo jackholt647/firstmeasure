@@ -249,7 +249,7 @@
 .cv-swatch-pick input:checked+span{box-shadow:0 0 0 2px var(--fm-surface,#fff),0 0 0 4px var(--fm-text,#101828)}
 .cv-swatch-pick input:focus-visible+span{outline:2px solid var(--primary,#d93025);outline-offset:4px}
 .cv-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.cv-draw-bar{position:absolute;z-index:5;left:50%;bottom:24px;transform:translateX(-50%);width:min(520px,calc(100% - 24px));display:flex;flex-direction:column;gap:10px;padding:12px 14px;border-radius:14px;background:var(--fm-elevated,#fff);box-shadow:var(--fm-shadow-lg,0 18px 50px rgba(16,24,40,.18))}
+.cv-draw-bar{position:absolute;z-index:5;left:50%;bottom:24px;width:min(520px,calc(100% - 24px));display:flex;flex-direction:column;gap:10px;padding:12px 14px;border-radius:14px;background:var(--fm-elevated,#fff);box-shadow:var(--fm-shadow-lg,0 18px 50px rgba(16,24,40,.18))}
 .cv-draw-bar[hidden]{display:none}
 .cv-draw-text{font-weight:650}
 .cv-app.is-drawing .cv-locate,.cv-app.is-drawing .cv-today-float{display:none!important}
@@ -308,7 +308,7 @@
 .cv-draft-hint{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025));font-weight:800}
 
 /* Bars over the map: the door-knocking list and the territory outline, centred in what the tray and panel leave */
-.cv-dl-bar,.cv-draw-bar{position:absolute;z-index:4;left:calc(var(--cv-left) + (100% - var(--cv-left) - var(--cv-right)) / 2);bottom:24px;transform:translateX(-50%);width:min(520px,calc(100% - var(--cv-left) - var(--cv-right) - 24px));box-sizing:border-box;display:flex;flex-direction:column;gap:8px;padding:10px 10px 10px 14px;border-radius:16px;animation:cv-rise .3s ease both;transition:left .34s var(--cv-ease),width .34s var(--cv-ease)}
+.cv-dl-bar,.cv-draw-bar{position:absolute;z-index:4;left:calc(var(--cv-left) + (100% - var(--cv-left) - var(--cv-right)) / 2);bottom:24px;translate:-50% 0;width:min(520px,calc(100% - var(--cv-left) - var(--cv-right) - 24px));box-sizing:border-box;display:flex;flex-direction:column;gap:8px;padding:10px 10px 10px 14px;border-radius:16px;animation:cv-rise .3s ease both;transition:left .34s var(--cv-ease),width .34s var(--cv-ease)}
 .cv-dl-bar[hidden],.cv-draw-bar[hidden]{display:none}
 .cv-dl-bar-row{display:flex;align-items:center;gap:10px;min-width:0}
 .cv-dl-bar-icon{flex:none;width:34px;height:34px;display:grid!important;place-items:center;border-radius:11px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:14px}
@@ -359,7 +359,7 @@
   .cv-panel.is-inline .cv-outcomes{grid-template-columns:repeat(3,minmax(0,1fr))}
   .cv-panel.is-inline .cv-outcome{min-height:64px}
   .cv-panel.is-open{transform:none}
-  .cv-dl-bar,.cv-draw-bar{left:10px;right:10px;width:auto;transform:none;bottom:calc(74px + var(--fm-window-safe-bottom,0px));padding:8px 8px 8px 12px;background:var(--fm-surface,#fff)}
+  .cv-dl-bar,.cv-draw-bar{left:10px;right:10px;width:auto;translate:none;bottom:calc(74px + var(--fm-window-safe-bottom,0px));padding:8px 8px 8px 12px;background:var(--fm-surface,#fff)}
   .cv-draw-bar{bottom:calc(12px + var(--fm-window-safe-bottom,0px))}
   .cv-app.in-list .cv-locate{bottom:calc(156px + var(--fm-window-safe-bottom,0px))}
   .cv-status{background:var(--fm-surface,#fff);top:66px}
@@ -368,3 +368,7 @@
 @media (prefers-reduced-motion: reduce){
   .cv-app *,.cv-app *::before,.cv-app *::after{animation:none!important;transition:none!important}
 }
+
+/* A dropped pin whose address already has a door elsewhere (GP-640): offered, never merged into. */
+.cv-draft-same{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:999px;padding:3px 10px;background:color-mix(in srgb,var(--primary,#2563eb) 10%,transparent);color:var(--primary-readable,var(--primary,#2563eb));font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+.cv-draft-same:hover{background:color-mix(in srgb,var(--primary,#2563eb) 18%,transparent)}

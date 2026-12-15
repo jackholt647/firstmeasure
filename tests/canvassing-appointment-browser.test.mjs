@@ -20,6 +20,7 @@ const STUB = `
     async request(url, options = {}) {
       const path = new URL(url).pathname + new URL(url).search;
       window.__calls.push([options.method || 'GET', path, options.body || null]);
+      if (path === '/v1/canvassing/organizations/org_test/doors') return { ok: true, door: { id: 'door_new', lat: options.body.door.lat, lng: options.body.door.lng, knock_count: 0 }, created: true };
       if (path.endsWith('/promote')) return { ok: true, door: { id: 'door_1', project_id: 'project_door_1' }, project: { id: 'project_door_1' }, duplicate: false };
       if (path.startsWith('/v1/platform/organizations/org_test/projects/')) return { ok: true, document: { id: 'project_door_1', data: { events: window.__events.map(id => ({ id })) } } };
       if (path.endsWith('/knocks')) return { ok: true, door: { id: options.body.door_id, outcome_id: options.body.outcome_id, knock_count: 2 }, knock: { id: 'knock_1', event_id: options.body.event_id }, duplicate: false };
@@ -93,6 +94,18 @@ test('setAppointment: promote, book in the dialog, then record the knock with th
     // A door made without a connection has no server id yet: no appointment until it is saved.
     const local = await page.evaluate(() => window.FirstMateCanvassing.setAppointment({ id: 'door_local_k1' }).then(() => 'ok', error => error.message));
     assert.match(local, /not saved yet/);
+
+    // A door tapped on the map and never knocked (GP-640): saved where it was tapped, then promoted and booked.
+    const fresh = await page.evaluate(async () => {
+      window.__calls = []; window.__book = 'event'; const saved = [];
+      const answer = await window.FirstMateCanvassing.setAppointment({ lat: 47.69, lng: -122.37, address: '9255 Mary Ave NW', draft: true }, { onDoorSaved: (door) => saved.push(door.id) });
+      return { answer, saved, calls: window.__calls.filter(([method]) => method === 'POST') };
+    });
+    assert.deepEqual(fresh.saved, ['door_new']);
+    assert.deepEqual(fresh.calls[0], ['POST', '/v1/canvassing/organizations/org_test/doors', { branch_id: 'default', door: { lat: 47.69, lng: -122.37, address: '9255 Mary Ave NW', place_id: undefined } }]);
+    assert.equal(fresh.calls[1][1], '/v1/canvassing/organizations/org_test/doors/door_new/promote');
+    assert.equal(fresh.calls[2][2].door_id, 'door_new');
+    assert.equal(fresh.answer.booked, true);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

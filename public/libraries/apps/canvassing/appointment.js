@@ -4,6 +4,8 @@
  *   const answer = await FirstMateCanvassing.setAppointment(door, { outcome, branchId, device, note, orgId });
  *   // { booked: true, event_id, project_id, door, knock } or { booked: false }
  *
+ * 0. A door with no id yet (tapped on the map, never knocked) is saved where it was tapped (POST .../doors), and
+ *    `onDoorSaved(door)` is told.
  * 1. The door becomes a lead if it is not one yet (POST .../doors/:id/promote with force: true, one lead per door).
  * 2. The platform's New appointment dialog opens for that project, locked to it (FirstMateBooking.open, the
  *    appointments domain: the dialog offers the types, finds the times and books; nothing here computes a slot or
@@ -83,13 +85,26 @@
   }
 
   async function run(door, options){
-    const doorId = clean(door?.id);
-    if (!doorId || doorId.startsWith('door_local_')) throw new Error('This door is not saved yet. Set the appointment once you are back online.');
+    if (clean(door?.id).startsWith('door_local_')) throw new Error('This door is not saved yet. Set the appointment once you are back online.');
     const orgId = orgIdOf(options);
     if (!orgId) throw new Error('Canvassing is unavailable in this session.');
     const branchId = clean(options.branchId || door.branch_id) || 'default';
     const base = canvassingBase(orgId);
     const [outcome, Booking] = await Promise.all([appointmentOutcome(orgId, branchId, options.outcome), ensureBooking()]);
+
+    // 0. A door tapped on the map is saved first, where it was tapped (POST .../doors finds the door already at that
+    //    spot or makes it): the appointment needs its lead.
+    let doorId = clean(door?.id);
+    if (!doorId) {
+      if (!Number.isFinite(Number(door?.lat)) || !Number.isFinite(Number(door?.lng))) throw new Error('This door has no place on the map.');
+      const made = await api().request(`${base}/doors`, { method: 'POST', body: {
+        branch_id: branchId, door: { lat: Number(door.lat), lng: Number(door.lng), address: clean(door.address) || undefined, place_id: clean(door.place_id) || undefined }
+      } });
+      doorId = clean(made?.door?.id);
+      if (!doorId) throw new Error('The door could not be saved.');
+      door = made.door;
+      options.onDoorSaved?.(made.door);
+    }
 
     // 1. The door's lead.
     let projectId = clean(door.project_id);

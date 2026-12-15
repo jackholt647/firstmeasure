@@ -190,6 +190,40 @@ test("a knock finds or makes one door per address, and a replayed knock is one k
   assert.equal(noKey.statusCode, 400);
 });
 
+test("a door stays where it was tapped: the same address further than a house away is another door (GP-640)", async () => {
+  const client = createSessionClient();
+  const { orgId } = await register(client);
+  const base = `/v1/canvassing/organizations/${orgId}`;
+  const here = { lat: 47.69, lng: -122.37, address: "9221 Mary Ave NW, Seattle", place_id: "geo_9221" };
+  const first = await client.request("POST", `${base}/knocks`, { door: here, outcome_id: "not_home", idempotency_key: "gp640-a" });
+  // The neighbour's house (about 30 m north) looked up to the same address and place: its own door, at its own spot.
+  const north = { ...here, lat: 47.69027 };
+  const neighbour = await client.request("POST", `${base}/knocks`, { door: north, outcome_id: "not_interested", idempotency_key: "gp640-b" });
+  assert.notEqual(neighbour.door.id, first.door.id);
+  assert.equal(neighbour.door.lat, north.lat, "the new door is where it was tapped");
+  const again = await client.request("GET", `${base}/doors/${first.door.id}`);
+  assert.equal(again.door.lat, here.lat, "the first door did not move");
+  assert.equal(again.door.knock_count, 1);
+  // A tap a few metres from a door with that address is the same door.
+  const near = await client.request("POST", `${base}/knocks`, { door: { ...here, lat: 47.69003 }, outcome_id: "follow_up", idempotency_key: "gp640-c" });
+  assert.equal(near.door.id, first.door.id);
+  assert.equal(near.door.knock_count, 2);
+
+  // Saving a door before an appointment (no knock): finds the door at the spot, or makes one there.
+  const found = await client.raw("POST", `${base}/doors`, { door: { ...here, lng: -122.37004 } });
+  assert.equal(found.statusCode, 200);
+  assert.equal(JSON.parse(found.body).door.id, first.door.id);
+  const made = await client.raw("POST", `${base}/doors`, { door: { lat: 47.6911, lng: -122.3702, address: "9301 Mary Ave NW, Seattle" } });
+  assert.equal(made.statusCode, 201);
+  const madeDoor = JSON.parse(made.body).door;
+  assert.equal(madeDoor.knock_count, 0);
+  assert.equal(madeDoor.lat, 47.6911);
+  const twice = await client.request("POST", `${base}/doors`, { door: { lat: 47.6911, lng: -122.3702, address: "9301 Mary Ave NW, Seattle" } });
+  assert.equal(twice.door.id, madeDoor.id);
+  assert.equal(twice.created, false);
+  assert.equal((await client.raw("POST", `${base}/doors`, { door: { lat: "x", lng: 1 } })).statusCode, 400);
+});
+
 test("a door becomes one lead through receiveLead, and the server owns the door's project", async () => {
   const client = createSessionClient();
   const { orgId } = await register(client);

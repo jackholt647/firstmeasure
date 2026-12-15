@@ -1,7 +1,7 @@
 {
   "summary": {
     "routes": {
-      "total": 2338,
+      "total": 2339,
       "by_kind": {
         "any:login_only": 207,
         "any:login_only+handler_checks": 480,
@@ -15,7 +15,7 @@
         "app(documents.studio|portal.documents|portal.proposals|project.docs|project.documents|project.proposal):permission": 72,
         "app(portal.assistant):login_only": 1,
         "app(portal.canvassing):login_only": 1,
-        "app(portal.canvassing):login_only+handler_checks": 11,
+        "app(portal.canvassing):login_only+handler_checks": 12,
         "app(portal.canvassing):permission": 1,
         "app(portal.canvassing|portal.crm|portal.viewer):login_only+handler_checks": 8,
         "app(portal.company_settings):login_only": 1,
@@ -1390,6 +1390,7 @@
     "POST /v1/calls/organizations/:orgId/rooms/:roomId/signals": {"file":"calls/api.ts","gates":[{"app":"any","capability":"calls.rooms","csrf":true}],"kind":"any:login_only"},
     "POST /v1/canvassing/organizations/:orgId/door-lists": {"file":"canvassing/api.ts","gates":[{"app":"portal.canvassing|portal.crm|portal.viewer","csrf":true}],"checks":["hasPermission(manage_canvassing)","hasPermission(manage_company_settings)","hasPermission(manage_company_user_permissions)","hasPermission(dynamic)"],"kind":"app(portal.canvassing|portal.crm|portal.viewer):login_only+handler_checks"},
     "POST /v1/canvassing/organizations/:orgId/door-lists/:listId/entries": {"file":"canvassing/api.ts","gates":[{"app":"portal.canvassing|portal.crm|portal.viewer","csrf":true}],"checks":["hasPermission(manage_canvassing)","hasPermission(manage_company_settings)","hasPermission(manage_company_user_permissions)","hasPermission(dynamic)"],"kind":"app(portal.canvassing|portal.crm|portal.viewer):login_only+handler_checks"},
+    "POST /v1/canvassing/organizations/:orgId/doors": {"file":"canvassing/api.ts","gates":[{"app":"portal.canvassing","csrf":true}],"checks":["hasPermission(manage_company_settings)","hasPermission(manage_company_user_permissions)","hasPermission(dynamic)"],"kind":"app(portal.canvassing):login_only+handler_checks"},
     "POST /v1/canvassing/organizations/:orgId/doors/:doorId/promote": {"file":"canvassing/api.ts","gates":[{"app":"portal.canvassing","csrf":true}],"checks":["hasPermission(manage_company_settings)","hasPermission(manage_company_user_permissions)","hasPermission(dynamic)"],"kind":"app(portal.canvassing):login_only+handler_checks"},
     "POST /v1/canvassing/organizations/:orgId/knocks": {"file":"canvassing/api.ts","gates":[{"app":"portal.canvassing","csrf":true}],"checks":["hasPermission(manage_company_settings)","hasPermission(manage_company_user_permissions)","hasPermission(dynamic)"],"kind":"app(portal.canvassing):login_only+handler_checks"},
     "POST /v1/canvassing/organizations/:orgId/territories": {"file":"canvassing/api.ts","gates":[{"app":"portal.canvassing","csrf":true}],"checks":["hasPermission(manage_canvassing)"],"kind":"app(portal.canvassing):login_only+handler_checks"},
