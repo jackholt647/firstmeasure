@@ -801,6 +801,9 @@ test('the pipeline boards: sources fit, colours, Pipeline alone fills and stacks
       if (n === 3) assert.equal(s.rows, 3, 'three sources: three rows');
       if (n === 15) {
         assert.ok(s.groups + s.more > 0, `fifteen sources fold into groups or "+N more": ${JSON.stringify(s)}`);
+        // An overflow row leads with "+N more" (N its sources), never with a source's name.
+        const folded = await page.locator(`${TILE} .crm-ov-src.is-more .crm-ov-src-title, ${TILE} .crm-ov-src.is-group .crm-ov-src-title`).allInnerTexts();
+        assert.ok(folded.length && folded.every((t) => /^\+\d+ more( → .+)?$/.test(t.trim())), `overflow rows read "+N more": ${JSON.stringify(folded)}`);
         // A folded row's card lists each of its sources with its count and where it goes.
         await page.locator(`${TILE} .crm-ov-src.is-more, ${TILE} .crm-ov-src.is-group`).first().hover();
         await page.waitForSelector('.crm-ov-card .crm-ov-card-members li', { timeout: 5000 });

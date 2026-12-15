@@ -302,8 +302,8 @@ above stays. Nothing is per trade or per organization; it comes from the scopes,
   stands for it (or a source routes to new leads). Linked levels have none. Sources never make the widget scroll
   (Jack, 2026-12-15); while they do not fit the column's height, in this order:
   1. each goes to one line (icon, label, count; 28 px);
-  2. the largest stay one per row at the top and the rest are grouped by route (same `to`, routed or by default) at
-     the bottom, one row and one arrow each ("Yelp, Nextdoor, Mailer · 64");
+  2. the largest stay one per row at the top and the rest are grouped by where they go (same `to`, routed or by default alike) at
+     the bottom, one row and one arrow each, read "+3 more → First call" (always "+N more" first, never a source's name; muted and dotted, a stacked icon, the lead total on the right);
   3. what is still left is one "+N more" row, with an arrow to each of its destinations.
   A group's or "+N more"'s card lists each source with its count and where it goes; a catalog source there (and its
   own card) offers Show these rows (`source_id`). The rows' counts always add up to the sources'. How many rows fit
