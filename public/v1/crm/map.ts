@@ -46,9 +46,12 @@ export type MapSource = {
   to: { kind: "stage" | "pipeline" | "new_leads"; id?: string };
   /** Whether a routing rule sends this source's leads (`to`), rather than routing's default. */
   routed: boolean;
-  /** A catalog source's routing, read and written as one automation (crm/source-routing.ts): `GET|PUT
-   * /v1/crm/organizations/:orgId/sources/:source_id/routing`; `rule_id` is the rule that decides its leads now ("" = the default). */
+  /** A catalog or raw source's routing, read and written as one automation (crm/source-routing.ts): `GET|PUT
+   * /v1/crm/organizations/:orgId/sources/:source_id/routing` (`source_id` is the board's id, `raw:<kind>` for a raw
+   * source; encode it in the path); `rule_id` is the rule that decides its leads now ("" = the default). */
   routing_ref?: { source_id: string; rule_id: string };
+  /** The `other` board only: the boards folded into it, each with its own routing ref. */
+  members?: { id: string; kind: "catalog" | "raw" | "none"; label: string; count: number; routing_ref?: { source_id: string; rule_id: string } }[];
   refs: string[]; automation_list: MapAutomation[];
 };
 /** An end of the pipeline. Counts for won, lost and cancelled are the last `window_days`, like the Lost lane. */
@@ -431,7 +434,7 @@ function sourceBoards(templateId: string, stages: JsonObject[], column: (id: str
       : [...found.labels].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] || humanize(found.key);
     boards.push({
       id, kind: found.kind, label, channel: source?.channel || "", count: found.count, to, routed: !!rule,
-      ...(found.kind === "catalog" ? { routing_ref: { source_id: id, rule_id: rule?.id || "" } } : {}),
+      ...(found.kind === "catalog" || found.kind === "raw" ? { routing_ref: { source_id: id, rule_id: rule?.id || "" } } : {}),
       refs: input.automationsVisible ? deciding.map(entry => entry.ref) : [],
       // The routing entry is the arrow from the board (it only starts a pipeline or leaves a new lead): refs only.
       automation_list: []
@@ -442,7 +445,8 @@ function sourceBoards(templateId: string, stages: JsonObject[], column: (id: str
   if (boards.length <= MAX_SOURCES) return boards;
   const kept = boards.slice(0, MAX_SOURCES - 1), folded = boards.slice(MAX_SOURCES - 1);
   return [...kept, { id: "other", kind: "other", label: "Other", channel: "", count: folded.reduce((sum, board) => sum + board.count, 0),
-    to: fallback, routed: false, refs: [], automation_list: [] }];
+    to: fallback, routed: false, refs: [], automation_list: [],
+    members: folded.map((board) => ({ id: board.id, kind: board.kind as "catalog" | "raw" | "none", label: board.label, count: board.count, ...(board.routing_ref ? { routing_ref: board.routing_ref } : {}) })) }];
 }
 
 /** A hand-off takes its pipeline's colour and icon; won, lost and cancelled name their meaning, drawn by the overview. */

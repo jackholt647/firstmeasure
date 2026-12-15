@@ -9,6 +9,10 @@ import type { JsonObject } from "../platform/storage.js";
 // alone. A rule whose only source clause names this source is the source's own; one that also matches other sources
 // (or every source) is `shared`, and changing it for this source needs `split` (the source gets its own copy and the
 // shared rule stops matching it). Saved through `saveIntakeRouting`, so it keeps version history.
+//
+// A source is a catalog source (its id) or a kind of lead with no catalog source (`raw:<kind>`, the map's other
+// boards: Referral, Door knocking, ...). A raw source's own rule names `lead_source.kind` and an empty
+// `lead_source.source_id`, so it never catches a catalog source's leads.
 
 const text = (value: unknown) => String(value ?? "").trim();
 const object = (value: unknown): JsonObject => value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : {};
@@ -16,33 +20,55 @@ const list = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
 const SOURCE_FIELD = "lead_source.source_id";
 
 type Clause = { id?: string; field: string; operator: string; value: unknown };
+/** How a source's leads are told apart in a rule: the field and value that name it, and the clauses its own rule starts with. */
+type SourceKey = { id: string; raw: boolean; field: string; value: string; clauses: Clause[] };
+const RAW = "raw:";
+const KIND_FIELD = "lead_source.kind";
+export function sourceKey(sourceId: string): SourceKey {
+  if (sourceId.startsWith(RAW)) {
+    const kind = sourceId.slice(RAW.length);
+    return { id: sourceId, raw: true, field: KIND_FIELD, value: kind, clauses: [{ field: KIND_FIELD, operator: "equals", value: kind }, { field: SOURCE_FIELD, operator: "is_missing", value: "" }] };
+  }
+  return { id: sourceId, raw: false, field: SOURCE_FIELD, value: sourceId, clauses: [{ field: SOURCE_FIELD, operator: "equals", value: sourceId }] };
+}
+const humanize = (value: string) => { const words = value.replace(/[_-]+/g, " ").trim(); return words.charAt(0).toUpperCase() + words.slice(1); };
 type Then = { entry: "scope" | "unscoped"; template_id?: string; stage_id?: string };
 
-/** The source ids a clause on `lead_source.source_id` names, or null when it is not such a clause. */
-function sourceIds(clause: Clause): string[] | null {
-  if (clause.field !== SOURCE_FIELD || !["equals", "in"].includes(clause.operator)) return null;
+/** The values a clause on the source's field names (`equals`/`in`), or null when it is not such a clause. */
+function sourceIds(clause: Clause, field = SOURCE_FIELD): string[] | null {
+  if (clause.field !== field || !["equals", "in"].includes(clause.operator)) return null;
   const values = Array.isArray(clause.value) ? clause.value : String(clause.value ?? "").split(",");
   return values.map(text).filter(Boolean);
 }
 
 /** How a rule relates to a source: its own, shared with others (or every source), or not matching it at all. */
 function relation(rule: JsonObject, sourceId: string): { kind: "own" | "shared" | "none"; others: string[]; when: JsonObject | null } {
+  const key = sourceKey(sourceId);
   const formula = object(rule.formula);
   let clauses = list(formula.conditions).map((value) => object(value) as unknown as Clause);
   // The older spelling: dot-path equality conditions.
   if (!clauses.length) clauses = Object.entries(object(rule.conditions)).map(([field, value]) => ({ field, operator: Array.isArray(value) ? "in" : "equals", value }));
   const any = text(formula.match).toLowerCase() === "any";
-  const named = clauses.map(sourceIds);
+  const values = (clause: Clause) => (Array.isArray(clause.value) ? clause.value : String(clause.value ?? "").split(",")).map(text).filter(Boolean);
+  if (!any) {
+    // Clauses that rule this source out: it is excluded by name, or the rule is for leads with(out) a catalog source.
+    const out = clauses.some((clause) => (clause.field === key.field && ["not_equals", "not_in"].includes(clause.operator) && values(clause).includes(key.value))
+      || (clause.field === SOURCE_FIELD && (key.raw ? ["equals", "in", "is_present"].includes(clause.operator) : clause.operator === "is_missing")));
+    if (out) return { kind: "none", others: [], when: null };
+  }
+  // A raw source's marker (no catalog source) is part of naming it, not a condition.
+  if (key.raw) clauses = clauses.filter((clause) => !(clause.field === SOURCE_FIELD && clause.operator === "is_missing"));
+  const named = clauses.map((clause) => sourceIds(clause, key.field));
   const rest = clauses.filter((_clause, index) => named[index] === null).map(({ field, operator, value }) => ({ field, operator, value }));
   const when = rest.length ? { match: any ? "any" : "all", rules: rest } : null;
   const sources = named.filter((ids): ids is string[] => ids !== null);
   if (!sources.length) return { kind: "shared", others: ["*"], when };
   if (any) {
     // Either the source clause or the others: it always matches this source when it names it, and other leads too.
-    return sources.some((ids) => ids.includes(sourceId)) ? { kind: "shared", others: ["*"], when: null } : { kind: "none", others: [], when: null };
+    return sources.some((ids) => ids.includes(key.value)) ? { kind: "shared", others: ["*"], when: null } : { kind: "none", others: [], when: null };
   }
-  if (!sources.every((ids) => ids.includes(sourceId))) return { kind: "none", others: [], when: null };
-  const others = [...new Set(sources.flat())].filter((id) => id !== sourceId);
+  if (!sources.every((ids) => ids.includes(key.value))) return { kind: "none", others: [], when: null };
+  const others = [...new Set(sources.flat())].filter((id) => id !== key.value).map((id) => key.raw ? `${RAW}${id}` : id);
   return { kind: others.length ? "shared" : "own", others, when };
 }
 
@@ -52,16 +78,39 @@ const sameThen = (a: Then, b: Then) => a.entry === b.entry && text(a.template_id
 const stable = (value: unknown): string => Array.isArray(value) ? `[${value.map(stable).join(",")}]`
   : value && typeof value === "object" ? `{${Object.keys(value).sort().map((key) => `${key}:${stable((value as JsonObject)[key])}`).join(",")}}` : JSON.stringify(value ?? null);
 
+/** Recent leads of a kind with no catalog source (a raw source), newest first. */
+async function rawLeads(orgId: string, kind: string) {
+  const { crmProjectDocuments } = await import("./project-source.js");
+  return (await crmProjectDocuments(orgId)).map((document) => ({ id: document.id, data: object(document.data) })).filter((document) => {
+    const lead = object(document.data.lead_source);
+    return !text(lead.source_id) && (text(lead.kind) || text(document.data.source)) === kind;
+  });
+}
+
+/** A raw source as the catalog would give it: named by its leads' most common label, as the map names its board. */
+async function rawSource(orgId: string, key: SourceKey): Promise<JsonObject> {
+  const counts = new Map<string, number>();
+  for (const document of (await rawLeads(orgId, key.value)).slice(0, 200)) {
+    const label = text(object(document.data.lead_source).label);
+    if (label) counts.set(label, (counts.get(label) || 0) + 1);
+  }
+  const label = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] || humanize(key.value);
+  return { id: key.id, label, path_label: label, channel: "", raw: true };
+}
+
 async function context(orgId: string, sourceId: string) {
   const { readSourceCatalog, withPaths } = await import("./sources.js");
   const catalog = await readSourceCatalog(orgId);
-  const source = withPaths(catalog.sources).find((item) => text(item.id) === sourceId);
-  if (!source) throw notFound("crm_source_not_found", "That lead source is not in the catalog.");
+  const key = sourceKey(sourceId);
+  const source = key.raw ? await rawSource(orgId, key) : withPaths(catalog.sources).find((item) => text(item.id) === sourceId);
+  if (!source || (key.raw && !key.value)) throw notFound("crm_source_not_found", "That lead source is not in the catalog.");
   const { readIntakeRouting } = await import("../scopes/router.js");
   const routing = await readIntakeRouting(orgId, "default") as unknown as JsonObject;
   const { listScopeTemplates } = await import("../scopes/storage.js");
   const templates = (await listScopeTemplates(orgId, "default", { include_disabled: true }).catch(() => [])) as JsonObject[];
-  return { catalog, source: source as unknown as JsonObject, routing, templates, labels: new Map(withPaths(catalog.sources).map((item) => [text(item.id), text(item.path_label || item.label)])) };
+  const labels = new Map(withPaths(catalog.sources).map((item) => [text(item.id), text(item.path_label || item.label)]));
+  if (key.raw) labels.set(sourceId, text(source.label));
+  return { catalog, source: source as unknown as JsonObject, routing, templates, labels, key };
 }
 
 function destination(then: Then, templates: JsonObject[]) {
@@ -77,7 +126,7 @@ function destination(then: Then, templates: JsonObject[]) {
 /** Which `lead.received` organization rules run for a source's leads: a rule whose conditions name the source
  * (`lead_source.source_id`, `source_path` or `source_channel`) and match it is `this_source`; one that names no source
  * runs for `every_source`. Its other conditions stay in its words ("only if"). */
-export function sourceRuleMatch(conditions: unknown, source: { id: string; path: string; channel: string }, evaluate: (conditions: unknown, context: JsonObject) => boolean): "this_source" | "every_source" | "none" {
+export function sourceRuleMatch(conditions: unknown, source: { id: string; path: string; channel: string; kind?: string }, evaluate: (conditions: unknown, context: JsonObject) => boolean): "this_source" | "every_source" | "none" {
   const group = object(conditions);
   const grouped = Array.isArray(group.rules) || Array.isArray(group.conditions);
   const clauses = grouped ? [...list(group.rules), ...list(group.conditions)].map(object)
@@ -85,7 +134,7 @@ export function sourceRuleMatch(conditions: unknown, source: { id: string; path:
   const isSource = (clause: JsonObject) => /^lead_source\.source_(id|path|channel)$/.test(text(clause.field || clause.path));
   const named = clauses.filter(isSource);
   if (!named.length) return "every_source";
-  const context = { lead_source: { source_id: source.id, source_path: source.path, source_channel: source.channel } };
+  const context = { lead_source: { source_id: source.id, source_path: source.path, source_channel: source.channel, ...(source.kind ? { kind: source.kind } : {}) } };
   const any = grouped && text(group.match).toLowerCase() === "any";
   if (any) return named.some((clause) => evaluate({ match: "all", rules: [clause] }, context)) ? "this_source" : clauses.length > named.length ? "every_source" : "none";
   return evaluate({ match: "all", rules: named }, context) ? "this_source" : "none";
@@ -96,7 +145,9 @@ async function sourceRules(orgId: string, source: JsonObject) {
   const [{ readAutomationEntries }, { readAutomationRules }, { evaluateConditions }] = await Promise.all([import("../automations/inventory.js"), import("../work/rules.js"), import("../work/conditions.js")]);
   const [entries, { rules }] = await Promise.all([readAutomationEntries(orgId, "default"), readAutomationRules(orgId, "default")]);
   const byId = new Map(rules.map((rule) => [text(rule.id), rule as JsonObject]));
-  const at = { id: text(source.id), path: text(source.path_label || source.label), channel: text(source.channel) };
+  // A raw source's leads have no catalog source: a rule naming one never runs for them.
+  const raw = sourceKey(text(source.id));
+  const at = raw.raw ? { id: "", path: "", channel: "", kind: raw.value } : { id: text(source.id), path: text(source.path_label || source.label), channel: text(source.channel) };
   return entries.filter((entry) => entry.source === "org_rule" && entry.trigger.event === "lead.received").flatMap((entry) => {
     const rule = byId.get(text(entry.edit.rule_id));
     const match = sourceRuleMatch(rule?.conditions, at, (conditions, context) => evaluateConditions(conditions, context as never));
@@ -121,7 +172,7 @@ export async function readSourceRouting(orgId: string, sourceId: string) {
     const entry = {
       rule_id: text(rule.id), title: text(rule.title), ...(text(rule.description) ? { description: text(rule.description) } : {}), enabled: rule.enabled !== false,
       when: related.when, then: { ...then, template_name: where.template_name, stage_title: where.stage_title },
-      shared: related.kind === "shared", ...(related.kind === "shared" ? { other_sources: related.others.map((id) => id === "*" ? { id: "*", label: "Every source" } : { id, label: labels.get(id) || id }) } : {}),
+      shared: related.kind === "shared", ...(related.kind === "shared" ? { other_sources: related.others.map((id) => id === "*" ? { id: "*", label: "Every source" } : { id, label: labels.get(id) || (id.startsWith(RAW) ? humanize(id.slice(RAW.length)) : id) }) } : {}),
       english: `${related.when ? `If ${conditionWords(related.when)}, it` : "It"} ${where.words}.`
     };
     // The source's own rule with no other condition is its default; rules after it never run for this source.
@@ -166,7 +217,8 @@ export const sourceRoutingInputSchema = z.object({
 export type SourceRoutingInput = z.infer<typeof sourceRoutingInputSchema>;
 
 /** Checks a draft (for the save and the assistant's fill): conditions in the contract, pipelines and stages that exist. */
-export async function checkSourceRouting(orgId: string, input: SourceRoutingInput) {
+export async function checkSourceRouting(orgId: string, input: SourceRoutingInput, sourceId = "") {
+  const key = sourceKey(sourceId);
   const { validateConditions } = await import("../work/conditions.js");
   const { listScopeTemplates } = await import("../scopes/storage.js");
   const templates = (await listScopeTemplates(orgId, "default", { include_disabled: true }).catch(() => [])) as JsonObject[];
@@ -181,7 +233,7 @@ export async function checkSourceRouting(orgId: string, input: SourceRoutingInpu
     if (branch.when) {
       errors.push(...validateConditions(branch.when, `branches[${index}].when`));
       if (branch.when.match === "any" && branch.when.rules.length > 1) errors.push(`branches[${index}].when: routing joins a source's conditions with "all"; split an "any" into one branch per condition.`);
-      if (branch.when.rules.some((rule) => rule.field === SOURCE_FIELD)) errors.push(`branches[${index}].when: the source is already this one; leave ${SOURCE_FIELD} out.`);
+      for (const field of new Set([SOURCE_FIELD, key.field])) if (branch.when.rules.some((rule) => rule.field === field)) errors.push(`branches[${index}].when: the source is already this one; leave ${field} out.`);
     }
     checkThen(branch.then, `branches[${index}]`);
   });
@@ -193,9 +245,9 @@ export async function checkSourceRouting(orgId: string, input: SourceRoutingInpu
 export async function saveSourceRouting(ctx: PlatformAuthContext, sourceId: string, value: unknown) {
   const orgId = ctx.orgId;
   const input = sourceRoutingInputSchema.parse(value);
-  const { routing } = await context(orgId, sourceId);
+  const { routing, key } = await context(orgId, sourceId);
   if (Number(routing.revision || 0) !== input.expected_revision) throw conflict("routing_changed", "Lead routing changed since it was read. Reload it.", { revision: Number(routing.revision || 0) });
-  const errors = await checkSourceRouting(orgId, input);
+  const errors = await checkSourceRouting(orgId, input, sourceId);
   if (errors.length) throw badRequest("source_routing_invalid", errors[0]!, { errors });
 
   const rules = list(routing.rules).map((rule) => structuredClone(object(rule)));
@@ -208,12 +260,12 @@ export async function saveSourceRouting(ctx: PlatformAuthContext, sourceId: stri
     read.set(text(rule.id), rule);
     if (rel.kind === "own" && !rel.when && rule.enabled !== false) break;
   }
-  const sourceClause = { field: SOURCE_FIELD, operator: "equals", value: sourceId };
+  const sourceClauses = key.clauses;
   const taken = new Set(rules.map((rule) => text(rule.id)));
   const newId = (base: string) => { let id = base.replace(/[^a-z0-9_]+/gi, "_").slice(0, 80) || "source_rule"; while (taken.has(id)) id = `${id}_1`; taken.add(id); return id; };
   const ownRule = (branch: { rule_id?: string; title?: string; description?: string; enabled?: boolean; when?: z.infer<typeof whenSchema>; then: z.infer<typeof thenSchema> }, id: string) => ({
     id, enabled: branch.enabled !== false, title: text(branch.title) || `Leads from this source`, ...(text(branch.description) ? { description: text(branch.description) } : {}),
-    formula: { match: "all", conditions: [sourceClause, ...list(branch.when?.rules).map((rule) => ({ field: text(object(rule).field), operator: text(object(rule).operator), value: object(rule).value ?? "" }))] },
+    formula: { match: "all", conditions: [...sourceClauses, ...list(branch.when?.rules).map((rule) => ({ field: text(object(rule).field), operator: text(object(rule).operator), value: object(rule).value ?? "" }))] },
     entry: branch.then.entry, ...(branch.then.entry === "scope" ? { template_id: text(branch.then.template_id), ...(text(branch.then.stage_id) ? { stage_id: text(branch.then.stage_id) } : {}) } : {})
   });
 
@@ -236,10 +288,10 @@ export async function saveSourceRouting(ctx: PlatformAuthContext, sourceId: stri
       if (unchanged) { keptShared.add(id); anchor = id; continue; }
       if (!splits(id)) throw conflict("routing_rule_shared", `“${text(current.title) || id}” also routes other sources. Save with split to give this source its own copy.`, { rule_id: id });
       excludeFrom.add(id);
-      place(ownRule(branch, newId(`${id}_${sourceId}`)));
+      place(ownRule(branch, newId(`${id}_${sourceId.replace(RAW, "")}`)));
       continue;
     }
-    place(ownRule(branch, current ? id : newId(`${sourceId}_route`)));
+    place(ownRule(branch, current ? id : newId(`${sourceId.replace(RAW, "")}_route`)));
   }
   for (const id of sharedIds) if (!keptShared.has(id) && !excludeFrom.has(id)) {
     if (!splits(id)) throw conflict("routing_rule_shared", `“${text(read.get(id)!.title) || id}” also routes other sources. Save with split to stop it routing this one.`, { rule_id: id });
@@ -247,7 +299,7 @@ export async function saveSourceRouting(ctx: PlatformAuthContext, sourceId: stri
   }
   // The source's own default keeps its rule's id and words.
   const ownDefault = [...read.values()].find((rule) => related.get(text(rule.id))!.kind === "own" && !related.get(text(rule.id))!.when);
-  if (input.default) place(ownRule({ title: text(ownDefault?.title) || "Other leads from this source", description: text(ownDefault?.description) || undefined, enabled: true, then: input.default.then }, text(ownDefault?.id) || newId(`${sourceId}_default`)));
+  if (input.default) place(ownRule({ title: text(ownDefault?.title) || "Other leads from this source", description: text(ownDefault?.description) || undefined, enabled: true, then: input.default.then }, text(ownDefault?.id) || newId(`${sourceId.replace(RAW, "")}_default`)));
 
   // Take this source out of the shared rules it no longer follows.
   for (const id of excludeFrom) {
@@ -260,11 +312,11 @@ export async function saveSourceRouting(ctx: PlatformAuthContext, sourceId: stri
     const next = object(rule.formula);
     if (text(next.match).toLowerCase() === "any") throw badRequest("routing_split_any", `“${text(rule.title) || id}” matches any of its conditions, so it cannot leave out one source. Change it in Settings › Lead routing.`, { rule_id: id });
     const clauses = list(next.conditions).map(object);
-    const named = clauses.find((clause) => sourceIds(clause as unknown as Clause)?.includes(sourceId));
+    const named = clauses.find((clause) => sourceIds(clause as unknown as Clause, key.field)?.includes(key.value));
     if (named) {
-      const remaining = sourceIds(named as unknown as Clause)!.filter((item) => item !== sourceId);
+      const remaining = sourceIds(named as unknown as Clause, key.field)!.filter((item) => item !== key.value);
       Object.assign(named, { operator: "in", value: remaining });
-    } else clauses.push({ field: SOURCE_FIELD, operator: "not_equals", value: sourceId });
+    } else clauses.push({ field: key.field, operator: "not_equals", value: key.value });
     rule.formula = { ...next, conditions: clauses };
   }
 
@@ -288,10 +340,10 @@ export async function saveSourceRouting(ctx: PlatformAuthContext, sourceId: stri
 
 /** What leads from this source carry, so conditions can be built from real fields, with samples from recent leads. */
 export async function sourceFields(orgId: string, sourceId: string) {
-  const { source } = await context(orgId, sourceId);
+  const { source, key } = await context(orgId, sourceId);
   const { crmProjectDocuments } = await import("./project-source.js");
-  const recent = (await crmProjectDocuments(orgId)).map((document) => ({ id: document.id, data: object(document.data) }))
-    .filter((document) => text(object(document.data.lead_source).source_id) === sourceId).slice(0, 25);
+  const recent = (key.raw ? await rawLeads(orgId, key.value) : (await crmProjectDocuments(orgId)).map((document) => ({ id: document.id, data: object(document.data) }))
+    .filter((document) => text(object(document.data.lead_source).source_id) === sourceId)).slice(0, 25);
   const samples = new Map<string, Set<string>>();
   const note = (key: string, value: unknown) => {
     if (value === undefined || value === null || value === "" || typeof value === "object") return;

@@ -43,7 +43,7 @@ export const sourceRoutingTools: AgentTool[] = [{
     const current = await readSourceRouting(run.ctx.orgId, sourceId);
     const parsed = sourceRoutingInputSchema.safeParse({ branches: args.branches, default: args.default ?? null, ...(args.split === true ? { split: true } : {}), expected_revision: current.revision });
     if (!parsed.success) return toolError(...parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`));
-    const errors = await checkSourceRouting(run.ctx.orgId, parsed.data);
+    const errors = await checkSourceRouting(run.ctx.orgId, parsed.data, sourceId);
     if (errors.length) return toolError(...errors);
     const shared = current.branches.filter((branch) => branch.shared === true).map((branch) => cleanText(branch.rule_id));
     const { expected_revision: _revision, ...draft } = parsed.data;

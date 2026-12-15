@@ -312,6 +312,16 @@ storage. A rule relates to a source through its `lead_source.source_id` clause (
 
 The source's own rule with no other condition is its **default**, and rules after it never run for it.
 
+Every source board on the map has routing (`routing_ref`), not only catalog sources. A **raw source**, a kind of lead
+the catalog does not know (Referral, Door knocking: the map's `raw` boards), has the id `raw:<lead_source.kind>`
+(encode it in the path). Its rules relate to it through `lead_source.kind` instead, and its own rule names the kind
+and an empty `lead_source.source_id`, so a catalog source's leads of the same kind never match it. A rule naming a
+catalog source, or excluding this kind, is not its. Its label is its leads' most common `lead_source.label`. Taking a
+raw source out of a shared rule adds `lead_source.kind` `not_equals` the kind, which also leaves out catalog leads of
+that kind. The `other` board (past the cap) has no routing of its own and lists its folded boards in `members`, each
+with its `routing_ref`. "No source" has none. A source with no rule reads the organization's default ("it starts
+“Sales”"), and its first save writes its own rule.
+
 - `GET /v1/crm/organizations/:orgId/sources/:sourceId/routing` returns `{routing}`:
   - `source`, `revision` (intake routing's), `routing_on`, `trigger`;
   - `branches[{rule_id, title, description?, enabled, when, then: {entry, template_id?, stage_id?, template_name, stage_title}, shared, other_sources?, english}]`.
