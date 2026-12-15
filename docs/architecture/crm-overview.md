@@ -741,7 +741,11 @@ the widget, which asks the dashboard for its whole height (the page scrolls).
 - Boards with no automations (Lost, hand-offs, an empty stage outside edit mode) are **thin**: name, count and ».
 - Arrows run **top to bottom**: between two rows the lines merge into one bus and split to each board below,
   arrowheads in the destination's colour; rows a set of boards was tiled onto are reached by a spine in the left
-  margin. An opened hand-off's level follows below its seam, its line dashed.
+  margin. An opened hand-off's level follows below its seam (a line across the page with the pipeline's name), its
+  line dashed. **No line ever crosses a board** (GP-669): when rows of its level lie below the opened hand-off, its
+  line drops just under its own row, runs down the right-hand gutter (the phone's right padding; the left one holds
+  the spine) and comes back in above the next level. `tests/crm-overview-browser.test.mjs` (phone layout) checks
+  every phone line against every board.
 - Panels (removing a stage) and the dashboard's ⋯ menu open as **bottom trays** (`FirstMateDashboard.popover`'s
   `tray`, decided from the container's width). Open hand-offs (right/below) is not offered: below is the only way.
 
