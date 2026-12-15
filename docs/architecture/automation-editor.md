@@ -21,7 +21,9 @@ lost.
 FirstMateAutomationEditor.open({
   organizationId,
   target: { scope_template_id, stage_id, phase? }   // new, preset to this pipeline and stage
-        | { ref },                                   // existing, by inventory ref ("A-7K3Q")
+        | { ref }                                    // existing, by inventory ref ("A-7K3Q")
+        | { source_id },                             // lead routing for one lead source (below)
+  compact,                                           // the form alone, for a popover (below)
   host,                                              // optional element whose CSS variables it takes
   onSaved({ ref, template_id, stage_id, pushed, updated }),
   onClose()
@@ -36,6 +38,47 @@ FirstMateAutomationEditor.preload(orgId)             // ready to open at once (e
 overlay). It is registered with `Portal.modals` and
 closes on Escape or a tap outside. Styles come from `--ae-*` variables, which
 fall back to the `--fm-*` tokens, so a host restyles it by setting either.
+
+## Compact
+
+`mount(el, { compact: true, agent: false, ... })` draws the form alone: the
+plain-English summary with its icons and the editable fields, no conversation,
+no window and no presets, sized for a popover about 360 to 420 px wide (the CRM
+overview's click popover beside a board). The summary changes as the person
+types, and Save is still theirs. While it is mounted it tells the page's
+assistant what it shows (`PlatformAssistant.provideContext('automation_editor')`,
+with `ae_compact: true`) and applies the `automation_draft` the agent's
+`automation_editor_fill` returns (`PlatformAssistant.watchTurns`), so someone
+with the assistant open can still say what they want. The server offers that
+tool only in the editor's own conversation or when `ui_context.automation_editor`
+says a compact editor is open in new or edit mode, never read only. The newest
+compact form on the page is the one filled.
+
+## Lead routing
+
+`target: { source_id }` edits what happens to a new lead from one source, shown
+as one automation: the trigger (a new lead arrives from that source), ordered
+branches (if a condition, go to a pipeline and its entry stage, plus tags and an
+assignee where the source's routing takes them) and the default (otherwise).
+It reads and writes only through the CRM's per-source routing routes
+(`GET`/`PUT /v1/crm/organizations/:org/sources/:source/routing`, the PUT with
+the `expected_revision` it read, and `GET .../fields`), which are a view of the
+organization's intake routing (`scopes/router.ts`); nothing here routes a lead.
+
+- With no branches it is the default alone ("New leads go to"); "Add a
+  condition" adds the first branch and the default becomes "Otherwise go to".
+- Conditions are on the source's own fields (form fields, `lead_source` data,
+  tags), offered as chips with sample values from recent leads; operators come
+  from the one condition contract (`work/conditions.ts`) by the field's type.
+- The summary reads like the others: "New leads from Free inspection web form go
+  to Sales › Appointment. If roof age is over 20 years, they go to Insurance
+  claim › Inspection."
+- A branch the server says other sources share (`shared_with`) asks to split it;
+  Save sends `split: [branch id]` and the server gives this source its own copy.
+- A 409 says someone else changed it; a 403 on reading shows who may change it.
+
+The agent does not fill routing (its fill tool makes automations), so routing
+opens as the form alone, also in a window.
 
 ## Opening at once
 
@@ -101,4 +144,6 @@ is the first version, put on dev once, and the test's sample.
 `public/v1/tests/automation-editor.test.ts` (draft checks, presets, the
 conversation subject and its access, the fill tool) and
 `tests/automation-editor-browser.test.mjs` (create with the agent, preset,
-push yes and no, edit by ref, read-only, form without the agent, phone tray).
+push yes and no, edit by ref, read-only, form without the agent, phone tray,
+fast open, compact with the assistant's fill, lead routing read, edit and save,
+condition chips from fields, shared rules split, conflict and no access).
