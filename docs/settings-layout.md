@@ -25,6 +25,7 @@ All currently reachable broad categories use the shared title/subtitle, sidebar 
 - [x] Live Chat — Widget, Availability, Routing, Team, AI Agent
 - [x] Communications — General, Message templates
 - [x] AI Agents
+- [x] API & agents — the person's own API keys (make one, shown once with a ready setup for the chosen agent; revoke) and, for administrators, Everyone's connections. Drawn by `public/libraries/apps/settings/api-agents.js` with the setup text from `public/libraries/api-access/agent-setup.js`; shown while the organization has `platform.api_access` on, and the page says who to ask when the person may not connect ([API access](architecture/api-access.md))
 - [x] Channels
 - [x] People — Overview, Users, Groups (named by terminology), Departments, Subcontractors. The category fills its own pane from `public/libraries/apps/people/people-settings.js`; each sub-page registers with `FirstMatePeople.views.register`. It replaced the Users, Departments and Crews and Subcontractors settings: `sub=users` and `sub=crews` links are redirected to the matching People page in `normalizeSettingsLocation`
 - [x] Payroll

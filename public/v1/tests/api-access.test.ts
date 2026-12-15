@@ -93,6 +93,8 @@ test("a person makes a key only within what their role allows, and sees only the
   const admin = await person(ORG, "admin", { ...ADMINISH, manage_company_users: true });
   const everyone = (await admin.call("GET", `/v1/api/organizations/${ORG}/connections?all=1`)).json().connections;
   assert.ok(everyone.some((connection: { id: string }) => connection.id === made.json().connection.id));
+  assert.equal(everyone.find((connection: { id: string }) => connection.id === made.json().connection.id).person_name, "reader", "administrators see whose connection it is");
+  assert.equal((await reader.call("GET", `/v1/api/organizations/${ORG}/connections/options`)).json().user_id, reader.userId);
   assert.equal((await admin.call("DELETE", `/v1/api/organizations/${ORG}/connections/${made.json().connection.id}`)).statusCode, 200, "an administrator revokes anyone's");
   assert.equal((await withKey(made.json().key, "GET", "/v1/api/catalog")).statusCode, 401, "a revoked key stops at once");
 });
