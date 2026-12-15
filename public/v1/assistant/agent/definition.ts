@@ -23,6 +23,7 @@ import { documentUndoPresetReply, finishDocumentTurn } from '../../documents/age
 import { crmTools, crmInstructions, crmConversationContext } from '../../crm/assistant.js';
 import { automationsTools, automationsInstructions, automationsConversationContext } from '../../automations/assistant.js';
 import { automationEditorTools } from '../../automations/editor.js';
+import { blastTools } from '../../comms/blast.js';
 import { feedbackTools, feedbackInstructions } from '../../feedback/assistant.js';
 import { supplierTools, supplierInstructions } from '../../materials/suppliers-assistant.js';
 import { isStatsSubject, revertStatsViews, statsConversationContext, statsInstructions, statsTools } from '../../stats/assistant.js';
@@ -196,6 +197,7 @@ const TOOLS: AgentTool[] = [
   ...automationsTools,
   // The automation editor's one tool: fills its form; the person saves (docs/architecture/automation-editor.md).
   ...automationEditorTools,
+  ...blastTools,
   // Customer feedback (GP-517): every Feedback setting, finding review pages, asking a customer, the results.
   ...feedbackTools,
   // Suppliers (GP-575): who the company buys from, each one's costs (a price sheet read here), how it takes orders.

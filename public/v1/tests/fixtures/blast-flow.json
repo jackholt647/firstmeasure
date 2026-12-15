@@ -1,0 +1,99 @@
+{
+  "name": "Text or email blast (agent)",
+  "description": "Send one text or email to the people picked in the CRM: who gets it, the message with the agent's help, now or later, then send.",
+  "category": "Workflows",
+  "sort_order": 73,
+  "plays": true,
+  "definition": {
+    "schema_version": 2,
+    "name": "Blast",
+    "description": "Send one text or email to a set of people, with the agent beside the form.",
+    "icon": "fa-bullhorn",
+    "color": "#0e7490",
+    "kind": "agentic",
+    "audience": "staff",
+    "style": {
+      "id": "agentic_workspace",
+      "params": {
+        "container": "host",
+        "chat_side": "left",
+        "chat_width": 40
+      }
+    },
+    "start": "write",
+    "steps": [
+      {
+        "id": "write",
+        "title": "Write the message",
+        "blocks": [],
+        "agent": {
+          "say": [],
+          "instructions": "Help the person write the message. Fill the form with blast_fill as soon as you know enough; ask at most one question first.",
+          "widgets": [
+            "blast"
+          ]
+        },
+        "next": "send"
+      },
+      {
+        "id": "send",
+        "title": "Check who gets it and send",
+        "blocks": [],
+        "agent": {
+          "say": [],
+          "instructions": "Change the message when asked. The person checks who gets it, picks now or a time, and presses Send in the form; never say it is sent before the form does.",
+          "widgets": [
+            "blast"
+          ]
+        },
+        "next": null
+      }
+    ],
+    "outcomes": [],
+    "entry": {},
+    "agent": {
+      "title": "Blast",
+      "icon": "fa-bullhorn",
+      "instructions": "You help the person send ONE text or email to the people they picked. Write or rewrite the message with blast_fill when they ask (\"make it friendlier\", \"mention the storm\"). Use merge fields for names. Keep every reply to one or two short lines. You never send anything: they press Send in the form. Never say where the form is on the screen.",
+      "open": "blast",
+      "opening": [
+        {
+          "content": "What do you want to say? I can write it, or type it in the form yourself.",
+          "suggested_replies": [
+            "Write a friendly check-in",
+            "Tell them about our storm inspections",
+            "Remind them to book their estimate"
+          ],
+          "composer_placeholder": "What should it say?",
+          "widgets": [
+            "blast"
+          ]
+        }
+      ],
+      "widgets": [
+        {
+          "id": "blast",
+          "source": "host",
+          "label": "Message",
+          "icon": "fa-bullhorn",
+          "size": "normal",
+          "description": "The blast form: who gets it (a count, the list with tick boxes, and who is left out and why), the message with merge fields and a preview for a real recipient (a phone bubble with the character and segment count for a text; subject, body and the unsubscribe footer for an email), now or a time, and Send with its progress."
+        }
+      ],
+      "ensure": [],
+      "subject": "blast"
+    },
+    "metadata": {
+      "code_files": [
+        {
+          "label": "The blast widget",
+          "path": "public/libraries/blast/blast.js"
+        },
+        {
+          "label": "Recipients, setup and the agent tool",
+          "path": "public/v1/comms/blast.ts"
+        }
+      ]
+    }
+  }
+}

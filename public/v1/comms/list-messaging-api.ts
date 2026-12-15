@@ -13,6 +13,7 @@ import { listSenderIdentities } from "../messaging/communications_storage.js";
 import { assertBroadcast } from "./phone/broadcast.js";
 import { messagePolicy } from "./phone/messaging.js";
 import { canUseLine } from "./phone/service.js";
+import { blastRecipients, blastSetup } from "./blast.js";
 import {
   addEmailAudience, assertListEmail, commandEmailRun, emailRunReport, listEmailRuns, previewEmailRun,
   readEmailOptOutLink, recordEmailMarketingOptOut, resolveListSubjects, saveEmailRun, waitlistEntries, waitlistStatus,
@@ -45,6 +46,15 @@ export function registerListMessagingApi(app: FastifyInstance) {
       if (row.status === "active" && await canUseLine(ctx, address)) senders.push({ id: row.id, label: row.display_name || address, address, schedule: (await messagePolicy(ctx.orgId, address)).schedule });
     }
     return { ok: true, allowed, senders };
+  });
+
+  // Blasts (docs/architecture/blasts.md): who a selection reaches, one row per person with why anyone is left out, and
+  // whether the channel is set up for this person. Reads only; sending is the broadcast and the email run below.
+  app.post(`${base}/blast/recipients`, async request => ({ ok: true, ...await blastRecipients(await requirePlatformAuth(request, { orgId: param(request, "orgId"), csrf: true, capability: "apps.comms" }), request.body) }));
+  app.get(`${base}/blast/setup`, async request => {
+    const ctx = await requirePlatformAuth(request, { orgId: param(request, "orgId") });
+    const channel = String((request.query as Record<string, unknown>).channel ?? "") === "email" ? "email" : "sms";
+    return { ok: true, ...await blastSetup(ctx, channel) };
   });
 
   app.get(`${base}/list-email/runs`, async request => ({ ok: true, runs: await listEmailRuns(await emailAuth(request), Number((request.query as Record<string, unknown>).limit) || 20) }));

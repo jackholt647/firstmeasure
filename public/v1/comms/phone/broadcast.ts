@@ -44,9 +44,13 @@ export async function recipientAccess(ctx:PlatformAuthContext,ref:{project_id?:u
  const {contact}=await resolveContact(ctx.orgId,{contact_id:s.text(ref.contact_id)}),branches=s.strings(contact.branch_ids);if(branches.length)assertSeeBranches(branchScope(ctx),branches);
 }
 const accessKey=(r:s.Json)=>s.text(r.project_id)||'contact:'+s.text(r.contact_id);
+/** The number a broadcast texts for a contact (E.164), or '' when it has no valid one. The blast's recipient list reads the same. */
+export function smsAddressOf(contact:s.Json){let address=s.text(contact.phone||contact.mobile||contact.phone_number).replace(/[^+\d]/g,'');if(/^\d{10}$/.test(address))address='+1'+address;else if(/^1\d{10}$/.test(address))address='+'+address;return /^\+[1-9]\d{7,14}$/.test(address)?address:'';}
+/** Whether a number may get marketing texts: '' when it may, else 'opted_out' (it said STOP) or 'no_consent' (it never agreed). */
+export async function smsMarketingBlock(org:string,address:string){const consent=await readSmsConsent(org,address);if(consent?.status==='opted_in'&&smsConsentPurposesAllow(s.object(consent.evidence).purposes,'marketing'))return '';return consent?.status==='opted_out'?'opted_out':'no_consent';}
 async function savedRecipient(ctx:PlatformAuthContext,ref:{project_id:string;contact_id:string}){
- await recipientAccess(ctx,ref);const {contact}=await resolveContact(ctx.orgId,ref);let address=s.text(contact.phone||contact.mobile||contact.phone_number).replace(/[^+\d]/g,'');if(/^\d{10}$/.test(address))address='+1'+address;else if(/^1\d{10}$/.test(address))address='+'+address;
- if(!/^\+[1-9]\d{7,14}$/.test(address))throw badRequest('broadcast_recipient_phone','This contact has no valid phone number.');
+ await recipientAccess(ctx,ref);const {contact}=await resolveContact(ctx.orgId,ref);const address=smsAddressOf(contact);
+ if(!address)throw badRequest('broadcast_recipient_phone','This contact has no valid phone number.');
  const name=s.text(contact.name),parts=name.split(/\s+/);return {...ref,address,name,first_name:s.text(contact.first_name)||parts[0]||'',last_name:s.text(contact.last_name)||parts.slice(1).join(' '),company_name:s.text(contact.company_name||contact.company)};
 }
 export async function addAudience(ctx:PlatformAuthContext,id:string,input:unknown){

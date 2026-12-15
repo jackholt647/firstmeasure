@@ -2524,6 +2524,7 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/list-actions/handlers-core.js?v=<?= portalAssetVersion('../libraries/list-actions/handlers-core.js') ?>"></script>
   <script src="../libraries/list-actions/list-actions-editor.js?v=<?= portalAssetVersion('../libraries/list-actions/list-actions-editor.js') ?>"></script>
   <script src="../libraries/list-actions/messaging.js?v=<?= portalAssetVersion('../libraries/list-actions/messaging.js') ?>"></script>
+  <script src="../libraries/blast/blast.js?v=<?= portalAssetVersion('../libraries/blast/blast.js') ?>"></script>
   <script src="../libraries/app-runtime/firstmate-app-context.js?v=<?= portalAssetVersion('../libraries/app-runtime/firstmate-app-context.js') ?>"></script>
   <script src="../libraries/navigation/portal-navigation.js?v=<?= portalAssetVersion('../libraries/navigation/portal-navigation.js') ?>"></script>
   <script src="../libraries/list-actions/list-runner.js?v=<?= portalAssetVersion('../libraries/list-actions/list-runner.js') ?>"></script>
