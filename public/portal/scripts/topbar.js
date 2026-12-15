@@ -1436,15 +1436,28 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     style.id = 'ptbSearchPhotoStyles';
     style.textContent = `
       .platform-topbar .platform-search{width:min(660px,46vw);min-width:0}
-      .ptb-search-item.ptb-photo-more{justify-content:space-between;font-size:13px;font-weight:700;background:transparent;color:inherit}
-      .ptb-photo-more span{color:var(--primary-readable,var(--primary,#d93025))}
-      .ptb-search-photos{display:grid;max-height:210px;overflow:auto;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;padding:8px 10px 10px;border-bottom:1px solid #eaecf0}
-      .ptb-search-item.ptb-search-photo{display:flex;flex-direction:column;align-items:stretch;gap:4px;min-width:0;padding:0;border-radius:10px;overflow:hidden;background:#f2f4f7}
-      .ptb-search-item.ptb-search-photo img{display:block;width:100%;height:clamp(50px,7vw,92px);object-fit:cover;background:#eaecf0}
-      .ptb-search-item.ptb-search-photo span{padding:0 6px 6px;font-size:11px;font-weight:700;color:#475467;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .ptb-search-item.ptb-search-photo:hover,.ptb-search-item.ptb-search-photo:focus-visible{background:#eaecf0}
-      .mobile-platform-search .ptb-search-item.ptb-search-photo img{height:62px}
-      .mobile-platform-search .ptb-search-photos{grid-template-columns:repeat(3,minmax(0,1fr));padding:8px 12px 12px}
+      .platform-search .ptb-search-results.visible{display:flex;flex-direction:column;overflow:hidden;max-height:min(620px,82dvh,calc(var(--fm-visual-vh,100dvh) - 112px))}
+      .ptb-search-filterbar{flex:none}
+      .ptb-search-result-list{display:flex;flex-direction:column;min-height:0;overflow:auto}
+      .ptb-text-results{min-height:0;overflow:auto;overscroll-behavior:contain}
+      .ptb-text-results:not(:empty){min-height:48px}
+      .ptb-photo-preview{--row:clamp(32px,min(7.5dvh,calc((var(--fm-visual-vh,100dvh) - 280px) / 3)),66px);--columns:6;position:relative;flex:none;border-bottom:1px solid var(--fm-border,#eaecf0);padding:4px 10px 8px}
+      .mobile-platform-search .ptb-photo-preview{--columns:4}
+      .ptb-photo-preview [role=status]{position:absolute;left:12px;top:4px;line-height:36px;font-size:12px;color:var(--fm-text-2,#475467)}
+      .ptb-search-item.ptb-photo-more{position:absolute;right:20px;bottom:12px;width:auto;padding:6px 10px;border:1px solid #ffffff59;border-radius:99px;background:#101828e6;box-shadow:0 1px 5px #0003;font-size:12px;font-weight:700;line-height:14px;color:white}
+      .ptb-search-item.ptb-photo-more:is(:hover,:focus-visible){background:#101828;text-decoration:underline}
+      .ptb-search-photos{display:grid;grid-template-columns:repeat(var(--columns),minmax(0,1fr));grid-auto-rows:var(--row);gap:5px;height:36px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+      .ptb-search-photos:not(:empty){height:calc((var(--row) + 5px) * var(--rows) - 5px)}
+      .ptb-search-item.ptb-search-photo{display:block;min-width:0;padding:0;border-radius:7px;overflow:hidden;background:var(--fm-hover,#eaecf0)}
+      .ptb-search-item.ptb-search-photo img{display:block;width:100%;height:100%;object-fit:cover}
+      .ptb-search-item.ptb-search-photo:is(:hover,:focus-visible){outline:2px solid var(--primary,#d93025);outline-offset:-2px}
+      @media(prefers-reduced-motion:no-preference){
+        .ptb-search-photos{transition:height .26s cubic-bezier(.2,.75,.3,1)}
+        .ptb-search-photo img{opacity:0;transform:scale(.97);transition:opacity .2s ease,transform .25s ease}
+        .ptb-search-photo img.ready{opacity:1;transform:none}
+        .ptb-photo-preview[aria-busy=true] [role=status]{animation:ptb-photo-pulse .8s ease-in-out infinite alternate}
+        @keyframes ptb-photo-pulse{to{opacity:.55}}
+      }
     `;
     document.head.appendChild(style);
   }
@@ -1634,28 +1647,59 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     }
   }
 
-  function renderPhotoPreview(list, input, query, photos){
-    if (!photos.length) return;
+  const PHOTO_PREVIEW_LIMIT = 30;
+
+  async function renderPhotoPreview(list, input, query, sequence){
     const group = document.createElement('section');
     group.className = 'ptb-photo-preview';
-    group.innerHTML = `<button type="button" class="ptb-search-item ptb-photo-more" aria-haspopup="dialog">
-      Photos<span>See more photos &rarr;</span></button>
-      <div class="ptb-search-photos">${photos.map((result, index) => {
-        const label = [result.title, result.subtitle].filter(Boolean).join(' / ');
-        return `<button type="button" class="ptb-search-item ptb-search-photo" data-photo-index="${index}" aria-label="${escapeHtml(label)}">
-          <img src="${escapeHtml(result.raw?.thumb_url || '')}" alt="" decoding="async">
-          <span>${escapeHtml(result.subtitle || result.title)}</span>
-        </button>`;
-      }).join('')}</div>`;
+    group.setAttribute('aria-label', 'Photo results');
+    group.innerHTML = `<div class="ptb-search-photos"></div>
+      <span role="status"></span>
+      <button type="button" class="ptb-search-item ptb-photo-more" aria-label="See more photos" aria-haspopup="dialog">See more &rarr;</button>`;
     group.querySelector('.ptb-photo-more').onclick = () => showPhotoSearch(query, input);
-    group.querySelectorAll('[data-photo-index]').forEach(button => {
-      button.onclick = () => {
-        closeSearchResults();
-        openSearchResult(photos[button.dataset.photoIndex]);
-      };
-    });
     list.prepend(group);
-    list.querySelector('.ptb-empty,.ptb-search-offers-label')?.remove();
+    const status = group.querySelector('[role=status]');
+    if (query.length < 2) {
+      status.textContent = 'Type 2+ characters for photos';
+      return;
+    }
+    group.setAttribute('aria-busy', 'true');
+    status.textContent = 'Searching photos...';
+    const grid = group.querySelector('.ptb-search-photos');
+    const columns = Number(getComputedStyle(group).getPropertyValue('--columns'));
+    let photos;
+    try {
+      photos = await window.FirstMateArtifactSearch.searchPhotos(query, {
+        orgId:orgId(), limit:PHOTO_PREVIEW_LIMIT, signal:searchRequest?.signal
+      });
+    } catch {
+      if (sequence === searchSequence) status.textContent = 'Photo search unavailable';
+      return;
+    } finally {
+      group.removeAttribute('aria-busy');
+    }
+    if (sequence !== searchSequence) return;
+    status.textContent = photos.length ? '' : 'No matching photos';
+    if (!photos.length) return;
+    const preview = photos.slice(0, PHOTO_PREVIEW_LIMIT);
+    grid.style.setProperty('--rows', Math.min(3, Math.ceil(preview.length / columns)));
+    grid.innerHTML = preview.map((result, index) => {
+      const label = [result.title, result.subtitle].filter(Boolean).join(' / ');
+      return `<button type="button" class="ptb-search-item ptb-search-photo" data-photo-index="${index}" aria-label="${escapeHtml(label)}">
+        <img src="${escapeHtml(result.raw?.thumb_url || '')}" alt="" decoding="async">
+      </button>`;
+    }).join('');
+    grid.querySelectorAll('img').forEach(img => {
+      const reveal = () => img.classList.add('ready');
+      if (img.complete) reveal();
+      else img.addEventListener('load', reveal, { once:true });
+    });
+    grid.onclick = event => {
+      const button = event.target.closest('[data-photo-index]');
+      if (!button) return;
+      closeSearchResults();
+      openSearchResult(preview[button.dataset.photoIndex]);
+    };
   }
 
   function renderSearchResults(input, box, results = []){
@@ -1735,13 +1779,8 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     box.scrollTop = 0;
     bindSearchFilters(box, input);
     bindSearchKeyboard(box, input);
-    if (query.length >= 2 && enabledSearchTypes.has('photo') && offered('photo') && window.FirstMateArtifactSearch?.searchPhotos) {
-      const list = box.querySelector('.ptb-search-result-list');
-      window.FirstMateArtifactSearch.searchPhotos(query, {
-        orgId:orgId(), limit:6, signal:searchRequest?.signal
-      }).then(photos => {
-        if (sequence === searchSequence) renderPhotoPreview(list, input, query, photos.slice(0, 6));
-      }).catch(() => {});
+    if (enabledSearchTypes.has('photo') && offered('photo') && window.FirstMateArtifactSearch?.searchPhotos) {
+      void renderPhotoPreview(box.querySelector('.ptb-search-result-list'), input, query, sequence);
     }
     const platformTypes = ['project','contact'].filter((type) => enabledSearchTypes.has(type) && offered(type));
     const artifactPromise = window.FirstMateArtifactSearch?.search?.(query, {
@@ -1769,7 +1808,6 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     if (sequence !== searchSequence) return;
     const textResults = [...platformResults, ...artifactResults];
     renderSearchResults(input, box, textResults);
-
   }
 
   function activeNotificationHtml(item){
