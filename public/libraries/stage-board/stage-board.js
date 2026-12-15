@@ -32,6 +32,11 @@
  *   options: { surface?, orgId?, name, scope: { kind: 'stage', template_id, stage_id }, subjects: async () => [], count,
  *              subjectTypes?, context?, onDone?, extras?, className?,
  *              edit?: { editable(), editing(), rename({ anchor, scope }), remove({ anchor, scope }) } }
+ *
+ * Cut-off text: hovering a stage name or card name that ends in "…" shows the whole of it in a small dark tooltip,
+ * sized to the text, after a short delay; text that fits shows nothing, and a device without hover gets nothing. An
+ * app's own element joins with data-fm-fulltext="<the whole text>": it shows that text when anything inside it is cut
+ * off (an automation row puts its trigger and action together there). fullTextTips(doc) installs it (once a document).
  */
 (function (root) {
   'use strict';
@@ -373,5 +378,73 @@
     return root.FirstMateListActions?.openMenu?.(anchor, menuOptions(() => current)) || null;
   }
 
-  root.FirstMateStageBoard = { bindCard, bindColumn, animate, move, ensureStyles, dragging: () => dragging?.payload ?? null, headHtml, head, menu, openMenu };
+  const TIP_ID = 'fm-fulltext-tip';
+  const TIP_DELAY_MS = 350;
+  const TIP_SELECTOR = '[data-fm-fulltext], .fm-stage-name>span, .fm-stage-card-name';
+  const TIP_CSS = `
+#${TIP_ID}{position:fixed;z-index:2147483000;left:0;top:0;max-width:min(360px,calc(100vw - 16px));padding:4px 8px;border-radius:6px;background:#1f2937;color:#fff;font:600 12px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif;white-space:normal;overflow-wrap:anywhere;pointer-events:none;box-shadow:0 4px 12px rgba(15,23,42,.18);opacity:0;transition:opacity .08s ease}
+#${TIP_ID}.is-on{opacity:1}
+@media (prefers-reduced-motion:reduce){#${TIP_ID}{transition:none}}
+`;
+  /** Whether el (or, for a data-fm-fulltext host, anything inside it) is cut off. */
+  function cutOff(el) {
+    const over = (node) => node.scrollWidth > node.clientWidth + 1;
+    if (!el.hasAttribute('data-fm-fulltext')) return over(el);
+    if (over(el)) return true;
+    for (const node of el.querySelectorAll('*')) if (node.clientWidth && over(node)) return true;
+    return false;
+  }
+  function fullTextTips(doc = root.document) {
+    const win = doc?.defaultView;
+    if (!doc?.body || doc.__fmFullTextTips || !win?.matchMedia) return;
+    doc.__fmFullTextTips = true;
+    // Phones and tablets have no hover: nothing to install (checked per hover too, for a convertible).
+    const canHover = () => win.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    let host = null, timer = 0, tip = null;
+    const hide = () => {
+      win.clearTimeout(timer); timer = 0; host = null;
+      if (tip) { tip.classList.remove('is-on'); tip.hidden = true; }
+    };
+    const show = (el) => {
+      if (!el.isConnected || el.getAttribute('aria-expanded') === 'true' || !cutOff(el)) return;
+      const text = (el.getAttribute('data-fm-fulltext') || el.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!text) return;
+      if (!doc.getElementById(TIP_ID + '-css')) {
+        const style = doc.createElement('style'); style.id = TIP_ID + '-css'; style.textContent = TIP_CSS; doc.head.append(style);
+      }
+      if (!tip || !tip.isConnected) {
+        tip = doc.createElement('div'); tip.id = TIP_ID; tip.setAttribute('role', 'tooltip'); tip.hidden = true;
+        doc.body.append(tip);
+      }
+      if (tip.textContent !== text) tip.textContent = text;
+      tip.hidden = false;
+      // Read layout once, then write: below the text, above when there is no room, always inside the viewport.
+      const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+      const vw = doc.documentElement.clientWidth, vh = doc.documentElement.clientHeight, m = 8;
+      const left = Math.max(m, Math.min(r.left, vw - w - m));
+      const top = r.bottom + 6 + h <= vh - m ? r.bottom + 6 : Math.max(m, r.top - 6 - h);
+      tip.style.transform = `translate(${Math.round(left)}px,${Math.round(top)}px)`;
+      tip.classList.add('is-on');
+    };
+    doc.addEventListener('pointerover', (event) => {
+      if (event.pointerType && event.pointerType !== 'mouse') return;
+      const el = event.target?.closest?.(TIP_SELECTOR);
+      const next = el?.closest?.('[data-fm-fulltext]') || el;
+      if (next === host) return;
+      hide();
+      if (!next || !canHover()) return;
+      host = next;
+      timer = win.setTimeout(() => { timer = 0; if (host === next) show(next); }, TIP_DELAY_MS);
+    });
+    doc.addEventListener('pointerout', (event) => {
+      if (host && !host.contains(event.relatedTarget)) hide();
+    });
+    for (const type of ['pointerdown', 'keydown', 'wheel']) doc.addEventListener(type, hide, { capture: true, passive: true });
+    win.addEventListener('scroll', hide, { capture: true, passive: true });
+    win.addEventListener('blur', hide);
+  }
+  if (root.document?.body) fullTextTips(root.document);
+  else root.document?.addEventListener?.('DOMContentLoaded', () => fullTextTips(root.document), { once: true });
+
+  root.FirstMateStageBoard = { fullTextTips, bindCard, bindColumn, animate, move, ensureStyles, dragging: () => dragging?.payload ?? null, headHtml, head, menu, openMenu };
 })(typeof window !== 'undefined' ? window : globalThis);

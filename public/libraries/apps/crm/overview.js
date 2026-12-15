@@ -1178,7 +1178,7 @@
         return `<div class="crm-ov-bd-phase">${flat ? '' : `<h6>${esc(PH[ph])}</h6>`}${items.map((a) => {
           const n = autoRows.push({ a, ...owner }) - 1, then = arr(a.then).map(text).filter(Boolean);
           const when = text(a.when) || text(obj(a.trigger).label), short = then[0] || text(a.title) || when;
-          return `<button type="button" class="crm-ov-bd-row${a.enabled === false ? ' is-off' : ''}" data-ov-auto="${n}" aria-haspopup="dialog">${M ? M.html(a, L) : ''}<span class="crm-ov-bd-row-text"><small>${esc(when)}</small><b>${esc(short)}${then.length > 1 ? `<em>+${then.length - 1}</em>` : ''}</b></span></button>`;
+          return `<button type="button" class="crm-ov-bd-row${a.enabled === false ? ' is-off' : ''}" data-ov-auto="${n}" data-fm-fulltext="${esc([when, then.length ? then.join(', ') : short].filter((t, i, all) => t && all.indexOf(t) === i).join(' → '))}" aria-haspopup="dialog">${M ? M.html(a, L) : ''}<span class="crm-ov-bd-row-text"><small>${esc(when)}</small><b>${esc(short)}${then.length > 1 ? `<em>+${then.length - 1}</em>` : ''}</b></span></button>`;
         }).join('')}</div>`;
       }).join('') + add('', true);
     }
