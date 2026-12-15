@@ -21,7 +21,7 @@ let bigCounts = false;
 let SOURCE_COUNT = 8, sourceTotal = 0;
 /** Edit mode in the harness's map: `editable`, two parallel stages, stages the stubbed stage writer added; its calls.
  * handoffs: how many hand-off boards the sales pipeline has (3 without extra exits). */
-const EDIT = { editable: false, parallel: false, added: [], calls: [], handoffs: 3 };
+const EDIT = { editable: false, parallel: false, added: [], calls: [], handoffs: 3, fail: '' };
 /**
  * The Pipeline widget's "Open hand-offs" choice, through its ⋯ menu (a section like Style and Size); returns the
  * section's items as [label, hint].
@@ -205,6 +205,8 @@ async function openPage(browser, viewport, harness = HARNESS, { boards = false }
     if (/\/pipelines\/[^/]+\/instances$/.test(url.pathname)) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, open: 3, instances: [{ title: 'Lead A' }, { title: 'Lead B' }, { title: 'Lead C' }] }) });
     if (/\/pipelines\/[^/]+\/stages$/.test(url.pathname)) {
       const body = JSON.parse(request.postData() || '{}'); EDIT.calls.push({ ...body, template: url.pathname.split('/').at(-2) });
+      // EDIT.fail: the next write fails with that code (the server's error shape), once.
+      if (EDIT.fail) { const code = EDIT.fail; EDIT.fail = ''; return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ statusCode: 409, code, error: 'Conflict', message: 'POST /v1/crm/… 409 raw detail', details: { revision: 9 } }) }); }
       if (/^insert_|^add_parallel$/.test(body.op)) EDIT.added.push({ op: body.op, after: body.stage_id, id: `test:new${EDIT.added.length}`, title: body.title });
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, stage_id: 'x', revision: 2 }) });
     }
@@ -302,31 +304,20 @@ test('the CRM overview: layout switch, default arrangement, widget menu, stage c
     });
     assert.deepEqual(lane, { strip: true, counts: [{ n: '3', under: true }, { n: '2', under: true }], label: 'Lost · last 30 days 5', cut: false, pills: 0 }, `the Lost lane: ${JSON.stringify(lane)}`);
     assert.equal(await page.locator(".crm-ov-lost-n i.fa-xmark").count(), 2, "each count is marked with a small ✕, not a minus sign");
+    // No popup cards on hover (Jack, 2026-12-15: they only repeated the board); hover still emphasizes.
     await page.locator('[data-ov-lost=""]').hover();
-    await page.waitForSelector('.crm-ov-card .crm-ov-card-reasons');
-    const lostCard = await page.locator('.crm-ov-card').innerText();
-    assert.ok(/Went with another company/.test(lostCard) && /\$12,500/.test(lostCard), `the lane's card: count, value and reasons: ${lostCard}`);
-    assert.equal(await page.locator('.crm-ov-card [data-ov-card-rows]').count(), 1, 'Show these rows');
-    await shot(page, 'ov-01b-lost-card');
-    await page.locator('[data-ov-lost-stage]').first().hover();
-    await page.waitForFunction(() => /−?3/.test(document.querySelector('.crm-ov-card')?.innerText || '') && /Lost from/.test(document.querySelector('.crm-ov-card')?.innerText || ''));
+    await page.waitForTimeout(400);
+    assert.equal(await page.locator('.fmd-layer .fmd-pop, .crm-ov-card').count(), 0, 'no hover card on the Lost lane');
     await page.mouse.move(2, 2);
 
-    // A stage's card on hover, with Show these rows narrowing the list widget.
+    // A stage: hover pops nothing; a click narrows the list widget to its rows.
     const stage = page.locator('.crm-ov-stage').first();
     const stageTitle = (await stage.locator('.crm-ov-stage-title').innerText()).trim();
     await stage.hover();
-    await page.waitForSelector('.crm-ov-card');
-    assert.ok((await page.locator('.crm-ov-card').innerText()).includes(stageTitle), 'the card names the stage');
-    await shot(page, 'ov-02-stage-card');
-    // Drawn in the dashboard's popover layer: whole, and in front of the tile below the pipeline (Jack: cut off at the tile's edge).
-    await page.waitForTimeout(200);
-    assert.deepEqual(await page.locator('.crm-ov-card').evaluate((card) => {
-      const r = card.getBoundingClientRect(), tile = document.querySelector('.fmd-tile[data-kind="pipeline"]').getBoundingClientRect();
-      const hit = document.elementFromPoint(r.left + r.width / 2, r.bottom - 3);
-      return { layer: !!card.closest('.fmd-layer'), whole: card.scrollHeight <= card.clientHeight + 1 || r.height >= 200, front: card.contains(hit), border: getComputedStyle(card).borderTopColor !== 'rgba(0, 0, 0, 0)', past: r.bottom > tile.bottom };
-    }), { layer: true, whole: true, front: true, border: true, past: true }, 'the stage card is above the next tile');
-    await page.locator('.crm-ov-card [data-ov-card-rows]').click();
+    await page.waitForTimeout(400);
+    assert.equal(await page.locator('.fmd-layer .fmd-pop, .crm-ov-card').count(), 0, 'no hover card on a stage');
+    await shot(page, 'ov-02-stage-hover');
+    await stage.click();
     await page.waitForSelector('.crm-ov-focus');
     assert.ok((await page.locator('.crm-ov-focus').innerText()).includes(stageTitle), 'the list shows that stage');
     await page.locator('[data-ov-clear-focus]').click();
@@ -834,21 +825,53 @@ test('the pipeline boards: edit mode', async () => {
     assert.ok(await page.locator(`${TILE} [data-ov-add-auto]`).count() >= 1, 'a + for automations');
     await shotTile(page, 'boards-edit');
     assert.ok((await menuLabels(page)).includes('Done editing'), 'the menu turns it off');
-    // The gap + inserts: a name, then "also apply to the 3 leads?" (No unless ticked), then the map again.
+    // Remove sits on the stats line, never over the title.
+    const overlap = await page.locator(`${TILE} .crm-ov-bd[data-ov-stage]`).evaluateAll((bds) => bds.filter((bd) => { const d = bd.querySelector('[data-ov-remove]')?.getBoundingClientRect(), n = bd.querySelector('[data-ov-rename]')?.getBoundingClientRect(); return d && n && d.top < n.bottom && d.bottom > n.top && d.left < n.right && d.right > n.left; }).length);
+    assert.equal(overlap, 0, 'no remove control over a name');
+    // The gap + puts a placeholder board there at once: dashed, its name field focused; no dialog.
+    const boardsBefore = await page.locator(`${TILE} .crm-ov-bd[data-ov-stage]`).count();
     const gap = page.locator(`${TILE} .crm-ov-gap`).nth(1);
     await gap.hover();
     await page.waitForTimeout(250);
     await gap.click();
-    await page.locator('.crm-ov-ask [data-ov-ask-name]').fill('Survey');
-    await page.locator('.crm-ov-ask [data-ov-ask-yes]').click();
-    await page.waitForSelector('.crm-ov-ask [data-ov-ask-apply]', { timeout: 5000 });
-    assert.match(await page.locator('.crm-ov-ask h4').innerText(), /3 leads already in this pipeline/);
-    assert.equal(await page.locator('.crm-ov-ask [data-ov-ask-apply]').isChecked(), false, 'No by default');
-    await shot(page, 'boards-edit-apply');
-    await page.locator('.crm-ov-ask [data-ov-ask-yes]').click();
-    await page.waitForFunction((T) => [...document.querySelectorAll(`${T} [data-ov-rename]`)].some((i) => i.value === 'Survey'), TILE, { timeout: 8000 });
+    await page.waitForSelector(`${TILE} .crm-ov-bd.is-draft [data-ov-draft-name]:focus`, { timeout: 3000 });
+    assert.equal(await page.locator('.crm-ov-ask, .fmd-layer .fmd-pop').count(), 0, 'no dialog for a new stage');
+    assert.equal(await page.locator(`${TILE} .crm-ov-bd[data-ov-stage]`).count(), boardsBefore + 1, 'the placeholder is a board');
+    assert.equal(await page.locator(`${TILE} .crm-ov-bd.is-draft`).evaluate((b) => getComputedStyle(b).borderLeftStyle), 'dashed');
+    // Escape takes it away again.
+    await page.keyboard.press('Escape');
+    await page.waitForSelector(`${TILE} .crm-ov-bd.is-draft`, { state: 'detached', timeout: 3000 });
+    await gap.click();
+    await page.waitForSelector(`${TILE} .crm-ov-bd.is-draft [data-ov-draft-name]:focus`, { timeout: 3000 });
+    await page.keyboard.type('Survey');
+    await shotTile(page, 'boards-edit-placeholder');
+    await page.keyboard.press('Enter');
+    // "Also apply to the 3 leads?" on the board itself, No first.
+    await page.waitForSelector(`${TILE} .crm-ov-bd.is-draft [data-ov-apply="no"]`, { timeout: 5000 });
+    assert.match(await page.locator(`${TILE} .crm-ov-bd.is-draft .crm-ov-bd-state`).innerText(), /3 leads already in this pipeline/);
+    await shotTile(page, 'boards-edit-apply');
+    // The first save fails (someone else saved first): the board keeps it, in plain words, with Try again.
+    EDIT.fail = 'pipeline_changed';
+    await page.locator(`${TILE} [data-ov-apply="no"]`).click();
+    await page.waitForSelector(`${TILE} .crm-ov-bd.is-draft .crm-ov-bd-state.is-error`, { timeout: 5000 });
+    const err = await page.locator(`${TILE} .crm-ov-bd.is-draft .crm-ov-bd-state.is-error`).innerText();
+    assert.ok(/Someone else changed this pipeline/.test(err) && !/POST|409|Conflict/.test(err), `plain words: ${err}`);
+    await shotTile(page, 'boards-edit-error');
+    await page.locator(`${TILE} [data-ov-retry]`).click();
+    await page.waitForSelector(`${TILE} [data-ov-apply="no"]`, { timeout: 5000 });
+    await page.locator(`${TILE} [data-ov-apply="no"]`).click();
+    await page.waitForFunction((T) => [...document.querySelectorAll(`${T} [data-ov-rename]`)].some((i) => i.value === 'Survey') && !document.querySelector(`${T} .crm-ov-bd.is-draft`), TILE, { timeout: 8000 });
+    await shotTile(page, 'boards-edit-inserted');
     const writes = EDIT.calls;
-    assert.deepEqual(writes.map((c) => [c.op, c.title, c.apply_to_instances, !!c.template, !!c.stage_id, Number.isInteger(c.expected_revision)]), [['insert_after', 'Survey', 'none', true, true, true]], `the write: ${JSON.stringify(EDIT.calls)}`);
+    assert.deepEqual(writes.map((c) => [c.op, c.title, c.apply_to_instances, !!c.template, !!c.stage_id, Number.isInteger(c.expected_revision)]), [['insert_after', 'Survey', 'none', true, true, true], ['insert_after', 'Survey', 'none', true, true, true]], `the writes: ${JSON.stringify(EDIT.calls)}`);
+    // Rename in place: the same question on the board; Yes applies to the running leads.
+    const name = page.locator(`${TILE} [data-ov-rename]`).first();
+    await name.fill('First touch');
+    await name.press('Enter');
+    await page.waitForSelector(`${TILE} [data-ov-apply="yes"]`, { timeout: 5000 });
+    await page.locator(`${TILE} [data-ov-apply="yes"]`).click();
+    await page.waitForFunction(() => !document.querySelector('.crm-ov-bd-state'), null, { timeout: 8000 });
+    assert.deepEqual(EDIT.calls.at(-1) && [EDIT.calls.at(-1).op, EDIT.calls.at(-1).title, EDIT.calls.at(-1).apply_to_instances], ['rename', 'First touch', 'open'], 'the rename');
     // Off from the menu: the tools go, the boards stay.
     await page.locator(`${TILE} [data-fmd-menu]`).click();
     await page.locator('.fmd-menu [role^="menuitem"]', { hasText: 'Done editing' }).click();
@@ -903,24 +926,26 @@ test('the pipeline boards: the phone layout', async () => {
       assert.ok(got.inner <= 1, `no scrolling inside the widget: ${JSON.stringify(got)}`);
       assert.ok(got.groups >= 1 && got.sum === sourceTotal && got.arrows >= 3, `sources grouped, arrows drawn: ${JSON.stringify(got)}`);
       if (n === 3) {
-        await page.locator(`${TILE} .crm-ov-phone [data-ov-stage] .crm-ov-bd-head`).first().click();
-        await page.waitForSelector('.crm-ov-card.fmd-tray', { timeout: 5000 });
-        await page.waitForTimeout(400);
-        const tray = await page.locator('.crm-ov-card.fmd-tray').evaluate((c) => { const r = c.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), bottom: Math.round(r.bottom) }; });
-        assert.deepEqual(tray, { left: 0, right: 375, bottom: 812 }, 'the card is a bottom tray');
-        await shot(page, 'phone-tray');
-        await page.keyboard.press('Escape');
+        // The ⋯ menu is a bottom tray; a tap on a board pops nothing (no cards).
         await page.locator(`${TILE} [data-fmd-menu]`).click();
         await page.waitForSelector('.fmd-menu.fmd-tray', { timeout: 5000 });
+        await page.waitForTimeout(400);
+        const tray = await page.locator('.fmd-menu.fmd-tray').evaluate((c) => { const r = c.getBoundingClientRect(); return { left: Math.round(r.left), wide: r.width >= innerWidth - 20, bottom: Math.round(r.bottom) }; });
+        assert.deepEqual(tray, { left: 0, wide: true, bottom: 812 }, `the menu is a bottom tray across the page (a scrollbar may take the edge)`);
         await shot(page, 'phone-menu');
         await page.keyboard.press('Escape');
+        await page.waitForSelector('.fmd-menu', { state: 'detached', timeout: 3000 });
+        await page.locator(`${TILE} .crm-ov-phone [data-ov-stage] .crm-ov-bd-head`).first().click();
+        await page.waitForTimeout(300);
+        assert.equal(await page.locator('.crm-ov-card, .fmd-layer .fmd-pop').count(), 0, 'no card on a tap');
       }
       if (n === 4) {
-        // Edit mode on a phone: every + is shown (no hover), and one opens its panel as a tray.
+        // Edit mode on a phone: every + is shown (no hover), and one puts a placeholder board in the column.
         const tools = await page.evaluate((T) => { const ph = document.querySelector(T).querySelector('.crm-ov-phone'); return { ins: ph.querySelectorAll('.crm-ov-pins[data-ov-insert]').length, par: ph.querySelectorAll('.crm-ov-ppar[data-ov-parallel]').length, names: ph.querySelectorAll('[data-ov-rename]').length }; }, TILE);
         assert.ok(tools.ins >= 2 && tools.par >= 2 && tools.names >= 3, `phone edit tools: ${JSON.stringify(tools)}`);
         await page.locator(`${TILE} .crm-ov-pins`).first().click();
-        await page.waitForSelector('.fmd-tray input', { timeout: 5000 });
+        await page.waitForSelector(`${TILE} .crm-ov-phone .crm-ov-bd.is-draft [data-ov-draft-name]:focus`, { timeout: 5000 });
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, 'the placeholder adds nothing sideways');
         await page.waitForTimeout(400);
         await shot(page, 'phone-edit-insert');
         await page.keyboard.press('Escape');
@@ -966,11 +991,6 @@ test('the pipeline boards: sources fit, colours, Pipeline alone fills and stacks
         // An overflow row leads with "+N more" (N its sources), never with a source's name.
         const folded = await page.locator(`${TILE} .crm-ov-src.is-more .crm-ov-src-title, ${TILE} .crm-ov-src.is-group .crm-ov-src-title`).allInnerTexts();
         assert.ok(folded.length && folded.every((t) => /^\+\d+ more( → .+)?$/.test(t.trim())), `overflow rows read "+N more": ${JSON.stringify(folded)}`);
-        // A folded row's card lists each of its sources with its count and where it goes.
-        await page.locator(`${TILE} .crm-ov-src.is-more, ${TILE} .crm-ov-src.is-group`).first().hover();
-        await page.waitForSelector('.crm-ov-card .crm-ov-card-members li', { timeout: 5000 });
-        assert.ok(await page.locator('.crm-ov-card .crm-ov-card-members li').count() >= 2, 'the card lists the folded sources');
-        await page.mouse.move(2, 2);
       }
       if (n === 8) {
         // Hand-offs: each its own colour (Install's from the map, the others distinct fallbacks) and icon.
@@ -978,18 +998,6 @@ test('the pipeline boards: sources fit, colours, Pipeline alone fills and stacks
         assert.equal(new Set(hands.map((h) => h.color)).size, hands.length, `a colour each: ${JSON.stringify(hands)}`);
         const install = hands.find((h) => /test_install/.test(h.id));
         assert.deepEqual([install?.color, /fa-house-chimney/.test(install?.icon || '')], ['#dc2626', true], `Install's own colour and icon: ${JSON.stringify(install)}`);
-        // A hand-off's card counts no automations (its move is the arrow) and opens beside the stack, never over the
-        // hand-off below it.
-        const handoffs = page.locator(`${TILE} .crm-ov-bd.is-outcome.is-pipeline`);
-        await handoffs.first().hover();
-        await page.waitForSelector('.crm-ov-card', { timeout: 5000 });
-        const handCard = await page.evaluate((T) => {
-          const c = document.querySelector('.crm-ov-card').getBoundingClientRect(), list = [...document.querySelectorAll(`${T} .crm-ov-bd.is-outcome.is-pipeline`)].map((e) => e.getBoundingClientRect());
-          return { text: document.querySelector('.crm-ov-card').innerText, covers: list.filter((r) => c.left < r.right && c.right > r.left && c.top < r.bottom && c.bottom > r.top).length };
-        }, TILE);
-        assert.deepEqual([/\d+ automations?\b/i.test(handCard.text), handCard.covers], [false, 0], `hand-off card: ${JSON.stringify(handCard)}`);
-        await page.mouse.move(2, 2);
-        await page.waitForTimeout(400);
         // One order in every form: most leads first, ties by label; collapsing never reorders, "+N more" is last.
         const order = () => page.locator(`${TILE} .crm-ov-bseg[data-ov-level="0"] .crm-ov-src`).evaluateAll((list) => list.map((e) => ({ label: e.querySelector('.crm-ov-src-title').innerText.trim(), count: Number(e.dataset.ovCount), folded: e.matches('.is-group, .is-more'), more: e.matches('.is-more') })));
         const sorted = (rows) => rows.every((r, i) => !i || rows[i - 1].count > r.count || (rows[i - 1].count === r.count && rows[i - 1].label.localeCompare(r.label) <= 0));
@@ -1042,20 +1050,17 @@ test('the pipeline boards: sources fit, colours, Pipeline alone fills and stacks
     await page.waitForSelector('.fmd-menu', { state: 'detached', timeout: 3000 });
     await page.waitForTimeout(200);
 
-    // One at a time: a menu closes the hover card, and no hover card opens over a menu.
-    const heads = page.locator(`${TILE} .crm-ov-bseg[data-ov-level="0"] .crm-ov-bd[data-ov-stage] > .crm-ov-bd-head`);
-    // Boards in view first: a hover card closes when the widget scrolls.
+    // No popup on any board: sources, stages, outcomes, hand-offs, automation rows (Jack, 2026-12-15).
     await page.locator(`${TILE} .crm-ov-boards-scroll`).evaluate((sc) => { sc.scrollLeft = 0; });
     await page.waitForTimeout(300);
-    await heads.first().hover();
-    await page.waitForSelector('.crm-ov-card', { timeout: 5000 });
-    await page.locator(`${TILE} [data-fmd-menu]`).click();
-    await page.waitForSelector('.fmd-menu');
-    assert.equal(await page.locator('.crm-ov-card').count(), 0, 'the menu closed the hover card');
-    await heads.nth(1).hover();
-    await page.waitForTimeout(600);
-    assert.equal(await page.locator('.crm-ov-card').count(), 0, 'no hover card over the menu');
-    await page.keyboard.press('Escape');
+    for (const sel of ['.crm-ov-src', '.crm-ov-bd[data-ov-stage] > .crm-ov-bd-head', '.crm-ov-bd.is-outcome', '.crm-ov-bd-row']) {
+      const el = page.locator(`${TILE} .crm-ov-bseg[data-ov-level="0"] ${sel}`).first();
+      if (!(await el.count())) continue;
+      await el.hover();
+      await page.waitForTimeout(350);
+      assert.equal(await page.locator('.crm-ov-card, .fmd-layer .fmd-pop').count(), 0, `no popup on ${sel}`);
+    }
+    await page.mouse.move(2, 2);
     assert.deepEqual(errors, []);
   } finally { SOURCE_COUNT = 8; await browser.close(); }
 });

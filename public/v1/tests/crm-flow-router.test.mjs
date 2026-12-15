@@ -62,7 +62,7 @@ test('plan: lanes and gutters from the topology alone', () => {
   assert.equal(plan.channel, 12 + 2 * router.LANE);
   assert.equal(plan.gutter(4), 22 + 2 * router.RISER, 'two risers into the outcome column');
   assert.equal(plan.gutter(1), 22, 'no riser between the first stages');
-  assert.deepEqual(plan.edges.filter((e) => e.to === 'won').map((e) => e.route), ['bus', 'bus', 'bus', 'bus'], 'the adjacent edge into a bus destination joins its bus');
+  assert.deepEqual(plan.edges.filter((e) => e.to === 'won').map((e) => e.route), ['bus', 'bus', 'bus', 'join'], 'the adjacent edge into a bus destination joins its riser (straight across, never down through a board)');
   assert.deepEqual([...plan.lane.entries()], [['won', 0], ['lost', 1]], 'the lower destination takes the deeper lane');
   // Edges to unknown boards, or a board to itself, are dropped.
   assert.equal(router.plan({ columns, edges: [...edges, { from: 'call', to: 'nowhere' }, { from: 'won', to: 'won' }] }).edges.length, edges.length);
@@ -167,4 +167,55 @@ test('route: stages, then Signed over Lost, then the hand-offs from Signed', () 
   for (const p of paths.filter((q) => q.role !== 'shoot')) for (const [x1, y1, x2, y2] of segments(p.d)) {
     for (const [id, b] of Object.entries(boxes)) if (id !== p.to && !p.from.split(' ').includes(id)) assert.equal(inside((x1 + x2) / 2, (y1 + y2) / 2, b), false, `${p.to} line passes through ${id}`);
   }
+});
+
+// Blue Bird's Sales pipeline (Jack, 2026-12-15): a source into a middle stage (Appointment) sits over two others;
+// hand-offs from middle stages (Insurance claim from Appointment and Proposal, Repair from Appointment, Proposal and
+// Signed); Lost under Signed, reached from every stage before it. No line may pass through a board other than its
+// own ends.
+test('route: no line passes through a board (Blue Bird: a source into a middle stage, hand-offs from middle stages)', () => {
+  const cols = [['src:web', 'src:angi', 'src:google'], ['call'], ['appt'], ['proposal'], ['signed', 'lost'], ['insurance', 'repair', 'roofing', 'gutters']];
+  const C = { call: '#7c3aed', appt: '#6d28d9', proposal: '#0891b2', signed: '#059669', lost: '#dc2626', insurance: '#9333ea', repair: '#d97706', roofing: '#dc2626', gutters: '#0891b2' };
+  const es = [
+    { from: 'src:web', to: 'appt', weight: 'auto', color: C.appt },
+    { from: 'src:angi', to: 'call', weight: 'order', color: C.call }, { from: 'src:google', to: 'call', weight: 'order', color: C.call },
+    { from: 'call', to: 'appt', weight: 'order', color: C.appt }, { from: 'appt', to: 'proposal', weight: 'order', color: C.proposal }, { from: 'proposal', to: 'signed', weight: 'order', color: C.signed },
+    ...['call', 'appt', 'proposal'].map((from) => ({ from, to: 'lost', weight: 'manual', color: C.lost })),
+    ...['appt', 'proposal'].map((from) => ({ from, to: 'insurance', weight: 'auto', color: C.insurance })),
+    ...['appt', 'proposal', 'signed'].map((from) => ({ from, to: 'repair', weight: 'auto', color: C.repair })),
+    { from: 'signed', to: 'roofing', weight: 'auto', color: C.roofing }, { from: 'signed', to: 'gutters', weight: 'auto', color: C.gutters }
+  ];
+  const plan = router.plan({ columns: cols, edges: es });
+  const boxes = {}, W = 150, floor = 420;
+  let x = 10;
+  cols.forEach((c, i) => {
+    if (i) x += plan.gutter(i);
+    const tall = c.length === 1, h = tall ? floor - 10 : c[0].startsWith('src:') ? 54 : i === 4 ? 0 : 80;
+    if (i === 4) { boxes.signed = { l: x, t: 10, r: x + W, b: 300 }; boxes.lost = { l: x, t: 310, r: x + W, b: 400 }; }
+    else c.forEach((id, k) => { boxes[id] = tall ? { l: x, t: 10, r: x + W, b: floor } : { l: x, t: 10 + k * (h + 10), r: x + W, b: 10 + k * (h + 10) + h }; });
+    x += W;
+  });
+  const out = router.route(plan, { boxes, floor });
+  const inside = (px, py, b) => px > b.l + 1 && px < b.r - 1 && py > b.t + 1 && py < b.b - 1;
+  const through = [];
+  for (const path of out.paths) {
+    const ends = new Set([...String(path.from).split(' '), path.to]);
+    for (const [x1, y1, x2, y2] of segments(path.d)) {
+      for (const [id, b] of Object.entries(boxes)) {
+        if (ends.has(id)) continue;
+        for (let i = 0; i <= 40; i++) { const t = i / 40; if (inside(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, b)) { through.push(`${path.from}→${path.to} (${path.role}) through ${id}`); break; } }
+      }
+    }
+  }
+  assert.deepEqual([...new Set(through)], [], 'no line through a board');
+  // Signed's hand-off to Repair leaves from Signed's right side, straight across.
+  const signed = out.paths.find((p) => p.from === 'signed' && p.to === 'repair');
+  assert.ok(signed && signed.d.startsWith(`M${boxes.signed.r},`) && /^M[\d.]+,[\d.]+ H[\d.]+$/.test(signed.d), `Signed → Repair straight from its side: ${signed?.d}`);
+  // The web form's line leaves from its side, in the destination's colour, never merged into First call's.
+  const web = out.paths.find((p) => p.from === 'src:web' && p.to === 'appt');
+  assert.ok(web && web.d.startsWith(`M${boxes['src:web'].r},`) && web.color === C.appt, `the web form leaves sideways in Appointment's colour: ${JSON.stringify(web)}`);
+  // Insurance claim is drawn from Appointment and Proposal; one head per destination.
+  assert.deepEqual(['appt', 'proposal'].map((f) => out.paths.some((p) => p.from === f && p.to === 'insurance')), [true, true], 'both lines into Insurance claim');
+  const heads = out.heads.reduce((m, h) => m.set(h.to, (m.get(h.to) || 0) + 1), new Map());
+  assert.deepEqual([...heads.values()].filter((n) => n > 1), [], `one head each: ${JSON.stringify([...heads])}`);
 });
