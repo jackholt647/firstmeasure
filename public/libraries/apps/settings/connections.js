@@ -629,7 +629,7 @@
       return `<form class="ls-fields" data-gcal-form style="display:grid;gap:8px;margin-top:10px;padding:12px;border:1px solid var(--ls-line);border-radius:10px">
         <strong>${e?"Change this event in “Google”":"Add an event in “Google”"}</strong>
         <label>Title<input name="summary" value="${esc(e?.summary||"")}" required></label>
-        <label class="ls-check"><input type="checkbox" name="allDay"${allDay?" checked":""}><span>All day</span></label>
+        <label style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" name="allDay" style="min-width:0;width:16px;height:16px"${allDay?" checked":""}><span>All day</span></label>
         <label>Starts<input name="start" type="${allDay?"date":"datetime-local"}" value="${esc(allDay?e.start.date:local(e?.start?.dateTime||new Date(Date.now()+86400000).setMinutes(0,0,0)))}" required></label>
         <label>Ends<input name="end" type="${allDay?"date":"datetime-local"}" value="${esc(allDay?e.end.date:local(e?.end?.dateTime||new Date(Date.now()+90000000).setMinutes(0,0,0)))}" required></label>
         <label>Notes<textarea name="description" rows="3">${esc(userNotes(e?.description))}</textarea></label>
@@ -650,7 +650,7 @@
         const c=a.counts||{},tone=a.status==="authorizing"?["attention","Waiting for Google sign-in"]:!a.enabled?["off","Paused"]:a.lastError?["attention","Needs attention"]:["connected","Syncing"];
         body.innerHTML=`<div class="ls-section" style="border-top:0"><div class="ls-item"><div class="ls-item-main">
           <div class="ls-item-title"><strong>${esc(a.calendarName||"Google Calendar")}</strong>${a.mode==="sample"?pill("muted","Sample calendar"):""}${pill(...tone)}</div>
-          <p class="ls-meta">${a.googleEmail&&a.mode==="google"?`Google account ${esc(a.googleEmail)} · `:""}${esc(c.linked||0)} events in step · ${esc(c.out||0)} sent, ${esc(c.in||0)} changes from Google${c.undone?`, ${esc(c.undone)} undone`:""} · synced ${esc(ago(a.lastSyncAt))}</p>
+          <p class="ls-meta">${a.googleEmail&&a.mode==="google"?`Google account ${esc(a.googleEmail)} · `:""}${esc(c.linked||0)} ${Number(c.linked||0)===1?"event":"events"} in step · ${esc(c.out||0)} sent, ${esc(c.in||0)} ${Number(c.in||0)===1?"change":"changes"} from Google${c.undone?`, ${esc(c.undone)} undone`:""} · synced ${esc(ago(a.lastSyncAt))}</p>
           ${a.lastError?`<p class="ls-error">${esc(a.lastError)}</p>`:""}
           ${a.calendarUrl?`<p class="ls-meta"><a href="${esc(a.calendarUrl)}" target="_blank" rel="noopener">Open in Google Calendar</a></p>`:""}
           <div style="margin-top:10px">${eventsChoice(a.events,state?.canSyncAll)}</div>
