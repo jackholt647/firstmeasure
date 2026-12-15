@@ -683,3 +683,22 @@ test('lead routing: five field chips, "More fields" shows the rest and hides the
     assert.equal((await chips()).length, 5);
   });
 });
+
+test('lead routing for a source the catalog does not know (raw:<kind>): the id is encoded and its kind is not offered as a condition', async () => {
+  await routingPage({ width: 1280, height: 900 }, async (page) => {
+    const asked = [];
+    page.on('request', (r) => { if (r.url().includes('/sources/')) asked.push(new URL(r.url()).pathname); });
+    await page.route('**/v1/crm/organizations/org_test/sources/raw%3Areferral/routing', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, routing: { ...ROUTING(), source: { id: 'raw:referral', label: 'Referral', channel: '' } } }) }));
+    await page.route('**/v1/crm/organizations/org_test/sources/raw%3Areferral/fields', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, fields: [
+      { key: 'lead_source.kind', label: 'Kind of source', type: 'text', group: 'lead_source', samples: ['referral'] },
+      { key: 'lead_source.source_id', label: 'Source', type: 'text', group: 'lead_source', samples: ['x'] },
+      { key: 'lead_source.provider', label: 'Provider', type: 'text', group: 'lead_source', samples: ['angi'] }
+    ], tags: [] }) }));
+    await mountRouting(page, { target: { source_id: 'raw:referral' } });
+    await page.waitForSelector('#popover [data-ae-summary]');
+    assert.ok(asked.some((p) => p.endsWith('/sources/raw%3Areferral/routing')), 'encoded in the path');
+    assert.match(await summaryText(page), /from Referral go to/);
+    await page.click('#popover [data-ae-r-branch-add]');
+    assert.deepEqual((await page.locator('#popover [data-ae-r-fields="0"] [data-ae-r-add]').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim()), ['Provider angi']);
+  });
+});
