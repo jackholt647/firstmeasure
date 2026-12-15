@@ -67,8 +67,13 @@ organization's intake routing (`scopes/router.ts`); nothing here routes a lead.
 Routing cannot assign or tag a lead (those are organization rules on
 `lead.received`), so the form offers neither.
 
-- With no branches it is the default alone ("New leads go to"); "Add a
-  condition" adds the first branch and the default becomes "Otherwise go to".
+- The form is the routing itself, read once as a sentence with its choices as
+  small pills: "Goes to [Sales] › [Appointment]", with "Add a condition" under
+  it. A branch reads "When [field] [is] [value] / goes to [pipeline] › [stage]"
+  and the default becomes "Otherwise goes to". There is no separate summary
+  card; the same words are kept for screen readers and shown when the person
+  cannot change it. The field chips show while a branch has no condition, or
+  after "+ and".
 - A branch's `when` is the one condition contract (`work/conditions.ts`,
   `match: all`) without the source clause. Conditions are on the source's own
   fields (form answers, `lead_source.*`, tags), offered as chips with sample
@@ -78,9 +83,9 @@ Routing cannot assign or tag a lead (those are organization rules on
   what kind of lead it is (kind, provider, channel, type, category, service),
   then tags, then the rest; ids, record names, numbers, timestamps and billing
   state last. A `rank` sent with a field wins.
-- The summary reads like the others: "New leads from Free inspection web form go
-  to Sales › Appointment. If roof age is over 20, they go to Insurance claim ›
-  Inspection."
+- The words (screen readers, read-only, `sr_now`): "New leads from Free
+  inspection web form go to Sales › Appointment. If roof age is over 20, they go
+  to Insurance claim › Inspection."
 - The organization's default is sent as `null` while it is unchanged; changing
   it here gives the source its own default.
 - A branch other sources share says which. Changing or removing one asks first
@@ -88,9 +93,10 @@ Routing cannot assign or tag a lead (those are organization rules on
   `409 routing_rule_shared` from the server asks the same.
 - `409 routing_changed` says someone else changed it; a 403 on reading shows who
   may change it; a `400` shows the server's first error.
-- "Then, for every new lead from here" lists the read's `rules[]`: the
-  organization rules on `lead.received` that run for this source (assigning,
-  tagging, telling someone), each an inventory entry. Choosing one calls
+- "Then" lists the read's `rules[]`: the organization rules on
+  `lead.received` that run for this source (assigning, tagging, telling
+  someone), each an inventory entry, one line each (title, "every source"
+  when it is not this source's own). A click shows what it does and Open; Open calls
   `onOpenAutomation(ref)` when the host gives it, otherwise opens the editor by
   its `ref`.
 - The page's assistant fills it with `source_routing_fill`
