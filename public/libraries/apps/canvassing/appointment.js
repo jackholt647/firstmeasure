@@ -16,7 +16,9 @@
  *
  * Closing the dialog without booking records nothing and answers { booked: false } (the door stays the lead it became).
  * `outcome` is the outcome the rep tapped (one with `appointment: true`); without it the first such outcome of the
- * branch's list is used.
+ * branch's list is used. The dialog offers only the types the branch names as bookable at a door
+ * (`settings.appointment_type_ids`, passed as the dialog's `typeIds`; one type opens straight on it, none named offers
+ * every type, GP-658). The branch's config is read once for both.
  */
 (function(){
   const root = window;
@@ -56,10 +58,13 @@
     return root.FirstMateBooking;
   }
 
-  async function appointmentOutcome(orgId, branchId, given){
+  /** The branch's canvassing config (outcomes, settings), read once per appointment. */
+  const branchConfig = (orgId, branchId) => api().request(`${canvassingBase(orgId)}/config?branch_id=${enc(branchId)}`);
+
+  async function appointmentOutcome(given, config){
     if (typeof given === 'string' && clean(given)) return { id: clean(given) };
     if (given && clean(given.id)) return given;
-    const config = await api().request(`${canvassingBase(orgId)}/config?branch_id=${enc(branchId)}`);
+    config = await config;
     const found = (Array.isArray(config?.outcomes) ? config.outcomes : []).find((outcome) => outcome?.appointment === true && !outcome.retired);
     if (!found) throw new Error('This branch has no outcome for an appointment set at the door.');
     return found;
@@ -90,7 +95,15 @@
     if (!orgId) throw new Error('Canvassing is unavailable in this session.');
     const branchId = clean(options.branchId || door.branch_id) || 'default';
     const base = canvassingBase(orgId);
-    const [outcome, Booking] = await Promise.all([appointmentOutcome(orgId, branchId, options.outcome), ensureBooking()]);
+    // One read of the branch's config: the outcome (when none was given) and the types bookable at a door. A config that
+    // cannot be read offers every type; an outcome still has to be found in it.
+    const config = branchConfig(orgId, branchId);
+    config.catch(() => {});
+    const [outcome, Booking, typeIds] = await Promise.all([
+      appointmentOutcome(options.outcome, config),
+      ensureBooking(),
+      config.then((answer) => (Array.isArray(answer?.settings?.appointment_type_ids) ? answer.settings.appointment_type_ids : []).map(clean).filter(Boolean), () => [])
+    ]);
 
     // 0. A door tapped on the map is saved first, where it was tapped (POST .../doors finds the door already at that
     //    spot or makes it): the appointment needs its lead.
@@ -134,6 +147,7 @@
     };
     const dialog = await Booking.open({
       orgId, projectId, lockProject: true,
+      ...(typeIds.length ? { typeIds } : {}),
       onBooked: (info) => { recording ||= record(info); recording.catch(() => {}); }
     });
     await closed(dialog);

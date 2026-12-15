@@ -131,7 +131,8 @@ const answer = await FirstMateCanvassing.setAppointment(door, { outcome, branchI
    whatever its last outcome was.
 2. The platform's New appointment dialog (`FirstMateBooking.open({ orgId, projectId, lockProject: true, onBooked })`,
    the appointments domain) opens for that project; the rep picks the type and the time there, on a phone in its
-   step-by-step form. Nothing in canvassing offers times or writes an event. `onBooked` hands back
+   step-by-step form. Only the types the branch names (`settings.appointment_type_ids`, passed as `typeIds`) are
+   offered; with one the dialog opens on it, past the type step (GP-658). Nothing in canvassing offers times or writes an event. `onBooked` hands back
    `{ event_id, project_id, event }`; a page holding an older dialog that hands back nothing is answered by the event
    the project gained.
 3. The knock is recorded with the outcome and `event_id`, its `idempotency_key` `appt:<event id>`, so recording the

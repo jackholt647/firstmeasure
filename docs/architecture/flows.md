@@ -1137,6 +1137,10 @@ schedule, the CRM and the assistant) is a flow, so its look can be restyled and 
   `back`) and does its primary (`commit`). The pieces share one booking; it is booked through the appointments writer
   (`PlatformAPI.appointments.book`) with the type's configuration, as before. The run is not a server run yet: that
   comes with the `appointment` block kind (forms).
+- **Which types** is the host's option, not a mode (GP-658): `open({ typeIds })` offers only those types (no Custom,
+  no New type). With one, the host passes over the step whose only block is the `type` piece: it is mounted (it holds
+  the type's configuration and the Advanced sheet) but is not on the path, so neither Previous nor the progress leads
+  to it; on a page the type line is locked. Ids the catalog lacks are dropped; none left offers every type.
 
 Run `tests/appointment-booking-browser.test.mjs` and `tests/flows.test.ts` in `public/v1` for changes here.
 

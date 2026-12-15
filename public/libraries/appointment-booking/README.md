@@ -53,7 +53,14 @@ phone share a row with email under them, as in the project's details tray. With
 New project showing, the footer keeps Previous on the left and New project with a
 narrow Next on the right. Help marks (`?`) are buttons beside a label,
 never inside it, and open their bubble on tap (hover too, with a mouse). Wider screens keep the one-page form. Pass `steps:true|false`
-to force either layout. Staff
+to force either layout. Pass `typeIds` (appointment type ids, the ids of the
+catalog's presets) to offer only those types, with no Custom or New type, and to
+keep the type when the appointment's own settings change (canvassing passes the
+branch's `appointment_type_ids`, the types bookable at a door; GP-658). With
+exactly one the type is chosen already: a phone starts at the next step (the
+type step is passed over, and neither Previous, the progress nor the summary's
+type chip leads back to it), and a page shows the type locked. Ids the catalog no
+longer has are dropped; when none is left every type is offered as usual. Staff
 can choose a project or lead with the shared searchable selector, or book without
 a project and link one later from the calendar event editor. The server
 chooses an available resource and the configured duration. The full-day calendar checks a whole month in one

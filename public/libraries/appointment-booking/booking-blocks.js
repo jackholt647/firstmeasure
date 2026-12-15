@@ -216,7 +216,7 @@ function createSession(hub){
     if (!configuration) return '';
     const type = configuration.presetLabel || 'Custom', where = whereText();
     const chip = (goto, icon, text) => goto ? `<button type="button" class="fm-booking-chip" data-goto="${goto}"><span aria-hidden="true">${icon}</span><span>${esc(text)}</span></button>` : `<span class="fm-booking-chip"><span aria-hidden="true">${icon}</span><span>${esc(text)}</span></span>`;
-    return chip('type', '◆', type) + chip(lockedProject || !hub.parts.includes('project') ? '' : 'project', projectId() ? '▱' : '⌖', where);
+    return chip(hub.fixedType ? '' : 'type', '◆', type) + chip(lockedProject || !hub.parts.includes('project') ? '' : 'project', projectId() ? '▱' : '⌖', where);
   }
   /** The availability picker for the type and project as they are now (the time step, or the page). */
   function refresh(){
@@ -386,9 +386,11 @@ function createSession(hub){
     try {
       if (page) {
         configuration = await window.FirstMateAppointmentConfiguration.mount(els.type.querySelector('[data-configuration]'), { orgId, projectControl, projectId:options.projectId,
+          typeIds:hub.typeIds, catalogAnswer:hub.catalog,
           onChange:() => { newEvent(); refresh(); } });
       } else {
         configuration = await window.FirstMateAppointmentConfiguration.mount(null, { orgId, projectId:lockedProject || options.projectId,
+          typeIds:hub.typeIds, catalogAnswer:hub.catalog,
           slots:{ type:els.type.querySelector('[data-slot-type]'), quick:els.when?.querySelector('[data-slot-quick]') || document.createElement('div'), advanced:advanced.body },
           onChange:() => { dropProjectless(); changed(); },
           onNewType:() => void openTypeSheet(),
@@ -401,6 +403,8 @@ function createSession(hub){
       }
       if (!dialog.isConnected) { configuration.destroy(); configuration = null; return; }
       if (page) { setProjectDisabled(!!options.lockProject); refresh(); }
+      // The type chosen already (one type offered) and the time step first: its times start now that the type is here.
+      else if (hub.current() === 'when') refresh();
       sync();
     } catch (error) { frame.status(error.message || 'Could not load appointment settings.'); }
     finally { hub.ready?.(); }

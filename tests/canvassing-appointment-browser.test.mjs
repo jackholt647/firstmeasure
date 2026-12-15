@@ -24,13 +24,13 @@ const STUB = `
       if (path.endsWith('/promote')) return { ok: true, door: { id: 'door_1', project_id: 'project_door_1' }, project: { id: 'project_door_1' }, duplicate: false };
       if (path.startsWith('/v1/platform/organizations/org_test/projects/')) return { ok: true, document: { id: 'project_door_1', data: { events: window.__events.map(id => ({ id })) } } };
       if (path.endsWith('/knocks')) return { ok: true, door: { id: options.body.door_id, outcome_id: options.body.outcome_id, knock_count: 2 }, knock: { id: 'knock_1', event_id: options.body.event_id }, duplicate: false };
-      if (path.includes('/config')) return { ok: true, outcomes: [{ id: 'not_home' }, { id: 'appointment_set', appointment: true }] };
+      if (path.includes('/config')) return { ok: true, outcomes: [{ id: 'not_home' }, { id: 'appointment_set', appointment: true }], settings: window.__typeIds ? { appointment_type_ids: window.__typeIds } : {} };
       throw new Error('unexpected ' + path);
     }
   };
   window.FirstMateBooking = {
     async open(options) {
-      window.__opened.push({ orgId: options.orgId, projectId: options.projectId, lockProject: options.lockProject });
+      window.__opened.push({ orgId: options.orgId, projectId: options.projectId, lockProject: options.lockProject, ...(options.typeIds ? { typeIds: options.typeIds } : {}) });
       const dialog = document.createElement('dialog');
       document.body.append(dialog); dialog.showModal();
       dialog.addEventListener('close', () => dialog.remove(), { once: true });
@@ -90,6 +90,17 @@ test('setAppointment: promote, book in the dialog, then record the knock with th
     });
     assert.deepEqual([older.answer.booked, older.answer.event_id], [true, 'evt_found']);
     assert.deepEqual([older.knock[2].outcome_id, older.knock[2].event_id, older.knock[2].idempotency_key], ['appointment_set', 'evt_found', 'appt:evt_found']);
+
+    // GP-658: the branch names the types bookable at a door; the dialog gets them as typeIds, and the branch's config is
+    // read once for both the outcome and the types.
+    const limited = await page.evaluate(async () => {
+      window.__calls = []; window.__opened = []; window.__book = 'close'; window.__typeIds = ['inspection', ' ', 'estimate'];
+      await window.FirstMateCanvassing.setAppointment({ id: 'door_1', project_id: 'project_door_1' });
+      window.__typeIds = null;
+      return { opened: window.__opened, configReads: window.__calls.filter(([, path]) => path.includes('/config')).length };
+    });
+    assert.deepEqual(limited.opened, [{ orgId: 'org_test', projectId: 'project_door_1', lockProject: true, typeIds: ['inspection', 'estimate'] }]);
+    assert.equal(limited.configReads, 1, 'one read of the branch config');
 
     // A door made without a connection has no server id yet: no appointment until it is saved.
     const local = await page.evaluate(() => window.FirstMateCanvassing.setAppointment({ id: 'door_local_k1' }).then(() => 'ok', error => error.message));
