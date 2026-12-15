@@ -14,6 +14,7 @@ import type { PlatformAuthContext } from '../../platform/auth.js';
 import type { JsonObject } from '../../platform/storage.js';
 import type { DemoTrade, DemoTrades } from './profile.js';
 import { libraryData } from '../../config-library/library.js';
+import { addSalesExits, demoInsuranceClaimDefinition, demoInspectionRoutingRule, demoRepairDefinition, DEMO_EXIT_OUTCOMES, DEMO_INSPECTION_SOURCE } from './exits.js';
 
 export const DEMO_BOARD_ID = 'generic_roofing';
 export const DEMO_BOARD_ROOT = 'roofing_phase';
@@ -76,11 +77,14 @@ export function demoBoardDefinition(trades: Partial<DemoTrades> = { roofing: tru
         explainer: `A signed job tagged ${board.tag} starts on the ${board.name} board.`
       }))
   };
+  // Leaving part-way (exits.ts): an insurance claim (which ends on Roofing) or a repair, chosen by the visit's result.
+  addSalesExits(nodes, { appointment: DEMO_SALES_STAGES.appointment[0], proposal: DEMO_SALES_STAGES.proposal[0], signed: DEMO_SALES_STAGES.signed[0] },
+    { insurance: trades.roofing !== false, repair: true });
   return {
     id: DEMO_BOARD_ID,
     name: 'Sales',
     description: 'Every lead from the first call to signed or lost, for every trade.',
-    details: 'First call, Appointment, Proposal and Signed. A signed job starts on the production board of each trade it has (Roofing, Gutters, Siding); Lost holds jobs that did not go ahead.',
+    details: 'First call, Appointment, Proposal and Signed. At Appointment or Proposal the result "Insurance claim" or "Small repair" sends the lead to that board instead. A signed job starts on the board of each trade it has (Roofing, Gutters, Siding, Repair); Lost holds jobs that did not go ahead.',
     color: '#175cd3',
     icon: 'fa-handshake',
     status: 'active',
@@ -122,7 +126,7 @@ const object = (value: unknown): JsonObject => value && typeof value === 'object
 const rootNode = (definition: unknown) => (object(object(definition).work_plan).root_nodes as JsonObject[] | undefined)?.[0];
 const stageIds = (definition: unknown) => ((rootNode(definition)?.children as JsonObject[] | undefined) || []).map((node) => text(node.id));
 /** What the generator owns of a board: its stages, the Signed stage's production bindings and the board's own bindings. */
-const shape = (definition: unknown) => JSON.stringify([stageIds(definition), text(object(definition).name), ((rootNode(definition)?.children as JsonObject[] | undefined) || []).map((node) => object(node.automation_bindings)), object(object(object(definition).work_plan).automation_bindings)]);
+const shape = (definition: unknown) => JSON.stringify([stageIds(definition), text(object(definition).name), ((rootNode(definition)?.children as JsonObject[] | undefined) || []).map((node) => [object(node.automation_bindings), node.external_triggers || [], node.timers || []]), object(object(object(definition).work_plan).automation_bindings)]);
 
 /**
  * Saves the Sales board (replacing the MVP pipeline's stages) and a production board per trade the company has, turns
@@ -137,7 +141,9 @@ export async function installDemoBoard(ctx: PlatformAuthContext, trades: Partial
   await ensureProductionCategory(ctx.orgId);
   const on = (Object.keys(DEMO_PRODUCTION_BOARDS) as DemoTrade[]).filter((trade) => trades[trade] !== false);
   // Production boards first: the Sales board's bindings name them.
-  const definitions = [...on.map((trade) => demoProductionBoardDefinition(trade)), demoBoardDefinition(trades)];
+  // Then Repair and the insurance claim (which ends on Roofing), which Sales hands off to.
+  const definitions = [...on.map((trade) => demoProductionBoardDefinition(trade)), demoRepairDefinition(),
+    ...(trades.roofing !== false ? [demoInsuranceClaimDefinition(DEMO_PRODUCTION_BOARDS.roofing.id)] : []), demoBoardDefinition(trades)];
   let changed = false;
   for (const definition of definitions) {
     const id = text(definition.id);
@@ -152,11 +158,27 @@ export async function installDemoBoard(ctx: PlatformAuthContext, trades: Partial
   const flags = await readScopeFlagState(ctx.orgId, branchId);
   const toggles = Object.fromEntries([...[...mine].map((id) => [id, true] as const), ...others.map((id) => [id, false] as const)].filter(([id, value]) => flags.flags[id] !== value));
   if (Object.keys(toggles).length) await patchScopeFlags(ctx.orgId, { expected_revision: flags.revision, flags: toggles }, branchId);
-  const routing = await readIntakeRouting(ctx.orgId, branchId);
-  if (routing.default_template_id !== DEMO_BOARD_ID || routing.manual_template_id !== DEMO_BOARD_ID || routing.default_entry !== 'scope') {
-    const { revision, updated_at: _updatedAt, ...data } = routing as JsonObject & { revision: number };
-    await saveIntakeRouting(ctx.orgId, branchId, { expected_revision: revision, data: { ...data, routing_mode: 'default', default_entry: 'scope', default_template_id: DEMO_BOARD_ID, manual_template_id: DEMO_BOARD_ID } });
+  // The free inspection form's leads enter Sales at Appointment; everything else starts at the first call.
+  const { saveSourceCatalog, readSourceCatalog } = await import('../../crm/sources.js');
+  const catalog = await readSourceCatalog(ctx.orgId) as unknown as { sources?: JsonObject[] };
+  if (!(catalog.sources || []).some((source) => text(source.id) === DEMO_INSPECTION_SOURCE.id)) {
+    await saveSourceCatalog(ctx.orgId, { ...catalog, sources: [...(catalog.sources || []), { ...DEMO_INSPECTION_SOURCE, position: (catalog.sources || []).length }] });
   }
+  const inspection = demoInspectionRoutingRule(DEMO_BOARD_ID, DEMO_SALES_STAGES.appointment[0]);
+  const routing = await readIntakeRouting(ctx.orgId, branchId);
+  const ruled = routing.routing_mode === 'formula' && routing.rules.some((rule) => rule.id === inspection.id && rule.stage_id === inspection.stage_id);
+  if (routing.default_template_id !== DEMO_BOARD_ID || routing.manual_template_id !== DEMO_BOARD_ID || routing.default_entry !== 'scope' || !ruled) {
+    const { revision, updated_at: _updatedAt, ...data } = routing as JsonObject & { revision: number };
+    await saveIntakeRouting(ctx.orgId, branchId, { expected_revision: revision, data: { ...data, routing_mode: 'formula', default_entry: 'scope', default_template_id: DEMO_BOARD_ID, manual_template_id: DEMO_BOARD_ID,
+      rules: [...routing.rules.filter((rule) => rule.id !== inspection.id), inspection] } });
+  }
+  // The results that send a lead to an insurance claim or a repair.
+  const { readWorkConfiguration, saveWorkConfiguration } = await import('../../work/config.js');
+  const config = await readWorkConfiguration(ctx.orgId, branchId) as JsonObject;
+  const followUps = object(config.follow_ups);
+  const outcomes = Array.isArray(followUps.outcomes) ? followUps.outcomes as JsonObject[] : [];
+  const missing = DEMO_EXIT_OUTCOMES.filter((outcome) => !outcomes.some((item) => text(item.id) === outcome.id));
+  if (missing.length) await saveWorkConfiguration(ctx.orgId, branchId, { ...config, follow_ups: { ...followUps, outcomes: [...outcomes, ...missing] } });
   return {
     boardId: DEMO_BOARD_ID, boardRootId: DEMO_BOARD_ROOT, lostColumnId: DEMO_LOST_COLUMN, changed,
     productionBoards: Object.fromEntries(on.map((trade) => [trade, DEMO_PRODUCTION_BOARDS[trade].id])) as Partial<Record<DemoTrade, string>>,
