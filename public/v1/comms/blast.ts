@@ -149,9 +149,9 @@ export async function blastSetup(ctx: PlatformAuthContext, channel: BlastChannel
  * a schedule action event (docs/architecture/schedule-events.md, audience `{ kind: "broadcast", channel, run_id }`) whose
  * minute sweep calls `launchPreparedBlast` when it comes due: the event is the one clock, so moving or deleting it in any
  * calendar moves or cancels the send. Off until the sweep knows the broadcast audience and the `marketing_text` /
- * `marketing_email` types exist; until then the form sends now only.
+ * `marketing_email` types exist (both on dev since 2026-12-15, platform-20261215051600-bf38c9d0).
  */
-export const BLAST_SCHEDULE_ON_EVENTS = false;
+export const BLAST_SCHEDULE_ON_EVENTS = true;
 export const BLAST_SCHEDULE_TYPES = { sms: "marketing_text", email: "marketing_email" } as const;
 
 const EMAIL_RUN = "list_email_run";

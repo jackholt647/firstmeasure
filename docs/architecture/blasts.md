@@ -113,8 +113,8 @@ When it comes due the sweep calls `launchPreparedBlast(ctx, channel, runId, { id
 draft that already left draft is never started again. Deleting the event calls
 `abandonPreparedBlast`, which cancels a draft that has not started. The writer's own
 `scheduled_for` is never used, so a moved or deleted event can never leave a second clock
-behind. Until the sweep knows the broadcast audience, `BLAST_SCHEDULE_ON_EVENTS` is false,
-the setup route answers `schedule: false`, and the form sends now only. Consent, sending hours, pacing, opt-outs and delivery limits stay the engines'.
+behind. `BLAST_SCHEDULE_ON_EVENTS` (on since the sweep learned the broadcast audience) is what the setup route answers as `schedule`; with it false
+the form would send now only. Consent, sending hours, pacing, opt-outs and delivery limits stay the engines'.
 After Send the form shows "38 of 42 sent", a bar, and failures and skips with their
 reasons, read every 3 seconds while it is open; closing it does not stop the send. A draft
 that fails before it starts is canceled.
