@@ -100,6 +100,23 @@ export type DataResult = {
   message: string;
 };
 
+/**
+ * An operation version's promise to outside builders (docs/architecture/api-access.md, "Versions and deprecation").
+ * `beta` (the default) may change; a `stable` version never changes incompatibly, and the committed catalog snapshot
+ * (api-access/catalog.lock.json) holds it to that. A deprecated version keeps working until its sunset.
+ */
+export type Stability = "beta" | "stable";
+export type Deprecation = {
+  /** ISO date (YYYY-MM-DD) the version was deprecated. */
+  since: string;
+  /** ISO date after which the FirstMate API refuses the version. At least 6 months after `since` for a stable version. */
+  sunset: string;
+  /** The operation version to move to: `id@version`, or a bare version of the same operation. */
+  replacement?: string;
+  note?: string;
+};
+export type Lifecycle = { stability: Stability; deprecated?: Deprecation };
+
 export type ActionRef = { action: string; version?: string; target: TargetRef };
 export type InvocationOptions = {
   idempotencyKey?: string;

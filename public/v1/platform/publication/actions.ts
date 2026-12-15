@@ -4,7 +4,8 @@ import { randomUUID } from "node:crypto";
 import { env } from "../../src/config/env.js";
 import { openSqlStore, type SqlStore } from "../sql_store.js";
 import { badRequest, forbidden, conflict, notFound } from "../errors.js";
-import type { AccessPolicy, ActionRef, Effect, ExecutionKind, InvocationOptions, JsonSchema, PublicationContext, TargetRef } from "./contracts.js";
+import type { AccessPolicy, ActionRef, Deprecation, Effect, ExecutionKind, InvocationOptions, JsonSchema, Lifecycle, PublicationContext, Stability, TargetRef } from "./contracts.js";
+import { normalizeLifecycle } from "./lifecycle.js";
 import { authorizePublication, requireClientGrant } from "./context.js";
 import { actionExposure } from "./exposure.js";
 import { contentHash, jsonClone, validateJson } from "./validation.js";
@@ -17,11 +18,15 @@ export type ActionDefinition = {
   executionKinds: readonly ExecutionKind[]; policy: AccessPolicy;
   /** host is exclusively for compatibility runtimes that already own durable execution receipts. */
   idempotency: "none" | "required" | "host";
+  /** The version's promise to outside builders (docs/architecture/api-access.md, "Versions and deprecation"). Default beta. */
+  stability?: Stability;
+  /** Deprecated versions keep working, with a warning, until the sunset; then the FirstMate API refuses them. */
+  deprecated?: Deprecation;
   /** Pure validation of refinements that JSON Schema cannot represent; runs before receipt acquisition. */
   validateInput?: (input: Record<string, unknown>) => void;
   execute: (ctx: PublicationContext, target: TargetRef, input: Record<string, unknown>, execution: { receiptId: string; idempotencyKey?: string }) => Promise<unknown> | unknown;
 };
-export type ActionDescription = Omit<ActionDefinition, "execute" | "validateInput" | "policy"> & { policy: Omit<AccessPolicy, "authorize" | "departmentResource"> };
+export type ActionDescription = Omit<ActionDefinition, "execute" | "validateInput" | "policy" | "stability" | "deprecated"> & { policy: Omit<AccessPolicy, "authorize" | "departmentResource">; lifecycle: Lifecycle };
 const definitions = new Map<string, ActionDefinition>();
 const latest = new Map<string, string>();
 const fingerprints = new Map<string, string>();
@@ -42,9 +47,9 @@ function database() {
   return db;
 }
 function describe(def: ActionDefinition): ActionDescription {
-  const { execute: _execute, validateInput: _validateInput, policy, ...publicFields } = def;
+  const { execute: _execute, validateInput: _validateInput, policy, stability, deprecated, ...publicFields } = def;
   const { authorize: _authorize, departmentResource: _departmentResource, ...publicPolicy } = policy;
-  return jsonClone({ ...publicFields, policy: publicPolicy });
+  return jsonClone({ ...publicFields, policy: publicPolicy, lifecycle: normalizeLifecycle(def.id, stability, deprecated) });
 }
 export function registerAction(definition: ActionDefinition): void {
   const bundledPermission = publishedActionPermission(definition.id);
@@ -61,8 +66,8 @@ export function registerAction(definition: ActionDefinition): void {
     return;
   }
   // Copy serializable contracts so later caller mutations cannot change a registered version.
-  const description = describe(definition);
-  definitions.set(key, { ...description, policy: { ...description.policy, authorize: definition.policy.authorize, departmentResource:definition.policy.departmentResource }, execute: definition.execute, validateInput: definition.validateInput });
+  const { lifecycle, ...description } = describe(definition);
+  definitions.set(key, { ...description, stability: lifecycle.stability, ...(lifecycle.deprecated ? { deprecated: lifecycle.deprecated } : {}), policy: { ...description.policy, authorize: definition.policy.authorize, departmentResource:definition.policy.departmentResource }, execute: definition.execute, validateInput: definition.validateInput });
   fingerprints.set(key, fingerprint);
   latest.set(definition.id, definition.version);
 }
@@ -70,6 +75,8 @@ export function describeAction(id: string, version?: string): ActionDescription 
   const def = definitions.get(`${id}@${version || latest.get(id)}`);
   return def ? describe(def) : null;
 }
+/** Every registered version of one action, oldest first by registration. */
+export function listActionVersions(id: string): ActionDescription[] { return [...definitions.values()].filter((def) => def.id === id).map(describe); }
 export function listActions(): ActionDescription[] { return [...definitions.values()].map(describe).sort((a,b) => a.id.localeCompare(b.id) || a.version.localeCompare(b.version)); }
 export function selectExternalActionVersion(id:string,version:string){
   if(!id.startsWith('external.')||!definitions.has(`${id}@${version}`))throw notFound('action_not_found','Unknown external action version.');
