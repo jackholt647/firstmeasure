@@ -1,0 +1,97 @@
+# Provider apps
+
+Some services are reached through **one application FirstMate registers with the provider**: an OAuth client id and
+secret, and a webhook verifier. Every organization signs in through that one app. Each sign-in yields the
+organization's own tokens and its own **account context**: the values that say which outside account was chosen and
+that every API call needs. QuickBooks' realm id is the first; Xero's tenant id, a Shopify shop domain or a Salesforce
+instance URL are the same shape. Webhooks for every account arrive at one app-wide URL and name the account.
+
+`public/v1/integrations/provider-apps.ts` is that shared shape. A host adapter declares a provider app and gets the
+rest. QuickBooks Online ([quickbooks](quickbooks.md)) is the first user. It is part of the
+[external connections](external-connections.md) layer, beside tenant-authored connectors.
+
+## What an app declares
+
+| Field | Meaning |
+| --- | --- |
+| `authorizationUrl`, `tokenUrl`, `revokeUrl` | The provider's OAuth endpoints. |
+| `tokenAuth` | `basic` (client id and secret in a Basic header, as Intuit wants) or `body`. |
+| `pkce` | Whether to send a PKCE challenge. |
+| `scopes`, `authorizeParams` | What is asked for. |
+| `config` | Server-config keys (each also read as an upper-case environment variable) for the client id, secret and webhook secret. Never read from an organization. |
+| `context` | Fields to keep from the sign-in: `{ key, from: "callback" \| "token", param, required }`. |
+| `accountKey` | The context field that names the account in app-wide webhooks. |
+| `webhook.verify`, `webhook.parse` | Checks a raw delivery against the app's secret; splits it into `{ account, events }`. |
+
+Apps live in `PROVIDER_APPS`. The kinds of connection made through them (`quickbooks`) are in `CONSUMERS`. Each kind
+is owned by a host adapter that implements `AppConnectionConsumer`:
+
+- `capability` and `permission`: what the person finishing sign-in must have.
+- `accepts`: an optional check that refuses an account before any token is kept. QuickBooks uses it to refuse
+  reconnecting to a different company.
+- `authorized`: called after the tokens and context are stored.
+- `notified`: an optional handler for app-wide webhooks naming the connection's account.
+
+## Flow
+
+1. **Begin.** `beginAppAuthorization(ctx, kind, connectionId)` stores a single-use state in the system organization.
+   The state is bound to the app, the organization, the person, the connection and the redirect URI, and lasts ten
+   minutes. The person's browser goes to the provider.
+2. **Callback.** The provider calls `GET /v1/integrations/apps/:appId/oauth/callback`.
+   - `authorizationTarget` reads which organization and kind the state belongs to.
+   - The session must be that organization's, with the kind's capability and permission.
+   - `completeAppAuthorization` claims the state, then exchanges the code.
+   - It reads the declared context from the callback query or the token response; a missing required field refuses.
+   - It runs the consumer's `accepts`, then stores the tokens and links the account. Only then does it call
+     `authorized`.
+   - The page posts `fm-app-<appId>-connected` (or `-error`) to the opener.
+3. **Tokens.** Tokens are kept in the connection vault (`credentials.ts`): AES-256-GCM, bound to the organization and
+   connection, under `appVault(app)`.
+   - `appAccessToken(org, appId, connectionId)` returns a current access token. It refreshes under a lock, so two
+     workers never spend one refresh token.
+   - It marks the attempt before calling the provider, so a crash after a refresh token has rotated means reconnect,
+     not reuse.
+   - A rotated refresh token replaces the old one, and `x_refresh_token_expires_in` is kept.
+4. **Account context.** The context is stored per connection (`provider-app-context`, `<app>:<connection>`) and read
+   with `connectionContext`. When the app has an `accountKey`, the system organization keeps an index
+   `provider-app-account`, `<app>:<account>`, listing every organization and connection linked to that account.
+5. **Webhooks.** `POST /v1/integrations/apps/:appId/webhook` takes the raw body and refuses it unless `verify` passes
+   with the app's secret. It splits the delivery by account and calls `notified` once per linked connection.
+   - Before each call it checks that the connection's own context still names that account, so a stale index entry
+     delivers nothing.
+   - An unknown account is acknowledged and dropped.
+   - Adapters treat a notification as "look now" and read the changes themselves, so a replayed delivery changes
+     nothing.
+6. **Forget.** `forgetAppConnection` revokes at the provider when the app has a `revokeUrl`. It deletes the tokens,
+   unlinks the account and deletes the context.
+
+## Siloing
+
+Everything an organization holds is keyed by its organization and connection: tokens, context, the adapter's own
+records. The only shared rows are the app's configuration (server config) and the account index, and the index is
+used for nothing but delivering a webhook to the connections that hold that account. Provider apps never use a
+credential a tenant typed. A tenant-authored connector cannot reach a provider app's tokens.
+
+## Configuration
+
+| Key | Used for |
+| --- | --- |
+| `CONNECTIONS_PUBLIC_ORIGIN` | The public HTTPS origin. Redirect URI `<origin>/v1/integrations/apps/<app>/oauth/callback`, webhook URL `<origin>/v1/integrations/apps/<app>/webhook`. |
+| `intuit_client_id`, `intuit_client_secret` | Intuit's OAuth client (server config, or `INTUIT_CLIENT_ID` / `INTUIT_CLIENT_SECRET`). |
+| `intuit_webhook_verifier` | Intuit's webhook verifier token. |
+| `CONNECTIONS_ENCRYPTION_KEY` | The vault key (unchanged). |
+
+## Adding an app
+
+Add an entry to `PROVIDER_APPS` and a consumer to `CONSUMERS`. If the provider names the account somewhere other than
+the callback query or the token response (Xero lists tenants from a connections endpoint), have the consumer's
+`authorized` read it and save the connection's context. The index then still routes webhooks.
+
+## Not built
+
+- Google Calendar and Google Local Services Ads still run their own OAuth with the platform's Google client
+  (`google-calendar.ts`, `google-lsa.ts`). Both could become consumers of a `google` provider app.
+- Tenant-authored connectors cannot use a provider app (an `auth.kind` naming one, with `{{account.realmId}}` in
+  request templates). That would let an organization build its own automations on the same sign-in.
+
+Run `tests/quickbooks.test.ts` for changes here.

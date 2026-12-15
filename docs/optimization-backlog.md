@@ -20,6 +20,19 @@ obligations the same way.
 **Why it can wait.** It runs once per project opened, not on a timer, and an organization's obligations and legacy
 proposals are a few hundred rows.
 
+## QuickBooks sync reads every invoice and payment on each pass
+
+**Today.** Each pass of an organization's QuickBooks sync (`loadPass` in `integrations/quickbooks/sync.ts`) lists the
+whole `payment_invoices`, `payment_allocations`, `payment_transactions` and `payment_payouts` collections. It maps
+every record dated on or after the start date to its QuickBooks payload and compares hashes with its link, read one by
+one. It runs every five minutes per connected company. Nothing is written for unchanged records, but they are all read.
+
+**Where the change goes.** Use `payment_events` (or an `updated_at` index on these collections) as a change feed with
+a stored watermark, and read links in one query per pass.
+
+**Why it can wait.** An organization's invoices and payments since connecting are hundreds of rows, and one pass reads
+them in well under a second.
+
 ## Google Calendar sync reconciles a year of schedule on every pass
 
 **Today.** Each sync of one person's Google Calendar (`syncAccount` in `integrations/google-calendar.ts`) reads the

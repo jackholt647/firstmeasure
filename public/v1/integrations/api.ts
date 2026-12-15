@@ -67,6 +67,14 @@ export const registerIntegrationsApi: FastifyPluginAsync = async (app) => {
       { parseAs: "string", bodyLimit: 1000000 },
       (_request, body, done) => done(null, body),
     );
+    // Provider apps (provider-apps.ts): one webhook URL per app for every organization; the delivery names the account.
+    webhookApp.post("/apps/:appId/webhook", async (r) =>
+      (await import("./provider-apps.js")).receiveAppWebhook(
+        String(object(r.params).appId),
+        String(r.body),
+        r.headers,
+      ),
+    );
     webhookApp.post("/webhooks/:orgId/:connectionId", async (r) =>
       (await import("./webhooks.js")).receiveWebhook(
         String(object(r.params).orgId),
@@ -335,6 +343,65 @@ export const registerIntegrationsApi: FastifyPluginAsync = async (app) => {
       const message = error instanceof PlatformError ? error.message : "The connection could not be finished. Start again from Settings.";
       return page("Google Calendar was not connected", message.replace(/[<>&"]/g, ""), false);
     }
+  });
+  // Provider apps (provider-apps.ts, docs/architecture/provider-apps.md): one OAuth callback per app. Its state names the
+  // organization, the person and the connection; the session must be that person, with what the connection's owner needs.
+  app.get(`/apps/:appId/oauth/callback`, async (r, reply) => {
+    const q = object(r.query), appId = String(object(r.params).appId || "");
+    const pa = await import("./provider-apps.js");
+    const name = (pa.PROVIDER_APPS[appId]?.name || "The account").replace(/[<>&"]/g, "");
+    const page = (title: string, message: string, ok: boolean) => reply.type("text/html").header("Cache-Control", "no-store").send(
+      `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title><body style="font:15px system-ui;margin:40px;color:#101828"><h1 style="font-size:20px">${title}</h1><p>${message}</p><script>try{window.opener&&window.opener.postMessage({type:${JSON.stringify(ok ? `fm-app-${appId}-connected` : `fm-app-${appId}-error`)}},location.origin)}catch(e){}${ok ? "setTimeout(function(){window.close()},1500)" : ""}</script></body>`);
+    if (q.error) return page(`${name} sign-in was cancelled`, "Nothing was connected. You can close this window and try again from Settings.", false);
+    try {
+      const state = String(q.state || "");
+      const target = await pa.authorizationTarget(appId, state);
+      const a = await requirePlatformAuth(r, { orgId: target.org, capability: target.capability, ...(target.permission ? { permission: target.permission } : {}) });
+      await pa.completeAppAuthorization(a, appId, state, q);
+      return page(`${name} connected`, "Finish setting it up in Settings. You can close this window.", true);
+    } catch (error) {
+      const message = error instanceof PlatformError ? error.message : "The connection could not be finished. Start again from Settings.";
+      return page(`${name} was not connected`, message.replace(/[<>&"]/g, ""), false);
+    }
+  });
+  // QuickBooks Online (integrations/quickbooks/, docs/architecture/quickbooks.md): one company per organization.
+  const qbo = async () => ({
+    connection: await import("./quickbooks/connection.js"),
+    sync: await import("./quickbooks/sync.js"),
+    matching: await import("./quickbooks/matching.js"),
+    client: await import("./quickbooks/client.js"),
+  });
+  const qboAuth = async (request: FastifyRequest) =>
+    requirePlatformAuth(request, {
+      orgId: String(object(request.params).orgId),
+      permission: "manage_company_settings",
+      capability: "platform.quickbooks",
+      csrf: request.method !== "GET",
+    });
+  app.get(`${prefix}/quickbooks`, async (r) => (await qbo()).connection.quickbooksState(await qboAuth(r)));
+  app.post(`${prefix}/quickbooks`, async (r) => (await qbo()).connection.connectQuickBooks(await qboAuth(r), r.body));
+  app.patch(`${prefix}/quickbooks`, async (r) => ({ account: await (await qbo()).connection.updateQuickBooks(await qboAuth(r), r.body) }));
+  app.delete(`${prefix}/quickbooks`, async (r) => (await qbo()).connection.disconnectQuickBooks(await qboAuth(r), r.body));
+  app.post(`${prefix}/quickbooks/authorize`, async (r) => (await qbo()).connection.authorizeQuickBooks(await qboAuth(r)));
+  app.post(`${prefix}/quickbooks/reference`, async (r) => {
+    const a = await qboAuth(r), m = await qbo();
+    return { account: m.connection.publicAccount(await (await import("./quickbooks/setup.js")).refreshReference(a.orgId, await m.connection.requireAccount(a.orgId))) };
+  });
+  app.get(`${prefix}/quickbooks/reference`, async (r) => {
+    const a = await qboAuth(r), account = await (await qbo()).connection.requireAccount(a.orgId);
+    return { reference: object(account.reference) };
+  });
+  app.post(`${prefix}/quickbooks/sync`, async (r) => ({ account: await (await qbo()).sync.syncNow(await qboAuth(r)) }));
+  app.get(`${prefix}/quickbooks/records`, async (r) => ({ records: await (await qbo()).sync.listRecords(await qboAuth(r), object(r.query)) }));
+  app.post(`${prefix}/quickbooks/records/:kind/:recordId/retry`, async (r) =>
+    (await qbo()).sync.retryRecord(await qboAuth(r), String(object(r.params).kind), String(object(r.params).recordId)));
+  app.get(`${prefix}/quickbooks/matches`, async (r) => (await qbo()).matching.proposeMatches(await qboAuth(r)));
+  app.post(`${prefix}/quickbooks/matches`, async (r) => (await qbo()).matching.confirmMatches(await qboAuth(r), r.body));
+  // The sample company's books, so a development host can see what was sent.
+  app.get(`${prefix}/quickbooks/sample/:entity`, async (r) => {
+    const a = await qboAuth(r), m = await qbo(), account = await m.connection.requireAccount(a.orgId);
+    if (account.mode !== "sample") throw badRequest("quickbooks_sample", "This organization is connected to a real QuickBooks company.");
+    return { rows: await m.client.sampleRows(a.orgId, String(account.id), String(object(r.params).entity)) };
   });
   const stop = startIntegrationScheduler();
   app.addHook("onClose", async () => stop());
