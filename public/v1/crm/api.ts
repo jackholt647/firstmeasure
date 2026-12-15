@@ -133,7 +133,9 @@ export async function readCrmMap(ctx: PlatformAuthContext, orgId: string, collec
     salesTemplateIds: (templates as JsonObject[]).filter(t => t.enabled !== false && isSalesTemplate(t.definition)).map(t => text(t.id)),
     salesCategoryIds: (templates as JsonObject[]).filter(t => isSalesTemplate(t.definition)).map(t => text(t.id)),
     losses, lostWindowDays: LOST_WINDOW_DAYS,
-    entries, contactRules, pinnedFieldValue, automationsVisible: hasPermission(ctx, "manage_company_settings")
+    entries, contactRules, pinnedFieldValue, automationsVisible: hasPermission(ctx, "manage_company_settings"),
+    // Editing stages from the map is editing the scope template: the same permission the scope editor needs.
+    editable: hasPermission(ctx, "manage_company_settings")
   });
 }
 
@@ -322,6 +324,45 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     const map = await readCrmMap(ctx, orgId, collection, definition, body.search, timing);
     reply.header("Server-Timing", timing.header());
     return { ...map, collection, view_id: view?.id || "" };
+  });
+
+  // ---- Editing a pipeline's stages from the map (crm/pipeline-edit.ts; docs/architecture/crm-overview.md) ----
+  /** The leads (open instances) a pipeline edit could also be pushed to: "Also apply to the N leads already in it?" */
+  app.get("/organizations/:orgId/pipelines/:templateId/instances", async request => {
+    const orgId = param(request, "orgId");
+    await requirePlatformAuth(request, { app: CRM_APP, orgId, permission: "manage_company_settings", capability: "crm.views" });
+    const { updateScopeInstances } = await import("../scopes/instances.js");
+    const preview = await updateScopeInstances(orgId, "default", param(request, "templateId"), { mode: "preview" }) as JsonObject;
+    const instances = Array.isArray(preview.instances) ? preview.instances : Array.isArray(preview.results) ? preview.results : [];
+    return { ok: true, open: instances.length, ...preview };
+  });
+  app.post("/organizations/:orgId/pipelines/:templateId/stages", async request => {
+    const orgId = param(request, "orgId"), templateId = param(request, "templateId");
+    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, permission: "manage_company_settings", capability: "crm.views" });
+    const stageRef = z.string().trim().min(1).max(200).transform(value => value.startsWith(`${templateId}:`) ? value.slice(templateId.length + 1) : value);
+    const common = { stage_id: stageRef, expected_revision: z.number().int().min(0), apply_to_instances: z.enum(["none", "open"]).default("none"), removed_work: z.enum(["keep", "skip"]).optional() };
+    const body = z.discriminatedUnion("op", [
+      z.object({ op: z.enum(["insert_after", "insert_before", "add_parallel"]), title: z.string().trim().min(1).max(120), color: z.string().trim().max(40).optional(), ...common }).strict(),
+      z.object({ op: z.literal("rename"), title: z.string().trim().min(1).max(120), ...common }).strict(),
+      z.object({ op: z.literal("remove"), ...common }).strict()
+    ]).parse(request.body ?? {});
+    const { readScopeTemplate, saveScopeTemplate } = await import("../scopes/storage.js");
+    const { applyStageEdit } = await import("./pipeline-edit.js");
+    const { withChangeSource } = await import("../history/source.js");
+    const { conflict } = await import("../platform/errors.js");
+    return await withChangeSource({ kind: "person", user_id: ctx.userId, tool: "crm_pipeline" }, async () => {
+      const template = await readScopeTemplate(orgId, "default", templateId) as JsonObject;
+      if (Number(template.version || 0) !== body.expected_revision) throw conflict("pipeline_changed", "This pipeline changed since it was read. Reload it.", { revision: Number(template.version || 0) });
+      const definition = structuredClone(object(template.definition));
+      const { expected_revision: _r, apply_to_instances: _a, removed_work: _w, ...edit } = body;
+      const stageId = applyStageEdit(definition, edit as never);
+      const saved = await saveScopeTemplate(orgId, "default", { ...definition, expected_version: body.expected_revision }, { publicationAuthorId: ctx.userId }) as JsonObject;
+      const revision = Number(saved.version || body.expected_revision + 1);
+      if (body.apply_to_instances !== "open") return { ok: true, stage_id: `${templateId}:${stageId}`, revision };
+      const { updateScopeInstances } = await import("../scopes/instances.js");
+      const instances = await updateScopeInstances(orgId, "default", templateId, { mode: "apply", removed_work: body.removed_work, actor_user_id: ctx.userId });
+      return { ok: true, stage_id: `${templateId}:${stageId}`, revision, instances };
+    });
   });
 
   // ---- Results (worklists) ----

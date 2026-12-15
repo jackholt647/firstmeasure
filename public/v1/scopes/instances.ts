@@ -167,9 +167,8 @@ export async function updateScopeInstances(orgId: string, branchIdValue: string,
     };
     if (mode === "preview") { results.push(summary); continue; }
 
-    for (const { record, patch, depends_on } of patches) {
+    for (const { record, patch } of patches) {
       if (Object.keys(patch).length) await updateNodeRecord(orgId, text(record.id), patch);
-      if (depends_on) await replaceDependencyRecords(text(record.id), depends_on.map((node_id) => ({ node_id })));
     }
     // Parents precede children in targetNodes, so a new parent exists before its new children.
     const addedIds = new Set(added.map((node) => text(node.id)));
@@ -189,6 +188,10 @@ export async function updateScopeInstances(orgId: string, branchIdValue: string,
         due_at: Number.isFinite(Number(definition.due_offset_minutes)) ? new Date(Date.now() + Number(definition.due_offset_minutes) * 60_000).toISOString() : "",
         metadata: { ...asObject(definition.metadata), ...(definition.assignment_policy !== undefined ? { assignment_policy: definition.assignment_policy } : {}), ...(asArray(definition.timers).length ? { timers: definition.timers } : {}) }
       });
+    }
+    // Dependencies last: an existing node may now wait for a node this push added (a stage inserted before it).
+    for (const { record, depends_on } of patches) {
+      if (depends_on) await replaceDependencyRecords(text(record.id), depends_on.map((node_id) => ({ node_id })));
     }
     for (const id of addedIds) {
       const dependencies = asArray(targetNodes.get(id)!.definition.depends_on).map((dependency) => ({ node_id: rowId(text(dependency)) }));

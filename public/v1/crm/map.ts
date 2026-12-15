@@ -17,6 +17,9 @@ const isStage = (node: JsonObject) => text(node.terminology_key).endsWith("stage
 export type MapStage = {
   /** `color` and `icon`: the stage's own, else its pipeline's (`MapPipeline.color`/`icon`). */
   id: string; title: string; color: string; icon: string; column: number;
+  /** Stages with the same `parallel_group` wait for the same stages and run side by side (drawn one above the other in
+   * their column); the group is the column and those stages. A stage alone in its group is not parallel. */
+  parallel_group: string;
   count: number; value_cents: number; avg_days_in_stage: number | null;
   automations: { total: number; by_topic: Record<string, number> };
   /** Every automation acting in this stage, in phase order (enter, during, exit) then title; empty when
@@ -64,6 +67,10 @@ export type MapPipeline = {
   /** `color` and `icon`: the scope template's own (set in the scope editor; library scopes bring theirs), else a
    * colour from MAP_PALETTE keyed by template id and a generic icon. Field pipelines take the field's. */
   id: string; kind: "scope" | "field"; label: string; template_id?: string; field_key?: string; color: string; icon: string;
+  /** Whether the viewer may edit its stages from the map (the scope editor's permission); field pipelines never. */
+  editable: boolean;
+  /** The scope template's version: send it as `expected_revision` with a stage edit. */
+  revision?: number;
   stages: MapStage[]; edges: MapEdge[]; exits: MapExit[];
   entry?: { count: number; automations: number; label: string };
   /** Lead sources before the first stage (scope pipelines; at most MAX_SOURCES, the most leads first). */
@@ -126,6 +133,8 @@ export type MapInput = {
     rule(context: JsonObject): { id: string; entry: string; template_id: string } | null;
     fallback: { entry: string; template_id?: string };
   };
+  /** Whether the viewer may edit scope pipelines' stages. */
+  editable?: boolean;
   /** The reason a sale cancelled in its window is lost with (crm/rescission.ts). */
   cancelledReason?: string;
   /** The automation a cancellation-window step runs. */
@@ -328,12 +337,13 @@ function scopePipeline(template: JsonObject, rows: CrmRow[], entries: Automation
   const won = wonIn30Days(rows, templateId, input);
   return {
     id: `pipeline:${templateId}`, kind: "scope", label: text(template.name || object(template.definition).name) || templateId, template_id: templateId,
-    color: look.color, icon: look.icon,
+    color: look.color, icon: look.icon, editable: !!input.editable, revision: Number(template.version || 0),
     stages: stages.map(stage => {
       const id = text(stage.id);
       return {
         id: rowId(id), title: text(stage.title) || id, color: text(stage.color || object(stage.metadata).color) || look.color,
         icon: text(stage.icon || object(stage.metadata).icon) || look.icon, column: column(id),
+        parallel_group: `${templateId}:${column(id)}:${[...(deps.get(id) || [])].sort().join(",")}`,
         ...stats(byStage.get(rowId(id)) || [], "value_cents"),
         // Counted as listed: an entry that is only an arrow is neither a row nor in the ⚡ count.
         automations: tally(listed(mine.filter(entry => entry.group.stage_id === id))),
@@ -597,9 +607,9 @@ function fieldPipeline(input: MapInput, key: string): MapPipeline | null {
   const byValue = new Map<string, CrmRow[]>();
   for (const row of input.rows) { const v = text(Array.isArray(row[key]) ? (row[key] as unknown[])[0] : row[key]); byValue.set(v, [...(byValue.get(v) || []), row]); }
   return {
-    id: `field:${input.collection}:${key}`, kind: "field", label: field.label, field_key: key, color: "", icon: "",
+    id: `field:${input.collection}:${key}`, kind: "field", label: field.label, field_key: key, color: "", icon: "", editable: false,
     stages: options.map((option, index) => ({
-      id: option.value, title: option.label, color: text(option.color), icon: "", column: index,
+      id: option.value, title: option.label, color: text(option.color), icon: "", column: index, parallel_group: `${key}:${index}`,
       ...stats(byValue.get(option.value) || [], input.collection === "contacts" ? "value_won_cents" : "value_cents"),
       avg_days_in_stage: null,
       automations: tally(listed(contactEntries.filter(entry => stageOf(entry) === option.value))),
