@@ -126,7 +126,7 @@ async function openCanvassing(browser, viewport, options = {}){
     const path = url.pathname.slice(prefix.length);
     const body = request.postData() ? JSON.parse(request.postData()) : null;
     calls.push({ method: request.method(), path, query: Object.fromEntries(url.searchParams), body });
-    if (path === '/config') return json({ outcomes: OUTCOMES, settings: { enabled: true }, you: { user_id: 'u_me', can_manage: true, can_configure: true } });
+    if (path === '/config') return json({ outcomes: OUTCOMES, settings: { enabled: true, appointment_type_ids: ['sales_appointment'], appointment_types_default: true }, you: { user_id: 'u_me', can_manage: true, can_configure: true } });
     if (path === '/team') return json({ people: [{ user_id: 'u_me', name: 'Riley Rep', knocks: 3, conversations: 1, appointments: 0, last_knock_at: '2026-12-15T15:00:00Z' }] });
     if (path === '/territories') return json({ territories: [{ id: 't1', name: 'Elm North', kind: 'turf', color: '#2563eb', status: 'active', revision: 1, assignee_refs: [], polygon: [[HERE.lat - .01, HERE.lng - .01], [HERE.lat + .01, HERE.lng - .01], [HERE.lat + .01, HERE.lng + .01], [HERE.lat - .01, HERE.lng + .01]] }] });
     if (path === '/doors' && request.method() === 'GET') {
@@ -490,7 +490,7 @@ test('desktop: a list in the route opens in list mode on mount, the side list sh
   } finally { await browser.close(); }
 });
 
-test('settings: each outcome is one line with tags; drag the grip or arrow keys to reorder, icon menu, ⋯ Delete, behaviour and own tags, appointment types (GP-656)', async () => {
+test('settings: each outcome is one line with tags; drag the grip or arrow keys to reorder, icon menu, ⋯ Delete, behaviour and own tags, appointment types (GP-656, GP-661)', async () => {
   const browser = await chromium.launch({ executablePath: CHROME });
   try {
     const { page, errors, calls } = await openCanvassing(browser, { width: 1280, height: 800 });
@@ -508,8 +508,16 @@ test('settings: each outcome is one line with tags; drag the grip or arrow keys 
       line: [...document.querySelector('[data-cv-row] .cv-oe-line').children].map((el) => el.dataset.cvK || el.dataset.cvMenuOpen || el.querySelector('[data-cv-k]')?.dataset.cvK),
       grip: getComputedStyle(document.querySelector('[data-cv-grip]')).touchAction,
       tags: [...document.querySelectorAll('[data-cv-row]')[3].querySelectorAll('.cv-oe-tag.is-behaviour')].map((tag) => tag.textContent.trim()),
-      select: document.querySelectorAll('[data-cv-settings-form] select').length
+      select: document.querySelectorAll('[data-cv-settings-form] select').length,
+      picked: [...document.querySelectorAll('[data-cv-type]')].map((chip) => [chip.dataset.cvType, chip.getAttribute('aria-pressed')]),
+      apptNote: document.querySelectorAll('[data-cv-appts] p').length,
+      tip: document.querySelector('[data-cv-appts] h3 [data-cv-types-tip]')?.getAttribute('aria-label') || ''
     }));
+    // GP-661: picked is allowed; the default (the sales types, resolved by the server) shows picked, and the heading
+    // carries a tip instead of a disclaimer line.
+    assert.deepEqual(drawn.picked, [['sales_appointment', 'true'], ['roof_replacement', 'false']]);
+    assert.equal(drawn.apptNote, 0, 'no disclaimer line under the heading');
+    assert.match(drawn.tip, /book from a door/);
     assert.equal(drawn.toggle, false, 'no branch switch: the app flag is the switch');
     assert.deepEqual(drawn.rows, ['Not home', 'Not interested', 'Follow up', 'Appointment set', 'Do not knock']);
     assert.deepEqual(drawn.line, ['label', 'color', 'icon', 'more'], 'label, colour, icon and ⋯ on one line');
@@ -541,13 +549,19 @@ test('settings: each outcome is one line with tags; drag the grip or arrow keys 
     await page.fill('[data-cv-menu] [data-cv-tag-new]', '  Flyer   left ');
     await page.keyboard.press('Enter');
     await page.locator('[data-cv-row]').nth(0).locator('[data-cv-tag-off=contact]').click();
+    // None picked is refused in the form (a door always has a type to book); picking another saves just that one.
     await page.click('[data-cv-type=sales_appointment]');
+    await page.click('[data-cv-settings-form] [type=submit]');
+    await page.waitForSelector('[data-cv-types-note]');
+    assert.equal(calls.some((call) => call.method === 'PUT' && call.path === '/config'), false, 'nothing saved with no type picked');
+    await page.click('[data-cv-type=roof_replacement]');
+    assert.equal(await page.locator('[data-cv-types-note]').count(), 0);
     await page.click('[data-cv-settings-form] [type=submit]');
     await page.waitForFunction(() => !document.querySelector('.cv-panel.is-open [data-cv-settings-form]'));
     const put = calls.find((call) => call.method === 'PUT' && call.path === '/config');
     assert.ok(put, 'settings saved with PUT /config');
     assert.equal('enabled' in put.body, false);
-    assert.deepEqual(put.body.appointment_type_ids, ['sales_appointment']);
+    assert.deepEqual(put.body.appointment_type_ids, ['roof_replacement']);
     assert.deepEqual(put.body.outcomes.map((o) => [o.id, o.order]), [['not_interested', 10], ['follow_up', 20], ['not_home', 30], ['do_not_knock', 40]]);
     const saved = Object.fromEntries(put.body.outcomes.map((o) => [o.id, o]));
     assert.equal(saved.not_interested.icon, 'fa-star');

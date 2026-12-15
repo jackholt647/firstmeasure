@@ -11,7 +11,7 @@ import { requirePlatformAuth, type PlatformAuthContext } from "../platform/auth.
 import { badRequest, PlatformError } from "../platform/errors.js";
 import {
   CANVASSING_APP, archiveDoor, asObject, branchOf, canConfigureCanvassing, canManageCanvassing, cleanText, listDoors, listTerritories,
-  parseBbox, patchDoor, promoteDoor, readCanvassingConfig, readDoor, ensureDoor, recordKnock, requireCanvassingAppFlag,
+  canvassingSettings, parseBbox, patchDoor, promoteDoor, readCanvassingConfig, readDoor, ensureDoor, recordKnock, requireCanvassingAppFlag,
   saveCanvassingConfig, saveTerritory, teamToday, type KnockInput
 } from "./service.js";
 import { addToDoorList, createDoorList, doorListAssignees, listDoorLists, patchDoorList, readDoorList, removeDoorListEntry, setDoorListEntry } from "./lists.js";
@@ -71,7 +71,7 @@ export const registerCanvassingApi: FastifyPluginAsync = async (app) => {
     await requireCanvassingAppFlag(ctx.orgId);
     const config = await readCanvassingConfig(ctx.orgId, branchId);
     return {
-      ok: true, branch_id: branchId, outcomes: config.outcomes, own_outcomes: config.own_outcomes, settings: { enabled: config.enabled, appointment_type_ids: config.appointment_type_ids },
+      ok: true, branch_id: branchId, outcomes: config.outcomes, own_outcomes: config.own_outcomes, settings: await canvassingSettings(ctx.orgId, branchId, config),
       you: { user_id: ctx.userId, can_manage: canManageCanvassing(ctx), can_configure: canConfigureCanvassing(ctx) }
     };
   });
@@ -85,7 +85,7 @@ export const registerCanvassingApi: FastifyPluginAsync = async (app) => {
       ...(input.outcomes !== undefined ? { outcomes: input.outcomes } : {}),
       ...(input.appointment_type_ids !== undefined ? { appointment_type_ids: input.appointment_type_ids } : {})
     });
-    return { ok: true, branch_id: branchId, outcomes: config.outcomes, own_outcomes: config.own_outcomes, settings: { enabled: config.enabled, appointment_type_ids: config.appointment_type_ids } };
+    return { ok: true, branch_id: branchId, outcomes: config.outcomes, own_outcomes: config.own_outcomes, settings: await canvassingSettings(ctx.orgId, branchId, config) };
   });
 
   app.get("/organizations/:orgId/doors", async (request) => {

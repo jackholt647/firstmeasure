@@ -71,16 +71,17 @@ async function readModule(orgId: string, branchId: string) {
   }
 }
 
-export type CanvassingConfig = { enabled: boolean; outcomes: CanvassingOutcome[]; own_outcomes: boolean; appointment_type_ids: string[] };
+export type CanvassingConfig = { enabled: boolean; outcomes: CanvassingOutcome[]; own_outcomes: boolean; appointment_type_ids: string[] | null };
 
-/** The appointment types (appointment preset ids) a rep may book at a door; none listed: every type (GP-656). */
+/** The appointment types (appointment preset ids) a rep may book at a door, as saved; not a list: never saved (GP-661). */
 function appointmentTypeIds(value: unknown) {
-  if (!Array.isArray(value)) return [];
+  if (!Array.isArray(value)) return null;
   return [...new Set(value.map((id) => cleanText(id)).filter((id) => /^[A-Za-z0-9_.:-]{1,120}$/.test(id)))].slice(0, 50);
 }
 
 /** The branch's outcomes. Reading never writes. Canvassing is on wherever the organization's app flag is (`enabled`
- * is always true: the old per-branch switch is no longer read, GP-656). */
+ * is always true: the old per-branch switch is no longer read, GP-656). `appointment_type_ids` is the saved list, or
+ * null while the branch has none (`doorAppointmentTypes` resolves the default). */
 export async function readCanvassingConfig(orgId: string, branchId: string): Promise<CanvassingConfig> {
   const data = await readModule(orgId, branchId);
   const own = canvassingOutcomeListSchema.safeParse(data.outcomes);
@@ -92,6 +93,31 @@ export async function readCanvassingConfig(orgId: string, branchId: string): Pro
   };
 }
 
+/**
+ * The appointment types a rep may book at a door (GP-661): the ones picked, as picked (every type picked: every type).
+ * A branch that never picked gets its sales appointment types (the same test as the salesperson setup), or every type
+ * when it has no sales type, so a door is never left with nothing to book. `default` says the list is not saved.
+ */
+export async function doorAppointmentTypes(orgId: string, branchId: string, config: CanvassingConfig) {
+  if (config.appointment_type_ids) return { ids: config.appointment_type_ids, default: false };
+  let presets: { id: string; status?: string; configuration?: { event_type_id?: string } }[] = [];
+  try {
+    const stored = asObject(asObject((await readBranchModule(orgId, branchId, "scheduling")).data).appointment_catalog);
+    if (Array.isArray(stored.presets)) presets = stored.presets as typeof presets;
+  } catch { /* no catalog saved: the default one */ }
+  if (!presets.length) presets = (await import("../appointments/defaults.js")).defaultAppointmentCatalog().presets;
+  const live = presets.filter((preset) => cleanText(preset?.id) && preset.status !== "archived");
+  const { isSalesPreset } = await import("../appointments/sales-team.js");
+  const sales = live.filter((preset) => isSalesPreset(preset));
+  return { ids: (sales.length ? sales : live).map((preset) => cleanText(preset.id)), default: true };
+}
+
+/** The settings the browser reads: the types bookable at a door resolved, with whether they are the default. */
+export async function canvassingSettings(orgId: string, branchId: string, config: CanvassingConfig) {
+  const types = await doorAppointmentTypes(orgId, branchId, config);
+  return { enabled: config.enabled, appointment_type_ids: types.ids, appointment_types_default: types.default };
+}
+
 /** Saves, when given, the branch's own outcomes (`outcomes: null` goes back to the platform's list). */
 export async function saveCanvassingConfig(orgId: string, branchId: string, input: JsonObject) {
   const current = await readModule(orgId, branchId);
@@ -100,9 +126,14 @@ export async function saveCanvassingConfig(orgId: string, branchId: string, inpu
   // The old per-branch switch (`enabled`) is dropped too: the organization's app flag turns canvassing on and off.
   for (const key of ["statuses", "labels", "default_status_id", "lead_stage_id", "canvasser_role_id", "enabled"]) delete next[key];
   if (input.appointment_type_ids !== undefined) {
-    if (input.appointment_type_ids !== null && !Array.isArray(input.appointment_type_ids)) throw badRequest("invalid_appointment_types", "appointment_type_ids is a list of appointment type ids.");
-    const ids = appointmentTypeIds(input.appointment_type_ids);
-    if (ids.length) next.appointment_type_ids = ids; else delete next.appointment_type_ids;
+    // null goes back to the default (the sales types); a list is kept as given and must name at least one type.
+    if (input.appointment_type_ids === null) delete next.appointment_type_ids;
+    else {
+      const ids = appointmentTypeIds(input.appointment_type_ids);
+      if (!ids) throw badRequest("invalid_appointment_types", "appointment_type_ids is a list of appointment type ids.");
+      if (!ids.length) throw badRequest("appointment_types_required", "Pick at least one appointment type a rep can book at a door.");
+      next.appointment_type_ids = ids;
+    }
   }
   if (input.outcomes === null) delete next.outcomes;
   else if (input.outcomes !== undefined) {

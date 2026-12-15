@@ -29,6 +29,10 @@ const userKey = (id: string) => `organization_user:${id}`;
 
 type DepartmentLike = { id: string; label: string; status?: string; branch_id?: string };
 type PresetLike = { id: string; configuration?: { event_type_id?: string; requirements?: { department_id?: string }[] } };
+/** Whether an appointment type (catalog preset) is a sales appointment: a sales kind's id or the sales event type. */
+export function isSalesPreset(preset: PresetLike) {
+  return SALES_KINDS.has(preset.id) || preset.configuration?.event_type_id === "sales_appointment";
+}
 /**
  * The departments that hold a branch's salespeople: those its sales appointment types ask for, then the one the
  * appointment setup makes (`sales`, `sales_<branch>`, or one named Sales). Pure, so the booking preview can tell a
@@ -39,7 +43,7 @@ export function salesDepartmentIds(departments: DepartmentLike[], presets: Prese
   const ids: string[] = [];
   const add = (id: string) => { if (id && !ids.includes(id) && active.some((entry) => entry.id === id)) ids.push(id); };
   for (const preset of presets) {
-    if (!SALES_KINDS.has(preset.id) && preset.configuration?.event_type_id !== "sales_appointment") continue;
+    if (!isSalesPreset(preset)) continue;
     for (const requirement of preset.configuration?.requirements || []) add(text(requirement.department_id));
   }
   for (const entry of active) if (entry.id === "sales" || entry.id.startsWith("sales_") || entry.label.trim().toLowerCase() === "sales") add(entry.id);

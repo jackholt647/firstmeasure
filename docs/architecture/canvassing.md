@@ -80,8 +80,13 @@ as `outcome_tags`, so rules can match them. An organization's own list is the br
 Canvassing is on wherever the organization's app flag `canvassing.app` is: there is no per-branch switch (an old
 `enabled` in the module is ignored and dropped on the next save, GP-656; `settings.enabled` is always true).
 `appointment_type_ids` (module, optional): the appointment types (appointment preset ids from
-`PlatformAPI.appointments.catalog`) a rep may book at a door; none listed means every type. The booking dialog opened
-from a door offers only those, and goes straight to the one when there is one.
+`PlatformAPI.appointments.catalog`) a rep may book at a door, as picked: every type picked is every type, and a saved
+list names at least one (an empty list is refused; `null` goes back to the default). A branch that never saved one gets
+its sales appointment types (`isSalesPreset` in `appointments/sales-team.ts`: a sales kind's id or the
+`sales_appointment` event type), or every type when it has none (GP-661). `GET /config` answers the resolved list in
+`settings.appointment_type_ids`, with `settings.appointment_types_default` true while it is the default, so Settings
+shows those chips picked. The booking dialog opened from a door offers only those, and goes straight to the one when
+there is one.
 
 Canvassing settings (`settings.js`) draws each outcome as one line (drag grip on its left edge, label, colour, icon
 menu, ⋯ menu with Delete) with its tags under it: the four flags above are the behaviour tags (Conversation, Can
@@ -96,7 +101,7 @@ organization switch (`canvassing.app`). Writes need CSRF. The branch is `branch_
 
 | Route | Who | What |
 | --- | --- | --- |
-| `GET /config` | app | `{ outcomes, settings: { enabled, appointment_type_ids }, you: { user_id, can_manage, can_configure } }` |
+| `GET /config` | app | `{ outcomes, settings: { enabled, appointment_type_ids, appointment_types_default }, you: { user_id, can_manage, can_configure } }` |
 | `PUT /config` | `manage_company_settings` | `{ outcomes?, appointment_type_ids? }` → the branch module |
 | `GET /doors?bbox=s,w,n,e` | app | doors in the area, max 2,000 (`truncated: true` past that); filters `outcome`, `user`, `territory_id`, `since`, `due=1` (revisit due), `include_archived=1` (managers) |
 | `GET /doors/:id` | app | `{ door, knocks }` (latest 100 knocks, newest first) |

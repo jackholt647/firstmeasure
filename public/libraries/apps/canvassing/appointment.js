@@ -17,8 +17,9 @@
  * Closing the dialog without booking records nothing and answers { booked: false } (the door stays the lead it became).
  * `outcome` is the outcome the rep tapped (one with `appointment: true`); without it the first such outcome of the
  * branch's list is used. The dialog offers only the types the branch names as bookable at a door
- * (`settings.appointment_type_ids`, passed as the dialog's `typeIds`; one type opens straight on it, none named offers
- * every type, GP-658). The branch's config is read once for both.
+ * (`settings.appointment_type_ids`, passed as the dialog's `typeIds`; one type opens straight on it, GP-658). The server
+ * resolves that list: the types picked in Canvassing settings, or the branch's sales appointment types until anyone
+ * picks (GP-661). The branch's config is read once for both.
  */
 (function(){
   const root = window;
