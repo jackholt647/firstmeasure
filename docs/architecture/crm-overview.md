@@ -243,10 +243,12 @@ above stays. Nothing is per trade or per organization; it comes from the scopes,
   sibling hand-off already has moves to the next free palette colour, so two side by side never match (an
   organization's own colours are never changed). Won, lost and cancelled carry `"won"`, `"lost"`, `"cancelled"`: the
   overview draws those meanings in its own colours. Field pipelines take the field options' colours.
-- **`won_stage_id`** and **`stages[].won`**: a scope's won stage is the first stage, in template order, with an
-  automation in it that moves to won (e.g. Signed, whose entering marks the sale won; `won_stage_by: "marks_won"`). In
-  a sales pipeline whose sale is marked won only by hand, it is the first stage that hands the lead to another
-  pipeline (`"hands_off"`: Signed starting Roofing, Gutters or Siding). Nothing is per trade. That stage is the pipeline's won end (Jack, 2026-12-14: there is no separate won status,
+- **`won_stage_id`** and **`stages[].won`**: a scope's won stage is the latest stage (by column, then template order)
+  with an automation in it that moves to won (e.g. Signed, whose entering marks the sale won; `won_stage_by:
+  "marks_won"`). In a sales pipeline whose sale is marked won only by hand, it is the latest stage that hands the lead to
+  another pipeline (`"hands_off"`: Signed starting Roofing, Gutters or Siding). A hand-off from an earlier stage is an
+  exit part-way (Appointment sending a lead to an insurance claim or a repair): an outcome with that stage in `from`,
+  not the won stage, so the overview places its column after that stage. Nothing is per trade. That stage is the pipeline's won end (Jack, 2026-12-14: there is no separate won status,
   Signed is won) and carries `won: { count_30d, value_cents }`: the view's rows in this pipeline with `won_at` in the
   last 30 days, the same count as the Summary widget's "Won in 30 days".
 - **`outcomes[]`**: the ends, `{ id, kind, label, count, value_cents, from, auto_from, refs, automation_list,
@@ -277,6 +279,19 @@ above stays. Nothing is per trade or per organization; it comes from the scopes,
   arrow (`refs` only).
 - With the inventory hidden from the viewer (`automations_visible: false`) every `refs` and `automation_list` is
   empty; counts, routes and arrows stay.
+
+### Leaving part-way and entering part-way
+
+- **A result chooses an exit.** A result outcome with `action: "none"` (work configuration `follow_ups.outcomes`)
+  only records; scopes act on its `crm.disposition.recorded` event. The Blue Bird and master demos give Sales two:
+  "Insurance claim" and "Small repair". Appointment and Proposal each carry an external trigger that completes the
+  stage the lead is in when one is recorded (`payload.outcome_id`, `node.status` ready or active), and one that skips
+  the later stages (`node.status` blocked); their `onCompleted` hand-offs start the chosen pipeline on the same
+  `payload.outcome_id`, which the completion carries. So the lead leaves Sales there, and `/map` draws an outcome
+  column from that stage. Nothing new in the engine: the one condition contract and `scopes.activateTemplate.v1`.
+- **A routing rule may name an entry stage** (`rules[].stage_id`, scopes/router.ts `enterAtStage`): the scope starts,
+  then every stage the entry stage waits for is skipped with its open work (reason `intake_routing`). `/map` lands that
+  source board's arrow on the stage (`sources[].to.id`). The demos route "Free inspection web form" to Appointment.
 
 ### Editing stages from the map
 

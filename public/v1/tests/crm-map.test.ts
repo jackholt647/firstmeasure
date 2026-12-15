@@ -305,6 +305,37 @@ test("outcomes: the won stage is the won end; lost before it; cancelled with a c
   assert.deepEqual(hidden.outcomes.map(o => [o.kind, o.count, o.refs.length, o.automation_list.length]), [["cancelled", 2, 0, 0], ["lost", 1, 0, 0], ["pipeline", 1, 0, 0]]);
 });
 
+test("hand-offs part-way: exits from a middle stage, a chain, one pipeline reached from two stages, a source into a middle stage", () => {
+  const sale = template("sale", [stage("call"), stage("visit", ["call"]), stage("quote", ["visit"]), stage("signed", ["quote"])]);
+  const claim = template("claim", [stage("contingency"), stage("approved", ["contingency"])]);
+  const fix = template("fix", [stage("scheduled"), stage("paid", ["scheduled"])]);
+  const roofing = template("roofing", [stage("build")]);
+  const to = (template_id: string, label: string) => ({ kind: "pipeline" as const, template_id, label });
+  const entries = [
+    entry("S-claim", { id: "pipeline:sale", stage_id: "visit" }, { moves: [{ from_stage_id: "visit", to: to("claim", "Insurance claim") }] }),
+    entry("S-fix", { id: "pipeline:sale", stage_id: "visit" }, { moves: [{ from_stage_id: "visit", to: to("fix", "Repair") }] }),
+    entry("S-fix2", { id: "pipeline:sale", stage_id: "signed" }, { moves: [{ from_stage_id: "signed", to: to("fix", "Repair") }] }),
+    entry("S-roof", { id: "pipeline:sale", stage_id: "signed" }, { moves: [{ from_stage_id: "signed", to: to("roofing", "Roofing") }] }),
+    entry("C-roof", { id: "pipeline:claim", stage_id: "approved" }, { moves: [{ from_stage_id: "approved", to: to("roofing", "Roofing") }] })
+  ];
+  const rows = [{ id: "l1", scope_template_id: "sale", stage_id: "sale:visit", state: "open", source_id: "inspect" }];
+  const map = buildCrmMap(base({ templates: [sale, claim, fix, roofing], rows, entries, salesTemplateIds: ["sale", "claim"], salesCategoryIds: ["sale", "claim"],
+    sources: [{ id: "inspect", label: "Free inspection", channel: "web", active: true }],
+    intake: { rule: (context: any) => context.source === "inspect" ? { id: "r1", entry: "scope", template_id: "sale", stage_id: "visit" } : null, fallback: { entry: "scope", template_id: "sale" } },
+    losses: [] }));
+  const selling = map.pipelines[0]!;
+  // The won stage is the last one that hands off; an earlier hand-off is an exit, so Lost still reaches every stage before signing.
+  assert.deepEqual([selling.won_stage_id, selling.won_stage_by], ["sale:signed", "hands_off"]);
+  assert.deepEqual(selling.outcomes.find(o => o.kind === "lost")!.from, ["sale:call", "sale:visit", "sale:quote"]);
+  assert.deepEqual(selling.outcomes.filter(o => o.kind === "pipeline").map(o => [o.pipeline_id, o.from]),
+    [["claim", ["sale:visit"]], ["fix", ["sale:visit", "sale:signed"]], ["roofing", ["sale:signed"]]]);
+  // The free inspection source lands in the visit, a middle stage.
+  assert.deepEqual(selling.sources.find(s => s.id === "inspect")!.to, { kind: "stage", id: "sale:visit" });
+  // The chain: the claim and the repair are drawn linked, and the claim hands off to roofing.
+  assert.deepEqual(map.linked.map(p => p.template_id), ["claim", "fix", "roofing"]);
+  assert.deepEqual(map.linked[0]!.outcomes.filter(o => o.kind === "pipeline").map(o => [o.pipeline_id, o.from]), [["roofing", ["claim:approved"]]]);
+});
+
 test("a projects view draws the scopes its projects are in, production too, with no won or lost ends", async () => {
   const sale = { ...template("sale", [stage("new"), stage("signed", ["new"])]), color: "#175cd3", icon: "fa-handshake" };
   const roofing = { ...template("roofing", [stage("tear_off"), stage("install", ["tear_off"]), stage("done", ["install"])]), color: "#dc2626", icon: "fa-house-chimney" };
