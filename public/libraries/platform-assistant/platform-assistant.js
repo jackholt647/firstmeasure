@@ -3270,6 +3270,15 @@
     if (bootPromise) return bootPromise;
     if (state.booted || !window.AssistantAPI) return Promise.resolve();
     state.booting = true;
+    // Fast open (an agentic flow's `fast`): the lines it already knows the conversation opens with are shown now, with the
+    // pop's sound and no entrance; the conversation's own messages take their place when it loads, drawn as they are.
+    const provisional = surface.fast ? array(surface.provisional).filter((line) => clean(object(line).content)) : [];
+    if (provisional.length && !state.messages.length) {
+      state.messages = provisional.map((line, index) => ({ id:`provisional_${index}`, role:'assistant', content:clean(line.content), data:object(line.data) }));
+      state.booting = false;
+      renderMessages();
+      playPop();
+    }
     bootPromise = (async () => {
       try {
         const result = await loadContext();
@@ -3475,6 +3484,8 @@
     }
     if (!els || state.pending) return;
     if (recorder) { stopRecording(); return; }
+    // Fast open: written before the conversation has loaded, it goes into that conversation, not a new one.
+    if (surface.fast && bootPromise) { const typed = els.input.value, files = [...state.attachments]; try { await bootPromise; } catch (_) {} if (disposed) return; if (!clean(els.input.value) && !state.attachments.length) { els.input.value = typed; state.attachments = files; } }
     flushIntro();
     const text = channelRecap ? 'Summarize the recent conversation in this channel, including decisions, open questions, and action items with their owners.' : widgetAnswer || clean(els.input.value);
     if (!text && !state.attachments.length) return;
@@ -4177,7 +4188,7 @@
   const popSeen = new Set(), popNow = new Set();
   let popLive = false, introPlaying = null;
   function introDue(){
-    if (!surface.intro || !state.threadId || !state.messages.length || state.messages.some((message) => clean(message.role) !== 'assistant')) return false;
+    if (!surface.intro || surface.fast || !state.threadId || !state.messages.length || state.messages.some((message) => clean(message.role) !== 'assistant')) return false;
     return !stored(`intro:${state.threadId}`, false);
   }
   function playIntro(){

@@ -102,13 +102,15 @@ async function withPage(viewport, run, options = {}){
   const browser = await chromium.launch({ executablePath: CHROME, headless: true });
   const api = server(options);
   try {
-    const page = await browser.newPage({ viewport, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1, reducedMotion: options.motion ? 'no-preference' : 'reduce' });
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.route('**/*', async (route) => {
       const url = new URL(route.request().url());
       if (url.origin !== ORIGIN) return url.hostname.endsWith('cdnjs.cloudflare.com') ? route.continue().catch(() => route.abort()) : route.abort();
       if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: PAGE });
+      // A slow conversation (the fast open test): the route answers late, as creating one does on dev.
+      if (options.slowConversation && url.pathname.endsWith('/conversation')) await new Promise((resolve) => setTimeout(resolve, options.slowConversation));
       if (url.pathname.startsWith('/v1/')) return route.fulfill(api.handle(route.request()));
       try { return route.fulfill({ contentType: TYPES[path.extname(url.pathname)] || 'application/octet-stream', body: await readFile(path.join(PUBLIC, decodeURIComponent(url.pathname))) }); }
       catch { return route.fulfill({ status: 404, body: '' }); }
@@ -301,3 +303,43 @@ for (const [width, height] of [[1440, 900], [1920, 1080]]) {
     });
   });
 }
+
+test('fast open: opened again in the page, the opening line (with its sound, no typing) and the form come with the window; the conversation loads behind', async () => {
+  await withPage({ width: 1440, height: 900 }, async (page, api) => {
+    await page.evaluate(() => {
+      window.__tones = 0;
+      const param = () => ({ setValueAtTime(){}, exponentialRampToValueAtTime(){} });
+      window.AudioContext = class { constructor(){ this.state = 'running'; this.currentTime = 0; this.destination = {}; } resume(){ return Promise.resolve(); }
+        createOscillator(){ window.__tones++; return { type: '', frequency: param(), connect(){}, start(){}, stop(){} }; } createGain(){ return { gain: param(), connect(){} }; } };
+    });
+    // The first open in the page reads the flow (as preload() would); the next ones draw from it.
+    await openNew(page);
+    await page.waitForSelector(`${form} [data-ae-summary]`);
+    await page.evaluate(() => window.__editor.close());
+    await page.waitForFunction(() => !document.querySelector('[data-fmae-overlay]'));
+    const tonesBefore = await page.evaluate(() => window.__tones);
+    const timing = await page.evaluate(() => new Promise((resolve) => {
+      const t0 = performance.now();
+      window.__editor = window.FirstMateAutomationEditor.open({ organizationId: 'org_test', target: { scope_template_id: 'tpl_sales', stage_id: 'proposal' } });
+      const seen = {};
+      const tick = () => {
+        const now = performance.now() - t0;
+        const line = [...document.querySelectorAll('.fmae-overlay .fma-msg.assistant')].find((m) => m.textContent.includes('Tell me what should happen'));
+        if (line && seen.line == null) seen.line = now;
+        if (document.querySelector('.fmae-overlay .fmaf .fmae [data-ae-summary]') && seen.form == null) seen.form = now;
+        if (document.querySelector('.fmae-overlay .fma-typing')) seen.typing = true;
+        if ((seen.line != null && seen.form != null) || now > 3000) resolve(seen); else requestAnimationFrame(tick);
+      };
+      tick();
+    }));
+    assert.ok(timing.line != null && timing.line < 150, `the opening line at once, got ${timing.line} ms`);
+    assert.ok(timing.form != null && timing.form < 150, `the form at once, got ${timing.form} ms`);
+    assert.ok(!timing.typing, 'no typing bubble');
+    assert.ok(await page.evaluate(() => window.__tones) > tonesBefore, 'the message sound plays');
+    // Written before the (slow) conversation has loaded, it goes into that conversation.
+    await send(page, 'Text them the next day');
+    await page.waitForFunction(() => window.__sent.length === 1, null, { timeout: 5000 });
+    assert.equal(await page.evaluate(() => document.querySelectorAll('.fmae-overlay .fma-msg.assistant').length >= 1), true);
+    assert.equal(api.log.conversations.length, 2, 'each open asks for its own conversation once (no question first)');
+  }, { motion: true, slowConversation: 900 });
+});
