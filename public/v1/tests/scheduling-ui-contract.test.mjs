@@ -45,9 +45,18 @@ test('global Gantt keeps editing and visibility controls recoverable', () => {
   // keeps its full toolbar and axis so filters stay recoverable (TL-26).
   assert.match(scheduleViewSource, /if \(!projectCollapsed && !readOnly && \(typeof options\.onProjectAddItem === 'function' \|\| typeof options\.onProjectAddGroup === 'function'\)\) rows\.push\(\{ type:'add'/);
   assert.match(scheduleViewSource, /psv-gantt-empty-row[\s\S]*?options\.toolbarLeadingHtml \|\| ''/);
-  assert.match(schedulingSource, /class="dash-gantt-shown-menu" data-gantt-shown-menu/);
-  assert.match(schedulingSource, /data-gantt-kind="\$\{id\}" aria-pressed=/);
-  assert.match(schedulingSource, /ganttShownMenuOpen = true;\s*renderGanttScheduleView\(\);/);
+  // GP-645: no second toolbar in Scheduling's Timeline: its zoom sits beside the header title, Group by and Items
+  // shown are one header dropdown, and the timeline runs edge to edge under the header.
+  assert.match(schedulingSource, /showToolbar:false,\s*surface:'flush',/);
+  assert.match(schedulingSource, /headingHtml:viewMode === 'gantt' \? ganttZoomControlHtml\(\) : ''/);
+  assert.match(schedulingSource, /extraHtml:viewMode === 'gantt' \? ganttOptionsMenuHtml\(\)/);
+  assert.match(schedulingSource, /attrs:`data-gantt-kind="\$\{id\}"`/);
+  assert.doesNotMatch(schedulingSource, /toolbarLeadingHtml/);
+  assert.match(scheduleViewSource, /\.psv-gantt-flush>\.psv-gantt-scroll\{border:0;border-radius:0\}/);
+  assert.match(scheduleHeaderSource, /menuHtml, menuSectionHtml, zoomHtml/);
+  // Turning Sales, Production or a department off or on animates rows in the Timeline and panes in Routing.
+  assert.equal((schedulingSource.match(/renderWithRowMotion\(\);/g) || []).length, 2);
+  assert.match(scheduleViewSource, /prefers-reduced-motion: reduce\)'\)\.matches === true;\s*const canAnimate/);
   assert.match(schedulingSource, /eventCalendarItems\(\)\.find[\s\S]*?\|\| allEvents\.find\(\(event\) => String\(event\.id \|\| ''\) === String\(eventEditorEventId \|\| ''\)\)/);
   assert.match(schedulingSource, /const canSave = ctx\.kind === 'floating' \|\| ctx\.editorOnly === true/);
   // The editor saves its draft copy (ED-1): unsaved edits never touch the
