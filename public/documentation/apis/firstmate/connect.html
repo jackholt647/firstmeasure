@@ -29,7 +29,7 @@
               <div><span>1</span><p>Make a key in FirstMate under <strong>Settings › API &amp; agents</strong>. Choose the client you will use and whether the agent may make changes. <a href="keys.html">Keys and permissions</a> explains the choices.</p></div>
               <div><span>2</span><p>Copy the key when it is shown. FirstMate shows it only once.</p></div>
             </div>
-            <div class="field"><label for="fmServerUrl">Server URL</label><code class="base-url" id="fmServerUrl" data-mcp-url>https://app.1m8.ai/v1/api/mcp</code></div>
+            <div class="field"><label for="fmServerUrl">Server URL</label><code class="base-url" id="fmServerUrl" data-mcp-url>https://&lt;this site&gt;/v1/api/mcp</code></div>
             <div class="field"><label for="fmKeyInput">Your key (optional)</label><div class="key-row"><input id="fmKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="fmpk_... fills in the snippets below"><button class="button" id="fmKeyToggle" type="button">Show</button></div><span class="field-help">Stays in this page only. It is never sent or saved, and it is cleared when you leave.</span></div>
             <div class="callout warning">Treat a key like a password. Do not commit it to a repository or paste it into a shared chat. Where a client can read it from an environment variable, the setup below does that.</div>
           </section>
@@ -38,7 +38,7 @@
             <div id="clientPanel" class="tab-panel" role="tabpanel" aria-live="polite"><p class="download-note">Loading the setup…</p></div>
           </section>
           <section class="section" id="connect-button"><h2>Connect with FirstMate sign-in</h2>
-            <p id="oauthStatus">Hosted clients such as ChatGPT, and Claude for a whole team, will be able to connect with a FirstMate sign-in instead of a key. You approve the agent on a FirstMate screen that shows what it may do. This is not available yet; until it is, use a key.</p>
+            <p id="oauthStatus">Clients that support it, such as ChatGPT, Claude, Codex and Cursor, can connect with a FirstMate sign-in instead of a key. FirstMate shows what the agent may do and asks you to approve it. <a href="install.html">Install the MCP server</a> has the steps.</p>
           </section>
           <section class="section" id="check"><h2>Check it works</h2>
             <p>Start a new conversation in your agent and ask:</p>
@@ -59,7 +59,7 @@
         </div>
       </div>
       <aside class="right-rail">
-        <div class="rail-card"><h2>MCP server</h2><code class="base-url" data-mcp-url>https://app.1m8.ai/v1/api/mcp</code><p>One URL for every agent. Send your key as <code>Authorization: Bearer fmpk_...</code>.</p><a class="button primary" href="connect.html">Connect your agent</a></div>
+        <div class="rail-card"><h2>MCP server</h2><code class="base-url" data-mcp-url>https://&lt;this site&gt;/v1/api/mcp</code><p>One URL for every agent. Send your key as <code>Authorization: Bearer fmpk_...</code>.</p><a class="button primary" href="connect.html">Connect your agent</a></div>
         <div class="rail-card"><h2>It acts as you</h2><p>A connection can do what its person can do in FirstMate, and nothing more. Revoke the key and it stops at once.</p><a class="button" href="keys.html">Keys and permissions</a></div>
         <div class="rail-card"><h2>For agents</h2><p>Point an agent at <a href="https://app.1m8.ai/v1/api/llms.txt" data-origin-link>llms.txt</a> for a plain-text guide (<a href="https://app.1m8.ai/v1/api/llms-full.txt" data-origin-link>llms-full.txt</a> lists every operation), or at the <a href="https://app.1m8.ai/v1/api/reference?summary=1" data-origin-link>reference as JSON</a>.</p></div>
       </aside>
