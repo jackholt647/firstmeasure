@@ -268,7 +268,10 @@ test("the public reference and llms.txt describe every operation a connection se
   assert.match(llms.body, /^# FirstMate API/);
   assert.match(llms.body, /https:\/\/dev\.1m8\.ai\/v1\/api\/mcp/);
   assert.match(llms.body, /firstmate_invoke/);
-  assert.match(llms.body, /company-profile\.save/);
+  assert.match(llms.body, /llms-full\.txt/);
+  assert.ok(llms.body.length < 30_000, `llms.txt stays short (${llms.body.length} characters)`);
+  const full = await app.inject({ method: "GET", url: "/v1/api/llms-full.txt", headers: { host: "dev.1m8.ai" } });
+  assert.match(full.body, /company-profile\.save/);
   assert.equal(llms.body.includes(ORG), false);
   const spoofed = await app.inject({ method: "GET", url: "/v1/api/llms.txt", headers: { host: "evil.example" } });
   assert.match(spoofed.body, /https:\/\/app\.1m8\.ai\/v1\/api\/mcp/, "links point at our own host only");

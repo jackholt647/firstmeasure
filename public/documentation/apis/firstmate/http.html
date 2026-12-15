@@ -39,7 +39,7 @@ Authorization: Bearer fmpk_...</code></pre>
               <tr><td><code>POST /actions/invoke</code></td><td>Run an action: <code>{ "action", "input", "target"?, "version"? }</code> with an <code>Idempotency-Key</code> header.</td></tr>
               <tr><td><code>GET /how-tos?q=</code>, <code>GET /how-tos/{id}</code></td><td>Checked step-by-step recipes for business tasks that use several operations.</td></tr>
               <tr><td><code>POST /mcp</code></td><td>The same API as an MCP server (JSON-RPC over Streamable HTTP).</td></tr>
-              <tr><td><code>GET /reference</code>, <code>GET /llms.txt</code></td><td>The public reference and the plain-text guide. No key needed.</td></tr>
+              <tr><td><code>GET /reference</code>, <code>GET /llms.txt</code>, <code>GET /llms-full.txt</code></td><td>The public reference and the plain-text guides for language models (short, and with every operation). No key needed.</td></tr>
             </tbody></table>
           </section>
           <section class="section" id="example"><h2>Example</h2>
@@ -58,20 +58,21 @@ curl -X POST "<span data-api-base>https://app.1m8.ai/v1/api</span>/data/list" \
             <p>A key reaches only its own organization. The reference lists the scopes each operation supports.</p>
           </section>
           <section class="section" id="data-results"><h2>Reading data</h2>
-            <p>A read answers with a <code>status</code>: <code>ready</code> (the value is there), <code>missing</code>, <code>pending</code>, <code>denied</code> or <code>error</code>. A list answers with <code>items</code> and, when there are more, a <code>nextCursor</code>.</p>
+            <p>A read answers <code>{ "ok": true, "result": { "status", ... } }</code>. The status is <code>ready</code> (the value is there), <code>missing</code>, <code>pending</code>, <code>denied</code> or <code>error</code>; anything but <code>ready</code> comes with a <code>code</code> and a <code>message</code>. An unknown id or arguments that do not fit the operation's <code>args</code> schema also answer this way, with status <code>error</code>.</p>
+            <p>A list answers with <code>items</code> and, when there are more, a <code>nextCursor</code>. Send it back as <code>cursor</code> for the next page. An empty <code>items</code> means nothing matched.</p>
           </section>
           <section class="section" id="idempotency"><h2>Idempotency-Key</h2>
             <p>Every <code>/actions/invoke</code> call needs an <code>Idempotency-Key</code> header: any unique string, such as a UUID. If a request fails on the network, send it again with the same key and the same body. FirstMate returns the first result and never does the change twice.</p>
             <p>Use a new key for each new change. Over MCP the same idea is the <code>idempotency_key</code> argument of <code>firstmate_invoke</code>.</p>
           </section>
           <section class="section" id="errors"><h2>Errors</h2>
-            <p>Every error is JSON with a stable code and a sentence you can show a person:</p>
+            <p>When a request itself fails (a malformed body, a bad key, a refused action), it answers an HTTP error with JSON: a stable code and a sentence you can show a person. Data reads report problems inside a successful answer instead (see <a href="#data-results">Reading data</a>).</p>
             <pre><code>{ "ok": false, "error": "api_idempotency_required", "message": "Send an Idempotency-Key header (any unique string). Reuse it to retry the same request safely." }</code></pre>
             <table><thead><tr><th>HTTP</th><th>Common codes</th><th>Meaning</th></tr></thead><tbody>
               <tr><td>400</td><td><code>api_input_invalid</code>, <code>api_idempotency_required</code>, <code>api_target_invalid</code>, <code>api_project_required</code></td><td>The request is not in the expected shape. <code>api_input_invalid</code> includes <code>issues</code>.</td></tr>
               <tr><td>401</td><td><code>invalid_api_key</code></td><td>The key is wrong, expired, revoked, or no longer allowed to connect.</td></tr>
               <tr><td>403</td><td><code>api_tenant_denied</code> and permission codes</td><td>Not allowed: another organization, a restricted action, a read-only key, or the person's role.</td></tr>
-              <tr><td>404</td><td><code>source_unknown</code> and others</td><td>No such operation, version or record.</td></tr>
+              <tr><td>404</td><td><code>api_operation_unknown</code> and others</td><td>No such operation or how-to when you describe or look one up.</td></tr>
               <tr><td>429</td><td><code>api_rate_limited</code></td><td>Too many calls. Wait a minute.</td></tr>
               <tr><td>500</td><td><code>api_failed</code></td><td>Something failed on our side. It is safe to retry an action with the same Idempotency-Key.</td></tr>
             </tbody></table>
@@ -87,7 +88,7 @@ curl -X POST "<span data-api-base>https://app.1m8.ai/v1/api</span>/data/list" \
       <aside class="right-rail">
         <div class="rail-card"><h2>MCP server</h2><code class="base-url" data-mcp-url>https://app.1m8.ai/v1/api/mcp</code><p>One URL for every agent. Send your key as <code>Authorization: Bearer fmpk_...</code>.</p><a class="button primary" href="connect.html">Connect your agent</a></div>
         <div class="rail-card"><h2>It acts as you</h2><p>A connection can do what its person can do in FirstMate, and nothing more. Revoke the key and it stops at once.</p><a class="button" href="keys.html">Keys and permissions</a></div>
-        <div class="rail-card"><h2>For agents</h2><p>Point an agent at <a href="https://app.1m8.ai/v1/api/llms.txt" data-origin-link>llms.txt</a> for a plain-text guide, or at the <a href="https://app.1m8.ai/v1/api/reference?summary=1" data-origin-link>reference as JSON</a>.</p></div>
+        <div class="rail-card"><h2>For agents</h2><p>Point an agent at <a href="https://app.1m8.ai/v1/api/llms.txt" data-origin-link>llms.txt</a> for a plain-text guide (<a href="https://app.1m8.ai/v1/api/llms-full.txt" data-origin-link>llms-full.txt</a> lists every operation), or at the <a href="https://app.1m8.ai/v1/api/reference?summary=1" data-origin-link>reference as JSON</a>.</p></div>
       </aside>
     </div></main>
   </div>

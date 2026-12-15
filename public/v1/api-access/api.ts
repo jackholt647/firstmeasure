@@ -79,6 +79,10 @@ export async function registerApiAccess(app: FastifyInstance) {
     publicCache(reply);
     return reply.type("text/plain; charset=utf-8").send(llmsText(publicOrigin(request)));
   });
+  app.get("/llms-full.txt", async (request, reply) => {
+    publicCache(reply);
+    return reply.type("text/plain; charset=utf-8").send(llmsText(publicOrigin(request), { full: true }));
+  });
 
   // --- What a connection calls, with its key
   app.post("/mcp", { bodyLimit: 1_000_000 }, async (request, reply) => {

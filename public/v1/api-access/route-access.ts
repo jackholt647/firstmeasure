@@ -15,6 +15,7 @@ registerRouteAccessTable({
   "GET /v1/api/reference/changelog": { public: "Public API changelog generated from the catalog snapshot" },
   "GET /v1/api/reference/:kind/:id": { public: "Public API reference for one operation: schemas and exposure, no organization data" },
   "GET /v1/api/llms.txt": { public: "Plain-text guide to the FirstMate API for language models, built from the public reference" },
+  "GET /v1/api/llms-full.txt": { public: "The llms.txt guide with every public operation and its description" },
   "GET /v1/api/catalog": connectionKey,
   "GET /v1/api/operations/:kind/:id": connectionKey,
   "POST /v1/api/data/read": connectionKey,

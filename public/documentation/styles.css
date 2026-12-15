@@ -231,3 +231,9 @@ table.facts th { width: 150px; white-space: nowrap; }
 }
 .changelog-items { margin: 8px 0 0; padding-left: 0; list-style: none; font-size: 13px; }
 .changelog-items li { margin: 6px 0; }
+/* FirstMate API pages are reading pages: below 1280px the rail moves under the content instead of squeezing it. */
+@media (max-width: 1280px) {
+  body[data-page^="fm-"] .page-grid { display: block; }
+  body[data-page^="fm-"] .right-rail { position: static; height: auto; border-top: 1px solid var(--line); border-left: 0; padding: 24px 28px 50px; }
+  body[data-page^="fm-"] .right-rail .rail-card { max-width: 940px; }
+}

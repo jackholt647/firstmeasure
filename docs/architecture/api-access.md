@@ -165,7 +165,7 @@ Base path `/v1/api` (route access declared in `api-access/route-access.ts`):
 | `POST /v1/api/actions/invoke` | Run an action (requires `Idempotency-Key`) |
 | `GET /v1/api/how-tos`, `/how-tos/:id` | The how-to index |
 | `GET /v1/api/reference`, `/reference/:kind/:id`, `/reference/changelog` | Public, no key: every operation a connection can see (open or restricted, with reason, permission names, lifecycle, schemas; `?summary=1` without schemas). No organization data |
-| `GET /v1/api/llms.txt` | Public plain-text guide for language models, built from the same sources |
+| `GET /v1/api/llms.txt`, `/llms-full.txt` | Public plain-text guide for language models, built from the same sources; the full one lists every operation |
 | `GET/POST/DELETE /v1/api/organizations/:orgId/keys` | Key management, signed-in session |
 
 MCP tools: `firstmate_search`, `firstmate_describe`, `firstmate_read`, `firstmate_list`, `firstmate_invoke`,
