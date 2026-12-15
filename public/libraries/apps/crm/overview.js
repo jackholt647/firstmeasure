@@ -536,6 +536,11 @@
 .crm-ov-pop-list li{display:flex;align-items:center;gap:7px;padding:4px 2px;font-weight:700}
 .crm-ov-pop-list li small{margin-left:auto;color:var(--crm-muted,#667085);font-weight:600}
 .crm-ov-pop-list li>i{font-size:10px;color:var(--crm-faint,#98a2b3)}
+.crm-ov-pop-member{display:flex;align-items:center;gap:7px;width:100%;margin:-4px -2px;padding:4px 6px;border:0;border-radius:6px;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.crm-ov-pop-member:hover,.crm-ov-pop-member:focus-visible{background:var(--fm-surface-2,#f2f4f7)}
+.crm-ov-pop-member small{margin-left:auto;color:var(--crm-muted,#667085);font-weight:600}
+.crm-ov-pop-member i{font-size:10px;color:var(--crm-faint,#98a2b3)}
+.crm-ov-pop-back{display:inline-flex;align-items:center;gap:6px;margin:0 0 6px;padding:2px 0;border:0;background:none;font:inherit;font-weight:700;color:var(--primary-readable,#1570ef);cursor:pointer}
 .crm-ov-pop-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--stage-color,#667085)}
 .crm-ov-pop-note{margin:2px;color:var(--crm-muted,#536071);line-height:1.4}
 .crm-ov-pop-note>i{margin-right:5px;font-size:10px}
@@ -1184,8 +1189,10 @@
         if (!items.length) return '';
         return `<div class="crm-ov-bd-phase">${flat ? '' : `<h6>${esc(PH[ph])}</h6>`}${items.map((a) => {
           const n = autoRows.push({ a, ...owner }) - 1, then = arr(a.then).map(text).filter(Boolean);
-          const when = text(a.when) || text(obj(a.trigger).label), short = then[0] || text(a.title) || when;
-          return `<button type="button" class="crm-ov-bd-row${a.enabled === false ? ' is-off' : ''}" data-ov-auto="${n}" data-fm-fulltext="${esc([when, then.length ? then.join(', ') : short].filter((t, i, all) => t && all.indexOf(t) === i).join(' → '))}" aria-haspopup="dialog">${M ? M.html(a, L) : ''}<span class="crm-ov-bd-row-text"><small>${esc(when)}</small><b>${esc(short)}${then.length > 1 ? `<em>+${then.length - 1}</em>` : ''}</b></span></button>`;
+          // One line: the trigger and action marks (each with its own tooltip), then only what it is, by its name.
+          const when = text(a.when) || text(obj(a.trigger).label), short = (M?.name ? M.name(a) : '') || then[0] || text(a.title) || when;
+          const full = M?.sentence ? M.sentence(a, L) : [when, then.join(', ')].filter(Boolean).join(': ');
+          return `<button type="button" class="crm-ov-bd-row${a.enabled === false ? ' is-off' : ''}" data-ov-auto="${n}" data-fm-fulltext="${esc(full)}" aria-label="${esc(full)}" aria-haspopup="dialog">${M ? M.html(a, L, { tips: true }) : ''}<span class="crm-ov-bd-row-text"><b>${esc(short)}${then.length > 1 ? `<em>+${then.length - 1}</em>` : ''}</b></span></button>`;
         }).join('')}</div>`;
       }).join('') + add('', true);
     }
@@ -2120,18 +2127,34 @@
       const key = el.dataset.ovSource, s = el.dataset.ovEntry !== undefined ? sourcesOf(p, 0).find((x) => x.entry) : sourcesOf(p, 0).find((x) => x.key === key) || shownSources(p, 0).find((x) => x.key === key);
       if (!s) return null;
       const to = obj(s.to), where = to.kind === 'stage' ? `${p.label} › ${text(stageById(p, text(to.id))?.title)}` : to.kind === 'pipeline' ? pipelineName(to.id) : L('ov_new_leads', 'New leads');
-      const members = arr(s.members);
-      const english = members.length ? `<ul class="crm-ov-pop-list">${members.map((m) => `<li>${esc(m.label)}<small>${esc(String(Number(m.count) || 0))}</small></li>`).join('')}</ul><p class="crm-ov-pop-note">${esc(L('ov_pop_go_to', 'Their leads go to {where}.', { where }))}</p>`
+      // The "+N more" board: its folded sources, each opening its own routing here when it has one.
+      const members = arr(s.members), refOf = (m) => text(obj(m.routing_ref).source_id);
+      const memberHtml = (m, i) => refOf(m) && window.FirstMateAutomationEditor?.mount
+        ? `<li><button type="button" class="crm-ov-pop-member" data-ov-pop-member="${i}">${esc(m.label)}<small>${esc(String(Number(m.count) || 0))}</small><i class="fas fa-chevron-right" aria-hidden="true"></i></button></li>`
+        : `<li>${esc(m.label)}<small>${esc(String(Number(m.count) || 0))}</small></li>`;
+      const english = members.length ? `<ul class="crm-ov-pop-list">${members.map(memberHtml).join('')}</ul><p class="crm-ov-pop-note">${esc(L('ov_pop_go_to', 'Their leads go to {where}.', { where }))}</p>`
         : `<p class="crm-ov-pop-note">${esc(s.entry ? L('ov_pop_entry', 'Every lead that no routing rule sends elsewhere starts here.') : s.routed ? L('ov_pop_routed_to', 'A routing rule sends its leads to {where}.', { where }) : L('ov_pop_default_to', 'Its leads go to {where}, as every lead does by default.', { where }))}</p>`;
       const ref = obj(s.routing_ref), AE = window.FirstMateAutomationEditor, live = !!text(ref.source_id) && !!AE?.mount;
+      const formFor = (at, sourceId) => { try { popForm = AE.mount(at, { compact: true, agent: false, target: { source_id: sourceId }, organizationId: ctx.orgId, readOnly: !canEdit(p), onSaved: () => ctx.reloadMap?.() }); return true; } catch (error) { console.warn('[crm overview] lead routing form', error); return false; } };
+      // A folded source: its routing in place of the list, with a way back to the list.
+      const folded = !live && members.some(refOf) && !!AE?.mount ? (body) => {
+        const area = body.querySelector('.crm-ov-pop-body'); if (!area) return;
+        area.addEventListener('click', (event) => {
+          const back = event.target.closest('[data-ov-pop-back]');
+          if (back) { popForm?.destroy?.(); popForm = null; area.innerHTML = english; return; }
+          const pick = event.target.closest('[data-ov-pop-member]'), m = pick && members[Number(pick.dataset.ovPopMember)];
+          if (!m || !refOf(m)) return;
+          area.innerHTML = `<button type="button" class="crm-ov-pop-back" data-ov-pop-back><i class="fas fa-chevron-left" aria-hidden="true"></i>${esc(L('ov_pop_back_sources', 'All {n} sources', { n: members.length }))}</button><h6>${esc(m.label)}</h6><div class="crm-ov-pop-form" data-ov-pop-form></div>`;
+          if (!formFor(area.querySelector('[data-ov-pop-form]'), refOf(m))) area.innerHTML = english;
+        });
+      } : null;
       return {
         label: s.label,
         html: `${head(s.entry ? 'fa-inbox' : CHANNEL_ICONS[text(s.channel)] || 'fa-arrow-right-to-bracket', safeColor(pipelineColor(p.template_id)), s.label, leadsWord(s.count))}<div class="crm-ov-pop-body">${live ? '<div class="crm-ov-pop-form" data-ov-pop-form></div>' : english}</div>`,
         mount: live ? (body) => {
           const at = body.querySelector('[data-ov-pop-form]');
-          try { popForm = AE.mount(at, { compact: true, agent: false, target: { source_id: text(ref.source_id) }, organizationId: ctx.orgId, readOnly: !canEdit(p), onSaved: () => ctx.reloadMap?.() }); }
-          catch (error) { console.warn('[crm overview] lead routing form', error); at.outerHTML = english; }
-        } : null
+          if (!formFor(at, text(ref.source_id))) at.outerHTML = english;
+        } : folded
       };
     }
     function onKey(event){

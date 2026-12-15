@@ -676,6 +676,22 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
     assert.ok(await page.locator('.crm-ov-legend .fam-mark.is-trigger').count() >= 8 && await page.locator('.crm-ov-legend .fam-mark.is-topic').count() >= 8, 'the legend shows both kinds of mark');
     await shot(page, 'boards-legend');
     await page.keyboard.press('Escape');
+    // Automation rows: one line, its marks and then only its own name; each mark's tooltip says this automation's when
+    // and what; the whole of it in one sentence on the row (Jack, 2026-12-15).
+    const rowsNow = await page.locator(`${TILE} .crm-ov-bd-row`).evaluateAll((rows) => rows.map((r) => ({ small: !!r.querySelector('small'), name: r.querySelector('.crm-ov-bd-row-text b')?.textContent.trim() || '', full: r.dataset.fmFulltext || '', when: r.querySelector('.fam-mark.is-trigger')?.title || '', what: r.querySelector('.fam-mark.is-topic')?.title || '' })));
+    assert.ok(rowsNow.length > 0, 'rows to check');
+    assert.deepEqual(rowsNow.filter((r) => r.small || !r.name || !r.full || !/^Triggers /.test(r.when) || !r.what || /^(Create the to-do|When )/.test(r.name)), [], 'one line: marks, then its own name; tooltips and the sentence');
+    const marks = await page.evaluate(() => {
+      const M = window.FirstMateAutomationMarks;
+      const timer = { phase: 'during', trigger: { kind: 'hook', event: 'work.node.timer', label: 'When Claim decision reaches its timer' }, when: 'When Claim decision reaches its timer', then: ['Create the to-do “Call the adjuster about the claim decision”'], topic: 'tasks' };
+      const form = { phase: 'during', trigger: { kind: 'outcome', event: 'flow.run.completed', label: 'When the flow “Inspection” ends with “Done”' }, then: ['Text the customer “Thanks!”'], topic: 'messages' };
+      const done = { phase: 'during', trigger: { kind: 'hook', event: 'work.node.completed', label: 'When Claim decision is completed' }, then: ['Notify the team “Order materials”'], topic: 'notifications' };
+      return { timer: [M.trigger(timer), M.topic(timer), M.name(timer), M.whatTip(timer), M.sentence(timer)], form: [M.trigger(form), M.name(form)], done: [M.trigger(done), M.whenTip(done), M.name(done)] };
+    });
+    assert.deepEqual(marks, {
+      timer: ['timer', 'todo', 'Call the adjuster about the claim decision', 'Adds a to-do: Call the adjuster about the claim decision', 'When Claim decision reaches its timer: adds a to-do “Call the adjuster about the claim decision”'],
+      form: ['form', 'Text the customer'], done: ['done', 'Triggers when Claim decision is completed', 'Order materials']
+    }, 'a work item\'s timer is a timer; a to-do is added, not done; a finished flow is a form');
     await page.mouse.click(4, 4);
 
     // Opening a hand-off: the boards glide, the new level slides out from behind its seam, then everything stops.
@@ -1331,6 +1347,20 @@ test('the pipeline boards: sources fit, colours, Pipeline alone fills and stacks
         // An overflow row leads with "+N more" (N its sources), never with a source's name.
         const folded = await page.locator(`${TILE} .crm-ov-src.is-more .crm-ov-src-title, ${TILE} .crm-ov-src.is-group .crm-ov-src-title`).allInnerTexts();
         assert.ok(folded.length && folded.every((t) => /^\+\d+ more( → .+)?$/.test(t.trim())), `overflow rows read "+N more": ${JSON.stringify(folded)}`);
+        // Its popover lists the folded sources; one with routing opens its routing form in place, and back returns. (The
+        // CRM bundle loads the automation editor; this harness loads it here.)
+        if (!(await page.evaluate(() => !!window.FirstMateAutomationEditor?.mount))) { await page.addScriptTag({ url: '/libraries/automation-editor/automation-editor.js' }); await page.waitForFunction(() => !!window.FirstMateAutomationEditor?.mount); }
+        await page.locator(`${TILE} .crm-ov-src.is-more, ${TILE} .crm-ov-src.is-group`).first().click();
+        await page.waitForSelector('.fmd-layer .crm-ov-pop', { timeout: 3000 });
+        const picks = page.locator('.fmd-layer .crm-ov-pop [data-ov-pop-member]');
+        assert.ok(await picks.count() > 0, 'folded sources with routing are buttons');
+        const n0 = await page.locator('.fmd-layer .crm-ov-pop .crm-ov-pop-list li').count();
+        await picks.first().click();
+        await page.waitForSelector('.fmd-layer .crm-ov-pop [data-ov-pop-form]', { timeout: 3000 });
+        assert.equal(await page.locator('.fmd-layer .crm-ov-pop [data-ov-pop-back]').count(), 1, 'a way back to the list');
+        await page.locator('.fmd-layer .crm-ov-pop [data-ov-pop-back]').click();
+        assert.equal(await page.locator('.fmd-layer .crm-ov-pop .crm-ov-pop-list li').count(), n0, 'back: the list again');
+        await page.keyboard.press('Escape');
       }
       if (n === 8) {
         // Hand-offs: each its own colour (Install's from the map, the others distinct fallbacks) and icon.

@@ -449,17 +449,23 @@ was there before it. `GET /v1/crm/organizations/:orgId/config/:kind/versions` an
 
 - **Stage boards.** One per stage, `--stage-color` on its top edge. The header holds the title, the count, days in
   stage and one ⚡ badge. Below it, the stage's `automation_list` in three groups: On entering, While here, On leaving
-  (the map's `phase`). A row shows two marks, then the "when" and a short "then" ("+2" when there are more). Clicking a
+  (the map's `phase`). A row is one line: two marks, then only what it is by its own name (a to-do's title, a notice's
+  title, a text's recipient; `FirstMateAutomationMarks.name`), "+2" when there are more actions. The trigger mark's
+  tooltip says its own when ("Triggers 14 days after …"), the action mark's its own what ("Adds a to-do: …"), and the
+  row's `data-fm-fulltext` (the stage board's cut-off tooltip) and label the whole in one sentence. Clicking a
   row opens it in the automation editor (read only without `editable`). Clicking a stage shows its rows in the list
   widget. Nothing pops up on hover or tap (Jack, 2026-12-15: the cards only repeated the board); hover and focus
   emphasize a board and its lines. Without `automations_visible` a board shows only "n automations". A board's list scrolls
   inside it; nothing scrolls sideways.
 - **Marks** (`public/libraries/automation-marks/marks.js`, `FirstMateAutomationMarks`) are the single mapping from an
   automation to its icons, kept in one file so the Automations app can reuse it:
-  - **Trigger** (outlined): entering the stage, document delivered, viewed or signed, a reply, a timer or wait, a
-    schedule, a lead arriving, or leaving the stage or a move. It is read from `trigger.kind`/`event`, then `phase`.
-  - **Action** (filled, tinted): text, email, call, task, notify, document, payment, pipeline move or feedback. It is
-    read from `topic`; a message's text, email or call comes from its `then` words.
+  - **Trigger** (outlined): entering the stage, document delivered, viewed or signed, a reply, a timer or wait (a
+    timer entry, or a work item's `onTimer`/`onDue` hook), a schedule, a lead arriving, a form or flow finished
+    (`outcome`), a work item completed or skipped, or leaving the stage or a move. It is read from
+    `trigger.kind`/`event`, then `phase`; only what none of these is keeps "Something else happens".
+  - **Action** (filled, tinted): text, email, call, scheduling work, notify, document, payment, pipeline move or
+    feedback. It is read from `topic`; a message's text, email or call comes from its `then` words. A to-do is put on
+    someone's list, never done by itself: its own mark (outlined, dashed, with a plus) and "Adds a to-do".
   - Labels are `am_*` language keys. The widget's ⋯ menu has a **Legend** (the dashboard's `menu` hook) that shows
     the marks and what the arrows mean.
 - **Source boards.** The level's `sources` sit on the left as small dashed mini boards (label, channel icon, count,
