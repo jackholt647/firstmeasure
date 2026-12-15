@@ -1022,7 +1022,7 @@
       const others = [...host.children].filter((k) => k !== scroller && !/^(absolute|fixed)$/.test(getComputedStyle(k).position)).reduce((n, k) => n + k.offsetHeight, 0);
       const want = Math.ceil([...rows.values()].reduce((n, h) => n + h, 0) + (rows.size - 1) * gap + pad + parseFloat(hs.paddingTop) + parseFloat(hs.paddingBottom) + others);
       // The least the boards need (every stack whole): the row never gives them less; the page scrolls instead.
-      const floor = Math.ceil(want - [...rows.values()].reduce((n, h) => n + h, 0) + [...mins.values()].reduce((n, h) => n + h, 0));
+      const floor = Math.ceil(want - [...rows.values()].reduce((n, h) => n + h, 0) + [...mins.values()].reduce((n, h) => n + h, 0) + 4);
       if (want !== wanted || floor !== least) { wanted = want; least = floor; ctx.relayout?.(); }
       const filling = !!host.closest('.crm-ov.is-fill');
       const each = filling ? (scroller.clientHeight - pad - (rows.size - 1) * gap) / (rows.size || 1) : 0;
