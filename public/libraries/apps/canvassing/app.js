@@ -65,6 +65,12 @@
     if (window.PlatformUI?.patchChildren) window.PlatformUI.patchChildren(host, html, { key: (node) => node.dataset?.key || null });
     else host.innerHTML = html;
   }
+  /** A short stable hash of a string (FNV-1a), for marking when drawn content changed. */
+  function hashText(text){
+    let hash = 0x811c9dc5;
+    for (let index = 0; index < text.length; index += 1) hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193);
+    return (hash >>> 0).toString(36);
+  }
   function initials(name){
     const parts = String(name || '').trim().split(/[\s@.]+/).filter(Boolean);
     return ((parts[0]?.[0] || '?') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
@@ -644,7 +650,10 @@
         return `<button type="button" class="cv-chip-filter${on ? ' is-on' : ''}${picking && !on ? ' is-muted' : ''}${n ? '' : ' is-zero'}" data-key="c:${esc(group.key)}" data-cv-chip="${esc(group.key)}" aria-pressed="${on}" style="--chip:${group.color}"><span class="cv-chip-dot">${icon(group.icon)}</span><span class="cv-chip-label">${esc(group.label)}</span><span class="cv-chip-n">${n}</span></button>`;
       }).join('');
       const option = (value, label, selected) => `<option value="${esc(value)}" ${selected ? 'selected' : ''}>${esc(label)}</option>`;
-      const pill = (key, fa, active, options) => `<label class="cv-pill${active ? ' is-on' : ''}">${icon(fa)}<select data-cv-filter="${key}">${options}</select>${icon('fa-chevron-down cv-pill-caret')}</label>`;
+      // GP-664: each pill is the shared select list (libraries/select-list, a bottom sheet on a phone), never the OS
+      // dropdown; the native select inside stays as the value and its change event. The pill is opaque to patch():
+      // its data-cv-pill (the options and choice) changing swaps it whole and enhancePills attaches the new one.
+      const pill = (key, fa, active, options) => `<span class="cv-pill${active ? ' is-on' : ''}" data-key="p:${key}" data-patch-opaque data-cv-pill="${esc(key)}" data-cv-pill-icon="${esc(fa)}" data-cv-pill-sig="${esc(hashText(options))}">${icon(fa)}<select data-cv-filter="${key}">${options}</select>${icon('fa-chevron-down cv-pill-caret')}</span>`;
       const territories = S.territories.filter((t) => t.status !== 'archived' && t.kind !== 'no_knock');
       return `<div class="cv-filter-title"><span>${esc(L('ui_filter_title', 'Outcomes'))}</span>${picking ? `<button type="button" class="cv-link" data-cv-chips-clear>${esc(L('ui_show_all', 'Show all'))}</button>` : ''}</div>
         <div class="cv-chips">${chips}</div>
@@ -655,10 +664,29 @@
           <button type="button" class="cv-pill cv-pill-toggle${f.due ? ' is-on' : ''}" data-cv-due aria-pressed="${!!f.due}">${icon('fa-clock-rotate-left')}<span>${esc(L('m_641846ca137554', 'Revisit due'))}</span></button>
         </div>`;
     }
+    /** GP-664: the filter pills' selects become the shared select list (the pill is its button); a pill already done is skipped. */
+    function enhancePills(host){
+      const List = window.FirstMateSelectList;
+      if (!host || !List?.attach) return;
+      for (const pillNode of host.querySelectorAll('.cv-pill[data-cv-pill]')) {
+        const select = pillNode.querySelector('select[data-cv-filter]');
+        if (!select || pillNode.__cvList) continue;
+        const fa = pillNode.dataset.cvPillIcon || '';
+        // Attributes stay as drawn (patch() compares them on an opaque node); the icon moves into the list's button.
+        pillNode.querySelectorAll(':scope > i').forEach((node) => node.remove());
+        pillNode.__cvList = List.attach(select, {
+          trigger: (item) => `${icon(fa)}<span class="fm-select-list-value">${esc(item.label)}</span>`,
+          label: select.options[0]?.textContent || '',
+          compact: true, floating: true, sheet: true
+        });
+      }
+    }
     function renderFilters(){
-      patch($('[data-cv-filters]'), filterHtml());
+      const inline = $('[data-cv-filters]');
+      patch(inline, filterHtml());
+      enhancePills(inline);
       const sheet = S.panel?.key === 'filters' ? S.panel.body.querySelector('[data-cv-filters-sheet]') : null;
-      if (sheet) patch(sheet, filterHtml());
+      if (sheet) { patch(sheet, filterHtml()); enhancePills(sheet); }
       const active = S.filters.outcomes.size || S.filters.user || S.filters.territory_id || S.filters.due || S.filters.since;
       $('[data-cv-filter-dot]').hidden = !active;
     }
@@ -1810,6 +1838,7 @@
         openPanel({ key: 'filters', title: L('m_0d8247840db54d', 'Filters'), icon: 'fa-sliders', render: (body) => {
           body.innerHTML = `<div class="cv-panel-pad"><div class="cv-filter-block" data-cv-filters-sheet></div></div>`;
           patch(body.querySelector('[data-cv-filters-sheet]'), filterHtml());
+          enhancePills(body.querySelector('[data-cv-filters-sheet]'));
           const onSheetClick = (clickEvent) => { onFilterClick(clickEvent); };
           body.addEventListener('change', onFilterChange);
           body.addEventListener('click', onSheetClick);

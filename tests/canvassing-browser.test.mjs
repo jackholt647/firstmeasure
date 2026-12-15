@@ -81,6 +81,7 @@ function fixture(){
   <body style="margin:0"><div id="mainPanels" style="position:fixed;inset:0"><div id="canvassingRoot" style="position:absolute;inset:0"></div></div>
   <script>${PORTAL_STUB}</script><script>${GOOGLE_STUB}</script>
   <script src="/libraries/window-manager/window-manager.js"></script>
+  <script src="/libraries/select-list/select-list.js"></script>
   <script src="/libraries/canvassing-api/canvassing-api.js"></script>
   <script src="/libraries/apps/canvassing/map-layer.js"></script>
   <script src="/libraries/apps/canvassing/knock-sheet.js"></script>
@@ -170,7 +171,7 @@ test('the manifest declares the tab (More apps, offered before its files load) a
   const entry = manifest.slice(manifest.indexOf("id: 'portal.canvassing'"), manifest.indexOf("id: 'portal.feedback'"));
   assert.match(entry, /placement: 'more'/);
   assert.match(entry, /canvassing\/app\.js/);
-  for (const file of ['map-layer.js', 'knock-sheet.js', 'territories.js', 'settings.js', '../canvassing-api/canvassing-api.js']) assert.ok(entry.includes(file), `bundles ${file}`);
+  for (const file of ['map-layer.js', 'knock-sheet.js', 'territories.js', 'settings.js', '../canvassing-api/canvassing-api.js', '../select-list/select-list.js']) assert.ok(entry.includes(file), `bundles ${file}`);
   assert.match(manifest, /'portal\.canvassing': \{ visible:true, fullBleed:true/);
   const lazy = JSON.parse(readFileSync(lib('app-runtime/lazy-files.json'), 'utf8'));
   assert.ok(lazy.lazy.includes('libraries/apps/canvassing/app.js') && lazy.lazy.includes('libraries/canvassing-api/canvassing-api.js'));
@@ -285,6 +286,37 @@ test('phone: a door tapped while a dropped pin\'s sheet is open leaves no empty 
     await page.waitForFunction(() => !document.querySelector('.cv-sheet-window'));
     const left = await page.evaluate(() => { const el = document.querySelector('[data-cv-panel]'), box = el.getBoundingClientRect(); return { hidden: el.hidden, visible: !el.hidden && box.height > 0 && box.top < innerHeight }; });
     assert.deepEqual(left, { hidden: true, visible: false });
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('phone: the Filters sheet\'s pills are the shared select list, a bottom sheet, never the OS dropdown (GP-664)', async () => {
+  const browser = await chromium.launch({ executablePath: CHROME });
+  try {
+    const { page, errors, calls } = await openCanvassing(browser, { width: 433, height: 870 });
+    await mount(page);
+    await page.locator('[data-cv-filter-open]').tap();
+    await page.waitForSelector('[data-cv-filters-sheet] .cv-pill .fm-select-list-trigger');
+    const pills = await page.evaluate(() => [...document.querySelectorAll('[data-cv-filters-sheet] .cv-pill[data-cv-pill]')].map((pill) => ({
+      key: pill.dataset.cvPill, native: !!pill.querySelector('select:not([hidden])'), list: !!pill.querySelector('.fm-select-list-trigger')
+    })));
+    assert.ok(pills.length >= 2, 'the person and time pills are drawn');
+    for (const pill of pills) assert.deepEqual(pill, { key: pill.key, native: false, list: true }, `${pill.key}: the select list, no visible native select`);
+    const since = '[data-cv-filters-sheet] .cv-pill[data-cv-pill=since] .fm-select-list-trigger';
+    await page.locator(since).tap();
+    await page.waitForSelector('.fm-select-list-menu.sheet:not([hidden]) [role=option]');
+    const before = calls.length;
+    await page.locator('.fm-select-list-menu.sheet:not([hidden]) [role=option][data-value=today]').tap();
+    await page.waitForFunction((selector) => /Today/.test(document.querySelector(selector)?.textContent || ''), since);
+    assert.equal(await page.locator('.fm-select-list-menu.sheet:not([hidden])').count(), 0, 'the list closes once chosen');
+    assert.ok(await page.locator('[data-cv-filters-sheet] .cv-pill[data-cv-pill=since]').evaluate((pill) => pill.classList.contains('is-on')), 'the pill shows the filter is on');
+    await page.waitForTimeout(400);
+    assert.ok(calls.slice(before).some((call) => call.path === '/doors' && call.query.since), 'the doors are read again with the time filter');
+    // Another render keeps the enhanced pill (patch() leaves it alone) rather than drawing a native select again.
+    await page.locator('[data-cv-filters-sheet] [data-cv-due]').tap();
+    assert.equal(await page.locator('[data-cv-filters-sheet] .cv-pill select:not([hidden])').count(), 0);
+    assert.equal(await page.locator('[data-cv-filters-sheet] .cv-pill[data-cv-pill=since] .fm-select-list').count(), 1);
+    if (process.env.CANVASSING_SHOTS) await page.screenshot({ path: `${process.env.CANVASSING_SHOTS}/phone-filters.png` });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
