@@ -74,9 +74,40 @@ function destination(then: Then, templates: JsonObject[]) {
   return { words: `starts “${name}”${stageTitle ? ` at “${stageTitle}”` : ""}`, template_name: name, stage_title: stageTitle };
 }
 
+/** Which `lead.received` organization rules run for a source's leads: a rule whose conditions name the source
+ * (`lead_source.source_id`, `source_path` or `source_channel`) and match it is `this_source`; one that names no source
+ * runs for `every_source`. Its other conditions stay in its words ("only if"). */
+export function sourceRuleMatch(conditions: unknown, source: { id: string; path: string; channel: string }, evaluate: (conditions: unknown, context: JsonObject) => boolean): "this_source" | "every_source" | "none" {
+  const group = object(conditions);
+  const grouped = Array.isArray(group.rules) || Array.isArray(group.conditions);
+  const clauses = grouped ? [...list(group.rules), ...list(group.conditions)].map(object)
+    : Object.entries(group).map(([field, value]) => ({ field, operator: Array.isArray(value) ? "in" : "equals", value }) as JsonObject);
+  const isSource = (clause: JsonObject) => /^lead_source\.source_(id|path|channel)$/.test(text(clause.field || clause.path));
+  const named = clauses.filter(isSource);
+  if (!named.length) return "every_source";
+  const context = { lead_source: { source_id: source.id, source_path: source.path, source_channel: source.channel } };
+  const any = grouped && text(group.match).toLowerCase() === "any";
+  if (any) return named.some((clause) => evaluate({ match: "all", rules: [clause] }, context)) ? "this_source" : clauses.length > named.length ? "every_source" : "none";
+  return evaluate({ match: "all", rules: named }, context) ? "this_source" : "none";
+}
+
+/** The `lead.received` organization rules that run for this source's leads, as the inventory's entries. */
+async function sourceRules(orgId: string, source: JsonObject) {
+  const [{ readAutomationEntries }, { readAutomationRules }, { evaluateConditions }] = await Promise.all([import("../automations/inventory.js"), import("../work/rules.js"), import("../work/conditions.js")]);
+  const [entries, { rules }] = await Promise.all([readAutomationEntries(orgId, "default"), readAutomationRules(orgId, "default")]);
+  const byId = new Map(rules.map((rule) => [text(rule.id), rule as JsonObject]));
+  const at = { id: text(source.id), path: text(source.path_label || source.label), channel: text(source.channel) };
+  return entries.filter((entry) => entry.source === "org_rule" && entry.trigger.event === "lead.received").flatMap((entry) => {
+    const rule = byId.get(text(entry.edit.rule_id));
+    const match = sourceRuleMatch(rule?.conditions, at, (conditions, context) => evaluateConditions(conditions, context as never));
+    return match === "none" ? [] : [{ ...entry, match }];
+  });
+}
+
 /** The source's routing as one automation: ordered branches and a default. */
 export async function readSourceRouting(orgId: string, sourceId: string) {
   const { source, routing, templates, labels } = await context(orgId, sourceId);
+  const rules = await sourceRules(orgId, source).catch(() => []);
   const { conditionWords } = await import("../automations/inventory.js");
   const label = text(source.path_label || source.label);
   const on = text(routing.routing_mode) === "formula";
@@ -111,7 +142,10 @@ export async function readSourceRouting(orgId: string, sourceId: string) {
     branches, default: byDefault,
     english: [`When a new lead arrives from “${label}”:`, ...active.map((branch) => text(branch.english)), active.length ? text(byDefault.english) : text(byDefault.english).replace(/^Otherwise it/, "it")].join(" "),
     // What a branch cannot set yet: who the lead is assigned to and its tags are organization rules on lead.received.
-    unsupported: ["assignee", "tags"], supports: { assignee: false, tags: false }
+    unsupported: ["assignee", "tags"], supports: { assignee: false, tags: false },
+    // What happens next (who is told, who is assigned, tags): organization rules on lead.received, edited through the
+    // rules route (`edit`), each the inventory's entry plus `match` (this_source | every_source).
+    rules
   };
 }
 
