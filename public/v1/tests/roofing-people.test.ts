@@ -18,7 +18,7 @@ after(async () => {
 });
 
 const FIELD_ROLES = ["crew_member", "crew_foreman", "repairman", "warehouse_lead", "delivery_driver", "project_manager", "production_manager"];
-const SALES_ROLES = ["salesperson", "estimator", "sales_manager", "canvasser"];
+const SALES_ROLES = ["salesperson", "estimator", "sales_manager"];
 const OFFICE_ROLES = ["super_admin", "admin", "office_manager", "csr", "bookkeeper", "production_coordinator", "project_manager", "production_manager", "sales_manager", "estimator", "call_center_rep"];
 
 test("an Instant Full Org starts with a roofing company's people, and running the generator again changes nothing someone made", async () => {
@@ -46,9 +46,12 @@ test("an Instant Full Org starts with a roofing company's people, and running th
     const roles = profile.access_role_ids;
     assert.ok(roles.length >= 1, `${data.name} has a role`);
     assert.deepEqual(profile.unresolved_access_role_ids, [], `${data.name}'s roles exist`);
-    assert.ok(profile.allowed_app_ids.length >= 3, `${data.name} has apps`);
+    // A canvasser has Schedule and Earnings, and Canvassing where the organization has it on.
+    assert.ok(profile.allowed_app_ids.length >= (roles.includes("canvasser") ? 2 : 3), `${data.name} has apps`);
     if (roles.some((role) => FIELD_ROLES.includes(role) && role !== "production_manager" && role !== "project_manager")) assert.ok(profile.allowed_app_ids.includes("portal.crew_overview"), `${data.name} has the field app`);
-    if (roles.some((role) => SALES_ROLES.includes(role))) assert.ok(profile.allowed_app_ids.includes("portal.sales_overview"), `${data.name} has the sales app`);
+    // The seeded Salesperson uses the one field app (docs/architecture/sales-app.md); the company's own sales roles keep the sales app.
+    if (roles.includes("salesperson")) assert.ok(profile.allowed_app_ids.includes("portal.crew_overview"), `${data.name} has the field app`);
+    else if (roles.some((role) => SALES_ROLES.includes(role))) assert.ok(profile.allowed_app_ids.includes("portal.sales_overview"), `${data.name} has the sales app`);
     if (roles.some((role) => OFFICE_ROLES.includes(role))) assert.ok(profile.allowed_app_ids.includes("portal.viewer"), `${data.name} has the office app`);
     else assert.ok(!profile.allowed_app_ids.includes("portal.viewer"), `${data.name} has no office app`);
     assert.match(String(data.email), /@example\.test$/);
@@ -62,6 +65,14 @@ test("an Instant Full Org starts with a roofing company's people, and running th
   assert.ok(bookkeeper.allowed_app_ids.includes("portal.payroll") && bookkeeper.allowed_app_ids.includes("portal.invoices"));
   assert.ok(!(await access.resolveAccessProfile(org, byKey("priya"))).allowed_app_ids.includes("portal.payroll"), "a CSR does not see payroll");
   assert.ok(!(await access.resolveAccessProfile(org, byKey("jamie"))).allowed_app_ids.includes("portal.viewer"), "an installer has only the field app");
+  // GP-641: the canvassers hold the seeded Canvasser persona, so Canvassing is their phone's home.
+  for (const key of ["lucas", "emma"]) {
+    const canvasser = await access.resolveAccessProfile(org, byKey(key));
+    assert.ok(canvasser.access_role_ids.includes("canvasser"), key);
+    assert.equal(canvasser.roles.find((entry) => entry.id === "canvasser")?.is_system, true, `${key} holds the system persona`);
+    assert.ok(!canvasser.allowed_app_ids.some((id) => id.startsWith("portal.sales_")), `${key} has no retired sales apps`);
+    if (canvasser.app_entitlements_by_id["portal.canvassing"]) assert.equal(canvasser.home_apps.values.mobile, "portal.canvassing", key);
+  }
   assert.equal((byKey("sergio").data as any).worker_classification, "independent_contractor");
   assert.equal((byKey("chris").data as any).worker_classification, "employee");
   // The tester who owns the sandbox shows a role too; their own permissions are untouched.

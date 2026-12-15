@@ -3304,9 +3304,19 @@
   };
 
   function defaultPortalTab(list = []){
-    // With no explicit route, the sidebar order is the navigation contract.
-    // Entitlement `defaultHome` hints are useful inside embedded/project
-    // surfaces, but must not jump the top-level portal past its first app.
+    // With no explicit route, the person's home app on this device type
+    // (GP-641: `app_experience.home`, resolved on the server from roles,
+    // groups, departments and their own setting) when it is in their list;
+    // otherwise the sidebar order is the navigation contract. Entitlement
+    // `defaultHome` hints are useful inside embedded/project surfaces, but
+    // must not jump the top-level portal past its first app.
+    const home = window.Portal?.appExperience?.home;
+    if (home && typeof home === 'object') {
+      const device = cleanText(window.FirstMateEmbeddableApps?.device?.()?.type);
+      const appId = cleanText(device && home[device]);
+      const tab = appId ? list.find((entry) => entry?.appId === appId) : null;
+      if (tab?.id) return tab.id;
+    }
     return list[0]?.id || null;
   }
 

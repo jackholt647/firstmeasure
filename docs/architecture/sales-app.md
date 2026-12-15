@@ -35,6 +35,23 @@ organization can change in People:
 - The old separate sales apps (`portal.sales_*`, `project.sales_overview`, capability `apps.sales`) are no longer
   shown by the role.
 
+## Canvasser
+
+The system **Canvasser** persona (`canvasser`, GP-641) is the door-knocking side of sales
+([canvassing](canvassing.md)):
+
+- **Apps:** Canvassing (`portal.canvassing`, the phone's home app: `experience.params.home.mobile`, see
+  [app experience](app-experience.md), "Order, home app and sections"), Schedule (`portal.crew_schedule`) and Earnings
+  (`portal.crew_payouts` with `presentation: "commissions"`). No office apps and no project views; `arrange_apps`,
+  `project_button_todo` and `project_button_activity` off, as for the crew.
+- **Permissions:** `crew.dashboard.view`, `crew.schedule.view` and the sales facade's own reads
+  (`sales.dashboard.view`, `sales.schedule.view`, `sales.earnings.view`, `sales.stats.view_own`). Canvassing's routes
+  need only the app; `manage_canvassing`, `view_canvassing`, `manage_company_settings` and `manage_company_users` are
+  not the canvasser's.
+- **Requires** `canvassing.app`: a person invited for canvassing is given it only while the organization has
+  Canvassing on. An organization that already had its own role with the id `canvasser` keeps it; the seeded persona
+  is not added over it.
+
 A salesperson's own sales appointments are their work: `allAssignedProjects` (Home, Schedule) and `assignedProject`
 (every project route) accept `assignedSalesAppointmentEvents` beside assigned project work.
 

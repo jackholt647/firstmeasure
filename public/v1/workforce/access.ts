@@ -11,7 +11,7 @@ import type { AppWelcome } from '../config-library/kinds/app_welcome.js';
 import { placeholderWelcome } from '../platform/app-experience/offers.js';
 import { appDefinitions, canonicalAppId, organizationAppDefinitions, type AppDefinition, type AppSurface } from "../platform/app-experience/registry.js";
 import { deviceTypeIds, isDeviceTypeId, type DeviceId } from "../platform/app-experience/devices.js";
-import { EXPERIENCE_SETTINGS_ID, experienceOptionDefinitions, projectWindowButtonOption } from "../platform/app-experience/experience-options.js";
+import { EXPERIENCE_SETTINGS_ID, HOME_APP_PARAM, experienceOptionDefinitions, projectWindowButtonOption } from "../platform/app-experience/experience-options.js";
 import { CREW_PERMISSION_KEYS, PAYROLL_PERMISSION_KEYS, SALES_PERMISSION_KEYS } from "./permission-keys.js";
 
 export { CREW_PERMISSION_KEYS, PAYROLL_PERMISSION_KEYS, SALES_PERMISSION_KEYS };
@@ -31,7 +31,8 @@ export const DEFAULT_ACCESS_ROLE_IDS = Object.freeze({
   crew_foreman: "crew_foreman",
   supervisor: "supervisor",
   repairman: "repairman",
-  salesperson: "salesperson"
+  salesperson: "salesperson",
+  canvasser: "canvasser"
 });
 
 /**
@@ -123,6 +124,8 @@ export type ResolvedAccessProfile = {
   allowed_app_ids: string[];
   /** Settings of the whole experience (arranging their own apps, the project window's buttons): experience-options.ts. */
   experience_options: ExperienceOptions;
+  /** GP-641: the app each device opens on when no route asks for one (device -> app id), if any: resolveHomeApps. */
+  home_apps: HomeApps;
   user_revision: number;
   scoped_access_grants?: ScopedAccessGrant[];
   organization_structure?: OrganizationStructure;
@@ -578,6 +581,37 @@ export function factoryPersonaDefinitions(): FactoryPersonaDefinition[] {
       level: 20,
       metadata: { field_mode: "sales" },
       capability_requirements: ["apps.crew", "platform.scheduling"]
+    },
+    {
+      id: DEFAULT_ACCESS_ROLE_IDS.canvasser,
+      name: "Canvasser",
+      description: "Knocks doors, records what happened and sets appointments at the door.",
+      // GP-641 (docs/architecture/sales-app.md, "Canvasser"): Canvassing is their phone's home, beside the Salesperson's
+      // Schedule and Earnings. Canvassing's own routes need only the app; territories and other people's doors
+      // (`manage_canvassing`) and the organization's outcomes (`manage_company_settings`) are not theirs.
+      permissions: {
+        [CREW_PERMISSION_KEYS.dashboard_view]: true,
+        [CREW_PERMISSION_KEYS.schedule_view]: true,
+        [SALES_PERMISSION_KEYS.dashboard_view]: true,
+        [SALES_PERMISSION_KEYS.schedule_view]: true,
+        [SALES_PERMISSION_KEYS.earnings_view]: true,
+        [SALES_PERMISSION_KEYS.stats_view_own]: true
+      },
+      app_defaults: {
+        ...onlyApps({
+          "portal.canvassing": true,
+          "portal.crew_schedule": true,
+          "portal.crew_payouts": { params: { presentation: "commissions" } }
+        }),
+        [EXPERIENCE_SETTINGS_ID]: {
+          visible: {}, layout: {},
+          params: { [HOME_APP_PARAM]: { mobile: "portal.canvassing" } },
+          options: { arrange_apps: false, [projectWindowButtonOption("todo")]: false, [projectWindowButtonOption("activity")]: false }
+        }
+      },
+      level: 8,
+      metadata: { field_mode: "canvassing" },
+      capability_requirements: ["canvassing.app"]
     }
   ];
   // Every seeded role may see its own projected earnings; a company that does not want them shown denies the permission.
@@ -618,7 +652,7 @@ export async function initializeAccessSchema(orgIdValue?: string) {
   return { schema_version: ACCESS_SCHEMA_VERSION, initialized: true };
 }
 
-const ACCESS_ROLE_PRESET_REVISION = 13;
+const ACCESS_ROLE_PRESET_REVISION = 14;
 
 /**
  * A system role's app settings after a preset upgrade: the preset's, keeping the option values the organization (or
@@ -1020,6 +1054,55 @@ export function resolveExperienceOptions(input: { roles?: AccessRole[]; membersh
   return { values, sources };
 }
 
+export type HomeApps = { values: Record<DeviceId, string>; sources: Record<DeviceId, AppSettingSource> };
+
+/** What one layer says each device's home app is (`experience.params.home`): device -> app id, `""` for none. */
+export function layerHomeApps(setting: AppSetting | undefined): Record<DeviceId, string> {
+  const home = asObject(asObject(setting?.params)[HOME_APP_PARAM]);
+  const result: Record<DeviceId, string> = {};
+  for (const [device, appId] of Object.entries(home)) {
+    if (isDeviceTypeId(device) && typeof appId === "string") result[device] = canonicalAppId(appId);
+  }
+  return result;
+}
+
+/**
+ * GP-641: the app each device opens on when no route asks for one (docs/architecture/app-experience.md, "Order, home
+ * app and sections"). The person's own setting first, then their groups and departments (the last one that says), then
+ * their roles (the first, in the order they hold them). A layer that names an app the person does not have on that
+ * device, or that is not a portal tab, is passed over; `""` stops at "no home", the left column's first app. With
+ * nothing said, a device has no home, as before.
+ */
+export function resolveHomeApps(input: { roles?: AccessRole[]; membership?: MembershipAppLayer[]; overrides?: Record<string, AppSetting>; entitlements: EffectiveAppEntitlement[] }): HomeApps {
+  const roles = (input.roles || []).filter((role) => role.status === "active");
+  const override = (input.overrides || {})[EXPERIENCE_SETTINGS_ID];
+  const layers: { source: AppSettingSource; home: Record<DeviceId, string> }[] = [
+    ...(override ? [{ source: "user_override" as const, home: layerHomeApps(override) }] : []),
+    ...[...(input.membership || [])].reverse().map((layer) => ({ source: layer.source, home: layerHomeApps(layer.defaults[EXPERIENCE_SETTINGS_ID]) })),
+    ...roles.map((role) => ({ source: "role_default" as const, home: layerHomeApps(role.app_defaults[EXPERIENCE_SETTINGS_ID]) }))
+  ];
+  const byId = new Map(input.entitlements.map((entry) => [entry.id, entry]));
+  const values: Record<DeviceId, string> = {};
+  const sources: Record<DeviceId, AppSettingSource> = {};
+  for (const device of deviceTypeIds()) {
+    for (const layer of layers) {
+      if (!Object.prototype.hasOwnProperty.call(layer.home, device)) continue;
+      const appId = layer.home[device];
+      if (!appId) {
+        sources[device] = layer.source;
+        break;
+      }
+      const app = byId.get(appId);
+      if (app && app.surface === "portal_tab" && !app.offered && app.visible[device] === true) {
+        values[device] = appId;
+        sources[device] = layer.source;
+        break;
+      }
+    }
+  }
+  return { values, sources };
+}
+
 /**
  * Resolve every app the organization has on for one person, one device at a
  * time: the app's default, then their roles (any role showing it is enough),
@@ -1201,6 +1284,12 @@ export async function resolveAccessProfile(
     membership,
     overrides: normalizeAppDefaults(user.app_access_overrides)
   });
+  const homeApps = resolveHomeApps({
+    roles: [...roles, ...scopedRoles.filter((role) => !roles.includes(role))],
+    membership,
+    overrides: normalizeAppDefaults(user.app_access_overrides),
+    entitlements
+  });
   return {
     schema_version: ACCESS_SCHEMA_VERSION,
     organization_id: orgId,
@@ -1214,6 +1303,7 @@ export async function resolveAccessProfile(
     app_entitlements_by_id: byId,
     allowed_app_ids: entitlements.filter((entitlement) => entitlement.allowed).map((entitlement) => entitlement.id),
     experience_options: experienceOptions,
+    home_apps: homeApps,
     user_revision: Number(user.revision || 0),
     scoped_access_grants: scopedGrants,
     // Restrictions also name apps outside the registry, such as a capability's runtime id.

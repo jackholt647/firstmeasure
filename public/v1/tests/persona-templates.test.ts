@@ -17,7 +17,8 @@ const FACTORY_TEMPLATE_IDS = [
   "repairman",
   "crew_foreman",
   "supervisor",
-  "salesperson"
+  "salesperson",
+  "canvasser"
 ];
 
 let app: any = null;
