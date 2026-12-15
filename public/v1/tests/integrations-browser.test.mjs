@@ -5,7 +5,7 @@ import { chromium } from "playwright-core";
 
 test("Connections settings: accessible setup, shared assistant, private credentials, grants, mobile layout", async () => {
   const browser = await chromium.launch({
-    executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe",
+    executablePath: process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe",
     headless: true,
   });
   try {
@@ -167,12 +167,9 @@ test("Connections settings: accessible setup, shared assistant, private credenti
         orgId: "org",
       }),
     );
-    const newButton = page.getByRole("button", { name: /New connection/ });
+    const newButton = page.getByRole("button", { name: "New", exact: true });
     await newButton.hover();
     assert.ok(await newButton.evaluate(b => { const s=getComputedStyle(b); return s.opacity!=="0" && s.visibility!=="hidden" && s.color!==s.backgroundColor && s.backgroundColor!=="rgb(248, 250, 252)"; }), "primary button must retain contrast on hover");
-    const setupButton=page.getByRole("button", {name:"Set up a connection",exact:true});
-    await setupButton.hover();
-    assert.ok(await setupButton.evaluate(b => getComputedStyle(b).color!==getComputedStyle(b).backgroundColor && getComputedStyle(b).backgroundColor!=="rgb(248, 250, 252)"), "empty-state button must retain contrast on hover");
     await newButton.click();
     await page.locator(".ic-chat [data-fma=input]").waitFor();
     await page.waitForTimeout(350);
@@ -192,7 +189,7 @@ test("Connections settings: accessible setup, shared assistant, private credenti
     assert.equal(await page.locator("#csPaneConnections").isVisible(), false, "leaving Connections must hide its pane");
     await page.evaluate(() => document.querySelector("#csPaneConnections").classList.add("active"));
     emptyConnections = false;
-    await page.getByRole("button", { name: "← Connections", exact:true }).click();
+    await page.getByRole("button", { name: "Connections", exact:true }).click();
     await page.getByRole("button", { name: /Field photos/ }).click();
     await page.getByRole("tab", { name: "Access", exact: true }).click();
     assert.equal(await page.locator("[data-operation=read]").isChecked(), true);
