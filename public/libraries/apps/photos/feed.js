@@ -489,7 +489,9 @@
     if (cleanText(photo.resource_type) === 'document') return 'documents';
     if (isVideoMedia(photo)) return 'media';
     const meta = photo.metadata && typeof photo.metadata === 'object' ? photo.metadata : {};
-    const type = cleanText(photo.kind || photo.media_type || photo.mime_type || photo.content_type || meta.kind || meta.media_type || meta.mime_type || meta.content_type).toLowerCase();
+    // A project photo's kind is "media_reference". Classify the file it points at.
+    const type = firstText(photo.mime_type, photo.content_type, meta.mime_type, meta.content_type,
+      photo.media_type, meta.media_type, photo.kind === 'media_reference' ? '' : photo.kind, meta.kind).toLowerCase();
     return type && !/^(image|photo|video)/.test(type) ? 'uploads' : 'media';
   }
   function feedKindsShown(kinds = []){
