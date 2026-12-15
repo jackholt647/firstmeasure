@@ -367,6 +367,10 @@ An organization may limit a layer to departments (`PUT /v1/crm/organizations/:or
 company settings); its events then carry those `department_ids`, so the ordinary department rule
 decides who sees them.
 
+In Scheduling each layer is a header toggle, on until the person turns it off; what is off is kept in
+their own scheduling preferences (`preferences.scheduling.hidden_layers`, on the server, like the
+department chips), so it follows them to every device.
+
 An **action event** is an ordinary event of such a type: in `calendar_events` when it reaches a
 view's rows or no one, in `project.events` when it is for one lead. It carries
 `event_type_default_id` (the type), `schedule_layer`, `kind: "scheduled_action"`, its colour and

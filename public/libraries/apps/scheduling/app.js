@@ -1177,6 +1177,7 @@
       }
       if (typeof prefs.rail_open === 'boolean' && railChoice === null) railChoice = prefs.rail_open;
       restoreHiddenDepartments(prefs);
+      restoreHiddenLayers(prefs);
     }
   }
   /* Saves the signed-in person's own scheduling view settings (their own
@@ -1657,7 +1658,43 @@
   function departmentGroupButtonsHtml(){
     return (schedulingConfig?.appointment_catalog?.groups||[]).map(g=>`<button type="button" data-department-group="${escapeHtml(g.id)}">${escapeHtml(g.label)}</button>`).join('');
   }
+  /* Schedule layers (docs/architecture/schedule-events.md, "Action events and layers"): kinds of events that are not
+   * work, such as the CRM's sales actions and marketing posts and blasts. Each is a header toggle, on until the person
+   * turns it off; what is off is remembered in their own scheduling preferences (`hidden_layers`), on the server. */
+  const hiddenScheduleLayers=new Set();
+  let scheduleLayerList=[];
+  let scheduleLayersRequested=false;
+  function loadScheduleLayers(){
+    if(scheduleLayersRequested||crewMode||!orgId()||!window.PlatformAPI?.request)return;
+    scheduleLayersRequested=true;
+    window.PlatformAPI.request(`${location.origin}/v1/crm/organizations/${encodeURIComponent(orgId())}/schedule-layers`)
+      .then((answer)=>{const list=Array.isArray(answer?.layers)?answer.layers:[];if(!list.length)return;scheduleLayerList=list;render();})
+      .catch(()=>{});
+  }
+  function restoreHiddenLayers(prefs){
+    if(!Array.isArray(prefs.hidden_layers))return;
+    hiddenScheduleLayers.clear();
+    prefs.hidden_layers.map(clean).filter(Boolean).forEach((id)=>hiddenScheduleLayers.add(id));
+  }
+  function scheduleLayerToggles(){
+    if(crewMode)return [];
+    return scheduleLayerList.map((layer)=>{
+      const id=clean(layer.id);const on=!hiddenScheduleLayers.has(id);
+      const title=on?(globalThis.PlatformLanguage?.text("scheduling","m_layer_hide","Hide {layer}",{layer:layer.title}) ?? `Hide ${layer.title}`):(globalThis.PlatformLanguage?.text("scheduling","m_layer_show","Show {layer}",{layer:layer.title}) ?? `Show ${layer.title}`);
+      const icon=String(layer.icon||'fa-layer-group').split(/\s+/).find((part)=>/^fa-(?!solid$|regular$)/.test(part))||'fa-layer-group';
+      return { label:clean(layer.title), title, icon, on, attrs:`data-schedule-layer="${escapeHtml(id)}"` };
+    });
+  }
+  function toggleScheduleLayer(id){
+    if(!id)return;
+    if(hiddenScheduleLayers.has(id))hiddenScheduleLayers.delete(id);else hiddenScheduleLayers.add(id);
+    scheduleStateTouched=true;
+    persistSchedulePreference({ hidden_layers:[...hiddenScheduleLayers] });
+    render();
+  }
   function eventMatchesMode(event){
+    const layer=clean(event?.schedule_layer);
+    if(layer&&hiddenScheduleLayers.has(layer))return false;
     const departments=eventDepartments(event);
     return departments.length?departments.some(departmentVisible):showOtherSchedule;
   }
@@ -11725,6 +11762,7 @@
     const mobileDepartments = `${departmentChips ? `<span class="dash-mobile-menu-wrap"><button type="button" class="dash-mobile-control dash-mobile-show" data-mobile-schedule-menu aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2ea71a7fc7dec5","Choose schedules to show") ?? "Choose schedules to show")}" aria-expanded="${String(mobileScheduleMenuOpen ? 'true' : 'false')}"><i class="fas fa-sliders"></i><i class="fas fa-chevron-down" style="font-size:8px"></i></button>${String(mobileScheduleMenuOpen ? `<div class="dash-mobile-popover schedules" role="menu" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_92e47dd97f2a57","Schedules to show") ?? "Schedules to show")}"><button type="button" class="${showSalesSchedule ? 'active' : ''}" data-schedule-type-toggle="sales" role="menuitemcheckbox" aria-checked="${showSalesSchedule ? 'true' : 'false'}"><i class="fas fa-handshake"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2680c31facb03d","Sales") ?? "Sales")}</button><button type="button" class="${showProductionSchedule ? 'active' : ''}" data-schedule-type-toggle="production" role="menuitemcheckbox" aria-checked="${showProductionSchedule ? 'true' : 'false'}"><i class="fas fa-helmet-safety"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_c2e6380e130020","Production") ?? "Production")}</button><button type="button" class="${showOtherSchedule ? 'active' : ''}" data-schedule-type-toggle="other" role="menuitemcheckbox" aria-checked="${showOtherSchedule ? 'true' : 'false'}"${viewMode === 'appointment_schedule' ? ` disabled aria-disabled="true" title="${escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_other_not_in_routing","Routing shows sales and production lanes only") ?? "Routing shows sales and production lanes only")}"` : ''}><i class="fas fa-calendar-plus"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_4a04382820d2e1","Other") ?? "Other")}</button></div>` : '')}</span>` : ''}`;
     const mobileToolbarExtras = window.PlatformScheduleHeader?.phoneToolsHtml?.({
       departmentsHtml:mobileDepartments,
+      toggles:scheduleLayerToggles(),
       extraHtml:`${mobileViewOnly}${viewMode === 'gantt' ? ganttOptionsMenuHtml(true) : ''}`,
       column:crewMode ? null : { open:mobileTrayOpen, attrs:'data-mobile-tray-open' },
       settings:canOpenSchedulingSettings() ? { label:settingsLabel, attrs:'data-schedule-settings' } : null,
@@ -11804,6 +11842,7 @@
       extraHtml:viewMode === 'gantt' ? ganttOptionsMenuHtml() : viewMode !== 'appointment_schedule' ? displayButtons : '',
       surfaces,
       departments:departmentChips ? { key:'scheduling-departments', items:departmentFilterItems(), extraHtml:departmentGroupButtonsHtml() } : null,
+      toggles:scheduleLayerToggles(),
       newEvent:appointmentButton ? { attrs:`data-new-appointment${setupPending ? ' data-setup-pending' : ''}`, title:setupPending ? appointmentSetupText() : '', html:setupPending ? appointmentSetupTagHtml() : '' } : null,
       column:!crewMode ? { open:!schedulingRailFolded(), count:schedulingRailCount(), attrs:'data-rail-toggle' } : null,
       settings:canOpenSchedulingSettings() ? { label:settingsLabel, attrs:'data-schedule-settings' } : null
@@ -11994,6 +12033,7 @@
       rememberShownSchedules();
       renderWithRowMotion();
     });
+    bound.all('[data-schedule-layer]').forEach(button=>button.onclick=()=>toggleScheduleLayer(button.dataset.scheduleLayer));
     bound.all('[data-department-group]').forEach(button=>button.onclick=()=>{
       const members=schedulingDepartments().filter(d=>d.group_id===button.dataset.departmentGroup);const hide=members.every(d=>departmentVisible(d.id));
       members.forEach(d=>{if(d.id==='sales')showSalesSchedule=!hide;else if(d.id==='production')showProductionSchedule=!hide;else if(hide)hiddenAppointmentDepartments.add(d.id);else hiddenAppointmentDepartments.delete(d.id);});rememberShownSchedules();render();
@@ -13189,6 +13229,8 @@
     const prefs = schedulePreferences();
     if (typeof prefs.rail_open === 'boolean' && railChoice === null) railChoice = prefs.rail_open;
     restoreHiddenDepartments(prefs);
+    restoreHiddenLayers(prefs);
+    loadScheduleLayers();
     const routeNamedValue = scheduleViewFromRoute(route.scheduleView);
     routeNamedView = scheduleViewAllowed(routeNamedValue);
     if (routeNamedView) {
