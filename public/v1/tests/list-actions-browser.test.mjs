@@ -60,7 +60,8 @@ window.__fields = [
 async function defaults() {
   const actions = [];
   for (const file of (await readdir(DEFAULTS)).filter((name) => name.endsWith('.json')).sort()) actions.push({ ...JSON.parse(await readFile(path.join(DEFAULTS, file), 'utf8')), origin: 'platform' });
-  return actions;
+  // The server leaves out an action whose feature is off: this organization has no Canvassing (the door-knocking list).
+  return actions.filter((action) => action.requires?.capability !== 'canvassing.app');
 }
 async function openPage(browser, catalog) {
   const context = await browser.newContext({ viewport: { width: 1200, height: 800 } });
