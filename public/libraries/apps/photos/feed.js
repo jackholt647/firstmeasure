@@ -6902,32 +6902,89 @@
   function openPhotoSearch({ query, search, open }){
     injectStyles();
     injectCSS('pf-photo-search', `
-      .pf-photo-search{box-sizing:border-box;width:min(1160px,96vw);height:90dvh;max-height:96dvh;padding:0;border:0;border-radius:18px;background:var(--fm-elevated,#fff);color:var(--fm-text,#101828);box-shadow:0 24px 90px #10182840}
-      .pf-photo-search::backdrop{background:#10182888}
-      .pf-photo-search .pf-wrap{color:inherit}
-      .pf-photo-search header,.pf-photo-search .pf-refine{display:flex;align-items:center;gap:10px;padding:16px 20px 0;flex-wrap:wrap}
-      .pf-photo-search h2{margin:0 auto 0 0;font-size:20px}
-      .pf-photo-search :is(input,select,.pf-dismiss){box-sizing:border-box;min-width:0;max-width:100%;border:1px solid var(--fm-border,#d0d5dd);background:inherit;color:inherit;border-radius:10px;padding:9px 12px;font:inherit}
-      .pf-photo-search input{flex:2 1 300px}
-      .pf-photo-search select{flex:1 1 150px;width:150px}
-      .pf-photo-search option{background:var(--fm-elevated,#fff)}
-      .pf-photo-search .pf-dismiss{cursor:pointer;font-size:22px;line-height:1}
-      .pf-photo-search [role=status]{padding:12px 20px;font-size:13px}
-      .pf-photo-search .pf-matches{overflow:auto;min-height:0;padding:0 20px 20px;overscroll-behavior:contain}
-      .pf-photo-search .pf-match-label{display:block;padding:9px;font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      @media(max-width:600px){.pf-photo-search .pf-refine{display:grid;grid-template-columns:1fr 1fr}.pf-photo-search input{grid-column:1/-1}.pf-photo-search select{width:100%}}
+      .pf-photo-search{--pad:20px;--panel-width:1120px;--limit:min(90dvh,calc(var(--fm-visual-vh,100dvh) - 28px));box-sizing:border-box;width:min(var(--panel-width),95vw);max-width:none;max-height:var(--limit);padding:0;border:1px solid var(--fm-border,#e4e7ec);border-radius:18px;overflow:hidden;background:var(--fm-elevated,#fff);color:var(--fm-text,#101828);box-shadow:var(--fm-shadow-lg)}
+      .pf-photo-search[data-size="compact"]{--panel-width:620px}
+      .pf-photo-search[data-size="pair"]{--panel-width:820px}
+      .pf-photo-search::backdrop{background:var(--fm-scrim,rgba(15,23,42,.42));backdrop-filter:blur(5px)}
+      .pf-photo-search .pf-wrap{height:auto;max-height:calc(var(--limit) - 2px);color:inherit}
+      .pf-photo-search header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:var(--pad) var(--pad) 14px}
+      .pf-photo-search .pf-title{flex:auto;gap:11px}
+      .pf-photo-search .pf-title>div{display:block}
+      .pf-photo-search .pf-title strong{font-weight:750;letter-spacing:-.02em}
+      .pf-photo-search .pf-title span{color:var(--fm-text-3,#667085);font-weight:500}
+      .pf-photo-search .pf-dismiss{display:grid;place-items:center;flex:none;width:34px;height:34px;border:0;border-radius:10px;background:var(--fm-surface-3,#f2f4f7);color:var(--fm-text-2,#344054);cursor:pointer;font-size:16px}
+      .pf-photo-search .pf-dismiss:hover{background:var(--fm-pressed,rgba(16,24,40,.08))}
+      .pf-photo-search .pf-refine{display:grid;grid-template-columns:minmax(0,1fr) minmax(152px,22%) minmax(146px,18%);gap:10px;padding:0 var(--pad) 16px}
+      .pf-photo-search .pf-refine label{display:flex;align-items:center;position:relative;min-width:0;width:100%}
+      .pf-photo-search .pf-refine i{position:absolute;left:12px;color:var(--fm-text-3,#667085);font-size:13px;pointer-events:none}
+      .pf-photo-search .pf-refine i:last-child{left:auto;right:11px;font-size:10px}
+      .pf-photo-search .pf-refine :is(input,select){appearance:none;box-sizing:border-box;width:100%;min-width:0;height:38px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:10px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:13px;padding:0 12px 0 35px;outline:none}
+      .pf-photo-search .pf-refine select{cursor:pointer;padding:0 26px 0 32px;text-overflow:ellipsis;font-size:12px;font-weight:600}
+      .pf-photo-search .pf-refine select:has(option:checked:not([value=""])){background:var(--fm-brand-soft,rgba(var(--primary-rgb,217,48,37),.1));color:var(--primary-readable,#b42318);border-color:rgba(var(--primary-rgb,217,48,37),.35)}
+      .pf-photo-search option{background:var(--fm-elevated,#fff);color:var(--fm-text,#101828)}
+      .pf-photo-search .pf-refine :is(input,select):focus{border-color:var(--primary,#d93025);box-shadow:0 0 0 3px var(--fm-brand-soft,rgba(var(--primary-rgb,217,48,37),.1))}
+      .pf-photo-search .pf-refine label:focus-within i{color:var(--primary-readable,#b42318)}
+      .pf-photo-search input::-webkit-search-cancel-button{cursor:pointer;filter:grayscale(1)}
+      .pf-photo-search .pf-matches{overflow:auto;min-height:0;padding:16px var(--pad);overscroll-behavior:contain;background:var(--fm-surface-2,#f8fafc);border-top:1px solid var(--fm-border,#e4e7ec)}
+      .pf-photo-search .pf-wrap .pf-feed-grid[data-count="1"]{columns:1}
+      .pf-photo-search .pf-wrap .pf-feed-grid[data-count="1"] .pf-match-label{padding:13px 15px;font-size:14px}
+      .pf-photo-search .pf-wrap .pf-feed-grid[data-count="1"] .pf-match-label small{font-size:12px;white-space:normal}
+      .pf-photo-search .pf-feed-grid[inert]{opacity:.5}
+      .pf-photo-search .pf-wrap .pf-feed-grid[data-count="2"]{columns:2}
+      .pf-photo-search .pf-wrap .pf-feed-grid[data-count="3"]{columns:3}
+      .pf-photo-search .pf-wrap .pf-feed-grid>.pf-tile{background:var(--fm-surface,#fff);color:inherit;border:1px solid var(--fm-border,#e4e7ec);box-shadow:var(--fm-shadow-sm);cursor:pointer}
+      .pf-photo-search .pf-feed-grid>.pf-tile:is(:hover,:focus-within){border-color:var(--primary,#d93025);box-shadow:var(--fm-shadow)}
+      .pf-photo-search .pf-feed-grid[data-count="1"]>.pf-tile{margin:0}
+      .pf-photo-search .pf-wrap .pf-feed-grid[data-count="1"]>.pf-feed-media-card>.pf-thumb{aspect-ratio:4/3;max-height:54dvh;background:var(--fm-surface-3,#f2f4f7)}
+      .pf-photo-search .pf-feed-grid[data-count="1"] .pf-thumb img{object-fit:contain}
+      .pf-photo-search .pf-match-label{display:flex;gap:10px;align-items:center;padding:11px 12px;font-size:12px;line-height:1.4}
+      .pf-photo-search .pf-match-label div{min-width:0;flex:1}
+      .pf-photo-search .pf-match-label :is(strong,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .pf-photo-search .pf-match-label small{font-size:11px;margin-top:2px;color:var(--fm-text-3,#667085)}
+      .pf-photo-search .pf-match-label i{color:var(--fm-text-3,#667085);font-size:11px}
+      .pf-photo-search .pf-match-label i:first-child{color:var(--primary-readable,#b42318);font-size:14px}
+      .pf-photo-search .pf-match-message{display:grid;justify-items:center;gap:8px;text-align:center;padding:36px 0;font-size:13px;color:var(--fm-text-3,#667085)}
+      .pf-photo-search .pf-match-message i{font-size:24px;color:var(--fm-text-4,#98a2b3)}
+      .pf-photo-search .pf-match-message strong{color:var(--fm-text,#101828);font-size:15px}
+      @media(max-width:700px){
+        .pf-photo-search{--pad:14px;--limit:calc(var(--fm-visual-vh,100dvh) - 20px);width:calc(100vw - 20px)}
+        .pf-photo-search .pf-refine{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-bottom:12px}
+        .pf-photo-search .pf-refine .pf-search{grid-column:1/-1}
+        .pf-photo-search .pf-refine input{font-size:16px}
+        .pf-photo-search .pf-refine select{padding-left:28px;padding-right:22px;font-size:11px}
+        .pf-photo-search .pf-refine i{left:9px}
+        .pf-photo-search .pf-wrap .pf-feed-grid[data-count="3"]{columns:2}
+        .pf-photo-search .pf-match-label{padding:8px}
+        .pf-photo-search .pf-feed-grid:not([data-count="1"]) .pf-match-label i{display:none}
+      }
+      @media(prefers-reduced-motion:no-preference){
+        .pf-photo-search[open]{animation:pfSearchAppear .16s ease-out}
+        .pf-photo-search .pf-feed-grid{animation:pfSearchAppear .2s ease-out}
+        @keyframes pfSearchAppear{from{opacity:0;transform:translateY(5px)}}
+      }
     `);
     const dialog = document.createElement('dialog');
     dialog.className = 'pf-photo-search';
+    dialog.dataset.size = 'compact';
     dialog.setAttribute('aria-label','Photo search');
     dialog.innerHTML = `<div class="pf-wrap" data-density="mosaic" data-feed-grid>
-      <header><h2>Photo search</h2><button type="button" class="pf-dismiss" aria-label="Close photo search">&times;</button></header>
+      <header>
+        <div class="pf-title"><i class="fas fa-images" aria-hidden="true"></i>
+          <div><strong>Photo search</strong><span role="status"></span></div>
+        </div>
+        <button type="button" class="pf-dismiss" aria-label="Close photo search"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+      </header>
       <div class="pf-refine">
-        <input type="search" autofocus aria-label="Search photos" placeholder="Describe what you see in the photo">
-        <select aria-label="Project"><option value="">All projects</option></select>
-        <select aria-label="Uploaded"><option value="">Any upload date</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="365">Last year</option></select>
+        <label class="pf-search"><i class="fas fa-magnifying-glass" aria-hidden="true"></i>
+          <input type="search" autofocus aria-label="Search photos" placeholder="Describe a photo">
+        </label>
+        <label><i class="fas fa-folder" aria-hidden="true"></i>
+          <select aria-label="Project"><option value="">All projects</option></select>
+          <i class="fas fa-chevron-down" aria-hidden="true"></i></label>
+        <label><i class="fas fa-calendar-days" aria-hidden="true"></i>
+          <select aria-label="Uploaded"><option value="">Any date</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="365">Last year</option></select>
+          <i class="fas fa-chevron-down" aria-hidden="true"></i></label>
       </div>
-      <div role="status"></div>
       <div class="pf-matches"><div class="pf-feed-grid"></div></div>
     </div>`;
     const input = dialog.querySelector('input');
@@ -6936,24 +6993,41 @@
     const grid = dialog.querySelector('.pf-feed-grid');
     let rows = [], timer, request;
     const projectKey = row => row.raw.project_id || '__unpaired';
+    function message(title, hint, icon = 'fa-images'){
+      grid.inert = false;
+      status.textContent = title;
+      grid.dataset.count = '1';
+      grid.innerHTML = `<div class="pf-match-message"><i class="fas ${icon}" aria-hidden="true"></i><strong>${escapeHtml(hint)}</strong></div>`;
+    }
     function renderMatches(){
       const cutoff = Date.now() - Number(days.value) * 86400000;
       const matches = rows.filter(row => (!project.value || projectKey(row) === project.value)
         && (!days.value || Date.parse(row.raw.uploaded_at) >= cutoff));
-      status.textContent = rows.length
-        ? `${matches.length} of ${rows.length === 100 ? 'the top ' : ''}${rows.length} matching ${rows.length === 1 ? 'photo' : 'photos'}`
-        : 'No matching photos. Try another description.';
+      if (!rows.length) return message('No matching photos', 'Try another description.');
+      if (!matches.length) return message('No photos match these filters', 'Choose another project or date.');
+      const count = matches.length;
+      dialog.dataset.size = count === 1 ? 'compact' : count === 2 ? 'pair' : 'full';
+      status.textContent = count !== rows.length ? `${count} of ${rows.length} photos`
+        : count === 100 ? 'Top 100 matches' : count === 1 ? '1 photo' : `${count} photos`;
+      grid.inert = false;
+      grid.dataset.count = String(count);
       grid.innerHTML = matches.map((row, index) => {
         const label = row.subtitle || row.title;
+        const address = row.raw.project_address;
+        const date = parseDate(row.raw.uploaded_at);
+        const uploaded = date?.toLocaleDateString([], { month:'short', day:'numeric', year:'numeric' });
+        const details = [uploaded, address !== label && address].filter(Boolean).join(' \u00b7 ');
         const item = { id:row.id, photo:{ media_id:row.id, thumb:row.raw.thumb_url, alt:row.title } };
         return `<article class="pf-feed-card pf-feed-media-card pf-tile">
           <button type="button" class="pf-thumb" aria-label="${escapeHtml([row.title,row.subtitle].filter(Boolean).join(' / '))}" data-match="${index}">${mediaThumbHtml(item)}</button>
-          <span class="pf-match-label">${escapeHtml(label)}</span></article>`;
+          <div class="pf-match-label"><i class="fas ${row.raw.project_id ? 'fa-folder' : 'fa-image'}" aria-hidden="true"></i>
+            <div><strong>${escapeHtml(label)}</strong>${details ? `<small>${escapeHtml(details)}</small>` : ''}</div>
+            <i class="fas fa-chevron-right" aria-hidden="true"></i></div></article>`;
       }).join('');
       grid.parentElement.scrollTop = 0;
       bindThumbLoading(grid);
       grid.onclick = event => {
-        const button = event.target.closest('[data-match]');
+        const button = event.target.closest('.pf-tile')?.querySelector('[data-match]');
         if (!button) return;
         dialog.close();
         open(matches[button.dataset.match]);
@@ -6963,23 +7037,26 @@
       clearTimeout(timer);
       request?.abort();
       const text = input.value.trim();
-      grid.replaceChildren();
       project.length = 1;
       project.disabled = days.disabled = true;
-      if (text.length < 2) { status.textContent = 'Type at least two characters.'; return; }
-      status.textContent = 'Searching photos...';
+      if (text.length < 2) return message('Search by description', 'Type at least two characters.', 'fa-magnifying-glass');
+      if (grid.querySelector('[data-match]')) {
+        status.textContent = 'Searching photos...';
+        grid.inert = true;
+      } else message('Searching photos...', 'Finding matches', 'fa-spinner fa-spin');
       request = new AbortController();
       const { signal } = request;
       try {
         const results = await search(text, { limit:100, signal });
         if (signal.aborted) return;
         rows = results;
+        if (!rows.length) dialog.dataset.size = 'compact';
         const projects = new Map(rows.map(row => [projectKey(row), row.raw.project_id ? row.subtitle || row.raw.project_id : 'No project']));
         for (const [id, label] of projects) project.add(new Option(label, id));
         project.disabled = days.disabled = !rows.length;
         renderMatches();
       } catch {
-        if (!signal.aborted) status.textContent = 'Could not search photos. Try again.';
+        if (!signal.aborted) message('Photo search unavailable', 'Try again in a moment.', 'fa-circle-exclamation');
       }
     }
     input.value = query;
@@ -6989,7 +7066,7 @@
       timer = setTimeout(refresh, 250);
     };
     project.onchange = days.onchange = renderMatches;
-    dialog.querySelector('button').onclick = () => dialog.close();
+    dialog.querySelector('.pf-dismiss').onclick = () => dialog.close();
     dialog.onclose = () => { clearTimeout(timer); request?.abort(); dialog.remove(); };
     document.body.append(dialog);
     dialog.showModal();
