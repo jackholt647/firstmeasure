@@ -1739,12 +1739,12 @@
         icon: 'fa-gear',
         title: (globalThis.PlatformLanguage?.text("canvassing","m_141bec1a8f993b","Canvassing settings") ?? "Canvassing settings"),
         render: (body) => NS.Settings.render(body, {
-          outcomes: S.outcomes, enabled: S.enabled,
+          outcomes: S.outcomes, orgId: S.org, appointmentTypeIds: S.config?.settings?.appointment_type_ids || [],
           onCancel: () => closePanel(),
           onSave: async (patch) => {
             try {
               const result = await api.config.save(S.org, patch, { branchId: S.branch });
-              applyConfig(result?.outcomes ? { ...S.config, ...result, you: result.you || S.you } : { ...S.config, outcomes: patch.outcomes, settings: { enabled: patch.enabled } });
+              applyConfig(result?.outcomes ? { ...S.config, ...result, you: result.you || S.you } : { ...S.config, outcomes: patch.outcomes });
               renderFilters();
               renderList();
               status(S.enabled ? '' : (globalThis.PlatformLanguage?.text("canvassing","m_9f7bcee071d524","Canvassing is off in this branch.") ?? "Canvassing is off in this branch."));
