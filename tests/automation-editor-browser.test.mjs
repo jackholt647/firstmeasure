@@ -373,7 +373,7 @@ async function routingPage(viewport, run, { routing = ROUTING(), get = 200 } = {
         if (body.expected_revision !== current.revision) return json(409, { ok: false, error: 'routing_changed', message: 'Lead routing changed since it was read. Reload it.', details: { revision: current.revision } });
         for (const shared of current.branches.filter((b) => b.shared || b.server_shared)) {
           const sent = body.branches.find((b) => b.rule_id === shared.rule_id);
-          const same = sent && JSON.stringify({ e: sent.enabled, w: sent.when, t: { entry: sent.then.entry, template_id: sent.then.template_id, stage_id: sent.then.stage_id } }) === JSON.stringify({ e: shared.enabled, w: shared.when, t: { entry: shared.then.entry, template_id: shared.then.template_id, stage_id: shared.then.stage_id } });
+          const same = sent && JSON.stringify({ e: sent.enabled, w: sent.when, t: { entry: sent.then.entry, template_id: sent.then.template_id, stage_id: sent.then.stage_id || '' } }) === JSON.stringify({ e: shared.enabled, w: shared.when, t: { entry: shared.then.entry, template_id: shared.then.template_id, stage_id: shared.then.stage_id || '' } });
           if (!same && !body.split) return json(409, { ok: false, error: 'routing_rule_shared', message: 'It also routes other sources.', details: { rule_id: shared.rule_id } });
         }
         current = { ...current, revision: current.revision + 1,
@@ -701,4 +701,23 @@ test('lead routing for a source the catalog does not know (raw:<kind>): the id i
     await page.click('#popover [data-ae-r-branch-add]');
     assert.deepEqual((await page.locator('#popover [data-ae-r-fields="0"] [data-ae-r-add]').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim()), ['Provider angi']);
   });
+});
+
+test('lead routing: a rule that names no stage shows the stage its leads land in (entry_stage_id) and sends back what it read', async () => {
+  const noStage = { ...SHARED_STORM, then: { entry: 'scope', template_id: 'tpl_insurance', stage_id: '', entry_stage_id: 'adjuster', template_name: 'Insurance claim', stage_title: 'Adjuster' } };
+  await routingPage({ width: 1280, height: 900 }, async (page, api, log) => {
+    await mountRouting(page);
+    await page.waitForSelector('#popover [data-ae-r-branch="0"]');
+    assert.equal(await page.inputValue('#popover [data-ae-r-stage="0"]'), 'adjuster', 'the entry stage, not the first');
+    assert.match(await summaryText(page), /they go to Insurance claim › Adjuster\./);
+    assert.equal(await page.locator('#popover [data-ae-save]').isDisabled(), true, 'showing it is not a change');
+    const ctx = await page.evaluate(() => window.__view.form.context());
+    assert.match(ctx.sr_branches, /tpl_insurance\/adjuster/);
+    // A change elsewhere saves the shared rule as it was read: no stage written into it, so no split.
+    await page.selectOption('#popover [data-ae-r-stage="default"]', 'new');
+    await page.click('#popover [data-ae-save]');
+    await page.waitForSelector('#popover [data-ae-saved]');
+    assert.deepEqual(log.puts[0].branches[0].then, { entry: 'scope', template_id: 'tpl_insurance' });
+    assert.ok(!('split' in log.puts[0]));
+  }, { routing: ROUTING({ branches: [noStage] }) });
 });
