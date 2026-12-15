@@ -338,7 +338,7 @@ above stays. Nothing is per trade or per organization; it comes from the scopes,
   destination, carrying the only head. Lanes are ordered by destination (lower outcomes take deeper lanes, with risers
   nearer their column), so trunks to different destinations never cross.
 - A hand-off's card counts no automations (its move is the arrow) and opens beside the stack, not over the hand-off
-  below it. Counts read "1 automation", "3 automations" (, ).
+  below it. Counts read "1 automation", "3 automations" (`ov_automation_one`, `ov_automation_count`).
 - Colour is the destination's: the stage's own, the won stage and Won green, lost red, cancelled amber, a hand-off its
   pipeline's. Moves by hand (`from` not in `auto_from`) are dashed and lighter.
 - **Colours and icons** come from /map (`color`, `icon` on pipelines, stages and outcomes): a stage board's top edge
