@@ -331,6 +331,38 @@ test('popovers: always wholly in the window, even against an anchor taller than 
   assert.ok(Math.abs(cases.pointer.top - 412) <= 8, `below the pointer, not off the window: ${JSON.stringify(cases.pointer)}`);
   assert.equal(cases['no pointer'].side, 'below', 'against the tile\'s top, below it');
   assert.equal(cases['too tall'].scrolls, true, 'scrolls inside when it cannot fit');
+  // A host inset from the window (a side bar to its left, a docked panel to its right), with a header: an anchor at
+  // each of its edges gets a card wholly inside the host's content, below the header; one that cannot fit there may
+  // cover the header but never leaves the host.
+  const inset = await page.evaluate(() => {
+    const hostEl = document.createElement('div'); hostEl.style.cssText = 'position:fixed;left:220px;top:40px;width:760px;height:720px';
+    const content = document.createElement('div'); content.style.cssText = 'position:absolute;left:0;right:0;top:64px;bottom:0';
+    hostEl.appendChild(content); document.body.appendChild(hostEl);
+    const H = hostEl.getBoundingClientRect(), C = content.getBoundingClientRect(), out = {};
+    const within = (r, b) => r.left >= b.left + 7.5 && r.top >= b.top + 7.5 && r.right <= b.right - 7.5 && r.bottom <= b.bottom - 7.5;
+    const at = (name, style, h, opts = {}) => {
+      const a = document.createElement('div'); a.style.cssText = 'position:absolute;' + style; content.appendChild(a);
+      const el = document.createElement('div'); el.style.cssText = 'width:300px;background:#fff'; el.innerHTML = `<div style="height:${h}px"></div>`;
+      const pop = FirstMateDashboard.popover(a, el, { placement: 'below', align: 'center', bounds: [content, hostEl], ...opts });
+      const r = el.getBoundingClientRect();
+      out[name] = { content: within(r, C), host: within(r, H), side: el.dataset.fmdPlaced, rect: [r.left, r.top, r.right, r.bottom].map(Math.round) };
+      pop.close(); a.remove();
+    };
+    at('left edge', 'left:4px;top:200px;width:60px;height:60px', 240);
+    at('right edge', 'right:4px;top:200px;width:60px;height:60px', 240);
+    at('top edge', 'left:300px;top:4px;width:120px;height:40px', 240);
+    at('bottom edge', 'left:300px;bottom:4px;width:120px;height:40px', 240);
+    at('left, tall', 'left:4px;top:0;width:80px;height:656px', 240, { point: { x: 260, y: 160 } });
+    at('right, beside', 'right:4px;top:300px;width:120px;height:30px', 240, { placement: 'left', align: 'start' });
+    at('too tall for content', 'left:300px;top:300px;width:120px;height:30px', 680);
+    hostEl.remove();
+    return out;
+  });
+  for (const [name, c] of Object.entries(inset)) {
+    assert.equal(c.host, true, `${name}: never past the host: ${JSON.stringify(c)}`);
+    if (name !== 'too tall for content') assert.equal(c.content, true, `${name}: in the content, below the header: ${JSON.stringify(c)}`);
+  }
+  assert.ok(inset['too tall for content'].rect[1] < 104, 'covers the header only when nothing else fits');
   assert.deepEqual(page.errors, []);
   await page.close();
 });
