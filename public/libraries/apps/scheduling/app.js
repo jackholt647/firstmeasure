@@ -594,6 +594,7 @@
     @keyframes dash-banner-in{from{opacity:0;transform:translateY(16px) scale(.98)}to{opacity:1;transform:none}}
     .dash-schedule-card:has(>.dash-placement-banner) :is(.prs-surface:not(:has(>.prs-month)),.dash-schedule-pane:last-child .prs-resource-scroll){padding-bottom:var(--dash-banner-space,68px);scroll-padding-bottom:var(--dash-banner-space,68px);box-sizing:border-box}
     ${appWidthCss('phone', 'max-width:720px', `.dash-schedule-card>.dash-placement-banner{left:8px;right:8px;bottom:calc(8px + var(--dash-banner-bottom,0px));width:auto;max-width:none}`)}
+    ${appWidthCss('phone', 'max-width:720px', `.dash-placement-banner:has(>.dash-placement-save){flex-wrap:wrap;row-gap:6px}.dash-placement-banner:has(>.dash-placement-save)>span:nth-child(2){flex:1 1 calc(100% - 30px)}.dash-placement-banner>.dash-placement-save{margin-left:auto}`)}
     /* GP-493: a waiting item eases into its selected look when it is picked (.select-enter, once per selection);
      * one unselected in place fades back. */
     .dash-appt-tile,.dash-bundle-item,.dash-routing-placement-tile,.dash-schedule-pile{transition:background-color .2s ease,color .2s ease,border-color .2s ease}
@@ -9644,14 +9645,14 @@
       <div id="${id}" class="dash-schedule-view" data-patch-opaque></div>
     </div>`;
   }
-  function renderMobileRoutingPlacementDock(scope){
+  function renderMobileRoutingPlacementDock(scope, hint = 'Tap, then hold a date'){
     const tiles = [];
     if (scope === 'sales') {
       scheduleAppointmentItems().forEach((item) => {
         const project = item.project || {};
         const selected = String(item.event?.id || '') === String(appointmentScheduleEventId || '');
         const missingAddress = !projectAddressValue(project, item.event);
-        tiles.push(`<button type="button" class="dash-routing-placement-tile ${missingAddress ? 'missing-address' : ''} ${selected ? 'selected' : ''}" data-routing-dock-tile data-schedule-event-id="${escapeHtml(item.event?.id || '')}" data-schedule-project-id="${escapeHtml(project.id || '')}"><strong>${escapeHtml(projectTitle(project, item.event))}</strong><span>${missingAddress ? 'Missing address' : 'Tap, then hold a date'}</span></button>`);
+        tiles.push(`<button type="button" class="dash-routing-placement-tile ${missingAddress ? 'missing-address' : ''} ${selected ? 'selected' : ''}" data-routing-dock-tile data-schedule-event-id="${escapeHtml(item.event?.id || '')}" data-schedule-project-id="${escapeHtml(project.id || '')}"><strong>${escapeHtml(projectTitle(project, item.event))}</strong><span>${missingAddress ? 'Missing address' : escapeHtml(hint)}</span></button>`);
       });
     } else {
       scheduleBundleGroups(unscheduledEvents(isWaitingWorkEvent)).forEach((bundle) => {
@@ -9659,12 +9660,12 @@
         const project = bundle.project || eventProject(primary);
         const selected = bundle.key === productionScheduleBundleKey || String(primary?.id || '') === String(productionScheduleEventId || '');
         const missingAddress = !projectAddressValue(project, primary);
-        tiles.push(`<button type="button" class="dash-routing-placement-tile ${missingAddress ? 'missing-address' : ''} ${selected ? 'selected' : ''}" data-routing-dock-tile data-production-bundle-primary="${escapeHtml(bundle.key)}" data-production-project-id="${escapeHtml(project.id || primary?.project_id || '')}" data-production-event-id="${escapeHtml(primary?.id || '')}"><strong>${escapeHtml(primary?.title || projectTitle(project, primary))}</strong><span>${missingAddress ? 'Missing address' : 'Tap, then hold a date'}</span></button>`);
+        tiles.push(`<button type="button" class="dash-routing-placement-tile ${missingAddress ? 'missing-address' : ''} ${selected ? 'selected' : ''}" data-routing-dock-tile data-production-bundle-primary="${escapeHtml(bundle.key)}" data-production-project-id="${escapeHtml(project.id || primary?.project_id || '')}" data-production-event-id="${escapeHtml(primary?.id || '')}"><strong>${escapeHtml(primary?.title || projectTitle(project, primary))}</strong><span>${missingAddress ? 'Missing address' : escapeHtml(hint)}</span></button>`);
       });
       unscheduledProductionProjects().forEach((project) => {
         const selected = String(project.id || '') === String(productionScheduleProjectId || '') && !productionScheduleEventId;
         const missingAddress = !projectAddressValue(project, {});
-        tiles.push(`<button type="button" class="dash-routing-placement-tile ${missingAddress ? 'missing-address' : ''} ${selected ? 'selected' : ''}" data-routing-dock-tile data-production-project-id="${escapeHtml(project.id || '')}"><strong>${escapeHtml(projectTitle(project))}</strong><span>${missingAddress ? 'Missing address' : 'Tap, then hold a date'}</span></button>`);
+        tiles.push(`<button type="button" class="dash-routing-placement-tile ${missingAddress ? 'missing-address' : ''} ${selected ? 'selected' : ''}" data-routing-dock-tile data-production-project-id="${escapeHtml(project.id || '')}"><strong>${escapeHtml(projectTitle(project))}</strong><span>${missingAddress ? 'Missing address' : escapeHtml(hint)}</span></button>`);
       });
     }
     return `<div class="dash-routing-placement-dock"><strong>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2e5bd1a487b333","Projects to place") ?? "Projects to place")}</strong><div class="dash-routing-placement-track">${String(tiles.length ? tiles.join('') : `<div class="dash-routing-placement-empty">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_8b9aa12deed5b3","No projects waiting to be placed.") ?? "No projects waiting to be placed.")}</div>`)}</div></div>`;
@@ -10644,7 +10645,7 @@
   function ganttMobilePlacementDock(){
     if (!isMobileScheduleLayout() || crewMode || !canEditSchedule()) return '';
     const scope = selectedPlacementKind() === 'sales' ? 'sales' : scheduleTypeActive('production') ? 'production' : scheduleTypeActive('sales') ? 'sales' : '';
-    return scope ? renderMobileRoutingPlacementDock(scope) : '';
+    return scope ? renderMobileRoutingPlacementDock(scope, 'Tap, then tap a day') : '';
   }
   /* GP-639: placing on the Timeline. The To place selection, its staged drafts and the writers are the ones
    * Calendar and Routing use (applyEventCalendarDraft, confirmProductionDraft, confirmDashboardDraft, ...): a click
@@ -10777,6 +10778,8 @@
       projects: ganttProjects,
       groupBy: ganttGroupBy === 'resource' ? 'resource' : '',
       resources: ganttGroupBy === 'resource' ? ganttResourceLanes() : undefined,
+      // GP-639: while placing, every crew, person and unit has a row to place onto (empty ones included).
+      showEmptyResources: ganttGroupBy === 'resource' && !!placingItem,
       resourceHeader: ganttGroupBy === 'resource' ? 'Resource' : 'Work Item',
       events: ganttEvents,
       date: anchorDate,
