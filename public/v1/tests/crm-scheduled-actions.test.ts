@@ -82,7 +82,7 @@ test("layers are config library data: sales actions and marketing, each type wit
   const layers = await sched.scheduleLayers(org);
   assert.deepEqual(layers.map(layer => layer.id), ["sales", "marketing"]);
   assert.deepEqual(layers[0]!.types.map(type => [type.id, type.action]), [["crm_text", "text"], ["crm_email", "email"], ["crm_todo", "todo"]]);
-  assert.deepEqual(layers[1]!.types.map(type => [type.id, type.action, type.audiences]), [["marketing_post", "post", ["none"]]]);
+  assert.deepEqual(layers[1]!.types.map(type => [type.id, type.action, type.audiences]), [["marketing_post", "post", ["none"]], ["marketing_text", "text", ["broadcast"]], ["marketing_email", "email", ["broadcast"]]]);
   const listed = await call("GET", `/v1/crm/organizations/${org}/schedule-layers`);
   assert.equal(listed.status, 200); assert.equal(listed.body.layers.length, 2);
 });
@@ -251,6 +251,51 @@ test("social publishing uses private revisioned drafts, checks formats and sched
   assert.equal(created.body.value.delivery,"manual");
   assert.equal((await calendarEvent(created.body.value.event_id)).schedule_layer,"marketing");
   await sched.deleteScheduleAction(await ctxOf("manager"),created.body.value.id,1);
+});
+
+test("a prepared blast is a marketing event: its time is the event's, it starts once through the blast writer as its planner, and deleting it abandons the draft", async () => {
+  const calls: string[] = [];
+  let status = "draft";
+  sched.setBlastWritersForTests({
+    async launchPreparedBlast(ctx, channel, runId, { idempotencyKey }) {
+      calls.push(`launch ${ctx.userId} ${channel} ${runId} ${idempotencyKey}`);
+      if (status !== "draft") return { status, started: false };
+      status = "running"; return { status, started: true };
+    },
+    async abandonPreparedBlast(ctx, channel, runId) { calls.push(`abandon ${ctx.userId} ${channel} ${runId}`); const was = status; if (was === "draft") status = "canceled"; return { abandoned: was === "draft", status }; }
+  });
+  try {
+    const manager = await ctxOf("manager");
+    const audience = { kind: "broadcast", channel: "sms", run_id: "bcast_spring" } as const;
+    // What it is checked against: the type's channel, no message of its own, never repeating.
+    await assert.rejects(sched.createScheduleAction(manager, { type_id: "marketing_email", label: "x", audience, start_at: inMinutes(30) }), /cannot start a text blast/);
+    await assert.rejects(sched.createScheduleAction(manager, { type_id: "marketing_text", label: "x", input: { template: "hi" }, audience, start_at: inMinutes(30) }), /carries its own message/);
+    await assert.rejects(sched.createScheduleAction(manager, { type_id: "marketing_text", label: "x", audience, start_at: inMinutes(30), repeat: { frequency: "weekly" } }), /cannot repeat/);
+    await assert.rejects(sched.createScheduleAction(manager, { type_id: "crm_text", label: "x", audience, start_at: inMinutes(30) }), /cannot reach a prepared blast/);
+    const created = await call("POST", base(), { type_id: "marketing_text", label: "Spring blast", input: {}, audience, start_at: inMinutes(8), repeat: null });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    const item = created.body.action;
+    const event = await calendarEvent(item.event_id);
+    assert.deepEqual([event.schedule_layer, event.event_type_default_id, event.action_ref.action], ["marketing", "marketing_text", "text"]);
+    const listed = (await call("GET", `${base()}${range(0, 60)}`)).body.items.find((entry: any) => entry.event_id === item.event_id);
+    assert.equal(listed.action.audience_name, "A prepared text blast");
+    // Moving the event moves the send; the audience never changes.
+    const moved = await call("PATCH", `${base()}/${item.id}`, { start_at: inMinutes(12), expected_revision: item.revision });
+    assert.equal(moved.status, 200, JSON.stringify(moved.body));
+    assert.equal((await call("PATCH", `${base()}/${item.id}`, { audience: { kind: "broadcast", channel: "sms", run_id: "other" }, expected_revision: moved.body.action.revision })).status, 400);
+    assert.equal(await sched.runDueActionEvents(new Date(Date.now() + 9 * 60_000)), 0, "not at its old time");
+    assert.equal(await sched.runDueActionEvents(new Date(Date.now() + 13 * 60_000)), 1);
+    assert.equal(await sched.runDueActionEvents(new Date(Date.now() + 14 * 60_000)), 0, "once");
+    assert.deepEqual(calls, [`launch manager sms bcast_spring sact-${item.event_id}`]);
+    const ran = (await calendarEvent(item.event_id)).action_run;
+    assert.deepEqual([ran.status, ran.done, ran.ref], ["done", 1, "bcast_spring"]);
+    // A second one on a canceled draft: deleting abandons it, and a launch that finds it gone is a skip, never a send.
+    status = "draft";
+    const second = (await call("POST", base(), { type_id: "marketing_text", label: "Second", input: {}, audience: { ...audience, run_id: "bcast_two" }, start_at: inMinutes(20), repeat: null })).body.action;
+    assert.equal((await call("DELETE", `${base()}/${second.id}?expected_revision=${second.revision}`)).status, 200);
+    assert.equal(calls.at(-1), "abandon manager sms bcast_two");
+    assert.equal(status, "canceled");
+  } finally { sched.setBlastWritersForTests(null); }
 });
 
 test("the automations inventory lists each scheduled action, grouped by its view, with words", async () => {

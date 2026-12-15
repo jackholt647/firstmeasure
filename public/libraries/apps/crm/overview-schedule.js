@@ -357,6 +357,7 @@
       const a = obj(item.action?.audience);
       if (a.kind === 'view') return item.action.audience_name ? L('ov_sch_aud_view', 'Everyone in “{name}”', { name: item.action.audience_name }) : L('ov_sch_aud_view_gone', 'A view you cannot see');
       if (a.kind === 'project') return item.project_title || L('ov_sch_aud_lead', 'One lead');
+      if (a.kind === 'broadcast') return a.channel === 'email' ? L('ov_sch_aud_email_blast', 'A prepared email blast') : L('ov_sch_aud_text_blast', 'A prepared text blast');
       return L('ov_sch_aud_none', 'No one is messaged');
     }
     function lastRunWords(item){
@@ -414,7 +415,7 @@
           ${!action ? `<p class="crm-sch-card-dim">${esc(L('ov_sch_no_action', 'What this runs is no longer there, so it will not run.'))}</p>` : ''}
           <p class="crm-sch-error" role="alert" hidden></p>
           ${canChange ? `<div class="crm-sch-card-foot">
-            ${ran(item) ? '' : `<button type="button" class="fla-btn fla-small" data-sch-edit><i class="fas fa-pen" aria-hidden="true"></i>${esc(L('ov_sch_edit', 'Change'))}</button>`}
+            ${ran(item) || action?.audience?.kind === 'broadcast' ? '' : `<button type="button" class="fla-btn fla-small" data-sch-edit><i class="fas fa-pen" aria-hidden="true"></i>${esc(L('ov_sch_edit', 'Change'))}</button>`}
             <button type="button" class="fla-btn fla-small" data-sch-toggle>${esc(item.paused ? L('ov_sch_resume', 'Resume') : L('ov_sch_pause', 'Pause'))}</button>
             <button type="button" class="fla-btn fla-small crm-sch-danger" data-sch-delete><i class="fas fa-trash" aria-hidden="true"></i>${esc(item.recurring ? L('ov_sch_delete_all', 'Delete all') : L('ov_sch_delete', 'Delete'))}</button>
           </div>` : ''}

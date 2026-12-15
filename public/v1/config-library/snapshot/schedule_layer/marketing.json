@@ -1,14 +1,14 @@
 {
   "kind": "schedule_layer",
   "id": "marketing",
-  "revision": 1,
-  "sha256": "6ff6af1d234dc60416c506bb9c7c9562c2cdeda9f105af73866b87f913204dbb",
+  "revision": 2,
+  "sha256": "c8b4c6f9a1d2cc597d7753afb60b4842f7921690a89c319ed72d1b0ffe147b9a",
   "title": "Marketing",
-  "updated_at": "2026-12-15T02:52:26.431Z",
+  "updated_at": "2026-12-15T05:05:32.938Z",
   "updated_by": "overview-schedule",
   "data": {
     "title": "Marketing",
-    "description": "Posts and other marketing planned on the calendar, with no project.",
+    "description": "Posts and blasts planned on the calendar, with no project.",
     "icon": "fa-solid fa-bullhorn",
     "color": "#db2777",
     "order": 20,
@@ -25,6 +25,32 @@
         ],
         "duration_minutes": 30,
         "order": 10
+      },
+      {
+        "id": "marketing_text",
+        "title": "Text blast",
+        "description": "A text blast prepared in Messages, sent at its time on the calendar.",
+        "mark": "text",
+        "color": "#0891b2",
+        "action": "text",
+        "audiences": [
+          "broadcast"
+        ],
+        "duration_minutes": 30,
+        "order": 20
+      },
+      {
+        "id": "marketing_email",
+        "title": "Email blast",
+        "description": "An email blast prepared in Messages, sent at its time on the calendar.",
+        "mark": "email",
+        "color": "#7c3aed",
+        "action": "email",
+        "audiences": [
+          "broadcast"
+        ],
+        "duration_minutes": 30,
+        "order": 30
       }
     ]
   }
