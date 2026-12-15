@@ -233,17 +233,32 @@ above stays. Nothing is per trade or per organization; it comes from the scopes,
   with no open leads shows only when a rule routes it into this pipeline; an inactive one only with leads. At most
   `MAX_SOURCES` (8), most leads first: a display cap, not a shortcut. Leads with no source are not on a board (the
   `entry` "New leads" count still has them).
+- **`won_stage_id`** and **`stages[].won`**: a scope's won stage is the first stage, in template order, with an
+  automation in it that moves to won (e.g. Signed, whose entering marks the sale won). Nothing is per trade: it is
+  whatever stage marks won. That stage is the pipeline's won end (Jack, 2026-12-14: there is no separate won status,
+  Signed is won) and carries `won: { count_30d, value_cents }`: the view's rows in this pipeline with `won_at` in the
+  last 30 days, the same count as the Summary widget's "Won in 30 days".
 - **`outcomes[]`**: the ends, `{ id, kind, label, count, value_cents, from, auto_from, refs, automation_list,
   pipeline_id?, field_key?, window_days? }`, ordered won, cancelled, lost, pipelines, fields. `auto_from` are the
-  stages an automation moves there from (the `exits`); a sales pipeline (built-in `sales` category) always has Won
-  and Lost with `from` every stage, since a person marks a sale won or lost anywhere. Won counts the window's
-  `opportunity.won` events whose plan is still won (`crm/lost.ts recentWins`), Lost the Lost lane's losses less the
-  cancelled ones. **Cancelled** exists only when the scope has a cancellation-window step (a stage, or work in it,
-  running `sales.startRescission.v1`): it counts losses that left that stage or carry the cancellation reason
-  (`CANCELLED_IN_WINDOW_REASON`, what `cancelSaleInWindow` records), `from` is that stage, and its refs are the
-  automations that start the window. A hand-off (`kind: "pipeline"`, the template's name) counts the view's rows in
-  that pipeline, like a linked pipeline. A move back to new leads is not an end and is only in `exits`. `lost` and
-  `exits` are unchanged (the lane still counts every loss).
+  stages an automation moves there from (the `exits`). With a won stage there is no `won` outcome; a `won` outcome
+  stands in only for a scope with no won stage (a sales one: `from` every stage, counted like `stages[].won`). A sales
+  pipeline (built-in `sales` category) always has Lost: `from` is every stage before the won stage (by column; every
+  stage when there is none), since a person marks a sale lost there, plus any stage an automation moves to lost from.
+  Lost counts the Lost lane's losses less the cancelled ones. **Cancelled** exists only when the scope has a
+  cancellation-window step (a stage, or work in it, running `sales.startRescission.v1`): it counts losses that left
+  that stage or carry the cancellation reason (`CANCELLED_IN_WINDOW_REASON`, what `cancelSaleInWindow` records),
+  `from` is that stage, and its refs are the automations that start the window. A hand-off (`kind: "pipeline"`, the
+  template's name, `from` the stages that start it, usually the won stage) counts the view's rows in that pipeline,
+  like a linked pipeline. A move back to new leads is not an end and is only in `exits`. `lost` and `exits` are
+  unchanged (the lane still counts every loss; the won exit stays in `exits`).
+- **An arrow is not an automation** (Jack, 2026-12-14). An entry whose only effect is a move the map draws
+  (starting a scope, moving to a stage or on, marking won or lost, a trigger finishing work, setting a board's field:
+  `crm/map.ts listedEntry`) is that arrow: it is in no `automation_list` and not in `automations.total`/`by_topic`
+  (the ⚡ badge counts the rows), and its ref stays on the edge, exit, outcome or Lost lane `refs`. An entry that also
+  does something else (sends a text, creates a task) stays, its `then` without the move lines when they line up one
+  to one with its actions (a binding, a timer; a sequence keeps its steps). Hand-off outcomes list nothing (what
+  happens when a lead enters that pipeline is on its first stage's `enter` rows), and a source's routing entry is its
+  arrow (`refs` only).
 - With the inventory hidden from the viewer (`automations_visible: false`) every `refs` and `automation_list` is
   empty; counts, routes and arrows stay.
 

@@ -1,7 +1,7 @@
 import type { JsonObject } from "../platform/storage.js";
 import type { AutomationEntry, AutomationMove } from "../automations/inventory.js";
 import type { CollectionResult, CrmCollection, CrmRow } from "./records.js";
-import type { LostRecord, WonRecord } from "./lost.js";
+import type { LostRecord } from "./lost.js";
 
 // The pipeline map behind the CRM overview's pipeline widget (docs/architecture/crm-overview.md, "Pipeline widget").
 // What a view's rows move through: for leads, the scope templates of their plans, stage by stage, laid out in columns
@@ -22,6 +22,9 @@ export type MapStage = {
    * automations are not visible to the viewer (the counts above still are). */
   automation_list: MapAutomation[];
   depends_on: string[];
+  /** Only on the pipeline's won stage (`won_stage_id`): its leads won in the last 30 days, counted as the overview's
+   * Summary counts "Won in 30 days" (the view's rows with `won_at` in the window), in this pipeline. */
+  won?: { count_30d: number; value_cents: number };
 };
 export type MapPhase = "enter" | "during" | "exit";
 export type MapAutomation = {
@@ -54,7 +57,10 @@ export type MapPipeline = {
   entry?: { count: number; automations: number; label: string };
   /** Lead sources before the first stage (scope pipelines; at most MAX_SOURCES, the most leads first). */
   sources: MapSource[];
-  /** The pipeline's ends: won, lost, cancelled (with a cancellation window), and pipelines or fields it hands off to. */
+  /** The stage that marks the sale won (an automation in it moves to won), e.g. Signed; absent when none does. It is
+   * the pipeline's won end, so `outcomes` then has no separate `won`. */
+  won_stage_id?: string;
+  /** The pipeline's ends: won (only without a won stage), lost, cancelled (with a cancellation window), and pipelines or fields it hands off to. */
   outcomes: MapOutcome[];
   /** Sales pipelines only (built-in `sales` category): leads lost in the last `window_days`, by the stage they left. */
   lost?: MapLost;
@@ -97,8 +103,8 @@ export type MapInput = {
   /** Lost sales plans in the window (crm/lost.ts); without it no pipeline has a Lost lane. */
   losses?: LostRecord[];
   lostWindowDays?: number;
-  /** Won sales plans in the window (crm/lost.ts recentWins). */
-  wins?: WonRecord[];
+  /** Now, for "won in the last 30 days" (tests pass a fixed time). */
+  now?: number;
   /** The source catalog (crm/sources.ts, with path labels). */
   sources?: { id: string; label: string; path_label?: string; channel: string; active: boolean }[];
   /** Intake routing for a lead from a source: the matching rule, else the default (scopes/router.ts). */
@@ -113,6 +119,25 @@ export type MapInput = {
 };
 
 const PHASES: MapPhase[] = ["enter", "during", "exit"];
+/** Automations whose effect, when the inventory derives a move from them, is that move: the map draws it. */
+const MOVE_AUTOMATIONS = new Set(["sales.markWon.v1", "sales.markLost.v1", "scopes.activateTemplate.v1", "scopes.activateFromProposal.v1",
+  "work.finishItem.v1", "contacts.startLead.v1", "contacts.setField.v1"]);
+/**
+ * An entry as a row of a list, or null when it is only an arrow the map draws (Jack, 2026-12-14: starting a scope,
+ * moving to a stage, marking won or lost is the arrow, not an automation). An entry with moves whose every action is
+ * a move (or that has no actions, a trigger finishing work) is left out; its ref stays on the edge, exit or outcome.
+ * One that also does something else stays, its `then` without the move lines when they line up one to one with its
+ * actions (a binding, a timer); a sequence keeps its steps as they are.
+ */
+export function listedEntry(entry: AutomationEntry): AutomationEntry | null {
+  if (!(entry.moves || []).length) return entry;
+  const others = entry.actions.filter(action => !MOVE_AUTOMATIONS.has(action.automation));
+  if (!others.length) return null;
+  if (entry.actions.length !== entry.words.then.length) return entry;
+  const then = entry.words.then.filter((_line, index) => !MOVE_AUTOMATIONS.has(entry.actions[index]!.automation));
+  return { ...entry, words: { ...entry.words, then } };
+}
+const listed = (entries: AutomationEntry[]) => entries.map(listedEntry).filter((entry): entry is AutomationEntry => !!entry);
 const STAGE_ENTER = new Set(["work.node.ready", "work.node.started"]);
 const STAGE_EXIT = new Set(["work.node.completed", "work.node.skipped"]);
 /**
@@ -255,6 +280,8 @@ function scopePipeline(template: JsonObject, rows: CrmRow[], entries: Automation
   const byStage = new Map<string, CrmRow[]>();
   for (const row of rows) if (text(row.scope_template_id) === templateId) byStage.set(text(row.stage_id), [...(byStage.get(text(row.stage_id)) || []), row]);
   const newLeads = rows.filter(row => !text(row.stage_id) && text(row.state) === "new_lead");
+  const wonStage = wonStageOf(stages, mine);
+  const won = wonIn30Days(rows, templateId, input);
   return {
     id: `pipeline:${templateId}`, kind: "scope", label: text(template.name || object(template.definition).name) || templateId, template_id: templateId,
     stages: stages.map(stage => {
@@ -262,15 +289,18 @@ function scopePipeline(template: JsonObject, rows: CrmRow[], entries: Automation
       return {
         id: rowId(id), title: text(stage.title) || id, color: text(stage.color || object(stage.metadata).color), column: column(id),
         ...stats(byStage.get(rowId(id)) || [], "value_cents"),
-        automations: tally(mine.filter(entry => entry.group.stage_id === id)),
-        automation_list: automationList(mine.filter(entry => entry.group.stage_id === id), entry => automationPhase(entry, id), input.automationsVisible),
-        depends_on: (deps.get(id) || []).map(rowId)
+        // Counted as listed: an entry that is only an arrow is neither a row nor in the ⚡ count.
+        automations: tally(listed(mine.filter(entry => entry.group.stage_id === id))),
+        automation_list: automationList(listed(mine.filter(entry => entry.group.stage_id === id)), entry => automationPhase(entry, id), input.automationsVisible),
+        depends_on: (deps.get(id) || []).map(rowId),
+        ...(id === wonStage ? { won } : {})
       };
     }),
+    ...(wonStage ? { won_stage_id: rowId(wonStage) } : {}),
     edges: [...order, ...edges], exits,
     entry: { count: newLeads.length, automations: entries.filter(entry => entry.group.kind === "new_leads").length, label: "New leads" },
     sources: sourceBoards(templateId, stages, column, rows, entries, input),
-    outcomes: scopeOutcomes(template, stages, rows, mine, exits, input),
+    outcomes: scopeOutcomes(template, stages, column, wonStage, won, mine, exits, rows, input),
     ...(input.losses && (input.salesCategoryIds || []).includes(templateId)
       ? { lost: lostLane(templateId, stages.map(stage => text(stage.id)), input.losses, mine, input) } : {})
   };
@@ -309,7 +339,8 @@ function sourceBoards(templateId: string, stages: JsonObject[], column: (id: str
     boards.push({
       id: source.id, label, channel: source.channel, count, to, routed: !!rule,
       refs: input.automationsVisible ? deciding.map(entry => entry.ref) : [],
-      automation_list: automationList(deciding, () => "enter", input.automationsVisible)
+      // The routing entry is the arrow from the board (it only starts a pipeline or leaves a new lead): refs only.
+      automation_list: []
     });
   }
   return boards.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)).slice(0, MAX_SOURCES);
@@ -336,7 +367,8 @@ function exitOutcomes(exits: MapExit[], entries: AutomationEntry[], input: MapIn
   }
   for (const outcome of byKey.values()) {
     const refs = new Set(outcome.refs);
-    outcome.automation_list = automationList(entries.filter(entry => refs.has(entry.ref)), () => "exit", input.automationsVisible);
+    // A hand-off's list is empty: what happens when a lead enters that pipeline is on its first stage's "enter" rows.
+    outcome.automation_list = outcome.kind === "pipeline" ? [] : automationList(listed(entries.filter(entry => refs.has(entry.ref))), () => "exit", input.automationsVisible);
   }
   return [...byKey.values()];
 }
@@ -351,13 +383,29 @@ function cancellationStages(stages: JsonObject[], automation: string): string[] 
   return stages.filter(runs).map(stage => text(stage.id));
 }
 
+/** The stage that marks the sale won: the first, in template order, with an automation in it that moves to won. */
+function wonStageOf(stages: JsonObject[], mine: AutomationEntry[]): string {
+  const marks = new Set(mine.flatMap(entry => (entry.moves || []).filter(move => move.to.kind === "won").map(move => text(move.from_stage_id) || text(entry.group.stage_id))));
+  return text(stages.find(stage => marks.has(text(stage.id)))?.id);
+}
+
+/** The pipeline's leads won in the last 30 days: the view's rows with `won_at` in the window, as Summary counts them. */
+function wonIn30Days(rows: CrmRow[], templateId: string, input: MapInput) {
+  const since = (input.now ?? Date.now()) - 30 * 86_400_000;
+  const won = rows.filter(row => text(row.scope_template_id) === templateId && Date.parse(text(row.won_at)) >= since);
+  return { count_30d: won.length, value_cents: won.reduce((total, row) => total + (Number(row.value_cents) || 0), 0) };
+}
+
 /**
- * A scope pipeline's ends. Sales pipelines always have Won and Lost, reachable by hand from every stage; won, lost
- * and cancelled count the window's outcomes (crm/lost.ts) of the leads the viewer may see. "Cancelled" exists only
+ * A scope pipeline's ends. Sales pipelines always have Lost, reachable by hand from every stage before the won stage
+ * (and from any stage an automation moves to lost); the won stage is the won end, and a Won outcome stands in only
+ * when no stage marks won (reachable by hand from every stage). Won counts as Summary does; lost and cancelled count
+ * the window's losses (crm/lost.ts) of the leads the viewer may see. "Cancelled" exists only
  * when the scope has a cancellation-window step: it counts losses that left that step or carry the cancellation
  * reason, and Lost then counts the rest. A pipeline hand-off counts the view's rows in that pipeline.
  */
-function scopeOutcomes(template: JsonObject, stages: JsonObject[], rows: CrmRow[], mine: AutomationEntry[], exits: MapExit[], input: MapInput): MapOutcome[] {
+function scopeOutcomes(template: JsonObject, stages: JsonObject[], column: (id: string) => number, wonStage: string, won: { count_30d: number; value_cents: number },
+  mine: AutomationEntry[], exits: MapExit[], rows: CrmRow[], input: MapInput): MapOutcome[] {
   const templateId = text(template.id), pipelineId = `pipeline:${templateId}`;
   const sales = (input.salesCategoryIds || []).includes(templateId);
   const rowId = (stageId: string) => `${templateId}:${stageId}`;
@@ -366,22 +414,26 @@ function scopeOutcomes(template: JsonObject, stages: JsonObject[], rows: CrmRow[
   const losses = (input.losses || []).filter(loss => loss.template_id === templateId);
   const isCancelled = (loss: LostRecord) => cancelStages.length > 0 && ((!!loss.stage_id && cancelStages.includes(loss.stage_id)) || (!!input.cancelledReason && loss.reason === input.cancelledReason));
   const sum = (items: { value_cents: number }[]) => ({ count: items.length, value_cents: items.reduce((total, item) => total + (item.value_cents || 0), 0) });
-  const wins = (input.wins || []).filter(win => win.template_id === templateId);
-  const measure = (kind: MapOutcome["kind"], id: string) => kind === "won" ? sum(wins)
+  const measure = (kind: MapOutcome["kind"], id: string) => kind === "won" ? { count: won.count_30d, value_cents: won.value_cents }
     : kind === "lost" ? sum(losses.filter(loss => !isCancelled(loss)))
     : kind === "pipeline" ? sum(rows.filter(row => text(row.scope_template_id) === id).map(row => ({ value_cents: Number(row.value_cents) || 0 })))
     : { count: 0, value_cents: 0 };
-  const outcomes = exitOutcomes(exits, mine, input, measure, pipelineId);
+  // With a won stage the stage is the won end: no separate Won outcome.
+  const outcomes = exitOutcomes(exits, mine, input, measure, pipelineId).filter(item => !(wonStage && item.kind === "won"));
   const windowDays = input.lostWindowDays ?? 30;
   const ensure = (kind: "won" | "lost", label: string) => {
     let outcome = outcomes.find(item => item.kind === kind);
     if (!outcome) { outcome = { id: `${pipelineId}>${kind}`, kind, label, ...measure(kind, ""), from: [], auto_from: [], refs: [], automation_list: [] }; outcomes.push(outcome); }
     outcome.window_days = windowDays;
-    // By hand: a sale is marked won or lost from any stage.
-    if (sales) outcome.from = [...allStages];
+    // By hand: a sale is marked won or lost from any stage; once it is won (the won stage and after) it is not lost by
+    // hand, only by an automation that moves there.
+    if (sales) {
+      const byHand = kind === "lost" && wonStage ? allStages.filter((_id, index) => column(text(stages[index]!.id)) < column(wonStage)) : allStages;
+      outcome.from = allStages.filter(id => byHand.includes(id) || outcome!.auto_from.includes(id));
+    }
     return outcome;
   };
-  if (sales || outcomes.some(item => item.kind === "won")) ensure("won", "Won");
+  if (!wonStage && (sales || outcomes.some(item => item.kind === "won"))) ensure("won", "Won");
   if (sales || outcomes.some(item => item.kind === "lost")) ensure("lost", "Lost");
   if (sales && cancelStages.length) {
     const starting = mine.filter(entry => entry.actions.some(action => action.automation === input.rescissionAutomation));
@@ -457,8 +509,8 @@ function fieldPipeline(input: MapInput, key: string): MapPipeline | null {
       id: option.value, title: option.label, color: text(option.color), column: index,
       ...stats(byValue.get(option.value) || [], input.collection === "contacts" ? "value_won_cents" : "value_cents"),
       avg_days_in_stage: null,
-      automations: tally(contactEntries.filter(entry => stageOf(entry) === option.value)),
-      automation_list: automationList(contactEntries.filter(entry => stageOf(entry) === option.value),
+      automations: tally(listed(contactEntries.filter(entry => stageOf(entry) === option.value))),
+      automation_list: automationList(listed(contactEntries.filter(entry => stageOf(entry) === option.value)),
         entry => (entry.moves || []).length ? "exit" : "during", input.automationsVisible),
       depends_on: index ? [options[index - 1]!.value] : []
     })),
