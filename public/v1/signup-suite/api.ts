@@ -128,9 +128,7 @@ export async function registerSignupSuiteApi(app: FastifyInstance) {
     const history = copying ? { status: "idle", done: 0, total: 0, started_at: "", finished_at: "" } : await (await import("../development/demo-history/index.js")).demoHistoryStatus(String(record.org_id));
     // A copy's progress: rows written of the rows planned, the table it is on, then its files (platform/org-copy).
     const copy = suite.copy ? await (await import("./service.js")).copyState(String(record.id)) : null;
-    // A copy waiting for a master of newer demo code still building: how far that build is.
-    const awaited = suite.copy && setup.waiting_for ? await (await import("./master.js")).masterById(String(setup.waiting_for)).catch(() => null) : null;
-    return { ok: true, history, ...(setup.status ? { setup: { status: setup.status, started_at: setup.started_at || "", ...(setup.finished_at ? { finished_at: setup.finished_at } : {}), ...(setup.error ? { error: setup.error } : {}), ...(suite.copy ? { copy: true, seconds: suite.copy.seconds || 0, ...(copy?.progress ? { progress: copy.progress } : {}), ...(setup.waiting_for ? { waiting: { done: awaited?.done || 0, total: awaited?.total || 0 } } : {}) } : {}) } } : {}) };
+    return { ok: true, history, ...(setup.status ? { setup: { status: setup.status, started_at: setup.started_at || "", ...(setup.finished_at ? { finished_at: setup.finished_at } : {}), ...(setup.error ? { error: setup.error } : {}), ...(suite.copy ? { copy: true, seconds: suite.copy.seconds || 0, ...(copy?.progress ? { progress: copy.progress } : {}) } : {}) } } : {}) };
   });
   // The master demo companies (master.ts): the one each launch copies, the one building, and Rebuild. Rebuild answers
   // with what the sweep did (started, waiting for another build, busy) so the Suite can say why nothing builds.
