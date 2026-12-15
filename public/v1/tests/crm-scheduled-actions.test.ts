@@ -140,6 +140,7 @@ test("a due text runs once, as its creator, through the broadcast engine, and th
   const event = await calendarEvent(item.event_id);
   assert.equal(event.action_run.status, "done", JSON.stringify(event.action_run));
   assert.equal(event.action_run.done, 2, "both realtors with a phone are on the broadcast");
+  assert.equal(event.status, "completed", "an event whose action ran is completed");
   const broadcast = await import("../comms/phone/broadcast.js");
   const report = await broadcast.broadcastReport(manager, event.action_run.ref);
   assert.equal(report.status, "running"); assert.equal(report.counts.total, 2);

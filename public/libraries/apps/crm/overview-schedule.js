@@ -180,6 +180,8 @@
     if (a.getMonth() === b.getMonth()) return `${fmt(start, { month: 'short', day: 'numeric' })} – ${b.getDate()}${year}`;
     return `${fmt(start, { month: 'short', day: 'numeric' })} – ${fmt(end, { month: 'short', day: 'numeric' })}${year}`;
   }
+/** The planner's own zone: a repeating action keeps its local time through daylight saving there. */
+  const browserZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (_) { return ''; } };
   const REPEATS = ['', 'daily', 'weekly', 'monthly', 'yearly'];
   function repeatWords(repeat, L){
     const r = obj(repeat), n = Math.max(1, Number(r.interval) || 1);
@@ -563,7 +565,7 @@
             await request(`${base(ctx.orgId)}/${encodeURIComponent(existing.id)}`, { method: 'PATCH', body });
           } else {
             const audience = action === 'post' ? { kind: 'none' } : { kind: 'view', view_id: state.viewId };
-            await request(base(ctx.orgId), { method: 'POST', body: { type_id: type.id, label: name, input: values, audience, start_at: instant.toISOString(), repeat: repeatBody } });
+            await request(base(ctx.orgId), { method: 'POST', body: { type_id: type.id, label: name, input: values, audience, start_at: instant.toISOString(), repeat: repeatBody, time_zone: browserZone() } });
           }
           lib.close();
           lib.toast?.(existing ? L('ov_sch_saved', 'Saved.') : L('ov_sch_scheduled', 'Scheduled.'), true);

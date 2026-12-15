@@ -1,4 +1,11 @@
 import { randomBytes } from "node:crypto";
+// Every capability the platform declares, including the ones modules register as a side effect (comms, chat, assistant):
+// the sweep runs on the platform worker, which never loads those modules' routes, so without these a check of
+// comms.sms or comms.email there reads an unknown key as off and every text or email is skipped.
+import "../platform/capability_defs.js";
+import "../assistant/capabilities.js";
+import "../comms/capabilities.js";
+import "../chat/capabilities.js";
 import { z } from "zod";
 import { backgroundAuthContext, can, hasPermission, type PlatformAuthContext } from "../platform/auth.js";
 import { PlatformError, badRequest, conflict, forbidden, notFound } from "../platform/errors.js";
@@ -523,13 +530,16 @@ async function runBroadcast(ctx: PlatformAuthContext, type: ScheduleLayerType, a
   }
 }
 
+/** An event whose action ran is completed (and so fixed in every calendar); a skip or failure stays scheduled. */
+const ranStatus = (run: ActionRun) => run.status === "done" ? { status: "completed" } : {};
+
 /** The run, written onto the event (outside any person's write: it is the worker's record, not a schedule change). */
 async function recordRun(orgId: string, item: ScheduleAction, eventId: string, run: ActionRun) {
   if (item.project_id) {
     const { updateProjectData } = await import("../platform/project_document_mutation.js");
     const { withChangeSource } = await import("../history/source.js");
     await withChangeSource({ kind: "system" } as never, () => updateProjectData(orgId, item.project_id, (project) => {
-      const events = (Array.isArray(project.events) ? project.events : []).map(object).map((event) => text(event.id) === eventId ? { ...event, action_run: run } : event);
+      const events = (Array.isArray(project.events) ? project.events : []).map(object).map((event) => text(event.id) === eventId ? { ...event, action_run: run, ...ranStatus(run) } : event);
       return { ...project, events };
     }));
     return;
@@ -537,7 +547,7 @@ async function recordRun(orgId: string, item: ScheduleAction, eventId: string, r
   const { upsertDocument } = await import("../platform/storage.js");
   const doc = await readDocument(orgId, "calendar_events", eventId).catch(() => null);
   if (!doc) return;
-  await upsertDocument(orgId, "calendar_events", { id: eventId, data: { ...object(doc.data), action_run: run as unknown as JsonObject }, metadata: object(doc.metadata) }, { replace: true });
+  await upsertDocument(orgId, "calendar_events", { id: eventId, data: { ...object(doc.data), action_run: run as unknown as JsonObject, ...ranStatus(run) }, metadata: object(doc.metadata) }, { replace: true });
 }
 
 const materializedAt = new Map<string, number>();
