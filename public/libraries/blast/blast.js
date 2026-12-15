@@ -246,8 +246,9 @@
 .fmbl-foot{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
 .fmbl-foot .fmbl-grow{flex:1}
 /* The send and confirm buttons stay in sight wherever the form scrolls (the conversation on a phone, the pane beside it on a
-   desktop): pinned to the bottom of the scroller, on the form's own surface so nothing behind them shows through. */
-.fmbl-dock{position:sticky;bottom:0;z-index:2;display:flex;flex-direction:column;gap:8px;padding:10px 0 12px;background:var(--bl-surface-c);box-shadow:0 -10px 12px -12px rgba(16,24,40,.35)}
+   desktop): pinned to the bottom of the scroller, on the form's own surface so nothing behind them shows through (the second shadow fills a scroller's bottom padding,
+   which a sticky bar sits above: the conversation keeps 48px there). */
+.fmbl-dock{position:sticky;bottom:0;z-index:2;display:flex;flex-direction:column;gap:8px;padding:10px 0 12px;background:var(--bl-surface-c);box-shadow:0 -10px 12px -12px rgba(16,24,40,.35),0 56px 0 0 var(--bl-surface-c)}
 .fmbl-confirm{border:1px solid color-mix(in srgb,var(--bl-accent-c) 40%,var(--bl-line-c));background:color-mix(in srgb,var(--bl-accent-c) 5%,var(--bl-surface-c))}
 .fmbl-confirm h4{margin:0;font-size:15px}
 .fmbl-bar{height:8px;border-radius:999px;background:var(--bl-line-c);overflow:hidden;display:flex}
