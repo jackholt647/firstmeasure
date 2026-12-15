@@ -1,17 +1,18 @@
 {
   "kind": "schedule_layer",
   "id": "marketing",
-  "revision": 2,
-  "sha256": "c8b4c6f9a1d2cc597d7753afb60b4842f7921690a89c319ed72d1b0ffe147b9a",
+  "revision": 3,
+  "sha256": "713964cc03cb9cc6c087d72f8fc1f11165bef3eccf6a20a4c3b47d4a8f680776",
   "title": "Marketing",
-  "updated_at": "2026-12-15T05:05:32.938Z",
-  "updated_by": "overview-schedule",
+  "updated_at": "2026-12-15T05:48:00.754Z",
+  "updated_by": "key:ck_7897b5259beb4fa3 agents:jack-pc",
   "data": {
     "title": "Marketing",
     "description": "Posts and blasts planned on the calendar, with no project.",
     "icon": "fa-solid fa-bullhorn",
     "color": "#db2777",
     "order": 20,
+    "google_calendar": "off",
     "types": [
       {
         "id": "marketing_post",
