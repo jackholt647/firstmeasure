@@ -1419,6 +1419,10 @@
           </button>`;
         };
         const teams = S.teamTeams || [];
+        const groupCount = (list) => {
+          const knocks = list.reduce((total, row) => total + (Number(row.knocks) || 0), 0);
+          return `${list.length === 1 ? L('ui_team_one_rep', '1 rep') : L('ui_team_reps_n', '{count} reps', { count: list.length })} · ${knocks === 1 ? L('ui_team_one_knock', '1 knock') : L('ui_team_knocks_n', '{count} knocks', { count: knocks })}`;
+        };
         const hint = `<span>${esc(L('ui_team_hint', 'Click a rep to see their doors'))}</span>`;
         // GP-663: one team (or none) is one list; two or more are broken down by team, in tree order, indented by depth.
         if (teams.length < 2) {
@@ -1429,11 +1433,11 @@
             const members = rows.filter((row) => (row.team_ids || []).includes(team.id));
             const sum = members.reduce((total, row) => total + (Number(row.knocks) || 0), 0);
             const depth = Math.min(4, Number(team.depth) || 0);
-            html += `<div class="cv-team-group" data-key="g:${esc(team.id)}" style="--depth:${depth}"><div class="cv-section-title cv-team-title">${esc(team.name)}<span>${esc(L('ui_team_group_count', '{reps} reps · {knocks} knocks', { reps: members.length, knocks: sum }))}</span></div>`
+            html += `<div class="cv-team-group" data-key="g:${esc(team.id)}" style="--depth:${depth}"><div class="cv-section-title cv-team-title">${esc(team.name)}<span>${esc(groupCount(members))}</span></div>`
               + (members.length ? members.map((row) => repHtml(row, team.id)).join('') : `<div class="cv-team-empty">${esc(L('ui_team_group_empty', 'No reps in this team'))}</div>`) + `</div>`;
           }
           const loose = rows.filter((row) => !(row.team_ids || []).length);
-          if (loose.length) html += `<div class="cv-team-group" data-key="g:_none" style="--depth:0"><div class="cv-section-title cv-team-title">${esc(L('ui_team_no_team', 'Not on a team'))}<span>${esc(L('ui_team_group_count', '{reps} reps · {knocks} knocks', { reps: loose.length, knocks: loose.reduce((total, row) => total + (Number(row.knocks) || 0), 0) }))}</span></div>${loose.map((row) => repHtml(row, '_none')).join('')}</div>`;
+          if (loose.length) html += `<div class="cv-team-group" data-key="g:_none" style="--depth:0"><div class="cv-section-title cv-team-title">${esc(L('ui_team_no_team', 'Not on a team'))}<span>${esc(groupCount(loose))}</span></div>${loose.map((row) => repHtml(row, '_none')).join('')}</div>`;
         }
       }
       patch(host, html);
