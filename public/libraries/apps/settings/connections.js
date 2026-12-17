@@ -911,7 +911,7 @@
       if(a)body.querySelectorAll("[data-gcal-group]").forEach(input=>input.addEventListener("change",()=>act(null,"",async()=>{await patch({groups:{[input.dataset.gcalGroup]:input.checked}});await load();})));
       if(a)body.querySelector("[data-gcal-events]")?.addEventListener("change",e=>act(null,"",async()=>{await patch({events:e.target.value});await load();}));
       body.querySelector("[data-gcal-remove]")?.addEventListener("click",e=>act(e.currentTarget,"Disconnecting…",async()=>{
-        const ok=await (window.PlatformUI?.confirm?window.PlatformUI.confirm("Stop syncing with Google Calendar? Your FirstMate schedule stays as it is. The calendar stays in your Google account until you delete it there.",{title:"Disconnect Google Calendar",okLabel:"Disconnect"}):Promise.resolve(window.confirm("Stop syncing with Google Calendar?")));
+        const ok=await (window.PlatformUI?.confirm?window.PlatformUI.confirm("Stop syncing with Google Calendar? Your FirstMate schedule stays as it is. The calendars stay in your Google account until you delete them there.",{title:"Disconnect Google Calendar",okLabel:"Disconnect"}):Promise.resolve(window.confirm("Stop syncing with Google Calendar?")));
         if(!ok)return;await calendarCall(orgId,"DELETE","");editing=null;await load();}));
       body.querySelector("[data-gcal-add]")?.addEventListener("click",()=>{editing="new";render();});
       body.querySelectorAll("[data-gcal-sample-row]").forEach(row=>{const key=row.dataset.gcalSampleRow;
