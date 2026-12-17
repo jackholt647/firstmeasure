@@ -1035,7 +1035,9 @@
       return list.sort((a, b) => deep(a) - deep(b) || bySourceCount(a, b));
     }
     /** How many rows the first level's source column has room for (Infinity: every source; fitBoards sets it). */
-    let srcRows = Infinity, srcBand = { key: '', band: 0 };
+    // srcRows: the rows the source column holds; slotRows: each placed slot's (a source, or a route's group, that the
+    // person placed by hand elsewhere: its sources follow it there and fold in their own room, never in the column's).
+    let srcRows = Infinity, srcBand = { key: '', band: 0 }, slotRows = new Map();
     // Grouped by where they go (routed or by default alike): a group says one place.
     const routeOf = (s) => { const to = obj(s.to); return `${text(to.kind)}|${text(to.id)}`; };
     /**
@@ -1049,13 +1051,27 @@
       const where = !to ? '' : text(t.kind === 'stage' ? stageById(p, text(t.id))?.title : t.kind === 'pipeline' ? pipelineName(t.id) : ctx.L('ov_new_leads', 'New leads'));
       return where ? ctx.L('ov_sources_more_to', '+{n} more → {where}', { n, where }) : ctx.L('ov_sources_more', '+{n} more', { n });
     }
+    /** Where a source was placed by hand: its own key, else its route's group key ("sg:<route>"); '' in the column. */
+    function slotOf(p, s){
+      if (s.entry) return '';
+      const lay = layoutOf(text(p.template_id)), placed = (key) => { const v = lay[key]; return v && Number.isInteger(Number(v.c)) ? key : ''; };
+      return placed(s.key) || placed(`sg:${routeOf(s)}`);
+    }
+    /** The sources in the column (not placed elsewhere): what its own budget counts. */
+    const homeSources = (p, k) => sourcesOf(p, k).filter((s) => !slotOf(p, s));
     function shownSources(p, k){
-      const all = sourcesOf(p, k);
-      if (!Number.isFinite(srcRows) || all.length <= srcRows) return all;
+      const every = sourcesOf(p, k), home = every.filter((s) => !slotOf(p, s)), slots = new Map();
+      for (const s of every) { const at = slotOf(p, s); if (at) slots.set(at, [...(slots.get(at) || []), s]); }
+      return [...foldSources(p, home, srcRows, 2), ...[...slots].flatMap(([at, xs]) => foldSources(p, xs, slotRows.get(at) ?? Infinity, 1))];
+    }
+    /** One place's sources in `rows` rows: all while they fit; else the largest single and the rest grouped by route,
+     * else as many as fit and "+N more" (`least` rows at the least). */
+    function foldSources(p, all, rows, least){
+      if (!Number.isFinite(rows) || all.length <= rows) return all;
       // Rows that stay single keep sourcesOf's order (New leads is never folded); groups follow, "+N more" is last.
       const entry = all.filter((s) => s.entry), list = all.filter((s) => !s.entry);
       const single = (xs) => all.filter((s) => s.entry || xs.includes(s));
-      const room = Math.max(2, srcRows - entry.length), sum = (xs) => xs.reduce((n, s) => n + (Number(s.count) || 0), 0);
+      const room = Math.max(least, rows - entry.length), sum = (xs) => xs.reduce((n, s) => n + (Number(s.count) || 0), 0);
       const group = (members, r) => ({ key: `sg:${r}`, group: true, members, label: moreLabel(p, members, members[0].to), count: sum(members), to: members[0].to, routed: members.every((m) => m.routed), channel: '', automation_list: [] });
       for (let keep = Math.min(list.length, room); keep >= 0; keep--) {
         const rest = list.slice(keep), routes = [...new Set(rest.map(routeOf))];
@@ -1079,7 +1095,7 @@
      */
     function graphOf(p, k){
       const prefix = PRE(k), stageKey = (id) => `st:${prefix}${id}`, outKey = (o) => `oc:${prefix}${o.id}`;
-      const won = wonStageOf(p), sources = shownSources(p, k), nSrc = sourcesOf(p, k).length;
+      const won = wonStageOf(p), sources = shownSources(p, k), nSrc = homeSources(p, k).length;
       const cols = columnsOf(p).map((c) => c.filter((s) => s !== won)).filter((c) => c.length), first = cols[0] || (won ? [won] : []);
       const all = outcomesOf(p);
       let outcomes, groups;
@@ -1533,23 +1549,45 @@
         if (s.style.getPropertyValue('--bd-fillh') !== value) { if (value) s.style.setProperty('--bd-fillh', value); else s.style.removeProperty('--bd-fillh'); }
         // The source column: as many one-line rows (28 px and a gap) as its height holds; it gives rows up as soon as
         // they do not fit and takes them back only with 12 px to spare, so a size near the line never flips it.
-        if (s.dataset.ovLevel === '0' && nSrc) {
-          // Its height is the whole row band it sits in: the lowest board or stack drawn beside it (any level in this row,
-          // a stack such as a form under First call included), never only the estimate for its own level.
-          const col = s.querySelector(':scope > .is-sources'), top = col.getBoundingClientRect().top;
-          let band = 0;
-          for (const [j, o] of segs.entries()) if (tops[j] === tops[i]) for (const c of o.querySelectorAll(':scope > .crm-ov-bcol:not(.is-sources)')) for (const b of c.children) band = Math.max(band, b.getBoundingClientRect().bottom - top);
-          // The boards beside them wrap with the column's width, so their band moves with the rows shown: for the same
-          // inputs (height, estimate, width, sources) the largest band seen holds, so one size never flips back and forth.
-          const all = sourcesOf(levels()[0]?.p || {}, 0).length, est = given || parseFloat(sc.getPropertyValue('--bd-h')) || 0;
-          const key = `${Math.round(est)}|${surface.clientWidth}|${all}|${segs.length}`;
-          if (srcBand.key !== key) srcBand = { key, band: 0 };
-          srcBand.band = Math.max(srcBand.band, Math.floor(band));
-          const avail = Math.max(est, srcBand.band);
-          const fits = (margin) => Math.max(2, Math.floor((avail + 8 - margin) / 36)), shown = Math.min(srcRows, all);
-          let next = fits(0) < shown ? fits(0) : fits(12) > shown ? fits(12) : srcRows;
-          if (next >= all) next = Infinity;
-          if (next !== srcRows) { srcRows = next; resources = true; }
+        if (s.dataset.ovLevel === '0') {
+          // The row band: from the level's top to the lowest board or stack drawn in this row (any level in it, a stack
+          // such as a form under First call included), never only the estimate for this level. Sources themselves are
+          // left out: they are what is being fitted.
+          const p0 = levels()[0]?.p || {}, every = sourcesOf(p0, 0), shownNow = shownSources(p0, 0);
+          let bottom = 0;
+          for (const [j, o] of segs.entries()) if (tops[j] === tops[i]) for (const c of o.querySelectorAll(':scope > .crm-ov-bcol:not(.is-sources)')) for (const b of c.children) if (!b.classList.contains('crm-ov-src')) bottom = Math.max(bottom, b.getBoundingClientRect().bottom);
+          // Rows a place holds: it gives rows up as soon as they do not fit and takes them back only with 12 px to spare,
+          // so a size near the line never flips it.
+          const fitRows = (avail, pitch, least, cur, n) => {
+            const fits = (margin) => Math.max(least, Math.floor((avail + 8 - margin) / pitch)), shown = Math.min(cur, n);
+            const next = fits(0) < shown ? fits(0) : fits(12) > shown ? fits(12) : cur;
+            return next >= n ? Infinity : next;
+          };
+          // The column: as many one-line rows (28 px and a gap) as its height holds, counting only the sources in it.
+          const col = s.querySelector(':scope > .is-sources');
+          if (col && nSrc) {
+            const top = col.getBoundingClientRect().top, all = every.filter((x) => !slotOf(p0, x)).length, est = given || parseFloat(sc.getPropertyValue('--bd-h')) || 0;
+            // The boards beside them wrap with the column's width, so the band moves with the rows shown: for the same
+            // inputs (height, estimate, width, sources) the largest band seen holds, so one size never flips back and forth.
+            const key = `${Math.round(est)}|${surface.clientWidth}|${all}|${segs.length}`;
+            if (srcBand.key !== key) srcBand = { key, band: 0 };
+            srcBand.band = Math.max(srcBand.band, Math.floor(bottom - top));
+            const next = fitRows(Math.max(est, srcBand.band), 36, 2, srcRows, all);
+            if (next !== srcRows) { srcRows = next; resources = true; }
+          }
+          // A placed slot (sources the person put under a stage): it grows down into the free space to the band's bottom,
+          // less the boards stacked under it, in its own rows (as tall as its boards are drawn).
+          const slotOfEl = (el) => { const key = el.dataset.ovBoard, x = every.find((y) => y.key === key) || shownNow.find((y) => y.key === key)?.members?.[0]; return x ? slotOf(p0, x) : ''; };
+          const seen = new Set();
+          for (const c of s.querySelectorAll(':scope > .crm-ov-bcol:not(.is-sources)')) {
+            const kids = [...c.children], first = kids.findIndex((el) => el.classList.contains('crm-ov-src'));
+            if (first < 0) continue;
+            const at = slotOfEl(kids[first]); if (!at || seen.has(at)) continue; seen.add(at);
+            const top = kids[first].getBoundingClientRect().top, under = kids.slice(first).filter((el) => !el.classList.contains('crm-ov-src')).reduce((n, el) => n + el.offsetHeight + 8, 0);
+            const n = every.filter((x) => slotOf(p0, x) === at).length, pitch = Math.max(36, kids[first].offsetHeight + 8);
+            const next = fitRows(Math.max(bottom - top - under, pitch - 8), pitch, 1, slotRows.get(at) ?? Infinity, n);
+            if (next !== (slotRows.get(at) ?? Infinity)) { if (Number.isFinite(next)) slotRows.set(at, next); else slotRows.delete(at); resources = true; }
+          }
         }
       }
       return resources;
@@ -2038,7 +2076,7 @@
       const motion = !still();
       phoneMode = style === 'board' && isPhone();
       boardMode = !phoneMode && style === 'board' && boardsFit();
-      if (phoneMode) srcRows = Infinity;
+      if (phoneMode) { srcRows = Infinity; slotRows.clear(); }
       if (boardMode) { Marks()?.ensureStyles(); fresh = -1; }
       const kept = host.querySelector('.crm-ov-boards-scroll'), keepLeft = kept?.scrollLeft || 0, keepTop = kept?.scrollTop || 0;
       host.innerHTML = `${switcherHtml(list)}${phoneMode ? phoneHtml() : boardMode ? boardsHtml() : surfaceHtml(style === 'flowchart', motion ? fresh : -1)}`;
@@ -2749,7 +2787,8 @@
     /** The level's groups with the person's placements applied: placed boards to their column and order, the rest kept. */
     function placedGroups(groups, template, keyOf){
       const lay = layoutOf(template); if (!Object.keys(lay).length) return groups;
-      const want = (x) => { const v = lay[baseKey(keyOf(x))]; return v && Number.isInteger(Number(v.c)) && Number(v.c) >= 0 && Number(v.c) < 40 ? v : null; };
+      // A source with no place of its own goes where its route's group was placed (it unfolds there, slotOf).
+      const want = (x) => { const v = lay[baseKey(keyOf(x))] || (x.kind === 'source' && !x.it.group && !x.it.more && !x.it.entry ? lay[`sg:${routeOf(x.it)}`] : null); return v && Number.isInteger(Number(v.c)) && Number(v.c) >= 0 && Number(v.c) < 40 ? v : null; };
       const n = Math.max(groups.length, ...groups.flat().map((x) => (Number(want(x)?.c) || 0) + 1));
       const cols = Array.from({ length: n }, () => []);
       groups.forEach((c, ci) => c.forEach((x, ri) => { const v = want(x); cols[v ? Number(v.c) : ci].push({ x, o: v && Number.isFinite(Number(v.o)) ? Number(v.o) : ri + 0.5, ri }); }));

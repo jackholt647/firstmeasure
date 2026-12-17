@@ -1585,6 +1585,56 @@ const fillState = (page) => page.evaluate(() => {
   return { summary, listRows, fill: root.classList.contains('is-fill'), scroll: content.scrollHeight - content.clientHeight, page: document.documentElement.scrollHeight - innerHeight, band: Math.round(c.bottom - foot.bottom), tiles };
 });
 
+test('the pipeline boards: sources placed under a stage unfold there, and the column counts only its own (BBB Roofing 2)', async () => {
+  // Jack, 2026-12-17: six sources into First call, two into Appointment whose group he placed under First call, and a
+  // taller board in the second column. Nothing may fold while the row band has room: the column's budget counts only the
+  // sources in it, and the placed slot grows down into the free space.
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+  const TILE = '.fmd-tile[data-kind="pipeline"]';
+  SOURCE_COUNT = 8; EDIT.deepSource = true;
+  try {
+    const probe = await openPage(browser, { width: 2000, height: 1000 }, HARNESS, { boards: true });
+    await pickView(probe.page, 'Pipeline');
+    await probe.page.waitForSelector('.crm-board');
+    await settle(probe.page);
+    await probe.page.locator('.crm-head [data-layout="overview"]').click();
+    await probe.page.waitForSelector(`${TILE} .crm-ov-bd`, { timeout: 20000 });
+    const where = await probe.page.locator(`${TILE} .crm-ov-bseg[data-ov-level="0"]`).evaluate((seg) => ({
+      template: seg.dataset.ovSeg.split('|').slice(1).join('|'),
+      first: seg.querySelector('.crm-ov-bcol:not(.is-sources) [data-ov-board^="st:"]').dataset.ovBoard,
+      second: seg.querySelectorAll('.crm-ov-bcol:not(.is-sources)')[1].querySelector('[data-ov-board^="st:"]').dataset.ovBoard
+    }));
+    await probe.page.close();
+    const group = `sg:stage|${where.second.slice(3)}`;
+    const def = { filter: { match: 'all', rules: [] }, sort: [{ key: 'created_at', dir: 'desc' }], group_by: 'stage_id', layout: 'overview', columns: [], search: '', description: '',
+      overview: { widgets: [{ id: 'w1', kind: 'pipeline', style: 'board', span: 12, options: { layout: { [where.template]: { [where.first]: { c: 1, o: 0 }, [group]: { c: 1, o: 1 } } } } }] } };
+    const made = await app.inject({ method: 'POST', url: `/v1/crm/organizations/${orgId}/views`, headers: { cookie: `fm_platform_session=${session.session}; fm_platform_session_csrf=${session.csrf}`, 'x-csrf-token': session.csrf }, payload: { collection: 'opportunities', name: 'BBB placed sources', visibility: 'private', definition: def } });
+    assert.equal(made.statusCode, 201, made.body);
+    for (const height of [600, 1000]) {
+      const { page, errors } = await openPage(browser, { width: 2000, height }, HARNESS, { boards: true });
+      // The tall Appointment board of Jack's map.
+      await page.addStyleTag({ content: `${TILE} [data-ov-board="${where.second}"]{min-height:250px}` });
+      await pickView(page, 'BBB placed sources');
+      await page.waitForSelector(`${TILE} .crm-ov-bseg[data-ov-level="0"] .crm-ov-src`, { timeout: 20000 });
+      await page.waitForTimeout(1200);
+      const got = await page.locator(`${TILE} .crm-ov-bseg[data-ov-level="0"]`).evaluate((seg, w) => {
+        const srcs = [...seg.querySelectorAll('.crm-ov-src')], firstCol = seg.querySelector(`[data-ov-board="${w.first}"]`).parentElement;
+        const r = (el) => el.getBoundingClientRect(), band = Math.max(...[...seg.querySelectorAll('.crm-ov-bcol:not(.is-sources) > :not(.crm-ov-src)')].map((el) => r(el).bottom));
+        return {
+          folded: srcs.filter((el) => el.matches('.is-more, .is-group')).map((el) => el.innerText.replace(/\s+/g, ' ').trim()),
+          home: seg.querySelectorAll('.crm-ov-bcol.is-sources > .crm-ov-src').length,
+          placed: [...firstCol.children].filter((el) => el.classList.contains('crm-ov-src')).length,
+          spill: Math.max(0, ...srcs.map((el) => Math.round(r(el).bottom - band)))
+        };
+      }, where);
+      if (height === 1000) await shotTile(page, 'boards-sources-placed');
+      assert.deepEqual(got, { folded: [], home: 6, placed: 2, spill: 0 }, `at ${height}: six in the column, two under First call, none folded, all inside the band: ${JSON.stringify(got)}`);
+      assert.deepEqual(errors, []);
+      await page.close();
+    }
+  } finally { EDIT.deepSource = false; await browser.close(); }
+});
+
 test('the overview fills the height, and widgets minimize and restore', async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   try {
