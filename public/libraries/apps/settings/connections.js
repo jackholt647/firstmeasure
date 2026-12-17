@@ -119,7 +119,7 @@
     .ls .ls-badge[data-tone=syncing]{background:#eff8ff;color:#175cd3;display:inline-flex;align-items:center;gap:6px}.ls .ls-badge[data-tone=syncing] .ls-spin{width:10px;height:10px;border-width:1.5px}
     .ls .gcal-bar{height:6px;border-radius:3px;background:#eaecf0;overflow:hidden;margin:8px 0 2px;max-width:420px}.ls .gcal-bar span{display:block;height:100%;background:#2e90fa;transition:width .4s}
     .ls .gcal-cal-group{margin:6px 0 10px}.ls .gcal-cal-group>.ls-meta{margin:0 0 4px}.ls .gcal-cals{display:flex;flex-wrap:wrap;gap:6px 8px}
-    .ls .gcal-cal{display:inline-flex;flex-direction:row;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--ls-line,#eaecf0);border-radius:8px;cursor:pointer;font-size:13px}.ls .gcal-cal input{min-width:0;width:16px;height:16px;margin:0}
+    .ls .gcal-cals label.gcal-cal{display:inline-flex;flex-direction:row;align-items:center;gap:8px;margin:0;font-weight:500;color:#344054;padding:6px 10px;border:1px solid var(--ls-line,#eaecf0);border-radius:8px;cursor:pointer;font-size:13px}.ls .gcal-cals label.gcal-cal input{min-width:0;width:16px;height:16px;margin:0}
     .ls .gcal-dot{width:10px;height:10px;border-radius:3px;flex:none}.ls .gcal-open{font-size:12px;margin-left:2px}
     .ls .ls-btn.quiet{border-color:transparent;background:transparent;color:var(--ls-muted)}.ls .ls-btn.quiet:hover:not(:disabled){color:#344054;background:var(--fm-surface-muted,#f2f4f7)}
     .ls .ls-spin{width:13px;height:13px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:lsSpin .8s linear infinite;flex:none}@keyframes lsSpin{to{transform:rotate(360deg)}}
