@@ -115,6 +115,12 @@
     .ls .ls-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:34px;padding:0 13px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:9px;background:var(--fm-surface,#fff);color:#344054;font:inherit;font-size:13px;font-weight:600;line-height:1;white-space:nowrap;cursor:pointer;width:auto;flex:none}
     .ls .ls-btn:hover:not(:disabled){background:var(--fm-surface-muted,#f9fafb)}.ls .ls-btn:disabled{opacity:.6;cursor:default}.ls .ls-btn:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
     .ls .ls-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}.ls .ls-btn.primary:hover:not(:disabled){background:var(--primary,#d93025);filter:brightness(.94)}
+    .ls .ls-btn.danger{color:#b42318}.ls .ls-btn.danger:hover:not(:disabled){background:#fef3f2;border-color:#fda29b}
+    .ls .ls-badge[data-tone=syncing]{background:#eff8ff;color:#175cd3;display:inline-flex;align-items:center;gap:6px}.ls .ls-badge[data-tone=syncing] .ls-spin{width:10px;height:10px;border-width:1.5px}
+    .ls .gcal-bar{height:6px;border-radius:3px;background:#eaecf0;overflow:hidden;margin:8px 0 2px;max-width:420px}.ls .gcal-bar span{display:block;height:100%;background:#2e90fa;transition:width .4s}
+    .ls .gcal-cal-group{margin:6px 0 10px}.ls .gcal-cal-group>.ls-meta{margin:0 0 4px}.ls .gcal-cals{display:flex;flex-wrap:wrap;gap:6px 8px}
+    .ls .gcal-cal{display:inline-flex;flex-direction:row;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--ls-line,#eaecf0);border-radius:8px;cursor:pointer;font-size:13px}.ls .gcal-cal input{min-width:0;width:16px;height:16px;margin:0}
+    .ls .gcal-dot{width:10px;height:10px;border-radius:3px;flex:none}.ls .gcal-open{font-size:12px;margin-left:2px}
     .ls .ls-btn.quiet{border-color:transparent;background:transparent;color:var(--ls-muted)}.ls .ls-btn.quiet:hover:not(:disabled){color:#344054;background:var(--fm-surface-muted,#f2f4f7)}
     .ls .ls-spin{width:13px;height:13px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:lsSpin .8s linear infinite;flex:none}@keyframes lsSpin{to{transform:rotate(360deg)}}
     .ls button.ls-back{all:unset;cursor:pointer;font-size:13px;font-weight:600;color:var(--ls-muted);margin:0 0 14px;display:inline-block}.ls button.ls-back:hover{color:var(--ls-text)}.ls button.ls-back:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}.il-detail-toolbar button.ls-back{margin:0}
@@ -833,7 +839,7 @@
     const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.message||"Could not complete this request.");return result;
   }
   function mountGoogleCalendar(body,{orgId,status}){
-    let state=null,disposed=false,samples=[],editing=null;
+    let state=null,disposed=false,samples=[],sampleCalendars=[],editing=null,timer=0;
     const ago=v=>{if(!v)return"not yet";const s=Math.round((Date.now()-Date.parse(v))/1000);return s<60?"just now":s<3600?`${Math.round(s/60)} min ago`:s<86400?`${Math.round(s/3600)} h ago`:new Date(v).toLocaleString();};
     const pill=(tone,label)=>`<span class="ls-badge" data-tone="${esc(tone)}">${esc(label)}</span>`;
     const local=v=>{if(!v)return"";const d=new Date(v);if(isNaN(d))return"";const p=n=>String(n).padStart(2,"0");return`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;};
@@ -842,16 +848,21 @@
     const act=async(button,label,work)=>{const done=busyButton(button,label);status("");try{await work();}catch(error){status(error.message,true);}finally{done();}};
     const openGoogle=url=>{const w=window.open(url,"fm-google-calendar","width=520,height=680");if(!w)location.assign(url);};
     const eventsChoice=(value,canAll)=>`<div class="ls-fields"><label>What goes to Google<select data-gcal-events><option value="mine"${value!=="all"?" selected":""}>Events I'm on</option>${canAll?`<option value="all"${value==="all"?" selected":""}>Every event I can see</option>`:""}</select></label></div>`;
-    // Schedule layers (planned texts, emails, to-dos, posts): one switch each; a layer never chosen follows its default.
-    const layerOn=(layer,choices)=>choices&&typeof choices[layer.id]==="boolean"?choices[layer.id]:layer.shared_by_default!==false;
-    const layersChoice=choices=>{const list=state?.layers||[];if(!list.length)return"";
-      return `<div data-gcal-layers style="margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px"><p class="ls-meta" style="margin:0;flex-basis:100%">Planned actions on the schedule</p>${list.map(l=>`<label style="display:inline-flex;flex-direction:row;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" data-gcal-layer="${esc(l.id)}" style="min-width:0;width:16px;height:16px"${layerOn(l,choices)?" checked":""}><span><i class="${esc(l.icon)}" aria-hidden="true" style="color:${esc(l.color||"inherit")};margin-right:4px"></i>${esc(l.title)}</span></label>`).join("")}</div>`;};
-    const chosenLayers=()=>Object.fromEntries([...body.querySelectorAll("[data-gcal-layer]")].map(i=>[i.dataset.gcalLayer,i.checked]));
+    // One Google calendar per event type and per layer of planned actions; a group never chosen follows its default.
+    const groupOn=(group,choices)=>choices&&typeof choices[group.id]==="boolean"?choices[group.id]:group.on_by_default!==false;
+    const groupsChoice=(choices,calendars)=>{const list=state?.groups||[];if(!list.length)return"";
+      const urls=Object.fromEntries((calendars||[]).map(c=>[c.group,c.url]));
+      const row=g=>`<label class="gcal-cal"><input type="checkbox" data-gcal-group="${esc(g.id)}"${groupOn(g,choices)?" checked":""}><span class="gcal-dot" style="background:${esc(g.color||"#64748b")}"></span><span class="gcal-cal-name">${esc(g.title)}</span>${urls[g.id]?`<a href="${esc(urls[g.id])}" target="_blank" rel="noopener" class="gcal-open">Open</a>`:""}</label>`;
+      const part=(title,items)=>items.length?`<div class="gcal-cal-group"><p class="ls-meta">${esc(title)}</p><div class="gcal-cals">${items.map(row).join("")}</div></div>`:"";
+      return `<div data-gcal-groups style="margin-top:14px"><p class="ls-label" style="margin:0 0 2px">Calendars in Google</p><p class="ls-meta" style="margin:0 0 8px">Each kind of event gets its own calendar in Google, so you can show, hide and colour them there. Untick one to take it off Google.</p>
+        ${part("Event types",list.filter(g=>g.kind==="type"))}${part("Planned actions",list.filter(g=>g.kind==="layer"))}${part("Everything else",list.filter(g=>g.kind==="other"))}</div>`;};
+    const chosenGroups=()=>Object.fromEntries([...body.querySelectorAll("[data-gcal-group]")].map(i=>[i.dataset.gcalGroup,i.checked]));
     const sampleEditor=()=>{
       const e=editing&&editing!=="new"?samples.find(x=>x.id===editing):null,allDay=!!e?.start?.date;
       return `<form class="ls-fields" data-gcal-form style="display:grid;gap:8px;margin-top:10px;padding:12px;border:1px solid var(--ls-line);border-radius:10px">
         <strong>${e?"Change this event in “Google”":"Add an event in “Google”"}</strong>
         <label>Title<input name="summary" value="${esc(e?.summary||"")}" required></label>
+        ${e?"":`<label>Calendar<select name="calendarId">${sampleCalendars.map(c=>`<option value="${esc(c.id)}"${/Other events$/.test(c.name)?" selected":""}>${esc(c.name)}</option>`).join("")}</select></label>`}
         <label style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" name="allDay" style="min-width:0;width:16px;height:16px"${allDay?" checked":""}><span>All day</span></label>
         <label>Starts<input name="start" type="${allDay?"date":"datetime-local"}" value="${esc(allDay?e.start.date:local(e?.start?.dateTime||new Date(Date.now()+86400000).setMinutes(0,0,0)))}" required></label>
         <label>Ends<input name="end" type="${allDay?"date":"datetime-local"}" value="${esc(allDay?e.end.date:local(e?.end?.dateTime||new Date(Date.now()+90000000).setMinutes(0,0,0)))}" required></label>
@@ -864,36 +875,41 @@
       const a=state?.account,configured=!!state?.configured?.oauth;
       if(!a){
         body.innerHTML=`<div class="ls-section" style="border-top:0">
-          <details class="ic-more"><summary>How the sync works</summary><p class="ls-meta">FirstMate adds a calendar to your Google account with the events you're on: jobs, appointments, deliveries and the rest of your schedule. Each event carries its project, customer, people and a link back to FirstMate.</p>
+          <details class="ic-more"><summary>How the sync works</summary><p class="ls-meta">FirstMate adds calendars to your Google account, one for each kind of event, with the events you're on: jobs, appointments, deliveries and the rest of your schedule. Everything already on your schedule from a week back to a year ahead goes in straight away. Each event carries its project, customer, people and a link back to FirstMate.</p>
           <p class="ls-meta">Change an event's title, time or notes in Google and FirstMate is updated, with the same checks as a change made here. Events you add to that calendar in Google come onto your FirstMate schedule. FirstMate only sees and changes the calendar it makes, never your other calendars.</p></details>
-          <div style="margin:4px 0 14px">${eventsChoice("mine",state?.canSyncAll)}${layersChoice(null)}</div>
+          <div style="margin:4px 0 14px">${eventsChoice("mine",state?.canSyncAll)}${groupsChoice(null,[])}</div>
           <div class="ls-actions">${configured?`<button type="button" class="ls-btn primary" data-gcal-connect><i class="fa-brands fa-google" aria-hidden="true"></i>Sign in with Google</button>`:""}${state?.samplesAllowed?`<button type="button" class="ls-btn${configured?"":" primary"}" data-gcal-sample>Try with a sample calendar</button>`:""}</div>
           ${configured?"":`<p class="ls-meta" style="margin-top:8px">Signing in with Google isn't set up on this server yet${state?.samplesAllowed?". A sample calendar shows how the sync works.":"."}</p>`}</div>`;
       }else{
-        const c=a.counts||{},tone=a.status==="authorizing"?["attention","Waiting for Google sign-in"]:!a.enabled?["off","Paused"]:a.lastError?["attention","Needs attention"]:["connected","Syncing"];
+        const c=a.counts||{},sync=a.syncing,signInLost=/sign-in expired|Reconnect/i.test(a.lastError||"");
+        const progress=sync?(sync.total?`Syncing… ${sync.done} of ${sync.total}`:"Syncing…"):"";
+        const tone=a.status==="authorizing"?["attention","Waiting for Google sign-in"]:!a.enabled?["off","Paused"]:sync?["syncing",progress]:a.lastError?["attention","Needs attention"]:!a.lastSyncAt?["syncing","Starting the first sync…"]:["connected","Up to date"];
+        const facts=[a.googleEmail&&a.mode==="google"?`Google account ${esc(a.googleEmail)}`:"",a.lastSyncAt?`${esc(c.linked||0)} ${Number(c.linked||0)===1?"event":"events"} in Google`:"",a.lastSyncAt?`${esc(c.in||0)} ${Number(c.in||0)===1?"change":"changes"} from Google${c.undone?`, ${esc(c.undone)} undone`:""}`:"",a.lastSyncAt&&!sync?`synced ${esc(ago(a.lastSyncAt))}`:""].filter(Boolean).join(" · ");
         body.innerHTML=`<div class="ls-section" style="border-top:0"><div class="ls-item"><div class="ls-item-main">
-          <div class="ls-item-title"><strong>${esc(a.calendarName||"Google Calendar")}</strong>${a.mode==="sample"?pill("muted","Sample calendar"):""}${pill(...tone)}</div>
-          <p class="ls-meta">${a.googleEmail&&a.mode==="google"?`Google account ${esc(a.googleEmail)} · `:""}${esc(c.linked||0)} ${Number(c.linked||0)===1?"event":"events"} in step · ${esc(c.out||0)} sent, ${esc(c.in||0)} ${Number(c.in||0)===1?"change":"changes"} from Google${c.undone?`, ${esc(c.undone)} undone`:""} · synced ${esc(ago(a.lastSyncAt))}</p>
+          <div class="ls-item-title"><strong>${a.mode==="sample"?"Sample calendar":"Google Calendar"}</strong>${a.mode==="sample"?pill("muted","Development"):""}${sync||(!a.lastSyncAt&&a.enabled&&a.status==="active")?`<span class="ls-badge" data-tone="syncing"><span class="ls-spin" aria-hidden="true"></span>${esc(tone[1])}</span>`:pill(...tone)}</div>
+          ${facts?`<p class="ls-meta">${facts}</p>`:""}
+          ${sync&&sync.total?`<div class="gcal-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${esc(sync.total)}" aria-valuenow="${esc(sync.done)}"><span style="width:${Math.min(100,Math.round(100*sync.done/Math.max(1,sync.total)))}%"></span></div>`:""}
+          ${!a.lastSyncAt&&a.enabled&&a.status==="active"?`<p class="ls-meta">Making your calendars in Google and adding the events already on your schedule. This can take a minute.</p>`:""}
           ${a.lastError?`<p class="ls-error">${esc(a.lastError)}</p>`:""}
-          ${a.calendarUrl?`<p class="ls-meta"><a href="${esc(a.calendarUrl)}" target="_blank" rel="noopener">Open in Google Calendar</a></p>`:""}
-          <div style="margin-top:10px">${eventsChoice(a.events,state?.canSyncAll)}${layersChoice(a.layers)}</div>
+          <div style="margin-top:10px">${eventsChoice(a.events,state?.canSyncAll)}${groupsChoice(a.groups,a.calendars)}</div>
           ${state?.canEdit?"":`<p class="ls-meta">You can't change the schedule, so changes made in Google are undone and events added there stay in Google.</p>`}
-        </div><div class="ls-item-actions">${a.status==="authorizing"?`<button type="button" class="ls-btn primary" data-gcal-reauth>Sign in with Google</button>`:a.enabled?`<button type="button" class="ls-btn" data-gcal-sync>Sync now</button><button type="button" class="ls-btn" data-gcal-pause>Pause</button>`:`<button type="button" class="ls-btn primary" data-gcal-resume>Resume</button>`}${a.mode==="google"&&a.status!=="authorizing"?`<button type="button" class="ls-btn" data-gcal-reauth>Reconnect</button>`:""}<button type="button" class="ls-btn quiet" data-gcal-remove>Disconnect</button></div></div>
+        </div><div class="ls-item-actions">${a.status==="authorizing"?`<button type="button" class="ls-btn primary" data-gcal-reauth>Sign in with Google</button>`:a.enabled?`<button type="button" class="ls-btn" data-gcal-sync${sync?" disabled":""}>Sync now</button><button type="button" class="ls-btn" data-gcal-pause>Pause</button>`:`<button type="button" class="ls-btn primary" data-gcal-resume>Resume</button>`}${a.mode==="google"&&a.status!=="authorizing"&&signInLost?`<button type="button" class="ls-btn primary" data-gcal-reauth>Sign in again</button>`:""}<button type="button" class="ls-btn danger" data-gcal-remove>Disconnect</button></div></div>
           ${(a.notices||[]).length?`<div style="margin-top:12px"><p class="ls-label">Recent notes</p>${a.notices.slice().reverse().map(n=>`<p class="ls-meta">${esc(ago(n.at))}: ${esc(n.message)}</p>`).join("")}</div>`:""}</div>
-          ${a.mode==="sample"?`<div class="ls-section"><div class="ls-section-head"><p class="ls-label">The sample calendar, as Google shows it</p><button type="button" class="ls-btn" data-gcal-add>Add an event in “Google”</button></div>
+          ${a.mode==="sample"?`<div class="ls-section"><div class="ls-section-head"><p class="ls-label">The sample calendars, as Google shows them</p><button type="button" class="ls-btn" data-gcal-add>Add an event in “Google”</button></div>
             <p class="ls-meta">This stands in for Google Calendar on this development server. Change or add an event here, then Sync now (or wait two minutes) and check the schedule.</p>
             ${editing==="new"?sampleEditor():""}
-            <div class="ls-items">${samples.length?samples.map(e=>`<div class="ls-item" data-gcal-sample-row="${esc(e.id)}"><div class="ls-item-main"><div class="ls-item-title"><strong>${esc(e.summary||"(no title)")}</strong>${e.extendedProperties?.private?.fm_event?pill("muted","From FirstMate"):pill("connected","Made in Google")}</div><p class="ls-meta">${esc(when(e))}${e.location?` · ${esc(e.location)}`:""}</p>${userNotes(e.description)?`<p class="ls-meta">${esc(userNotes(e.description))}</p>`:""}${editing===e.id?sampleEditor():""}</div><div class="ls-item-actions"><button type="button" class="ls-btn" data-gcal-edit>Change</button><button type="button" class="ls-btn quiet" data-gcal-delete>Delete</button></div></div>`).join(""):`<p class="ls-meta">Nothing yet. Events you're on appear here after the first sync.</p>`}</div></div>`:""}`;
+            <div class="ls-items">${samples.length?samples.map(e=>`<div class="ls-item" data-gcal-sample-row="${esc(e.id)}"><div class="ls-item-main"><div class="ls-item-title"><strong>${esc(e.summary||"(no title)")}</strong>${e.extendedProperties?.private?.fm_event?pill("muted","From FirstMate"):pill("connected","Made in Google")}</div><p class="ls-meta">${esc(sampleCalendars.find(c=>c.id===e.calendarId)?.name||"")} · ${esc(when(e))}${e.location?` · ${esc(e.location)}`:""}</p>${userNotes(e.description)?`<p class="ls-meta">${esc(userNotes(e.description))}</p>`:""}${editing===e.id?sampleEditor():""}</div><div class="ls-item-actions"><button type="button" class="ls-btn" data-gcal-edit>Change</button><button type="button" class="ls-btn quiet" data-gcal-delete>Delete</button></div></div>`).join(""):`<p class="ls-meta">Nothing yet. Events you're on appear here after the first sync.</p>`}</div></div>`:""}`;
       }
       const patch=b=>calendarCall(orgId,"PATCH","",{...b,expectedRevision:a?.revision});
-      body.querySelector("[data-gcal-connect]")?.addEventListener("click",e=>act(e.currentTarget,"Opening Google…",async()=>{const r=await calendarCall(orgId,"POST","",{mode:"google",events:body.querySelector("[data-gcal-events]")?.value||"mine",layers:chosenLayers()});await load();if(r.authorizeUrl)openGoogle(r.authorizeUrl);}));
-      body.querySelector("[data-gcal-sample]")?.addEventListener("click",e=>act(e.currentTarget,"Connecting…",async()=>{await calendarCall(orgId,"POST","",{mode:"sample",events:body.querySelector("[data-gcal-events]")?.value||"mine",layers:chosenLayers()});await calendarCall(orgId,"POST","/sync",{});await load();}));
+      body.querySelector("[data-gcal-connect]")?.addEventListener("click",e=>act(e.currentTarget,"Opening Google…",async()=>{const r=await calendarCall(orgId,"POST","",{mode:"google",events:body.querySelector("[data-gcal-events]")?.value||"mine",groups:chosenGroups()});await load();if(r.authorizeUrl)openGoogle(r.authorizeUrl);}));
+      body.querySelector("[data-gcal-sample]")?.addEventListener("click",e=>act(e.currentTarget,"Connecting…",async()=>{await calendarCall(orgId,"POST","",{mode:"sample",events:body.querySelector("[data-gcal-events]")?.value||"mine",groups:chosenGroups()});await load();}));
       body.querySelector("[data-gcal-reauth]")?.addEventListener("click",e=>act(e.currentTarget,"Opening Google…",async()=>{openGoogle((await calendarCall(orgId,"POST","/authorize",{})).url);}));
-      body.querySelector("[data-gcal-sync]")?.addEventListener("click",e=>act(e.currentTarget,"Syncing…",async()=>{const r=await calendarCall(orgId,"POST","/sync",{});await load();if(r.result?.busy)status("A sync is already running. It finishes in a moment.");}));
+      body.querySelector("[data-gcal-sync]")?.addEventListener("click",e=>act(e.currentTarget,"Syncing…",async()=>{const pending=calendarCall(orgId,"POST","/sync",{});setTimeout(load,800);await pending;await load();}));
       body.querySelector("[data-gcal-pause]")?.addEventListener("click",e=>act(e.currentTarget,"Pausing…",async()=>{await patch({enabled:false});await load();}));
-      body.querySelector("[data-gcal-resume]")?.addEventListener("click",e=>act(e.currentTarget,"Resuming…",async()=>{await patch({enabled:true});await calendarCall(orgId,"POST","/sync",{});await load();}));
-      if(a)body.querySelectorAll("[data-gcal-layer]").forEach(input=>input.addEventListener("change",()=>act(null,"",async()=>{await patch({layers:{[input.dataset.gcalLayer]:input.checked}});await calendarCall(orgId,"POST","/sync",{});await load();})));
-      if(a)body.querySelector("[data-gcal-events]")?.addEventListener("change",e=>act(null,"",async()=>{await patch({events:e.target.value});await calendarCall(orgId,"POST","/sync",{});await load();}));
+      body.querySelector("[data-gcal-resume]")?.addEventListener("click",e=>act(e.currentTarget,"Resuming…",async()=>{await patch({enabled:true});await load();}));
+      // A change saves at once and starts a sync in the background; the card follows its progress.
+      if(a)body.querySelectorAll("[data-gcal-group]").forEach(input=>input.addEventListener("change",()=>act(null,"",async()=>{await patch({groups:{[input.dataset.gcalGroup]:input.checked}});await load();})));
+      if(a)body.querySelector("[data-gcal-events]")?.addEventListener("change",e=>act(null,"",async()=>{await patch({events:e.target.value});await load();}));
       body.querySelector("[data-gcal-remove]")?.addEventListener("click",e=>act(e.currentTarget,"Disconnecting…",async()=>{
         const ok=await (window.PlatformUI?.confirm?window.PlatformUI.confirm("Stop syncing with Google Calendar? Your FirstMate schedule stays as it is. The calendar stays in your Google account until you delete it there.",{title:"Disconnect Google Calendar",okLabel:"Disconnect"}):Promise.resolve(window.confirm("Stop syncing with Google Calendar?")));
         if(!ok)return;await calendarCall(orgId,"DELETE","");editing=null;await load();}));
@@ -909,21 +925,26 @@
           const e=editing!=="new"?samples.find(x=>x.id===editing):null,footer=String(e?.description||"").indexOf("──────── FirstMate ────────");
           const description=f.description.value.trim()+(e&&footer>=0?`\n\n${String(e.description).slice(footer)}`:"");
           act(form.querySelector("[type=submit]"),"Saving…",async()=>{
-            const payload={summary:f.summary.value,description,allDay,start:allDay?f.start.value:new Date(f.start.value).toISOString(),end:allDay?f.end.value:new Date(f.end.value).toISOString()};
+            const payload={summary:f.summary.value,description,allDay,...(f.calendarId?{calendarId:f.calendarId.value}:{}),start:allDay?f.start.value:new Date(f.start.value).toISOString(),end:allDay?f.end.value:new Date(f.end.value).toISOString()};
             if(editing==="new")await calendarCall(orgId,"POST","/sample/events",payload);else await calendarCall(orgId,"PATCH",`/sample/events/${enc(editing)}`,payload);
-            editing=null;await load();status("Saved in the sample calendar. Sync now to send it to FirstMate.");});};
+            editing=null;await load();status("Saved in the sample calendar. FirstMate picks it up on the next sync (Sync now, or within two minutes).");});};
       }
     };
     async function load(){
-      try{state=await calendarCall(orgId,"GET","");samples=state.account?.mode==="sample"?(await calendarCall(orgId,"GET","/sample/events")).events:[];}
+      try{state=await calendarCall(orgId,"GET","");const sample=state.account?.mode==="sample"?await calendarCall(orgId,"GET","/sample/events"):{events:[],calendars:[]};samples=sample.events||[];sampleCalendars=sample.calendars||[];}
       catch(error){state=state||{};status(error.message,true);}
-      render();
+      if(!editing&&!body.querySelector(":focus:not([type=checkbox]):not(button)"))render();
+      schedule();
+    }
+    function schedule(){
+      clearTimeout(timer);if(disposed)return;
+      const a=state?.account,busy=!!a&&a.enabled&&a.status==="active"&&(!!a.syncing||!a.lastSyncAt);
+      timer=setTimeout(()=>{if(!body.isConnected){disposed=true;return;}load();},busy?2000:60000);
     }
     const onMessage=e=>{if(e.origin===location.origin&&/^fm-google-calendar-/.test(String(e.data?.type||"")))load();};
     window.addEventListener("message",onMessage);
     body.innerHTML='<p class="ls-meta">Loading…</p>';load();
-    const timer=setInterval(()=>{if(!disposed&&body.isConnected&&!editing&&!body.querySelector(":focus"))load();else if(!body.isConnected)clearInterval(timer);},60000);
-    return {destroy(){disposed=true;clearInterval(timer);window.removeEventListener("message",onMessage);},refresh:load};
+    return {destroy(){disposed=true;clearTimeout(timer);window.removeEventListener("message",onMessage);},refresh:load};
   }
   // QuickBooks Online (integrations/quickbooks/): one company per organization, signed in through FirstMate's Intuit app.
   // A sample company stands in for QuickBooks on dev hosts, and its books are listed here so what was sent can be seen.

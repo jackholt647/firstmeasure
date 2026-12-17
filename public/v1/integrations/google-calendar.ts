@@ -80,11 +80,18 @@ const SCHEDULE_MANAGE = "manage_schedule|manage_projects";
 
 // ── Accounts (one per person) ─────────────────────────────────────────────────
 
+/** A sync that started this long ago and never finished (its process stopped) no longer counts as running. */
+const SYNC_STALE_MS = 10 * 60_000;
 export function publicAccount(account: Obj) {
+  const syncing = object(account.syncing);
+  const running = !!syncing.since && Date.now() - Date.parse(text(syncing.since)) < SYNC_STALE_MS;
+  const calendarUrl = (id: string) => id && account.mode === "google" ? `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(id)}` : "";
   return {
     id: account.id, revision: account.revision, mode: account.mode, status: account.status, enabled: account.enabled === true,
-    events: account.events === "all" ? "all" : "mine", layers: layerChoices(account), googleEmail: account.googleEmail || "", calendarName: account.calendarName || "",
-    calendarUrl: account.calendarId && account.mode === "google" ? `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(text(account.calendarId))}` : "",
+    events: account.events === "all" ? "all" : "mine", groups: groupChoices(account),
+    layers: Object.fromEntries(Object.entries(groupChoices(account)).filter(([id]) => id.startsWith("layer:")).map(([id, on]) => [id.slice(6), on])), googleEmail: account.googleEmail || "",
+    calendars: Object.entries(object(account.calendars)).map(([group, value]) => ({ group, id: text(object(value).id), name: text(object(value).name), url: calendarUrl(text(object(value).id)) })).filter(c => c.id),
+    syncing: running ? { since: text(syncing.since), done: Number(syncing.done || 0), total: Number(syncing.total || 0) } : null,
     lastSyncAt: account.lastSyncAt || "", nextSyncAt: account.nextSyncAt || "", lastError: account.lastError || "",
     counts: object(account.counts), notices: Array.isArray(account.notices) ? account.notices.slice(-10) : [], connectedAt: account.connectedAt || ""
   };
@@ -116,27 +123,87 @@ function layerChoices(account: Obj): Record<string, boolean> {
   for (const [id, on] of Object.entries(object(account.layers))) if (typeof on === "boolean") out[id] = on;
   return out;
 }
-/** The layers whose events this connection shares. */
-async function sharedLayers(account: Obj) {
-  const choices = layerChoices(account);
-  return new Set((await scheduleLayerList()).filter((layer) => choices[layer.id] ?? layer.shared_by_default).map((layer) => layer.id));
+// ── Calendars: one Google calendar per kind of event (docs/architecture/google-calendar-sync.md, "Calendars") ──────
+// Every event type of the organization (Sales Appointment, Project Work, Material Delivery, its own types) and every
+// schedule layer of planned actions (Sales actions, Marketing) is a group with a Google calendar of its own, named
+// "<Company> · <Type>", so a person can show, hide and colour them in Google. An event of no known type goes to
+// "Other events". A connection keeps the person's own on/off per group in `groups`; a group never chosen is on, except
+// a layer whose library default is off. Turning a group off takes its events off Google and deletes its calendar there.
+
+export type CalendarGroup = { id: string; kind: "type" | "layer" | "other"; key: string; title: string; color: string; icon: string; on_by_default: boolean };
+const groupId = { type: (id: string) => `type:${id.toLowerCase()}`, layer: (id: string) => `layer:${id.toLowerCase()}`, other: "other" };
+const titleized = (id: string) => id.replace(/[_-]+/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+/** Event types with a default label; the organization's own scheduling settings add theirs. */
+const DEFAULT_TYPE_COLORS: Record<string, string> = { sales_follow_up: "#7c3aed", sales_appointment: "#2563eb", project_work: "#16a34a", material_delivery: "#f97316", equipment_maintenance: "#64748b", equipment_booking: "#2563eb", equipment_reservation: "#f59e0b" };
+
+export async function calendarGroups(org: string, branchId: string): Promise<CalendarGroup[]> {
+  const { readBranchModule } = await import("../platform/storage.js");
+  await import("../platform/localization/terminology-defaults.js");
+  const { terminologyContract, terminologyDefault, terminologyOverride } = await import("../platform/localization/terminology.js");
+  const branch = text(branchId) || "default";
+  const scheduling = object(object(await readBranchModule(org, branch, "scheduling").catch(() => null))?.data);
+  const mappings = object(object(await readBranchModule(org, branch, "variable_mappings").catch(() => null))?.data);
+  const configured = object(scheduling.event_types);
+  const ids = [...new Set([...Object.keys(terminologyContract()).filter(k => k.startsWith("event_types.")).map(k => k.slice(12)), ...Object.keys(DEFAULT_TYPE_COLORS), ...Object.keys(configured)])];
+  const types: CalendarGroup[] = [];
+  for (const id of ids) {
+    const type = object(configured[id]);
+    if (["inactive", "archived", "deleted"].includes(text(type.status).toLowerCase()) || id === "custom") continue;
+    const key = `event_types.${id}`;
+    const title = text(type.label || type.name || type.title) || text(terminologyOverride(key, "en-US", mappings as never)) || text(terminologyDefault(key)) || titleized(id);
+    types.push({ id: groupId.type(id), kind: "type", key: id, title, color: text(type.color) || DEFAULT_TYPE_COLORS[id] || "#64748b", icon: text(type.icon) || "fa-calendar", on_by_default: true });
+  }
+  types.sort((a, b) => a.title.localeCompare(b.title));
+  const layers: CalendarGroup[] = (await scheduleLayerList()).map(l => ({ id: groupId.layer(l.id), kind: "layer", key: l.id, title: l.title, color: l.color, icon: l.icon, on_by_default: l.shared_by_default }));
+  return [...types, ...layers, { id: groupId.other, kind: "other", key: "", title: "Other events", color: "#64748b", icon: "fa-calendar", on_by_default: true }];
 }
-async function checkedLayers(raw: Record<string, boolean> | undefined) {
-  if (!raw) return undefined;
-  const known = new Set((await scheduleLayerList()).map((layer) => layer.id));
-  const unknown = Object.keys(raw).filter((id) => !known.has(id));
-  if (unknown.length) throw badRequest("google_calendar_layer", `There is no schedule layer ${unknown.join(", ")}.`);
+/** The person's own choices; layer choices made before calendars were split per type still count. */
+function groupChoices(account: Obj): Record<string, boolean> {
+  const out: Record<string, boolean> = {};
+  for (const [id, on] of Object.entries(layerChoices(account))) out[groupId.layer(id)] = on;
+  for (const [id, on] of Object.entries(object(account.groups))) if (typeof on === "boolean") out[id] = on;
+  return out;
+}
+async function sharedGroups(org: string, account: Obj) {
+  const choices = groupChoices(account), groups = await calendarGroups(org, text(account.branchId));
+  return { groups, on: new Set(groups.filter(g => choices[g.id] ?? g.on_by_default).map(g => g.id)) };
+}
+/** Which group (and so which Google calendar) one of our events belongs to. */
+export function groupOf(event: Obj, known: Set<string>) {
+  const layer = text(event.schedule_layer);
+  if (layer) return groupId.layer(layer);
+  const type = groupId.type(text(event.event_type_default_id || event.type_id || event.event_type_id));
+  return known.has(type) ? type : groupId.other;
+}
+async function checkedGroups(org: string, branchId: string, groups: Record<string, boolean> | undefined, layers: Record<string, boolean> | undefined) {
+  if (!groups && !layers) return undefined;
+  const raw = { ...Object.fromEntries(Object.entries(layers || {}).map(([id, on]) => [groupId.layer(id), on])), ...(groups || {}) };
+  const known = new Set((await calendarGroups(org, branchId)).map(g => g.id));
+  const unknown = Object.keys(raw).filter(id => !known.has(id));
+  if (unknown.length) throw badRequest("google_calendar_layer", `There is no calendar for ${unknown.join(", ")}.`);
   return raw;
 }
 
 export async function calendarState(ctx: PlatformAuthContext) {
   const config = await googleCalendarConfig(), account = await ownAccount(ctx);
-  return { configured: { oauth: config.oauthConfigured }, samplesAllowed: samplesAllowed(), layers: await scheduleLayerList(), canSyncAll: hasPermission(ctx, SCHEDULE_VIEW), canEdit: hasPermission(ctx, SCHEDULE_MANAGE), account: account ? publicAccount(account) : null };
+  return { configured: { oauth: config.oauthConfigured }, samplesAllowed: samplesAllowed(), groups: await calendarGroups(ctx.orgId, text(account?.branchId || ctx.branchId)), layers: await scheduleLayerList(), canSyncAll: hasPermission(ctx, SCHEDULE_VIEW), canEdit: hasPermission(ctx, SCHEDULE_MANAGE), account: account ? publicAccount(account) : null };
 }
 
 const layersSchema = z.record(z.string().regex(/^[a-z][a-z0-9_]{1,59}$/), z.boolean());
-const connectSchema = z.object({ mode: z.enum(["google", "sample"]).default("google"), events: z.enum(["mine", "all"]).default("mine"), layers: layersSchema.optional() }).strict();
-const updateSchema = z.object({ events: z.enum(["mine", "all"]).optional(), layers: layersSchema.optional(), enabled: z.boolean().optional(), expectedRevision: z.number().int().optional() }).strict();
+const groupsSchema = z.record(z.string().regex(/^(other|type:[a-z0-9_-]{1,60}|layer:[a-z0-9_]{1,60})$/), z.boolean());
+const connectSchema = z.object({ mode: z.enum(["google", "sample"]).default("google"), events: z.enum(["mine", "all"]).default("mine"), groups: groupsSchema.optional(), layers: layersSchema.optional() }).strict();
+const updateSchema = z.object({ events: z.enum(["mine", "all"]).optional(), groups: groupsSchema.optional(), layers: layersSchema.optional(), enabled: z.boolean().optional(), expectedRevision: z.number().int().optional() }).strict();
+
+/** Runs passes until nothing is left to write (a big first sync takes several), in the background. */
+export function syncSoon(org: string, key: string) {
+  void (async () => {
+    for (let pass = 0; pass < 30; pass++) {
+      const result = await syncAccount(org, key).catch(() => null);
+      if (!result?.ran) { await new Promise(r => setTimeout(r, 2000)); continue; }
+      if (!(result.value as Obj).more) return;
+    }
+  })();
+}
 
 export async function connectCalendar(ctx: PlatformAuthContext, raw: unknown) {
   const input = connectSchema.parse(raw ?? {});
@@ -151,12 +218,14 @@ export async function connectCalendar(ctx: PlatformAuthContext, raw: unknown) {
     if (existing.mode === input.mode) return { account: publicAccount(existing) };
     throw conflict("google_calendar_connected", "Disconnect your current calendar first.");
   }
-  const key = newId("gcal"), time = now();
-  const layers = await checkedLayers(input.layers) || {};
-  const base: Obj = { mode: input.mode, owner: ctx.userId, branchId: text(ctx.branchId) || "default", events: input.events, layers, connectedAt: time, counts: {}, notices: [],
+  const key = newId("gcal"), time = now(), branchId = text(ctx.branchId) || "default";
+  const groups = await checkedGroups(ctx.orgId, branchId, input.groups, input.layers) || {};
+  const base: Obj = { mode: input.mode, owner: ctx.userId, branchId, events: input.events, groups, calendars: {}, connectedAt: time, counts: {}, notices: [],
     status: input.mode === "sample" ? "active" : "authorizing", enabled: input.mode === "sample", nextSyncAt: time };
-  if (input.mode === "sample") Object.assign(base, { calendarId: `sample_${key}`, calendarName: await calendarTitle(ctx.orgId), googleEmail: "sample@calendar.invalid" });
+  if (input.mode === "sample") Object.assign(base, { googleEmail: "sample@calendar.invalid" });
   const saved = await save(ctx.orgId, GOOGLE_CALENDAR_KIND, key, base, 0);
+  // A sample calendar is ready at once; a Google one starts its first sync when the sign-in completes.
+  if (input.mode === "sample") syncSoon(ctx.orgId, key);
   return { account: publicAccount(saved), ...(input.mode === "google" ? { authorizeUrl: (await beginAuthorization(ctx)).url } : {}) };
 }
 
@@ -165,9 +234,11 @@ export async function updateCalendar(ctx: PlatformAuthContext, raw: unknown) {
   const current = await requireOwnAccount(ctx);
   if (input.events === "all" && !hasPermission(ctx, SCHEDULE_VIEW)) throw forbidden("google_calendar_all", "Only people who can see the whole schedule can sync every event.");
   if (input.enabled && current.status !== "active") throw conflict("google_calendar_not_ready", "Finish signing in to Google first.");
-  const layers = await checkedLayers(input.layers);
-  const { id: key, revision, ...rest } = current;
-  return publicAccount(await save(ctx.orgId, GOOGLE_CALENDAR_KIND, text(key), { ...rest, ...(input.events ? { events: input.events } : {}), ...(layers ? { layers: { ...layerChoices(current), ...layers } } : {}), ...(input.enabled !== undefined ? { enabled: input.enabled } : {}), nextSyncAt: now() }, input.expectedRevision ?? Number(revision)));
+  const groups = await checkedGroups(ctx.orgId, text(current.branchId), input.groups, input.layers);
+  const { id: key, revision, layers: _layers, ...rest } = current;
+  const saved = await save(ctx.orgId, GOOGLE_CALENDAR_KIND, text(key), { ...rest, ...(input.events ? { events: input.events } : {}), ...(groups ? { groups: { ...groupChoices(current), ...groups } } : { groups: groupChoices(current) }), ...(input.enabled !== undefined ? { enabled: input.enabled } : {}), nextSyncAt: now() }, input.expectedRevision ?? Number(revision));
+  if (saved.enabled === true && saved.status === "active") syncSoon(ctx.orgId, text(key));
+  return publicAccount(saved);
 }
 
 /** Stops syncing and forgets the Google tokens. The calendar stays in the person's Google account; they can delete it there. */
@@ -177,15 +248,15 @@ export async function disconnectCalendar(ctx: PlatformAuthContext) {
   await db().prepare("DELETE FROM integration_secrets WHERE organization_id=? AND connection_id=?").run(ctx.orgId, key);
   await db().prepare("DELETE FROM integration_objects WHERE organization_id=? AND (kind=? OR kind=?) AND id LIKE ?").run(ctx.orgId, LINK_KIND, SAMPLE_KIND, `${key}:%`);
   const { id: _id, revision, ...rest } = current;
-  await save(ctx.orgId, GOOGLE_CALENDAR_KIND, key, { ...rest, status: "disconnected", enabled: false, syncToken: "", disconnectedAt: now() }, Number(revision));
+  await save(ctx.orgId, GOOGLE_CALENDAR_KIND, key, { ...rest, status: "disconnected", enabled: false, syncToken: "", syncTokens: {}, syncing: null, disconnectedAt: now() }, Number(revision));
   return { disconnected: true };
 }
 
-async function calendarTitle(org: string) {
+async function companyName(org: string) {
   const { readOrganization } = await import("../platform/storage.js");
-  const company = text(object(await readOrganization(org).catch(() => null)).name);
-  return company ? `${company} (FirstMate)` : "FirstMate";
+  return text(object(await readOrganization(org).catch(() => null)).name) || "FirstMate";
 }
+const calendarName = (company: string, group: CalendarGroup) => `${company} · ${group.title}`;
 
 // ── OAuth (platform client, PKCE, single-use state bound to the person) ───────
 
@@ -229,16 +300,11 @@ export async function completeAuthorization(ctx: PlatformAuthContext, state: str
   await storeCredentials(ctx.orgId, key, VAULT, { accessToken: token.access_token, refreshToken: text(token.refresh_token), expiresAt: Date.now() + Number(token.expires_in || 3600) * 1000 });
   const client = clientFor(ctx.orgId, current);
   const googleEmail = await client.email().catch(() => "");
-  // A reconnection keeps the calendar it made before, if Google still has it.
-  let calendarId = text(current.calendarId), calendarName = text(current.calendarName);
-  if (calendarId && !(await client.calendarExists(calendarId).catch(() => false))) calendarId = "";
-  if (!calendarId) {
-    calendarName = await calendarTitle(ctx.orgId);
-    calendarId = await client.createCalendar(calendarName, await resolveOrganizationTimezone(ctx.orgId, text(current.branchId) || "default"));
-    await db().prepare("DELETE FROM integration_objects WHERE organization_id=? AND kind=? AND id LIKE ?").run(ctx.orgId, LINK_KIND, `${key}:%`);
-  }
+  // The calendars are made by the first sync; a reconnection keeps those Google still has (the sync checks each).
   const { id: _id, revision, ...rest } = current;
-  return publicAccount(await save(ctx.orgId, GOOGLE_CALENDAR_KIND, key, { ...rest, googleEmail, calendarId, calendarName, syncToken: calendarId === text(current.calendarId) ? rest.syncToken : "", status: "active", enabled: true, lastError: "", failures: 0, authorizedAt: now(), nextSyncAt: now() }, Number(revision)));
+  const saved = await save(ctx.orgId, GOOGLE_CALENDAR_KIND, key, { ...rest, googleEmail, status: "active", enabled: true, lastError: "", failures: 0, authorizedAt: now(), nextSyncAt: now(), checkCalendars: true }, Number(revision));
+  syncSoon(ctx.orgId, key);
+  return publicAccount(saved);
 }
 
 // ── Google Calendar API client ────────────────────────────────────────────────
@@ -262,6 +328,8 @@ export type CalendarClient = {
   email(): Promise<string>;
   calendarExists(calendarId: string): Promise<boolean>;
   createCalendar(summary: string, timeZone: string): Promise<string>;
+  renameCalendar(calendarId: string, summary: string): Promise<void>;
+  deleteCalendar(calendarId: string): Promise<void>;
   /** Changed events since the token (everything from `timeMin` without one). Throws GoogleCalendarError 410 when the token expired. */
   changes(calendarId: string, syncToken: string, timeMin: string): Promise<{ items: GoogleEvent[]; nextSyncToken: string }>;
   insert(calendarId: string, event: Obj): Promise<GoogleEvent>;
@@ -302,6 +370,11 @@ export function googleClient(org: string, acct: Obj): CalendarClient {
     async email() { return text((await call("https://www.googleapis.com/oauth2/v2/userinfo")).email); },
     async calendarExists(id) { try { await call(cal(id)); return true; } catch (error) { if (error instanceof GoogleCalendarError && (error.status === 404 || error.status === 410)) return false; throw error; } },
     async createCalendar(summary, timeZone) { return text((await call(`${API}/calendars`, "POST", { summary, timeZone, description: "Kept in step with your FirstMate schedule. Changes you make here go back to FirstMate." })).id); },
+    async renameCalendar(id, summary) { await call(cal(id), "PATCH", { summary }); },
+    async deleteCalendar(id) {
+      try { await call(cal(id), "DELETE"); }
+      catch (error) { if (!(error instanceof GoogleCalendarError && (error.status === 404 || error.status === 410))) throw error; }
+    },
     async changes(id, syncToken, timeMin) {
       const items: GoogleEvent[] = []; let pageToken = "";
       for (let page = 0; page < 50; page++) {
@@ -348,33 +421,39 @@ async function sampleWrite(org: string, acct: string, eventId: string, event: Ob
 }
 export function sampleClient(org: string, acctValue: Obj): CalendarClient {
   const acct = text(acctValue.id);
-  // Stored under `<account>:<event id>`; Google's id is the part after the account.
+  // Stored under `<account>:<event id>` with the calendar it is on; Google's id is the part after the account. Rows
+  // from before calendars were split per type have no calendar and belong to the first one (`sample_<account>`).
   const strip = (row: Obj) => { const { revision: _r, seq: _s, ...event } = row; const key = text(row.id); return { ...event, id: key.startsWith(`${acct}:`) ? key.slice(acct.length + 1) : key } as GoogleEvent; };
+  const on = (row: Obj | null, calendarId: string) => !!row && (text(row.calendarId) || `sample_${acct}`) === calendarId;
   return {
     async email() { return "sample@calendar.invalid"; },
-    async calendarExists() { return true; },
-    async createCalendar() { return `sample_${acct}`; },
-    async changes(_id, syncToken, timeMin) {
-      const rows = await sampleRows(org, acct), seq = Number((await read(org, SAMPLE_KIND, sampleSeqKey(acct)))?.seq || 0);
+    async calendarExists(id) { const known = Object.values(object((await read(org, GOOGLE_CALENDAR_KIND, acct))?.calendars)).map(c => text(object(c).id)); return known.includes(id) || id === `sample_${acct}`; },
+    async createCalendar() { return `sample_${acct}_${randomBytes(6).toString("hex")}`; },
+    async renameCalendar() {},
+    async deleteCalendar(id) {
+      for (const row of await sampleRows(org, acct)) if (on(row, id)) await db().prepare("DELETE FROM integration_objects WHERE organization_id=? AND kind=? AND id=?").run(org, SAMPLE_KIND, text(row.id));
+    },
+    async changes(id, syncToken, timeMin) {
+      const rows = (await sampleRows(org, acct)).filter(r => on(r, id)), seq = Number((await read(org, SAMPLE_KIND, sampleSeqKey(acct)))?.seq || 0);
       if (syncToken && !/^\d+$/.test(syncToken)) throw new GoogleCalendarError(410, "fullSyncRequired");
       const items = syncToken ? rows.filter(r => Number(r.seq) > Number(syncToken)) : rows.filter(r => r.status !== "cancelled" && Date.parse(text(object(r.end).dateTime || object(r.end).date)) >= Date.parse(timeMin));
       return { items: items.map(strip), nextSyncToken: String(seq) };
     },
-    async insert(_id, event) {
+    async insert(id, event) {
       const eventId = text(event.id) || `s${randomBytes(10).toString("hex")}`;
       const existing = await read(org, SAMPLE_KIND, `${acct}:${eventId}`);
-      if (existing) throw new GoogleCalendarError(409, "duplicate");
-      return strip(await sampleWrite(org, acct, eventId, { ...event, status: "confirmed" }));
+      if (existing && on(existing, id)) throw new GoogleCalendarError(409, "duplicate");
+      return strip(await sampleWrite(org, acct, eventId, { ...event, calendarId: id, status: "confirmed" }));
     },
-    async patch(_id, eventId, event) {
+    async patch(id, eventId, event) {
       const existing = await read(org, SAMPLE_KIND, `${acct}:${eventId}`);
       // Like Google, a deleted event comes back when it is patched to confirmed (the sync re-adds one that way).
-      if (!existing || existing.status === "cancelled" && event.status !== "confirmed") throw new GoogleCalendarError(404, "notFound");
-      return strip(await sampleWrite(org, acct, eventId, { ...strip(existing), ...event }));
+      if (!existing || !on(existing, id) || existing.status === "cancelled" && event.status !== "confirmed") throw new GoogleCalendarError(404, "notFound");
+      return strip(await sampleWrite(org, acct, eventId, { ...strip(existing), ...event, calendarId: id }));
     },
-    async remove(_id, eventId) {
+    async remove(id, eventId) {
       const existing = await read(org, SAMPLE_KIND, `${acct}:${eventId}`);
-      if (!existing || existing.status === "cancelled") return;
+      if (!existing || !on(existing, id) || existing.status === "cancelled") return;
       await sampleWrite(org, acct, eventId, { ...strip(existing), status: "cancelled" });
     }
   };
@@ -389,7 +468,7 @@ function clientFor(org: string, acct: Obj) {
 
 // ── Mapping ──────────────────────────────────────────────────────────────────
 
-type OurEvent = { source: "project" | "calendar"; projectId: string; eventId: string; event: Obj; project: Obj };
+type OurEvent = { source: "project" | "calendar"; projectId: string; eventId: string; event: Obj; project: Obj; group?: string };
 export const ourKey = (e: { source: string; projectId: string; eventId: string }) => `${e.source}:${e.projectId}:${e.eventId}`;
 /** Google's event id for one of ours: base32hex characters, the same every time, so a retried insert finds the first. */
 export const googleEventId = (acct: string, key: string) => `fm${createHash("sha256").update(`${acct}|${key}`).digest("hex").slice(0, 40)}`;
@@ -472,7 +551,7 @@ export function ourChangesFrom(google: Obj, timezone: string, current: Obj) {
 
 // ── Our side ─────────────────────────────────────────────────────────────────
 
-async function ourEvents(org: string, acct: Obj, ctx: PlatformAuthContext): Promise<Map<string, OurEvent>> {
+async function ourEvents(org: string, acct: Obj, ctx: PlatformAuthContext, shared: { groups: CalendarGroup[]; on: Set<string> }): Promise<Map<string, OurEvent>> {
   const { readScheduleRange } = await import("../scheduling/event-store.js");
   const { eventAssigneeKeys } = await import("../scheduling/event-model.js");
   const { canViewAppointmentDepartment } = await import("../appointments/department-access.js");
@@ -485,31 +564,33 @@ async function ourEvents(org: string, acct: Obj, ctx: PlatformAuthContext): Prom
     const keys = new Set([`organization_user:${text(acct.owner).toLowerCase()}`, ...[...await activeResourceGroupIdsForUser(org, text(acct.owner)).catch(() => new Set<string>())].map(id => `resource_group:${id.toLowerCase()}`)]);
     assigned = event => eventAssigneeKeys(event).some(key => keys.has(key));
   }
-  // An action event (a scheduled text, email, to-do or post) goes out only when its layer is shared, and is the
-  // person's own when they planned it: it is assigned to nobody.
-  const layers = await sharedLayers(acct);
+  // Each event goes to its group's calendar, and only when the person shares that group. An action event (a scheduled
+  // text, email, to-do or post) is assigned to nobody, so it is the person's own when they planned it.
+  const known = new Set(shared.groups.map(g => g.id)), titles = new Map(shared.groups.map(g => [g.id, g.title]));
   const owner = text(acct.owner).toLowerCase();
   const mine = (event: Obj) => {
-    const layer = text(event.schedule_layer);
-    if (!layer) return assigned(event);
-    if (!layers.has(layer)) return false;
+    if (!shared.on.has(groupOf(event, known))) return false;
+    if (!text(event.schedule_layer)) return assigned(event);
     return all || text(event.created_by_user_id).toLowerCase() === owner || assigned(event);
   };
   const out = new Map<string, OurEvent>();
+  const add = (our: OurEvent) => {
+    our.group = groupOf(our.event, known);
+    if (!text(our.event.event_type_name || our.event.type_name) && our.group !== "other") our.event = { ...our.event, event_type_name: titles.get(our.group) };
+    out.set(ourKey(our), our);
+  };
   for (const project of range.projects) {
     const data = object(project.data);
     for (const raw of Array.isArray(data.events) ? data.events : []) {
       const event = object(raw);
       if (!text(event.id) || !mine(event) || (all && !canViewAppointmentDepartment(ctx, event as never))) continue;
-      const our: OurEvent = { source: "project", projectId: text(project.id), eventId: text(event.id), event, project: data };
-      out.set(ourKey(our), our);
+      add({ source: "project", projectId: text(project.id), eventId: text(event.id), event, project: data });
     }
   }
   for (const document of range.calendar) {
     const event = { ...object(document.data), id: text(object(document.data).id) || text(document.id) };
     if (!mine(event) || (all && !canViewAppointmentDepartment(ctx, event as never))) continue;
-    const our: OurEvent = { source: "calendar", projectId: "", eventId: text(document.id), event, project: {} };
-    out.set(ourKey(our), our);
+    add({ source: "calendar", projectId: "", eventId: text(document.id), event, project: {} });
   }
   return out;
 }
@@ -536,7 +617,15 @@ async function writeOurEvent(org: string, ctx: PlatformAuthContext, our: { sourc
   });
 }
 
-async function createOurEvent(org: string, ctx: PlatformAuthContext, acct: Obj, google: GoogleEvent, timezone: string) {
+/** An event made in Google takes the type of the calendar it was made in; if that type will not take it, a plain one. */
+async function createOurEvent(org: string, ctx: PlatformAuthContext, acct: Obj, google: GoogleEvent, timezone: string, group?: CalendarGroup) {
+  if (group?.kind === "type") {
+    try { return await createOurEventOfType(org, ctx, acct, google, timezone, group.key); }
+    catch { /* The type's own rules refused it (who may be assigned, for one): fall back to a plain event. */ }
+  }
+  return createOurEventOfType(org, ctx, acct, google, timezone, "custom");
+}
+async function createOurEventOfType(org: string, ctx: PlatformAuthContext, acct: Obj, google: GoogleEvent, timezone: string, typeId: string) {
   const { withChangeSource } = await import("../history/source.js");
   const api = await import("../platform/api.js");
   const { readDocument } = await import("../platform/storage.js");
@@ -545,7 +634,7 @@ async function createOurEvent(org: string, ctx: PlatformAuthContext, acct: Obj, 
   const fields = ourChangesFrom(google, timezone, {});
   const eventId = `gcal_${createHash("sha256").update(`${text(acct.id)}|${google.id}`).digest("hex").slice(0, 24)}`;
   const data: Obj = { id: eventId, title: fields.title || "Busy", description: text(fields.description), notes: text(fields.notes), start_at: fields.start_at, end_at: fields.end_at, duration_minutes: fields.duration_minutes, all_day: fields.all_day === true,
-    status: "scheduled", event_type_id: "custom", type_id: "custom", branch_id: text(acct.branchId) || "default", source: "google_calendar",
+    status: "scheduled", event_type_id: typeId, type_id: typeId, event_type_default_id: typeId, branch_id: text(acct.branchId) || "default", source: "google_calendar",
     resource_refs: [{ kind: "organization_user", id: ctx.userId, name, role: "crew" }], ...(text(google.location) ? { location: text(google.location) } : {}),
     created_at: now(), updated_at: now() };
   await withChangeSource({ kind: "person", user_id: ctx.userId, tool: "google_calendar" }, async () => {
@@ -577,151 +666,209 @@ async function dropLink(org: string, acct: string, googleId: string) {
   await db().prepare("DELETE FROM integration_objects WHERE organization_id=? AND kind=? AND id=?").run(org, LINK_KIND, linkKey(acct, googleId));
 }
 
-/** One sync of one account: Google's changes come in, then ours go out. */
+/** One sync of one account: its calendars are made or tidied, Google's changes come in, then ours go out. */
 export async function syncAccount(org: string, key: string) {
   return runPlatformTask(`google-calendar:${org}:${key}`, 0, async () => {
     const acct = await read(org, GOOGLE_CALENDAR_KIND, key);
-    if (!acct || acct.enabled !== true || acct.status !== "active" || !text(acct.calendarId)) return { skipped: true };
+    if (!acct || acct.enabled !== true || acct.status !== "active") return { skipped: true, more: false };
     const counts = { out: 0, in: 0, created: 0, removed: 0, undone: 0 };
     const notices: Obj[] = Array.isArray(acct.notices) ? [...acct.notices.map(object)] : [];
     const notice = (message: string) => { notices.push({ at: now(), message }); while (notices.length > 20) notices.shift(); };
+    const syncing = { since: now(), done: 0, total: 0 };
+    await saveAccountPatch(org, key, { syncing });
     try {
       const ctx = await backgroundAuthContext(org, text(acct.owner));
       const timezone = await resolveOrganizationTimezone(org, text(acct.branchId) || "default");
       const config = await googleCalendarConfig();
       const client = clientFor(org, { ...acct, organization_id: org });
-      const calendarId = text(acct.calendarId), acctId = text(acct.id);
+      const acctId = text(acct.id), legacyCalendar = text(acct.calendarId);
       const canEdit = hasPermission(ctx, SCHEDULE_MANAGE);
       const payloadOf = (our: OurEvent) => googlePayload({ ...acct, organization_id: org }, our, { origin: config.origin, timezone });
       const hashOf = (our: OurEvent) => sha(payloadOf(our));
       const fieldsHash = (event: Obj) => sha(editableFields(event));
+      const shared = await sharedGroups(org, acct);
+      const company = await companyName(org);
 
-      // 1. Google's changes.
-      let syncToken = text(acct.syncToken), pulled: { items: GoogleEvent[]; nextSyncToken: string };
-      const timeMin = new Date(Date.now() - PAST_DAYS * 86_400_000).toISOString();
-      try { pulled = await client.changes(calendarId, syncToken, timeMin); }
-      catch (error) {
-        if (!(error instanceof GoogleCalendarError && error.status === 410)) throw error;
-        syncToken = ""; pulled = await client.changes(calendarId, "", timeMin);
+      // 0. One calendar per shared group. The single calendar of a connection made before calendars were split per
+      // type becomes "Other events"; links from then name no calendar and are on it.
+      const calendars: Record<string, { id: string; name: string }> = {};
+      for (const [group, value] of Object.entries(object(acct.calendars))) if (text(object(value).id)) calendars[group] = { id: text(object(value).id), name: text(object(value).name) };
+      const tokens: Record<string, string> = Object.fromEntries(Object.entries(object(acct.syncTokens)).map(([id, token]) => [id, text(token)]));
+      if (legacyCalendar && !Object.values(calendars).some(c => c.id === legacyCalendar)) {
+        calendars.other = { id: legacyCalendar, name: text(acct.calendarName) };
+        tokens[legacyCalendar] ??= text(acct.syncToken);
       }
+      const linkCalendar = (link: Obj) => text(link.calendarId) || legacyCalendar;
       const links = new Map<string, Link>(), byOur = new Map<string, Link>();
       for (const row of (await list(org, LINK_KIND)).filter(r => text(r.id).startsWith(`${acctId}:`))) {
         const link = row as Link; links.set(text(link.googleId), link); byOur.set(text(link.ourKey), link);
       }
-      let ours = await ourEvents(org, acct, ctx);
+      const forgetCalendar = async (group: string) => {
+        const id = calendars[group]!.id;
+        for (const link of [...byOur.values()]) if (linkCalendar(link) === id) { await dropLink(org, acctId, link.googleId); byOur.delete(link.ourKey); links.delete(link.googleId); }
+        delete calendars[group]; delete tokens[id];
+      };
+      if (acct.checkCalendars === true) {
+        for (const group of Object.keys(calendars)) if (!(await client.calendarExists(calendars[group]!.id).catch(() => true))) await forgetCalendar(group);
+      }
+      for (const group of Object.keys(calendars)) {
+        if (shared.on.has(group)) continue;
+        // A group turned off: its calendar leaves Google with the events on it.
+        await client.deleteCalendar(calendars[group]!.id);
+        await forgetCalendar(group);
+      }
+      for (const group of shared.groups.filter(g => shared.on.has(g.id))) {
+        const name = calendarName(company, group);
+        if (!calendars[group.id]) calendars[group.id] = { id: await client.createCalendar(name, timezone), name };
+        else if (calendars[group.id]!.name !== name) { await client.renameCalendar(calendars[group.id]!.id, name).catch(() => undefined); calendars[group.id]!.name = name; }
+      }
+      await saveAccountPatch(org, key, { calendars, checkCalendars: false });
+      const groupByCalendar = new Map(Object.entries(calendars).map(([group, c]) => [c.id, shared.groups.find(g => g.id === group)]));
+
+      // 1. Google's changes, calendar by calendar.
+      const timeMin = new Date(Date.now() - PAST_DAYS * 86_400_000).toISOString();
+      let ours = await ourEvents(org, acct, ctx, shared);
       let changedOurs = false;
-      for (const google of pulled.items) {
-        const link = links.get(google.id);
-        if (google.status === "cancelled") {
-          if (!link) continue;
-          if (link.origin === "google") {
-            const our = await readOurEvent(org, link.ourKey);
-            if (our && !["cancelled", "canceled"].includes(text(our.event.status)) && canEdit) {
-              try { await writeOurEvent(org, ctx, our, { status: "cancelled" }); counts.in++; changedOurs = true; }
-              catch (error) { notice(`"${text(our.event.title)}" was deleted in Google but could not be cancelled here: ${safeMessage(error)}`); }
-            }
-            await dropLink(org, acctId, google.id); byOur.delete(link.ourKey); links.delete(google.id);
-          } else {
-            // One of ours deleted in Google: it leaves that calendar and stays on the schedule.
-            await putLink(org, { ...link, state: "removed_in_google" }, acctId); link.state = "removed_in_google"; counts.removed++;
-          }
-          continue;
+      for (const calendar of Object.values(calendars)) {
+        let pulled: { items: GoogleEvent[]; nextSyncToken: string };
+        try { pulled = await client.changes(calendar.id, tokens[calendar.id] || "", timeMin); }
+        catch (error) {
+          if (!(error instanceof GoogleCalendarError && error.status === 410)) throw error;
+          pulled = await client.changes(calendar.id, "", timeMin);
         }
-        if (google.recurrence || google.recurringEventId) continue; // Repeating Google events are not brought in.
-        if (!link) {
-          const priv = object(object(google.extendedProperties).private);
-          if (text(priv.fm_account) === acctId && text(priv.fm_event)) {
-            // Our own event whose link was lost: link it again, as already pushed.
-            const relinked: Link = { id: "", ourKey: ourKey({ source: text(priv.fm_source), projectId: text(priv.fm_project), eventId: text(priv.fm_event) }), googleId: google.id, origin: "firstmate", ours: "", pushed: fieldsHash(google) };
-            await putLink(org, relinked, acctId); links.set(google.id, relinked); byOur.set(relinked.ourKey, relinked);
+        for (const google of pulled.items) {
+          const found = links.get(google.id);
+          const link = found && linkCalendar(found) === calendar.id ? found : undefined;
+          if (found && !link) continue; // The event moved to another of our calendars: this is the old copy.
+          if (google.status === "cancelled") {
+            if (!link) continue;
+            if (link.origin === "google") {
+              const our = await readOurEvent(org, link.ourKey);
+              if (our && !["cancelled", "canceled"].includes(text(our.event.status)) && canEdit) {
+                try { await writeOurEvent(org, ctx, our, { status: "cancelled" }); counts.in++; changedOurs = true; }
+                catch (error) { notice(`"${text(our.event.title)}" was deleted in Google but could not be cancelled here: ${safeMessage(error)}`); }
+              }
+              await dropLink(org, acctId, google.id); byOur.delete(link.ourKey); links.delete(google.id);
+            } else {
+              // One of ours deleted in Google: it leaves that calendar and stays on the schedule.
+              await putLink(org, { ...link, state: "removed_in_google" }, acctId); link.state = "removed_in_google"; counts.removed++;
+            }
             continue;
           }
-          if (!canEdit) { notice(`"${text(google.summary) || "An event"}" was added in Google, but you cannot add to the schedule, so it stays only in Google.`); continue; }
+          if (google.recurrence || google.recurringEventId) continue; // Repeating Google events are not brought in.
+          if (!link) {
+            const priv = object(object(google.extendedProperties).private);
+            if (text(priv.fm_account) === acctId && text(priv.fm_event)) {
+              // Our own event whose link was lost: link it again, as already pushed.
+              const relinked: Link = { id: "", ourKey: ourKey({ source: text(priv.fm_source), projectId: text(priv.fm_project), eventId: text(priv.fm_event) }), googleId: google.id, calendarId: calendar.id, origin: "firstmate", ours: "", pushed: fieldsHash(google) };
+              await putLink(org, relinked, acctId); links.set(google.id, relinked); byOur.set(relinked.ourKey, relinked);
+              continue;
+            }
+            if (!canEdit) { notice(`"${text(google.summary) || "An event"}" was added in Google, but you cannot add to the schedule, so it stays only in Google.`); continue; }
+            try {
+              const created = await createOurEvent(org, ctx, acct, google, timezone, groupByCalendar.get(calendar.id));
+              const made: Link = { id: "", ourKey: ourKey(created), googleId: google.id, calendarId: calendar.id, origin: "google", ours: "", pushed: fieldsHash(google) };
+              await putLink(org, made, acctId); links.set(google.id, made); byOur.set(made.ourKey, made);
+              counts.created++; changedOurs = true;
+            } catch (error) { notice(`"${text(google.summary) || "An event"}" from Google could not be added: ${safeMessage(error)}`); }
+            continue;
+          }
+          if (link.state === "removed_in_google") continue;
+          if (fieldsHash(google) === link.pushed) continue; // Our own write coming back.
+          const our = ours.get(link.ourKey) || await readOurEvent(org, link.ourKey);
+          if (!our) continue;
+          const oursChanged = !!link.ours && hashOf(our) !== link.ours;
+          const googleNewer = Date.parse(text(google.updated)) > Date.parse(text(our.event.updated_at || "0"));
+          if (oursChanged && !googleNewer) continue; // Both changed and ours is newer: ours goes out below.
+          const patch = ourChangesFrom(google, timezone, our.event);
+          if (!Object.keys(patch).length) { await putLink(org, { ...link, pushed: fieldsHash(google) }, acctId); link.pushed = fieldsHash(google); continue; }
+          if (!canEdit) {
+            notice(`Your change to "${text(our.event.title)}" in Google was undone: you cannot change the schedule.`);
+            link.ours = ""; counts.undone++; continue; // Forces our version back out.
+          }
           try {
-            const created = await createOurEvent(org, ctx, acct, google, timezone);
-            const made: Link = { id: "", ourKey: ourKey(created), googleId: google.id, origin: "google", ours: "", pushed: fieldsHash(google) };
-            await putLink(org, made, acctId); links.set(google.id, made); byOur.set(made.ourKey, made);
-            counts.created++; changedOurs = true;
-          } catch (error) { notice(`"${text(google.summary) || "An event"}" from Google could not be added: ${safeMessage(error)}`); }
-          continue;
+            await writeOurEvent(org, ctx, our, patch);
+            link.pushed = fieldsHash(google);
+            const after = await readOurEvent(org, link.ourKey);
+            link.ours = after ? hashOf({ ...after, event: { ...after.event, ...(our.event.event_type_name && !after.event.event_type_name ? { event_type_name: our.event.event_type_name } : {}) } }) : "";
+            await putLink(org, link, acctId);
+            counts.in++; changedOurs = true;
+          } catch (error) {
+            const code = text(object(error).code);
+            notice(code === "project_event_locked" ? `"${text(our.event.title)}" is locked in FirstMate, so its new time in Google was undone.` : `Your change to "${text(our.event.title)}" in Google could not be saved and was undone: ${safeMessage(error)}`);
+            link.ours = ""; counts.undone++;
+          }
         }
-        if (link.state === "removed_in_google") continue;
-        if (fieldsHash(google) === link.pushed) continue; // Our own write coming back.
-        const our = ours.get(link.ourKey) || await readOurEvent(org, link.ourKey);
-        if (!our) continue;
-        const oursChanged = !!link.ours && hashOf(our) !== link.ours;
-        const googleNewer = Date.parse(text(google.updated)) > Date.parse(text(our.event.updated_at || "0"));
-        if (oursChanged && !googleNewer) continue; // Both changed and ours is newer: ours goes out below.
-        const patch = ourChangesFrom(google, timezone, our.event);
-        if (!Object.keys(patch).length) { await putLink(org, { ...link, pushed: fieldsHash(google) }, acctId); link.pushed = fieldsHash(google); continue; }
-        if (!canEdit) {
-          notice(`Your change to "${text(our.event.title)}" in Google was undone: you cannot change the schedule.`);
-          link.ours = ""; counts.undone++; continue; // Forces our version back out.
-        }
-        try {
-          await writeOurEvent(org, ctx, our, patch);
-          link.pushed = fieldsHash(google);
-          const after = await readOurEvent(org, link.ourKey);
-          link.ours = after ? hashOf(after) : "";
-          await putLink(org, link, acctId);
-          counts.in++; changedOurs = true;
-        } catch (error) {
-          const code = text(object(error).code);
-          notice(code === "project_event_locked" ? `"${text(our.event.title)}" is locked in FirstMate, so its new time in Google was undone.` : `Your change to "${text(our.event.title)}" in Google could not be saved and was undone: ${safeMessage(error)}`);
-          link.ours = ""; counts.undone++;
-        }
+        tokens[calendar.id] = pulled.nextSyncToken || tokens[calendar.id] || "";
       }
-      if (changedOurs) ours = await ourEvents(org, acct, ctx);
+      if (changedOurs) ours = await ourEvents(org, acct, ctx, shared);
 
-      // 2. Ours go out.
-      let budget = WRITE_BUDGET;
+      // 2. Ours go out, each to its group's calendar (an event whose type changed moves calendar).
+      const pending: Array<[string, OurEvent, string]> = [];
       for (const [key, our] of ours) {
+        const target = calendars[our.group || "other"]?.id;
+        if (!target) continue;
+        const link = byOur.get(key);
+        if (link && linkCalendar(link) === target && (link.state === "removed_in_google" || link.ours === hashOf(our))) continue;
+        pending.push([key, our, target]);
+      }
+      const stale = [...byOur.values()].filter(link => !ours.has(link.ourKey));
+      syncing.total = Math.min(WRITE_BUDGET, pending.length + stale.length);
+      const progress = async () => { syncing.done++; if (syncing.done % 10 === 0) await saveAccountPatch(org, key, { syncing }); };
+      let budget = WRITE_BUDGET;
+      for (const [key, our, target] of pending) {
         if (budget <= 0) break;
-        const link = byOur.get(key), payload = payloadOf(our), hash = sha(payload);
-        if (link?.state === "removed_in_google") continue;
-        if (link && link.ours === hash) continue;
+        let link = byOur.get(key);
+        const payload = payloadOf(our), hash = sha(payload);
         budget--;
         try {
+          const origin = link?.origin || "firstmate";
+          if (link && linkCalendar(link) !== target) {
+            if (link.state !== "removed_in_google") await client.remove(linkCalendar(link), link.googleId);
+            await dropLink(org, acctId, link.googleId); links.delete(link.googleId); byOur.delete(key); link = undefined;
+          }
           let written: GoogleEvent;
           if (link) {
-            try { written = await client.patch(calendarId, link.googleId, payload); }
-            catch (error) { if (!(error instanceof GoogleCalendarError && (error.status === 404 || error.status === 410))) throw error; written = await client.insert(calendarId, { ...payload, id: googleEventId(acctId, key) + "r" + Date.now().toString(32) }); await dropLink(org, acctId, link.googleId); }
+            try { written = await client.patch(target, link.googleId, payload); }
+            catch (error) { if (!(error instanceof GoogleCalendarError && (error.status === 404 || error.status === 410))) throw error; written = await client.insert(target, { ...payload, id: googleEventId(acctId, key) + "r" + Date.now().toString(32) }); await dropLink(org, acctId, link.googleId); }
           } else {
             const gid = googleEventId(acctId, key);
-            try { written = await client.insert(calendarId, { ...payload, id: gid }); }
-            catch (error) { if (!(error instanceof GoogleCalendarError && error.status === 409)) throw error; written = await client.patch(calendarId, gid, { ...payload, status: "confirmed" }); }
+            try { written = await client.insert(target, { ...payload, id: gid }); }
+            catch (error) { if (!(error instanceof GoogleCalendarError && error.status === 409)) throw error; written = await client.patch(target, gid, { ...payload, status: "confirmed" }); }
           }
-          const next: Link = { id: "", ourKey: key, googleId: text(written.id), origin: link?.origin || "firstmate", ours: hash, pushed: fieldsHash(written) };
+          const next: Link = { id: "", ourKey: key, googleId: text(written.id), calendarId: target, origin, ours: hash, pushed: fieldsHash(written) };
           await putLink(org, next, acctId); byOur.set(key, next); links.set(next.googleId, next);
           counts.out++;
         } catch (error) {
           if (error instanceof GoogleCalendarError && (error.status === 401 || error.status === 403 || error.status === 404 && /calendar/i.test(error.reason))) throw error;
           notice(`"${text(our.event.title)}" could not be written to Google: ${safeMessage(error)}`);
         }
+        await progress();
       }
-      // Linked events no longer ours to show: gone, cancelled, unscheduled or no longer assigned. An event that only aged
-      // out of the window stays in Google as it was.
-      for (const link of [...byOur.values()]) {
+      // Linked events no longer ours to show: gone, cancelled, unscheduled, no longer assigned or in a group turned
+      // off. An event that only aged out of the window stays in Google as it was.
+      for (const link of stale) {
         if (budget <= 0) break;
-        if (ours.has(link.ourKey)) continue;
         const our = await readOurEvent(org, link.ourKey);
         const end = our ? Date.parse(text(our.event.end_at || our.event.start_at)) : NaN;
         const cancelled = our ? ["cancelled", "canceled", "unscheduled", "deleted"].includes(text(our.event.status).toLowerCase()) : true;
         if (our && !cancelled && Number.isFinite(end) && end < Date.now() - PAST_DAYS * 86_400_000) continue;
         if (our && !cancelled && Number.isFinite(end) && end > Date.now() + FUTURE_DAYS * 86_400_000) continue;
         budget--;
-        if (link.state !== "removed_in_google") await client.remove(calendarId, link.googleId);
+        if (link.state !== "removed_in_google") await client.remove(linkCalendar(link), link.googleId);
         await dropLink(org, acctId, link.googleId); byOur.delete(link.ourKey);
         counts.out++;
+        await progress();
       }
+      const more = budget <= 0;
       const previous = object(acct.counts);
       const total = { out: Number(previous.out || 0) + counts.out, in: Number(previous.in || 0) + counts.in + counts.created, removed: Number(previous.removed || 0) + counts.removed, undone: Number(previous.undone || 0) + counts.undone, linked: byOur.size };
-      await saveAccountPatch(org, key, { syncToken: pulled.nextSyncToken || syncToken, counts: total, notices, lastSyncAt: now(), lastError: "", failures: 0, nextSyncAt: new Date(Date.now() + (budget <= 0 ? 15_000 : SYNC_MINUTES * 60_000)).toISOString() });
-      return { skipped: false, counts };
+      await saveAccountPatch(org, key, { calendars, syncTokens: tokens, counts: total, notices, syncing: null, lastSyncAt: now(), lastError: "", failures: 0, nextSyncAt: new Date(Date.now() + (more ? 15_000 : SYNC_MINUTES * 60_000)).toISOString() });
+      return { skipped: false, more, counts };
     } catch (error) {
       const failures = Number(acct.failures || 0) + 1;
-      await saveAccountPatch(org, key, { lastSyncAt: now(), lastError: safeMessage(error), failures, notices, nextSyncAt: new Date(Date.now() + Math.min(6 * 3_600_000, SYNC_MINUTES * 60_000 * 2 ** Math.min(failures, 7))).toISOString() });
-      return { skipped: false, error: safeMessage(error) };
+      await saveAccountPatch(org, key, { syncing: null, lastSyncAt: now(), lastError: safeMessage(error), failures, notices, nextSyncAt: new Date(Date.now() + Math.min(6 * 3_600_000, SYNC_MINUTES * 60_000 * 2 ** Math.min(failures, 7))).toISOString() });
+      return { skipped: false, more: false, error: safeMessage(error) };
     }
   });
 }
@@ -741,37 +888,58 @@ export async function googleCalendarTick() {
 
 export async function syncNow(ctx: PlatformAuthContext) {
   const acct = await requireOwnAccount(ctx);
-  const result = await syncAccount(ctx.orgId, text(acct.id));
+  // A sync already running (the first one after connecting, or the worker's) finishes first; then this one runs.
+  let result = await syncAccount(ctx.orgId, text(acct.id));
+  for (let wait = 0; !result.ran && wait < 120; wait++) { await new Promise(r => setTimeout(r, 250)); result = await syncAccount(ctx.orgId, text(acct.id)); }
+  // A big sync carries on in the background; the settings page shows its progress.
+  if (result.ran && (result.value as Obj).more) syncSoon(ctx.orgId, text(acct.id));
   return { result: result.ran ? result.value : { busy: true }, account: publicAccount(await requireOwnAccount(ctx)) };
 }
 
 // ── The sample calendar's own page (development) ─────────────────────────────
 // What a person would do in Google: list, add, change and delete events on the sample calendar.
 
-const sampleEventSchema = z.object({ summary: z.string().trim().max(300).optional(), description: z.string().max(8000).optional(), start: z.string().max(40), end: z.string().max(40), allDay: z.boolean().default(false) }).strict();
+const sampleEventSchema = z.object({ summary: z.string().trim().max(300).optional(), description: z.string().max(8000).optional(), start: z.string().max(40), end: z.string().max(40), allDay: z.boolean().default(false), calendarId: z.string().max(120).optional() }).strict();
 async function sampleAccount(ctx: PlatformAuthContext) {
   const acct = await requireOwnAccount(ctx);
   if (acct.mode !== "sample") throw conflict("google_calendar_not_sample", "This is a real Google Calendar: change it in Google.");
   return acct;
 }
+/** The sample's calendars, as Google lists them (the first, from before calendars were split per type, included). */
+function sampleCalendars(acct: Obj) {
+  const out = Object.values(object(acct.calendars)).map(object).map(c => ({ id: text(c.id), name: text(c.name) })).filter(c => c.id);
+  if (text(acct.calendarId) && !out.some(c => c.id === text(acct.calendarId))) out.push({ id: text(acct.calendarId), name: text(acct.calendarName) });
+  return out;
+}
 export async function listSampleEvents(ctx: PlatformAuthContext) {
-  const acct = await sampleAccount(ctx);
-  return { events: (await sampleRows(ctx.orgId, text(acct.id))).filter(r => r.status !== "cancelled").map(r => { const { revision: _r, seq: _s, ...e } = r; return { ...e, id: text(r.id).slice(text(acct.id).length + 1) } as Obj; })
+  const acct = await sampleAccount(ctx), calendars = sampleCalendars(acct), legacy = `sample_${text(acct.id)}`;
+  return { calendars, events: (await sampleRows(ctx.orgId, text(acct.id))).filter(r => r.status !== "cancelled" && calendars.some(c => c.id === (text(r.calendarId) || legacy))).map(r => { const { revision: _r, seq: _s, ...e } = r; return { ...e, calendarId: text(r.calendarId) || legacy, id: text(r.id).slice(text(acct.id).length + 1) } as Obj; })
     .sort((a, b) => text(object(a.start).dateTime || object(a.start).date).localeCompare(text(object(b.start).dateTime || object(b.start).date))) };
+}
+async function sampleEventCalendar(ctx: PlatformAuthContext, acct: Obj, eventId: string) {
+  const row = await read(ctx.orgId, SAMPLE_KIND, `${text(acct.id)}:${eventId}`);
+  if (!row) throw notFound("google_calendar_sample_event", "That event is not in the sample calendar.");
+  return text(row.calendarId) || `sample_${text(acct.id)}`;
 }
 export async function saveSampleEvent(ctx: PlatformAuthContext, eventId: string, raw: unknown) {
   const acct = await sampleAccount(ctx), input = sampleEventSchema.parse(raw ?? {});
-  const client = sampleClient(ctx.orgId, acct);
+  const client = sampleClient(ctx.orgId, acct), calendars = sampleCalendars(acct);
   const times = input.allDay ? { start: { date: input.start.slice(0, 10) }, end: { date: input.end.slice(0, 10) } } : { start: { dateTime: new Date(input.start).toISOString() }, end: { dateTime: new Date(input.end).toISOString() } };
   if (!input.allDay && !(Date.parse(input.end) > Date.parse(input.start))) throw badRequest("google_calendar_sample_time", "The end must be after the start.");
   const body = { ...(input.summary !== undefined ? { summary: input.summary } : {}), ...(input.description !== undefined ? { description: input.description } : {}), ...times };
-  const event = eventId ? await client.patch(text(acct.calendarId), eventId, body) : await client.insert(text(acct.calendarId), body);
+  let event: GoogleEvent;
+  if (eventId) event = await client.patch(await sampleEventCalendar(ctx, acct, eventId), eventId, body);
+  else {
+    const calendarId = text(input.calendarId) || text(object(object(acct.calendars).other).id) || calendars[0]?.id || "";
+    if (!calendars.some(c => c.id === calendarId)) throw badRequest("google_calendar_sample_calendar", "Choose one of the sample's calendars.");
+    event = await client.insert(calendarId, body);
+  }
   await saveAccountPatch(ctx.orgId, text(acct.id), { nextSyncAt: now() });
   return { event };
 }
 export async function deleteSampleEvent(ctx: PlatformAuthContext, eventId: string) {
   const acct = await sampleAccount(ctx);
-  await sampleClient(ctx.orgId, acct).remove(text(acct.calendarId), eventId);
+  await sampleClient(ctx.orgId, acct).remove(await sampleEventCalendar(ctx, acct, eventId), eventId);
   await saveAccountPatch(ctx.orgId, text(acct.id), { nextSyncAt: now() });
   return { deleted: true };
 }

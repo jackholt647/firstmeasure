@@ -40,6 +40,10 @@ const jobs: Array<{ name: string; interval: number; run: () => Promise<unknown> 
   { name: 'integration-leads', interval: 5000, run: async () => (await import('../integrations/jobs.js')).integrationLeadTick() },
   { name: 'integrations', interval: 5000, run: async () => (await import('../integrations/jobs.js')).integrationTick() },
   { name: 'integration-descriptions', interval: 60000, run: async () => (await import('../integrations/summaries.js')).summaryTick() },
+  // Host adapters with their own lanes (integrations/jobs.ts startIntegrationScheduler runs them outside a cluster).
+  { name: 'google-lsa', interval: 60000, run: async () => (await import('../integrations/google-lsa.js')).googleLsaTick() },
+  { name: 'google-calendar', interval: 30000, run: async () => (await import('../integrations/google-calendar.js')).googleCalendarTick() },
+  { name: 'quickbooks', interval: 30000, run: async () => (await import('../integrations/quickbooks/sync.js')).quickbooksTick() },
   { name: "collaboration-events", interval: 5000, run: async () => { const events=await import("../collaboration/events.js");events.registerCollaborationEvents();await events.drainCollaborationEvents(); } },
   { name: "collaboration-payments", interval: 15000, run: async () => (await import("../collaboration/payments.js")).reconcilePartnerPayments() },
   { name: "collaboration-contacts", interval: 15000, run: async () => (await import("../collaboration/service.js")).repairCollaborationContacts() },
