@@ -12,8 +12,9 @@ import { badRequest, PlatformError } from "../platform/errors.js";
 import {
   CANVASSING_APP, archiveDoor, asObject, branchOf, canConfigureCanvassing, canManageCanvassing, cleanText, listDoors, listTerritories,
   canvassingSettings, parseBbox, patchDoor, promoteDoor, readCanvassingConfig, readDoor, ensureDoor, recordKnock, requireCanvassingAppFlag,
-  saveCanvassingConfig, saveTerritory, teamToday, type KnockInput
+  saveCanvassingConfig, saveTerritory, type KnockInput
 } from "./service.js";
+import { teamToday } from "./team.js";
 import { addToDoorList, createDoorList, doorListAssignees, listDoorLists, patchDoorList, readDoorList, removeDoorListEntry, setDoorListEntry } from "./lists.js";
 
 const objectBodySchema = z.object({}).passthrough();

@@ -18,7 +18,7 @@
  *   data.counts()  data.attention()       live counts and what needs attention, for the People home
  *   data.entityFor(kind, id, name)        the entity the Compensation and Fields panels are given: home, traits, members
  *   data.groupTypeName(id)  data.companyTypeName(id)  data.groupTypeNames()  data.companyTypeNames()  data.companyTypeIds(company | id)
- *   data.wording()  data.allTags()  data.tagUsage(id)  data.typeFlag(id)  data.typeUsage(kind, id)  data.memberRoleWords()
+ *   data.wording()  data.allTags()  data.tagUsage(id)  data.typeFlag(id)  data.typeCanvassing(id)  data.typeUsage(kind, id)  data.memberRoleWords()
  *   data.loadCompanyPermissions(id)
  *   data.departmentNesting()  data.departmentPlace(id)  data.departmentOutline({ departmentIds, branchIds, regionIds })   departments by branch (and region)
  *
@@ -30,7 +30,7 @@
  *   data.saveSubjectDepartments('group' | 'connection', id, departmentIds)
  *   data.saveDepartment(department)  data.archiveDepartment(id)  data.setScopedRole(userId, roleId, departmentId, on)
  *   data.createCompany({ name })  data.saveCompany(id, patch)  data.setCompanyTypes(id, typeIds)  data.archiveCompany(id)
- *   data.saveConfiguration(change)  data.saveTag({ id, name, status })  data.setTypeExternal(id, bool)  data.saveWording({ group, member, company, department })
+ *   data.saveConfiguration(change)  data.saveTag({ id, name, status })  data.setTypeExternal(id, bool)  data.setTypeCanvassing(id, bool)  data.saveWording({ group, member, company, department })
  *   data.savePaymentTerms(id, { basis, net_days })  data.saveCompanyPermissions(id, { access_role_ids, permission_overrides })
  */
 (function(){
@@ -329,6 +329,13 @@
     if (!current) throw new Error(t('gone', 'This no longer exists.'));
     await saveConfiguration({ resource_group_kinds:[{ id:String(id), name:text(current.name, id), ...(text(current.description) ? { description:text(current.description) } : {}), status:text(current.status, 'active'), external_assignment:!!on }] });
   }
+  /* GP-663: groups of a type marked canvassing team are Canvassing's teams; their leads manage them. */
+  const typeCanvassing = (id) => arr(state.configuration.resource_group_kinds).find((entry) => String(entry.id) === String(id))?.canvassing_team === true;
+  async function setTypeCanvassing(id, on){
+    const current = arr(state.configuration.resource_group_kinds).find((entry) => String(entry.id) === String(id)) || state.types.find((type) => type.kind === 'resource_group' && type.id === String(id));
+    if (!current) throw new Error(t('gone', 'This no longer exists.'));
+    await saveConfiguration({ resource_group_kinds:[{ id:String(id), name:text(current.name, id), ...(text(current.description) ? { description:text(current.description) } : {}), status:text(current.status, 'active'), canvassing_team:!!on }] });
+  }
   const typeUsage = (kind, id) => kind === 'resource_group' ? state.groups.filter((entry) => String(entry.kind_id) === String(id)) : state.connections.filter((entry) => companyTypeIds(entry).includes(String(id)));
   /* What the organization calls a group, its members, an outside company and a department. */
   const wording = () => {
@@ -470,7 +477,7 @@
     group, groupMembers, groupDepartments, groupSummary, createGroup, saveGroup, setGroupMembers, archiveGroup, staffing, saveStaffing, saveSubjectDepartments,
     department, departmentMembers, departmentScopedRoles, departmentSummary, saveDepartment, archiveDepartment, setScopedRole,
     company, companyTypeIds, companyContact, companyDepartments, companySummary, linkStatus, linkPill, createCompany, saveCompany, setCompanyTypes, archiveCompany, savePaymentTerms, companyPermissions, saveCompanyPermissions,
-    counts, duplicateRole, saveConfiguration, allTags, saveTag, tagUsage, typeFlag, setTypeExternal, typeUsage, wording, saveWording,
+    counts, duplicateRole, saveConfiguration, allTags, saveTag, tagUsage, typeFlag, setTypeExternal, typeCanvassing, setTypeCanvassing, typeUsage, wording, saveWording,
     departmentPayload, departmentNesting, departmentPlace, departmentOutline, regionOfBranch, loadCompanyPermissions, entityFor, memberRoleWords, attention,
     groupTypeName:(id) => typeName('resource_group', id), companyTypeName:(id) => typeName('organization_connection', id),
     groupTypeNames:() => Object.fromEntries(types('resource_group').map((type) => [type.id, type.name])), companyTypeNames:() => Object.fromEntries(types('organization_connection').map((type) => [type.id, type.name]))

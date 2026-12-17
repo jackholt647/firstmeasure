@@ -300,6 +300,68 @@ test("reps change only their own doors; managers archive doors and draw territor
   assert.deepEqual([repToday.knocks, repToday.doors, repToday.conversations, repToday.appointments], [2, 1, 1, 0]);
 });
 
+test("the Team list is every rep, at zero until they knock, by team, and a manager sees only their teams (GP-663)", async () => {
+  const owner = createSessionClient();
+  const { orgId } = await register(owner);
+  const base = `/v1/canvassing/organizations/${orgId}`;
+  const quiet = await createRep(owner, orgId, "quiet", ["canvasser"]);
+  const busy = await createRep(owner, orgId, "busy", ["canvasser"]);
+  const south = await createRep(owner, orgId, "south", ["canvasser"]);
+  const office = await createRep(owner, orgId, "office", ["viewer"]);
+  const director = await createRep(owner, orgId, "director", ["manager"]);
+  const north = await createRep(owner, orgId, "northlead", ["manager"]);
+  const southLead = await createRep(owner, orgId, "southlead", ["manager"]);
+  await busy.client.request("POST", `${base}/knocks`, knockBody({ outcome_id: "follow_up" }));
+  await office.client.request("POST", `${base}/knocks`, knockBody({ door: { lat: 47.63, lng: -122.3, address: "1 Office Way" } }));
+
+  // No teams yet: every canvasser is listed, the quiet one at zero; whoever knocked is listed too; nobody else.
+  const flat = await owner.request("GET", `${base}/team`);
+  assert.equal(flat.scope, "all");
+  assert.deepEqual(flat.teams, []);
+  const ids = flat.people.map((person: any) => person.user_id);
+  assert.deepEqual(new Set(ids), new Set([quiet.userId, busy.userId, south.userId, office.userId]));
+  assert.equal(ids[0], busy.userId, "most knocks first");
+  assert.deepEqual(flat.people.find((person: any) => person.user_id === quiet.userId), {
+    user_id: quiet.userId, name: "Rep quiet", knocks: 0, doors: 0, conversations: 0, appointments: 0, last_knock_at: "", team_ids: []
+  });
+
+  // Teams are ordinary groups whose type is marked a canvassing team; leads manage them. The director leads a team of
+  // the two managers, each of whom leads a team of reps: three levels, with no group inside another.
+  const storage = await import("../workforce/storage.js");
+  const { revision } = await storage.readWorkforceDefinitions(orgId);
+  await storage.saveWorkforceConfiguration(orgId, { expected_revision: revision || 1, resource_group_kinds: [{ id: "canvassing_team", name: "Canvassing team", canvassing_team: true }] });
+  const team = async (name: string, lead: string, members: string[]) => (await storage.createResourceGroup(orgId, {
+    name, kind_id: "canvassing_team", members: [{ user_id: lead, is_lead: true }, ...members.map((user_id) => ({ user_id }))]
+  })).id as string;
+  const managers = await team("Managers", director.userId, [north.userId, southLead.userId]);
+  const northTeam = await team("North", north.userId, [quiet.userId, busy.userId]);
+  const southTeam = await team("South", southLead.userId, [south.userId]);
+  await storage.createResourceGroup(orgId, { name: "Roofers", kind_id: "crew", members: [{ user_id: office.userId, is_lead: true }, { user_id: quiet.userId }] });
+
+  const all = await owner.request("GET", `${base}/team`);
+  assert.equal(all.scope, "all", "an administrator who leads no team sees everyone");
+  assert.deepEqual(all.teams.map((entry: any) => [entry.name, entry.depth]), [["Managers", 0], ["North", 1], ["South", 1]]);
+  assert.deepEqual(all.teams.find((entry: any) => entry.id === northTeam).parent_team_ids, [managers]);
+  assert.deepEqual(all.people.find((person: any) => person.user_id === quiet.userId).team_ids, [northTeam], "a crew is not a canvassing team");
+
+  const northView = await north.client.request("GET", `${base}/team`);
+  assert.equal(northView.scope, "teams");
+  assert.deepEqual(northView.teams.map((entry: any) => [entry.id, entry.depth]), [[northTeam, 0]]);
+  assert.deepEqual(new Set(northView.people.map((person: any) => person.user_id)), new Set([quiet.userId, busy.userId]));
+  assert.equal(northView.names[office.userId], "Rep office", "names of everyone who knocked, so doors say who knocked them");
+
+  const directorView = await director.client.request("GET", `${base}/team`);
+  assert.equal(directorView.scope, "teams");
+  assert.deepEqual(directorView.teams.map((entry: any) => entry.id), [managers, northTeam, southTeam]);
+  assert.deepEqual(new Set(directorView.people.map((person: any) => person.user_id)),
+    new Set([north.userId, southLead.userId, quiet.userId, busy.userId, south.userId]), "everyone under them, and nobody outside a team");
+
+  const repView = await quiet.client.request("GET", `${base}/team`);
+  assert.equal(repView.scope, "self");
+  assert.deepEqual(repView.people.map((person: any) => person.user_id), [quiet.userId], "a rep sees only their own counts");
+  assert.deepEqual(repView.teams, []);
+});
+
 test("outcomes are data: a branch's own list, never removing one knocks use", async () => {
   const client = createSessionClient();
   const { orgId } = await register(client);
