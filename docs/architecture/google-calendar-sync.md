@@ -14,10 +14,12 @@ writers.
   company permission is needed, because it only shows them what they can already see and changes only what they can
   already change. A person chooses **Events I'm on** (default) or, if they may see the schedule
   (`manage_schedule|manage_projects|view_projects`), **Every event I can see** (with the calendar's department rule).
-- **Its own calendar.** On sign-in FirstMate makes a calendar named after the company (`<Company> (FirstMate)`) in the
-  person's Google account. The scope is `calendar.app.created`: FirstMate can see and change only calendars it made,
-  never the person's other calendars. Disconnecting forgets the tokens; the calendar stays in Google until they
-  delete it there. Reconnecting reuses it if Google still has it.
+- **Its own calendars, one per kind of event.** See "Calendars" below. The scope is `calendar.app.created`: FirstMate
+  can see and change only calendars it made, never the person's other calendars. Disconnecting forgets the tokens;
+  the calendars stay in Google until they delete them there. Reconnecting reuses those Google still has.
+- **Straight away.** Connecting (the sign-in completing, or a sample) starts the first sync at once in the background
+  (`syncSoon`, pass after pass until nothing is left), and so does a settings change. While a sync runs the account
+  carries `syncing: { since, done, total }`; Settings shows it as a progress bar and refreshes every two seconds.
 - **Out.** Every event in range (a week back to a year ahead) that the person is on (directly, through
   `assigned_user_ids`, or through an active group they are a member of) is written as a Google event that wraps ours:
   the title, time and notes (`description`/`notes`) are the editable part; the location is the project's address; the
@@ -30,18 +32,33 @@ writers.
   `withChangeSource({ kind: "person", tool: "google_calendar" })`. Permissions, department rules, locks, overlap and
   roster checks, project history, confirmations and notifications therefore apply exactly as for a change made in
   FirstMate. Location and the text below the line are ours and are rewritten on the next push.
-- **Made in Google.** An event added to the calendar in Google becomes a floating calendar event assigned to the
-  person (`source: "google_calendar"`), and is then wrapped like any other. Repeating Google events are not brought in.
+- **Made in Google.** An event added to one of the calendars in Google becomes a floating calendar event assigned to
+  the person (`source: "google_calendar"`) of that calendar's event type (a plain one when the type will not take it,
+  or for a layer or Other events), and is then wrapped like any other. Repeating Google events are not brought in.
 - **Deleted in Google.** One that was made in Google is cancelled here. One of ours only leaves that calendar (its link
   is marked `removed_in_google` and it is not put back); the job stays on the schedule.
 - **Deleted, cancelled, unscheduled or unassigned here** removes it from Google. An event that only ages out of the
   range stays in Google as it was.
 
+## Calendars
+
+Every event type of the organization (the default types, Sales Appointment, Project Work, Material Delivery and the
+rest, plus the types in the branch's scheduling settings, labelled as the terminology system labels them), every
+schedule layer of planned actions (Sales actions, Marketing) and **Other events** (no known type) is a group with a
+Google calendar of its own, named `<Company> · <Group>` (`calendarGroups`, `groupOf`). The connection keeps
+`calendars: { <group>: { id, name } }`, a sync token per calendar (`syncTokens`) and, on each link, the calendar the
+event is on. A group is on unless the person turned it off (`groups: { "type:project_work": false }`), except a
+layer whose library default is off. The first sync makes a calendar for each group that is on; turning a group off
+deletes its calendar in Google with the events on it (the schedule keeps them); a renamed type renames its calendar.
+An event whose type changes moves to the other calendar. A connection from before calendars were split per type keeps
+its one calendar as Other events (renamed) and its typed events move out to their own calendars on the next sync.
+
 ## What to share
 
 Planned actions (scheduled texts, emails, to-dos and posts; [schedule events](schedule-events.md), "Action events
 and layers") belong to a schedule layer. A connection has one switch per layer, chosen when connecting and changed
-later in Settings › Connections, kept on the connection as `layers` (`{ sales: true, marketing: false }`). A layer
+later in Settings › Connections, kept on the connection with the other calendars as `groups` (`layer:sales`; the
+older `layers` map is still read and returned). A layer
 the person never chose uses its config library default, `google_calendar` on the `schedule_layer` entry: `follow`
 shares it by the connection's own choice, `off` keeps it out. Marketing is `off`; sales actions `follow`.
 
@@ -61,7 +78,9 @@ and nothing in.
 
 ## Running it
 
-- The worker lane `google-calendar` (`startIntegrationScheduler` in `integrations/jobs.ts`) runs every 30 s and syncs
+- The worker lane `google-calendar` (the platform worker's job list in `src/platform_worker.ts` on clustered hosts,
+  `startIntegrationScheduler` in `integrations/jobs.ts` otherwise; until 2026-12-17 the worker list lacked it, so on dev
+  only Sync now ever ran) runs every 30 s and syncs
   up to five due accounts; each syncs every two minutes, sooner after **Sync now**, a settings change or a full write
   budget (150 Google writes per pass). Failures back off exponentially up to six hours. With the switch off an account
   waits and carries on when it is turned on again.
