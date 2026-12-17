@@ -475,7 +475,11 @@ was there before it. `GET /v1/crm/organizations/:orgId/config/:kind/versions` an
   (full, one line, grouped): most leads first, ties by label, "Other" and "No source" by their count like any other;
   only "+N more" is always last (Jack, 2026-12-15). Sources never make the widget scroll
   (Jack, 2026-12-15); while they do not fit the height of the row band they sit in (the lowest board or stack drawn
-  beside them, in any level of that row, never only their own level's estimate; Jack, 2026-12-15), in this order:
+  beside them, in any level of that row, never only their own level's estimate; Jack, 2026-12-15), in this order. Only
+  the sources in the column count against it: a source (or a route's "+N more" group) placed by hand under a stage is
+  its own slot, its route's sources follow it there, and it folds only in its own room, down to the band's bottom less
+  the boards stacked under it (Jack, 2026-12-17: a placed group's sources once counted against the column and kept
+  both folded):
   1. each goes to one line (icon, label, count; 28 px);
   2. the largest stay one per row at the top and the rest are grouped by where they go (same `to`, routed or by default alike) at
      the bottom, one row and one arrow each, read "+3 more → First call" (always "+N more" first, never a source's name; muted and dotted, a stacked icon, the lead total on the right);
