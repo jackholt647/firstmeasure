@@ -112,12 +112,33 @@ organization switch (`canvassing.app`). Writes need CSRF. The branch is `branch_
 | `POST /doors/:id/promote` | app | the door becomes a lead through `receiveLead` (one lead per door; again answers the same project, `duplicate: true`) |
 | `GET /territories` | app | `{ territories }` (the branch's active ones; `status=all` for managers) |
 | `POST /territories`, `PATCH /territories/:id`, `DELETE /territories/:id` | `manage_canvassing` | `{ name, kind, color, polygon: [[lat,lng],...], assignee_refs, starts_on, ends_on }`; `assignee_refs` are assignee keys `type:id` (`organization_user:<id>`), or `{ type, id }`, answered as keys |
-| `GET /team?since=` | app | `{ since, people: [{ user_id, name, knocks, doors, conversations, appointments, last_knock_at }] }` since `since` (default: today, UTC), for filters and the today strip |
+| `GET /team?since=` | app | `{ since, scope, people: [{ user_id, name, knocks, doors, conversations, appointments, last_knock_at, team_ids, invited? }], teams: [{ id, name, lead_user_ids, member_user_ids, parent_team_ids, depth }], names }` since `since` (default: today, UTC): every rep the caller may see, zeros included ([The team](#the-team)); `names` names everyone who knocked, for doors |
 
 The server owns `project_id`, `knock_count`, `outcome_*`, `created_by` and `revision`; a body that sends them is
 ignored. No route takes an actor, organization or role from the body. There is no geocoding route: the browser
 uses Google's geocoder (the Maps JavaScript API the portal already loads). The canvassing user writer is gone:
 people are added in People, and the Canvasser persona gives them the app.
+
+## The team
+
+`canvassing/team.ts` (GP-663). There is no canvassing list of people or teams: both come from the assignee base
+([assignee base](assignee-base.md)).
+
+- **Reps.** Everyone in the branch who holds the Canvasser access role (active or invited), every member of a
+  canvassing team in the branch, and anyone who knocked in the branch in the period. Reps who have not knocked are
+  listed at zero, so a manager sees who is not out.
+- **Teams.** A canvassing team is an ordinary group of users whose group type is marked **Canvassing team**
+  (`canvassing_team: true` on the type, a switch in People › group types). Its members are reps; its leads
+  (`is_lead`) manage it.
+- **Hierarchy without nesting.** Groups never nest. A team sits under the teams its leads are members of: a director
+  leads a team of managers, each manager leads a team of reps, to any depth. `teams` comes in tree order with
+  `depth` and `parent_team_ids` among the teams the caller sees.
+- **Who sees what** (`scope`, decided on the server): `manage_canvassing` and leading no canvassing team in the
+  branch, or `manage_company_settings` as well: everyone (`all`). `manage_canvassing` and leading one or more
+  teams: those teams and every team led by someone in them, and only the reps in them (`teams`). Anyone else: only
+  their own counts (`self`); `names` still names who knocked, so doors keep saying who knocked them.
+- **The pane.** One team or none is one list (titled with the team's name when there is one); two or more are
+  broken down by team in tree order, indented by depth, each with its reps and knocks, then anyone not on a team.
 
 ## Appointments at the door
 
@@ -309,8 +330,8 @@ everything floats over it.
 - **Desktop:** a glass tray on the left with tabs. **Doors** shows the person's numbers today, the outcomes as
   coloured chips with how many doors in view have each (a legend that filters: pick one or more), pills for rep,
   territory, when and revisit due, and the doors in view grouped by outcome. **Lists** shows door-knocking lists with
-  their progress (a manager sees the team's too). **Team** (managers) shows each rep's knocks, talks and
-  appointments today, in 7 or 30 days (`GET /team?since=`); a rep shows their doors. Map controls float on the
+  their progress (a manager sees the team's too). **Team** (managers) shows every rep they see, zeros included, with knocks, talks and
+  appointments today, in 7 or 30 days (`GET /team?since=`), by team when there are two or more ([The team](#the-team)); a rep shows their doors. Map controls float on the
   right; a door, territories and settings slide in as a glass panel on the right.
 - **Phone:** the full-screen map with floating buttons and today's strip; the same content opens in bottom sheets
   (window manager `mobileSheet`).

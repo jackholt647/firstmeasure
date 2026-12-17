@@ -106,7 +106,7 @@
       rows:() => data.types(kind).map((entry) => {
         const used = data.typeUsage(kind, entry.id).length;
         return { id:entry.id, name:entry.name, tooltip:entry.description, open:true, count:used, countTip:t('type_usage_tip', 'How many have this type'),
-          chips:forGroups ? [...(entry.member_role_ids || []).map((roleId) => ({ label:data.role(roleId)?.name || roleId, tone:'role' })), ...(data.typeFlag(entry.id) ? [{ label:t('open_to_partners', 'Open to partners'), tone:'group' }] : [])] : [],
+          chips:forGroups ? [...(entry.member_role_ids || []).map((roleId) => ({ label:data.role(roleId)?.name || roleId, tone:'role' })), ...(data.typeFlag(entry.id) ? [{ label:t('open_to_partners', 'Open to partners'), tone:'group' }] : []), ...(data.typeCanvassing(entry.id) ? [{ label:t('canvassing_team', 'Canvassing team'), tone:'group' }] : [])] : [],
           actions:can.settings ? [{ id:'archive', needs:(forGroups ? 'groups.edit' : 'companies.edit'), icon:'fa-box-archive', label:t('archive', 'Archive'), tone:'danger', disabled:used > 0, tooltip:used ? t('type_in_use', 'In use: it cannot be archived') : '' }] : [] };
       }),
       onOpen:(row) => type({ kind, id:row.id }),
@@ -122,7 +122,7 @@
     const can = data.can;
     const current = () => data.state.types.find((entry) => entry.kind === kind && entry.id === id);
     if (!current()) return null;
-    const baseline = () => ({ name:current().name || '', description:current().description || '', roleIds:[...(current().member_role_ids || [])], external:forGroups ? data.typeFlag(id) : false });
+    const baseline = () => ({ name:current().name || '', description:current().description || '', roleIds:[...(current().member_role_ids || [])], external:forGroups ? data.typeFlag(id) : false, canvassing:forGroups ? data.typeCanvassing(id) : false });
     let base = baseline();
     const draft = JSON.parse(JSON.stringify(base));
     let editing = false;
@@ -131,6 +131,7 @@
       modal.setDirty('identity', draft.name.trim() !== base.name.trim() || draft.description.trim() !== base.description.trim());
       modal.setDirty('roles', !same(sorted(draft.roleIds), sorted(base.roleIds)));
       modal.setDirty('external', draft.external !== base.external);
+      modal.setDirty('canvassing', draft.canvassing !== base.canvassing);
     };
     function drawSummary(host){
       const model = {
@@ -138,7 +139,7 @@
         sections:forGroups ? [{ id:'roles', title:t('roles_on_joining', 'Roles on joining'), icon:kit.ICONS.role, tooltip:t('roles_on_joining_tip', 'A user gets these roles when they join a group of this type. Nothing is removed when they leave, and people who are already members are not changed.'), chips:draft.roleIds.map((roleId) => ({ label:data.role(roleId)?.name || roleId, tone:'role' })), empty:t('none', 'None'), action:data.allows('groups.type_roles') ? { id:'roles', label:t('change_roles_on_joining', 'Change roles on joining') } : null }] : []
       };
       host.innerHTML = kit.summary(model, 'panel', { editAction:data.allows(forGroups ? 'groups.edit' : 'companies.edit') && !editing ? t('edit_role_identity', 'Edit name and description') : '' })
-        + (forGroups ? `<div class="pp-sum-extra"><label class="pp-sum-switch"><i class="fas fa-handshake" aria-hidden="true"></i><span>${esc(t('open_to_partners', 'Open to partners'))}</span>${kit.info(t('open_to_partners_tip', 'Connected organizations, or the teams they expose, can be given work meant for a group of this type.'))}<button type="button" class="pp-switch" role="switch" data-type-external aria-checked="${draft.external}" aria-label="${esc(t('open_to_partners', 'Open to partners'))}" ${data.allows('groups.edit') ? '' : 'disabled'}></button></label>${draft.external && window.Portal?.tabs?.activateTab ? `<button type="button" class="pp-btn quiet" data-type-partners style="justify-self:start;height:28px;padding:0 8px;font-size:12px"><i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i>${esc(t('partners', 'Partners'))}</button>` : ''}</div>` : '');
+        + (forGroups ? `<div class="pp-sum-extra"><label class="pp-sum-switch"><i class="fas fa-handshake" aria-hidden="true"></i><span>${esc(t('open_to_partners', 'Open to partners'))}</span>${kit.info(t('open_to_partners_tip', 'Connected organizations, or the teams they expose, can be given work meant for a group of this type.'))}<button type="button" class="pp-switch" role="switch" data-type-external aria-checked="${draft.external}" aria-label="${esc(t('open_to_partners', 'Open to partners'))}" ${data.allows('groups.edit') ? '' : 'disabled'}></button></label>${draft.external && window.Portal?.tabs?.activateTab ? `<button type="button" class="pp-btn quiet" data-type-partners style="justify-self:start;height:28px;padding:0 8px;font-size:12px"><i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i>${esc(t('partners', 'Partners'))}</button>` : ''}<label class="pp-sum-switch"><i class="fas fa-door-open" aria-hidden="true"></i><span>${esc(t('canvassing_team', 'Canvassing team'))}</span>${kit.info(t('canvassing_team_tip', 'Groups of this type are teams in Canvassing: their members are reps, and their leads see the team, and the teams led by its members, in Canvassing’s Team list.'))}<button type="button" class="pp-switch" role="switch" data-type-canvassing aria-checked="${draft.canvassing}" aria-label="${esc(t('canvassing_team', 'Canvassing team'))}" ${data.allows('groups.edit') ? '' : 'disabled'}></button></label></div>` : '');
       if (editing) pageKit.identity(host, [{ id:'name', value:draft.name, placeholder:t('name', 'Name') }, { id:'description', type:'textarea', value:draft.description, placeholder:t('description', 'Description') }]);
     }
     const entity = data.entityFor(forGroups ? 'resource_group_kind' : 'organization_connection_type', id, current().name);
@@ -167,6 +168,7 @@
         if (draft.name.trim() !== base.name.trim() || draft.description.trim() !== base.description.trim()) await data.saveType({ kind, id, name:draft.name, description:draft.description });
         if (!same(sorted(draft.roleIds), sorted(base.roleIds))) await data.setTypeMemberRoles(id, draft.roleIds);
         if (draft.external !== base.external) await data.setTypeExternal(id, draft.external);
+        if (draft.canvassing !== base.canvassing) await data.setTypeCanvassing(id, draft.canvassing);
         base = baseline();
         Object.assign(draft, JSON.parse(JSON.stringify(base)));
         editing = false;
@@ -183,6 +185,8 @@
       if (event.target.closest('[data-people-identity]')) { editing = true; modal.refreshSummary(); summaryHost.querySelector('[data-identity="name"]')?.focus(); return; }
       const flag = event.target.closest('[data-type-external]');
       if (flag && !flag.disabled) { draft.external = !draft.external; modal.refreshSummary(); sync(); summaryHost.querySelector('[data-type-external]')?.focus(); return; }
+      const canvassing = event.target.closest('[data-type-canvassing]');
+      if (canvassing && !canvassing.disabled) { draft.canvassing = !draft.canvassing; modal.refreshSummary(); sync(); summaryHost.querySelector('[data-type-canvassing]')?.focus(); return; }
       if (event.target.closest('[data-type-partners]')) { window.__fmPartnerAssignmentKind = id; modal.close().then((closed) => { if (closed) window.Portal.tabs.activateTab('partners'); }); return; }
       const button = event.target.closest('[data-people-section-action="roles"]');
       if (button) pageKit.checkMenu(button, { label:t('roles_on_joining', 'Roles on joining'), items:data.activeRoles().map((role) => ({ id:role.id, label:role.name || role.id, tooltip:role.description })), selected:draft.roleIds, onChange(next){ draft.roleIds = next; modal.refreshSummary(); sync(); }, refocus:() => summaryHost.querySelector('[data-people-section-action="roles"]')?.focus() });

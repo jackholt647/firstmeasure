@@ -21,7 +21,7 @@ import {
   CANVASSING_OUTCOMES_ID, CANVASSING_OUTCOMES_KIND, canvassingOutcomeListSchema, canvassingOutcomesSchema, sortOutcomes, type CanvassingOutcome
 } from "./outcomes.js";
 import {
-  canvassingStore, doorsAtPlace, importRecorded, insertDoor, insertKnock, insertTerritory, knockByIdempotencyKey, knockCountsByUser,
+  canvassingStore, doorsAtPlace, importRecorded, insertDoor, insertKnock, insertTerritory, knockByIdempotencyKey,
   knocksForDoor, listTerritoryRows, pendingListEntriesForDoor, queryDoorRows, readDoorRow, readTerritoryRow, recordImport, setDoorListEntryState,
   updateDoor, updateTerritory, type Door, type DoorListEntry, type DoorQuery, type Knock, type Territory
 } from "./store.js";
@@ -695,26 +695,7 @@ export async function saveTerritory(ctx: PlatformAuthContext, branchId: string, 
   return { territory: publicTerritory(next) };
 }
 
-// --- Team -----------------------------------------------------------------------------------------------------------
-
-/** Per person since `since`: knocks, doors, conversations (outcomes with `contact`), appointments, and their last knock. */
-export async function teamToday(ctx: PlatformAuthContext, branchId: string, since: string) {
-  const config = await requireCanvassing(ctx.orgId, branchId);
-  const contact = new Set(config.outcomes.filter((outcome) => outcome.contact).map((outcome) => outcome.id));
-  const appointment = new Set(config.outcomes.filter((outcome) => outcome.appointment).map((outcome) => outcome.id));
-  const rows = await knockCountsByUser(ctx.orgId, branchId, since);
-  const { readDocument: read } = await import("../platform/storage.js");
-  const people = [];
-  for (const row of rows) {
-    const user = await read(ctx.orgId, "users", row.user_id).catch(() => null);
-    const count = (ids: Set<string>) => Object.entries(row.outcomes).reduce((sum, [id, n]) => sum + (ids.has(id) ? n : 0), 0);
-    people.push({
-      user_id: row.user_id, name: cleanText(asObject(user?.data).name || asObject(user?.data).email), knocks: row.knocks, doors: row.doors,
-      conversations: count(contact), appointments: count(appointment), last_knock_at: row.last_at
-    });
-  }
-  return { since, people: people.sort((a, b) => b.knocks - a.knocks) };
-}
+// --- Team: canvassing/team.ts (GP-663) ----------------------------------------------------------------------------
 
 // --- Realtime and events ------------------------------------------------------------------------------------------
 

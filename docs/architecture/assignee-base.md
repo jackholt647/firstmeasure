@@ -462,7 +462,10 @@ Divisions are gone: above departments are branches and flat regions
 ([branches](branches.md)). One structure still nests: labor's units
 (`assignee_units`, `parent_unit_id`) inside an assignee. A unit is capacity
 inside one assignee, never a group of its own, has no members, types or
-permissions, and nests only to describe how capacity is divided. Whether it
+permissions, and nests only to describe how capacity is divided. A reporting line
+is not nesting either: Canvassing's team hierarchy (GP-663) runs through who
+leads a group, a lead of one team being a member of another
+([canvassing](canvassing.md#the-team)). Whether it
 becomes a count on the assignee is a decision for labor.
 
 **Hourly and salary entered twice.** An hourly rate or a salary can be put on a

@@ -129,7 +129,7 @@
       shown: true, unsubscribe: null, unroute: null, destroyed: false, mapType: 'roadmap', drawing: null,
       lists: [], listsLoaded: false, dl: null, dlOpening: '', dlSeq: 0, dlBusy: false, started: false, ready: null,
       tab: 'doors', trayOpen: readStore(TRAY_KEY, true) !== false, collapsed: new Set(readStore(GROUPS_KEY, [])),
-      teamSince: 'today', teamRows: null, teamLoading: false, teamSeq: 0, allLists: null, assigneeNames: null,
+      teamSince: 'today', teamRows: null, teamTeams: [], teamScope: 'all', teamLoading: false, teamSeq: 0, allLists: null, assigneeNames: null,
       hotId: '', cameraTimer: 0, draft: null
     };
     S.hiddenTerritories = new Set((readStore(`${HIDDEN_TERRITORIES_KEY}:${S.org}:${S.branch}`, []) || []).map(String));
@@ -408,12 +408,14 @@
       }
     }
 
+    /* GP-663: the reps this person sees (the roster, zeros included) plus the names of everyone who knocked, for doors. */
+    function setTodayTeam(result){
+      S.team = Array.isArray(result?.people) ? result.people : [];
+      const names = result?.names && typeof result.names === 'object' ? result.names : {};
+      S.people = new Map([...Object.entries(names).map(([id, name]) => [String(id), { user_id: id, name }]), ...S.team.map((person) => [String(person.user_id), person])]);
+    }
     async function loadTeam(){
-      try {
-        const result = await api.team.list(S.org, { branchId: S.branch });
-        S.team = Array.isArray(result?.people) ? result.people : [];
-        S.people = new Map(S.team.map((person) => [String(person.user_id), person]));
-      } catch { S.team = []; }
+      try { setTodayTeam(await api.team.list(S.org, { branchId: S.branch })); } catch { S.team = []; }
     }
 
     async function loadTerritories(){
@@ -1364,7 +1366,7 @@
     }
     function patchListsPanel(){ renderListsPanes(); }
 
-    /* ---------- Team (managers): who knocked how much, today, this week or this month ---------- */
+    /* ---------- Team (managers): every rep they see, with what each knocked today, this week or this month (GP-663) ---------- */
     async function loadTeamPane(){
       if (!S.you.can_manage || S.destroyed) return;
       const seq = ++S.teamSeq;
@@ -1374,7 +1376,9 @@
         const result = await api.team.list(S.org, { branchId: S.branch, since: sinceDate(S.teamSince) });
         if (S.destroyed || seq !== S.teamSeq) return;
         S.teamRows = Array.isArray(result?.people) ? result.people : [];
-        if (S.teamSince === 'today') { S.team = S.teamRows; S.people = new Map(S.team.map((person) => [String(person.user_id), person])); renderFilters(); }
+        S.teamTeams = Array.isArray(result?.teams) ? result.teams : [];
+        S.teamScope = result?.scope || 'all';
+        if (S.teamSince === 'today') { setTodayTeam(result); renderFilters(); }
       } catch (error) {
         if (seq === S.teamSeq) toast(L('ui_team_failed', 'The team could not load'), error.message, false);
       } finally {
@@ -1397,22 +1401,40 @@
       let html = `<div class="cv-team-head" data-key="head"><div class="cv-seg">${seg}</div>${S.teamLoading ? icon('fa-circle-notch fa-spin') : ''}</div>`
         + `<div class="cv-today cv-team-totals" data-key="totals">${stat('doors', totals.knocks, L('ui_today_doors', 'Knocks'), 'fa-door-closed')}${stat('conversations', totals.conversations, L('m_3b98e0aa5ece6e', 'Talks'), 'fa-comments')}${stat('appointments', totals.appointments, L('m_b8bf208aedd013', 'Appts'), 'fa-calendar-check')}</div>`;
       if (!rows.length) {
-        html += S.teamRows == null ? '' : `<div class="cv-empty" data-key="empty"><span class="cv-empty-icon">${icon('fa-users')}</span><strong>${esc(L('ui_team_none', 'No knocks yet'))}</strong><span>${esc(L('ui_team_none_detail', 'Each rep shows here with their knocks, talks and appointments once they start.'))}</span></div>`;
+        html += S.teamRows == null ? '' : `<div class="cv-empty" data-key="empty"><span class="cv-empty-icon">${icon('fa-users')}</span><strong>${esc(L('ui_team_no_reps', 'No reps yet'))}</strong><span>${esc(L('ui_team_no_reps_detail', 'Everyone with the Canvasser role shows here, at zero until they knock. Give people the role in People.'))}</span></div>`;
       } else {
-        html += `<div class="cv-section-title" data-key="t:reps">${esc(L('ui_team_reps', 'Reps'))}<span>${esc(L('ui_team_hint', 'Click a rep to see their doors'))}</span></div>`;
-        html += rows.map((row) => {
+        const repHtml = (row, team) => {
           const id = String(row.user_id);
           const on = S.filters.user === id;
-          const share = (Number(row.knocks) || 0) / max;
-          const rate = row.knocks ? Math.round((Number(row.conversations) || 0) / row.knocks * 100) : 0;
-          return `<button type="button" class="cv-rep${on ? ' is-on' : ''}" data-key="r:${esc(id)}" data-cv-rep="${esc(id)}" style="--avatar:${avatarColor(id)}">
+          const knocks = Number(row.knocks) || 0;
+          const share = knocks / max;
+          const rate = knocks ? Math.round((Number(row.conversations) || 0) / knocks * 100) : 0;
+          const meta = row.last_knock_at ? ago(row.last_knock_at) : row.invited ? L('ui_rep_invited', 'Invited') : L('ui_rep_no_knocks', 'No knocks');
+          return `<button type="button" class="cv-rep${on ? ' is-on' : ''}${knocks ? '' : ' is-idle'}" data-key="r:${esc(team)}:${esc(id)}" data-cv-rep="${esc(id)}" style="--avatar:${avatarColor(id)}">
             <span class="cv-avatar">${esc(initials(row.name))}</span>
-            <span class="cv-rep-main"><span class="cv-rep-top"><strong>${esc(row.name || id)}</strong><span class="cv-meta">${esc(row.last_knock_at ? ago(row.last_knock_at) : '')}</span></span>
+            <span class="cv-rep-main"><span class="cv-rep-top"><strong>${esc(row.name || id)}</strong><span class="cv-meta">${esc(meta)}</span></span>
               <span class="cv-rep-bar" aria-hidden="true"><span style="--p:${share.toFixed(3)}"></span></span>
-              <span class="cv-rep-nums"><span><b>${Number(row.knocks) || 0}</b> ${esc(L('ui_rep_knocks', 'knocks'))}</span><span><b>${Number(row.conversations) || 0}</b> ${esc(L('ui_rep_talks', 'talks'))}</span><span><b>${Number(row.appointments) || 0}</b> ${esc(L('ui_rep_appts', 'appts'))}</span><span class="cv-rep-rate">${esc(L('ui_rep_rate', '{rate}% talk', { rate }))}</span></span>
+              <span class="cv-rep-nums"><span><b>${knocks}</b> ${esc(L('ui_rep_knocks', 'knocks'))}</span><span><b>${Number(row.conversations) || 0}</b> ${esc(L('ui_rep_talks', 'talks'))}</span><span><b>${Number(row.appointments) || 0}</b> ${esc(L('ui_rep_appts', 'appts'))}</span><span class="cv-rep-rate">${esc(L('ui_rep_rate', '{rate}% talk', { rate }))}</span></span>
             </span>
           </button>`;
-        }).join('');
+        };
+        const teams = S.teamTeams || [];
+        const hint = `<span>${esc(L('ui_team_hint', 'Click a rep to see their doors'))}</span>`;
+        // GP-663: one team (or none) is one list; two or more are broken down by team, in tree order, indented by depth.
+        if (teams.length < 2) {
+          html += `<div class="cv-section-title" data-key="t:reps">${esc(teams.length === 1 ? teams[0].name : L('ui_team_reps', 'Reps'))}${hint}</div>`;
+          html += rows.map((row) => repHtml(row, 'all')).join('');
+        } else {
+          for (const team of teams) {
+            const members = rows.filter((row) => (row.team_ids || []).includes(team.id));
+            const sum = members.reduce((total, row) => total + (Number(row.knocks) || 0), 0);
+            const depth = Math.min(4, Number(team.depth) || 0);
+            html += `<div class="cv-team-group" data-key="g:${esc(team.id)}" style="--depth:${depth}"><div class="cv-section-title cv-team-title">${esc(team.name)}<span>${esc(L('ui_team_group_count', '{reps} reps · {knocks} knocks', { reps: members.length, knocks: sum }))}</span></div>`
+              + (members.length ? members.map((row) => repHtml(row, team.id)).join('') : `<div class="cv-team-empty">${esc(L('ui_team_group_empty', 'No reps in this team'))}</div>`) + `</div>`;
+          }
+          const loose = rows.filter((row) => !(row.team_ids || []).length);
+          if (loose.length) html += `<div class="cv-team-group" data-key="g:_none" style="--depth:0"><div class="cv-section-title cv-team-title">${esc(L('ui_team_no_team', 'Not on a team'))}<span>${esc(L('ui_team_group_count', '{reps} reps · {knocks} knocks', { reps: loose.length, knocks: loose.reduce((total, row) => total + (Number(row.knocks) || 0), 0) }))}</span></div>${loose.map((row) => repHtml(row, '_none')).join('')}</div>`;
+        }
       }
       patch(host, html);
     }
