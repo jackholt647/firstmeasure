@@ -6,7 +6,7 @@ import type { AccessPolicy, JsonSchema, PublicationContext } from "../platform/p
 import { conflict, forbidden } from "../platform/errors.js";
 import { crmViewStore } from "../crm/views.js";
 import { createScheduleAction } from "../scheduling/actions.js";
-import { assertPlanner, inspectPost, postSchema, assetSchema, checkSchema, requireReadyPost } from "./posts.js";
+import { assertPlanner, inspectPost, postSchema, assetSchema, checkSchema, requireReadyPost, sharePost } from "./posts.js";
 
 const json = (schema: z.ZodTypeAny) => zodToJsonSchema(schema, { $refStrategy: "none" }) as JsonSchema;
 function principal(ctx: PublicationContext) {
@@ -36,6 +36,17 @@ const checked = z.object({
   checks: z.array(checkSchema),
   ready: z.boolean(),
   delivery: z.literal("manual"),
+  connections: z
+    .array(z.object({ channel: z.string(), connected: z.boolean(), account: z.string(), reconnect: z.boolean() }))
+    .optional(),
+});
+const outcome = z.object({
+  channel: z.string(),
+  delivery: z.enum(["published", "manual", "failed"]),
+  url: z.string().optional(),
+  externalId: z.string().optional(),
+  note: z.string().optional(),
+  error: z.string().optional(),
 });
 
 export function registerSocialPosts() {
@@ -107,6 +118,21 @@ export function registerSocialPosts() {
       if (!result.changes) throw conflict("social_post_changed", "Your draft changed elsewhere. Reopen it before saving.");
       return { ...value, revision: value.revision + 1 };
     },
+  });
+  registerAction({
+    ...base,
+    id: "social-post.publish",
+    effect: "external",
+    executionKinds: ["api", "module", "work"],
+    idempotency: "required",
+    description:
+      "Publish a ready post now to each selected network the organization has connected. Networks without a connection come back as manual, for the person to share.",
+    inputSchema: json(z.object({ post: postSchema }).strict()),
+    outputSchema: json(z.object({ outcomes: z.array(outcome) })),
+    validateInput: (i) => {
+      z.object({ post: postSchema }).strict().parse(i);
+    },
+    execute: async (ctx, _, input) => ({ outcomes: (await sharePost(principal(ctx), input.post)).outcomes }),
   });
   registerAction({
     ...base,

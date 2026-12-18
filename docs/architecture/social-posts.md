@@ -61,11 +61,41 @@ Account labels are reminders for the person choosing the actual profile.
   execution and creates a publishing to-do for the planner. Keep the media available.
   Scheduled content follows calendar visibility rules.
 
-Use a stable idempotency key across retries of either write. The agent has read access only.
-Immediate sharing uses the device share sheet or manual copy and download. A handoff
-does not confirm a network accepted a post. Aspect ratio, codec, rights, account status
-and network-specific final checks remain with the publisher. There is no automatic
-outbound delivery in this implementation.
+- `social-post.publish` takes post and publishes it now to each selected network that is
+  connected, returning one outcome per channel: `published` (with the network's id and
+  link), `manual` (no connection: the person shares it) or `failed` (the network's
+  reason). It is `external` and restricted for connected agents.
+
+Use a stable idempotency key across retries of any write. The agent has read access only.
+A handoff to the device share sheet or a manual copy does not confirm a network accepted a
+post. Aspect ratio, codec, rights, account status and network-specific final checks remain
+with the network.
+
+## Connected networks
+
+`social/publishers.ts` is the one seam between posts and networks. A network FirstMate can
+post to registers a publisher for its channel in its own file,
+`social/publishers/<channel>.ts`, loaded the first time the channel is asked about, so
+adding a network touches no shared list:
+
+```ts
+registerSocialPublisher("linkedin", {
+  app: "linkedin",                       // provider app it signs in through
+  status: async (ctx) => ({ connected, account, reconnect }),
+  publish: async (ctx, post, assets) => ({ url, externalId }),
+});
+```
+
+- `social-post.inspect` returns `connections`: each network's status, which the
+  Connections rows draw.
+- A scheduled post (`marketing_post`) publishes through `sharePost` at its time. Channels
+  with no connection, and channels whose network refused the post, go to the planner's
+  to-do as before; a post every channel took leaves no to-do.
+- A publisher gets the uploads `inspectPost` already checked; `asset.read()` returns the
+  original bytes. It may refuse what its network refuses, with a plain reason.
+- A failed channel is reported, never retried, so other channels are not posted twice.
+- The organization's account is one connection per network, signed in through a
+  [provider app](provider-apps.md); the chosen Page or account is its account context.
 
 ## Verification
 

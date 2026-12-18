@@ -166,8 +166,9 @@ export const UNATTENDED: Record<string, Runner> = {
   }
 };
 /**
- * A post (a marketing layer type). FirstMate has no social connection yet, so at its time the person who planned it
- * gets a to-do with the post's text, to publish it themselves. A connection that posts replaces this run.
+ * A post (a marketing layer type). At its time, channels with a connection publish through their publisher
+ * (social/publishers.ts); the person who planned it gets a to-do with the post's text for the channels left to share
+ * by hand and any a network refused.
  */
 const POST: Runner = {
   input: postInput as unknown as z.ZodType<JsonObject>,
@@ -175,7 +176,15 @@ const POST: Runner = {
   async run(ctx, _subjects, input, runKey, label) {
     const { createTodo } = await import("../work/todos.js");
     const where = (Array.isArray(input.channels) ? input.channels : []).map(text).filter(Boolean).join(", ");
-    await createTodo(ctx.orgId, { id: `${runKey}_post`.slice(0, 160), title: `Post: ${label}`.slice(0, 160), body: input.post ? handoff(postSchema.parse(input.post),ctx.orgId) : `${text(input.text)}${where ? `\n\nWhere: ${where}` : ""}`, assigned_user_ids: [ctx.userId] }, ctx);
+    if (input.post) {
+      const { sharePost } = await import("../social/posts.js");
+      const { post, outcomes } = await sharePost(ctx, input.post);
+      const failures = outcomes.flatMap(o => o.delivery === "failed" ? [{ channel: o.channel, error: o.error }] : []);
+      const left = outcomes.filter(o => o.delivery !== "published").map(o => o.channel);
+      if (left.length) await createTodo(ctx.orgId, { id: `${runKey}_post`.slice(0, 160), title: `Post: ${label}`.slice(0, 160), body: handoff({ ...post, channels: post.channels.filter(c => left.includes(c)) }, ctx.orgId, failures), assigned_user_ids: [ctx.userId] }, ctx);
+      return { done: outcomes.length - failures.length, failed: failures.length, skipped: 0, reasons: {}, ref: runKey };
+    }
+    await createTodo(ctx.orgId, { id: `${runKey}_post`.slice(0, 160), title: `Post: ${label}`.slice(0, 160), body: `${text(input.text)}${where ? `\n\nWhere: ${where}` : ""}`, assigned_user_ids: [ctx.userId] }, ctx);
     return { done: 1, failed: 0, skipped: 0, reasons: {}, ref: runKey };
   }
 };

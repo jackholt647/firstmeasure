@@ -158,7 +158,22 @@ export async function inspectPost(ctx: PlatformAuthContext, value: unknown, read
   );
   const checks = assess(post, assets);
   const ready = !!post.channels.length && checks.every((c) => !post.channels.includes(c.channel) || !c.issues.length);
-  return { post, assets, checks, ready, delivery: "manual" as const };
+  // Which networks post through a connection (social/publishers.ts); the rest are shared by hand.
+  const { publisherStatuses } = await import("./publishers.js");
+  const connections = await publisherStatuses(ctx, networks);
+  return { post, assets, checks, ready, delivery: "manual" as const, connections };
+}
+
+/**
+ * Shares a ready post: connected channels publish through their publisher, the rest come back as manual. Used by the
+ * scheduled post runner and `social-post.publish`.
+ */
+export async function sharePost(ctx: PlatformAuthContext, value: unknown) {
+  const result = await inspectPost(ctx, value);
+  if (!result.ready)
+    throw badRequest("social_post_incompatible", "Choose a destination and fix the highlighted requirements.");
+  const { publishToConnected } = await import("./publishers.js");
+  return { post: result.post, outcomes: await publishToConnected(ctx, result.post, result.assets) };
 }
 export async function requireReadyPost(ctx: PlatformAuthContext, value: unknown) {
   const result = await inspectPost(ctx, value);
@@ -166,8 +181,9 @@ export async function requireReadyPost(ctx: PlatformAuthContext, value: unknown)
     throw badRequest("social_post_incompatible", "Choose a destination and fix the highlighted requirements.");
   return result.post;
 }
-export function handoff(post: Post, orgId: string) {
+export function handoff(post: Post, orgId: string, failures: { channel: string; error: string }[] = []) {
   return [
+    ...failures.map((f) => rules[f.channel as Network]?.name + " did not take the post: " + f.error),
     post.title,
     post.text,
     "Where: " +
