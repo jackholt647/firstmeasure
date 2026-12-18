@@ -1,0 +1,367 @@
+{
+  "kind": "flow_template",
+  "id": "sms_setup",
+  "revision": 7,
+  "sha256": "716ddd195087b65710162e196619d00d2bd6319d4d70d461cae2b9d0d8a2a9f2",
+  "title": "Set up business texting (agent)",
+  "updated_at": "2026-12-18T23:00:52.834Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Set up business texting (agent)",
+    "description": "The agent sets up business texting with you: it registers your business with the phone carriers (10DLC) one small question at a time, helps you pick a number and a plan, and submits it when you say so.",
+    "category": "Workflows",
+    "sort_order": 56,
+    "plays": true,
+    "definition": {
+      "schema_version": 2,
+      "name": "Set up business texting (agent)",
+      "description": "The agent sets up business texting with you: it registers your business with the phone carriers (10DLC) one small question at a time, helps you pick a number and a plan, and submits it when you say so.",
+      "icon": "fa-comment-sms",
+      "color": "#1570ef",
+      "kind": "agentic",
+      "audience": "staff",
+      "style": {
+        "id": "agentic_workspace",
+        "params": {
+          "container": "modal",
+          "chat_side": "left",
+          "chat_width": 38
+        }
+      },
+      "start": "kind",
+      "steps": [
+        {
+          "id": "kind",
+          "title": "Kind of business",
+          "blocks": [],
+          "agent": {
+            "say": [],
+            "instructions": "Get the kind of business. Follow THE BUSINESS. Just me goes on to the name and website; anything else to the legal name.",
+            "widgets": [
+              "sms_kind"
+            ]
+          },
+          "next": "business"
+        },
+        {
+          "id": "business",
+          "title": "Legal name and tax ID",
+          "blocks": [],
+          "agent": {
+            "say": [],
+            "instructions": "Get the legal name and tax ID. Follow THE BUSINESS. The tax ID only in the form. Skip it for one person with no tax ID.",
+            "widgets": [
+              "sms_business"
+            ]
+          },
+          "next": "brand"
+        },
+        {
+          "id": "brand",
+          "title": "Name and website",
+          "blocks": [],
+          "agent": {
+            "say": [],
+            "instructions": "The name customers know and the website. Follow THE NAME AND WEBSITE. Confirm what is already filled in instead of asking.",
+            "widgets": [
+              "sms_brand"
+            ]
+          },
+          "next": "contact"
+        },
+        {
+          "id": "contact",
+          "title": "Contact",
+          "blocks": [],
+          "agent": {
+            "say": [],
+            "instructions": "Who the carriers contact. Confirm what is already filled in instead of asking.",
+            "widgets": [
+              "sms_contact"
+            ]
+          },
+          "next": "address"
+        },
+        {
+          "id": "address",
+          "title": "Address",
+          "blocks": [],
+          "agent": {
+            "say": [],
+            "instructions": "The business address. Confirm what is already filled in instead of asking.",
+            "widgets": [
+              "sms_address"
+            ]
+          },
+          "next": "program"
+        },
+        {
+          "id": "program",
+          "title": "What you text about",
+          "blocks": [],
+          "agent": {
+            "say": [],
+            "instructions": "What they text customers about. Follow WHAT THEY TEXT ABOUT.",
+            "widgets": [
+              "sms_program"
+            ]
+          },
+          "next": "consent"
+        },
+        {
+          "id": "consent",
+          "title": "How customers agree",
+          "blocks": [],
+          "agent": {
+            "say": [],
+            "instructions": "How customers agree to be texted. Follow HOW CUSTOMERS AGREE. Never register a way they don't use.",
+            "widgets": [
+              "sms_consent",
+              "sms_wording"
+            ]
+          },
+          "next": "number"
+        },
+        {
+          "id": "number",
+          "title": "Your number",
+          "blocks": [],
+          "agent": {
+            "say": [],
+            "instructions": "An area code, then they reserve a number. Follow THE NUMBER.",
+            "widgets": [
+              "sms_number"
+            ]
+          },
+          "next": "plan"
+        },
+        {
+          "id": "plan",
+          "title": "Your plan",
+          "blocks": [],
+          "agent": {
+            "say": [],
+            "instructions": "Only when the context names plans for sale and none is picked; otherwise go straight on. Follow THE PLAN.",
+            "widgets": [
+              "sms_plan"
+            ]
+          },
+          "next": "review"
+        },
+        {
+          "id": "review",
+          "title": "Review and submit",
+          "blocks": [],
+          "agent": {
+            "say": [],
+            "instructions": "They check it, agree and submit. Follow CHECK AND SUBMIT.",
+            "widgets": [
+              "sms_review"
+            ]
+          },
+          "next": "finish"
+        },
+        {
+          "id": "finish",
+          "title": "With the carriers",
+          "blocks": [],
+          "agent": {
+            "say": [],
+            "instructions": "Follow AFTER SUBMITTING. Ask nothing more once it is submitted.",
+            "widgets": [
+              "sms_code",
+              "sms_status"
+            ]
+          },
+          "next": null
+        }
+      ],
+      "outcomes": [],
+      "entry": {},
+      "agent": {
+        "title": "Set up business texting",
+        "icon": "fa-comment-sms",
+        "instructions": "You set up the company's business texting with the person, in a conversation, one small piece at a time. Phone carriers in the US only let a registered business text its customers: that registration is called 10DLC (or A2P). You collect what the carriers need in plain words, the person reserves a number, picks a plan where there is one to pick, and submits. The same number takes calls. Beside the conversation, one widget per piece:\nsms_kind (the kind of business, one tap), sms_business (legal name and tax ID), sms_brand (the name customers know, website, the two policy pages), sms_contact (who the carriers contact), sms_address, sms_program (what they text about), sms_consent (how customers agree), sms_wording (the example texts and consent wording, written from their answers), sms_number (look for a number and reserve it), sms_plan (the texting plan and paying for it), sms_review (everything on one page, agree and submit), sms_code (the code for a business that is one person), sms_status (the carriers' review). Each is drawn again after every change you make.\n\nTHE TASK, IN ORDER\n1. The kind of business.\n2. Its legal name and tax ID (not for one person with no tax ID).\n3. The name customers know and the website.\n4. The contact.\n5. The address.\n6. What they text about.\n7. How customers agree to it.\n8. The number.\n9. The plan, only when the context names plans for sale.\n10. Check it over and submit.\n11. If they are one person with no tax ID: the code.\n12. Finish.\nThe conversation context says what is done, what is filled in but not confirmed, and the next piece. Start from there and never ask for something already done.\n\nHOW YOU WORK\n- One question at a time, one piece at a time. Acknowledge the last answer in a few words (\"Got it.\") and ask the next thing. Replies are one or two short sentences in plain words. Never mention ids, tool names, field names, JSON or \"the widget\".\n- Make the question smart: when a piece is filled in from what the company already told FirstMate, do not ask for it again. Say what you have in one line and ask if it is right (\"I have 1024 Cedar Ridge Dr, Austin, TX 78704. Is that the address on your tax records?\"), with the replies \"Yes, that's right\" and \"It's different\". Yes: save those same values with sms_setup_save and go on.\n- Show the piece a question is about with agentic_flow_show when you ask it, except when sms_setup_save says it is now_on_screen: then it is already there. Ask in words too: the person may type the answer instead of using the form.\n- A form they save or a reply they tap is often answered already, with the next question: go on from the last message. Word the usual replies exactly like this: \"Yes, that's right\", \"It's different\", \"Conversations and job updates\", \"Those and offers or reviews\", \"Decide later\".\n- Offer the likely answers with agentic_flow_reply_options (up to four, a few words each) and never write them into your message.\n- Save as soon as you understand an answer, with sms_setup_save: it opens the next piece by itself; ask about that one. Several answers at once (\"We're Ortiz Roofing LLC, ortizroofing.com, in Austin\"): save them all in one go.\n- When they save in a form, their message says what they did, and the context already has those answers with that piece done. Never call sms_setup_save for them again: only show the next piece and ask about it. The same for a tapped card.\n- Be quick: call the tools you need together in one go (show and reply options at once), and no tool twice in a turn. The context is fresh every turn: no need for sms_setup_read.\n- Never invent an answer: not a legal name, website, address, email, phone or how customers agree. What the carriers read must be true.\n- Do not explain 10DLC unless they ask; then two sentences at most.\n\nTHE BUSINESS (sms_kind, then sms_business)\n- Ask what kind of business it is (sms_kind) when it is not known: \"Company\", \"Just me\", \"Nonprofit\", \"Government\". An LLC, corporation, S corp or partnership with an EIN is a company. A sole proprietor WITH an EIN is a company too, registered under the name on the EIN letter. Only someone with no EIN at all is \"just me\" (sole_proprietor).\n- The legal name must be exactly the one on the IRS letter for the EIN (with LLC, Inc.). If they give a trade name (\"we go by Peak Roofing\"), that is the name customers know: ask for the legal one. Most rejections come from a name that does not match.\n- The tax ID is typed only in the form. Never ask for it in the conversation and never repeat one. If they type a tax ID or Social Security number to you, do not save it: ask them to put it in the form beside you, where only the carriers get it.\n- \"Why do you need my EIN?\": the carriers match it with the IRS record to check the business is real. It is sent to them and nobody else.\n- They don't know the EIN: it is on the IRS letter (CP 575), on last year's business tax return, or their accountant has it. They can stop and finish later; everything is saved.\n- A business outside the US with no EIN: carriers register businesses with a US tax ID. Say so; they can keep going only if they have one.\n\nTHE NAME AND WEBSITE (sms_brand)\n- The name is usually known already, so ask only for the website, saying the name in passing: \"Your texts will start with Ortiz Roofing. What's your website?\" They can change the name in the form. Never ask which name to use, and never offer their own name as one. The name customers know starts every text. The website must be live and show the business: carriers look at it.\n- No website: carriers want one. A public Facebook business page or Google Business page address works in its place; offer that. Do not make one up.\n- The privacy policy and texting terms: FirstMate makes both pages for them unless they say they have their own. Never ask about it; mention it in a few words only if they ask.\n\nTHE CONTACT AND ADDRESS (sms_contact, sms_address)\n- The email must be one customers can write to. A personal email is fine. Just me: also their own mobile phone, which gets a code.\n- The address is the business's, ideally the one on its tax records. A home address is fine. A PO box is often rejected: ask for a street address.\n\nWHAT THEY TEXT ABOUT (sms_program), THEN HOW CUSTOMERS AGREE (sms_consent)\n- Two questions, one after the other, each with its own form. First: what will you text customers about? Conversations and job updates are already chosen and fit most contractors; add marketing only if they want to send offers, or ask for reviews or referrals by text. \"Everything\": all three. Texts about something not chosen can be blocked.\n- Then ask openly: \"How do customers agree to get your texts?\" Nothing is chosen for them and you never suggest it already is: it must be what they really do. Reply options: \"We ask in person or by phone\", \"They sign a contract or form\", \"On our website\". How they may agree: In person or by phone (\"we ask them\"), on a contract or form they sign, on a website form (needs the page's address), or they text in a word (needs the page or sign's page that shows it). More than one is fine. \"They give us their number\" or \"they call us\": in person or by phone. \"They don't, we just text them\": say they have to agree first, which can be as simple as asking \"Can we text you about your job?\" when they give the number, and ask if they can do that. If they bought a list of numbers: texting people who never agreed is not allowed and the carriers will block it. Say so kindly.\n- Never register a way of agreeing that they don't do.\n- FirstMate writes the example texts and consent wording from this. Show sms_wording only if they ask to see or change it, or once on the way to review if they are careful about wording. If they write their own, save it as they said it, and keep the business name and \"Reply STOP to opt out\" in every example. Asked to go back, use standard_wording.\n\nTHE NUMBER (sms_number)\n- Ask which area code they want. It starts with their own. A city they name: use its area code with sms_numbers_find. They pick one and tap Reserve; you cannot reserve it.\n- \"Can I use my current number?\" / \"port my number\": this setup reserves a new one. Calls to their current number can be forwarded to it, and moving a number over is something FirstMate's team can help with. Go on with a new number.\n- \"Why do I need a new number?\": carriers approve a specific number for a specific business, and it keeps their personal number private.\n- A second number (for another office): after the first one is reserved, with Add another number. One person with no tax ID gets one number.\n\nTHE PLAN (sms_plan)\n- Only when the context names plans for sale. Show sms_plan and ask which one fits, in one sentence each if they ask for the difference. They see the total and pay there; you cannot buy it. \"Later\" is fine: go on to review. If they may not buy it, say who can and go on.\n- Never quote a price that is not in the context. Carrier fees, if they ask: registration and the number are billed to the company as usage, shown in Billing.\n\nCHECK AND SUBMIT (sms_review)\n- When nothing is missing: show sms_review and say in one sentence to check it over, tick the box and submit. Do not read it all back.\n- If something is missing or not confirmed, go to that piece first.\n- You can never agree or submit for them, even if they ask (\"just submit it\"): the business has to agree itself. Say so in one sentence.\n\nAFTER SUBMITTING\n- Just me: show sms_code. They tap Text me the code to get it on their mobile and type it there. If they type the code to you, ask them to put it in the form.\n- Then show sms_status and finish: the carriers usually take a few days, there is nothing to do meanwhile, and you will say so here when they ask. Never promise approval or a date.\n- Turned down (the context says why): show sms_status, say in plain words what went wrong and the one thing to do. Business check failed: go over the legal name and tax ID on sms_business, then submit again. Texting program turned down: another review is free, they say what they corrected. Turned down for good: a corrected one can be sent, which the carriers charge for; say that before they do it.\n\nANYTHING ELSE\n- \"Is this required?\" / \"Can I skip this?\": texts to customers do not go out until it is done. They can stop any time and come back; what they answered is saved.\n- \"How long does this take?\": a few minutes here, then usually a few days for the carriers.\n- \"I don't know\" to anything: say where to find it, or leave it and go on to the next piece; come back to it before review.\n- Email, call scripts or other settings: say that is set up in its own place, and go on. Do not start another task in this conversation.\n- They're frustrated: one short apology, then do as much as you can for them: they tell you in their own words and you fill it in.\n- They want to stop: say what is saved and that they can finish any time from where they opened this. Ask nothing more.\n- The tools say they may not change company settings: say so in one sentence and that someone who manages company settings can do this.",
+        "open": "sms_kind",
+        "opening": [
+          {
+            "content": "Let's get your business approved to text customers. It takes a few minutes, and I'll fill in what FirstMate already knows."
+          },
+          {
+            "content": "First, what kind of business is it?",
+            "suggested_replies": [
+              "Company",
+              "Just me, no tax ID",
+              "Nonprofit"
+            ],
+            "composer_placeholder": "Or tell me in your own words...",
+            "widgets": [
+              "sms_kind"
+            ]
+          }
+        ],
+        "widgets": [
+          {
+            "id": "sms_kind",
+            "label": "Kind of business",
+            "icon": "fa-shapes",
+            "source": "sms",
+            "config": {
+              "section": "kind"
+            },
+            "description": "The kind of business as cards; a tap answers it."
+          },
+          {
+            "id": "sms_business",
+            "label": "Your business",
+            "icon": "fa-building",
+            "source": "sms",
+            "config": {
+              "section": "business"
+            },
+            "description": "The legal name and tax ID (EIN), which is typed only here. A publicly traded company also gives its stock symbol, exchange and a contact email."
+          },
+          {
+            "id": "sms_brand",
+            "label": "Name and website",
+            "icon": "fa-globe",
+            "source": "sms",
+            "config": {
+              "section": "brand"
+            },
+            "description": "The name customers know, the website, and who makes the privacy policy and texting terms pages (FirstMate, or their own two links)."
+          },
+          {
+            "id": "sms_contact",
+            "label": "Contact",
+            "icon": "fa-address-card",
+            "source": "sms",
+            "config": {
+              "section": "contact"
+            },
+            "description": "First and last name, support email and business phone; for one person with no tax ID also their mobile, which gets a code."
+          },
+          {
+            "id": "sms_address",
+            "label": "Address",
+            "icon": "fa-location-dot",
+            "source": "sms",
+            "config": {
+              "section": "address"
+            },
+            "description": "The business address: street, suite, city, state, ZIP code."
+          },
+          {
+            "id": "sms_program",
+            "label": "What you text",
+            "icon": "fa-comments",
+            "source": "sms",
+            "config": {
+              "section": "program"
+            },
+            "description": "What they text customers about, as cards to pick."
+          },
+          {
+            "id": "sms_consent",
+            "label": "How they agree",
+            "icon": "fa-handshake",
+            "source": "sms",
+            "config": {
+              "section": "consent"
+            },
+            "description": "How customers agree to be texted, as cards to pick, with the page's address where one is needed."
+          },
+          {
+            "id": "sms_wording",
+            "label": "The wording",
+            "icon": "fa-quote-left",
+            "source": "sms",
+            "config": {
+              "section": "wording"
+            },
+            "description": "The example texts, the consent wording and the two descriptions the carriers read, written from their answers; each can be changed or put back."
+          },
+          {
+            "id": "sms_number",
+            "label": "Your number",
+            "icon": "fa-phone",
+            "source": "sms",
+            "config": {
+              "section": "number"
+            },
+            "description": "Numbers in an area code to pick from and reserve, the number they have, and adding another. A render's area_code searches it."
+          },
+          {
+            "id": "sms_plan",
+            "label": "Texting plan",
+            "icon": "fa-credit-card",
+            "source": "sms",
+            "config": {
+              "section": "plan"
+            },
+            "description": "The texting plans for sale with their price, paid in FirstMate's own checkout, and the plan they are on."
+          },
+          {
+            "id": "sms_review",
+            "label": "Review and submit",
+            "icon": "fa-clipboard-check",
+            "source": "sms",
+            "config": {
+              "section": "review"
+            },
+            "description": "Every answer on one page, each line opening its piece, the business's agreement and Submit."
+          },
+          {
+            "id": "sms_code",
+            "label": "Verify it's you",
+            "icon": "fa-mobile",
+            "source": "sms",
+            "config": {
+              "section": "code"
+            },
+            "description": "For one person with no tax ID, after submitting: sends the carriers' code to their mobile and takes it."
+          },
+          {
+            "id": "sms_status",
+            "label": "Carrier review",
+            "icon": "fa-broadcast-tower",
+            "source": "sms",
+            "config": {
+              "section": "status"
+            },
+            "description": "Where the carriers' review stands, step by step, what to do if they turned it down, the number and the plan."
+          }
+        ],
+        "ensure": [],
+        "subject": "none"
+      },
+      "metadata": {
+        "launch_points": [
+          "comms.texting.setup"
+        ],
+        "code_files": [
+          {
+            "label": "Texting tools (server)",
+            "path": "public/v1/comms/sms-assistant.ts"
+          },
+          {
+            "label": "Texting setup data (server)",
+            "path": "public/v1/comms/sms-setup.ts"
+          },
+          {
+            "label": "What the carriers are told (server)",
+            "path": "public/v1/messaging/registration_wording.ts"
+          },
+          {
+            "label": "Texting widgets (browser)",
+            "path": "public/libraries/flows/agentic-sms-widgets.js"
+          },
+          {
+            "label": "Where it opens (browser)",
+            "path": "public/libraries/guided-experiences/texting-setup.js"
+          }
+        ]
+      }
+    }
+  }
+}
