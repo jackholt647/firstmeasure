@@ -247,7 +247,7 @@
 .fmte-select{height:26px;border:1px solid #d0d5dd;border-radius:6px;padding:0 15px 0 5px;font:inherit;font-size:12px;color:#101828;min-width:0;width:100%;box-sizing:border-box;-webkit-appearance:none;appearance:none;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0l4 5 4-5z' fill='%23667085'/%3E%3C/svg%3E") no-repeat right 5px center;text-overflow:ellipsis}
 .fmte-fonts{display:grid;grid-template-columns:1fr 1fr;gap:5px}
 .fmte-fonts label{display:flex;flex-direction:column;gap:1px;font-size:10px;font-weight:700;color:#667085;min-width:0}
-.fmte-styles{display:grid;grid-template-columns:minmax(52px,1fr) 70px 44px 50px 20px;gap:3px 4px;align-items:center}
+.fmte-styles{display:grid;grid-template-columns:minmax(52px,1fr) 66px 48px 50px 20px;gap:3px 4px;align-items:center}
 .fmte-styles .hd{font-size:10px;font-weight:700;color:#98a2b3}
 .fmte-styles .nm{font-weight:700;color:#344054;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fmte-styles .sw{width:20px;height:20px;border-radius:5px;border:1px solid #d0d5dd;cursor:pointer;padding:0}
@@ -527,7 +527,9 @@
         const caption = document.createElement('span');
         caption.className = 'fmte-page-label';
         const design = M?.pageMasterForPage ? M.pageMasterForPage(state.def, page) : null;
-        caption.textContent = `${page.name} · ${design && roleOf(design) !== '*' ? (clean(design.name) || roleOf(design)) : L('theme_editor_default_page', 'Default page')}`;
+        // The design is named by its page kind (Cover, Pricing, Signature), as in the settings column.
+        const variant = design && roleOf(design) !== '*' ? VARIANTS.find((entry) => entry.role === roleOf(design)) : null;
+        caption.textContent = `${page.name} · ${design && roleOf(design) !== '*' ? (variant ? L('theme_editor_variant_design', '{name} design').replace('{name}', variant.label()) : (clean(design.name) || roleOf(design))) : L('theme_editor_default_page', 'Default page')}`;
         wrap.append(sheet, caption);
         host.appendChild(wrap);
         try {
