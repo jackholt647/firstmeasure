@@ -83,6 +83,9 @@
     /* GP-668: on phones Settings runs edge to edge (company.js pulls .cs-wrap 12px past the portal's padding). Clipping the
        tab here cut that off again and left a grey frame round Connections and Lead import. */
     @media(max-width:820px){#tab_company_settings:is([data-cs-tab=connections],[data-cs-tab=lead_import]){overflow:visible}#tab_company_settings:is([data-cs-tab=connections],[data-cs-tab=lead_import])>.cs-wrap{height:calc(100% + 24px)}}
+    /* Under 1100px Settings stacks its title, categories and card (company.js: .cs-layout display:block); the card then
+       takes what is left of the height, so a workspace in it (Custom connections) keeps its message box on screen. */
+    @media(max-width:1100px){#tab_company_settings[data-cs-tab=connections] .cs-layout{display:flex;flex-direction:column}#tab_company_settings[data-cs-tab=connections] .cs-main{flex:1 1 0;height:auto;min-height:0}}
     @media(max-width:900px){.ic-workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.ic-workspace>.ic-main{max-height:35dvh;padding:12px}.ic-chat{border-left:0;border-top:1px solid var(--ic-line)}.ic-header{align-items:flex-start;flex-wrap:wrap}.ic-root h2:not(.ic-chat *){font-size:21px}.ic-row{flex-wrap:wrap}}
 
   `;
@@ -148,8 +151,8 @@
     .ic-services section{border:1px solid var(--ic-line);border-radius:14px;background:var(--fm-surface,#fff);overflow:hidden}
     .ic-root .ic-services h3{margin:0;padding:14px 16px}
     .ic-mark img.ic-x{background:#000;padding:6px;border-radius:6px;width:32px;height:32px}.ic-mark img.ic-tile{width:32px;height:32px}
-    .ic-root .ic-services [data-service]{font:inherit;font-size:14px;display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:14px 16px;border:none;border-radius:0;border-top:1px solid var(--ic-line);background:transparent;color:inherit}
-    .ic-root .ic-services button[data-service]:hover{background:var(--fm-hover,#f8fafc)}
+    .ic-root .ic-services :is([data-service],[data-add]){font:inherit;font-size:14px;display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:14px 16px;border:none;border-radius:0;border-top:1px solid var(--ic-line);background:transparent;color:inherit}
+    .ic-root .ic-services button:is([data-service],[data-add]):hover{background:var(--fm-hover,#f8fafc)}
     .ic-services .ic-info{flex:1;min-width:0;overflow-wrap:anywhere}
     .ic-services .ic-info small{display:block;color:var(--fm-text-2,#475467);font-size:13px;line-height:1.45;margin-top:3px}
     .ic-services .ic-state{font-size:12px;font-weight:600;text-align:center;line-height:1.4;border-radius:20px;background:var(--fm-bg,#f2f4f7);padding:4px 9px;max-width:35%}
@@ -162,7 +165,7 @@
     .ic-root:not(.ic-workspace) .ic-muted{color:var(--fm-text-2,#667085)}
     .ic-root:not(.ic-workspace) button.ic-primary{color:var(--on-primary,#fff);background:var(--primary,#175cd3)}
     @container connections (max-width:460px){
-      .ic-root .ic-services [data-service]{gap:9px;padding:12px;flex-wrap:wrap}
+      .ic-root .ic-services :is([data-service],[data-add]){gap:9px;padding:12px;flex-wrap:wrap}
       .ic-services .ic-info{flex-basis:calc(100% - 50px)}
       .ic-services .ic-state{margin-left:45px;max-width:none}
       .ic-root .ic-grid{grid-template-columns:minmax(0,1fr)}
@@ -178,7 +181,7 @@
     .ic-services .ic-info strong{display:block;font-weight:600;line-height:1.3}
     .ic-services .ic-info small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
     .ic-services .ic-state{flex:none;white-space:nowrap}
-    .ic-services [data-service]>.fa-chevron-right{color:var(--fm-text-2,#98a2b3);font-size:12px}
+    .ic-services :is([data-service],[data-add])>.fa-chevron-right{color:var(--fm-text-2,#98a2b3);font-size:12px}
     .ic-root .ic-custom{margin-top:16px}
     .ic-root .ic-mark .ic-logo{width:100%;height:100%;border-radius:inherit;padding:3px;font-size:16px}
     .ic-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
@@ -211,7 +214,7 @@
 
     /* Custom connections (external-connections.md): the agentic flow fills the pane; its widget is the connection. */
     .ic-flowing{width:100%;height:100%;min-height:0;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr)}.ic-flowing>.ic-flow{height:100%;min-height:0;position:relative;overflow:hidden}
-    .ic-root .ic-add [data-add]>.ic-mark>i{color:var(--primary-readable,var(--primary,#175cd3));font-size:16px}
+    .ic-root .ic-services+.ic-add{margin-top:16px}.ic-root .ic-add [data-add]>.ic-mark>i{color:var(--primary-readable,var(--primary,#175cd3));font-size:16px}
     .icb{display:flex;flex-direction:column;gap:4px;padding:2px 2px 16px;color:var(--fm-text,#101828);font-size:14px;min-width:0}
     .icb h3{margin:0;font-size:16px;font-weight:700;line-height:1.3}.icb h4{margin:0 0 8px;font-size:12px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;color:var(--fm-text-2,#667085)}
     .icb p{margin:0}.icb .ic-muted{color:var(--fm-text-2,#667085);font-size:13px;line-height:1.45}
@@ -240,7 +243,7 @@
       .ic-root .ic-main{padding:12px}
       .ic-root .ic-bar{top:-12px;margin:-12px -12px 12px;padding:10px 12px}
       .ic-root .ic-services{gap:12px}
-      .ic-root .ic-services [data-service]{flex-wrap:nowrap;align-items:center;padding:12px}
+      .ic-root .ic-services :is([data-service],[data-add]){flex-wrap:nowrap;align-items:center;padding:12px}
       .ic-services .ic-info{flex-basis:auto}
       .ic-services .ic-state{margin-left:0;max-width:110px;overflow:hidden;text-overflow:ellipsis}
       .ic-root .ic-services h3{padding:10px 12px}
