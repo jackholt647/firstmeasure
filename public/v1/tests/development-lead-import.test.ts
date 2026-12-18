@@ -18,7 +18,7 @@ test('lead import sample data is opt-in, populated and repeat-safe',async()=>{
  await saveCapabilityValues(ctx.orgId,{'platform.lead_import':false});
  await assert.rejects(tools.generateSyntheticData(ctx,{company:'roofing',categories:{lead_import:true,events:false,equipment:false,projects:false,contacts:false,material_lists:false,document_types:false,users:false,channels:false,communication:false}}),/Enable lead import/);
  await saveCapabilityValues(ctx.orgId,{'platform.lead_import':true,'platform.contacts':true});
- const {leadDeliveries}=await import('../leads/intake.js');const lsa=await import('../integrations/google-lsa.js');
+ const {leadDeliveries}=await import('../leads/intake.js');const ads=await import('../integrations/google-ads.js');
  const delivered=async()=>(await leadDeliveries(ctx.orgId,{limit:100})).items as any[];
  // Not asked for: callers that leave it out (every category on by default) get no lead import.
  const keys=tools.CATEGORIES.map(c=>c.id).filter(id=>id!=='lead_import');
@@ -27,18 +27,18 @@ test('lead import sample data is opt-in, populated and repeat-safe',async()=>{
  const first=await tools.generateSyntheticData(ctx,only('lead_import'));
  const result=first.results.lead_import as any;
  assert.equal(result.status,'complete',JSON.stringify(first.results));
- assert.equal(result.created,2);assert.equal(result.google_lsa.connected,true);assert.equal(result.google_lsa.leads,3);assert.equal(result.google_lsa.skipped,1);
+ assert.equal(result.created,2);assert.equal(result.google_ads.connected,true);assert.equal(result.google_ads.leads,3);assert.equal(result.google_ads.skipped,1);
  const rows=await delivered();
  assert.equal(rows.length,8,JSON.stringify(rows));
  assert.deepEqual([...new Set(rows.map(d=>d.state))].sort(),['imported','rejected','uncertain']);
- assert.equal(rows.filter(d=>String(d.source_id).startsWith('google-lsa:')).length,4);
+ assert.equal(rows.filter(d=>String(d.source_id).startsWith('google-ads:')).length,4);
  assert.ok(rows.some(d=>d.source_id==='email:default')&&rows.some(d=>d.source_id==='publication:roof-quote-widget'));
- const accounts=await lsa.listAccounts(ctx);assert.equal(accounts.length,1);assert.equal(accounts[0]!.mode,'sample');
+ const connection=(await ads.googleAdsState(ctx)).connection as any;assert.equal(connection.mode,'sample');
  const {readSourceCatalog}=await import('../crm/sources.js');
  assert.ok((await readSourceCatalog(ctx.orgId)).sources.some(s=>s.id==='google_lsa'),'Connecting adds Google LSA to the source catalog');
  const again=(await tools.generateSyntheticData(ctx,only('lead_import'))).results.lead_import as any;
- assert.equal(again.created,0);assert.equal(again.google_lsa.connected,false);
+ assert.equal(again.created,0);assert.equal(again.google_ads.connected,false);
  const after=await delivered();
- assert.equal(after.length,8);assert.equal((await lsa.listAccounts(ctx)).length,1);
- assert.ok(after.every(d=>d.attempts===rows.find(r=>r.id===d.id)?.attempts||String(d.source_id).startsWith('google-lsa:')),'A repeat run leaves the sample rows as they were');
+ assert.equal(after.length,8);assert.equal(((await ads.googleAdsState(ctx)).connection as any).mode,'sample');
+ assert.ok(after.every(d=>d.attempts===rows.find(r=>r.id===d.id)?.attempts||String(d.source_id).startsWith('google-ads:')),'A repeat run leaves the sample rows as they were');
 });

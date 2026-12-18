@@ -3,19 +3,20 @@ import type { LibraryKind } from "../contracts.js";
 
 /**
  * Lead sources (docs/architecture/lead-import.md, "Sources"): the tiles of Settings › Lead Import,
- * one entry per kind of source a company can add (Google Local Services Ads, the lead inbox, a provider set up as a
+ * one entry per kind of source a company can add (Google Ads, the lead inbox, a provider set up as a
  * connection, a plain webhook or API). Read by `lead-import.sources` (leads/sources.ts), which adds what the
  * organization has connected; each tile is also the widget `leads.source` the assistant can show on its own.
  *
  * `setup` names how the tile is set up; each is code in libraries/apps/settings/connections.js (`LEAD_SETUPS`):
- *   google_lsa   Google sign-in and account choice (integrations/google-lsa.ts), with sample data on dev.
+ *   google_ads   The Google Ads connection (integrations/google-ads.ts): Local Services leads through a Google sign-in
+ *                and lead forms through Google's webhook, with a sample account on dev.
  *   email_inbox  The branch's unique lead inbox address.
  *   connection   A connection the assistant builds (webhook or API polling plus a lead mapping); `connection.prompt`
  *                is what it is asked, `connection.match` names the connections that are this source.
  * `requires` are the organization switches the source needs; a tile whose switch is off offers to turn it on in place.
  */
 export const LEAD_SOURCE = "lead_source";
-export const LEAD_SOURCE_SETUPS = ["google_lsa", "email_inbox", "connection"] as const;
+export const LEAD_SOURCE_SETUPS = ["google_ads", "email_inbox", "connection"] as const;
 
 const capability = z.string().regex(/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/);
 const schema = z.object({

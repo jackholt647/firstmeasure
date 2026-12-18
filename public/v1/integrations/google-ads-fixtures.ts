@@ -1,7 +1,8 @@
-// Recorded sample data for the Google Local Services Ads lead import (integrations/google-lsa.ts), in the
-// Google Ads API REST shape (`googleAds:search` results, camelCase JSON field names). An account connected
-// in sample mode reads these instead of calling Google, so the whole import (cursor, intake, contact
-// matching, conversations, recording kept in the project) runs without a live LSA account.
+// Recorded sample data for the Google Ads connection (integrations/google-ads.ts). Local Services leads and
+// conversations are in the Google Ads API REST shape (`googleAds:search` results, camelCase JSON field names); a
+// connection in sample mode reads these instead of calling Google, so the whole import (cursor, intake, contact
+// matching, conversations, recording kept in the project) runs without a live LSA account. SAMPLE_LEAD_FORM is a
+// lead form webhook delivery in Google's documented shape (developers.google.com/google-ads/webhook).
 //
 // The field names and enum values follow the v26 `local_services_lead` and `local_services_lead_conversation`
 // references and protos (2026-12-04). The timestamps are minutes before the account was connected, so a
@@ -63,4 +64,21 @@ export function sampleRecording(seconds = 4) {
   header.writeUInt32LE(rate, 24); header.writeUInt32LE(rate * 2, 28); header.writeUInt16LE(2, 32); header.writeUInt16LE(16, 34);
   header.write("data", 36); header.writeUInt32LE(data.length, 40);
   return Buffer.concat([header, data]);
+}
+
+/** A lead form webhook delivery as Google sends it; `google_key` is filled in with the connection's own key. */
+export function sampleLeadForm(leadId: string) {
+  return {
+    lead_id: leadId, api_version: "1.0", form_id: 40000000001, campaign_id: 20000000001, gcl_id: "sample-gclid", adgroup_id: 0, creative_id: 0,
+    lead_stage: "", lead_submit_time: new Date().toISOString(), lead_source: "LEAD_FORM", is_test: false,
+    user_column_data: [
+      { column_name: "Full Name", string_value: "Jordan Lee", column_id: "FULL_NAME" },
+      { column_name: "User Phone", string_value: "+15125550171", column_id: "PHONE_NUMBER" },
+      { column_name: "User Email", string_value: "jordan.lee@example.com", column_id: "EMAIL" },
+      { column_name: "Street address", string_value: "118 Pecan St", column_id: "STREET_ADDRESS" },
+      { column_name: "City", string_value: "Austin", column_id: "CITY" },
+      { column_name: "Postal code", string_value: "78704", column_id: "POSTAL_CODE" },
+      { column_name: "What do you need help with?", string_value: "Roof leak over the garage", column_id: "SERVICE" }
+    ]
+  };
 }

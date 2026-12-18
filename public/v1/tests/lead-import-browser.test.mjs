@@ -6,7 +6,7 @@ import {chromium} from 'playwright-core';
 const CHROME=process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe';
 // lead-import.sources as the server answers it (leads/sources.ts), GP-585.
 const SOURCES=[
- {id:'google_lsa',title:'Google Local Services Ads',description:'Calls, messages and bookings from your ads arrive as leads.',icon:'fa-brands fa-google',color:'#1a73e8',setup:'google_lsa',requires:[],ready:true,status:'available',items:[]},
+ {id:'google_ads',title:'Google Ads',description:'Local Services leads and lead form leads from your Google ads.',icon:'fa-brands fa-google',color:'#1a73e8',setup:'google_ads',requires:[],ready:true,status:'available',items:[]},
  {id:'email_inbox',title:'Lead inbox',description:'A unique email address for this branch.',icon:'fa-solid fa-envelope-open-text',color:'#7a5af8',setup:'email_inbox',requires:[{key:'email.inbound_lead_import',label:'Email lead import',on:true}],ready:true,status:'connected',items:[{id:'inbox',name:'Lead inbox',status:'active',detail:'Imports every email sent to it'}]},
  {id:'angi',title:'Angi',description:'Angi and HomeAdvisor leads.',icon:'fa-solid fa-house-chimney',color:'#ff5a5f',setup:'connection',protocol:'any',prompt:'Help me connect Angi (HomeAdvisor) leads.',requires:[{key:'platform.connections',label:'Connections',on:false}],ready:false,status:'off',items:[]},
  {id:'webhook',title:'Webhook',description:'Any system that can send a lead to a web address.',icon:'fa-solid fa-code-branch',color:'#475467',setup:'connection',protocol:'webhook',prompt:'Help me set up a lead webhook.',requires:[{key:'platform.connections',label:'Connections',on:true}],ready:true,status:'connected',items:[{id:'lead-source',name:'Google leads',status:'active',detail:'Webhook'}]}
@@ -17,13 +17,13 @@ test('lead import is a grid of source tiles: sample data, turning a switch on in
  try{
   const page=await browser.newPage({viewport:{width:1280,height:800}}),errors=[],reviews=[],calls=[];
   page.on('pageerror',e=>errors.push(e.message));
-  let lsa={configured:{oauth:false},samplesAllowed:true,accounts:[]};
+  let ads={configured:{oauth:false,forms:true},samplesAllowed:true,connection:null};
   await page.route('http://leads.test/**',async route=>{
    const url=new URL(route.request().url()),method=route.request().method();let data;
    if(url.pathname.endsWith('/data/read'))data={status:'ready',value:{sources:SOURCES}};
-   else if(url.pathname.endsWith('/google-lsa')&&method==='GET')data=lsa;
-   else if(url.pathname.endsWith('/google-lsa')&&method==='POST'){calls.push('connect:'+route.request().postDataJSON().mode);lsa.accounts=[{id:'lsa_1',revision:1,name:'Google LSA (sample data)',mode:'sample',status:'active',enabled:true,customerId:'1234567890',counts:{},feedback:{enabled:false}}];data={account:lsa.accounts[0]};}
-   else if(url.pathname.endsWith('/google-lsa/lsa_1/poll')){calls.push('poll');lsa.accounts[0]={...lsa.accounts[0],counts:{leads:3,recordings:2,skipped:1},lastPollAt:new Date().toISOString()};data={result:{counts:lsa.accounts[0].counts},account:lsa.accounts[0]};}
+   else if(url.pathname.endsWith('/google-ads')&&method==='GET')data=ads;
+   else if(url.pathname.endsWith('/google-ads')&&method==='POST'){calls.push('connect:'+route.request().postDataJSON().mode);ads.connection={id:'google_ads',revision:1,mode:'sample',status:'active',signedIn:true,lsaEnabled:true,accessible:[{id:'1234567890',name:'Sample roofing company',manager:false}],accounts:[{customerId:'1234567890',name:'Sample roofing company'}],counts:{},feedback:{enabled:false},forms:{enabled:false,url:''}};data={connection:ads.connection};}
+   else if(url.pathname.endsWith('/google-ads/poll')){calls.push('poll');ads.connection={...ads.connection,counts:{leads:3,recordings:2,skipped:1},lastPollAt:new Date().toISOString()};data={result:{counts:ads.connection.counts},connection:ads.connection};}
    else if(url.pathname.endsWith('/connections'))data={connections:[{id:'lead-source',name:'Google leads',leadSource:true,enabled:true}]};
    else if(url.pathname.endsWith('/connections/lead-source'))data={connection:{id:'lead-source',name:'Google leads',enabled:true,revision:1},definition:{name:'Google leads',operations:[],resources:[]},automations:[],uses:[],resources:[],runs:[],summary:null};
    else if(url.pathname.endsWith('/review')){reviews.push(route.request().postDataJSON());data={state:'dismissed'};}
@@ -37,7 +37,7 @@ test('lead import is a grid of source tiles: sample data, turning a switch on in
   await page.evaluate(async()=>{window.leadController=await window.FirstMateConnections.mountLeadSources(document.querySelector('#root'),{orgId:'org'});});
   // Connected sources first, then the ones to add; no assistant while Connections is off.
   assert.deepEqual(await page.locator('[data-ls-grid="mine"] [data-ls-source]').evaluateAll(n=>n.map(b=>b.dataset.lsSource)),['email_inbox','webhook']);
-  assert.deepEqual(await page.locator('[data-ls-grid="add"] [data-ls-source]').evaluateAll(n=>n.map(b=>b.dataset.lsSource)),['google_lsa','angi']);
+  assert.deepEqual(await page.locator('[data-ls-grid="add"] [data-ls-source]').evaluateAll(n=>n.map(b=>b.dataset.lsSource)),['google_ads','angi']);
   assert.equal(await page.locator('[data-chat]').count(),0);
   // One type scale: the page's larger inherited text never reaches the tiles.
   const sizes=await page.evaluate(()=>[...new Set([...document.querySelectorAll('.ls-tile-text strong')].map(n=>getComputedStyle(n).fontSize))]);assert.deepEqual(sizes,['14px']);
@@ -45,14 +45,19 @@ test('lead import is a grid of source tiles: sample data, turning a switch on in
   await page.getByText('Google leads',{exact:true}).first().waitFor();
   assert.equal(await page.locator('.ls-delivery strong').first().innerText(),'Google leads');
 
-  await page.locator('[data-ls-source=google_lsa]').click();
-  await page.getByRole('heading',{name:'Google Local Services Ads'}).waitFor();
-  assert.match(await page.locator('[data-ls-view=google_lsa]').innerText(),/isn't available on this server/);
-  await page.getByRole('button',{name:'Try with sample data'}).click();
+  // Google Ads opens its own connection panel (one header), with both kinds of lead in it.
+  await page.locator('[data-ls-source=google_ads]').click();
+  await page.getByRole('heading',{name:'Google Ads'}).waitFor();
+  assert.equal(await page.locator('[data-ls-view=google_ads] h2').count(),1,'the tile shows the panel, not a second header');
+  const view=page.locator('[data-ls-view=google_ads]');
+  await view.getByText(/isn't set up on this server yet/).waitFor();
+  assert.match(await view.innerText(),/Local Services leads[\s\S]*Lead forms/i);
+  assert.equal(await page.getByRole('button',{name:'Turn on lead forms'}).count(),1);
+  await page.getByRole('button',{name:'Try a sample account'}).click();
   await page.getByText(/3 sample leads imported/).waitFor();
   assert.deepEqual(calls,['connect:sample','poll']);
-  assert.equal(await page.getByRole('button',{name:'Try with sample data'}).count(),0,'one sample account: the button goes once it exists');
-  assert.match(await page.locator('[data-lsa=lsa_1]').innerText(),/Sample data[\s\S]*3 leads, 2 call recordings/);
+  assert.equal(await page.getByRole('button',{name:'Try a sample account'}).count(),0,'one sample account: the button goes once it exists');
+  assert.match(await view.innerText(),/Sample roofing company[\s\S]*3 leads, 2 call recordings/);
   await page.getByRole('button',{name:'← All sources'}).click();
 
   await page.locator('[data-ls-source=angi]').click();

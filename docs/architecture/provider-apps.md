@@ -29,7 +29,8 @@ rest. QuickBooks Online ([quickbooks](quickbooks.md)) is the first user. LinkedI
 
 Apps live in `PROVIDER_APPS`: `intuit` and `google`. A consumer may name its own `scopes`, which replace the app's
 when that kind signs in, so one app serves several kinds that each ask only for what they need (Google's incremental
-consent). `revokeStyle` says how the provider takes a revocation (`json` for Intuit, `form` for Google). A consumer
+consent); with `requireScopes` a sign-in that did not grant all of them is refused (Google lets people untick
+scopes). `revokeStyle` says how the provider takes a revocation (`json` for Intuit, `form` for Google). A consumer
 whose account is chosen after sign-in saves it with `saveConnectionContext`. The kinds of connection made through them (`quickbooks`) are in `CONSUMERS`. Each kind
 is owned by a host adapter that implements `AppConnectionConsumer`:
 
@@ -104,9 +105,9 @@ the callback query or the token response (Xero lists tenants from a connections 
 
 ## Not built
 
-- Google Calendar and Google Local Services Ads still run their own OAuth with the platform's Google client
-  (`google-calendar.ts`, `google-lsa.ts`). Both could become consumers of the `google` provider app, which Google
-  Business Profile and YouTube use (`google-social.ts`, [social posts](social-posts.md)).
+- Google Calendar still runs its own OAuth with the platform's Google client (`google-calendar.ts`). It could become
+  a consumer of the `google` provider app, which Google Business Profile and YouTube (`google-social.ts`,
+  [social posts](social-posts.md)) and Google Ads (`google-ads.ts`, [lead import](lead-import.md#google-ads)) use.
 - Tenant-authored connectors cannot use a provider app (an `auth.kind` naming one, with `{{account.realmId}}` in
   request templates). That would let an organization build its own automations on the same sign-in.
 

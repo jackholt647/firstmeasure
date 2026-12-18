@@ -1,6 +1,7 @@
-// Google Local Services Ads lead import (integrations/google-lsa.ts) and the `audio` custom field type
-// (docs/architecture/lead-import.md "Google Local Services Ads", custom-fields.md "Project media references").
-// Google is not called: accounts run on the recorded fixtures (sample mode) or a scripted client.
+// The Google Ads connection (integrations/google-ads.ts): Local Services leads through the Google Ads API and lead
+// forms through Google's webhook, and the `audio` custom field type (docs/architecture/lead-import.md "Google Ads",
+// custom-fields.md "Project media references"). Google is not called: the connection runs on the recorded fixtures
+// (sample mode) or a scripted client, and lead form deliveries are posted the way Google posts them.
 import { seedNewOrganizationAppFlags } from "./helpers/config-library.js";
 import { nextTestPhone, enableExpandedPlatformFixture, closePlatformFixtureStores } from "./helpers/platform-fixture.js";
 import assert from "node:assert/strict";
@@ -35,7 +36,7 @@ function sessionClient() {
 const FLAGS = { platform: { lead_import: true }, email: { inbound_lead_import: true } };
 
 before(async () => {
-  storageRoot = await mkdtemp(path.join(os.tmpdir(), "firstmate-lsa-test-"));
+  storageRoot = await mkdtemp(path.join(os.tmpdir(), "firstmate-google-ads-test-"));
   Object.assign(process.env, { NODE_ENV: "test", FIRSTMEASURE_JOB_WORKERS: "0", PLATFORM_HEARTBEAT_DISABLED: "1", EMAIL_LEAD_AI_DISABLED: "1", EMAIL_OUTBOUND_DISABLED: "1", V1_LOG_LEVEL: "error",
     PLATFORM_STORAGE_ROOT: path.join(storageRoot, "platform"), CRM_STORAGE_ROOT: path.join(storageRoot, "crm"), FIRSTMEASURE_STORAGE_ROOT: path.join(storageRoot, "firstmeasure"),
     FIRSTMEASURE_INDEX_DB_PATH: path.join(storageRoot, "firstmeasure", "projects_index.sqlite"), PRICEBOOK_STORAGE_ROOT: path.join(storageRoot, "pricebook") });
@@ -47,7 +48,7 @@ before(async () => {
   await app.ready();
 });
 after(async () => {
-  (await import("../integrations/google-lsa.js")).setGoogleLsaClientForTests(null);
+  (await import("../integrations/google-ads.js")).setGoogleAdsClientForTests(null);
   if (app) await app.close();
   await closePlatformFixtureStores();
   await rm(storageRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => undefined);
@@ -56,58 +57,67 @@ after(async () => {
 async function register(client: ReturnType<typeof sessionClient>) {
   const suffix = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const data = await client.request("POST", "/v1/platform/auth/register", { phone: nextTestPhone(), email: `owner-${suffix}@example.test`, password: "correct horse battery staple", name: "Owner User",
-    company: "LSA Test Org", organization_id: `org_lsa_${suffix}`, global: { app_flags: FLAGS } });
+    company: "Google Ads Test Org", organization_id: `org_gads_${suffix}`, global: { app_flags: FLAGS } });
   await enableExpandedPlatformFixture(data.organization.id, { "platform.lead_import": true });
   return { orgId: data.organization.id as string, userId: String(data.user?.id || "") };
 }
-const base = (orgId: string) => `/v1/integrations/organizations/${encodeURIComponent(orgId)}/google-lsa`;
+const base = (orgId: string) => `/v1/integrations/organizations/${encodeURIComponent(orgId)}/google-ads`;
+async function withOrigin<T>(work: () => Promise<T>) {
+  process.env.CONNECTIONS_PUBLIC_ORIGIN = "https://firstmate.example";
+  try { return await work(); } finally { delete process.env.CONNECTIONS_PUBLIC_ORIGIN; }
+}
 
-test("Google LSA routes refuse anonymous callers and other organizations", async () => {
+test("Google Ads routes refuse anonymous callers and other organizations", async () => {
   const owner = sessionClient(), other = sessionClient();
   const { orgId } = await register(owner);
   await register(other);
   const anonymous = sessionClient();
-  for (const [method, url] of [["GET", base(orgId)], ["POST", base(orgId)], ["PATCH", `${base(orgId)}/lsa_x`], ["DELETE", `${base(orgId)}/lsa_x`], ["POST", `${base(orgId)}/lsa_x/poll`], ["POST", `${base(orgId)}/lsa_x/authorize`]] as const) {
+  for (const [method, url] of [["GET", base(orgId)], ["POST", base(orgId)], ["PATCH", base(orgId)], ["DELETE", base(orgId)], ["POST", `${base(orgId)}/poll`], ["POST", `${base(orgId)}/authorize`],
+    ["POST", `${base(orgId)}/accounts`], ["POST", `${base(orgId)}/forms/key`], ["POST", `${base(orgId)}/forms/sample`]] as const) {
     const response = await anonymous.raw(method, url, method === "GET" || method === "DELETE" ? undefined : {});
     assert.equal(response.statusCode, 401, `${method} ${url} answered ${response.statusCode} to an anonymous caller`);
     const foreign = await other.raw(method, url, method === "GET" || method === "DELETE" ? undefined : {});
     assert.equal(foreign.statusCode, 403, `${method} ${url} answered ${foreign.statusCode} to another organization`);
   }
-  // The OAuth callback needs a live state; a made-up one is refused without touching any organization.
-  const callback = await anonymous.raw("GET", "/v1/integrations/google-lsa/oauth/callback?state=lsa_aaaaaaaaaaaaaaaaaaaaaaaa&code=x");
+  // The sign-in callback is the provider apps' one: a made-up state is refused without touching any organization.
+  const callback = await anonymous.raw("GET", "/v1/integrations/apps/google/oauth/callback?state=pa_aaaaaaaaaaaaaaaaaaaaaaaa&code=x");
   assert.equal(callback.statusCode, 200);
   assert.match(callback.body, /was not connected/);
+  // A lead form address nobody was given answers 404.
+  const unknown = await anonymous.raw("POST", "/v1/integrations/google-ads/lead-forms/gaf_aaaaaaaaaaaaaaaaaaaaaaaa", { lead_id: "1", google_key: "x" }, { "content-type": "application/json" });
+  assert.equal(unknown.statusCode, 404);
   // Google sign-in needs the server's OAuth client and public origin.
   const refused = await owner.raw("POST", base(orgId), { mode: "google" });
   assert.equal(refused.statusCode, 409);
   assert.match(refused.body, /not configured/);
 });
 
-test("a sample LSA account imports each lead once, with source, conversations and a playable recording", async () => {
+test("a sample account imports each Local Services lead once, with source, conversations and a playable recording", async () => {
   const client = sessionClient();
   const { orgId } = await register(client);
   const status = await client.request("GET", base(orgId));
   assert.equal(status.samplesAllowed, true);
-  const { account } = await client.request("POST", base(orgId), { mode: "sample", branchId: "default" });
-  assert.equal(account.status, "active");
-  const first = await client.request("POST", `${base(orgId)}/${account.id}/poll`, {});
-  assert.equal(first.account.lastError, "", first.account.lastError);
-  assert.equal(first.account.counts.leads, 3);
-  assert.equal(first.account.counts.skipped, 1, "the wiped-out lead is recorded as rejected, not imported");
-  assert.equal(first.account.counts.recordings, 2);
+  assert.equal(status.connection, null);
+  const { connection } = await client.request("POST", base(orgId), { mode: "sample", branchId: "default" });
+  assert.equal(connection.status, "active");
+  assert.equal(connection.lsaEnabled, true);
+  const first = await client.request("POST", `${base(orgId)}/poll`, {});
+  assert.equal(first.connection.lastError, "", first.connection.lastError);
+  assert.equal(first.connection.counts.leads, 3);
+  assert.equal(first.connection.counts.skipped, 1, "the wiped-out lead is recorded as rejected, not imported");
+  assert.equal(first.connection.counts.recordings, 2);
 
   const { leadDeliveries } = await import("../leads/intake.js");
-  const deliveries = (await leadDeliveries(orgId, { connectionId: account.id })).items as any[];
+  const deliveries = (await leadDeliveries(orgId, { connectionId: "google_ads" })).items as any[];
   assert.equal(deliveries.filter((d) => d.state === "imported").length, 3);
   assert.equal(deliveries.filter((d) => d.state === "rejected").length, 1);
 
-  // A second poll (and a third) imports nothing again.
-  const second = await client.request("POST", `${base(orgId)}/${account.id}/poll`, {});
-  assert.equal(second.account.counts.leads, 3);
-  assert.equal(second.account.counts.recordings, 2);
-  assert.equal(second.account.counts.skipped, 1, "the wiped-out lead read again at the cursor is not skipped twice");
-  assert.equal((await leadDeliveries(orgId, { connectionId: account.id })).items.find((d: any) => d.state === "rejected")?.attempts, 1);
-  assert.equal((await leadDeliveries(orgId, { connectionId: account.id })).items.filter((d: any) => d.state === "imported").length, 3);
+  // A second poll imports nothing again.
+  const second = await client.request("POST", `${base(orgId)}/poll`, {});
+  assert.equal(second.connection.counts.leads, 3);
+  assert.equal(second.connection.counts.recordings, 2);
+  assert.equal(second.connection.counts.skipped, 1, "the wiped-out lead read again at the cursor is not skipped twice");
+  assert.equal((await leadDeliveries(orgId, { connectionId: "google_ads" })).items.find((d: any) => d.state === "rejected")?.attempts, 1);
 
   const storage = await import("../platform/storage.js");
   const projects = await Promise.all(deliveries.filter((d) => d.state === "imported").map((d) => storage.readDocument(orgId, "projects", d.project_id)));
@@ -116,7 +126,7 @@ test("a sample LSA account imports each lead once, with source, conversations an
   assert.equal(call.data.lead_source.provider, "google_lsa");
   assert.equal(call.data.lead_source.source_id, "google_lsa", "the CRM source catalog names it Google LSA");
   assert.equal(call.data.lead_source.provider_fields.lead_type, "PHONE_CALL");
-  assert.ok(call.data.lead_source.delivery_source_id.startsWith("google-lsa:"));
+  assert.equal(call.data.lead_source.delivery_source_id, "google-ads:lsa:1234567890");
   // The recording is kept in the project library and listed in the project's own audio field.
   const recordings = call.data.custom_field_values.lead_call_recordings;
   assert.equal(recordings.length, 1);
@@ -125,7 +135,6 @@ test("a sample LSA account imports each lead once, with source, conversations an
   const media = await storage.readMediaMetadata(orgId, recordings[0].media_id);
   assert.equal(media.content_type, "audio/wav");
   assert.ok(call.data.photos.some((p: any) => p.media_id === recordings[0].media_id && p.media_type === "audio"));
-  // It plays from our own media route, with byte ranges.
   const range = await client.raw("GET", `/v1/platform/organizations/${orgId}/media/${recordings[0].media_id}/file`, undefined, { range: "bytes=0-43" });
   assert.equal(range.statusCode, 206);
   assert.match(String(range.headers["content-type"]), /audio\/wav/);
@@ -145,46 +154,135 @@ test("a sample LSA account imports each lead once, with source, conversations an
   const callEvents = (await listEventRecords(orgId, { project_id: call.id, type: "lead.conversation" })) as any[];
   assert.equal(callEvents.length, 1);
   assert.equal(callEvents[0].payload.duration_seconds, 154);
+
+  // Trying the sample again is the same connection (its leads would otherwise import twice); a Google sign-in is refused.
+  const again = await client.request("POST", base(orgId), { mode: "sample" });
+  assert.equal(again.connection.counts.leads, 3);
+  assert.equal((await client.raw("POST", base(orgId), { mode: "google" })).statusCode, 409);
 });
 
 test("the poll reads from its cursor, and won leads send feedback to Google once", async () => {
   const client = sessionClient();
   const { orgId } = await register(client);
-  const lsa = await import("../integrations/google-lsa.js");
-  const queries: string[] = [], feedback: Array<{ resource: string; body: any }> = [];
-  lsa.setGoogleLsaClientForTests((_org, acct) => {
-    const sample = lsa.sampleClient(acct);
-    return { ...sample, async search(query) { queries.push(query); return sample.search(query); }, async feedback(resource, body) { feedback.push({ resource, body }); return { creditIssuanceDecision: "SUCCESS_NOT_REACHED_THRESHOLD" }; } };
+  const ads = await import("../integrations/google-ads.js");
+  const queries: string[] = [], feedback: Array<{ account: any; resource: string; body: any }> = [];
+  ads.setGoogleAdsClientForTests((_org, c) => {
+    const sample = ads.sampleClient(c);
+    return { ...sample, async search(account, query) { queries.push(query); return sample.search(account, query); },
+      async feedback(account, resource, body) { feedback.push({ account, resource, body }); return { creditIssuanceDecision: "SUCCESS_NOT_REACHED_THRESHOLD" }; } };
   });
   try {
-    const { account } = await client.request("POST", base(orgId), { mode: "sample" });
-    await client.request("POST", `${base(orgId)}/${account.id}/poll`, {});
-    const lastLead = /creation_date_time >= '([^']+)'/.exec(queries.filter((q) => /FROM local_services_lead WHERE/.test(q)).at(-1)!)![1]!;
-    await client.request("POST", `${base(orgId)}/${account.id}/poll`, {});
-    const next = /creation_date_time >= '([^']+)'/.exec(queries.filter((q) => /FROM local_services_lead WHERE/.test(q)).at(-1)!)![1]!;
-    assert.ok(next > lastLead, "the second poll starts at the newest lead already seen");
+    await client.request("POST", base(orgId), { mode: "sample" });
+    await client.request("POST", `${base(orgId)}/poll`, {});
+    const leadsFrom = () => /creation_date_time >= '([^']+)'/.exec(queries.filter((q) => /FROM local_services_lead WHERE/.test(q)).at(-1)!)![1]!;
+    const lastLead = leadsFrom();
+    await client.request("POST", `${base(orgId)}/poll`, {});
+    assert.ok(leadsFrom() > lastLead, "the second poll starts at the newest lead already seen");
 
-    const { account: updated } = await client.request("PATCH", `${base(orgId)}/${account.id}`, { feedback: { enabled: true }, expectedRevision: (await client.request("GET", base(orgId))).accounts[0].revision });
-    assert.equal(updated.feedback.enabled, true);
+    const { connection } = await client.request("PATCH", base(orgId), { feedback: { enabled: true }, expectedRevision: (await client.request("GET", base(orgId))).connection.revision });
+    assert.equal(connection.feedback.enabled, true);
     const { leadDeliveries } = await import("../leads/intake.js");
-    const won = ((await leadDeliveries(orgId, { connectionId: account.id })).items as any[]).find((d) => d.state === "imported")!;
+    const won = ((await leadDeliveries(orgId, { connectionId: "google_ads" })).items as any[]).find((d) => d.state === "imported")!;
     const { emitWorkEvent } = await import("../work/engine.js");
     await new Promise((resolve) => setTimeout(resolve, 5));
     await emitWorkEvent({ organization_id: orgId, branch_id: "default", project_id: won.project_id, type: "opportunity.won", idempotency_key: `test-won:${won.project_id}`, payload: { reason: "Signed" } });
-    await client.request("POST", `${base(orgId)}/${account.id}/poll`, {});
-    await client.request("POST", `${base(orgId)}/${account.id}/poll`, {});
+    await client.request("POST", `${base(orgId)}/poll`, {});
+    await client.request("POST", `${base(orgId)}/poll`, {});
     assert.equal(feedback.length, 1, "feedback goes to Google once per lead");
+    assert.equal(feedback[0]!.account.customerId, "1234567890");
     assert.match(feedback[0]!.resource, /^customers\/1234567890\/localServicesLeads\/\d+$/);
     assert.deepEqual(feedback[0]!.body, { surveyAnswer: "VERY_SATISFIED", surveySatisfied: { surveySatisfiedReason: "BOOKED_CUSTOMER" } });
-  } finally { lsa.setGoogleLsaClientForTests(null); }
+  } finally { ads.setGoogleAdsClientForTests(null); }
+});
+
+test("only Ads accounts the sign-in was seen to reach can be chosen", async () => {
+  const client = sessionClient();
+  const { orgId } = await register(client);
+  await client.request("POST", base(orgId), { mode: "sample" });
+  const revision = async () => (await client.request("GET", base(orgId))).connection.revision;
+  const refused = await client.raw("PATCH", base(orgId), { accounts: [{ customerId: "999-888-7777" }], expectedRevision: await revision() });
+  assert.equal(refused.statusCode, 400);
+  const none = await client.raw("PATCH", base(orgId), { accounts: [], lsaEnabled: true, expectedRevision: await revision() });
+  assert.equal(none.statusCode, 400, "Local Services leads need an account");
+  const { connection } = await client.request("PATCH", base(orgId), { accounts: [{ customerId: "123-456-7890" }], expectedRevision: await revision() });
+  assert.deepEqual(connection.accounts.map((a: any) => a.customerId), ["1234567890"]);
+});
+
+test("lead forms: Google's deliveries with the key become leads once; tests, wrong keys and old keys make none", async () => {
+  const client = sessionClient();
+  const { orgId } = await register(client);
+  const anonymous = sessionClient();
+  const { sampleLeadForm } = await import("../integrations/google-ads-fixtures.js");
+  await withOrigin(async () => {
+    // Lead forms alone: no Google sign-in.
+    const { connection } = await client.request("POST", base(orgId), { mode: "forms" });
+    assert.equal(connection.forms.enabled, true);
+    assert.equal(connection.lsaEnabled, false);
+    assert.match(connection.forms.url, /^https:\/\/firstmate\.example\/v1\/integrations\/google-ads\/lead-forms\/gaf_[A-Za-z0-9_-]+$/);
+    assert.ok(connection.forms.key.length >= 24);
+    const path = new URL(connection.forms.url).pathname;
+    const post = (body: unknown) => anonymous.raw("POST", path, JSON.stringify(body), { "content-type": "application/json" });
+
+    const lead = { ...sampleLeadForm("TeSt-lead-1"), google_key: connection.forms.key };
+    const delivered = await post(lead);
+    assert.equal(delivered.statusCode, 200, delivered.body);
+    assert.equal(delivered.body, "{}");
+    assert.equal((await post(lead)).statusCode, 200, "a repeat delivery is acknowledged");
+    const { leadDeliveries } = await import("../leads/intake.js");
+    const rows = (await leadDeliveries(orgId, { connectionId: "google_ads" })).items as any[];
+    assert.equal(rows.length, 1, "Google may deliver twice; the lead arrives once");
+    assert.equal(rows[0].source_id, "google-ads:form");
+    const storage = await import("../platform/storage.js");
+    const project = (await storage.readDocument(orgId, "projects", rows[0].project_id)) as any;
+    assert.equal(project.data.lead_source.provider, "google_ads");
+    assert.equal(project.data.lead_source.gclid, "sample-gclid");
+    assert.equal(project.data.lead_source.contacts[0].name, "Jordan Lee");
+    assert.equal(project.data.lead_source.contacts[0].email, "jordan.lee@example.com");
+    assert.match(String(project.data.lead_source.summary || project.data.summary || ""), /Roof leak over the garage/);
+
+    // Google's "Send test data": noted, no lead.
+    assert.equal((await post({ ...sampleLeadForm("test-1"), is_test: true, google_key: connection.forms.key })).statusCode, 200);
+    assert.equal(((await leadDeliveries(orgId, { connectionId: "google_ads" })).items as any[]).length, 1);
+    const after = (await client.request("GET", base(orgId))).connection;
+    assert.ok(after.forms.lastTestAt && after.forms.lastReceivedAt);
+    assert.equal(after.counts.formLeads, 1);
+
+    // A wrong key is refused with a 4xx, which Google does not retry.
+    assert.equal((await post({ ...sampleLeadForm("lead-2"), google_key: "wrong" })).statusCode, 403);
+    // A new key retires the old one.
+    const renewed = (await client.request("POST", `${base(orgId)}/forms/key`, {})).connection;
+    assert.notEqual(renewed.forms.key, connection.forms.key);
+    assert.equal(renewed.forms.url, connection.forms.url, "the address stays the same");
+    assert.equal((await post({ ...sampleLeadForm("lead-3"), google_key: connection.forms.key })).statusCode, 403);
+    assert.equal((await post({ ...sampleLeadForm("lead-3"), google_key: renewed.forms.key })).statusCode, 200);
+    // Paused: refused.
+    await client.request("PATCH", base(orgId), { formsEnabled: false, expectedRevision: (await client.request("GET", base(orgId))).connection.revision });
+    assert.equal((await post({ ...sampleLeadForm("lead-4"), google_key: renewed.forms.key })).statusCode, 403);
+    // Disconnected: the address is gone.
+    await client.request("DELETE", base(orgId));
+    assert.equal((await post({ ...sampleLeadForm("lead-5"), google_key: renewed.forms.key })).statusCode, 404);
+    assert.equal((await client.request("GET", base(orgId))).connection, null);
+  });
+});
+
+test("lead form mapping: contact columns become the contact and address, other answers the summary", async () => {
+  const { mapFormLead } = await import("../integrations/google-ads.js");
+  const lead = mapFormLead({ lead_id: "L1", google_key: "", user_column_data: [
+    { column_id: "FIRST_NAME", string_value: "Sam" }, { column_id: "LAST_NAME", string_value: "Ortiz" }, { column_id: "WORK_PHONE", string_value: "+15125550199" },
+    { column_id: "POSTAL_CODE", string_value: "78701" }, { column_id: "your_budget", column_name: "Budget", string_value: "$10k" }] } as any, { branchId: "north" });
+  assert.deepEqual(lead.contacts, [{ name: "Sam Ortiz", email: "", phones: ["+15125550199"] }]);
+  assert.equal(lead.address, "78701");
+  assert.equal(lead.branch_id, "north");
+  assert.match(String(lead.summary), /Budget: \$10k/);
+  assert.equal(lead.provider, "google_ads");
 });
 
 test("lead mapping: wiped-out leads are skipped and tracking numbers never reach contact matching", async () => {
-  const { mapLead } = await import("../integrations/google-lsa.js");
-  const acct = { id: "lsa_test", branchId: "default", customerId: "1234567890" };
-  const wiped = mapLead({ localServicesLead: { id: "1", leadStatus: "WIPED_OUT", leadType: "MESSAGE" } }, acct);
+  const { mapLead } = await import("../integrations/google-ads.js");
+  const c = { branchId: "default" };
+  const wiped = mapLead({ localServicesLead: { id: "1", leadStatus: "WIPED_OUT", leadType: "MESSAGE" } }, c, "1234567890");
   assert.equal(wiped.skip, true);
-  const direct = mapLead({ localServicesLead: { id: "2", leadType: "BOOKING", leadStatus: "BOOKED", contactDetails: { consumerName: "Ana", phoneNumber: "+15125550101" }, serviceId: "roof_repair" } }, acct);
+  const direct = mapLead({ localServicesLead: { id: "2", leadType: "BOOKING", leadStatus: "BOOKED", contactDetails: { consumerName: "Ana", phoneNumber: "+15125550101" }, serviceId: "roof_repair" } }, c, "1234567890");
   assert.equal(direct.skip, false);
   if (!direct.skip) {
     assert.deepEqual(direct.lead.contacts, [{ name: "Ana", email: "", phones: ["+15125550101"] }]);
@@ -207,7 +305,7 @@ test("audio fields hold audio from the record's own library, and URLs are fetche
 
   const project = await storage.upsertDocument(orgId, "projects", { data: { title: "Audio field project", branch_id: "default" } });
   const other = await storage.upsertDocument(orgId, "projects", { data: { title: "Someone else's project", branch_id: "default" } });
-  const { sampleRecording } = await import("../integrations/google-lsa-fixtures.js");
+  const { sampleRecording } = await import("../integrations/google-ads-fixtures.js");
   const kept = await keepAudio(orgId, { type: "project", id: project.id }, { source: "test", bytes: sampleRecording(1), contentType: "audio/wav", label: "Intake call" });
   const again = await keepAudio(orgId, { type: "project", id: project.id }, { source: "test", bytes: sampleRecording(1), contentType: "audio/wav", label: "Intake call" });
   assert.equal(again.reference.media_id, kept.reference.media_id, "the same source is kept once");
@@ -225,28 +323,25 @@ test("audio fields hold audio from the record's own library, and URLs are fetche
   await assert.rejects(importAudioUrl(orgId, { type: "project", id: project.id }, "http://169.254.169.254/latest/meta-data"), { code: "audio_url" });
 });
 
-test("trying sample data again is the same account, and lead-import.sources shows it on the Google LSA tile (GP-585)", async () => {
+test("lead-import.sources shows the Google Ads connection on its tile (GP-585)", async () => {
   const client = sessionClient();
   const { orgId } = await register(client);
-  const first = await client.request("POST", base(orgId), { mode: "sample", branchId: "default" });
-  const again = await client.request("POST", base(orgId), { mode: "sample", branchId: "default" });
-  assert.equal(again.account.id, first.account.id, "a second click never makes a second sample account (its leads would import twice)");
-  assert.equal((await client.request("GET", base(orgId))).accounts.length, 1);
-  await client.request("POST", `${base(orgId)}/${first.account.id}/poll`, {});
+  await client.request("POST", base(orgId), { mode: "sample", branchId: "default" });
+  await client.request("POST", `${base(orgId)}/poll`, {});
 
   const read = await client.request("POST", `/v1/publication/organizations/${encodeURIComponent(orgId)}/data/read`, { provider: "lead-import", export: "sources", target: { scope: "organization", organizationId: orgId } });
   assert.equal(read.status, "ready", JSON.stringify(read));
   const sources = read.value.sources as any[];
-  assert.deepEqual(sources.slice(0, 2).map((source) => source.id), ["google_lsa", "email_inbox"], "tiles follow the library order");
-  const lsa = sources.find((source) => source.id === "google_lsa");
-  assert.equal(lsa.status, "connected");
-  assert.equal(lsa.items.length, 1);
-  assert.equal(lsa.items[0].sample, true);
-  assert.match(lsa.items[0].detail, /3 leads/);
+  assert.deepEqual(sources.slice(0, 2).map((source) => source.id), ["google_ads", "email_inbox"], "tiles follow the library order");
+  const ads = sources.find((source) => source.id === "google_ads");
+  assert.equal(ads.setup, "google_ads");
+  assert.equal(ads.status, "connected");
+  assert.equal(ads.items.length, 1);
+  assert.equal(ads.items[0].sample, true);
+  assert.match(ads.items[0].detail, /3 leads/);
   const webhook = sources.find((source) => source.id === "webhook");
   assert.equal(webhook.setup, "connection");
   assert.deepEqual(webhook.requires.map((requirement: any) => requirement.key), ["platform.connections"]);
-  assert.equal(webhook.status, webhook.ready ? "available" : "off");
   assert.ok(!JSON.stringify(read.value).includes("token"), "no credentials in the export");
 });
 

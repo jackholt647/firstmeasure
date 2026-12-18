@@ -1,7 +1,7 @@
 /* Lead source widget (GP-585; docs/architecture/lead-import.md, "Sources").
  *
  * `leads.source` is one tile of Settings › Lead import on its own, so the assistant can open the setup of one source
- * (Google Local Services Ads, the lead inbox, a provider set up as a connection) beside a conversation instead of the
+ * (Google Ads, the lead inbox, a provider set up as a connection) beside a conversation instead of the
  * whole page. `config.source` is a lead source id from `lead-import.sources` (the runtime reads it and passes it as
  * `data`); left out, the widget shows every source as tiles and opens one in place. The view itself is
  * FirstMateLeadSources.mountSource (apps/settings/connections.js), loaded on first use.
@@ -9,7 +9,7 @@
 (function(global){
   'use strict';
   if (global.FirstMateLeadSourceWidgets) return;
-  const VERSION = '20261218-linkedin-x-tiktok';
+  const VERSION = '20261218-google-ads3';
   const script = new URL(`../apps/settings/connections.js?v=${VERSION}`, document.currentScript?.src || `${location.origin}/libraries/platform-widgets/lead-source-widgets.js`).href;
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   let loading = null;
