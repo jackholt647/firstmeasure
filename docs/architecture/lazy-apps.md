@@ -213,6 +213,16 @@ path for the order files run in. It is not compatible as a simple step, so it st
    keeps separate files. This is the only form of script bundling that does not fight the live layer, and it
    means dev and production run differently shaped pages, which is its cost.
 
+## An app's stylesheets (GP-675)
+
+An app that adds its stylesheet as a `<link>` (Doc Studio's `documents.css`, the CRM's `crm.css`) used to draw at
+once, so its raw HTML showed until the file arrived. `mount()` now covers the app's root with a spinner
+(`data-fm-styles-pending`, `.fm-styles-wait`; the content is drawn underneath at opacity 0) while any of this site's
+stylesheets added before or during the mount is still loading, and uncovers it when each has loaded or failed, or
+after 10 seconds at the most. Apps need do nothing. Code outside a mount that adds a stylesheet waits for it with
+`await FirstMateEmbeddableApps.stylesheet(url, { id })` (added once, found again by id or address). Inline `<style>`
+needs neither. Test: `tests/app-stylesheet-gate-browser.test.mjs`.
+
 ## Tests
 
 - `tests/lazy-apps.test.mjs`: the list is safe; every manifest app declares files that exist; every waiting file
@@ -223,3 +233,5 @@ path for the order files run in. It is not compatible as a simple step, so it st
   `need()`, fetch-ahead.
 - `tests/project-window-load-budget-browser.test.mjs` and `tests/script-runs-once-browser.test.mjs` cover the
   neighbouring rules.
+- `tests/app-stylesheet-gate-browser.test.mjs`: an app's root stays covered until the stylesheets it added have
+  loaded or failed; `stylesheet()`.
