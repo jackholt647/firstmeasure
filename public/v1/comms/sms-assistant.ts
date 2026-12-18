@@ -76,12 +76,13 @@ export const smsSetupTools: AgentTool[] = [
       const next = WIDGET[status.next as SmsPiece] || "";
       let shown = "";
       if (inSetup(run)) {
-        // What they just answered is drawn again, and the next piece opens by itself: one less step before the next question.
-        const named = [...new Set(Object.keys(args).map((name) => WORDING.includes(name) ? "sms_wording" : WIDGET[PIECE_OF[name] as SmsPiece]).filter(Boolean))];
-        for (const widget of named) pushWidgetRender(run, { widget, open: true, set: { changed: true } });
-        // Wording they changed stays in view: they are reading it.
-        shown = named.at(-1) || "";
-        if (next && shown !== "sms_wording" && shown !== next) { pushWidgetRender(run, { widget: next, open: true }); shown = next; }
+        // The next piece opens by itself, and only that one: a phone draws each in the conversation. Wording they changed
+        // stays in view (they are reading it), and so does the last piece when nothing is left.
+        const named = Object.keys(args).map((name) => WORDING.includes(name) ? "sms_wording" : WIDGET[PIECE_OF[name] as SmsPiece]).filter(Boolean).at(-1) || "";
+        shown = named === "sms_wording" ? named : next || named;
+        // Saved twice in one turn: the piece opened by the first save gives way to the one after it.
+        run.renders = run.renders.filter((render) => !(render.type === "agentic_widget" && asObject(render.set).saved));
+        if (shown) pushWidgetRender(run, { widget: shown, open: true, set: { saved: true } });
       } else run.changeLog.push("Saved your texting registration.");
       return { ok: true, pieces: PIECE_WORDS(status), next_piece: status.next || "none", ...(shown ? { now_on_screen: shown } : next ? { show_next: next } : {}) };
     }),

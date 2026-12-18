@@ -149,7 +149,7 @@ test("the agentic texting setup takes a business from nothing to submitted (GP-6
   const first = run();
   const said: any = await tool("sms_setup_save").execute(first, { business_type: "company", legal_name: "Ortiz Roofing LLC" });
   assert.equal(said.ok, true, JSON.stringify(said));
-  assert.ok(first.renders.some((render: any) => render.widget === "sms_business" && render.open && render.set?.changed));
+  assert.ok(first.renders.some((render: any) => render.widget === "sms_business" && render.open && render.set?.saved));
   assert.equal(await isCapabilityEnabled(orgId, "comms.sms"), true);
   assert.deepEqual(said.pieces.find((piece: any) => piece.piece === "business").still_needs, ["a 9 digit tax ID (EIN)"]);
 
@@ -291,6 +291,10 @@ test("one person with no tax ID, and someone who may not change settings (GP-676
   status = await saveSmsSetup(as(ctx), { first_name: "Dana", last_name: "Ortiz", email: "dana@ortizroofing.com", phone: "5125550142" });
   assert.deepEqual(status.pieces.find((piece) => piece.id === "contact")!.missing, ["a mobile phone for the identity code"]);
   status = await saveSmsSetup(as(ctx), { mobile_phone: "5125550199" });
+  assert.equal(status.pieces.find((piece) => piece.id === "brand")!.state, "missing");
+  status = await saveSmsSetup(as(ctx), { website: "danastiles.com" });
+  assert.equal(status.pieces.find((piece) => piece.id === "brand")!.state, "done", "the name beside it on the form is settled with it, never asked again");
+  assert.ok(status.values.brand_name && !status.from_company.includes("brand_name"));
   assert.equal(status.pieces.find((piece) => piece.id === "contact")!.state, "done");
   await assert.rejects(() => saveSmsSetup(as({ ...ctx, role: "user", permissions: {} }), { brand_name: "X" }), /Company settings access/);
 });
