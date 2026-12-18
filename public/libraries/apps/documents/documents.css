@@ -503,7 +503,7 @@ html[data-fm-doc-phone] .fmdx-order-pane{border-radius:0;padding-bottom:env(safe
 .fmdx-studio>.fmdx-body{padding:0 22px 22px}
 /* Every header tool is one height, the shared tab strip's (38px beside it on a desktop), so New is no taller than the
    rest. A tool that does not apply to the open section (a custom folder's actions) slides shut instead of vanishing. */
-.fmdx-studio .app-header-tools>button.fmdx-studio-tool{box-sizing:border-box;height:38px;min-height:38px;padding-block:0;gap:7px;white-space:nowrap;line-height:1;overflow:hidden;max-width:240px;transition:max-width .24s ease,min-width .24s ease,opacity .18s ease,padding .24s ease,margin .24s ease,border-width .24s ease,background-color .12s ease,color .12s ease,border-color .12s ease}
+.fmdx-studio .app-header-tools>button.fmdx-studio-tool{box-sizing:border-box;height:38px;min-height:38px;min-width:38px;justify-content:center;padding-block:0;gap:7px;white-space:nowrap;line-height:1;overflow:hidden;max-width:240px;transition:max-width .24s ease,min-width .24s ease,opacity .18s ease,padding .24s ease,margin .24s ease,border-width .24s ease,background-color .12s ease,color .12s ease,border-color .12s ease}
 .fmdx-studio .app-header-tools>button.fmdx-studio-tool[data-collapsed]{max-width:0;min-width:0;padding-inline:0;border-width:0;margin-inline-start:-8px;opacity:0;pointer-events:none}
 /* A new section's page slides in. */
 .fmdx-studio>.fmdx-body.fmdx-studio-enter{animation:fmdx-studio-enter .26s cubic-bezier(.2,.7,.2,1) both}
