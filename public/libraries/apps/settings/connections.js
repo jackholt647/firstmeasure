@@ -59,7 +59,7 @@
   // names where the connection's data shows up, so a service that only posts to social media says so.
   const SERVICES={
     google_calendar:{description:"Your FirstMate schedule in Google Calendar, both ways",tags:["Schedule"]},
-    google_lsa:{description:"Leads and calls from your Local Services ads",tags:["Leads","Call recordings"]},
+    google_ads:{description:"Local Services leads and lead form leads from your Google ads",tags:["Leads","Call recordings"]},
     facebook_lead_ads:{description:"Leads from your Facebook and Instagram lead forms",tags:["Leads"]},
     quickbooks:{description:"Keeps your books in step with FirstMate",tags:["Customers","Invoices","Payments","Purchasing"]},
     social:{description:"You share posts from your device",tags:["Social posts"]},
@@ -555,20 +555,27 @@
       }
       account("Google","Google Calendar","calendar","google_calendar",calendarCall,googleCalendarView);
       const leadRows = [];
+      // A lead connection opens as the widget connections.connection, the same panel the assistant shows.
+      const openConnection = async key=>{
+        shell();
+        root.querySelector("[data-main]").innerHTML=detailTop({});
+        root.querySelector("[data-back]").onclick=guarded(refresh);
+        const body=root.querySelector("[data-content]");
+        body.innerHTML='<div data-lead-panel></div>';
+        const handle=mountConnectionWidget(body.querySelector("[data-lead-panel]"),{orgId,connection:key});
+        if(disposed||!root.contains(body))handle.destroy();else leadController=handle;
+      };
       const lead = (provider,name,key,icon) => {
         if(!enabled("lead_import"))return;
-        const entry=row(provider,name,SERVICES[key].description,icon,async()=>{
-          shell();
-          root.querySelector("[data-main]").innerHTML=detailTop({});
-          root.querySelector("[data-back]").onclick=guarded(refresh);
-          const body=root.querySelector("[data-content]");
-          body.innerHTML='<div data-lead-panel></div>';
-          const handle=mountConnectionWidget(body.querySelector("[data-lead-panel]"),{orgId,connection:key});
-          if(disposed||!root.contains(body))handle.destroy();else leadController=handle;
-        },key,SERVICES[key].tags);
+        const entry=row(provider,name,SERVICES[key].description,icon,()=>openConnection(key),key,SERVICES[key].tags);
         leadRows.push({...entry,key});
       };
-      lead("Google","Local Services Ads","google_lsa","ads");
+      // Google Ads (Local Services leads and lead forms): its own state, read from the connection.
+      if(enabled("lead_import")){
+        const {el,update}=row("Google","Google Ads",SERVICES.google_ads.description,"ads",()=>openConnection("google_ads"),"google_ads",SERVICES.google_ads.tags);
+        el.setAttribute("data-google-ads","");
+        load(adsCall(orgId,"GET",""),({connection:c})=>{const {tone,label}=adsState(c);update(label,adsFacts(c),tone==="connected"?"active":tone==="off"?"":tone);},()=>update("Status unavailable",SERVICES.google_ads.description,"attention"));
+      }
       lead("Meta","Facebook Lead Ads","facebook_lead_ads","facebook");
       if(leadRows.length)load(readLeadSources(orgId),sources=>{
         for(const {update,key} of leadRows){
@@ -979,7 +986,7 @@
   const STATUS_LABEL={connected:"Connected",attention:"Needs attention",available:"Not set up",off:"Off"};
   const ITEM_LABEL={active:"Importing",paused:"Paused",attention:"Needs attention",setup:"Finish setup"};
   const badge=(tone,label)=>`<span class="ls-badge" data-tone="${esc(tone)}">${esc(label)}</span>`;
-  const mark=s=>s.setup==="google_lsa"?serviceMark("ads"):s.id==="facebook_lead_ads"?serviceMark("facebook"):`<span class="ls-mark"${s.color?` style="--ls-brand:${esc(s.color)}"`:""} aria-hidden="true"><i class="${esc(s.icon||"fa-solid fa-inbox")}"></i></span>`;
+  const mark=s=>s.setup==="google_ads"?serviceMark("ads"):s.id==="facebook_lead_ads"?serviceMark("facebook"):`<span class="ls-mark"${s.color?` style="--ls-brand:${esc(s.color)}"`:""} aria-hidden="true"><i class="${esc(s.icon||"fa-solid fa-inbox")}"></i></span>`;
   const sourceBadge=s=>s.status==="available"?"":badge(s.status,s.status==="off"?`Needs ${s.requires.filter(r=>!r.on).map(r=>r.label).join(" and ")}`:s.status==="connected"&&s.items.length>1?`${s.items.length} connected`:STATUS_LABEL[s.status]||s.status);
   const offNote=s=>`Needs ${s.requires.filter(r=>!r.on).map(r=>r.label).join(" and ")}, which ${s.requires.filter(r=>!r.on).length>1?"are":"is"} off for your company.`;
   const ago=v=>{if(!v)return"never";const m=Math.round((Date.now()-Date.parse(v))/60000);return m<1?"just now":m<60?`${m} min ago`:new Date(v).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});};
@@ -993,12 +1000,6 @@
   }
   function busyButton(button,label){if(!button)return()=>{};const html=button.innerHTML;button.disabled=true;button.innerHTML=`<span class="ls-spin" aria-hidden="true"></span>${esc(label)}`;return()=>{if(button.isConnected){button.disabled=false;button.innerHTML=html;}};}
 
-  // Google Local Services Ads (integrations/google-lsa.ts): each account signs in with Google and picks the Ads account,
-  // and the platform worker imports its leads; call recordings play in the lead's project. Sample data on dev hosts.
-  async function lsaCall(orgId,method,path,body){
-    const response=await fetch(`/v1/integrations/organizations/${enc(orgId)}/google-lsa${path}`,{method,credentials:"same-origin",headers:{...(body!==undefined?{"Content-Type":"application/json"}:{}),...(method!=="GET"?{"X-CSRF-Token":csrfToken()}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
-    const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.message||"Could not complete this request.");return result;
-  }
   // Google Calendar two-way sync (integrations/google-calendar.ts). Each person connects their own Google account;
   // FirstMate makes a calendar there and keeps it in step with the events they are on. A sample calendar stands in for
   // Google on dev hosts, with a small editor that plays the part of Google Calendar.
@@ -1477,59 +1478,114 @@
     const timer=setInterval(()=>{if(!disposed&&host.isConnected&&!host.querySelector(":focus"))load();else if(!host.isConnected)clearInterval(timer);},60000);
     return {destroy(){disposed=true;clearInterval(timer);window.removeEventListener("message",onMessage);},refresh:load};
   }
+  // Google Ads (integrations/google-ads.ts; docs/architecture/lead-import.md, "Google Ads"). One connection, two kinds of
+  // lead: Local Services leads through a Google sign-in and the Ads accounts it reaches, and lead form submissions,
+  // which Google sends to a FirstMate URL with a key the person pastes into each lead form. A sample account on dev.
+  async function adsCall(orgId,method,path,body){
+    const response=await fetch(`/v1/integrations/organizations/${enc(orgId)}/google-ads${path}`,{method,credentials:"same-origin",headers:{...(body!==undefined?{"Content-Type":"application/json"}:{}),...(method!=="GET"?{"X-CSRF-Token":csrfToken()}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
+    const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.message||"Could not complete this request.");return result;
+  }
   const adsId=v=>String(v||"").replace(/(\d{3})(\d{3})(\d{4})/,"$1-$2-$3");
+  /** The state of a Google Ads connection in a word or two, for its row in Connections and its panel header. */
+  function adsState(c){
+    if(!c)return{tone:"off",label:"Not connected"};
+    const forms=c.forms||{};
+    if(c.lastError||forms.lastError)return{tone:"attention",label:"Needs attention"};
+    if(c.status==="authorizing"&&!c.signedIn&&!forms.enabled)return{tone:"attention",label:"Finish Google sign-in"};
+    if(c.status==="choose_accounts"&&!forms.enabled)return{tone:"attention",label:"Choose Ads accounts"};
+    if(c.lsaEnabled||forms.enabled)return{tone:c.mode==="sample"?"sample":"connected",label:c.mode==="sample"?"Sample on":"Importing"};
+    return{tone:"off",label:"Paused"};
+  }
+  function adsFacts(c){
+    if(!c)return SERVICES.google_ads.description;
+    const counts=c.counts||{},names=(c.accounts||[]).map(a=>a.name||adsId(a.customerId)),n=v=>Number(v||0);
+    return [c.mode==="sample"?"Sample account":"",c.lsaEnabled&&names.length?names.join(", "):"",
+      c.lsaEnabled?`${n(counts.leads)} Local Services ${n(counts.leads)===1?"lead":"leads"}`:"",c.forms?.enabled?`${n(counts.formLeads)} lead form ${n(counts.formLeads)===1?"lead":"leads"}`:""].filter(Boolean).join(" · ")||SERVICES.google_ads.description;
+  }
+  function mountGoogleAds(host,{orgId,branchId="default"}){
+    const panel=connectionPanel(host,{mark:serviceMark("ads"),title:"Google Ads",
+      about:"Leads from your Google ads come straight into your pipeline. Local Services leads (calls, messages and bookings, with call recordings) are read from the Ads accounts you choose after signing in with Google. Lead form submissions are sent by Google to a FirstMate address with a key you paste into each lead form; that part needs no sign-in."});
+    const body=panel.body,status=(m,e)=>panel.note(m,e);
+    let state=null,disposed=false;
+    const ago=v=>{if(!v)return"not yet";const s=Math.round((Date.now()-Date.parse(v))/1000);return s<60?"just now":s<3600?`${Math.round(s/60)} min ago`:s<86400?`${Math.round(s/3600)} h ago`:new Date(v).toLocaleString();};
+    const act=async(button,label,work)=>{const done=busyButton(button,label);status("");try{await work();}catch(error){status(error.message,true);}finally{done();}};
+    const openGoogle=url=>{const w=window.open(url,"fm-google-ads","width=520,height=680");if(!w)location.assign(url);};
+    const copyRow=(value,what)=>`<div class="ls-copy"><code>${esc(value)}</code><button type="button" class="ls-btn" data-ads-copy="${esc(value)}" aria-label="Copy the ${esc(what)}"><i class="fa-solid fa-copy" aria-hidden="true"></i>Copy</button></div>`;
+    const changed=()=>window.dispatchEvent(new CustomEvent("fm:connection-updated",{detail:{connection:"google_ads"}}));
+    const formsOff=configured=>`<p class="ls-meta">Google sends each lead form submission to FirstMate. Turn this on for the address and key to paste into your lead forms in Google Ads. No sign-in needed.</p>
+      ${configured.forms?`<div class="ls-actions" style="margin-top:10px"><button type="button" class="ls-btn" data-ads-forms-on>Turn on lead forms</button></div>`:`<p class="ls-meta">Lead forms can't be received on this server.</p>`}`;
+    const signInPrompt=(configured,c)=>`<p class="ls-meta">${c?.status==="authorizing"?"Finish signing in with Google, then choose the Ads accounts to import from.":"Sign in with the Google account that runs your Local Services ads, or your agency's manager account. Calls, messages and bookings come in as leads, with call recordings in the lead's project."}</p>
+      ${configured.oauth?`<div class="ls-actions" style="margin-top:10px"><button type="button" class="ls-btn primary" data-ads-reauth><i class="fa-brands fa-google" aria-hidden="true"></i>Sign in with Google</button></div>`:`<p class="ls-meta">Signing in to Google Ads isn't set up on this server yet.</p>`}`;
+    const render=()=>{
+      if(disposed||!host.isConnected)return;
+      const c=state?.connection,configured=state?.configured||{},samples=!!state?.samplesAllowed;
+      const {tone,label}=adsState(c);
+      if(!c){
+        panel.set({status:[tone,label],meta:esc(SERVICES.google_ads.description),progress:null,alert:null,
+          actions:samples?`<button type="button" class="ls-btn" data-ads-sample>Try a sample account</button>`:""});
+        body.innerHTML=`<section class="cx-sec"><div class="cx-sec-head"><h3>Local Services leads</h3></div>${signInPrompt(configured,null)}</section>
+          <section class="cx-sec"><div class="cx-sec-head"><h3>Lead forms</h3></div>${formsOff(configured)}</section>`;
+      }else{
+        const forms=c.forms||{},counts=c.counts||{},sample=c.mode==="sample",signedIn=c.signedIn;
+        const reconnect=/sign-in|sign in/i.test(c.lastError||"");
+        panel.set({status:[tone,label],progress:null,
+          meta:[adsFacts(c),c.lsaEnabled?`checked ${ago(c.lastPollAt)}`:""].filter(Boolean).map(v=>esc(v)).join(" · "),
+          alert:c.lastError?{tone:"error",html:`<span>${esc(c.lastError)}</span>${reconnect?`<button type="button" class="ls-btn" data-ads-reauth>Sign in again</button>`:""}`}:forms.lastError?{tone:"error",html:`<span>${esc(forms.lastError)}</span>`}:null,
+          actions:`${c.lsaEnabled&&signedIn?`<button type="button" class="ls-btn" data-ads-poll>Check now</button>`:""}<button type="button" class="ls-btn danger" data-ads-remove>Disconnect</button>`});
+        const clients=(c.accessible||[]).filter(a=>!a.manager),managers=new Map((c.accessible||[]).filter(a=>a.manager).map(a=>[a.id,a.name||adsId(a.id)]));
+        const chosen=new Set((c.accounts||[]).map(a=>a.customerId));
+        const lsa=!signedIn?signInPrompt(configured,c)
+          :`${clients.length?`<fieldset style="border:0;padding:0;margin:0 0 6px"><legend class="ls-meta">Import from these Ads accounts</legend>${clients.map(a=>`<label class="ls-check"><input type="checkbox" data-ads-account="${esc(a.id)}"${chosen.has(a.id)?" checked":""}${sample?" disabled":""}><span>${esc(a.name||"Ads account")} · ${esc(adsId(a.id))}${a.managerId?` · through ${esc(managers.get(a.managerId)||adsId(a.managerId))}`:""}</span></label>`).join("")}</fieldset>`
+              :`<p class="ls-meta">This Google sign-in reaches no Ads accounts. Give it access to your Ads account in Google Ads, then refresh.</p>`}
+            <label class="ls-check"><input type="checkbox" role="switch" data-ads-lsa${c.lsaEnabled?" checked":""}${chosen.size||c.lsaEnabled?"":" disabled"}><span>Import Local Services leads</span></label>
+            <label class="ls-check"><input type="checkbox" role="switch" data-ads-feedback${c.feedback?.enabled?" checked":""}><span>Tell Google when a lead is won or lost</span><span class="fm-ui-help" tabindex="0" role="button" aria-label="About lead feedback" data-fm-tooltip="Sends Google's lead feedback once per lead when its opportunity is won (booked) or lost. Only outcomes after you turn this on are sent.">i</span></label>
+            <p class="ls-meta" style="margin-top:8px">${esc(Number(counts.leads||0))} leads, ${esc(Number(counts.recordings||0))} call recordings${counts.skipped?`, ${esc(counts.skipped)} skipped`:""}.</p>
+            ${sample?"":`<div class="ls-actions" style="margin-top:8px"><button type="button" class="ls-btn quiet" data-ads-refresh>Refresh accounts</button><button type="button" class="ls-btn quiet" data-ads-reauth>Use another Google account</button></div>`}`;
+        const formsBody=!forms.url?formsOff(configured)
+          :`<label class="ls-check" style="margin:0 0 12px"><input type="checkbox" role="switch" data-ads-forms${forms.enabled?" checked":""}><span>Receive lead form leads</span></label>
+            <p class="ls-label" style="margin:0 0 6px">Webhook URL</p>${copyRow(forms.url,"webhook URL")}
+            <p class="ls-label" style="margin:12px 0 6px">Key</p>${copyRow(forms.key,"key")}
+            <p class="ls-meta" style="margin-top:10px">In Google Ads, open each lead form's lead delivery options and add a webhook with this URL and key. “Send test data” there checks it: a test shows here and makes no lead.</p>
+            <p class="ls-meta" style="margin-top:6px">Last lead ${esc(ago(forms.lastReceivedAt))} · last test ${esc(ago(forms.lastTestAt))} · ${esc(Number(counts.formLeads||0))} received</p>
+            <div class="ls-actions" style="margin-top:8px">${samples?`<button type="button" class="ls-btn" data-ads-form-sample>Send a sample lead</button>`:""}<button type="button" class="ls-btn quiet" data-ads-newkey>Get a new key</button></div>`;
+        body.innerHTML=`<section class="cx-sec"><div class="cx-sec-head"><h3>Local Services leads</h3></div>${lsa}</section><section class="cx-sec"><div class="cx-sec-head"><h3>Lead forms</h3></div>${formsBody}</section>`;
+      }
+      const patch=b=>adsCall(orgId,"PATCH","",{...b,expectedRevision:state?.connection?.revision});
+      const done=async()=>{await load();changed();};
+      host.querySelector("[data-ads-sample]")?.addEventListener("click",e=>act(e.currentTarget,"Importing sample leads…",async()=>{await adsCall(orgId,"POST","",{mode:"sample",branchId});const r=await adsCall(orgId,"POST","/poll",{});await done();
+        const n=Number(r.connection?.counts?.leads||0);status(r.result?.busy?"The sample import is still running. Its leads appear in a moment.":`${n} sample lead${n===1?"":"s"} imported. They're in your pipeline.`);}));
+      host.querySelectorAll("[data-ads-reauth]").forEach(b=>b.addEventListener("click",e=>act(e.currentTarget,"Opening Google…",async()=>{
+        const r=state?.connection?await adsCall(orgId,"POST","/authorize",{}):await adsCall(orgId,"POST","",{mode:"google",branchId});await load();const url=r.url||r.authorizeUrl;if(url)openGoogle(url);})));
+      host.querySelectorAll("[data-ads-forms-on]").forEach(b=>b.addEventListener("click",e=>act(e.currentTarget,"Turning on…",async()=>{
+        if(state?.connection)await patch({formsEnabled:true});else await adsCall(orgId,"POST","",{mode:"forms",branchId});await done();})));
+      host.querySelector("[data-ads-forms]")?.addEventListener("change",e=>act(null,"",async()=>{await patch({formsEnabled:e.target.checked});await done();}));
+      host.querySelector("[data-ads-lsa]")?.addEventListener("change",e=>act(null,"",async()=>{await patch({lsaEnabled:e.target.checked});if(e.target.checked)await adsCall(orgId,"POST","/poll",{});await done();}));
+      host.querySelector("[data-ads-feedback]")?.addEventListener("change",e=>act(null,"",async()=>{await patch({feedback:{enabled:e.target.checked}});await load();}));
+      host.querySelectorAll("[data-ads-account]").forEach(box=>box.addEventListener("change",()=>act(null,"",async()=>{
+        const accounts=[...host.querySelectorAll("[data-ads-account]:checked")].map(b=>({customerId:b.dataset.adsAccount}));
+        await patch({accounts,...(accounts.length?{}:{lsaEnabled:false})});await done();})));
+      host.querySelector("[data-ads-refresh]")?.addEventListener("click",e=>act(e.currentTarget,"Reading Google Ads…",async()=>{await adsCall(orgId,"POST","/accounts",{});await load();}));
+      host.querySelector("[data-ads-poll]")?.addEventListener("click",e=>act(e.currentTarget,"Checking…",async()=>{await adsCall(orgId,"POST","/poll",{});await done();}));
+      host.querySelector("[data-ads-form-sample]")?.addEventListener("click",e=>act(e.currentTarget,"Sending…",async()=>{await adsCall(orgId,"POST","/forms/sample",{});await done();status("A sample lead form lead came in. It's in your pipeline.");}));
+      host.querySelector("[data-ads-newkey]")?.addEventListener("click",async e=>{
+        const button=e.currentTarget;
+        const ok=await (window.PlatformUI?.confirm?window.PlatformUI.confirm("Get a new key? Lead forms in Google Ads that use the old key stop delivering until you paste in the new one.",{title:"New lead form key",okLabel:"Get new key"}):Promise.resolve(window.confirm("Get a new lead form key?")));
+        if(ok)act(button,"Working…",async()=>{await adsCall(orgId,"POST","/forms/key",{});await load();status("New key ready. Paste it into your lead forms in Google Ads.");});});
+      host.querySelectorAll("[data-ads-copy]").forEach(b=>b.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(b.dataset.adsCopy);b.innerHTML='<i class="fa-solid fa-check" aria-hidden="true"></i>Copied';setTimeout(()=>{if(b.isConnected)b.innerHTML='<i class="fa-solid fa-copy" aria-hidden="true"></i>Copy';},1400);}catch{status("Select the text to copy it.",true);}}));
+      host.querySelector("[data-ads-remove]")?.addEventListener("click",async e=>{
+        const button=e.currentTarget;
+        const ok=await (window.PlatformUI?.confirm?window.PlatformUI.confirm("Disconnect Google Ads? Leads already imported stay, with their recordings. Lead forms in Google Ads stop delivering.",{title:"Disconnect Google Ads",okLabel:"Disconnect"}):Promise.resolve(window.confirm("Disconnect Google Ads?")));
+        if(ok)act(button,"Disconnecting…",async()=>{await adsCall(orgId,"DELETE","");await done();});});
+    };
+    async function load(){try{state=await adsCall(orgId,"GET","");}catch(error){state=state||{};status(error.message,true);}render();}
+    const onMessage=e=>{if(e.origin===location.origin&&/^fm-app-google-/.test(String(e.data?.type||"")))load().then(changed);};
+    window.addEventListener("message",onMessage);
+    body.innerHTML='<p class="ls-meta">Loading…</p>';load();
+    // A slow safety net while someone is looking, so new leads and tests show; it waits while a control has focus.
+    const poll=window.PlatformAttention?.every?.(60000,()=>{if(!disposed&&host.isConnected&&!host.querySelector(":focus"))return load();})||null;
+    return {destroy(){disposed=true;poll?.stop?.();window.removeEventListener("message",onMessage);},refresh:load};
+  }
   const LEAD_SETUPS={
-    google_lsa:{mount(body,ctx){
-      let state=null,adding=false,disposed=false;
-      const {orgId,branchId,status}=ctx;
-      const statusText=a=>!a.enabled?(a.status==="choose_account"?["attention","Choose an account"]:a.status==="authorizing"?["attention","Waiting for Google sign-in"]:["off","Paused"]):a.lastError?["attention","Needs attention"]:["connected","Importing"];
-      const account=a=>{
-        const choices=(a.accessibleCustomers||[]).filter(c=>!c.manager||c.id===a.customerId),managers=(a.accessibleCustomers||[]).filter(c=>c.manager),counts=a.counts||{},[tone,label]=statusText(a);
-        const choose=a.mode==="google"&&(a.status==="choose_account"||!a.enabled);
-        return `<div class="ls-item" data-lsa="${esc(a.id)}"><div class="ls-item-main">
-          <div class="ls-item-title"><strong>${esc(a.name)}</strong>${a.mode==="sample"?badge("muted","Sample data"):""}${badge(tone,label)}</div>
-          <p class="ls-meta">${a.customerId?`Ads account ${esc(adsId(a.customerId))}${a.loginCustomerId?` through manager ${esc(adsId(a.loginCustomerId))}`:""} · `:""}${esc(counts.leads||0)} leads, ${esc(counts.recordings||0)} call recordings${counts.skipped?`, ${esc(counts.skipped)} skipped`:""} · checked ${esc(ago(a.lastPollAt))}</p>
-          ${a.lastError?`<p class="ls-error">${esc(a.lastError)}</p>`:""}
-          ${choose?`<div class="ls-fields"><label>Google Ads account<select data-lsa-customer><option value="">Choose…</option>${choices.map(c=>`<option value="${esc(c.id)}"${c.id===a.customerId?" selected":""}>${esc(c.name||c.id)} (${esc(adsId(c.id))})</option>`).join("")}<option value="__other">Another account under a manager…</option></select></label><label data-lsa-other hidden>Account ID<input data-lsa-customer-id inputmode="numeric" placeholder="123-456-7890"></label><label data-lsa-manager ${managers.length?"":"hidden"}>Manager account<select data-lsa-login><option value="">None</option>${managers.map(c=>`<option value="${esc(c.id)}"${c.id===a.loginCustomerId?" selected":""}>${esc(c.name||c.id)} (${esc(adsId(c.id))})</option>`).join("")}</select></label></div>`:""}
-          <label class="ls-check"><input type="checkbox" role="switch" data-lsa-feedback${a.feedback?.enabled?" checked":""}><span>Tell Google when a lead is won or lost</span><span class="fm-ui-help" tabindex="0" role="button" aria-label="About lead feedback" data-fm-tooltip="Sends Google's lead feedback once per lead when its opportunity is won (booked) or lost. Only outcomes after you turn this on are sent.">i</span></label>
-        </div><div class="ls-item-actions">${a.enabled?`<button type="button" class="ls-btn" data-lsa-poll>Import now</button><button type="button" class="ls-btn" data-lsa-pause>Pause</button>`:a.customerId||choose?`<button type="button" class="ls-btn primary" data-lsa-start>Start importing</button>`:""}${a.mode==="google"?`<button type="button" class="ls-btn" data-lsa-reauth>${a.status==="authorizing"?"Sign in with Google":"Reconnect"}</button>`:""}<button type="button" class="ls-btn danger" data-lsa-remove>Disconnect</button></div></div>`;
-      };
-      const render=()=>{
-        if(disposed||!body.isConnected)return;
-        const accounts=state?.accounts||[],configured=!!state?.configured?.oauth,sampleShown=!!state?.samplesAllowed&&!accounts.some(a=>a.mode==="sample");
-        const connect=!accounts.length||adding;
-        body.innerHTML=`${accounts.length?`<div class="ls-items">${accounts.map(account).join("")}</div>`:""}
-          ${connect?`<div class="ls-actions">${configured?`<button type="button" class="ls-btn primary" data-lsa-connect><i class="fa-brands fa-google" aria-hidden="true"></i>Connect with Google</button>`:""}${sampleShown?`<button type="button" class="ls-btn${configured?"":" primary"}" data-lsa-sample>Try with sample data</button>`:""}</div>
-          ${configured?`<p class="ls-meta">Sign in with the Google account that runs your Local Services ads, or your agency's manager account.</p>`:`<p class="ls-meta">Connecting a real Google account isn't available on this server${sampleShown?". Sample data shows how leads, messages and call recordings arrive.":"."}</p>`}`:`<div class="ls-actions"><button type="button" class="ls-btn" data-lsa-add>Add another account</button></div>`}`;
-        const act=async(button,label,work)=>{const done=busyButton(button,label);status("");try{await work();}catch(error){status(error.message,true);}finally{done();}};
-        const openGoogle=url=>{const w=window.open(url,"fm-google-lsa","width=520,height=680");if(!w)location.assign(url);};
-        body.querySelector("[data-lsa-add]")?.addEventListener("click",()=>{adding=true;render();});
-        body.querySelector("[data-lsa-connect]")?.addEventListener("click",e=>act(e.currentTarget,"Opening Google…",async()=>{const r=await lsaCall(orgId,"POST","",{mode:"google",branchId});adding=false;await load();if(r.authorizeUrl)openGoogle(r.authorizeUrl);}));
-        body.querySelector("[data-lsa-sample]")?.addEventListener("click",e=>act(e.currentTarget,"Importing sample leads…",async()=>{
-          const {account:a}=await lsaCall(orgId,"POST","",{mode:"sample",branchId});
-          const r=await lsaCall(orgId,"POST",`/${enc(a.id)}/poll`,{});adding=false;await load();ctx.changed();
-          const n=Number(r.account?.counts?.leads||0);status(r.result?.busy?"The sample import is still running. Its leads appear here in a moment.":`${n} sample lead${n===1?"":"s"} imported. They're in Recent deliveries and your pipeline.`);
-        }));
-        body.querySelectorAll("[data-lsa]").forEach(row=>{
-          const key=row.dataset.lsa,a=accounts.find(x=>x.id===key),patch=b=>lsaCall(orgId,"PATCH",`/${enc(key)}`,{...b,expectedRevision:a.revision});
-          const pick=()=>{const v=row.querySelector("[data-lsa-customer]")?.value??a.customerId;return v==="__other"?row.querySelector("[data-lsa-customer-id]").value:v;};
-          row.querySelector("[data-lsa-customer]")?.addEventListener("change",e=>{const other=e.target.value==="__other";row.querySelector("[data-lsa-other]").hidden=!other;row.querySelector("[data-lsa-manager]").hidden=!other&&!row.querySelector("[data-lsa-login]")?.options.length;});
-          row.querySelector("[data-lsa-start]")?.addEventListener("click",e=>act(e.currentTarget,"Starting…",async()=>{await patch({customerId:pick(),loginCustomerId:row.querySelector("[data-lsa-login]")?.value||a.loginCustomerId||"",enabled:true});await lsaCall(orgId,"POST",`/${enc(key)}/poll`,{});await load();ctx.changed();}));
-          row.querySelector("[data-lsa-poll]")?.addEventListener("click",e=>act(e.currentTarget,"Checking…",async()=>{await lsaCall(orgId,"POST",`/${enc(key)}/poll`,{});await load();ctx.changed();}));
-          row.querySelector("[data-lsa-pause]")?.addEventListener("click",e=>act(e.currentTarget,"Pausing…",async()=>{await patch({enabled:false});await load();ctx.changed();}));
-          row.querySelector("[data-lsa-reauth]")?.addEventListener("click",e=>act(e.currentTarget,"Opening Google…",async()=>{openGoogle((await lsaCall(orgId,"POST",`/${enc(key)}/authorize`,{})).url);}));
-          row.querySelector("[data-lsa-feedback]")?.addEventListener("change",e=>act(null,"",async()=>{await patch({feedback:{enabled:e.target.checked}});await load();}));
-          row.querySelector("[data-lsa-remove]")?.addEventListener("click",e=>act(e.currentTarget,"Disconnecting…",async()=>{
-            const ok=await (window.PlatformUI?.confirm?window.PlatformUI.confirm("Disconnect this Google account? Leads already imported stay, with their recordings.",{title:"Disconnect Google LSA",okLabel:"Disconnect"}):Promise.resolve(window.confirm("Disconnect this Google account?")));
-            if(!ok)return;await lsaCall(orgId,"DELETE",`/${enc(key)}`);await load();ctx.changed();}));
-        });
-      };
-      async function load(){try{state=await lsaCall(orgId,"GET","");}catch(error){state={accounts:[],configured:{}};status(error.message,true);}render();}
-      const onMessage=e=>{if(e.origin===location.origin&&/^fm-google-lsa-/.test(String(e.data?.type||"")))load().then(()=>ctx.changed());};
-      window.addEventListener("message",onMessage);
-      body.innerHTML='<p class="ls-meta">Loading…</p>';load();
-      return {destroy(){disposed=true;window.removeEventListener("message",onMessage);},refresh:load};
-    }},
     // The branch's unique lead inbox (email/lead-import): any provider that emails leads sends them here.
     email_inbox:{mount(body,ctx){
       const {orgId,branchId,status}=ctx;let disposed=false,settings=null;
@@ -1590,6 +1646,13 @@
         try{await turnOn(orgId,s.requires.filter(r=>!r.on).map(r=>r.key));sources=null;await render();onChanged({enabled:true});}catch(error){done();status(error.message,true);}
       });
       if(!s.ready)return;
+      // Google Ads is a connection with its own panel: the tile shows that panel, not a second header.
+      if(s.setup==="google_ads"){
+        host.querySelector(".ls-source>.cx-head")?.remove();host.querySelector("[data-ls-status]")?.remove();
+        // Its changes announce themselves (fm:connection-updated), which the lead import page listens for.
+        setup=mountGoogleAds(host.querySelector("[data-ls-body]"),{orgId,branchId});
+        return;
+      }
       const prompt=s.setup==="connection"?(s.prompt||""):"";
       setup=LEAD_SETUPS[s.setup]?.mount(host.querySelector("[data-ls-body]"),{orgId,branchId,source:s,status,
         changed:()=>{sources=null;readLeadSources(orgId).then(next=>{if(disposed)return;sources=next;const now=next.find(x=>x.id===s.id);const b=host.querySelector(".cx-head .ls-badge");if(now&&b)b.outerHTML=sourceBadge(now);}).catch(()=>{});onChanged({});},
@@ -1654,7 +1717,7 @@
     }
     // A delivery names its source as the tiles do: the account or connection it came through.
     const sourceName=id=>{const [kind,key]=String(id||'').split(':');
-      if(kind==='google-lsa'){const s=sources.find(x=>x.setup==='google_lsa'),item=s?.items.find(i=>i.id===key);return item?item.name:s?.title||'Google Local Services Ads';}
+      if(kind==='google-ads'){const s=sources.find(x=>x.setup==='google_ads');return `${s?.title||'Google Ads'} · ${key==='form'?'Lead forms':'Local Services'}`;}
       if(kind==='email')return sources.find(x=>x.setup==='email_inbox')?.title||'Lead inbox';
       if(kind==='connection'){for(const s of sources){const item=s.items.find(i=>i.id===key);if(item)return item.name;}return 'Connection';}
       if(kind==='publication')return 'Imported by an app';
@@ -1662,7 +1725,7 @@
     const STATE_TONE={imported:'connected',failed:'attention',uncertain:'attention',rejected:'off',dismissed:'off'};
     // With a source open, its own deliveries only.
     const fromOpen=r=>{const s=openId&&sources.find(x=>x.id===openId);if(!s)return true;const [kind,key]=String(r.source_id||'').split(':');
-      return s.setup==='google_lsa'?kind==='google-lsa':s.setup==='email_inbox'?kind==='email':kind==='connection'&&s.items.some(i=>i.id===key);};
+      return s.setup==='google_ads'?kind==='google-ads':s.setup==='email_inbox'?kind==='email':kind==='connection'&&s.items.some(i=>i.id===key);};
     function paintDeliveries(){
       const area=root.querySelector('[data-lead-history]');
       area.innerHTML=items.filter(fromOpen).map(r=>`<div class="ic-row ls-delivery"><div class="ls-delivery-main"><div class="ls-item-title">${badge(STATE_TONE[r.state]||'muted',r.state)}<strong>${esc(sourceName(r.source_id))}</strong></div><p class="ls-meta" title="${esc(r.source_id)} · ${esc(r.external_id)}">Lead ${esc(r.external_id)} · ${esc(ago(r.updated_at))}${Number(r.attempts)>1?` · ${esc(r.attempts)} attempts`:''}</p>${r.reason?`<p class="ls-meta">${esc(r.reason)}</p>`:''}</div><div class="ls-item-actions">${r.project_id?`<button type="button" class="ls-btn" data-project="${esc(r.project_id)}">Open project</button>`:''}${r.state==='uncertain'?`<button type="button" class="ls-btn" data-review="${esc(r.id)}">Review</button>`:''}</div></div>`).join('')||`<p class="ls-meta ls-empty">${openId?'No deliveries from this source yet.':'No deliveries yet. Leads appear here as soon as a source sends one.'}</p>`;
@@ -1773,15 +1836,16 @@
   SOCIAL_PANELS.set("google",mountGoogleSocial);
   SOCIAL_PANELS.set("youtube",mountGoogleSocial);
   // ── One connection on its own: the widget connections.connection (platform-widgets/connection-widgets.js) ─────────
-  // `connection` is google_calendar, quickbooks, a lead source with a connection of its own (google_lsa,
-  // facebook_lead_ads) or the id of a connection made with the assistant. Settings opens a connection through the widget
+  // `connection` is google_calendar, quickbooks, google_ads, a lead source with a connection of its own
+  // (facebook_lead_ads) or the id of a connection made with the assistant. Settings opens a connection through the widget
   // too, so the page and an assistant conversation show the same thing.
-  const LEAD_CONNECTIONS=new Set(["google_lsa","facebook_lead_ads"]);
+  const LEAD_CONNECTIONS=new Set(["facebook_lead_ads"]);
   const currentBranch=()=>String(window.Portal?.branchModules?.currentBranchId?.()||window.__APP?.userBranchId||"default").trim()||"default";
   async function mountConnection(host,{orgId,connection,branchId}={}){
     host.replaceChildren();
     if(connection==="google_calendar")return mountGoogleCalendar(host,{orgId});
     if(connection==="quickbooks")return mountQuickBooks(host,{orgId});
+    if(connection==="google_ads")return mountGoogleAds(host,{orgId,branchId:branchId||currentBranch()});
     if(LEAD_CONNECTIONS.has(connection))return mountLeadSource(host,{orgId,branchId:branchId||currentBranch(),source:connection});
     const social=/^social_([a-z]+)$/.exec(connection||"");
     if(social&&SOCIAL_PANELS.has(social[1]))return SOCIAL_PANELS.get(social[1])(host,{orgId,channel:social[1]});

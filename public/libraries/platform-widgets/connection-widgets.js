@@ -2,7 +2,7 @@
  *
  * `connections.connection` is one connection exactly as Settings › Connections shows it: its header (state, what it is
  * connected to, its buttons) and its setup. `config.connection` names it: google_calendar, quickbooks, a lead source
- * with a connection of its own (google_lsa, facebook_lead_ads) or the id of a connection made with the assistant.
+ * with a connection of its own (google_ads, facebook_lead_ads) or the id of a connection made with the assistant.
  * Settings opens every connection through this widget, and an assistant conversation or an agentic flow can open the
  * same one with platform_show_widget. The view itself is FirstMateConnections.mountConnection
  * (apps/settings/connections.js), loaded on first use; it reads and writes through the connection's own routes, which
@@ -11,7 +11,7 @@
 (function(global){
   'use strict';
   if (global.FirstMateConnectionWidgets) return;
-  const VERSION = '20261218-linkedin-x-tiktok';
+  const VERSION = '20261218-google-ads3';
   const script = new URL(`../apps/settings/connections.js?v=${VERSION}`, document.currentScript?.src || `${location.origin}/libraries/platform-widgets/connection-widgets.js`).href;
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   let loading = null;

@@ -78,6 +78,11 @@ test('company connections group live services, tag what each feeds, distinguish 
           json: { channel: 'tiktok', name: 'TikTok', accountNoun: 'account', configured: true, limits: 'Until TikTok approves FirstMate\'s app, posts FirstMate makes are visible only to the account owner.',
             account: { channel: 'tiktok', status: 'connected', accountId: 'oid1', accountName: 'Elm Roofing @elmroofing', choices: [], lastError: '', reconnect: false } },
         });
+      if (path.endsWith('/google-ads'))
+        return r.fulfill({
+          json: { configured: { oauth: true, forms: true }, samplesAllowed: false,
+            connection: { id: 'google_ads', mode: 'google', status: 'active', signedIn: true, lsaEnabled: false, accounts: [], counts: {}, forms: { enabled: false } } },
+        });
       if (path.endsWith('/quickbooks'))
         return r.fulfill({ json: { account: { enabled: true, mode: 'sample', companyName: 'Demo Books' } } });
       return r.fulfill({ status: 404 });
@@ -101,7 +106,6 @@ test('company connections group live services, tag what each feeds, distinguish 
                 status: 'ready',
                 value: {
                   sources: [
-                    { id: 'google_lsa', ready: true, items: [{ name: 'Local ads', status: 'paused' }] },
                     { id: 'facebook_lead_ads', ready: true, items: [{ name: 'Roof leads', status: 'active' }] },
                   ],
                 },
@@ -130,6 +134,9 @@ test('company connections group live services, tag what each feeds, distinguish 
     assert.match(await page.locator('[data-google-calendar] .ic-tags').innerText(), /Schedule/);
     assert.match(await group('Meta').innerText(), /Importing/);
     assert.match(await group('Google').innerText(), /Paused/);
+    // Google Ads is one row, its state read from the connection itself.
+    assert.match(await page.locator('[data-google-ads]').innerText(), /Google Ads[\s\S]*Paused/);
+    assert.equal(await page.locator('[data-service=google_lsa]').count(), 0);
     assert.equal(await page.locator('[data-provider] [data-tone=active]').count(), 5);
     // GP-668: no title, no social post planner; search and Custom share one header row.
     assert.equal(await page.locator('.ic-main h2').count(), 0);

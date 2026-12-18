@@ -668,7 +668,7 @@ export function startIntegrationScheduler() {
   }, 60000);
   summaries.unref();
   let polling=false;
-  const lsaTimer=setInterval(()=>{if(polling)return;polling=true;void runPlatformTask("google-lsa",60000,async()=>(await import("./google-lsa.js")).googleLsaTick()).catch(()=>undefined).finally(()=>{polling=false;});},60000);
+  const lsaTimer=setInterval(()=>{if(polling)return;polling=true;void runPlatformTask("google-ads",60000,async()=>(await import("./google-ads.js")).googleAdsTick()).catch(()=>undefined).finally(()=>{polling=false;});},60000);
   lsaTimer.unref();
   // Google Calendar two-way sync (google-calendar.ts): due accounts, a few per tick.
   let calendars=false;

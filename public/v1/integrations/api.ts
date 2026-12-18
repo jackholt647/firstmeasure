@@ -76,6 +76,13 @@ export const registerIntegrationsApi: FastifyPluginAsync = async (app) => {
         r.headers,
       ),
     );
+    // Google Ads lead forms (google-ads.ts): the URL names the connection, the key in the body proves the delivery.
+    webhookApp.post("/google-ads/lead-forms/:hookId", async (r) =>
+      (await import("./google-ads.js")).receiveLeadForm(
+        String(object(r.params).hookId),
+        String(r.body),
+      ),
+    );
     webhookApp.post("/webhooks/:orgId/:connectionId", async (r) =>
       (await import("./webhooks.js")).receiveWebhook(
         String(object(r.params).orgId),
@@ -281,44 +288,28 @@ export const registerIntegrationsApi: FastifyPluginAsync = async (app) => {
       ),
     };
   });
-  // Google Local Services Ads lead import (integrations/google-lsa.ts). Managing it needs company settings and
-  // lead import; the OAuth callback is one URL for every organization, so its state names the organization and
-  // the session must be that state's user.
-  const lsa = () => import("./google-lsa.js");
-  const lsaAuth = async (request: FastifyRequest) =>
+  // Google Ads (integrations/google-ads.ts): one connection per organization, for Local Services leads (Google sign-in
+  // through the provider app `google-ads`, whose callback is the shared /apps/:appId/oauth/callback) and lead forms
+  // (Google's webhook, received below without a session). Managing it needs company settings and lead import.
+  const ads = () => import("./google-ads.js");
+  const adsAuth = async (request: FastifyRequest) =>
     requirePlatformAuth(request, {
       orgId: String(object(request.params).orgId),
       permission: "manage_company_settings",
       capability: "platform.lead_import",
       csrf: request.method !== "GET",
     });
-  const lsaKey = (r: FastifyRequest) => String(object(r.params).accountId);
-  app.get(`${prefix}/google-lsa`, async (r) => {
-    const a = await lsaAuth(r), m = await lsa(), config = await m.googleLsaConfig();
-    return { configured: { oauth: config.oauthConfigured, developerToken: !!config.developerToken, apiVersion: config.apiVersion }, samplesAllowed: m.samplesAllowed(), accounts: await m.listAccounts(a) };
-  });
-  app.post(`${prefix}/google-lsa`, async (r) => (await lsa()).connectAccount(await lsaAuth(r), r.body));
-  app.patch(`${prefix}/google-lsa/:accountId`, async (r) => ({ account: await (await lsa()).updateAccount(await lsaAuth(r), lsaKey(r), r.body) }));
-  app.delete(`${prefix}/google-lsa/:accountId`, async (r) => (await lsa()).disconnectAccount(await lsaAuth(r), lsaKey(r)));
-  app.post(`${prefix}/google-lsa/:accountId/authorize`, async (r) => (await lsa()).beginAuthorization(await lsaAuth(r), lsaKey(r)));
-  app.post(`${prefix}/google-lsa/:accountId/poll`, async (r) => (await lsa()).pollNow(await lsaAuth(r), lsaKey(r)));
-  app.get(`/google-lsa/oauth/callback`, async (r, reply) => {
-    const q = object(r.query), page = (title: string, message: string, ok: boolean) => reply.type("text/html").header("Cache-Control", "no-store").send(
-      `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title><body style="font:15px system-ui;margin:40px;color:#101828"><h1 style="font-size:20px">${title}</h1><p>${message}</p><script>try{window.opener&&window.opener.postMessage({type:${JSON.stringify(ok ? "fm-google-lsa-connected" : "fm-google-lsa-error")}},location.origin)}catch(e){}${ok ? "setTimeout(function(){window.close()},1500)" : ""}</script></body>`);
-    if (q.error) return page("Google sign-in was cancelled", "Nothing was connected. You can close this window and try again from Settings.", false);
-    try {
-      const m = await lsa(), state = String(q.state || "");
-      const orgId = await m.authorizationOrganization(state);
-      const a = await requirePlatformAuth(r, { orgId, permission: "manage_company_settings", capability: "platform.lead_import" });
-      const account = await m.completeAuthorization(a, state, String(q.code || ""));
-      return page("Google Local Services Ads connected", account.status === "choose_account" ? "Choose which Google Ads account to import leads from in Settings. You can close this window." : "Leads will start arriving within a few minutes. You can close this window.", true);
-    } catch (error) {
-      const message = error instanceof PlatformError ? error.message : "The connection could not be finished. Start again from Settings.";
-      return page("Google Local Services Ads was not connected", message.replace(/[<>&"]/g, ""), false);
-    }
-  });
+  app.get(`${prefix}/google-ads`, async (r) => (await ads()).googleAdsState(await adsAuth(r)));
+  app.post(`${prefix}/google-ads`, async (r) => (await ads()).connectGoogleAds(await adsAuth(r), r.body));
+  app.patch(`${prefix}/google-ads`, async (r) => ({ connection: await (await ads()).updateGoogleAds(await adsAuth(r), r.body) }));
+  app.delete(`${prefix}/google-ads`, async (r) => (await ads()).disconnectGoogleAds(await adsAuth(r)));
+  app.post(`${prefix}/google-ads/authorize`, async (r) => (await ads()).authorizeGoogleAds(await adsAuth(r)));
+  app.post(`${prefix}/google-ads/accounts`, async (r) => ({ connection: await (await ads()).refreshAccounts(await adsAuth(r)) }));
+  app.post(`${prefix}/google-ads/poll`, async (r) => (await ads()).pollNow(await adsAuth(r)));
+  app.post(`${prefix}/google-ads/forms/key`, async (r) => ({ connection: await (await ads()).newFormKey(await adsAuth(r)) }));
+  app.post(`${prefix}/google-ads/forms/sample`, async (r) => ({ connection: await (await ads()).sendSampleForm(await adsAuth(r)) }));
   // Google Calendar two-way sync (integrations/google-calendar.ts, docs/architecture/google-calendar-sync.md). Each
-  // person manages their own calendar, so no company permission is needed: only the switch. Like Google LSA, the
+  // person manages their own calendar, so no company permission is needed: only the switch. Like the provider apps, the
   // OAuth callback is one URL and its state names the organization and the person.
   const gcal = () => import("./google-calendar.js");
   const gcalAuth = async (request: FastifyRequest) =>

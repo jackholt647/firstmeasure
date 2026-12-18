@@ -1,6 +1,6 @@
 /**
  * Lead import sample data, the synthetic category `lead_import` (development/synthetic-data.ts): what Settings › Lead
- * import shows in a company that has used it for a while. A sample Google LSA account (integrations/google-lsa.ts, on
+ * import shows in a company that has used it for a while. A sample Google Ads connection (integrations/google-ads.ts, on
  * its recorded fixtures) is connected and polled once, so its leads, a wiped-out lead, conversations and call
  * recordings arrive the way real ones do; and a few deliveries from the email lead inbox and the API go through the
  * delivery ledger (leads/intake.ts), one of them uncertain and waiting for review.
@@ -42,10 +42,12 @@ function deliveries(branch: string): Delivery[] {
 export async function seedLeadImport(ctx: PlatformAuthContext) {
   if (!await isCapabilityEnabled(ctx.orgId, "platform.lead_import")) return { created: 0, note: "Lead import is off for this organization." };
   const branch = ctx.branchId || "default";
-  const lsa = await import("../integrations/google-lsa.js");
-  const existing = (await lsa.listAccounts(ctx)).find((account) => account.mode === "sample");
-  const account = existing || (await lsa.connectAccount(ctx, { mode: "sample", branchId: branch })).account;
-  const poll = await lsa.pollAccount(ctx.orgId, String(account.id));
+  const ads = await import("../integrations/google-ads.js");
+  const before = (await ads.googleAdsState(ctx)).connection;
+  // A real Google Ads connection is left alone; otherwise the sample account stands in for one.
+  if (before && before.mode !== "sample") return { created: 0, note: "Google Ads is connected to a real account." };
+  if (!before) await ads.connectGoogleAds(ctx, { mode: "sample", branchId: branch });
+  const poll = await ads.pollConnection(ctx.orgId);
   const counts = (poll.ran ? (poll.value as { counts?: Record<string, number> }).counts : undefined) || {};
   let created = 0;
   for (const delivery of deliveries(branch)) {
@@ -55,5 +57,5 @@ export async function seedLeadImport(ctx: PlatformAuthContext) {
     if (delivery.state === "imported") { if (!(await importLead(ctx.orgId, delivery.lead)).duplicate) created++; continue; }
     await recordLeadRejection(ctx.orgId, { source_id: delivery.source_id, external_id: delivery.external_id, branch_id: branch }, delivery.reason, delivery.state);
   }
-  return { created, google_lsa: { account_id: String(account.id), connected: !existing, leads: Number(counts.leads || 0), skipped: Number(counts.skipped || 0), recordings: Number(counts.recordings || 0) } };
+  return { created, google_ads: { connected: !before, leads: Number(counts.leads || 0), skipped: Number(counts.skipped || 0), recordings: Number(counts.recordings || 0) } };
 }

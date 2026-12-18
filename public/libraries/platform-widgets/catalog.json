@@ -254,7 +254,7 @@
     "id": "leads.source",
     "version": "1",
     "title": "Lead source",
-    "description": "One lead source's setup on its own, as Settings › Lead import shows it: Google Local Services Ads (sign in, choose the Ads account, or try sample data on dev), the lead inbox address, or a lead provider, webhook or API set up as a connection, with its status and recent deliveries. Set source to a lead source id from lead-import.sources (for example google_lsa, email_inbox, angi, webhook); left out, it shows every source as tiles.",
+    "description": "One lead source's setup on its own, as Settings › Lead import shows it: Google Ads (Local Services leads through a Google sign-in, lead forms through a webhook URL and key, or a sample account on dev), the lead inbox address, or a lead provider, webhook or API set up as a connection, with its status and recent deliveries. Set source to a lead source id from lead-import.sources (for example google_ads, email_inbox, angi, webhook); left out, it shows every source as tiles.",
     "app": "settings",
     "surfaces": [
       "assistant",
@@ -288,7 +288,7 @@
     "id": "connections.connection",
     "version": "1",
     "title": "Connection",
-    "description": "One connection on its own, as Settings › Connections shows it: its state, what it is connected to, its buttons and its setup. Set connection to google_calendar (the person's own two-way Google Calendar sync: sign in with Google, what goes to Google and which of their calendars each kind of event goes into), quickbooks (the company's QuickBooks Online), google_lsa or facebook_lead_ads (lead sources), or the id of a connection made with the assistant.",
+    "description": "One connection on its own, as Settings › Connections shows it: its state, what it is connected to, its buttons and its setup. Set connection to google_calendar (the person's own two-way Google Calendar sync: sign in with Google, what goes to Google and which of their calendars each kind of event goes into), quickbooks (the company's QuickBooks Online), google_ads (Google Ads: Local Services leads and lead forms), facebook_lead_ads (a lead source), or the id of a connection made with the assistant.",
     "app": "settings",
     "surfaces": [
       "assistant",

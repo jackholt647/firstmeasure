@@ -52,8 +52,8 @@ export async function leadSources(ctx: PlatformAuthContext): Promise<{ sources: 
   const catalog = leadSourceCatalog();
   const on = new Map<string, boolean>();
   const isOn = async (key: string) => { if (!on.has(key)) on.set(key, await isCapabilityEnabled(ctx.orgId, key).catch(() => false)); return on.get(key)!; };
-  const lsa = catalog.some((source) => source.setup === "google_lsa")
-    ? await (await import("../integrations/google-lsa.js")).listAccounts(ctx).catch(() => []) : [];
+  const ads = catalog.some((source) => source.setup === "google_ads")
+    ? await (await import("../integrations/google-ads.js")).leadSourceItems(ctx).catch(() => []) : [];
   const connections = catalog.some((source) => source.setup === "connection") && await isOn("platform.connections") ? await leadConnections(ctx).catch(() => []) : [];
   const claimed = new Map<string, LeadSourceItem[]>();
   for (const connection of connections) {
@@ -69,12 +69,7 @@ export async function leadSources(ctx: PlatformAuthContext): Promise<{ sources: 
     const requires = [];
     for (const key of source.requires) requires.push({ key, label: text(capabilityDefinition(key)?.label) || key, on: await isOn(key) });
     const ready = requires.every((requirement) => requirement.on);
-    const items: LeadSourceItem[] = source.setup === "google_lsa"
-      ? lsa.map((account) => ({
-        id: text(account.id), name: text(account.name), sample: account.mode === "sample",
-        status: account.lastError ? "attention" : account.enabled ? "active" : account.status === "authorizing" || account.status === "choose_account" ? "setup" : "paused",
-        detail: account.lastError || `${Number((account.counts as Record<string, unknown>)?.leads || 0)} leads imported`
-      }))
+    const items: LeadSourceItem[] = source.setup === "google_ads" ? ads as LeadSourceItem[]
       : source.setup === "email_inbox" ? (ready ? [{ id: "inbox", name: "Lead inbox", status: "active", detail: "Imports every email sent to it" }] : [])
       : claimed.get(source.id) || [];
     sources.push({

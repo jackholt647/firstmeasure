@@ -77,6 +77,8 @@ export type AppConnectionConsumer = {
   permission?: string;
   /** Scopes this kind asks for instead of the app's, so one app serves several kinds with incremental consent. */
   scopes?: string[];
+  /** Refuse a sign-in whose granted scopes (the token's `scope`) leave out any of `scopes` (Google lets people untick them). */
+  requireScopes?: boolean;
   /** Refuses an account the connection must not take (another company than before), before any token is kept. */
   accepts?(ctx: PlatformAuthContext, connectionId: string, context: Obj): Promise<void>;
   /** The connection exists and is the caller's organization's; the adapter checks it again here. */
@@ -212,6 +214,7 @@ const CONSUMERS: Record<string, () => Promise<AppConnectionConsumer>> = {
   social_linkedin: async () => (await import("./social/accounts.js")).socialConsumer("linkedin"),
   social_x: async () => (await import("./social/accounts.js")).socialConsumer("x"),
   social_tiktok: async () => (await import("./social/accounts.js")).socialConsumer("tiktok"),
+  google_ads: async () => (await import("./google-ads.js")).googleAdsConsumer,
 };
 
 export function providerApp(appId: string) {
@@ -303,6 +306,10 @@ export async function completeAppAuthorization(ctx: PlatformAuthContext, appId: 
   if (response.status !== 200) throw conflict("oauth_exchange", `${app.name} refused the sign-in. Start again from Settings.`);
   const token = object(JSON.parse(response.body));
   if (typeof token.access_token !== "string") throw conflict("oauth_exchange", `${app.name} did not return an access token.`);
+  if (owner.requireScopes && owner.scopes) {
+    const granted = new Set(text(token.scope).split(/\s+/).filter(Boolean));
+    if (owner.scopes.some(scope => !granted.has(scope))) throw conflict("oauth_scope", `${app.name} access was not granted. Start again and allow everything it asks for.`);
+  }
   const context: Obj = {};
   for (const field of app.context) {
     const value = text(field.from === "callback" ? query[field.param] : token[field.param]);

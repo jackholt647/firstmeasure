@@ -53,7 +53,7 @@ type SourceSeed = { id: string; label: string; channel: string; parent_id?: stri
 const rule = (field: string, operator: string, value: unknown) => all({ field, operator, value });
 const COMMON_SOURCES: SourceSeed[] = [
   { id: "website", label: "Website", channel: "web", rules: rule("lead_source.kind", "in", ["web_form", "live_chat"]) },
-  { id: "google_ads", label: "Google Ads", channel: "paid", parent_id: "website", rules: { match: "any", rules: [{ field: "lead_source.utm_source", operator: "contains", value: "google" }, { field: "lead_source.gclid", operator: "is_present" }] } },
+  { id: "google_ads", label: "Google Ads", channel: "paid", parent_id: "website", rules: { match: "any", rules: [{ field: "lead_source.utm_source", operator: "contains", value: "google" }, { field: "lead_source.gclid", operator: "is_present" }, { field: "lead_source.provider", operator: "equals", value: "google_ads" }] } },
   { id: "meta_ads", label: "Facebook and Instagram", channel: "paid", parent_id: "website", rules: { match: "any", rules: [{ field: "lead_source.utm_source", operator: "in", value: ["facebook", "fb", "instagram", "ig", "meta"] }, { field: "lead_source.fbclid", operator: "is_present" }] } },
   { id: "phone", label: "Phone call", channel: "phone", rules: rule("lead_source.kind", "in", ["missed_call", "call"]) },
   { id: "google_lsa", label: "Google LSA", channel: "paid", rules: rule("lead_source.provider", "equals", "google_lsa") },
