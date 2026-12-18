@@ -846,6 +846,7 @@
     const style=document.createElement("style");style.id="fm-cx-styles";
     style.textContent=`
     .cx{container-type:inline-size;display:flex;flex-direction:column;gap:0;min-width:0}
+    .cx [hidden]{display:none!important}
     .cx .cx-head{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:4px 14px;align-items:start;padding:0 0 16px}
     .cx .cx-head>.ic-mark,.cx .cx-head>.ls-mark,.cx .cx-head>.cx-logo{width:44px;height:44px;flex:none;border-radius:11px}
     .cx .cx-id{min-width:0}
