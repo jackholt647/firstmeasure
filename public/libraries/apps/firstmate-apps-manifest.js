@@ -251,7 +251,7 @@
       portalTabId: 'documents_studio',
       settingsTabId: 'documents',
       params: {
-        studioSection: { default:'templates', values:['templates','workflows','themes','brand-kit','folder'], history:'push' },
+        studioSection: { default:'templates', values:['templates','workflows','themes','brand-kit','settings','folder'], history:'push' },
         studioFolder: { history:'push' },
         studioDocument: { history:'push' }
       },
