@@ -130,11 +130,13 @@ test("each app exists only on the devices it declares", async () => {
     assert.ok(entry.devices.length > 0, `${entry.id} exists on some device`);
     assert.ok(entry.devices.every((device) => devices.includes(device)), `${entry.id} names only known device types`);
   }
-  assert.deepEqual(appDefinitions().find((entry) => entry.id === "documents.studio")!.devices, ["desktop"]);
-  const studio = resolveAppEntitlements({ effectiveByKey: await everythingOn(), roles: [role("r", { "documents.studio": { visible: { desktop: true, mobile: true } } })] })
-    .find((entry) => entry.id === "documents.studio")!;
-  assert.deepEqual(studio.visible, { desktop: true }, "a setting for a device the app does not exist on is ignored");
-  assert.deepEqual(studio.visible_devices, ["desktop"]);
+  assert.deepEqual(appDefinitions().find((entry) => entry.id === "portal.web_editor")!.devices, ["desktop"]);
+  // Template Studio's lists work on a phone (the shared app header); its editors are still desktop-first.
+  assert.deepEqual(appDefinitions().find((entry) => entry.id === "documents.studio")!.devices, devices);
+  const editor = resolveAppEntitlements({ effectiveByKey: await everythingOn(), roles: [role("r", { "portal.web_editor": { visible: { desktop: true, mobile: true } } })] })
+    .find((entry) => entry.id === "portal.web_editor")!;
+  assert.deepEqual(editor.visible, { desktop: true }, "a setting for a device the app does not exist on is ignored");
+  assert.deepEqual(editor.visible_devices, ["desktop"]);
 });
 
 test("an app the organization has off is not part of anyone's experience", async () => {
