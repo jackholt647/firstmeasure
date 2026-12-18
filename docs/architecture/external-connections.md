@@ -196,6 +196,22 @@ authentication destination/configuration, expire after ten minutes, and are
 single-use. Replacing a destination/authentication configuration requires new
 credentials. Changing ordinary nonsecret mappings does not.
 
+## One connection on its own
+
+Every connection, built in (Google Calendar, QuickBooks Online, Local Services Ads, Facebook Lead Ads) or made with
+the assistant, opens as one panel with one header: the service's mark and name, its state, one line of facts (what
+it is connected to, counts, when it last ran), its buttons, and what it does behind an info button. Below the header
+come its sections. `connectionPanel` in `apps/settings/connections.js` draws it, and a new connection view uses it
+rather than its own header. The panel lays itself out by its own width (a container query), so it works in the
+Settings page, beside a conversation and on a phone.
+
+The panel is the widget `connections.connection` (version 1, `platform-widgets/connection-widgets.js`), configured
+with `connection`: `google_calendar`, `quickbooks`, `google_lsa`, `facebook_lead_ads` or a connection's id. Settings
+opens every connection through the widget (`mountConnectionWidget`), so an assistant conversation or an agentic flow
+(`source: "platform"`, `widget: "connections.connection"`) shows exactly what Settings shows. The widget reads no
+published data of its own: each view calls its connection's routes, which authorize every request as they do in
+Settings.
+
 ## Authorization and network boundary
 
 Management uses the existing `manage_company_settings` permission; the seven

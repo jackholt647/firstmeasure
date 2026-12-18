@@ -42,23 +42,34 @@ writers.
 
 ## Calendars
 
-Every event type of the organization (the default types, Sales Appointment, Project Work, Material Delivery and the
-rest, plus the types in the branch's scheduling settings, labelled as the terminology system labels them), every
-schedule layer of planned actions (Sales actions, Marketing) and **Other events** (no known type) is a group with a
-Google calendar of its own, named `<Company> · <Group>` (`calendarGroups`, `groupOf`). The connection keeps
-`calendars: { <group>: { id, name } }`, a sync token per calendar (`syncTokens`) and, on each link, the calendar the
-event is on. A group is on unless the person turned it off (`groups: { "type:project_work": false }`), except a
-layer whose library default is off. The first sync makes a calendar for each group that is on; turning a group off
-deletes its calendar in Google with the events on it (the schedule keeps them); a renamed type renames its calendar.
-An event whose type changes moves to the other calendar. A connection from before calendars were split per type keeps
-its one calendar as Other events (renamed) and its typed events move out to their own calendars on the next sync.
+Events go into the person's own calendars, each a Google calendar named `<Company> · <Calendar>`. A **kind of event**
+is an event type of the organization (the default types and the branch's own, labelled as the terminology system
+labels them), a schedule layer of planned actions (Sales actions, Marketing) or **Other events** (no known type)
+(`calendarGroups`, `groupOf`). The connection keeps a `layout`: its calendars (`{ id, name, color }`, at most twelve)
+and, for each kind, the calendar it goes into, or `""` for not in Google (`calendarLayout`). By default there are
+three calendars, Sales, Operations and Marketing, and each kind starts in the one its id, name or roles point to
+(`defaultCalendarFor`: sales, appointments, estimates, inspections and follow-ups go to Sales; marketing, campaigns,
+canvassing and posts to Marketing; everything else to Operations). In Settings the calendars are a board of columns
+the person drags kinds between (or taps a kind and chooses), with a column for what stays out of Google; they add,
+rename and remove calendars there. A layout from an older client (`groups` or `layers`, kind on/off) still works.
+
+Only a calendar with at least one kind in it is made in Google. Renaming one renames it in Google; removing or emptying
+one deletes it in Google with the events on it (the schedule keeps them). An event whose kind moves, or whose type
+changes, moves to its new calendar. An event added in Google to one of these calendars takes the first event type in
+it. The connection keeps `calendars: { <calendar>: { id, name } }`, a sync token per Google calendar (`syncTokens`)
+and, on each link, the Google calendar the event is on. A connection from before calendars were grouped keeps its one
+old calendar as Operations; calendars of the short-lived one-calendar-per-type layout are deleted on the next sync and
+their events written again to the calendars they belong in now.
+
+When "Events I'm on" sends nothing and the person may see the whole schedule, the sync counts what "Every event I can
+see" would send (`counts.elsewhere`) and Settings offers to switch.
 
 ## What to share
 
 Planned actions (scheduled texts, emails, to-dos and posts; [schedule events](schedule-events.md), "Action events
 and layers") belong to a schedule layer. A connection has one switch per layer, chosen when connecting and changed
-later in Settings › Connections, kept on the connection with the other calendars as `groups` (`layer:sales`; the
-older `layers` map is still read and returned). A layer
+later in Settings › Connections: a layer is a kind of event like an event type, in the calendar the person puts it
+in (`layer:sales`; the older `layers` on/off map is still accepted). A layer
 the person never chose uses its config library default, `google_calendar` on the `schedule_layer` entry: `follow`
 shares it by the connection's own choice, `off` keeps it out. Marketing is `off`; sales actions `follow`.
 

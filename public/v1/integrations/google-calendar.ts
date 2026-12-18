@@ -88,9 +88,9 @@ export function publicAccount(account: Obj) {
   const calendarUrl = (id: string) => id && account.mode === "google" ? `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(id)}` : "";
   return {
     id: account.id, revision: account.revision, mode: account.mode, status: account.status, enabled: account.enabled === true,
-    events: account.events === "all" ? "all" : "mine", groups: groupChoices(account),
-    layers: Object.fromEntries(Object.entries(groupChoices(account)).filter(([id]) => id.startsWith("layer:")).map(([id, on]) => [id.slice(6), on])), googleEmail: account.googleEmail || "",
-    calendars: Object.entries(object(account.calendars)).map(([group, value]) => ({ group, id: text(object(value).id), name: text(object(value).name), url: calendarUrl(text(object(value).id)) })).filter(c => c.id),
+    events: account.events === "all" ? "all" : "mine", googleEmail: account.googleEmail || "",
+    // The layout (calendars and where each kind of event goes) is filled in by calendarState, which knows the kinds.
+    google: Object.entries(object(account.calendars)).map(([calendar, value]) => ({ calendar, id: text(object(value).id), name: text(object(value).name), url: calendarUrl(text(object(value).id)) })).filter(c => c.id),
     syncing: running ? { since: text(syncing.since), done: Number(syncing.done || 0), total: Number(syncing.total || 0) } : null,
     lastSyncAt: account.lastSyncAt || "", nextSyncAt: account.nextSyncAt || "", lastError: account.lastError || "",
     counts: object(account.counts), notices: Array.isArray(account.notices) ? account.notices.slice(-10) : [], connectedAt: account.connectedAt || ""
@@ -105,11 +105,9 @@ async function requireOwnAccount(ctx: PlatformAuthContext) {
   return found;
 }
 
-// ── Schedule layers (docs/architecture/google-calendar-sync.md, "What to share") ─────────────────────────────────
-// Action events (scheduled texts, emails, to-dos, posts) belong to a schedule layer. A connection keeps the person's
-// own on/off per layer in `layers`; a layer they never chose uses its library default (`google_calendar`: follow
-// shares it like any event, off keeps it out). A change reaches Google on the next sync: an event no longer shared is
-// taken off the calendar there, like one no longer assigned to them.
+// ── Schedule layers ─────────────────────────────────────────────────────────────────────────────────────────────
+// Action events (scheduled texts, emails, to-dos, posts) belong to a schedule layer; each layer is a kind of event that
+// goes into one of the person's calendars like an event type (see "Calendars" below).
 
 async function scheduleLayerList() {
   const { libraryEntries } = await import("../config-library/library.js");
@@ -118,23 +116,32 @@ async function scheduleLayerList() {
     .map((entry) => ({ id: entry.id, title: text(entry.data.title), icon: text(entry.data.icon), color: text(entry.data.color), order: Number(entry.data.order ?? 100), shared_by_default: entry.data.google_calendar !== "off" }))
     .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
 }
-function layerChoices(account: Obj): Record<string, boolean> {
-  const out: Record<string, boolean> = {};
-  for (const [id, on] of Object.entries(object(account.layers))) if (typeof on === "boolean") out[id] = on;
-  return out;
-}
-// ── Calendars: one Google calendar per kind of event (docs/architecture/google-calendar-sync.md, "Calendars") ──────
-// Every event type of the organization (Sales Appointment, Project Work, Material Delivery, its own types) and every
-// schedule layer of planned actions (Sales actions, Marketing) is a group with a Google calendar of its own, named
-// "<Company> · <Type>", so a person can show, hide and colour them in Google. An event of no known type goes to
-// "Other events". A connection keeps the person's own on/off per group in `groups`; a group never chosen is on, except
-// a layer whose library default is off. Turning a group off takes its events off Google and deletes its calendar there.
+// ── Calendars (docs/architecture/google-calendar-sync.md, "Calendars") ──────────────────────────────────────────────
+// Every kind of event, each event type of the organization (Sales Appointment, Project Work, its own types), each
+// schedule layer of planned actions (Sales actions, Marketing) and "Other events" (no known type), goes into one of
+// the person's calendars, each a Google calendar named "<Company> · <Calendar>". By default there are three, Sales,
+// Operations and Marketing, and each kind goes where its name says; the person drags kinds between calendars, adds,
+// renames or removes calendars, or leaves a kind out of Google. A calendar with nothing in it is not made in Google;
+// one removed, or emptied, is deleted there with its events (the schedule keeps them).
 
-export type CalendarGroup = { id: string; kind: "type" | "layer" | "other"; key: string; title: string; color: string; icon: string; on_by_default: boolean };
+export type CalendarGroup = { id: string; kind: "type" | "layer" | "other"; key: string; title: string; color: string; icon: string; default_calendar: string };
+export type CalendarSet = { id: string; name: string; color: string };
+export const DEFAULT_CALENDARS: CalendarSet[] = [
+  { id: "sales", name: "Sales", color: "#2563eb" },
+  { id: "operations", name: "Operations", color: "#16a34a" },
+  { id: "marketing", name: "Marketing", color: "#db2777" },
+];
 const groupId = { type: (id: string) => `type:${id.toLowerCase()}`, layer: (id: string) => `layer:${id.toLowerCase()}`, other: "other" };
 const titleized = (id: string) => id.replace(/[_-]+/g, " ").replace(/\b\w/g, c => c.toUpperCase());
 /** Event types with a default label; the organization's own scheduling settings add theirs. */
 const DEFAULT_TYPE_COLORS: Record<string, string> = { sales_follow_up: "#7c3aed", sales_appointment: "#2563eb", project_work: "#16a34a", material_delivery: "#f97316", equipment_maintenance: "#64748b", equipment_booking: "#2563eb", equipment_reservation: "#f59e0b" };
+/** Which of the default calendars a kind of event starts in, read from its id, name and roles. */
+export function defaultCalendarFor(words: string) {
+  const w = words.toLowerCase().replace(/[_-]+/g, " ");
+  if (/\b(marketing|campaigns?|canvass\w*|social|posts?|ads?)\b/.test(w)) return "marketing";
+  if (/\b(sales?|appointments?|estimates?|inspections?|consultations?|leads?|follow ?ups?|closings?)\b/.test(w)) return "sales";
+  return "operations";
+}
 
 export async function calendarGroups(org: string, branchId: string): Promise<CalendarGroup[]> {
   const { readBranchModule } = await import("../platform/storage.js");
@@ -151,48 +158,93 @@ export async function calendarGroups(org: string, branchId: string): Promise<Cal
     if (["inactive", "archived", "deleted"].includes(text(type.status).toLowerCase()) || id === "custom") continue;
     const key = `event_types.${id}`;
     const title = text(type.label || type.name || type.title) || text(terminologyOverride(key, "en-US", mappings as never)) || text(terminologyDefault(key)) || titleized(id);
-    types.push({ id: groupId.type(id), kind: "type", key: id, title, color: text(type.color) || DEFAULT_TYPE_COLORS[id] || "#64748b", icon: text(type.icon) || "fa-calendar", on_by_default: true });
+    const roles = [...(Array.isArray(type.role_ids) ? type.role_ids : []), ...(Array.isArray(type.required_role_ids) ? type.required_role_ids : [])].map(text).join(" ");
+    types.push({ id: groupId.type(id), kind: "type", key: id, title, color: text(type.color) || DEFAULT_TYPE_COLORS[id] || "#64748b", icon: text(type.icon) || "fa-calendar", default_calendar: defaultCalendarFor(`${id} ${title} ${roles}`) });
   }
   types.sort((a, b) => a.title.localeCompare(b.title));
-  const layers: CalendarGroup[] = (await scheduleLayerList()).map(l => ({ id: groupId.layer(l.id), kind: "layer", key: l.id, title: l.title, color: l.color, icon: l.icon, on_by_default: l.shared_by_default }));
-  return [...types, ...layers, { id: groupId.other, kind: "other", key: "", title: "Other events", color: "#64748b", icon: "fa-calendar", on_by_default: true }];
+  const layers: CalendarGroup[] = (await scheduleLayerList()).map(l => ({ id: groupId.layer(l.id), kind: "layer", key: l.id, title: l.title, color: l.color, icon: l.icon, default_calendar: defaultCalendarFor(`${l.id} ${l.title}`) }));
+  return [...types, ...layers, { id: groupId.other, kind: "other", key: "", title: "Other events", color: "#64748b", icon: "fa-calendar", default_calendar: "operations" }];
 }
-/** The person's own choices; layer choices made before calendars were split per type still count. */
-function groupChoices(account: Obj): Record<string, boolean> {
+/** Choices made before calendars were grouped: per kind on/off (`groups`), and per layer before that (`layers`). */
+function legacyChoices(account: Obj): Record<string, boolean> {
   const out: Record<string, boolean> = {};
-  for (const [id, on] of Object.entries(layerChoices(account))) out[groupId.layer(id)] = on;
+  for (const [id, on] of Object.entries(object(account.layers))) if (typeof on === "boolean") out[groupId.layer(id)] = on;
   for (const [id, on] of Object.entries(object(account.groups))) if (typeof on === "boolean") out[id] = on;
   return out;
 }
-async function sharedGroups(org: string, account: Obj) {
-  const choices = groupChoices(account), groups = await calendarGroups(org, text(account.branchId));
-  return { groups, on: new Set(groups.filter(g => choices[g.id] ?? g.on_by_default).map(g => g.id)) };
+function savedCalendars(account: Obj): CalendarSet[] {
+  const list = Array.isArray(object(account.layout).calendars) ? (object(account.layout).calendars as unknown[]).map(object) : [];
+  const valid = list.filter(c => /^[a-z][a-z0-9_]{0,40}$/.test(text(c.id)) && text(c.name)).map(c => ({ id: text(c.id), name: text(c.name), color: /^#[0-9a-f]{6}$/i.test(text(c.color)) ? text(c.color) : "#64748b" }));
+  return Object.keys(object(account.layout)).length ? valid : DEFAULT_CALENDARS.map(c => ({ ...c }));
 }
-/** Which group (and so which Google calendar) one of our events belongs to. */
+/** The person's calendars and which calendar each kind of event goes to ("" for not in Google), defaults filled in. */
+export function calendarLayout(account: Obj, groups: CalendarGroup[]) {
+  const calendars = savedCalendars(account), ids = new Set(calendars.map(c => c.id));
+  const saved = object(object(account.layout).assign), legacy = legacyChoices(account);
+  const assign: Record<string, string> = {};
+  for (const g of groups) {
+    const chosen = saved[g.id];
+    if (typeof chosen === "string" && (chosen === "" || ids.has(chosen))) assign[g.id] = chosen;
+    else if (legacy[g.id] === false) assign[g.id] = "";
+    else assign[g.id] = ids.has(g.default_calendar) ? g.default_calendar : ids.has("operations") ? "operations" : calendars[0]?.id || "";
+  }
+  return { calendars, assign };
+}
+async function sharedGroups(org: string, account: Obj) {
+  const groups = await calendarGroups(org, text(account.branchId));
+  const layout = calendarLayout(account, groups);
+  const calendarOf = new Map(Object.entries(layout.assign).filter(([, c]) => c));
+  return { groups, calendars: layout.calendars, calendarOf, on: new Set(calendarOf.values()) };
+}
+type Shared = Awaited<ReturnType<typeof sharedGroups>>;
+/** Which kind of event one of ours is. */
 export function groupOf(event: Obj, known: Set<string>) {
   const layer = text(event.schedule_layer);
   if (layer) return groupId.layer(layer);
   const type = groupId.type(text(event.event_type_default_id || event.type_id || event.event_type_id));
   return known.has(type) ? type : groupId.other;
 }
-async function checkedGroups(org: string, branchId: string, groups: Record<string, boolean> | undefined, layers: Record<string, boolean> | undefined) {
-  if (!groups && !layers) return undefined;
-  const raw = { ...Object.fromEntries(Object.entries(layers || {}).map(([id, on]) => [groupId.layer(id), on])), ...(groups || {}) };
-  const known = new Set((await calendarGroups(org, branchId)).map(g => g.id));
-  const unknown = Object.keys(raw).filter(id => !known.has(id));
-  if (unknown.length) throw badRequest("google_calendar_layer", `There is no calendar for ${unknown.join(", ")}.`);
-  return raw;
+const layoutSchema = z.object({
+  calendars: z.array(z.object({ id: z.string().regex(/^[a-z][a-z0-9_]{0,40}$/), name: z.string().trim().min(1).max(60), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#64748b") }).strict()).max(12),
+  assign: z.record(z.string().regex(/^(other|type:[a-z0-9_-]{1,60}|layer:[a-z0-9_]{1,60})$/), z.string().max(41)).default({}),
+}).strict();
+/** A new layout, checked against the organization's kinds of event; on/off choices from older clients move kinds in or out. */
+async function checkedLayout(org: string, account: Obj, input: { layout?: z.infer<typeof layoutSchema>; groups?: Record<string, boolean>; layers?: Record<string, boolean> }) {
+  if (!input.layout && !input.groups && !input.layers) return undefined;
+  const groups = await calendarGroups(org, text(account.branchId));
+  const known = new Set(groups.map(g => g.id));
+  const current = calendarLayout(account, groups);
+  const calendars = input.layout ? input.layout.calendars : current.calendars;
+  if (new Set(calendars.map(c => c.id)).size !== calendars.length) throw badRequest("google_calendar_layout", "Two calendars have the same id.");
+  const ids = new Set(calendars.map(c => c.id));
+  const assign: Record<string, string> = { ...current.assign };
+  for (const [id, value] of Object.entries(input.layout?.assign || {})) {
+    if (!known.has(id)) throw badRequest("google_calendar_layer", `There is no kind of event ${id}.`);
+    if (value && !ids.has(value)) throw badRequest("google_calendar_layout", `There is no calendar ${value}.`);
+    assign[id] = value;
+  }
+  const toggles = { ...Object.fromEntries(Object.entries(input.layers || {}).map(([id, on]) => [groupId.layer(id), on])), ...(input.groups || {}) };
+  for (const [id, on] of Object.entries(toggles)) {
+    const group = groups.find(g => g.id === id);
+    if (!group) throw badRequest("google_calendar_layer", `There is no calendar for ${id}.`);
+    assign[id] = on ? (ids.has(group.default_calendar) ? group.default_calendar : calendars[0]?.id || "") : "";
+  }
+  // A calendar that was taken away takes its kinds out of Google.
+  for (const id of Object.keys(assign)) if (assign[id] && !ids.has(assign[id])) assign[id] = "";
+  return { calendars, assign };
 }
 
 export async function calendarState(ctx: PlatformAuthContext) {
   const config = await googleCalendarConfig(), account = await ownAccount(ctx);
-  return { configured: { oauth: config.oauthConfigured }, samplesAllowed: samplesAllowed(), groups: await calendarGroups(ctx.orgId, text(account?.branchId || ctx.branchId)), layers: await scheduleLayerList(), canSyncAll: hasPermission(ctx, SCHEDULE_VIEW), canEdit: hasPermission(ctx, SCHEDULE_MANAGE), account: account ? publicAccount(account) : null };
+  const groups = await calendarGroups(ctx.orgId, text(account?.branchId || ctx.branchId));
+  const layout = calendarLayout(account || {}, groups);
+  return { configured: { oauth: config.oauthConfigured }, samplesAllowed: samplesAllowed(), groups, defaultCalendars: DEFAULT_CALENDARS, layout, canSyncAll: hasPermission(ctx, SCHEDULE_VIEW), canEdit: hasPermission(ctx, SCHEDULE_MANAGE), account: account ? publicAccount(account) : null };
 }
 
 const layersSchema = z.record(z.string().regex(/^[a-z][a-z0-9_]{1,59}$/), z.boolean());
 const groupsSchema = z.record(z.string().regex(/^(other|type:[a-z0-9_-]{1,60}|layer:[a-z0-9_]{1,60})$/), z.boolean());
-const connectSchema = z.object({ mode: z.enum(["google", "sample"]).default("google"), events: z.enum(["mine", "all"]).default("mine"), groups: groupsSchema.optional(), layers: layersSchema.optional() }).strict();
-const updateSchema = z.object({ events: z.enum(["mine", "all"]).optional(), groups: groupsSchema.optional(), layers: layersSchema.optional(), enabled: z.boolean().optional(), expectedRevision: z.number().int().optional() }).strict();
+const connectSchema = z.object({ mode: z.enum(["google", "sample"]).default("google"), events: z.enum(["mine", "all"]).default("mine"), layout: layoutSchema.optional(), groups: groupsSchema.optional(), layers: layersSchema.optional() }).strict();
+const updateSchema = z.object({ events: z.enum(["mine", "all"]).optional(), layout: layoutSchema.optional(), groups: groupsSchema.optional(), layers: layersSchema.optional(), enabled: z.boolean().optional(), expectedRevision: z.number().int().optional() }).strict();
 
 /** Runs passes until nothing is left to write (a big first sync takes several), in the background. */
 export function syncSoon(org: string, key: string) {
@@ -219,8 +271,8 @@ export async function connectCalendar(ctx: PlatformAuthContext, raw: unknown) {
     throw conflict("google_calendar_connected", "Disconnect your current calendar first.");
   }
   const key = newId("gcal"), time = now(), branchId = text(ctx.branchId) || "default";
-  const groups = await checkedGroups(ctx.orgId, branchId, input.groups, input.layers) || {};
-  const base: Obj = { mode: input.mode, owner: ctx.userId, branchId, events: input.events, groups, calendars: {}, connectedAt: time, counts: {}, notices: [],
+  const layout = await checkedLayout(ctx.orgId, { branchId }, input);
+  const base: Obj = { mode: input.mode, owner: ctx.userId, branchId, events: input.events, ...(layout ? { layout } : {}), calendars: {}, connectedAt: time, counts: {}, notices: [],
     status: input.mode === "sample" ? "active" : "authorizing", enabled: input.mode === "sample", nextSyncAt: time };
   if (input.mode === "sample") Object.assign(base, { googleEmail: "sample@calendar.invalid" });
   const saved = await save(ctx.orgId, GOOGLE_CALENDAR_KIND, key, base, 0);
@@ -234,9 +286,9 @@ export async function updateCalendar(ctx: PlatformAuthContext, raw: unknown) {
   const current = await requireOwnAccount(ctx);
   if (input.events === "all" && !hasPermission(ctx, SCHEDULE_VIEW)) throw forbidden("google_calendar_all", "Only people who can see the whole schedule can sync every event.");
   if (input.enabled && current.status !== "active") throw conflict("google_calendar_not_ready", "Finish signing in to Google first.");
-  const groups = await checkedGroups(ctx.orgId, text(current.branchId), input.groups, input.layers);
-  const { id: key, revision, layers: _layers, ...rest } = current;
-  const saved = await save(ctx.orgId, GOOGLE_CALENDAR_KIND, text(key), { ...rest, ...(input.events ? { events: input.events } : {}), ...(groups ? { groups: { ...groupChoices(current), ...groups } } : { groups: groupChoices(current) }), ...(input.enabled !== undefined ? { enabled: input.enabled } : {}), nextSyncAt: now() }, input.expectedRevision ?? Number(revision));
+  const layout = await checkedLayout(ctx.orgId, current, input);
+  const { id: key, revision, ...rest } = current;
+  const saved = await save(ctx.orgId, GOOGLE_CALENDAR_KIND, text(key), { ...rest, ...(input.events ? { events: input.events } : {}), ...(layout ? { layout } : {}), ...(input.enabled !== undefined ? { enabled: input.enabled } : {}), nextSyncAt: now() }, input.expectedRevision ?? Number(revision));
   if (saved.enabled === true && saved.status === "active") syncSoon(ctx.orgId, text(key));
   return publicAccount(saved);
 }
@@ -256,7 +308,7 @@ async function companyName(org: string) {
   const { readOrganization } = await import("../platform/storage.js");
   return text(object(await readOrganization(org).catch(() => null)).name) || "FirstMate";
 }
-const calendarName = (company: string, group: CalendarGroup) => `${company} · ${group.title}`;
+const calendarName = (company: string, calendar: CalendarSet) => `${company} · ${calendar.name}`;
 
 // ── OAuth (platform client, PKCE, single-use state bound to the person) ───────
 
@@ -551,7 +603,7 @@ export function ourChangesFrom(google: Obj, timezone: string, current: Obj) {
 
 // ── Our side ─────────────────────────────────────────────────────────────────
 
-async function ourEvents(org: string, acct: Obj, ctx: PlatformAuthContext, shared: { groups: CalendarGroup[]; on: Set<string> }): Promise<Map<string, OurEvent>> {
+async function ourEvents(org: string, acct: Obj, ctx: PlatformAuthContext, shared: Shared): Promise<Map<string, OurEvent>> {
   const { readScheduleRange } = await import("../scheduling/event-store.js");
   const { eventAssigneeKeys } = await import("../scheduling/event-model.js");
   const { canViewAppointmentDepartment } = await import("../appointments/department-access.js");
@@ -564,19 +616,20 @@ async function ourEvents(org: string, acct: Obj, ctx: PlatformAuthContext, share
     const keys = new Set([`organization_user:${text(acct.owner).toLowerCase()}`, ...[...await activeResourceGroupIdsForUser(org, text(acct.owner)).catch(() => new Set<string>())].map(id => `resource_group:${id.toLowerCase()}`)]);
     assigned = event => eventAssigneeKeys(event).some(key => keys.has(key));
   }
-  // Each event goes to its group's calendar, and only when the person shares that group. An action event (a scheduled
-  // text, email, to-do or post) is assigned to nobody, so it is the person's own when they planned it.
+  // Each event goes to the calendar its kind is in, and not at all when its kind is not in Google. An action event (a
+  // scheduled text, email, to-do or post) is assigned to nobody, so it is the person's own when they planned it.
   const known = new Set(shared.groups.map(g => g.id)), titles = new Map(shared.groups.map(g => [g.id, g.title]));
   const owner = text(acct.owner).toLowerCase();
   const mine = (event: Obj) => {
-    if (!shared.on.has(groupOf(event, known))) return false;
+    if (!shared.calendarOf.has(groupOf(event, known))) return false;
     if (!text(event.schedule_layer)) return assigned(event);
     return all || text(event.created_by_user_id).toLowerCase() === owner || assigned(event);
   };
   const out = new Map<string, OurEvent>();
   const add = (our: OurEvent) => {
-    our.group = groupOf(our.event, known);
-    if (!text(our.event.event_type_name || our.event.type_name) && our.group !== "other") our.event = { ...our.event, event_type_name: titles.get(our.group) };
+    const kind = groupOf(our.event, known);
+    our.group = shared.calendarOf.get(kind);
+    if (!text(our.event.event_type_name || our.event.type_name) && kind !== "other") our.event = { ...our.event, event_type_name: titles.get(kind) };
     out.set(ourKey(our), our);
   };
   for (const project of range.projects) {
@@ -689,13 +742,16 @@ export async function syncAccount(org: string, key: string) {
       const shared = await sharedGroups(org, acct);
       const company = await companyName(org);
 
-      // 0. One calendar per shared group. The single calendar of a connection made before calendars were split per
-      // type becomes "Other events"; links from then name no calendar and are on it.
+      // 0. A Google calendar for each of the person's calendars that has something in it. The single calendar of a
+      // connection made before calendars were split becomes Operations (or the first one in use); links from then name
+      // no calendar and are on it. Calendars of an earlier layout (one per event type) are deleted below like any other
+      // calendar no longer in use, and their events written again to the calendars they belong in now.
       const calendars: Record<string, { id: string; name: string }> = {};
       for (const [group, value] of Object.entries(object(acct.calendars))) if (text(object(value).id)) calendars[group] = { id: text(object(value).id), name: text(object(value).name) };
       const tokens: Record<string, string> = Object.fromEntries(Object.entries(object(acct.syncTokens)).map(([id, token]) => [id, text(token)]));
       if (legacyCalendar && !Object.values(calendars).some(c => c.id === legacyCalendar)) {
-        calendars.other = { id: legacyCalendar, name: text(acct.calendarName) };
+        const adopt = shared.on.has("operations") ? "operations" : [...shared.on][0];
+        if (adopt && !calendars[adopt]) calendars[adopt] = { id: legacyCalendar, name: text(acct.calendarName) };
         tokens[legacyCalendar] ??= text(acct.syncToken);
       }
       const linkCalendar = (link: Obj) => text(link.calendarId) || legacyCalendar;
@@ -713,17 +769,18 @@ export async function syncAccount(org: string, key: string) {
       }
       for (const group of Object.keys(calendars)) {
         if (shared.on.has(group)) continue;
-        // A group turned off: its calendar leaves Google with the events on it.
+        // A calendar removed, emptied or from an earlier layout: it leaves Google with the events on it.
         await client.deleteCalendar(calendars[group]!.id);
         await forgetCalendar(group);
       }
-      for (const group of shared.groups.filter(g => shared.on.has(g.id))) {
-        const name = calendarName(company, group);
-        if (!calendars[group.id]) calendars[group.id] = { id: await client.createCalendar(name, timezone), name };
-        else if (calendars[group.id]!.name !== name) { await client.renameCalendar(calendars[group.id]!.id, name).catch(() => undefined); calendars[group.id]!.name = name; }
+      for (const set of shared.calendars.filter(c => shared.on.has(c.id))) {
+        const name = calendarName(company, set);
+        if (!calendars[set.id]) calendars[set.id] = { id: await client.createCalendar(name, timezone), name };
+        else if (calendars[set.id]!.name !== name) { await client.renameCalendar(calendars[set.id]!.id, name).catch(() => undefined); calendars[set.id]!.name = name; }
       }
       await saveAccountPatch(org, key, { calendars, checkCalendars: false });
-      const groupByCalendar = new Map(Object.entries(calendars).map(([group, c]) => [c.id, shared.groups.find(g => g.id === group)]));
+      // An event made in Google takes the first event type in the calendar it was made in.
+      const groupByCalendar = new Map(Object.entries(calendars).map(([set, c]) => [c.id, shared.groups.find(g => g.kind === "type" && shared.calendarOf.get(g.id) === set)]));
 
       // 1. Google's changes, calendar by calendar.
       const timeMin = new Date(Date.now() - PAST_DAYS * 86_400_000).toISOString();
@@ -806,7 +863,7 @@ export async function syncAccount(org: string, key: string) {
       // 2. Ours go out, each to its group's calendar (an event whose type changed moves calendar).
       const pending: Array<[string, OurEvent, string]> = [];
       for (const [key, our] of ours) {
-        const target = calendars[our.group || "other"]?.id;
+        const target = our.group ? calendars[our.group]?.id : undefined;
         if (!target) continue;
         const link = byOur.get(key);
         if (link && linkCalendar(link) === target && (link.state === "removed_in_google" || link.ours === hashOf(our))) continue;
@@ -862,7 +919,10 @@ export async function syncAccount(org: string, key: string) {
       }
       const more = budget <= 0;
       const previous = object(acct.counts);
-      const total = { out: Number(previous.out || 0) + counts.out, in: Number(previous.in || 0) + counts.in + counts.created, removed: Number(previous.removed || 0) + counts.removed, undone: Number(previous.undone || 0) + counts.undone, linked: byOur.size };
+      // Nothing is the person's own: say how many they would see with every event, so the page can offer that.
+      let elsewhere = 0;
+      if (acct.events !== "all" && ours.size === 0 && hasPermission(ctx, SCHEDULE_VIEW)) elsewhere = (await ourEvents(org, { ...acct, events: "all" }, ctx, shared)).size;
+      const total = { elsewhere, out: Number(previous.out || 0) + counts.out, in: Number(previous.in || 0) + counts.in + counts.created, removed: Number(previous.removed || 0) + counts.removed, undone: Number(previous.undone || 0) + counts.undone, linked: byOur.size };
       await saveAccountPatch(org, key, { calendars, syncTokens: tokens, counts: total, notices, syncing: null, lastSyncAt: now(), lastError: "", failures: 0, nextSyncAt: new Date(Date.now() + (more ? 15_000 : SYNC_MINUTES * 60_000)).toISOString() });
       return { skipped: false, more, counts };
     } catch (error) {
