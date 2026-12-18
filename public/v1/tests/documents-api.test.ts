@@ -321,11 +321,13 @@ test("presets seed on first list: three themes and three showcase templates that
     assert.ok(region.children.every((node: any) => node.frame.x === 0 && node.frame.y === 0), `${page.name} content flows inside the region`);
   }
   const cleanTheme = (await client.request("GET", `/v1/documents/organizations/${orgId}/themes/thm_clean`)).theme.definition;
-  const refit: any = FMDocModel.applyOverrides(proposalPreset.template.definition, FMDocModel.pageSetupOverrides(proposalPreset.template.definition, cleanTheme)).document;
+  // The style lays the page out when it renders: the template's own frame gives way to the style's margins,
+  // widened where its artwork (Clean's header bar) claims the top.
+  const refit: any = FMDocModel.applyThemeLayout(proposalPreset.template.definition, cleanTheme);
   assert.deepEqual(
     { x: refit.pages[1].children[0].frame.x, y: refit.pages[1].children[0].frame.y, w: refit.pages[1].children[0].frame.w },
     { x: 48, y: 80, w: 516 },
-    "choosing another page style re-fits the body region to its margins"
+    "another page style lays the body region out in its margins"
   );
 
   const catalog = await client.request("GET", `/v1/documents/organizations/${orgId}/catalog`);

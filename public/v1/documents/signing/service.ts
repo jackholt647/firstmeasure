@@ -164,10 +164,10 @@ async function refreshPackageContent(pkg: SigningPackage, document: JsonObject, 
       const subtotal = Number(pricing.totals.subtotal_cents || 0) - Number(pricing.totals.adjustments_cents || 0);
       content.contract_basis_cents = Math.max(0, subtotal + Math.round(subtotal * (Number(object(content.params).tax_percent) || 0) / 100)) || Number(object(content.params).amount_cents || object(content.params).total_cents || 0);
       const html = await buildRenderHarnessHtml({ resolved_definition: object(resolved.resolved_definition), theme: object(resolved.theme), themeContext: object(resolved.theme_context), widgetData: object(resolved.widget_data), scope: { ...resolved.scope, params: content.params, outputs: content.outputs }, title: text(document.title), language_snapshot: snapshot.language_snapshot as any });
-      const rendered = await renderDocumentPdf({ html, paper: FMDocModel.paperDimensions(object(resolved.resolved_definition)), title: text(document.title), strict: true });
-      const dimensions = FMDocModel.paperDimensions(object(resolved.resolved_definition));
+      const rendered = await renderDocumentPdf({ html, paper: FMDocModel.documentPaper(object(resolved.resolved_definition), object(resolved.theme)), title: text(document.title), strict: true });
       for (const box of rendered.signaturePlacements) {
-        if (box.width < 20 || box.height < 10 || box.x < -1 || box.y < -1 || box.x + box.width > dimensions.w_pt + 1 || box.y + box.height > dimensions.h_pt + 1) throw badRequest("signature_placement_invalid", "A signature field is too small or outside its page. Correct the template before signing.");
+        // Each box is measured on its own page, whose size follows its page design.
+        if (box.width < 20 || box.height < 10 || box.x < -1 || box.y < -1 || box.x + box.width > box.page_w_pt + 1 || box.y + box.height > box.page_h_pt + 1) throw badRequest("signature_placement_invalid", "A signature field is too small or outside its page. Correct the template before signing.");
         if (rendered.signaturePlacements.some(other => other !== box && other.page === box.page && other.field !== box.field && Math.min(box.x + box.width, other.x + other.width) - Math.max(box.x, other.x) > 1 && Math.min(box.y + box.height, other.y + other.height) - Math.max(box.y, other.y) > 1)) throw badRequest("signature_placement_overlap", "Different signature fields overlap. Use one signature widget with shared-position field keys, or move the separate fields.");
       }
       pkg.content = { ...content, html, signature_placements: rendered.signaturePlacements, review_pdf_sha256: createHash("sha256").update(rendered.bytes).digest("hex") }; pkg.source_hash = sourceHash;

@@ -2,9 +2,8 @@
  * The document style picker (GP-335, for the agentic proposal, GP-317): THIS document's first page in each of the
  * library's styles (Triangles, Margin, Clean, Blank: the `document_theme` copies every organization has, in their order)
  * and a Custom tile, in a grid that fits its box without scrolling. The current style is marked; a click applies the
- * style the way the documents app's theme switch does (project.js openThemeMenu): `theme_ref` is patched and a
- * document drawn from its template has its page regions refitted to the style's margins (FMDocModel.pageSetupOverrides
- * added to its overrides). The agent's tool for the same is proposal_builder_style (v1/documents/style-assistant.ts).
+ * style the way the documents app's theme switch does (project.js openThemeMenu): `theme_ref` is patched, and the
+ * style lays the pages out when they render (FMDocModel.applyThemeLayout). The agent's tool for the same is proposal_builder_style (v1/documents/style-assistant.ts).
  *
  *   const picker = FirstMateDocStylePicker.mount(el, {
  *     orgId, documentId,
@@ -14,7 +13,7 @@
  *   picker.refresh();                // the document changed: draw the thumbnails again
  *   picker.destroy();
  *
- * Each style is resolved once (POST /documents/:id/resolve with that style's theme_ref and refitted overrides) and
+ * Each style is resolved once (POST /documents/:id/resolve with that style's theme_ref) and
  * drawn once, first page only; a resize only rescales. Custom: a theme the organization made shows there when the
  * document has it.
  */
@@ -79,29 +78,6 @@
     document.head.append(style);
   }
 
-  /** The project.js collapseOps rule: consecutive sets of the same target keep the last. */
-  function sameTarget(a, b) {
-    if (!a || !b || a.op !== b.op) return false;
-    if (a.op === 'node.set') return a.node_id === b.node_id && a.prop === b.prop;
-    if (a.op === 'page.set') return a.page_id === b.page_id && a.prop === b.prop;
-    if (a.op === 'doc.set') return a.prop === b.prop;
-    return false;
-  }
-  function collapse(ops) {
-    const out = [];
-    for (const op of ops) { if (out.length && sameTarget(out[out.length - 1], op)) out[out.length - 1] = op; else out.push(op); }
-    return out;
-  }
-  /**
-   * The overrides that put the document in a style, or null when its page does not move (as openThemeMenu): its
-   * template with its own overrides (the working definition), refitted to the style's margins.
-   */
-  function refitOverrides(doc, template, themeDefinition) {
-    if (!template || !window.FMDocModel?.pageSetupOverrides || !window.FMDocModel?.applyOverrides) return null;
-    const working = window.FMDocModel.applyOverrides(template, list(doc.overrides)).document;
-    const ops = window.FMDocModel.pageSetupOverrides(working, object(themeDefinition));
-    return ops.length ? collapse([...list(doc.overrides), ...ops]) : null;
-  }
   /** The grid's columns and tile width: the largest tiles that fit the box, every one visible. */
   function fit(count, width, height, ratio) {
     let best = { cols: count, tile: 0 };
@@ -164,8 +140,8 @@
     }
     async function draw(entry, mine) {
       try {
-        const overrides = refitOverrides(doc, template, entry.theme.definition);
-        const body = { theme_ref: { theme_id: entry.theme.id }, ...(overrides ? { overrides } : {}) };
+        // The style lays the page out when it renders (FMDocModel.applyThemeLayout); only theme_ref changes.
+        const body = { theme_ref: { theme_id: entry.theme.id } };
         const resolved = object(await api().documents.resolve(orgId, documentId, body));
         if (!alive || mine !== generation) return;
         const host = entry.el.querySelector('[data-doc]');
@@ -271,8 +247,7 @@
         const freshRes = object(await api().documents.get(orgId, documentId));
         const fresh = object(freshRes.document || freshRes.doc);
         if (fresh.id) doc = fresh;
-        const overrides = refitOverrides(doc, template, entry.theme.definition);
-        const res = object(await api().documents.patch(orgId, documentId, { theme_ref: { theme_id: entry.theme.id }, ...(overrides ? { overrides } : {}) }));
+        const res = object(await api().documents.patch(orgId, documentId, { theme_ref: { theme_id: entry.theme.id } }));
         const updated = object(res.document || res.doc);
         if (updated.id) doc = { ...doc, ...updated };
         current = entry.theme.id;

@@ -49,13 +49,12 @@ export type TemplatedArtifactInput = {
   actorUserId?: string;
   fileName?: string;
   /**
-   * A style for the document (a theme id), with its page regions re-fitted to the style's margins as choosing a style
-   * in the editor does. A later write keeps a style someone chose on the document themselves.
+   * A style for the document (a theme id); rendering lays its pages out with the style (FMDocModel.applyThemeLayout).
+   * A later write keeps a style someone chose on the document themselves.
    */
   themeId?: string | null;
 };
 
-const asArray = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
 
 /** Gives a written artifact the style asked for, unless someone has since chosen another for it. */
 async function styleArtifact(orgId: string, document: JsonObject, themeId: string, ctx: PlatformAuthContext) {
@@ -70,13 +69,8 @@ async function styleArtifact(orgId: string, document: JsonObject, themeId: strin
   if (current && current !== given) return document;
   const theme = asObject(asObject(await readDocumentThemeVersion(orgId, themeId).catch(() => null)).definition);
   if (!Object.keys(theme).length) return document;
-  const fit = FMDocModel.pageSetupOverrides(template, theme);
-  // A region re-fitted again replaces its last fit rather than piling up.
-  const refits = new Set(fit.map((op) => `${cleanText(op.op)}:${cleanText(op.node_id)}:${cleanText(op.prop)}`));
-  const kept = asArray(document.overrides).map(asObject).filter((op) => !refits.has(`${cleanText(op.op)}:${cleanText(op.node_id)}:${cleanText(op.prop)}`));
   return patchDocumentInstance(orgId, cleanText(document.id), {
     theme_ref: { theme_id: themeId },
-    ...(fit.length || kept.length !== asArray(document.overrides).length ? { overrides: [...kept, ...fit] } : {}),
     metadata: { artifact_theme_id: themeId }
   }, ctx);
 }
@@ -223,7 +217,7 @@ export async function renderUnsavedTemplatePdf(input: { orgId: string; templateI
     title: input.title, params: input.params, outputs: {}, overrides: []
   };
   const resolved = await resolveDocumentInstance(input.orgId, unsaved, { params: input.params, target: "static" });
-  const paper = FMDocModel.paperDimensions(resolved.resolved_definition);
+  const paper = FMDocModel.documentPaper(resolved.resolved_definition, resolved.theme || {});
   let rendered: { bytes: Buffer; fileName: string; pageCount: number };
   try {
     const html = await buildRenderHarnessHtml({

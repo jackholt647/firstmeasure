@@ -4,7 +4,6 @@ import { notFound } from "../platform/errors.js";
 import { deriveAccountParams } from "./account.js";
 import { documentCapabilityState, filterDocumentDefinitionByCapabilities, filterParamDefinitionsByCapabilities } from "./capability_policy.js";
 import { ensureDefaultDocumentAssets } from "./library-copies.js";
-import { FMDocModel } from "./schemas.js";
 import { documentScopeEntities, resolveDocumentInstance, resolveDocumentParams, typeDefinitionFor } from "./service.js";
 import { readDefaultDocumentThemeId } from "./settings.js";
 import { readDocumentTemplate, readDocumentTemplateVersion, readDocumentThemeVersion, readDocumentWorkflow, readDocumentWorkflowVersion } from "./storage.js";
@@ -54,7 +53,7 @@ export async function resolveInvoiceDraft(orgId: string, projectId: string, inpu
     template_ref: { template_id: INVOICE_DRAFT_TEMPLATE_ID, version: templateVersion },
     workflow_ref: { workflow_id: INVOICE_DRAFT_WORKFLOW_ID, version: workflowVersion },
     theme_ref: styled ? { theme_id: themeId } : (cleanText(asObject(definition.theme_ref).theme_id) ? asObject(definition.theme_ref) : null),
-    overrides: styled ? FMDocModel.pageSetupOverrides(definition, theme) : [],
+    overrides: [],
     param_defs: paramDefs,
     params: {},
     outputs: {},

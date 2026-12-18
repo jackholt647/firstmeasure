@@ -2288,11 +2288,32 @@
     return (selector || ":root") + " {\n" + lines.join("\n") + "\n}";
   }
 
-  /** Pick the page master from a theme matching a page role. */
+  // ---------------------------------------------------------------------------
+  // Theme page layout
+  //
+  // A theme owns how pages are laid out: each page design (page master) sets
+  // its margins (content_inset), its orientation, and its artwork (chrome),
+  // and artwork can claim space so content stays clear of it. Rendering lays a
+  // document out with its theme (applyThemeLayout): the header/body/footer
+  // regions of every page are placed inside the theme's margins on the theme's
+  // paper. Templates' own region frames are used only when there is no theme,
+  // so the same template reflows when its theme changes. The editor, previews,
+  // the PDF and agents all read layout from here; nothing else decides margins.
+  // ---------------------------------------------------------------------------
+
+  /** The portrait letter page theme artwork is drawn for unless a design names another. */
+  const ARTWORK_DESIGN_PAPER = { w_pt: 612, h_pt: 792 };
+  const PAGE_SIDES = ["top", "right", "bottom", "left"];
+
+  /**
+   * The page design for a page role. A variant design switched off
+   * (enabled === false) is skipped, so those pages get the default design.
+   */
   function pageMasterForRole(theme, role) {
     const masters = (theme && theme.page_masters) || [];
     let fallback = null;
     for (const master of masters) {
+      if (!isObject(master) || master.enabled === false) continue;
       const match = master.match || {};
       if (match.role === role) return master;
       if (match.role === "*" || match.role === undefined) fallback = fallback || master;
@@ -2300,24 +2321,161 @@
     return fallback;
   }
 
-  /**
-   * The margins a page style asks for on pages of `role`: the matching page
-   * master's content_inset, then the theme's page-margin tokens. Margins are
-   * authored document data (region frames + chain defaults); this only tells
-   * a caller what to author when a style is chosen.
-   */
-  function themePageMargins(theme, role) {
-    const master = pageMasterForRole(theme, role || "body") || {};
-    const inset = master.content_inset || {};
+  /** The page design a page gets: its explicit master_ref ("none" = no artwork), else by its role. */
+  function pageMasterForPage(theme, page) {
+    const ref = String((page && page.master_ref) || "").trim();
+    if (ref === "none") return null;
+    if (ref) {
+      const explicit = ((theme && theme.page_masters) || []).find((master) => isObject(master) && master.enabled !== false && String(master.id || "") === ref);
+      if (explicit) return explicit;
+    }
+    return pageMasterForRole(theme, (page && page.role) || "body");
+  }
+
+  /** Whether a theme lays pages out (has at least one page design). */
+  function themeHasLayout(theme) {
+    return Boolean(theme && Array.isArray(theme.page_masters) && theme.page_masters.some(isObject));
+  }
+
+  function finiteNumber(value) {
+    if (value === undefined || value === null || value === "") return null;
+    const number = Number(value);
+    return Number.isFinite(number) ? number : null;
+  }
+
+  /** A design's own margins: content_inset, then the theme's page-margin tokens, then 1 in. */
+  function designMargins(theme, master) {
+    const inset = (master && master.content_inset) || {};
     const spacing = (theme && theme.tokens && theme.tokens.spacing) || {};
-    const all = Number(spacing.page_margin_pt);
-    const side = (name) => {
-      for (const value of [inset[name], spacing["page_margin_" + name + "_pt"], all]) {
-        if (value !== undefined && value !== null && value !== "" && Number.isFinite(Number(value))) return Math.max(0, Number(value));
-      }
-      return 72;
+    const all = finiteNumber(spacing.page_margin_pt);
+    const out = {};
+    for (const side of PAGE_SIDES) {
+      const value = [finiteNumber(inset[side]), finiteNumber(spacing["page_margin_" + side + "_pt"]), all].find((item) => item !== null);
+      out[side] = value === undefined ? 72 : Math.max(0, value);
+    }
+    return out;
+  }
+
+  /** The paper a page gets: the design's orientation (portrait | landscape), else the document's own. */
+  function pagePaperFor(doc, master) {
+    const base = paperDimensions(doc || {});
+    const orientation = master && (master.orientation === "landscape" || master.orientation === "portrait") ? master.orientation : "";
+    if (base.fill || !orientation) return { w_pt: base.w_pt, h_pt: base.h_pt, orientation: base.w_pt > base.h_pt ? "landscape" : "portrait" };
+    const short = Math.min(base.w_pt, base.h_pt);
+    const long = Math.max(base.w_pt, base.h_pt);
+    return orientation === "landscape" ? { w_pt: long, h_pt: short, orientation } : { w_pt: short, h_pt: long, orientation };
+  }
+
+  /**
+   * Artwork drawn for one paper placed on another (a portrait design on a
+   * landscape page): a piece flush with an edge stays on that edge, a piece
+   * touching both opposite edges stretches between them, a piece much nearer
+   * one edge keeps its distance from it, and anything else keeps its
+   * proportional position at its own size.
+   */
+  function fitArtworkToPaper(nodes, from, to) {
+    const list = Array.isArray(nodes) ? nodes : [];
+    if (!from || !to || (Math.abs(from.w_pt - to.w_pt) < 0.5 && Math.abs(from.h_pt - to.h_pt) < 0.5)) return list;
+    const axis = (start, size, fromSize, toSize) => {
+      const atStart = start <= 1;
+      const atEnd = start + size >= fromSize - 1;
+      if (atStart && atEnd) return { start, size: Math.max(1, toSize - start - (fromSize - start - size)) };
+      if (atEnd) return { start: toSize - (fromSize - start), size };
+      if (atStart) return { start, size };
+      const fromEnd = fromSize - start - size;
+      if (start < fromEnd / 2) return { start, size };
+      if (fromEnd < start / 2) return { start: toSize - fromEnd - size, size };
+      return { start: (start + size / 2) * toSize / fromSize - size / 2, size };
     };
-    return { top: side("top"), right: side("right"), bottom: side("bottom"), left: side("left") };
+    return list.map((node) => {
+      if (!isObject(node) || !isObject(node.frame)) return node;
+      const frame = node.frame;
+      const x = axis(Number(frame.x) || 0, Number(frame.w) || 0, from.w_pt, to.w_pt);
+      const y = axis(Number(frame.y) || 0, Number(frame.h) || 0, from.h_pt, to.h_pt);
+      return Object.assign({}, node, { frame: Object.assign({}, frame, { x: x.start, w: x.size, y: y.start, h: y.size }) });
+    });
+  }
+
+  /**
+   * The side a piece of artwork claims when its design keeps content clear of
+   * artwork: of the page edges it is flush with, the one it reaches least far
+   * in from, with the top and bottom preferred over the sides (content reads
+   * down the page): a left rail claims the left, a corner triangle the top or
+   * bottom, a header bar the top. Artwork flush with no edge claims nothing.
+   */
+  function autoArtworkClaim(frame, paper) {
+    const x = Number(frame.x) || 0; const y = Number(frame.y) || 0;
+    const w = Number(frame.w) || 0; const h = Number(frame.h) || 0;
+    const options = [];
+    if (y <= 1) options.push({ side: "top", depth: (y + h) / paper.h_pt });
+    if (y + h >= paper.h_pt - 1) options.push({ side: "bottom", depth: (paper.h_pt - y) / paper.h_pt });
+    if (x <= 1) options.push({ side: "left", depth: 1.3 * (x + w) / paper.w_pt });
+    if (x + w >= paper.w_pt - 1) options.push({ side: "right", depth: 1.3 * (paper.w_pt - x) / paper.w_pt });
+    options.sort((a, b) => a.depth - b.depth);
+    return options.length && options[0].depth < 0.5 ? [options[0].side] : [];
+  }
+
+  /**
+   * Space a design's artwork claims, so content stays clear of it by the
+   * design's artwork gap (layout.artwork_gap_pt, default 18 pt). A chrome node's
+   * props.claim names its side(s) ("none" claims nothing); otherwise, unless the
+   * design turns it off (layout.clear_artwork === false), artwork flush with a
+   * page edge claims that edge (autoArtworkClaim).
+   */
+  function artworkClaims(chrome, paper, gap, clearArtwork) {
+    const claims = { top: 0, right: 0, bottom: 0, left: 0 };
+    for (const node of chrome || []) {
+      if (!isObject(node) || node.visible === false) continue;
+      const claim = node.props && node.props.claim;
+      const frame = node.frame || {};
+      const sides = claim === "none" ? [] : Array.isArray(claim) ? claim : claim ? [claim] : (clearArtwork ? autoArtworkClaim(frame, paper) : []);
+      const x = Number(frame.x) || 0; const y = Number(frame.y) || 0;
+      const w = Number(frame.w) || 0; const h = Number(frame.h) || 0;
+      for (const side of sides) {
+        if (side === "top") claims.top = Math.max(claims.top, y + h + gap);
+        if (side === "bottom") claims.bottom = Math.max(claims.bottom, paper.h_pt - y + gap);
+        if (side === "left") claims.left = Math.max(claims.left, x + w + gap);
+        if (side === "right") claims.right = Math.max(claims.right, paper.w_pt - x + gap);
+      }
+    }
+    return claims;
+  }
+
+  /**
+   * The layout a theme gives one page: { master, paper: { w_pt, h_pt },
+   * orientation, margins: { top, right, bottom, left }, claims, chrome }.
+   * Margins are the design's own, widened wherever its artwork claims space;
+   * chrome is the design's artwork placed for this page's paper. A page with
+   * master_ref "none" has no artwork but keeps its role's margins and paper.
+   */
+  function themePageLayout(theme, page, doc) {
+    const pageRef = page || { role: "body" };
+    const master = pageMasterForPage(theme, pageRef);
+    const layoutMaster = master || pageMasterForRole(theme, pageRef.role || "body");
+    const paper = pagePaperFor(doc, layoutMaster);
+    const designPaper = layoutMaster && isObject(layoutMaster.design_paper) && Number(layoutMaster.design_paper.w_pt) > 0
+      ? { w_pt: Number(layoutMaster.design_paper.w_pt), h_pt: Number(layoutMaster.design_paper.h_pt) || ARTWORK_DESIGN_PAPER.h_pt }
+      : ARTWORK_DESIGN_PAPER;
+    const chrome = master ? fitArtworkToPaper(master.chrome, designPaper, paper) : [];
+    const gapValue = finiteNumber(layoutMaster && layoutMaster.layout && layoutMaster.layout.artwork_gap_pt);
+    const clearArtwork = !(layoutMaster && layoutMaster.layout && layoutMaster.layout.clear_artwork === false);
+    const claims = artworkClaims(chrome, paper, gapValue === null ? 18 : Math.max(0, gapValue), clearArtwork);
+    const base = designMargins(theme, layoutMaster);
+    const margins = {};
+    for (const side of PAGE_SIDES) margins[side] = Math.round(Math.max(base[side], claims[side]) * 100) / 100;
+    // Never let margins swallow the page: keep at least 72 pt of content each way.
+    const squeeze = (a, b, size) => {
+      const over = margins[a] + margins[b] - (size - 72);
+      if (over > 0) { margins[a] = Math.max(0, margins[a] - over / 2); margins[b] = Math.max(0, margins[b] - over / 2); }
+    };
+    squeeze("left", "right", paper.w_pt);
+    squeeze("top", "bottom", paper.h_pt);
+    return { master, paper: { w_pt: paper.w_pt, h_pt: paper.h_pt }, orientation: paper.orientation, margins, claims, chrome };
+  }
+
+  /** The margins a theme gives pages of `role` (themePageLayout's, for callers without a page). */
+  function themePageMargins(theme, role, doc) {
+    return themePageLayout(theme, { role: role || "body" }, doc || null).margins;
   }
 
   /** Frame box of a header/body/footer page region for the given margins. */
@@ -2330,31 +2488,71 @@
   }
 
   /**
-   * Override ops that re-fit a document's page regions to a page style, so
-   * choosing a style outside the editor's Page setup dialog moves content the
-   * same way that dialog does. Documents without page regions get no ops.
+   * A document laid out by its theme. Every page gets `layout` (themePageLayout:
+   * paper, orientation, margins) and its page regions are placed inside the
+   * margins; chains' continuation pages get the body margins. Returns the
+   * document itself when the theme has no page designs, the document is a view
+   * or fluid, or its style is switched off (metadata.theme_disabled). Pure: the
+   * input is never changed; untouched nodes are shared, not copied.
    */
-  function pageSetupOverrides(doc, theme) {
-    const ops = [];
-    if (!doc || doc.kind === "view" || !Array.isArray(doc.pages)) return ops;
-    const paper = paperDimensions(doc);
-    for (const page of doc.pages) {
-      const margins = themePageMargins(theme, page.role || "body");
-      const visit = (nodes) => {
-        for (const node of nodes || []) {
-          const region = node && node.type === "frame" && node.props && node.props.page_region;
-          if (region) ops.push({ op: "node.set", node_id: node.id, prop: "frame", value: Object.assign({}, node.frame || {}, pageRegionBox(region, margins, paper)) });
-          else visit(node && node.children);
+  function applyThemeLayout(doc, theme) {
+    if (!doc || doc.kind === "view" || !Array.isArray(doc.pages) || !themeHasLayout(theme)) return doc;
+    if (doc.metadata && doc.metadata.theme_disabled === true) return doc;
+    if (paperDimensions(doc).fill) return doc;
+    const placeRegions = (nodes, layout) => {
+      let changed = false;
+      const out = (nodes || []).map((node) => {
+        if (!isObject(node)) return node;
+        const region = node.type === "frame" && node.props && node.props.page_region;
+        if (region) {
+          changed = true;
+          return Object.assign({}, node, { frame: Object.assign({}, node.frame || {}, pageRegionBox(region, layout.margins, layout.paper)) });
         }
-      };
-      visit(page.children);
+        if (Array.isArray(node.children) && node.children.length) {
+          const children = placeRegions(node.children, layout);
+          if (children !== node.children) { changed = true; return Object.assign({}, node, { children }); }
+        }
+        return node;
+      });
+      return changed ? out : nodes;
+    };
+    const next = Object.assign({}, doc);
+    next.pages = doc.pages.map((page) => {
+      if (!isObject(page)) return page;
+      const layout = themePageLayout(theme, page, doc);
+      return Object.assign({}, page, {
+        layout: { w_pt: layout.paper.w_pt, h_pt: layout.paper.h_pt, orientation: layout.orientation, margins_pt: layout.margins },
+        children: placeRegions(page.children, layout)
+      });
+    });
+    const defaultLayout = themePageLayout(theme, { role: "body" }, doc);
+    next.settings = Object.assign({}, doc.settings || {}, {
+      paper: Object.assign({}, (doc.settings && doc.settings.paper) || {}, { orientation: defaultLayout.orientation })
+    });
+    if (isObject(doc.chains)) {
+      next.chains = {};
+      for (const id of Object.keys(doc.chains)) {
+        const chain = doc.chains[id];
+        if (!isObject(chain)) { next.chains[id] = chain; continue; }
+        const pageDefaults = chain.page_defaults || {};
+        const margins = themePageLayout(theme, { role: pageDefaults.role || "body" }, doc).margins;
+        next.chains[id] = Object.assign({}, chain, { page_defaults: Object.assign({}, pageDefaults, { margins_pt: margins }) });
+      }
     }
-    if (!ops.length) return ops;
-    const bodyMargins = themePageMargins(theme, "body");
-    for (const id of Object.keys(doc.chains || {})) {
-      ops.push({ op: "doc.set", prop: "chains." + id + ".page_defaults.margins_pt", value: bodyMargins });
-    }
-    return ops;
+    next.metadata = Object.assign({}, doc.metadata || {}, { theme_layout: true });
+    return next;
+  }
+
+  /** A document's paper once its theme lays it out (the default design's orientation). */
+  function documentPaper(doc, theme) {
+    return paperDimensions(applyThemeLayout(doc, theme) || doc || {});
+  }
+
+  /** The paper of one laid-out page (applyThemeLayout's page.layout), else the document's. */
+  function pagePaper(doc, page) {
+    const layout = page && page.layout;
+    if (layout && Number(layout.w_pt) > 0 && Number(layout.h_pt) > 0) return { w_pt: Number(layout.w_pt), h_pt: Number(layout.h_pt) };
+    return paperDimensions(doc || {});
   }
 
   // ---------------------------------------------------------------------------
@@ -2843,9 +3041,15 @@
     resolveThemeTokens,
     themeCssText,
     pageMasterForRole,
+    pageMasterForPage,
+    themeHasLayout,
+    themePageLayout,
     themePageMargins,
     pageRegionBox,
-    pageSetupOverrides,
+    fitArtworkToPaper,
+    applyThemeLayout,
+    pagePaper,
+    documentPaper,
 
     paramDefaultValue,
     missingRequiredParams,

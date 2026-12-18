@@ -140,7 +140,12 @@ export async function buildRenderHarnessHtml(input: {
   deferPayload?: boolean;
 }) {
   const sources = await librarySources();
-  const paper = FMDocModel.paperDimensions(input.resolved_definition);
+  // The PDF's pages are the theme's: its default page design sets the paper,
+  // and pages of a design in the other orientation print on their own named
+  // page size (the renderer marks each page's orientation).
+  const paper = FMDocModel.documentPaper(input.resolved_definition, input.theme || {});
+  const shortSide = Math.min(paper.w_pt, paper.h_pt);
+  const longSide = Math.max(paper.w_pt, paper.h_pt);
   const themeVars = FMDocModel.resolveThemeTokens(input.theme || {}, input.themeContext || {});
   const themeCss = FMDocModel.themeCssText(themeVars, ":root");
   const payload = input.deferPayload ? "" : escapeJsonPayload(renderHarnessPayload(input));
@@ -195,6 +200,10 @@ export async function buildRenderHarnessHtml(input: {
 ${sources.docRendererCss}
 ${await embeddedFontFaces()}
 @page { size: ${paper.w_pt}pt ${paper.h_pt}pt; margin: 0; }
+@page fm-portrait { size: ${shortSide}pt ${longSide}pt; margin: 0; }
+@page fm-landscape { size: ${longSide}pt ${shortSide}pt; margin: 0; }
+.fmdoc-page[data-orientation="portrait"] { page: fm-portrait; }
+.fmdoc-page[data-orientation="landscape"] { page: fm-landscape; }
 html, body { margin: 0; padding: 0; background: #fff; }
 ${themeCss}
 </style>

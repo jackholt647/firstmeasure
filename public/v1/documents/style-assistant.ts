@@ -1,8 +1,7 @@
 // The document style tools (GP-335, for the agentic proposal, GP-317): which style (document theme) a document has, the
 // styles it can have, and changing it. A style is applied the way the documents app's theme switch does
-// (libraries/apps/documents/project.js openThemeMenu): the document's `theme_ref` is set, and a document drawn from its
-// template has its page regions refitted to the style's margins (FMDocModel.pageSetupOverrides over the template and the
-// document's overrides, added to its overrides). Every write is patchDocumentInstance, so history, department access and
+// (libraries/apps/documents/project.js openThemeMenu): the document's `theme_ref` is set, and rendering lays the pages
+// out with the style (FMDocModel.applyThemeLayout). Every write is patchDocumentInstance, so history, department access and
 // signing locks apply. The browser's picker (libraries/apps/documents/style-picker.js) applies a click the same way.
 
 import type { AgentRun, AgentTool } from "../agents/types.js";
@@ -10,10 +9,9 @@ import { asObject, cleanText, errorMessage, toolError, type JsonObject } from ".
 import { hasPermission, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden } from "../platform/errors.js";
 import { pushWidgetRender } from "../flows/agentic.js";
-import { FMDocModel } from "./schemas.js";
-import { libraryAssetDefinition, libraryThemeStyles } from "./library-copies.js";
+import { libraryThemeStyles } from "./library-copies.js";
 import { patchDocumentInstance, requireDocumentDepartmentAccess, typeDefinitionFor } from "./service.js";
-import { listDocumentThemes, readDocumentInstance, readDocumentTemplateVersion, readDocumentThemeVersion } from "./storage.js";
+import { listDocumentThemes, readDocumentInstance } from "./storage.js";
 
 const PERMISSION = "view_projects";
 /** The agentic flows whose conversations are about a document: `agentic-flow:<flow id>:<document id>`. */
@@ -50,49 +48,12 @@ export function documentStyleId(document: JsonObject) {
   return cleanText(asObject(document.theme_ref).theme_id) || cleanText(typeDefinitionFor(cleanText(document.document_type)).default_theme_id) || "thm_margin";
 }
 
-async function themeDefinition(orgId: string, themeId: string): Promise<JsonObject | null> {
-  const version = await readDocumentThemeVersion(orgId, themeId).catch(() => null);
-  if (version && Object.keys(asObject(version.definition)).length) return asObject(version.definition);
-  return (await libraryAssetDefinition("theme", orgId, themeId).catch(() => null))?.definition || null;
-}
-
-/** The project.js collapseOps rule: consecutive sets of the same target keep the last. */
-function sameTarget(a: JsonObject, b: JsonObject) {
-  if (cleanText(a.op) !== cleanText(b.op)) return false;
-  if (a.op === "node.set") return a.node_id === b.node_id && a.prop === b.prop;
-  if (a.op === "page.set") return a.page_id === b.page_id && a.prop === b.prop;
-  if (a.op === "doc.set") return a.prop === b.prop;
-  return false;
-}
-function collapse(ops: JsonObject[]) {
-  const out: JsonObject[] = [];
-  for (const op of ops) {
-    if (out.length && sameTarget(out[out.length - 1]!, op)) out[out.length - 1] = op;
-    else out.push(op);
-  }
-  return out;
-}
-
 /**
- * The patch that puts a document in a style: `theme_ref`, and for a document drawn from its template, its overrides
- * with the page regions refitted to the style's margins (none when nothing moves).
+ * The patch that puts a document in a style: its `theme_ref`. The style lays the pages out when they render
+ * (FMDocModel.applyThemeLayout: margins, orientation, regions clear of artwork), so nothing else changes.
  */
-export async function documentStylePatch(orgId: string, document: JsonObject, themeId: string): Promise<JsonObject> {
-  const patch: JsonObject = { theme_ref: { theme_id: themeId } };
-  const ref = asObject(document.template_ref);
-  const templateId = cleanText(ref.template_id);
-  if (!templateId) return patch;
-  // Drafts follow the template's current version, sent documents keep their pin (service.ts templateDefinitionFor).
-  const draft = !cleanText(document.status) || cleanText(document.status) === "draft";
-  const version = draft ? undefined : Number(ref.version || 0) || undefined;
-  const template = asObject(asObject(await readDocumentTemplateVersion(orgId, templateId, version).catch(() => null)).definition);
-  const theme = await themeDefinition(orgId, themeId);
-  if (!Object.keys(template).length || !theme) return patch;
-  const overrides = (Array.isArray(document.overrides) ? document.overrides : []).map(asObject);
-  const working = asObject(FMDocModel.applyOverrides(template, overrides).document);
-  const ops = (FMDocModel.pageSetupOverrides(working, theme) as unknown[]).map(asObject);
-  if (ops.length) patch.overrides = collapse([...overrides, ...ops]);
-  return patch;
+export async function documentStylePatch(_orgId: string, _document: JsonObject, themeId: string): Promise<JsonObject> {
+  return { theme_ref: { theme_id: themeId } };
 }
 
 async function readStyled(run: AgentRun, args: JsonObject) {

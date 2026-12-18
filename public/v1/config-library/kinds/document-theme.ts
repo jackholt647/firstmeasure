@@ -25,7 +25,17 @@ const libraryThemeDefinitionSchema = z.object({
   type_styles: z.record(z.string().regex(/^[a-z][a-z0-9_]*$/), font),
   page_masters: z.array(z.object({
     id: z.string().trim().min(1).max(120),
+    /** The page design's name in the theme editor ("Default page", "Cover"). */
+    name: z.string().trim().max(120).optional(),
     match: z.object({ role: z.string().trim().min(1).max(40) }).strict(),
+    /** A variant design switched off: its pages use the default design (FMDocModel.pageMasterForRole). */
+    enabled: z.boolean().optional(),
+    /** The design's page orientation; without one, the template's paper. */
+    orientation: z.enum(["portrait", "landscape"]).optional(),
+    /** How content keeps clear of the artwork (FMDocModel.themePageLayout). */
+    layout: z.object({ artwork_gap_pt: z.number().min(0).max(200).optional(), clear_artwork: z.boolean().optional() }).strict().optional(),
+    /** The paper the artwork is drawn for (default portrait letter 612 x 792). */
+    design_paper: z.object({ w_pt: z.number().positive().max(5000), h_pt: z.number().positive().max(5000) }).strict().optional(),
     /** Shapes drawn on every page the master matches: document-model nodes. */
     chrome: z.array(jsonObject).max(200),
     content_inset: inset

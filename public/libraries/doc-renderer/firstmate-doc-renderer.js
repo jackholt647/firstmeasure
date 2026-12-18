@@ -2162,7 +2162,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
    * its section backgrounds remain responsive. Dividing by render scale keeps
    * both the percentage and pixel cap exact in final on-screen pixels. */
   function syncViewSectionWidths(state, surfaceWidthPx) {
-    const doc = state && state.opts && state.opts.document;
+    const doc = state && state.opts ? docOf(state) : null;
     if (!state || !doc || doc.kind !== "view" || !state.pageEls || !state.pageEls[0]) return;
     const availableWidth = Number(surfaceWidthPx);
     const metadata = doc.metadata && typeof doc.metadata === "object" ? doc.metadata : {};
@@ -2256,16 +2256,41 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
     section.appendChild(wrapEl);
   }
 
-  /** Resolve an explicit page master, including the per-page `none` sentinel
-   * used by page menus to suppress decorative theme chrome. */
+  /** The page design a page gets (FMDocModel.pageMasterForPage: master_ref,
+   * the per-page `none` sentinel that suppresses artwork, variants switched off). */
   function pageMasterForPage(theme, page) {
-    const ref = cleanText(page && page.master_ref);
-    if (ref === "none") return null;
-    if (ref) {
-      const explicit = ((theme && theme.page_masters) || []).find((master) => cleanText(master && master.id) === ref);
-      if (explicit) return explicit;
+    return model().pageMasterForPage(theme, page);
+  }
+
+  /**
+   * The document this render draws: the caller's document laid out by its
+   * theme (FMDocModel.applyThemeLayout: page paper, margins, regions placed
+   * clear of artwork). Every render — editor, preview, PDF — goes through it,
+   * so they agree. Cached per document + theme object.
+   */
+  function docOf(state) {
+    const opts = (state && state.opts) || {};
+    const source = opts.document || {};
+    if (opts.applyThemeMargins === true) return source;
+    if (state.layoutSource !== source || state.layoutTheme !== opts.theme) {
+      state.layoutSource = source;
+      state.layoutTheme = opts.theme;
+      state.layoutDoc = model().applyThemeLayout(source, opts.theme || {}) || source;
     }
-    return model().pageMasterForRole(theme, (page && page.role) || "body");
+    return state.layoutDoc;
+  }
+
+  /** The widest page of a document (pages can differ in orientation). */
+  function widestPaper(doc) {
+    const m = model();
+    const base = m.paperDimensions(doc || {});
+    if (base.fill || !doc || !Array.isArray(doc.pages)) return base;
+    let widest = base;
+    for (const page of doc.pages) {
+      const paper = m.pagePaper(doc, page);
+      if (paper.w_pt > widest.w_pt) widest = paper;
+    }
+    return widest === base ? base : Object.assign({}, base, { w_pt: widest.w_pt });
   }
 
   /** Header/footer heights for a page (auto-page margins must clear them). */
@@ -2307,7 +2332,10 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
     };
   }
 
-  function buildPage(page, paper, rctx) {
+  function buildPage(page, docPaper, rctx) {
+    // A page laid out by its theme has its own paper (page designs can be
+    // portrait or landscape); others use the document's.
+    const paper = docPaper.fill ? docPaper : Object.assign({}, docPaper, model().pagePaper(rctx.doc, page));
     const section = document.createElement("section");
     section.className = "fmdoc-page";
     section.setAttribute("data-page-id", page.id);
@@ -2324,6 +2352,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
     } else {
       section.style.width = pt(paper.w_pt);
       section.style.height = pt(paper.h_pt);
+      section.setAttribute("data-orientation", paper.w_pt > paper.h_pt ? "landscape" : "portrait");
     }
     const baseFont = rctx.baseFontPt;
     if (baseFont) section.style.fontSize = pt(baseFont);
@@ -2345,11 +2374,16 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
     if (frameMap) {
       section.setAttribute("data-content-inset", [frameMap.top, frameMap.right, frameMap.bottom, frameMap.left].join(" "));
     }
-    if (master && Array.isArray(master.chrome) && master.chrome.length) {
+    // The design's artwork, placed for this page's paper (a portrait design
+    // on a landscape page keeps its edge-anchored pieces on their edges).
+    const artwork = master && Array.isArray(master.chrome) && master.chrome.length && !paper.fill
+      ? model().themePageLayout(rctx.theme, page, rctx.doc).chrome
+      : (master && master.chrome) || [];
+    if (artwork.length) {
       const chromeLayer = h("div", "fmdoc-chrome");
       chromeLayer.setAttribute("data-chrome", "true");
       const chromeCtx = Object.assign({}, rctx, { chrome: true });
-      for (const chromeNode of master.chrome) {
+      for (const chromeNode of artwork) {
         const chromeEl = renderNode(chromeNode, chromeCtx, false);
         if (chromeEl) chromeLayer.appendChild(chromeEl);
       }
@@ -2821,14 +2855,22 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
    * master's header/footer slots.
    */
   function appendAutoPage(state, rctx, chainId, def, lastFrameEl) {
-    const paper = model().paperDimensions(state.opts.document || {});
     const pd = def.page_defaults || {};
     const anchorPage = lastFrameEl.closest(".fmdoc-page");
     const role = pd.role || (anchorPage && anchorPage.getAttribute("data-role")) || "body";
     state.autoPageCounter += 1;
     const inheritedMasterRef = anchorPage && anchorPage.getAttribute("data-master-ref");
     const page = { id: "pg_auto_" + chainId + "_" + state.autoPageCounter, role, master_ref: inheritedMasterRef || null, children: [] };
-    const pageEl = buildPage(page, paper, rctx);
+    // A continuation page is laid out like the page it continues: the theme's
+    // paper and margins for its role, else the document's paper and the
+    // chain's page defaults.
+    const docLaidOut = docOf(state);
+    const themed = docLaidOut.metadata && docLaidOut.metadata.theme_layout === true
+      ? model().themePageLayout(rctx.theme, page, docLaidOut)
+      : null;
+    if (themed) page.layout = { w_pt: themed.paper.w_pt, h_pt: themed.paper.h_pt, orientation: themed.orientation, margins_pt: themed.margins };
+    const paper = model().pagePaper(docLaidOut, page);
+    const pageEl = buildPage(page, model().paperDimensions(docLaidOut), rctx);
     pageEl.setAttribute("data-fmdoc-auto-page", "true");
     if (anchorPage && anchorPage.parentNode) {
       anchorPage.parentNode.insertBefore(pageEl, anchorPage.nextSibling);
@@ -2837,7 +2879,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
     } else {
       state.pageEls.push(pageEl);
     }
-    const margins = pd.margins_pt || {};
+    const margins = themed ? themed.margins : (pd.margins_pt || {});
     const slots = masterSlotHeights(rctx.theme, page);
     const mTop = Math.max(Number(margins.top) || 72, slots.header);
     const mBottom = Math.max(Number(margins.bottom) || 72, slots.footer);
@@ -2991,7 +3033,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
   function layoutChains(state) {
     const rctx = state.rctx;
     if (!rctx) return;
-    const doc = state.opts.document || {};
+    const doc = docOf(state);
     const byChain = {};
     for (const pageEl of state.pageEls) {
       for (const frameEl of Array.from(pageEl.querySelectorAll("[data-chain]"))) {
@@ -3084,7 +3126,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
    * bottom of the body area instead of reflowing text above it.
    */
   function fillFootnotes(state) {
-    const doc = state.opts.document || {};
+    const doc = docOf(state);
     const notes = (doc.metadata && doc.metadata.footnotes) || [];
     if (!Array.isArray(notes) || !notes.length) return;
     const located = [];
@@ -3166,7 +3208,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
    * ride the continuation cloning like base headers.
    */
   function applyHeaderVariants(state) {
-    const doc = state.opts.document || {};
+    const doc = docOf(state);
     const options = doc.settings && doc.settings.header_options;
     if (!options || (!options.different_first && !options.different_odd_even)) {
       // Variants authored but disabled: never show them.
@@ -3190,7 +3232,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
 
   function fillPageNumbers(state) {
     const total = state.pageEls.length;
-    const rawConfig = (((state.opts.document || {}).metadata || {}).page_numbers);
+    const rawConfig = ((docOf(state).metadata || {}).page_numbers);
     const autoConfig = rawConfig && typeof rawConfig === "object" ? rawConfig : (rawConfig ? { enabled: true } : null);
     state.pageEls.forEach((pageEl, index) => {
       pageEl.setAttribute("data-page-number", String(index + 1));
@@ -3329,8 +3371,8 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
         state.scaleWrap.style.transform = scale === 1 ? "" : "scale(" + scale + ")";
         state.scaleWrap.style.transformOrigin = "0 0";
         state.root.setAttribute("data-scale", String(scale));
-        const paper = model().paperDimensions(state.opts.document || {});
-        const doc = state.opts.document || {};
+        const doc = docOf(state);
+        const paper = widestPaper(doc);
         if (scale === 1) {
           // Natural layout — pinning an explicit height here froze whatever
           // was measured at call time (often before images loaded), leaving
@@ -3365,7 +3407,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
        * preview) cannot follow the section until pointer-up commits it. */
       syncLayoutFootprint() {
         if (!state.root || !state.scaleWrap) return handle;
-        const doc = state.opts.document || {};
+        const doc = docOf(state);
         if (doc.kind !== "view") return handle;
         const scale = Number(state.opts.scale) || 1;
         state.root.style.height = scale === 1 ? "" : state.scaleWrap.offsetHeight * scale + "px";
@@ -3440,8 +3482,8 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
     ensureStyles();
     const m = model();
     const opts = state.opts;
-    const doc = opts.document;
-    if (!doc) throw new Error("FMDocRenderer.render: opts.document is required");
+    if (!opts.document) throw new Error("FMDocRenderer.render: opts.document is required");
+    const doc = docOf(state);
     const theme = opts.theme || {};
     const mode = opts.mode === "static" ? "static" : "interactive";
     const scale = Number(opts.scale) || 1;
@@ -3449,7 +3491,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
     state.widgetData = opts.widgetData || {};
 
     const themeVars = m.resolveThemeTokens(theme, opts.themeContext || {});
-    const paper = m.paperDimensions(doc);
+    const paper = widestPaper(doc);
 
     const resolveMediaUrl = (media, variant) => {
       if (!media) return "";
@@ -3612,7 +3654,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
       .catch(() => {})
       .then(() => {
         if (state.destroyed || !state.staging) return null;
-        if ((state.opts.document || {}).kind !== "view") {
+        if (docOf(state).kind !== "view") {
           layoutChains(state); // v2 flow chains (may append auto pages)
           paginate(state); // legacy overflow:"paginate" flow frames
         }
@@ -3627,10 +3669,10 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
         // silently undoes the width:100% set at build time, so a "fill" page
         // ends up laid out at its nominal paper width instead of its host's.
         const scale = liveScale();
-        const fluid = (state.opts.document || {}).kind === "view" && paper.fill;
+        const fluid = docOf(state).kind === "view" && paper.fill;
         state.scaleWrap.style.transform = scale === 1 ? "" : "scale(" + scale + ")";
         state.root.style.width = fluid ? "100%" : paper.w_pt * PT_TO_PX * scale + "px";
-        if ((state.opts.document || {}).kind === "view") {
+        if (docOf(state).kind === "view") {
           const hostWidth = state.container && state.container.getBoundingClientRect
             ? state.container.getBoundingClientRect().width
             : 0;

@@ -11,9 +11,8 @@ import { readCompanyProfile } from "../company-profile/profile.js";
 import {
   createDocumentTemplate, createDocumentWorkflow, listDocumentTemplates, listDocumentThemes, patchDocumentTemplate,
   publishDocumentTemplate, publishDocumentWorkflow, readDocumentTemplate, readDocumentTemplateVersion,
-  readDocumentThemeVersion, readDocumentWorkflow, readDocumentWorkflowVersion
+  readDocumentWorkflow, readDocumentWorkflowVersion
 } from "./storage.js";
-import { FMDocModel } from "./schemas.js";
 import { ensureDefaultDocumentAssets, ensureThemeCopies, libraryAssetDefinition, libraryThemeStyles } from "./library-copies.js";
 import { DEFAULT_PINNED_TEMPLATE_IDS, DOCUMENT_SETUP_MODULE, documentSetupDefaultThemeId, readPinnedTemplateIds, savePinnedTemplateIds } from "./settings.js";
 import { MEASUREMENT_FIELDS, PRICEBOOK_FORMULA_TOKEN_TYPES, PRICEBOOK_OPERATORS, PRICEBOOK_PARENS } from "../pricebook/constants.js";
@@ -355,13 +354,6 @@ async function source(asset: "template" | "workflow", orgId: string, id: string)
   return entry ? { data: entry.data, definition: clone(entry.definition) } : null;
 }
 
-/** A style's definition: the organization's copy, else the library's adapted to it. */
-async function themeDefinition(orgId: string, themeId: string): Promise<JsonObject | null> {
-  const version = await readDocumentThemeVersion(orgId, themeId).catch(() => null);
-  if (version && Object.keys(object(version.definition)).length) return object(version.definition);
-  return (await libraryAssetDefinition("theme", orgId, themeId))?.definition || null;
-}
-
 /** The kind's current default (never the setup's own template), for a kind other than a proposal. */
 async function currentDefault(orgId: string, kind: DocumentSetupKind) {
   const own = setupTemplateId(kind);
@@ -397,11 +389,7 @@ async function buildDocument(orgId: string, answers: Answers, themeId: string, o
   let definition = edited || template.definition;
   definition.theme_ref = { theme_id: themeId };
   if (!edited) setParamDefaults(object(definition.params), plan.params);
-  // The template's page regions were placed for its own style (the itemized proposal's body clears the Margin rail):
-  // they move to the margins of the style chosen, as choosing a style in the editor does.
-  const theme = await themeDefinition(orgId, themeId);
-  const ops = theme ? FMDocModel.pageSetupOverrides(definition, theme) : [];
-  if (ops.length) definition = FMDocModel.applyOverrides(definition, ops).document as JsonObject;
+  // The style lays the pages out when they render (FMDocModel.applyThemeLayout): nothing here moves page regions.
   applyCopy(definition, options.copy || {}, options.sections || {});
   const metadata = object(template.data.metadata);
   const workflowId = text(metadata.default_workflow_id || object(template.data.initial_metadata).default_workflow_id);

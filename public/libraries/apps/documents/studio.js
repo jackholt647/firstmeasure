@@ -229,7 +229,10 @@
       }
       return `<i style="left:${left.toFixed(1)}%;top:${top.toFixed(1)}%;width:${w.toFixed(1)}%;height:${h.toFixed(1)}%;background:${esc(fill)};${clip}"></i>`;
     }).join('');
-    const inset = objectValue(master?.content_inset);
+    // The design's real margins (widened to clear its artwork), as documents are laid out.
+    const inset = window.FMDocModel?.themePageLayout
+      ? window.FMDocModel.themePageLayout(def, { role: cleanText(objectValue(master?.match).role) === 'cover' ? 'cover' : 'body' }, null).margins
+      : objectValue(master?.content_inset);
     const textLeft = Math.min(58, ((Number(inset.left) || 44) / 612) * 100);
     const textTop = Math.max(16, ((Number(inset.top) || 64) / 792) * 100);
     const lines = [62, 88, 80, 52].map((w, i) => `<b style="left:${textLeft.toFixed(1)}%;top:${(textTop + i * 9).toFixed(1)}%;width:${Math.max(12, Math.min(w, 90 - textLeft)).toFixed(1)}%"></b>`).join('');
@@ -422,51 +425,6 @@
     };
   }
 
-  // A tiny fixed sample document for the theme live preview.
-  function sampleDocument(role){
-    const FM = window.FMDocModel;
-    const textNode = (overrides) => FM?.createNode
-      ? FM.createNode('text', overrides)
-      : { id: `nd_${Math.random().toString(36).slice(2, 9)}`, type: 'text', frame: { x: 0, y: 0, w: 100, h: 20, z: 1 }, style: {}, visible: true, ...overrides };
-    const shapeNode = (overrides) => FM?.createNode
-      ? FM.createNode('shape', overrides)
-      : { id: `nd_${Math.random().toString(36).slice(2, 9)}`, type: 'shape', frame: { x: 0, y: 0, w: 100, h: 20, z: 1 }, style: {}, props: { shape: 'rect' }, visible: true, ...overrides };
-    const doc = blankDefinition('proposal');
-    const page = doc.pages?.[0];
-    if (!page) return doc;
-    page.role = cleanText(role) || 'cover';
-    page.children = [
-      shapeNode({
-        name: 'Accent bar',
-        frame: { x: 42, y: 64, w: 150, h: 10, z: 1, layout: 'absolute' },
-        props: { shape: 'rect' },
-        style: { fill: { type: 'solid', color: 'var(--fm-primary)' }, radius: [4, 4, 4, 4] }
-      }),
-      textNode({
-        name: 'Headline',
-        frame: { x: 42, y: 92, w: 520, h: 78, z: 2, layout: 'absolute' },
-        props: { blocks: [{ type: 'heading', level: 1, style_ref: 'h1', align: 'left', runs: [{ text: 'Project Proposal' }] }] }
-      }),
-      textNode({
-        name: 'Subhead',
-        frame: { x: 42, y: 176, w: 520, h: 30, z: 2, layout: 'absolute' },
-        props: { blocks: [{ type: 'paragraph', style_ref: 'h2', align: 'left', runs: [{ text: 'Prepared for Jordan Customer · 123 Main Street' }] }] }
-      }),
-      textNode({
-        name: 'Body copy',
-        frame: { x: 42, y: 226, w: 520, h: 220, z: 2, layout: 'absolute' },
-        props: { blocks: [{ type: 'paragraph', style_ref: 'body', align: 'left', runs: [{ text: 'This sample page previews how your theme tokens — primary and accent colors, display and body fonts, spacing — restyle every document in this workspace. Proposals, invoices, and change orders all read from the same palette, so one edit here keeps them visually in step.' }] }] }
-      }),
-      shapeNode({
-        name: 'Footer rule',
-        frame: { x: 42, y: 700, w: 528, h: 3, z: 1, layout: 'absolute' },
-        props: { shape: 'rect' },
-        style: { fill: { type: 'solid', color: 'var(--fm-accent)' } }
-      })
-    ];
-    return doc;
-  }
-
   function defaultThemeDefinition(){
     const primary = studioBrandColor('primary');
     const secondary = studioBrandColor('secondary');
@@ -479,27 +437,17 @@
           text: '#111827'
         },
         fonts: { display: 'Montserrat', body: 'Inter' },
-        spacing: {
-          page_margin_pt: 40,
-          page_margin_top_pt: 40,
-          page_margin_right_pt: 40,
-          page_margin_bottom_pt: 40,
-          page_margin_left_pt: 40,
-          gap_pt: 12
-        }
+        spacing: { gap_pt: 12 }
       },
       type_styles: {},
-      page_masters: [],
+      // One default page design; its margins are the theme's page layout (FMDocModel.themePageLayout).
+      page_masters: [{ id: 'm_default', name: 'Default page', match: { role: '*' }, chrome: [], content_inset: { top: 72, right: 72, bottom: 72, left: 72 } }],
       widget_skins: {}
     };
   }
   function tokenColor(token, fallback){
     if (typeof token === 'string') return token || fallback;
     return firstText(objectValue(token).fallback, fallback);
-  }
-  function withTokenColor(original, color){
-    if (original && typeof original === 'object' && !Array.isArray(original)) return { ...original, fallback: color };
-    return color;
   }
   function studioBrandColor(kind = 'primary'){
     try {
@@ -578,9 +526,7 @@
       theme: null,
       themeDef: null,
       themeDirty: false,
-      themePreviewHandle: null,
-      themePreviewTimer: 0,
-      themePreviewRole: 'cover'      // page-master role previewed
+      themeEditor: null              // FirstMateThemeEditor handle (theme-editor.js)
     };
 
     const orgId = () => firstText(context.orgId, window.Portal?.cfg?.userOrgId, window.__APP?.userOrgId, window.__APP?.orgId);
@@ -3294,6 +3240,8 @@
     }
 
     // -------------------------------------------------------- theme editor
+    // The theme editor is its own module (theme-editor.js: the documents agent,
+    // whole sample pages, compact settings); the studio opens, saves and closes it.
     async function openThemeEditor(theme){
       state.view = 'theme';
       requestEditorSidebar();
@@ -3307,10 +3255,13 @@
       renderThemeEditor(true);
     }
 
+    function destroyThemeEditor(){
+      try { state.themeEditor?.destroy?.(); } catch (e) {}
+      state.themeEditor = null;
+    }
+
     function closeThemeEditor(){
-      clearTimeout(state.themePreviewTimer);
-      try { state.themePreviewHandle?.destroy?.(); } catch (e) {}
-      state.themePreviewHandle = null;
+      destroyThemeEditor();
       state.view = 'list';
       releaseEditorSidebar();
       state.tab = 'themes';
@@ -3320,63 +3271,20 @@
       loadLists();
     }
 
-    function renderThemeEditor(force){
-      if (state.view !== 'theme') return;
-      if (root.querySelector('[data-studio-theme-screen]') && !force) return;
-      const theme = state.theme || {};
-      const def = state.themeDef;
-      root.innerHTML = `
-        <div class="fmdx-shell">
-          <div class="fmdx-studio-editor" data-studio-theme-screen>
-            <header class="fmdx-editor-top">
-              <button type="button" class="fmdx-icon-btn" data-theme-back title="${(globalThis.PlatformLanguage?.htmlText("documents","m_c5d5c7818c12b1","Back to themes") ?? "Back to themes")}"><i class="fas fa-arrow-left"></i></button>
-              <input class="fmdx-doc-title-input" data-theme-name value="${String(esc(firstText(theme.name, 'Untitled theme')))}" spellcheck="false">
-              ${String(statusChip(theme.status))}
-              <span class="fmdx-chip plain">v${String(Number(theme.current_version || 0))}</span>
-              <span class="fmdx-save-state" data-theme-save-state></span>
-              <div style="margin-left:auto;display:flex;gap:7px;align-items:center;flex-wrap:wrap">
-                <button type="button" class="fmdx-btn" data-theme-save><i class="fas fa-floppy-disk"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_c723e1998b1b0a"," Save draft") ?? " Save draft")}</button>
-                <button type="button" class="fmdx-btn primary" data-theme-publish><i class="fas fa-rocket"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_920f7e99dda4ea"," Publish") ?? " Publish")}</button>
-              </div>
-            </header>
-            <div class="fmdx-editor-main" style="padding:16px;gap:16px">
-              <div class="fmdx-theme-layout" style="flex:1;min-width:0">
-                <div class="fmdx-theme-form" data-theme-form>
-                  ${String(def ? '' : '<div class="fmdx-state" style="min-height:140px"><div class="fmdx-spinner"></div></div>')}
-                </div>
-                <div style="display:flex;flex-direction:column;gap:8px;min-height:0">
-                  <div class="fmdx-filter-chips" style="margin:0">
-                    ${String(['cover', 'body', 'pricing', 'signature'].map((role) => `
-                      <button type="button" class="fmdx-filter-chip ${state.themePreviewRole === role ? 'active' : ''}" data-preview-role="${esc(role)}">${((v2) => globalThis.PlatformLanguage?.htmlText("documents","m_d25b1c5a0763a5",`${v2} master`,{v2}) ?? `${v2} master`)(esc(role.replace(/\b\w/, (c) => c.toUpperCase())))}</button>`).join(''))}
-                  </div>
-                  <div class="fmdx-theme-preview" data-theme-preview style="flex:1"></div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>`;
-      root.querySelector('[data-theme-back]')?.addEventListener('click', () => closeThemeEditor());
-      root.querySelector('[data-theme-name]')?.addEventListener('change', async (event) => {
-        const name = cleanText(event.target.value) || 'Untitled theme';
-        try {
-          await api().themes.patch(orgId(), state.theme.id, { name });
-          state.theme = { ...state.theme, name };
-        } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not rename the theme.'), false);
-        }
-      });
-      root.querySelector('[data-theme-save]')?.addEventListener('click', (event) => saveTheme(event.currentTarget, false));
-      root.querySelector('[data-theme-publish]')?.addEventListener('click', (event) => saveTheme(event.currentTarget, true));
-      root.querySelectorAll('[data-preview-role]').forEach((btn) => btn.addEventListener('click', () => {
-        state.themePreviewRole = btn.dataset.previewRole || 'cover';
-        root.querySelectorAll('[data-preview-role]').forEach((el) => el.classList.toggle('active', el === btn));
-        renderThemeForm();
-        scheduleThemePreview(0);
-      }));
-      if (def) {
-        renderThemeForm();
-        scheduleThemePreview(0);
+    let themeEditorScript = null;
+    function loadThemeEditor(){
+      if (window.FirstMateThemeEditor?.mount) return Promise.resolve(true);
+      if (!themeEditorScript) {
+        themeEditorScript = new Promise((resolve) => {
+          const script = document.createElement('script');
+          script.src = documentModuleUrl('./theme-editor.js');
+          script.async = true;
+          script.onload = () => resolve(!!window.FirstMateThemeEditor?.mount);
+          script.onerror = () => { themeEditorScript = null; resolve(false); };
+          document.head.appendChild(script);
+        });
       }
+      return themeEditorScript;
     }
 
     function themeFonts(){
@@ -3386,165 +3294,44 @@
       return fonts.length ? fonts : DEFAULT_FONTS;
     }
 
-    function renderThemeForm(){
-      const form = root.querySelector('[data-theme-form]');
-      if (!form || !state.themeDef) return;
-      const tokens = state.themeDef.tokens = objectValue(state.themeDef.tokens);
-      const colors = tokens.colors = objectValue(tokens.colors);
-      const fonts = tokens.fonts = objectValue(tokens.fonts);
-      const spacing = tokens.spacing = objectValue(tokens.spacing);
-      const typeStyles = state.themeDef.type_styles = objectValue(state.themeDef.type_styles);
-      const masters = arrayValue(state.themeDef.page_masters);
-      const selectedMaster = masters.find((master) => cleanText(objectValue(master.match).role) === state.themePreviewRole)
-        || masters.find((master) => ['*', ''].includes(cleanText(objectValue(master.match).role)))
-        || masters[0]
-        || null;
-      const inset = selectedMaster ? (selectedMaster.content_inset = objectValue(selectedMaster.content_inset)) : null;
-      const marginValue = (side) => Number(inset?.[side] ?? spacing[`page_margin_${side}_pt`] ?? spacing.page_margin_pt ?? 40);
-      const fontOptions = themeFonts();
-      const styleLabel = (key) => ({ h1:'Heading 1', h2:'Heading 2', body:'Body', caption:(globalThis.PlatformLanguage?.text("documents","m_8e5d22e5fc5931","Caption") ?? "Caption"), legal:'Legal' }[key] || key.replace(/[_-]+/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()));
-      const styleValue = (style, key, fallback) => {
-        const source = Object.keys(objectValue(style.font)).length ? style.font : style;
-        return source[key] ?? fallback;
-      };
-      const fontSelect = (key, value) => `
-        <label class="fmdx-field"><span>${esc(key === 'display' ? 'Display font' : 'Body font')}</span>
-          <select data-theme-font="${esc(key)}">
-            ${fontOptions.map((font) => `<option value="${esc(font)}" ${cleanText(value) === font ? 'selected' : ''}>${esc(font)}</option>`).join('')}
-            ${fontOptions.includes(cleanText(value)) || !cleanText(value) ? '' : `<option value="${esc(value)}" selected>${esc(value)}</option>`}
-          </select>
-        </label>`;
-      form.innerHTML = `
-        <div class="fmdx-panel">
-          <div class="fmdx-panel-head"><h3><i class="fas fa-droplet"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_817d950b6e11d1"," Colors") ?? " Colors")}</h3></div>
-          <div class="fmdx-panel-body">
-            <div class="fmdx-form-grid" style="grid-template-columns:repeat(2,1fr)">
-              <label class="fmdx-field"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_2436076ece8629","Primary") ?? "Primary")}</span><input type="color" data-theme-color="primary" value="${String(esc(tokenColor(colors.primary, studioBrandColor('primary'))))}"></label>
-              <label class="fmdx-field"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_12ab6737efe605","Accent") ?? "Accent")}</span><input type="color" data-theme-color="accent" value="${String(esc(tokenColor(colors.accent, studioBrandColor('secondary'))))}"></label>
-              <label class="fmdx-field"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_124287f184b88b","Text") ?? "Text")}</span><input type="color" data-theme-color="text" value="${String(esc(tokenColor(colors.text, '#111827')))}"></label>
-              <label class="fmdx-field"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_847e8d8b0827a3","Muted") ?? "Muted")}</span><input type="color" data-theme-color="muted" value="${String(esc(tokenColor(colors.muted, '#667085')))}"></label>
-            </div>
-            <p class="fmdx-data-hint">${(globalThis.PlatformLanguage?.htmlText("documents","m_02accb56c8c3c2","New themes start with the company primary and secondary colors. These values belong to this theme and can be changed independently.") ?? "New themes start with the company primary and secondary colors. These values belong to this theme and can be changed independently.")}</p>
-          </div>
-        </div>
-        <div class="fmdx-panel">
-          <div class="fmdx-panel-head"><h3><i class="fas fa-font"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_2938c2d8b7c6f0"," Typography") ?? " Typography")}</h3></div>
-          <div class="fmdx-panel-body">
-            ${String(fontSelect('display', fonts.display))}
-            ${String(fontSelect('body', fonts.body))}
-          </div>
-        </div>
-        <div class="fmdx-panel">
-          <div class="fmdx-panel-head"><h3><i class="fas fa-paragraph"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_bcdc8639e0042a"," Paragraph styles") ?? " Paragraph styles")}</h3></div>
-          <div class="fmdx-panel-body">
-            ${String(Object.entries(typeStyles).length ? Object.entries(typeStyles).map(([key, rawStyle]) => {
-              const style = objectValue(rawStyle);
-              const family = cleanText(styleValue(style, 'family', 'var(--fm-body-font)'));
-              const size = Number(styleValue(style, 'size_pt', 11));
-              const weight = Number(styleValue(style, 'weight', 400));
-              const color = cleanText(styleValue(style, 'color', 'var(--fm-text)'));
-              const knownFamilies = ['var(--fm-display-font)', 'var(--fm-body-font)', ...fontOptions];
-              return `<div class="fmdx-theme-style" data-theme-style-row="${esc(key)}">
-                <strong style="font-family:${esc(family)};font-size:${esc(Math.min(20, Math.max(11, size)))}px;font-weight:${esc(weight)};color:${esc(color)}">${esc(styleLabel(key))}</strong>
-                <div class="fmdx-form-grid" style="grid-template-columns:1.35fr .65fr .8fr">
-                  <label class="fmdx-field"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_ce1ba13960e5a4","Font") ?? "Font")}</span><select data-theme-style-family="${esc(key)}"><option value="var(--fm-display-font)" ${family === 'var(--fm-display-font)' ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("documents","m_4a865202ec83d1","Display font") ?? "Display font")}</option><option value="var(--fm-body-font)" ${family === 'var(--fm-body-font)' ? 'selected' : ''}>${(globalThis.PlatformLanguage?.htmlText("documents","m_e48a7a8cb723d4","Body font") ?? "Body font")}</option>${fontOptions.filter((font) => !['var(--fm-display-font)','var(--fm-body-font)'].includes(font)).map((font) => `<option value="${esc(font)}" ${family === font ? 'selected' : ''}>${esc(font)}</option>`).join('')}${knownFamilies.includes(family) || !family ? '' : `<option value="${esc(family)}" selected>${esc(family)}</option>`}</select></label>
-                  <label class="fmdx-field"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_ee1682e862f8af","Size (pt)") ?? "Size (pt)")}</span><input type="number" min="5" max="96" step="0.5" data-theme-style-size="${esc(key)}" value="${esc(size)}"></label>
-                  <label class="fmdx-field"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_042fa8aa1f88ce","Weight") ?? "Weight")}</span><select data-theme-style-weight="${esc(key)}">${[300,400,500,600,700,800,900].map((value) => `<option value="${value}" ${weight === value ? 'selected' : ''}>${value}</option>`).join('')}</select></label>
-                </div>
-                <label class="fmdx-field"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_32bba26e16a9fa","Color token or value") ?? "Color token or value")}</span><input type="text" data-theme-style-color="${esc(key)}" value="${esc(color)}"></label>
-              </div>`;
-            }).join('') : `<p class="fmdx-data-hint">${(globalThis.PlatformLanguage?.htmlText("documents","m_f43f474e0880c4","This theme has no named paragraph styles yet.") ?? "This theme has no named paragraph styles yet.")}</p>`)}
-          </div>
-        </div>
-        <div class="fmdx-panel">
-          <div class="fmdx-panel-head"><h3><i class="fas fa-ruler-combined"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_e88048f2ad0658"," Page margins") ?? " Page margins")}</h3></div>
-          <div class="fmdx-panel-body">
-            <div class="fmdx-form-grid" style="grid-template-columns:repeat(2,1fr)">
-              ${String(['top', 'right', 'bottom', 'left'].map((side) => `<label class="fmdx-field"><span>${((v0) => globalThis.PlatformLanguage?.htmlText("documents","m_cc628dc7255aec",`${v0} (pt)`,{v0}) ?? `${v0} (pt)`)(esc(side.replace(/^./, (letter) => letter.toUpperCase())))}</span><input type="number" min="0" step="1" data-theme-margin="${esc(side)}" value="${esc(marginValue(side))}"></label>`).join(''))}
-            </div>
-            <p class="fmdx-data-hint">${((v8) => globalThis.PlatformLanguage?.htmlText("documents","m_a5a6b1afc4e52a",`Editing margins for the ${v8} page master. Final previews and documents fit page content inside this safe area.`,{v8}) ?? `Editing margins for the ${v8} page master. Final previews and documents fit page content inside this safe area.`)(esc(state.themePreviewRole))}</p>
-            <label class="fmdx-field"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_07ef896042f6e9","Element gap (pt)") ?? "Element gap (pt)")}</span><input type="number" min="0" step="1" data-theme-spacing="gap_pt" value="${String(esc(Number(spacing.gap_pt ?? 12)))}"></label>
-          </div>
-        </div>`;
-      form.querySelectorAll('[data-theme-color]').forEach((input) => input.addEventListener('input', () => {
-        const key = input.dataset.themeColor;
-        colors[key] = withTokenColor(colors[key], input.value);
-        markThemeDirty();
-        scheduleThemePreview();
-      }));
-      form.querySelectorAll('[data-theme-font]').forEach((select) => select.addEventListener('change', () => {
-        fonts[select.dataset.themeFont] = select.value;
-        markThemeDirty();
-        scheduleThemePreview();
-      }));
-      const setTypeStyleValue = (key, prop, value) => {
-        const style = typeStyles[key] = objectValue(typeStyles[key]);
-        const target = Object.keys(objectValue(style.font)).length ? style.font : style;
-        target[prop] = value;
-        markThemeDirty();
-        scheduleThemePreview();
-      };
-      form.querySelectorAll('[data-theme-style-family]').forEach((select) => select.addEventListener('change', () => setTypeStyleValue(select.dataset.themeStyleFamily, 'family', select.value)));
-      form.querySelectorAll('[data-theme-style-size]').forEach((input) => input.addEventListener('change', () => setTypeStyleValue(input.dataset.themeStyleSize, 'size_pt', Math.max(5, Number(input.value || 11)))));
-      form.querySelectorAll('[data-theme-style-weight]').forEach((select) => select.addEventListener('change', () => setTypeStyleValue(select.dataset.themeStyleWeight, 'weight', Number(select.value || 400))));
-      form.querySelectorAll('[data-theme-style-color]').forEach((input) => input.addEventListener('change', () => setTypeStyleValue(input.dataset.themeStyleColor, 'color', firstText(input.value, 'var(--fm-text)'))));
-      form.querySelectorAll('[data-theme-spacing]').forEach((input) => input.addEventListener('change', () => {
-        spacing[input.dataset.themeSpacing] = Number(input.value || 0);
-        markThemeDirty();
-        scheduleThemePreview();
-      }));
-      form.querySelectorAll('[data-theme-margin]').forEach((input) => input.addEventListener('change', () => {
-        const side = input.dataset.themeMargin;
-        const value = Math.max(0, Number(input.value || 0));
-        if (inset) inset[side] = value;
-        else spacing[`page_margin_${side}_pt`] = value;
-        markThemeDirty();
-        scheduleThemePreview();
-      }));
-    }
-
-    function markThemeDirty(){
-      state.themeDirty = true;
-      const el = root.querySelector('[data-theme-save-state]');
-      if (el) { el.className = 'fmdx-save-state dirty'; el.textContent = (globalThis.PlatformLanguage?.text("documents","m_b3ebdfc21e717e","Unsaved changes") ?? "Unsaved changes"); }
-    }
-
-    function scheduleThemePreview(delay = 250){
-      clearTimeout(state.themePreviewTimer);
-      state.themePreviewTimer = setTimeout(() => renderThemePreview(), delay);
-    }
-
-    function renderThemePreview(){
-      const holder = root.querySelector('[data-theme-preview]');
-      if (!holder || !state.themeDef) return;
-      if (!window.FMDocRenderer?.render) {
-        holder.innerHTML = `<div class="fmdx-state" style="margin:auto;border:0;background:transparent"><i class="fas fa-eye-slash" style="color:#9aa6bd"></i><strong style="color:#e7ecf5">${(globalThis.PlatformLanguage?.htmlText("documents","m_784a1d2a6595a5","Live preview unavailable") ?? "Live preview unavailable")}</strong><span style="color:#9aa6bd">${(globalThis.PlatformLanguage?.htmlText("documents","m_97e3a8c68504bb","The document renderer library is not loaded.") ?? "The document renderer library is not loaded.")}</span></div>`;
+    async function renderThemeEditor(force){
+      if (state.view !== 'theme') return;
+      if (root.querySelector('[data-studio-theme-screen]') && !force) return;
+      destroyThemeEditor();
+      root.innerHTML = `<div class="fmdx-shell"><div class="fmdx-studio-editor" data-studio-theme-screen><div class="fmdx-state" style="margin:auto;border:0;background:transparent"><div class="fmdx-spinner"></div></div></div></div>`;
+      if (!state.themeDef) return;
+      const ready = await loadThemeEditor();
+      const host = root.querySelector('[data-studio-theme-screen]');
+      if (!host || state.view !== 'theme' || state.destroyed) return;
+      if (!ready) {
+        host.innerHTML = `<div class="fmdx-state" style="margin:auto"><strong>${(globalThis.PlatformLanguage?.htmlText("documents","theme_editor_load_failed","The theme editor could not load. Reload the page to try again.") ?? "The theme editor could not load. Reload the page to try again.")}</strong></div>`;
         return;
       }
-      try { state.themePreviewHandle?.destroy?.(); } catch (e) {}
-      holder.innerHTML = '';
-      try {
-        const available = Math.max(240, holder.clientWidth - 44);
-        const scale = Math.min(1, available / (612 * (96 / 72)));
-        state.themePreviewHandle = window.FMDocRenderer.render(holder, {
-          document: sampleDocument(state.themePreviewRole),
-          theme: clone(state.themeDef),
-          themeContext: { branding: {} },
-          mode: 'static',
-          widgetData: {},
-          scale
-        });
-      } catch (error) {
-        holder.innerHTML = `<div class="fmdx-state" style="margin:auto;border:0;background:transparent"><i class="fas fa-triangle-exclamation" style="color:#f5b357"></i><strong style="color:#e7ecf5">${(globalThis.PlatformLanguage?.htmlText("documents","m_9ea764e73f367a","Preview failed") ?? "Preview failed")}</strong><span style="color:#9aa6bd">${String(esc(errorMessage(error, '')))}</span></div>`;
-      }
+      host.innerHTML = '';
+      state.themeEditor = window.FirstMateThemeEditor.mount(host, {
+        orgId: orgId(),
+        theme: state.theme,
+        definition: state.themeDef,
+        fonts: themeFonts(),
+        agent: capabilityEnabled('documents.agent'),
+        onBack: () => closeThemeEditor(),
+        onRename: async (name) => {
+          try {
+            await api().themes.patch(orgId(), state.theme.id, { name });
+            state.theme = { ...state.theme, name };
+          } catch (error) {
+            showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not rename the theme.'), false);
+          }
+        },
+        onSave: (definition, publish) => saveTheme(definition, publish)
+      });
     }
 
-    async function saveTheme(button, publish){
-      if (!state.theme?.id || !state.themeDef) return;
-      const original = button?.innerHTML;
-      if (button) { button.disabled = true; button.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i>'; }
+    /** Save a theme draft or publish it; resolves with the updated theme, throws when it was not saved. */
+    async function saveTheme(definition, publish){
+      if (!state.theme?.id) throw new Error('No theme is open.');
+      state.themeDef = clone(definition);
       try {
-        const definition = clone(state.themeDef);
         if (publish) {
           const res = await api().themes.publish(orgId(), state.theme.id, {
             definition,
@@ -3560,18 +3347,14 @@
           showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_f4fe07b788b9bc","Theme draft saved.") ?? "Theme draft saved."), true);
         }
         state.themeDirty = false;
-        const el = root.querySelector('[data-theme-save-state]');
-        if (el) { el.className = 'fmdx-save-state saved'; el.textContent = publish ? `Published v${state.theme.current_version}` : 'Saved'; }
-        const chip = root.querySelector('[data-studio-theme-screen] .fmdx-chip.plain');
-        if (chip) chip.textContent = `v${Number(state.theme.current_version || 0)}`;
+        return state.theme;
       } catch (error) {
         if (publish && Number(error?.status) === 409) {
           showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_252d7b5118d9c7","Publish conflict — someone published a newer version of this theme. Reopen it to continue.") ?? "Publish conflict — someone published a newer version of this theme. Reopen it to continue."), false);
         } else {
           showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, publish ? 'Could not publish the theme.' : 'Could not save the theme.'), false);
         }
-      } finally {
-        if (button) { button.disabled = false; button.innerHTML = original; }
+        throw error;
       }
     }
 
@@ -3637,10 +3420,9 @@
         window.removeEventListener('fm:theme:updated', onCompanyThemeUpdated);
         window.removeEventListener('resize', onPlatformTopbarVisibility);
         closeFloatingMenu();
-        clearTimeout(state.themePreviewTimer);
         clearTimeout(state.folderItemSaveTimer);
         clearTimeout(state.listRetryTimer);
-        try { state.themePreviewHandle?.destroy?.(); } catch (e) {}
+        destroyThemeEditor();
         destroyWorkflowAgent();
         destroyTemplateEditor();
         destroyFolderItemEditor();

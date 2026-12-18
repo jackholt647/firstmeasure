@@ -508,7 +508,7 @@ test("the styles are the library's themes in their order: a theme put in the lib
   }
 });
 
-test("an organization that has chosen no style has the library's first (Margin, the left rail, on dev); a new document from a library template takes it, refitted, until the organization chooses (GP-301)", async () => {
+test("an organization that has chosen no style has the library's first (Margin, the left rail, on dev); a new document from a library template takes it until the organization chooses (GP-301)", async () => {
   await setup();
   const { applyLibraryChange, libraryEntry } = await import("../config-library/library.js");
   const settings = await import("../documents/settings.js");
@@ -531,10 +531,10 @@ test("an organization that has chosen no style has the library's first (Margin, 
     const create = async (input: Record<string, unknown>) => (await service.createDocumentInstance(ORG, "", input, owner)).document as any;
     const invoice = await create({ document_type: "invoice", template_id: "tpl_invoice_default" });
     assert.deepEqual(invoice.theme_ref, { theme_id: "thm_margin" }, "the library invoice's own style gives way");
-    assert.ok(invoice.overrides.length > 0, "its page is refitted to the rail");
+    assert.deepEqual(invoice.overrides, [], "the style lays its page out when it renders: nothing is written into the document");
     const asked = await create({ document_type: "invoice", template_id: "tpl_invoice_default", theme_ref: { theme_id: "thm_triangles" } });
     assert.deepEqual(asked.theme_ref, { theme_id: "thm_triangles" }, "a style asked for (a copy's) wins");
-    assert.ok(asked.overrides.length > 0, "and is refitted too");
+    assert.deepEqual(asked.overrides, []);
     assert.deepEqual((await create({ document_type: "contract", template_id: "tpl_setup_insurance_agreement" })).theme_ref, { theme_id: "thm_clean" }, "the organization's own template (the setup's, in Clean) keeps its style");
     // Once the organization chooses, its choice is the style.
     await invoke(owner, "documents.setup.apply", { document_kind: "invoice", theme_id: "thm_triangles" }, "gp301-invoice");
