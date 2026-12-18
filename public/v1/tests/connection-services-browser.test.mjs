@@ -61,6 +61,23 @@ test('company connections group live services, tag what each feeds, distinguish 
         });
       if (path.endsWith('/google-social/youtube'))
         return r.fulfill({ json: { configured: { oauth: true }, samplesAllowed: false, account: null } });
+      // LinkedIn, X and TikTok (integrations/social/): a chosen Page, an account to sign in again, a private TikTok.
+      if (path.endsWith('/social/linkedin'))
+        return r.fulfill({
+          json: { channel: 'linkedin', name: 'LinkedIn', accountNoun: 'company Page', configured: true, limits: '',
+            account: { channel: 'linkedin', status: 'connected', accountId: 'urn:li:organization:11', accountName: 'Elm Roofing', accountUrl: 'https://www.linkedin.com/company/elm-roofing/',
+              choices: [{ id: 'urn:li:organization:11', name: 'Elm Roofing' }, { id: 'urn:li:organization:22', name: 'Elm Gutters' }], lastError: '', lastPostAt: '', reconnect: false } },
+        });
+      if (path.endsWith('/social/x'))
+        return r.fulfill({
+          json: { channel: 'x', name: 'X', accountNoun: 'account', configured: true, limits: '',
+            account: { channel: 'x', status: 'connected', accountId: '42', accountName: '@elmroofing', choices: [{ id: '42', name: '@elmroofing' }], lastError: 'X needs you to sign in again.', reconnect: true } },
+        });
+      if (path.endsWith('/social/tiktok'))
+        return r.fulfill({
+          json: { channel: 'tiktok', name: 'TikTok', accountNoun: 'account', configured: true, limits: 'Until TikTok approves FirstMate\'s app, posts FirstMate makes are visible only to the account owner.',
+            account: { channel: 'tiktok', status: 'connected', accountId: 'oid1', accountName: 'Elm Roofing @elmroofing', choices: [], lastError: '', reconnect: false } },
+        });
       if (path.endsWith('/quickbooks'))
         return r.fulfill({ json: { account: { enabled: true, mode: 'sample', companyName: 'Demo Books' } } });
       return r.fulfill({ status: 404 });
@@ -77,7 +94,7 @@ test('company connections group live services, tag what each feeds, distinguish 
           publication: {
             invoke: async (org, action, target) => {
               if (org !== 'roof' || action !== 'social-post.inspect' || target.organizationId !== 'roof') throw Error();
-              return { value: { delivery: 'manual', checks, connections: [{ channel: 'google', connected: true, account: 'Blue Roofing Dayton', reconnect: false }, { channel: 'youtube', connected: false, account: '', reconnect: false }] } };
+              return { value: { delivery: 'manual', checks, connections: [{ channel: 'google', connected: true, account: 'Blue Roofing Dayton', reconnect: false }, { channel: 'youtube', connected: false, account: '', reconnect: false }, { channel: 'linkedin', connected: true, account: 'Elm Roofing', reconnect: false }, { channel: 'x', connected: false, account: '@elmroofing', reconnect: true }, { channel: 'tiktok', connected: true, account: 'Elm Roofing @elmroofing', reconnect: false }] } };
             },
             read: async () => ({
               result: {
@@ -99,8 +116,12 @@ test('company connections group live services, tag what each feeds, distinguish 
     const group = (name) => page.locator('[data-provider="' + name + '"]');
     await group('Google').getByText('Syncing').waitFor();
     await group('Accounting').getByText('Sample on').waitFor();
-    // Google Business Profile and YouTube are real connections (social/publishers.ts); the other six are shared by hand.
-    assert.equal(await page.getByText('Manual', { exact: true }).count(), 6);
+    // Google Business Profile, YouTube, LinkedIn, X and TikTok are real connections (social/publishers.ts); the three
+    // Meta networks are still shared by hand.
+    assert.equal(await page.getByText('Manual', { exact: true }).count(), 3);
+    assert.match(await page.locator('[data-social-connection=linkedin]').innerText(), /Posting[\s\S]*Elm Roofing|Elm Roofing[\s\S]*Posting/);
+    assert.match(await page.locator('[data-social-connection=x]').innerText(), /Needs attention/);
+    assert.match(await page.locator('[data-social-connection=tiktok]').innerText(), /Posting/);
     assert.match(await page.locator('[data-social-connection=google]').innerText(), /Posting[\s\S]*Blue Roofing Dayton|Blue Roofing Dayton[\s\S]*Posting/);
     assert.match(await page.locator('[data-social-connection=youtube]').innerText(), /Not connected/);
     // GP-668: every row says which parts of FirstMate it feeds; social networks are only for posts.
@@ -109,7 +130,7 @@ test('company connections group live services, tag what each feeds, distinguish 
     assert.match(await page.locator('[data-google-calendar] .ic-tags').innerText(), /Schedule/);
     assert.match(await group('Meta').innerText(), /Importing/);
     assert.match(await group('Google').innerText(), /Paused/);
-    assert.equal(await page.locator('[data-provider] [data-tone=active]').count(), 3);
+    assert.equal(await page.locator('[data-provider] [data-tone=active]').count(), 5);
     // GP-668: no title, no social post planner; search and Custom share one header row.
     assert.equal(await page.locator('.ic-main h2').count(), 0);
     assert.equal(await page.getByRole('button', { name: 'Schedule a post' }).count(), 0);
@@ -140,6 +161,24 @@ test('company connections group live services, tag what each feeds, distinguish 
     await page.locator('[data-back]').click();
     await page.locator('[data-social-connection=youtube]').click();
     await page.getByRole('button', { name: 'Sign in with Google' }).waitFor();
+    await page.locator('[data-back]').click();
+    // LinkedIn: the chosen Page, a choice of the Pages the person administers, and Disconnect.
+    await page.locator('[data-social-connection=linkedin]').click();
+    await page.locator('[data-connection-panel]').getByText('Posting').waitFor();
+    assert.match(await page.locator('[data-cx-meta]').innerText(), /Elm Roofing · nothing posted yet/);
+    assert.equal(await page.locator('[data-sa-form] select[name=account] option').count(), 2);
+    assert.equal(await page.getByRole('button', { name: 'Disconnect' }).count(), 1);
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/linkedin.png' });
+    await page.locator('[data-back]').click();
+    // X lost its sign-in: the panel says so and offers to sign in again.
+    await page.locator('[data-social-connection=x]').click();
+    await page.getByRole('button', { name: 'Sign in again' }).waitFor();
+    assert.match(await page.locator('[data-cx-alert]').innerText(), /sign in again/);
+    await page.locator('[data-back]').click();
+    // TikTok says its posts are private until the app is approved.
+    await page.locator('[data-social-connection=tiktok]').click();
+    await page.locator('[data-connection-panel]').getByText('Posting').waitFor();
+    assert.match(await page.locator('[data-cx-alert]').innerText(), /visible only to the account owner/);
     await page.locator('[data-back]').click();
     await group('Google').getByText('Syncing').waitFor();
     const search = page.getByRole('searchbox');
