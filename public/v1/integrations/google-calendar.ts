@@ -162,7 +162,8 @@ export async function calendarGroups(org: string, branchId: string): Promise<Cal
     types.push({ id: groupId.type(id), kind: "type", key: id, title, color: text(type.color) || DEFAULT_TYPE_COLORS[id] || "#64748b", icon: text(type.icon) || "fa-calendar", default_calendar: defaultCalendarFor(`${id} ${title} ${roles}`) });
   }
   types.sort((a, b) => a.title.localeCompare(b.title));
-  const layers: CalendarGroup[] = (await scheduleLayerList()).map(l => ({ id: groupId.layer(l.id), kind: "layer", key: l.id, title: l.title, color: l.color, icon: l.icon, default_calendar: defaultCalendarFor(`${l.id} ${l.title}`) }));
+  // A layer reads as planned actions ("Marketing actions"), so it is never mistaken for a calendar of the same name.
+  const layers: CalendarGroup[] = (await scheduleLayerList()).map(l => ({ id: groupId.layer(l.id), kind: "layer", key: l.id, title: /\bactions?\b/i.test(l.title) ? l.title : `${l.title} actions`, color: l.color, icon: l.icon, default_calendar: defaultCalendarFor(`${l.id} ${l.title}`) }));
   return [...types, ...layers, { id: groupId.other, kind: "other", key: "", title: "Other events", color: "#64748b", icon: "fa-calendar", default_calendar: "operations" }];
 }
 /** Choices made before calendars were grouped: per kind on/off (`groups`), and per layer before that (`layers`). */

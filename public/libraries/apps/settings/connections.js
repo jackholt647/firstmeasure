@@ -868,7 +868,6 @@
     .cx .cx-sec-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}
     .cx.cx .cx-sec-head h3{display:flex;align-items:center;gap:4px;margin:0;font-size:12px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;color:#667085}
     .cx .cx-note:empty{display:none}.cx .cx-note{margin:8px 0 0;font-size:13px;color:#475467}.cx .cx-note.ls-error{color:#b42318}
-    .cx .ls-btn.danger{color:#b42318}.cx .ls-btn.danger:hover:not(:disabled){background:#fef3f2;border-color:#fda29b}
     .cx .ls-badge[data-tone=syncing]{background:#eff8ff;color:#175cd3;gap:6px}.cx .ls-badge[data-tone=syncing] .ls-spin{width:10px;height:10px;border-width:1.5px}
 
     .cx.cx .gcal-what{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px}
@@ -1246,7 +1245,7 @@
           ${a.lastError?`<p class="ls-error">${esc(a.lastError)}</p>`:""}
           ${choose?`<div class="ls-fields"><label>Google Ads account<select data-lsa-customer><option value="">Choose…</option>${choices.map(c=>`<option value="${esc(c.id)}"${c.id===a.customerId?" selected":""}>${esc(c.name||c.id)} (${esc(adsId(c.id))})</option>`).join("")}<option value="__other">Another account under a manager…</option></select></label><label data-lsa-other hidden>Account ID<input data-lsa-customer-id inputmode="numeric" placeholder="123-456-7890"></label><label data-lsa-manager ${managers.length?"":"hidden"}>Manager account<select data-lsa-login><option value="">None</option>${managers.map(c=>`<option value="${esc(c.id)}"${c.id===a.loginCustomerId?" selected":""}>${esc(c.name||c.id)} (${esc(adsId(c.id))})</option>`).join("")}</select></label></div>`:""}
           <label class="ls-check"><input type="checkbox" role="switch" data-lsa-feedback${a.feedback?.enabled?" checked":""}><span>Tell Google when a lead is won or lost</span><span class="fm-ui-help" tabindex="0" role="button" aria-label="About lead feedback" data-fm-tooltip="Sends Google's lead feedback once per lead when its opportunity is won (booked) or lost. Only outcomes after you turn this on are sent.">i</span></label>
-        </div><div class="ls-item-actions">${a.enabled?`<button type="button" class="ls-btn" data-lsa-poll>Import now</button><button type="button" class="ls-btn" data-lsa-pause>Pause</button>`:a.customerId||choose?`<button type="button" class="ls-btn primary" data-lsa-start>Start importing</button>`:""}${a.mode==="google"?`<button type="button" class="ls-btn" data-lsa-reauth>${a.status==="authorizing"?"Sign in with Google":"Reconnect"}</button>`:""}<button type="button" class="ls-btn quiet" data-lsa-remove>Disconnect</button></div></div>`;
+        </div><div class="ls-item-actions">${a.enabled?`<button type="button" class="ls-btn" data-lsa-poll>Import now</button><button type="button" class="ls-btn" data-lsa-pause>Pause</button>`:a.customerId||choose?`<button type="button" class="ls-btn primary" data-lsa-start>Start importing</button>`:""}${a.mode==="google"?`<button type="button" class="ls-btn" data-lsa-reauth>${a.status==="authorizing"?"Sign in with Google":"Reconnect"}</button>`:""}<button type="button" class="ls-btn danger" data-lsa-remove>Disconnect</button></div></div>`;
       };
       const render=()=>{
         if(disposed||!body.isConnected)return;
