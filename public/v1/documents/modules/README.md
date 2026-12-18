@@ -6,9 +6,11 @@ behavior unless a user explicitly materializes a module result into a draft.
 
 ## Authoring
 
-Doc Studio → **Document modules** opens the authoring panel for organizations
-with advanced definition editing. Publish input/output/private-state JSON
-schemas, declared exports, data/action bindings, JavaScript, and an optional
+There is no authoring panel in the browser: the raw "Document modules" panel was
+removed from Template Studio on 2026-12-18. Definitions are published through the
+API (`POST /v1/document-modules/organizations/:orgId/modules`), and builders reach
+modules through `public/libraries/apps/documents/program-panel.js`. Publish
+input/output/private-state JSON schemas, declared exports, data/action bindings, JavaScript, and an optional
 DocModel renderer. Each published definition is immutable and content-addressed;
 instances retain that version even after a newer definition is published.
 

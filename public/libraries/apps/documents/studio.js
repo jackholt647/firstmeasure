@@ -886,6 +886,43 @@
       return definition;
     }
 
+    // The studio header's buttons, bound once per drawn header; each reads the open section when clicked.
+    function bindStudioHeader(header){
+      if (!header) return;
+      header.addEventListener('click', (event) => {
+        const target = event.target.closest('button');
+        if (!target || !header.contains(target) || target.hasAttribute('data-collapsed')) return;
+        if (target.dataset.tab != null) {
+          if (target.dataset.tab === state.tab) return;
+          if (target.dataset.tab === 'brand-kit') state.brandKit = null;
+          state.tab = target.dataset.tab;
+          writeStudioRoute(state.tab, {}, { source:'documents-studio-tab' });
+          render();
+        } else if (target.hasAttribute('data-folder-menu')) {
+          const folder = currentFolder();
+          if (folder && folder.system !== true) { event.preventDefault(); event.stopPropagation(); openFolderActionsMenu(target, folder); }
+        } else if (target.hasAttribute('data-new-folder')) openNewFolderModal();
+        else if (target.hasAttribute('data-tag-manager')) editTags();
+        else if (target.hasAttribute('data-studio-new')) openStudioNew(target);
+      });
+    }
+
+    // "New" makes what the open section holds. Brand Kit holds no items, so there it asks what to make.
+    function openStudioNew(trigger){
+      const lt = (key, fallback) => globalThis.PlatformLanguage?.text("documents", key, fallback) ?? fallback;
+      if (isFolderTab()) { const folder = currentFolder(); if (folder) openNewFolderItemModal(folder); return; }
+      if (state.tab === 'workflows' && capabilityEnabled('documents.workflow_authoring')) { openNewWorkflowModal(); return; }
+      if (state.tab === 'themes' && capabilityEnabled('documents.theme_authoring')) { openNewThemeModal(); return; }
+      if (state.tab !== 'brand-kit') { openNewTemplateModal(); return; }
+      const folders = arrayValue(state.folders).filter((folder) => folder.system === true || canCreateFolders());
+      openFloatingMenu(trigger, [
+        { icon:'fa-file-invoice', label:lt('studio_new_document', 'Document'), onSelect:() => openNewTemplateModal() },
+        ...(capabilityEnabled('documents.workflow_authoring') ? [{ icon:'fa-list-check', label:lt('studio_new_workflow', 'Workflow'), onSelect:() => openNewWorkflowModal() }] : []),
+        ...(capabilityEnabled('documents.theme_authoring') ? [{ icon:'fa-palette', label:lt('studio_new_theme', 'Theme'), onSelect:() => openNewThemeModal() }] : []),
+        ...folders.map((folder) => ({ icon:firstText(folder.icon, 'fa-folder'), label:firstText(folder.label, 'Folder'), onSelect:() => openNewFolderItemModal(folder) }))
+      ]);
+    }
+
     function renderLists(){
       // A deleted/archived folder can leave a stale folder tab selected.
       if (isFolderTab() && Array.isArray(state.folders) && !currentFolder()) state.tab = 'templates';
@@ -906,64 +943,58 @@
         { id:'brand-kit', title:lt('m_52b55753fc7a92', 'Brand Kit').trim(), short:lt('studio_tab_brand_short', 'Brand'), icon:'fa-swatchbook' }
       ];
       const openFolder = currentFolder();
-      const tool = (attribute, icon, label, extra = '') => `<button type="button" class="fmdx-studio-tool${extra.includes('primary') ? ' primary' : ''}" ${attribute} aria-label="${esc(label)}" data-fm-tooltip="${esc(label)}"><i class="fas ${icon}" aria-hidden="true"></i><span class="fmdx-studio-tool-label">${esc(label)}</span></button>`;
-      const newTool = isFolderTab()
-        ? tool('data-new-folder-item', 'fa-plus', lt('studio_new_in_folder', 'New item'), 'primary')
-        : state.tab === 'templates'
-          ? tool('data-new-template', 'fa-plus', lt('m_fc61a22aa7a62e', 'New template').trim(), 'primary')
-          : state.tab === 'workflows' && canAuthorWorkflows
-            ? tool('data-new-workflow', 'fa-plus', lt('m_71fab9f4454614', 'New workflow').trim(), 'primary')
-            : state.tab === 'themes' && canAuthorThemes
-              ? tool('data-new-theme', 'fa-plus', lt('m_015bb33b569839', 'New theme').trim(), 'primary')
-              : '';
+      // The tools are the same on every section, so the header never changes width when the section does: one "New"
+      // (it creates what the open section holds; on Brand Kit it asks what to make) and "New Folder". The only
+      // section-specific tool, a custom folder's actions, is always drawn and slides open or shut (CSS, data-collapsed).
+      const tool = (attribute, icon, label, { primary = false, collapsed = false } = {}) => `<button type="button" class="fmdx-studio-tool${primary ? ' primary' : ''}" ${attribute} aria-label="${esc(label)}" data-fm-tooltip="${esc(label)}"${collapsed ? ' data-collapsed aria-hidden="true" tabindex="-1"' : ''}><i class="fas ${icon}" aria-hidden="true"></i><span class="fmdx-studio-tool-label">${esc(label)}</span></button>`;
+      const customFolderOpen = !!(openFolder && openFolder.system !== true);
       const tools = [
-        capabilityEnabled('documents.advanced_definition_editing') ? tool('data-document-modules', 'fa-cubes', lt('m_68b21459ee2100', 'Document modules')) : '',
-        openFolder && openFolder.system !== true ? tool(`data-folder-menu="${esc(openFolder.id)}"`, 'fa-ellipsis', lt('m_a93919b739869a', 'Folder actions')) : '',
+        tool(`data-folder-menu="${esc(customFolderOpen ? openFolder.id : '')}"`, 'fa-ellipsis', lt('m_a93919b739869a', 'Folder actions'), { collapsed:!customFolderOpen }),
         tool('data-tag-manager', 'fa-tags', lt('studio_tags', 'Tags')),
-        canCreateFolders() ? tool('data-new-folder', 'fa-folder-plus', lt('m_cc38a3691907b3', 'New folder')) : '',
-        newTool
+        canCreateFolders() ? tool('data-new-folder', 'fa-folder-plus', lt('studio_new_folder', 'New Folder')) : '',
+        tool('data-studio-new', 'fa-plus', lt('studio_new', 'New'), { primary:true })
       ].join('');
       const title = lt('studio_title', 'Template Studio');
       const sectionsLabel = lt('studio_sections_label', 'Template Studio sections');
       const chrome = window.AppChrome?.header && window.AppChrome?.tabStrip ? window.AppChrome
         : window.AppSlots?.chrome ? { header:window.AppSlots.chrome.headerHtml, tabStrip:window.AppSlots.chrome.tabStripHtml } : null;
-      const header = chrome
-        ? chrome.header({ title, icon:'fa-pen-ruler', strip:chrome.tabStrip({ label:sectionsLabel, attribute:'data-tab', selected:state.tab, items:sections }), actions:tools })
-        // Without the platform chrome (a bare test page): the same parts, unstyled by the shared library.
-        : `<header data-app-header="shared"><div class="app-heading"><i class="fas fa-pen-ruler" aria-hidden="true"></i><div><h1>${esc(title)}</h1></div></div><div class="app-header-strip"><nav aria-label="${esc(sectionsLabel)}">${sections.map((item) => `<button type="button" data-tab="${esc(item.id)}" aria-current="${item.id === state.tab ? 'page' : 'false'}"><i class="fas ${esc(item.icon)}" aria-hidden="true"></i> ${esc(item.title)}</button>`).join('')}</nav></div><div class="app-header-tools">${tools}</div></header>`;
-      root.innerHTML = `
+      // A section change keeps the header that is on the page (so its strip and tools can animate) and redraws only
+      // the body; the header is drawn again only when what it holds changes (sections, folders, switches).
+      const signature = JSON.stringify([sections.map((item) => [item.id, item.title, item.icon]), canCreateFolders(), !!chrome]);
+      let shell = root.querySelector(':scope > [data-studio-lists]');
+      const previousTab = state.listsTab;
+      state.listsTab = state.tab;
+      if (shell && shell.dataset.signature === signature) {
+        shell.querySelectorAll('[data-app-header] [data-tab]').forEach((btn) => btn.setAttribute('aria-current', btn.dataset.tab === state.tab ? 'page' : 'false'));
+        const folderTool = shell.querySelector('[data-folder-menu]');
+        if (folderTool) {
+          folderTool.dataset.folderMenu = customFolderOpen ? cleanText(openFolder.id) : '';
+          folderTool.toggleAttribute('data-collapsed', !customFolderOpen);
+          if (customFolderOpen) { folderTool.removeAttribute('aria-hidden'); folderTool.removeAttribute('tabindex'); }
+          else { folderTool.setAttribute('aria-hidden', 'true'); folderTool.setAttribute('tabindex', '-1'); }
+        }
+      } else {
+        const header = chrome
+          ? chrome.header({ title, icon:'fa-pen-ruler', strip:chrome.tabStrip({ label:sectionsLabel, attribute:'data-tab', selected:state.tab, items:sections }), actions:tools })
+          // Without the platform chrome (a bare test page): the same parts, unstyled by the shared library.
+          : `<header data-app-header="shared"><div class="app-heading"><i class="fas fa-pen-ruler" aria-hidden="true"></i><div><h1>${esc(title)}</h1></div></div><div class="app-header-strip"><nav aria-label="${esc(sectionsLabel)}">${sections.map((item) => `<button type="button" data-tab="${esc(item.id)}" aria-current="${item.id === state.tab ? 'page' : 'false'}"><i class="fas ${esc(item.icon)}" aria-hidden="true"></i> ${esc(item.title)}</button>`).join('')}</nav></div><div class="app-header-tools">${tools}</div></header>`;
+        root.innerHTML = `
         <div class="fmdx-shell fmdx-studio" data-studio-lists>
           ${header}
           <div class="fmdx-body" data-studio-body></div>
         </div>`;
-      root.querySelectorAll('[data-tab]').forEach((btn) => btn.addEventListener('click', () => {
-        if (btn.dataset.tab === 'brand-kit') state.brandKit = null;
-        state.tab = btn.dataset.tab;
-        writeStudioRoute(state.tab, {}, { source:'documents-studio-tab' });
-        render();
-      }));
-      root.querySelectorAll('[data-folder-menu]').forEach((el) => {
-        const folder = folders.find((f) => cleanText(f.id) === el.dataset.folderMenu);
-        if (!folder) return;
-        const open = (event) => {
-          event.stopPropagation();
-          event.preventDefault();
-          openFolderActionsMenu(el, folder);
-        };
-        el.addEventListener('click', open);
-        el.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === ' ') open(event); });
-      });
-      root.querySelector('[data-new-folder]')?.addEventListener('click', () => openNewFolderModal());
-      root.querySelector('[data-new-folder-item]')?.addEventListener('click', () => { const folder = currentFolder(); if (folder) openNewFolderItemModal(folder); });
-      root.querySelector('[data-new-template]')?.addEventListener('click', () => openNewTemplateModal());
-      root.querySelector('[data-new-workflow]')?.addEventListener('click', () => openNewWorkflowModal());
-      root.querySelector('[data-new-theme]')?.addEventListener('click', () => openNewThemeModal());
-      root.querySelector('[data-tag-manager]')?.addEventListener('click', () => editTags());
-      root.querySelector('[data-document-modules]')?.addEventListener('click', async () => {
-        try { const modules = await import(documentModuleUrl('./module-editor.js')); await modules.openModuleEditor(orgId()); }
-        catch (error) { showToast((globalThis.PlatformLanguage?.text("documents","m_68b21459ee2100","Document modules") ?? "Document modules"), errorMessage(error), false); }
-      });
-      const body = root.querySelector('[data-studio-body]');
+        shell = root.querySelector(':scope > [data-studio-lists]');
+        shell.dataset.signature = signature;
+        bindStudioHeader(shell.querySelector('[data-app-header]'));
+      }
+      const body = shell.querySelector('[data-studio-body]');
+      // A new section's page slides in (documents.css .fmdx-studio-enter; none with reduced motion).
+      if (previousTab && previousTab !== state.tab) {
+        body.classList.remove('fmdx-studio-enter');
+        void body.offsetWidth;
+        body.classList.add('fmdx-studio-enter');
+        body.scrollTop = 0;
+      }
       if (state.tab === 'brand-kit') { renderBrandKit(body); return; }
       if (state.loading && state.templates === null) {
         body.innerHTML = `<div class="fmdx-state"><div class="fmdx-spinner"></div><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_c867f3b4567afc","Loading studio") ?? "Loading studio")}</strong></div>`;

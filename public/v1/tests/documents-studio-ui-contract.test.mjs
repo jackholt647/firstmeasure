@@ -38,14 +38,30 @@ test('Template Studio uses the shared app header with its sections as the shared
   assert.match(documentStudio, /lt\('studio_title', 'Template Studio'\)/);
   assert.match(documentStudio, /id:'templates', title:lt\('studio_tab_documents', 'Documents'\)/);
   assert.match(documentStudio, /folders\.map\(\(folder\) => \(\{ id:`folder:\$\{cleanText\(folder\.id\)\}`/);
-  assert.match(documentStudio, /openFolder && openFolder\.system !== true \? tool\(`data-folder-menu=/);
+  assert.match(documentStudio, /tool\(`data-folder-menu="\$\{esc\(customFolderOpen \? openFolder\.id : ''\)\}"`/);
   assert.doesNotMatch(documentStudio, /fmdx-subtab|Doc Studio/);
   assert.doesNotMatch(documentStudioCss, /\.fmdx-subtab/);
   // Laid out by the studio's own width (a size container), not the screen.
   assert.match(documentStudioCss, /\.fmdx-shell\.fmdx-studio\{container:fmdx-studio\/inline-size/);
-  assert.match(documentStudioCss, /@container fmdx-studio \(max-width:1180px\)\{\.fmdx-studio-tool:not\(\.primary\) \.fmdx-studio-tool-label\{display:none\}\}/);
+  assert.match(documentStudioCss, /@container fmdx-studio \(max-width:960px\)\{\.fmdx-studio-tool:not\(\.primary\) \.fmdx-studio-tool-label\{display:none\}\}/);
   assert.match(documentStudioCss, /@container fmdx-studio \(max-width:700px\)\{\.fmdx-brand-grid/);
   assert.match(appManifest, /"template_studio_title","Template Studio"/);
+});
+
+test('Template Studio header keeps one New and New Folder on every section and animates section changes', () => {
+  // The same tools on every section: one "New" (Brand Kit asks what to make) and "New Folder".
+  assert.match(documentStudio, /tool\('data-studio-new', 'fa-plus', lt\('studio_new', 'New'\), \{ primary:true \}\)/);
+  assert.match(documentStudio, /canCreateFolders\(\) \? tool\('data-new-folder', 'fa-folder-plus', lt\('studio_new_folder', 'New Folder'\)\)/);
+  assert.doesNotMatch(documentStudio, /tool\('data-new-(template|workflow|theme|folder-item)'/);
+  assert.match(documentStudio, /function openStudioNew\(trigger\)[\s\S]*?state\.tab !== 'brand-kit'[\s\S]*?openFloatingMenu\(trigger/);
+  // A section change keeps the drawn header and slides the custom-folder tool rather than redrawing.
+  assert.match(documentStudio, /shell\.dataset\.signature === signature[\s\S]*?toggleAttribute\('data-collapsed', !customFolderOpen\)/);
+  assert.match(documentStudioCss, /button\.fmdx-studio-tool\[data-collapsed\]\{max-width:0;/);
+  assert.match(documentStudioCss, /button\.fmdx-studio-tool\{box-sizing:border-box;height:38px;min-height:38px;/);
+  assert.match(documentStudioCss, /\.fmdx-body\.fmdx-studio-enter\{animation:fmdx-studio-enter/);
+  assert.match(documentStudioCss, /@media \(prefers-reduced-motion:reduce\)\{\.fmdx-studio \.app-header-tools>button\.fmdx-studio-tool\{transition:none\}\.fmdx-studio>\.fmdx-body\.fmdx-studio-enter\{animation:none\}\}/);
+  // The raw Document modules panel is gone.
+  assert.doesNotMatch(documentStudio, /module-editor|data-document-modules|Document modules/);
 });
 
 test('Doc Studio opens folder items in the editor mode matching their document type', () => {

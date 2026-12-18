@@ -501,11 +501,18 @@ html[data-fm-doc-phone] .fmdx-order-pane{border-radius:0;padding-bottom:env(safe
    container: its tools and Brand Kit lay out by the room the studio has, not the screen. */
 .fmdx-shell.fmdx-studio{container:fmdx-studio/inline-size;background:var(--bg,#f0f2f5)}
 .fmdx-studio>.fmdx-body{padding:0 22px 22px}
-.fmdx-studio .app-header-tools>button.fmdx-studio-tool{gap:7px;white-space:nowrap}
+/* Every header tool is one height, the shared tab strip's (38px beside it on a desktop), so New is no taller than the
+   rest. A tool that does not apply to the open section (a custom folder's actions) slides shut instead of vanishing. */
+.fmdx-studio .app-header-tools>button.fmdx-studio-tool{box-sizing:border-box;height:38px;min-height:38px;padding-block:0;gap:7px;white-space:nowrap;line-height:1;overflow:hidden;max-width:240px;transition:max-width .24s ease,opacity .18s ease,padding .24s ease,margin .24s ease,border-width .24s ease,background-color .12s ease,color .12s ease,border-color .12s ease}
+.fmdx-studio .app-header-tools>button.fmdx-studio-tool[data-collapsed]{max-width:0;min-width:0;padding-inline:0;border-width:0;margin-inline-start:-8px;opacity:0;pointer-events:none}
+/* A new section's page slides in. */
+.fmdx-studio>.fmdx-body.fmdx-studio-enter{animation:fmdx-studio-enter .26s cubic-bezier(.2,.7,.2,1) both}
+@keyframes fmdx-studio-enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.fmdx-studio .app-header-tools>button.fmdx-studio-tool{transition:none}.fmdx-studio>.fmdx-body.fmdx-studio-enter{animation:none}}
 .fmdx-studio .app-header-tools>button.fmdx-studio-tool.primary{background:var(--fmdx-primary,#d93025);border-color:var(--fmdx-primary,#d93025);color:var(--fmdx-on-primary,#fff)}
 .fmdx-studio .app-header-tools>button.fmdx-studio-tool.primary:hover{filter:brightness(1.07);color:var(--fmdx-on-primary,#fff)}
 .fmdx-studio .app-header-tools>button.fmdx-studio-tool.primary i{color:var(--fmdx-on-primary,#fff)}
-@container fmdx-studio (max-width:1180px){.fmdx-studio-tool:not(.primary) .fmdx-studio-tool-label{display:none}}
+@container fmdx-studio (max-width:960px){.fmdx-studio-tool:not(.primary) .fmdx-studio-tool-label{display:none}}
 @container fmdx-studio (max-width:520px){.fmdx-studio-tool .fmdx-studio-tool-label{display:none}}
 /* The shared header ends in its tab strip on a phone (its own 800px rule), so the list gets the gap under it there. */
 @media(max-width:800px){.fmdx-studio>.fmdx-body{padding:12px 14px 14px}}

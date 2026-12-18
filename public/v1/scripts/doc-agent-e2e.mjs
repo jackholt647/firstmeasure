@@ -187,7 +187,7 @@ check("studio has Workflows subtab", (await workflowsTab.count()) > 0);
 await workflowsTab.click();
 await page.waitForTimeout(1800);
 // Agent-first creation: the New workflow modal carries the copilot brief.
-await page.locator("[data-studio-lists] .app-header-tools [data-new-workflow]").click();
+await page.locator("[data-studio-lists] .app-header-tools [data-studio-new]").click();
 await page.waitForTimeout(700);
 check("new workflow modal has copilot brief", (await page.locator("[data-wf-brief]").count()) > 0);
 await page.locator(".fmdx-modal-close").click();
@@ -258,7 +258,7 @@ const templatesTab = page.locator("[data-studio-lists] app-tab-strip [data-tab]"
 await templatesTab.click();
 await page.waitForTimeout(1500);
 // Agent-first creation: brief + example-upload fields on the New template modal.
-await page.locator("[data-studio-lists] .app-header-tools [data-new-template]").click();
+await page.locator("[data-studio-lists] .app-header-tools [data-studio-new]").click();
 await page.waitForTimeout(800);
 check("new template modal has brief + example uploads", (await page.locator("[data-nt-brief]").count()) > 0 && (await page.locator("[data-nt-files]").count()) > 0);
 await page.locator(".fmdx-modal-close").click();
