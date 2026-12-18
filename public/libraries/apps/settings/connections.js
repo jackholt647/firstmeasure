@@ -1798,6 +1798,68 @@
     Promise.resolve(mountConnection(host,{orgId,connection})).then(c=>{inner=c;if(gone)c?.destroy?.();}).catch(error=>{host.innerHTML=`<p class="ls-error">${esc(error.message)}</p>`;});
     return {destroy(){gone=true;inner?.destroy?.();},refresh:()=>inner?.refresh?.()};
   }
+  // LinkedIn, X and TikTok (integrations/social/): one account per network, signed in through FirstMate's app for that
+  // network. LinkedIn asks which company Page posts go to; X and TikTok post as the account that signed in.
+  const SOCIAL_ACCOUNTS={
+    linkedin:{about:"Posts from Social posts go to the LinkedIn company Page you choose, with their photos or video. You must be an administrator of the Page.",
+      consent:"LinkedIn asks you to let FirstMate post to the Pages you administer and see which ones they are."},
+    x:{about:"Posts from Social posts go to your X account as posts, with up to four photos or one video.",
+      consent:"X asks you to let FirstMate post for your account and upload its photos and videos."},
+    tiktok:{about:"Videos from Social posts are posted to your TikTok account with the post's text as the caption. Photo posts are still shared from the TikTok app.",
+      consent:"TikTok asks you to let FirstMate post videos to your account and see its name."},
+  };
+  async function socialAccountCall(orgId,channel,method,body){
+    const response=await fetch(`/v1/integrations/organizations/${enc(orgId)}/social/${enc(channel)}`,{method,credentials:"same-origin",headers:{...(body!==undefined?{"Content-Type":"application/json"}:{}),...(method!=="GET"?{"X-CSRF-Token":csrfToken()}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(result.message||"Could not complete this request.");
+    return result;
+  }
+  function mountSocialAccount(host,{orgId,channel}){
+    const info=SOCIAL_ACCOUNTS[channel],call=(m,b)=>socialAccountCall(orgId,channel,m,b);
+    const names={linkedin:"LinkedIn",x:"X",tiktok:"TikTok"},name=names[channel]||channel;
+    const panel=connectionPanel(host,{mark:serviceMark(channel),title:name,about:info.about});
+    const body=panel.body,status=(m,e)=>panel.note(m,e);
+    let state=null,disposed=false;
+    const act=async(button,label,work)=>{const done=busyButton(button,label);status("");try{await work();}catch(error){status(error.message,true);}finally{done();}};
+    const open=url=>{const w=window.open(url,`fm-social-${channel}`,"width=560,height=720");if(!w)location.assign(url);};
+    const link=a=>a.accountUrl?`<a href="${esc(a.accountUrl)}" target="_blank" rel="noopener">${esc(a.accountName)}</a>`:esc(a.accountName);
+    function render(){
+      if(disposed||!host.isConnected)return;
+      const a=state?.account,configured=!!state?.configured,noun=state?.accountNoun||"account";
+      const limits=state?.limits?{tone:"attention",html:`<span>${esc(state.limits)}</span>`}:null;
+      if(!a||a.status==="disconnected"){
+        panel.set({status:["off","Not connected"],progress:null,meta:esc(`Until it is connected, posts to ${name} are shared by hand.`),
+          alert:configured?null:{tone:"attention",html:`<span>${esc(`Signing in to ${name} is not set up on this server yet.`)}</span>`},
+          actions:configured?`<button type="button" class="ls-btn primary" data-sa-connect>Connect ${esc(name)}</button>`:""});
+        body.innerHTML=`<p class="ls-meta">${esc(info.consent)} Nothing is posted until you share or schedule a post that includes ${esc(name)}.</p>`;
+      }else{
+        const choose=a.status==="choose",waiting=a.status==="authorizing";
+        const tone=waiting?["attention","Finish sign-in"]:choose?["attention",`Choose a ${noun}`]:a.reconnect?["attention","Sign in again"]:a.lastError?["attention","Needs attention"]:["connected","Posting"];
+        const alerts=[a.lastError?`<span>${esc(a.lastError)}</span>`:"",a.status==="connected"&&limits?limits.html:""].filter(Boolean);
+        panel.set({status:tone,progress:null,
+          meta:a.status==="connected"?`${link(a)}${a.lastPostAt?` · last post ${esc(new Date(a.lastPostAt).toLocaleString())}${a.lastPostUrl?` · <a href="${esc(a.lastPostUrl)}" target="_blank" rel="noopener">Open</a>`:""}`:" · nothing posted yet"}`
+            :esc(waiting?`Sign in to ${name} in the window that opens.`:`Choose which ${noun} posts go to.`),
+          alert:alerts.length?{tone:a.lastError?"error":"attention",html:alerts.join("")}:null,
+          actions:`${waiting||a.reconnect||choose?`<button type="button" class="ls-btn${choose?"":" primary"}" data-sa-connect>${waiting?`Sign in to ${esc(name)}`:"Sign in again"}</button>`:""}<button type="button" class="ls-btn danger" data-sa-remove>Disconnect</button>`});
+        const choices=a.choices||[];
+        body.innerHTML=choose||(a.status==="connected"&&choices.length>1)?`<form class="ls-fields" data-sa-form><label>${esc(noun[0].toUpperCase()+noun.slice(1))}<select name="account">${choose?`<option value="">Choose…</option>`:""}${choices.map(c=>`<option value="${esc(c.id)}"${c.id===a.accountId?" selected":""}>${esc(c.name)}</option>`).join("")}</select></label></form>`:"";
+      }
+      host.querySelectorAll("[data-sa-connect]").forEach(b=>b.addEventListener("click",e=>act(e.currentTarget,`Opening ${name}…`,async()=>{const r=await call("POST");await load();if(r.authorizeUrl)open(r.authorizeUrl);})));
+      host.querySelector("[data-sa-remove]")?.addEventListener("click",e=>act(e.currentTarget,"Disconnecting…",async()=>{
+        if(!confirm(`Disconnect ${name}? Posts already made stay there. New posts to ${name} will be shared by hand.`))return;
+        await call("DELETE");await load();}));
+      body.querySelector("[name=account]")?.addEventListener("change",async e=>{if(!e.target.value)return;status("");try{state.account=(await call("PATCH",{accountId:e.target.value})).account;status("Saved.");}catch(error){status(error.message,true);}render();});
+    }
+    async function load(){
+      try{state=await call("GET");}catch(error){state=state||{};status(error.message,true);}
+      render();
+    }
+    const onMessage=e=>{if(e.origin===location.origin&&String(e.data?.type||"").startsWith(`fm-app-${channel}-`)){load();if(/-error$/.test(e.data.type))status(`${name} was not connected. Try again.`,true);}};
+    window.addEventListener("message",onMessage);
+    body.innerHTML='<p class="ls-meta">Loading…</p>';load();
+    return {destroy(){disposed=true;window.removeEventListener("message",onMessage);},refresh:load};
+  }
+  for(const channel of Object.keys(SOCIAL_ACCOUNTS))SOCIAL_PANELS.set(channel,mountSocialAccount);
   window.FirstMateLeadSources = { mountPage: mountLeadSources, mountSource: mountLeadSource, read: readLeadSources, styles };
   window.FirstMateConnections = { mount, mountCredential, mountLeadSources, mountLeadSource, mountConnection, mountConnectionWidget, request, services: SERVICES, socialPanels: SOCIAL_PANELS };
 })();

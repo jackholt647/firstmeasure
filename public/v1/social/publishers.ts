@@ -51,7 +51,7 @@ export async function socialPublisher(channel: string): Promise<SocialPublisher 
 export async function publisherStatuses(ctx: PublisherContext, channels: readonly string[]) {
   return Promise.all(channels.map(async channel => {
     const publisher = await socialPublisher(channel).catch(() => null);
-    const status = publisher ? await publisher.status(ctx).catch(() => ({ connected: false })) : { connected: false };
+    const status: PublisherStatus = publisher ? await publisher.status(ctx).catch(() => ({ connected: false })) : { connected: false };
     return { channel, connected: status.connected === true, account: status.account || "", reconnect: status.reconnect === true };
   }));
 }
@@ -65,9 +65,9 @@ export type ChannelOutcome =
  * Posts to every selected channel that is connected, one at a time, and says which are left to share by hand. A
  * channel that fails is reported, never retried here, so the other channels' posts are not repeated.
  */
-export async function publishToConnected(ctx: PublisherContext, post: Post, assets: Asset[]): Promise<ChannelOutcome[]> {
+export async function publishToConnected(ctx: PublisherContext, post: Post, assets: Asset[], readFile = readMediaFile): Promise<ChannelOutcome[]> {
   const files = assets.map(asset => ({ ...asset, read: async () => {
-    const file = await readMediaFile(ctx.orgId, asset.id);
+    const file = await readFile(ctx.orgId, asset.id);
     return { bytes: file.bytes, contentType: file.contentType, fileName: file.fileName };
   } }));
   const outcomes: ChannelOutcome[] = [];

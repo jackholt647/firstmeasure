@@ -42,10 +42,17 @@ export type ProviderApp = {
   authorizationUrl: string;
   tokenUrl: string;
   revokeUrl?: string;
-  /** `json` (Intuit: JSON body, Basic auth) or `form` (Google: the token as a form field). Default `json`. */
-  revokeStyle?: "json" | "form";
   /** How the client authenticates to the token endpoint. */
   tokenAuth: "basic" | "body";
+  /** The parameter that names the client in the authorization URL and a `body` token request (TikTok: `client_key`). */
+  clientIdParam?: string;
+  /** How scopes are joined in the authorization URL (TikTok: a comma). */
+  scopeSeparator?: string;
+  /**
+   * How a token is revoked: `json` (Intuit, the default: JSON body, Basic auth), `form` (Google: the token alone as a
+   * form field), `form-basic` (X: a form with Basic auth) or `form-body` (LinkedIn, TikTok: a form naming the client).
+   */
+  revokeStyle?: "json" | "form" | "form-basic" | "form-body";
   pkce: boolean;
   scopes: string[];
   authorizeParams?: Record<string, string>;
@@ -150,13 +157,61 @@ export const GOOGLE_APP: ProviderApp = {
   context: [],
 };
 
-export const PROVIDER_APPS: Record<string, ProviderApp> = { intuit: INTUIT_APP, google: GOOGLE_APP };
+/** LinkedIn: posts to a company Page the person administers (Community Management API). */
+export const LINKEDIN_APP: ProviderApp = {
+  id: "linkedin",
+  name: "LinkedIn",
+  authorizationUrl: "https://www.linkedin.com/oauth/v2/authorization",
+  tokenUrl: "https://www.linkedin.com/oauth/v2/accessToken",
+  revokeUrl: "https://www.linkedin.com/oauth/v2/revoke",
+  revokeStyle: "form-body",
+  tokenAuth: "body",
+  pkce: false,
+  scopes: ["w_organization_social", "r_organization_admin"],
+  config: { clientId: ["linkedin_client_id"], clientSecret: ["linkedin_client_secret"] },
+  context: [],
+};
+/** X: posts to the signed-in account. Confidential client with PKCE; refresh tokens rotate. */
+export const X_APP: ProviderApp = {
+  id: "x",
+  name: "X",
+  authorizationUrl: "https://x.com/i/oauth2/authorize",
+  tokenUrl: "https://api.x.com/2/oauth2/token",
+  revokeUrl: "https://api.x.com/2/oauth2/revoke",
+  revokeStyle: "form-basic",
+  tokenAuth: "basic",
+  pkce: true,
+  scopes: ["tweet.read", "tweet.write", "users.read", "media.write", "offline.access"],
+  config: { clientId: ["x_client_id"], clientSecret: ["x_client_secret"] },
+  context: [],
+};
+/** TikTok: Content Posting API to the signed-in account. The client is a `client_key`; scopes are comma-separated. */
+export const TIKTOK_APP: ProviderApp = {
+  id: "tiktok",
+  name: "TikTok",
+  authorizationUrl: "https://www.tiktok.com/v2/auth/authorize/",
+  tokenUrl: "https://open.tiktokapis.com/v2/oauth/token/",
+  revokeUrl: "https://open.tiktokapis.com/v2/oauth/revoke/",
+  revokeStyle: "form-body",
+  tokenAuth: "body",
+  clientIdParam: "client_key",
+  scopeSeparator: ",",
+  pkce: false,
+  scopes: ["user.info.basic", "video.publish", "video.upload"],
+  config: { clientId: ["tiktok_client_key"], clientSecret: ["tiktok_client_secret"] },
+  context: [{ key: "openId", from: "token", param: "open_id", required: true }],
+};
+
+export const PROVIDER_APPS: Record<string, ProviderApp> = { intuit: INTUIT_APP, google: GOOGLE_APP, linkedin: LINKEDIN_APP, x: X_APP, tiktok: TIKTOK_APP };
 
 /** Kinds of connection that are made through a provider app, each owned by a host adapter. */
 const CONSUMERS: Record<string, () => Promise<AppConnectionConsumer>> = {
   quickbooks: async () => (await import("./quickbooks/connection.js")).quickbooksConsumer,
   google_business: async () => (await import("./google-social.js")).googleSocialConsumer("google"),
   youtube: async () => (await import("./google-social.js")).googleSocialConsumer("youtube"),
+  social_linkedin: async () => (await import("./social/accounts.js")).socialConsumer("linkedin"),
+  social_x: async () => (await import("./social/accounts.js")).socialConsumer("x"),
+  social_tiktok: async () => (await import("./social/accounts.js")).socialConsumer("tiktok"),
 };
 
 export function providerApp(appId: string) {
@@ -207,7 +262,7 @@ export async function beginAppAuthorization(ctx: PlatformAuthContext, kind: stri
   const state = `pa_${randomBytes(24).toString("base64url")}`, verifier = randomBytes(32).toString("base64url");
   await save(SYSTEM_ORG, STATE_KIND, state, { app: app.id, kind, org: ctx.orgId, user: ctx.userId, connection: connectionId, verifier, redirectUri: config.redirectUri, expiresAt: Date.now() + 600_000, used: false }, 0);
   const url = new URL(app.authorizationUrl);
-  const params: Record<string, string> = { response_type: "code", client_id: config.clientId, redirect_uri: config.redirectUri, scope: (owner.scopes || app.scopes).join(" "), state, ...(app.authorizeParams || {}) };
+  const params: Record<string, string> = { response_type: "code", [app.clientIdParam || "client_id"]: config.clientId, redirect_uri: config.redirectUri, scope: (owner.scopes || app.scopes).join(app.scopeSeparator ?? " "), state, ...(app.authorizeParams || {}) };
   if (app.pkce) Object.assign(params, { code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256" });
   for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
   return { url: url.href };
@@ -225,7 +280,7 @@ async function tokenRequest(app: ProviderApp, config: { clientId: string; client
   const headers: Obj = { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" };
   const body = new URLSearchParams(form);
   if (app.tokenAuth === "basic") headers.Authorization = `Basic ${Buffer.from(`${config.clientId}:${config.clientSecret}`).toString("base64")}`;
-  else { body.set("client_id", config.clientId); body.set("client_secret", config.clientSecret); }
+  else { body.set(app.clientIdParam || "client_id", config.clientId); body.set("client_secret", config.clientSecret); }
   return requestExternal(app.tokenUrl, { method: "POST", headers, body: body.toString() });
 }
 
@@ -269,7 +324,8 @@ function tokenValues(token: Obj, existing: Obj) {
     // Providers that rotate refresh tokens send a new one each time; keep the old one only when none came.
     refreshToken: text(token.refresh_token) || text(existing.refreshToken),
     expiresAt: Date.now() + Number(token.expires_in || 3600) * 1000,
-    ...(token.x_refresh_token_expires_in ? { refreshExpiresAt: Date.now() + Number(token.x_refresh_token_expires_in) * 1000 } : {}),
+    // Intuit says x_refresh_token_expires_in, TikTok refresh_expires_in, LinkedIn refresh_token_expires_in.
+    ...((token.x_refresh_token_expires_in || token.refresh_expires_in || token.refresh_token_expires_in) ? { refreshExpiresAt: Date.now() + Number(token.x_refresh_token_expires_in || token.refresh_expires_in || token.refresh_token_expires_in) * 1000 } : {}),
     refreshUncertain: false,
   };
 }
@@ -307,10 +363,12 @@ export async function forgetAppConnection(org: string, appId: string, connection
   const app = providerApp(appId);
   const stored = await secrets(org, connectionId, appVault(app)).catch(() => null);
   if (stored && app.revokeUrl && (stored.refreshToken || stored.accessToken)) {
-    const config = await providerAppConfig(app.id);
-    if (app.revokeStyle === "form")
-      await requestExternal(app.revokeUrl, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token: text(stored.refreshToken || stored.accessToken) }).toString() }).catch(() => undefined);
-    else await requestExternal(app.revokeUrl, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: `Basic ${Buffer.from(`${config.clientId}:${config.clientSecret}`).toString("base64")}` }, body: JSON.stringify({ token: text(stored.refreshToken || stored.accessToken) }) }).catch(() => undefined);
+    const config = await providerAppConfig(app.id), token = text(stored.refreshToken || stored.accessToken), style = app.revokeStyle || "json";
+    const basic = `Basic ${Buffer.from(`${config.clientId}:${config.clientSecret}`).toString("base64")}`;
+    const form = new URLSearchParams({ token, ...(style === "form-body" ? { [app.clientIdParam || "client_id"]: config.clientId, client_secret: config.clientSecret } : {}) }).toString();
+    await requestExternal(app.revokeUrl, style === "json"
+      ? { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: basic }, body: JSON.stringify({ token }) }
+      : { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json", ...(style === "form-basic" ? { Authorization: basic } : {}) }, body: form }).catch(() => undefined);
   }
   await db().prepare("DELETE FROM integration_secrets WHERE organization_id=? AND connection_id=?").run(org, connectionId);
   const previous = await connectionContext(org, app.id, connectionId);

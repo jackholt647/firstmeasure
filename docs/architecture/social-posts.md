@@ -128,9 +128,48 @@ the choice and defaults, DELETE, `/authorize`, `/choices`).
 Settings › Connections draws both rows from `social-post.inspect`'s `connections` and opens their
 panel (`social_google`, `social_youtube`) from `SOCIAL_PANELS` in `apps/settings/connections.js`.
 
+### LinkedIn, X and TikTok
+
+`integrations/social/accounts.ts` holds one `social-account` record per network per organization (kind
+`social_<channel>` on the provider app). The routes are under
+`/v1/integrations/organizations/:orgId/social/:channel` (`GET` state, `POST` start sign-in, `PATCH {accountId}`
+choose, `DELETE` disconnect). They need `platform.connections` and `manage_company_settings`. Each network is one
+module that lists the accounts a sign-in can post as and publishes. Tests replace the network with
+`useSocialHttpForTests` (`tests/social-accounts.test.ts`).
+
+- **LinkedIn** (`linkedin.ts`, Community Management API, scopes `w_organization_social r_organization_admin`).
+  - The sign-in lists the Pages the person is an approved administrator of (`organizationAcls`). One Page is taken as
+    it is; with several, the panel asks which. A reconnect keeps the Page chosen before when it is still offered.
+  - Photos are uploaded through `images?action=initializeUpload`. A video goes through
+    `videos?action=initializeUpload` in parts, is finalized and is waited for until it is `AVAILABLE`.
+  - The post is `POST /rest/posts` as the Page. Text is escaped for LinkedIn's little-text format.
+  - Version header `LinkedIn-Version: 202611` (`LINKEDIN_VERSION`). Move it forward before LinkedIn retires it,
+    about a year after.
+- **X** (`x.ts`, API v2, OAuth 2.0 with PKCE; refresh tokens rotate).
+  - Posts go to the signed-in account.
+  - Media goes through `media/upload/initialize`, then `append` in 4 MB chunks, then `finalize`. The status is
+    polled while a video processes. Then `POST /2/tweets`.
+  - The X app is pay per use: each post spends the developer account's credits.
+- **TikTok** (`tiktok.ts`, Content Posting API, Direct Post).
+  - Posts a video to the signed-in account. Small files go in one piece. Above 64 MB they go in 10 MB chunks, the
+    last one taking the rest (`FILE_UPLOAD`).
+  - The status is polled briefly.
+  - Photo posts need TikTok to pull from a verified domain, so they fail with a plain reason and go to the to-do.
+  - **Until TikTok audits the app every post is `SELF_ONLY`**: only the account owner sees it. The panel says so.
+    Set `tiktok_direct_post_audited` to `1` in server config once the audit passes.
+  - The dev host uses the app's sandbox ("FirstMate Dev"). Only its target users can sign in.
+
+What each needs before it posts for real (12/18):
+
+- **LinkedIn.** The Community Management API, granted by LinkedIn on an access request. Until then the sign-in is
+  refused for the scopes.
+- **X.** Works with the existing pay-per-use credits.
+- **TikTok.** The person's TikTok account must be added as a sandbox target user on dev. On production the app needs
+  TikTok's review, and its audit for public posts.
+
 ## Verification
 
-Run the social-post, google-social, connection-services-browser, social-post-browser, crm-scheduled-actions and agentic-flow-editor-browser
+Run the social-post, social-accounts, google-social, connection-services-browser, social-post-browser, crm-scheduled-actions and agentic-flow-editor-browser
 tests in public/v1 with node --import tsx --test and the social post case in
 tests/agentic-flow-browser.test.mjs at the repository root. Browser tests stub the
 destination and never make a real social post.

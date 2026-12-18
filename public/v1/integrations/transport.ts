@@ -72,8 +72,10 @@ export async function requestExternal(
   options: {
     method?: string;
     headers?: Record<string, string>;
-    body?: string;
+    body?: string | Buffer;
     maxBytes?: number;
+    /** Defaults to 15 seconds; uploads of large files may allow longer. */
+    timeoutMs?: number;
   } = {},
 ) {
   const { url, address } = await safeUrl(raw);
@@ -142,7 +144,7 @@ export async function requestExternal(
     const deadline = setTimeout(() => {
       req.destroy();
       fail();
-    }, 15000);
+    }, options.timeoutMs || 15000);
     req.on("close", () => clearTimeout(deadline));
     req.on("error", fail);
     if (options.body) req.write(options.body);

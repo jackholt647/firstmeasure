@@ -386,6 +386,21 @@ export const registerIntegrationsApi: FastifyPluginAsync = async (app) => {
   app.delete(`${prefix}/google-social/:channel`, async (r) => { const { auth, m, channel } = await gsAuth(r); return m.disconnectGoogleSocial(auth, channel); });
   app.post(`${prefix}/google-social/:channel/authorize`, async (r) => { const { auth, m, channel } = await gsAuth(r); return m.authorizeGoogleSocial(auth, channel); });
   app.post(`${prefix}/google-social/:channel/choices`, async (r) => { const { auth, m, channel } = await gsAuth(r); return { account: await m.refreshChoices(auth, channel) }; });
+  // Social accounts (integrations/social/, docs/architecture/social-posts.md): one account per network per organization,
+  // signed in through FirstMate's provider app for that network; posts go to it through social/publishers.ts.
+  const socialAuth = async (request: FastifyRequest) =>
+    requirePlatformAuth(request, {
+      orgId: String(object(request.params).orgId),
+      permission: "manage_company_settings",
+      capability: "platform.connections",
+      csrf: request.method !== "GET",
+    });
+  const social = () => import("./social/accounts.js");
+  const channel = (r: FastifyRequest) => String(object(r.params).channel || "");
+  app.get(`${prefix}/social/:channel`, async (r) => (await social()).socialState(await socialAuth(r), channel(r)));
+  app.post(`${prefix}/social/:channel`, async (r) => (await social()).connectSocial(await socialAuth(r), channel(r)));
+  app.patch(`${prefix}/social/:channel`, async (r) => ({ account: await (await social()).chooseSocialAccount(await socialAuth(r), channel(r), r.body) }));
+  app.delete(`${prefix}/social/:channel`, async (r) => (await social()).disconnectSocial(await socialAuth(r), channel(r)));
   // QuickBooks Online (integrations/quickbooks/, docs/architecture/quickbooks.md): one company per organization.
   const qbo = async () => ({
     connection: await import("./quickbooks/connection.js"),
