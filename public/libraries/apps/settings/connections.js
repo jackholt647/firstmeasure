@@ -62,6 +62,7 @@
     google_lsa:{description:"Leads and calls from your Local Services ads",tags:["Leads","Call recordings"]},
     facebook_lead_ads:{description:"Leads from your Facebook and Instagram lead forms",tags:["Leads"]},
     quickbooks:{description:"Keeps your books in step with FirstMate",tags:["Customers","Invoices","Payments","Purchasing"]},
+    social:{description:"You share posts from your device",tags:["Social posts"]},
   };
   const tagList=tags=>(tags||[]).length?`<span class="ic-tags">${tags.map(t=>`<span class="ic-tag">${esc(t)}</span>`).join("")}</span>`:"";
   // The top of every connection screen: back to the list, then the service, its tags and one line on what it does.
@@ -421,8 +422,18 @@
         }
       },()=>leadRows.forEach(r=>r.update("Status unavailable","Import leads","attention")));
       account("Accounting","QuickBooks Online","quickbooks","quickbooks",quickbooksCall,quickbooksView);
-      // Social networks are not listed: posts are shared by hand from the device (social/posts.ts), so there is nothing
-      // to connect or open here.
+      // Social networks: posting only, shared by hand from the device (social/posts.ts). Planning and sharing posts lives
+      // with the schedule, not here (GP-668); the rows say which networks are covered and that they are for posts.
+      const api=window.PlatformAPI;
+      if(has("apps","crm") && has("crm","views") && api?.publication?.invoke){
+        load(api.publication.invoke(orgId,"social-post.inspect",{scope:"organization",organizationId:orgId},{}),({value})=>{
+          if(value?.delivery!=="manual"||!Array.isArray(value.checks))return;
+          for(const c of value.checks){
+            const provider=["facebook","instagram","threads"].includes(c.channel)?"Meta":["google","youtube"].includes(c.channel)?"Google":"Social networks";
+            row(provider,c.name,SERVICES.social.description,c.channel,null,"social",SERVICES.social.tags).update("Manual");
+          }
+        },()=>{});
+      }
       filter();
     }
     let calendarController = null;
