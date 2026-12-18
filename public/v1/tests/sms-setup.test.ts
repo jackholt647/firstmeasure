@@ -178,7 +178,21 @@ test("the agentic texting setup takes a business from nothing to submitted (GP-6
   assert.equal(status.values.state, "TX");
   assert.equal(status.next, "program", "the texting program is FirstMate's wording until they say it is right");
   assert.equal(status.pieces.find((piece) => piece.id === "program")!.state, "confirm");
-  assert.match(openingFor(status)!.content, /Welcome back\. 4 of 8 parts are done\. Next: what you text about\./);
+  assert.match(openingFor(status)!.content, /Welcome back\. 4 of 8 parts are done\.\s+What will you text customers about\?/);
+
+  // A form saved in a widget, or an offered reply tapped, is answered with the next question and no model call.
+  const { agenticFlowPresetReply } = await import("../flows/agentic.js");
+  const turn = (message: string, ui: Record<string, unknown> = {}) => ({ ...run(), input: { ui_context: { flow_id: "sms_setup", ...ui } } });
+  const lastAsked = (widget: string, replies: string[] = []) => ({ data: { renders: [{ type: "agentic_widget", widget, open: true }, { type: "reply_options", suggested_replies: replies }] } });
+  const form = turn("", { sms_piece: "address", sms_said: "The address is 100 Congress Ave." });
+  const followed = await agenticFlowPresetReply(form, "The address is 100 Congress Ave.", lastAsked("sms_address"));
+  assert.match(followed!.content, /^Got it\. What will you text customers about\?/);
+  assert.ok(form.renders.some((render: any) => render.widget === "sms_program" && render.open));
+  assert.equal(await agenticFlowPresetReply(turn("", { sms_piece: "address", sms_said: "The address is 100 Congress Ave." }), "and what does this cost?", lastAsked("sms_address")), null, "what they type goes to the model");
+  const tapped = await agenticFlowPresetReply(turn(""), "Conversations and job updates", lastAsked("sms_program", ["Conversations and job updates", "Those and offers or reviews"]));
+  assert.match(tapped!.content, /How do customers agree/);
+  assert.equal((await smsSetupStatus(ctx)).next, "consent");
+  assert.equal(await agenticFlowPresetReply(turn(""), "On our website", lastAsked("sms_consent", ["On our website"])), null, "a website form needs its page: the model asks for it");
 
   // The program in the words the wizard would have written, for what they text about.
   status = await save({ purposes: ["conversations", "updates"] });
@@ -296,5 +310,44 @@ test("one person with no tax ID, and someone who may not change settings (GP-676
   assert.equal(status.pieces.find((piece) => piece.id === "brand")!.state, "done", "the name beside it on the form is settled with it, never asked again");
   assert.ok(status.values.brand_name && !status.from_company.includes("brand_name"));
   assert.equal(status.pieces.find((piece) => piece.id === "contact")!.state, "done");
+
+  // Submitted, then the code: a simulated registration texts nobody and takes any code, so the setup can be gone through.
+  await saveSmsSetup(as(ctx), { street: "88 Pecan St", city: "Austin", state: "TX", postal_code: "78701", purposes: ["conversations", "updates"] });
+  status = await saveSmsSetup(as(ctx), { opt_in_methods: ["in_person"] });
+  const messaging = `/v1/messaging/organizations/${orgId}/sms`, at = `${messaging}/compliance-profiles/${status.registration_id}`;
+  await client.request("POST", `${at}/select-number`, { phone_number: "+15125550178", area_code: "512", display_number: "(512) 555-0178" });
+  await client.request("PATCH", at, { campaign: { messageFlowConfirmed: true, autoSubmitCampaign: true } });
+  const asked: string[] = [];
+  const carriers = createServer((request, response) => {
+    request.resume();
+    request.on("end", () => {
+      asked.push(`${request.method} ${request.url}`);
+      response.setHeader("content-type", "application/json");
+      response.end(JSON.stringify(request.url === "/10dlc/campaignBuilder" ? { campaignId: "C_SOLE", campaignStatus: "TCR_ACCEPTED" } : { brandId: "B_SOLE", identityStatus: "UNVERIFIED" }));
+    });
+  });
+  await new Promise<void>((resolve) => carriers.listen(0, "127.0.0.1", resolve));
+  const { env } = await import("../src/config/env.js");
+  const { smsSetupStatus } = await import("../comms/sms-setup.js");
+  const previous = { telnyxApiKey: env.telnyxApiKey, telnyxBaseUrl: env.telnyxBaseUrl };
+  Object.assign(env, { telnyxApiKey: "KEY_TEST", telnyxBaseUrl: `http://127.0.0.1:${(carriers.address() as any).port}` });
+  try {
+    await client.request("POST", `${at}/submit-brand`, { submit: true });
+    status = await smsSetupStatus(ctx);
+    assert.deepEqual([status.review.code.needed, status.review.code.requested], [true, false], JSON.stringify(status.review));
+    await client.request("POST", `${at}/sole-proprietor/otp/request`, {});
+    status = await smsSetupStatus(ctx);
+    assert.equal(status.review.code.requested, true);
+    await client.request("POST", `${at}/sole-proprietor/otp/verify`, { otp_pin: "123456" });
+    status = await smsSetupStatus(ctx);
+    assert.equal(status.review.code.needed, false);
+    assert.equal(status.review.steps[0]!.state, "done");
+    await client.request("POST", `${at}/submit-campaign`, { submit: true });
+    assert.equal((await smsSetupStatus(ctx)).state, "approved");
+    assert.ok(!asked.some((line) => /otp/i.test(line)), asked.join("; "));
+  } finally {
+    Object.assign(env, previous);
+    await new Promise<void>((resolve) => carriers.close(() => resolve()));
+  }
   await assert.rejects(() => saveSmsSetup(as({ ...ctx, role: "user", permissions: {} }), { brand_name: "X" }), /Company settings access/);
 });

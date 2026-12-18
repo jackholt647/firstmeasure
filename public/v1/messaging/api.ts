@@ -2504,8 +2504,8 @@ export const registerMessagingApi: FastifyPluginAsync = async (app) => {
     }
     const brandId = cleanText(asObject(profile.provider_refs).telnyx_brand_id);
     if (!brandId) throw badRequest("missing_brand_id", "Submit the sole proprietor brand before requesting its OTP.");
-    const response = await createTelnyxClient().trigger10DlcBrandSmsOtp(brandId);
-    const referenceId = providerId(response, ["referenceId"]);
+    // A simulated registration (a test company) has no carrier behind it: no code is texted, and any code passes below.
+    const referenceId = smsComplianceProfileIsMock(profile) ? "simulated" : providerId(await createTelnyxClient().trigger10DlcBrandSmsOtp(brandId), ["referenceId"]);
     const saved = await appendSmsComplianceEvent(profile, {
       type: "sole_proprietor_otp_requested", provider: "telnyx", reference_id: referenceId
     }, {
@@ -2535,14 +2535,20 @@ export const registerMessagingApi: FastifyPluginAsync = async (app) => {
     await requireSmsSettingsAccess(request, orgId, true);
     const body = asObject(request.body);
     const otpPin = cleanText(body.otp_pin || body.otpPin);
-    if (!/^\d{4,10}$/.test(otpPin)) throw badRequest("invalid_otp_pin", "Enter the 4–10 digit verification code sent by Telnyx.");
+    if (!/^\d{4,10}$/.test(otpPin)) throw badRequest("invalid_otp_pin", "Enter the code from the text.");
     const { profile } = await profileForRequest(orgId, param(request.params, "profileId"));
     const brandId = cleanText(asObject(profile.provider_refs).telnyx_brand_id);
     if (!brandId) throw badRequest("missing_brand_id", "Submit the sole proprietor brand before verifying its OTP.");
-    await createTelnyxClient().verify10DlcBrandSmsOtp(brandId, otpPin);
-    const brandResponse = await createTelnyxClient().get10DlcBrand(brandId);
-    const brandStatus = providerStatus(brandResponse, ["identityStatus", "status"], "verified");
-    (await recordBrandRegistrationFee(orgId, brandId, profile.id, "SOLE_PROPRIETOR", true));
+    let brandStatus = "verified";
+    if (!smsComplianceProfileIsMock(profile)) {
+      try { await createTelnyxClient().verify10DlcBrandSmsOtp(brandId, otpPin); }
+      catch (error) {
+        if (error instanceof TelnyxError && [400, 404, 422].includes(Number(error.statusCode))) throw badRequest("otp_not_accepted", "That code didn’t work. Check the text and try again, or send a new code.");
+        throw error;
+      }
+      brandStatus = providerStatus(await createTelnyxClient().get10DlcBrand(brandId), ["identityStatus", "status"], "verified");
+      (await recordBrandRegistrationFee(orgId, brandId, profile.id, "SOLE_PROPRIETOR", true));
+    }
     const saved = await appendSmsComplianceEvent(profile, {
       type: "sole_proprietor_otp_verified", provider: "telnyx"
     }, { brand_status: brandStatus === "verified" ? "verified" : brandStatus });
