@@ -208,8 +208,10 @@ export async function smsSetupStatus(ctx: PlatformAuthContext) {
   const problems = problemsOf(draft), sent = state === "submitted" || state === "approved";
   const missingOf = (piece: SmsPiece) => problems.filter((entry) => entry.piece === piece).map((entry) => entry.label);
   const said: Partial<Record<SmsPiece, boolean>> = { program: Array.isArray(storedCampaign.enabledFeatures), consent: Array.isArray(storedCampaign.optInMethods) };
+  // How customers agree is a statement to the carriers about what the business does: never filled in for them.
+  const unsaid = !sent && !said.consent && !clean(storedCampaign.optInMethod);
   const pieces = PIECES.map(([id, label]) => {
-    const missing = id === "number" ? number.primary?.reserved ? [] : ["a number"] : id === "review" ? sent ? [] : ["your OK, then it goes to the carriers"] : missingOf(id);
+    const missing = id === "consent" && unsaid ? ["how customers agree"] : id === "number" ? number.primary?.reserved ? [] : ["a number"] : id === "review" ? sent ? [] : ["your OK, then it goes to the carriers"] : missingOf(id);
     // Filled in from the company, or our standard wording: the person has not said it is right yet.
     const toConfirm = !sent && !missing.length && (id in said ? !said[id] : (id === "business" && typeOf(brand) === "sole_proprietor" ? [] : PIECE_FIELDS[id] || []).some((key) => fromCompany.includes(key)));
     return { id, label, state: sent ? "done" : missing.length ? "missing" : toConfirm ? "confirm" : "done", missing };
@@ -224,7 +226,7 @@ export async function smsSetupStatus(ctx: PlatformAuthContext) {
       brand_name: clean(brand.displayName), industry: clean(brand.vertical), website: clean(brand.website), policy_pages: pages, privacy_url: pages === "own" ? clean(storedCampaign.privacyPolicyLink) : hosted && profile ? hosted.privacy : "", terms_url: pages === "own" ? clean(storedCampaign.termsAndConditionsLink) : hosted && profile ? hosted.terms : "",
       first_name: clean(brand.firstName), last_name: clean(brand.lastName), email: clean(brand.email), phone: clean(brand.phone), mobile_phone: clean(brand.mobilePhone),
       street: clean(brand.street), address2: clean(brand.address2), city: clean(brand.city), state: clean(brand.state), postal_code: clean(brand.postalCode),
-      purposes: named(PURPOSES, purposesOf(campaign)), opt_in_methods: named(METHODS, methodsOf(campaign)), opt_in_url: clean(campaign.optInLocationUrl), keyword_url: clean(campaign.keywordLocationUrl),
+      purposes: named(PURPOSES, purposesOf(campaign)), opt_in_methods: unsaid ? [] : named(METHODS, methodsOf(campaign)), opt_in_url: clean(campaign.optInLocationUrl), keyword_url: clean(campaign.keywordLocationUrl),
       description: clean(campaign.description), message_flow: clean(campaign.messageFlow), disclosure: clean(campaign.optInDisclosure), samples, standard_wording: campaign.standardWording === true
     },
     from_company: fromCompany.map((key) => FIELD_OF[key] || key).filter(Boolean),

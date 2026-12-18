@@ -73,14 +73,17 @@ export const smsSetupTools: AgentTool[] = [
       const result = await invokeAction(userPublicationContext(ctx, { mode: "command", executionKind: "agent" }), { action: "comms.sms_setup.save", target: { scope: "organization", organizationId: ctx.orgId } }, args,
         { idempotencyKey: `assistant:comms.sms_setup.save:${key}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}` }) as { value?: unknown };
       const status = asObject(result?.value ?? result) as unknown as SmsSetupStatus;
-      run.changeLog.push("Saved your texting registration.");
+      const next = WIDGET[status.next as SmsPiece] || "";
+      let shown = "";
       if (inSetup(run)) {
-        // The piece they just answered, drawn again; once nothing is missing in it, the agent shows the next one.
-        const named = Object.keys(args).map((name) => WORDING.includes(name) ? "sms_wording" : WIDGET[PIECE_OF[name] as SmsPiece]).filter(Boolean);
-        if (named.length) pushWidgetRender(run, { widget: named.at(-1)!, open: true, set: { changed: true } });
-      }
-      const piece = status.pieces.find((entry) => entry.id === status.next);
-      return { ok: true, pieces: PIECE_WORDS(status), next_piece: status.next || "none", ...(piece && WIDGET[piece.id] ? { show_next: WIDGET[piece.id] } : {}) };
+        // What they just answered is drawn again, and the next piece opens by itself: one less step before the next question.
+        const named = [...new Set(Object.keys(args).map((name) => WORDING.includes(name) ? "sms_wording" : WIDGET[PIECE_OF[name] as SmsPiece]).filter(Boolean))];
+        for (const widget of named) pushWidgetRender(run, { widget, open: true, set: { changed: true } });
+        // Wording they changed stays in view: they are reading it.
+        shown = named.at(-1) || "";
+        if (next && shown !== "sms_wording" && shown !== next) { pushWidgetRender(run, { widget: next, open: true }); shown = next; }
+      } else run.changeLog.push("Saved your texting registration.");
+      return { ok: true, pieces: PIECE_WORDS(status), next_piece: status.next || "none", ...(shown ? { now_on_screen: shown } : next ? { show_next: next } : {}) };
     }),
 
   tool("sms_numbers_find", "Look for texting numbers in an area code (3 digits) the company could pick, and show them beside the conversation. Looking is free and reserves nothing: the person picks one and taps Reserve. Know the area code for a city they name (Austin is 512).", {

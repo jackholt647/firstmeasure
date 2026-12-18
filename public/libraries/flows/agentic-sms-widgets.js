@@ -361,7 +361,7 @@
         ${ui.tiles('opt_in_methods', METHODS(), true)}
         ${ui.has('opt_in_methods', 'website_form') || ui.has('opt_in_methods', 'keyword') ? `<div class="fmasms-fields">${ui.has('opt_in_methods', 'website_form') ? ui.field('opt_in_url', t('opt_in_url', 'Page with the form'), { wide:true, mode:'url', max:500, placeholder:'https://' }) : ''}${ui.has('opt_in_methods', 'keyword') ? ui.field('keyword_url', t('keyword_url', 'Page that shows the word'), { wide:true, mode:'url', max:500, placeholder:'https://' }) : ''}</div>` : ''}
         ${note('fa-pen-nib', t('consent_note', 'From this, FirstMate writes the example texts and consent wording the carriers read.'))}
-        ${ui.save('consent')}${ui.locked ? '' : `<button type="button" class="fmasms-link" data-do="open" data-widget="sms_wording">${esc(t('see_wording', 'See the wording'))}</button>`}`,
+        ${ui.save('consent')}${ui.locked || ui.piece('consent').state === 'missing' ? '' : `<button type="button" class="fmasms-link" data-do="open" data-widget="sms_wording">${esc(t('see_wording', 'See the wording'))}</button>`}`,
       said:(values) => t('say_consent', 'Customers agree: {methods}.', { methods:namesOf(METHODS(), values.opt_in_methods) })
     }),
     wording:{ id:'wording', paid:paidElsewhere, html:(status, ui) => { const samples = status.values.samples;
