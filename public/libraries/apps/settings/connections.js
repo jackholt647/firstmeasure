@@ -946,7 +946,8 @@
     const openGoogle=url=>{const w=window.open(url,"fm-google-calendar","width=520,height=680");if(!w)location.assign(url);};
     // How far back: a field you can type in ("45 days", "3 months", "forever") or pick from, saved as days or "all".
     const BACK_OPTIONS=[7,30,90,182,365,730,"all"];
-    const backLabel=v=>v==="all"?"Forever":v===0?"Today only":v===182?"6 months":v%365===0?`${v/365} ${v===365?"year":"years"}`:`${v} ${v===1?"day":"days"}`;
+    const monthsOf=v=>{for(let n=1;n<12;n++)if(Math.round(n*30.4)===v)return n;return 0;};
+    const backLabel=v=>v==="all"?"Forever":v===0?"Today only":v%365===0?`${v/365} ${v===365?"year":"years"}`:v!==30&&v!==90&&monthsOf(v)?`${monthsOf(v)} ${monthsOf(v)===1?"month":"months"}`:v%7===0&&v>7&&v<60?`${v/7} weeks`:`${v} ${v===1?"day":"days"}`;
     const parseBack=t=>{
       t=String(t||"").trim().toLowerCase();if(!t)return null;
       if(/^(forever|all|all time|everything|always|∞)$/.test(t))return"all";
@@ -1092,6 +1093,7 @@
         await load();
       };
       input.addEventListener("focus",()=>{input.select();typed=false;draw();});
+      input.addEventListener("pointerdown",()=>{if(!list)draw();});
       input.addEventListener("click",()=>{if(!list)draw();});
       input.addEventListener("input",()=>{typed=true;active=-1;draw();});
       input.addEventListener("keydown",e=>{
@@ -1121,7 +1123,8 @@
             <div class="ls-items">${samples.length?samples.map(e=>`<div class="ls-item" data-gcal-sample-row="${esc(e.id)}"><div class="ls-item-main"><div class="ls-item-title"><strong>${esc(e.summary||"(no title)")}</strong>${e.extendedProperties?.private?.fm_event?pill("muted","From FirstMate"):pill("connected","Made in Google")}</div><p class="ls-meta">${esc(sampleCalendars.find(c=>c.id===e.calendarId)?.name||"")} · ${esc(when(e))}${e.location?` · ${esc(e.location)}`:""}</p>${userNotes(e.description)?`<p class="ls-meta">${esc(userNotes(e.description))}</p>`:""}${editing===e.id?sampleEditor():""}</div><div class="ls-item-actions"><button type="button" class="ls-btn" data-gcal-edit>Change</button><button type="button" class="ls-btn" data-gcal-delete>Delete</button></div></div>`).join(""):`<p class="ls-meta">Nothing yet. Events appear here after the first sync.</p>`}</div></section>`:""}`;
       renderBoard();
       const q=s=>host.querySelector(s);
-      const patch=b=>calendarCall(orgId,"PATCH","",{...b,expectedRevision:a?.revision});
+      // No expected revision: the sync saves the connection every few minutes, and these are the owner's own choices.
+      const patch=b=>calendarCall(orgId,"PATCH","",b);
       const chosen=()=>({events:q("[data-gcal-events]")?.value||"mine",...(pastDraft!==null?{pastDays:pastDraft}:{}),...(draft||state?.layout?{layout:layout()}:{})});
       q("[data-gcal-connect]")?.addEventListener("click",e=>act(e.currentTarget,"Opening Google…",async()=>{const r=await calendarCall(orgId,"POST","",{mode:"google",...chosen()});draft=null;await load();if(r.authorizeUrl)openGoogle(r.authorizeUrl);}));
       q("[data-gcal-sample]")?.addEventListener("click",e=>act(e.currentTarget,"Connecting…",async()=>{await calendarCall(orgId,"POST","",{mode:"sample",...chosen()});draft=null;await load();}));
