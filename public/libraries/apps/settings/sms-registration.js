@@ -9,7 +9,6 @@
 (function(){
   'use strict';
   if (window.FirstMateSmsRegistration) return;
-  const TEXTING_SETUP_SRC = '/libraries/guided-experiences/texting-setup.js?v=20261218-gp676e';
   // GP-187: gray Submit Registration while the review lists missing items; not `disabled`, so a click still explains what is missing.
   const smsGateSubmit = (button, issues) => {
     const gated = issues.length > 0;
@@ -1673,6 +1672,7 @@ By opting in, you agree to receive ${purposes}. Message frequency varies. Messag
         // The plan a company without one has to take first. GP-676: the agent asks for the plan itself, on the way to
         // submitting, so this comes first only where the registration goes step by step.
         const planFirst = async () => !smsRegistrationLiveMode && await window.FirstMatePlatformBilling?.setup(host, {orgId,canView:canPlatformBilling,capabilityKeys:['comms.sms','apps.messaging','platform.sms_settings'],onReady:()=>renderSmsRegistration(host)}) === true;
+        const TEXTING_SETUP_SRC = '/libraries/guided-experiences/texting-setup.js?v=20261218-gp676e';
         const texting = await import(TEXTING_SETUP_SRC).catch(() => null);
         const agentFirst = !smsRegistrationLiveMode && texting?.assistantOn?.() === true;
         if (!agentFirst && await planFirst()) return;
@@ -1703,7 +1703,7 @@ By opting in, you agree to receive ${purposes}. Message frequency varies. Messag
           if (step) writeSettingsRoute({ sub:'sms', workflow:'', workflow_step:'' }, { source:'sms-registration-opened', ownedKeys:['workflow','workflow_step'] });
           if (button) button.disabled = true;
           let how = 'step';
-          try { how = await (texting || await import(TEXTING_SETUP_SRC)).textingAgent({ orgId }); } catch (error) { console.warn('[sms registration] the agent could not be asked', error); }
+          try { if (texting) how = await texting.textingAgent({ orgId }); } catch (error) { console.warn('[sms registration] the agent could not be asked', error); }
           if (button?.isConnected) button.disabled = false;
           if (how === 'step') return stepByStep();
           if (how === 'closed' && host.isConnected) void renderSmsRegistration(host);
