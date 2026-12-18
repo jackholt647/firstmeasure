@@ -19,6 +19,7 @@
   "libraries/apps/training/app.js",
   "libraries/apps/training/studio.js",
   "libraries/apps/equipment/app.js",
+  "libraries/apps/documents/theme-editor.js",
   "libraries/apps/documents/studio.js",
   "libraries/apps/web-editor/app.js",
   "libraries/apps/canvassing/app.js",
@@ -123,7 +124,11 @@
    "libraries/doc-agent/doc-agent.js",
    "libraries/doc-editor/firstmate-doc-editor.js",
    "libraries/visual-editor/firstmate-visual-editor.js",
-   "libraries/doc-workflow/firstmate-workflow-editor.js"
+   "libraries/doc-workflow/firstmate-workflow-editor.js",
+   "libraries/apps/documents/theme-editor.js"
+  ],
+  "libraries/apps/documents/theme-editor.js": [
+   "libraries/doc-agent/doc-agent.js"
   ],
   "libraries/apps/stats/app.js": [
    "libraries/stats-api/stats-api.js"
@@ -209,6 +214,7 @@
   "libraries/apps/documents/presentation-editor.js",
   "libraries/apps/documents/project.js",
   "libraries/apps/documents/studio.js",
+  "libraries/apps/documents/theme-editor.js",
   "libraries/apps/equipment/app.js",
   "libraries/apps/feedback/app.js",
   "libraries/apps/financials/app.js",

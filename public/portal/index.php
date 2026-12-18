@@ -2666,6 +2666,7 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/apps/training/app.js?v=<?= portalAssetVersion('../libraries/apps/training/app.js') ?>"></script>
   <script src="../libraries/apps/training/studio.js?v=<?= portalAssetVersion('../libraries/apps/training/studio.js') ?>"></script>
   <script src="../libraries/apps/equipment/app.js?v=<?= portalAssetVersion('../libraries/apps/equipment/app.js') ?>"></script>
+  <script src="../libraries/apps/documents/theme-editor.js?v=<?= portalAssetVersion('../libraries/apps/documents/theme-editor.js') ?>"></script>
   <script src="../libraries/apps/documents/studio.js?v=<?= portalAssetVersion('../libraries/apps/documents/studio.js') ?>"></script>
   <script src="../libraries/apps/web-editor/app.js?v=<?= portalAssetVersion('../libraries/apps/web-editor/app.js') ?>"></script>
   <script src="../libraries/apps/chat/app.js?v=<?= portalAssetVersion('../libraries/apps/chat/app.js') ?>"></script>
