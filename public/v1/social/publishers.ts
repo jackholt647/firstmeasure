@@ -1,5 +1,6 @@
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { readMediaFile } from "../platform/storage.js";
+import { read as readObject, save as saveObject } from "../integrations/storage.js";
 import type { Asset, Post } from "./posts.js";
 
 // Social publishers (docs/architecture/social-posts.md, "Connected networks").
@@ -61,26 +62,46 @@ export type ChannelOutcome =
   | { channel: string; delivery: "manual" }
   | { channel: string; delivery: "failed"; error: string };
 
+/** Where a run's result per channel is kept, so a run picked up again never posts twice (integration_objects). */
+const DELIVERY_KIND = "social-delivery";
+const UNFINISHED = "An earlier try at this post stopped part way. Check the account before sharing it, so it is not posted twice.";
+
 /**
  * Posts to every selected channel that is connected, one at a time, and says which are left to share by hand. A
- * channel that fails is reported, never retried here, so the other channels' posts are not repeated.
+ * channel that fails is reported, never retried here, so the other channels' posts are not repeated. With a `runKey`
+ * (a scheduled run), each channel's result is recorded under it before and after posting: the same run again returns
+ * what was recorded, and a channel whose try never finished is reported failed rather than posted again.
  */
-export async function publishToConnected(ctx: PublisherContext, post: Post, assets: Asset[], readFile = readMediaFile): Promise<ChannelOutcome[]> {
+export async function publishToConnected(ctx: PublisherContext, post: Post, assets: Asset[], readFile = readMediaFile, runKey = ""): Promise<ChannelOutcome[]> {
   const files = assets.map(asset => ({ ...asset, read: async () => {
     const file = await readFile(ctx.orgId, asset.id);
     return { bytes: file.bytes, contentType: file.contentType, fileName: file.fileName };
   } }));
   const outcomes: ChannelOutcome[] = [];
   for (const channel of post.channels) {
+    const key = runKey ? `${runKey}:${channel}`.slice(0, 200) : "";
+    if (key) {
+      const prior = await readObject(ctx.orgId, DELIVERY_KIND, key);
+      if (prior) { outcomes.push((prior.outcome as ChannelOutcome | undefined) || { channel, delivery: "failed", error: UNFINISHED }); continue; }
+    }
     const publisher = await socialPublisher(channel).catch(() => null);
-    const status = publisher ? await publisher.status(ctx).catch(() => ({ connected: false })) : { connected: false };
+    const status: PublisherStatus = publisher ? await publisher.status(ctx).catch(() => ({ connected: false })) : { connected: false };
     if (!publisher || !status.connected) { outcomes.push({ channel, delivery: "manual" }); continue; }
+    let claim = 0;
+    if (key) {
+      const claimed = await saveObject(ctx.orgId, DELIVERY_KIND, key, { channel, state: "posting", at: new Date().toISOString() }, 0).catch(() => null);
+      if (!claimed) { outcomes.push({ channel, delivery: "failed", error: UNFINISHED }); continue; }
+      claim = Number(claimed.revision);
+    }
+    let outcome: ChannelOutcome;
     try {
       const result = await publisher.publish(ctx, post, files);
-      outcomes.push({ channel, delivery: "published", externalId: String(result.externalId), ...(result.url ? { url: result.url } : {}), ...(result.note ? { note: result.note } : {}) });
+      outcome = { channel, delivery: "published", externalId: String(result.externalId), ...(result.url ? { url: result.url } : {}), ...(result.note ? { note: result.note } : {}) };
     } catch (error) {
-      outcomes.push({ channel, delivery: "failed", error: String((error as Error)?.message || "The network refused the post.").slice(0, 300) });
+      outcome = { channel, delivery: "failed", error: String((error as Error)?.message || "The network refused the post.").slice(0, 300) };
     }
+    if (key) await saveObject(ctx.orgId, DELIVERY_KIND, key, { channel, state: "done", outcome, at: new Date().toISOString() }, claim).catch(() => undefined);
+    outcomes.push(outcome);
   }
   return outcomes;
 }

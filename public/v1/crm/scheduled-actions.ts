@@ -178,7 +178,7 @@ const POST: Runner = {
     const where = (Array.isArray(input.channels) ? input.channels : []).map(text).filter(Boolean).join(", ");
     if (input.post) {
       const { sharePost } = await import("../social/posts.js");
-      const { post, outcomes } = await sharePost(ctx, input.post);
+      const { post, outcomes } = await sharePost(ctx, input.post, runKey);
       const failures = outcomes.flatMap(o => o.delivery === "failed" ? [{ channel: o.channel, error: o.error }] : []);
       const left = outcomes.filter(o => o.delivery !== "published").map(o => o.channel);
       if (left.length) await createTodo(ctx.orgId, { id: `${runKey}_post`.slice(0, 160), title: `Post: ${label}`.slice(0, 160), body: handoff({ ...post, channels: post.channels.filter(c => left.includes(c)) }, ctx.orgId, failures), assigned_user_ids: [ctx.userId] }, ctx);
