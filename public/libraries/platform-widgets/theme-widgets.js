@@ -251,7 +251,9 @@
     style.textContent = `
 .ftw,.ftw *{box-sizing:border-box}
 .ftw{height:100%;min-height:0;color:var(--fm-text,#101828);font-size:12.5px}
-.ftw-editor{display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,320px);gap:12px;container:ftw-editor/inline-size;transition:grid-template-columns .28s ease}
+/* The pair's width is measured on its wrapper: a container query cannot restyle the container itself. */
+.ftw-editwrap{height:100%;min-height:0;container:ftw-editor/inline-size}
+.ftw-editor{height:100%;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,320px);gap:12px;transition:grid-template-columns .28s ease}
 .ftw-editor[data-settings=closed]{grid-template-columns:minmax(0,1fr) 0px;gap:0}
 .ftw-editor[data-settings=closed]>.ftw-side{opacity:0;pointer-events:none}
 .ftw-side{min-height:0;min-width:0;overflow:hidden;transition:opacity .2s ease}
@@ -769,7 +771,7 @@
     styles();
     const s = store(options.orgId, options.themeId);
     if (options.design) s.ui.design = designOf(options.design).id;
-    root.innerHTML = `<div class="ftw ftw-editor" data-settings="${options.settings === false ? 'closed' : 'open'}"><div class="ftw-main" data-ftw-main></div><div class="ftw-side" data-ftw-side></div></div>`;
+    root.innerHTML = `<div class="ftw-editwrap"><div class="ftw ftw-editor" data-settings="${options.settings === false ? 'closed' : 'open'}"><div class="ftw-main" data-ftw-main></div><div class="ftw-side" data-ftw-side></div></div></div>`;
     const frame = root.querySelector('.ftw-editor');
     const settingsButton = `<button type="button" class="ftw-icon" data-ftw-open-settings title="${esc(L('theme_widgets_open_settings', 'Settings'))}" aria-label="${esc(L('theme_widgets_open_settings', 'Settings'))}"><i class="fas fa-sliders"></i></button>`;
     const preview = mountPreview(root.querySelector('[data-ftw-main]'), { store: s, themeContext: options.themeContext, extraTools: settingsButton });
