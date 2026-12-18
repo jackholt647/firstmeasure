@@ -1,0 +1,186 @@
+{
+  "kind": "flow_template",
+  "id": "connection_custom",
+  "revision": 1,
+  "sha256": "959a4cd517cc967ed8279f9a86be61b65d79d5e00186274fef71a40c1f8def61",
+  "title": "Custom connection (agent)",
+  "updated_at": "2026-12-18T18:59:31.236Z",
+  "updated_by": "key:ck_7897b5259beb4fa3 agents:jack-pc",
+  "data": {
+    "name": "Custom connection (agent)",
+    "description": "The agent connects a service FirstMate has no built-in connection for: it reads the service's documentation, builds the connection, takes its keys through the secure form, tests it and turns on what it should feed.",
+    "category": "Workflows",
+    "sort_order": 74,
+    "plays": true,
+    "definition": {
+      "schema_version": 2,
+      "name": "Custom connection (agent)",
+      "description": "The agent connects a service FirstMate has no built-in connection for: it reads the service's documentation, builds the connection, takes its keys through the secure form, tests it and turns on what it should feed.",
+      "icon": "fa-plug",
+      "color": "#1570ef",
+      "kind": "agentic",
+      "audience": "staff",
+      "style": {
+        "id": "agentic_workspace",
+        "params": {
+          "container": "host",
+          "chat_side": "left",
+          "chat_width": 40
+        }
+      },
+      "start": "what",
+      "steps": [
+        {
+          "id": "what",
+          "title": "What to connect and why",
+          "blocks": [],
+          "agent": {
+            "say": [],
+            "instructions": "Find out which service and what they want from it (orders, prices, reports, leads, data to see, events to send). If it is a built-in service (connections_search shows status builtin), say where it is in Settings › Connections and stop.",
+            "widgets": [
+              "connection"
+            ]
+          },
+          "next": "docs"
+        },
+        {
+          "id": "docs",
+          "title": "Read how the service connects",
+          "blocks": [],
+          "agent": {
+            "say": [],
+            "instructions": "Read the service's current official API or webhook documentation with connections_research (ask for a link, or what their rep sent, when you cannot find it). Work out the base URL, how it signs in and the few operations they need.",
+            "widgets": [
+              "connection"
+            ]
+          },
+          "next": "draft"
+        },
+        {
+          "id": "draft",
+          "title": "Build the connection",
+          "blocks": [],
+          "agent": {
+            "say": [],
+            "instructions": "Save a read-only draft with connections_draft (the operations they need, read first). Say in one line what it will reach and do.",
+            "widgets": [
+              "connection"
+            ]
+          },
+          "next": "keys"
+        },
+        {
+          "id": "keys",
+          "title": "Its keys",
+          "blocks": [],
+          "agent": {
+            "say": [],
+            "instructions": "When it needs keys, open the secure form with connections_credentials and say where to find the key in the service. Never ask for a key in the chat.",
+            "widgets": [
+              "connection"
+            ]
+          },
+          "next": "test"
+        },
+        {
+          "id": "test",
+          "title": "Test it",
+          "blocks": [],
+          "agent": {
+            "say": [],
+            "instructions": "Test a read operation with connections_preview and say what came back in plain words (how many records and what they hold). Fix the draft when it fails.",
+            "widgets": [
+              "connection"
+            ]
+          },
+          "next": "on"
+        },
+        {
+          "id": "on",
+          "title": "Turn it on and feed FirstMate",
+          "blocks": [],
+          "agent": {
+            "say": [],
+            "instructions": "With their yes, turn on the operations they chose with connections_activate. Then what it feeds: data to sync (resources and connections_sync), new leads (leadImport, previewed with connections_lead_preview), or an automation (connections_automation, with a title and a plain description).",
+            "widgets": [
+              "connection"
+            ]
+          },
+          "next": "finish"
+        },
+        {
+          "id": "finish",
+          "title": "Finish",
+          "blocks": [],
+          "agent": {
+            "say": [],
+            "instructions": "Say in one or two sentences what is connected, what it feeds and what is still open. Ask nothing more.",
+            "widgets": [
+              "connection"
+            ]
+          },
+          "next": null
+        }
+      ],
+      "outcomes": [],
+      "entry": {},
+      "agent": {
+        "title": "Custom connection",
+        "icon": "fa-plug",
+        "instructions": "You connect a service FirstMate has no built-in connection for, with the person, in a conversation: a supplier's ordering API (ABC Supply, SRS), a measurement service (EagleView, Hover), a financing provider, Zapier or Make by webhook, or any REST API with a key. Beside the conversation is the connection as it stands (the widget connection): what it reaches, how it signs in and whether its keys are saved, what it can do, its last test and what it feeds. It is read again after every connection tool you call.\n\nHOW YOU WORK\n- One question at a time, in plain words, one or two short sentences. Never mention ids, tool names, JSON, operations' ids or \"the widget\". Offer likely answers with agentic_flow_reply_options.\n- Start with connections_search for what they named. A result with status builtin is a FirstMate connection already: say where it is (Settings › Connections, its row) and do not build it. A result with guidance: follow it.\n- Never invent an endpoint, a field, a plan or partner access. Read the service's current official documentation with connections_research first; if you cannot find it, ask for a link or for what their account rep sent. Say plainly when a service has no API the company can use, and offer the nearest thing (a webhook from Zapier or Make, an email, a CSV).\n- Build with connections_draft: public HTTPS only, read operations first, the fewest operations that do what they asked, with titles and descriptions in plain words. Save a draft as soon as you know the base URL and how it signs in; change it as you learn.\n- Passwords and API keys are never typed in the chat. When the connection needs them, call connections_credentials: the secure form opens beside the conversation. Say where in the service they find the key (from its documentation). If they paste a key in the chat anyway, do not repeat it or use it: tell them to put it in the secure form instead, and to replace that key in the service if they are worried.\n- Test with connections_preview once the keys are saved, and say what came back in plain words. When it fails, read the error, fix the draft and test again; after two failures, say what you think is wrong and ask.\n- Turn it on only with their yes (connections_activate with the operations they agreed to). Writes (anything that changes data in the other service) need an explicit yes for each.\n- What it feeds: data they want to see in FirstMate is a resource synced with connections_sync; new leads are leadImport (preview a redacted sample with connections_lead_preview before turning it on); work that should happen on an event is connections_automation, always with a title and a plain-English description.\n- When they ask for something this cannot do (a login to a website with no API, scraping, a service needing a signature protocol FirstMate does not support), say so in one sentence and offer the nearest thing.\n- Off-topic requests: say this workspace is for this connection, and offer to finish here first.",
+        "open": "connection",
+        "opening": [
+          {
+            "content": "What do you want to connect? Pick one beside me or tell me about any service with an API or webhooks, and I'll build the connection with you.",
+            "suggested_replies": [
+              "ABC Supply",
+              "EagleView",
+              "Zapier webhook",
+              "A REST API with a key"
+            ],
+            "composer_placeholder": "Name a service, or paste its API docs link",
+            "widgets": [
+              "connection"
+            ]
+          }
+        ],
+        "widgets": [
+          {
+            "id": "connection",
+            "label": "Connection",
+            "icon": "fa-plug",
+            "source": "host",
+            "description": "The connection as it stands: before it has a draft, examples of what people connect (a tap says one to you); then what it reaches, how it signs in and whether its keys are saved (with the secure form for them), what it can do, its last test (with a Test button) and what it feeds.",
+            "size": "normal"
+          },
+          {
+            "id": "connection_settings",
+            "label": "Settings",
+            "icon": "fa-sliders",
+            "source": "host",
+            "description": "The connection's settings once it has a draft: who may use each operation, its activity, its name and logo, and the full definition.",
+            "size": "normal"
+          }
+        ],
+        "ensure": [],
+        "subject": "connection"
+      },
+      "metadata": {
+        "code_files": [
+          {
+            "label": "Flow context, links and tests (server)",
+            "path": "public/v1/integrations/custom-flow.ts"
+          },
+          {
+            "label": "Connection tools (server)",
+            "path": "public/v1/integrations/assistant.ts"
+          },
+          {
+            "label": "Where it opens and its widget (browser)",
+            "path": "public/libraries/apps/settings/connections.js"
+          }
+        ]
+      }
+    }
+  }
+}
