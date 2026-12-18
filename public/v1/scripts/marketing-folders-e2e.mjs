@@ -213,7 +213,7 @@ await shot("studio-tabs");
 // 2. Marketing tab -> "New" chooser with 4 kinds.
 await marketingTab.click();
 await page.waitForTimeout(1200);
-await page.locator("[data-studio-lists] .app-header-tools [data-new-folder-item]").click();
+await page.locator("[data-studio-lists] .app-header-tools [data-studio-new]").click();
 await page.waitForTimeout(600);
 const kinds = await page.$$eval("[data-nfi-kind]", (els) => els.map((el) => el.dataset.nfiKind));
 check("UI: New chooser offers 4 kinds", ["media", "file", "document", "visual_document"].every((k) => kinds.includes(k)), kinds);

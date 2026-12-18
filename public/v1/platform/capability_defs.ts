@@ -373,7 +373,7 @@ const definitions: CapabilityDefinition[] = [
     kind: "feature",
     parent: "documents.templates_studio",
     label: "Advanced Editing",
-    description: "Adds advanced editing to Template Studio: document modules, raw workflow JSON, advanced conditions, bindings, sources, components, repeaters, and other definition-level controls."
+    description: "Adds advanced editing to Template Studio: raw workflow JSON, advanced conditions, bindings, sources, components, repeaters, and other definition-level controls."
   },
   {
     key: "documents.custom_folders",

@@ -255,7 +255,7 @@ await page.waitForFunction(() => {
 await page.goto(WEB + "/portal/?tab=documents_studio", { waitUntil: "domcontentloaded" });
 await page.waitForSelector(".fmdx-shell", { timeout: 30000 }).catch(() => null);
 await page.waitForTimeout(2500);
-const newTemplate = page.locator("[data-new-template]").first();
+const newTemplate = page.locator("[data-studio-new]").first();
 if (await newTemplate.count()) {
   await newTemplate.click();
   await page.waitForSelector("[data-nt-upload-intake]", { timeout: 15000 }).catch(() => null);

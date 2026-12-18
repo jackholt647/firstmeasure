@@ -347,13 +347,6 @@
       "edits": 2
     },
     {
-      "file": "public/libraries/apps/documents/module-editor.js",
-      "namespace": "documents",
-      "references": 52,
-      "candidates": 3,
-      "edits": 2
-    },
-    {
       "file": "public/libraries/apps/documents/presentation-editor.js",
       "namespace": "documents",
       "references": 0,
