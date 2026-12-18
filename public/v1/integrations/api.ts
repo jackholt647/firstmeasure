@@ -360,7 +360,10 @@ export const registerIntegrationsApi: FastifyPluginAsync = async (app) => {
     const name = (pa.PROVIDER_APPS[appId]?.name || "The account").replace(/[<>&"]/g, "");
     const page = (title: string, message: string, ok: boolean) => reply.type("text/html").header("Cache-Control", "no-store").send(
       `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title><body style="font:15px system-ui;margin:40px;color:#101828"><h1 style="font-size:20px">${title}</h1><p>${message}</p><script>try{window.opener&&window.opener.postMessage({type:${JSON.stringify(ok ? `fm-app-${appId}-connected` : `fm-app-${appId}-error`)}},location.origin)}catch(e){}${ok ? "setTimeout(function(){window.close()},1500)" : ""}</script></body>`);
-    if (q.error) return page(`${name} sign-in was cancelled`, "Nothing was connected. You can close this window and try again from Settings.", false);
+    // A person who said no cancelled; any other error is the provider refusing the app (a permission it has not been
+    // granted yet, for instance), which the provider describes in its own words.
+    if (q.error && /access_denied|cancel/i.test(String(q.error))) return page(`${name} sign-in was cancelled`, "Nothing was connected. You can close this window and try again from Settings.", false);
+    if (q.error) return page(`${name} did not allow the sign-in`, `${String(q.error_description || q.error).slice(0, 200).replace(/[<>&"]/g, "")}. Nothing was connected.`, false);
     try {
       const state = String(q.state || "");
       const target = await pa.authorizationTarget(appId, state);
