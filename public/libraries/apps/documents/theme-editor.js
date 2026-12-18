@@ -262,6 +262,12 @@
   .fmte-agent{grid-row:3;border-right:0;border-top:1px solid #e6e9f0}
   .fmte-top .fmte-state,.fmte-top .fmte-chip.ver{display:none}
   .fmte-stagebar .fmte-hint{display:none}
+}
+@container fmte (max-width: 520px){
+  .fmte-top{gap:6px;padding:8px}
+  .fmte-top .fmte-title{min-width:0;flex:1 1 auto}
+  .fmte-top .fmte-chip{display:none}
+  .fmte-btn-label{display:none}
 }`;
     document.head.appendChild(style);
   }
@@ -295,8 +301,8 @@
           <span class="fmte-chip ver" data-te-version>v${esc(Number(state.theme.current_version || 0))}</span>
           <span class="fmte-state" data-te-state></span>
           <div class="fmte-actions">
-            <button type="button" class="fmte-btn" data-te-save><i class="fas fa-floppy-disk"></i>${esc(L('theme_editor_save', 'Save draft'))}</button>
-            <button type="button" class="fmte-btn primary" data-te-publish><i class="fas fa-rocket"></i>${esc(L('theme_editor_publish', 'Publish'))}</button>
+            <button type="button" class="fmte-btn" data-te-save title="${esc(L('theme_editor_save', 'Save draft'))}"><i class="fas fa-floppy-disk"></i><span class="fmte-btn-label">${esc(L('theme_editor_save', 'Save draft'))}</span></button>
+            <button type="button" class="fmte-btn primary" data-te-publish title="${esc(L('theme_editor_publish', 'Publish'))}"><i class="fas fa-rocket"></i><span class="fmte-btn-label">${esc(L('theme_editor_publish', 'Publish'))}</span></button>
           </div>
         </header>
         <div class="fmte-main">
