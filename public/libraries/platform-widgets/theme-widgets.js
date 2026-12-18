@@ -258,10 +258,12 @@
 @container ftw-editor (max-width:620px){.ftw-editor{display:flex;flex-direction:column}.ftw-editor>.ftw-main{flex:0 0 58%}.ftw-editor>.ftw-side{flex:1 1 auto}.ftw-editor[data-settings=closed]>.ftw-side{display:none}.ftw-editor[data-settings=closed]>.ftw-main{flex:1 1 auto}}
 .ftw-main{min-height:0;min-width:0}
 /* preview */
-.ftw-preview{height:100%;min-height:0;display:flex;flex-direction:column;background:var(--fm-surface-2,#f4f6fa);border-radius:14px;overflow:hidden}
+.ftw-preview{height:100%;min-height:0;display:flex;flex-direction:column;background:var(--fm-surface-2,#f4f6fa);border-radius:14px;overflow:hidden;container:ftw-preview/inline-size}
+@container ftw-preview (max-width:400px){.ftw-seg button{padding:6px 8px}.ftw-seg button .dot{display:none}}
 .ftw-pbar{display:flex;align-items:center;gap:8px;padding:8px 10px;flex:0 0 auto;flex-wrap:wrap}
-.ftw-seg{display:inline-flex;background:var(--fm-surface,#fff);border:1px solid var(--fm-border,#e4e7ec);border-radius:10px;padding:2px;gap:2px}
-.ftw-seg button{appearance:none;border:0;background:transparent;color:var(--fm-text-2,#475467);font:700 11.5px/1 inherit;padding:6px 10px;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background .18s,color .18s}
+.ftw-seg{display:inline-flex;background:var(--fm-surface,#fff);border:1px solid var(--fm-border,#e4e7ec);border-radius:10px;padding:2px;gap:2px;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.ftw-seg::-webkit-scrollbar{display:none}
+.ftw-seg button{appearance:none;border:0;background:transparent;color:var(--fm-text-2,#475467);font:700 11.5px/1 inherit;padding:6px 10px;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;flex:0 0 auto;transition:background .18s,color .18s}
 .ftw-seg button:hover{background:var(--fm-hover,#f2f4f7)}
 .ftw-seg button.sel{background:var(--primary,#1570ef);color:var(--on-primary,#fff)}
 .ftw-seg button.off:not(.sel){color:var(--fm-text-3,#98a2b3)}
@@ -285,6 +287,9 @@
 .ftw-state{padding:24px;color:var(--fm-text-3,#667085);text-align:center}
 /* settings */
 .ftw-settings{height:100%;min-height:0;display:flex;flex-direction:column;background:var(--fm-surface,#fff);border:1px solid var(--fm-border,#e4e7ec);border-radius:14px;overflow:hidden}
+.ftw-orient{display:flex;flex-direction:column;gap:6px}
+.ftw-orient .ftw-seg{display:flex}
+.ftw-orient .ftw-seg button{flex:1 1 0}
 .ftw-shead{display:flex;align-items:center;gap:8px;padding:10px 12px 8px;flex:0 0 auto}
 .ftw-shead b{font-size:13px;font-weight:800;flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ftw-status{font-size:11px;color:var(--fm-text-3,#667085);white-space:nowrap}
@@ -317,7 +322,8 @@
 .ftw-select{padding-right:22px;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 11px) 13px,calc(100% - 7px) 13px;background-size:4px 4px;background-repeat:no-repeat}
 .ftw-num{width:64px;text-align:right}
 .ftw-margins{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.ftw-margins label{display:flex;flex-direction:column;gap:4px;font-size:10.5px;color:var(--fm-text-3,#667085);font-weight:600}
+.ftw-margins label{display:flex;flex-direction:column;gap:4px;font-size:10.5px;color:var(--fm-text-3,#667085);font-weight:600;white-space:nowrap}
+.ftw-margins label i{font-size:9px;margin-left:2px;color:var(--primary-readable,#1570ef)}
 .ftw-margins .ftw-num{width:100%}
 .ftw-switch{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--fm-text,#101828);cursor:pointer}
 .ftw-switch input{accent-color:var(--primary,#1570ef);width:15px;height:15px}
@@ -547,9 +553,9 @@
         const claimed = layout.laid ? SIDES.filter((side) => num(layout.laid.margins?.[side], 0) > layout.margins[side] + 0.5) : [];
         const sideLabel = { top: L('theme_editor_top', 'Top'), right: L('theme_editor_right', 'Right'), bottom: L('theme_editor_bottom', 'Bottom'), left: L('theme_editor_left', 'Left') };
         return `<div class="ftw-lab">${esc(design.role === '*' ? L('theme_widgets_editing_default', 'Default page design') : L('theme_editor_variant_design', '{name} design', { name: design.label() }))}</div>
-          <div class="ftw-row"><label>${esc(L('theme_editor_orientation', 'Orientation'))}</label><span class="ftw-grow"></span>
+          <div class="ftw-orient"><span class="ftw-lab">${esc(L('theme_editor_orientation', 'Orientation'))}</span>
             <div class="ftw-seg"><button type="button" class="${layout.orientation === 'portrait' ? 'sel' : ''}" data-ftw-orient="portrait"><i class="far fa-file"></i>${esc(L('theme_editor_portrait', 'Portrait'))}</button><button type="button" class="${layout.orientation === 'landscape' ? 'sel' : ''}" data-ftw-orient="landscape"><i class="far fa-file fa-rotate-90"></i>${esc(L('theme_editor_landscape', 'Landscape'))}</button></div></div>
-          <div class="ftw-margins" title="${esc(L('theme_widgets_margins_tip', 'Page margins in inches. Content always stays inside them.'))}">${SIDES.map((side) => `<label${claimed.includes(side) ? ` title="${esc(L('theme_widgets_claimed_tip', 'The artwork along this edge needs more room, so content starts further in.'))}"` : ''}>${esc(sideLabel[side])}${claimed.includes(side) ? ' <i class="fas fa-circle-info"></i>' : ''}<input class="ftw-num" type="number" min="0" max="5.5" step="0.05" data-ftw-margin="${side}" value="${esc(Math.round(layout.margins[side] / 72 * 100) / 100)}"></label>`).join('')}</div>
+          <div class="ftw-margins" title="${esc(L('theme_widgets_margins_tip', 'Page margins in inches. Content always stays inside them.'))}">${SIDES.map((side) => `<label${claimed.includes(side) ? ` title="${esc(L('theme_widgets_claimed_tip', 'The artwork along this edge needs more room, so content starts further in.'))}"` : ''}>${esc(sideLabel[side])}${claimed.includes(side) ? '<i class="fas fa-circle-info"></i>' : ''}<input class="ftw-num" type="number" min="0" max="5.5" step="0.05" data-ftw-margin="${side}" value="${esc(Math.round(layout.margins[side] / 72 * 100) / 100)}"></label>`).join('')}</div>
           <label class="ftw-switch" title="${esc(L('theme_editor_clear_tip', 'Artwork along a page edge widens that margin so content never sits on it.'))}"><input type="checkbox" data-ftw-clear ${clear ? 'checked' : ''}>${esc(L('theme_editor_clear', 'Keep content clear of artwork'))}</label>
           ${clear ? `<div class="ftw-row" title="${esc(L('theme_widgets_gap_tip', 'Room left between the artwork and the content, in points.'))}"><label>${esc(L('theme_editor_gap', 'Gap from artwork'))}</label><span class="ftw-grow"></span><input class="ftw-num" type="number" min="0" max="200" step="1" data-ftw-gap value="${esc(gap)}"></div>` : ''}`;
       },
@@ -682,7 +688,8 @@
 
     function drawHead(){
       const name = $('[data-ftw-name]');
-      if (name) name.textContent = clean(s.theme?.name) || L('theme_widgets_title', 'Theme settings');
+      // Where the opener shows the theme's name (the studio's bar), this is just the settings.
+      if (name) name.textContent = bar ? clean(s.theme?.name) || L('theme_widgets_title', 'Theme settings') : L('theme_widgets_settings', 'Settings');
       const status = $('[data-ftw-status]');
       if (status) { status.textContent = statusText(s); status.className = `ftw-status ${s.status}`; status.title = s.status === 'error' ? s.error : ''; }
       const publish = $('[data-ftw-publish]');

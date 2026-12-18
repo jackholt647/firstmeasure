@@ -1138,3 +1138,5 @@ html[data-fm-doc-phone] .fmdx-present-overlay .fmdp-count{white-space:nowrap;fon
 .fmdx-theme-back{appearance:none;border:1px solid var(--fm-border,#d0d5dd);background:var(--fm-surface,#fff);color:var(--fm-text-2,#344054);border-radius:9px;height:32px;padding:0 10px;display:inline-flex;align-items:center;gap:7px;font:700 12px/1 inherit;cursor:pointer}
 .fmdx-theme-solobody{flex:1 1 auto;min-height:0;padding:0 14px 14px}
 @container fmdx-theme-solo (max-width:520px){.fmdx-theme-back span,.fmdx-theme-publish span,.fmdx-theme-save{display:none}}
+/* One widget (the theme): no tab strip for it. */
+.fmdx-theme-workspace [data-fmaf-chips]{display:none}
