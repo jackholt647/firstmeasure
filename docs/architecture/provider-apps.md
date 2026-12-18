@@ -35,7 +35,7 @@ rest. QuickBooks Online ([quickbooks](quickbooks.md)) is the first user. LinkedI
 Apps live in `PROVIDER_APPS`: `intuit`, `google`, `linkedin`, `x`, `tiktok`, `meta` and `threads`. A consumer may name its own `scopes`, which replace the app's
 when that kind signs in, so one app serves several kinds that each ask only for what they need (Google's incremental
 consent); with `requireScopes` a sign-in that did not grant all of them is refused (Google lets people untick
-scopes). `revokeStyle` says how the provider takes a revocation (`json` for Intuit, `form` for Google). A consumer
+scopes). `revokeStyle` says how the provider takes a revocation. The `google` app has no `revokeUrl` on purpose: Google revokes the person's whole grant to the shared client, so disconnecting one Google connection would sign them out of the others. A consumer
 whose account is chosen after sign-in saves it with `saveConnectionContext`. The kinds of connection made through them (`quickbooks`) are in `CONSUMERS`. Each kind
 is owned by a host adapter that implements `AppConnectionConsumer`:
 
