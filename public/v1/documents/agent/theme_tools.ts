@@ -127,6 +127,7 @@ export function applyThemeSettings(theme: JsonObject, args: JsonObject): { defin
     const design = cleanText(change.design) || "default";
     const role = design === "default" ? "*" : design;
     if (role !== "*" && !VARIANT_ROLES.includes(role) && !FMDocModel.PAGE_ROLES.includes(role)) { errors.push(`pages: no page design ${design}.`); continue; }
+    if (role === "*" && change.enabled === false) { errors.push("pages: the default page design cannot be switched off; every page without its own design uses it."); continue; }
     let master: JsonObject;
     if (role === "*") {
       const masters = asList(definition.page_masters).map(asObject);
