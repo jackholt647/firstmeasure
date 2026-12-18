@@ -24,7 +24,7 @@ for itself.
 
 - `devices`: the device types a version of it exists on. A person is never
   shown an app on a device it does not list, and the grid shows that cell as
-  absent. Doc Studio, Web Editor and Training Studio are desktop only.
+  absent. Template Studio, Web Editor and Training Studio are desktop only.
 - `capabilities`: the organization switches it belongs to. An app is off for
   everyone while all of its switches are off. It is then left out of the
   catalog, out of every entitlement, and out of the grid. Nobody is asked

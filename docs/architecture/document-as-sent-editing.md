@@ -1,10 +1,10 @@
 # Editing a document as sent
 
 > **GP-169 (2026-11-24):** "Edit manually" now opens the full document editor
-> (FMDocEditor / FMVisualEditor, the editor Doc Studio uses) for every
+> (FMDocEditor / FMVisualEditor, the editor Template Studio uses) for every
 > organization, and the separate as-sent editor (`FMDocSentEditor`) was removed
-> from the browser at Jack's direction. The Doc Studio flag
-> (`documents.templates_studio`) only hides the global Doc Studio tab. The
+> from the browser at Jack's direction. The Template Studio flag
+> (`documents.templates_studio`) only hides the global Template Studio tab. The
 > server side below (traced resolution, input rules, `POST .../as-sent`) is
 > unchanged and is what the full editor is to build on to show the finished
 > document with click-to-edit data and live totals; until then, the sections

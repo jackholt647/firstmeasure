@@ -243,7 +243,7 @@
     {
       id: 'documents.studio',
       package: 'documents',
-      title: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"),
+      title: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","template_studio_title","Template Studio") ?? "Template Studio"),
       terminologyKey: 'document_engine.studio_tab',
       icon: 'fa-pen-ruler',
       kind: 'portal_tab',

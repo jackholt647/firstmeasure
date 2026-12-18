@@ -182,12 +182,12 @@ await page.waitForSelector(".fmdx-shell", { timeout: 30000 }).catch(() => null);
 await page.waitForTimeout(2500);
 
 // ── Workflow editor v2 ───────────────────────────────────────────────────────
-const workflowsTab = page.locator(".fmdx-subtab").filter({ hasText: "Workflows" }).first();
+const workflowsTab = page.locator("[data-studio-lists] app-tab-strip [data-tab]").filter({ hasText: "Workflows" }).first();
 check("studio has Workflows subtab", (await workflowsTab.count()) > 0);
 await workflowsTab.click();
 await page.waitForTimeout(1800);
 // Agent-first creation: the New workflow modal carries the copilot brief.
-await page.locator(".fmdx-top-actions [data-new-workflow]").click();
+await page.locator("[data-studio-lists] .app-header-tools [data-new-workflow]").click();
 await page.waitForTimeout(700);
 check("new workflow modal has copilot brief", (await page.locator("[data-wf-brief]").count()) > 0);
 await page.locator(".fmdx-modal-close").click();
@@ -254,11 +254,11 @@ await shot("workflow-published");
 // ── Template editor: tabbed right tray ───────────────────────────────────────
 await page.locator("[data-wf-back]").click();
 await page.waitForTimeout(1500);
-const templatesTab = page.locator(".fmdx-subtab").filter({ hasText: "Templates" }).first();
+const templatesTab = page.locator("[data-studio-lists] app-tab-strip [data-tab]").filter({ hasText: "Templates" }).first();
 await templatesTab.click();
 await page.waitForTimeout(1500);
 // Agent-first creation: brief + example-upload fields on the New template modal.
-await page.locator(".fmdx-top-actions [data-new-template]").click();
+await page.locator("[data-studio-lists] .app-header-tools [data-new-template]").click();
 await page.waitForTimeout(800);
 check("new template modal has brief + example uploads", (await page.locator("[data-nt-brief]").count()) > 0 && (await page.locator("[data-nt-files]").count()) > 0);
 await page.locator(".fmdx-modal-close").click();

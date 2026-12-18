@@ -2,7 +2,7 @@
 /* public/libraries/apps/documents/documents.css
  * Shared styles for the document engine apps:
  *   - apps/documents/project.js  (project "Documents" tab + proposal editor)
- *   - apps/documents/studio.js   (Doc Studio portal tab: templates + themes)
+ *   - apps/documents/studio.js   (Template Studio portal tab: documents, workflows, themes, folders)
  * Visual language mirrors customer_portal.css: neutral surface grays, subtle
  * borders, generous radius, and company primary color accents.
  */
@@ -496,16 +496,19 @@ html[data-fm-doc-phone] .fmdx-order-pane{border-radius:0;padding-bottom:env(safe
 .fmdx-filter-chip.active{background:var(--fmdx-primary,#d93025);border-color:transparent;color:var(--fmdx-on-primary,#fff)}
 
 /* ------------------------------------------------------------ studio bits */
-.fmdx-subtabs{flex:none;display:flex;gap:4px;padding:8px 18px 0;background:#fff;border-bottom:1px solid #e4e7ec}
-.fmdx-subtab{border:0;border-bottom:3px solid transparent;background:transparent;color:#667085;padding:9px 14px 12px;font:inherit;font-size:12.5px;font-weight:1000;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
-.fmdx-subtab:hover{color:#111827}
-.fmdx-subtab.active{color:var(--primary-readable,var(--fmdx-primary,#d93025));border-bottom-color:var(--fmdx-primary,#d93025)}
-.fmdx-subtab-kebab{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:7px;color:#98a2b3;font-size:10px;margin:-2px -4px -2px 0}
-.fmdx-subtab-kebab:hover{background:#eef0f6;color:#344054}
-.fmdx-subtab.active .fmdx-subtab-kebab{color:inherit}
-.fmdx-brand-tab{margin-left:auto}
-.fmdx-subtab-add{margin-left:0;color:#98a2b3;padding:9px 10px 12px}
-.fmdx-subtab-add:hover{color:var(--primary-readable,var(--fmdx-primary,#d93025))}
+/* Template Studio's lists (studio.js renderLists): the shared app header (AppChrome.header, as My Projects and Feed)
+   on the portal's grey, its sections in the shared tab strip and its tools on the right. The studio is its own size
+   container: its tools and Brand Kit lay out by the room the studio has, not the screen. */
+.fmdx-shell.fmdx-studio{container:fmdx-studio/inline-size;background:var(--bg,#f0f2f5)}
+.fmdx-studio>.fmdx-body{padding:0 22px 22px}
+.fmdx-studio .app-header-tools>button.fmdx-studio-tool{gap:7px;white-space:nowrap}
+.fmdx-studio .app-header-tools>button.fmdx-studio-tool.primary{background:var(--fmdx-primary,#d93025);border-color:var(--fmdx-primary,#d93025);color:var(--fmdx-on-primary,#fff)}
+.fmdx-studio .app-header-tools>button.fmdx-studio-tool.primary:hover{filter:brightness(1.07);color:var(--fmdx-on-primary,#fff)}
+.fmdx-studio .app-header-tools>button.fmdx-studio-tool.primary i{color:var(--fmdx-on-primary,#fff)}
+@container fmdx-studio (max-width:1180px){.fmdx-studio-tool:not(.primary) .fmdx-studio-tool-label{display:none}}
+@container fmdx-studio (max-width:520px){.fmdx-studio-tool .fmdx-studio-tool-label{display:none}}
+/* The shared header ends in its tab strip on a phone (its own 800px rule), so the list gets the gap under it there. */
+@media(max-width:800px){.fmdx-studio>.fmdx-body{padding:12px 14px 14px}}
 .fmdx-brand-kit{padding:20px;max-width:980px;margin:auto;width:100%;overflow:auto}
 .fmdx-brand-head{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:10px}
 .fmdx-brand-head h2{font-size:22px;margin:0;color:#101828}
@@ -523,7 +526,7 @@ html[data-fm-doc-phone] .fmdx-order-pane{border-radius:0;padding-bottom:env(safe
 .fmdx-brand-hex:focus{color:var(--primary-readable,var(--fmdx-primary,#d93025))}
 .fmdx-brand-logo{height:112px;border:1px solid #e4e7ec;border-radius:10px;background:#f8fafc;display:grid;place-items:center;color:#98a2b3;font-size:11px}
 .fmdx-brand-logo img{max-width:100%;max-height:100%;object-fit:contain;padding:12px}
-@media(max-width:700px){.fmdx-brand-grid{grid-template-columns:1fr}.fmdx-brand-head{align-items:flex-start;flex-direction:column}.fmdx-subtabs{overflow-x:auto}.fmdx-brand-tab{margin-left:0}}
+@container fmdx-studio (max-width:700px){.fmdx-brand-grid{grid-template-columns:1fr}.fmdx-brand-head{align-items:flex-start;flex-direction:column}}
 .fmdx-item-thumb{height:118px;border-radius:12px;background:#f2f4f7;overflow:hidden;display:grid;place-items:center;color:#98a2b3;font-size:30px;cursor:pointer}
 .fmdx-item-thumb img{width:100%;height:100%;object-fit:cover;display:block}
 .fmdx-modal.fmdx-modal-wide{max-width:min(860px,94vw);width:min(860px,94vw)}

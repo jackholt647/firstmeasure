@@ -33,6 +33,21 @@ const FMDocModel = require(path.join(publicRoot, 'libraries/doc-model/firstmate-
 const FMDocEditor = require(path.join(publicRoot, 'libraries/doc-editor/firstmate-doc-editor.js'));
 const FMDocWidgets = require(path.join(publicRoot, 'libraries/doc-widgets/firstmate-doc-widgets.js'));
 
+test('Template Studio uses the shared app header with its sections as the shared tab strip', () => {
+  assert.match(documentStudio, /function renderLists\(\)[\s\S]*?chrome\.header\(\{ title, icon:'fa-pen-ruler', strip:chrome\.tabStrip\(\{ label:sectionsLabel, attribute:'data-tab', selected:state\.tab, items:sections \}\), actions:tools \}\)/);
+  assert.match(documentStudio, /lt\('studio_title', 'Template Studio'\)/);
+  assert.match(documentStudio, /id:'templates', title:lt\('studio_tab_documents', 'Documents'\)/);
+  assert.match(documentStudio, /folders\.map\(\(folder\) => \(\{ id:`folder:\$\{cleanText\(folder\.id\)\}`/);
+  assert.match(documentStudio, /openFolder && openFolder\.system !== true \? tool\(`data-folder-menu=/);
+  assert.doesNotMatch(documentStudio, /fmdx-subtab|Doc Studio/);
+  assert.doesNotMatch(documentStudioCss, /\.fmdx-subtab/);
+  // Laid out by the studio's own width (a size container), not the screen.
+  assert.match(documentStudioCss, /\.fmdx-shell\.fmdx-studio\{container:fmdx-studio\/inline-size/);
+  assert.match(documentStudioCss, /@container fmdx-studio \(max-width:1180px\)\{\.fmdx-studio-tool:not\(\.primary\) \.fmdx-studio-tool-label\{display:none\}\}/);
+  assert.match(documentStudioCss, /@container fmdx-studio \(max-width:700px\)\{\.fmdx-brand-grid/);
+  assert.match(appManifest, /"template_studio_title","Template Studio"/);
+});
+
 test('Doc Studio opens folder items in the editor mode matching their document type', () => {
   assert.match(documentStudio, /const isVisualDocument = cleanText\(state\.folderItem\?\.item_type\) === 'visual_document'/);
   assert.match(documentStudio, /mode: isVisualDocument \? 'visual' : 'doc'/);
@@ -1139,7 +1154,7 @@ test('Brand Kit loads with an absent presentation style module', async () => {
 
 test('editor actions inherit organization branding with accessible contrast', () => {
   assert.match(documentStudioCss, /--fmdx-primary:var\(--primary,var\(--fm-primary,#d93025\)\)/);
-  assert.match(documentStudioCss, /\.fmdx-subtab\.active\{color:var\(--primary-readable,var\(--fmdx-primary,#d93025\)\);border-bottom-color:var\(--fmdx-primary,#d93025\)/);
+  assert.match(documentStudioCss, /\.fmdx-studio \.app-header-tools>button\.fmdx-studio-tool\.primary\{background:var\(--fmdx-primary,#d93025\);border-color:var\(--fmdx-primary,#d93025\);color:var\(--fmdx-on-primary,#fff\)\}/);
   assert.match(documentEditor, /inherited = computed\.getPropertyValue\("--primary"\)\.trim\(\)[\s\S]*?getPropertyValue\("--fm-primary"\)/);
   assert.match(documentEditor, /function editorBrandingPalette\(\)[\s\S]*?colors\.primary[\s\S]*?branding\.primary/);
   assert.match(documentEditor, /function contrastRatio\(a, b\)[\s\S]*?lighter \+ 0\.05/);

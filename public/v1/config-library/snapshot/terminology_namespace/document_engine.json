@@ -1,14 +1,14 @@
 {
   "kind": "terminology_namespace",
   "id": "document_engine",
-  "revision": 1,
-  "sha256": "a5793f2826cfbb6f57ddcaa6b7751e438ea387861a7284ee12d433921e9323fa",
+  "revision": 2,
+  "sha256": "da67577ab3a9307473cdde87477ecc8f04c388c645cfdf37b4d348c86ebfd2c8",
   "title": "Documents (Engine)",
-  "updated_at": "2026-10-28T00:40:02.983Z",
-  "updated_by": "generator",
+  "updated_at": "2026-12-18T19:10:39.969Z",
+  "updated_by": "key:ck_7897b5259beb4fa3 agents:jack-pc",
   "data": {
     "title": "Documents (Engine)",
-    "note": "Document engine navigation: templated documents, the project Documents tab, and the studio.",
+    "note": "Document engine navigation: templated documents, the project Documents tab, and Template Studio.",
     "position": 60,
     "terms": [
       {
@@ -18,7 +18,7 @@
       },
       {
         "key": "studio_tab",
-        "label": "Doc Studio",
+        "label": "Template Studio",
         "kind": "navigation"
       },
       {

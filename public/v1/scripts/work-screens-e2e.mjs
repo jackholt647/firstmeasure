@@ -156,7 +156,7 @@ await page.goto(WEB + "/portal/?tab=documents_studio", { waitUntil: "domcontentl
 await page.waitForFunction(() => !!window.Portal?.currentUser, null, { timeout: 25000 }).catch(() => null);
 await page.waitForSelector(".fmdx-shell", { timeout: 30000 }).catch(() => null);
 await page.waitForTimeout(2500);
-const workflowsTab = page.locator(".fmdx-subtab").filter({ hasText: "Workflows" }).first();
+const workflowsTab = page.locator("[data-studio-lists] app-tab-strip [data-tab]").filter({ hasText: "Workflows" }).first();
 const hasWorkflowsTab = await workflowsTab.count();
 check("studio has Workflows subtab", hasWorkflowsTab > 0);
 if (hasWorkflowsTab) {
@@ -182,7 +182,7 @@ if (hasWorkflowsTab) {
     check("workflow editor shows steps + JSON", false, "no workflow cards");
   }
 } else {
-  const tabsSeen = await page.evaluate(() => [...document.querySelectorAll(".fmdx-subtab")].map((el) => el.textContent.trim()));
+  const tabsSeen = await page.evaluate(() => [...document.querySelectorAll("[data-studio-lists] app-tab-strip [data-tab]")].map((el) => el.textContent.trim()));
   console.log("subtabs:", JSON.stringify(tabsSeen));
   await shot("studio-missing-workflows");
 }

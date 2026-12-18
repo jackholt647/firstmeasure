@@ -9,7 +9,9 @@ loaded before app bundles by the app manifest. `AppChrome.header` declares an
 icon, title, optional subtitle, actions, tabs, and optional separate row. Existing
 apps participate with `data-app-header` on their header, preserving their controls
 and event handlers. `data-app-tab-row` declares a separate content-navigation row.
-Doc Studio uses this for its dynamic folders; these folders are not applications.
+Template Studio (`documents.studio`, formerly Doc Studio) draws `AppChrome.header` with its sections (Documents,
+Workflows, Themes, its folders such as Marketing, Brand Kit) as the header's `strip` and its tools (Tags, New folder,
+folder actions, the New button) as `actions`; its folders are sections, not applications.
 
 Communications, Financials and Payroll declare groups with
 `AppChrome.registerGroup`. Each declaration has a stable group ID, parent runtime

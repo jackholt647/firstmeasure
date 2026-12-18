@@ -5273,7 +5273,7 @@
           value: firstText(theme.id, theme.theme_id),
           name: firstText(theme.name, theme.id, 'Theme'),
           current: firstText(theme.id, theme.theme_id) === currentId
-        })).join('') : `<div class="fmdx-menu-note">${(globalThis.PlatformLanguage?.htmlText("documents","m_0fceeb48a2f9ea","No published themes yet — create them in Doc Studio.") ?? "No published themes yet — create them in Doc Studio.")}</div>`)}`);
+        })).join('') : `<div class="fmdx-menu-note">${(globalThis.PlatformLanguage?.htmlText("documents","themes_none_template_studio","No published themes yet — create them in Template Studio.") ?? "No published themes yet — create them in Template Studio.")}</div>`)}`);
       menu.el.classList.add('fmdx-theme-menu');
       // The card layout is wider than the default menu — re-clamp to viewport.
       menu.el.style.left = `${Math.max(8, Math.min(parseFloat(menu.el.style.left) || 8, window.innerWidth - menu.el.offsetWidth - 8))}px`;
@@ -6795,8 +6795,8 @@
     }
 
     /**
-     * "Edit manually": the full document editor (the one Doc Studio uses), for
-     * every organization; the Doc Studio flag only hides the global tab.
+     * "Edit manually": the full document editor (the one Template Studio uses), for
+     * every organization; the Template Studio flag only hides the global tab.
      * Back returns to the steps (docBackDepth).
      */
     async function openFullEditor(){
