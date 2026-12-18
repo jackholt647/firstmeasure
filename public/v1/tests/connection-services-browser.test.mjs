@@ -99,7 +99,7 @@ test('company connections group live services, tag what each feeds, distinguish 
           publication: {
             invoke: async (org, action, target) => {
               if (org !== 'roof' || action !== 'social-post.inspect' || target.organizationId !== 'roof') throw Error();
-              return { value: { delivery: 'manual', checks, connections: [{ channel: 'google', connected: true, account: 'Blue Roofing Dayton', reconnect: false }, { channel: 'youtube', connected: false, account: '', reconnect: false }, { channel: 'linkedin', connected: true, account: 'Elm Roofing', reconnect: false }, { channel: 'x', connected: false, account: '@elmroofing', reconnect: true }, { channel: 'tiktok', connected: true, account: 'Elm Roofing @elmroofing', reconnect: false }] } };
+              return { value: { delivery: 'manual', checks, connections: [{ channel: 'google', connected: true, account: 'Blue Roofing Dayton', reconnect: false }, { channel: 'youtube', connected: false, account: '', reconnect: false }, { channel: 'linkedin', connected: true, account: 'Elm Roofing', reconnect: false }, { channel: 'x', connected: false, account: '@elmroofing', reconnect: true }, { channel: 'tiktok', connected: true, account: 'Elm Roofing @elmroofing', reconnect: false }, { channel: 'facebook', connected: true, account: 'Holt Roofing', reconnect: false }, { channel: 'instagram', connected: false, account: '', reconnect: true }, { channel: 'threads', connected: false, account: '', reconnect: false }] } };
             },
             read: async () => ({
               result: {
@@ -120,12 +120,15 @@ test('company connections group live services, tag what each feeds, distinguish 
     const group = (name) => page.locator('[data-provider="' + name + '"]');
     await group('Google').getByText('Syncing').waitFor();
     await group('Accounting').getByText('Sample on').waitFor();
-    // Google Business Profile, YouTube, LinkedIn, X and TikTok are real connections (social/publishers.ts); the three
-    // Meta networks are still shared by hand.
-    assert.equal(await page.getByText('Manual', { exact: true }).count(), 3);
+    // Google Business Profile, YouTube, LinkedIn, X, TikTok, Facebook, Instagram and Threads are real connections
+    // (social/publishers.ts); none is shared by hand.
+    assert.equal(await page.getByText('Manual', { exact: true }).count(), 0);
     assert.match(await page.locator('[data-social-connection=linkedin]').innerText(), /Posting[\s\S]*Elm Roofing|Elm Roofing[\s\S]*Posting/);
     assert.match(await page.locator('[data-social-connection=x]').innerText(), /Needs attention/);
     assert.match(await page.locator('[data-social-connection=tiktok]').innerText(), /Posting/);
+    assert.match(await page.locator('[data-social-connection=facebook]').innerText(), /Holt Roofing[\s\S]*Posting/);
+    assert.match(await page.locator('[data-social-connection=instagram]').innerText(), /Needs attention/);
+    assert.match(await page.locator('[data-social-connection=threads]').innerText(), /Not connected/);
     assert.match(await page.locator('[data-social-connection=google]').innerText(), /Posting[\s\S]*Blue Roofing Dayton|Blue Roofing Dayton[\s\S]*Posting/);
     assert.match(await page.locator('[data-social-connection=youtube]').innerText(), /Not connected/);
     // GP-668: every row says which parts of FirstMate it feeds; social networks are only for posts.
@@ -137,7 +140,7 @@ test('company connections group live services, tag what each feeds, distinguish 
     // Google Ads is one row, its state read from the connection itself.
     assert.match(await page.locator('[data-google-ads]').innerText(), /Google Ads[\s\S]*Paused/);
     assert.equal(await page.locator('[data-service=google_lsa]').count(), 0);
-    assert.equal(await page.locator('[data-provider] [data-tone=active]').count(), 5);
+    assert.equal(await page.locator('[data-provider] [data-tone=active]').count(), 6, 'Calendar, Business Profile, LinkedIn, TikTok, the Meta lead source and the Facebook Page');
     // GP-668: no title, no social post planner; search and Custom share one header row.
     assert.equal(await page.locator('.ic-main h2').count(), 0);
     assert.equal(await page.getByRole('button', { name: 'Schedule a post' }).count(), 0);

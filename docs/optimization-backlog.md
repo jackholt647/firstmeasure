@@ -35,6 +35,18 @@ a stored watermark, and read links in one query per pass.
 **Why it can wait.** An organization's invoices and payments since connecting are hundreds of rows, and one pass reads
 them in well under a second.
 
+## Social media links stream through Node
+
+**Today.** Meta's servers fetch a post's photo or video from a signed one-hour link
+(`GET /v1/integrations/social-media/:orgId/:mediaId`, `integrations/meta/media-links.ts`). The route checks the link
+and the upload, then reads the bytes from storage and sends them through the Node process, so a 100 MB reel occupies a
+web worker while Meta downloads it.
+
+**Where the change goes.** Answer with a redirect to a short-lived signed bucket URL (`platform/media_direct.ts`)
+once it covers video, keeping the same checks before the redirect.
+
+**Why it can wait.** Posts are a few per organization per week, and Meta fetches each file once.
+
 ## Google Calendar sync reconciles a year of schedule on every pass
 
 **Today.** Each sync of one person's Google Calendar (`syncAccount` in `integrations/google-calendar.ts`) reads the

@@ -69,6 +69,10 @@ export const registerIntegrationsApi: FastifyPluginAsync = async (app) => {
       (_request, body, done) => done(null, body),
     );
     // Provider apps (provider-apps.ts): one webhook URL per app for every organization; the delivery names the account.
+    // Meta checks the URL first with a GET that must echo its challenge (provider-apps.ts).
+    webhookApp.get("/apps/:appId/webhook", async (r, reply) =>
+      reply.type("text/plain").send(await (await import("./provider-apps.js")).verifyAppWebhookSubscription(String(object(r.params).appId), object(r.query))),
+    );
     webhookApp.post("/apps/:appId/webhook", async (r) =>
       (await import("./provider-apps.js")).receiveAppWebhook(
         String(object(r.params).appId),
@@ -83,6 +87,24 @@ export const registerIntegrationsApi: FastifyPluginAsync = async (app) => {
         String(r.body),
       ),
     );
+    // Meta posts its deauthorize and data-deletion callbacks as a form with one signed field (provider-apps.ts).
+    if (webhookApp.hasContentTypeParser("application/x-www-form-urlencoded")) webhookApp.removeContentTypeParser("application/x-www-form-urlencoded");
+    webhookApp.addContentTypeParser(
+      "application/x-www-form-urlencoded",
+      { parseAs: "string", bodyLimit: 16384 },
+      (_request, body, done) => done(null, body),
+    );
+    webhookApp.post("/apps/:appId/deauthorize", async (r) =>
+      (await import("./provider-apps.js")).receiveAppDeauthorization(String(object(r.params).appId), String(r.body ?? ""), "deauthorize"),
+    );
+    webhookApp.post("/apps/:appId/data-deletion", async (r) =>
+      (await import("./provider-apps.js")).receiveAppDeauthorization(String(object(r.params).appId), String(r.body ?? ""), "deletion"),
+    );
+    webhookApp.get("/apps/:appId/data-deletion/:code", async (r, reply) => {
+      const status = await (await import("./provider-apps.js")).appDeletionStatus(String(object(r.params).appId), String(object(r.params).code));
+      if (!status) return reply.code(404).type("text/plain").send("No deletion request has that confirmation code.");
+      return reply.type("text/plain").send(`FirstMate deleted the sign-in and account data it held for this request on ${status.at.slice(0, 10)}.`);
+    });
     webhookApp.post("/webhooks/:orgId/:connectionId", async (r) =>
       (await import("./webhooks.js")).receiveWebhook(
         String(object(r.params).orgId),
@@ -433,6 +455,35 @@ export const registerIntegrationsApi: FastifyPluginAsync = async (app) => {
     const a = await qboAuth(r), m = await qbo(), account = await m.connection.requireAccount(a.orgId);
     if (account.mode !== "sample") throw badRequest("quickbooks_sample", "This organization is connected to a real QuickBooks company.");
     return { rows: await m.client.sampleRows(a.orgId, String(account.id), String(object(r.params).entity)) };
+  });
+  // Meta: Facebook Pages, their Instagram accounts and lead ads, and Threads (integrations/meta/,
+  // docs/architecture/meta-connections.md). One of each per organization, posting for it.
+  const meta = () => import("./meta/connection.js");
+  const metaAuth = async (request: FastifyRequest) =>
+    requirePlatformAuth(request, {
+      orgId: String(object(request.params).orgId),
+      permission: "manage_company_settings",
+      capability: "crm.views",
+      csrf: request.method !== "GET",
+    });
+  app.get(`${prefix}/meta`, async (r) => (await meta()).metaState(await metaAuth(r)));
+  app.post(`${prefix}/meta`, async (r) => (await meta()).connectMeta(await metaAuth(r)));
+  app.patch(`${prefix}/meta`, async (r) => ({ account: await (await meta()).updateMeta(await metaAuth(r), r.body) }));
+  app.delete(`${prefix}/meta`, async (r) => (await meta()).disconnectMeta(await metaAuth(r)));
+  app.post(`${prefix}/meta/authorize`, async (r) => (await meta()).authorizeMeta(await metaAuth(r)));
+  app.post(`${prefix}/meta/threads`, async (r) => (await meta()).connectThreads(await metaAuth(r)));
+  app.delete(`${prefix}/meta/threads`, async (r) => (await meta()).disconnectThreads(await metaAuth(r)));
+  // A post's photo or video, for Meta's servers to fetch while posting it (meta/media-links.ts). No session: the
+  // signed link is the proof, for one upload of one organization, for an hour.
+  app.get(`/social-media/:orgId/:mediaId`, async (r, reply) => {
+    const { orgId, mediaId } = object(r.params) as { orgId: string; mediaId: string };
+    const q = object(r.query), links = await import("./meta/media-links.js");
+    if (!links.socialMediaLinkValid(String(orgId), String(mediaId), q.exp, q.sig)) return reply.code(404).send({ error: "not_found" });
+    const { readMediaFile } = await import("../platform/storage.js");
+    const file = await readMediaFile(String(orgId), String(mediaId), "original").catch(() => null);
+    const owner = object(file?.metadata?.owner);
+    if (!file || owner.slot !== "social_post" || !links.SOCIAL_MEDIA_TYPES.has(file.contentType)) return reply.code(404).send({ error: "not_found" });
+    return reply.type(file.contentType).header("Cache-Control", "private, max-age=600").header("Content-Length", String(file.bytes.length)).send(file.bytes);
   });
   const stop = startIntegrationScheduler();
   app.addHook("onClose", async () => stop());

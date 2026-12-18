@@ -534,7 +534,7 @@
         try {
           if (!window.FirstMateAgenticFlow?.open) await new Promise((resolve,reject)=>{
             const tag=document.createElement('script');
-            tag.src='/libraries/flows/agentic.js?v=20261215-services';tag.onload=resolve;tag.onerror=reject;document.head.appendChild(tag);
+            tag.src='/libraries/flows/agentic.js?v=20261218-meta-social';tag.onload=resolve;tag.onerror=reject;document.head.appendChild(tag);
           });
           window.FirstMateAgenticFlow.open(null,{orgId:ctx.orgId,flowId:'social_post',initialDate:form.date.value+'T'+form.time.value,
             initialCaption:form.post.value,initialChannels:form.channels.value});

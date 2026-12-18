@@ -928,6 +928,11 @@ App-wide webhooks only reach connections whose own context names the account,
 and adapters read the changes themselves. A connection never switches to a
 different outside account. Payroll does not go to QuickBooks: it is the
 payroll CSV exports. Run `tests/quickbooks.test.ts` for changes here.
+Read [Meta connections](docs/architecture/meta-connections.md) before changing
+Facebook, Instagram or Threads sign-in, posting or lead ads: a network posts
+automatically only through a registered social publisher
+(`social/publishers.ts`) for a connected account, and every other network stays
+manual. Run `tests/meta-connections.test.ts` for changes here.
 
 ## Realtime: one stream per page
 

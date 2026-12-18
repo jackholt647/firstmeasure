@@ -8,7 +8,7 @@ instance URL are the same shape. Webhooks for every account arrive at one app-wi
 
 `public/v1/integrations/provider-apps.ts` is that shared shape. A host adapter declares a provider app and gets the
 rest. QuickBooks Online ([quickbooks](quickbooks.md)) is the first user. LinkedIn, X and TikTok
-([social posts](social-posts.md#linkedin-x-and-tiktok)) use it too; they name the account after sign-in, with
+([social posts](social-posts.md#linkedin-x-and-tiktok)) use it too, and so do Facebook, Instagram and Threads ([Meta connections](meta-connections.md)); they name the account after sign-in, with
 `saveConnectionContext`. It is part of the
 [external connections](external-connections.md) layer, beside tenant-authored connectors.
 
@@ -22,12 +22,17 @@ rest. QuickBooks Online ([quickbooks](quickbooks.md)) is the first user. LinkedI
 | `clientIdParam`, `scopeSeparator` | When the provider differs: TikTok names the client `client_key` and joins scopes with commas. |
 | `revokeStyle` | `json` (Intuit, the default), `form` (Google), `form-basic` (X) or `form-body` (LinkedIn, TikTok). |
 | `scopes`, `authorizeParams` | What is asked for. |
+| `authorizeConfig` | Authorization parameters read from server config (Meta's Facebook Login for Business `config_id`). |
+| `exchange` | Turns the code exchange's short-lived token into the one to keep (Meta's `fb_exchange_token`, Threads' `th_exchange_token`). |
+| `refresh`, `renewBeforeMs` | Renews a token for providers with no refresh-token grant (Threads' `th_refresh_token`, a week ahead). Null means only a new sign-in can; a failed renewal keeps using the token while it is still valid. |
 | `config` | Server-config keys (each also read as an upper-case environment variable) for the client id, secret and webhook secret. Never read from an organization. |
 | `context` | Fields to keep from the sign-in: `{ key, from: "callback" \| "token", param, required }`. |
 | `accountKey` | The context field that names the account in app-wide webhooks. |
+| `userKey`, `deauthorization` | The context field naming the person who signed in, and how to read the provider's signed "app removed" or data-deletion request. |
 | `webhook.verify`, `webhook.parse` | Checks a raw delivery against the app's secret; splits it into `{ account, events }`. |
+| `webhook.subscribeToken` | Server-config keys for the token the provider echoes when it checks the webhook URL (`GET`, Meta's `hub.verify_token`). |
 
-Apps live in `PROVIDER_APPS`: `intuit` and `google`. A consumer may name its own `scopes`, which replace the app's
+Apps live in `PROVIDER_APPS`: `intuit`, `google`, `linkedin`, `x`, `tiktok`, `meta` and `threads`. A consumer may name its own `scopes`, which replace the app's
 when that kind signs in, so one app serves several kinds that each ask only for what they need (Google's incremental
 consent); with `requireScopes` a sign-in that did not grant all of them is refused (Google lets people untick
 scopes). `revokeStyle` says how the provider takes a revocation (`json` for Intuit, `form` for Google). A consumer
@@ -39,6 +44,7 @@ is owned by a host adapter that implements `AppConnectionConsumer`:
   reconnecting to a different company.
 - `authorized`: called after the tokens and context are stored.
 - `notified`: an optional handler for app-wide webhooks naming the connection's account.
+- `revoked`: optional; the person removed the app at the provider, so the adapter marks its connection disconnected.
 
 ## Flow
 
@@ -72,6 +78,15 @@ is owned by a host adapter that implements `AppConnectionConsumer`:
      nothing.
 6. **Forget.** `forgetAppConnection` revokes at the provider when the app has a `revokeUrl`. It deletes the tokens,
    unlinks the account and deletes the context.
+7. **Removed at the provider.** `POST /v1/integrations/apps/:appId/deauthorize` and `/data-deletion` take the
+   provider's signed request (Meta's `signed_request`, HMAC-SHA256 with the app secret). It names only the person, so
+   the index also keeps `<app>:user:<person>` when the app has a `userKey`. Each connection that person signed in is
+   forgotten and its consumer's `revoked` runs. A data deletion answers `{ url, confirmation_code }`; the status page
+   is `GET /v1/integrations/apps/:appId/data-deletion/:code` and shows only the date.
+
+Adapters can also keep extra vault values beside the tokens (`appSecrets`, `storeAppSecrets`: Meta's Page tokens) and
+replace a connection's context after sign-in when the account is chosen in FirstMate (`saveConnectionContext`: which
+Page).
 
 ## Siloing
 
@@ -88,6 +103,8 @@ credential a tenant typed. A tenant-authored connector cannot reach a provider a
 | `intuit_client_id`, `intuit_client_secret` | Intuit's OAuth client (server config, or `INTUIT_CLIENT_ID` / `INTUIT_CLIENT_SECRET`). |
 | `intuit_webhook_verifier` | Intuit's webhook verifier token. |
 | `google_calendar_client_id`, `google_calendar_client_secret` | The platform's Google OAuth client, also used by the `google` app (falls back to `gmail_client_*`). Its redirect URIs must include `<origin>/v1/integrations/apps/google/oauth/callback`. |
+| `meta_app_id`, `meta_app_secret`, `meta_login_config_id`, `meta_webhook_verify_token` | The FirstMate Meta app ([Meta connections](meta-connections.md)). |
+| `threads_app_id`, `threads_app_secret` | The same app's Threads API id and secret. |
 | `CONNECTIONS_ENCRYPTION_KEY` | The vault key (unchanged). |
 | `linkedin_client_id`, `linkedin_client_secret` | LinkedIn app "FirstMate" (verified company Page FirstMate). |
 | `x_client_id`, `x_client_secret` | X app 33742945, OAuth 2.0 confidential client. |
@@ -111,4 +128,4 @@ the callback query or the token response (Xero lists tenants from a connections 
 - Tenant-authored connectors cannot use a provider app (an `auth.kind` naming one, with `{{account.realmId}}` in
   request templates). That would let an organization build its own automations on the same sign-in.
 
-Run `tests/quickbooks.test.ts` and `tests/google-social.test.ts` for changes here.
+Run `tests/quickbooks.test.ts`, `tests/google-social.test.ts` and `tests/meta-connections.test.ts` for changes here.

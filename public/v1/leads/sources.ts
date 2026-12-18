@@ -54,6 +54,8 @@ export async function leadSources(ctx: PlatformAuthContext): Promise<{ sources: 
   const isOn = async (key: string) => { if (!on.has(key)) on.set(key, await isCapabilityEnabled(ctx.orgId, key).catch(() => false)); return on.get(key)!; };
   const ads = catalog.some((source) => source.setup === "google_ads")
     ? await (await import("../integrations/google-ads.js")).leadSourceItems(ctx).catch(() => []) : [];
+  const meta = catalog.some((source) => source.setup === "meta_lead_ads")
+    ? await (await import("../integrations/meta/connection.js")).metaState(ctx).then((state) => state.account).catch(() => null) : null;
   const connections = catalog.some((source) => source.setup === "connection") && await isOn("platform.connections") ? await leadConnections(ctx).catch(() => []) : [];
   const claimed = new Map<string, LeadSourceItem[]>();
   for (const connection of connections) {
@@ -70,6 +72,11 @@ export async function leadSources(ctx: PlatformAuthContext): Promise<{ sources: 
     for (const key of source.requires) requires.push({ key, label: text(capabilityDefinition(key)?.label) || key, on: await isOn(key) });
     const ready = requires.every((requirement) => requirement.on);
     const items: LeadSourceItem[] = source.setup === "google_ads" ? ads as LeadSourceItem[]
+      : source.setup === "meta_lead_ads" ? (meta && meta.status !== "disconnected" ? [{
+        id: meta.id, name: meta.pageName || "Facebook Page",
+        status: meta.status === "reconnect" || meta.lastError ? "attention" : meta.status !== "connected" ? "setup" : meta.leads ? "active" : "paused",
+        detail: meta.lastError || (meta.status !== "connected" ? "Choose a Page" : meta.leads ? "Imports every lead form submission" : "Lead forms are not imported"),
+      } as LeadSourceItem] : [])
       : source.setup === "email_inbox" ? (ready ? [{ id: "inbox", name: "Lead inbox", status: "active", detail: "Imports every email sent to it" }] : [])
       : claimed.get(source.id) || [];
     sources.push({
