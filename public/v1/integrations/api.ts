@@ -324,7 +324,7 @@ export const registerIntegrationsApi: FastifyPluginAsync = async (app) => {
   app.patch(`${prefix}/google-calendar`, async (r) => ({ account: await (await gcal()).updateCalendar(await gcalAuth(r), r.body) }));
   app.delete(`${prefix}/google-calendar`, async (r) => (await gcal()).disconnectCalendar(await gcalAuth(r)));
   app.post(`${prefix}/google-calendar/authorize`, async (r) => (await gcal()).beginAuthorization(await gcalAuth(r)));
-  app.post(`${prefix}/google-calendar/sync`, async (r) => (await gcal()).syncNow(await gcalAuth(r)));
+  app.post(`${prefix}/google-calendar/sync`, async (r) => (await gcal()).syncNow(await gcalAuth(r), r.body));
   app.get(`${prefix}/google-calendar/sample/events`, async (r) => (await gcal()).listSampleEvents(await gcalAuth(r)));
   app.post(`${prefix}/google-calendar/sample/events`, async (r) => (await gcal()).saveSampleEvent(await gcalAuth(r), "", r.body));
   app.patch(`${prefix}/google-calendar/sample/events/:eventId`, async (r) => (await gcal()).saveSampleEvent(await gcalAuth(r), String(object(r.params).eventId), r.body));

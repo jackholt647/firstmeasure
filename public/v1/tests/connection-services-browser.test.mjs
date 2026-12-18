@@ -78,9 +78,8 @@ test('company connections group live services, tag what each feeds, distinguish 
     const group = (name) => page.locator('[data-provider="' + name + '"]');
     await group('Google').getByText('Syncing').waitFor();
     await group('Accounting').getByText('Sample on').waitFor();
-    assert.equal(await page.getByText('Manual', { exact: true }).count(), 8);
-    // GP-668: every row says which parts of FirstMate it feeds; social networks are only for posts.
-    assert.equal(await page.locator('.ic-tag', { hasText: /^Social posts$/ }).count(), 8);
+    // Social networks are posted to by hand, so they are not connections and are not listed.
+    assert.equal(await page.locator('[data-service=social]').count(), 0);
     assert.match(await page.locator('[data-quickbooks] .ic-tags').innerText(), /Invoices[\s\S]*Payments/);
     assert.match(await page.locator('[data-google-calendar] .ic-tags').innerText(), /Schedule/);
     assert.match(await group('Meta').innerText(), /Importing/);
@@ -105,10 +104,6 @@ test('company connections group live services, tag what each feeds, distinguish 
     );
     if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/services.png' });
     const search = page.getByRole('searchbox');
-    await search.fill('instagram');
-    assert.equal(await page.locator('[data-service]:visible').count(), 1);
-    await search.fill('social posts');
-    assert.equal(await page.locator('[data-service]:visible').count(), 8);
     await search.fill('estimator');
     assert.equal(await page.locator('[data-id=custom]:visible').count(), 1);
     await search.fill('');

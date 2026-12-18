@@ -39,8 +39,24 @@ const API = "https://www.googleapis.com/calendar/v3";
 /** The part of a Google description below this line is ours and is rewritten on every push. */
 export const FOOTER_MARK = "──────── FirstMate ────────";
 const SYNC_MINUTES = 2;
-/** What goes out: from a week back to a year ahead (an event leaving the window by age stays in Google as it was). */
-const PAST_DAYS = 7, FUTURE_DAYS = 365;
+/**
+ * What goes out: from how far back the person chose (`pastDays`, 30 by default, or "all") to a year ahead. An event
+ * leaving the window by age stays in Google as it was.
+ */
+export const DEFAULT_PAST_DAYS = 30;
+const FUTURE_DAYS = 365, DAY_MS = 86_400_000, EARLIEST = Date.UTC(2000, 0, 1);
+const pastDaysSchema = z.union([z.number().int().min(0).max(36_500), z.literal("all")]);
+export function pastDaysOf(account: Obj): number | "all" {
+  const v = account.pastDays;
+  return v === "all" ? "all" : Number.isInteger(v) && Number(v) >= 0 ? Number(v) : DEFAULT_PAST_DAYS;
+}
+/** The start of the window: midnight UTC that many days back, so it does not creep between syncs. */
+function windowStart(account: Obj) {
+  const days = pastDaysOf(account);
+  if (days === "all") return EARLIEST;
+  const today = new Date(); today.setUTCHours(0, 0, 0, 0);
+  return today.getTime() - days * DAY_MS;
+}
 /** Google writes per sync of one account; the rest wait for the next. */
 const WRITE_BUDGET = 150;
 
@@ -88,7 +104,7 @@ export function publicAccount(account: Obj) {
   const calendarUrl = (id: string) => id && account.mode === "google" ? `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(id)}` : "";
   return {
     id: account.id, revision: account.revision, mode: account.mode, status: account.status, enabled: account.enabled === true,
-    events: account.events === "all" ? "all" : "mine", googleEmail: account.googleEmail || "",
+    events: account.events === "all" ? "all" : "mine", pastDays: pastDaysOf(account), googleEmail: account.googleEmail || "",
     // The layout (calendars and where each kind of event goes) is filled in by calendarState, which knows the kinds.
     google: Object.entries(object(account.calendars)).map(([calendar, value]) => ({ calendar, id: text(object(value).id), name: text(object(value).name), url: calendarUrl(text(object(value).id)) })).filter(c => c.id),
     syncing: running ? { since: text(syncing.since), done: Number(syncing.done || 0), total: Number(syncing.total || 0) } : null,
@@ -244,8 +260,8 @@ export async function calendarState(ctx: PlatformAuthContext) {
 
 const layersSchema = z.record(z.string().regex(/^[a-z][a-z0-9_]{1,59}$/), z.boolean());
 const groupsSchema = z.record(z.string().regex(/^(other|type:[a-z0-9_-]{1,60}|layer:[a-z0-9_]{1,60})$/), z.boolean());
-const connectSchema = z.object({ mode: z.enum(["google", "sample"]).default("google"), events: z.enum(["mine", "all"]).default("mine"), layout: layoutSchema.optional(), groups: groupsSchema.optional(), layers: layersSchema.optional() }).strict();
-const updateSchema = z.object({ events: z.enum(["mine", "all"]).optional(), layout: layoutSchema.optional(), groups: groupsSchema.optional(), layers: layersSchema.optional(), enabled: z.boolean().optional(), expectedRevision: z.number().int().optional() }).strict();
+const connectSchema = z.object({ mode: z.enum(["google", "sample"]).default("google"), events: z.enum(["mine", "all"]).default("mine"), pastDays: pastDaysSchema.optional(), layout: layoutSchema.optional(), groups: groupsSchema.optional(), layers: layersSchema.optional() }).strict();
+const updateSchema = z.object({ events: z.enum(["mine", "all"]).optional(), pastDays: pastDaysSchema.optional(), layout: layoutSchema.optional(), groups: groupsSchema.optional(), layers: layersSchema.optional(), enabled: z.boolean().optional(), expectedRevision: z.number().int().optional() }).strict();
 
 /** Runs passes until nothing is left to write (a big first sync takes several), in the background. */
 export function syncSoon(org: string, key: string) {
@@ -273,7 +289,7 @@ export async function connectCalendar(ctx: PlatformAuthContext, raw: unknown) {
   }
   const key = newId("gcal"), time = now(), branchId = text(ctx.branchId) || "default";
   const layout = await checkedLayout(ctx.orgId, { branchId }, input);
-  const base: Obj = { mode: input.mode, owner: ctx.userId, branchId, events: input.events, ...(layout ? { layout } : {}), calendars: {}, connectedAt: time, counts: {}, notices: [],
+  const base: Obj = { mode: input.mode, owner: ctx.userId, branchId, events: input.events, pastDays: input.pastDays ?? DEFAULT_PAST_DAYS, ...(layout ? { layout } : {}), calendars: {}, connectedAt: time, counts: {}, notices: [],
     status: input.mode === "sample" ? "active" : "authorizing", enabled: input.mode === "sample", nextSyncAt: time };
   if (input.mode === "sample") Object.assign(base, { googleEmail: "sample@calendar.invalid" });
   const saved = await save(ctx.orgId, GOOGLE_CALENDAR_KIND, key, base, 0);
@@ -289,7 +305,7 @@ export async function updateCalendar(ctx: PlatformAuthContext, raw: unknown) {
   if (input.enabled && current.status !== "active") throw conflict("google_calendar_not_ready", "Finish signing in to Google first.");
   const layout = await checkedLayout(ctx.orgId, current, input);
   const { id: key, revision, ...rest } = current;
-  const saved = await save(ctx.orgId, GOOGLE_CALENDAR_KIND, text(key), { ...rest, ...(input.events ? { events: input.events } : {}), ...(layout ? { layout } : {}), ...(input.enabled !== undefined ? { enabled: input.enabled } : {}), nextSyncAt: now() }, input.expectedRevision ?? Number(revision));
+  const saved = await save(ctx.orgId, GOOGLE_CALENDAR_KIND, text(key), { ...rest, ...(input.events ? { events: input.events } : {}), ...(input.pastDays !== undefined ? { pastDays: input.pastDays } : {}), ...(layout ? { layout } : {}), ...(input.enabled !== undefined ? { enabled: input.enabled } : {}), nextSyncAt: now() }, input.expectedRevision ?? Number(revision));
   if (saved.enabled === true && saved.status === "active") syncSoon(ctx.orgId, text(key));
   return publicAccount(saved);
 }
@@ -608,7 +624,7 @@ async function ourEvents(org: string, acct: Obj, ctx: PlatformAuthContext, share
   const { readScheduleRange } = await import("../scheduling/event-store.js");
   const { eventAssigneeKeys } = await import("../scheduling/event-model.js");
   const { canViewAppointmentDepartment } = await import("../appointments/department-access.js");
-  const from = Date.now() - PAST_DAYS * 86_400_000, until = Date.now() + FUTURE_DAYS * 86_400_000;
+  const from = windowStart(acct), until = Date.now() + FUTURE_DAYS * DAY_MS;
   const range = await readScheduleRange(org, from, until);
   const all = acct.events === "all" && hasPermission(ctx, SCHEDULE_VIEW);
   let assigned: (event: Obj) => boolean = () => true;
@@ -784,7 +800,7 @@ export async function syncAccount(org: string, key: string) {
       const groupByCalendar = new Map(Object.entries(calendars).map(([set, c]) => [c.id, shared.groups.find(g => g.kind === "type" && shared.calendarOf.get(g.id) === set)]));
 
       // 1. Google's changes, calendar by calendar.
-      const timeMin = new Date(Date.now() - PAST_DAYS * 86_400_000).toISOString();
+      const timeMin = new Date(windowStart(acct)).toISOString();
       let ours = await ourEvents(org, acct, ctx, shared);
       let changedOurs = false;
       for (const calendar of Object.values(calendars)) {
@@ -910,8 +926,8 @@ export async function syncAccount(org: string, key: string) {
         const our = await readOurEvent(org, link.ourKey);
         const end = our ? Date.parse(text(our.event.end_at || our.event.start_at)) : NaN;
         const cancelled = our ? ["cancelled", "canceled", "unscheduled", "deleted"].includes(text(our.event.status).toLowerCase()) : true;
-        if (our && !cancelled && Number.isFinite(end) && end < Date.now() - PAST_DAYS * 86_400_000) continue;
-        if (our && !cancelled && Number.isFinite(end) && end > Date.now() + FUTURE_DAYS * 86_400_000) continue;
+        if (our && !cancelled && Number.isFinite(end) && end < windowStart(acct)) continue;
+        if (our && !cancelled && Number.isFinite(end) && end > Date.now() + FUTURE_DAYS * DAY_MS) continue;
         budget--;
         if (link.state !== "removed_in_google") await client.remove(linkCalendar(link), link.googleId);
         await dropLink(org, acctId, link.googleId); byOur.delete(link.ourKey);
@@ -947,8 +963,14 @@ export async function googleCalendarTick() {
   }
 }
 
-export async function syncNow(ctx: PlatformAuthContext) {
-  const acct = await requireOwnAccount(ctx);
+/**
+ * Syncs now. `full` reads every calendar from the start of the window again instead of from Google's last changes, which
+ * is how events made in Google before the window was widened come in (ours go out on any sync).
+ */
+export async function syncNow(ctx: PlatformAuthContext, raw?: unknown) {
+  const { full } = z.object({ full: z.boolean().optional() }).strict().parse(raw ?? {});
+  let acct = await requireOwnAccount(ctx);
+  if (full) { await saveAccountPatch(ctx.orgId, text(acct.id), { syncTokens: {}, syncToken: "" }); acct = await requireOwnAccount(ctx); }
   // A sync already running (the first one after connecting, or the worker's) finishes first; then this one runs.
   let result = await syncAccount(ctx.orgId, text(acct.id));
   for (let wait = 0; !result.ran && wait < 120; wait++) { await new Promise(r => setTimeout(r, 250)); result = await syncAccount(ctx.orgId, text(acct.id)); }

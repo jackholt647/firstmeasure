@@ -62,7 +62,6 @@
     google_lsa:{description:"Leads and calls from your Local Services ads",tags:["Leads","Call recordings"]},
     facebook_lead_ads:{description:"Leads from your Facebook and Instagram lead forms",tags:["Leads"]},
     quickbooks:{description:"Keeps your books in step with FirstMate",tags:["Customers","Invoices","Payments","Purchasing"]},
-    social:{description:"You share posts from your device",tags:["Social posts"]},
   };
   const tagList=tags=>(tags||[]).length?`<span class="ic-tags">${tags.map(t=>`<span class="ic-tag">${esc(t)}</span>`).join("")}</span>`:"";
   // The top of every connection screen: back to the list, then the service, its tags and one line on what it does.
@@ -422,18 +421,8 @@
         }
       },()=>leadRows.forEach(r=>r.update("Status unavailable","Import leads","attention")));
       account("Accounting","QuickBooks Online","quickbooks","quickbooks",quickbooksCall,quickbooksView);
-      // Social networks: posting only, shared by hand from the device (social/posts.ts). Planning and sharing posts lives
-      // with the schedule, not here (GP-668); the rows say which networks are covered and that they are for posts.
-      const api=window.PlatformAPI;
-      if(has("apps","crm") && has("crm","views") && api?.publication?.invoke){
-        load(api.publication.invoke(orgId,"social-post.inspect",{scope:"organization",organizationId:orgId},{}),({value})=>{
-          if(value?.delivery!=="manual"||!Array.isArray(value.checks))return;
-          for(const c of value.checks){
-            const provider=["facebook","instagram","threads"].includes(c.channel)?"Meta":["google","youtube"].includes(c.channel)?"Google":"Social networks";
-            row(provider,c.name,SERVICES.social.description,c.channel,null,"social",SERVICES.social.tags).update("Manual");
-          }
-        },()=>{});
-      }
+      // Social networks are not listed: posts are shared by hand from the device (social/posts.ts), so there is nothing
+      // to connect or open here.
       filter();
     }
     let calendarController = null;
@@ -863,7 +852,7 @@
     .cx .cx-progress{height:6px;border-radius:3px;background:#eaecf0;overflow:hidden;margin:-6px 0 14px}
     .cx .cx-progress>span{display:block;height:100%;background:#2e90fa;transition:width .4s}
     .cx .cx-alert{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:0 0 14px;padding:10px 12px;border-radius:10px;font-size:13px;line-height:1.45;background:#eff8ff;color:#175cd3}
-    .cx .cx-alert[data-tone=attention]{background:#fffaeb;color:#93370d}.cx .cx-alert[data-tone=error]{background:#fef3f2;color:#b42318}
+    .cx .cx-alert[data-tone=attention]{background:#f9fafb;color:#475467;border:1px solid #eaecf0}.cx .cx-alert[data-tone=error]{background:#fef3f2;color:#b42318}
     .cx .cx-alert>span{flex:1 1 240px}
     .cx .cx-body>section,.cx .cx-sec{border-top:1px solid var(--ls-line,#eaecf0);padding:16px 0}
     .cx .cx-sec-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}
@@ -871,10 +860,25 @@
     .cx .cx-note:empty{display:none}.cx .cx-note{margin:8px 0 0;font-size:13px;color:#475467}.cx .cx-note.ls-error{color:#b42318}
     .cx .ls-badge[data-tone=syncing]{background:#eff8ff;color:#175cd3;gap:6px}.cx .ls-badge[data-tone=syncing] .ls-spin{width:10px;height:10px;border-width:1.5px}
 
-    .cx.cx .gcal-what{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px}
-    .cx.cx label.gcal-events{display:flex;align-items:center;gap:10px;margin:0;font-size:13px;font-weight:600;color:#344054}
-    .cx.cx label.gcal-events select{width:auto;height:36px;padding:0 32px 0 12px;margin:0}
-    .cx.cx .gcal-what>.ls-meta{flex-basis:100%;margin:4px 0 0}
+    .cx.cx .gcal-what{display:grid;gap:10px}
+    .cx .gcal-row{display:grid;grid-template-columns:80px minmax(0,1fr);align-items:center;gap:10px}
+    .cx .gcal-label{font-size:13px;font-weight:600;color:#344054}
+    .cx .gcal-field{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;min-width:0}
+    .cx.cx .gcal-field select{width:auto;max-width:100%;height:36px;padding:0 32px 0 12px;margin:0}
+    .cx .gcal-hint{margin:-4px 0 0 90px;font-size:12.5px;color:#667085}
+    .cx.cx .gcal-what>.ls-meta{margin:0}
+    @container (max-width:420px){.cx .gcal-row{grid-template-columns:minmax(0,1fr);gap:6px}.cx .gcal-hint{margin-left:0}}
+    .cx .gcal-back{position:relative;width:180px;max-width:100%}
+    .cx.cx input.gcal-back-input{width:100%;height:36px;margin:0;padding:0 34px 0 12px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;font-size:14px;color:#101828}
+    .cx.cx input.gcal-back-input:focus{border-color:#84caff;outline:none;box-shadow:0 0 0 3px #d1e9ff}
+    .cx.cx button.gcal-back-toggle{position:absolute;top:0;right:0;display:grid;place-items:center;width:34px;height:36px;margin:0;padding:0;border:0;background:none;color:#667085;cursor:pointer;font-size:12px}
+    .cx .gcal-back-list{position:absolute;z-index:30;top:calc(100% + 4px);left:0;right:0;min-width:180px;padding:6px;border:1px solid #eaecf0;border-radius:10px;background:#fff;box-shadow:0 12px 24px -4px rgba(16,24,40,.14)}
+    .cx.cx .gcal-back-list button{display:flex;align-items:center;justify-content:space-between;width:100%;margin:0;padding:8px 10px;border:0;border-radius:6px;background:none;font-size:13.5px;color:#344054;text-align:left;cursor:pointer}
+    .cx.cx .gcal-back-list button:hover,.cx.cx .gcal-back-list button.is-active{background:#f2f4f7}
+    .cx.cx .gcal-back-list button[aria-selected=true]{font-weight:650;color:#101828}
+    .cx .gcal-back-list hr{margin:4px 2px;border:0;border-top:1px solid #eaecf0}
+    .cx .gcal-back-list p{margin:0;padding:6px 10px 4px;font-size:12px;color:#98a2b3}
+    .cx.cx .ls-btn.gcal-resync{height:36px}
     .cx .gcal-board{position:relative;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin:0 0 12px}
     .cx .gcal-col{display:flex;flex-direction:column;min-width:0;min-height:120px;border:1px solid #eaecf0;border-radius:12px;background:#f9fafb;transition:border-color .15s,background .15s}
     .cx .gcal-col.is-over{border-color:#2e90fa;background:#eff8ff}
@@ -928,9 +932,9 @@
   // planned actions, Other events). Drag a chip to another column, or tap it and choose, to move it.
   const CALENDAR_COLORS=["#2563eb","#16a34a","#db2777","#f97316","#7c3aed","#0891b2","#ca8a04","#64748b"];
   function mountGoogleCalendar(host,{orgId}){
-    let state=null,disposed=false,samples=[],sampleCalendars=[],editing=null,timer=0,draft=null,menu=null,dragging=false,saving=false;
+    let state=null,disposed=false,samples=[],sampleCalendars=[],editing=null,timer=0,draft=null,menu=null,dragging=false,saving=false,pastDraft=null,resync=false,backOpen=false;
     const panel=connectionPanel(host,{mark:serviceMark("calendar"),title:"Google Calendar",
-      about:"Your FirstMate schedule in your Google Calendar, both ways. Events go into calendars FirstMate makes in your Google account, a week back to a year ahead, each with its project, customer and people. A change to the title, time or notes in Google comes back here with the same checks as a change made in FirstMate, and an event you add to one of those calendars comes onto your schedule. FirstMate never sees your other calendars."});
+      about:"Your FirstMate schedule in your Google Calendar, both ways. Events go into calendars FirstMate makes in your Google account, from as far back as you choose (30 days to start) to a year ahead, each with its project, customer and people. A change to the title, time or notes in Google comes back here with the same checks as a change made in FirstMate, and an event you add to one of those calendars comes onto your schedule. FirstMate never sees your other calendars."});
     const status=(m,e)=>panel.note(m,e);
     const body=panel.body;
     const ago=v=>{if(!v)return"not yet";const s=Math.round((Date.now()-Date.parse(v))/1000);return s<60?"just now":s<3600?`${Math.round(s/60)} min ago`:s<86400?`${Math.round(s/3600)} h ago`:new Date(v).toLocaleString();};
@@ -940,6 +944,19 @@
     const userNotes=d=>{const t=String(d||""),i=t.indexOf("──────── FirstMate ────────");return(i>=0?t.slice(0,i):t).trim();};
     const act=async(button,label,work)=>{const done=busyButton(button,label);status("");try{await work();}catch(error){status(error.message,true);}finally{done();}};
     const openGoogle=url=>{const w=window.open(url,"fm-google-calendar","width=520,height=680");if(!w)location.assign(url);};
+    // How far back: a field you can type in ("45 days", "3 months", "forever") or pick from, saved as days or "all".
+    const BACK_OPTIONS=[7,30,90,182,365,730,"all"];
+    const backLabel=v=>v==="all"?"Forever":v===0?"Today only":v===182?"6 months":v%365===0?`${v/365} ${v===365?"year":"years"}`:`${v} ${v===1?"day":"days"}`;
+    const parseBack=t=>{
+      t=String(t||"").trim().toLowerCase();if(!t)return null;
+      if(/^(forever|all|all time|everything|always|∞)$/.test(t))return"all";
+      if(/^today( only)?$/.test(t))return 0;
+      const m=t.match(/^(\d+(?:\.\d+)?)\s*(d|days?|w|wks?|weeks?|m|mos?|months?|y|yrs?|years?)?$/);if(!m)return null;
+      const n=Number(m[1]),u=(m[2]||"d")[0],days=Math.round(n*(u==="w"?7:u==="m"?30.4:u==="y"?365:1));
+      return days>36500?"all":days;
+    };
+    const pastDays=()=>pastDraft??state?.account?.pastDays??30;
+    const backPicker=v=>`<div class="gcal-back" data-gcal-back><input class="gcal-back-input" data-gcal-back-input role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="gcal-back-list" aria-labelledby="gcal-back-label" value="${esc(backLabel(v))}" autocomplete="off" spellcheck="false"><button type="button" class="gcal-back-toggle" data-gcal-back-toggle tabindex="-1" aria-label="Show choices"><i class="fas fa-chevron-down" aria-hidden="true"></i></button></div>`;
     const info=text=>`<button type="button" class="cx-info" data-fm-tooltip="${esc(text)}" aria-label="${esc(text)}"><i class="fas fa-circle-info" aria-hidden="true"></i></button>`;
     const layout=()=>draft||state?.layout||{calendars:[],assign:{}};
     const groups=()=>state?.groups||[];
@@ -1030,27 +1047,72 @@
     function header(){
       const a=state?.account,configured=!!state?.configured?.oauth;
       if(!a){
-        panel.set({status:["off","Not connected"],meta:esc(SERVICES.google_calendar.description),progress:null,
-          alert:configured?null:{tone:"attention",html:`<span>Signing in with Google isn't set up on this server yet${state?.samplesAllowed?". A sample calendar shows how the sync works.":"."}</span>`},
+        panel.set({status:["off","Not connected"],meta:configured?esc(SERVICES.google_calendar.description):`Signing in with Google isn't set up on this server yet${state?.samplesAllowed?"; a sample calendar shows how the sync works":""}`,progress:null,
+          alert:null,
           actions:`${configured?`<button type="button" class="ls-btn primary" data-gcal-connect><i class="fa-brands fa-google" aria-hidden="true"></i>Sign in with Google</button>`:""}${state?.samplesAllowed?`<button type="button" class="ls-btn${configured?"":" primary"}" data-gcal-sample>Try a sample calendar</button>`:""}`});
         return;
       }
       const c=a.counts||{},sync=a.syncing,first=!a.lastSyncAt&&a.enabled&&a.status==="active",signInLost=/sign-in expired|Reconnect/i.test(a.lastError||"");
       const tone=a.status==="authorizing"?["attention","Waiting for Google sign-in"]:!a.enabled?["off","Paused"]:sync?["syncing",sync.total?`Syncing ${sync.done} of ${sync.total}`:"Syncing",true]:first?["syncing","Starting",true]:a.lastError?["attention","Needs attention"]:["connected","Up to date"];
       const linked=Number(c.linked||0);
-      const meta=[a.mode==="sample"?"Sample calendar (development)":a.googleEmail?esc(a.googleEmail):"",a.lastSyncAt?`${linked} ${linked===1?"event":"events"} in Google`:"",a.lastSyncAt&&c.in?`${esc(c.in)} ${Number(c.in)===1?"change":"changes"} from Google`:"",a.lastSyncAt&&!sync?`synced ${esc(ago(a.lastSyncAt))}`:""].filter(Boolean).join(" · ");
+      const meta=[a.mode==="sample"?"Sample calendar (development)":a.googleEmail?esc(a.googleEmail):"",first?"making your calendars in Google":"",a.lastSyncAt?`${linked} ${linked===1?"event":"events"} in Google`:"",a.lastSyncAt&&c.in?`${esc(c.in)} ${Number(c.in)===1?"change":"changes"} from Google`:"",a.lastSyncAt&&!sync?`synced ${esc(ago(a.lastSyncAt))}`:""].filter(Boolean).join(" · ");
       let alert=null;
       if(a.lastError)alert={tone:"error",html:`<span>${esc(a.lastError)}</span>`};
-      else if(first)alert={tone:"",html:"<span>Making your calendars in Google and adding the events already on your schedule. This can take a minute.</span>"};
-      else if(a.lastSyncAt&&!sync&&linked===0&&a.events!=="all"&&Number(c.elsewhere)>0&&state?.canSyncAll)alert={tone:"attention",html:`<span>You aren't on any events from a week ago to a year ahead, so nothing went to Google. ${esc(c.elsewhere)} ${Number(c.elsewhere)===1?"event":"events"} on the schedule would go with every event you can see.</span><button type="button" class="ls-btn" data-gcal-all>Send every event I can see</button>`};
       panel.set({status:tone,meta,progress:sync||null,alert,
         actions:`${a.status==="authorizing"?`<button type="button" class="ls-btn primary" data-gcal-reauth>Sign in with Google</button>`:a.enabled?`<button type="button" class="ls-btn" data-gcal-sync${sync||first?" disabled":""}>Sync now</button><button type="button" class="ls-btn" data-gcal-pause>Pause</button>`:`<button type="button" class="ls-btn primary" data-gcal-resume>Resume</button>`}${a.mode==="google"&&a.status!=="authorizing"&&signInLost?`<button type="button" class="ls-btn primary" data-gcal-reauth>Sign in again</button>`:""}<button type="button" class="ls-btn danger" data-gcal-remove>Disconnect</button>`});
+    }
+    function wireBack(account,patch){
+      const box=host.querySelector("[data-gcal-back]");if(!box)return;
+      const input=box.querySelector("input"),toggle=box.querySelector("[data-gcal-back-toggle]");
+      let list=null,active=-1,typed=false;
+      const current=()=>pastDays();
+      const options=()=>{
+        const t=input.value.trim().toLowerCase(),guess=typed?parseBack(t):null;
+        const base=BACK_OPTIONS.filter(v=>!typed||!t||backLabel(v).toLowerCase().includes(t)||String(v)===t);
+        return guess!==null&&!base.includes(guess)?[guess,...base]:base.length?base:BACK_OPTIONS;
+      };
+      const close=()=>{list?.remove();list=null;active=-1;backOpen=false;input.setAttribute("aria-expanded","false");};
+      const draw=()=>{
+        if(!list){list=document.createElement("div");list.className="gcal-back-list";list.id="gcal-back-list";list.setAttribute("role","listbox");box.append(list);}
+        backOpen=true;input.setAttribute("aria-expanded","true");
+        const opts=options(),now=current();
+        list.innerHTML=opts.map((v,i)=>`${v==="all"&&i>0?"<hr>":""}<button type="button" role="option" data-v="${v}" aria-selected="${v===now}"${i===active?' class="is-active"':""}><span>${esc(backLabel(v))}</span>${v===now?'<i class="fas fa-check" aria-hidden="true"></i>':""}</button>`).join("")+`<p>Or type a number of days, weeks, months or years</p>`;
+        list.querySelectorAll("[data-v]").forEach(b=>{b.onmousedown=e=>e.preventDefault();b.onclick=()=>choose(b.dataset.v==="all"?"all":Number(b.dataset.v));});
+      };
+      const choose=async v=>{
+        close();typed=false;
+        if(v===null){input.value=backLabel(current());status("Type a number of days, weeks, months or years, or Forever.",true);return;}
+        input.value=backLabel(v);status("");
+        const before=current();if(v===before)return;
+        const wider=v==="all"?before!=="all":before!=="all"&&v>before;
+        if(!account){pastDraft=v;return;}
+        saving=true;
+        try{await patch({pastDays:v});pastDraft=null;resync=resync||wider;}catch(error){input.value=backLabel(before);status(error.message,true);}
+        finally{saving=false;}
+        await load();
+      };
+      input.addEventListener("focus",()=>{input.select();typed=false;draw();});
+      input.addEventListener("click",()=>{if(!list)draw();});
+      input.addEventListener("input",()=>{typed=true;active=-1;draw();});
+      input.addEventListener("keydown",e=>{
+        const opts=options();
+        if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();if(!list)draw();active=(active+(e.key==="ArrowDown"?1:-1)+opts.length)%opts.length;draw();}
+        else if(e.key==="Enter"){e.preventDefault();choose(active>=0?opts[active]:typed?parseBack(input.value):current());input.blur();}
+        else if(e.key==="Escape"){input.value=backLabel(current());typed=false;close();input.blur();}
+      });
+      input.addEventListener("blur",()=>{if(!list&&!typed)return;const v=typed?parseBack(input.value):current();if(typed)choose(v);else close();});
+      toggle.addEventListener("mousedown",e=>e.preventDefault());
+      toggle.addEventListener("click",()=>{if(list){close();}else{input.focus();}});
     }
     const render=()=>{
       if(disposed||!host.isConnected)return;
       closeMenu();header();
       const a=state?.account;
-      body.innerHTML=`<section class="cx-sec gcal-what"><label class="gcal-events"><span>Send</span><select data-gcal-events><option value="mine"${a?.events!=="all"?" selected":""}>Events I'm on</option>${state?.canSyncAll?`<option value="all"${a?.events==="all"?" selected":""}>Every event I can see</option>`:""}</select></label>${info("Events I'm on: events you're assigned to, directly or through a group you're in, and actions you planned. Every event I can see: the whole schedule you can see in FirstMate.")}
+      const c=a?.counts||{},none=a?.lastSyncAt&&!a.syncing&&Number(c.linked||0)===0&&a.events!=="all"&&Number(c.elsewhere)>0&&state?.canSyncAll;
+      body.innerHTML=`<section class="cx-sec gcal-what">
+          <div class="gcal-row"><span class="gcal-label" id="gcal-send-label">Send</span><div class="gcal-field"><select data-gcal-events aria-labelledby="gcal-send-label"><option value="mine"${a?.events!=="all"?" selected":""}>Events I'm on</option>${state?.canSyncAll?`<option value="all"${a?.events==="all"?" selected":""}>Every event I can see</option>`:""}</select>${info("Events I'm on: events you're assigned to, directly or through a group you're in, and actions you planned. Every event I can see: the whole schedule you can see in FirstMate.")}</div></div>
+          ${none?`<p class="gcal-hint">You're on none of the events in this window. ${esc(c.elsewhere)} would go with Every event I can see.</p>`:""}
+          <div class="gcal-row"><span class="gcal-label" id="gcal-back-label">Go back</span><div class="gcal-field">${backPicker(pastDays())}${info("How far back events go to Google. Everything from then to a year ahead stays in step. Events that fall out of the window stay in Google as they were.")}<button type="button" class="ls-btn gcal-resync" data-gcal-resync${resync?"":" hidden"}><i class="fas fa-rotate" aria-hidden="true"></i>Resync</button></div></div>
           ${state?.canEdit===false?`<p class="ls-meta">You can't change the schedule, so changes made in Google are undone and events added there stay in Google.</p>`:""}</section>
         <section class="cx-sec"><div class="cx-sec-head"><h3>Calendars ${info("Each column is a calendar in your Google account, named after your company, which you can show, hide and colour there. Drag an event type to the calendar it belongs in, or to Not in Google to leave it out. Click a calendar's name to rename it.")}</h3></div><div data-gcal-board></div></section>
         ${(a?.notices||[]).length?`<section class="cx-sec"><div class="cx-sec-head"><h3>Recent notes</h3></div>${a.notices.slice().reverse().map(n=>`<p class="ls-meta">${esc(ago(n.at))}: ${esc(n.message)}</p>`).join("")}</section>`:""}
@@ -1060,15 +1122,16 @@
       renderBoard();
       const q=s=>host.querySelector(s);
       const patch=b=>calendarCall(orgId,"PATCH","",{...b,expectedRevision:a?.revision});
-      const chosen=()=>({events:q("[data-gcal-events]")?.value||"mine",...(draft||state?.layout?{layout:layout()}:{})});
+      const chosen=()=>({events:q("[data-gcal-events]")?.value||"mine",...(pastDraft!==null?{pastDays:pastDraft}:{}),...(draft||state?.layout?{layout:layout()}:{})});
       q("[data-gcal-connect]")?.addEventListener("click",e=>act(e.currentTarget,"Opening Google…",async()=>{const r=await calendarCall(orgId,"POST","",{mode:"google",...chosen()});draft=null;await load();if(r.authorizeUrl)openGoogle(r.authorizeUrl);}));
       q("[data-gcal-sample]")?.addEventListener("click",e=>act(e.currentTarget,"Connecting…",async()=>{await calendarCall(orgId,"POST","",{mode:"sample",...chosen()});draft=null;await load();}));
       q("[data-gcal-reauth]")?.addEventListener("click",e=>act(e.currentTarget,"Opening Google…",async()=>{openGoogle((await calendarCall(orgId,"POST","/authorize",{})).url);}));
       q("[data-gcal-sync]")?.addEventListener("click",e=>act(e.currentTarget,"Syncing…",async()=>{const pending=calendarCall(orgId,"POST","/sync",{});setTimeout(load,800);await pending;await load();}));
       q("[data-gcal-pause]")?.addEventListener("click",e=>act(e.currentTarget,"Pausing…",async()=>{await patch({enabled:false});await load();}));
       q("[data-gcal-resume]")?.addEventListener("click",e=>act(e.currentTarget,"Resuming…",async()=>{await patch({enabled:true});await load();}));
-      q("[data-gcal-all]")?.addEventListener("click",e=>act(e.currentTarget,"Sending…",async()=>{await patch({events:"all"});await load();}));
       if(a)q("[data-gcal-events]")?.addEventListener("change",e=>act(null,"",async()=>{await patch({events:e.target.value});await load();}));
+      wireBack(a,patch);
+      q("[data-gcal-resync]")?.addEventListener("click",e=>act(e.currentTarget,"Resyncing…",async()=>{const pending=calendarCall(orgId,"POST","/sync",{full:true});setTimeout(load,800);await pending;resync=false;await load();}));
       q("[data-gcal-remove]")?.addEventListener("click",e=>act(e.currentTarget,"Disconnecting…",async()=>{
         const ok=await (window.PlatformUI?.confirm?window.PlatformUI.confirm("Stop syncing with Google Calendar? Your FirstMate schedule stays as it is. The calendars stay in your Google account until you delete them there.",{title:"Disconnect Google Calendar",okLabel:"Disconnect"}):Promise.resolve(window.confirm("Stop syncing with Google Calendar?")));
         if(!ok)return;await calendarCall(orgId,"DELETE","");editing=null;draft=null;await load();}));
@@ -1093,7 +1156,7 @@
       try{state=await calendarCall(orgId,"GET","");const sample=state.account?.mode==="sample"?await calendarCall(orgId,"GET","/sample/events"):{events:[],calendars:[]};samples=sample.events||[];sampleCalendars=sample.calendars||[];}
       catch(error){state=state||{};status(error.message,true);}
       // A poll never redraws under someone typing, dragging or choosing; the header still follows the sync.
-      const busy=editing||dragging||menu||saving||draft||host.querySelector("input:focus,select:focus,textarea:focus");
+      const busy=editing||dragging||menu||saving||draft||backOpen||host.querySelector("input:focus,select:focus,textarea:focus");
       if(!busy)render();else header();
       schedule();
     }

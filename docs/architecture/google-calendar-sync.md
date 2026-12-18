@@ -20,7 +20,7 @@ writers.
 - **Straight away.** Connecting (the sign-in completing, or a sample) starts the first sync at once in the background
   (`syncSoon`, pass after pass until nothing is left), and so does a settings change. While a sync runs the account
   carries `syncing: { since, done, total }`; Settings shows it as a progress bar and refreshes every two seconds.
-- **Out.** Every event in range (a week back to a year ahead) that the person is on (directly, through
+- **Out.** Every event in range (from the person's look-back, `pastDays`, to a year ahead) that the person is on (directly, through
   `assigned_user_ids`, or through an active group they are a member of) is written as a Google event that wraps ours:
   the title, time and notes (`description`/`notes`) are the editable part; the location is the project's address; the
   description adds, below a `──────── FirstMate ────────` line, the project, customer, type, people, equipment, the
@@ -129,3 +129,12 @@ repeating events, changing who is on an event from Google, a "put it back" for e
 reading a person's other Google calendars as busy time for appointment slots.
 
 Run `tests/google-calendar.test.ts` for changes here.
+
+## How far back
+
+Each connection keeps `pastDays`: a number of days (30 by default) or `"all"` (from 2000). The window starts at
+midnight UTC that many days back. Settings shows it as a field you type in ("45 days", "3 months", "forever") or
+pick from. A wider window sends our older events on the next sync on its own; events made in Google before the
+window was widened come in only with a full resync (`POST /sync` with `{ full: true }`), which drops the sync tokens
+and reads every calendar from the start of the window. Settings offers Resync after a widening. Narrowing removes
+nothing from Google: events that fall out of the window stay there as they were.
