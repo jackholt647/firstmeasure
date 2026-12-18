@@ -63,6 +63,9 @@
     facebook_lead_ads:{description:"Leads from your Facebook and Instagram lead forms",tags:["Leads"]},
     quickbooks:{description:"Keeps your books in step with FirstMate",tags:["Customers","Invoices","Payments","Purchasing"]},
     social:{description:"You share posts from your device",tags:["Social posts"]},
+    facebook:{description:"FirstMate posts to your Facebook Page",tags:["Social posts","Leads"]},
+    instagram:{description:"FirstMate posts to the Instagram account linked to your Page",tags:["Social posts"]},
+    threads:{description:"FirstMate posts to your Threads profile",tags:["Social posts"]},
   };
   const tagList=tags=>(tags||[]).length?`<span class="ic-tags">${tags.map(t=>`<span class="ic-tag">${esc(t)}</span>`).join("")}</span>`:"";
   // The top of every connection screen: back to the list, then the service, its tags and one line on what it does.
@@ -986,7 +989,7 @@
   const STATUS_LABEL={connected:"Connected",attention:"Needs attention",available:"Not set up",off:"Off"};
   const ITEM_LABEL={active:"Importing",paused:"Paused",attention:"Needs attention",setup:"Finish setup"};
   const badge=(tone,label)=>`<span class="ls-badge" data-tone="${esc(tone)}">${esc(label)}</span>`;
-  const mark=s=>s.setup==="google_ads"?serviceMark("ads"):s.id==="facebook_lead_ads"?serviceMark("facebook"):`<span class="ls-mark"${s.color?` style="--ls-brand:${esc(s.color)}"`:""} aria-hidden="true"><i class="${esc(s.icon||"fa-solid fa-inbox")}"></i></span>`;
+  const mark=s=>s.setup==="google_ads"?serviceMark("ads"):(s.id==="facebook_lead_ads"||s.setup==="meta_lead_ads")?serviceMark("facebook"):`<span class="ls-mark"${s.color?` style="--ls-brand:${esc(s.color)}"`:""} aria-hidden="true"><i class="${esc(s.icon||"fa-solid fa-inbox")}"></i></span>`;
   const sourceBadge=s=>s.status==="available"?"":badge(s.status,s.status==="off"?`Needs ${s.requires.filter(r=>!r.on).map(r=>r.label).join(" and ")}`:s.status==="connected"&&s.items.length>1?`${s.items.length} connected`:STATUS_LABEL[s.status]||s.status);
   const offNote=s=>`Needs ${s.requires.filter(r=>!r.on).map(r=>r.label).join(" and ")}, which ${s.requires.filter(r=>!r.on).length>1?"are":"is"} off for your company.`;
   const ago=v=>{if(!v)return"never";const m=Math.round((Date.now()-Date.parse(v))/60000);return m<1?"just now":m<60?`${m} min ago`:new Date(v).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});};
@@ -1485,6 +1488,82 @@
     const response=await fetch(`/v1/integrations/organizations/${enc(orgId)}/google-ads${path}`,{method,credentials:"same-origin",headers:{...(body!==undefined?{"Content-Type":"application/json"}:{}),...(method!=="GET"?{"X-CSRF-Token":csrfToken()}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
     const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.message||"Could not complete this request.");return result;
   }
+  // Meta (integrations/meta/; docs/architecture/meta-connections.md): one Facebook Page per organization, with the
+  // Instagram professional account linked to it and its lead forms, and one Threads profile on its own sign-in.
+  async function metaCall(orgId,method,path,body){
+    const response=await fetch(`/v1/integrations/organizations/${enc(orgId)}/meta${path}`,{method,credentials:"same-origin",headers:{...(body!==undefined?{"Content-Type":"application/json"}:{}),...(method!=="GET"?{"X-CSRF-Token":csrfToken()}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
+    const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.message||"Could not complete this request.");return result;
+  }
+  const openMeta=(url,name)=>{const w=window.open(url,name,"width=600,height=720");if(!w)location.assign(url);};
+  function mountMeta(host,{orgId,threads=false}){
+    const panel=threads
+      ?connectionPanel(host,{mark:serviceMark("threads"),title:"Threads",about:"FirstMate posts to your company's Threads profile when you share or schedule a post: text, photos and a video. Posts you plan for networks that are not connected stay yours to share from your device."})
+      :connectionPanel(host,{mark:serviceMark("facebook"),title:"Facebook and Instagram",about:"Sign in with Facebook and choose your company Page. FirstMate posts to the Page, and to the Instagram professional account linked to it, when you share or schedule a post. The same sign-in can bring the Page's lead form submissions in as leads. FirstMate never posts anything you did not share or schedule."});
+    const body=panel.body,note=(m,e)=>panel.note(m,e);
+    let state=null,disposed=false,choosing=false;
+    const act=async(button,label,work)=>{const done=busyButton(button,label);note("");try{await work();}catch(error){note(error.message,true);}finally{done();}};
+    const confirmAsk=(message,title,okLabel)=>window.PlatformUI?.confirm?window.PlatformUI.confirm(message,{title,okLabel}):Promise.resolve(window.confirm(message));
+    const renderThreads=()=>{
+      const t=state?.threads,configured=!!state?.configured?.threads;
+      if(!t){
+        panel.set({status:["off","Not connected"],meta:esc(SERVICES.threads.description),progress:null,
+          alert:configured?null:{tone:"attention",html:"<span>Signing in to Threads isn't set up on this server yet. Posts to Threads stay manual.</span>"},
+          actions:configured?`<button type="button" class="ls-btn primary" data-meta-threads-connect>Connect Threads</button>`:""});
+        body.innerHTML="";return;
+      }
+      const tone=t.status==="connected"?["connected","Posting"]:t.status==="reconnect"?["attention","Reconnect"]:["attention","Waiting for Threads sign-in"];
+      panel.set({status:tone,progress:null,meta:t.username?`Posting as @${esc(t.username)}`:"Threads profile",
+        alert:t.lastError?{tone:"error",html:`<span>${esc(t.lastError)}</span>`}:null,
+        actions:`${t.status!=="connected"?`<button type="button" class="ls-btn primary" data-meta-threads-connect>${t.status==="reconnect"?"Sign in again":"Sign in to Threads"}</button>`:""}<button type="button" class="ls-btn danger" data-meta-threads-remove>Disconnect</button>`});
+      body.innerHTML="";
+    };
+    const pageChooser=a=>`<form class="ls-fields" data-meta-pages style="display:grid;gap:8px">${a.pages.length?a.pages.map(p=>`<label class="ls-check"><input type="radio" name="page" value="${esc(p.id)}"${p.id===a.pageId?" checked":""}><span><strong>${esc(p.name)}</strong>${p.instagram?` · Instagram @${esc(p.instagram.username)}`:" · no Instagram account linked"}</span></label>`).join(""):`<p class="ls-meta">You didn't allow FirstMate to use any Page. Sign in again and choose your company Page.</p>`}
+      ${a.pages.length?`<div class="ls-actions"><button type="submit" class="ls-btn primary">Post as this Page</button>${a.pageId?`<button type="button" class="ls-btn quiet" data-meta-cancel>Cancel</button>`:""}</div>`:""}</form>`;
+    const renderMeta=()=>{
+      const a=state?.account,configured=!!state?.configured?.meta;
+      if(!a){
+        panel.set({status:["off","Not connected"],meta:esc(SERVICES.facebook.description),progress:null,
+          alert:configured?null:{tone:"attention",html:"<span>Signing in with Facebook isn't set up on this server yet. Posts to Facebook and Instagram stay manual.</span>"},
+          actions:configured?`<button type="button" class="ls-btn primary" data-meta-connect><i class="fa-brands fa-facebook" aria-hidden="true"></i>Connect with Facebook</button>`:""});
+        body.innerHTML="";return;
+      }
+      const tone=a.status==="connected"?["connected","Posting"]:a.status==="reconnect"?["attention","Reconnect"]:a.status==="authorizing"?["attention","Waiting for Facebook sign-in"]:["attention","Choose a Page"];
+      const meta=a.status==="connected"?[`Posting as ${esc(a.pageName)}`,a.instagramUsername?`Instagram @${esc(a.instagramUsername)}`:"",a.leads?"importing lead forms":""].filter(Boolean).join(" · "):esc(SERVICES.facebook.description);
+      panel.set({status:tone,progress:null,meta,
+        alert:a.lastError?{tone:"error",html:`<span>${esc(a.lastError)}</span>`}:null,
+        actions:`${a.status==="authorizing"||a.status==="reconnect"?`<button type="button" class="ls-btn primary" data-meta-reauth>${a.status==="reconnect"?"Sign in again":"Sign in with Facebook"}</button>`:""}${a.status==="connected"&&a.pages.length>1&&!choosing?`<button type="button" class="ls-btn" data-meta-change>Change Page</button>`:""}<button type="button" class="ls-btn danger" data-meta-remove>Disconnect</button>`});
+      if(a.status==="authorizing"){body.innerHTML="";return;}
+      const pick=a.status==="choose_page"||choosing;
+      body.innerHTML=`${pick?`<section class="cx-sec"><div class="cx-sec-head"><h3>Your company Page</h3></div>${pageChooser(a)}</section>`:""}
+        ${a.status==="connected"&&!pick?`<section class="cx-sec"><div class="cx-sec-head"><h3>Instagram</h3></div><p class="ls-meta">${a.instagramUsername?`Posts you share to Instagram go to @${esc(a.instagramUsername)}, the professional account linked to ${esc(a.pageName)}.`:`${esc(a.pageName)} has no Instagram professional account linked. Link one in the Page's settings on Facebook, then sign in again here.`}</p></section>
+        <section class="cx-sec"><div class="cx-sec-head"><h3>Lead ads</h3></div><label class="ls-check"><input type="checkbox" role="switch" data-meta-leads${a.leads?" checked":""}><span>Bring ${esc(a.pageName)}'s lead form submissions in as leads</span></label><p class="ls-meta">Each submission becomes a new lead in your pipeline, from Facebook or Instagram lead ads.</p></section>`:""}`;
+    };
+    const render=()=>{
+      if(disposed||!host.isConnected)return;
+      threads?renderThreads():renderMeta();
+      const q=sel=>host.querySelector(sel);
+      q("[data-meta-connect]")?.addEventListener("click",e=>act(e.currentTarget,"Opening Facebook…",async()=>{const r=await metaCall(orgId,"POST","",{});await load();if(r.authorizeUrl)openMeta(r.authorizeUrl,"fm-meta");}));
+      q("[data-meta-reauth]")?.addEventListener("click",e=>act(e.currentTarget,"Opening Facebook…",async()=>{openMeta((await metaCall(orgId,"POST","/authorize",{})).url,"fm-meta");}));
+      q("[data-meta-change]")?.addEventListener("click",()=>{choosing=true;render();});
+      q("[data-meta-cancel]")?.addEventListener("click",()=>{choosing=false;render();});
+      const form=q("[data-meta-pages]");
+      if(form)form.onsubmit=ev=>{ev.preventDefault();const pageId=form.querySelector("[name=page]:checked")?.value;if(!pageId){note("Choose a Page.",true);return;}
+        act(form.querySelector("[type=submit]"),"Saving…",async()=>{await metaCall(orgId,"PATCH","",{pageId,expectedRevision:state.account.revision});choosing=false;await load();note("Saved. FirstMate posts as this Page.");});};
+      q("[data-meta-leads]")?.addEventListener("change",e=>act(null,"",async()=>{try{await metaCall(orgId,"PATCH","",{leads:e.target.checked,expectedRevision:state.account.revision});}finally{await load();}}));
+      q("[data-meta-remove]")?.addEventListener("click",e=>act(e.currentTarget,"Disconnecting…",async()=>{
+        if(!await confirmAsk("Stop posting to Facebook and Instagram, and stop importing lead forms? Posts already published stay on Facebook and Instagram.","Disconnect Facebook","Disconnect"))return;
+        await metaCall(orgId,"DELETE","");choosing=false;await load();}));
+      q("[data-meta-threads-connect]")?.addEventListener("click",e=>act(e.currentTarget,"Opening Threads…",async()=>{const r=await metaCall(orgId,"POST","/threads",{});await load();if(r.authorizeUrl)openMeta(r.authorizeUrl,"fm-threads");}));
+      q("[data-meta-threads-remove]")?.addEventListener("click",e=>act(e.currentTarget,"Disconnecting…",async()=>{
+        if(!await confirmAsk("Stop posting to Threads? Posts already published stay on Threads.","Disconnect Threads","Disconnect"))return;
+        await metaCall(orgId,"DELETE","/threads");await load();}));
+    };
+    async function load(){try{state=await metaCall(orgId,"GET","");}catch(error){state=state||{configured:{}};note(error.message,true);}render();}
+    const onMessage=e=>{if(e.origin===location.origin&&/^fm-app-(meta|threads)-/.test(String(e.data?.type||"")))load();};
+    window.addEventListener("message",onMessage);
+    body.innerHTML='<p class="ls-meta">Loading…</p>';load();
+    return {destroy(){disposed=true;window.removeEventListener("message",onMessage);},refresh:load};
+  }
   const adsId=v=>String(v||"").replace(/(\d{3})(\d{3})(\d{4})/,"$1-$2-$3");
   /** The state of a Google Ads connection in a word or two, for its row in Connections and its panel header. */
   function adsState(c){
@@ -1586,6 +1665,24 @@
     return {destroy(){disposed=true;poll?.stop?.();window.removeEventListener("message",onMessage);},refresh:load};
   }
   const LEAD_SETUPS={
+    // Facebook and Instagram lead ads on the organization's Meta sign-in: the Page chosen there, and a switch.
+    meta_lead_ads:{mount(body,ctx){
+      const {orgId,status}=ctx;let disposed=false,state=null;
+      const render=()=>{
+        if(disposed||!body.isConnected)return;
+        const a=state?.account,configured=!!state?.configured?.meta;
+        body.innerHTML=!a?`<p class="ls-meta">${configured?"Sign in with Facebook and choose your company Page. Its lead form submissions then come in as leads.":"Signing in with Facebook isn't set up on this server yet."}</p>${configured?`<div class="ls-actions"><button type="button" class="ls-btn primary" data-ml-connect><i class="fa-brands fa-facebook" aria-hidden="true"></i>Connect with Facebook</button></div>`:""}`
+          :a.status!=="connected"?`<p class="ls-meta">Finish connecting Facebook in Settings › Connections, then choose your company Page.</p>`
+          :`<label class="ls-check"><input type="checkbox" role="switch" data-ml-leads${a.leads?" checked":""}><span>Bring ${esc(a.pageName)}'s lead form submissions in as leads</span></label><p class="ls-meta">Uses your Facebook connection (${esc(a.pageName)}). Change the Page in Settings › Connections.</p>`;
+        body.querySelector("[data-ml-connect]")?.addEventListener("click",async e=>{const done=busyButton(e.currentTarget,"Opening Facebook…");try{const r=await metaCall(orgId,"POST","",{});if(r.authorizeUrl)openMeta(r.authorizeUrl,"fm-meta");await load();}catch(error){status(error.message,true);}finally{done();}});
+        body.querySelector("[data-ml-leads]")?.addEventListener("change",async e=>{try{await metaCall(orgId,"PATCH","",{leads:e.target.checked,expectedRevision:a.revision});ctx.changed();}catch(error){status(error.message,true);}await load();});
+      };
+      async function load(){try{state=await metaCall(orgId,"GET","");}catch(error){state={configured:{}};status(error.message,true);}render();}
+      const onMessage=e=>{if(e.origin===location.origin&&/^fm-app-meta-/.test(String(e.data?.type||"")))load().then(()=>ctx.changed());};
+      window.addEventListener("message",onMessage);
+      body.innerHTML='<p class="ls-meta">Loading…</p>';load();
+      return {destroy(){disposed=true;window.removeEventListener("message",onMessage);},refresh:load};
+    }},
     // The branch's unique lead inbox (email/lead-import): any provider that emails leads sends them here.
     email_inbox:{mount(body,ctx){
       const {orgId,branchId,status}=ctx;let disposed=false,settings=null;
@@ -1835,6 +1932,10 @@
   }
   SOCIAL_PANELS.set("google",mountGoogleSocial);
   SOCIAL_PANELS.set("youtube",mountGoogleSocial);
+  // Facebook and Instagram share one Meta connection (a Page and its Instagram account); Threads signs in on its own.
+  SOCIAL_PANELS.set("facebook",(host,{orgId})=>mountMeta(host,{orgId}));
+  SOCIAL_PANELS.set("instagram",(host,{orgId})=>mountMeta(host,{orgId}));
+  SOCIAL_PANELS.set("threads",(host,{orgId})=>mountMeta(host,{orgId,threads:true}));
   // ── One connection on its own: the widget connections.connection (platform-widgets/connection-widgets.js) ─────────
   // `connection` is google_calendar, quickbooks, google_ads, a lead source with a connection of its own
   // (facebook_lead_ads) or the id of a connection made with the assistant. Settings opens a connection through the widget

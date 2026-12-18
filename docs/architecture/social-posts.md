@@ -167,9 +167,25 @@ What each needs before it posts for real (12/18):
 - **TikTok.** The person's TikTok account must be added as a sandbox target user on dev. On production the app needs
   TikTok's review, and its audit for public posts.
 
+## Facebook, Instagram and Threads
+
+`social/publishers/facebook.ts`, `instagram.ts` and `threads.ts` load
+`integrations/meta/publishers.ts`, which posts to the organization's Facebook Page, the
+Instagram professional account linked to it and its Threads profile. The connections,
+sign-in, lead ads and Meta's own callbacks are in [Meta connections](meta-connections.md).
+Their panels are `social_facebook`, `social_instagram` and `social_threads` (the first two
+share one Meta connection).
+
+## Posting from the flow
+
+The social post widget reads `connections` from its inspect report. With a connected network
+selected, Post now calls `social-post.publish` first and then offers the device share sheet
+for the networks left (manual or refused); Schedule says which networks FirstMate will post
+and which come back as a to-do.
+
 ## Verification
 
-Run the social-post, social-accounts, google-social, connection-services-browser, social-post-browser, crm-scheduled-actions and agentic-flow-editor-browser
+Run the social-post, social-accounts, google-social, meta-connections, connection-services-browser, social-post-browser, crm-scheduled-actions and agentic-flow-editor-browser
 tests in public/v1 with node --import tsx --test and the social post case in
 tests/agentic-flow-browser.test.mjs at the repository root. Browser tests stub the
 destination and never make a real social post.

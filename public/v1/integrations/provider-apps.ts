@@ -6,6 +6,7 @@ import { db, read, save, now } from "./storage.js";
 import { secrets, storeCredentials } from "./credentials.js";
 import { requestExternal } from "./transport.js";
 import type { Connector, Obj } from "./contracts.js";
+import { META_APP, THREADS_APP } from "./meta/apps.js";
 
 // Provider apps (docs/architecture/provider-apps.md).
 //
@@ -46,7 +47,7 @@ export type ProviderApp = {
   tokenAuth: "basic" | "body";
   /** The parameter that names the client in the authorization URL and a `body` token request (TikTok: `client_key`). */
   clientIdParam?: string;
-  /** How scopes are joined in the authorization URL (TikTok: a comma). */
+  /** How scopes are joined in the authorization URL (TikTok and Meta: a comma). */
   scopeSeparator?: string;
   /**
    * How a token is revoked: `json` (Intuit, the default: JSON body, Basic auth), `form` (Google: the token alone as a
@@ -56,12 +57,32 @@ export type ProviderApp = {
   pkce: boolean;
   scopes: string[];
   authorizeParams?: Record<string, string>;
+  /** Authorization parameters read from server config, e.g. Meta's Facebook Login for Business `config_id`. */
+  authorizeConfig?: Record<string, string[]>;
+  /**
+   * Turns the token the code exchange returned into the one to keep, for providers whose first token is short-lived
+   * and has no refresh token (Meta, Threads). The result is merged over the first token, so context read from it stays.
+   */
+  exchange?(token: Obj, config: { clientId: string; clientSecret: string }): Promise<Obj>;
+  /** Renews a stored token for providers without a refresh-token grant. Null when only a new sign-in can. */
+  refresh?(stored: Obj, config: { clientId: string; clientSecret: string }): Promise<Obj | null>;
+  /** How long before expiry a token is renewed (default one minute); `refresh` providers renew well ahead. */
+  renewBeforeMs?: number;
   /** Server config keys, first found wins; each is also read as an upper-case environment variable. */
   config: { clientId: string[]; clientSecret: string[]; webhookSecret?: string[] };
   context: ContextField[];
   /** The context field that names the outside account in app-wide webhooks. */
   accountKey?: string;
+  /**
+   * The context field that names the person who signed in at the provider. Indexed like the account, so the
+   * provider's "this person removed your app" and data-deletion callbacks reach that person's connections.
+   */
+  userKey?: string;
+  /** Reads the provider's signed deauthorize or data-deletion request: the person it is about, or null if not authentic. */
+  deauthorization?: { user(raw: string, secret: string): string | null };
   webhook?: {
+    /** Server config keys for the token a provider echoes when it checks the webhook URL (Meta's `hub.verify_token`). */
+    subscribeToken?: string[];
     /** True when the raw body is authentic for this app's secret. */
     verify(raw: string, headers: Obj, secret: string): boolean;
     /** The accounts a delivery is about, each with its events. */
@@ -85,6 +106,8 @@ export type AppConnectionConsumer = {
   authorized(ctx: PlatformAuthContext, connectionId: string, context: Obj): Promise<Obj>;
   /** Delivered once per linked connection for an app-wide webhook naming its account. */
   notified?(org: string, connectionId: string, events: Obj[]): Promise<void>;
+  /** The person removed the app at the provider (or asked for their data to be deleted): the connection is gone. */
+  revoked?(org: string, connectionId: string): Promise<void>;
 };
 
 const SYSTEM_ORG = "__system__";
@@ -204,7 +227,7 @@ export const TIKTOK_APP: ProviderApp = {
   context: [{ key: "openId", from: "token", param: "open_id", required: true }],
 };
 
-export const PROVIDER_APPS: Record<string, ProviderApp> = { intuit: INTUIT_APP, google: GOOGLE_APP, linkedin: LINKEDIN_APP, x: X_APP, tiktok: TIKTOK_APP };
+export const PROVIDER_APPS: Record<string, ProviderApp> = { intuit: INTUIT_APP, google: GOOGLE_APP, linkedin: LINKEDIN_APP, x: X_APP, tiktok: TIKTOK_APP, meta: META_APP, threads: THREADS_APP };
 
 /** Kinds of connection that are made through a provider app, each owned by a host adapter. */
 const CONSUMERS: Record<string, () => Promise<AppConnectionConsumer>> = {
@@ -215,6 +238,8 @@ const CONSUMERS: Record<string, () => Promise<AppConnectionConsumer>> = {
   social_x: async () => (await import("./social/accounts.js")).socialConsumer("x"),
   social_tiktok: async () => (await import("./social/accounts.js")).socialConsumer("tiktok"),
   google_ads: async () => (await import("./google-ads.js")).googleAdsConsumer,
+  meta: async () => (await import("./meta/connection.js")).metaConsumer,
+  threads: async () => (await import("./meta/connection.js")).threadsConsumer,
 };
 
 export function providerApp(appId: string) {
@@ -267,6 +292,7 @@ export async function beginAppAuthorization(ctx: PlatformAuthContext, kind: stri
   const url = new URL(app.authorizationUrl);
   const params: Record<string, string> = { response_type: "code", [app.clientIdParam || "client_id"]: config.clientId, redirect_uri: config.redirectUri, scope: (owner.scopes || app.scopes).join(app.scopeSeparator ?? " "), state, ...(app.authorizeParams || {}) };
   if (app.pkce) Object.assign(params, { code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256" });
+  for (const [name, keys] of Object.entries(app.authorizeConfig || {})) { const value = await firstConfig(keys); if (value) params[name] = value; }
   for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
   return { url: url.href };
 }
@@ -304,8 +330,9 @@ export async function completeAppAuthorization(ctx: PlatformAuthContext, appId: 
   const config = await providerAppConfig(app.id);
   const response = await tokenRequest(app, config, { grant_type: "authorization_code", code, redirect_uri: text(claimed.redirectUri), ...(app.pkce ? { code_verifier: text(claimed.verifier) } : {}) });
   if (response.status !== 200) throw conflict("oauth_exchange", `${app.name} refused the sign-in. Start again from Settings.`);
-  const token = object(JSON.parse(response.body));
-  if (typeof token.access_token !== "string") throw conflict("oauth_exchange", `${app.name} did not return an access token.`);
+  const first = object(JSON.parse(response.body));
+  if (typeof first.access_token !== "string") throw conflict("oauth_exchange", `${app.name} did not return an access token.`);
+  const token = app.exchange ? { ...first, ...object(await app.exchange(first, config).catch(() => { throw conflict("oauth_exchange", `${app.name} refused the sign-in. Start again from Settings.`); })) } : first;
   if (owner.requireScopes && owner.scopes) {
     const granted = new Set(text(token.scope).split(/\s+/).filter(Boolean));
     if (owner.scopes.some(scope => !granted.has(scope))) throw conflict("oauth_scope", `${app.name} access was not granted. Start again and allow everything it asks for.`);
@@ -342,7 +369,15 @@ export async function appAccessToken(org: string, appId: string, connectionId: s
   const app = providerApp(appId), vault = appVault(app);
   const outcome = await db().transaction(async () => {
     const stored = await secrets(org, connectionId, vault);
-    if (stored.accessToken && Number(stored.expiresAt) > Date.now() + 60_000) return stored;
+    if (stored.accessToken && Number(stored.expiresAt) > Date.now() + (app.renewBeforeMs ?? 60_000)) return stored;
+    if (app.refresh && stored.accessToken && !stored.refreshUncertain && Number(stored.expiresAt) > Date.now()) {
+      const renewed = await app.refresh(stored, await providerAppConfig(app.id)).catch(() => null);
+      // Not renewed: the token still works until it expires, and the next use tries again.
+      if (!renewed || typeof renewed.access_token !== "string") return stored;
+      const updated = tokenValues(renewed, stored);
+      await storeCredentials(org, connectionId, vault, updated);
+      return updated;
+    }
     if (!stored.refreshToken || stored.refreshUncertain) throw conflict("oauth_reconnect", `Reconnect ${app.name} to renew authorization.`);
     // Mark the attempt first: if the process dies after the provider rotated the token, we must not reuse the old one.
     await storeCredentials(org, connectionId, vault, { ...stored, refreshUncertain: true });
@@ -383,6 +418,21 @@ export async function forgetAppConnection(org: string, appId: string, connection
   await db().prepare("DELETE FROM integration_objects WHERE organization_id=? AND kind=? AND id=?").run(org, "provider-app-context", `${app.id}:${connectionId}`);
 }
 
+/**
+ * The vault values kept beside a connection's tokens (Meta keeps each Page's token there). Merged into what is
+ * stored, so the tokens themselves stay as they are.
+ */
+export async function appSecrets(org: string, appId: string, connectionId: string) {
+  return secrets(org, connectionId, appVault(providerApp(appId)));
+}
+export async function storeAppSecrets(org: string, appId: string, connectionId: string, values: Obj) {
+  const vault = appVault(providerApp(appId));
+  await db().transaction(async () => {
+    const stored = await secrets(org, connectionId, vault);
+    await storeCredentials(org, connectionId, vault, { ...stored, ...values });
+  }, `provider-app-token:${org}:${connectionId}`);
+}
+
 // ── Account context and the account index ─────────────────────────────────────
 
 /** The account context stored for one of an organization's connections, or null. */
@@ -393,7 +443,10 @@ export async function connectionContext(org: string, appId: string, connectionId
   return object(context.values);
 }
 
-/** Saves the account the person chose after sign-in (a location, a channel) as the connection's context. */
+/**
+ * Saves the account the person chose after sign-in (a location, a channel, a Facebook Page) as the connection's
+ * context, replacing it. The account index follows, so webhooks reach the newly chosen account only.
+ */
 export async function saveConnectionContext(org: string, appId: string, kind: string, connectionId: string, context: Obj) {
   const app = providerApp(appId);
   await linkAccount(app, org, kind, connectionId, context, await connectionContext(org, app.id, connectionId));
@@ -403,24 +456,33 @@ async function linkAccount(app: ProviderApp, org: string, kind: string, connecti
   if (previous) await unlinkAccount(app, org, connectionId, previous);
   const current = await read(org, "provider-app-context", `${app.id}:${connectionId}`);
   await save(org, "provider-app-context", `${app.id}:${connectionId}`, { kind, values: context, linkedAt: now() }, current ? Number(current.revision) : 0);
-  const account = app.accountKey ? text(context[app.accountKey]) : "";
-  if (!account) return;
-  await db().transaction(async () => {
-    const key = `${app.id}:${account}`, row = await read(SYSTEM_ORG, ACCOUNT_KIND, key);
-    const links = (Array.isArray(row?.links) ? row!.links : []).filter((l: Obj) => !(l.org === org && l.connection === connectionId));
-    await save(SYSTEM_ORG, ACCOUNT_KIND, key, { app: app.id, account, links: [...links, { org, kind, connection: connectionId }] }, row ? Number(row.revision) : 0);
-  }, `provider-app-account:${app.id}:${account}`);
+  for (const key of indexKeys(app, context)) {
+    await db().transaction(async () => {
+      const row = await read(SYSTEM_ORG, ACCOUNT_KIND, key);
+      const links = (Array.isArray(row?.links) ? row!.links : []).filter((l: Obj) => !(l.org === org && l.connection === connectionId));
+      await save(SYSTEM_ORG, ACCOUNT_KIND, key, { app: app.id, account: key.slice(app.id.length + 1), links: [...links, { org, kind, connection: connectionId }] }, row ? Number(row.revision) : 0);
+    }, `provider-app-account:${key}`);
+  }
 }
 async function unlinkAccount(app: ProviderApp, org: string, connectionId: string, previous: Obj) {
-  const account = app.accountKey ? text(previous[app.accountKey]) : "";
-  if (!account) return;
-  await db().transaction(async () => {
-    const key = `${app.id}:${account}`, row = await read(SYSTEM_ORG, ACCOUNT_KIND, key);
-    if (!row) return;
-    const links = (Array.isArray(row.links) ? row.links : []).filter((l: Obj) => !(l.org === org && l.connection === connectionId));
-    if (links.length) await save(SYSTEM_ORG, ACCOUNT_KIND, key, { ...row, links }, Number(row.revision));
-    else await db().prepare("DELETE FROM integration_objects WHERE organization_id=? AND kind=? AND id=?").run(SYSTEM_ORG, ACCOUNT_KIND, key);
-  }, `provider-app-account:${app.id}:${account}`);
+  for (const key of indexKeys(app, previous)) {
+    await db().transaction(async () => {
+      const row = await read(SYSTEM_ORG, ACCOUNT_KIND, key);
+      if (!row) return;
+      const links = (Array.isArray(row.links) ? row.links : []).filter((l: Obj) => !(l.org === org && l.connection === connectionId));
+      if (links.length) await save(SYSTEM_ORG, ACCOUNT_KIND, key, { ...row, links }, Number(row.revision));
+      else await db().prepare("DELETE FROM integration_objects WHERE organization_id=? AND kind=? AND id=?").run(SYSTEM_ORG, ACCOUNT_KIND, key);
+    }, `provider-app-account:${key}`);
+  }
+}
+/** Index entries for a context: `<app>:<account>` for webhooks, `<app>:user:<person>` for deauthorization. */
+function indexKeys(app: ProviderApp, context: Obj) {
+  const keys: string[] = [];
+  const account = app.accountKey ? text(context[app.accountKey]) : "";
+  if (account) keys.push(`${app.id}:${account}`);
+  const user = app.userKey ? text(context[app.userKey]) : "";
+  if (user) keys.push(`${app.id}:user:${user}`);
+  return [...new Set(keys)];
 }
 
 /** The connections, in any organization, linked to one outside account. Used only to deliver that account's webhooks. */
@@ -430,6 +492,16 @@ async function linkedConnections(appId: string, account: string) {
 }
 
 // ── App-wide webhooks ─────────────────────────────────────────────────────────
+
+/** Answers a provider's check of the webhook URL (Meta: `hub.mode=subscribe`, echo `hub.challenge`). */
+export async function verifyAppWebhookSubscription(appId: string, query: Obj) {
+  const app = PROVIDER_APPS[appId];
+  const expected = app?.webhook?.subscribeToken ? await firstConfig(app.webhook.subscribeToken) : "";
+  const given = text(query["hub.verify_token"]);
+  if (!expected || text(query["hub.mode"]) !== "subscribe" || given.length !== expected.length || !timingSafeEqual(Buffer.from(given), Buffer.from(expected)))
+    throw forbidden("webhook_subscription", "Webhook subscription refused.");
+  return text(query["hub.challenge"]).slice(0, 200);
+}
 
 /**
  * One URL per app. The delivery is verified with the app's secret, split by the account each part names, and handed to
@@ -457,4 +529,43 @@ export async function receiveAppWebhook(appId: string, raw: string, headers: Obj
     }
   }
   return { received: true, delivered };
+}
+
+// ── Deauthorization and data deletion ─────────────────────────────────────────
+
+const DELETION_KIND = "provider-app-deletion";
+
+/**
+ * The provider tells FirstMate that a person removed the app (`deauthorize`) or asked for the data it got through the
+ * app to be deleted (`deletion`). The request is signed with the app's secret and names only the person; each
+ * connection that person signed in is forgotten (tokens deleted, account unlinked) and its owner marks it
+ * disconnected. A deletion answers with a status URL and confirmation code, as Meta requires.
+ */
+export async function receiveAppDeauthorization(appId: string, raw: string, mode: "deauthorize" | "deletion") {
+  const app = PROVIDER_APPS[appId];
+  if (!app?.deauthorization || !app.userKey) throw forbidden("deauthorize_unavailable", "Unavailable.");
+  const secret = await firstConfig(app.config.clientSecret);
+  const user = secret ? app.deauthorization.user(raw, secret) : null;
+  if (!user) throw forbidden("deauthorize_signature", "Signed request is invalid.");
+  let removed = 0;
+  for (const link of await linkedConnections(app.id, `user:${user}`)) {
+    const org = text(link.org), kind = text(link.kind), connectionId = text(link.connection);
+    const context = await connectionContext(org, app.id, connectionId);
+    if (!context || text(context[app.userKey]) !== user) continue;
+    await forgetAppConnection(org, app.id, connectionId);
+    const owner = await consumer(kind).catch(() => null);
+    await owner?.revoked?.(org, connectionId).catch(() => undefined);
+    removed++;
+  }
+  if (mode === "deauthorize") return { received: true };
+  const code = randomBytes(12).toString("hex");
+  await save(SYSTEM_ORG, DELETION_KIND, code, { app: app.id, status: "deleted", connections: removed, at: now() }, 0);
+  return { url: `${publicOrigin()}/v1/integrations/apps/${app.id}/data-deletion/${code}`, confirmation_code: code };
+}
+
+/** What the deletion status page says for a confirmation code. Nothing about the person is kept or shown. */
+export async function appDeletionStatus(appId: string, code: string) {
+  const row = /^[0-9a-f]{24}$/.test(code) ? await read(SYSTEM_ORG, DELETION_KIND, code) : null;
+  if (!row || text(row.app) !== appId) return null;
+  return { status: text(row.status), at: text(row.at) };
 }

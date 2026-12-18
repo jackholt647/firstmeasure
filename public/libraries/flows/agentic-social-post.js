@@ -162,6 +162,7 @@
     };
     s.change = (full = false) => {
       s.files = null;
+      s.shared = null;
       s.seq++;
       clearTimeout(s.timer);
       s.dirty = true;
@@ -287,12 +288,12 @@
           <div class="box proof" hidden data-preview></div>
           <div class="mode">${button('schedule', 'Schedule', 'calendar-days')}${button('now', 'Post now', 'share-nodes')}</div>
           <div data-future class="stack"><div class="row spread"><label>Publish at <input type="datetime-local" data-when></label><small>${esc(zone)}</small></div>
-            <div class="note">FirstMate will add a Marketing event and send you a to-do with the post at this time. You publish it yourself.</div></div>
-          <div data-now class="stack"><p class="note">Choose an app in your device’s share sheet, then confirm the account and publish there. You can also copy the caption and download the media.</p>
+            <div class="note" data-future-note>FirstMate will add a Marketing event and send you a to-do with the post at this time. You publish it yourself.</div></div>
+          <div data-now class="stack"><p class="note" data-now-note>Choose an app in your device’s share sheet, then confirm the account and publish there. You can also copy the caption and download the media.</p>
           <div class="row">${button('copy', 'Copy caption', 'copy')}<span data-downloads class="row"></span></div></div>
           <div data-summary role="status" class="notice"></div>
           <label class="consent"><input type="checkbox" data-consent>I’ve reviewed this post and have permission to share the content and any people or property shown.</label>
-          <div class="row spread"><small>Manual publishing</small>${button('deliver', 'Schedule reminder', 'calendar-plus', 'primary')}</div>
+          <div class="row spread"><small data-how>Manual publishing</small>${button('deliver', 'Schedule reminder', 'calendar-plus', 'primary')}</div>
           <div class="status" role="status" data-result></div>
         </section>`
             : ''
@@ -315,11 +316,16 @@
         ? `<video ${preview ? 'controls' : ''} preload="metadata" src="${src}" aria-label="${esc(a.name)}"></video>`
         : `<img alt="${esc(a.name)}" src="${src}">`;
     }
+    function withLink(c) {
+      const link = (s.report?.connections || []).find((l) => l.channel === c.channel);
+      return link?.connected ? { ...c, delivery: 'connected', account: link.account || '' } : { ...c, delivery: 'manual' };
+    }
     function sync(full = false) {
       if (gone || !$('[data-status]')) return;
       const p = s.post,
         checks = s.report?.checks || [],
-        selected = checks.filter((c) => p.channels.includes(c.channel)),
+        // The inspect report's `connections` says which networks post through FirstMate (social/publishers.ts).
+        selected = checks.filter((c) => p.channels.includes(c.channel)).map((c) => withLink(c)),
         assets = s.report?.assets || [];
       const set = (sel, html) => {
         const node = $(sel);
@@ -390,6 +396,29 @@
         return;
       }
       const later = s.mode === 'schedule';
+      // Networks the organization connected post through FirstMate (social/publishers.ts); the rest stay manual.
+      const auto = selected.filter((c) => c.delivery === 'connected'),
+        // After posting, what is left to share by hand is every network that did not take the post.
+        hand = selected.filter((c) => (s.shared ? !s.shared.published.some((r) => r.channel === c.channel) : c.delivery !== 'connected')),
+        names = (list) => list.map((c) => c.name + (c.account ? ' (' + c.account + ')' : '')).join(', '),
+        posting = !later && auto.length && !s.shared;
+      set(
+        '[data-future-note]',
+        esc(
+          auto.length
+            ? 'FirstMate posts to ' + names(auto) + ' at this time' + (hand.length ? ' and sends you a to-do to share it to ' + hand.map((c) => c.name).join(', ') + ' yourself.' : '.')
+            : 'FirstMate will add a Marketing event and send you a to-do with the post at this time. You publish it yourself.',
+        ),
+      );
+      set(
+        '[data-now-note]',
+        esc(
+          posting
+            ? 'FirstMate posts to ' + names(auto) + '.' + (hand.length ? ' Then share it to ' + hand.map((c) => c.name).join(', ') + ' from your device’s share sheet.' : '')
+            : 'Choose an app in your device’s share sheet, then confirm the account and publish there. You can also copy the caption and download the media.',
+        ),
+      );
+      set('[data-how]', esc(!auto.length ? 'Manual publishing' : hand.length ? 'FirstMate and manual publishing' : 'FirstMate publishes'));
       const date = new Date(s.when),
         future = +date > Date.now() && local(date) === s.when;
       $('[data-future]').hidden = !later;
@@ -410,19 +439,31 @@
               '\n' +
               (later
                 ? date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-                : 'Ready to share manually');
+                : posting
+                  ? 'Ready to post'
+                  : 'Ready to share manually');
       summary.classList.toggle('warning', !!problem && !!p.channels.length && !s.pending);
       const deliver = $('[data-do=deliver]');
       deliver.textContent = later
-        ? 'Schedule reminder'
-        : p.media_ids.length && !s.files
+        ? auto.length
+          ? 'Schedule post'
+          : 'Schedule reminder'
+        : posting
+          ? 'Post now'
+          : p.media_ids.length && !s.files
           ? 'Prepare files'
           : 'Open share sheet';
-      deliver.disabled = !!(s.busy || !valid || !s.consent || (later && s.success) || (later ? !future : !navigator.share));
+      deliver.disabled = !!(
+        s.busy ||
+        !valid ||
+        !s.consent ||
+        (later && s.success) ||
+        (later ? !future : !posting && (!hand.length || !navigator.share))
+      );
       $('[data-result]').textContent =
         s.error ||
-        (later ? s.success : '') ||
-        (!later && !navigator.share ? 'Sharing is unavailable here. Use copy and download.' : '');
+        s.success ||
+        (!later && !posting && hand.length && !navigator.share ? 'Sharing is unavailable here. Use copy and download.' : '');
       $('[data-do=copy]').disabled = s.busy || !p.text;
       set(
         '[data-downloads]',
@@ -494,8 +535,31 @@
         if (!(+date > Date.now()) || local(date) !== s.when) throw Error('Choose a valid future time.');
         const result = await write('schedule', { post: s.post, start_at: date.toISOString(), time_zone: zone });
         if (!result?.event_id) throw Error('Could not confirm this event. Check the calendar.');
-        s.success = 'Reminder scheduled for ' + date.toLocaleString() + '. You’ll publish it yourself.';
+        const chosen = (s.report.checks || []).filter((c) => s.post.channels.includes(c.channel)).map(withLink),
+          auto = chosen.filter((c) => c.delivery === 'connected').length;
+        s.success =
+          auto && auto === chosen.length
+            ? 'Scheduled for ' + date.toLocaleString() + '. FirstMate posts it then.'
+            : auto
+              ? 'Scheduled for ' + date.toLocaleString() + '. FirstMate posts to your connected networks then and sends you a to-do for the rest.'
+              : 'Reminder scheduled for ' + date.toLocaleString() + '. You’ll publish it yourself.';
         root.dispatchEvent(new CustomEvent('fm:social-scheduled', { detail: { orgId: s.org } }));
+      } else if (!s.shared && (s.report.checks || []).some((c) => s.post.channels.includes(c.channel) && withLink(c).delivery === 'connected')) {
+        const outcomes = (await write('publish', { post: s.post }))?.outcomes || [];
+        s.shared = {
+          published: outcomes.filter((o) => o.delivery === 'published'),
+          failed: outcomes.filter((o) => o.delivery === 'failed').map((o) => ({ channel: o.channel, message: o.error || 'The network refused the post.' })),
+          manual: outcomes.filter((o) => o.delivery === 'manual').map((o) => o.channel),
+        };
+        const name = (k) => (s.report.checks || []).find((c) => c.channel === k)?.name || k;
+        s.success = [
+          s.shared.published.length ? 'Posted to ' + s.shared.published.map((r) => name(r.channel)).join(', ') + '.' : '',
+          ...s.shared.failed.map((f) => name(f.channel) + ': ' + f.message),
+          s.shared.manual.length ? 'Now share it to ' + s.shared.manual.map(name).join(', ') + ' from your device.' : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+        if (s.shared.published.length) root.dispatchEvent(new CustomEvent('fm:social-published', { detail: { orgId: s.org, result: s.shared } }));
       } else {
         const data = { text: s.post.text, ...(s.post.title ? { title: s.post.title } : {}) };
         if (s.post.media_ids.length) {
