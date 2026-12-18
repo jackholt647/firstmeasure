@@ -183,7 +183,8 @@ test("the agentic texting setup takes a business from nothing to submitted (GP-6
   // The program in the words the wizard would have written, for what they text about.
   status = await save({ purposes: ["conversations", "updates"] });
   assert.equal(status.next, "consent", "how customers agree is a question of its own");
-  assert.equal(status.pieces.find((piece) => piece.id === "consent")!.state, "confirm");
+  assert.equal(status.pieces.find((piece) => piece.id === "consent")!.state, "missing", "never assumed: it has to be what they really do");
+  assert.deepEqual(status.values.opt_in_methods, []);
   status = await save({ opt_in_methods: ["in_person", "paper_form"] });
   const sameWords = async (what: string) => {
     const profile = await stored(), expected = browser.smsGeneratedCampaign({ ...profile, campaign: { ...profile.campaign, standardWording: true } });
