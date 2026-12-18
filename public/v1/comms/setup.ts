@@ -153,8 +153,11 @@ export async function startCommsSetup(ctx: PublicationContext, value: unknown) {
     // On development there is no carrier: registration is simulated, and once it is submitted the shared test line
     // stands in for the number (as Phone Settings' "Skip to fully onboarded"). Before that, the setup runs the workflow.
     const development = await developmentCallStatus(ctx.organizationId);
-    if (development && !development.onboarded && ["submitted", "approved"].includes(await registrationState(ctx.organizationId))) {
-      await completeDevelopmentOnboarding(auth).catch(() => null);
+    const registered = ["submitted", "approved"].includes(await registrationState(ctx.organizationId));
+    if (development && !development.onboarded && registered) await completeDevelopmentOnboarding(auth).catch(() => null);
+    // GP-676: registered with the agent (or in Settings), the Call center's own setup has nothing left to ask.
+    if (registered) {
+      try { await (await import("../guided-experiences/service.js")).markGuidedCompleted(auth, "comms.call_center_setup", { via: "registration" }); } catch { /* the setup offers itself again */ }
     }
   }
   return commsSetupStatus(ctx);

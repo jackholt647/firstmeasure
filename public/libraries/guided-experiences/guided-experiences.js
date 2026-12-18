@@ -419,11 +419,12 @@
   /**
    * Before a setup that names a launch point plays: asks the point, offering the setup. Null: play it (picked, alone,
    * or the launch library is not there). Otherwise the outcome: `launched` (another pick opened) or `closed` (the
-   * person closed the selector); both with `resume: false`, so a held click is dropped.
+   * person closed the selector); both with `resume: false`, so a held click is dropped. A replay is this setup again and
+   * asks nothing, unless an app's own "Set up" button plays it so (`launch: true`, GP-676).
    */
   async function launchInstead(experience, options){
     const point = clean(experience.launch_point);
-    if (!point || options.replay || options.preview || options.test) return null;
+    if (!point || (options.replay && !options.launch) || options.preview || options.test) return null;
     const launch = await launchLibrary();
     if (!launch?.choose || !launch.open) return null;
     const title = L(experience.title, experience.id);
