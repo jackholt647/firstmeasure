@@ -23,7 +23,10 @@ rest. QuickBooks Online ([quickbooks](quickbooks.md)) is the first user. It is p
 | `accountKey` | The context field that names the account in app-wide webhooks. |
 | `webhook.verify`, `webhook.parse` | Checks a raw delivery against the app's secret; splits it into `{ account, events }`. |
 
-Apps live in `PROVIDER_APPS`. The kinds of connection made through them (`quickbooks`) are in `CONSUMERS`. Each kind
+Apps live in `PROVIDER_APPS`: `intuit` and `google`. A consumer may name its own `scopes`, which replace the app's
+when that kind signs in, so one app serves several kinds that each ask only for what they need (Google's incremental
+consent). `revokeStyle` says how the provider takes a revocation (`json` for Intuit, `form` for Google). A consumer
+whose account is chosen after sign-in saves it with `saveConnectionContext`. The kinds of connection made through them (`quickbooks`) are in `CONSUMERS`. Each kind
 is owned by a host adapter that implements `AppConnectionConsumer`:
 
 - `capability` and `permission`: what the person finishing sign-in must have.
@@ -79,6 +82,7 @@ credential a tenant typed. A tenant-authored connector cannot reach a provider a
 | `CONNECTIONS_PUBLIC_ORIGIN` | The public HTTPS origin. Redirect URI `<origin>/v1/integrations/apps/<app>/oauth/callback`, webhook URL `<origin>/v1/integrations/apps/<app>/webhook`. |
 | `intuit_client_id`, `intuit_client_secret` | Intuit's OAuth client (server config, or `INTUIT_CLIENT_ID` / `INTUIT_CLIENT_SECRET`). |
 | `intuit_webhook_verifier` | Intuit's webhook verifier token. |
+| `google_calendar_client_id`, `google_calendar_client_secret` | The platform's Google OAuth client, also used by the `google` app (falls back to `gmail_client_*`). Its redirect URIs must include `<origin>/v1/integrations/apps/google/oauth/callback`. |
 | `CONNECTIONS_ENCRYPTION_KEY` | The vault key (unchanged). |
 
 ## Adding an app
@@ -90,8 +94,9 @@ the callback query or the token response (Xero lists tenants from a connections 
 ## Not built
 
 - Google Calendar and Google Local Services Ads still run their own OAuth with the platform's Google client
-  (`google-calendar.ts`, `google-lsa.ts`). Both could become consumers of a `google` provider app.
+  (`google-calendar.ts`, `google-lsa.ts`). Both could become consumers of the `google` provider app, which Google
+  Business Profile and YouTube use (`google-social.ts`, [social posts](social-posts.md)).
 - Tenant-authored connectors cannot use a provider app (an `auth.kind` naming one, with `{{account.realmId}}` in
   request templates). That would let an organization build its own automations on the same sign-in.
 
-Run `tests/quickbooks.test.ts` for changes here.
+Run `tests/quickbooks.test.ts` and `tests/google-social.test.ts` for changes here.

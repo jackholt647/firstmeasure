@@ -42,6 +42,8 @@ export type ProviderApp = {
   authorizationUrl: string;
   tokenUrl: string;
   revokeUrl?: string;
+  /** `json` (Intuit: JSON body, Basic auth) or `form` (Google: the token as a form field). Default `json`. */
+  revokeStyle?: "json" | "form";
   /** How the client authenticates to the token endpoint. */
   tokenAuth: "basic" | "body";
   pkce: boolean;
@@ -66,6 +68,8 @@ export type AppConnectionConsumer = {
   /** Organization switch and permission that must hold for the person finishing sign-in. */
   capability: string;
   permission?: string;
+  /** Scopes this kind asks for instead of the app's, so one app serves several kinds with incremental consent. */
+  scopes?: string[];
   /** Refuses an account the connection must not take (another company than before), before any token is kept. */
   accepts?(ctx: PlatformAuthContext, connectionId: string, context: Obj): Promise<void>;
   /** The connection exists and is the caller's organization's; the adapter checks it again here. */
@@ -127,11 +131,32 @@ export const INTUIT_APP: ProviderApp = {
   },
 };
 
-export const PROVIDER_APPS: Record<string, ProviderApp> = { intuit: INTUIT_APP };
+/**
+ * Google, through the platform's Google OAuth client (the one Google Calendar uses). Each kind asks only for its own
+ * scopes (`AppConnectionConsumer.scopes`) with `include_granted_scopes`, so adding one never re-asks for another.
+ */
+export const GOOGLE_APP: ProviderApp = {
+  id: "google",
+  name: "Google",
+  authorizationUrl: "https://accounts.google.com/o/oauth2/v2/auth",
+  tokenUrl: "https://oauth2.googleapis.com/token",
+  revokeUrl: "https://oauth2.googleapis.com/revoke",
+  revokeStyle: "form",
+  tokenAuth: "body",
+  pkce: true,
+  scopes: ["openid", "https://www.googleapis.com/auth/userinfo.email"],
+  authorizeParams: { access_type: "offline", prompt: "consent", include_granted_scopes: "true" },
+  config: { clientId: ["google_calendar_client_id", "gmail_client_id"], clientSecret: ["google_calendar_client_secret", "gmail_client_secret"] },
+  context: [],
+};
+
+export const PROVIDER_APPS: Record<string, ProviderApp> = { intuit: INTUIT_APP, google: GOOGLE_APP };
 
 /** Kinds of connection that are made through a provider app, each owned by a host adapter. */
 const CONSUMERS: Record<string, () => Promise<AppConnectionConsumer>> = {
   quickbooks: async () => (await import("./quickbooks/connection.js")).quickbooksConsumer,
+  google_business: async () => (await import("./google-social.js")).googleSocialConsumer("google"),
+  youtube: async () => (await import("./google-social.js")).googleSocialConsumer("youtube"),
 };
 
 export function providerApp(appId: string) {
@@ -182,7 +207,7 @@ export async function beginAppAuthorization(ctx: PlatformAuthContext, kind: stri
   const state = `pa_${randomBytes(24).toString("base64url")}`, verifier = randomBytes(32).toString("base64url");
   await save(SYSTEM_ORG, STATE_KIND, state, { app: app.id, kind, org: ctx.orgId, user: ctx.userId, connection: connectionId, verifier, redirectUri: config.redirectUri, expiresAt: Date.now() + 600_000, used: false }, 0);
   const url = new URL(app.authorizationUrl);
-  const params: Record<string, string> = { response_type: "code", client_id: config.clientId, redirect_uri: config.redirectUri, scope: app.scopes.join(" "), state, ...(app.authorizeParams || {}) };
+  const params: Record<string, string> = { response_type: "code", client_id: config.clientId, redirect_uri: config.redirectUri, scope: (owner.scopes || app.scopes).join(" "), state, ...(app.authorizeParams || {}) };
   if (app.pkce) Object.assign(params, { code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256" });
   for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
   return { url: url.href };
@@ -283,7 +308,9 @@ export async function forgetAppConnection(org: string, appId: string, connection
   const stored = await secrets(org, connectionId, appVault(app)).catch(() => null);
   if (stored && app.revokeUrl && (stored.refreshToken || stored.accessToken)) {
     const config = await providerAppConfig(app.id);
-    await requestExternal(app.revokeUrl, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: `Basic ${Buffer.from(`${config.clientId}:${config.clientSecret}`).toString("base64")}` }, body: JSON.stringify({ token: text(stored.refreshToken || stored.accessToken) }) }).catch(() => undefined);
+    if (app.revokeStyle === "form")
+      await requestExternal(app.revokeUrl, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token: text(stored.refreshToken || stored.accessToken) }).toString() }).catch(() => undefined);
+    else await requestExternal(app.revokeUrl, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: `Basic ${Buffer.from(`${config.clientId}:${config.clientSecret}`).toString("base64")}` }, body: JSON.stringify({ token: text(stored.refreshToken || stored.accessToken) }) }).catch(() => undefined);
   }
   await db().prepare("DELETE FROM integration_secrets WHERE organization_id=? AND connection_id=?").run(org, connectionId);
   const previous = await connectionContext(org, app.id, connectionId);
@@ -299,6 +326,12 @@ export async function connectionContext(org: string, appId: string, connectionId
   if (!row) return null;
   const { id: _id, revision: _revision, ...context } = row;
   return object(context.values);
+}
+
+/** Saves the account the person chose after sign-in (a location, a channel) as the connection's context. */
+export async function saveConnectionContext(org: string, appId: string, kind: string, connectionId: string, context: Obj) {
+  const app = providerApp(appId);
+  await linkAccount(app, org, kind, connectionId, context, await connectionContext(org, app.id, connectionId));
 }
 
 async function linkAccount(app: ProviderApp, org: string, kind: string, connectionId: string, context: Obj, previous: Obj | null) {

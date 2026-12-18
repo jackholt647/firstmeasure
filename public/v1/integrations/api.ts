@@ -372,6 +372,20 @@ export const registerIntegrationsApi: FastifyPluginAsync = async (app) => {
       return page(`${name} was not connected`, message.replace(/[<>&"]/g, ""), false);
     }
   });
+  // Google Business Profile and YouTube (google-social.ts, docs/architecture/social-posts.md): one account of each per
+  // organization, signed in through the `google` provider app; they post for the organization from Social posts.
+  const gs = () => import("./google-social.js");
+  const gsAuth = async (request: FastifyRequest) => {
+    const m = await gs();
+    const auth = await requirePlatformAuth(request, { orgId: String(object(request.params).orgId), permission: m.PERMISSION, capability: m.CAPABILITY, csrf: request.method !== "GET" });
+    return { auth, m, channel: m.channelOf(object(request.params).channel) };
+  };
+  app.get(`${prefix}/google-social/:channel`, async (r) => { const { auth, m, channel } = await gsAuth(r); return m.googleSocialState(auth, channel); });
+  app.post(`${prefix}/google-social/:channel`, async (r) => { const { auth, m, channel } = await gsAuth(r); return m.connectGoogleSocial(auth, channel, r.body); });
+  app.patch(`${prefix}/google-social/:channel`, async (r) => { const { auth, m, channel } = await gsAuth(r); return { account: await m.updateGoogleSocial(auth, channel, r.body) }; });
+  app.delete(`${prefix}/google-social/:channel`, async (r) => { const { auth, m, channel } = await gsAuth(r); return m.disconnectGoogleSocial(auth, channel); });
+  app.post(`${prefix}/google-social/:channel/authorize`, async (r) => { const { auth, m, channel } = await gsAuth(r); return m.authorizeGoogleSocial(auth, channel); });
+  app.post(`${prefix}/google-social/:channel/choices`, async (r) => { const { auth, m, channel } = await gsAuth(r); return { account: await m.refreshChoices(auth, channel) }; });
   // QuickBooks Online (integrations/quickbooks/, docs/architecture/quickbooks.md): one company per organization.
   const qbo = async () => ({
     connection: await import("./quickbooks/connection.js"),
