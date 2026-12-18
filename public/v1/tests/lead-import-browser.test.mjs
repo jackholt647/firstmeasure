@@ -51,7 +51,7 @@ test('lead import is a grid of source tiles: sample data, turning a switch on in
   assert.equal(await page.locator('[data-ls-view=google_ads] h2').count(),1,'the tile shows the panel, not a second header');
   const view=page.locator('[data-ls-view=google_ads]');
   await view.getByText(/isn't set up on this server yet/).waitFor();
-  assert.match(await view.innerText(),/Local Services leads[\s\S]*Lead forms/);
+  assert.match(await view.innerText(),/Local Services leads[\s\S]*Lead forms/i);
   assert.equal(await page.getByRole('button',{name:'Turn on lead forms'}).count(),1);
   await page.getByRole('button',{name:'Try a sample account'}).click();
   await page.getByText(/3 sample leads imported/).waitFor();

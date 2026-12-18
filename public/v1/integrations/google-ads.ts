@@ -744,8 +744,9 @@ export async function receiveLeadForm(hookId: string, raw: string) {
     await saveConnection(org, { forms: { ...forms, lastError: "The person who connected Google Ads can no longer import leads. Reconnect it as someone who can." } });
     throw error;
   }
+  let duplicate = false;
   try {
-    await importLead(org, mapFormLead(parsed, c));
+    duplicate = (await importLead(org, mapFormLead(parsed, c))).duplicate === true;
   } catch (error) {
     const code = text(object(error).code);
     if (code === "lead_processing") throw conflict("lead_processing", "This lead is being taken in. Retry later.");
@@ -756,7 +757,9 @@ export async function receiveLeadForm(hookId: string, raw: string) {
     throw error;
   }
   const latest = object((await current(org))?.forms);
-  await saveConnection(org, { forms: { ...latest, lastReceivedAt: now(), lastError: "" }, counts: { formLeads: Number(object(c.counts).formLeads || 0) + 1 } });
+  if (duplicate) return {};
+  const counts = object((await current(org))?.counts);
+  await saveConnection(org, { forms: { ...latest, lastReceivedAt: now(), lastError: "" }, counts: { ...counts, formLeads: Number(counts.formLeads || 0) + 1 } });
   return {};
 }
 
