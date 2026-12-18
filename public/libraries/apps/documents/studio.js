@@ -142,6 +142,8 @@
     link.rel = 'stylesheet';
     try {
       const href = new URL('documents.css', SCRIPT_URL || window.location.href);
+      // documents.css takes this script's ?v (portalAssetVersion hashes studio.js alone), so a release that changes
+      // only the stylesheet reaches browsers when studio.js changes too.
       if (SCRIPT_URL.includes('?')) href.search = SCRIPT_URL.slice(SCRIPT_URL.indexOf('?'));
       link.href = href.toString();
     } catch (e) {
