@@ -220,7 +220,7 @@
 .fmte-pages{flex:1;min-height:0;overflow:auto;padding:4px 14px 18px;display:flex;flex-wrap:wrap;align-content:flex-start;justify-content:center;gap:14px}
 .fmte-page{display:flex;flex-direction:column;align-items:center;gap:4px}
 .fmte-page-sheet{box-shadow:0 1px 3px rgba(16,24,40,.12),0 0 0 1px rgba(16,24,40,.06);background:#fff;overflow:hidden;position:relative}
-.fmte-page-sheet.focus{box-shadow:0 0 0 2px var(--primary,#175cd3),0 2px 8px rgba(16,24,40,.18)}
+.fmte-page-sheet.focus{box-shadow:0 0 0 2px var(--primary-readable,var(--primary,#175cd3)),0 2px 8px rgba(16,24,40,.18)}
 .fmte-page-sheet .fmte-margin-guide{position:absolute;border:1px dashed rgba(23,92,211,.55);pointer-events:none;z-index:5}
 .fmte-page-label{font-size:11px;color:#667085;font-weight:700}
 .fmte-settings{border-left:1px solid #e6e9f0;background:#fff;min-height:0;overflow:auto;padding:8px 10px;display:flex;flex-direction:column;gap:9px}
@@ -244,10 +244,10 @@
 .fmte-swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
 .fmte-swatch{display:flex;flex-direction:column;gap:2px;font-size:10px;font-weight:700;color:#667085}
 .fmte-swatch input{width:100%;height:24px;padding:0;border:1px solid #d0d5dd;border-radius:6px;background:#fff;cursor:pointer}
-.fmte-select{height:26px;border:1px solid #d0d5dd;border-radius:6px;padding:0 4px;font:inherit;font-size:12px;background:#fff;color:#101828;min-width:0;width:100%;box-sizing:border-box}
+.fmte-select{height:26px;border:1px solid #d0d5dd;border-radius:6px;padding:0 15px 0 5px;font:inherit;font-size:12px;color:#101828;min-width:0;width:100%;box-sizing:border-box;-webkit-appearance:none;appearance:none;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0l4 5 4-5z' fill='%23667085'/%3E%3C/svg%3E") no-repeat right 5px center;text-overflow:ellipsis}
 .fmte-fonts{display:grid;grid-template-columns:1fr 1fr;gap:5px}
 .fmte-fonts label{display:flex;flex-direction:column;gap:1px;font-size:10px;font-weight:700;color:#667085;min-width:0}
-.fmte-styles{display:grid;grid-template-columns:minmax(58px,1fr) 62px 46px 52px 22px;gap:3px 4px;align-items:center}
+.fmte-styles{display:grid;grid-template-columns:minmax(52px,1fr) 70px 44px 50px 20px;gap:3px 4px;align-items:center}
 .fmte-styles .hd{font-size:10px;font-weight:700;color:#98a2b3}
 .fmte-styles .nm{font-weight:700;color:#344054;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fmte-styles .sw{width:20px;height:20px;border-radius:5px;border:1px solid #d0d5dd;cursor:pointer;padding:0}
@@ -553,7 +553,8 @@
         const page = sample.pages.find((p) => p.role === wrap.dataset.role);
         const design = M?.pageMasterForPage ? M.pageMasterForPage(state.def, page) : null;
         const role = design ? roleOf(design) : '*';
-        wrap.querySelector('.fmte-page-sheet')?.classList.toggle('focus', role === state.design);
+        // Ring the pages a variant design draws; the default design draws the rest, so it rings nothing.
+        wrap.querySelector('.fmte-page-sheet')?.classList.toggle('focus', state.design !== '*' && role === state.design);
       });
     }
     root.querySelectorAll('[data-te-zoom]').forEach((button) => button.addEventListener('click', () => {
