@@ -1,11 +1,11 @@
 {
   "summary": {
     "routes": {
-      "total": 2343,
+      "total": 2349,
       "by_kind": {
         "any:login_only": 206,
         "any:login_only+handler_checks": 481,
-        "any:permission": 793,
+        "any:permission": 799,
         "app(contact.media|portal.crew_receipts|portal.photos_feed|portal.receipts|portal.viewer|project.crew_materials|project.photos):login_only+handler_checks": 1,
         "app(contact.media|portal.photos_feed|portal.viewer|project.crew_materials|project.docs|project.documents|project.materials|project.measurements|project.photos):login_only+handler_checks": 2,
         "app(contact.media|portal.photos_feed|portal.viewer|project.photos):login_only": 2,
@@ -116,6 +116,7 @@
     "DELETE /v1/integrations/organizations/:orgId/google-ads": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.lead_import","csrf":{"dynamic":"request.method !== \"GET\""}}],"checks":["hasPermission(manage_projects)","requireCapability(platform.lead_import)"],"kind":"any:permission"},
     "DELETE /v1/integrations/organizations/:orgId/google-calendar": {"file":"integrations/api.ts","gates":[{"app":"any","capability":"platform.google_calendar","csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:login_only"},
     "DELETE /v1/integrations/organizations/:orgId/google-calendar/sample/events/:eventId": {"file":"integrations/api.ts","gates":[{"app":"any","capability":"platform.google_calendar","csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:login_only"},
+    "DELETE /v1/integrations/organizations/:orgId/google-social/:channel": {"file":"integrations/api.ts","gates":[{"app":"any","permission":{"dynamic":"m.PERMISSION"},"capability":{"dynamic":"m.CAPABILITY"},"csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:permission"},
     "DELETE /v1/integrations/organizations/:orgId/quickbooks": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.quickbooks","csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:permission"},
     "DELETE /v1/internal/coupons/:id": {"file":"internal/api.ts","kind":"no_platform_session"},
     "DELETE /v1/internal/data-agent/sessions/:id": {"file":"internal/api.ts","kind":"no_platform_session"},
@@ -670,6 +671,7 @@
     "GET /v1/integrations/organizations/:orgId/google-ads": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.lead_import","csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:permission"},
     "GET /v1/integrations/organizations/:orgId/google-calendar": {"file":"integrations/api.ts","gates":[{"app":"any","capability":"platform.google_calendar","csrf":{"dynamic":"request.method !== \"GET\""}}],"checks":["hasPermission(manage_schedule|manage_projects|view_projects)","hasPermission(manage_schedule|manage_projects)"],"kind":"any:login_only+handler_checks"},
     "GET /v1/integrations/organizations/:orgId/google-calendar/sample/events": {"file":"integrations/api.ts","gates":[{"app":"any","capability":"platform.google_calendar","csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:login_only"},
+    "GET /v1/integrations/organizations/:orgId/google-social/:channel": {"file":"integrations/api.ts","gates":[{"app":"any","permission":{"dynamic":"m.PERMISSION"},"capability":{"dynamic":"m.CAPABILITY"},"csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:permission"},
     "GET /v1/integrations/organizations/:orgId/library": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.connections","csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:permission"},
     "GET /v1/integrations/organizations/:orgId/oauth/callback": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.connections","csrf":{"dynamic":"request.method !== \"GET\""}}],"checks":["hasPermission(manage_company_settings)","requireCapability(platform.connections)"],"kind":"any:permission"},
     "GET /v1/integrations/organizations/:orgId/quickbooks": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.quickbooks","csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:permission"},
@@ -1257,6 +1259,7 @@
     "PATCH /v1/integrations/organizations/:orgId/google-ads": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.lead_import","csrf":{"dynamic":"request.method !== \"GET\""}}],"checks":["hasPermission(manage_projects)","requireCapability(platform.lead_import)"],"kind":"any:permission"},
     "PATCH /v1/integrations/organizations/:orgId/google-calendar": {"file":"integrations/api.ts","gates":[{"app":"any","capability":"platform.google_calendar","csrf":{"dynamic":"request.method !== \"GET\""}}],"checks":["hasPermission(manage_schedule|manage_projects|view_projects)","hasPermission(manage_schedule|manage_projects)","hasPermission(dynamic)"],"kind":"any:login_only+handler_checks"},
     "PATCH /v1/integrations/organizations/:orgId/google-calendar/sample/events/:eventId": {"file":"integrations/api.ts","gates":[{"app":"any","capability":"platform.google_calendar","csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:login_only"},
+    "PATCH /v1/integrations/organizations/:orgId/google-social/:channel": {"file":"integrations/api.ts","gates":[{"app":"any","permission":{"dynamic":"m.PERMISSION"},"capability":{"dynamic":"m.CAPABILITY"},"csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:permission"},
     "PATCH /v1/integrations/organizations/:orgId/quickbooks": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.quickbooks","csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:permission"},
     "PATCH /v1/internal/coupons/:id": {"file":"internal/api.ts","kind":"no_platform_session"},
     "PATCH /v1/internal/crm/referrals/rewards/:rewardId/status": {"file":"internal/crm/api.ts","gates":[{"app":"any","csrf":true}],"kind":"any:login_only"},
@@ -1845,6 +1848,9 @@
     "POST /v1/integrations/organizations/:orgId/google-calendar/authorize": {"file":"integrations/api.ts","gates":[{"app":"any","capability":"platform.google_calendar","csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:login_only"},
     "POST /v1/integrations/organizations/:orgId/google-calendar/sample/events": {"file":"integrations/api.ts","gates":[{"app":"any","capability":"platform.google_calendar","csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:login_only"},
     "POST /v1/integrations/organizations/:orgId/google-calendar/sync": {"file":"integrations/api.ts","gates":[{"app":"any","capability":"platform.google_calendar","csrf":{"dynamic":"request.method !== \"GET\""}}],"checks":["hasPermission(manage_schedule|manage_projects)","hasPermission(manage_schedule|manage_projects|view_projects)","hasPermission(dynamic)"],"kind":"any:login_only+handler_checks"},
+    "POST /v1/integrations/organizations/:orgId/google-social/:channel": {"file":"integrations/api.ts","gates":[{"app":"any","permission":{"dynamic":"m.PERMISSION"},"capability":{"dynamic":"m.CAPABILITY"},"csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:permission"},
+    "POST /v1/integrations/organizations/:orgId/google-social/:channel/authorize": {"file":"integrations/api.ts","gates":[{"app":"any","permission":{"dynamic":"m.PERMISSION"},"capability":{"dynamic":"m.CAPABILITY"},"csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:permission"},
+    "POST /v1/integrations/organizations/:orgId/google-social/:channel/choices": {"file":"integrations/api.ts","gates":[{"app":"any","permission":{"dynamic":"m.PERMISSION"},"capability":{"dynamic":"m.CAPABILITY"},"csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:permission"},
     "POST /v1/integrations/organizations/:orgId/library": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.connections","csrf":{"dynamic":"request.method !== \"GET\""}}],"checks":["hasPermission(manage_company_settings)"],"kind":"any:permission"},
     "POST /v1/integrations/organizations/:orgId/packages": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.connections","csrf":{"dynamic":"request.method !== \"GET\""}}],"checks":["hasPermission(manage_company_settings)","requireCapability(platform.connections)"],"kind":"any:permission"},
     "POST /v1/integrations/organizations/:orgId/packages/install": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.connections","csrf":{"dynamic":"request.method !== \"GET\""}}],"checks":["hasPermission(manage_company_settings)","requireCapability(platform.connections)"],"kind":"any:permission"},
