@@ -20,7 +20,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticSmsWidgets) return;
-  const VERSION = '20261218-gp676';
+  const VERSION = '20261218-gp676b';
   const SCRIPT_SRC = String(document.currentScript?.src || '');
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -182,6 +182,9 @@
    * One section: reads the setup, draws itself with `html(status, ui)`, and keeps what the person is typing while it is
    * read again (the agent saved something, the carriers answered). `ui.value(name)` is what they typed, else what is saved.
    */
+  const DRAWN = new Set();
+  /** What one section reads or saves, the others on the page show too: nothing open is left behind. */
+  const share = (orgId, next, from) => { for (const other of DRAWN) if (other !== from && other.orgId === orgId) other.take(next); };
   function mountSection(el, ctx, def){
     injectStyles();
     const orgId = text(ctx.orgId);
@@ -216,13 +219,13 @@
       /** Saves answers as the agent would; the first one turns texts on, which the pages around need to know. */
       async saveAnswers(answers){
         const wasOn = status?.on === true;
-        status = await invoke(orgId, 'comms.sms_setup.save', answers, true); typed = {};
+        status = await invoke(orgId, 'comms.sms_setup.save', answers, true); typed = {}; share(orgId, status, me);
         if (!wasOn && status.on) void sync(orgId);
         return status;
       },
       /** A registration to act on (a number, the tax ID): made with the first answer, or here. */
       async registration(){ if (!status?.registration_id || !status.on) await ui.saveAnswers({ policy_pages:status?.values?.policy_pages || 'firstmate' }); return status.registration_id; },
-      async reload(){ status = await read(orgId); return status; },
+      async reload(){ status = await read(orgId); share(orgId, status, me); return status; },
       say:(message, context) => ctx.say?.(message, context)
     };
     function collect(){ for (const input of el.querySelectorAll('[data-f]')) if (document.activeElement === input || input.dataset.f in typed) typed[input.dataset.f] = input.value; }
@@ -237,14 +240,21 @@
       if (open) el.querySelector('details')?.setAttribute('open', '');
       if (name) { const field = el.querySelector(`[data-f="${name}"]`); if (field && !field.disabled) { field.focus({ preventScroll:true }); try { if (at !== null) field.setSelectionRange(at, at); } catch (_) {} } }
     }
+    const me = { orgId, take(next){
+      if (gone || busy || !status || JSON.stringify(status) === JSON.stringify(next)) return;
+      collect(); forget(next); status = next; draw();
+    } };
+    DRAWN.add(me);
+    // What was just saved elsewhere (by the agent, or another widget) replaces what is typed in those fields only.
+    function forget(next){ for (const name of Object.keys(typed)) if (JSON.stringify(status?.values?.[name]) !== JSON.stringify(next.values?.[name])) delete typed[name]; }
     async function load(render = null){
       const mine = ++ticket;
       try {
         const before = status, next = await read(orgId);
         if (gone || mine !== ticket) return;
         collect();
-        // What was just saved elsewhere (by the agent, or another widget) replaces what is typed in those fields only.
-        if (before) for (const name of Object.keys(typed)) if (JSON.stringify(before.values?.[name]) !== JSON.stringify(next.values?.[name])) delete typed[name];
+        if (before) forget(next);
+        share(orgId, next, me);
         if (before && JSON.stringify(before) === JSON.stringify(next) && !render) return;
         status = next; failed = ''; flash = !!before && !!render;
         draw(); def.opened?.(ui, render, !before);
@@ -264,7 +274,7 @@
     draw(); void load();
     void checkoutReturned(orgId).then((back) => { if (back && !gone) def.paid?.(back, ui, load); });
     const stop = def.watch?.(ui, load);
-    return { refresh:(render) => load(render || {}), destroy(){ gone = true; stop?.(); el.removeEventListener('click', onClick); el.removeEventListener('input', onInput); el.removeEventListener('keydown', onKey); } };
+    return { refresh:(render) => load(render || {}), destroy(){ gone = true; DRAWN.delete(me); stop?.(); el.removeEventListener('click', onClick); el.removeEventListener('input', onInput); el.removeEventListener('keydown', onKey); } };
   }
 
   /** A form: what it asks, what is required of it, and what the person says once it is saved. */

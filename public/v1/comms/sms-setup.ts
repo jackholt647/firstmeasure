@@ -291,6 +291,13 @@ export async function saveSmsSetup(ctx: PublicationContext, value: unknown) {
   if (input.keyword_url !== undefined) campaignPatch.keywordLocationUrl = input.keyword_url ? publicUrl(input.keyword_url, "page that shows your keyword") : "";
   for (const [name, key] of Object.entries(WORDS)) if (typeof (input as Json)[name] === "string") { campaignPatch[key] = clean((input as Json)[name]); if (campaignPatch[key]) own.push(key); }
   if (input.samples) input.samples.forEach((sample, index) => { const key = `sample${index + 1}` as WordingKey; campaignPatch[key] = sample; if (sample) own.push(key); });
+  // Answering part of a piece settles the rest of it: what the company already gave is on that same form beside the
+  // question ("Texts start with Ortiz Roofing. What's your website?"). The legal name is always said on its own.
+  const facts = withFacts(profile, await companyFacts(auth));
+  for (const piece of ["brand", "contact", "address"] as const) {
+    const keys = PIECE_FIELDS[piece]!;
+    if (keys.some((key) => clean(brandPatch[key]))) for (const key of keys) if (!(key in brandPatch) && facts.fromCompany.includes(key)) brandPatch[key] = facts.brand[key];
+  }
   const brand = { ...BRAND_DEFAULTS, ...beforeBrand, ...brandPatch };
   // A line cleared goes back to ours, and so does every line when they ask for the standard wording.
   const wrote = input.standard_wording ? Object.fromEntries(Object.entries(beforeCampaign).filter(([key]) => !/^(description|messageFlow|optInDisclosure|sample\d)$/.test(key))) : { ...beforeCampaign, ...Object.fromEntries(Object.entries(campaignPatch).filter(([, entry]) => entry === "")) };
