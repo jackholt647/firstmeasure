@@ -2993,7 +2993,9 @@ export const registerMessagingApi: FastifyPluginAsync = async (app) => {
     const numberOrderResponse = numberOrderId ? await client.getNumberOrder(numberOrderId) : null;
     const brand = providerData(brandResponse);
     const campaign = providerData(campaignResponse);
-    const brandStatus = cleanText(brand.identityStatus || brand.status || profile.brand_status || "pending").toLowerCase();
+    // A simulated one-person business that entered its code stays verified: the test brand behind it never saw the code.
+    const simulatedCode = smsComplianceProfileIsMock(profile) && profile.events.some((event) => cleanText(asObject(event).type) === "sole_proprietor_otp_verified");
+    const brandStatus = simulatedCode ? "verified" : cleanText(brand.identityStatus || brand.status || profile.brand_status || "pending").toLowerCase();
     const providerCampaignStatus = cleanText(campaign.campaignStatus || campaign.status || profile.campaign_status || "draft").toLowerCase();
     const campaignStatus = cleanText(profile.campaign_status).toLowerCase() === "tcr_expired"
       ? "tcr_expired"

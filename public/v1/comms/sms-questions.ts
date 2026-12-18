@@ -29,6 +29,8 @@ export function smsTap(said: string, asked: string, status: SmsSetupStatus): { a
   return TAPS[reply] ? { answers: TAPS[reply]! } : null;
 }
 
+/** What is missing, as it is asked in a sentence. */
+const asks = (items: string[]) => listed(items.map((item) => item.replace(/ that can receive mail$/, "").replace(/ for the identity code$/, " (the carriers text it a code)")));
 const listed = (items: string[]) => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 const phone = (value: string) => value.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3");
 const site = (value: string) => value.replace(/^https?:\/\//, "");
@@ -58,7 +60,7 @@ export function smsQuestion(status: SmsSetupStatus, { after = "", asked = "" } =
     case "contact": {
       const name = `${v.first_name} ${v.last_name}`.trim();
       if (known) return { widget, content: `Who should the carriers contact? I have ${name}, ${v.email}, ${phone(v.phone)}. Is that right?`, replies: [RIGHT, DIFFERENT], placeholder: "Or tell me who..." };
-      return { widget, content: `Who should the carriers contact? ${name ? `I have ${name}, and I need` : "I need"} ${listed(piece.missing)}.`, placeholder: "Or type it here..." };
+      return { widget, content: `Who should the carriers contact? ${name ? `I have ${name}, and I need` : "I need"} ${asks(piece.missing)}.`, placeholder: "Or type it here..." };
     }
     case "address":
       if (known) return { widget, content: `I have ${[v.street, v.address2, v.city].filter(Boolean).join(", ")}, ${v.state} ${v.postal_code}. Is that the address on your tax records?`, replies: [RIGHT, DIFFERENT], placeholder: "Or type the address..." };
