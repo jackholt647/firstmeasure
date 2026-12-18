@@ -667,8 +667,8 @@ function repeatedDocumentCreate(existing: JsonObject, fingerprint: string, ctx: 
 /**
  * A new document's style (GP-301): the one asked for (a copy of a document asks for its style); else its template's,
  * when the organization made or edited that template; else the organization's style (settings.ts
- * readDefaultDocumentThemeId: what the document setup chose, or the platform's default before it has). A style that is
- * not the template's own has the page refitted to its margins, as choosing it in the editor does.
+ * readDefaultDocumentThemeId: what the document setup chose, or the platform's default before it has). Rendering lays
+ * the pages out with the style (FMDocModel.applyThemeLayout), so a style needs no overrides of its own.
  */
 async function newDocumentStyle(orgId: string, input: JsonObject, typeDef: DocumentTypeDefinition, template: JsonObject | null, definition: JsonObject): Promise<{ theme_ref: JsonObject | null; overrides: JsonObject[] }> {
   const asked = Object.keys(asObject(input.theme_ref)).length ? asObject(input.theme_ref) : null;
@@ -680,8 +680,7 @@ async function newDocumentStyle(orgId: string, input: JsonObject, typeDef: Docum
   const themeId = cleanText(asObject(themeRef).theme_id);
   if (!template || !themeId || themeId === cleanText(own?.theme_id)) return { theme_ref: themeRef, overrides: [] };
   const theme = asObject(asObject(await readDocumentThemeVersion(orgId, themeId, Number(asObject(themeRef).version || 0) || undefined).catch(() => null)).definition);
-  if (!Object.keys(theme).length) return { theme_ref: asked || kept, overrides: [] };
-  return { theme_ref: themeRef, overrides: FMDocModel.pageSetupOverrides(definition, theme) };
+  return { theme_ref: Object.keys(theme).length ? themeRef : (asked || kept), overrides: [] };
 }
 
 /**
@@ -2435,7 +2434,7 @@ async function generateDocumentPdfLocked(orgId: string, documentId: string, inpu
     snapshotId = cleanText(snapshot.id);
   }
   const resolvedDefinition = asObject(snapshot.resolved_definition);
-  const paper = FMDocModel.paperDimensions(resolvedDefinition);
+  const paper = FMDocModel.documentPaper(resolvedDefinition, asObject(snapshot.theme));
   const title = cleanText(input.title || snapshot.title || document.title || "Document") || "Document";
   let rendered: { bytes: Buffer; fileName: string; pageCount: number };
   try {

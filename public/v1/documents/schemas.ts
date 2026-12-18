@@ -58,9 +58,21 @@ export type FMDocModelApi = {
   resolveThemeTokens: (theme: JsonObject, context: JsonObject) => Record<string, string>;
   themeCssText: (vars: Record<string, string>, selector?: string) => string;
   pageMasterForRole: (theme: JsonObject, role: string) => JsonObject | null;
-  themePageMargins: (theme: JsonObject, role: string) => { top: number; right: number; bottom: number; left: number };
+  pageMasterForPage: (theme: JsonObject, page: JsonObject) => JsonObject | null;
+  themeHasLayout: (theme: JsonObject) => boolean;
+  themePageLayout: (theme: JsonObject, page: JsonObject | null, doc: JsonObject | null) => {
+    master: JsonObject | null;
+    paper: { w_pt: number; h_pt: number };
+    orientation: "portrait" | "landscape";
+    margins: { top: number; right: number; bottom: number; left: number };
+    claims: { top: number; right: number; bottom: number; left: number };
+    chrome: JsonObject[];
+  };
+  themePageMargins: (theme: JsonObject, role: string, doc?: JsonObject | null) => { top: number; right: number; bottom: number; left: number };
   pageRegionBox: (region: string, margins: { top: number; right: number; bottom: number; left: number }, paper: { w_pt: number; h_pt: number }) => { x: number; y: number; w: number; h: number };
-  pageSetupOverrides: (doc: JsonObject, theme: JsonObject) => JsonObject[];
+  applyThemeLayout: (doc: JsonObject, theme: JsonObject) => JsonObject;
+  pagePaper: (doc: JsonObject, page: JsonObject) => { w_pt: number; h_pt: number };
+  documentPaper: (doc: JsonObject, theme: JsonObject) => { w_pt: number; h_pt: number };
   paramDefaultValue: (def: JsonObject | null | undefined) => unknown;
   missingRequiredParams: (paramDefs: JsonObject, values: JsonObject) => string[];
   requiredOutputsSatisfied: (outputDefs: JsonObject, outputValues: JsonObject, gate?: string) => boolean;

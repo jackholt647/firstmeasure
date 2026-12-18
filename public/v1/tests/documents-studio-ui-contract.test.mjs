@@ -16,6 +16,7 @@ const visualEditor = await readFile(path.join(publicRoot, 'libraries/visual-edit
 const documentAgent = await readFile(path.join(publicRoot, 'libraries/doc-agent/doc-agent.js'), 'utf8');
 const documentProject = await readFile(path.join(publicRoot, 'libraries/apps/documents/project.js'), 'utf8');
 const documentRenderer = await readFile(path.join(publicRoot, 'libraries/doc-renderer/firstmate-doc-renderer.js'), 'utf8');
+const themeEditor = await readFile(path.join(publicRoot, 'libraries/apps/documents/theme-editor.js'), 'utf8');
 const documentApi = await readFile(path.join(publicRoot, 'v1/documents/api.ts'), 'utf8');
 const documentService = await readFile(path.join(publicRoot, 'v1/documents/service.ts'), 'utf8');
 const documentSchemas = await readFile(path.join(publicRoot, 'v1/documents/schemas.ts'), 'utf8');
@@ -814,8 +815,9 @@ test('shapes accept editable contrasting text and rotation snaps to 45 degree an
 });
 
 test('agent-created pages are reconciled to themed safe areas and canonical flow geometry', () => {
-  assert.match(documentEditor, /function reconcileAgentDocument\(doc, agentSource\)[\s\S]*?pageMasterForRole\(theme[\s\S]*?master\.content_inset/);
-  assert.match(documentEditor, /const regionFrame = function \(region, safe\)[\s\S]*?safe\.top[\s\S]*?paper\.h_pt - safe\.top - safe\.bottom/);
+  // The theme lays agent pages out like every other page (FMDocModel.themePageLayout + pageRegionBox).
+  assert.match(documentEditor, /function reconcileAgentDocument\(doc, agentSource\)[\s\S]*?M\.themePageLayout\(theme, page, next\)\.margins/);
+  assert.match(documentEditor, /const regionFrame = function \(region, safe\)[\s\S]*?M\.pageRegionBox\(region, safe, paper\)/);
   assert.match(documentEditor, /parent\.frame\.layout === "flow"[\s\S]*?\{ x: 0, y: 0, layout: "flow" \}[\s\S]*?node\.frame\.h = "auto"/);
   assert.match(documentEditor, /reconcileAgentDocument\(doc, !!\(setOptions && setOptions\.source === "agent"\)\)/);
   assert.match(documentEditor, /generatedRegion[\s\S]*?docPageRegionChainId\(pageId, region\)[\s\S]*?isNew \|\| generatedRegion/);
@@ -1128,7 +1130,7 @@ test('Page Setup margin inputs display at most two decimal places', () => {
   assert.match(documentEditor, /const formatMarginInches = function \(points\)[\s\S]*?Math\.round[\s\S]*?\* 100\) \/ 100/);
   assert.match(documentEditor, /step="0\.01" data-margin-top[\s\S]*?step="0\.01" data-margin-right/);
   assert.match(documentEditor, /data-margin-" \+ side \+ "\]"\)\.value = formatMarginInches\(margins\[side\]\)/);
-  assert.match(documentEditor, /data-margin-" \+ side \+ "\]"\)\.value = formatMarginInches\(inset\[side\]\)/);
+  assert.match(documentEditor, /input\.value = formatMarginInches\(inset\[side\]\)/);
 });
 
 test('Media opens the picker directly and Symbols use a large grid', () => {
@@ -1187,4 +1189,33 @@ test('new documents are titled by their kind alone, never "<kind> — <project o
   assert.match(documentProject, /data-create-title value="\$\{String\(esc\(firstText\(prefill\.title, meta\.label\)\)\)\}"/);
   const amend = documentProject.slice(documentProject.indexOf('function amendToChangeOrder'), documentProject.indexOf('function amendToChangeOrder') + 600);
   assert.doesNotMatch(amend, /title:/);
+});
+
+test('the theme editor is agent first: agent, whole sample pages, compact settings for every page design', () => {
+  // The studio opens its own module; the old single-page sample and its master chips are gone.
+  assert.match(documentStudio, /documentModuleUrl\('\.\/theme-editor\.js'\)/);
+  assert.match(documentStudio, /window\.FirstMateThemeEditor\.mount\(host, \{[\s\S]*?agent: capabilityEnabled\('documents\.agent'\)/);
+  assert.doesNotMatch(documentStudio, /data-preview-role|themePreviewRole|function sampleDocument/);
+  // Three columns: the documents agent in theme mode, the pages, the settings.
+  assert.match(themeEditor, /<aside class="fmte-agent" data-te-agent><\/aside>[\s\S]*?<section class="fmte-stage">[\s\S]*?<aside class="fmte-settings" data-te-settings><\/aside>/);
+  assert.match(themeEditor, /FMDocAgentPanel\.create\(host, \{[\s\S]*?mode: 'theme'[\s\S]*?sample: clone\(sample\)[\s\S]*?'theme\.set_definition'/);
+  // One default design plus variants switched on and off; orientation, margins and artwork clearance per design.
+  assert.match(themeEditor, /data-te-design="\*"[\s\S]*?VARIANTS\.map/);
+  assert.match(themeEditor, /data-te-variant-on[\s\S]*?data-te-orient="portrait"[\s\S]*?data-te-orient="landscape"[\s\S]*?data-te-margin=[\s\S]*?data-te-clear[\s\S]*?data-te-gap/);
+  // Realistic multi-page sample, drawn whole and fit to the panel, laid out by the shared model.
+  assert.match(themeEditor, /page\('cover'[\s\S]*?page\('body'[\s\S]*?table\([\s\S]*?page\('pricing'[\s\S]*?page\('signature'/);
+  assert.match(themeEditor, /function fitScale\(sizes\)/);
+  assert.match(themeEditor, /M\.applyThemeLayout\(sample, state\.def\)/);
+  // Layout follows the available space, not the screen.
+  assert.match(themeEditor, /container:fmte\/size/);
+  assert.match(themeEditor, /@container fmte \(max-width: 1100px\)/);
+});
+
+test('documents are laid out by their theme in the shared render', () => {
+  assert.match(documentRenderer, /function docOf\(state\)[\s\S]*?model\(\)\.applyThemeLayout\(source, opts\.theme \|\| \{\}\)/);
+  assert.match(documentRenderer, /const paper = docPaper\.fill \? docPaper : Object\.assign\(\{\}, docPaper, model\(\)\.pagePaper\(rctx\.doc, page\)\)/);
+  assert.match(documentRenderer, /model\(\)\.themePageLayout\(rctx\.theme, page, rctx\.doc\)\.chrome/);
+  // Choosing a style changes theme_ref only: nothing re-writes page regions any more.
+  assert.doesNotMatch(documentProject, /pageSetupOverrides/);
+  assert.doesNotMatch(documentEditor, /pageSetupOverrides/);
 });

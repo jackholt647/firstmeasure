@@ -128,12 +128,16 @@ export async function renderDocumentPdf(input: {
       if (failure) throw new Error(`Signing document render failed: ${failure}`);
     }
     await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => null);
+    // Each page is measured against its own size: a theme's page designs can
+    // differ in orientation, so one document can mix portrait and landscape.
     const signaturePlacements = await page.evaluate(({ widthPt, heightPt }) => {
-      return Array.from(document.querySelectorAll('.fmdoc-page')).flatMap((page, pageIndex) => {
+      return Array.from(document.querySelectorAll<HTMLElement>('.fmdoc-page')).flatMap((page, pageIndex) => {
         const bounds = page.getBoundingClientRect();
+        const pageW = parseFloat(page.style.width) || widthPt;
+        const pageH = parseFloat(page.style.height) || heightPt;
         return Array.from(page.querySelectorAll<HTMLElement>('[data-signature-field]')).map(element => {
           const box = (element.querySelector('.fmdoc-signature-line') || element).getBoundingClientRect();
-          return { field: element.dataset.signatureField || '', page: pageIndex, x: (box.left - bounds.left) * widthPt / bounds.width, y: (box.top - bounds.top) * heightPt / bounds.height, width: box.width * widthPt / bounds.width, height: box.height * heightPt / bounds.height };
+          return { field: element.dataset.signatureField || '', page: pageIndex, x: (box.left - bounds.left) * pageW / bounds.width, y: (box.top - bounds.top) * pageH / bounds.height, width: box.width * pageW / bounds.width, height: box.height * pageH / bounds.height, page_w_pt: pageW, page_h_pt: pageH };
         });
       });
     }, { widthPt, heightPt });

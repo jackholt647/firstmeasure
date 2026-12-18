@@ -2522,12 +2522,11 @@
         M.getPath(state.doc, "chains.body.page_defaults.margins_pt") || {};
       const theme = currentTheme();
 
+      // The theme lays pages out (FMDocModel.themePageLayout: its margins,
+      // widened to clear artwork); without one, the chain's page margins.
       const safeArea = function (page) {
-        const master = M.pageMasterForRole(theme, (page && page.role) || "body") || {};
-        const inset = master.content_inset || {};
+        if (theme && M.themeHasLayout(theme)) return M.themePageLayout(theme, page, next).margins;
         const side = function (name) {
-          const themed = Number(inset[name]);
-          if (Number.isFinite(themed)) return Math.max(0, themed);
           const configured = Number(chainMargins[name]);
           return Number.isFinite(configured) ? Math.max(0, configured) : 72;
         };
@@ -2535,19 +2534,7 @@
       };
 
       const regionFrame = function (region, safe) {
-        const width = Math.max(1, paper.w_pt - safe.left - safe.right);
-        if (region === "header") return {
-          x: safe.left, y: Math.max(12, safe.top / 3), w: width,
-          h: Math.max(24, safe.top / 2 - 6)
-        };
-        if (region === "footer") return {
-          x: safe.left, y: paper.h_pt - Math.max(42, safe.bottom * .75), w: width,
-          h: Math.max(24, safe.bottom / 2 - 6)
-        };
-        return {
-          x: safe.left, y: safe.top, w: width,
-          h: Math.max(1, paper.h_pt - safe.top - safe.bottom)
-        };
+        return M.pageRegionBox(region, safe, paper);
       };
 
       const visit = function (node, parent, newPage, safe, pageId) {
@@ -3098,8 +3085,9 @@
         // View pages render at 100% / design width, not the paper width — the
         // pt<->px conversions (pagePoint, --fmde-px, popovers) must come from
         // the real element or every gesture lands at the wrong coordinate.
-        const pageWpt = isViewDoc() && pageEl.offsetWidth ? pageEl.offsetWidth / PX_PER_PT : paper.w_pt;
-        const pageHpt = isViewDoc() && pageEl.offsetHeight ? pageEl.offsetHeight / PX_PER_PT : paper.h_pt;
+        // Paged documents: each page's own size (a theme's page designs can be landscape or portrait).
+        const pageWpt = isViewDoc() && pageEl.offsetWidth ? pageEl.offsetWidth / PX_PER_PT : (parseFloat(pageEl.style.width) || paper.w_pt);
+        const pageHpt = isViewDoc() && pageEl.offsetHeight ? pageEl.offsetHeight / PX_PER_PT : (parseFloat(pageEl.style.height) || paper.h_pt);
         const entry = { pageId: rawNodeId(pageId), displayPageId: pageId, pageEl: pageEl, overlay: overlay, chrome: chrome, guides: guides, boxes: boxes, w_pt: pageWpt, h_pt: pageHpt };
         overlay.addEventListener("pointerdown", function (ev) { onOverlayPointerDown(entry, ev); });
         overlay.addEventListener("contextmenu", function (ev) { onOverlayContextMenu(entry, ev); });
@@ -6000,8 +5988,9 @@
         const pageRect = pageEl.getBoundingClientRect();
         const nodeRect = pageTarget ? pageRect : rendered.getBoundingClientRect();
         const paper = dims();
-        const pageWpt = isViewDoc() && pageEl.offsetWidth ? pageEl.offsetWidth / PX_PER_PT : paper.w_pt;
-        const pageHpt = isViewDoc() && pageEl.offsetHeight ? pageEl.offsetHeight / PX_PER_PT : paper.h_pt;
+        // Paged documents: each page's own size (a theme's page designs can be landscape or portrait).
+        const pageWpt = isViewDoc() && pageEl.offsetWidth ? pageEl.offsetWidth / PX_PER_PT : (parseFloat(pageEl.style.width) || paper.w_pt);
+        const pageHpt = isViewDoc() && pageEl.offsetHeight ? pageEl.offsetHeight / PX_PER_PT : (parseFloat(pageEl.style.height) || paper.h_pt);
         const kx = pageRect.width ? pageWpt / pageRect.width : 1;
         const ky = isViewDoc() ? kx : (pageRect.height ? pageHpt / pageRect.height : kx);
         const overlay = el("div", { class: "fmde-overlay fmde-doc-crop-overlay", "data-fmde-page": pageEl.getAttribute("data-page-id") || "" });
@@ -9846,6 +9835,9 @@
       preview.settings.paper.size = size; preview.settings.paper.orientation = orientation;
       const paper = M.paperDimensions(preview);
       const commands = [{ type: "doc.set", prop: "settings.paper.size", value: size }, { type: "doc.set", prop: "settings.paper.orientation", value: orientation }];
+      // A style lays the pages out itself (FMDocModel.applyThemeLayout): its margins win
+      // over anything written here, so only an unstyled document stores margins.
+      if (config.themed) { runCommands(commands, "page-setup"); return; }
       for (const id of Object.keys(state.doc.chains || {})) commands.push({ type: "chain.set_defaults", chain_id: id, defaults: { page_defaults: { margins_pt: box } } });
       M.walkNodes(state.doc, function (node) {
         const region = node && node.props && node.props.page_region;
@@ -9888,11 +9880,14 @@
         const paper = isObj(explicit.paper) ? explicit.paper : {};
         const masters = Array.isArray(definition.page_masters) ? definition.page_masters : [];
         const master = masters.find(function (item) { return M.getPath(item, "match.role") === "*"; }) || masters[0] || {};
-        const inset = isObj(explicit.margins_pt) ? explicit.margins_pt : (isObj(master.content_inset) ? master.content_inset : fallback);
+        // A style's margins are its default page design's (widened to clear its artwork).
+        const themed = !!(theme && M.themeHasLayout(definition));
+        const inset = themed ? M.themePageLayout(definition, { role: "body" }, state.doc).margins : fallback;
         return {
+          themed: themed,
           margins_pt: { top: num(inset && inset.top, 72), right: num(inset && inset.right, 72), bottom: num(inset && inset.bottom, 72), left: num(inset && inset.left, 72) },
           size: explicit.size || paper.size || null,
-          orientation: explicit.orientation || paper.orientation || null,
+          orientation: master.orientation || explicit.orientation || paper.orientation || null,
           page_background: explicit.page_background === undefined ? null : explicit.page_background
         };
       };
@@ -9920,7 +9915,7 @@
       const html = `<section class="fmde-template-section"><div class="fmde-page-section-head"><h3>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_4495434b41ec4e","Page style") ?? "Page style")}</h3><span>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_5193d553b4ad9e","Choose the visual treatment for every page. Your document content is preserved.") ?? "Choose the visual treatment for every page. Your document content is preserved.")}</span></div><div class="fmde-template-grid">` + styleCards.map(function (style) { return '<button type="button" class="fmde-template-card fmde-style-card' + (style.id === currentThemeId ? ' selected' : '') + '" data-theme-id="' + esc(style.id) + '" data-theme-version="' + esc(style.version) + '">' + style.preview + '<b>' + esc(style.name) + '</b><small>' + esc(style.description) + '</small></button>'; }).join("") + '</div></section>' +
         `<section class="fmde-page-options"><div class="fmde-page-section-head"><h3>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_54c1f2ff02a0e7","Page format") ?? "Page format")}</h3><span>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_ac1d07223bdf50","Choose a starting margin preset or enter each side precisely.") ?? "Choose a starting margin preset or enter each side precisely.")}</span></div><div class="fmde-page-presets"><button type="button" data-margin-preset="normal"><b>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_9a27adafe8f638","Normal") ?? "Normal")}</b><span>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_a894ef24605cb2","1 in all sides") ?? "1 in all sides")}</span></button><button type="button" data-margin-preset="narrow"><b>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_32a5871815538b","Narrow") ?? "Narrow")}</b><span>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_9623c74afaa2bb","0.5 in all sides") ?? "0.5 in all sides")}</span></button><button type="button" data-margin-preset="wide"><b>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_9246870f32f935","Wide") ?? "Wide")}</b><span>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_0a74a91f67d09a","1 in vertical, 2 in horizontal") ?? "1 in vertical, 2 in horizontal")}</span></button></div>` +
         `<div class="fmde-dialog-grid fmde-page-grid"><label>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_b128ef8b7d700d","Paper size") ?? "Paper size")}<select data-page-size><option value="letter">${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_cfd7e44a195bbf","Letter (8.5 × 11 in)") ?? "Letter (8.5 × 11 in)")}</option><option value="legal">${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_1e81213c70c664","Legal (8.5 × 14 in)") ?? "Legal (8.5 × 14 in)")}</option><option value="a4">${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_ad6459807c5700","A4 (8.27 × 11.69 in)") ?? "A4 (8.27 × 11.69 in)")}</option><option value="custom">${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_6edcf7d7d41112","Custom") ?? "Custom")}</option></select></label><label>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_94e1ced461b291","Orientation") ?? "Orientation")}<select data-page-orientation><option value="portrait">${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_f00ff8e935b5c7","Portrait") ?? "Portrait")}</option><option value="landscape">${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_2cb32e3d02e5f4","Landscape") ?? "Landscape")}</option></select></label><label data-custom-width>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_9e862d6918de50","Width (in)") ?? "Width (in)")}<input type="number" min="2" step="0.01" data-page-width></label><label data-custom-height>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_cb2cea2cc10249","Height (in)") ?? "Height (in)")}<input type="number" min="2" step="0.01" data-page-height></label></div><div class="fmde-page-color-row"><label class="fmde-page-color-field"><span>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_6bf0fde24555a0","Page color") ?? "Page color")}</span><input class="fmde-page-color-swatch" type="color" data-page-color></label><label class="fmde-page-color-toggle"><input type="checkbox" data-page-color-show>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_b19ed196a1c77c"," Show page color") ?? " Show page color")}</label></div>` +
-        `<h3 class="fmde-dialog-subhead">${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_9849bdadabb6fc","Margins (inches)") ?? "Margins (inches)")}</h3><div class="fmde-page-margin-grid"><label>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_daab28e9def67b","Top") ?? "Top")}<input type="number" min="0" step="0.01" data-margin-top></label><label>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_ebdd2a01ebccd1","Bottom") ?? "Bottom")}<input type="number" min="0" step="0.01" data-margin-bottom></label><label>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_5795191103b183","Left") ?? "Left")}<input type="number" min="0" step="0.01" data-margin-left></label><label>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_78a58a617fa010","Right") ?? "Right")}<input type="number" min="0" step="0.01" data-margin-right></label></div></section><div class="fmde-dialog-actions"><button type="button" data-dialog-close>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button><button type="button" class="primary" data-page-apply>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_8d9acfab4d9414","Apply setup") ?? "Apply setup")}</button></div>`;
+        `<h3 class="fmde-dialog-subhead">${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_9849bdadabb6fc","Margins (inches)") ?? "Margins (inches)")}</h3><p class="fmde-dialog-note" data-style-margins-note hidden>${(globalThis.PlatformLanguage?.htmlText("doc-editor","page_setup_style_margins","The page style sets the margins. Change them in the style's theme.") ?? "The page style sets the margins. Change them in the style's theme.")}</p><div class="fmde-page-margin-grid"><label>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_daab28e9def67b","Top") ?? "Top")}<input type="number" min="0" step="0.01" data-margin-top></label><label>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_ebdd2a01ebccd1","Bottom") ?? "Bottom")}<input type="number" min="0" step="0.01" data-margin-bottom></label><label>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_5795191103b183","Left") ?? "Left")}<input type="number" min="0" step="0.01" data-margin-left></label><label>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_78a58a617fa010","Right") ?? "Right")}<input type="number" min="0" step="0.01" data-margin-right></label></div></section><div class="fmde-dialog-actions"><button type="button" data-dialog-close>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button><button type="button" class="primary" data-page-apply>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_8d9acfab4d9414","Apply setup") ?? "Apply setup")}</button></div>`;
       showEditorDialog("Page setup", html, function (dialog, close) {
         dialog.classList.add("fmde-page-setup-dialog");
         let selectedThemeId = currentThemeId;
@@ -9942,10 +9937,19 @@
         dialog.querySelector("[data-page-height]").value = (customDims.h_pt / 72).toFixed(2);
         for (const side of ["top", "right", "bottom", "left"]) dialog.querySelector("[data-margin-" + side + "]").value = formatMarginInches(margins[side]);
         const syncCustom = function () { const custom = sizeSelect.value === "custom"; dialog.querySelector("[data-custom-width]").hidden = !custom; dialog.querySelector("[data-custom-height]").hidden = !custom; }; sizeSelect.addEventListener("change", syncCustom); syncCustom();
+        let selectedThemed = false;
         const applyStyleSetupToDialog = function (setup) {
           setup = setup || {};
           const inset = setup.margins_pt || {};
-          for (const side of ["top", "right", "bottom", "left"]) dialog.querySelector("[data-margin-" + side + "]").value = formatMarginInches(inset[side]);
+          selectedThemed = !!setup.themed;
+          for (const side of ["top", "right", "bottom", "left"]) {
+            const input = dialog.querySelector("[data-margin-" + side + "]");
+            input.value = formatMarginInches(inset[side]);
+            input.disabled = selectedThemed;
+          }
+          dialog.querySelectorAll("[data-margin-preset]").forEach(function (button) { button.disabled = selectedThemed; });
+          const note = dialog.querySelector("[data-style-margins-note]");
+          if (note) note.hidden = !selectedThemed;
           if (setup.orientation) dialog.querySelector("[data-page-orientation]").value = setup.orientation;
           if (setup.size) {
             if (typeof setup.size === "string") sizeSelect.value = setup.size;
@@ -9962,6 +9966,19 @@
             syncPageColor();
           }
         };
+        // A document already in a style shows the style's margins, locked.
+        const currentStyle = styleCards.find(function (item) { return item.id === currentThemeId; });
+        if (currentStyle && currentStyle.setup && currentStyle.setup.themed) {
+          selectedThemed = true;
+          for (const side of ["top", "right", "bottom", "left"]) {
+            const input = dialog.querySelector("[data-margin-" + side + "]");
+            input.value = formatMarginInches(currentStyle.setup.margins_pt[side]);
+            input.disabled = true;
+          }
+          dialog.querySelectorAll("[data-margin-preset]").forEach(function (button) { button.disabled = true; });
+          const note = dialog.querySelector("[data-style-margins-note]");
+          if (note) note.hidden = false;
+        }
         dialog.querySelectorAll("[data-theme-id]").forEach(function (button) {
           if ((button.dataset.themeId || "") === currentThemeId) selectedThemeVersion = Number(button.dataset.themeVersion) || 1;
           button.addEventListener("click", function () {
@@ -9981,7 +9998,7 @@
           ], "page-style");
           const nextBackground = dialog.querySelector("[data-page-color-show]").checked ? dialog.querySelector("[data-page-color]").value : null;
           if ((nextBackground || null) !== (pageBackground || null)) runCommands([{ type: "doc.set", prop: "settings.page_background", value: nextBackground }], "page-color");
-          applyPageSetup({ size: sizeSelect.value, orientation: dialog.querySelector("[data-page-orientation]").value, width: dialog.querySelector("[data-page-width]").value, height: dialog.querySelector("[data-page-height]").value, top: dialog.querySelector("[data-margin-top]").value, right: dialog.querySelector("[data-margin-right]").value, bottom: dialog.querySelector("[data-margin-bottom]").value, left: dialog.querySelector("[data-margin-left]").value }); close();
+          applyPageSetup({ themed: selectedThemed, size: sizeSelect.value, orientation: dialog.querySelector("[data-page-orientation]").value, width: dialog.querySelector("[data-page-width]").value, height: dialog.querySelector("[data-page-height]").value, top: dialog.querySelector("[data-margin-top]").value, right: dialog.querySelector("[data-margin-right]").value, bottom: dialog.querySelector("[data-margin-bottom]").value, left: dialog.querySelector("[data-margin-left]").value }); close();
         });
       });
     }

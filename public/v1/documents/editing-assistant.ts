@@ -237,7 +237,7 @@ export async function documentPageImages(orgId: string, document: JsonObject, pa
     scope: { params: asObject(asObject(resolved.scope).params), outputs: asObject(asObject(resolved.scope).outputs) }
   };
   const html = await buildRenderHarnessHtml({ ...input, title: cleanText(document.title), deferPayload: true });
-  return renderDocumentPageImages({ html, payload: renderHarnessPayload(input), paper: FMDocModel.paperDimensions(resolved.resolved_definition), pages });
+  return renderDocumentPageImages({ html, payload: renderHarnessPayload(input), paper: FMDocModel.documentPaper(resolved.resolved_definition, resolved.theme || {}), pages });
 }
 
 // ---- Layout: changes become override ops ---------------------------------------------------------------------------

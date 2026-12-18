@@ -14,7 +14,7 @@ const ORG = "org_document_styles";
 const person = (userId: string, permissions: Record<string, boolean> = { "*": true }, role = "owner") => ({ orgId: ORG, userId, role, permissions, branchId: "default", capabilities: { effectiveByKey: { "apps.assistant": true, "platform.documents": true } }, applicationAccess: { management: { enabled: true, permissions } } }) as any;
 const run = (ctx: any, subject: string): any => ({ agentId: "assistant", orgId: ORG, branchId: "default", userId: ctx.userId, ctx, subjectId: subject, input: {}, scratch: { threadSubjectId: subject }, settings: {}, actions: [], changeLog: [], renders: [], trace: [] });
 
-test("proposal_builder_styles and proposal_builder_style: the library's styles, the current one, applied with the page refitted", async () => {
+test("proposal_builder_styles and proposal_builder_style: the library's styles, the current one, applied by its theme_ref", async () => {
   await import("../src/app.js").catch(() => null);
   const platform = await import("../platform/storage.js");
   await platform.createOrganization({ id: ORG, name: "Document styles" });
@@ -48,9 +48,9 @@ test("proposal_builder_styles and proposal_builder_style: the library's styles, 
   const { readDocumentInstance } = await import("../documents/storage.js");
   const saved = await readDocumentInstance(ORG, docId);
   assert.equal((saved.theme_ref as any)?.theme_id, target.id);
-  // The page is refitted the way the editor does: the same overrides as the patch the picker sends.
-  assert.ok(Array.isArray(expected.overrides) && expected.overrides.length, "a style with other margins refits the page");
-  assert.deepEqual((saved.overrides as any[]).map(({ id: _id, ...op }) => op), (expected.overrides as any[]).map(({ id: _id, ...op }: any) => op));
+  // The style lays the pages out when they render (FMDocModel.applyThemeLayout): the patch is its theme_ref alone.
+  assert.deepEqual(expected, { theme_ref: { theme_id: target.id } });
+  assert.deepEqual(saved.overrides || [], document.overrides || []);
   assert.equal(applied.renders.at(-1).widget, "preview");
   assert.match(applied.changeLog.join(" "), new RegExp(target.name));
   assert.equal(((await tool("proposal_builder_styles").execute(run(owner, subject), {}, "r2")) as any).current.id, target.id);
