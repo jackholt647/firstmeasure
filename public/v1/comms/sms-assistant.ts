@@ -12,9 +12,10 @@ import { can, hasPermission, type PlatformAuthContext } from "../platform/auth.j
 import { forbidden } from "../platform/errors.js";
 import { invokeAction } from "../platform/publication/actions.js";
 import { userPublicationContext } from "../platform/publication/context.js";
-import { parseAgenticSubject, pushWidgetRender, registerAgenticContext, registerAgenticDone, registerAgenticOpening, registerAgenticReopen } from "../flows/agentic.js";
+import { parseAgenticSubject, pushWidgetRender, registerAgenticContext, registerAgenticDone, registerAgenticFollowUps, registerAgenticOpening, registerAgenticPresets, registerAgenticReopen, replyOptions } from "../flows/agentic.js";
 import { z } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
+import { SMS_WIDGET, smsQuestion, smsTap } from "./sms-questions.js";
 import { smsSetupFields, smsSetupStatus, type SmsPiece, type SmsSetupStatus } from "./sms-setup.js";
 
 export const SMS_SETUP_FLOW_ID = "sms_setup";
@@ -26,8 +27,6 @@ function auth(run: AgentRun): PlatformAuthContext {
 }
 const inSetup = (run: AgentRun) => parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId))?.flowId === SMS_SETUP_FLOW_ID;
 
-/** The widget that asks each piece (flow_template/sms_setup). */
-const WIDGET: Record<SmsPiece, string> = { business: "sms_business", brand: "sms_brand", contact: "sms_contact", address: "sms_address", program: "sms_program", consent: "sms_consent", number: "sms_number", review: "sms_review" };
 const PIECE_OF: Record<string, SmsPiece> = {
   business_type: "business", legal_name: "business", stock_symbol: "business", stock_exchange: "business", investor_email: "business",
   brand_name: "brand", industry: "brand", website: "brand", policy_pages: "brand", privacy_url: "brand", terms_url: "brand",
@@ -50,6 +49,13 @@ function tool(name: string, description: string, parameters: JsonObject, effect:
   };
 }
 
+/** Saves answers as the person, through the same action as the widgets. */
+async function saved(run: AgentRun, answers: JsonObject, key = "") {
+  const ctx = auth(run);
+  const result = await invokeAction(userPublicationContext(ctx, { mode: "command", executionKind: "agent" }), { action: "comms.sms_setup.save", target: { scope: "organization", organizationId: ctx.orgId } }, answers,
+    { idempotencyKey: `assistant:comms.sms_setup.save:${key}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}` }) as { value?: unknown };
+  return asObject(result?.value ?? result) as unknown as SmsSetupStatus;
+}
 const PIECE_WORDS = (status: SmsSetupStatus) => status.pieces.map((piece) => ({ piece: piece.id, label: piece.label, state: piece.state, ...(piece.missing.length ? { still_needs: piece.missing } : {}) }));
 /** The setup as the agent reads it: plain answers and what is left. */
 function told(status: SmsSetupStatus) {
@@ -70,15 +76,13 @@ export const smsSetupTools: AgentTool[] = [
     async (run, args, key) => {
       const ctx = auth(run);
       if (/\b\d{2}-?\d{7}\b/.test([args.legal_name, args.description, args.message_flow].map(cleanText).join(" "))) return toolError("That looks like a tax ID. Never save one here: ask them to type it in the business widget.");
-      const result = await invokeAction(userPublicationContext(ctx, { mode: "command", executionKind: "agent" }), { action: "comms.sms_setup.save", target: { scope: "organization", organizationId: ctx.orgId } }, args,
-        { idempotencyKey: `assistant:comms.sms_setup.save:${key}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}` }) as { value?: unknown };
-      const status = asObject(result?.value ?? result) as unknown as SmsSetupStatus;
-      const next = WIDGET[status.next as SmsPiece] || "";
+      const status = await saved(run, args, key);
+      const next = SMS_WIDGET[status.next as SmsPiece] || "";
       let shown = "";
       if (inSetup(run)) {
         // The next piece opens by itself, and only that one: a phone draws each in the conversation. Wording they changed
         // stays in view (they are reading it), and so does the last piece when nothing is left.
-        const named = Object.keys(args).map((name) => WORDING.includes(name) ? "sms_wording" : WIDGET[PIECE_OF[name] as SmsPiece]).filter(Boolean).at(-1) || "";
+        const named = Object.keys(args).map((name) => WORDING.includes(name) ? "sms_wording" : SMS_WIDGET[PIECE_OF[name] as SmsPiece]).filter(Boolean).at(-1) || "";
         shown = named === "sms_wording" ? named : next || named;
         // Saved twice in one turn: the piece opened by the first save gives way to the one after it.
         run.renders = run.renders.filter((render) => !(render.type === "agentic_widget" && asObject(render.set).saved));
@@ -111,8 +115,8 @@ registerAgenticContext(SMS_SETUP_FLOW_ID, async (ctx) => {
   return [
     "## The texting setup as it stands now",
     `- Registration: ${state}.${status.simulated ? " This company's registration is simulated (a test company): nothing reaches a real carrier. Mention it only if they ask." : ""}`,
-    ...status.pieces.map((piece) => `- ${piece.label} (${WIDGET[piece.id]}): ${piece.state === "done" ? "done" : piece.state === "confirm" ? "filled in, NOT confirmed by them yet" : `needs ${piece.missing.join("; ")}`}`),
-    `- Next piece: ${status.next ? WIDGET[status.next as SmsPiece] : "none, it is with the carriers"}.`,
+    ...status.pieces.map((piece) => `- ${piece.label} (${SMS_WIDGET[piece.id]}): ${piece.state === "done" ? "done" : piece.state === "confirm" ? "filled in, NOT confirmed by them yet" : `needs ${piece.missing.join("; ")}`}`),
+    `- Next piece: ${status.next ? SMS_WIDGET[status.next as SmsPiece] : "none, it is with the carriers"}.`,
     `- Plan: ${!status.plan ? "nothing to buy for this company, never mention one" : status.plan.current ? `on ${status.plan.current.name}` : `none yet; for sale: ${status.plan.plans.map((plan) => `${plan.name} ${plan.price} a month`).join(", ")}${status.plan.can_manage ? "" : " (this person may not buy it: someone who manages billing can)"}`}.`,
     ...(status.review.trouble ? [`- What went wrong: ${{ suspended: "the carriers suspended it; it can only be checked again", business: "the business check failed, most often because the legal name and tax ID do not match the IRS record: go over the business piece, then submit again", appeal: "the carriers turned the texting program down; they can ask for another review, free, saying what was corrected (sms_status)", replace: "the carriers turned the texting program down for good; a corrected one can be sent, which the carriers charge for (sms_status)", retry: "sending it did not finish: check the details and submit again" }[status.review.trouble.kind]}.`] : []),
     ...(status.review.code.needed ? [`- The carriers texted a code to prove who they are: show sms_code${status.review.code.requested ? "" : " (not sent yet: they tap Send code)"}.`] : []),
@@ -138,7 +142,43 @@ export function openingFor(status: SmsSetupStatus): Opening | null {
   if (status.review.code.needed) return { content: "One more thing from you: the carriers want to check it’s really you. I’ll text a code to your mobile, and you type it here.", widgets: ["sms_code"], composer_placeholder: "Or ask me something..." };
   if (status.state === "submitted") return { content: "Your registration is with the carriers. They usually take a few days, and there’s nothing else you need to do.", widgets: ["sms_status"], suggested_replies: ["What happens next?", ...(status.number.can_add ? ["Add another number"] : [])], composer_placeholder: "Ask anything about texting..." };
   if (status.state === "attention") return { content: "The carriers didn’t approve your registration yet. Let’s fix it together.", widgets: ["sms_status"], suggested_replies: ["What went wrong?", "Help me fix it"], composer_placeholder: "Or tell me what changed..." };
-  const piece = status.pieces.find((entry) => entry.id === status.next), saved = status.pieces.filter((entry) => entry.state === "done");
-  if (status.state !== "draft" || !piece || !saved.length) return null;
-  return { content: `Welcome back. ${saved.length} of ${status.pieces.length} parts are done. Next: ${piece.label.charAt(0).toLowerCase()}${piece.label.slice(1)}.`, widgets: [WIDGET[piece.id]], composer_placeholder: "Or tell me in your own words..." };
+  const done = status.pieces.filter((entry) => entry.state === "done"), question = smsQuestion(status);
+  if (status.state !== "draft" || !question || !done.length) return null;
+  return { content: `Welcome back. ${done.length} of ${status.pieces.length} parts are done.\n\n${question.content}`, widgets: [question.widget], ...(question.replies ? { suggested_replies: question.replies } : {}), composer_placeholder: question.placeholder };
 }
+
+/*
+ * The next question with no model call (sms-questions.ts): after a form or a tap in a widget, which says so in its
+ * message's ui_context (`sms_said`, exactly the message, and `sms_piece`), and after a tap on a reply that is an answer.
+ */
+function askNext(run: AgentRun, status: SmsSetupStatus, after: string, asked: string, got = "Got it.") {
+  const question = smsQuestion(status, { after, asked });
+  if (question) {
+    pushWidgetRender(run, { widget: question.widget, open: true });
+    replyOptions(run, question.replies || [], question.placeholder);
+    return { content: `${got} ${question.content}` };
+  }
+  const said = openingFor(status);
+  if (!said) return null;
+  if (said.widgets?.length) pushWidgetRender(run, { widget: said.widgets.at(-1)!, open: true });
+  replyOptions(run, said.suggested_replies || [], said.composer_placeholder || "");
+  return { content: said.content };
+}
+const askedWith = (previous: JsonObject) => {
+  const renders = asObject(previous.data).renders;
+  return cleanText((Array.isArray(renders) ? renders : []).map(asObject).filter((render) => render.type === "agentic_widget").at(-1)?.widget);
+};
+const plain = (value: unknown) => cleanText(value).replace(/\s+/g, " ").slice(0, 200).trim();
+registerAgenticFollowUps(SMS_SETUP_FLOW_ID, async (run, said, { previous }) => {
+  const ui = asObject(run.input?.ui_context), piece = cleanText(ui.sms_piece);
+  if (!piece || cleanText(ui.flow_id) !== SMS_SETUP_FLOW_ID || !plain(ui.sms_said) || plain(ui.sms_said) !== plain(said) || !hasPermission(auth(run), MANAGE)) return null;
+  return askNext(run, await smsSetupStatus(auth(run)), piece, askedWith(previous));
+});
+registerAgenticPresets(SMS_SETUP_FLOW_ID, async (run, said, { previous }) => {
+  const ctx = auth(run);
+  if (!hasPermission(ctx, MANAGE)) return null;
+  const asked = askedWith(previous), status = await smsSetupStatus(ctx), tap = smsTap(said, asked, status);
+  if (!tap) return null;
+  if (tap.later) return askNext(run, status, "plan", asked, "No problem, you can pick one any time in Billing.");
+  return askNext(run, await saved(run, tap.answers!, "tap"), "", asked);
+});

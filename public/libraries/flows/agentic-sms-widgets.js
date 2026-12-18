@@ -20,7 +20,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticSmsWidgets) return;
-  const VERSION = '20261218-gp676b';
+  const VERSION = '20261218-gp676d';
   const SCRIPT_SRC = String(document.currentScript?.src || '');
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -226,7 +226,8 @@
       /** A registration to act on (a number, the tax ID): made with the first answer, or here. */
       async registration(){ if (!status?.registration_id || !status.on) await ui.saveAnswers({ policy_pages:status?.values?.policy_pages || 'firstmate' }); return status.registration_id; },
       async reload(){ status = await read(orgId); share(orgId, status, me); return status; },
-      say:(message, context) => ctx.say?.(message, context)
+      // What a widget says is answered at once with the next question (comms/sms-questions.ts): it names the piece and itself.
+      say:(message, context) => ctx.say?.(message, context?.sms_piece ? { ...context, sms_said:text(message).replace(/\s+/g, ' ').slice(0, 200) } : context)
     };
     function collect(){ for (const input of el.querySelectorAll('[data-f]')) if (document.activeElement === input || input.dataset.f in typed) typed[input.dataset.f] = input.value; }
     function draw(){
@@ -422,7 +423,7 @@
       add(_target, ui){ Object.assign(ui.state, { adding:true, choice:null }); ui.draw(); },
       change(_target, ui){ Object.assign(ui.state, { changing:true, choice:null }); ui.draw(); },
       cancel(_target, ui){ Object.assign(ui.state, { adding:false, changing:false, choice:null }); ui.draw(); },
-      keep(_target, ui){ ui.say(t('say_number_keep', 'Keep {number}.', { number:phoneText(ui.status.number.primary.number) })); },
+      keep(_target, ui){ ui.say(t('say_number_keep', 'Keep {number}.', { number:phoneText(ui.status.number.primary.number) }), { sms_piece:'number' }); },
       reserve:(_target, ui) => ui.run('reserve', async () => {
         const choice = ui.state.choice; if (!choice) return;
         const adding = !!ui.state.adding, replacing = !adding && !!ui.status.number.primary?.reserved, registration = await ui.registration();
@@ -467,8 +468,8 @@
         ui.state.back = { paid:true }; await ui.reload(); void sync(ui.orgId);
         ui.say(t('say_plan', 'I picked the {plan} plan.', { plan:chosen.name }), { sms_piece:'plan' });
       }); },
-      done:(_target, ui) => ui.say(t('say_plan_done', 'The plan is set.')),
-      later:(_target, ui) => ui.say(t('say_plan_later', 'I’ll decide on a plan later.'))
+      done:(_target, ui) => ui.say(t('say_plan_done', 'The plan is set.'), { sms_piece:'plan' }),
+      later:(_target, ui) => ui.say(t('say_plan_later', 'I’ll decide on a plan later.'), { sms_piece:'plan' })
     }
   };
 
@@ -509,6 +510,8 @@
           ${line('number', status.number.primary ? phoneText(status.number.primary.number) : '')}
         </div>
         <button type="button" class="fmasms-link" data-do="open" data-widget="sms_wording">${esc(t('review_wording', 'Read the example texts and consent wording'))}</button>
+        ${v.privacy_url && v.terms_url ? `<p>${esc(t('review_pages', 'Your pages:'))} <a class="fmasms-link" href="${esc(v.privacy_url)}" target="_blank" rel="noopener">${esc(t('privacy_policy', 'privacy policy'))}</a> ${esc(t('and', 'and'))} <a class="fmasms-link" href="${esc(v.terms_url)}" target="_blank" rel="noopener">${esc(t('texting_terms', 'texting terms'))}</a></p>` : ''}
+        ${!ui.locked && !open.length && v.message_flow ? `<div class="fmasms-note" data-process><i class="fas fa-handshake" aria-hidden="true"></i><span><strong>${esc(t('review_process', 'How customers agree, as the carriers read it'))}</strong><br>${esc(v.message_flow)}</span></div>` : ''}
         ${ui.locked ? note('fa-clock', status.state === 'approved' ? t('review_approved', 'Approved by the carriers.') : t('review_sent', 'Sent to the carriers. They usually take a few days.'), 'good')
           : open.length ? note('fa-circle-info', t('review_open', 'Finish {what} first.', { what:andList(open.map((entry) => entry.label.toLowerCase())) }), 'warn')
             : `<label class="fmasms-agree"><input type="checkbox" data-agree ${ui.state.agree ? 'checked' : ''} ${ui.busy ? 'disabled' : ''}><span>${esc(status.attestation)}</span></label>
@@ -538,7 +541,7 @@
       const c = status.review.code;
       if (!c.needed) return `${head(t('code_title', 'Check it’s you'))}${status.review.steps[0]?.state === 'done' ? note('fa-circle-check', t('code_done', 'You’re verified. Nothing else to do here.'), 'good') : note('fa-circle-info', t('code_not_needed', 'There’s no code to enter right now.'))}`;
       return `${head(t('code_title', 'Check it’s you'), t('code_lead', 'The carriers text a code to {phone}.', { phone:phoneText(c.phone) }))}
-        ${c.requested ? `<div class="fmasms-fields fmasms-code">${ui.field('otp', t('code_label', 'Code from the text'), { wide:true, mode:'numeric', max:10, open:true, auto:'one-time-code', value:ui.typed().otp || '' })}</div>` : ''}
+        ${c.requested ? `<div class="fmasms-fields fmasms-code">${ui.field('otp', t('code_label', 'Code from the text'), { wide:true, mode:'numeric', max:10, open:true, auto:'one-time-code', value:ui.typed().otp || '', hint:status.simulated ? t('code_simulated', 'This is a test company, so no text is sent: any 6 digits work.') : '' })}</div>` : ''}
         ${ui.foot(c.requested ? `${ui.button('verify', t('code_verify', 'Verify'), { icon:'fa-check' })}${ui.button('send', t('code_again', 'Send it again'), { primary:false })}` : ui.button('send', t('code_send', 'Text me the code'), { icon:'fa-message' }))}`;
     },
     actions:{
@@ -589,9 +592,9 @@
         const reason = text(ui.typed().reason);
         if (reason.length < 20) throw new Error(t('appeal_short', 'Say what you corrected in a sentence or two.'));
         await post(ui.orgId, ui.status.registration_id, '/appeal-campaign', { appeal_reason:reason }); await ui.reload();
-        ui.say(t('say_appeal', 'I asked the carriers for another review.'));
+        ui.say(t('say_appeal', 'I asked the carriers for another review.'), { sms_piece:'review' });
       }),
-      replace:(_target, ui) => ui.run('replace', async () => { if (!ui.state.agree) return; await submit(ui, { replace:true }); ui.say(t('say_submitted', 'I submitted the registration.')); })
+      replace:(_target, ui) => ui.run('replace', async () => { if (!ui.state.agree) return; await submit(ui, { replace:true }); ui.say(t('say_submitted', 'I submitted the registration.'), { sms_piece:'review' }); })
     },
     watch(ui, load){
       const off = review.watch(ui);

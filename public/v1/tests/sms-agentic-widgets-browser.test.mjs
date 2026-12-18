@@ -116,6 +116,9 @@ test('the agentic SMS setup widgets: answers, the tax ID, a number, and submitti
 
     await show(view, 'review'); await shot('review');
     assert.ok(await view.isDisabled('[data-do=submit]'));
+    // What the agreement speaks of is on the page: how customers agree, and the two pages.
+    assert.match(await view.innerText('[data-process]'), /Customers agree in person\./);
+    assert.equal(await view.locator('[data-section=review] a[target=_blank]').count(), 2);
     await view.check('[data-agree]');
     await view.evaluate(() => { window.calls = []; });
     await view.click('[data-do=submit]');
