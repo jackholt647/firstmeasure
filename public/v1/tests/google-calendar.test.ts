@@ -321,3 +321,30 @@ test("nothing of mine: the sync says how many events every event I can see would
   assert.equal(synced.account.counts.linked, 0);
   assert.equal(synced.account.counts.elsewhere, 1);
 });
+
+test("how far back: 30 days by default, widened or forever, and a full resync reads Google again", async () => {
+  const owner = sessionClient();
+  const { orgId, userId } = await register(owner);
+  const projectId = "proj_history";
+  const daysAgo = (d: number, h: number) => new Date(Date.now() - d * 86_400_000 + h * 3_600_000).toISOString();
+  await owner.request("PUT", `/v1/platform/organizations/${orgId}/projects/${projectId}`, { data: { id: projectId, title: "History job", events: [] }, metadata: { kind: "platform_project" } });
+  const me = [{ kind: "organization_user", id: userId, name: "Owner User", role: "crew" }];
+  for (const [id, days] of [["ev_recent", 20], ["ev_older", 60], ["ev_ancient", 4000]] as const)
+    await owner.request("POST", `/v1/platform/organizations/${orgId}/projects/${projectId}/events`, { event: { id, type_id: "material_delivery", event_type_default_id: "material_delivery", title: id, start_at: daysAgo(days, 0), end_at: daysAgo(days, 1), resource_refs: me } });
+  const { account } = await owner.request("POST", base(orgId), { mode: "sample" });
+  assert.equal(account.pastDays, 30);
+  const titles = async () => (await owner.request("GET", `${base(orgId)}/sample/events`)).events.map((e: any) => e.summary).sort();
+  await owner.request("POST", `${base(orgId)}/sync`, {});
+  assert.deepEqual(await titles(), ["ev_recent"]);
+  const widened = await owner.request("PATCH", base(orgId), { pastDays: 90 });
+  assert.equal(widened.account.pastDays, 90);
+  await owner.request("POST", `${base(orgId)}/sync`, {});
+  assert.deepEqual(await titles(), ["ev_older", "ev_recent"], "a wider window sends older events on the next sync");
+  await owner.request("PATCH", base(orgId), { pastDays: "all" });
+  const full = await owner.request("POST", `${base(orgId)}/sync`, { full: true });
+  assert.equal(full.account.lastError, "");
+  assert.equal(full.account.pastDays, "all");
+  assert.deepEqual(await titles(), ["ev_ancient", "ev_older", "ev_recent"]);
+  await assert.rejects(owner.request("PATCH", base(orgId), { pastDays: -1 }));
+  await assert.rejects(owner.request("PATCH", base(orgId), { pastDays: "forever" }));
+});
