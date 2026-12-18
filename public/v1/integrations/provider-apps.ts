@@ -172,8 +172,10 @@ export const GOOGLE_APP: ProviderApp = {
   name: "Google",
   authorizationUrl: "https://accounts.google.com/o/oauth2/v2/auth",
   tokenUrl: "https://oauth2.googleapis.com/token",
-  revokeUrl: "https://oauth2.googleapis.com/revoke",
-  revokeStyle: "form",
+  // No revokeUrl: Google revokes a token by ending the person's whole grant to the client, every scope at once, and
+  // Google Calendar, Ads, Business Profile and YouTube all share this client. Forgetting one connection deletes its
+  // tokens here and leaves the person's other Google connections working; the person can remove FirstMate's access
+  // in their Google Account.
   tokenAuth: "body",
   pkce: true,
   scopes: ["openid", "https://www.googleapis.com/auth/userinfo.email"],

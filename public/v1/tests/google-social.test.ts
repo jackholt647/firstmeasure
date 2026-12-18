@@ -67,6 +67,9 @@ test("each network asks Google only for its own scopes, offline, with incrementa
   assert.equal(url.searchParams.get("access_type"), "offline");
   assert.equal(url.searchParams.get("include_granted_scopes"), "true");
   assert.equal(url.searchParams.get("code_challenge_method"), "S256");
+  // Disconnecting one Google connection never revokes at Google: that would end every connection sharing the client.
+  const { GOOGLE_APP } = await import("../integrations/provider-apps.js");
+  assert.equal(GOOGLE_APP.revokeUrl, undefined);
   const yt = await gs.connectGoogleSocial(ctx, "youtube", { mode: "google" });
   assert.equal(new URL(String(yt.authorizeUrl)).searchParams.get("scope"), "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly");
   await gs.disconnectGoogleSocial(ctx, "youtube");
