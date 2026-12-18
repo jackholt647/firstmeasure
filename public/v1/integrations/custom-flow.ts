@@ -118,6 +118,8 @@ registerAgenticContext(CUSTOM_CONNECTION_FLOW_ID, async (ctx, about) => {
 The widget "connection" on the right shows this connection as it stands (what it reaches, how it signs in and whether the credentials are saved, its operations, its last test, what it feeds). It is read again after every connections_* tool you call, so never describe the widget; say what changed. connections_credentials opens the secure form in that widget, not in the chat.`;
 });
 
+/** Whether its credentials are saved; a store that cannot say counts as not saved. */
+const saved = (orgId: string, connectionId: string) => Promise.resolve().then(() => hasCredentials(orgId, connectionId)).catch(() => false);
 /** The line a conversation about a connection that exists opens with, first time or again. */
 async function existingLine(ctx: PlatformAuthContext, key: string) {
   const connectionId = key ? await buildConnectionId(ctx.orgId, ctx.userId, key) : "";
@@ -125,7 +127,8 @@ async function existingLine(ctx: PlatformAuthContext, key: string) {
   if (!c) return null;
   return {
     content: `This is your ${cleanText(c.name) || "custom"} connection. What do you want to do with it?`,
-    suggested_replies: c.enabled ? ["Test it", "Bring in more data", "Change what it does"] : ["Finish setting it up", "Test it", "Enter the credentials"],
+    suggested_replies: c.enabled ? ["Test it", "Bring in more data", "Change what it does"]
+      : await saved(ctx.orgId, connectionId) ? ["Finish setting it up", "Test it", "Change what it does"] : ["Finish setting it up", "Enter the credentials"],
     composer_placeholder: "Say what to change or check",
     widgets: [CUSTOM_CONNECTION_WIDGET],
   };
