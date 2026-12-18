@@ -94,6 +94,9 @@ registerSocialPublisher("linkedin", {
 - A publisher gets the uploads `inspectPost` already checked; `asset.read()` returns the
   original bytes. It may refuse what its network refuses, with a plain reason.
 - A failed channel is reported, never retried, so other channels are not posted twice.
+- A scheduled run passes its run key: each channel's result is recorded (`social-delivery` in integration_objects)
+  before and after posting, so the same run picked up again returns what it recorded, and a channel whose try
+  stopped part way is reported failed rather than posted again. `social-post.publish` relies on its action receipt.
 - The organization's account is one connection per network, signed in through a
   [provider app](provider-apps.md); the chosen Page or account is its account context.
 

@@ -221,6 +221,29 @@ test("X connects the signed-in account and posts with media uploaded in chunks",
   assert.deepEqual(JSON.parse(String(sent.at(-1)!.body)), { text: "Storm season checklist", media: { media_ids: ["M1"] } });
 });
 
+test("a scheduled run picked up again never posts a channel twice", async () => {
+  const owner = sessionClient(), { orgId, userId } = await register(owner);
+  const key = await signedIn(orgId, userId, "x");
+  let tweets = 0;
+  await fakeNetwork([[/users\/me/, () => ({ body: { data: { id: "42", username: "elmroofing" } } })], [/tweets/, () => ({ status: 201, body: { data: { id: String(1900 + ++tweets) } } })]]);
+  const { socialConsumer } = await import("../integrations/social/accounts.js");
+  await socialConsumer("x").authorized(ctxOf(orgId, userId), key, {});
+  const { publishToConnected } = await import("../social/publishers.js");
+  const first = await publishToConnected(ctxOf(orgId, userId), post(["x"]), [], readFile, "run_a");
+  const again = await publishToConnected(ctxOf(orgId, userId), post(["x"]), [], readFile, "run_a");
+  assert.equal(tweets, 1, "the same run posts once");
+  assert.deepEqual(again, first);
+  await publishToConnected(ctxOf(orgId, userId), post(["x"]), [], readFile, "run_b");
+  assert.equal(tweets, 2, "another run posts again");
+  // A try that stopped after claiming the channel is reported, not repeated.
+  const { save } = await import("../integrations/storage.js");
+  await save(orgId, "social-delivery", "run_c:x", { channel: "x", state: "posting" }, 0);
+  const [stuck] = await publishToConnected(ctxOf(orgId, userId), post(["x"]), [], readFile, "run_c");
+  assert.equal(stuck!.delivery, "failed");
+  assert.match((stuck as any).error, /stopped part way/);
+  assert.equal(tweets, 2);
+});
+
 test("a refused token marks the connection for sign-in again; the post fails for that network only", async () => {
   const owner = sessionClient(), { orgId, userId } = await register(owner);
   const key = await signedIn(orgId, userId, "x");
@@ -294,7 +317,7 @@ test("inspect reports which networks are connected; the rest stay manual", async
   const result = await inspectPost(ctxOf(orgId, userId), {});
   const byChannel = Object.fromEntries(result.connections.map(c => [c.channel, c]));
   assert.equal(result.connections.length, 8);
-  assert.deepEqual([byChannel.x.connected, byChannel.x.account], [true, "@elmroofing"]);
-  assert.equal(byChannel.linkedin.connected, false);
-  assert.equal(byChannel.facebook.connected, false);
+  assert.deepEqual([byChannel.x!.connected, byChannel.x!.account], [true, "@elmroofing"]);
+  assert.equal(byChannel.linkedin!.connected, false);
+  assert.equal(byChannel.facebook!.connected, false);
 });

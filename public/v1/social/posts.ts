@@ -183,12 +183,13 @@ export async function inspectPost(ctx: PlatformAuthContext, value: unknown, read
  * Shares a ready post: connected channels publish through their publisher, the rest come back as manual. Used by the
  * scheduled post runner and `social-post.publish`.
  */
-export async function sharePost(ctx: PlatformAuthContext, value: unknown) {
+/** Posts to the connected channels; `runKey` (a scheduled run) makes the same run never post a channel twice. */
+export async function sharePost(ctx: PlatformAuthContext, value: unknown, runKey = "") {
   const result = await inspectPost(ctx, value);
   if (!result.ready)
     throw badRequest("social_post_incompatible", "Choose a destination and fix the highlighted requirements.");
   const { publishToConnected } = await import("./publishers.js");
-  return { post: result.post, outcomes: await publishToConnected(ctx, result.post, result.assets) };
+  return { post: result.post, outcomes: await publishToConnected(ctx, result.post, result.assets, undefined, runKey) };
 }
 export async function requireReadyPost(ctx: PlatformAuthContext, value: unknown) {
   const result = await inspectPost(ctx, value);
