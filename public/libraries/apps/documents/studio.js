@@ -544,7 +544,7 @@
       const value = cleanText(tab);
       const folderId = value.startsWith('folder:') ? value.slice('folder:'.length) : '';
       return {
-        studioSection: folderId ? 'folder' : (['templates', 'workflows', 'themes', 'brand-kit'].includes(value) ? value : 'templates'),
+        studioSection: folderId ? 'folder' : (['templates', 'workflows', 'themes', 'brand-kit', 'settings'].includes(value) ? value : 'templates'),
         studioFolder: folderId || null,
         studioDocument: null,
         ...extra
@@ -768,13 +768,14 @@
     function renderBrandKit(body){
       const kit = state.brandKit;
       if (!kit) {
-        body.innerHTML = `<div class="fmdx-state"><div class="fmdx-spinner"></div><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_ca70cba96bc125","Loading Brand Kit") ?? "Loading Brand Kit")}</strong></div>`;
-        loadBrandKit().catch((error) => { body.innerHTML = `<div class="fmdx-state"><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_8de98bdc13084c","Could not load Brand Kit") ?? "Could not load Brand Kit")}</strong><span>${esc(errorMessage(error))}</span><button class="fmdx-btn" data-brand-retry>${(globalThis.PlatformLanguage?.htmlText("documents","m_48a9cdd2af44f4","Retry") ?? "Retry")}</button></div>`; body.querySelector('[data-brand-retry]')?.addEventListener('click', () => renderBrandKit(body)); });
+        body.innerHTML = `<div class="fmdx-state"><div class="fmdx-spinner"></div><strong>${(globalThis.PlatformLanguage?.htmlText("documents","branding_loading","Loading branding") ?? "Loading branding")}</strong></div>`;
+        loadBrandKit().catch((error) => { body.innerHTML = `<div class="fmdx-state"><strong>${(globalThis.PlatformLanguage?.htmlText("documents","branding_load_failed","Could not load branding") ?? "Could not load branding")}</strong><span>${esc(errorMessage(error))}</span><button class="fmdx-btn" data-brand-retry>${(globalThis.PlatformLanguage?.htmlText("documents","m_48a9cdd2af44f4","Retry") ?? "Retry")}</button></div>`; body.querySelector('[data-brand-retry]')?.addEventListener('click', () => renderBrandKit(body)); });
         return;
       }
       const shared=window.PlatformBrandKit;
-      body.innerHTML = `<div class="fmdx-brand-kit"><header class="fmdx-brand-head"><h2>Brand Kit</h2><button type="button" class="company-settings-card-help" title="Shared company styles used as the starting point for new documents and themes. Changes save automatically." aria-label="About Brand Kit">ⓘ</button></header>${shared.markup({prefix:'ds',advancedLogos:true,extendedPalette:true})}</div>`;
-      const fail=(error)=>showToast('Brand Kit',errorMessage(error,'Could not save Brand Kit.'),false);
+      body.innerHTML = `<div class="fmdx-brand-kit"><header class="fmdx-brand-head"><h2>${globalThis.PlatformLanguage?.htmlText("documents","branding_title","Branding") ?? "Branding"}</h2><button type="button" class="company-settings-card-help" title="Shared company styles used as the starting point for new documents and themes. Changes save automatically." aria-label="${globalThis.PlatformLanguage?.htmlText("documents","branding_about","About branding") ?? "About branding"}">ⓘ</button></header>${shared.markup({prefix:'ds',advancedLogos:true,extendedPalette:true})}</div>`;
+      const brandingTitle=globalThis.PlatformLanguage?.text("documents","branding_title","Branding") ?? "Branding";
+      const fail=(error)=>showToast(brandingTitle,errorMessage(error,globalThis.PlatformLanguage?.text("documents","branding_save_failed","Could not save branding.") ?? "Could not save branding."),false);
       const scheduleSave=()=>{
         clearTimeout(kit.saveTimer);
         kit.saveTimer=window.setTimeout(()=>{
@@ -791,7 +792,7 @@
             kit.branch=merge(branch);kit.style=merge(style);
             await window.PlatformAPI.branches.save(orgId(),brandBranchId(),kit.branch,{source:'doc_studio_brand_kit'});
             await window.PlatformAPI.branchModules.save(orgId(),brandBranchId(),'presentation_style',kit.style,{kind:'branch_presentation_style',source:'doc_studio_brand_kit'});
-            showToast('Brand Kit','Changes saved automatically.');
+            showToast(brandingTitle,'Changes saved automatically.');
           }).catch(fail);
         },400);
       };
@@ -802,7 +803,7 @@
         kit.saveQueue=(kit.saveQueue || Promise.resolve()).catch(()=>{}).then(()=>shared.saveLogo(orgId(),brandBranchId(),logo.src,logo.media_id));
         await kit.saveQueue;
         kit.logo=logo.src;editor.refresh();renderLogos();
-        showToast('Brand Kit','Primary logo saved automatically.');
+        showToast(brandingTitle,'Primary logo saved automatically.');
       }
       async function loadLogos(){
         try { const result=await window.PlatformAPI.brandingMedia.list(orgId(),{imageOnly:true});logos=arrayValue(result?.media);renderLogos(); }
@@ -814,7 +815,7 @@
           try {const result=await window.PlatformAPI.brandingMedia.upload(orgId(),file,{slot:'logo',purpose:'logo'});const logo=window.PlatformAPI.brandingMedia.imageRef(orgId(),result.media);if(!logo.media_id)throw new Error('Logo upload returned no media ID.');await selectLogo(logo);await loadLogos();}catch(error){fail(error);}
         },
         onAlternateUpload:async(files)=>{
-          try {for(const file of files)await window.PlatformAPI.brandingMedia.upload(orgId(),file,{slot:'alternate_logo',purpose:'alternate_logo',metadata:{label:file.name}});await loadLogos();showToast('Brand Kit','Logos saved automatically.');}catch(error){fail(error);}
+          try {for(const file of files)await window.PlatformAPI.brandingMedia.upload(orgId(),file,{slot:'alternate_logo',purpose:'alternate_logo',metadata:{label:file.name}});await loadLogos();showToast(brandingTitle,'Logos saved automatically.');}catch(error){fail(error);}
         }
       });
       loadLogos();
@@ -838,28 +839,28 @@
       header.addEventListener('click', (event) => {
         const target = event.target.closest('button');
         if (!target || !header.contains(target) || target.hasAttribute('data-collapsed')) return;
-        if (target.dataset.tab != null) {
-          if (target.dataset.tab === state.tab) return;
-          if (target.dataset.tab === 'brand-kit') state.brandKit = null;
-          state.tab = target.dataset.tab;
+        if (target.dataset.tab != null || target.hasAttribute('data-studio-settings')) {
+          const tab = target.dataset.tab != null ? target.dataset.tab : 'settings';
+          if (tab === state.tab) return;
+          if (tab === 'brand-kit') state.brandKit = null;
+          state.tab = tab;
           writeStudioRoute(state.tab, {}, { source:'documents-studio-tab' });
           render();
         } else if (target.hasAttribute('data-folder-menu')) {
           const folder = currentFolder();
           if (folder && folder.system !== true) { event.preventDefault(); event.stopPropagation(); openFolderActionsMenu(target, folder); }
         } else if (target.hasAttribute('data-new-folder')) openNewFolderModal();
-        else if (target.hasAttribute('data-tag-manager')) editTags();
         else if (target.hasAttribute('data-studio-new')) openStudioNew(target);
       });
     }
 
-    // "New" makes what the open section holds. Brand Kit holds no items, so there it asks what to make.
+    // "New" makes what the open section holds. Branding and Settings hold no items, so there it asks what to make.
     function openStudioNew(trigger){
       const lt = (key, fallback) => globalThis.PlatformLanguage?.text("documents", key, fallback) ?? fallback;
       if (isFolderTab()) { const folder = currentFolder(); if (folder) openNewFolderItemModal(folder); return; }
       if (state.tab === 'workflows' && capabilityEnabled('documents.workflow_authoring')) { openNewWorkflowModal(); return; }
       if (state.tab === 'themes' && capabilityEnabled('documents.theme_authoring')) { openNewThemeModal(); return; }
-      if (state.tab !== 'brand-kit') { openNewTemplateModal(); return; }
+      if (state.tab !== 'brand-kit' && state.tab !== 'settings') { openNewTemplateModal(); return; }
       const folders = arrayValue(state.folders).filter((folder) => folder.system === true || canCreateFolders());
       openFloatingMenu(trigger, [
         { icon:'fa-file-invoice', label:lt('studio_new_document', 'Document'), onSelect:() => openNewTemplateModal() },
@@ -886,19 +887,20 @@
         ...(canAuthorWorkflows ? [{ id:'workflows', title:lt('m_caa1a5770356df', 'Workflows').trim(), short:lt('studio_tab_workflows_short', 'Flows'), icon:'fa-list-check' }] : []),
         ...(canAuthorThemes ? [{ id:'themes', title:lt('m_8c3b47976bfe5d', 'Themes').trim(), icon:'fa-palette' }] : []),
         ...folders.map((folder) => ({ id:`folder:${cleanText(folder.id)}`, title:firstText(folder.label, 'Folder'), icon:firstText(folder.icon, 'fa-folder') })),
-        { id:'brand-kit', title:lt('m_52b55753fc7a92', 'Brand Kit').trim(), short:lt('studio_tab_brand_short', 'Brand'), icon:'fa-swatchbook' }
+        { id:'brand-kit', title:lt('studio_tab_branding', 'Branding'), short:lt('studio_tab_brand_short', 'Brand'), icon:'fa-swatchbook' }
       ];
       const openFolder = currentFolder();
       // The tools are the same on every section, so the header never changes width when the section does: one "New"
-      // (it creates what the open section holds; on Brand Kit it asks what to make) and "New Folder". The only
+      // (it creates what the open section holds; on Branding and Settings it asks what to make), "New Folder" and the
+      // Settings gear, always last (top right). The only
       // section-specific tool, a custom folder's actions, is always drawn and slides open or shut (CSS, data-collapsed).
-      const tool = (attribute, icon, label, { primary = false, collapsed = false } = {}) => `<button type="button" class="fmdx-studio-tool${primary ? ' primary' : ''}" ${attribute} aria-label="${esc(label)}" data-fm-tooltip="${esc(label)}"${collapsed ? ' data-collapsed aria-hidden="true" tabindex="-1"' : ''}><i class="fas ${icon}" aria-hidden="true"></i><span class="fmdx-studio-tool-label">${esc(label)}</span></button>`;
+      const tool = (attribute, icon, label, { primary = false, collapsed = false, iconOnly = false } = {}) => `<button type="button" class="fmdx-studio-tool${primary ? ' primary' : ''}${iconOnly ? ' icon-only' : ''}" ${attribute} aria-label="${esc(label)}" data-fm-tooltip="${esc(label)}"${collapsed ? ' data-collapsed aria-hidden="true" tabindex="-1"' : ''}><i class="fas ${icon}" aria-hidden="true"></i><span class="fmdx-studio-tool-label">${esc(label)}</span></button>`;
       const customFolderOpen = !!(openFolder && openFolder.system !== true);
       const tools = [
         tool(`data-folder-menu="${esc(customFolderOpen ? openFolder.id : '')}"`, 'fa-ellipsis', lt('m_a93919b739869a', 'Folder actions'), { collapsed:!customFolderOpen }),
-        tool('data-tag-manager', 'fa-tags', lt('studio_tags', 'Tags')),
         canCreateFolders() ? tool('data-new-folder', 'fa-folder-plus', lt('studio_new_folder', 'New Folder')) : '',
-        tool('data-studio-new', 'fa-plus', lt('studio_new', 'New'), { primary:true })
+        tool('data-studio-new', 'fa-plus', lt('studio_new', 'New'), { primary:true }),
+        tool(`data-studio-settings aria-pressed="${state.tab === 'settings'}"`, 'fa-gear', lt('studio_settings', 'Settings'), { iconOnly:true })
       ].join('');
       const title = lt('studio_title', 'Template Studio');
       const sectionsLabel = lt('studio_sections_label', 'Template Studio sections');
@@ -912,6 +914,7 @@
       state.listsTab = state.tab;
       if (shell && shell.dataset.signature === signature) {
         shell.querySelectorAll('[data-app-header] [data-tab]').forEach((btn) => btn.setAttribute('aria-current', btn.dataset.tab === state.tab ? 'page' : 'false'));
+        shell.querySelector('[data-studio-settings]')?.setAttribute('aria-pressed', String(state.tab === 'settings'));
         const folderTool = shell.querySelector('[data-folder-menu]');
         if (folderTool) {
           folderTool.dataset.folderMenu = customFolderOpen ? cleanText(openFolder.id) : '';
@@ -942,6 +945,7 @@
         body.scrollTop = 0;
       }
       if (state.tab === 'brand-kit') { renderBrandKit(body); return; }
+      if (state.tab === 'settings') { renderStudioSettings(body); return; }
       if (state.loading && state.templates === null) {
         body.innerHTML = `<div class="fmdx-state"><div class="fmdx-spinner"></div><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_c867f3b4567afc","Loading studio") ?? "Loading studio")}</strong></div>`;
         return;
@@ -959,6 +963,32 @@
       else if (state.tab === 'templates') renderTemplateList(body);
       else if (state.tab === 'workflows') renderWorkflowList(body);
       else renderThemeList(body);
+    }
+
+    // Settings (the gear, top right): the organization's document settings, a page like the sections'. Tags first.
+    function renderStudioSettings(body){
+      const lt = (key, fallback) => globalThis.PlatformLanguage?.text("documents", key, fallback) ?? fallback;
+      body.innerHTML = `<div class="fmdx-studio-settings"><header class="fmdx-brand-head"><h2>${esc(lt('studio_settings', 'Settings'))}</h2></header><div data-settings-tags></div></div>`;
+      const host = body.querySelector('[data-settings-tags]');
+      import(documentModuleUrl('./tag-manager.js'))
+        .then(({ mountTagSettings }) => host.isConnected && mountTagSettings(host, orgId()))
+        .catch((error) => { host.textContent = errorMessage(error, 'Tags could not load.'); });
+    }
+
+    // A template's or workflow's own tags, a field in its settings (the editor's Setup tray).
+    function mountAssetTagField(host, asset, kind){
+      if (!host || !asset) return;
+      host.innerHTML = `<p class="fmdx-section-label">${esc(globalThis.PlatformLanguage?.text("documents", "tags_title", "Tags") ?? "Tags")}</p><p class="fmdx-data-hint">${esc(globalThis.PlatformLanguage?.text("documents", "tags_asset_hint", "Every document made from this copies its tags. Automations and notifications can match on them when the document is signed.") ?? "Every document made from this copies its tags. Automations and notifications can match on them when the document is signed.")}</p><div data-tag-field></div>`;
+      const fieldHost = host.querySelector('[data-tag-field]');
+      import(documentModuleUrl('./tag-manager.js')).then(({ mountTagField }) => {
+        if (!fieldHost.isConnected) return;
+        mountTagField(fieldHost, orgId(), { tags:arrayValue(asset.tags), save:async (tags) => {
+          const result = await api()[kind].patch(orgId(), asset.id, { tags, expected_revision:asset.revision });
+          asset.tags = tags;
+          const saved = result?.[kind === 'templates' ? 'template' : 'workflow'];
+          if (saved?.revision) asset.revision = saved.revision;
+        } });
+      }).catch((error) => { fieldHost.textContent = errorMessage(error, 'Tags could not load.'); });
     }
 
     function renderTemplateList(body){
@@ -1715,7 +1745,7 @@
           <div class="fmdx-studio-editor" data-studio-item-screen>
             <header class="fmdx-editor-top">
               <button type="button" class="fmdx-icon-btn" data-item-back title="${(globalThis.PlatformLanguage?.htmlText("documents","m_9a8ae4bb33e74e","Back to folder") ?? "Back to folder")}"><i class="fas fa-arrow-left"></i></button>
-              <input class="fmdx-doc-title-input" data-item-name value="${String(esc(firstText(item.name, 'Untitled')))}" spellcheck="false"><button type="button" class="fmdx-btn" data-item-tags><i class="fas fa-tags"></i> Tags</button>
+              <input class="fmdx-doc-title-input" data-item-name value="${String(esc(firstText(item.name, 'Untitled')))}" spellcheck="false">${arrayValue(state.folders).find((folder) => cleanText(folder.id) === cleanText(item.folder_id))?.system === true ? '' : '<button type="button" class="fmdx-btn" data-item-tags><i class="fas fa-tags"></i> Tags</button>'}
               <span class="fmdx-chip plain"><i class="fas ${String(esc(meta.icon))}" style="font-size:9px"></i> ${String(esc(meta.label))}</span>
               <span class="fmdx-save-state" data-item-save-state>${(globalThis.PlatformLanguage?.htmlText("documents","m_8942ebbfe02463","Saves automatically") ?? "Saves automatically")}</span>
             </header>
@@ -2429,15 +2459,6 @@
       }
     }
 
-    async function editTags(asset, kind){
-      try {
-        const { openTagManager } = await import(documentModuleUrl('./tag-manager.js'));
-        await openTagManager(orgId(), asset ? { tags:arrayValue(asset.tags), save:async tags => {
-          const result = await api()[kind].patch(orgId(), asset.id, { tags, expected_revision:asset.revision });
-          asset.tags=tags; const saved=result?.[kind === 'templates' ? 'template' : 'workflow']; if(saved?.revision) asset.revision=saved.revision;
-        } } : {});
-      } catch(error) { showToast('Document tags',errorMessage(error),false); }
-    }
     function renderTemplateEditor(){
       if (state.view !== 'template') return;
       if (root.querySelector('[data-studio-tpl-screen]')) return;
@@ -2449,7 +2470,7 @@
               ${embedded
                 ? `<button type="button" class="fmdx-btn" data-tpl-back><i class="fas fa-arrow-left"></i> ${esc(firstText(embed.backLabel, 'Back'))}</button>`
                 : `<button type="button" class="fmdx-icon-btn" data-tpl-back title="${(globalThis.PlatformLanguage?.htmlText("documents","m_9df2e6130a5af3","Back to templates") ?? "Back to templates")}"><i class="fas fa-arrow-left"></i></button>`}
-              <input class="fmdx-doc-title-input" data-tpl-name value="${String(esc(firstText(tpl.name, 'Untitled template')))}" spellcheck="false"><button type="button" class="fmdx-btn" data-tpl-tags><i class="fas fa-tags"></i> Tags</button>
+              <input class="fmdx-doc-title-input" data-tpl-name value="${String(esc(firstText(tpl.name, 'Untitled template')))}" spellcheck="false">
               ${String(statusChip(tpl.status))}
               <span class="fmdx-chip plain">v${String(Number(tpl.current_version || 0))}</span>
               <span class="fmdx-save-state" data-tpl-save-state></span>
@@ -2472,7 +2493,6 @@
       // right-hand surface with subtabs, never two competing trays.
       root.querySelector('[data-tpl-schema]')?.addEventListener('click', () => state.editorHandle?.openSidePanel?.('setup'));
       root.querySelector('[data-tpl-agent]')?.addEventListener('click', () => state.editorHandle?.openSidePanel?.('agent'));
-      root.querySelector('[data-tpl-tags]')?.addEventListener('click', () => editTags(state.template, 'templates'));
       root.querySelector('[data-tpl-name]')?.addEventListener('change', async (event) => {
         const name = cleanText(event.target.value) || 'Untitled template';
         try {
@@ -2603,6 +2623,7 @@
           <strong><i class="fas fa-sliders"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_0dd25c7f3e2f90"," Template setup") ?? " Template setup")}</strong>
         </div>
         <div class="fmdx-data-body">
+          <div data-schema-tags></div>
           <p class="fmdx-data-hint">${(globalThis.PlatformLanguage?.htmlText("documents","m_40cc89e053e04d","Params are the data a document asks for when it’s issued — they drive bound text and widgets. Outputs are what it produces: signatures, payments, form values.") ?? "Params are the data a document asks for when it’s issued — they drive bound text and widgets. Outputs are what it produces: signatures, payments, form values.")}</p>
           <p class="fmdx-section-label">${(globalThis.PlatformLanguage?.htmlText("documents","m_c1ae131a4dce26","Params") ?? "Params")}</p>
           <div data-schema-params style="display:flex;flex-direction:column;gap:8px"></div>
@@ -2641,6 +2662,7 @@
         <div class="fmdx-data-foot">
           <button type="button" class="fmdx-btn primary" data-schema-apply><i class="fas fa-check"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_068dadf3cb9dc7"," Apply to draft") ?? " Apply to draft")}</button>
         </div>`;
+      mountAssetTagField(side.querySelector('[data-schema-tags]'), state.template, 'templates');
       side.querySelector('[data-schema-apply]')?.addEventListener('click', () => {
         syncSchemaRows(side);
         state.dirty = true;
@@ -3096,6 +3118,10 @@
           resolveScope: sampleScope(),
           collaboration: { actor: editorActor() },
           sidePanels: [
+            { id: 'setup', label: (globalThis.PlatformLanguage?.text("documents","m_b06faf127e1505","Setup") ?? "Setup"), render: (host) => {
+              host.innerHTML = `<div class="fmdx-data-head"><strong><i class="fas fa-sliders"></i> ${esc(globalThis.PlatformLanguage?.text("documents","workflow_setup_title","Workflow setup") ?? "Workflow setup")}</strong></div><div class="fmdx-data-body"><div data-wf-tags-field></div></div>`;
+              mountAssetTagField(host.querySelector('[data-wf-tags-field]'), state.workflow, 'workflows');
+            } },
             ...(capabilityEnabled('documents.advanced_definition_editing') ? [{ id: 'definition', label: (globalThis.PlatformLanguage?.text("documents","m_1846607b19e14c","Definition") ?? "Definition"), render: renderWorkflowDefinitionPanel }] : []),
             { id: 'program', label: (globalThis.PlatformLanguage?.text("documents","m_f8e3874860785b","Data & behavior") ?? "Data & behavior"), render: async host => {
               const { mountProgramPanel } = await import('/libraries/apps/documents/program-panel.js');
@@ -3142,11 +3168,12 @@
           <div class="fmdx-studio-editor" data-studio-workflow-screen>
             <header class="fmdx-editor-top">
               <button type="button" class="fmdx-icon-btn" data-wf-back title="${(globalThis.PlatformLanguage?.htmlText("documents","m_02976e3fab1e2d","Back to workflows") ?? "Back to workflows")}"><i class="fas fa-arrow-left"></i></button>
-              <input class="fmdx-doc-title-input" data-wf-name value="${String(esc(firstText(workflow.name, 'Untitled workflow')))}" spellcheck="false"><button type="button" class="fmdx-btn" data-wf-tags><i class="fas fa-tags"></i> Tags</button>
+              <input class="fmdx-doc-title-input" data-wf-name value="${String(esc(firstText(workflow.name, 'Untitled workflow')))}" spellcheck="false">
               ${String(statusChip(workflow.status))}
               <span class="fmdx-chip plain">v${String(Number(workflow.current_version || 0))}</span>
               <span class="fmdx-save-state" data-wf-save-state></span>
               <div style="margin-left:auto;display:flex;gap:7px;align-items:center;flex-wrap:wrap">
+                <button type="button" class="fmdx-btn" data-wf-setup><i class="fas fa-sliders"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_6b124d14be8596"," Setup") ?? " Setup")}</button>
                 ${String(capabilityEnabled('documents.advanced_definition_editing') ? `<button type="button" class="fmdx-btn" data-wf-definition><i class="fas fa-code"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_f2596a5b512721"," Definition") ?? " Definition")}</button>` : '')}
                 ${String(capabilityEnabled('documents.agent') ? `<button type="button" class="fmdx-btn" data-wf-agent><i class="fas fa-wand-magic-sparkles"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_6132f8a9f6606d"," Agent") ?? " Agent")}</button>` : '')}
                 <button type="button" class="fmdx-btn primary" data-wf-publish><i class="fas fa-rocket"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_920f7e99dda4ea"," Publish") ?? " Publish")}</button>
@@ -3160,7 +3187,6 @@
           </div>
         </div>`;
       root.querySelector('[data-wf-back]')?.addEventListener('click', closeWorkflowEditor);
-      root.querySelector('[data-wf-tags]')?.addEventListener('click', () => editTags(state.workflow, 'workflows'));
       root.querySelector('[data-wf-name]')?.addEventListener('change', async (event) => {
         const name = cleanText(event.target.value) || 'Untitled workflow';
         try {
@@ -3171,6 +3197,7 @@
           showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not rename the workflow.'), false);
         }
       });
+      root.querySelector('[data-wf-setup]')?.addEventListener('click', () => state.workflowEditorHandle?.openSidePanel?.('setup'));
       root.querySelector('[data-wf-definition]')?.addEventListener('click', () => state.workflowEditorHandle?.openSidePanel?.('definition'));
       root.querySelector('[data-wf-agent]')?.addEventListener('click', () => state.workflowEditorHandle?.openSidePanel?.('agent'));
       root.querySelector('[data-wf-publish]')?.addEventListener('click', (event) => publishWorkflow(event.currentTarget));
@@ -3360,7 +3387,7 @@
 
     async function applyStudioRoute(route){
       if (cleanText(route?.tab) !== 'documents_studio') return;
-      const section = ['templates', 'workflows', 'themes', 'brand-kit', 'folder'].includes(cleanText(route?.studioSection))
+      const section = ['templates', 'workflows', 'themes', 'brand-kit', 'settings', 'folder'].includes(cleanText(route?.studioSection))
         ? cleanText(route.studioSection)
         : 'templates';
       const folderId = cleanText(route?.studioFolder);

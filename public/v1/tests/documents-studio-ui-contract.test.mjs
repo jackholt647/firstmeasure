@@ -61,6 +61,17 @@ test('Template Studio header keeps one New and New Folder on every section and a
   assert.match(documentStudioCss, /button\.fmdx-studio-tool\{box-sizing:border-box;height:38px;min-height:38px;/);
   assert.match(documentStudioCss, /\.fmdx-body\.fmdx-studio-enter\{animation:fmdx-studio-enter/);
   assert.match(documentStudioCss, /@media \(prefers-reduced-motion:reduce\)\{\.fmdx-studio \.app-header-tools>button\.fmdx-studio-tool\{transition:none\}\.fmdx-studio>\.fmdx-body\.fmdx-studio-enter\{animation:none\}\}/);
+  // Tags are not a header tool: the organization's list is Settings (an icon-only gear, last), and a template's or
+  // workflow's own tags are a field in its Setup tray. Marketing items have none.
+  assert.doesNotMatch(documentStudio, /data-tag-manager|data-tpl-tags|data-wf-tags[^-]/);
+  assert.match(documentStudio, /tool\(`data-studio-settings aria-pressed="\$\{state\.tab === 'settings'\}"`, 'fa-gear', lt\('studio_settings', 'Settings'\), \{ iconOnly:true \}\)/);
+  assert.match(documentStudio, /if \(state\.tab === 'settings'\) \{ renderStudioSettings\(body\); return; \}/);
+  assert.match(documentStudio, /mountAssetTagField\(side\.querySelector\('\[data-schema-tags\]'\), state\.template, 'templates'\)/);
+  assert.match(documentStudio, /mountAssetTagField\(host\.querySelector\('\[data-wf-tags-field\]'\), state\.workflow, 'workflows'\)/);
+  assert.match(documentStudioCss, /button\.fmdx-studio-tool\.icon-only\{width:38px;min-width:38px;/);
+  // Brand Kit is now Branding (new keys; the section id stays brand-kit).
+  assert.match(documentStudio, /\{ id:'brand-kit', title:lt\('studio_tab_branding', 'Branding'\)/);
+  assert.doesNotMatch(documentStudio, /Brand Kit/);
   // The raw Document modules panel is gone.
   assert.doesNotMatch(documentStudio, /module-editor|data-document-modules|Document modules/);
 });

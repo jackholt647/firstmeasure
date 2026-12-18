@@ -95,9 +95,11 @@ text-transform: uppercase;
 .palette-tools .cs-note{margin:0;max-width:260px}
 .palette-tools .cs-btn{padding:8px 10px;font-size:10px;white-space:nowrap}
 .logo-editor{display:grid;grid-template-columns:118px minmax(0,1fr);gap:12px;align-items:center}
-.logo-stage{width:118px;aspect-ratio:1;border:1px solid rgba(15,23,42,.10);background:var(--logo-bg,#fff);border-radius:var(--logo-radius,14px);display:flex;align-items:center;justify-content:center;padding:14px;overflow:hidden;box-sizing:border-box;box-shadow:0 9px 24px rgba(15,23,42,.08)}
-.logo-stage.circle{border-radius:50%}
-.logo-stage img{display:block;max-width:100%;max-height:100%;object-fit:contain}
+.logo-stage{width:118px;aspect-ratio:1;display:flex;align-items:center;justify-content:center;padding:0;border:0;background:none;box-sizing:border-box}
+/* The shape and fill are the logo's own: the image is clipped to the shape, the fill shows through its
+   transparent pixels, and nothing pads it. A circle is a square crop of the stage with the logo contained. */
+.logo-stage img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;background:var(--logo-bg,transparent);border-radius:var(--logo-radius,0)}
+.logo-stage.circle img{width:100%;height:100%;aspect-ratio:1;border-radius:50%}
 .logo-stage.default-firstmeasure-logo img{display:none}
 .logo-stage.default-firstmeasure-logo::before{content:"";display:block;width:100%;height:100%;background:var(--primary,#d93025);-webkit-mask:url("/images/logo_red.png") center / contain no-repeat;mask:url("/images/logo_red.png") center / contain no-repeat}
 .logo-main-controls{display:grid;align-content:center;gap:8px;min-width:0}
@@ -121,7 +123,9 @@ text-transform: uppercase;
 .alternate-logo-add:hover{color:var(--primary-readable,var(--primary,#d93025))}
 .alternate-logo-add input{display:none}
 .alternate-logo-list{display:flex;align-items:center;gap:6px;min-height:42px;overflow-x:auto;padding-bottom:2px}
-.alternate-logo-item{width:46px;height:40px;flex:0 0 46px;border:1px solid #e4e7ec;border-radius:8px;background:#f8fafc;display:grid;place-items:center;padding:5px;box-sizing:border-box}
+.alternate-logo-item{width:46px;height:40px;flex:0 0 46px;border:0;border-radius:10px;background:transparent;display:grid;place-items:center;padding:0;box-sizing:border-box;transition:background-color .15s ease,box-shadow .15s ease}
+.alternate-logo-item:hover{background:rgba(15,23,42,.04)}
+.alternate-logo-item:focus-visible{outline:2px solid rgba(var(--primary-rgb,217,48,37),.45);outline-offset:2px}
 .alternate-logo-item img{display:block;max-width:100%;max-height:100%;object-fit:contain}
 .alternate-logo-empty{color:#98a2b3;font-size:9px;font-weight:800}
 @media(max-width:700px){.fm-brand-kit .company-font-card{max-width:none}.fm-brand-kit .company-brand-row{grid-template-columns:1fr}}
@@ -133,13 +137,12 @@ text-transform: uppercase;
 .brand-title-toggle{display:flex;gap:7px;align-items:center;font-size:12px;color:#475467}
 .fm-brand-kit .company-brand-stack{grid-template-rows:auto 1fr}
 .fm-brand-kit .logo-editor{grid-template-columns:96px minmax(0,1fr)}
-.fm-brand-kit .logo-stage{width:96px;height:96px;padding:9px;flex:none}
-.fm-brand-kit .logo-stage img{width:100%;height:100%;object-fit:contain}
+.fm-brand-kit .logo-stage{width:96px;height:96px;padding:0;flex:none}
 .fm-brand-kit .alternate-logo-list{flex-wrap:wrap;overflow:visible;gap:8px}
 .fm-brand-kit .alternate-logo-item{height:72px;width:76px;flex:0 0 76px;grid-template-rows:minmax(0,1fr) auto;gap:4px;cursor:pointer;font:inherit;color:#475467}
 .fm-brand-kit .alternate-logo-item img{width:100%;height:100%}
 .fm-brand-kit .alternate-logo-item span{font-size:9px}
-.fm-brand-kit .alternate-logo-item.selected{border-color:var(--primary,#d93025)}
+.fm-brand-kit .alternate-logo-item.selected{box-shadow:inset 0 0 0 2px rgba(var(--primary-rgb,217,48,37),.55);color:var(--primary-readable,var(--primary,#d93025))}
 .fm-brand-kit .brand-palette-swatch{height:56px}
 
 .fm-brand-kit .company-advanced summary::after{content:"▾";font-family:inherit}

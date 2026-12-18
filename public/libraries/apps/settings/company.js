@@ -11283,7 +11283,7 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
               </div>
             </section>
 
-            <div class="company-brand-heading">${(globalThis.PlatformLanguage?.htmlText("settings","m_38e15f7a2dd540","Brand Kit") ?? "Brand Kit")}</div>
+            <div class="company-brand-heading">${(globalThis.PlatformLanguage?.htmlText("settings","branding_title","Branding") ?? "Branding")}</div>
             ${window.PlatformBrandKit.markup({ prefix:'cs', extendedPalette, advancedLogos, showFonts:companyFontsEnabled })}
             </div>
           </div>
@@ -13121,12 +13121,12 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
             report_preferences:state.report_preferences
           };
           brandSaveQueue = brandSaveQueue.catch(() => {}).then(() => saveOrg(snapshot)).then((result) => {
-            if (!result.ok) throw new Error(result.error || settingsText("fm_could_not_save_brand_kit", "Could not save Brand Kit."));
+            if (!result.ok) throw new Error(result.error || settingsText("fm_could_not_save_branding", "Could not save branding."));
             csStatus.textContent = '';
-            showToast(settingsText("fm_brand_kit", "Brand Kit"),settingsText("fm_changes_saved_automatically", "Changes saved automatically."),true);
+            showToast(settingsText("fm_branding", "Branding"),settingsText("fm_changes_saved_automatically", "Changes saved automatically."),true);
           }).catch((error) => {
-            csStatus.textContent = error?.message || settingsText("fm_could_not_save_brand_kit", "Could not save Brand Kit.");
-            showToast((globalThis.PlatformLanguage?.text("settings","m_569b229b85507e","Brand Kit save failed") ?? "Brand Kit save failed"), csStatus.textContent, false);
+            csStatus.textContent = error?.message || settingsText("fm_could_not_save_branding", "Could not save branding.");
+            showToast((globalThis.PlatformLanguage?.text("settings","branding_save_failed_title","Branding save failed") ?? "Branding save failed"), csStatus.textContent, false);
           });
         }, 400);
       };
@@ -13280,8 +13280,8 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
             brandSaveQueue=brandSaveQueue.catch(()=>{}).then(()=>window.PlatformBrandKit.saveLogo(currentOrgId(),currentBranchId(),logo.src,logo.media_id));
             await brandSaveQueue;state.logo=logo.src;lastSidebarLogoKey=null;lastPreviewLogoKey=null;
             renderCompany({writeInputs:false,forceLogo:true});renderAlternateLogos(items);
-            showToast(settingsText("fm_brand_kit", "Brand Kit"),settingsText("fm_primary_logo_saved_automatically", "Primary logo saved automatically."),true);
-          },onError:(error)=>showToast(settingsText("fm_brand_kit", "Brand Kit"),error?.message || settingsText("fm_could_not_change_primary_logo", "Could not change primary logo."),false)
+            showToast(settingsText("fm_branding", "Branding"),settingsText("fm_primary_logo_saved_automatically", "Primary logo saved automatically."),true);
+          },onError:(error)=>showToast(settingsText("fm_branding", "Branding"),error?.message || settingsText("fm_could_not_change_primary_logo", "Could not change primary logo."),false)
         });
       };
       const loadAlternateLogos = async ()=>{
