@@ -40,6 +40,16 @@ test('company connections group live services, tag what each feeds, distinguish 
         return r.fulfill({
           json: { account: { enabled: true, mode: 'google', googleEmail: 'owner@example.com', events: 'mine' } },
         });
+      if (path.endsWith('/library'))
+        return r.fulfill({
+          json: {
+            entries: [
+              { id: 'x', name: 'X', service: 'x', aliases: ['twitter'], description: 'Social posts', status: 'builtin' },
+              { id: 'quickbooks-online', name: 'QuickBooks Online', service: 'quickbooks', aliases: ['qbo'], description: 'Books', status: 'builtin' },
+              { id: 'abc-supply', name: 'ABC Supply', aliases: ['supplier'], domain: 'abcsupply.com', status: 'guidance', connector: null },
+            ],
+          },
+        });
       if (path.endsWith('/quickbooks'))
         return r.fulfill({ json: { account: { enabled: true, mode: 'sample', companyName: 'Demo Books' } } });
       return r.fulfill({ status: 404 });
@@ -86,11 +96,11 @@ test('company connections group live services, tag what each feeds, distinguish 
     assert.match(await group('Meta').innerText(), /Importing/);
     assert.match(await group('Google').innerText(), /Paused/);
     assert.equal(await page.locator('[data-provider] [data-tone=active]').count(), 2);
-    // GP-668: no title, no social post planner; search and New share one header row.
+    // GP-668: no title, no social post planner; search and Custom share one header row.
     assert.equal(await page.locator('.ic-main h2').count(), 0);
     assert.equal(await page.getByRole('button', { name: 'Schedule a post' }).count(), 0);
     assert.equal(await page.getByRole('button', { name: 'Share now' }).count(), 0);
-    assert.equal(await page.locator('.ic-bar').getByRole('button', { name: 'New', exact: true }).count(), 1);
+    assert.equal(await page.locator('.ic-bar').getByRole('button', { name: 'Custom', exact: true }).count(), 1);
     assert.equal(await page.locator('.ic-bar').getByRole('searchbox').count(), 1);
     await page.evaluate(() => Promise.all([document.fonts.ready, ...Array.from(document.images, (img) => img.decode())]));
     // GP-667: every connection shows its own brand mark (a loaded image), never a generic glyph.
@@ -111,7 +121,18 @@ test('company connections group live services, tag what each feeds, distinguish 
     assert.equal(await page.locator('[data-service]:visible').count(), 8);
     await search.fill('estimator');
     assert.equal(await page.locator('[data-id=custom]:visible').count(), 1);
+    // Custom connections: the search finds what can be added from the server's library. A built-in service is its own
+    // row (an alias finds it), a common custom one opens the agentic workflow, and Custom… is always last.
+    await search.fill('twitter');
+    assert.deepEqual(await page.locator('[data-service]:visible').evaluateAll((rows) => rows.map((r) => r.dataset.channel)), ['x']);
+    assert.deepEqual(await page.locator('[data-add] strong').allInnerTexts(), ['Custom…']);
+    await search.fill('qbo');
+    assert.equal(await page.locator('[data-quickbooks]:visible').count(), 1);
+    await search.fill('supplier');
+    assert.deepEqual(await page.locator('[data-add] strong').allInnerTexts(), ['ABC Supply', 'Custom…']);
+    assert.equal(await page.getByText('Add a connection').count(), 1);
     await search.fill('');
+    assert.equal(await page.locator('[data-add]').count(), 0);
     await page.setViewportSize({ width: 375, height: 812 });
     await page.evaluate(() => (document.documentElement.dataset.fmTheme = 'dark'));
     if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/services-phone.png' });
@@ -125,8 +146,8 @@ test('company connections group live services, tag what each feeds, distinguish 
       const r = (s) => document.querySelector(s).getBoundingClientRect();
       return { search: r('.ic-bar .ic-search'), button: r('.ic-bar [data-new]') };
     });
-    assert.ok(Math.abs(bar.search.top + bar.search.height / 2 - (bar.button.top + bar.button.height / 2)) < 2, 'search and New on one row');
-    assert.ok(bar.search.right <= bar.button.left, 'search left of New');
+    assert.ok(Math.abs(bar.search.top + bar.search.height / 2 - (bar.button.top + bar.button.height / 2)) < 2, 'search and Custom on one row');
+    assert.ok(bar.search.right <= bar.button.left, 'search left of Custom');
     await page.evaluate(async () => {
       PlatformAPI.publication.invoke = async () => {
         throw Error('denied');

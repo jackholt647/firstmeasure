@@ -36,6 +36,7 @@ import {
 import { beginOAuth, completeOAuth } from "./oauth.js";
 import { object } from "./contracts.js";
 import { save } from "./storage.js";
+import { buildConnectionId, recordedTest } from "./custom-flow.js";
 
 export const registerIntegrationsApi: FastifyPluginAsync = async (app) => {
   app.setErrorHandler((error, _request, reply) => {
@@ -131,9 +132,11 @@ export const registerIntegrationsApi: FastifyPluginAsync = async (app) => {
     const a = await auth(r),
       b = object(r.body);
     return {
-      sample: await execute(a, key(r), String(b.operation), object(b.input), {
-        preview: true,
-      }),
+      sample: await recordedTest(a, key(r), String(b.operation), () =>
+        execute(a, key(r), String(b.operation), object(b.input), {
+          preview: true,
+        }),
+      ),
     };
   });
   app.post(`${prefix}/connections/:connectionId/sync`, async (r) => ({
@@ -143,6 +146,11 @@ export const registerIntegrationsApi: FastifyPluginAsync = async (app) => {
       String(object(r.body).resource),
     ),
   }));
+  // A custom connection's conversation key (custom-flow.ts): the connection its first draft made, for this person.
+  app.get(`${prefix}/custom-connections/:buildKey`, async (r) => {
+    const a = await auth(r);
+    return { connectionId: (await buildConnectionId(a.orgId, a.userId, String(object(r.params).buildKey))) || null };
+  });
   app.post(`${prefix}/connections/:connectionId/conversation`, async (r) => ({
     thread: await ensureConnectionConversation(await auth(r), key(r)),
   }));

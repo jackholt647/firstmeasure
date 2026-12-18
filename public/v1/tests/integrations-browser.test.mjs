@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile, mkdir } from "node:fs/promises";
 import { chromium } from "playwright-core";
 
-test("Connections settings: accessible setup, shared assistant, private credentials, grants, mobile layout", async () => {
+test("Connections settings: Custom opens the agentic workflow, its widget takes credentials securely, tests, grants, mobile layout", async () => {
   const browser = await chromium.launch({
     executablePath: process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe",
     headless: true,
@@ -15,7 +15,7 @@ test("Connections settings: accessible setup, shared assistant, private credenti
       errors = [],
       submissions = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    let emptyConnections = true;
+    let emptyConnections = true, customBuildId = null, hasCredentials = false, lastTest = null;
     const connection = {
       id: "conn_demo",
       name: "Field photos",
@@ -78,7 +78,12 @@ test("Connections settings: accessible setup, shared assistant, private credenti
         let data = {};
         if (p.endsWith("/connections")) data = { connections: emptyConnections ? [] : [connection] };
         else if (p.includes("/library"))
-          data = { entries: [{ name: "CompanyCam", connector: null }] };
+          data = { entries: [
+            { id: "google-calendar", name: "Google Calendar", service: "google_calendar", aliases: ["gcal"], description: "Your schedule", status: "builtin" },
+            { id: "eagleview", name: "EagleView", aliases: ["measurements"], domain: "eagleview.com", status: "guidance", connector: null },
+          ] };
+        else if (p.includes("/custom-connections/"))
+          data = { connectionId: customBuildId };
         else if (p.endsWith("/conversation"))
           data = {
             thread: { id: "connection-thread", subject_id: "connection:setup" },
@@ -111,6 +116,8 @@ test("Connections settings: accessible setup, shared assistant, private credenti
               enabledOperations: payload.operations,
             },
           };
+        else if (p.endsWith("/preview"))
+          data = { sample: { value: [] } };
         else
           data = {
             connection,
@@ -120,6 +127,9 @@ test("Connections settings: accessible setup, shared assistant, private credenti
             resources: [],
             runs: [],
             summary: null,
+            hasCredentials,
+            lastTest,
+            conversationKey: "new_built",
           };
         return route.fulfill({
           contentType: "application/json",
@@ -162,81 +172,93 @@ test("Connections settings: accessible setup, shared assistant, private credenti
       "apps/settings/connections.js",
     ])
       await page.addScriptTag({ url: "/libraries/" + name });
-    await page.evaluate(() =>
-      FirstMateConnections.mount(document.querySelector("#csPaneConnections"), {
-        orgId: "org",
-      }),
-    );
-    const newButton = page.getByRole("button", { name: "New", exact: true });
-    await newButton.hover();
-    assert.ok(await newButton.evaluate(b => { const s=getComputedStyle(b); return s.opacity!=="0" && s.visibility!=="hidden" && s.color!==s.backgroundColor && s.backgroundColor!=="rgb(248, 250, 252)"; }), "primary button must retain contrast on hover");
-    await newButton.click();
-    await page.locator(".ic-chat [data-fma=input]").waitFor();
-    await page.waitForTimeout(350);
-    const layout = await page.evaluate(() => {
-      const root=document.querySelector("#csPaneConnections"),chat=root.querySelector(".ic-chat"),left=root.querySelector(".ic-main");
-      const before=chat.getBoundingClientRect();
-      left.insertAdjacentHTML("beforeend", '<div style="height:1600px">Long connection instructions</div>');left.scrollTop=400;
-      const after=chat.getBoundingClientRect();
-      return {top:before.top-root.getBoundingClientRect().top,height:before.height,available:root.clientHeight,leftScroll:left.scrollTop,chatMoved:after.top-before.top,pageScroll:document.scrollingElement.scrollTop,composerBottom:root.querySelector("[data-fma=input]").getBoundingClientRect().bottom,chatBottom:after.bottom};
+    // Custom connections (external-connections.md, "Custom connections"): the agentic flow, its player stubbed here.
+    await page.evaluate(() => {
+      window.opens = [];
+      window.said = [];
+      window.FirstMateAgenticFlow = { open: (el, o) => { opens.push({ el, o }); return { close() {}, refreshTabs() {} }; } };
+      window.PlatformAssistant = window.PlatformAssistant || {};
+      window.PlatformAssistant.workspace = window.PlatformAssistant.workspace || (() => {});
     });
-    assert.ok(Math.abs(layout.top)<2, "assistant begins at the top of the workspace");
-    assert.ok(Math.abs(layout.height-layout.available)<2, "assistant fills available workspace height");
-    assert.ok(layout.leftScroll>0 && Math.abs(layout.chatMoved)<2, "connection content scrolls independently");
-    assert.equal(layout.pageScroll,0, "opening and focusing chat must not scroll the page");
-    assert.ok(layout.composerBottom<=layout.chatBottom, "composer stays visible");
-    await page.evaluate(() => document.querySelector("#csPaneConnections").classList.remove("active"));
-    assert.equal(await page.locator("#csPaneConnections").isVisible(), false, "leaving Connections must hide its pane");
-    await page.evaluate(() => document.querySelector("#csPaneConnections").classList.add("active"));
-    emptyConnections = false;
-    await page.getByRole("button", { name: "Connections", exact:true }).click();
-    await page.getByRole("button", { name: /Field photos/ }).click();
-    await page.getByRole("tab", { name: "Access", exact: true }).click();
-    assert.equal(await page.locator("[data-operation=read]").isChecked(), true);
-    assert.equal(
-      await page.locator("[data-operation=write]").isChecked(),
-      false,
-    );
-    await page.getByRole("button", { name: "Save access & enable" }).click();
-    assert.deepEqual(
-      submissions.find((s) => s.p.endsWith("/activate")).payload.operations,
-      ["read"],
-    );
-    await page.getByRole("tab", { name: "Setup", exact: true }).click();
-    await page
-      .getByRole("button", { name: "Enter or replace credentials" })
-      .click();
-    const key = page.getByLabel("API key", { exact: true });
+    await page.evaluate(async () => {
+      window.__connections = await FirstMateConnections.mount(document.querySelector("#csPaneConnections"), {
+        orgId: "org",
+      });
+    });
+    const customButton = page.getByRole("button", { name: "Custom", exact: true });
+    await customButton.hover();
+    assert.ok(await customButton.evaluate(b => { const s=getComputedStyle(b); return s.opacity!=="0" && s.visibility!=="hidden" && s.color!==s.backgroundColor && s.backgroundColor!=="rgb(248, 250, 252)"; }), "primary button must retain contrast on hover");
+    assert.equal(await page.getByRole("button", { name: "New", exact: true }).count(), 0);
+    await customButton.click();
+    await page.waitForFunction(() => opens.length === 1);
+    const opened = await page.evaluate(() => ({ flowId: opens[0].o.flowId, key: opens[0].o.subject.connection_key, open: opens[0].o.open, widgets: Object.keys(opens[0].o.widgets), back: opens[0].o.back.label }));
+    assert.equal(opened.flowId, "connection_custom");
+    assert.match(opened.key, /^new_[0-9a-f]{16}$/);
+    assert.deepEqual(opened.widgets, ["connection", "connection_settings"]);
+    assert.equal(opened.back, "Connections");
+    const layout = await page.evaluate(() => {
+      const root = document.querySelector("#csPaneConnections"), flow = opens[0].el;
+      return { flowHeight: flow.getBoundingClientRect().height, available: root.clientHeight, pageScroll: document.scrollingElement.scrollTop };
+    });
+    assert.ok(Math.abs(layout.flowHeight - layout.available) < 2, "the workflow fills the Connections pane");
+    assert.equal(layout.pageScroll, 0);
+    // The widget before a draft: the examples, none of them CompanyCam; a tap says it to the assistant.
+    await page.evaluate(() => {
+      const box = document.createElement("div"); box.id = "build"; opens[0].el.append(box);
+      window.build = opens[0].o.widgets.connection.mount(box, { say: (t) => said.push(t), render: null });
+    });
+    await page.locator("#build .icb-example").first().waitFor();
+    const examples = await page.locator("#build .icb-example strong").allInnerTexts();
+    assert.deepEqual(examples, ["ABC Supply", "SRS Distribution", "EagleView", "Hover", "A financing provider", "Zapier or Make", "Any REST API"]);
+    assert.doesNotMatch(await page.locator("#csPaneConnections").innerText(), /company ?cam/i);
+    await page.locator("#build .icb-example", { hasText: "EagleView" }).click();
+    assert.match((await page.evaluate(() => said))[0], /EagleView/);
+    // The agent drafted it and opened the secure form: the widget shows the connection and the form, never the chat.
+    customBuildId = "conn_demo";
+    await page.evaluate(() => build.refresh({ set: { connection_id: "conn_demo", secure_form: "secure_request" } }));
+    await page.locator("#build .icb-head h3", { hasText: "Field photos" }).waitFor();
+    assert.match(await page.locator("#build").innerText(), /https:\/\/photos\.example[\s\S]*Not entered[\s\S]*Read projects[\s\S]*Not tested yet/);
+    const key = page.locator("#build").getByLabel("API key", { exact: true });
     await key.fill("browser-only-private-token");
     assert.equal(await key.getAttribute("type"), "password");
-    await page
-      .getByRole("button", { name: "Save credentials securely" })
-      .click();
-    await page
-      .getByText("Credentials saved securely.", { exact: false })
-      .waitFor();
-    assert.equal(await key.count(), 0);
-    assert.ok(
-      !(await page
-        .locator("body")
-        .innerText()
-        .then((text) => text.includes("browser-only-private-token"))),
-    );
-    assert.equal(
-      submissions.filter((s) =>
-        JSON.stringify(s.payload).includes("browser-only-private-token"),
-      ).length,
-      1,
-    );
-    await page
-      .getByRole("button", { name: "Ask assistant", exact: true })
-      .click();
-    await page.locator(".ic-chat .fma-drawer").waitFor();
-    await page
-      .locator(".ic-chat")
-      .getByLabel("API key", { exact: true })
-      .waitFor();
-    assert.equal(await page.locator(".ic-chat [data-fma=input]").count(), 1);
+    await page.locator("#build").getByRole("button", { name: "Save credentials securely" }).click();
+    await page.waitForFunction(() => said.length === 2);
+    assert.equal((await page.evaluate(() => said))[1], "I entered the credentials in the secure form.");
+    assert.ok(!(await page.locator("body").innerText()).includes("browser-only-private-token"));
+    assert.equal(submissions.filter((s) => JSON.stringify(s.payload).includes("browser-only-private-token")).length, 1);
+    assert.ok(!(await page.evaluate(() => JSON.stringify(said))).includes("browser-only-private-token"));
+    // Test runs the first read operation as a preview, and the result is drawn.
+    hasCredentials = true;
+    lastTest = { operation: "read", ok: true, kind: "list", count: 3, fields: ["id", "name"], at: new Date().toISOString() };
+    await page.evaluate(() => build.refresh());
+    await page.locator("#build [data-test]").click();
+    await page.locator("#build", { hasText: "Read projects worked: 3 records" }).waitFor();
+    assert.deepEqual(submissions.find((s) => s.p.endsWith("/preview")).payload, { operation: "read", input: {} });
+    // Settings: the connection's own screen, embedded (no way back, no second assistant).
+    await page.evaluate(() => {
+      const box = document.createElement("div"); box.id = "settings"; box.style.height = "600px"; opens[0].el.append(box);
+      opens[0].o.widgets.connection_settings.mount(box, { say: (t) => said.push(t) });
+    });
+    await page.locator("#settings").getByRole("tab", { name: "Access", exact: true }).click();
+    assert.equal(await page.locator("#settings").getByRole("button", { name: "Ask assistant" }).count(), 0);
+    assert.equal(await page.locator("#settings [data-operation=read]").isChecked(), true);
+    assert.equal(await page.locator("#settings [data-operation=write]").isChecked(), false);
+    await page.locator("#settings").getByRole("button", { name: "Save access & enable" }).click();
+    assert.deepEqual(submissions.find((s) => s.p.endsWith("/activate")).payload.operations, ["read"]);
+    // Back to the list: the connection made here opens in the same conversation.
+    await page.evaluate(() => opens[0].o.back.run());
+    emptyConnections = false;
+    await page.evaluate(() => window.__connections.refresh?.());
+    await page.getByRole("button", { name: /Field photos/ }).click();
+    await page.waitForFunction(() => opens.length === 2);
+    assert.equal(await page.evaluate(() => opens[1].o.subject.connection_key), "new_built");
+    // Search: a built-in service by an alias, a guide for a common custom one, and Custom… last.
+    await page.evaluate(() => opens[1].o.back.run());
+    await page.getByRole("searchbox", { name: "Search connections" }).fill("eagle");
+    await page.locator("[data-add]").first().waitFor();
+    assert.deepEqual(await page.locator("[data-add] strong").allInnerTexts(), ["EagleView", "Custom…"]);
+    await page.locator("[data-add]", { hasText: "EagleView" }).click();
+    await page.waitForFunction(() => opens.length === 3);
     const dir = new URL(
       "../../../output/integrations-verification/",
       import.meta.url,
