@@ -16,7 +16,8 @@ const visualEditor = await readFile(path.join(publicRoot, 'libraries/visual-edit
 const documentAgent = await readFile(path.join(publicRoot, 'libraries/doc-agent/doc-agent.js'), 'utf8');
 const documentProject = await readFile(path.join(publicRoot, 'libraries/apps/documents/project.js'), 'utf8');
 const documentRenderer = await readFile(path.join(publicRoot, 'libraries/doc-renderer/firstmate-doc-renderer.js'), 'utf8');
-const themeEditor = await readFile(path.join(publicRoot, 'libraries/apps/documents/theme-editor.js'), 'utf8');
+const themeWidgets = await readFile(path.join(publicRoot, 'libraries/platform-widgets/theme-widgets.js'), 'utf8');
+const themeSample = await readFile(path.join(publicRoot, 'libraries/doc-model/theme-sample.js'), 'utf8');
 const documentApi = await readFile(path.join(publicRoot, 'v1/documents/api.ts'), 'utf8');
 const documentService = await readFile(path.join(publicRoot, 'v1/documents/service.ts'), 'utf8');
 const documentSchemas = await readFile(path.join(publicRoot, 'v1/documents/schemas.ts'), 'utf8');
@@ -1202,24 +1203,22 @@ test('new documents are titled by their kind alone, never "<kind> — <project o
   assert.doesNotMatch(amend, /title:/);
 });
 
-test('the theme editor is agent first: agent, whole sample pages, compact settings for every page design', () => {
-  // The studio opens its own module; the old single-page sample and its master chips are gone.
-  assert.match(documentStudio, /documentModuleUrl\('\.\/theme-editor\.js'\)/);
-  assert.match(documentStudio, /window\.FirstMateThemeEditor\.mount\(host, \{[\s\S]*?agent: capabilityEnabled\('documents\.agent'\)/);
-  assert.doesNotMatch(documentStudio, /data-preview-role|themePreviewRole|function sampleDocument/);
-  // Three columns: the documents agent in theme mode, the pages, the settings.
-  assert.match(themeEditor, /<aside class="fmte-agent" data-te-agent><\/aside>[\s\S]*?<section class="fmte-stage">[\s\S]*?<aside class="fmte-settings" data-te-settings><\/aside>/);
-  assert.match(themeEditor, /FMDocAgentPanel\.create\(host, \{[\s\S]*?mode: 'theme'[\s\S]*?sample: clone\(sample\)[\s\S]*?'theme\.set_definition'/);
-  // One default design plus variants switched on and off; orientation, margins and artwork clearance per design.
-  assert.match(themeEditor, /data-te-design="\*"[\s\S]*?VARIANTS\.map/);
-  assert.match(themeEditor, /data-te-variant-on[\s\S]*?data-te-orient="portrait"[\s\S]*?data-te-orient="landscape"[\s\S]*?data-te-margin=[\s\S]*?data-te-clear[\s\S]*?data-te-gap/);
-  // Realistic multi-page sample, drawn whole and fit to the panel, laid out by the shared model.
-  assert.match(themeEditor, /page\('cover'[\s\S]*?page\('body'[\s\S]*?table\([\s\S]*?page\('pricing'[\s\S]*?page\('signature'/);
-  assert.match(themeEditor, /function fitScale\(sizes\)/);
-  assert.match(themeEditor, /M\.applyThemeLayout\(sample, state\.def\)/);
+test('a theme opens as the agentic theme workspace with the theme widgets, the same widgets the assistant opens', () => {
+  // The shared agentic flow runtime, not a tray of its own: the theme_edit flow about the theme, its card beside the agent.
+  assert.match(documentStudio, /player\.open\(host, \{[\s\S]*?flowId: THEME_FLOW, subject: \{ theme_id: themeId \}[\s\S]*?card: true[\s\S]*?widgets: \{ theme: themeWidget \}/);
+  assert.match(documentStudio, /const THEME_FLOW = 'theme_edit'/);
+  assert.match(documentStudio, /W\.mountEditor\(el, \{ orgId: orgId\(\), themeId, bar: false \}\)/);
+  assert.doesNotMatch(documentStudio, /FirstMateThemeEditor|theme-editor\.js|FMDocAgentPanel\.create\(host, \{[\s\S]{0,200}mode: 'theme'/);
+  // The widgets: one page at a time with a design switcher, settings in data-driven groups that open and close.
+  assert.match(themeWidgets, /attachRenderer\('documents\.theme_editor'[\s\S]*?attachRenderer\('documents\.theme_preview'[\s\S]*?attachRenderer\('documents\.theme_settings'/);
+  assert.match(themeWidgets, /const GROUPS = \[[\s\S]*?id: 'designs'[\s\S]*?id: 'layout'[\s\S]*?id: 'colors'[\s\S]*?id: 'fonts'[\s\S]*?id: 'text'/);
+  assert.match(themeWidgets, /\.ftw-gbody\{display:grid;grid-template-rows:0fr;transition:grid-template-rows/);
+  assert.match(themeWidgets, /data-ftw-design[\s\S]*?enter-from-right/);
+  assert.match(themeWidgets, /PlatformRealtime\.subscribe\(orgId, `documents\.theme\.\$\{themeId\}`/);
   // Layout follows the available space, not the screen.
-  assert.match(themeEditor, /container:fmte\/size/);
-  assert.match(themeEditor, /@container fmte \(max-width: 1100px\)/);
+  assert.match(themeWidgets, /container:ftw-editor\/inline-size/);
+  // One realistic sample, shared with the server's page pictures.
+  assert.match(themeSample, /page\('cover'[\s\S]*?page\('body'[\s\S]*?table\([\s\S]*?page\('pricing'[\s\S]*?page\('signature'/);
 });
 
 test('documents are laid out by their theme in the shared render', () => {

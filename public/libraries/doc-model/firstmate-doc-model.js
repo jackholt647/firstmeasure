@@ -2397,20 +2397,37 @@
   }
 
   /**
+   * The page edges a piece of artwork is flush with, and how far in from each
+   * it reaches (the space content would give up to keep clear of it there).
+   */
+  function artworkEdges(frame, paper, gap) {
+    const x = Number(frame.x) || 0; const y = Number(frame.y) || 0;
+    const w = Number(frame.w) || 0; const h = Number(frame.h) || 0;
+    const edges = [];
+    if (y <= 1) edges.push({ side: "top", need: y + h + gap, depth: (y + h) / paper.h_pt });
+    if (y + h >= paper.h_pt - 1) edges.push({ side: "bottom", need: paper.h_pt - y + gap, depth: (paper.h_pt - y) / paper.h_pt });
+    if (x <= 1) edges.push({ side: "left", need: x + w + gap, depth: 1.3 * (x + w) / paper.w_pt });
+    if (x + w >= paper.w_pt - 1) edges.push({ side: "right", need: paper.w_pt - x + gap, depth: 1.3 * (paper.w_pt - x) / paper.w_pt });
+    return edges;
+  }
+
+  /**
    * The side a piece of artwork claims when its design keeps content clear of
    * artwork: of the page edges it is flush with, the one it reaches least far
    * in from, with the top and bottom preferred over the sides (content reads
    * down the page): a left rail claims the left, a corner triangle the top or
    * bottom, a header bar the top. Artwork flush with no edge claims nothing.
+   * `claimed` is what the design's larger pieces already claim: a piece that
+   * fits inside one of those claims takes that side and costs nothing more, so
+   * pieces stacked in one corner never squeeze content from two sides (a
+   * landscape cover's triangles).
    */
-  function autoArtworkClaim(frame, paper) {
-    const x = Number(frame.x) || 0; const y = Number(frame.y) || 0;
-    const w = Number(frame.w) || 0; const h = Number(frame.h) || 0;
-    const options = [];
-    if (y <= 1) options.push({ side: "top", depth: (y + h) / paper.h_pt });
-    if (y + h >= paper.h_pt - 1) options.push({ side: "bottom", depth: (paper.h_pt - y) / paper.h_pt });
-    if (x <= 1) options.push({ side: "left", depth: 1.3 * (x + w) / paper.w_pt });
-    if (x + w >= paper.w_pt - 1) options.push({ side: "right", depth: 1.3 * (paper.w_pt - x) / paper.w_pt });
+  function autoArtworkClaim(frame, paper, claimed, gap) {
+    const options = artworkEdges(frame, paper, gap || 0);
+    if (claimed) {
+      const free = options.find((edge) => claimed[edge.side] >= edge.need - 0.5);
+      if (free) return [free.side];
+    }
     options.sort((a, b) => a.depth - b.depth);
     return options.length && options[0].depth < 0.5 ? [options[0].side] : [];
   }
@@ -2420,24 +2437,30 @@
    * design's artwork gap (layout.artwork_gap_pt, default 18 pt). A chrome node's
    * props.claim names its side(s) ("none" claims nothing); otherwise, unless the
    * design turns it off (layout.clear_artwork === false), artwork flush with a
-   * page edge claims that edge (autoArtworkClaim).
+   * page edge claims that edge (autoArtworkClaim), the largest pieces first.
    */
   function artworkClaims(chrome, paper, gap, clearArtwork) {
     const claims = { top: 0, right: 0, bottom: 0, left: 0 };
-    for (const node of chrome || []) {
-      if (!isObject(node) || node.visible === false) continue;
-      const claim = node.props && node.props.claim;
-      const frame = node.frame || {};
-      const sides = claim === "none" ? [] : Array.isArray(claim) ? claim : claim ? [claim] : (clearArtwork ? autoArtworkClaim(frame, paper) : []);
+    const claim = (frame, side) => {
       const x = Number(frame.x) || 0; const y = Number(frame.y) || 0;
       const w = Number(frame.w) || 0; const h = Number(frame.h) || 0;
-      for (const side of sides) {
-        if (side === "top") claims.top = Math.max(claims.top, y + h + gap);
-        if (side === "bottom") claims.bottom = Math.max(claims.bottom, paper.h_pt - y + gap);
-        if (side === "left") claims.left = Math.max(claims.left, x + w + gap);
-        if (side === "right") claims.right = Math.max(claims.right, paper.w_pt - x + gap);
-      }
+      if (side === "top") claims.top = Math.max(claims.top, y + h + gap);
+      if (side === "bottom") claims.bottom = Math.max(claims.bottom, paper.h_pt - y + gap);
+      if (side === "left") claims.left = Math.max(claims.left, x + w + gap);
+      if (side === "right") claims.right = Math.max(claims.right, paper.w_pt - x + gap);
+    };
+    const automatic = [];
+    for (const node of chrome || []) {
+      if (!isObject(node) || node.visible === false) continue;
+      const named = node.props && node.props.claim;
+      const frame = node.frame || {};
+      if (named === "none") continue;
+      if (named) { for (const side of (Array.isArray(named) ? named : [named])) claim(frame, side); continue; }
+      if (clearArtwork) automatic.push(frame);
     }
+    const area = (frame) => (Number(frame.w) || 0) * (Number(frame.h) || 0);
+    automatic.sort((a, b) => area(b) - area(a));
+    for (const frame of automatic) for (const side of autoArtworkClaim(frame, paper, claims, gap)) claim(frame, side);
     return claims;
   }
 

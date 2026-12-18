@@ -163,7 +163,12 @@
     get(orgId, themeId){ return request(`/organizations/${enc(orgId)}/themes/${enc(themeId)}`); },
     patch(orgId, themeId, patch = {}){ return request(`/organizations/${enc(orgId)}/themes/${enc(themeId)}`, { method: 'PATCH', body: patch }); },
     archive(orgId, themeId){ return request(`/organizations/${enc(orgId)}/themes/${enc(themeId)}`, { method: 'DELETE' }); },
-    publish(orgId, themeId, body = {}){ return request(`/organizations/${enc(orgId)}/themes/${enc(themeId)}/publish`, { method: 'POST', body }); }
+    publish(orgId, themeId, body = {}){ return request(`/organizations/${enc(orgId)}/themes/${enc(themeId)}/publish`, { method: 'POST', body }); },
+    // The theme being edited (documents/theme-drafts.ts): its draft, else the published definition; save, discard, publish.
+    editing(orgId, themeId){ return request(`/organizations/${enc(orgId)}/themes/${enc(themeId)}/editing`); },
+    saveDraft(orgId, themeId, definition){ return request(`/organizations/${enc(orgId)}/themes/${enc(themeId)}/draft`, { method: 'PUT', body: { definition } }); },
+    discardDraft(orgId, themeId){ return request(`/organizations/${enc(orgId)}/themes/${enc(themeId)}/draft`, { method: 'DELETE' }); },
+    publishDraft(orgId, themeId){ return request(`/organizations/${enc(orgId)}/themes/${enc(themeId)}/draft/publish`, { method: 'POST', body: {} }); }
   };
 
   function documentPath(orgId, documentId, suffix = ''){

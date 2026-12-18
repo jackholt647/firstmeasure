@@ -2676,5 +2676,193 @@
       }
     ],
     "actions": []
+  },
+  {
+    "id": "documents.theme_editor",
+    "version": "1",
+    "title": "Theme editor",
+    "description": "A document theme's live page preview and its settings side by side: the pair to open when someone wants to edit or look at a theme. Set theme_id. groups chooses which settings groups show (designs = page designs and variants, layout = orientation and margins, colors, fonts, text = heading and paragraph styles); open chooses which start expanded; settings:false opens the preview with the settings closed.",
+    "app": "documents",
+    "surfaces": [
+      "assistant",
+      "dashboard"
+    ],
+    "sizing": {
+      "mode": "fill",
+      "minWidth": 360,
+      "minHeight": 520,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "theme_id": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "groups": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "type": "string",
+            "enum": [
+              "designs",
+              "layout",
+              "colors",
+              "fonts",
+              "text"
+            ]
+          }
+        },
+        "open": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "type": "string",
+            "enum": [
+              "designs",
+              "layout",
+              "colors",
+              "fonts",
+              "text"
+            ]
+          }
+        },
+        "settings": {
+          "type": "boolean"
+        },
+        "design": {
+          "type": "string",
+          "enum": [
+            "default",
+            "cover",
+            "pricing",
+            "signature"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "document-themes",
+        "export": "catalog"
+      }
+    ],
+    "actions": []
+  },
+  {
+    "id": "documents.theme_preview",
+    "version": "1",
+    "title": "Theme preview",
+    "description": "One page of a sample proposal drawn with a document theme, exactly as documents print: switch between the default page and the cover, pricing and signature designs, portrait or landscape, zoom. Follows changes to the theme live. Set theme_id.",
+    "app": "documents",
+    "surfaces": [
+      "assistant",
+      "dashboard"
+    ],
+    "sizing": {
+      "mode": "fill",
+      "minWidth": 280,
+      "minHeight": 420,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "theme_id": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "design": {
+          "type": "string",
+          "enum": [
+            "default",
+            "cover",
+            "pricing",
+            "signature"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "document-themes",
+        "export": "catalog"
+      }
+    ],
+    "actions": []
+  },
+  {
+    "id": "documents.theme_settings",
+    "version": "1",
+    "title": "Theme settings",
+    "description": "A document theme's settings in collapsible groups: designs (page designs: the default page and the cover, pricing and signature variants), layout (orientation, margins, room around artwork), colors, fonts, text (heading and paragraph styles). Set theme_id; groups shows only those groups (\"just colors\": [\"colors\"]); open chooses which start expanded.",
+    "app": "documents",
+    "surfaces": [
+      "assistant",
+      "dashboard"
+    ],
+    "sizing": {
+      "mode": "content",
+      "minWidth": 260,
+      "minHeight": 0,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "theme_id": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "groups": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "type": "string",
+            "enum": [
+              "designs",
+              "layout",
+              "colors",
+              "fonts",
+              "text"
+            ]
+          }
+        },
+        "open": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "type": "string",
+            "enum": [
+              "designs",
+              "layout",
+              "colors",
+              "fonts",
+              "text"
+            ]
+          }
+        },
+        "design": {
+          "type": "string",
+          "enum": [
+            "default",
+            "cover",
+            "pricing",
+            "signature"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "document-themes",
+        "export": "catalog"
+      }
+    ],
+    "actions": []
   }
 ]

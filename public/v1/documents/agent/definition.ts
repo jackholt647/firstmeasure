@@ -1,7 +1,6 @@
 // The document designer agent ("docs") — the chat copilot embedded in the
 // document engine's editing surfaces: the Doc Studio workflow editor, the
-// Doc Studio template editor, the theme editor (theme_tools.ts), and project
-// document instances.
+// Doc Studio template editor, and project document instances.
 //
 // Unlike the stats/scope agents it does NOT persist anything server-side.
 // The editing surface sends the CURRENT in-editor definition with every
@@ -30,7 +29,6 @@ import { listWorkflowItemKinds } from "../workflows/kinds.js";
 import { documentPageImages } from "../editing-assistant.js";
 import { requireDocumentDepartmentAccess } from "../service.js";
 import { readDocumentInstance } from "../storage.js";
-import { THEME_GUIDE, THEME_TOOLS } from "./theme_tools.js";
 
 const WRITE_PERMISSION = "manage_documents|manage_websites";
 const STUDIO_PERMISSION = "manage_documents";
@@ -60,7 +58,7 @@ const ITEM_KIND_NOTES: Record<string, string> = {
 
 function mode(run: AgentRun): string {
   const value = cleanText(asObject(run.input).mode).toLowerCase();
-  return ["workflow", "template", "document", "website", "theme"].includes(value) ? value : "";
+  return ["workflow", "template", "document", "website"].includes(value) ? value : "";
 }
 
 function currentDefinition(run: AgentRun): JsonObject {
@@ -260,14 +258,12 @@ registerAgent({
         ? `You are editing the document TEMPLATE "${cleanText(subject.name) || "Untitled"}" (id ${cleanText(subject.id) || "unknown"}, type ${cleanText(subject.document_type) || "generic"}).`
         : currentMode === "website"
           ? `You are editing the WEBSITE PAGE "${cleanText(subject.name) || "Untitled"}" (id ${cleanText(subject.id) || "unknown"}, site ${cleanText(subject.site_name) || cleanText(subject.site_id) || "unknown"}).`
-        : currentMode === "theme"
-          ? `You are editing the document THEME "${cleanText(subject.name) || "Untitled"}" (id ${cleanText(subject.id) || "unknown"}, v${Number(subject.current_version || 0)}). People change themes mainly by talking to you; the settings panel beside you is for fine adjustment.`
         : currentMode === "document"
           ? `You are editing the DOCUMENT "${cleanText(subject.name) || "Untitled"}" (id ${cleanText(subject.id) || "unknown"}, status ${cleanText(subject.status) || "draft"}).`
           : "No editor context was provided with this message.";
 
-    const guide = currentMode === "workflow" ? WORKFLOW_GUIDE : currentMode === "website" ? WEBSITE_GUIDE : currentMode === "theme" ? THEME_GUIDE : DOCMODEL_GUIDE;
-    const applyTool = currentMode === "workflow" ? "update_workflow_definition" : currentMode === "theme" ? "set_theme_settings (or update_theme)" : "update_document";
+    const guide = currentMode === "workflow" ? WORKFLOW_GUIDE : currentMode === "website" ? WEBSITE_GUIDE : DOCMODEL_GUIDE;
+    const applyTool = currentMode === "workflow" ? "update_workflow_definition" : "update_document";
 
     return `You are the document designer for this company on the FirstMate platform — a copilot embedded beside the document editor. You are talking to a business user, not a developer: they describe what they want in plain language and you make the edit for them.
 
@@ -280,7 +276,7 @@ ${guide}
 ${definitionJson}
 
 ## Working rules
-- view_pages (view_theme_pages for a theme) shows you the pages as pictures (photos, layout, style), exactly as they print: look before a layout change and after every one, and judge it as the customer will. Fix an empty gap or margin, a tiny or letterboxed photo, crowded or overlapping text, before you reply.
+- view_pages shows you the pages as pictures (photos, layout, style), exactly as they print: look before a layout change and after every one, and judge it as the customer will. Fix an empty gap or margin, a tiny or letterboxed photo, crowded or overlapping text, before you reply.
 - Make it look designed, not just correct: room between sections and around the title, photos big enough to matter and filling their frames (props.fit "cover"; "contain" only for logos and drawings), a picture that goes with a paragraph beside it in a row, edges lined up.
 - Your edits go through ${applyTool}: build the COMPLETE new definition (starting from the current one above, or get_current_definition when you need to re-read it) and submit the whole thing. The editor applies it live in front of the user; they still Save/Publish themselves.
 - Make the change the user asked for and keep everything else intact — never drop steps, pages, nodes, params, or settings they didn't ask you to touch.
@@ -288,5 +284,5 @@ ${definitionJson}
 - When a request is ambiguous (which step, which page, what wording), make the most reasonable interpretation, do it, and say what you assumed — don't interrogate the user.
 - ALWAYS finish by calling report_result, then reply in short plain language describing what changed on the canvas. No JSON, no field names, no jargon.${customInstructions ? `\n\n## Company instructions\n${customInstructions}` : ""}`;
   },
-  tools: [...TOOLS, ...THEME_TOOLS]
+  tools: TOOLS
 });
