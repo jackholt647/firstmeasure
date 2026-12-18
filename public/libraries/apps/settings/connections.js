@@ -208,6 +208,34 @@
     .ic-root button.ic-pick{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;width:100%;text-align:left;margin:0;padding:12px 14px;border:0;border-radius:0;border-top:1px solid var(--ic-line);background:transparent;color:inherit}
     .ic-root button.ic-pick:first-child{border-top:0}.ic-pick>i{grid-column:2;grid-row:1/3;color:var(--fm-text-2,#98a2b3);font-size:12px}
     .ic-root .ic-library{margin-top:0}
+
+    /* Custom connections (external-connections.md): the agentic flow fills the pane; its widget is the connection. */
+    .ic-flowing{width:100%;height:100%;min-height:0;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr)}.ic-flowing>.ic-flow{height:100%;min-height:0;position:relative;overflow:hidden}
+    .ic-root .ic-add [data-add]>.ic-mark>i{color:var(--primary-readable,var(--primary,#175cd3));font-size:16px}
+    .icb{display:flex;flex-direction:column;gap:4px;padding:2px 2px 16px;color:var(--fm-text,#101828);font-size:14px;min-width:0}
+    .icb h3{margin:0;font-size:16px;font-weight:700;line-height:1.3}.icb h4{margin:0 0 8px;font-size:12px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;color:var(--fm-text-2,#667085)}
+    .icb p{margin:0}.icb .ic-muted{color:var(--fm-text-2,#667085);font-size:13px;line-height:1.45}
+    .icb .icb-empty{display:flex;flex-direction:column;gap:10px}
+    .icb .icb-examples{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin:4px 0 6px}
+    .icb button.icb-example{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--fm-border,#e4e7ec);border-radius:12px;background:var(--fm-surface,#fff);cursor:pointer;min-width:0;transition:border-color .15s,box-shadow .15s}
+    .icb button.icb-example:hover{border-color:var(--fm-border-strong,#c4cad3);box-shadow:0 2px 8px rgba(16,24,40,.06)}.icb button.icb-example:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
+    .icb .icb-example strong{display:block;font-size:13.5px;font-weight:650;color:var(--fm-text,#101828)}.icb .icb-example small{display:block;font-size:12.5px;color:var(--fm-text-2,#667085);line-height:1.35}
+    .icb .icb-ico{flex:none;width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:color-mix(in srgb,var(--primary,#d93025) 10%,var(--fm-surface,#fff));color:var(--primary-readable,var(--primary,#d93025));font-size:15px}
+    .icb .icb-head{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:start;padding-bottom:12px}
+    .icb .icb-logo{width:44px;height:44px;border-radius:11px;display:grid;place-items:center;overflow:hidden;background:var(--fm-surface-muted,#f2f4f7);color:var(--fm-text,#344054);font-weight:700;font-size:18px}.icb .icb-logo img{width:100%;height:100%;object-fit:contain}
+    .icb .icb-head .ic-muted{margin-top:2px}
+    .icb .icb-state,.icb .icb-pill{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap;background:var(--fm-surface-muted,#f2f4f7);color:var(--fm-text-2,#475467)}
+    .icb [data-tone=active],.icb [data-tone=ok]{background:#ecfdf3;color:#067647}.icb [data-tone=todo]{background:#fffaeb;color:#b54708}.icb .icb-pill[data-tone=write]{background:#eff8ff;color:#175cd3}
+    .icb .icb-section{padding:12px 0;border-top:1px solid var(--fm-border,#e4e7ec)}
+    .icb .icb-line{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:13.5px;line-height:1.45;overflow-wrap:anywhere}.icb .icb-line>i{color:var(--fm-text-2,#98a2b3);width:16px;text-align:center}
+    .icb .icb-ok{color:#079455!important}.icb .icb-bad{color:#d92d20!important}
+    .icb .icb-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+    .icb .icb-ops{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+    .icb .icb-ops li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:start}.icb .icb-ops strong{display:block;font-size:13.5px;font-weight:600}.icb .icb-ops small{display:block;font-size:12.5px;color:var(--fm-text-2,#667085)}
+    .icb .icb-on{font-size:12px;color:var(--fm-text-2,#667085)}
+    .icb label.icb-copy{display:grid;gap:4px;margin-top:10px;font-size:12px;font-weight:600;color:var(--fm-text-2,#475467)}.icb label.icb-copy input{height:34px;padding:0 10px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:8px;font:inherit;font-size:13px;background:var(--fm-surface-muted,#f9fafb);color:var(--fm-text,#101828)}
+    .icb details.icb-secret{margin:10px 0 0}.icb .ic-credentials{margin:10px 0 0;max-width:none}
+    .icb .ic-error{padding:10px 12px;border-radius:8px;background:#fef3f2;color:#b42318;font-size:13px;margin-bottom:8px}
     @container connections (max-width:460px){
       .ic-root .ic-main{padding:12px}
       .ic-root .ic-bar{top:-12px;margin:-12px -12px 12px;padding:10px 12px}
@@ -265,7 +293,116 @@
       container.textContent = error.message;
     }
   }
-  async function mount(root, { orgId, leadSetup = false, connectionId = "", embedded = false } = {}) {
+  // ── Custom connections: the agentic flow and its widget ─────────────────────────────────────────────────────────
+  const CUSTOM_FLOW = "connection_custom", CUSTOM_WIDGET = "connection";
+  // What people connect by hand most often. A tap says it to the assistant, which starts from there. No product is
+  // assumed to have an API the company can use: the assistant reads the provider's own documentation first.
+  const CUSTOM_EXAMPLES = [
+    { icon: "truck", title: "ABC Supply", detail: "Orders and pricing from your supplier", say: "I want to connect ABC Supply so I can send material orders and see my pricing." },
+    { icon: "warehouse", title: "SRS Distribution", detail: "Orders and pricing from your distributor", say: "I want to connect SRS Distribution for material orders and pricing." },
+    { icon: "ruler-combined", title: "EagleView", detail: "Measurement reports into your jobs", say: "I want to connect EagleView so finished measurement reports come into my jobs." },
+    { icon: "cube", title: "Hover", detail: "Measurements and photos from Hover jobs", say: "I want to connect Hover so its measurements and photos come into my jobs." },
+    { icon: "hand-holding-dollar", title: "A financing provider", detail: "Application status from your lender's API", say: "I want to connect my financing provider's API so I can see where each application stands." },
+    { icon: "bolt", title: "Zapier or Make", detail: "Send events in or out by webhook", say: "I want to connect Zapier with a webhook." },
+    { icon: "code", title: "Any REST API", detail: "Anything with an API key", say: "I want to connect a REST API that uses an API key." },
+  ];
+  const AUTH_LABEL = { none: "No sign-in", bearer: "API key (bearer token)", header: "API key in a header", basic: "Username and password", oauth2: "Sign in with the service (OAuth)" };
+  function loadScript(src, ready) {
+    if (ready()) return Promise.resolve(true);
+    return new Promise((resolve) => { const tag = document.createElement("script"); tag.src = src; tag.onload = () => resolve(ready()); tag.onerror = () => resolve(false); document.head.append(tag); });
+  }
+  /** The agentic flow player with the assistant, or null where the assistant is off (lazy-apps.md: the assistant waits until needed). */
+  async function customPlayer(orgId) {
+    try {
+      const flags = window.Portal?.appFlags || window.PlatformAPI?.appFlags;
+      if (flags?.current?.() && flags.has?.("apps", "assistant") !== true && flags.value?.("apps", "assistant", false) !== true) return null;
+    } catch (_) {}
+    if (window.FirstMateAgenticFlow?.open && window.PlatformAssistant?.workspace) return window.FirstMateAgenticFlow;
+    try {
+      if (!window.PlatformAssistant?.workspace) await window.FirstMateEmbeddableApps?.need?.("PlatformAssistant");
+      if (!window.PlatformAssistant?.workspace) return window.FirstMateAgenticFlow?.open ? window.FirstMateAgenticFlow : null;
+      if (!(await loadScript("/libraries/flows/agentic.js?v=20261218-connections", () => !!window.FirstMateAgenticFlow?.open))) return null;
+      return window.FirstMateAgenticFlow;
+    } catch (_) { return null; }
+  }
+  /**
+   * The widget `connection`: the custom connection as it is built. Before it has a draft, what people connect (the
+   * examples). Then what it reaches and how it signs in (the secure form for its credentials: never the chat), what it can
+   * do, its last test (a Test button runs the first read operation), and what it feeds. Read again on every refresh.
+   */
+  function mountBuild(host, { orgId, key, connectionId = "", ctx = null, prompt = "", onConnection = () => {} } = {}) {
+    styles();
+    host.classList.add("icb", "ls");
+    const first = ctx?.render?.set || {};
+    let id = connectionId || String(first.connection_id || ""), data = null, gone = false, credential = null, testing = false, generation = 0;
+    const say = (text) => ctx?.say ? ctx.say(text) : null;
+    if (prompt) setTimeout(() => { if (!gone) say(prompt); }, 0);
+    const onUpdated = () => load();
+    window.addEventListener("fm:connection-updated", onUpdated);
+    const note = '<details class="ic-more icb-secret"><summary>Passwords and API keys</summary><p class="ic-muted">Never type them in the chat. The assistant opens a secure form for them here; what you type there goes straight to secure storage and the assistant never sees it.</p></details>';
+    function empty() {
+      host.innerHTML = `<div class="icb-empty"><h3>What do you want to connect?</h3><p class="ic-muted">Pick one, or tell the assistant about any service with an API or webhooks. It reads the service's own documentation and builds the connection with you.</p>
+        <div class="icb-examples">${CUSTOM_EXAMPLES.map((e, i) => `<button type="button" class="icb-example" data-example="${i}"><span class="icb-ico" aria-hidden="true"><i class="fas fa-${e.icon}"></i></span><span><strong>${esc(e.title)}</strong><small>${esc(e.detail)}</small></span></button>`).join("")}</div>${note}</div>`;
+      host.querySelectorAll("[data-example]").forEach((b) => b.onclick = () => say(CUSTOM_EXAMPLES[Number(b.dataset.example)].say));
+    }
+    const section = (label, body) => `<section class="icb-section"><h4>${esc(label)}</h4>${body}</section>`;
+    function draw() {
+      const { connection: c, definition: d } = data;
+      const reads = d.operations.filter((o) => o.effect === "read");
+      const needsKeys = (d.credentialFields || []).length > 0, keysSaved = !!data.hasCredentials;
+      const t = data.lastTest;
+      const tone = c.enabled ? "active" : c.activeVersion ? "paused" : "draft";
+      const feeds = [d.leadImport ? "Leads" : "", ...d.resources.map((r) => r.title), ...(data.automations || []).map((a) => `Automation: ${a.title}`)].filter(Boolean);
+      const logo = c.logo && /^data:image\/(png|jpeg|webp);base64,/.test(c.logo) ? `<img alt="" src="${esc(c.logo)}">` : esc(String(c.name || "?").slice(0, 1).toUpperCase());
+      host.innerHTML = `<header class="icb-head"><span class="icb-logo" aria-hidden="true">${logo}</span><div><h3>${esc(c.name)}</h3><p class="ic-muted">${esc(c.description || d.description || "")}</p></div><span class="icb-state" data-tone="${tone}">${c.enabled ? "On" : c.activeVersion ? "Paused" : "Draft"}</span></header>
+        ${section("Reaches", `<p class="icb-line"><i class="fas fa-globe" aria-hidden="true"></i><span>${esc(new URL(d.baseUrl).origin)}</span></p>`)}
+        ${section("Sign-in", `<p class="icb-line"><i class="fas fa-key" aria-hidden="true"></i><span>${esc(AUTH_LABEL[d.auth.kind] || d.auth.kind)}</span>${needsKeys ? `<span class="icb-pill" data-tone="${keysSaved ? "ok" : "todo"}">${keysSaved ? "Saved securely" : "Not entered"}</span>` : ""}</p>${needsKeys ? `<div class="icb-actions"><button type="button" class="ls-btn${keysSaved ? "" : " primary"}" data-keys>${keysSaved ? "Replace credentials" : "Enter credentials"}</button>${d.auth.kind === "oauth2" ? '<button type="button" class="ls-btn" data-oauth>Authorize account</button>' : ""}</div><div data-secure></div>` : ""}${needsKeys ? note : ""}`)}
+        ${section("What it can do", d.operations.length ? `<ul class="icb-ops">${d.operations.map((o) => `<li><span class="icb-pill" data-tone="${o.effect}">${o.effect === "read" ? "Reads" : "Writes"}</span><span><strong>${esc(o.title)}</strong>${o.description ? `<small>${esc(o.description)}</small>` : ""}</span><span class="icb-on">${c.enabled && (c.enabledOperations || []).includes(o.id) ? "On" : "Off"}</span></li>`).join("")}</ul>` : `<p class="ic-muted">${d.webhook ? "It receives webhooks only." : "Nothing yet."}</p>`)}
+        ${section("Test", `<p class="icb-line" data-test-result>${t ? (t.ok ? `<i class="fas fa-circle-check icb-ok" aria-hidden="true"></i><span>${esc(opTitle(d, t.operation))} worked${t.kind === "list" ? `: ${esc(t.count)} ${t.count === 1 ? "record" : "records"}` : ""}${t.fields?.length ? `, with ${esc(t.fields.slice(0, 8).join(", "))}` : ""} · ${esc(ago(t.at))}</span>` : `<i class="fas fa-circle-exclamation icb-bad" aria-hidden="true"></i><span>${esc(opTitle(d, t.operation))} failed: ${esc(t.error)} · ${esc(ago(t.at))}</span>`) : `<i class="far fa-circle" aria-hidden="true"></i><span>Not tested yet.</span>`}</p>${reads.length ? `<div class="icb-actions"><button type="button" class="ls-btn" data-test ${needsKeys && !keysSaved ? "disabled" : ""}>${testing ? "Testing…" : `Test ${esc(reads[0].title)}`}</button></div>` : ""}`)}
+        ${section("Feeds", `${feeds.length ? tagList(feeds) : '<p class="ic-muted">Nothing in FirstMate uses it yet.</p>'}${data.webhookUrl ? `<label class="icb-copy">Webhook URL<input readonly value="${esc(new URL(data.webhookUrl, location.origin).href)}"></label>` : ""}`)}`;
+      host.querySelector("[data-keys]")?.addEventListener("click", () => openSecure().catch((e) => fail(e)));
+      host.querySelector("[data-oauth]")?.addEventListener("click", async () => { try { const r = await request(orgId, `/connections/${enc(id)}/oauth`, {}); if (r.authorizationUrl) window.open(r.authorizationUrl, "_blank", "noopener"); } catch (e) { fail(e); } });
+      host.querySelector("[data-test]")?.addEventListener("click", async () => {
+        testing = true; draw();
+        try { await request(orgId, `/connections/${enc(id)}/preview`, { operation: reads[0].id, input: {} }); } catch (_) {}
+        testing = false; await load();
+      });
+      if (credential) host.querySelector("[data-secure]")?.append(credential.el);
+    }
+    const opTitle = (d, op) => d.operations.find((o) => o.id === op)?.title || op;
+    const fail = (error) => { const p = document.createElement("p"); p.className = "ic-error"; p.textContent = error?.message || String(error); host.prepend(p); };
+    async function openSecure(requestId = "") {
+      const rid = requestId || (await request(orgId, `/connections/${enc(id)}/credentials`, {})).request.id;
+      credential?.abort.abort();
+      const el = document.createElement("div"), abort = new AbortController();
+      credential = { el, abort, id: rid };
+      host.querySelector("[data-secure]")?.append(el);
+      await mountCredential(el, orgId, rid, { signal: abort.signal, onSaved: () => { credential = null; say("I entered the credentials in the secure form."); load(); } });
+    }
+    async function load() {
+      const n = ++generation;
+      try {
+        if (!id && key) id = (await request(orgId, `/custom-connections/${enc(key)}`)).connectionId || "";
+        if (gone || n !== generation) return;
+        if (!id) { data = null; return empty(); }
+        onConnection(id);
+        const next = await request(orgId, `/connections/${enc(id)}`);
+        if (gone || n !== generation) return;
+        data = next; draw();
+      } catch (error) { if (!gone && n === generation) { host.innerHTML = ""; fail(error); } }
+    }
+    load().then(() => { if (first.secure_form && !gone) openSecure(String(first.secure_form)).catch((e) => fail(e)); });
+    return {
+      async refresh(render) {
+        const set = render?.set || {};
+        if (set.connection_id) id = String(set.connection_id);
+        await load();
+        if (set.secure_form && set.secure_form !== credential?.id) await openSecure(String(set.secure_form)).catch((e) => fail(e));
+      },
+      destroy() { gone = true; credential?.abort.abort(); window.removeEventListener("fm:connection-updated", onUpdated); },
+    };
+  }
+  async function mount(root, { orgId, connectionId = "", embedded = false, ask: askAgent = null } = {}) {
     styles();
     root.classList.add("ic-root");
     // Embedded (the widget connections.connection): one connection, without the way back to the list.
@@ -299,6 +436,9 @@
       leadController?.destroy();leadController=null;
       assistant?.destroy();
       assistant = null;
+      if (customFlow) { const flow = customFlow; customFlow = null; try { flow.close?.({ quiet: true }); } catch (_) {} }
+      root.classList.remove("ic-flowing");
+      root.classList.add("ic-root");
       root.classList.toggle("ic-workspace", withAssistant);
       root.innerHTML = `<div class="ic-main"><div data-main></div><div class="ic-status" data-status role="status" aria-live="polite"></div><div data-content></div></div>${withAssistant ? '<aside class="ic-chat" data-chat aria-label="Connection assistant"></aside>' : ""}`;
     }
@@ -313,8 +453,8 @@
       shell();
       const main = root.querySelector("[data-main]");
       // GP-668: one row, search and New. The settings page already says where you are, so no title or subtitle.
-      main.innerHTML = `<header class="ic-bar"><label class="ic-find"><i class="fas fa-search" aria-hidden="true"></i><input type="search" class="ic-search" data-search aria-label="Search connections" placeholder="Search connections"></label><button type="button" class="ic-primary ic-new" data-new><i class="fas fa-plus" aria-hidden="true"></i>New</button></header>
-        <div class="ic-services" data-services></div>`;
+      main.innerHTML = `<header class="ic-bar"><label class="ic-find"><i class="fas fa-search" aria-hidden="true"></i><input type="search" class="ic-search" data-search aria-label="Search connections" placeholder="Search connections"></label><button type="button" class="ic-primary ic-new" data-new><i class="fas fa-plus" aria-hidden="true"></i>Custom</button></header>
+        <div class="ic-services" data-services></div><div class="ic-services ic-add" data-add-list hidden></div>`;
       const search = main.querySelector("[data-search]");
       const services = main.querySelector("[data-services]");
       const has = (group,key) => !!window.PlatformAPI?.appFlags?.has?.(group,key);
@@ -325,13 +465,32 @@
       const capabilities = c => c.enabled && Array.isArray(c.enabledOperations)
         ? c.enabledOperations.map(id=>String(id).replace(/[._-]+/g," ")).join(", ") : "";
       let lastList;
+      // Custom connections: the services a person can add, from the server's library (integrations/library.ts). A built-in
+      // service (`service`) is its own row here; a search that names it (an alias too: "twitter" is X) shows that row.
+      let library = [];
+      const addList = main.querySelector("[data-add-list]");
+      const libraryMatch = (e,q) => JSON.stringify([e.name,e.aliases,e.domain,e.description||""]).toLowerCase().includes(q);
+      const paintAdd = (q,named) => {
+        if(!q){addList.hidden=true;addList.replaceChildren();return;}
+        const rows=new Set(Array.from(services.querySelectorAll("[data-service]")).map(r=>r.dataset.channel||r.dataset.service));
+        const entries=library.filter(e=>libraryMatch(e,q)&&!(e.service&&rows.has(e.service))&&!items.some(c=>c.name.toLowerCase()===String(e.name).toLowerCase()));
+        const pick=(name,detail,attrs)=>`<button type="button" ${attrs}><span class="ic-mark" aria-hidden="true">${attrs.includes('data-add="custom"')?'<i class="fas fa-wand-magic-sparkles"></i>':serviceMark(String(attrs.match(/data-mark="([^"]*)"/)?.[1]||""))}</span><span class="ic-info"><strong>${esc(name)}</strong><small>${esc(detail)}</small></span><i class="fas fa-chevron-right" aria-hidden="true"></i></button>`;
+        addList.innerHTML=`<section><h3>Add a connection</h3>${entries.map((e,i)=>pick(e.name,e.description||(e.connector?"Ready to connect with the assistant":"Connect it with the assistant"),`data-add="${i}" data-mark="${esc(e.service||"")}"`)).join("")}${pick("Custom…","Connect any other service with the assistant",'data-add="custom"')}</section>`;
+        addList.hidden=false;
+        addList.querySelectorAll("[data-add]").forEach(b=>b.onclick=guarded(()=>{
+          const e=b.dataset.add==="custom"?null:entries[Number(b.dataset.add)];
+          return custom("",e?`Help me connect ${e.name}.`:"");
+        }));
+      };
       const filter = () => {
         const q = query();
+        const named = new Set(q ? library.filter(e=>e.service&&libraryMatch(e,q)).map(e=>e.service) : []);
         for(const group of groups.values()){
           const rows = Array.from(group.querySelectorAll("[data-service]"));
-          rows.forEach(row => row.hidden = !(group.dataset.provider+" "+row.textContent+" "+row.dataset.service).toLowerCase().includes(q));
+          rows.forEach(row => row.hidden = !(named.has(row.dataset.channel||row.dataset.service) || (group.dataset.provider+" "+row.textContent+" "+row.dataset.service).toLowerCase().includes(q)));
           group.hidden = rows.every(row => row.hidden);
         }
+        paintAdd(q,named);
         const filtered = items.filter(c => [c.name,c.description,capabilities(c),c.enabled?"Active":c.activeVersion?"Paused":"Setup"].join(" ").toLowerCase().includes(q));
         const found = Array.from(groups.values()).some(g=>!g.hidden);
         // Background status reads must not replace a focused custom connection.
@@ -340,11 +499,12 @@
         lastList=listKey;
         // Connections made with the assistant: the same rows as the built-in services, under their own heading.
         content.innerHTML = filtered.length ? `<div class="ic-services ic-custom"><section><h3>Your connections</h3>${filtered.map(c=>`<button type="button" data-id="${esc(c.id)}" data-service="custom" data-tone="${c.enabled?"active":""}"><span class="ic-mark" aria-hidden="true">${logo(c)}</span><span class="ic-info"><strong>${esc(c.name)}</strong><small>${esc(c.description || "Made with the assistant")}</small>${tagList([c.leadImport?"Leads":"",c.enabledOperations?.length?"Data":""].filter(Boolean))}</span><span class="ic-state">${c.enabled?"Active":c.activeVersion?"Paused":"Setting up"}</span><i class="fas fa-chevron-right" aria-hidden="true"></i></button>`).join("")}</section></div>`
-          : found ? "" : `<p class="ic-muted ic-none">${q?"No matching connections.":"Choose New to connect your first service."}</p>`;
-        content.querySelectorAll("[data-id]").forEach(b=>b.onclick=guarded(()=>detail(b.dataset.id)));
+          : found || q ? "" : `<p class="ic-muted ic-none">Choose Custom to connect a service with the assistant.</p>`;
+        content.querySelectorAll("[data-id]").forEach(b=>b.onclick=guarded(()=>custom(b.dataset.id)));
       };
       search.oninput = filter;
-      main.querySelector("[data-new]").onclick = guarded(()=>setup("setup"));
+      request(orgId,"/library").then(r=>{if(!disposed&&root.contains(main)){library=Array.isArray(r.entries)?r.entries:[];lastList=undefined;filter();}}).catch(()=>{});
+      main.querySelector("[data-new]").onclick = guarded(()=>custom(""));
       function row(provider,name,description,icon,action,key="",tags=[]){
         if(!groups.has(provider)){
           const group=document.createElement("section");
@@ -355,6 +515,7 @@
         }
         const el=document.createElement(action?"button":"div");
         el.dataset.service=key;
+        if(key==="social")el.dataset.channel=icon;
         if(action){el.type="button";el.onclick=guarded(action);}
         el.innerHTML=`${serviceMark(icon)}<span class="ic-info"><strong>${esc(name)}</strong><small></small>${tagList(tags)}</span><span class="ic-state"></span>${action?'<i class="fas fa-chevron-right" aria-hidden="true"></i>':""}`;
         groups.get(provider).append(el);
@@ -460,70 +621,57 @@
       quickbooksController?.destroy();
       quickbooksController = mountConnectionWidget(host, { orgId, connection: "quickbooks" });
     }
-    async function setup(key, prompt = "") {
-      shell(true);
-      root.querySelector("[data-main]").innerHTML = detailTop({title:key === "setup" ? "New connection" : "Connection assistant",description:"Find a service, or tell the assistant what to connect."});
-      root.querySelector("[data-content]").innerHTML =
-        `<div class="ic-library"><label class="ic-find"><i class="fas fa-search" aria-hidden="true"></i><input type="search" data-library-search aria-label="Find a service" placeholder="CompanyCam, a supplier or any API"></label><div data-library></div><details class="ic-more"><summary>Passwords and API keys</summary><p class="ic-muted">Never type them in the chat. The assistant opens a secure form for them.</p></details></div>`;
+    // ── Custom connections (docs/architecture/external-connections.md, "Custom connections") ─────────────────────
+    // The agentic flow `connection_custom`: the shared assistant on the left builds the connection with the connection
+    // tools; the widget `connection` on the right is the connection as it stands (mountBuild). One conversation per
+    // person and connection: `key` is the connection's id, or a new key until its first draft (custom-flow.ts links them).
+    let customFlow = null;
+    async function custom(connectionKey = "", prompt = "") {
+      current = null;
+      shell();
+      customFlow?.close?.({quiet:true});customFlow=null;
+      root.querySelector("[data-main]").innerHTML = detailTop({});
       root.querySelector("[data-back]").onclick = guarded(refresh);
-      const library = root.querySelector("[data-library]");
-      let searchGeneration = 0;
-      const search = async (q) => {
-        const n = ++searchGeneration,
-          { entries } = await request(orgId, `/library?q=${enc(q)}`);
-        if (n !== searchGeneration || !library.isConnected) return;
-        library.innerHTML =
-          entries
-            .map(
-              (e) =>
-                `<button type="button" class="ic-pick" data-service="${esc(e.name)}"><strong>${esc(e.name)}</strong><span class="ic-muted ic-small">${e.connector ? "Ready to connect" : "Setup guide"}</span><i class="fas fa-chevron-right" aria-hidden="true"></i></button>`,
-            )
-            .join("") ||
-          '<p class="ic-muted">No saved guide yet. The assistant can investigate this API.</p>';
-        library
-          .querySelectorAll("[data-service]")
-          .forEach(
-            (b) =>
-              (b.onclick = () =>
-                assistant?.setDraft(`Help me connect ${b.dataset.service}.`)),
-          );
-      };
-      root.querySelector("[data-library-search]").oninput = (e) =>
-        search(e.target.value).catch((error) => status(error.message, true));
-      await search("");
-      if (!window.PlatformAssistant?.mountSurface) {
-        status(
-          "The assistant is unavailable for this account. Check assistant access in settings.",
-          true,
-        );
-        return;
-      }
-      const chat = root.querySelector("[data-chat]");
-      assistant = window.PlatformAssistant.mountSurface(chat, {
-        orgId,
-        suggestions: [
-          "Help me connect CompanyCam.",
-          "Connect a custom API.",
-          "Explain what my connections do.",
-        ],
-        welcome:
-          "Connect a service, bring in its data, and automate work across your tools.",
-        loadContext: async () => {
-          const { thread } = await request(
-            orgId,
-            `/connections/${enc(key)}/conversation`,
-            {},
-          );
-          return {
-            main_thread: thread,
-            threads: [thread],
-            agents: [],
-            dashboard: [],
-          };
+      status("Opening the assistant…");
+      let key = connectionKey, connectionId = "";
+      if (key) { const found = await request(orgId, `/connections/${enc(key)}`); connectionId = found.connection.id; key = found.conversationKey || connectionId; }
+      else key = `new_${Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, "0")).join("")}`;
+      const Flow = await customPlayer(orgId);
+      if (disposed) return;
+      if (!Flow) { status("The assistant is unavailable for this account. Check assistant access in settings.", true); return; }
+      status("");
+      // While the workflow is open the pane is not an .ic-root: the list's rules (buttons, inputs, headings) stay off the
+      // player and its widgets. shell() puts it back.
+      root.classList.remove("ic-root");
+      root.classList.add("ic-flowing");
+      root.innerHTML = '<div class="ic-flow" data-flow></div>';
+      const el = root.querySelector("[data-flow]");
+      const back = () => { const flow = customFlow; customFlow = null; root.classList.remove("ic-flowing"); root.classList.add("ic-root"); flow?.close?.({quiet:true}); refresh().catch((e) => status(e.message, true)); };
+      let build = null, settings = null, built = connectionId;
+      const wide = el.getBoundingClientRect().width > 900;
+      customFlow = Flow.open(el, {
+        orgId, flowId: CUSTOM_FLOW, subject: { connection_key: key }, card: wide, open: CUSTOM_WIDGET,
+        back: { label: "Connections", run: back },
+        tabs: () => built ? [CUSTOM_WIDGET, "connection_settings"] : [CUSTOM_WIDGET],
+        widgets: {
+          [CUSTOM_WIDGET]: { label: "Connection", size: "normal", mount(host, ctx) {
+            build = mountBuild(host, { orgId, key, connectionId: built, ctx, prompt, onConnection(id) { if (id && id !== built) { built = id; customFlow?.refreshTabs?.(); } } });
+            prompt = "";
+            return build;
+          } },
+          connection_settings: { label: "Settings", size: "normal", mount(host, ctx) {
+            host.replaceChildren(); const box = document.createElement("div"); host.append(box);
+            let gone = false;
+            const p = built ? mount(box, { orgId, connectionId: built, embedded: true, ask: (text) => ctx.say(text) }) : Promise.resolve(null);
+            p.then((h) => { settings = h; if (gone) h?.destroy(); }).catch((e) => { box.textContent = e.message; });
+            return { refresh() { settings?.refresh?.(); }, destroy() { gone = true; settings?.destroy?.(); settings = null; } };
+          } },
         },
+        // After every reply the connection is read again: the agent may have changed it.
+        onReply: () => build?.refresh?.(),
+        onClose: () => { if (customFlow) back(); },
+        onError: (error) => { if (!disposed) { shell(); root.querySelector("[data-main]").innerHTML = detailTop({}); root.querySelector("[data-back]").onclick = guarded(refresh); status(error?.message || "The assistant could not open.", true); } },
       });
-      await assistant.ready;
-      if (prompt) assistant.setDraft(prompt);
     }
     async function detail(key) {
       const data = await request(orgId, `/connections/${enc(key)}`);
@@ -534,14 +682,12 @@
       root.querySelector("[data-main]").innerHTML =
         detailTop({mark:`<span class="ic-mark">${logo(c)}</span>`,title:c.name,description:c.description || data.definition.description,
           badge:`<span class="ic-badge ${c.enabled ? "active" : ""}">${c.enabled ? "Active" : c.activeVersion ? "Paused" : "Draft"}</span>`,
-          actions:`<button type="button" class="ic-icon" data-refresh aria-label="Refresh" data-fm-tooltip="Refresh"><i class="fas fa-rotate-right" aria-hidden="true"></i></button><button type="button" data-assistant><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>Ask assistant</button>`})+`<nav class="ic-tabs" role="tablist">${["overview", "data", "automations", "access", "activity", "setup"].map((t) => `<button role="tab" aria-selected="${tab === t}" data-tab="${t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join("")}</nav>`;
+          actions:`<button type="button" class="ic-icon" data-refresh aria-label="Refresh" data-fm-tooltip="Refresh"><i class="fas fa-rotate-right" aria-hidden="true"></i></button>${embedded?"":`<button type="button" data-assistant><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>Ask assistant</button>`}`})+`<nav class="ic-tabs" role="tablist">${["overview", "data", "automations", "access", "activity", "setup"].map((t) => `<button role="tab" aria-selected="${tab === t}" data-tab="${t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join("")}</nav>`;
       root.querySelector("[data-back]").onclick = () => {
         current = null;
         refresh().catch((e) => status(e.message, true));
       };
-      root.querySelector("[data-assistant]").onclick = guarded(() =>
-        setup(key),
-      );
+      root.querySelector("[data-assistant]")?.addEventListener("click", guarded(() => custom(key)));
       root.querySelector("[data-refresh]").onclick = guarded(() => detail(key));
       root.querySelectorAll("[data-tab]").forEach(
         (b) =>
@@ -562,7 +708,7 @@
           runs,
           summary,
         } = current;
-      const ask = (prompt) => setup(c.id, prompt);
+      const ask = (prompt) => askAgent ? askAgent(prompt) : custom(c.id, prompt);
       if (d.leadImport) { area.insertAdjacentHTML("beforebegin", `<div class="ic-card" data-intake-summary><h3>Lead intake</h3><p>${esc(d.leadImport.mode === "webhook" ? "Webhook delivery" : "API polling")} · ${esc(d.leadImport.provider || d.name)} · ${esc(d.leadImport.branchId)}</p>${current.webhookUrl ? `<label>Webhook URL<input readonly value="${esc(new URL(current.webhookUrl,location.origin).href)}"></label>` : ""}<p>Activating this draft enables lead creation. Pausing stops intake.</p></div>`); }
       if (tab === "overview") {
         const uses = current.uses || automations;
@@ -778,14 +924,13 @@
         });
       }
     }
-    if(leadSetup)await setup("setup","Help me connect a lead source. Find its official delivery protocol, configure webhook or API polling and a lead mapping, preview a redacted sample, and explain the provider-side setup before enabling intake.");
-    else if(connectionId)await detail(connectionId);
+    if(connectionId)await detail(connectionId);
     else await refresh();
     return {
       destroy() {
         disposed = true;
         leadController?.destroy();calendarController?.destroy();quickbooksController?.destroy();
-        assistant?.destroy();
+        assistant?.destroy();customFlow?.close?.({quiet:true});customFlow=null;
       },
       refresh,
       refreshOverview() {

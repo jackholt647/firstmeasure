@@ -45,7 +45,7 @@ export const AUTOMATION_CONVERSATION_PERMISSION = "manage_company_settings|view_
 const BLAST_SEND_PERMISSION = "send_comms|send_communications|manage_communications|manage_company_settings";
 const ID = /^[a-z0-9][a-z0-9_.:-]{0,159}$/i;
 
-type Subject = { document_id?: string; project_id?: string; contact_id?: string; form_id?: string; automation_key?: string; blast_key?: string };
+type Subject = { document_id?: string; project_id?: string; contact_id?: string; form_id?: string; automation_key?: string; blast_key?: string; connection_key?: string };
 /**
  * The flow needs a project before its work (GP-342): `agent.ensure` names `"project"`, on a flow about a project, or about
  * a document (GP-512: its draft is made on the project once it is picked).
@@ -78,8 +78,10 @@ export function agenticSubject(flow: FlowDefinition & { id?: string }, flowId: s
   // The automation editor (docs/architecture/automation-editor.md): the person's own conversation about one automation,
   // `<user id>.<key>` (an inventory ref, or a new automation's key), never shared.
   // A blast (docs/architecture/blasts.md) is the same: the person's own conversation, `<user id>.<channel>.<key>`.
-  if (kind === "automation" || kind === "blast") {
-    const key = cleanText(kind === "blast" ? subject.blast_key : subject.automation_key);
+  // A custom connection (external-connections.md, "Custom connections"): the person's own conversation about one
+  // connection, `<user id>.<key>` (the connection's id, or a new one's key until it has a draft).
+  if (kind === "automation" || kind === "blast" || kind === "connection") {
+    const key = cleanText(kind === "blast" ? subject.blast_key : kind === "connection" ? subject.connection_key : subject.automation_key);
     if (key && (!ID.test(key) || !cleanText(userId))) throw badRequest("agentic_flow_subject_invalid", `That ${kind} key is not valid.`);
     record = key ? `${cleanText(userId)}.${key}` : "";
   }
@@ -228,7 +230,7 @@ export function agenticOpeningLines(ctx: PlatformAuthContext, flowId: string, su
  * What a domain adds to the flow's prompt on every turn (GP-342: the report order's project, its address and report, and
  * what the company may order). `record` is the conversation's record ("" or a personal one before a project is picked).
  */
-type About = { project_id?: string; contact_id?: string; document_id?: string; form_id?: string; automation_key?: string; blast_key?: string };
+type About = { project_id?: string; contact_id?: string; document_id?: string; form_id?: string; automation_key?: string; blast_key?: string; connection_key?: string };
 const CONTEXTS = new Map<string, (ctx: PlatformAuthContext, about: About) => Promise<string>>();
 export function registerAgenticContext(flowId: string, context: (ctx: PlatformAuthContext, about: About) => Promise<string>) { CONTEXTS.set(flowId, context); }
 /**
@@ -243,6 +245,7 @@ export function agenticAbout(flow: FlowDefinition, record: string): About {
   if (flow.agent?.subject === "form" && record) return { form_id: record };
   if (flow.agent?.subject === "automation" && record) return { automation_key: record.slice(record.indexOf(".") + 1) };
   if (flow.agent?.subject === "blast" && record) return { blast_key: record.slice(record.indexOf(".") + 1) };
+  if (flow.agent?.subject === "connection" && record) return { connection_key: record.slice(record.indexOf(".") + 1) };
   return flow.agent?.subject === "project" && record ? { project_id: record } : {};
 }
 export const AGENTIC_REOPEN_SOURCE = "agentic_flow_reopen";
@@ -431,6 +434,13 @@ async function requireConversationAccess(ctx: PlatformAuthContext, flow: Agentic
     if (record && !record.startsWith(`${ctx.userId}.`)) throw forbidden("permission_denied", "This conversation is someone else's.");
     return;
   }
+  // A custom connection's: the person's own, and only for those who may change company settings (every connection tool
+  // needs it, integrations/service.ts `manage`).
+  if (flow.definition.agent!.subject === "connection") {
+    if (!hasPermission(ctx, "manage_company_settings")) throw forbidden("permission_denied", "Company settings permission is required.");
+    if (record && !record.startsWith(`${ctx.userId}.`)) throw forbidden("permission_denied", "This conversation is someone else's.");
+    return;
+  }
   // A blast's: the person's own, and only for those who may send messages to customers.
   if (flow.definition.agent!.subject === "blast") {
     if (!hasPermission(ctx, BLAST_SEND_PERMISSION)) throw forbidden("permission_denied", "Permission to send messages to customers is required.");
@@ -473,7 +483,7 @@ export async function agenticFlowConversationContext(ctx: PlatformAuthContext | 
   await requireConversationAccess(ctx, flow, parsed.record);
   const personal = isPersonalRecord(parsed.record);
   const [noun, idKey] = agent.subject === "document" ? ["the document", "document_id"] : agent.subject === "form" ? ["the website form", "form_id"] : ["the project", "project_id"];
-  const record = agent.subject === "automation" || agent.subject === "blast" ? "" : parsed.record && !personal ? `\nThis conversation is about ${noun} ${parsed.record}: pass that id (${idKey}) to tools that need it.` : "";
+  const record = agent.subject === "automation" || agent.subject === "blast" || agent.subject === "connection" ? "" : parsed.record && !personal ? `\nThis conversation is about ${noun} ${parsed.record}: pass that id (${idKey}) to tools that need it.` : "";
   // Ensuring a project (GP-342): before it has one, finding it is the first thing to do.
   const projectFirst = ensuresProject(flow.definition) && (personal || !parsed.record) ? `
 
@@ -514,7 +524,7 @@ Answered so far in this flow:
 ${answeredSteps.join("\n")}` : run ? "\nNo step of this flow is answered yet." : ""}` : "";
   return `## ${agent.title || flow.definition.name} (an agentic flow)
 You are the left side of the "${agent.title || flow.definition.name}" workspace (flow ${flow.id}, version ${flow.version}). The right side shows one widget at a time; its header lists the widgets opened so far. There are no step numbers: never mention steps, say what you are doing. On a phone (the navigation metadata says layout: phone) there is no right side: every widget is drawn in the conversation under your message and the document opens full screen, so never say where a widget is on the screen ("on the right", "on the left"): name it ("pick one from the list", "the measurements").${record}${domain ? `\n${domain}` : ""}${projectFirst}
-${agent.subject === "blast" ? `This conversation is this person's own, about this one blast: a "How can I help you ..." line means it was opened again, so pick up from what was done.` : agent.subject === "automation" ? `This conversation is this person's own, about this one automation: a "How can I help you ..." line, or your last question said again right after itself, means it was opened again, so pick up from what was done.` : personal ? "This conversation is personal to the person using this flow." : `This conversation is kept with what the flow sets and shared by everyone in the company who opens it: earlier messages may be someone else's, and a "How can I help you ..." line, or your last question said again right after itself, means it was opened again, so pick up from what was done.`}
+${agent.subject === "blast" ? `This conversation is this person's own, about this one blast: a "How can I help you ..." line means it was opened again, so pick up from what was done.` : agent.subject === "connection" ? `This conversation is this person's own, about this one connection: a "How can I help you ..." line means it was opened again, so pick up from what was done.` : agent.subject === "automation" ? `This conversation is this person's own, about this one automation: a "How can I help you ..." line, or your last question said again right after itself, means it was opened again, so pick up from what was done.` : personal ? "This conversation is personal to the person using this flow." : `This conversation is kept with what the flow sets and shared by everyone in the company who opens it: earlier messages may be someone else's, and a "How can I help you ..." line, or your last question said again right after itself, means it was opened again, so pick up from what was done.`}
 ${agent.instructions}
 
 Steps to work through with the person, in order (skip what they do not need, go back when they ask):

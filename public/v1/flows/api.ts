@@ -94,7 +94,7 @@ export const registerFlowsApi: FastifyPluginAsync = async (app) => {
     // `reopen`: the workspace opening it (not refreshing it), so the agent asks how it can help (GP-331).
     // `restart` (development tools audience, GP-363): the conversation is set aside, so it starts again from the opening.
     // `switch` (GP-390): the carried conversation switched to another document flow, so it takes that flow's title.
-    const input = z.object({ document_id: z.string().trim().max(160).optional(), project_id: z.string().trim().max(160).optional(), contact_id: z.string().trim().max(160).optional(), form_id: z.string().trim().max(160).optional(), automation_key: z.string().trim().max(120).optional(), blast_key: z.string().trim().max(120).optional(), continue_thread: z.string().trim().max(160).optional(), reopen: z.boolean().optional(), restart: z.boolean().optional(), switch: z.boolean().optional() }).strict().parse(request.body ?? {});
+    const input = z.object({ document_id: z.string().trim().max(160).optional(), project_id: z.string().trim().max(160).optional(), contact_id: z.string().trim().max(160).optional(), form_id: z.string().trim().max(160).optional(), automation_key: z.string().trim().max(120).optional(), blast_key: z.string().trim().max(120).optional(), connection_key: z.string().trim().max(120).optional(), continue_thread: z.string().trim().max(160).optional(), reopen: z.boolean().optional(), restart: z.boolean().optional(), switch: z.boolean().optional() }).strict().parse(request.body ?? {});
     const ctx = await auth(request);
     const { ensureAgenticFlowConversation, AUTOMATION_CONVERSATION_PERMISSION } = await import("./agentic.js");
     if (input.document_id) {
@@ -114,6 +114,8 @@ export const registerFlowsApi: FastifyPluginAsync = async (app) => {
     if (input.automation_key && !hasPermission(ctx, AUTOMATION_CONVERSATION_PERMISSION)) throw forbidden("permission_denied", "Project access is required.");
     // A blast's (blasts.md): whoever may send messages to customers.
     if (input.blast_key && !hasPermission(ctx, "send_comms|send_communications|manage_communications|manage_company_settings")) throw forbidden("permission_denied", "Permission to send messages to customers is required.");
+    // A custom connection's (external-connections.md, "Custom connections"): whoever may change company settings.
+    if (input.connection_key && !hasPermission(ctx, "manage_company_settings")) throw forbidden("permission_denied", "Company settings permission is required.");
     const { restart, ...about } = input;
     // A chained conversation with a subject of its own (GP-377) restarts in a new one with that subject.
     const restarted = restart ? await (await import("./agentic-editor.js")).restartAgenticConversation(ctx, param(request, "flowId"), about) : "";

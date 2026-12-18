@@ -51,8 +51,11 @@ layer: Google Local Services Ads ([lead import](lead-import.md)) and [Google Cal
   connection without credentials, permissions or automations from the source.
 
 The catalog combines product-supplied guidance with organization-owned playbooks
-and packages. CompanyCam currently has guidance, not a shipped or verified
-CompanyCam connector. Tenant-authored packages are not automatically shared with
+and packages. It also lists every built-in service (status `builtin`, with `service`, the key of its row in Settings ›
+Connections: Google Calendar, QuickBooks Online, Local Services Ads, Facebook Lead Ads and the social networks), so a
+search finds them and the assistant sends the person to them instead of building a connector, and guidance (never a
+connector) for what trade businesses connect by hand: ABC Supply, SRS, EagleView, Hover, a financing provider, Zapier
+or Make. Tenant-authored packages are not automatically shared with
 other customers. Additional product connectors can be curated into the catalog;
 no production QuickBooks/Gmail integration is claimed by this change. QuickBooks Online was later built as a host
 adapter ([quickbooks](quickbooks.md)) on [provider apps](provider-apps.md): services reached through one
@@ -174,12 +177,37 @@ relationship from arbitrary source code or historical ad-hoc reads.
 
 ## Assistant and Settings
 
-Setup embeds `PlatformAssistant.mountSurface`, the shared global assistant
-renderer/controller. Conversations retain agent ID `assistant`, the existing
-model/settings/tools, user instructions and memory behavior. Each user has a
-private `connection:<id>` conversation; new setup uses `connection:setup`.
-Connection context augments the global instructions instead of introducing a
-separate setup agent implementation.
+The connection tools are ordinary tools of the shared assistant (agent `assistant`), with its model, settings, user
+instructions and memory; connection context augments the global instructions. Lead Import's page still embeds
+`PlatformAssistant.mountSurface` with the private `connection:setup` conversation.
+
+### Custom connections
+
+Settings › Connections has one row of search and **Custom**. The search filters the rows and, while it has text, lists
+what can be added from the catalog (`GET /library`): a built-in service is its own row (an alias finds it: "twitter" is
+X), anything else opens a custom connection with "Help me connect <name>.", and **Custom…** is always last.
+
+**Custom** is the agentic flow `connection_custom` (config library `flow_template/connection_custom`, played by
+`libraries/flows/agentic.js` filling the Connections pane): the assistant on the left, the widget `connection` on the
+right, and `connection_settings` (the connection's own screen: Overview, Data, Automations, Access, Activity, Setup)
+once it has a draft. Its subject is `connection`: the person's own conversation about one connection,
+`agentic-flow:connection_custom:<user id>.<key>`, for those with `manage_company_settings`. A new one's key is
+`new_<hex>`; the first `connections_draft` in it links that key to the connection it makes, both ways
+(`integrations/custom-flow.ts`), so opening the connection from "Your connections" (`conversationKey` on
+`GET /connections/:id`) goes on in the same conversation; anyone else gets their own about the connection's id.
+
+- The widget (`mountBuild` in `apps/settings/connections.js`): before a draft, examples a tap says to the assistant
+  (ABC Supply, SRS Distribution, EagleView, Hover, a financing provider, Zapier or Make, any REST API with a key); then
+  what it reaches, how it signs in and whether its credentials are saved, its operations and which are on, its last
+  test (a Test button previews the first read operation) and what it feeds. Every connection tool in the flow pushes
+  the widget's render (`showBuild`) and the page reads it again after each reply.
+- Secrets: in the flow, `connections_credentials` opens the secure form in the widget (`set.secure_form`), not in the
+  chat; the form says to the assistant only that the credentials were entered. The rule below is unchanged.
+- Tests: a preview (the tool or `POST /connections/:id/preview`) keeps its outcome as `connection-test`: the operation,
+  when, and the sample's shape (count and field names), never its values. The flow's per-turn context says what the
+  connection is, its credentials state and its last test.
+- Tests: `public/v1/tests/custom-connections.test.ts`, `tests/integrations-browser.test.mjs`,
+  `tests/connection-services-browser.test.mjs`.
 
 The assistant first searches guidance/packages, can inspect public documentation,
 author drafts, preview a declared read operation, request credentials, activate

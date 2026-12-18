@@ -743,9 +743,14 @@ test("reusable packages install an isolated disabled account, and guidance remai
     library.installPackage({ ...ctx, orgId: "different-org" }, pkg.connector),
   );
   assert.equal(
-    (await library.searchLibrary(org, "CompanyCam"))[0]!.connector,
+    (await library.searchLibrary(org, "EagleView"))[0]!.connector,
     null,
   );
+  // Custom connections: the built-in services are listed with the key of their row in Settings › Connections.
+  assert.deepEqual((await library.searchLibrary(org, "CompanyCam")), []);
+  const services = (await library.searchLibrary(org, "")).filter((e: any) => e.service).map((e: any) => e.service).sort();
+  assert.deepEqual(services, ["facebook", "facebook_lead_ads", "google", "google_calendar", "google_lsa", "instagram", "linkedin", "quickbooks", "threads", "tiktok", "x", "youtube"]);
+  assert.equal((await library.searchLibrary(org, "twitter"))[0]!.service, "x");
 });
 
 test("OAuth uses PKCE, binds state to its actor, rotates refresh once and preserves uncertain refresh outcomes", async () => {
