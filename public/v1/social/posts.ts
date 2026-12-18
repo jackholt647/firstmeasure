@@ -26,6 +26,21 @@ export const postSchema = z
       .array(z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/))
       .max(10)
       .default([]),
+    // Per-network choices a connected network uses when it posts (social/publishers/<channel>.ts). Missing means the
+    // connection's default. Each network adds its own key.
+    options: z
+      .object({
+        google: z
+          .object({
+            action: z.enum(["LEARN_MORE", "BOOK", "ORDER", "SHOP", "SIGN_UP", "CALL", "NONE"]).optional(),
+            url: z.string().trim().url().max(500).regex(/^https:\/\//).optional(),
+          })
+          .strict()
+          .optional(),
+        youtube: z.object({ privacy: z.enum(["public", "unlisted", "private"]).optional() }).strict().optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict()
   .superRefine((post, ctx) => {

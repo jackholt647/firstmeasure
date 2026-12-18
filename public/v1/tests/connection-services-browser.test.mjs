@@ -50,6 +50,17 @@ test('company connections group live services, tag what each feeds, distinguish 
             ],
           },
         });
+      // Google Business Profile is connected to a location; YouTube is not connected yet (integrations/google-social.ts).
+      if (path.endsWith('/google-social/google'))
+        return r.fulfill({
+          json: {
+            configured: { oauth: true },
+            samplesAllowed: false,
+            account: { channel: 'google', mode: 'google', status: 'active', choices: [{ id: 'accounts/1/locations/2', title: 'Blue Roofing Dayton', detail: 'Dayton' }, { id: 'accounts/1/locations/3', title: 'Blue Roofing Cincinnati', detail: '' }], chosen: { id: 'accounts/1/locations/2', title: 'Blue Roofing Dayton', detail: 'Dayton' }, settings: { action: 'BOOK', url: 'https://blue.example/book' }, lastError: '', reconnect: false },
+          },
+        });
+      if (path.endsWith('/google-social/youtube'))
+        return r.fulfill({ json: { configured: { oauth: true }, samplesAllowed: false, account: null } });
       if (path.endsWith('/quickbooks'))
         return r.fulfill({ json: { account: { enabled: true, mode: 'sample', companyName: 'Demo Books' } } });
       return r.fulfill({ status: 404 });
@@ -66,7 +77,7 @@ test('company connections group live services, tag what each feeds, distinguish 
           publication: {
             invoke: async (org, action, target) => {
               if (org !== 'roof' || action !== 'social-post.inspect' || target.organizationId !== 'roof') throw Error();
-              return { value: { delivery: 'manual', checks } };
+              return { value: { delivery: 'manual', checks, connections: [{ channel: 'google', connected: true, account: 'Blue Roofing Dayton', reconnect: false }, { channel: 'youtube', connected: false, account: '', reconnect: false }] } };
             },
             read: async () => ({
               result: {
@@ -88,14 +99,17 @@ test('company connections group live services, tag what each feeds, distinguish 
     const group = (name) => page.locator('[data-provider="' + name + '"]');
     await group('Google').getByText('Syncing').waitFor();
     await group('Accounting').getByText('Sample on').waitFor();
-    assert.equal(await page.getByText('Manual', { exact: true }).count(), 8);
+    // Google Business Profile and YouTube are real connections (social/publishers.ts); the other six are shared by hand.
+    assert.equal(await page.getByText('Manual', { exact: true }).count(), 6);
+    assert.match(await page.locator('[data-social-connection=google]').innerText(), /Posting[\s\S]*Blue Roofing Dayton|Blue Roofing Dayton[\s\S]*Posting/);
+    assert.match(await page.locator('[data-social-connection=youtube]').innerText(), /Not connected/);
     // GP-668: every row says which parts of FirstMate it feeds; social networks are only for posts.
     assert.equal(await page.locator('.ic-tag', { hasText: /^Social posts$/ }).count(), 8);
     assert.match(await page.locator('[data-quickbooks] .ic-tags').innerText(), /Invoices[\s\S]*Payments/);
     assert.match(await page.locator('[data-google-calendar] .ic-tags').innerText(), /Schedule/);
     assert.match(await group('Meta').innerText(), /Importing/);
     assert.match(await group('Google').innerText(), /Paused/);
-    assert.equal(await page.locator('[data-provider] [data-tone=active]').count(), 2);
+    assert.equal(await page.locator('[data-provider] [data-tone=active]').count(), 3);
     // GP-668: no title, no social post planner; search and Custom share one header row.
     assert.equal(await page.locator('.ic-main h2').count(), 0);
     assert.equal(await page.getByRole('button', { name: 'Schedule a post' }).count(), 0);
@@ -114,6 +128,20 @@ test('company connections group live services, tag what each feeds, distinguish 
       [],
     );
     if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/services.png' });
+    // The Business Profile row opens its panel: the location, the default button and Disconnect.
+    await page.locator('[data-social-connection=google]').click();
+    await page.locator('[data-connection-panel]').getByText('Posting').waitFor();
+    assert.match(await page.locator('[data-cx-meta]').innerText(), /Blue Roofing Dayton · Dayton/);
+    assert.equal(await page.locator('[data-gs-form] select[name=choice] option').count(), 2);
+    assert.equal(await page.locator('[data-gs-form] select[name=action]').inputValue(), 'BOOK');
+    assert.equal(await page.locator('[data-gs-form] input[name=url]').inputValue(), 'https://blue.example/book');
+    assert.equal(await page.getByRole('button', { name: 'Disconnect' }).count(), 1);
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/google-business.png' });
+    await page.locator('[data-back]').click();
+    await page.locator('[data-social-connection=youtube]').click();
+    await page.getByRole('button', { name: 'Sign in with Google' }).waitFor();
+    await page.locator('[data-back]').click();
+    await group('Google').getByText('Syncing').waitFor();
     const search = page.getByRole('searchbox');
     await search.fill('instagram');
     assert.equal(await page.locator('[data-service]:visible').count(), 1);

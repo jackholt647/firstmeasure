@@ -97,9 +97,40 @@ registerSocialPublisher("linkedin", {
 - The organization's account is one connection per network, signed in through a
   [provider app](provider-apps.md); the chosen Page or account is its account context.
 
+## Google Business Profile and YouTube
+
+`integrations/google-social.ts` holds one account of each per organization (integrations store,
+kind `google-social`, keyed `google` or `youtube`). Both sign in through the `google` provider
+app (the platform's Google OAuth client, the one Google Calendar uses), and each kind asks only
+for its own scopes with `include_granted_scopes`: `business.manage` for Business Profile,
+`youtube.upload` and `youtube.readonly` (to name the channel) for YouTube. Connecting needs
+`manage_company_settings` and `crm.views`. Routes are
+`/v1/integrations/organizations/:org/google-social/:channel` (GET, POST to connect, PATCH for
+the choice and defaults, DELETE, `/authorize`, `/choices`).
+
+- After sign-in the adapter lists the person's Business Profile locations (account management
+  and business information APIs) or their YouTube channel. One choice is taken at once;
+  otherwise the panel asks. The chosen `accounts/<a>/locations/<l>` or channel id is the
+  connection's account context (`saveConnectionContext`).
+- `social/publishers/google.ts` posts a "What's new" local post (v4 `localPosts`) with the text,
+  at most one photo (a short-lived signed address from `media_direct`, or an upload through the
+  location's media when storage cannot sign one) and a button. The button is the post's
+  `options.google` or the connection's default; any button but Call needs an https address.
+- `social/publishers/youtube.ts` uploads the one MP4 with YouTube's resumable upload (a session,
+  then the bytes, only ever to a `www.googleapis.com` upload address) with the post's title and
+  text, at the post's `options.youtube.privacy` or the connection's default (unlisted). YouTube
+  keeps uploads from apps it has not audited private; the outcome's note says so.
+- On development hosts a sample location or channel posts nothing and says so.
+- Google Cloud: the Business Profile APIs are usable only after Google approves the project's
+  access request, and `youtube.upload`/`youtube.readonly` are sensitive scopes that need the
+  consent screen's verification before people outside the project see no warning.
+
+Settings › Connections draws both rows from `social-post.inspect`'s `connections` and opens their
+panel (`social_google`, `social_youtube`) from `SOCIAL_PANELS` in `apps/settings/connections.js`.
+
 ## Verification
 
-Run the social-post, social-post-browser, crm-scheduled-actions and agentic-flow-editor-browser
+Run the social-post, google-social, connection-services-browser, social-post-browser, crm-scheduled-actions and agentic-flow-editor-browser
 tests in public/v1 with node --import tsx --test and the social post case in
 tests/agentic-flow-browser.test.mjs at the repository root. Browser tests stub the
 destination and never make a real social post.

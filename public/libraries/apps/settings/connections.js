@@ -586,19 +586,40 @@
         }
       },()=>leadRows.forEach(r=>r.update("Status unavailable","Import leads","attention")));
       account("Accounting","QuickBooks Online","quickbooks","quickbooks",quickbooksCall,quickbooksView);
-      // Social networks: posting only, shared by hand from the device (social/posts.ts). Planning and sharing posts lives
-      // with the schedule, not here (GP-668); the rows say which networks are covered and that they are for posts.
+      // Social networks: posting only (social/posts.ts). Planning and sharing posts lives with the schedule, not here
+      // (GP-668). A network with a panel in SOCIAL_PANELS is a real connection (social/publishers.ts): its row shows the
+      // state `social-post.inspect` reports in `connections` and opens its panel as `social_<channel>`. The rest are
+      // shared by hand.
       const api=window.PlatformAPI;
       if(has("apps","crm") && has("crm","views") && api?.publication?.invoke){
         load(api.publication.invoke(orgId,"social-post.inspect",{scope:"organization",organizationId:orgId},{}),({value})=>{
-          if(value?.delivery!=="manual"||!Array.isArray(value.checks))return;
+          if(!Array.isArray(value?.checks))return;
+          const links=new Map((value.connections||[]).map(c=>[c.channel,c]));
           for(const c of value.checks){
             const provider=["facebook","instagram","threads"].includes(c.channel)?"Meta":["google","youtube"].includes(c.channel)?"Google":"Social networks";
-            row(provider,c.name,SERVICES.social.description,c.channel,null,"social",SERVICES.social.tags).update("Manual");
+            if(!SOCIAL_PANELS.has(c.channel)){row(provider,c.name,SERVICES.social.description,c.channel,null,"social",SERVICES.social.tags).update("Manual");continue;}
+            const link=links.get(c.channel)||{};
+            const {el,update}=row(provider,c.name,"Posts for you from Social posts",c.channel,()=>socialView(`social_${c.channel}`),"social",SERVICES.social.tags);
+            el.setAttribute("data-social-connection",c.channel);
+            if(link.reconnect)update("Needs attention",link.account||"Sign in again","attention");
+            else if(link.connected)update(/· Sample$/.test(link.account||"")?"Sample on":"Posting",link.account||"Connected",/· Sample$/.test(link.account||"")?"sample":"active");
+            else update("Not connected","Shared by hand until connected");
           }
         },()=>{});
       }
       filter();
+    }
+    let socialController = null;
+    function socialView(key) {
+      current = null;
+      shell();
+      root.querySelector("[data-main]").innerHTML = detailTop({});
+      root.querySelector("[data-back]").onclick = () => { socialController?.destroy(); socialController = null; refresh().catch((e) => status(e.message, true)); };
+      const host = document.createElement("div");
+      host.className = "ls";
+      root.querySelector("[data-content]").append(host);
+      socialController?.destroy();
+      socialController = mountConnectionWidget(host, { orgId, connection: key });
     }
     let calendarController = null;
     function googleCalendarView() {
@@ -932,7 +953,7 @@
     return {
       destroy() {
         disposed = true;
-        leadController?.destroy();calendarController?.destroy();quickbooksController?.destroy();
+        leadController?.destroy();calendarController?.destroy();quickbooksController?.destroy();socialController?.destroy();
         assistant?.destroy();customFlow?.close?.({quiet:true});customFlow=null;
       },
       refresh,
@@ -1677,6 +1698,80 @@
       refresh:()=>remounted?remounted.then(c=>c.refresh()):Promise.all([loadSources(),refresh()]),open:id=>openSource(id)};
     return controller;
   }
+  // ── Social networks that post for the organization (social/publishers.ts) ───────────────────────────────────────
+  // One panel per network, keyed by channel: (host,{orgId,channel}) -> {destroy,refresh}, drawn with connectionPanel.
+  // The Settings row and the widget (`social_<channel>`) open it.
+  const SOCIAL_PANELS=new Map();
+  // Google Business Profile and YouTube (integrations/google-social.ts): one account of each, signed in through Google
+  // with only that network's permission; the person picks the location or channel, then the defaults posts use.
+  const GOOGLE_SOCIAL={
+    google:{title:"Google Business Profile",mark:"google",thing:"location",things:"locations",about:"Posts from Social posts appear on your Business Profile in Google Search and Maps as updates: the text, one photo and a button you choose. Google may take a few minutes to show a post and can turn one down under its content rules."},
+    youtube:{title:"YouTube",mark:"youtube",thing:"channel",things:"channels",about:"Videos from Social posts are uploaded to your YouTube channel with the post's title and text as the description. Uploads are unlisted unless you choose otherwise, here or on the post."},
+  };
+  const GBP_BUTTONS=[["NONE","No button"],["LEARN_MORE","Learn more"],["BOOK","Book"],["ORDER","Order online"],["SHOP","Buy"],["SIGN_UP","Sign up"],["CALL","Call now"]];
+  const YT_PRIVACY=[["unlisted","Unlisted: only people with the link"],["public","Public"],["private","Private: only you"]];
+  async function googleSocialCall(orgId,channel,method,path,body){
+    const response=await fetch(`/v1/integrations/organizations/${enc(orgId)}/google-social/${enc(channel)}${path}`,{method,credentials:"same-origin",headers:{...(body!==undefined?{"Content-Type":"application/json"}:{}),...(method!=="GET"?{"X-CSRF-Token":csrfToken()}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(result.message||result.error||"The request failed.");
+    return result;
+  }
+  function mountGoogleSocial(host,{orgId,channel}){
+    const info=GOOGLE_SOCIAL[channel],call=(m,p,b)=>googleSocialCall(orgId,channel,m,p,b);
+    const panel=connectionPanel(host,{mark:serviceMark(info.mark),title:info.title,about:info.about});
+    const body=panel.body,status=(m,e)=>panel.note(m,e);
+    let state=null,disposed=false;
+    const act=async(button,label,work)=>{const done=busyButton(button,label);status("");try{await work();}catch(error){status(error.message,true);}finally{done();}};
+    const openGoogle=url=>{const w=window.open(url,"fm-google-social","width=520,height=680");if(!w)location.assign(url);};
+    const options=(list,value)=>list.map(([v,l])=>`<option value="${esc(v)}"${v===value?" selected":""}>${esc(l)}</option>`).join("");
+    function render(){
+      if(disposed)return;
+      const a=state?.account,configured=state?.configured?.oauth;
+      if(!a){
+        panel.set({status:["off","Not connected"],meta:esc(`Posts for you from Social posts. Until it is connected, posts to ${info.title} are shared by hand.`),progress:null,
+          alert:configured||state?.samplesAllowed?null:{tone:"attention",html:esc(`Signing in to ${info.title} is not set up on this server yet.`)},
+          actions:`${configured?`<button type="button" class="ls-btn primary" data-gs-connect>Sign in with Google</button>`:""}${state?.samplesAllowed?`<button type="button" class="ls-btn" data-gs-sample>Use a sample ${esc(info.thing)}</button>`:""}`});
+        body.innerHTML=`<p class="ls-meta">Google asks you to allow FirstMate to ${channel==="google"?"manage your Business Profile":"upload videos to your YouTube channel and see its name"}. Nothing is posted until you share or schedule a post that includes ${esc(info.title)}.</p>`;
+      }else{
+        const sample=a.mode==="sample",chosen=a.chosen,choose=a.status==="choose"||!chosen;
+        const label=a.status==="authorizing"?["attention","Finish sign-in"]:a.reconnect?["attention","Sign in again"]:choose?["attention",`Choose a ${info.thing}`]:a.lastError?["attention","Needs attention"]:sample?["sample","Sample on"]:["connected","Posting"];
+        panel.set({status:label,progress:null,
+          meta:chosen?`${esc(chosen.title)}${chosen.detail?` · ${esc(chosen.detail)}`:""}${sample?" · Sample":""}`:esc(a.status==="authorizing"?"Finish signing in to Google in the window that opened.":`Choose which ${info.thing} posts go to.`),
+          alert:a.lastError?{tone:"attention",html:esc(a.lastError)}:null,
+          actions:`${a.status==="authorizing"||a.reconnect?`<button type="button" class="ls-btn primary" data-gs-reauth>Sign in with Google</button>`:""}${!sample&&a.status!=="authorizing"?`<button type="button" class="ls-btn" data-gs-choices>Refresh ${esc(info.things)}</button>`:""}<button type="button" class="ls-btn danger" data-gs-remove>Disconnect</button>`});
+        const choices=a.choices||[];
+        const picker=choices.length>1||choose&&choices.length?`<label>${esc(info.thing[0].toUpperCase()+info.thing.slice(1))}<select name="choice">${chosen?"":`<option value="">Choose…</option>`}${choices.map(c=>`<option value="${esc(c.id)}"${chosen&&c.id===chosen.id?" selected":""}>${esc(c.title)}${c.detail?` · ${esc(c.detail)}`:""}</option>`).join("")}</select></label>`:"";
+        const s=a.settings||{};
+        const defaults=channel==="google"
+          ?`<label>Button on posts<select name="action">${options(GBP_BUTTONS,s.action||"NONE")}</select></label><label data-gs-url${["NONE","CALL",""].includes(s.action||"")?' style="display:none"':""}>Button opens<input name="url" type="url" inputmode="url" placeholder="https://" value="${esc(s.url||"")}" maxlength="500"></label>`
+          :`<label>Videos are<select name="privacy">${options(YT_PRIVACY,s.privacy||"unlisted")}</select></label>`;
+        body.innerHTML=a.status==="authorizing"?"":`<form data-gs-form class="ls-fields">${picker}${chosen?defaults:""}</form>${chosen?`<p class="ls-meta">${channel==="google"?"Each post can choose its own button; this is the default.":"Each post can choose its own privacy; this is the default."}${a.lastPostAt?` Last post ${esc(new Date(a.lastPostAt).toLocaleString())}${a.lastPostUrl?` · <a href="${esc(a.lastPostUrl)}" target="_blank" rel="noopener">Open</a>`:""}.`:""}</p>`:""}`;
+      }
+      const save=async patch=>{status("");try{state.account=(await call("PATCH","",patch)).account;status("Saved.");}catch(error){status(error.message,true);}render();};
+      host.querySelector("[data-gs-connect]")?.addEventListener("click",e=>act(e.currentTarget,"Opening Google…",async()=>{const r=await call("POST","",{mode:"google"});await load();if(r.authorizeUrl)openGoogle(r.authorizeUrl);}));
+      host.querySelector("[data-gs-sample]")?.addEventListener("click",e=>act(e.currentTarget,"Connecting…",async()=>{await call("POST","",{mode:"sample"});await load();}));
+      host.querySelector("[data-gs-reauth]")?.addEventListener("click",e=>act(e.currentTarget,"Opening Google…",async()=>{openGoogle((await call("POST","/authorize",{})).url);}));
+      host.querySelector("[data-gs-choices]")?.addEventListener("click",e=>act(e.currentTarget,"Reading Google…",async()=>{state.account=(await call("POST","/choices",{})).account;render();}));
+      host.querySelector("[data-gs-remove]")?.addEventListener("click",e=>act(e.currentTarget,"Disconnecting…",async()=>{
+        if(!confirm(`Disconnect ${info.title}? Posts already made stay there. New posts to ${info.title} will be shared by hand.`))return;
+        await call("DELETE","");await load();}));
+      const form=body.querySelector("[data-gs-form]");
+      form?.querySelector("[name=choice]")?.addEventListener("change",e=>{if(e.target.value)save({choice:e.target.value});});
+      form?.querySelector("[name=privacy]")?.addEventListener("change",e=>save({settings:{privacy:e.target.value}}));
+      form?.querySelector("[name=action]")?.addEventListener("change",e=>{const v=e.target.value,needsUrl=!["NONE","CALL"].includes(v);form.querySelector("[data-gs-url]").style.display=needsUrl?"":"none";const url=form.querySelector("[name=url]").value.trim();if(!needsUrl||url)save({settings:{action:v,...(needsUrl?{url}:{})}});else{status("Add the web address the button opens.");form.querySelector("[name=url]").focus();}});
+      form?.querySelector("[name=url]")?.addEventListener("change",e=>{const url=e.target.value.trim(),action=form.querySelector("[name=action]").value;if(url&&!/^https:\/\//.test(url)){status("Use a web address that starts with https://",true);return;}save({settings:{action,url}});});
+    }
+    async function load(){
+      try{state=await call("GET","");}catch(error){state=state||{};status(error.message,true);}
+      render();
+    }
+    const onMessage=e=>{if(e.origin===location.origin&&/^fm-app-google-/.test(String(e.data?.type||"")))load();};
+    window.addEventListener("message",onMessage);
+    body.innerHTML='<p class="ls-meta">Loading…</p>';load();
+    return {destroy(){disposed=true;window.removeEventListener("message",onMessage);},refresh:load};
+  }
+  SOCIAL_PANELS.set("google",mountGoogleSocial);
+  SOCIAL_PANELS.set("youtube",mountGoogleSocial);
   // ── One connection on its own: the widget connections.connection (platform-widgets/connection-widgets.js) ─────────
   // `connection` is google_calendar, quickbooks, a lead source with a connection of its own (google_lsa,
   // facebook_lead_ads) or the id of a connection made with the assistant. Settings opens a connection through the widget
@@ -1688,6 +1783,8 @@
     if(connection==="google_calendar")return mountGoogleCalendar(host,{orgId});
     if(connection==="quickbooks")return mountQuickBooks(host,{orgId});
     if(LEAD_CONNECTIONS.has(connection))return mountLeadSource(host,{orgId,branchId:branchId||currentBranch(),source:connection});
+    const social=/^social_([a-z]+)$/.exec(connection||"");
+    if(social&&SOCIAL_PANELS.has(social[1]))return SOCIAL_PANELS.get(social[1])(host,{orgId,channel:social[1]});
     return mount(host,{orgId,connectionId:connection,embedded:true});
   }
   /** Mounts the widget when the widget runtime is on the page, else the same view directly. Returns {destroy, refresh}. */
@@ -1702,6 +1799,6 @@
     return {destroy(){gone=true;inner?.destroy?.();},refresh:()=>inner?.refresh?.()};
   }
   window.FirstMateLeadSources = { mountPage: mountLeadSources, mountSource: mountLeadSource, read: readLeadSources, styles };
-  window.FirstMateConnections = { mount, mountCredential, mountLeadSources, mountLeadSource, mountConnection, mountConnectionWidget, request, services: SERVICES };
+  window.FirstMateConnections = { mount, mountCredential, mountLeadSources, mountLeadSource, mountConnection, mountConnectionWidget, request, services: SERVICES, socialPanels: SOCIAL_PANELS };
 })();
 
