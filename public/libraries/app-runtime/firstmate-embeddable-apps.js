@@ -1213,6 +1213,152 @@
     return preparingApps.get(appId);
   }
 
+  // ---------------------------------------------------------------- stylesheets (GP-675)
+  // An app that brings its stylesheet as a <link> (Doc Studio's documents.css, the CRM's crm.css, ...) draws at once,
+  // and until the file arrives the page shows its raw HTML. While an app mounts, any of this site's stylesheets still
+  // on its way (added before the mount or during it) keeps the app's root covered by a spinner: the app draws
+  // underneath, unseen, and shows once every one of them has loaded or failed, or after STYLE_WAIT_MS at the most, so a
+  // stylesheet that never comes never leaves a blank app. Apps need do nothing; code outside a mount that adds a
+  // stylesheet can wait for it with FirstMateEmbeddableApps.stylesheet(href, { id }).
+  const STYLE_WAIT_MS = 10000;
+  const settledSheets = new WeakSet();
+  const sheetWaits = new WeakMap();
+  const styleGates = new WeakMap();
+  const markSettled = (event) => { if (event.target?.localName === 'link') settledSheets.add(event.target); };
+  document.addEventListener?.('load', markSettled, true);
+  document.addEventListener?.('error', markSettled, true);
+  // The page's own stylesheets have all loaded or failed before a script that follows them runs; one that failed
+  // must not hold every mount for STYLE_WAIT_MS.
+  document.querySelectorAll?.('link[rel~="stylesheet" i]').forEach((link) => settledSheets.add(link));
+
+  function stylesheetPending(link){
+    if (link?.localName !== 'link' || !link.isConnected || link.sheet || link.disabled || settledSheets.has(link)) return false;
+    const rel = ` ${String(link.rel || '').toLowerCase()} `;
+    if (!rel.includes(' stylesheet ') || rel.includes(' alternate ')) return false;
+    // Only this site's files: a font sheet from another origin draws nothing of the app's own.
+    try { return new URL(link.href, document.baseURI).origin === location.origin; } catch (_) { return false; }
+  }
+
+  /** Settles once the stylesheet has loaded or failed (true), or after STYLE_WAIT_MS (false). */
+  function stylesheetSettled(link){
+    if (!stylesheetPending(link)) return Promise.resolve(true);
+    if (!sheetWaits.has(link)) {
+      sheetWaits.set(link, new Promise((resolve) => {
+        const done = (loaded) => {
+          clearTimeout(timer);
+          link.removeEventListener('load', onEvent);
+          link.removeEventListener('error', onEvent);
+          settledSheets.add(link);
+          sheetWaits.delete(link);
+          resolve(loaded);
+        };
+        const onEvent = () => done(true);
+        const timer = setTimeout(() => done(false), STYLE_WAIT_MS);
+        link.addEventListener('load', onEvent);
+        link.addEventListener('error', onEvent);
+      }));
+    }
+    return sheetWaits.get(link);
+  }
+
+  const pendingStylesheets = () => [...document.querySelectorAll('link[rel~="stylesheet" i]')].filter(stylesheetPending);
+
+  /**
+   * Adds a stylesheet once (found again by id, or by address without its ?v=) and resolves when it has loaded or
+   * failed, or after STYLE_WAIT_MS: `await FirstMateEmbeddableApps.stylesheet(url, { id })` before drawing with it.
+   */
+  function stylesheet(href, options = {}){
+    const id = cleanText(options.id);
+    const key = bundleKey(href);
+    let link = (id && document.getElementById(id))
+      || [...document.querySelectorAll('link[rel~="stylesheet" i]')].find((node) => bundleKey(node.href) === key);
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'stylesheet';
+      if (id) link.id = id;
+      link.href = new URL(href, document.baseURI).href;
+      document.head.appendChild(link);
+    }
+    return stylesheetSettled(link);
+  }
+
+  function ensureStyleGateCss(){
+    if (document.getElementById('fm-styles-wait-css')) return;
+    const style = document.createElement('style');
+    style.id = 'fm-styles-wait-css';
+    style.textContent = `
+[data-fm-styles-pending]>:not(.fm-styles-wait){opacity:0!important;pointer-events:none!important}
+.fm-styles-wait{position:absolute;inset:0;z-index:2147483000;display:flex;align-items:flex-start;justify-content:center;padding:72px 24px;box-sizing:border-box;pointer-events:none;animation:fm-styles-wait-in .2s .15s both}
+.fm-styles-wait>span:first-child{width:20px;height:20px;flex:none;border:2px solid var(--fm-border-strong,#d0d5dd);border-top-color:var(--primary,#d93025);border-radius:50%;animation:fm-styles-wait-spin .8s linear infinite}
+@keyframes fm-styles-wait-spin{to{transform:rotate(360deg)}}@keyframes fm-styles-wait-in{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.fm-styles-wait,.fm-styles-wait>span:first-child{animation:none}}`;
+    document.head.appendChild(style);
+  }
+
+  /**
+   * Watches the head while an app mounts on rootEl. Returns { mounted(), release() }: mounted() stops watching and
+   * uncovers the root once what it waits for has settled; release() uncovers it now (the mount failed or was replaced).
+   */
+  function gateStyles(rootEl){
+    styleGates.get(rootEl)?.release();
+    if (typeof MutationObserver !== 'function' || !document.head) return { mounted: noop, release: noop };
+    const waits = new Set();
+    let covered = false, released = false, previousPosition = null, ownsBusy = false, wait = null;
+    const cover = () => {
+      if (released || !rootEl.isConnected) return;
+      if (!covered) {
+        covered = true;
+        ensureStyleGateCss();
+        rootEl.setAttribute('data-fm-styles-pending', '');
+        ownsBusy = !rootEl.hasAttribute('aria-busy');
+        if (ownsBusy) rootEl.setAttribute('aria-busy', 'true');
+        if (getComputedStyle(rootEl).position === 'static') { previousPosition = rootEl.style.position; rootEl.style.position = 'relative'; }
+      }
+      // The app may have replaced the root's children since: the message goes back in.
+      if (wait?.parentNode === rootEl) return;
+      // A spinner only (no copy of its own); the root says it is busy.
+      wait = document.createElement('div');
+      wait.className = 'fm-styles-wait';
+      wait.setAttribute('aria-hidden', 'true');
+      wait.appendChild(document.createElement('span'));
+      rootEl.appendChild(wait);
+    };
+    const watch = (link) => {
+      if (!stylesheetPending(link)) return;
+      waits.add(stylesheetSettled(link));
+      cover();
+    };
+    pendingStylesheets().forEach(watch);
+    const observer = new MutationObserver((records) => {
+      for (const record of records) for (const node of record.addedNodes) if (node.localName === 'link') watch(node);
+    });
+    observer.observe(document.head, { childList: true });
+    const gate = {
+      release(){
+        if (released) return;
+        released = true;
+        observer.disconnect();
+        if (styleGates.get(rootEl) === gate) styleGates.delete(rootEl);
+        wait?.remove();
+        if (!covered) return;
+        rootEl.removeAttribute('data-fm-styles-pending');
+        if (ownsBusy) rootEl.removeAttribute('aria-busy');
+        if (previousPosition !== null) rootEl.style.position = previousPosition;
+      },
+      mounted(){
+        if (released) return;
+        // Links the app added in its last synchronous step have not been reported to the observer yet.
+        observer.takeRecords().forEach((record) => record.addedNodes.forEach((node) => { if (node.localName === 'link') watch(node); }));
+        observer.disconnect();
+        if (!covered) { gate.release(); return; }
+        cover();
+        void Promise.all([...waits]).then(() => gate.release());
+      }
+    };
+    styleGates.set(rootEl, gate);
+    return gate;
+  }
+
   /** Whether a root already shows a loading message of its own: a status the host or the app's panelHtml drew. */
   function ownLoadingState(rootEl){
     return [...rootEl.querySelectorAll('[role="status"]')].some(node=>!node.matches('.fm-opening-status') && !node.closest('[hidden]') && !!node.textContent.trim());
@@ -1239,6 +1385,7 @@
     const request={cancel(){abort.abort();loading?.cancel();}};
     mounting.set(rootEl,request);
     const isCurrent=()=>!abort.signal.aborted && (!connectedAtStart || rootEl.isConnected) && mounting.get(rootEl)===request;
+    let styleGate=null;
     try {
     if(loading)await opening.wait(loading.painted,loading.signal);
     if(!isCurrent())return null;
@@ -1289,16 +1436,20 @@
       rootEl.querySelectorAll(':scope > .fm-app-welcome').forEach((node) => node.remove());
       rootEl.classList.remove('fm-app-welcome-host');
     }
+    // GP-675: the app's own stylesheets are on the page before anyone sees it.
+    styleGate=gateStyles(rootEl);
     const handle = policy.entitlement?.offered
       ? await (await import(new URL('./app-welcome.js?v=20261119-gp87', runtimeScriptUrl).href)).mountWelcome(context)
       : await (typeof app.mount === 'function'
       ? app.mount(context)
       : (typeof app.render === 'function' ? app.render(context) : null)) || {};
-    if(!isCurrent()){handle.destroy?.();return null;}
+    if(!isCurrent()){styleGate.release();handle.destroy?.();return null;}
+    styleGate.mounted();
     // An app that adds its page beside the host's "Loading…" placeholder instead of replacing the root (Feedback,
     // Pricebook) would sit under it: a blank screen above the app, or no app at all in a full-bleed tab (FM-481).
-    const placeholders=[...(rootEl.children||[])].filter(node=>node.matches?.('.fm-tab-loading:not(.is-overlay)'));
-    if(placeholders.length&&rootEl.children.length>placeholders.length)placeholders.forEach(node=>node.remove());
+    const children=[...(rootEl.children||[])].filter(node=>!node.matches?.('.fm-styles-wait'));
+    const placeholders=children.filter(node=>node.matches?.('.fm-tab-loading:not(.is-overlay)'));
+    if(placeholders.length&&children.length>placeholders.length)placeholders.forEach(node=>node.remove());
     const destroySource = typeof handle.destroy === 'function'
       ? handle.destroy
       : (typeof handle.unmount === 'function' ? handle.unmount : noop);
@@ -1326,6 +1477,7 @@
       beforeLeave: beforeLeaveSource.bind(handle),
       destroy(){
         request.cancel();
+        styleGate?.release();
         if(mounting.get(rootEl)===request)mounting.delete(rootEl);
         try { destroy(); }
         finally {
@@ -1338,6 +1490,7 @@
     dispatch('fm:embeddable-apps:app-mounted', { appId: id, context });
     return wrapped;
     }catch(error){
+      styleGate?.release();
       if(!isCurrent())return null;
       openingStatus?.style.removeProperty('display');
       loading?.fail({retry:()=>{void mount(target,appId,options).catch(noop);}});
@@ -1431,6 +1584,8 @@
     need,
     ensureFiles,
     fetchAhead,
+    // A stylesheet added once and waited for (loaded, failed or timed out): GP-675.
+    stylesheet,
     waitingFiles: () => [...waitingOrder.keys()],
     // This page's app-experience device ({type: 'desktop' | 'mobile', ...}): celebrations played only on one device.
     device: () => normalizedDevice(),
