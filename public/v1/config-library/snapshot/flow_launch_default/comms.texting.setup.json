@@ -1,0 +1,13 @@
+{
+  "kind": "flow_launch_default",
+  "id": "comms.texting.setup",
+  "revision": 1,
+  "sha256": "246a2f20b6ab7a707c091a3ff85a262fb50df7242dfb4abe6fdeb616b1f7223d",
+  "title": "comms.texting.setup → flow:sms_setup",
+  "updated_at": "2026-12-18T22:28:46.371Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "candidate_id": "flow:sms_setup",
+    "note": "GP-676: the agent sets up business texting with you; the step by step registration is the other candidate."
+  }
+}

@@ -1305,6 +1305,12 @@ off.
 - **Widgets.** `agentic-sms-widgets.js`, one question each: kind, business, brand, contact, address, program, consent,
   wording, number, plan, review, code, status. Their writes are the registration's existing routes and platform billing's
   own checkout; nothing is duplicated.
+- **The next question needs no model.** `comms/sms-questions.ts` words each question from the registration as it stands. A
+  form saved in a widget (its message's `sms_piece` and `sms_said`) and an offered reply tapped are answered with it at
+  once; only what the person types goes to the model. Change a question there, and the flow's instructions with it.
+- **How customers agree is never filled in for them**: it is a statement to the carriers, missing until they say it.
+- **Test companies.** Where registration is simulated no code is texted and any code passes, so every path can be gone
+  through on dev. In Settings the plan comes first only for the step by step registration; the agent asks for it itself.
 - **What only the person does.** The tax ID, agreeing, submitting, reserving a number, the identity code and paying are
   taps in a widget. There is no tool or action input for them, the tax ID is never shown in the conversation, and changing
   an answer takes the agreement back. Do not add one.

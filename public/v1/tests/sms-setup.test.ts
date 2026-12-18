@@ -353,3 +353,14 @@ test("one person with no tax ID, and someone who may not change settings (GP-676
   }
   await assert.rejects(() => saveSmsSetup(as({ ...ctx, role: "user", permissions: {} }), { brand_name: "X" }), /Company settings access/);
 });
+
+test("the agentic texting setup is a valid flow, at its launch point, and declares every widget the assistant shows (GP-676)", async () => {
+  const { flowDefinitionSchema } = await import("../flows/contracts.js");
+  const snapshot = JSON.parse(await readFile(new URL("../config-library/snapshot/flow_template/sms_setup.json", import.meta.url), "utf8"));
+  const definition = snapshot.data.definition, widgets = definition.agent.widgets.map((widget: any) => widget.id);
+  assert.deepEqual(flowDefinitionSchema.safeParse(definition).error?.issues || [], []);
+  assert.deepEqual(definition.metadata.launch_points, ["comms.texting.setup"]);
+  const [server, browser] = await Promise.all([readFile(new URL("../comms/sms-assistant.ts", import.meta.url), "utf8"), readFile(new URL("../../libraries/flows/agentic-sms-widgets.js", import.meta.url), "utf8")]);
+  for (const id of new Set([...`${server}${browser}`.matchAll(/["']sms_(?:kind|business|brand|contact|address|program|consent|wording|number|plan|review|code|status)["']/g)].map(([match]) => match.slice(1, -1)))) assert.ok(widgets.includes(id), `${id} is a widget of the flow`);
+  for (const step of definition.steps) for (const id of step.agent.widgets) assert.ok(widgets.includes(id), id);
+});

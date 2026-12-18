@@ -9,6 +9,7 @@
 (function(){
   'use strict';
   if (window.FirstMateSmsRegistration) return;
+  const TEXTING_SETUP_SRC = '/libraries/guided-experiences/texting-setup.js?v=20261218-gp676e';
   // GP-187: gray Submit Registration while the review lists missing items; not `disabled`, so a click still explains what is missing.
   const smsGateSubmit = (button, issues) => {
     const gated = issues.length > 0;
@@ -1669,8 +1670,14 @@ By opting in, you agree to receive ${purposes}. Message frequency varies. Messag
           setup = await messagingRequest(`/organizations/${encodeURIComponent(orgId)}/sms/setup`);
           smsRegistrationLiveMode = setup.telnyx?.registration_live === true;
         }
-        if (!smsRegistrationLiveMode && await window.FirstMatePlatformBilling?.setup(host, {orgId,canView:canPlatformBilling,capabilityKeys:['comms.sms','apps.messaging','platform.sms_settings'],onReady:()=>renderSmsRegistration(host)})) return;
-        setup ||= await messagingRequest(`/organizations/${encodeURIComponent(orgId)}/sms/setup`);
+        // The plan a company without one has to take first. GP-676: the agent asks for the plan itself, on the way to
+        // submitting, so this comes first only where the registration goes step by step.
+        const planFirst = async () => !smsRegistrationLiveMode && await window.FirstMatePlatformBilling?.setup(host, {orgId,canView:canPlatformBilling,capabilityKeys:['comms.sms','apps.messaging','platform.sms_settings'],onReady:()=>renderSmsRegistration(host)}) === true;
+        const texting = await import(TEXTING_SETUP_SRC).catch(() => null);
+        const agentFirst = !smsRegistrationLiveMode && texting?.assistantOn?.() === true;
+        if (!agentFirst && await planFirst()) return;
+        // Texts not turned on yet: the agent turns them on with the first answer, so there is nothing to read before it.
+        setup ||= agentFirst && !window.PlatformAPI?.appFlags?.has?.('platform','sms_settings') ? {} : await messagingRequest(`/organizations/${encodeURIComponent(orgId)}/sms/setup`);
         smsRegistrationLiveMode = setup.telnyx?.registration_live === true;
         let profiles = Array.isArray(setup.profiles) ? setup.profiles.map((item) => smsPrefillProfile(item, setup)) : [];
         let eligibleProfiles = smsRegistrationLiveMode ? profiles.filter((item) => !(item.events || []).some((event) => ['brand_submitted','brand_updated','campaign_submitted'].includes(event.type) && event.mock === true)) : profiles;
@@ -1690,13 +1697,13 @@ By opting in, you agree to receive ${purposes}. Message frequency varies. Messag
         // step by step workflow where the launch point says so (texting-setup.js textingAgent). One already with the
         // carriers opens as the full application, as before. `step` is where a link to the workflow pointed.
         const registerTexting = async (button = null, step = '') => {
-          const stepByStep = () => openSmsWizard(profile, { initialStep: step || (smsHasProviderBrand(profile) || smsHasProviderCampaign(profile) ? 'summary' : smsResumeStep(profile)) });
+          const stepByStep = async () => { if (agentFirst && await planFirst()) return; openSmsWizard(profile, { initialStep: step || (smsHasProviderBrand(profile) || smsHasProviderCampaign(profile) ? 'summary' : smsResumeStep(profile)) }); };
           if ((smsHasProviderBrand(profile) || smsHasProviderCampaign(profile)) && !smsRegistrationNeedsAttention(profile)) return stepByStep();
           // A link to the workflow opens it once: reading the page again must not open it again.
           if (step) writeSettingsRoute({ sub:'sms', workflow:'', workflow_step:'' }, { source:'sms-registration-opened', ownedKeys:['workflow','workflow_step'] });
           if (button) button.disabled = true;
           let how = 'step';
-          try { how = await (await import('/libraries/guided-experiences/texting-setup.js?v=20261218-gp676')).textingAgent({ orgId }); } catch (error) { console.warn('[sms registration] the agent could not be asked', error); }
+          try { how = await (texting || await import(TEXTING_SETUP_SRC)).textingAgent({ orgId }); } catch (error) { console.warn('[sms registration] the agent could not be asked', error); }
           if (button?.isConnected) button.disabled = false;
           if (how === 'step') return stepByStep();
           if (how === 'closed' && host.isConnected) void renderSmsRegistration(host);

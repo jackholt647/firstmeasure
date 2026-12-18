@@ -10,7 +10,7 @@
 // domain workflow is drawn in the Communications setup's step the same way (workflowHere loads it there).
 const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 const clean = (value) => String(value ?? '').trim();
-const REGISTRATION_SRC = '/libraries/apps/settings/sms-registration.js?v=20261218-gp676';
+const REGISTRATION_SRC = '/libraries/apps/settings/sms-registration.js?v=20261218-gp676e';
 const LAUNCH_POINT = 'comms.texting.setup';
 const WIZARD_SRC = '/libraries/setup-wizard/setup-wizard.js?v=20261128-footer';
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
@@ -80,7 +80,7 @@ export const isRegistered = (status) => ['submitted', 'approved'].includes(regis
 export const textingReady = (status) => !!object(object(status).done).phone && isRegistered(status);
 
 /** The assistant is off for the company: only the step by step registration can set texting up. */
-function assistantOn(){
+export function assistantOn(){
   try {
     const flags = window.Portal?.appFlags || window.PlatformAPI?.appFlags;
     if (flags?.current?.() && flags.has?.('apps', 'assistant') !== true && flags.value?.('apps', 'assistant', false) !== true) return false;
