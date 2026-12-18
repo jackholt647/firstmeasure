@@ -7,7 +7,9 @@ that every API call needs. QuickBooks' realm id is the first; Xero's tenant id, 
 instance URL are the same shape. Webhooks for every account arrive at one app-wide URL and name the account.
 
 `public/v1/integrations/provider-apps.ts` is that shared shape. A host adapter declares a provider app and gets the
-rest. QuickBooks Online ([quickbooks](quickbooks.md)) is the first user. It is part of the
+rest. QuickBooks Online ([quickbooks](quickbooks.md)) is the first user. LinkedIn, X and TikTok
+([social posts](social-posts.md#linkedin-x-and-tiktok)) use it too; they name the account after sign-in, with
+`saveConnectionContext`. It is part of the
 [external connections](external-connections.md) layer, beside tenant-authored connectors.
 
 ## What an app declares
@@ -17,6 +19,8 @@ rest. QuickBooks Online ([quickbooks](quickbooks.md)) is the first user. It is p
 | `authorizationUrl`, `tokenUrl`, `revokeUrl` | The provider's OAuth endpoints. |
 | `tokenAuth` | `basic` (client id and secret in a Basic header, as Intuit wants) or `body`. |
 | `pkce` | Whether to send a PKCE challenge. |
+| `clientIdParam`, `scopeSeparator` | When the provider differs: TikTok names the client `client_key` and joins scopes with commas. |
+| `revokeStyle` | `json` (Intuit, the default), `form` (Google), `form-basic` (X) or `form-body` (LinkedIn, TikTok). |
 | `scopes`, `authorizeParams` | What is asked for. |
 | `config` | Server-config keys (each also read as an upper-case environment variable) for the client id, secret and webhook secret. Never read from an organization. |
 | `context` | Fields to keep from the sign-in: `{ key, from: "callback" \| "token", param, required }`. |
@@ -84,6 +88,13 @@ credential a tenant typed. A tenant-authored connector cannot reach a provider a
 | `intuit_webhook_verifier` | Intuit's webhook verifier token. |
 | `google_calendar_client_id`, `google_calendar_client_secret` | The platform's Google OAuth client, also used by the `google` app (falls back to `gmail_client_*`). Its redirect URIs must include `<origin>/v1/integrations/apps/google/oauth/callback`. |
 | `CONNECTIONS_ENCRYPTION_KEY` | The vault key (unchanged). |
+| `linkedin_client_id`, `linkedin_client_secret` | LinkedIn app "FirstMate" (verified company Page FirstMate). |
+| `x_client_id`, `x_client_secret` | X app 33742945, OAuth 2.0 confidential client. |
+| `tiktok_client_key`, `tiktok_client_secret` | TikTok app "FirstMate"; dev holds its sandbox "FirstMate Dev". |
+| `tiktok_direct_post_audited` | `1` once TikTok has audited the app, so posts may be public. |
+
+Each app's callback is `<origin>/v1/integrations/apps/<app>/oauth/callback`. It is registered for
+`https://dev.1m8.ai` (12/18). Production needs its own origin added in each developer portal.
 
 ## Adding an app
 
