@@ -1,8 +1,10 @@
 /* public/libraries/apps/documents/studio.js
- * Doc Studio — the portal tab where org admins design document templates and
- * themes for the document engine.
+ * Template Studio — the portal tab where org admins design the templates the
+ * platform issues from: documents, workflows, themes and marketing folders.
+ * Its header is the shared app header (AppChrome.header): icon and title top
+ * left, the sections as the shared tab strip, tools on the right.
  *
- * Two sub-tabs:
+ * Sections include:
  *   - Templates: versioned DocModel templates grouped by document type,
  *     edited full-page in FMDocEditor's "designer" profile, with a simple
  *     param/output schema editor. Draft saves via templates.patch; Publish
@@ -892,37 +894,46 @@
       if (state.tab === 'workflows' && !canAuthorWorkflows) state.tab = 'templates';
       if (state.tab === 'themes' && !canAuthorThemes) state.tab = 'templates';
       const folders = arrayValue(state.folders).filter((folder) => folder.system === true || canCreateFolders());
+      // The shared app header (AppChrome.header, as My Projects, Feed, Feedback and Financials): the icon and title top
+      // left, the studio's sections as the shared tab strip beside it (full width under the title on a phone), and the
+      // tools on the right. A custom folder's Rename/Delete is a tool while that folder is open.
+      const lt = (key, fallback) => globalThis.PlatformLanguage?.text("documents", key, fallback) ?? fallback;
+      const sections = [
+        { id:'templates', title:lt('studio_tab_documents', 'Documents'), short:lt('studio_tab_documents_short', 'Docs'), icon:'fa-file-invoice' },
+        ...(canAuthorWorkflows ? [{ id:'workflows', title:lt('m_caa1a5770356df', 'Workflows').trim(), short:lt('studio_tab_workflows_short', 'Flows'), icon:'fa-list-check' }] : []),
+        ...(canAuthorThemes ? [{ id:'themes', title:lt('m_8c3b47976bfe5d', 'Themes').trim(), icon:'fa-palette' }] : []),
+        ...folders.map((folder) => ({ id:`folder:${cleanText(folder.id)}`, title:firstText(folder.label, 'Folder'), icon:firstText(folder.icon, 'fa-folder') })),
+        { id:'brand-kit', title:lt('m_52b55753fc7a92', 'Brand Kit').trim(), short:lt('studio_tab_brand_short', 'Brand'), icon:'fa-swatchbook' }
+      ];
+      const openFolder = currentFolder();
+      const tool = (attribute, icon, label, extra = '') => `<button type="button" class="fmdx-studio-tool${extra.includes('primary') ? ' primary' : ''}" ${attribute} aria-label="${esc(label)}" data-fm-tooltip="${esc(label)}"><i class="fas ${icon}" aria-hidden="true"></i><span class="fmdx-studio-tool-label">${esc(label)}</span></button>`;
+      const newTool = isFolderTab()
+        ? tool('data-new-folder-item', 'fa-plus', lt('studio_new_in_folder', 'New item'), 'primary')
+        : state.tab === 'templates'
+          ? tool('data-new-template', 'fa-plus', lt('m_fc61a22aa7a62e', 'New template').trim(), 'primary')
+          : state.tab === 'workflows' && canAuthorWorkflows
+            ? tool('data-new-workflow', 'fa-plus', lt('m_71fab9f4454614', 'New workflow').trim(), 'primary')
+            : state.tab === 'themes' && canAuthorThemes
+              ? tool('data-new-theme', 'fa-plus', lt('m_015bb33b569839', 'New theme').trim(), 'primary')
+              : '';
+      const tools = [
+        capabilityEnabled('documents.advanced_definition_editing') ? tool('data-document-modules', 'fa-cubes', lt('m_68b21459ee2100', 'Document modules')) : '',
+        openFolder && openFolder.system !== true ? tool(`data-folder-menu="${esc(openFolder.id)}"`, 'fa-ellipsis', lt('m_a93919b739869a', 'Folder actions')) : '',
+        tool('data-tag-manager', 'fa-tags', lt('studio_tags', 'Tags')),
+        canCreateFolders() ? tool('data-new-folder', 'fa-folder-plus', lt('m_cc38a3691907b3', 'New folder')) : '',
+        newTool
+      ].join('');
+      const title = lt('studio_title', 'Template Studio');
+      const sectionsLabel = lt('studio_sections_label', 'Template Studio sections');
+      const chrome = window.AppChrome?.header && window.AppChrome?.tabStrip ? window.AppChrome
+        : window.AppSlots?.chrome ? { header:window.AppSlots.chrome.headerHtml, tabStrip:window.AppSlots.chrome.tabStripHtml } : null;
+      const header = chrome
+        ? chrome.header({ title, icon:'fa-pen-ruler', strip:chrome.tabStrip({ label:sectionsLabel, attribute:'data-tab', selected:state.tab, items:sections }), actions:tools })
+        // Without the platform chrome (a bare test page): the same parts, unstyled by the shared library.
+        : `<header data-app-header="shared"><div class="app-heading"><i class="fas fa-pen-ruler" aria-hidden="true"></i><div><h1>${esc(title)}</h1></div></div><div class="app-header-strip"><nav aria-label="${esc(sectionsLabel)}">${sections.map((item) => `<button type="button" data-tab="${esc(item.id)}" aria-current="${item.id === state.tab ? 'page' : 'false'}"><i class="fas ${esc(item.icon)}" aria-hidden="true"></i> ${esc(item.title)}</button>`).join('')}</nav></div><div class="app-header-tools">${tools}</div></header>`;
       root.innerHTML = `
-        <div class="fmdx-shell">
-          <header class="fmdx-top" data-app-header>
-            <div class="fmdx-top-title">
-              <strong><i class="fas fa-pen-ruler" style="color:var(--fmdx-primary)"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_817205ba789887"," Doc Studio") ?? " Doc Studio")}</strong>
-            </div>
-            <div class="fmdx-top-actions">
-              ${String(capabilityEnabled('documents.advanced_definition_editing') ? `<button type="button" class="fmdx-btn" data-document-modules>${(globalThis.PlatformLanguage?.htmlText("documents","m_68b21459ee2100","Document modules") ?? "Document modules")}</button>` : '')}
-              ${String(isFolderTab()
-                ? `<button type="button" class="fmdx-btn primary" data-new-folder-item><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_5fe01108f83039"," New") ?? " New")}</button>`
-                : state.tab === 'templates'
-                  ? `<button type="button" class="fmdx-btn primary" data-new-template><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_fc61a22aa7a62e"," New template") ?? " New template")}</button>`
-                  : state.tab === 'workflows' && canAuthorWorkflows
-                    ? `<button type="button" class="fmdx-btn primary" data-new-workflow><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_71fab9f4454614"," New workflow") ?? " New workflow")}</button>`
-                    : state.tab === 'themes' && canAuthorThemes
-                      ? `<button type="button" class="fmdx-btn primary" data-new-theme><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_015bb33b569839"," New theme") ?? " New theme")}</button>`
-                      : '')}
-            </div>
-          </header>
-          <div class="fmdx-subtabs" data-app-tab-row>
-            <button type="button" class="fmdx-subtab ${String(state.tab === 'templates' ? 'active' : '')}" data-tab="templates"><i class="fas fa-file-invoice"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_2244ba6af1dcfc"," Templates") ?? " Templates")}</button>
-            ${String(canAuthorWorkflows ? `<button type="button" class="fmdx-subtab ${state.tab === 'workflows' ? 'active' : ''}" data-tab="workflows"><i class="fas fa-list-check"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_caa1a5770356df"," Workflows") ?? " Workflows")}</button>` : '')}
-            ${String(canAuthorThemes ? `<button type="button" class="fmdx-subtab ${state.tab === 'themes' ? 'active' : ''}" data-tab="themes"><i class="fas fa-palette"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_8c3b47976bfe5d"," Themes") ?? " Themes")}</button>` : '')}
-            ${String(folders.map((folder) => `
-              <button type="button" class="fmdx-subtab ${state.tab === `folder:${cleanText(folder.id)}` ? 'active' : ''}" data-tab="folder:${esc(folder.id)}">
-                <i class="fas ${esc(firstText(folder.icon, 'fa-folder'))}"></i> ${esc(firstText(folder.label, 'Folder'))}
-                ${folder.system === true ? '' : `<span class="fmdx-subtab-kebab" role="button" tabindex="0" data-folder-menu="${esc(folder.id)}" title="${(globalThis.PlatformLanguage?.htmlText("documents","m_a93919b739869a","Folder actions") ?? "Folder actions")}" aria-label="${((v1) => globalThis.PlatformLanguage?.htmlText("documents","m_4ced6981451d49",`Actions for ${v1}`,{v1}) ?? `Actions for ${v1}`)(esc(firstText(folder.label, 'folder')))}"><i class="fas fa-ellipsis"></i></span>`}
-              </button>`).join(''))}
-            <button type="button" class="fmdx-subtab" style="margin-left:auto" data-tag-manager><i class="fas fa-tags"></i> Tags</button><button type="button" style="margin-left:0" class="fmdx-subtab fmdx-brand-tab ${String(state.tab === 'brand-kit' ? 'active' : '')}" data-tab="brand-kit"><i class="fas fa-swatchbook"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_52b55753fc7a92"," Brand Kit") ?? " Brand Kit")}</button>
-            ${String(canCreateFolders() ? `<button type="button" class="fmdx-subtab fmdx-subtab-add" data-new-folder title="${(globalThis.PlatformLanguage?.htmlText("documents","m_cc38a3691907b3","New folder") ?? "New folder")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("documents","m_cc38a3691907b3","New folder") ?? "New folder")}"><i class="fas fa-plus"></i></button>` : '')}
-          </div>
+        <div class="fmdx-shell fmdx-studio" data-studio-lists>
+          ${header}
           <div class="fmdx-body" data-studio-body></div>
         </div>`;
       root.querySelectorAll('[data-tab]').forEach((btn) => btn.addEventListener('click', () => {
@@ -1052,10 +1063,10 @@
           document_type: cleanText(tpl.document_type) || 'generic',
           definition
         });
-        showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), (globalThis.PlatformLanguage?.text("documents","m_a8cfd2d4eacb65","Template duplicated.") ?? "Template duplicated."), true);
+        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_a8cfd2d4eacb65","Template duplicated.") ?? "Template duplicated."), true);
         await loadLists();
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), errorMessage(error, 'Could not duplicate the template.'), false);
+        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not duplicate the template.'), false);
       } finally {
         if (button) button.disabled = false;
       }
@@ -1067,10 +1078,10 @@
       if (!confirmed) return;
       try {
         await api().templates.archive(orgId(), tpl.id);
-        showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), (globalThis.PlatformLanguage?.text("documents","m_1da828e5f6c1ce","Template archived.") ?? "Template archived."), true);
+        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_1da828e5f6c1ce","Template archived.") ?? "Template archived."), true);
         await loadLists();
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), errorMessage(error, 'Could not archive the template.'), false);
+        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not archive the template.'), false);
       }
     }
 
@@ -1088,10 +1099,10 @@
         for (const peer of peers) {
           await api().templates.patch(orgId(), peer.id, { metadata: { ...objectValue(peer.metadata), default_for_type: false } }).catch(() => {});
         }
-        showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), ((v0,v1) => globalThis.PlatformLanguage?.text("documents","m_86def4c38d5939",`"${v0}" is now the default ${v1} template.`,{v0,v1}) ?? `"${v0}" is now the default ${v1} template.`)(firstText(tpl.name, 'Template'),typeLabel(tpl.document_type, state.catalog?.types).toLowerCase()), true);
+        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), ((v0,v1) => globalThis.PlatformLanguage?.text("documents","m_86def4c38d5939",`"${v0}" is now the default ${v1} template.`,{v0,v1}) ?? `"${v0}" is now the default ${v1} template.`)(firstText(tpl.name, 'Template'),typeLabel(tpl.document_type, state.catalog?.types).toLowerCase()), true);
         await loadLists();
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), errorMessage(error, 'Could not set the default template.'), false);
+        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not set the default template.'), false);
       } finally {
         if (button) button.disabled = false;
       }
@@ -1209,10 +1220,10 @@
           definition,
           use_company_defaults: false
         });
-        showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), (globalThis.PlatformLanguage?.text("documents","m_bf5db74076b288","Theme duplicated.") ?? "Theme duplicated."), true);
+        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_bf5db74076b288","Theme duplicated.") ?? "Theme duplicated."), true);
         await loadLists();
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), errorMessage(error, 'Could not duplicate the theme.'), false);
+        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not duplicate the theme.'), false);
       }
     }
 
@@ -1222,10 +1233,10 @@
       if (!confirmed) return;
       try {
         await api().themes.archive(orgId(), theme.id);
-        showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), (globalThis.PlatformLanguage?.text("documents","m_4e2391e59d5a56","Theme archived.") ?? "Theme archived."), true);
+        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_4e2391e59d5a56","Theme archived.") ?? "Theme archived."), true);
         await loadLists();
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), errorMessage(error, 'Could not archive the theme.'), false);
+        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not archive the theme.'), false);
       }
     }
 
@@ -1265,7 +1276,7 @@
           modal.close();
         } catch (error) {
           button.disabled = false;
-          showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), errorMessage(error, 'Something went wrong.'), false);
+          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Something went wrong.'), false);
         }
       };
       modal.el.querySelector('[data-name-save]').addEventListener('click', save);
@@ -1283,7 +1294,7 @@
         onSave: async (label) => {
           const res = await api().folders.create(orgId(), { label });
           const folder = objectValue(res.folder || res);
-          showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), ((v0) => globalThis.PlatformLanguage?.text("documents","m_41233ac28bf7ec",`"${v0}" created.`,{v0}) ?? `"${v0}" created.`)(firstText(folder.label, label)), true);
+          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), ((v0) => globalThis.PlatformLanguage?.text("documents","m_41233ac28bf7ec",`"${v0}" created.`,{v0}) ?? `"${v0}" created.`)(firstText(folder.label, label)), true);
           await loadLists();
           state.tab = `folder:${cleanText(folder.id)}`;
           render();
@@ -1310,12 +1321,12 @@
       if (!confirmed) return;
       try {
         await api().folders.archive(orgId(), folder.id);
-        showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), (globalThis.PlatformLanguage?.text("documents","m_98c741a42741d1","Folder deleted.") ?? "Folder deleted."), true);
+        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_98c741a42741d1","Folder deleted.") ?? "Folder deleted."), true);
         if (state.tab === `folder:${cleanText(folder.id)}`) state.tab = 'templates';
         await loadLists();
         render();
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), errorMessage(error, 'Could not delete the folder.'), false);
+        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not delete the folder.'), false);
       }
     }
 
@@ -1326,7 +1337,7 @@
         state.folderItems[cleanText(folderId)] = arrayValue(res.items).map(objectValue);
       } catch (error) {
         state.folderItems[cleanText(folderId)] = [];
-        showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), errorMessage(error, 'Could not load this folder.'), false);
+        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not load this folder.'), false);
       }
     }
 
@@ -1418,11 +1429,11 @@
       if (!confirmed) return;
       try {
         await api().folders.items.archive(orgId(), item.folder_id, item.id);
-        showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), (globalThis.PlatformLanguage?.text("documents","m_0ecc664a17a7a0","Item archived.") ?? "Item archived."), true);
+        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_0ecc664a17a7a0","Item archived.") ?? "Item archived."), true);
         invalidateFolderItems(item.folder_id);
         render();
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), errorMessage(error, 'Could not archive the item.'), false);
+        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not archive the item.'), false);
       }
     }
 
@@ -1433,7 +1444,7 @@
         return;
       }
       const url = mediaRefUrl(item.media_ref, 'original');
-      if (!url) { showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), (globalThis.PlatformLanguage?.text("documents","m_4dd57512381b98","This file has no stored media.") ?? "This file has no stored media."), false); return; }
+      if (!url) { showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_4dd57512381b98","This file has no stored media.") ?? "This file has no stored media."), false); return; }
       const anchor = document.createElement('a');
       anchor.href = url;
       anchor.download = firstText(objectValue(item.media_ref).file_name, item.name, 'download');
@@ -1521,7 +1532,7 @@
 
     async function uploadFolderItemFiles(folder, files, itemType){
       if (!window.PlatformAPI?.media?.upload) {
-        showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), (globalThis.PlatformLanguage?.text("documents","m_56c94155d45b25","Media uploads are unavailable in this session.") ?? "Media uploads are unavailable in this session."), false);
+        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_56c94155d45b25","Media uploads are unavailable in this session.") ?? "Media uploads are unavailable in this session."), false);
         return;
       }
       let uploaded = 0;
@@ -1545,10 +1556,10 @@
           });
           uploaded += 1;
         } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), errorMessage(error, `Could not upload ${file.name}.`), false);
+          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, `Could not upload ${file.name}.`), false);
         }
       }
-      if (uploaded) showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), ((v0,v1) => globalThis.PlatformLanguage?.text("documents","m_8a29dd87263426",`${v0} ${v1} added.`,{v0,v1}) ?? `${v0} ${v1} added.`)(uploaded,uploaded === 1 ? 'item' : 'items'), true);
+      if (uploaded) showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), ((v0,v1) => globalThis.PlatformLanguage?.text("documents","m_8a29dd87263426",`${v0} ${v1} added.`,{v0,v1}) ?? `${v0} ${v1} added.`)(uploaded,uploaded === 1 ? 'item' : 'items'), true);
       invalidateFolderItems(folder.id);
       render();
     }
@@ -1618,7 +1629,7 @@
             openFolderItemEditor(item, folder);
           } catch (error) {
             button.disabled = false;
-            showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), errorMessage(error, 'Could not create the item.'), false);
+            showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not create the item.'), false);
           }
         };
         body.querySelector('[data-nfi-create]')?.addEventListener('click', create);
@@ -1680,7 +1691,7 @@
           : (cleanText(full.item_type) === 'visual_document' ? (blankViewDefinition() || blankDefinition('generic')) : blankDefinition('generic'));
       } catch (error) {
         if (openToken !== state.folderItemOpenToken) return;
-        showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), errorMessage(error, 'Could not open the item.'), false);
+        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not open the item.'), false);
         closeFolderItemEditor({ fromRoute:options.fromRoute });
         return;
       }
@@ -1757,7 +1768,7 @@
           state.folderItem = { ...state.folderItem, name };
           invalidateFolderItems(state.folderItem.folder_id);
         } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), errorMessage(error, 'Could not rename the item.'), false);
+          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not rename the item.'), false);
         }
       });
       syncFolderItemHeader(item, meta);
@@ -1811,13 +1822,13 @@
           const res = await api().folders.items.create(orgId(), state.folderItem.folder_id, { item_type: state.folderItem.item_type, name: `${firstText(state.folderItem.name, 'Document')} (copy)`, definition });
           const item = objectValue(res.item || res);
           invalidateFolderItems(state.folderItem.folder_id);
-          showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), (globalThis.PlatformLanguage?.text("documents","m_a571fd03354b1f","Copy created.") ?? "Copy created."), true);
+          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_a571fd03354b1f","Copy created.") ?? "Copy created."), true);
           if (item.id) openFolderItemEditor(item, currentFolder());
         },
         share: async () => {
           const data = { title: firstText(state.folderItem?.name, 'Document'), url: currentUrl() };
           if (navigator.share) await navigator.share(data);
-          else { await navigator.clipboard?.writeText?.(data.url); showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), (globalThis.PlatformLanguage?.text("documents","m_83b3cddc831f9d","Document link copied.") ?? "Document link copied."), true); }
+          else { await navigator.clipboard?.writeText?.(data.url); showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_83b3cddc831f9d","Document link copied.") ?? "Document link copied."), true); }
         },
         email: () => { window.location.href = `mailto:?subject=${encodeURIComponent(firstText(state.folderItem?.name, 'Document'))}&body=${encodeURIComponent(currentUrl())}`; },
         download: async ({ format = 'pdf', document: documentDef } = {}) => { await saveFolderItem(); if (format === 'pdf') downloadFolderItem(state.folderItem); else downloadDocumentData(documentDef || state.folderItemDef, format, state.folderItem?.name); },
@@ -1832,7 +1843,7 @@
             await saveFolderItem();
             const res = await api().folders.items.patch(orgId(), state.folderItem.folder_id, state.folderItem.id, { folder_id: folderId });
             state.folderItem = { ...state.folderItem, ...objectValue(res.item || res), folder_id: folderId };
-            invalidateFolderItems(folderId); modal.close(); showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), (globalThis.PlatformLanguage?.text("documents","m_a6b49c975dfdae","Document moved.") ?? "Document moved."), true);
+            invalidateFolderItems(folderId); modal.close(); showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_a6b49c975dfdae","Document moved.") ?? "Document moved."), true);
           });
         },
         versions: async () => {
@@ -1924,7 +1935,7 @@
       let profile = isVisualDocument ? 'website' : 'designer';
       if (profile === 'website' && typeof window.FMDocEditor.registerProfile !== 'function') {
         profile = 'designer';
-        console.warn('Doc Studio: FMDocEditor "website" profile unavailable — falling back to "designer".');
+        console.warn('Template Studio: FMDocEditor "website" profile unavailable — falling back to "designer".');
       }
       try {
         // Shared visual-editor chrome (global FMVisualEditor): identical
@@ -1997,10 +2008,10 @@
       } catch (error) {
         if (Number(error?.status) === 409) {
           setItemSaveState('Conflict — reopen to continue', 'error');
-          showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), (globalThis.PlatformLanguage?.text("documents","m_8fb661900ff3cb","Someone else saved this item. Go back and reopen it to continue.") ?? "Someone else saved this item. Go back and reopen it to continue."), false);
+          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_8fb661900ff3cb","Someone else saved this item. Go back and reopen it to continue.") ?? "Someone else saved this item. Go back and reopen it to continue."), false);
         } else {
           setItemSaveState('Save failed — retrying on next change', 'error');
-          showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), errorMessage(error, 'Could not save the item.'), false);
+          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not save the item.'), false);
         }
       } finally {
         state.folderItemSaving = false;
@@ -2069,7 +2080,7 @@
                   document_type: selectedType
                 });
                 const draft = objectValue(res.draft);
-                if (firstText(draft.notes)) showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), cleanText(draft.notes), true);
+                if (firstText(draft.notes)) showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), cleanText(draft.notes), true);
                 created = await api().templates.create(orgId(), {
                   name: firstText(name, draft.name),
                   document_type: firstText(draft.document_type, selectedType),
@@ -2130,7 +2141,7 @@
                 files
               });
               const template = objectValue(res.template);
-              if (firstText(res.notes)) showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), cleanText(res.notes), true);
+              if (firstText(res.notes)) showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), cleanText(res.notes), true);
               modal.close();
               await loadLists();
               openTemplateEditor(template);
@@ -2151,7 +2162,7 @@
           } catch (error) {
             button.disabled = false;
             button.innerHTML = originalHtml;
-            showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), errorMessage(error, 'Could not create the template.'), false);
+            showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not create the template.'), false);
           }
         });
       }
@@ -2433,7 +2444,7 @@
             modal.close();
           } catch (error) {
             button.disabled = false;
-            showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), errorMessage(error, 'Could not restore that version.'), false);
+            showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not restore that version.'), false);
           }
         }));
       } catch (error) {
@@ -2491,7 +2502,7 @@
           await api().templates.patch(orgId(), state.template.id, { name });
           state.template = { ...state.template, name };
         } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), errorMessage(error, 'Could not rename the template.'), false);
+          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not rename the template.'), false);
         }
       });
       root.querySelector('[data-tpl-save]')?.addEventListener('click', (event) => saveTemplateDraft(event.currentTarget));
@@ -2657,7 +2668,7 @@
         syncSchemaRows(side);
         state.dirty = true;
         setTemplateSaveState('Changes staged — save the draft', 'dirty');
-        showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), (globalThis.PlatformLanguage?.text("documents","m_7e6c5a0aac03f9","Schema and policy staged. Save the draft to persist them.") ?? "Schema and policy staged. Save the draft to persist them."), true);
+        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_7e6c5a0aac03f9","Schema and policy staged. Save the draft to persist them.") ?? "Schema and policy staged. Save the draft to persist them."), true);
       });
       // Edit-policy wiring — mutate state.editPolicy live; written into the
       // definition by currentTemplateDefinition() on save/publish.
@@ -2688,7 +2699,7 @@
         try {
           state.sampleParams = objectValue(JSON.parse(textarea?.value || '{}'));
         } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), (globalThis.PlatformLanguage?.text("documents","m_0bb82cab8bc2af","Sample data is not valid JSON.") ?? "Sample data is not valid JSON."), false);
+          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_0bb82cab8bc2af","Sample data is not valid JSON.") ?? "Sample data is not valid JSON."), false);
           return;
         }
         // Remount the canvas with the fresh resolveScope, keeping edits.
@@ -2696,7 +2707,7 @@
         if (current) state.definition = current;
         destroyTemplateEditor();
         mountTemplateCanvas();
-        showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), (globalThis.PlatformLanguage?.text("documents","m_0c14de7824f7ed","Preview refreshed with your sample data.") ?? "Preview refreshed with your sample data."), true);
+        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_0c14de7824f7ed","Preview refreshed with your sample data.") ?? "Preview refreshed with your sample data."), true);
       });
       mountSchemaTable(side.querySelector('[data-schema-params]'), state.paramRows, 'params');
       mountSchemaTable(side.querySelector('[data-schema-outputs]'), state.outputRows, 'outputs');
@@ -2744,10 +2755,10 @@
         state.definition = definition;
         state.dirty = false;
         setTemplateSaveState('Draft saved', 'saved');
-        showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), (globalThis.PlatformLanguage?.text("documents","m_d29d3c59e79b1f","Draft saved.") ?? "Draft saved."), true);
+        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_d29d3c59e79b1f","Draft saved.") ?? "Draft saved."), true);
       } catch (error) {
         setTemplateSaveState('Save failed', 'error');
-        showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), errorMessage(error, 'Could not save the draft.'), false);
+        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not save the draft.'), false);
       } finally {
         if (button) button.disabled = false;
       }
@@ -2769,16 +2780,16 @@
         state.dirty = false;
         embedPublished = true;
         setTemplateSaveState(`Published v${state.template.current_version}`, 'saved');
-        showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), ((v0) => globalThis.PlatformLanguage?.text("documents","m_d5de6f28071537",`Template published as v${v0}.`,{v0}) ?? `Template published as v${v0}.`)(state.template.current_version), true);
+        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), ((v0) => globalThis.PlatformLanguage?.text("documents","m_d5de6f28071537",`Template published as v${v0}.`,{v0}) ?? `Template published as v${v0}.`)(state.template.current_version), true);
         // Refresh version chip in the header.
         const chip = root.querySelector('[data-studio-tpl-screen] .fmdx-chip.plain');
         if (chip) chip.textContent = `v${state.template.current_version}`;
       } catch (error) {
         if (Number(error?.status) === 409) {
-          showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), (globalThis.PlatformLanguage?.text("documents","m_0081fbf6463f30","Publish conflict — someone published a newer version of this template. Reopen it to continue.") ?? "Publish conflict — someone published a newer version of this template. Reopen it to continue."), false);
+          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_0081fbf6463f30","Publish conflict — someone published a newer version of this template. Reopen it to continue.") ?? "Publish conflict — someone published a newer version of this template. Reopen it to continue."), false);
           setTemplateSaveState('Version conflict', 'error');
         } else {
-          showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), errorMessage(error, 'Could not publish the template.'), false);
+          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not publish the template.'), false);
           setTemplateSaveState('Publish failed', 'error');
         }
       } finally {
@@ -2858,10 +2869,10 @@
       try {
         const definition = (await workflowDefinition(workflow)) || blankWorkflowDefinition(workflow.name);
         await api().workflows.create(orgId(), { name: `${firstText(workflow.name, 'Workflow')} (copy)`, tags:arrayValue(workflow.tags), definition });
-        showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), (globalThis.PlatformLanguage?.text("documents","m_93bd678bd4a810","Workflow duplicated.") ?? "Workflow duplicated."), true);
+        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_93bd678bd4a810","Workflow duplicated.") ?? "Workflow duplicated."), true);
         await loadLists();
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), errorMessage(error, 'Could not duplicate the workflow.'), false);
+        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not duplicate the workflow.'), false);
       } finally {
         if (button) button.disabled = false;
       }
@@ -2873,10 +2884,10 @@
       if (!confirmed) return;
       try {
         await api().workflows.archive(orgId(), workflow.id);
-        showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), (globalThis.PlatformLanguage?.text("documents","m_f7c07108755d43","Workflow archived.") ?? "Workflow archived."), true);
+        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_f7c07108755d43","Workflow archived.") ?? "Workflow archived."), true);
         await loadLists();
       } catch (error) {
-        showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), errorMessage(error, 'Could not archive the workflow.'), false);
+        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not archive the workflow.'), false);
       }
     }
 
@@ -2915,7 +2926,7 @@
             openWorkflowEditor({ ...workflow, definition: workflow.definition || definition });
           } catch (error) {
             button.disabled = false;
-            showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), errorMessage(error, 'Could not create the workflow.'), false);
+            showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not create the workflow.'), false);
           }
         });
       }
@@ -3016,7 +3027,7 @@
           state.workflowEditorHandle?.setDefinition?.(next);
           markWorkflowDirty('Definition changes staged — publish to go live');
         } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), errorMessage(error, 'The definition is not valid JSON.'), false);
+          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'The definition is not valid JSON.'), false);
         }
       });
     }
@@ -3071,14 +3082,14 @@
         state.workflow = { ...state.workflow, ...updated, current_version: Number(updated.current_version || (Number(state.workflow.current_version || 0) + 1)) };
         state.workflowDef = definition;
         state.workflowDirty = false;
-        showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), ((v0) => globalThis.PlatformLanguage?.text("documents","m_b704249adc66d7",`Workflow published as v${v0}.`,{v0}) ?? `Workflow published as v${v0}.`)(state.workflow.current_version), true);
+        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), ((v0) => globalThis.PlatformLanguage?.text("documents","m_b704249adc66d7",`Workflow published as v${v0}.`,{v0}) ?? `Workflow published as v${v0}.`)(state.workflow.current_version), true);
         renderWorkflowEditor(true);
       } catch (error) {
         const issues = arrayValue(objectValue(error?.body || error?.data).issues || error?.issues);
         const detail = issues.length
           ? issues.slice(0, 3).map((issue) => `${arrayValue(objectValue(issue).path).join('.')}: ${cleanText(objectValue(issue).message)}`).join(' · ')
           : errorMessage(error, 'Could not publish the workflow.');
-        showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), detail, false);
+        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), detail, false);
         button.disabled = false;
         button.innerHTML = '<i class="fas fa-rocket"></i> Publish';
       }
@@ -3180,7 +3191,7 @@
           state.workflow = { ...state.workflow, name };
           if (state.workflowDef) state.workflowDef.name = name;
         } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), errorMessage(error, 'Could not rename the workflow.'), false);
+          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not rename the workflow.'), false);
         }
       });
       root.querySelector('[data-wf-definition]')?.addEventListener('click', () => state.workflowEditorHandle?.openSidePanel?.('definition'));
@@ -3244,7 +3255,7 @@
             openThemeEditor({ ...theme, ...createdTheme, definition: createdTheme.definition || theme.definition || definition });
           } catch (error) {
             button.disabled = false;
-            showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), errorMessage(error, 'Could not create the theme.'), false);
+            showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not create the theme.'), false);
           }
         });
       }
@@ -3320,7 +3331,7 @@
           await api().themes.patch(orgId(), state.theme.id, { name });
           state.theme = { ...state.theme, name };
         } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), errorMessage(error, 'Could not rename the theme.'), false);
+          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not rename the theme.'), false);
         }
       });
       root.querySelector('[data-theme-save]')?.addEventListener('click', (event) => saveTheme(event.currentTarget, false));
@@ -3510,12 +3521,12 @@
           });
           const updated = objectValue(res.theme || res);
           state.theme = { ...state.theme, ...updated, current_version: Number(updated.current_version || (Number(state.theme.current_version || 0) + 1)) };
-          showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), ((v0) => globalThis.PlatformLanguage?.text("documents","m_0cbb42af0f25c4",`Theme published as v${v0}.`,{v0}) ?? `Theme published as v${v0}.`)(state.theme.current_version), true);
+          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), ((v0) => globalThis.PlatformLanguage?.text("documents","m_0cbb42af0f25c4",`Theme published as v${v0}.`,{v0}) ?? `Theme published as v${v0}.`)(state.theme.current_version), true);
         } else {
           const res = await api().themes.patch(orgId(), state.theme.id, { definition });
           const updated = objectValue(res.theme || res);
           if (updated.id) state.theme = { ...state.theme, ...updated };
-          showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), (globalThis.PlatformLanguage?.text("documents","m_f4fe07b788b9bc","Theme draft saved.") ?? "Theme draft saved."), true);
+          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_f4fe07b788b9bc","Theme draft saved.") ?? "Theme draft saved."), true);
         }
         state.themeDirty = false;
         const el = root.querySelector('[data-theme-save-state]');
@@ -3524,9 +3535,9 @@
         if (chip) chip.textContent = `v${Number(state.theme.current_version || 0)}`;
       } catch (error) {
         if (publish && Number(error?.status) === 409) {
-          showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), (globalThis.PlatformLanguage?.text("documents","m_252d7b5118d9c7","Publish conflict — someone published a newer version of this theme. Reopen it to continue.") ?? "Publish conflict — someone published a newer version of this theme. Reopen it to continue."), false);
+          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_252d7b5118d9c7","Publish conflict — someone published a newer version of this theme. Reopen it to continue.") ?? "Publish conflict — someone published a newer version of this theme. Reopen it to continue."), false);
         } else {
-          showToast((globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"), errorMessage(error, publish ? 'Could not publish the theme.' : 'Could not save the theme.'), false);
+          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, publish ? 'Could not publish the theme.' : 'Could not save the theme.'), false);
         }
       } finally {
         if (button) { button.disabled = false; button.innerHTML = original; }
@@ -3615,8 +3626,8 @@
     // The manifest pre-registers every app visible:false; the real bundle must
     // re-assert visibility or the merge keeps the placeholder hidden.
     visible: true,
-    title: (globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"),
-    label: (globalThis.PlatformLanguage?.text("documents","m_d1e8bdb71c4dd5","Doc Studio") ?? "Doc Studio"),
+    title: (globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"),
+    label: (globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"),
     icon: 'fa-pen-ruler',
     order: 58,
     fullBleed: true,

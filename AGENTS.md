@@ -319,7 +319,7 @@ player, a block renderer or a style also runs
 Read [editing a document as sent](docs/architecture/document-as-sent-editing.md)
 before changing "Edit manually", binding resolution (`resolveBindings` trace),
 document input rules or `/documents/:id/as-sent`. "Edit manually" opens the full
-document editor (the one Doc Studio uses) for every organization; the Doc
+document editor (the one Template Studio uses) for every organization; the Template
 Studio flag only hides the global tab, and there is no second, separate
 document editor (GP-169). Through `/as-sent`, a value from the document's data is an input:
 typing writes the data through `editDocumentAsSent` (which saves with

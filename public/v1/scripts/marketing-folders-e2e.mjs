@@ -197,7 +197,7 @@ await page.waitForTimeout(2500);
 // The Windows dev stack's storage layer occasionally 404s one of the parallel
 // list fetches (atomic-rename read race); retry the load like a human would.
 for (let attempt = 0; attempt < 3; attempt += 1) {
-  if ((await page.locator(".fmdx-subtab").filter({ hasText: "Marketing" }).count()) > 0) break;
+  if ((await page.locator("[data-studio-lists] app-tab-strip [data-tab]").filter({ hasText: "Marketing" }).count()) > 0) break;
   const retry = page.locator("[data-retry]");
   if (await retry.count()) await retry.click();
   else await page.reload({ waitUntil: "domcontentloaded" }).then(() => page.waitForSelector(".fmdx-shell", { timeout: 30000 }).catch(() => null));
@@ -205,15 +205,15 @@ for (let attempt = 0; attempt < 3; attempt += 1) {
 }
 
 // 1. Marketing subtab + "+" button render.
-const marketingTab = page.locator(".fmdx-subtab").filter({ hasText: "Marketing" }).first();
+const marketingTab = page.locator("[data-studio-lists] app-tab-strip [data-tab]").filter({ hasText: "Marketing" }).first();
 check("UI: Marketing subtab renders", (await marketingTab.count()) > 0);
-check("UI: + (new folder) button renders", (await page.locator(".fmdx-subtab-add").count()) > 0);
+check("UI: + (new folder) button renders", (await page.locator("[data-studio-lists] [data-new-folder]").count()) > 0);
 await shot("studio-tabs");
 
 // 2. Marketing tab -> "New" chooser with 4 kinds.
 await marketingTab.click();
 await page.waitForTimeout(1200);
-await page.locator(".fmdx-top-actions [data-new-folder-item]").click();
+await page.locator("[data-studio-lists] .app-header-tools [data-new-folder-item]").click();
 await page.waitForTimeout(600);
 const kinds = await page.$$eval("[data-nfi-kind]", (els) => els.map((el) => el.dataset.nfiKind));
 check("UI: New chooser offers 4 kinds", ["media", "file", "document", "visual_document"].every((k) => kinds.includes(k)), kinds);
@@ -235,37 +235,37 @@ check("UI: created item appears in the grid", (await page.locator("[data-folder-
 await shot("marketing-grid");
 
 // 4. "+" creates a custom folder.
-await page.locator(".fmdx-subtab-add").click();
+await page.locator("[data-studio-lists] [data-new-folder]").click();
 await page.waitForTimeout(500);
 await page.fill("[data-name-input]", "Retail Kit");
 await page.locator("[data-name-save]").click();
 await page.waitForTimeout(1800);
-const retailTab = page.locator(".fmdx-subtab").filter({ hasText: "Retail Kit" }).first();
+const retailTab = page.locator("[data-studio-lists] app-tab-strip [data-tab]").filter({ hasText: "Retail Kit" }).first();
 check("UI: custom folder tab appears", (await retailTab.count()) > 0);
-check("UI: custom folder tab has kebab", (await page.locator(".fmdx-subtab-kebab").count()) > 0);
+check("UI: custom folder tab has kebab", (await page.locator("[data-studio-lists] [data-folder-menu]").count()) > 0);
 await shot("custom-folder");
 
 // 5. Kebab rename.
-await page.locator(".fmdx-subtab-kebab").first().click();
+await page.locator("[data-studio-lists] [data-folder-menu]").first().click();
 await page.waitForTimeout(400);
 await page.locator(".fmdx-menu-item").filter({ hasText: "Rename" }).click();
 await page.waitForTimeout(400);
 await page.fill("[data-name-input]", "Retail Kit 2");
 await page.locator("[data-name-save]").click();
 await page.waitForTimeout(1800);
-check("UI: folder renamed in the strip", (await page.locator(".fmdx-subtab").filter({ hasText: "Retail Kit 2" }).count()) > 0);
+check("UI: folder renamed in the strip", (await page.locator("[data-studio-lists] app-tab-strip [data-tab]").filter({ hasText: "Retail Kit 2" }).count()) > 0);
 
 // 6. Kebab delete (accept the confirm — Portal.ui.confirm modal, with a
 // native-dialog fallback for sessions without the portal confirm helper).
 page.once("dialog", (d) => d.accept().catch(() => null));
-await page.locator(".fmdx-subtab-kebab").first().click();
+await page.locator("[data-studio-lists] [data-folder-menu]").first().click();
 await page.waitForTimeout(400);
 await page.locator(".fmdx-menu-item").filter({ hasText: "Delete" }).click();
 await page.waitForTimeout(800);
 const confirmBtn = page.locator("button").filter({ hasText: /^Confirm$/ }).first();
 if (await confirmBtn.count()) await confirmBtn.click();
 await page.waitForTimeout(2000);
-check("UI: deleted folder tab is gone", (await page.locator(".fmdx-subtab").filter({ hasText: "Retail Kit 2" }).count()) === 0);
+check("UI: deleted folder tab is gone", (await page.locator("[data-studio-lists] app-tab-strip [data-tab]").filter({ hasText: "Retail Kit 2" }).count()) === 0);
 await shot("after-delete");
 
 // 7. Capability off hides the "+" (Marketing stays).
@@ -273,8 +273,8 @@ await owner.req("PUT", `/v1/platform/organizations/${orgId}/capabilities`, { val
 await page.reload({ waitUntil: "domcontentloaded" });
 await page.waitForSelector(".fmdx-shell", { timeout: 30000 }).catch(() => null);
 await page.waitForTimeout(2500);
-check("UI: capability off hides +", (await page.locator(".fmdx-subtab-add").count()) === 0);
-check("UI: Marketing tab persists with capability off", (await page.locator(".fmdx-subtab").filter({ hasText: "Marketing" }).count()) > 0);
+check("UI: capability off hides +", (await page.locator("[data-studio-lists] [data-new-folder]").count()) === 0);
+check("UI: Marketing tab persists with capability off", (await page.locator("[data-studio-lists] app-tab-strip [data-tab]").filter({ hasText: "Marketing" }).count()) > 0);
 await shot("capability-off");
 
 await browser.close();

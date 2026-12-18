@@ -329,7 +329,7 @@ const definitions: CapabilityDefinition[] = [
     kind: "feature",
     parent: "platform.documents",
     label: "Template Studio",
-    description: "Design and publish document templates and themes for the organization."
+    description: "The Template Studio app: design and publish the templates the organization works from. Documents and Marketing are always in it; the Template Studio features below add Workflows, Themes, custom folders and advanced editing."
   },
   // Flows phase 4 (docs/architecture/flows.md, "What phase 4 built"; decisions 18 and 19): off by default everywhere.
   {
@@ -358,29 +358,29 @@ const definitions: CapabilityDefinition[] = [
     key: "documents.workflow_authoring",
     kind: "feature",
     parent: "documents.templates_studio",
-    label: "Workflow Authoring",
-    description: "Create, edit, and publish the guided workflows that collect document params and outputs. Published workflows can still run when authoring is off."
+    label: "Workflows",
+    description: "Adds Workflows to Template Studio: create, edit, and publish the guided workflows that collect document params and outputs. Published workflows can still run when authoring is off."
   },
   {
     key: "documents.theme_authoring",
     kind: "feature",
     parent: "documents.templates_studio",
-    label: "Theme Authoring",
-    description: "Create, edit, and publish document themes. Approved published themes remain available when authoring is off."
+    label: "Themes",
+    description: "Adds Themes to Template Studio: create, edit, and publish document themes. Approved published themes remain available when authoring is off."
   },
   {
     key: "documents.advanced_definition_editing",
     kind: "feature",
     parent: "documents.templates_studio",
-    label: "Advanced Document Definitions",
-    description: "Edit raw workflow JSON, advanced conditions, bindings, sources, components, repeaters, and other definition-level controls."
+    label: "Advanced Editing",
+    description: "Adds advanced editing to Template Studio: document modules, raw workflow JSON, advanced conditions, bindings, sources, components, repeaters, and other definition-level controls."
   },
   {
     key: "documents.custom_folders",
     kind: "feature",
     parent: "documents.templates_studio",
-    label: "Custom Studio Folders",
-    description: "Create custom folder tabs (beyond the built-in Marketing folder) in Doc Studio."
+    label: "Custom Folders",
+    description: "Adds your own folders to Template Studio, beside the built-in Marketing folder."
   },
   {
     key: "documents.project_folders",
@@ -392,8 +392,8 @@ const definitions: CapabilityDefinition[] = [
     key: "documents.designer_profile",
     kind: "feature",
     parent: "platform.documents",
-    label: "Designer Editor",
-    description: "The full free-canvas editor tier (free transform, rotation, shapes, filters, page masters) in document editing surfaces."
+    label: "Template Studio: Designer Editor",
+    description: "The full free-canvas editor (free transform, rotation, shapes, filters, page masters) for Template Studio's documents and marketing, and for editing a project's documents."
   },
   {
     key: "documents.esign",
