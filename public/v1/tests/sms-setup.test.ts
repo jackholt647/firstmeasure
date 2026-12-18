@@ -342,6 +342,8 @@ test("one person with no tax ID, and someone who may not change settings (GP-676
     status = await smsSetupStatus(ctx);
     assert.equal(status.review.code.needed, false);
     assert.equal(status.review.steps[0]!.state, "done");
+    await client.request("POST", `${at}/refresh-status`, {});
+    assert.equal((await smsSetupStatus(ctx)).review.steps[0]!.state, "done", "reading the test brand again does not take the code back");
     await client.request("POST", `${at}/submit-campaign`, { submit: true });
     assert.equal((await smsSetupStatus(ctx)).state, "approved");
     assert.ok(!asked.some((line) => /otp/i.test(line)), asked.join("; "));
