@@ -713,8 +713,10 @@
       const sig = group.sig(s.def, s.ui);
       if (!force && sigs.get(group.id) === sig) return;
       const body = section.querySelector('[data-ftw-body]');
-      // Someone is typing or picking in this group: leave it; it is drawn again once they are done.
-      if (!force && body.contains(document.activeElement) && document.activeElement !== body) { body.dataset.stale = '1'; return; }
+      // Someone is typing or picking in this group (a field, a list, a color picker): leave it; it is drawn again once
+      // they are done. A button they just pressed holds nothing back.
+      const active = document.activeElement;
+      if (!force && active && body.contains(active) && active.matches('input:not([type=checkbox]):not([type=radio]),select,textarea')) { body.dataset.stale = '1'; return; }
       sigs.set(group.id, sig);
       body.innerHTML = group.render(s.def, s.ui);
       delete body.dataset.stale;
