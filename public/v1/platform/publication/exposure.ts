@@ -33,7 +33,8 @@ const EXTERNAL_CLIENT: [RegExp, ExposureLevel, string][] = [
   [/^(comms|chat|phone-marketing|customer-calls)\./, "restricted", SENDS_MESSAGES],
   [/^feedback\.project\.request$/, "restricted", SENDS_MESSAGES],
   [/^(documents\.instance|proposals)\.send$/, "restricted", SENDS_FOR_SIGNATURE],
-  [/^payments\./, "restricted", PAYMENTS]
+  [/^payments\./, "restricted", PAYMENTS],
+  [/^social-post\.publish$/, "restricted", "Posts publicly on the organization's social accounts."]
 ];
 
 /** Writes in these areas are restricted for clients: their data is read-only through a connection. */
