@@ -1,0 +1,18 @@
+{
+  "kind": "lead_source",
+  "id": "google_ads",
+  "revision": 1,
+  "sha256": "9a08b48cd9a45cc60d3e59de3aaf42b5834803f7c4e1874a72a91f3c385aad4d",
+  "title": "Google Ads",
+  "updated_at": "2026-12-18T19:39:27.124Z",
+  "updated_by": "key:ck_7897b5259beb4fa3 agents:jack-pc",
+  "data": {
+    "title": "Google Ads",
+    "description": "Local Services leads (calls, messages and bookings, with call recordings) and lead form submissions from your Google ads arrive as leads.",
+    "icon": "fa-brands fa-google",
+    "color": "#1a73e8",
+    "order": 10,
+    "setup": "google_ads",
+    "requires": []
+  }
+}
