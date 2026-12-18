@@ -1,20 +1,19 @@
-// The documents agent's theme tools ("docs" agent, mode "theme"): what the Template Studio theme editor's assistant
-// uses to change a theme. A theme is its tokens (colors, fonts, spacing), its text styles, and its page designs
-// (page_masters): one default design (match.role "*") and optional variants for cover, pricing and signature pages,
-// each with its own margins (content_inset), orientation, artwork (chrome) and artwork clearance (layout). Documents
-// are laid out with the theme when they render (FMDocModel.applyThemeLayout), so these settings move every document.
-//
-// Like the agent's other tools nothing is saved here: the editor sends the theme open in it with every message, a tool
-// stages a complete replacement (action theme.set_definition) and the person saves or publishes it.
+// What a document theme is and how it is changed: the checks, the settings changes and the layout summary the
+// assistant's document_theme_* tools (documents/theme-assistant.ts) use, and the sample pages they look at. A theme is
+// its tokens (colors, fonts, spacing), its text styles, and its page designs (page_masters): one default design
+// (match.role "*") and optional variants for cover, pricing and signature pages, each with its own margins
+// (content_inset), orientation, artwork (chrome) and artwork clearance (layout). Documents are laid out with the theme
+// when they render (FMDocModel.applyThemeLayout), so these settings move every document.
 
-import type { AgentRun, AgentTool } from "../../agents/types.js";
-import { asObject, cleanText, parseJsonArg, toolError, type JsonObject } from "../../agents/util.js";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { asObject, cleanText, type JsonObject } from "../../agents/util.js";
 import { renderDocumentPageImages } from "../pdf.js";
 import { buildRenderHarnessHtml, renderHarnessPayload } from "../render.js";
 import { FMDocModel } from "../schemas.js";
 import { organizationBranding } from "../service.js";
 
-const STUDIO_PERMISSION = "manage_documents";
 const SIDES = ["top", "right", "bottom", "left"] as const;
 const VARIANT_ROLES = ["cover", "pricing", "signature"];
 const COLOR_KEYS = /^[a-z][a-z0-9_]*$/;
@@ -22,10 +21,6 @@ const COLOR_KEYS = /^[a-z][a-z0-9_]*$/;
 const asList = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
 const roleOf = (master: JsonObject) => cleanText(asObject(master.match).role) || "*";
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value ?? null)) as T;
-
-function currentTheme(run: AgentRun): JsonObject {
-  return asObject(asObject(run.input).definition);
-}
 
 /** Problems with a theme definition, as "path: message" lines (none = valid). */
 export function themeDefinitionProblems(definition: JsonObject): string[] {
@@ -74,7 +69,7 @@ export function themeDefinitionProblems(definition: JsonObject): string[] {
 }
 
 /** What each page design lays out: the answer FMDocModel.themePageLayout gives documents. */
-function layoutSummary(definition: JsonObject) {
+export function layoutSummary(definition: JsonObject) {
   return asList(definition.page_masters).map((raw) => {
     const master = asObject(raw);
     const role = roleOf(master);
@@ -86,12 +81,6 @@ function layoutSummary(definition: JsonObject) {
       artwork_pieces: asList(master.chrome).length
     };
   });
-}
-
-function stage(run: AgentRun, definition: JsonObject, note: string) {
-  run.actions.push({ type: "theme.set_definition", definition });
-  run.changeLog.push(note);
-  return { ok: true, page_designs: layoutSummary(definition) };
 }
 
 /** A variant page design, made from the default design when there is none (its artwork, margins and orientation). */
@@ -164,114 +153,46 @@ export function applyThemeSettings(theme: JsonObject, args: JsonObject): { defin
   return { definition, errors: [...errors, ...themeDefinitionProblems(definition)] };
 }
 
-export const THEME_TOOLS: AgentTool[] = [
-  {
-    name: "get_theme",
-    description: "Read the theme open in the editor (the source of truth, with unsaved changes) and the layout each page design gives documents: orientation, paper, margins after artwork clearance.",
-    parameters: { type: "object", properties: {}, additionalProperties: false },
-    gate: (run) => cleanText(asObject(run.input).mode) === "theme" ? true : "No theme is open in the editor.",
-    execute(run) {
-      const definition = currentTheme(run);
-      if (!Object.keys(definition).length) return toolError("The editor did not send the theme with this message.");
-      return { definition, page_designs: layoutSummary(definition) };
-    }
-  },
-  {
-    name: "set_theme_settings",
-    description: "Change theme settings and stage the result in the editor (the person saves or publishes). Give only what changes. colors/fonts/spacing merge into the tokens; text_styles merge per style (h1, h2, body, caption, legal: { family, size_pt, weight, color }); pages changes page designs: design \"default\" (every page) or a variant (\"cover\", \"pricing\", \"signature\"; changing one turns it on, made from the default design the first time; enabled:false turns it off so those pages use the default), with orientation, margins_pt (any of top/right/bottom/left, points, 72 = 1 inch), clear_artwork (artwork along a page edge widens that margin so content stays clear), artwork_gap_pt, name, artwork (the design's complete artwork: a list of document nodes, frames in points on a portrait letter page 612x792; it is re-placed for landscape pages). Returns each design's resulting layout.",
-    parameters: {
-      type: "object",
-      properties: {
-        colors: { type: "object", description: "Color tokens, e.g. { \"primary\": \"#0b4aa2\", \"accent\": \"#9ca3af\", \"text\": \"#111827\", \"muted\": \"#667085\" }. A literal color stops following the company brand color.", additionalProperties: { type: "string" } },
-        fonts: { type: "object", description: "Font tokens: { \"display\": CSS font-family for headings, \"body\": CSS font-family for text }.", additionalProperties: { type: "string" } },
-        spacing: { type: "object", description: "Spacing tokens in points, e.g. { \"gap_pt\": 12 }.", additionalProperties: { type: "number" } },
-        text_styles: { type: "object", description: "Per style: { family (var(--fm-display-font) | var(--fm-body-font) | a font), size_pt, weight (100-900), color (var(--fm-text) | var(--fm-primary) | var(--fm-accent) | var(--fm-color-muted) | a color) }.", additionalProperties: { type: "object" } },
-        pages: {
-          type: "array",
-          description: "Page design changes.",
-          items: {
-            type: "object",
-            properties: {
-              design: { type: "string", description: "\"default\", \"cover\", \"pricing\" or \"signature\"." },
-              enabled: { type: "boolean" },
-              orientation: { type: "string", enum: ["portrait", "landscape"] },
-              margins_pt: { type: "object", properties: { top: { type: "number" }, right: { type: "number" }, bottom: { type: "number" }, left: { type: "number" } }, additionalProperties: false },
-              clear_artwork: { type: "boolean" },
-              artwork_gap_pt: { type: "number" },
-              name: { type: "string" },
-              artwork: { type: "array", items: { type: "object" } }
-            },
-            required: ["design"],
-            additionalProperties: false
-          }
-        },
-        change_note: { type: "string", description: "One plain sentence describing the change." }
-      },
-      additionalProperties: false
-    },
-    permission: STUDIO_PERMISSION,
-    gate: (run) => cleanText(asObject(run.input).mode) === "theme" ? true : "No theme is open in the editor.",
-    execute(run, args) {
-      const theme = currentTheme(run);
-      if (!Object.keys(theme).length) return toolError("The editor did not send the theme with this message.");
-      const { definition, errors } = applyThemeSettings(theme, args);
-      if (errors.length) return { ok: false, errors };
-      // The next tool in this turn builds on this one.
-      (run.input as JsonObject).definition = definition;
-      return stage(run, definition, cleanText(args.change_note) || "Changed the theme.");
-    }
-  },
-  {
-    name: "update_theme",
-    description: "Stage a COMPLETE replacement theme definition (tokens, type_styles, page_masters, widget_skins), for changes set_theme_settings cannot express. Start from get_theme and keep everything you were not asked to change. Returns {ok:false, errors} to fix and retry.",
-    parameters: {
-      type: "object",
-      properties: {
-        definition: { type: "string", description: "The full theme definition as a JSON string." },
-        change_note: { type: "string", description: "One plain sentence describing the change." }
-      },
-      required: ["definition"],
-      additionalProperties: false
-    },
-    permission: STUDIO_PERMISSION,
-    gate: (run) => cleanText(asObject(run.input).mode) === "theme" ? true : "No theme is open in the editor.",
-    execute(run, args) {
-      const definition = parseJsonArg(args.definition, "definition");
-      const errors = themeDefinitionProblems(definition);
-      if (errors.length) return { ok: false, errors };
-      (run.input as JsonObject).definition = definition;
-      return stage(run, definition, cleanText(args.change_note) || "Updated the theme.");
-    }
-  },
-  {
-    name: "view_theme_pages",
-    description: "Look at the theme on the editor's sample proposal (cover, scope with a table, pricing, signature) as pictures, drawn exactly as a PDF is, with your staged changes. Look after every layout change: content must sit clear of the artwork and inside the margins.",
-    parameters: { type: "object", properties: { pages: { type: "array", items: { type: "integer" }, description: "Page numbers (1-based). Default: all." } }, additionalProperties: false },
-    gate: (run) => cleanText(asObject(run.input).mode) === "theme" ? true : "No theme is open in the editor.",
-    async execute(run, args) {
-      const theme = currentTheme(run);
-      const sample = asObject(asObject(run.input).sample);
-      if (!Array.isArray(sample.pages) || !sample.pages.length) return toolError("The editor did not send its sample pages.");
-      const input = {
-        resolved_definition: sample,
-        theme,
-        themeContext: { branding: await organizationBranding(run.orgId).catch(() => ({})) },
-        widgetData: {},
-        scope: { params: {}, outputs: {} }
-      };
-      const html = await buildRenderHarnessHtml({ ...input, title: "Theme sample", deferPayload: true });
-      const wanted = (Array.isArray(args.pages) ? args.pages : []).map(Number).filter((page) => page >= 1).slice(0, 4);
-      const rendered = await renderDocumentPageImages({ html, payload: renderHarnessPayload(input), paper: FMDocModel.documentPaper(sample, theme), pages: wanted, scale: 0.9 });
-      if (!rendered.images.length) return toolError(rendered.error || "Nothing was drawn.");
-      return { pages: rendered.pageCount, shown: rendered.images.map((entry) => entry.page), model_images: rendered.images.map((entry) => entry.image) };
-    }
+type ThemeSampleModule = { document: () => JsonObject; pageFor: (design: string) => string };
+let sampleCache: ThemeSampleModule | null = null;
+/** libraries/doc-model/theme-sample.js, found as schemas.ts finds the doc model (source and built layouts). */
+function sampleModule(): ThemeSampleModule {
+  if (sampleCache) return sampleCache;
+  const require = createRequire(import.meta.url);
+  const candidates = [
+    path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../libraries/doc-model/theme-sample.js"),
+    path.resolve(process.cwd(), "../libraries/doc-model/theme-sample.js"),
+    path.resolve(process.cwd(), "public/libraries/doc-model/theme-sample.js"),
+    path.resolve(process.cwd(), "libraries/doc-model/theme-sample.js")
+  ];
+  let lastError: unknown = null;
+  for (const candidate of candidates) {
+    try { return (sampleCache = require(candidate) as ThemeSampleModule); } catch (error) { lastError = error; }
   }
-];
+  throw lastError instanceof Error ? lastError : new Error("The theme sample could not be loaded.");
+}
+/** The sample proposal the theme widgets show (libraries/doc-model/theme-sample.js). */
+export const themeSampleDocument = () => sampleModule().document();
+export const DESIGN_NAMES = ["default", "cover", "pricing", "signature"] as const;
+
+/**
+ * Pictures of the sample proposal drawn with a theme exactly as a PDF is: one page per design asked for (the default
+ * design draws the scope page). Content must sit clear of the artwork and inside the margins.
+ */
+export async function themePagePictures(orgId: string, theme: JsonObject, designs: string[] = []) {
+  const sample = themeSampleDocument();
+  const roles = (designs.length ? designs : [...DESIGN_NAMES]).map((design) => sampleModule().pageFor(design));
+  const pages = (sample.pages as JsonObject[]);
+  const wanted = [...new Set(roles)].map((role) => pages.findIndex((page) => page.role === role) + 1).filter((page) => page > 0).slice(0, 4);
+  const input = { resolved_definition: sample, theme, themeContext: { branding: await organizationBranding(orgId).catch(() => ({})) }, widgetData: {}, scope: { params: {}, outputs: {} } };
+  const html = await buildRenderHarnessHtml({ ...input, title: "Theme sample", deferPayload: true });
+  return await renderDocumentPageImages({ html, payload: renderHarnessPayload(input), paper: FMDocModel.documentPaper(sample, theme), pages: wanted, scale: 0.9 });
+}
 
 export const THEME_GUIDE = `## Themes
 A theme decides how every document looks AND how its pages are laid out. Documents are laid out with their theme when they render (editor, preview and PDF alike), so a theme change reflows every template.
 - tokens.colors (primary, accent, text, muted, ...), tokens.fonts (display = headings, body), tokens.spacing (gap_pt), type_styles (h1, h2, body, caption, legal).
 - page_masters are page designs: exactly one default design (match.role "*") used by every page, and optional variants for cover, pricing and signature pages (enabled:false = switched off, those pages use the default).
 - Each design has: content_inset (the page margins in points; 72 = 1 inch), orientation ("portrait" | "landscape"; none = the template's paper), chrome (artwork: shapes/images in points on a portrait letter page 612x792, re-placed for landscape: pieces flush with an edge stay on it), layout.clear_artwork (default on: artwork along a page edge widens that margin so content never sits on it) and layout.artwork_gap_pt (default 18).
-- Prefer set_theme_settings; use update_theme only for what it cannot express. Never drop a page design, color or style you were not asked to change.
-- After a layout or artwork change, call view_theme_pages and check that text is clear of the artwork, inside the margins, and nothing is cramped.`;
+- Prefer document_theme_change; use document_theme_replace only for what it cannot express. Never drop a page design, color or style you were not asked to change.
+- After a layout or artwork change, call document_theme_view_pages and check that text is clear of the artwork, inside the margins, and nothing is cramped.`;

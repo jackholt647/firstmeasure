@@ -238,6 +238,8 @@ async function patchAsset(orgId: string, asset: VersionedAssetOptions, assetId: 
     status: Object.prototype.hasOwnProperty.call(patch, "status") ? cleanText(patch.status) || cleanText(current.status) : current.status,
     preview_media_ref: Object.prototype.hasOwnProperty.call(patch, "preview_media_ref") ? asObject(patch.preview_media_ref) : current.preview_media_ref,
     metadata: { ...asObject(current.metadata), ...asObject(patch.metadata) },
+    // A theme's unpublished draft (documents/theme-drafts.ts): set with an object, cleared with null.
+    ...(Object.prototype.hasOwnProperty.call(patch, "draft") ? { draft: patch.draft && typeof patch.draft === "object" ? patch.draft : null } : {}),
     updated_by_user_id: ctx?.userId || cleanText(current.updated_by_user_id),
     updated_at: nowIso()
   };
@@ -310,6 +312,8 @@ async function publishAsset(orgId: string, asset: VersionedAssetOptions, assetId
       status: cleanText(current.status) === "draft" ? "active" : current.status,
       current_version: nextVersion,
       metadata,
+      // Publishing a theme makes its draft the published version: nothing is left unpublished.
+      ...(asset.kind === "document_theme" ? { draft: null } : {}),
       updated_by_user_id: ctx?.userId || "system",
       updated_at: now,
       revision: undefined

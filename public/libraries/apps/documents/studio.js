@@ -287,7 +287,6 @@
     }
     return meta.icon;
   }
-  const DEFAULT_FONTS = ['Montserrat', 'Inter', 'Roboto', 'Open Sans', 'Lato', 'Poppins', 'Source Sans 3', 'Arial'];
   const PARAM_TYPES = () => arrayValue(window.FMDocModel?.PARAM_TYPES).length
     ? window.FMDocModel.PARAM_TYPES
     : ['string', 'text', 'number', 'currency', 'percent', 'date', 'datetime', 'boolean', 'email', 'phone', 'address', 'select', 'multi_select', 'media', 'list', 'object', 'entity', 'pricebook_line', 'measurements', 'payment_schedule'];
@@ -526,9 +525,7 @@
       editPolicy: null,              // normalized edit_policy rails
       // theme editor
       theme: null,
-      themeDef: null,
-      themeDirty: false,
-      themeEditor: null              // FirstMateThemeEditor handle (theme-editor.js)
+      themeEditor: null              // the open theme workspace (renderThemeEditor): its flow, store and widgets
     };
 
     const orgId = () => firstText(context.orgId, window.Portal?.cfg?.userOrgId, window.__APP?.userOrgId, window.__APP?.orgId);
@@ -3269,24 +3266,28 @@
     }
 
     // -------------------------------------------------------- theme editor
-    // The theme editor is its own module (theme-editor.js: the documents agent,
-    // whole sample pages, compact settings); the studio opens, saves and closes it.
+    // A theme opens as the theme workspace: the agentic flow `theme_edit` (documents/theme-flow.ts) about the theme,
+    // the agent on the left with no border of its own, and the theme widgets in its card on the right: the page preview
+    // and the settings groups (libraries/platform-widgets/theme-widgets.js), the same widgets the assistant opens beside
+    // any conversation. Every change is saved as the theme's draft and published with Publish. Without the agent the
+    // same widgets fill the screen under the way back.
+    const THEME_FLOW = 'theme_edit';
     async function openThemeEditor(theme){
       state.view = 'theme';
       requestEditorSidebar();
       state.theme = objectValue(theme);
-      state.themeDef = null;
-      state.themeDirty = false;
-      renderThemeEditor();
-      await loadCatalog();
-      state.themeDef = (await themeDefinition(state.theme)) || defaultThemeDefinition();
-      if (state.destroyed || state.view !== 'theme') return;
       renderThemeEditor(true);
     }
 
     function destroyThemeEditor(){
-      try { state.themeEditor?.destroy?.(); } catch (e) {}
+      const handle = state.themeEditor;
       state.themeEditor = null;
+      try { handle?.releaseDock?.(); } catch (e) {}
+      try { handle?.flow?.close?.(); } catch (e) {}
+      try { handle?.widgets?.destroy?.(); } catch (e) {}
+      try { handle?.store?.release?.(); } catch (e) {}
+      try { handle?.off?.(); } catch (e) {}
+      window.PlatformAssistant?.dock?.syncButton?.();
     }
 
     function closeThemeEditor(){
@@ -3295,96 +3296,154 @@
       releaseEditorSidebar();
       state.tab = 'themes';
       state.theme = null;
-      state.themeDef = null;
       render();
       loadLists();
     }
 
-    let themeEditorScript = null;
-    function loadThemeEditor(){
-      if (window.FirstMateThemeEditor?.mount) return Promise.resolve(true);
-      if (!themeEditorScript) {
-        themeEditorScript = new Promise((resolve) => {
-          const script = document.createElement('script');
-          script.src = documentModuleUrl('./theme-editor.js');
-          script.async = true;
-          script.onload = () => resolve(!!window.FirstMateThemeEditor?.mount);
-          script.onerror = () => { themeEditorScript = null; resolve(false); };
-          document.head.appendChild(script);
-        });
-      }
-      return themeEditorScript;
+    let agenticScript = null;
+    /** The agentic flow player and the theme flow, when the assistant is on here; null otherwise. */
+    async function themeFlowPlayer(){
+      if (!capabilityEnabled('documents.agent')) return null;
+      try {
+        const flags = window.Portal?.appFlags || window.PlatformAPI?.appFlags;
+        if (flags?.current?.() && flags.has?.('apps', 'assistant') !== true && flags.value?.('apps', 'assistant', false) !== true) return null;
+      } catch (_) {}
+      try {
+        if (!window.PlatformAssistant?.workspace) await window.FirstMateEmbeddableApps?.need?.('PlatformAssistant');
+        if (!window.PlatformAssistant?.workspace) return null;
+        if (!window.FirstMateAgenticFlow?.open) {
+          agenticScript ||= new Promise((resolve, reject) => {
+            const tag = document.createElement('script');
+            tag.src = '/libraries/flows/agentic.js';
+            tag.onload = () => window.FirstMateAgenticFlow?.open ? resolve() : reject(new Error('agentic.js'));
+            tag.onerror = () => { agenticScript = null; reject(new Error('agentic.js')); };
+            document.head.append(tag);
+          });
+          await agenticScript;
+        }
+        const base = (cleanText(window.PlatformAPI?.baseUrl?.()) || `${location.origin}/v1/platform`).replace(/\/platform\/?$/, '/flows');
+        const url = `${base}/organizations/${encodeURIComponent(orgId())}/flows/${THEME_FLOW}`;
+        const answer = window.PlatformAPI?.request ? await window.PlatformAPI.request(url) : await fetch(url, { credentials: 'include' }).then((response) => response.ok ? response.json() : null);
+        return answer?.flow?.definition?.kind === 'agentic' ? window.FirstMateAgenticFlow : null;
+      } catch (_) { return null; }
     }
 
-    function themeFonts(){
-      const fonts = arrayValue(state.catalog?.fonts)
-        .map((font) => typeof font === 'string' ? font : firstText(font.family, font.id, font.label))
-        .filter(Boolean);
-      return fonts.length ? fonts : DEFAULT_FONTS;
-    }
+    const themeText = (key, fallback, vars) => {
+      let value = globalThis.PlatformLanguage?.text('documents', key, fallback, vars) ?? fallback;
+      for (const [name, replacement] of Object.entries(vars || {})) value = String(value).replace(`{${name}}`, String(replacement));
+      return value;
+    };
 
     async function renderThemeEditor(force){
       if (state.view !== 'theme') return;
       if (root.querySelector('[data-studio-theme-screen]') && !force) return;
       destroyThemeEditor();
-      root.innerHTML = `<div class="fmdx-shell"><div class="fmdx-studio-editor" data-studio-theme-screen><div class="fmdx-state" style="margin:auto;border:0;background:transparent"><div class="fmdx-spinner"></div></div></div></div>`;
-      if (!state.themeDef) return;
-      const ready = await loadThemeEditor();
+      root.innerHTML = `<div class="fmdx-shell"><div class="fmdx-studio-editor fmdx-theme-workspace" data-studio-theme-screen><div class="fmdx-state" style="margin:auto;border:0;background:transparent"><div class="fmdx-spinner"></div></div></div></div>`;
       const host = root.querySelector('[data-studio-theme-screen]');
-      if (!host || state.view !== 'theme' || state.destroyed) return;
-      if (!ready) {
+      const themeId = cleanText(state.theme?.id);
+      const W = window.FirstMateThemeWidgets;
+      if (!themeId || !W?.store) {
         host.innerHTML = `<div class="fmdx-state" style="margin:auto"><strong>${(globalThis.PlatformLanguage?.htmlText("documents","theme_editor_load_failed","The theme editor could not load. Reload the page to try again.") ?? "The theme editor could not load. Reload the page to try again.")}</strong></div>`;
         return;
       }
-      host.innerHTML = '';
-      state.themeEditor = window.FirstMateThemeEditor.mount(host, {
-        orgId: orgId(),
-        theme: state.theme,
-        definition: state.themeDef,
-        fonts: themeFonts(),
-        agent: capabilityEnabled('documents.agent'),
-        onBack: () => closeThemeEditor(),
-        onRename: async (name) => {
-          try {
-            await api().themes.patch(orgId(), state.theme.id, { name });
-            state.theme = { ...state.theme, name };
-          } catch (error) {
-            showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not rename the theme.'), false);
-          }
-        },
-        onSave: (definition, publish) => saveTheme(definition, publish)
-      });
-    }
-
-    /** Save a theme draft or publish it; resolves with the updated theme, throws when it was not saved. */
-    async function saveTheme(definition, publish){
-      if (!state.theme?.id) throw new Error('No theme is open.');
-      state.themeDef = clone(definition);
+      const token = {};
+      state.themeEditor = token;
+      // A theme that has nothing to edit yet starts from the default theme, as its draft.
       try {
-        if (publish) {
-          const res = await api().themes.publish(orgId(), state.theme.id, {
-            definition,
-            expected_version: Number(state.theme.current_version || 0)
+        const editing = await api().themes.editing(orgId(), themeId);
+        if (!Object.keys(objectValue(editing?.definition)).length) await api().themes.saveDraft(orgId(), themeId, defaultThemeDefinition());
+      } catch (_) {}
+      if (state.themeEditor !== token) return;
+      const store = W.store(orgId(), themeId);
+      token.store = store;
+
+      // The theme's name, its save state and Publish: beside the widget tabs in the agent's card, or in the bar without it.
+      const nameBar = document.createElement('div');
+      nameBar.className = 'fmdx-theme-namebar';
+      nameBar.innerHTML = `<input class="fmdx-theme-name" data-theme-name value="${esc(cleanText(state.theme.name) || themeText('theme_editor_untitled', 'Untitled theme'))}" spellcheck="false" maxlength="120" aria-label="${esc(themeText('theme_editor_name', 'Theme name'))}"><span class="fmdx-theme-save" data-theme-save></span>`;
+      const publishButton = document.createElement('button');
+      publishButton.type = 'button';
+      publishButton.className = 'fmdx-theme-publish';
+      publishButton.innerHTML = `<i class="fas fa-rocket"></i><span>${esc(themeText('theme_editor_publish', 'Publish'))}</span>`;
+      publishButton.title = themeText('theme_widgets_publish_tip', 'Documents use the theme as published');
+      const drawSave = () => {
+        const el = nameBar.querySelector('[data-theme-save]');
+        const text = store.status === 'saving' ? themeText('theme_widgets_saving', 'Saving…')
+          : store.status === 'unsaved' ? themeText('theme_editor_unsaved', 'Unsaved changes')
+          : store.status === 'error' ? (store.error || themeText('theme_editor_save_failed', 'Not saved'))
+          : store.status === 'published' ? themeText('theme_editor_published', 'Published v{v}', { v: Number(store.theme?.current_version || 0) })
+          : store.status === 'loading' ? '' : store.hasDraft ? themeText('theme_widgets_unpublished', 'Unpublished changes') : themeText('theme_widgets_up_to_date', 'Published');
+        if (el) { el.textContent = text; el.dataset.state = store.status; el.title = store.status === 'error' ? store.error : ''; }
+        publishButton.disabled = store.status === 'saving' || !(store.hasDraft || store.status === 'unsaved');
+      };
+      token.off = store.subscribe(drawSave);
+      drawSave();
+      publishButton.addEventListener('click', async () => {
+        await store.publish();
+        if (store.status === 'published') {
+          state.theme = { ...state.theme, ...objectValue(store.theme) };
+          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), ((v0) => globalThis.PlatformLanguage?.text("documents","m_0cbb42af0f25c4",`Theme published as v${v0}.`,{v0}) ?? `Theme published as v${v0}.`)(store.theme?.current_version), true);
+        }
+      });
+      nameBar.querySelector('[data-theme-name]').addEventListener('change', async (event) => {
+        const name = cleanText(event.target.value) || themeText('theme_editor_untitled', 'Untitled theme');
+        try {
+          await api().themes.patch(orgId(), themeId, { name });
+          state.theme = { ...state.theme, name };
+        } catch (error) {
+          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, 'Could not rename the theme.'), false);
+        }
+      });
+      const back = () => { void store.flush().finally(() => { if (state.themeEditor === token) closeThemeEditor(); }); };
+
+      /** The widget the flow shows: the preview and the settings, told what the agent pointed at (its `set`). */
+      const themeWidget = {
+        label: () => themeText('theme_widgets_tab', 'Theme'),
+        layout: 'expanded',
+        mount(el){
+          el.classList.add('fmdx-theme-widget');
+          const editor = W.mountEditor(el, { orgId: orgId(), themeId, bar: false });
+          return {
+            refresh(render){
+              const set = objectValue(render?.set);
+              editor.focus({ view: cleanText(set.view) || undefined, groups: cleanText(set.groups) ? cleanText(set.groups) : undefined, open: cleanText(set.open) || undefined, design: cleanText(set.design) || undefined });
+            },
+            destroy(){ editor.destroy(); }
+          };
+        }
+      };
+
+      const player = await themeFlowPlayer();
+      if (state.themeEditor !== token) return;
+      host.innerHTML = '';
+      if (player) {
+        try {
+          token.flow = player.open(host, {
+            orgId: orgId(), flowId: THEME_FLOW, subject: { theme_id: themeId }, open: 'theme', card: true,
+            style: { chat_side: 'left', chat_width: 30 },
+            back: { label: themeText('theme_widgets_back', 'Themes'), run: back },
+            bar: { before: nameBar, after: publishButton },
+            tabs: ['theme'],
+            widgets: { theme: themeWidget },
+            onTurn: (phase) => { if (phase === 'sent') void store.flush(); },
+            onClose: () => { if (state.themeEditor === token) back(); }
           });
-          const updated = objectValue(res.theme || res);
-          state.theme = { ...state.theme, ...updated, current_version: Number(updated.current_version || (Number(state.theme.current_version || 0) + 1)) };
-          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), ((v0) => globalThis.PlatformLanguage?.text("documents","m_0cbb42af0f25c4",`Theme published as v${v0}.`,{v0}) ?? `Theme published as v${v0}.`)(state.theme.current_version), true);
-        } else {
-          const res = await api().themes.patch(orgId(), state.theme.id, { definition });
-          const updated = objectValue(res.theme || res);
-          if (updated.id) state.theme = { ...state.theme, ...updated };
-          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_f4fe07b788b9bc","Theme draft saved.") ?? "Theme draft saved."), true);
+          const handle = token.flow;
+          token.releaseDock = window.PlatformAssistant?.dock?.host?.(handle.element, { tray: true, isOpen: () => !handle.chatHidden, toggle: () => handle.setChatHidden(!handle.chatHidden) }) || null;
+          return;
+        } catch (error) {
+          console.warn('[documents] the theme agent could not open; the widgets without it', error);
+          try { token.flow?.close?.(); } catch (_) {}
+          token.flow = null;
+          host.innerHTML = '';
         }
-        state.themeDirty = false;
-        return state.theme;
-      } catch (error) {
-        if (publish && Number(error?.status) === 409) {
-          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_252d7b5118d9c7","Publish conflict — someone published a newer version of this theme. Reopen it to continue.") ?? "Publish conflict — someone published a newer version of this theme. Reopen it to continue."), false);
-        } else {
-          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), errorMessage(error, publish ? 'Could not publish the theme.' : 'Could not save the theme.'), false);
-        }
-        throw error;
       }
+      // Without the agent: the way back, the name and Publish over the same widgets.
+      host.innerHTML = `<div class="fmdx-theme-solo"><div class="fmdx-theme-solobar"><button type="button" class="fmdx-theme-back" data-theme-back><i class="fas fa-arrow-left"></i><span>${esc(themeText('theme_widgets_back', 'Themes'))}</span></button></div><div class="fmdx-theme-solobody" data-theme-body></div></div>`;
+      const solobar = host.querySelector('.fmdx-theme-solobar');
+      solobar.append(nameBar, publishButton);
+      host.querySelector('[data-theme-back]').addEventListener('click', back);
+      token.widgets = W.mountEditor(host.querySelector('[data-theme-body]'), { orgId: orgId(), themeId, bar: false });
     }
 
     async function applyStudioRoute(route){

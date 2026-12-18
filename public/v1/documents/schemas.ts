@@ -267,6 +267,11 @@ export const patchThemeSchema = jsonObjectSchema.extend({
   metadata: jsonObjectSchema.optional()
 }).passthrough();
 
+export const themeDraftSchema = z.object({
+  definition: themeDefinitionSchema,
+  expected_revision: z.number().int().positive().optional()
+}).strict();
+
 export const publishThemeSchema = jsonObjectSchema.extend({
   definition: themeDefinitionSchema,
   expected_version: z.number().int().min(0).optional()

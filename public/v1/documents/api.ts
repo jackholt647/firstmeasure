@@ -16,6 +16,7 @@ import {
   createThemeSchema,
   patchThemeSchema,
   publishThemeSchema,
+  themeDraftSchema,
   createDocumentInstanceSchema,
   patchDocumentInstanceSchema,
   issueDocumentSchema,
@@ -391,7 +392,39 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     const theme = await readDocumentTheme(orgId, getParam(request.params, "themeId"));
     const current = Number(theme.current_version || 0);
     const version = current ? await readDocumentThemeVersion(orgId, cleanText(theme.id), current) : null;
-    return { ok: true, theme: { ...theme, definition: version ? asObject(version).definition : null } };
+    // `definition` stays the published one; the edit in progress is `draft_definition` (documents/theme-drafts.ts).
+    const { draft, ...row } = theme;
+    const draftDefinition = asObject(asObject(draft).definition);
+    return { ok: true, theme: { ...row, definition: version ? asObject(version).definition : null, has_draft: Object.keys(draftDefinition).length > 0, draft_definition: Object.keys(draftDefinition).length ? draftDefinition : null } };
+  });
+
+  // The theme being edited (documents/theme-drafts.ts): the draft, else the published definition, and saving,
+  // discarding or publishing the draft. Each change is announced on the realtime topic documents.theme.<id>.
+  app.get("/organizations/:orgId/themes/:themeId/editing", async (request) => {
+    const orgId = getParam(request.params, "orgId");
+    await requirePlatformAuth(request, { orgId, permission: "manage_company_settings", capability: DOCUMENT_CAPABILITIES.themeAuthoring });
+    const { readThemeForEditing } = await import("./theme-drafts.js");
+    return { ok: true, ...(await readThemeForEditing(orgId, getParam(request.params, "themeId"))) };
+  });
+  app.put("/organizations/:orgId/themes/:themeId/draft", async (request) => {
+    const orgId = getParam(request.params, "orgId");
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_company_settings", capability: DOCUMENT_CAPABILITIES.themeAuthoring });
+    const body = themeDraftSchema.parse(request.body ?? {});
+    const { saveThemeDraft } = await import("./theme-drafts.js");
+    return { ok: true, ...(await saveThemeDraft(ctx, getParam(request.params, "themeId"), asObject(body.definition), { expected_revision: body.expected_revision })) };
+  });
+  app.delete("/organizations/:orgId/themes/:themeId/draft", async (request) => {
+    const orgId = getParam(request.params, "orgId");
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_company_settings", capability: DOCUMENT_CAPABILITIES.themeAuthoring });
+    const { discardThemeDraft } = await import("./theme-drafts.js");
+    return { ok: true, ...(await discardThemeDraft(ctx, getParam(request.params, "themeId"))) };
+  });
+  app.post("/organizations/:orgId/themes/:themeId/draft/publish", async (request, reply) => {
+    const orgId = getParam(request.params, "orgId");
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_company_settings", capability: DOCUMENT_CAPABILITIES.themeAuthoring });
+    const { publishThemeDraft } = await import("./theme-drafts.js");
+    reply.code(201);
+    return { ok: true, ...(await publishThemeDraft(ctx, getParam(request.params, "themeId"))) };
   });
 
   app.patch("/organizations/:orgId/themes/:themeId", async (request) => {

@@ -2,6 +2,7 @@ import { terminologyAssistantTools } from './terminology.js';
 import { connectionTools, connectionInstructions, connectionContext } from '../../integrations/assistant.js';
 import { leadTools } from '../../leads/assistant.js';
 import { formsTools, formsInstructions, formConversationContext } from '../../forms/assistant.js';
+import { themeTools, themeInstructions } from '../../documents/theme-assistant.js';
 import { flowsTools, flowsInstructions, flowConversationContext } from '../../flows/assistant.js';
 import { materialsSettingsConversationContext } from '../../materials/settings-assistant.js';
 import { materialCalculationsTools, materialCalculationsInstructions, materialCalculationsConversationContext, materialCalculationsPresetReply } from '../../materials/calculations-assistant.js';
@@ -192,6 +193,8 @@ const TOOLS: AgentTool[] = [
   ...connectionTools,
   ...leadTools,
   ...formsTools,
+  // Document themes: change any setting directly, show the theme widgets (documents/theme-assistant.ts).
+  ...themeTools,
   ...flowsTools,
   ...crmTools,
   // Every automation in plain English, by ref (docs/architecture/automations-app.md).
@@ -850,6 +853,7 @@ ${connectionInstructions}
 ${run.scratch.connectionContext || ''}
 ${formsInstructions}
 ${run.scratch.formContext || ''}
+${themeInstructions}
 ${flowsInstructions}
 ${run.scratch.flowContext || ''}
 ${run.scratch.materialsSettingsContext || ''}

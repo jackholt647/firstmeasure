@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { chromium } from "playwright-core";
 import { PDFDocument } from "pdf-lib";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { FMDocModel } from "../documents/schemas.js";
 import { applyThemeSettings, themeDefinitionProblems } from "../documents/agent/theme_tools.js";
@@ -90,6 +94,51 @@ test("portrait artwork is re-placed for landscape pages: edge pieces stay on the
   const corner = { id: "nd_corner", type: "shape", frame: { x: 462, y: 642, w: 150, h: 150 }, props: { shape: "rect" } };
   const [placed] = FMDocModel.fitArtworkToPaper([corner], { w_pt: 612, h_pt: 792 }, { w_pt: 792, h_pt: 612 });
   assert.deepEqual([placed.frame.x, placed.frame.y, placed.frame.w, placed.frame.h], [642, 462, 150, 150]);
+});
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const libraryTheme = (id: string): Json => JSON.parse(readFileSync(path.join(here, "../config-library/snapshot/document_theme", `${id}.json`), "utf8")).data.definition;
+const themeSample = createRequire(import.meta.url)(path.join(here, "../../libraries/doc-model/theme-sample.js")) as { document: () => Json; pageFor: (design: string) => string };
+const overlap = (a: Json, b: Json) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+
+test("pieces of artwork stacked in one corner claim one side, so a landscape cover is not squeezed from two", () => {
+  // The Triangles cover: two triangles in the top-left corner, one in the bottom-right.
+  const cover = { id: "m_cover", match: { role: "cover" }, orientation: "landscape", content_inset: { top: 160, right: 64, bottom: 72, left: 64 }, chrome: [
+    { id: "a", type: "shape", frame: { x: 0, y: 0, w: 245, h: 230 }, props: { shape: "rect" } },
+    { id: "b", type: "shape", frame: { x: 0, y: 0, w: 178, h: 182 }, props: { shape: "rect" } },
+    { id: "c", type: "shape", frame: { x: 477, y: 617, w: 135, h: 175 }, props: { shape: "rect" } }
+  ] };
+  const layout = FMDocModel.themePageLayout({ page_masters: [{ id: "m_default", match: { role: "*" }, chrome: [] }, cover] }, { role: "cover" }, null);
+  assert.equal(layout.margins.left, 64, "the smaller corner piece fits inside the top claim and takes no side margin");
+  assert.equal(layout.margins.top, 248);
+});
+
+test("every page design of the library themes lays content out clear of its artwork, in portrait and landscape", () => {
+  for (const id of ["thm_triangles", "thm_margin", "thm_clean"]) {
+    for (const orientation of ["portrait", "landscape"]) {
+      const definition = libraryTheme(id);
+      for (const master of definition.page_masters) master.orientation = orientation;
+      const laid = FMDocModel.applyThemeLayout(themeSample.document(), definition);
+      for (const page of laid.pages) {
+        const at = `${id} ${orientation} ${page.role}`;
+        const layout = FMDocModel.themePageLayout(definition, page, null);
+        const paper = layout.paper;
+        assert.equal(paper.w_pt > paper.h_pt, orientation === "landscape", `${at}: paper`);
+        const design = FMDocModel.pageMasterForPage(definition, page) || definition.page_masters.find((master: Json) => (master.match || {}).role === "*");
+        const inset = design.content_inset || {};
+        for (const side of ["top", "right", "bottom", "left"]) assert.ok(layout.margins[side] >= Number(inset[side] ?? 0) - 0.01, `${at}: the ${side} margin keeps the design's own`);
+        const body = page.children.find((node: Json) => node.props?.page_region === "body").frame;
+        assert.ok(body.x >= layout.margins.left - 0.01 && body.y >= layout.margins.top - 0.01, `${at}: content starts inside the margins`);
+        assert.ok(body.x + body.w <= paper.w_pt - layout.margins.right + 0.01 && body.y + body.h <= paper.h_pt - layout.margins.bottom + 0.01, `${at}: content ends inside the margins`);
+        assert.ok(body.w >= 300 && body.h >= 260, `${at}: room for content (${Math.round(body.w)} x ${Math.round(body.h)} pt)`);
+        for (const piece of layout.chrome) {
+          const frame = piece.frame;
+          assert.ok(frame.x >= -0.5 && frame.y >= -0.5 && frame.x + frame.w <= paper.w_pt + 0.5 && frame.y + frame.h <= paper.h_pt + 0.5, `${at}: artwork ${piece.id} is on the page`);
+          assert.ok(overlap(frame, body) < 1, `${at}: content is clear of artwork ${piece.id}`);
+        }
+      }
+    }
+  }
 });
 
 test("the theme assistant's settings tool changes margins, orientation and variants, and rejects broken themes", () => {
