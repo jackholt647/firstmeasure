@@ -198,7 +198,7 @@ test("mapping: all-day events use the organization's local days and the footer i
   assert.match(m.googleEventId("acct", "project:p1:e1"), /^[a-v0-9]{5,1024}$/, "a valid Google event id");
 });
 
-test("what to share: action events go out by their schedule layer, marketing is off until switched on, a change applies on the next sync", async () => {
+test("what to share: action events go out by their schedule layer into its calendar, and a layer taken out of Google leaves it", async () => {
   const owner = sessionClient();
   const { orgId, userId } = await register(owner);
   const { saveCalendarEventDocument } = await import("../platform/api.js");
@@ -208,27 +208,29 @@ test("what to share: action events go out by their schedule layer, marketing is 
   await action("marketing_mine", "marketing", userId, 6);
 
   const state = await owner.request("GET", base(orgId));
-  const defaults = Object.fromEntries(state.layers.map((layer: any) => [layer.id, layer.shared_by_default]));
-  assert.deepEqual(defaults, { sales: true, marketing: false }, "sales follows the connection's choice; marketing is off by default");
+  assert.deepEqual(state.layout.calendars.map((c: any) => c.name), ["Sales", "Operations", "Marketing"], "three calendars by default");
+  assert.equal(state.layout.assign["layer:sales"], "sales");
+  assert.equal(state.layout.assign["layer:marketing"], "marketing");
 
-  const { account } = await owner.request("POST", base(orgId), { mode: "sample", events: "mine" });
-  assert.deepEqual(account.layers, {});
-  await owner.request("POST", `${base(orgId)}/sync`, {});
+  await owner.request("POST", base(orgId), { mode: "sample", events: "mine" });
+  let synced = await owner.request("POST", `${base(orgId)}/sync`, {});
   const titles = async () => ((await owner.request("GET", `${base(orgId)}/sample/events`)).events as any[]).map((event) => event.summary).sort();
-  assert.deepEqual(await titles(), ["sales_mine"], "my own sales action goes out; someone else's and marketing do not");
+  assert.deepEqual(await titles(), ["marketing_mine", "sales_mine"], "my own actions go out; someone else's do not");
+  const calendarOf = async (title: string) => { const s = await owner.request("GET", `${base(orgId)}/sample/events`); const e = s.events.find((x: any) => x.summary === title); return s.calendars.find((c: any) => c.id === e.calendarId)?.name; };
+  assert.equal(await calendarOf("marketing_mine"), "Calendar Test Org · Marketing");
 
-  const changed = await owner.request("PATCH", base(orgId), { layers: { marketing: true, sales: false } });
-  assert.deepEqual(changed.account.layers, { marketing: true, sales: false });
+  // Old clients still switch a layer on and off.
+  await owner.request("PATCH", base(orgId), { layers: { marketing: false } });
+  synced = await owner.request("POST", `${base(orgId)}/sync`, {});
+  assert.deepEqual(await titles(), ["sales_mine"]);
+  assert.ok(!synced.account.google.some((c: any) => c.calendar === "marketing"), "an emptied calendar leaves Google");
+  await owner.request("PATCH", base(orgId), { layers: { marketing: true } });
   await owner.request("POST", `${base(orgId)}/sync`, {});
-  assert.deepEqual(await titles(), ["marketing_mine"], "the next sync takes the sales action off and puts marketing on");
-  await owner.request("PATCH", base(orgId), { layers: { sales: true } });
-  const back = await owner.request("POST", `${base(orgId)}/sync`, {});
-  assert.deepEqual(await titles(), ["marketing_mine", "sales_mine"], `switched back on, the sales action returns: ${JSON.stringify(back.account.notices)}`);
-
-  await assert.rejects(owner.request("PATCH", base(orgId), { layers: { nonsense: true } }), /schedule layer|400/);
+  assert.deepEqual(await titles(), ["marketing_mine", "sales_mine"]);
+  await assert.rejects(owner.request("PATCH", base(orgId), { layers: { nonsense: true } }), /calendar|400/);
 });
 
-test("calendars: one Google calendar per event type and per layer, events move with their type, a type turned off leaves Google, an old single calendar becomes Other events", async () => {
+test("calendars: Sales, Operations and Marketing by default; kinds move between calendars, new calendars and renames reach Google, events made in Google take the calendar's first type", async () => {
   const owner = sessionClient();
   const { orgId, userId } = await register(owner);
   const me = { kind: "organization_user", id: userId, name: "Owner User", role: "crew" };
@@ -236,68 +238,86 @@ test("calendars: one Google calendar per event type and per layer, events move w
   await owner.request("PUT", `/v1/platform/organizations/${orgId}/projects/${projectId}`, { data: { id: projectId, title: "Typed job", events: [] }, metadata: { kind: "platform_project" } });
   const events = `/v1/platform/organizations/${orgId}/projects/${projectId}/events`;
   await owner.request("POST", events, { event: { id: "ev_delivery", type_id: "material_delivery", event_type_default_id: "material_delivery", title: "Shingles", start_at: hour(9), end_at: hour(10), resource_refs: [me] } });
-  await owner.request("POST", events, { event: { id: "ev_custom", type_id: "custom", title: "Walkthrough", start_at: hour(11), end_at: hour(12), resource_refs: [me] } });
+  await owner.request("POST", events, { event: { id: "ev_sale", type_id: "sales_appointment", event_type_default_id: "sales_appointment", title: "Estimate", start_at: hour(11), end_at: hour(12), resource_refs: [me] } });
+  await owner.request("POST", events, { event: { id: "ev_custom", type_id: "custom", title: "Walkthrough", start_at: hour(13), end_at: hour(14), resource_refs: [me] } });
 
   const state = await owner.request("GET", base(orgId));
-  const ids = state.groups.map((g: any) => g.id);
-  for (const id of ["type:project_work", "type:sales_appointment", "type:material_delivery", "layer:sales", "layer:marketing", "other"]) assert.ok(ids.includes(id), `${id} is offered`);
-  assert.equal(state.groups.find((g: any) => g.id === "type:material_delivery").title, "Material Delivery");
+  for (const id of ["type:project_work", "type:sales_appointment", "type:material_delivery", "layer:sales", "layer:marketing", "other"]) assert.ok(state.groups.some((g: any) => g.id === id), `${id} is offered`);
+  assert.equal(state.layout.assign["type:sales_appointment"], "sales");
+  assert.equal(state.layout.assign["type:sales_follow_up"], "sales");
+  assert.equal(state.layout.assign["type:material_delivery"], "operations");
+  assert.equal(state.layout.assign["other"], "operations");
 
   await owner.request("POST", base(orgId), { mode: "sample", events: "mine" });
   let synced = await owner.request("POST", `${base(orgId)}/sync`, {});
   assert.equal(synced.account.lastError, "");
-  const calendars = new Map<string, any>(synced.account.calendars.map((c: any) => [c.group, c]));
-  assert.ok(calendars.has("type:material_delivery") && calendars.has("type:project_work") && calendars.has("other"), "a calendar for every shared group");
-  assert.ok(!calendars.has("layer:marketing"), "marketing is off by default, so no calendar");
-  assert.equal(calendars.get("type:material_delivery").name, "Calendar Test Org · Material Delivery");
+  const google = () => new Map<string, any>(synced.account.google.map((c: any) => [c.calendar, c]));
+  assert.deepEqual([...google().keys()].sort(), ["marketing", "operations", "sales"], "each calendar with a kind of event in it is made in Google");
+  assert.equal(google().get("sales").name, "Calendar Test Org · Sales");
   let sample = await owner.request("GET", `${base(orgId)}/sample/events`);
-  const on = (title: string) => sample.events.find((e: any) => e.summary === title)?.calendarId;
-  assert.equal(on("Shingles"), calendars.get("type:material_delivery").id);
-  assert.equal(on("Walkthrough"), calendars.get("other").id, "an event of no known type goes to Other events");
+  const on = (title: string) => sample.events.filter((e: any) => e.summary === title).map((e: any) => e.calendarId);
+  assert.deepEqual(on("Estimate"), [google().get("sales").id]);
+  assert.deepEqual(on("Shingles"), [google().get("operations").id]);
+  assert.deepEqual(on("Walkthrough"), [google().get("operations").id]);
 
-  // Made in Google in a type's calendar: the new event has that type.
-  await owner.request("POST", `${base(orgId)}/sample/events`, { summary: "Pallet drop", start: hour(13, 5), end: hour(14, 5), calendarId: calendars.get("type:material_delivery").id });
+  // Made in Google in Sales: it takes that calendar's first type.
+  await owner.request("POST", `${base(orgId)}/sample/events`, { summary: "Walk the lot", start: hour(13, 5), end: hour(14, 5), calendarId: google().get("sales").id });
   await owner.request("POST", `${base(orgId)}/sync`, {});
   const storage = await import("../platform/storage.js");
-  const made = ((await storage.listDocuments(orgId, "calendar_events")) as any[]).find(d => d.data.title === "Pallet drop");
-  assert.equal(made?.data.type_id, "material_delivery");
+  const made = ((await storage.listDocuments(orgId, "calendar_events")) as any[]).find(d => d.data.title === "Walk the lot");
+  assert.equal(made?.data.type_id, "sales_appointment");
 
-  // The type changes here: the event moves to the other calendar.
-  await owner.request("POST", events, { event: { id: "ev_custom", type_id: "project_work", event_type_default_id: "project_work", event_type_id: "project_work" } });
-  await owner.request("POST", `${base(orgId)}/sync`, {});
-  sample = await owner.request("GET", `${base(orgId)}/sample/events`);
-  assert.deepEqual(sample.events.filter((e: any) => e.summary === "Walkthrough").map((e: any) => e.calendarId), [calendars.get("type:project_work").id], "only in its new calendar");
-
-  // Material Delivery turned off: its calendar and events leave Google; the schedule keeps them.
-  await owner.request("PATCH", base(orgId), { groups: { "type:material_delivery": false } });
+  // A calendar of my own for deliveries, Operations renamed, Other events out of Google.
+  const layout = { calendars: [...state.layout.calendars.map((c: any) => c.id === "operations" ? { ...c, name: "Production" } : c), { id: "deliveries", name: "Deliveries", color: "#f97316" }], assign: { "type:material_delivery": "deliveries", other: "" } };
+  await owner.request("PATCH", base(orgId), { layout });
   synced = await owner.request("POST", `${base(orgId)}/sync`, {});
-  assert.ok(!synced.account.calendars.some((c: any) => c.group === "type:material_delivery"));
+  assert.equal(google().get("operations").name, "Calendar Test Org · Production", "renamed in Google");
   sample = await owner.request("GET", `${base(orgId)}/sample/events`);
-  assert.ok(!sample.events.some((e: any) => e.summary === "Shingles" || e.summary === "Pallet drop"));
+  assert.deepEqual(on("Shingles"), [google().get("deliveries").id], "moved to its new calendar, and only there");
+  assert.deepEqual(on("Walkthrough"), [], "out of Google");
   const project = await owner.request("GET", `/v1/platform/organizations/${orgId}/projects/${projectId}`);
-  assert.equal(project.document.data.events.find((e: any) => e.id === "ev_delivery").status, "scheduled");
+  assert.equal(project.document.data.events.find((e: any) => e.id === "ev_custom").status, "scheduled", "the schedule keeps it");
+
+  // Removing a calendar takes what was in it out of Google.
+  await owner.request("PATCH", base(orgId), { layout: { calendars: layout.calendars.filter(c => c.id !== "deliveries"), assign: {} } });
+  synced = await owner.request("POST", `${base(orgId)}/sync`, {});
+  assert.ok(!google().has("deliveries"));
+  sample = await owner.request("GET", `${base(orgId)}/sample/events`);
+  assert.deepEqual(on("Shingles"), []);
+  await assert.rejects(owner.request("PATCH", base(orgId), { layout: { calendars: [], assign: { "type:project_work": "nowhere" } } }), /no calendar|400/);
 });
 
-test("an account from before calendars were split per type keeps its calendar as Other events and moves typed events out", async () => {
+test("a connection from before calendars were grouped: its single calendar becomes Operations and per-type calendars leave Google", async () => {
   const owner = sessionClient();
   const { orgId, userId } = await register(owner);
   const projectId = "proj_legacy";
   await owner.request("PUT", `/v1/platform/organizations/${orgId}/projects/${projectId}`, { data: { id: projectId, title: "Old job", events: [] }, metadata: { kind: "platform_project" } });
   await owner.request("POST", `/v1/platform/organizations/${orgId}/projects/${projectId}/events`, { event: { id: "ev_old", type_id: "material_delivery", event_type_default_id: "material_delivery", title: "Old delivery", start_at: hour(9), end_at: hour(10), resource_refs: [{ kind: "organization_user", id: userId, name: "Owner User", role: "crew" }] } });
   const { account } = await owner.request("POST", base(orgId), { mode: "sample" });
-  // Make it look like a connection from before: one calendar, no per-group calendars, links naming no calendar.
   await owner.request("POST", `${base(orgId)}/sync`, {});
   const integrations = await import("../integrations/storage.js");
   const stored = await integrations.read(orgId, "google-calendar", account.id) as any;
-  const legacy = stored.calendars["type:material_delivery"].id;
+  const legacy = stored.calendars.operations.id;
   const { id: _id, revision, ...rest } = stored;
-  await integrations.save(orgId, "google-calendar", account.id, { ...rest, calendarId: legacy, calendarName: "Old (FirstMate)", calendars: {}, syncTokens: {} }, Number(revision));
+  await integrations.save(orgId, "google-calendar", account.id, { ...rest, calendarId: legacy, calendarName: "Old (FirstMate)", calendars: { "type:project_work": { id: "sample_gone_1", name: "x" } }, syncTokens: {}, groups: { "type:project_work": true } }, Number(revision));
   const synced = await owner.request("POST", `${base(orgId)}/sync`, {});
   assert.equal(synced.account.lastError, "");
-  const other = synced.account.calendars.find((c: any) => c.group === "other");
-  assert.equal(other.id, legacy, "the old calendar is Other events now");
-  assert.equal(other.name, "Calendar Test Org · Other events", "and is renamed");
+  const operations = synced.account.google.find((c: any) => c.calendar === "operations");
+  assert.equal(operations.id, legacy, "the old calendar is Operations now");
+  assert.equal(operations.name, "Calendar Test Org · Operations", "and is renamed");
+  assert.ok(!synced.account.google.some((c: any) => c.calendar.startsWith("type:")), "per-type calendars are gone");
   const sample = await owner.request("GET", `${base(orgId)}/sample/events`);
-  const delivery = synced.account.calendars.find((c: any) => c.group === "type:material_delivery").id;
-  assert.deepEqual(sample.events.filter((e: any) => e.summary === "Old delivery").map((e: any) => e.calendarId), [delivery]);
+  assert.deepEqual(sample.events.filter((e: any) => e.summary === "Old delivery").map((e: any) => e.calendarId), [legacy]);
+});
+
+test("nothing of mine: the sync says how many events every event I can see would send", async () => {
+  const owner = sessionClient();
+  const { orgId } = await register(owner);
+  const projectId = "proj_others";
+  await owner.request("PUT", `/v1/platform/organizations/${orgId}/projects/${projectId}`, { data: { id: projectId, title: "Their job", events: [] }, metadata: { kind: "platform_project" } });
+  await owner.request("POST", `/v1/platform/organizations/${orgId}/projects/${projectId}/events`, { event: { id: "ev_theirs", type_id: "project_work", title: "Theirs", start_at: hour(9), end_at: hour(10), resource_refs: [] } });
+  await owner.request("POST", base(orgId), { mode: "sample", events: "mine" });
+  const synced = await owner.request("POST", `${base(orgId)}/sync`, {});
+  assert.equal(synced.account.counts.linked, 0);
+  assert.equal(synced.account.counts.elsewhere, 1);
 });
