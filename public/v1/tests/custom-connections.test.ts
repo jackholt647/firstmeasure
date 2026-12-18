@@ -69,6 +69,37 @@ test("a new conversation is linked to the connection its first draft makes, and 
   assert.deepEqual(plain.renders, []);
 });
 
+test("opened again, a conversation about a connection greets it rather than repeating the last reply", async () => {
+  const platform = await import("../platform/storage.js");
+  const { saveFlow } = await import("../flows/service.js");
+  const agentic = await import("../flows/agentic.js");
+  const storage = await import("../agents/storage.js");
+  const { save } = await import("../integrations/storage.js");
+  const custom = await import("../integrations/custom-flow.js");
+  const org = "org_custom_reopen";
+  await platform.createOrganization({ id: org, name: "Custom reopen" });
+  const owner = { orgId: org, userId: "u1", role: "owner", permissions: { "*": true }, branchId: "default", capabilities: { effectiveByKey: { "apps.assistant": true } }, applicationAccess: { management: { enabled: true, permissions: { "*": true } } } } as any;
+  await saveFlow(owner, { id: "connection_custom", definition: snapshot().data.definition, publish: true });
+  const first = await agentic.ensureAgenticFlowConversation(owner, "connection_custom", { connection_key: "new_re", reopen: true });
+  const id = String(first.thread.id);
+  // Before a connection exists, the opening asks what to connect.
+  assert.match(String((await storage.listAgentMessages("assistant", org, id)).at(-1)?.content), /What do you want to connect/);
+  // The agent drafts the connection and answers with the widget, as every tool does.
+  await save(org, "connection", "conn_re", { name: "httpbin", enabled: false });
+  const run = { ctx: owner, scratch: { threadSubjectId: "agentic-flow:connection_custom:u1.new_re" }, renders: [] as any[] } as any;
+  await custom.showBuild(run, "conn_re");
+  await storage.appendAgentMessage("assistant", org, id, { role: "user", content: "Test it" });
+  await storage.appendAgentMessage("assistant", org, id, { role: "assistant", content: "The read worked.", data: { renders: run.renders } });
+  await agentic.ensureAgenticFlowConversation(owner, "connection_custom", { connection_key: "new_re", reopen: true });
+  await agentic.ensureAgenticFlowConversation(owner, "connection_custom", { connection_key: "new_re", reopen: true });
+  const messages = await storage.listAgentMessages("assistant", org, id);
+  assert.equal(messages.filter((m: any) => m.content === "The read worked.").length, 1);
+  const last = messages.at(-1) as any;
+  assert.equal(last.content, "This is your httpbin connection. What do you want to do with it?");
+  // The connection is on the right already; the greeting draws no second copy in the chat.
+  assert.equal((last.data?.renders || []).length, 0);
+});
+
 test("a test keeps the outcome and the sample's shape, never its values", async () => {
   const custom = await import("../integrations/custom-flow.js");
   const ctx = { orgId: "org_custom", userId: "u1" } as any;

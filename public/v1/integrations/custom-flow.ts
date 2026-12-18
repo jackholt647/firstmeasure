@@ -11,7 +11,7 @@
 import type { AgentRun } from "../agents/types.js";
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { cleanText } from "../agents/util.js";
-import { parseAgenticSubject, pushWidgetRender, registerAgenticContext, registerAgenticOpening } from "../flows/agentic.js";
+import { parseAgenticSubject, pushWidgetRender, registerAgenticContext, registerAgenticDone, registerAgenticOpening, registerAgenticReopen } from "../flows/agentic.js";
 import { read, save, now } from "./storage.js";
 import type { Obj } from "./contracts.js";
 
@@ -118,16 +118,31 @@ registerAgenticContext(CUSTOM_CONNECTION_FLOW_ID, async (ctx, about) => {
 The widget "connection" on the right shows this connection as it stands (what it reaches, how it signs in and whether the credentials are saved, its operations, its last test, what it feeds). It is read again after every connections_* tool you call, so never describe the widget; say what changed. connections_credentials opens the secure form in that widget, not in the chat.`;
 });
 
-registerAgenticOpening(CUSTOM_CONNECTION_FLOW_ID, async (ctx, subject, lines) => {
-  const key = cleanText(subject.connection_key);
+/** The line a conversation about a connection that exists opens with, first time or again. */
+async function existingLine(ctx: PlatformAuthContext, key: string) {
   const connectionId = key ? await buildConnectionId(ctx.orgId, ctx.userId, key) : "";
   const c = connectionId ? await read(ctx.orgId, "connection", connectionId) : null;
-  if (!c) return lines;
-  return [{
+  if (!c) return null;
+  return {
     content: `This is your ${cleanText(c.name) || "custom"} connection. What do you want to do with it?`,
     suggested_replies: c.enabled ? ["Test it", "Bring in more data", "Change what it does"] : ["Finish setting it up", "Test it", "Enter the credentials"],
     composer_placeholder: "Say what to change or check",
     widgets: [CUSTOM_CONNECTION_WIDGET],
-  }];
+  };
+}
+const keyOfRecord = (ctx: PlatformAuthContext, record: string) => record.startsWith(`${ctx.userId}.`) ? record.slice(ctx.userId.length + 1) : "";
+registerAgenticOpening(CUSTOM_CONNECTION_FLOW_ID, async (ctx, subject, lines) => {
+  const line = await existingLine(ctx, cleanText(subject.connection_key));
+  return line ? [line] : lines;
+});
+/*
+ * Every reply about a connection carries its widget, so the platform would take each one for an open question and say it
+ * again whenever the conversation is opened. Once the connection exists, opening it again greets it instead.
+ */
+registerAgenticDone(CUSTOM_CONNECTION_FLOW_ID, async (ctx, about) => !!(await buildConnectionId(ctx.orgId, ctx.userId, keyOfRecord(ctx, about.record))));
+// Without widgets: a reopen line's widgets are drawn in the chat, and the opener already shows the connection on the right.
+registerAgenticReopen(CUSTOM_CONNECTION_FLOW_ID, async (ctx, about) => {
+  const line = await existingLine(ctx, keyOfRecord(ctx, about.record));
+  return line && { ...line, widgets: [] };
 });
 
