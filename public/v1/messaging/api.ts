@@ -199,7 +199,7 @@ async function smsPolicyBranding(orgId: string) {
  * What the company already gave (FM-595): its website from onboarding, to start a registration with. GP-6: and its
  * contact email (saved, else its domain or FirstMate Mail inbox), so the support email is never the owner's login.
  */
-async function smsOrganizationContact(orgId: string, branchId = "default") {
+export async function smsOrganizationContact(orgId: string, branchId = "default") {
   const [global, branch] = await Promise.all([readGlobal(orgId).catch(() => null), readDocument(orgId, "branch", branchId).catch(() => null)]);
   const data = asObject(global?.data);
   const contact = { ...asObject(asObject(data.legacy_org_snapshot).contact), ...asObject(data.contact) };
@@ -291,7 +291,7 @@ function addDecimal(left: string, right: string) {
   return `${negative ? "-" : ""}${digits.slice(0, -scale)}.${digits.slice(-scale)}`.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "") || "0";
 }
 
-function normalizeWebsite(value: unknown) {
+export function normalizeWebsite(value: unknown) {
   const raw = cleanText(value);
   if (!raw) return "";
   const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`;
@@ -474,7 +474,7 @@ export async function verifyPublicPolicyUrl(
   }
 }
 
-function normalizePhone(value: unknown) {
+export function normalizePhone(value: unknown) {
   const raw = cleanText(value);
   if (!raw) return "";
   const isValidNanp = (digits: string) => /^[2-9]\d{9}$/.test(digits);
@@ -551,7 +551,7 @@ function brandReadyForCampaignStatus(status: unknown) {
   return ["verified", "vetted_verified", "ok", "approved"].includes(cleanText(status).toLowerCase());
 }
 
-function smsComplianceProfileIsMock(profile: SmsComplianceProfile) {
+export function smsComplianceProfileIsMock(profile: SmsComplianceProfile) {
   return !smsRegistrationIsLive(profile.external_organization_id);
 }
 
@@ -987,7 +987,7 @@ function campaignSubmissionProfilePatch(
   };
 }
 
-function profileValidation(profile: SmsComplianceProfile) {
+export function profileValidation(profile: SmsComplianceProfile) {
   const brand = validateBrandDraft(asObject(profile.brand));
   const campaign = validateCampaignDraft(asObject(profile.campaign), !smsComplianceProfileIsMock(profile));
   const selectedNumber = asObject(profile.campaign).selectedNumber;
@@ -1003,7 +1003,7 @@ function profileValidation(profile: SmsComplianceProfile) {
   };
 }
 
-function validateCampaignContent(profile: SmsComplianceProfile) {
+export function validateCampaignContent(profile: SmsComplianceProfile) {
   const campaign = asObject(profile.campaign);
   const brandName = cleanText(asObject(profile.brand).displayName || asObject(profile.brand).companyName).toLowerCase();
   const samples = [campaign.sample1, campaign.sample2, campaign.sample3, campaign.sample4, campaign.sample5].map(cleanText).filter(Boolean);
@@ -1430,6 +1430,97 @@ function availableNumberView(entry: unknown) {
     quickship: number.quickship === true,
     mock: false
   };
+}
+
+/*
+ * A registration's draft, saved the same way by the routes below (the step by step wizard) and by the agentic SMS setup
+ * (comms/sms-setup.ts, GP-676): the same editable fields, hosted policy links and locks once it is submitted. The caller
+ * has checked who may change it (requireSmsSettingsAccess, or the published action's policy).
+ */
+export async function createSmsRegistrationDraft(orgId: string, body: JsonObject) {
+  const organization = await ensureMessagingOrganization(orgId);
+  const profile = await createSmsComplianceProfile(organization, {
+    brand: editableBrand(body.brand, orgId),
+    campaign: editableCampaign(body.campaign, orgId),
+    actor: { source: "platform_settings" }
+  });
+  const campaign = withHostedSmsPolicyLinks(asObject(profile.campaign), profile);
+  const validation = profileValidation({ ...profile, campaign });
+  const saved = await updateSmsComplianceProfile(profile, { campaign, validation });
+  return { organization, profile: saved };
+}
+
+export async function updateSmsRegistrationDraft(orgId: string, profile: SmsComplianceProfile, body: JsonObject) {
+  const brandPatch = Object.prototype.hasOwnProperty.call(body, "brand") ? editableBrand(body.brand, orgId) : {};
+  const requestedCampaignPatch = Object.prototype.hasOwnProperty.call(body, "campaign") ? editableCampaign(body.campaign, orgId) : {};
+  const mutation = await mutateSmsComplianceProfileAtomically(profile, async (current) => {
+    // Hosted policy pages (FM-585): the links are always this registration's own hosted URLs, whatever was sent.
+    const hostedLinks = withHostedSmsPolicyLinks({ ...asObject(current.campaign), ...requestedCampaignPatch }, current);
+    const campaignPatch = Object.prototype.hasOwnProperty.call(body, "campaign") && usesHostedSmsPolicies(hostedLinks)
+      ? { ...requestedCampaignPatch, privacyPolicyLink: hostedLinks.privacyPolicyLink, termsAndConditionsLink: hostedLinks.termsAndConditionsLink }
+      : requestedCampaignPatch;
+    const refs = asObject(current.provider_refs);
+    const brandChanged = changesStoredFields(current.brand, brandPatch);
+    const campaignChanged = changesStoredFields(current.campaign, campaignPatch);
+    const brandCanBeCorrected = /failed|rejected|unverified/.test(cleanText(current.brand_status).toLowerCase());
+    const campaignCanBeCorrected = /failed|rejected|expired/.test(cleanText(current.campaign_status).toLowerCase());
+    const brandOperation = (await findUnresolvedProviderOperationByPrefix(orgId, current.id, "brand"));
+    const campaignOperation = (await findUnresolvedProviderOperationByPrefix(orgId, current.id, "campaign"));
+    if (smsRegistrationIsLive(orgId) && cleanText(refs.telnyx_brand_id) && !brandCanBeCorrected && brandChanged) {
+      throw conflict("submitted_brand_locked", "Submitted legal brand fields cannot be changed locally. Resolve a rejection first or use a synchronized provider update workflow.");
+    }
+    if (smsRegistrationIsLive(orgId) && cleanText(refs.telnyx_campaign_id) && !campaignCanBeCorrected && campaignChanged) {
+      throw conflict("submitted_campaign_locked", "Submitted campaign fields cannot be changed locally because the registered carrier campaign is immutable.");
+    }
+    if (smsRegistrationIsLive(orgId) && brandChanged && ["pending", "outcome_unknown"].includes(cleanText(brandOperation?.status))) {
+      throw conflict("brand_submission_locked", "Brand fields cannot change while the Telnyx submission is in progress or awaiting reconciliation.");
+    }
+    if (smsRegistrationIsLive(orgId) && campaignChanged && ["pending", "outcome_unknown"].includes(cleanText(campaignOperation?.status))) {
+      throw conflict("campaign_submission_locked", "Campaign fields cannot change while the Telnyx submission is in progress or awaiting reconciliation.");
+    }
+    const nextBrand = { ...asObject(current.brand), ...brandPatch };
+    const nextCampaign = { ...asObject(current.campaign), ...campaignPatch };
+    const draft = { ...current, brand: nextBrand, campaign: nextCampaign };
+    const autoresponseChanged = smsAutoresponseFieldsChanged(current.campaign, campaignPatch);
+    return {
+      event: { type: "profile_draft_updated", source: "platform_settings" },
+      patch: {
+        brand: nextBrand,
+        campaign: nextCampaign,
+        ...(autoresponseChanged ? {
+          autoresponse_state: {
+            ...asObject(current.autoresponse_state),
+            status: "pending",
+            desired_hash: ""
+          }
+        } : {}),
+        validation: profileValidation(draft)
+      },
+      result: { updated: true }
+    };
+  });
+  return mutation.profile;
+}
+
+/** Numbers a business can pick in an area code (simulated where registration is). Looking costs nothing. */
+export async function searchSmsNumbers(orgId: string, areaCodeInput: unknown) {
+  const areaCode = normalizeAreaCode(areaCodeInput);
+  if (!areaCode) {
+    throw badRequest("invalid_area_code", "Enter a valid US/Canada three digit area code.");
+  }
+  if (!smsRegistrationIsLive(orgId)) return { ok: true, mock: true, area_code: areaCode, numbers: mockAvailableNumbers(areaCode) };
+  let response: JsonObject;
+  try { response = asObject(await createTelnyxClient().searchAvailablePhoneNumbers(areaCode, 20)); }
+  catch (error) {
+    if (error instanceof TelnyxError && error.statusCode === 400 && /no numbers found/i.test(`${error.message} ${JSON.stringify(error.details)}`)) {
+      return { ok: true, mock: false, area_code: areaCode, numbers: [] };
+    }
+    throw error;
+  }
+  const numbers = (Array.isArray(response.data) ? response.data : [])
+    .map(availableNumberView)
+    .filter((number) => number.phone_number && number.features.includes("sms"));
+  return { ok: true, mock: false, area_code: areaCode, numbers };
 }
 
 function requireDeveloperMessagingSurface() {
@@ -1894,15 +1985,7 @@ export const registerMessagingApi: FastifyPluginAsync = async (app) => {
     const orgId = param(request.params, "orgId");
     await requireSmsSettingsAccess(request, orgId, true);
     const body = objectBodySchema.parse(request.body ?? {});
-    const organization = await ensureMessagingOrganization(orgId);
-    const profile = await createSmsComplianceProfile(organization, {
-      brand: editableBrand(body.brand, orgId),
-      campaign: editableCampaign(body.campaign, orgId),
-      actor: { source: "platform_settings" }
-    });
-    const campaign = withHostedSmsPolicyLinks(asObject(profile.campaign), profile);
-    const validation = profileValidation({ ...profile, campaign });
-    const saved = await updateSmsComplianceProfile(profile, { campaign, validation });
+    const { organization, profile: saved } = await createSmsRegistrationDraft(orgId, body);
     reply.code(201);
     return { ok: true, organization: publicMessagingOrganization(organization), profile: publicSmsComplianceProfile(saved) };
   });
@@ -1931,23 +2014,7 @@ export const registerMessagingApi: FastifyPluginAsync = async (app) => {
     await requireSmsSettingsAccess(request, orgId);
     await profileForRequest(orgId, param(request.params, "profileId"));
     const query = asObject(request.query);
-    const areaCode = normalizeAreaCode(query.area_code || query.areaCode);
-    if (!areaCode) {
-      throw badRequest("invalid_area_code", "Enter a valid US/Canada three digit area code.");
-    }
-    if (!smsRegistrationIsLive(orgId)) return { ok: true, mock: true, area_code: areaCode, numbers: mockAvailableNumbers(areaCode) };
-    let response: JsonObject;
-    try { response = asObject(await createTelnyxClient().searchAvailablePhoneNumbers(areaCode, 20)); }
-    catch (error) {
-      if (error instanceof TelnyxError && error.statusCode === 400 && /no numbers found/i.test(`${error.message} ${JSON.stringify(error.details)}`)) {
-        return { ok: true, mock: false, area_code: areaCode, numbers: [] };
-      }
-      throw error;
-    }
-    const numbers = (Array.isArray(response.data) ? response.data : [])
-      .map(availableNumberView)
-      .filter((number) => number.phone_number && number.features.includes("sms"));
-    return { ok: true, mock: false, area_code: areaCode, numbers };
+    return searchSmsNumbers(orgId, query.area_code || query.areaCode);
   });
 
   app.post("/organizations/:orgId/sms/compliance-profiles/:profileId/select-number", async (request) => {
@@ -2291,55 +2358,8 @@ export const registerMessagingApi: FastifyPluginAsync = async (app) => {
     await requireSmsSettingsAccess(request, orgId, true);
     const body = objectBodySchema.parse(request.body ?? {});
     const { profile } = await profileForRequest(orgId, param(request.params, "profileId"));
-    const brandPatch = Object.prototype.hasOwnProperty.call(body, "brand") ? editableBrand(body.brand, orgId) : {};
-    const requestedCampaignPatch = Object.prototype.hasOwnProperty.call(body, "campaign") ? editableCampaign(body.campaign, orgId) : {};
-    const mutation = await mutateSmsComplianceProfileAtomically(profile, async (current) => {
-      // Hosted policy pages (FM-585): the links are always this registration's own hosted URLs, whatever was sent.
-      const hostedLinks = withHostedSmsPolicyLinks({ ...asObject(current.campaign), ...requestedCampaignPatch }, current);
-      const campaignPatch = Object.prototype.hasOwnProperty.call(body, "campaign") && usesHostedSmsPolicies(hostedLinks)
-        ? { ...requestedCampaignPatch, privacyPolicyLink: hostedLinks.privacyPolicyLink, termsAndConditionsLink: hostedLinks.termsAndConditionsLink }
-        : requestedCampaignPatch;
-      const refs = asObject(current.provider_refs);
-      const brandChanged = changesStoredFields(current.brand, brandPatch);
-      const campaignChanged = changesStoredFields(current.campaign, campaignPatch);
-      const brandCanBeCorrected = /failed|rejected|unverified/.test(cleanText(current.brand_status).toLowerCase());
-      const campaignCanBeCorrected = /failed|rejected|expired/.test(cleanText(current.campaign_status).toLowerCase());
-      const brandOperation = (await findUnresolvedProviderOperationByPrefix(orgId, current.id, "brand"));
-      const campaignOperation = (await findUnresolvedProviderOperationByPrefix(orgId, current.id, "campaign"));
-      if (smsRegistrationIsLive(orgId) && cleanText(refs.telnyx_brand_id) && !brandCanBeCorrected && brandChanged) {
-        throw conflict("submitted_brand_locked", "Submitted legal brand fields cannot be changed locally. Resolve a rejection first or use a synchronized provider update workflow.");
-      }
-      if (smsRegistrationIsLive(orgId) && cleanText(refs.telnyx_campaign_id) && !campaignCanBeCorrected && campaignChanged) {
-        throw conflict("submitted_campaign_locked", "Submitted campaign fields cannot be changed locally because the registered carrier campaign is immutable.");
-      }
-      if (smsRegistrationIsLive(orgId) && brandChanged && ["pending", "outcome_unknown"].includes(cleanText(brandOperation?.status))) {
-        throw conflict("brand_submission_locked", "Brand fields cannot change while the Telnyx submission is in progress or awaiting reconciliation.");
-      }
-      if (smsRegistrationIsLive(orgId) && campaignChanged && ["pending", "outcome_unknown"].includes(cleanText(campaignOperation?.status))) {
-        throw conflict("campaign_submission_locked", "Campaign fields cannot change while the Telnyx submission is in progress or awaiting reconciliation.");
-      }
-      const nextBrand = { ...asObject(current.brand), ...brandPatch };
-      const nextCampaign = { ...asObject(current.campaign), ...campaignPatch };
-      const draft = { ...current, brand: nextBrand, campaign: nextCampaign };
-      const autoresponseChanged = smsAutoresponseFieldsChanged(current.campaign, campaignPatch);
-      return {
-        event: { type: "profile_draft_updated", source: "platform_settings" },
-        patch: {
-          brand: nextBrand,
-          campaign: nextCampaign,
-          ...(autoresponseChanged ? {
-            autoresponse_state: {
-              ...asObject(current.autoresponse_state),
-              status: "pending",
-              desired_hash: ""
-            }
-          } : {}),
-          validation: profileValidation(draft)
-        },
-        result: { updated: true }
-      };
-    });
-    return { ok: true, profile: publicSmsComplianceProfile(mutation.profile) };
+    const updated = await updateSmsRegistrationDraft(orgId, profile, body);
+    return { ok: true, profile: publicSmsComplianceProfile(updated) };
   });
 
   app.post("/organizations/:orgId/sms/compliance-profiles/:profileId/submit-brand", async (request) => {

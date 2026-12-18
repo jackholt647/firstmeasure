@@ -21,7 +21,7 @@
 // also when the Call center asked for the phone (GP-189); it finishes once registration is submitted. Where the
 // business phone is already set up (there, in Phone Settings or another setup) and email is not, Communications opens on
 // "Your phones are already set up": set up email, or skip it and use Communications with texts and calls.
-import { commsAction, drawRegistrationIntro, isRegistered, loadScript, registrationOf, setUpTexting, syncSessions, workflowHere } from './texting-setup.js?v=20261128-footer';
+import { commsAction, drawRegistrationIntro, isRegistered, loadScript, registrationOf, setUpTexting, syncSessions, workflowHere } from './texting-setup.js?v=20261218-gp676';
 const array = (value) => Array.isArray(value) ? value : [];
 const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 const clean = (value) => String(value ?? '').trim();

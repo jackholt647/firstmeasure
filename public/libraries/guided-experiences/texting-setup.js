@@ -10,7 +10,8 @@
 // domain workflow is drawn in the Communications setup's step the same way (workflowHere loads it there).
 const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 const clean = (value) => String(value ?? '').trim();
-const REGISTRATION_SRC = '/libraries/apps/settings/sms-registration.js?v=20261201-gp440';
+const REGISTRATION_SRC = '/libraries/apps/settings/sms-registration.js?v=20261218-gp676';
+const LAUNCH_POINT = 'comms.texting.setup';
 const WIZARD_SRC = '/libraries/setup-wizard/setup-wizard.js?v=20261128-footer';
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 
@@ -78,6 +79,40 @@ export const isRegistered = (status) => ['submitted', 'approved'].includes(regis
 /** Texts are ready to send, or on their way: on, and the business registered (or under review). */
 export const textingReady = (status) => !!object(object(status).done).phone && isRegistered(status);
 
+/** The assistant is off for the company: only the step by step registration can set texting up. */
+function assistantOn(){
+  try {
+    const flags = window.Portal?.appFlags || window.PlatformAPI?.appFlags;
+    if (flags?.current?.() && flags.has?.('apps', 'assistant') !== true && flags.value?.('apps', 'assistant', false) !== true) return false;
+  } catch {}
+  return true;
+}
+/**
+ * GP-676: who registers the business. Asks the launch point `comms.texting.setup` (flows/launch.js): the agent that sets
+ * texting up with the person (flow_template/sms_setup, the platform's default) opens over the page and this resolves
+ * 'closed' once they close it, the pages around having read their switches again; 'step' is the caller's own step by step
+ * registration (picked, or the agent is not there); 'cancelled' is the development selector closed.
+ */
+export async function textingAgent({ orgId, title = 'Set up your business phone' } = {}){
+  if (!orgId || !assistantOn()) return 'step';
+  try {
+    if (!window.FirstMateFlowLaunch?.choose) await loadScript('/libraries/flows/launch.js');
+    const guided = { id: 'guided', kind: 'guided_setup', experience_id: 'comms.call_center_setup', label: title, icon: 'fa-list-check' };
+    const pick = await window.FirstMateFlowLaunch.choose(LAUNCH_POINT, { orgId, candidates: [guided], context: { title } });
+    if (!pick) return 'cancelled';
+    if (clean(pick.kind) !== 'agentic' || !clean(pick.flow_id)) return 'step';
+    if (!window.FirstMateAgenticFlow?.open) await loadScript('/libraries/flows/agentic.js');
+    // Its widgets, here even when this page has an older flow player that does not know them yet.
+    if (!window.FirstMateAgenticSmsWidgets) await loadScript('/libraries/flows/agentic-sms-widgets.js').catch(() => null);
+    await new Promise((resolve, reject) => {
+      const handle = window.FirstMateAgenticFlow.open(null, { orgId, flowId: pick.flow_id, subject: {}, onClose: resolve, onError: reject });
+      if (!handle) reject(new Error('The setup could not open.'));
+    });
+    await syncSessions(orgId);
+    return 'closed';
+  } catch (error) { console.warn('[texting setup] the agent could not open; going step by step', error); return 'step'; }
+}
+
 /**
  * Carrier registration explained (GP-147, GP-189): what 10DLC is, its three steps and how long they take, and one button
  * into it (or on with a draft, or to fix what the carriers turned down). Drawn in `host`, named with `setTitle`; `L(key,
@@ -123,6 +158,9 @@ export function drawRegistrationIntro(host, { L = (key, fallback) => fallback, e
  * ended ('submitted', 'done', 'host', ...). Throws what failed. `resume: 'registration'` (a setup reopened where it was,
  * GP-203) goes straight into registration the first time round; its Back still returns to the explanation. The handle's
  * `at()` says which of the two is on screen.
+ * GP-676: before the explanation it asks who does it (textingAgent): with the agent nothing is drawn here, and closing it
+ * is `left` 'submitted' once registered, else 'back'. Not asked where the setup showed the explanation itself
+ * (`explain: false`: it asked before it opened) nor back into registration.
  */
 export async function setUpTexting({ orgId, status = {}, host = null, setTitle, onStep, alive = () => true, onStatus, onRegistering, explain = true, resume = '', L, esc, footer = null }){
   let current = status;
@@ -131,6 +169,15 @@ export async function setUpTexting({ orgId, status = {}, host = null, setTitle, 
   if (isRegistered(current) || !host) { if (!object(current.done).phone) await turnOn(); return { status: current, left: '' }; }
   if (!alive()) return { status: current, left: '' };
   explain = explain !== false;
+  if (explain && !resume) {
+    const how = await textingAgent({ orgId });
+    if (how === 'cancelled') return { status: current, left: 'back' };
+    if (how === 'closed') {
+      current = await commsAction(orgId, 'comms.setup.status'); await onStatus?.(current);
+      return { status: current, left: isRegistered(current) ? 'submitted' : 'back' };
+    }
+    if (!alive()) return { status: current, left: '' };
+  }
   // `intro` is the explanation on screen (its back() and close() settle it), `workflow` registration's controller.
   let intro = null, workflow = null, left = '', ran = false, skipIntro = explain && resume === 'registration';
   const handle = {

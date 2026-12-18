@@ -2,6 +2,7 @@ import { registerOperationsSetupPublication } from '../../operations/onboarding.
 import { registerChecklistsSetupPublication } from '../../workforce/checklists-setup.js';
 import { registerChecklistDefaultsPublication } from '../../workforce/checklist-defaults.js';
 import { registerCommsSetupPublication } from '../../comms/setup.js';
+import { registerSmsSetupPublication } from '../../comms/sms-setup.js';
 import { registerPaymentsSetupPublication } from '../../payments/setup.js';
 import { registerInvoiceBatchPublication } from '../../payments/invoice-batch-publication.js';
 import { registerReceiptPublication } from '../../payments/receipt-publication.js';
@@ -130,6 +131,7 @@ export function initializePublication() {
   registerChecklistsSetupPublication();
   registerChecklistDefaultsPublication();
   registerCommsSetupPublication();
+  registerSmsSetupPublication();
   registerPaymentsSetupPublication();
   registerInvoiceBatchPublication();
   registerReceiptPublication();

@@ -584,10 +584,14 @@
       const c = base.campaign || {}, privacy = String(c.privacyPolicyLink || '').trim(), terms = String(c.termsAndConditionsLink || '').trim();
       const purposes = [selectedIds.includes('crm_conversations') && 'replies to their questions', selectedIds.includes('operations') && 'appointment reminders, project updates, estimates and billing notices', marketing && 'marketing and promotional offers'].filter(Boolean);
       const purposeText = purposes.length > 1 ? `${purposes.slice(0, -1).join(', ')} and ${purposes[purposes.length - 1]}` : purposes[0] || 'updates about their service';
+      // GP-676: the carriers' form takes 600 characters of consent wording. The policy links go in only where they fit (a
+      // long business name with marketing left no room); the server sends both links beside it either way.
+      const consent = `I agree to receive text messages from ${brand} about ${purposeText}. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help.${marketing ? ' Consent is not a condition of purchase.' : ''} SMS opt-in data and consent will not be shared with third parties for marketing.`;
+      const policyLinks = `${privacy ? ` Privacy Policy: ${privacy}.` : ''}${terms ? ` SMS Terms: ${terms}.` : ''}`;
       return {
         description: `${brand} uses FirstMate to text customers who have agreed to receive texts: ${purposeText}.${marketing ? ' Marketing and promotional texts go only to customers who gave separate written consent.' : ''} Customers can reply STOP to opt out or HELP for help.`,
         optInMethods: ['VERBAL', 'PAPER_FORM'], optInMethod: 'VERBAL',
-        optInDisclosure: `I agree to receive text messages from ${brand} about ${purposeText}. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help.${marketing ? ' Consent is not a condition of purchase.' : ''} SMS opt-in data and consent will not be shared with third parties for marketing.${privacy ? ` Privacy Policy: ${privacy}.` : ''}${terms ? ` SMS Terms: ${terms}.` : ''}`,
+        optInDisclosure: consent.length + policyLinks.length <= 600 ? consent + policyLinks : consent,
         messageFlow: `Customers agree to receive texts from ${brand} before we text them: by phone or in person with a team member, or on a form (paper or online) that names us and shows the consent wording. We keep a record of each agreement with the mobile number, the date, how the customer agreed and the wording used.${marketing ? ' Marketing and promotional texts are sent only after the customer also agrees in writing (a signed form or an unchecked-by-default checkbox).' : ''} Customers can reply STOP to opt out and HELP for help.`,
         sample1: `${brand}: Thanks for reaching out. How can we help with your project? Reply STOP to opt out.`,
         sample2: `${brand}: Your appointment is confirmed for tomorrow at 10:00 AM. Reply HELP for help or STOP to opt out.`,
@@ -1544,10 +1548,11 @@ By opting in, you agree to receive ${purposes}. Message frequency varies. Messag
       if (step === 'number') return smsNumberSelection(profile, options.numberSearch || {});
       return smsSummaryContent(profile, options);
     }
+    const smsRegistrationNeedsAttention = (profile) => [profile.status, profile.brand_status, profile.campaign_status, profile.phone_number_status].some(value => /fail|reject|unverified|suspend|expire|cancel/i.test(String(value || '')));
     function smsRegistrationHome(profile, profiles = [], setup = {}){
       const started = !!profile.id;
       const mock = smsProfileIsMock(profile) || (profile.events || []).some(event => event.mock === true && ['brand_submitted','campaign_submitted'].includes(event.type));
-      const needsAttention = [profile.status, profile.brand_status, profile.campaign_status, profile.phone_number_status].some(value => /fail|reject|unverified|suspend|expire|cancel/i.test(String(value || '')));
+      const needsAttention = smsRegistrationNeedsAttention(profile);
       const active = smsRegistrationVerified(profile);
       const hasCampaign = smsHasProviderCampaign(profile);
       const hasBrand = smsHasProviderBrand(profile);
@@ -1673,13 +1678,28 @@ By opting in, you agree to receive ${purposes}. Message frequency varies. Messag
         const paint = () => {
           host.innerHTML = smsRegistrationHome(profile, eligibleProfiles, setup);
           if (!smsRegistrationLiveMode) void window.Portal?.PhoneTray?.developmentSetup(host);
-          host.querySelector('#smsStartSetup')?.addEventListener('click', () => openSmsWizard(profile, { initialStep: smsHasProviderBrand(profile) || smsHasProviderCampaign(profile) ? 'summary' : smsResumeStep(profile) }));
+          host.querySelector('#smsStartSetup')?.addEventListener('click', (event) => registerTexting(event.currentTarget));
           host.querySelectorAll('[data-open-sms-profile]').forEach((button) => {
             button.addEventListener('click', () => {
               const selected = profiles.find((item) => item.id === button.getAttribute('data-open-sms-profile')) || profile;
               openSmsWizard(selected, { initialStep: smsHasProviderBrand(selected) || smsHasProviderCampaign(selected) ? 'summary' : smsResumeStep(selected) });
             });
           });
+        };
+        // GP-676: registering (or fixing what the carriers turned down) is the agent's, the platform's default, or the
+        // step by step workflow where the launch point says so (texting-setup.js textingAgent). One already with the
+        // carriers opens as the full application, as before. `step` is where a link to the workflow pointed.
+        const registerTexting = async (button = null, step = '') => {
+          const stepByStep = () => openSmsWizard(profile, { initialStep: step || (smsHasProviderBrand(profile) || smsHasProviderCampaign(profile) ? 'summary' : smsResumeStep(profile)) });
+          if ((smsHasProviderBrand(profile) || smsHasProviderCampaign(profile)) && !smsRegistrationNeedsAttention(profile)) return stepByStep();
+          // A link to the workflow opens it once: reading the page again must not open it again.
+          if (step) writeSettingsRoute({ sub:'sms', workflow:'', workflow_step:'' }, { source:'sms-registration-opened', ownedKeys:['workflow','workflow_step'] });
+          if (button) button.disabled = true;
+          let how = 'step';
+          try { how = await (await import('/libraries/guided-experiences/texting-setup.js?v=20261218-gp676')).textingAgent({ orgId }); } catch (error) { console.warn('[sms registration] the agent could not be asked', error); }
+          if (button?.isConnected) button.disabled = false;
+          if (how === 'step') return stepByStep();
+          if (how === 'closed' && host.isConnected) void renderSmsRegistration(host);
         };
         paint();
         smsHomeStatusStop = smsWatchRegistrationStatus({ root:host, getProfile:() => profile,
@@ -1695,7 +1715,7 @@ By opting in, you agree to receive ${purposes}. Message frequency varies. Messag
         });
         const route = readSettingsRoute();
         if (route.workflow === '10dlc' && env.activeTab() === 'sms' && !document.querySelector('[data-fm-wizard="sms-workflow"]')) {
-          openSmsWizard(profile, { initialStep: route.workflowStep || smsResumeStep(profile) });
+          void registerTexting(null, route.workflowStep || smsResumeStep(profile));
         }
       } catch (error) {
         host.innerHTML = `<section class="sms-entry"><header class="sms-entry-header"><h2>SMS registration</h2></header><div class="sms-entry-card attention"><div class="sms-entry-main"><div class="sms-entry-copy" role="alert"><h3>Registration couldn’t load</h3><p>${escapeHtml(error?.message || 'Please try again to load your saved registration.')}</p><div class="sms-entry-action"><button class="cs-btn" type="button" data-sms-retry>Try again</button></div></div></div></div></section>`;

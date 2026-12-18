@@ -652,6 +652,11 @@ Step.agent = { say: [], instructions?, widgets?: WidgetId[],     // what the age
   shows. On a phone the bar and the tabs are rows under the title, and a tab draws its widget in the conversation. While
   the conversation is hidden (`setChatHidden`) the back button moves to the card's top row.
 
+- **The agentic SMS setup** (GP-676), `flow_template/sms_setup`: business texting set up in a conversation, carrier
+  registration (10DLC) in small pieces, the number, the plan and the carriers' review. Widgets `sms`
+  (`agentic-sms-widgets.js`), launch point `comms.texting.setup`, where it is the platform's default. The agent has no
+  tool for the tax ID, agreeing, submitting, reserving or paying. See
+  [guided experiences](guided-experiences.md), "The agentic SMS setup".
 - **The agentic supplier setup** (GP-575), `flow_template/suppliers_setup`: who the company buys from, what each one
   charges and how each one takes orders, with the source `suppliers` (picker, price list, ordering) and the assistant's
   supplier tools; the launch point `operations.suppliers.setup` ([guided experiences](guided-experiences.md), "Supplier

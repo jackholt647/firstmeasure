@@ -28,6 +28,7 @@ import { sourceRoutingTools } from '../../crm/source-routing-agent.js';
 import { blastTools } from '../../comms/blast.js';
 import { feedbackTools, feedbackInstructions } from '../../feedback/assistant.js';
 import { supplierTools, supplierInstructions } from '../../materials/suppliers-assistant.js';
+import { smsSetupTools, smsSetupInstructions } from '../../comms/sms-assistant.js';
 import { isStatsSubject, revertStatsViews, statsConversationContext, statsInstructions, statsTools } from '../../stats/assistant.js';
 import { conversationPlaceContext } from '../project-context.js';
 import { threadMoveTools, threadMoveInstructions } from '../thread-move.js';
@@ -208,6 +209,8 @@ const TOOLS: AgentTool[] = [
   ...feedbackTools,
   // Suppliers (GP-575): who the company buys from, each one's costs (a price sheet read here), how it takes orders.
   ...supplierTools,
+  // Business texting (GP-676): carrier registration as it stands, its answers, numbers to pick from.
+  ...smsSetupTools,
   ...materialCalculationsTools,
   ...scopeVariantsTools,
   // Agentic flows (GP-317): showing a widget and offering replies in the flow's workspace; the proposal builder's tools.
@@ -877,6 +880,8 @@ ${run.scratch.automationsContext || ''}
 ${feedbackInstructions}
 
 ${supplierInstructions}
+
+${smsSetupInstructions}
 ${run.scratch.crmContext || ''}
 ${statsInstructions}
 ${run.scratch.statsContext || ''}

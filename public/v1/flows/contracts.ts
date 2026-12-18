@@ -153,9 +153,11 @@ const widgetRef = z.object({
    * feedback setup's widgets (`config.section`: review_pages, the company's review pages it found; summary, Feedback as it
    * stands), libraries/flows/agentic-feedback-widgets.js. `suppliers` (GP-575): the agentic supplier setup's widgets
    * (`config.section`: picker, the suppliers to choose from and the ones saved; prices, a supplier's price list and price
-   * sheet; ordering, its order email, delivery fee and branches), libraries/flows/agentic-supplier-widgets.js.
+   * sheet; ordering, its order email, delivery fee and branches), libraries/flows/agentic-supplier-widgets.js. `sms`
+   * (GP-676): the agentic SMS setup's widgets (`config.section`: one small piece of carrier registration each, the number,
+   * the plan, review and submit, the identity code, the carriers' review), libraries/flows/agentic-sms-widgets.js.
    */
-  source: z.enum(["host", "platform", "step", "setup_step", "guided_step", "automations", "project_picker", "report_order", "report_status", "invoice", "payments_setup", "document", "feedback", "suppliers", "social_post"]).default("host"),
+  source: z.enum(["host", "platform", "step", "setup_step", "guided_step", "automations", "project_picker", "report_order", "report_status", "invoice", "payments_setup", "document", "feedback", "suppliers", "sms", "social_post"]).default("host"),
   /** `platform`: the catalog widget's id, version and configuration. */
   widget: z.string().trim().max(120).regex(/^[a-z0-9_.-]+$/i).optional(),
   /** `step`: the step's id. */

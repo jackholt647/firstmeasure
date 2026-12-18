@@ -1286,6 +1286,33 @@ subcontractors" with a Setup button (`appointment-booking/README.md`). A type wi
 `reminder` is recorded on the type but no reminder is sent yet. Tests: `tests/appointment-setup.test.ts`,
 `tests/appointment-setup-browser.test.mjs`.
 
+
+### The agentic SMS setup
+
+**The agent is the primary way to set up business texting** (Jack, GP-676): flow `sms_setup` (config library
+`flow_template`), the platform's default at the launch point `comms.texting.setup`. The step by step registration
+(`sms-registration.js`) stays as the other candidate, as the full application once submitted, and where the assistant is
+off.
+
+- **Where it opens.** `texting-setup.js` `textingAgent` asks the launch point for every setup that registers the business
+  (`setUpTexting`: Communications, the appointment setup) and for Settings › Phone, links to `workflow=10dlc` included.
+  `comms.call_center_setup` names the launch point itself, so the guided runtime asks before it plays; the apps' own
+  "Set up" buttons play it with `{ replay: true, launch: true }`, because a plain replay asks nothing.
+- **Data.** `comms/sms-setup.ts`: `comms.sms_setup.status` and `.save` read and write the same registration as the wizard,
+  as plain answers in pieces (business, brand, contact, address, program, consent, number, review). What the company
+  already gave is offered as `confirm`, never taken as said. `messaging/registration_wording.ts` writes what the carriers
+  read with the wizard's own words (`tests/sms-setup.test.ts` compares the two): change both together.
+- **Widgets.** `agentic-sms-widgets.js`, one question each: kind, business, brand, contact, address, program, consent,
+  wording, number, plan, review, code, status. Their writes are the registration's existing routes and platform billing's
+  own checkout; nothing is duplicated.
+- **What only the person does.** The tax ID, agreeing, submitting, reserving a number, the identity code and paying are
+  taps in a widget. There is no tool or action input for them, the tax ID is never shown in the conversation, and changing
+  an answer takes the agreement back. Do not add one.
+- **Stripe.** Paying for a plan returns to `comms.call_center_setup`, which reopens the agent; the plan widget says how
+  the payment went. `comms.setup.start` marks that setup finished once the registration is in.
+
+Run `tests/sms-setup.test.ts` and `tests/sms-agentic-widgets-browser.test.mjs` for changes here.
+
 ### Who sells (salesperson setup)
 
 `sales.team.setup` (GP-144, one step `salespeople`, widget `sales-team-setup`, `guided-experiences/sales-team-setup.js`;
