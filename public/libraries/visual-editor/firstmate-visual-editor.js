@@ -3745,7 +3745,7 @@
       const kit = state.brandKit;
       if (!kit) {
         body.innerHTML = `
-          <div class="fmwe-ch-head"><strong>${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_38e15f7a2dd540","Brand Kit") ?? "Brand Kit")}</strong></div>
+          <div class="fmwe-ch-head"><strong>${(globalThis.PlatformLanguage?.htmlText("visual-editor","branding_title","Branding") ?? "Branding")}</strong></div>
           <div class="fmwe-ch-empty"><div class="fmwe-spinner"></div></div>`;
         loadBrandKit().then((loaded) => {
           if (loaded && !destroyed && state.chromeTab === 'brand') renderChromePanel();
@@ -3759,7 +3759,7 @@
         : portalLogoHtml(branding, orgName());
       const mediaItems = arrayValue(kit.media);
       body.innerHTML = `
-        <div class="fmwe-ch-head"><strong>${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_38e15f7a2dd540","Brand Kit") ?? "Brand Kit")}</strong></div>
+        <div class="fmwe-ch-head"><strong>${(globalThis.PlatformLanguage?.htmlText("visual-editor","branding_title","Branding") ?? "Branding")}</strong></div>
         <p class="fmwe-micro-label">${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_177f1dc4fdc914","Company logo") ?? "Company logo")}</p>
         <div class="fmwe-ch-brandlogo" data-ch-brand-logo>${String(logoHtml)}</div>
         <p class="fmwe-micro-label">${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_606bb067eca1c7","Brand colors") ?? "Brand colors")}</p>
