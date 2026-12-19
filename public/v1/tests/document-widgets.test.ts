@@ -109,12 +109,12 @@ test("a sample never reaches a document, a sent page or a PDF", async () => {
       for (const said of [text(resolved.widget_data), page]) assert.doesNotMatch(said, /SAMPLE-ONLY|Jordan Ellis|Maple Street|Architectural shingles|Deposit/, `${ref} (${target}) has no sample in it`);
     }
   }
-  // Only the template editor's list and previews, and the assistant's pictures of a template, read samples.
+  // Only the template editor's list and previews, the assistant's pictures of a template and the Studio's card pictures (thumbnails.ts and what it draws with) read samples.
   const readers: string[] = [];
   for (const file of await readdir(new URL("../documents/", import.meta.url), { recursive: true })) {
     if (/\.ts$/.test(file) && /widgets\/samples\.js|from "\.\/samples\.js"/.test(await readFile(new URL(`../documents/${file.replaceAll("\\", "/")}`, import.meta.url), "utf8"))) readers.push(file.replaceAll("\\", "/"));
   }
-  assert.deepEqual(readers.sort(), ["api.ts", "template-assistant.ts", "widget-assistant.ts", "widgets/api.ts"]);
+  assert.deepEqual(readers.sort(), ["api.ts", "sample-media.ts", "template-assistant.ts", "thumbnails.ts", "widget-assistant.ts", "widgets/api.ts", "workflow-pictures.ts"]);
 });
 
 test("a line a widget shows can be typed over like any other, and only an editor is told where it is stored", async () => {

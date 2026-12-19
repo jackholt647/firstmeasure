@@ -27,7 +27,7 @@ import { drawWorkflowPicture, workflowPicture, workflowSteps } from "./workflow-
 
 const COLLECTION = "document_thumbnails";
 /** Raise a kind's number when its pictures should all be drawn again (the renderer or the sample job changed). */
-const DRAWING: Record<ThumbnailKind, number> = { theme: 1, template: 1, workflow: 1, item: 2 };
+const DRAWING: Record<ThumbnailKind, number> = { theme: 1, template: 2, workflow: 1, item: 2 };
 /** Open lists follow this topic: `{ kind, id, draft, thumbnail }` of a picture that was drawn. */
 export const THUMBNAILS_TOPIC = "documents.thumbnails";
 

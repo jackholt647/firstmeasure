@@ -113,3 +113,13 @@ test("themes, templates, workflows and folder documents have pictures that follo
     assert.equal(entry.thumbnail.pending, false, kind);
   }
 });
+
+test("sample options are pictured with their own prices", async () => {
+  const { sampleParams } = await import("../documents/widgets/samples.js");
+  const { resolveDocumentInstance } = await import("../documents/service.js");
+  const M = (await import("../documents/schemas.js")).FMDocModel as any;
+  const definition = M.createDocument({ params: { scope_items: { type: "list", items: { type: "pricebook_line" } } } }) as Json;
+  definition.pages = [{ ...M.createPage("body"), name: "params.scope_packages" }];
+  const resolved: any = await resolveDocumentInstance((await organization()).orgId, { document_type: "proposal", status: "draft", title: "Options", params: sampleParams(definition) } as any, { target: "static", definition, overrides: [] } as any);
+  assert.deepEqual(resolved.scope.params.scope_packages.map((option: Json) => option.price_cents), [1420000, 1675500, 2110000]);
+});

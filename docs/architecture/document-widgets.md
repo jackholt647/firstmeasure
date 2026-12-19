@@ -141,8 +141,9 @@ yet".** Every widget shows itself, finished, with sample data.
   lines", "input":"items", "min":1, "max":40 }` repeats or trims a sample's rows.
 - Samples exist only while a template is edited. The choice is kept by the
   editor for the session, never in the template. The renderer receives samples
-  only through the editor's `samplePreviews` option and the assistant's picture
-  of a template. `resolveDocumentInstance`, snapshots, the customer's page and
+  only through the editor's `samplePreviews` option, the assistant's picture
+  of a template and the Template Studio's card pictures
+  ([document thumbnails](document-thumbnails.md)). `resolveDocumentInstance`, snapshots, the customer's page and
   the PDF have no path to them; a widget with no data on a real document draws
   nothing, or its own real empty state.
 - The older line lists (a header, a repeated row and totals made of components)
