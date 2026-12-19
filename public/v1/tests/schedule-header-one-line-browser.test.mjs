@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test, { after, before } from 'node:test';
+import vm from 'node:vm';
 import { chromium } from 'playwright-core';
 
 /* GP-679: the shared schedule header is one line at every width, and what a person may show or hide is one menu,
@@ -62,4 +63,20 @@ test('departments and layers are rows of one menu that stays open and counts wha
   assert.equal(await page.locator('[data-item="Marketing"]').getAttribute('aria-checked'), 'false');
   assert.ok(await page.locator('[data-item="Sales"]').isVisible());
   await page.close();
+});
+
+test('only what the organization uses is offered: its own active departments, and a layer with an event on the schedule', async () => {
+  const source = (await readFile(new URL('../../libraries/apps/scheduling/app.js', import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
+  const take = (name) => source.match(new RegExp(`\\n  function ${name}\\([^)]*\\)\\{(?:[^\\n]*\\}(?=\\n)|[\\s\\S]*?\\n  \\})`))[0];
+  const scope = vm.createContext({ clean: (value) => String(value ?? '').trim(), escapeHtml: String });
+  vm.runInContext(`var crewMode=false, schedulingConfig=null, allEvents=[], floatingEvents=[], showSalesSchedule=false, showProductionSchedule=true, showOtherSchedule=true;
+    var hiddenAppointmentDepartments=new Set(), hiddenScheduleLayers=new Set(), scheduleLayerList=[{id:'sales',title:'Sales actions'},{id:'marketing',title:'Marketing'}];
+    var eventDepartments=(event)=>event.department_ids||[];
+    ${['schedulingDepartments', 'departmentFiltersOffered', 'noDepartmentFilterOffered', 'departmentVisible', 'departmentFilterItems', 'scheduleLayerToggles'].map(take).join('')}`, scope);
+  const rows = () => vm.runInContext('JSON.stringify([departmentFilterItems().map((item)=>item.label),scheduleLayerToggles().map((item)=>item.label)])', scope);
+  assert.equal(rows(), '[[],[]]');
+  vm.runInContext("schedulingConfig={appointment_catalog:{departments:[{id:'sales',label:'Sales',status:'archived'},{id:'service',label:'Service',status:'active'}]}}; floatingEvents=[{schedule_layer:'marketing',department_ids:['service']}]", scope);
+  assert.equal(rows(), '[["Service"],["Marketing"]]');
+  // A department nobody can switch back on never hides its events.
+  assert.equal(vm.runInContext("departmentVisible('sales')", scope), true);
 });

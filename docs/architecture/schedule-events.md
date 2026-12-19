@@ -368,7 +368,7 @@ company settings); its events then carry those `department_ids`, so the ordinary
 decides who sees them.
 
 In Scheduling each layer is a row of the header's one **Show** menu, under the departments (GP-679: a filter is
-never a header button of its own, and the header never wraps), on until the person turns it off; what is off is kept in
+never a header button of its own, and the header never wraps), offered only while one of its events is on the schedule, on until the person turns it off; what is off is kept in
 their own scheduling preferences (`preferences.scheduling.hidden_layers`, on the server, like the
 department chips), so it follows them to every device.
 

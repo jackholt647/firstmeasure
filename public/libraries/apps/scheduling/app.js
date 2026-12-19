@@ -1620,7 +1620,8 @@
     return activeScheduleTypes().includes(type);
   }
   const hiddenAppointmentDepartments=new Set();
-  function schedulingDepartments(){return schedulingConfig?.appointment_catalog?.departments || [{id:'sales',label:'Sales'},{id:'production',label:'Production'}];}
+  // The organization's own active departments, never a stand-in Sales and Production (GP-679).
+  function schedulingDepartments(){return (schedulingConfig?.appointment_catalog?.departments||[]).filter(d=>d.status!=='archived');}
   function eventDepartments(event){return Array.isArray(event.department_ids)?event.department_ids:[calendarEventCategory(event)].filter(id=>id!=='other');}
   // GP-58: the department chips filter between real departments. An organization with none has no chips (not even
   // 'No department', which then means every event), so nothing is filtered out where nothing could turn it back on.
@@ -1643,7 +1644,7 @@
   // Crew see only their own work: no schedule filters there.
   function departmentFiltersOffered(){return !crewMode&&schedulingDepartments().length>0;}
   function noDepartmentFilterOffered(){return departmentFiltersOffered()&&(!showOtherSchedule||allEvents.some(event=>!eventDepartments(event).length)||floatingEvents.some(event=>!eventDepartments(event).length));}
-  function departmentVisible(id){if(!departmentFiltersOffered())return true;return id==='sales'?showSalesSchedule:id==='production'?showProductionSchedule:id==='other'?showOtherSchedule:!hiddenAppointmentDepartments.has(id);}
+  function departmentVisible(id){if(!departmentFiltersOffered())return true;if(id!=='other'&&!schedulingDepartments().some(d=>d.id===id))return true;return id==='sales'?showSalesSchedule:id==='production'?showProductionSchedule:id==='other'?showOtherSchedule:!hiddenAppointmentDepartments.has(id);}
   function departmentFiltersHtml(){
     if(!departmentFiltersOffered())return '';
     const button=(id,label)=>`<button type="button" class="dash-type-chip ${departmentVisible(id)?'active':''}" data-appointment-department="${escapeHtml(id)}" aria-pressed="${departmentVisible(id)}">${escapeHtml(label)}</button>`;
@@ -1676,9 +1677,12 @@
     hiddenScheduleLayers.clear();
     prefs.hidden_layers.map(clean).filter(Boolean).forEach((id)=>hiddenScheduleLayers.add(id));
   }
+  // A layer is offered only while one of its events is on the schedule (GP-679): an organization that plans no posts or
+  // sales actions has nothing to show or hide, like 'No department' above. Its first event brings the row.
   function scheduleLayerToggles(){
     if(crewMode)return [];
-    return scheduleLayerList.map((layer)=>{
+    const used=new Set([...allEvents,...floatingEvents].map((event)=>clean(event.schedule_layer)).filter(Boolean));
+    return scheduleLayerList.filter((layer)=>used.has(clean(layer.id))).map((layer)=>{
       const id=clean(layer.id);const on=!hiddenScheduleLayers.has(id);
       const title=on?(globalThis.PlatformLanguage?.text("scheduling","m_layer_hide","Hide {layer}",{layer:layer.title}) ?? `Hide ${layer.title}`):(globalThis.PlatformLanguage?.text("scheduling","m_layer_show","Show {layer}",{layer:layer.title}) ?? `Show ${layer.title}`);
       const icon=String(layer.icon||'fa-layer-group').split(/\s+/).find((part)=>/^fa-(?!solid$|regular$)/.test(part))||'fa-layer-group';
