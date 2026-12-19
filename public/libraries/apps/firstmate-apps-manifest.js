@@ -265,7 +265,7 @@
         versionedBundle('../doc-editor/sample-previews.js', '20261219-widgets'),
         versionedBundle('../doc-editor/widget-tray.js', '20261219-widgets'),
         versionedBundle('../doc-fields/variable-blocks.js', '20261219-variables'),
-        versionedBundle('../doc-fields/doc-fields.js', '20261219-variables'),
+        versionedBundle('../doc-fields/doc-fields.js', '20261219-variables-2'),
         versionedBundle('photos/feed.js', '20261207-gp583'),
         bundle('../agents-api/agents-api.js'),
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),

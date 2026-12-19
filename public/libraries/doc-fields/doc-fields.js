@@ -54,6 +54,7 @@ button.fmdf-row:hover,button.fmdf-row[aria-expanded=true]{background:${HOVER}}
 .fmdf-opt-name{min-width:0;overflow-wrap:anywhere}
 .fmdf-opt-name small{display:block;color:${MUTED};font-size:11.5px;font-weight:400}
 .fmdf-opt-sample{max-width:45cqi;overflow:hidden;color:${MUTED};font-weight:400;text-overflow:ellipsis;white-space:nowrap}
+.fmdf-row .fmdf-opt-sample{flex:none}
 .fmdf-h{margin:0 0 7px;color:var(--fm-text-2,#344054);font-size:12px;font-weight:700}
 .fmdf-chips{display:flex;flex-wrap:wrap;gap:6px}
 .fmdf-chip{max-width:100%;min-height:34px;padding:5px 12px;border:1px solid ${EDGE};border-radius:10px;background:${CARD};font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -78,7 +79,7 @@ button.fmdf-row:hover,button.fmdf-row[aria-expanded=true]{background:${HOVER}}
 .fmdf-results{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
 .fmdf-box{padding:10px;border:1px solid ${LINE};border-radius:12px;background:${CARD}}
 .fmdf-box .fmdf-results{max-height:min(440px,56vh)}
-.fmdf-group{position:sticky;top:0;z-index:1;margin:0;padding:9px 8px 5px;background:var(--fmdf-ground,${CARD});color:${MUTED};font-size:11.5px;font-weight:700}
+.fmdf-group{margin:0;padding:9px 8px 5px;color:${MUTED};font-size:11.5px;font-weight:700}
 .fmdf-pick .fmdf-opt{grid-template-columns:minmax(0,1fr) auto}
 .fmdf-empty{margin:0;padding:22px 8px;color:${MUTED};text-align:center}
 .fmdf-wait{display:flex;flex-direction:column;gap:10px}
@@ -133,8 +134,6 @@ button.fmdf-row:hover,button.fmdf-row[aria-expanded=true]{background:${HOVER}}
   const waiting = () => el('div', { class: 'fmdf-wait', 'aria-busy': 'true', 'aria-label': t('var_loading', 'Loading') }, el('span'), el('span'), el('span'));
   const failed = (error, again) => el('div', { class: 'fmdf-fields' }, el('p', { class: 'fmdf-err', role: 'alert' }, message(error)), el('button', { class: 'fmdf-btn', type: 'button', onclick: again }, t('var_again', 'Try again')));
   let serial = 0;
-  /** The colour behind the host, for headings that stay in place while their list scrolls under them. */
-  const ground = (node) => { for (let at = node; at; at = at.parentElement) { const color = getComputedStyle(at).backgroundColor; if (color && color !== 'transparent' && !/,\s*0\)$/.test(color)) return color; } return ''; };
 
   // ---- The picker ----
 
@@ -148,8 +147,6 @@ button.fmdf-row:hover,button.fmdf-row[aria-expanded=true]{background:${HOVER}}
     const box = el('div', { class: 'fmdf fmdf-pick' }, el('div', { class: 'fmdf-search' }, icon('magnifying-glass'), input), results);
     input.value = settings.query || '';
     host.replaceChildren(box);
-    const behind = ground(host);
-    if (behind) box.style.setProperty('--fmdf-ground', behind);
 
     const mark = (next, scroll) => {
       const rows = results.querySelectorAll('[role=option]');
