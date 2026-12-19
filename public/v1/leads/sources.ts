@@ -72,7 +72,7 @@ export async function leadSources(ctx: PlatformAuthContext): Promise<{ sources: 
     for (const key of source.requires) requires.push({ key, label: text(capabilityDefinition(key)?.label) || key, on: await isOn(key) });
     const ready = requires.every((requirement) => requirement.on);
     const items: LeadSourceItem[] = source.setup === "google_ads" ? ads as LeadSourceItem[]
-      : source.setup === "meta_lead_ads" ? (meta && meta.status !== "disconnected" ? [{
+      : source.setup === "meta_lead_ads" ? (meta && !["disconnected", "authorizing"].includes(String(meta.status)) ? [{
         id: meta.id, name: meta.pageName || "Facebook Page",
         status: meta.status === "reconnect" || meta.lastError ? "attention" : meta.status !== "connected" ? "setup" : meta.leads ? "active" : "paused",
         detail: meta.lastError || (meta.status !== "connected" ? "Choose a Page" : meta.leads ? "Imports every lead form submission" : "Lead forms are not imported"),

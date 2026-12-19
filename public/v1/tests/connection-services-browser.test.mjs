@@ -170,7 +170,7 @@ test('company connections group live services, tag what each feeds, distinguish 
     if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/google-business.png' });
     await page.locator('[data-back]').click();
     await page.locator('[data-social-connection=youtube]').click();
-    await page.getByRole('button', { name: 'Sign in with Google' }).waitFor();
+    await page.getByRole('button', { name: 'Connect YouTube' }).waitFor();
     await page.locator('[data-back]').click();
     // LinkedIn: the chosen Page, a choice of the Pages the person administers, and Disconnect.
     await page.locator('[data-social-connection=linkedin]').click();

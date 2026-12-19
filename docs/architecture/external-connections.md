@@ -302,3 +302,11 @@ assistant tool loop. Browser tests use the real Settings connection component an
 assistant renderer at desktop/mobile widths. These tests do not certify live
 provider onboarding or a live model's decisions; verify those with the intended
 provider account before rollout. No deployment is part of this implementation.
+
+## Not connected: one setup screen
+
+Every built-in connection that is not connected shows the same screen, `panel.setup(key, …)` of `connectionPanel`
+(`apps/settings/connections.js`): the service's mark and name, one Connect button, then three facts from `SETUP` (what it
+does, what you need, what is good to know), one sentence each. A new connection adds an entry to `SETUP` and calls
+`panel.setup`; it does not draw its own. A sign-in that was started and closed (`authorizing`) is still not connected and
+shows this screen again, in the panel and in the list. Run `tests/connection-setup-browser.test.mjs` for changes here.
