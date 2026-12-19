@@ -30,8 +30,9 @@
  *     canvas?: true,         // with `card`: the open layout. No card: the widgets sit on the page's own background with an
  *       outer margin (--fmaf-canvas-margin on the host changes it), the bar is a plain row over them, and a widget
  *       draws the cards it needs itself (the theme workspace: a floating page and one inset settings card)
- *     ownHead?: true,       // with `canvas`: the widget draws its own header row, so there is no row over the widgets; it
- *       pads that row's left by var(--fmaf-lead-room,0px), where the way back and the title stand while the agent is closed
+ *     ownHead?: true,       // with `canvas`: the widget draws the header row itself, across the whole workspace. It pads the
+ *       row's left by var(--fmaf-lead-room,0px) (the way back), keeps what is under the row clear of the agent with
+ *       margin-left:var(--fmaf-chat-room,0px), and tells setHeadHeight(px) how high the row is
  *     paneFirst?: true,      // a phone opens on its pane (the template's document), at full height until the person writes to
  *       the agent; one tab needs no row of tabs there
  *     thread?                // the conversation to open again (GP-377: a chained one, back from the checkout)
@@ -464,19 +465,23 @@
       .fmaf.is-card.is-canvas .fmaf-cardhead{padding:0 0 12px;border-bottom:0;min-height:36px}
       .fmaf.is-card.is-canvas .fmaf-content{overflow:visible}
       .fmaf.is-card.is-canvas .fmaf-pane,.fmaf.is-card.is-canvas .fmaf-ws[data-side=right] .fmaf-pane{padding:0;overflow:visible}
-      /* Its header (the way back and the title) never moves: the agent slides away under it, and the row beside it leaves
-         it room. The opener's own header row (ownHead) does that with --fmaf-lead-room. */
-      .fmaf.is-canvas .fmaf-ws{--fma-ws-gap:20px;--fmaf-lead-height:36px}
-      .fmaf.is-canvas.is-bare .fmaf-ws{--fmaf-lead-height:44px}
+      /* Its header is a row of its own over both sides: the way back, then the opener's name, state and buttons. The
+         widgets' side spans the whole workspace and only what is under the row makes room for the agent
+         (--fmaf-chat-room), so closing, opening or resizing the agent moves nothing in the row. With ownHead the widget
+         draws the row and says its height (setHeadHeight). */
+      .fmaf.is-canvas .fmaf-ws{--fma-ws-gap:20px;--fmaf-chat-room:calc(var(--fma-ws-chat-col) + var(--fma-ws-gap))}
+      .fmaf.is-canvas .fmaf-ws[data-chat=hidden]{--fmaf-chat-room:0px}
       .fmaf.is-canvas .fmaf-body{position:relative}
-      .fmaf.is-canvas .fmaf-lead{position:absolute;z-index:3;top:0;left:0;height:36px;box-sizing:border-box;padding:0 0 0 6px}
-      .fmaf.is-canvas.is-bare .fmaf-lead{height:44px}
-      .fmaf.is-card.is-canvas .fma-ws-chat{padding-top:calc(var(--fmaf-lead-height) + 10px)}
-      .fmaf.is-canvas .fma-ws-content{--fmaf-lead-room:0px}
-      .fmaf.is-canvas .fmaf-ws:is([data-chat=hidden],[data-side=right]) .fma-ws-content{--fmaf-lead-room:var(--fmaf-lead-width,0px)}
-      .fmaf.is-card.is-canvas .fmaf-cardhead{padding-left:var(--fmaf-lead-room);transition:padding-left .28s cubic-bezier(.2,.8,.25,1)}
+      .fmaf.is-canvas .fmaf-lead{position:absolute;z-index:40;top:0;left:0;height:44px;box-sizing:border-box;padding:0 0 0 6px}
+      .fmaf.is-canvas .fmaf-lead .fmaf-titles{display:none}
+      .fmaf.is-card.is-canvas .fma-ws-content{grid-area:1/1/2/-1}
+      .fmaf.is-canvas .fmaf-ws>:is(.fma-ws-chat,.fma-split){position:relative;z-index:1;margin-top:var(--fmaf-head-height,56px)}
+      .fmaf.is-card.is-canvas .fmaf-cardhead{min-height:44px;padding-left:var(--fmaf-lead-room,0px)}
       .fmaf.is-canvas.is-bare .fmaf-cardhead{display:none}
-      @media(prefers-reduced-motion:reduce){.fmaf.is-card.is-canvas .fmaf-cardhead{transition:none}}
+      .fmaf.is-canvas:not(.is-bare) .fmaf-content{margin-left:var(--fmaf-chat-room);transition:margin-left .28s cubic-bezier(.2,.8,.25,1)}
+      .fmaf.is-canvas:not(.is-bare) .fmaf-ws[data-side=right] .fmaf-content{margin:0 var(--fmaf-chat-room) 0 0}
+      .fmaf.is-canvas .fma-ws-resizing .fmaf-content{transition:none}
+      @media(prefers-reduced-motion:reduce){.fmaf.is-canvas:not(.is-bare) .fmaf-content{transition:none}}
     `;
     document.head.appendChild(style);
   }
@@ -582,15 +587,14 @@
       workspace.chat.parentElement.prepend(lead);
       workspace.content.prepend(cardHead);
       if (canvas) {
-        // One header that stays where it is: closing and opening the agent slides only the conversation, and what is
-        // beside it leaves the header's width free (--fmaf-lead-room). The top bar's assistant button is what does it.
+        // The way back starts the header row and stays there; the row leaves it room (--fmaf-lead-room). The top bar's
+        // assistant button is what opens and closes the agent.
         workspace.element.after(lead);
-        const column = workspace.element.querySelector('.fma-ws-chat');
         leadWatch = new ResizeObserver(() => {
-          if (!api.chatHidden) lead.style.maxWidth = `${Math.max(180, column.offsetWidth)}px`;
-          workspace.content.style.setProperty('--fmaf-lead-width', `${lead.offsetWidth + 8}px`);
+          workspace.element.style.setProperty('--fmaf-lead-room', `${lead.offsetWidth + 8}px`);
+          if (cardHead.offsetHeight) api.setHeadHeight(cardHead.offsetHeight);
         });
-        leadWatch.observe(lead); leadWatch.observe(column);
+        leadWatch.observe(lead); leadWatch.observe(cardHead);
       }
     }
     // A phone (GP-366): the pane lies over the conversation, the message box under it (its height kept in --fmaf-compose-h).
@@ -1531,6 +1535,8 @@
         if (!lead || canvas) return;
         (hidden ? cardHead : workspace.chat.parentElement).prepend(lead);
       },
+      /** The height of the header row a widget draws itself (`ownHead`), with the gap under it: the agent starts below. */
+      setHeadHeight(height){ if (canvas) workspace.element.style.setProperty('--fmaf-head-height', `${Math.round(height)}px`); },
       /** The tabs drawn again (a host widget's label changed, GP-599). */
       refreshTabs:() => drawChips(),
       get chatHidden(){ return workspace?.element?.dataset.chat === 'hidden'; },

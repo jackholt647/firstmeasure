@@ -139,49 +139,67 @@ test('the agent, the floating document and its panel, the toolbar and the one me
   });
 });
 
-test('opening and closing the agent slides only the conversation: nothing is drawn again and the header stays', async () => {
-  await withStudio({ motion: true }, async (page, { shot }) => {
-    await page.locator('.fmaf-lead').waitFor();
+test('the header is its own row: opening, closing and resizing the agent moves nothing in it, and nothing is drawn again', async () => {
+  for (const width of [2000, 1600, 1180]) await withStudio({ motion: true, viewport: { width, height: 1000 } }, async (page, { shot }) => {
+    await page.locator('.fmte-name').waitFor();
+    await page.waitForTimeout(500);
     assert.equal(await page.locator('.fmaf-agent-show,.fmaf-agent-hide').count(), 0, 'the top bar has the one agent button');
+    assert.equal(await page.locator('.fmaf-lead .fmaf-titles').isVisible(), false, 'no title for the agent');
     await page.evaluate(() => {
-      const pick = (selector) => document.querySelector(selector);
-      window.__kept = ['.fmdx-shell', '.fmaf', '.fmaf-lead', '[data-fmaf-leave]', '.fmde-root', '.fmde-canvas', '.fmde-insp-panel', '.fmte-head', '.fma-msgs'].map((selector) => [selector, pick(selector)]);
+      window.__kept = ['.fmdx-shell', '.fmaf', '.fmaf-lead', '[data-fmaf-leave]', '.fmde-root', '.fmde-canvas', '.fmde-insp-panel', '.fmte-head', '.fma-msgs'].map((selector) => [selector, document.querySelector(selector)]);
       window.__moved = [];
-      const watch = new MutationObserver((list) => { for (const entry of list) for (const node of [...entry.addedNodes, ...entry.removedNodes]) if (node.nodeType === 1 && window.__kept.some(([, kept]) => node === kept || node.contains(kept))) window.__moved.push(node.className); });
-      watch.observe(document.body, { childList: true, subtree: true });
+      new MutationObserver((list) => { for (const entry of list) for (const node of [...entry.addedNodes, ...entry.removedNodes]) if (node.nodeType === 1 && window.__kept.some(([, kept]) => node === kept || node.contains(kept))) window.__moved.push(node.className); }).observe(document.body, { childList: true, subtree: true });
       window.__toggle = (hidden) => document.querySelector('.fmaf').parentElement.__fmAgenticFlow.setChatHidden(hidden);
-      pick('.fmde-canvas').scrollTop = 120;
+      window.__look = () => Object.fromEntries([['back', '[data-fmaf-leave]'], ['name', '.fmte-name'], ['status', '[data-tpl-save-state]'], ['save', '[data-tpl-save]'], ['publish', '[data-tpl-publish]'], ['toolbar', '.fmde-toolbar'], ['menu', '.fmde-open-menu-btn'], ['panel', '.fmde-open-panel-btn']]
+        .map(([id, selector]) => { const r = document.querySelector(selector).getBoundingClientRect(); return [id, [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 10) / 10)]; }));
+      // Every frame of `ms`, whatever moves the agent: the header as it was.
+      window.__watch = (ms) => { const first = JSON.stringify(window.__look()), until = performance.now() + ms; window.__strayed = []; return new Promise((done) => { const step = () => { const now = JSON.stringify(window.__look()); if (now !== first) window.__strayed.push(now); if (performance.now() < until) requestAnimationFrame(step); else done(window.__strayed.slice(0, 2)); }; step(); }); };
     });
-    await page.waitForTimeout(200);
-    const look = () => page.evaluate(() => { const rect = (e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); }; return { lead: rect(document.querySelector('.fmaf-lead')), back: rect(document.querySelector('[data-fmaf-leave]')), title: rect(document.querySelector('.fmaf-lead .fmaf-titles')), text: document.querySelector('.fmaf-lead').innerText }; });
-    const reading = () => page.evaluate(() => { const c = document.querySelector('.fmde-canvas'); return c.scrollTop / c.scrollHeight; });
-    const open = await look(), place = await reading(), before = await box(page, '.fma-ws-chat');
-    await page.evaluate(() => {
-      window.__gap = Infinity;
-      const until = performance.now() + 1800, edge = document.querySelector('.fmaf-lead'), name = document.querySelector('.fmte-name');
-      const look = () => { window.__gap = Math.min(window.__gap, name.getBoundingClientRect().left - edge.getBoundingClientRect().right); if (performance.now() < until) requestAnimationFrame(look); };
-      look();
-    });
-    await page.evaluate(() => window.__toggle(true));
-    await page.waitForTimeout(90);
-    assert.ok(Math.abs((await box(page, '.fma-ws-chat')).width - before.width) < 2, 'it keeps its width while it moves');
-    assert.deepEqual(await look(), open, 'the header does not move on the way');
-    await shot('agent-sliding');
-    await page.waitForTimeout(600);
-    assert.deepEqual(await look(), open, 'the header is the same with the agent closed');
-    assert.ok((await box(page, '.fmde-canvas')).x < before.width, 'the document takes the room');
-    assert.ok((await box(page, '.fmte-name')).x >= open.lead[0] + open.lead[2], 'the name is beside the header');
-    assert.ok(Math.abs(await reading() - place) < .02, 'the same place in the document');
-    await shot('agent-closed');
-    await page.evaluate(() => window.__toggle(false));
-    await page.waitForTimeout(700);
-    assert.deepEqual(await look(), open);
-    assert.ok(Math.abs((await box(page, '.fma-ws-chat')).width - before.width) < 2);
-    assert.ok(Math.abs(await page.locator('.fmde-canvas').evaluate((el) => el.scrollTop) - 120) <= 2, 'scrolled where it was');
-    assert.ok(await page.evaluate(() => window.__gap) > -1, 'the name never runs under the header');
+    const at = await page.evaluate(() => window.__look());
+    const right = (id) => at[id][0] + at[id][2], middle = (id) => at[id][1] + at[id][3] / 2;
+    assert.ok(at.name[0] >= right('back') && at.name[0] - right('back') < 14, 'the name follows the way back');
+    assert.ok(at.status[0] >= right('name') && at.status[0] - right('name') < 14, 'and its state follows the name');
+    assert.ok(Math.abs(middle('back') - middle('name')) < 2 && Math.abs(middle('name') - middle('status')) < 2, 'on one line');
+    assert.ok(await page.locator('.fmte-name').evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'the name is whole');
+    assert.ok(right('publish') <= at.toolbar[0] || at.toolbar[1] > at.publish[1], 'the toolbar is to the right, or on its own line');
+    const bottom = at.toolbar[1] + at.toolbar[3];
+    for (const panel of ['as it opened', 'the other way']) {
+      if (panel !== 'as it opened') { await page.locator('.fmde-open-panel-btn').click(); await page.waitForTimeout(500); assert.deepEqual(await page.evaluate(() => window.__look()), at, 'the panel moves nothing in the header'); }
+      const note = `${width}, panel ${panel}`;
+      await page.locator('.fmde-canvas').evaluate((el) => { el.scrollTop = 60; });
+      await page.waitForTimeout(100);
+      const chat = await box(page, '.fma-ws-chat'), split = await box(page, '.fma-ws>.fma-split');
+      assert.ok(chat.y >= bottom && split.y >= bottom, `the agent and the divider start under the header (${note})`);
+      assert.ok((await box(page, '.fmde-body')).x >= chat.x + chat.width, `the document is beside the agent (${note})`);
+      let strayed = page.evaluate(() => window.__watch(900));
+      await page.evaluate(() => window.__toggle(true));
+      assert.deepEqual(await strayed, [], `closing (${note})`);
+      assert.ok((await box(page, '.fmde-body')).x < chat.width, 'the document takes the room');
+      await shot(`agent-closed-${width}${panel === 'as it opened' ? '' : '-panel'}`);
+      strayed = page.evaluate(() => window.__watch(900));
+      await page.evaluate(() => window.__toggle(false));
+      assert.deepEqual(await strayed, [], `opening (${note})`);
+      assert.ok(Math.abs(await page.locator('.fmde-canvas').evaluate((el) => el.scrollTop) - 60) <= 2, 'scrolled where it was');
+      await shot(`agent-open-${width}${panel === 'as it opened' ? '' : '-panel'}`);
+      // The divider, dragged there and back.
+      strayed = page.evaluate(() => window.__watch(1200));
+      const grip = { x: split.x + split.width / 2, y: split.y + split.height / 2 };
+      await page.mouse.move(grip.x, grip.y); await page.mouse.down();
+      await page.mouse.move(grip.x + 160, grip.y, { steps: 8 });
+      await page.waitForTimeout(250);
+      const wider = await box(page, '.fma-ws-chat'), body = await box(page, '.fmde-body');
+      assert.ok(wider.width > chat.width + 60, `it drags (${note})`);
+      assert.ok(Math.abs(body.x - (wider.x + wider.width + 20)) < 3, `and the document follows it (${note})`);
+      await shot(`agent-dragging-${width}`);
+      await page.mouse.move(grip.x, grip.y, { steps: 8 }); await page.mouse.up();
+      assert.deepEqual(await strayed, [], `dragging (${note})`);
+      await page.waitForTimeout(300);
+    }
+    // The header is the name's to click, over where the agent is.
+    await page.locator('.fmte-name').click();
+    assert.equal(await page.evaluate(() => document.activeElement?.className), 'fmte-name');
     assert.deepEqual(await page.evaluate(() => window.__moved), []);
     assert.ok(await page.evaluate(() => window.__kept.every(([, node]) => node?.isConnected)));
-    await shot('agent-open');
   });
 });
 

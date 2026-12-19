@@ -1581,7 +1581,7 @@
   const EDITOR_CSS_OPEN = "\n/* ---------- open shell: the document and its controls float ---------- */\n" +
     ".fmde-shell-open{--fmde-open-gap:12px;--fmde-open-card:var(--fm-surface,var(--fmde-panel));--fmde-open-line:var(--fm-border,var(--fmde-border));--fmde-open-shadow:0 1px 2px rgba(16,24,40,.06),0 6px 20px rgba(16,24,40,.08);min-height:0;background:transparent;gap:var(--fmde-open-gap);overflow:visible}\n" +
     ".fmde-open-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;flex:0 0 auto;min-width:0;position:relative;z-index:31}\n" +
-    ".fmde-open-lead{flex:1 1 0;min-width:min(250px,100%);max-width:100%}.fmde-open-lead:empty{display:none}\n" +
+    ".fmde-open-lead{flex:1 0 auto;min-width:0;max-width:calc(100% - 430px)}.fmde-open-lead:empty{display:none}\n" +
     ".fmde-shell-open .fmde-menubar,.fmde-shell-open .fmde-tucked,.fmde-shell-open .fmde-toolbar>.fmde-tb-spacer,.fmde-shell-open .fmde-side-expand,.fmde-shell-open .fmde-insp-collapse{display:none!important}\n" +
     ".fmde-shell-open .fmde-toolbar,.fmde-shell-open.fmde-mode-doc .fmde-toolbar{container-type:normal;flex:0 1 auto;width:auto;min-width:0;max-width:100%;height:44px;margin-left:auto;padding:0 6px;gap:0;border:1px solid var(--fmde-open-line);border-radius:14px;background:var(--fmde-open-card);box-shadow:var(--fmde-open-shadow);overflow-x:auto;overflow-y:hidden;scrollbar-width:none}\n" +
     ".fmde-shell-open .fmde-toolbar::-webkit-scrollbar{display:none}\n" +
@@ -1605,13 +1605,13 @@
     ".fmde-shell-open.fmde-open-mid .fmde-inspector{position:absolute;top:0;right:0;bottom:0;z-index:30;margin-right:0!important;box-shadow:0 2px 6px rgba(16,24,40,.08),0 18px 48px rgba(16,24,40,.2)}\n" +
     ".fmde-shell-open.fmde-open-mid.fmde-insp-collapsed .fmde-inspector{transform:translateX(calc(100% + 24px))!important}\n" +
     ".fmde-shell-open.fmde-open-small{--fmde-open-gap:8px}.fmde-shell-open.fmde-open-small .fmde-inspector{width:100%;flex-basis:100%}\n" +
-    ".fmde-shell-open.fmde-open-small .fmde-open-lead{flex-basis:100%}.fmde-shell-open.fmde-open-small .fmde-toolbar{margin:0 auto}\n" +
+    ".fmde-shell-open:is(.fmde-head-mid,.fmde-head-small) .fmde-open-lead{flex-basis:100%;max-width:100%}.fmde-shell-open.fmde-head-small .fmde-toolbar{margin:0 auto}\n" +
     ".fmde-shell-open.fmde-open-small .fmde-stage{padding:2px 4px 20px;gap:12px}\n" +
-    ".fmde-shell-open.fmde-open-small .fmde-modebtn{padding:0 8px}\n" +
+    ".fmde-shell-open.fmde-head-small .fmde-modebtn{padding:0 8px}\n" +
     ".fmde-menu-back{color:var(--fmde-muted);border-bottom:1px solid var(--fmde-border-soft);border-radius:0}\n" +
-    ".fmde-shell-open:not(.fmde-open-mid) .fmde-open-top{flex-wrap:nowrap}\n" +
+    ".fmde-shell-open:not(.fmde-head-mid,.fmde-head-small) .fmde-open-top{flex-wrap:nowrap}\n" +
     // A phone keeps every control: the strip scrolls sideways under its menu and panel buttons.
-    ".fmde-open-small .fmde-toolbar>.fmde-tb-group:is(:first-child,:last-child){position:sticky;z-index:1;background:var(--fmde-open-card)}.fmde-open-small .fmde-toolbar>.fmde-tb-group:first-child{left:-6px;padding-left:6px;margin-left:-6px}.fmde-open-small .fmde-toolbar>.fmde-tb-group:last-child{right:-6px;padding-right:6px;margin-right:-6px;border-left:1px solid var(--fmde-open-line)}\n" +
+    ".fmde-head-small .fmde-toolbar>.fmde-tb-group:is(:first-child,:last-child){position:sticky;z-index:1;background:var(--fmde-open-card)}.fmde-head-small .fmde-toolbar>.fmde-tb-group:first-child{left:-6px;padding-left:6px;margin-left:-6px}.fmde-head-small .fmde-toolbar>.fmde-tb-group:last-child{right:-6px;padding-right:6px;margin-right:-6px;border-left:1px solid var(--fmde-open-line)}\n" +
     "@media (prefers-reduced-motion:reduce){.fmde-shell-open .fmde-inspector{transition:none!important}}\n";
   const EDITOR_CSS_V14 = "\n/* ---------- v14: touch: two fingers pan and zoom, press and hold lifts what it moves ---------- */\n" +
     "@media(pointer:coarse){.fmde-canvas{touch-action:none;-webkit-touch-callout:none;overscroll-behavior:contain}}\n" +
@@ -1707,6 +1707,7 @@
       suppressInspector: false,
       activeRailTab: "pages",
       openSize: "", // the open layout's size: wide | mid | small (syncOpenSize)
+      headSize: "", // and its top row's
       railCollapsed: false,
       inspectorCollapsed: false,
       inspectorAutoOpened: false,
@@ -2280,7 +2281,7 @@
         (state.printLayout ? "" : " fmde-print-layout-off") +
         (state.showNonPrinting ? " fmde-show-nonprinting" : "") +
         (state.showRuler ? " fmde-show-ruler" : "") +
-        (openShell ? " fmde-shell-open" + (state.openSize === "wide" ? "" : " fmde-open-mid") + (state.openSize === "small" ? " fmde-open-small" : "") + (state.openTight ? " fmde-open-tight" : "") + (state.fitMode && !state.viewportWidth ? " fmde-open-fitted" : "") : "") +
+        (openShell ? " fmde-shell-open" + (state.openSize === "wide" ? "" : " fmde-open-mid") + (state.openSize === "small" ? " fmde-open-small" : "") + (state.headSize === "mid" || state.headSize === "small" ? " fmde-head-" + state.headSize : "") + (state.openTight ? " fmde-open-tight" : "") + (state.fitMode && !state.viewportWidth ? " fmde-open-fitted" : "") : "") +
         (state.railCollapsed ? " fmde-rail-collapsed" : "") +
         (state.inspectorCollapsed ? " fmde-insp-collapsed" : "");
     }
@@ -2316,13 +2317,19 @@
     // rounded toolbar above it, every menu is behind one button, and the right panel is a rounded card beside it.
 
     /** The room the editor itself has decides the layout, never the window: "wide" | "mid" (the panel comes over the
-     *  document) | "small" (a phone, or a narrow panel). The panel starts closed wherever it would cover the document. */
+     *  document) | "small" (a phone, or a narrow panel). The panel starts closed wherever it would cover the document.
+     *  The top row goes by its own width: a host may give the document less room than the row (an agent under it). */
     function syncOpenSize() {
       if (!openShell || !dom.root || state.destroyed) return;
-      const width = dom.root.clientWidth;
-      if (!width) return;
-      if ((width < 980) !== !!state.openTight) {
-        state.openTight = width < 980;
+      const head = dom.root.clientWidth, width = dom.body.clientWidth;
+      if (!head || !width) return;
+      const headSize = head < 560 ? "small" : head < 1000 ? "mid" : "wide";
+      if (headSize !== state.headSize) {
+        state.headSize = headSize;
+        for (const name of ["mid", "small"]) dom.root.classList.toggle("fmde-head-" + name, headSize === name);
+      }
+      if ((head < 980) !== !!state.openTight) {
+        state.openTight = head < 980;
         dom.root.classList.toggle("fmde-open-tight", state.openTight);
       }
       const size = width < 560 ? "small" : width < 860 ? "mid" : "wide";
@@ -4658,6 +4665,8 @@
 
     let resizeObserver = null;
     let openSizeObserver = null;
+    let openHeadObserver = null;
+    const fitOpenHead = debounce(function () { if (!state.destroyed) fitDocToolbar(); }, 60);
     const onViewportResize = debounce(function () {
       if (state.destroyed) return;
       fitDocToolbar();
@@ -9762,7 +9771,7 @@
         const item = dom.toolbar.querySelector("." + className);
         if (item) item.classList.remove("fmde-overflowed");
       }
-      if (openShell && state.openSize === "small") return;
+      if (openShell && state.headSize === "small") return;
       for (const className of priorities) {
         if (dom.toolbar.scrollWidth <= dom.toolbar.clientWidth) break;
         const item = dom.toolbar.querySelector("." + className);
@@ -14958,6 +14967,7 @@
       }
       if (resizeObserver) resizeObserver.disconnect();
       if (openSizeObserver) openSizeObserver.disconnect();
+      if (openHeadObserver) openHeadObserver.disconnect();
       if (touch.remove) touch.remove();
       if (state.renderHandle && typeof state.renderHandle.destroy === "function") {
         try { state.renderHandle.destroy(); } catch (err) { /* renderer already gone */ }
@@ -15066,6 +15076,10 @@
       if (openShell) {
         openSizeObserver = new ResizeObserver(syncOpenSize);
         openSizeObserver.observe(dom.root);
+        openSizeObserver.observe(dom.body);
+        // The host's part of the row grew or shrank (a longer name): the toolbar fits what is left.
+        openHeadObserver = new ResizeObserver(fitOpenHead);
+        openHeadObserver.observe(dom.openLead);
       }
     }
     if (root && typeof root.requestAnimationFrame === "function") {

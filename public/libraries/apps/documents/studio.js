@@ -2077,7 +2077,7 @@
               label: () => globalThis.PlatformLanguage?.text('documents', 'template_editor_tab', 'Template') ?? 'Template',
               layout: 'padded', phone: 'pane',
               mount(el){
-                token.editor = TE.mountEditor(el, { store, agent: {
+                token.editor = TE.mountEditor(el, { store, onHead: (height) => token.flow?.setHeadHeight(height), agent: {
                   // The menu's agent items: the conversation comes up, and what one asks for is said in it.
                   ask(task){ const flow = token.flow; if (!flow) return; flow.setChatHidden(false); if (task) flow.say(task); }
                 } });
@@ -2640,7 +2640,7 @@
         if (!window.FirstMateAgenticFlow?.open) {
           agenticScript ||= new Promise((resolve, reject) => {
             const tag = document.createElement('script');
-            tag.src = '/libraries/flows/agentic.js?v=20261219-steady-head';
+            tag.src = '/libraries/flows/agentic.js?v=20261219-own-row';
             tag.onload = () => window.FirstMateAgenticFlow?.open ? resolve() : reject(new Error('agentic.js'));
             tag.onerror = () => { agenticScript = null; reject(new Error('agentic.js')); };
             document.head.append(tag);
