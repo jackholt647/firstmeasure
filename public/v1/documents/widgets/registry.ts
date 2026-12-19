@@ -1,5 +1,11 @@
 import type { JsonObject } from "../../platform/storage.js";
 import { FMDocModel } from "../schemas.js";
+import type { PlatformAuthContext } from "../../platform/auth.js";
+import { userPublicationContext } from "../../platform/publication/context.js";
+import { readPublishedData } from "../../platform/publication/providers.js";
+import type { WidgetSource } from "./definition.js";
+import { isCustomWidget, widgetDefinition } from "./library.js";
+import { placedView, runWidget } from "./run.js";
 
 /**
  * Server halves of document widgets. A resolver turns document data (params,
@@ -60,6 +66,12 @@ export type WidgetResolveContext = {
   /** Set only for customer-portal renders; see WidgetPortalContext. */
   portal?: WidgetPortalContext | null;
   services: DocumentWidgetServices;
+  /** Everything the document's expressions see (params, computed, project...): what a library widget's inputs read. */
+  scope?: JsonObject;
+  /** Who is resolving the document: published data is read as this person, and not at all without one. */
+  viewer?: PlatformAuthContext | null;
+  /** Why a widget shows nothing, for staff. Filled while resolving. */
+  problems?: JsonObject;
 };
 
 export type DocumentWidgetResolver = (ctx: WidgetResolveContext, config: JsonObject) => Promise<unknown>;
@@ -98,7 +110,13 @@ function asObject(value: unknown): JsonObject {
 export async function resolveDocumentWidgetData(resolvedDefinition: JsonObject, ctx: WidgetResolveContext) {
   const data: Record<string, unknown> = {};
   const refs = FMDocModel.widgetRefs(resolvedDefinition);
+  const custom = customWidgetRunner(resolvedDefinition, ctx);
   for (const ref of refs) {
+    if (isCustomWidget(ref.id)) {
+      const run = await custom(ref.node_id);
+      data[ref.node_id] = run ? { view: placedView(run.view, ref.node_id), outputs: run.outputs } : null;
+      continue;
+    }
     const entry = registry.get(ref.id);
     if (!entry) {
       data[ref.node_id] = null;
@@ -114,6 +132,54 @@ export async function resolveDocumentWidgetData(resolvedDefinition: JsonObject, 
     }
   }
   return data;
+}
+
+/**
+ * Runs the library's and the organization's own widgets (docs/architecture/document-widgets.md), each once. An input
+ * read from another widget runs that one first. One that cannot run shows nothing and says why in ctx.problems.
+ */
+function customWidgetRunner(definition: JsonObject, ctx: WidgetResolveContext) {
+  const refs = new Map(FMDocModel.widgetRefs(definition).map((ref) => [ref.node_id, ref]));
+  const runs = new Map<string, Promise<{ view: JsonObject; outputs: JsonObject } | null>>();
+  const scope = FMDocModel.buildScope(ctx.scope || { params: ctx.params, project: ctx.project || {} });
+  if (ctx.scope) scope.computed = asObject(ctx.scope.computed);
+  const computed = asObject(scope.computed);
+  const read = async (source: WidgetSource, waiting: string[]): Promise<unknown> => {
+    if (source.kind === "document") return FMDocModel.evaluateSafe(source.path, scope, null);
+    if (source.kind === "widget") return asObject((await run(source.node, waiting))?.outputs)[source.output] ?? null;
+    if (!ctx.viewer) return null;
+    const projectId = String(ctx.document.project_id || "");
+    const result = await readPublishedData(userPublicationContext(ctx.viewer, projectId ? { projectId } : {}), {
+      provider: source.provider, export: source.export, ...(source.version ? { version: source.version } : {}), ...(source.args ? { args: source.args } : {}), ...(source.path ? { path: source.path } : {}),
+      target: projectId ? { scope: "project", organizationId: ctx.organizationId, projectId } : { scope: "organization", organizationId: ctx.organizationId }
+    } as never);
+    return result.status === "ready" ? result.value : null;
+  };
+  const run = (nodeId: string, waiting: string[] = []): Promise<{ view: JsonObject; outputs: JsonObject } | null> => {
+    // Two widgets reading each other: the second read is empty.
+    if (waiting.includes(nodeId)) return Promise.resolve(null);
+    const known = runs.get(nodeId);
+    if (known) return known;
+    const started = (async () => {
+      const ref = refs.get(nodeId);
+      try {
+        const widget = ref ? await widgetDefinition(ctx.organizationId, ref.id, ref.version) : null;
+        if (!widget) throw new Error(`There is no widget ${ref ? `${ref.id}@${ref.version}` : nodeId}.`);
+        const props = asObject(asObject(findNode(definition, nodeId)).props), mapped = asObject(props.inputs), inputs: JsonObject = {};
+        for (const [name, input] of Object.entries(widget.inputs)) {
+          const source = (mapped[name] || input.source) as WidgetSource | undefined;
+          inputs[name] = source ? await read(source, [...waiting, nodeId]) : null;
+        }
+        return await runWidget(widget, { inputs, settings: asObject(props.config), totals: { subtotal_cents: computed.subtotal_cents, tax_cents: computed.tax_cents, total_cents: computed.total_cents } as never });
+      } catch (error) {
+        if (ctx.problems) ctx.problems[nodeId] = error instanceof Error ? error.message : "It could not be drawn.";
+        return null;
+      }
+    })();
+    runs.set(nodeId, started);
+    return started;
+  };
+  return run;
 }
 
 function findNode(doc: JsonObject, nodeId: string): JsonObject | null {

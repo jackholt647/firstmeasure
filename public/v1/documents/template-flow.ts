@@ -1,7 +1,7 @@
 // The template workspace (config `flow_template/template_edit`): a document template opened in Template Studio ›
 // Templates is an agentic workspace about that template (subject `template`, one conversation per template): the
 // conversation on the left, and beside it the template widgets (libraries/platform-widgets/template-widgets.js): the
-// document itself in the document editor and its panel (Setup, Data & behavior), the same widgets the assistant
+// document itself in the document editor, filled with a sample job, and its settings, the same widgets the assistant
 // opens anywhere with document_template_show. The agent changes the template with the shared assistant's
 // document_template_* tools (documents/template-assistant.ts); every change is saved as the template's draft and the
 // open editor follows it. Here: what the agent is told about the template on every turn, its opening line and the
@@ -25,7 +25,7 @@ export async function templateContext(ctx: PlatformAuthContext, templateId: stri
   const params = Object.entries(asObject(definition.params)).slice(0, 40).map(([key, def]) => `${key}${cleanText(asObject(def).label) ? ` (${cleanText(asObject(def).label)})` : ""}`).join(", ");
   return `The open template: "${cleanText(template.name)}" (template_id ${cleanText(template.id)}), a ${cleanText(template.document_type) || "generic"} template, ${Number(template.current_version || 0) ? `published as version ${Number(template.current_version)}` : "never published"}${editing.has_draft ? ", with a draft not published yet" : ""}. ${asArray(definition.pages).length} page(s). Data it asks for: ${params || "none"}.
 
-You are beside this template in the template editor. The document is in the middle, its panel (Setup, Data & behavior) on the right. Change it with the document_template_* tools: every change is saved as the template's draft and shows in the open editor at once. New documents use a change only after the template is published, which the person does with Publish or by asking you to (document_template_publish).`;
+You are beside this template in the template editor. The document fills the page with a sample job in it (its sample lines, photos and amounts are not in the template). Clicking an item opens that item's settings on the right, and the settings button in the toolbar the template's own. Change it with the document_template_* tools: every change is saved as the template's draft and shows in the open editor at once. New documents use a change only after the template is published, which the person does with Publish or by asking you to (document_template_publish).`;
 }
 
 registerAgenticOpening(TEMPLATE_EDIT_FLOW_ID, async (ctx, subject, lines) => {

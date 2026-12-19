@@ -1146,6 +1146,14 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
       span.setAttribute("rel", "noopener noreferrer");
     }
     span.textContent = run.text === null || run.text === undefined ? "" : String(run.text);
+    // The document editor shows a value the document fills in as one unit, with a sample of it. Only its display copy
+    // of a template carries these; a resolved document never does.
+    if (run.sample_token) {
+      span.classList.add("fmdoc-run--sample");
+      span.setAttribute("data-fmdoc-token", String(run.sample_token));
+      span.setAttribute("contenteditable", "false");
+      if (run.sample_label) span.setAttribute("title", String(run.sample_label));
+    }
     if (typeof run.font === "string") span.style.fontFamily = expandFontFamily(run.font);
     else if (isObject(run.font)) applyCssMap(span, m.fontToCss(run.font));
     if (run.size_pt) span.style.fontSize = pt(run.size_pt);
@@ -1750,6 +1758,20 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
       // Null outside a portal, which is what makes those widgets degrade to a
       // placeholder rather than render project data on a public page.
       portal: rctx.portal || null,
+      // A widget whose code answers with ordinary document nodes (docs/architecture/document-widgets.md) is drawn by
+      // this renderer like the rest of the page. Its list splits across pages; what stands above the list stays with
+      // the first part and what follows it with the last.
+      renderView: (el, view) => {
+        const drawn = renderNode(view, rctx, true);
+        if (!drawn) return;
+        drawn.setAttribute("data-fmdoc-view", "true");
+        const rows = drawn.querySelector("[data-fmdoc-rows]");
+        for (let at = rows; at && at !== drawn; at = at.parentElement) {
+          for (let el2 = at.previousElementSibling; el2; el2 = el2.previousElementSibling) el2.setAttribute("data-fmdoc-lead", "true");
+          for (let el2 = at.nextElementSibling; el2; el2 = el2.nextElementSibling) el2.setAttribute("data-fmdoc-tail", "true");
+        }
+        el.appendChild(drawn);
+      },
       refresh: () => {
         clearEl(elm);
         mountWidget(elm, node, rctx);
@@ -2500,6 +2522,8 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
       else break;
     }
     const rules = rowRulesFor(rowsContainer);
+    // Every row fits but what follows the list does not: the last row goes over with it, so a total is never alone.
+    if (geoFit === rows.length && shellEl.querySelector("[data-fmdoc-view] [data-fmdoc-tail]")) geoFit = rows.length - 1;
     const fit = adjustRowFit(rows, geoFit, rules, atTop);
     if (fit === null) return null;
     const locate =
@@ -2520,6 +2544,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
       contRows.insertBefore(headerClone, contRows.firstChild);
     }
     for (const tail of Array.from(shellEl.querySelectorAll("[data-fmdoc-tail]"))) tail.parentNode.removeChild(tail);
+    for (const lead of Array.from(continuation.querySelectorAll("[data-fmdoc-lead]"))) lead.parentNode.removeChild(lead);
     markSplitParts(shellEl, continuation);
     return continuation;
   }
@@ -2671,6 +2696,10 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
     if (!frag.childNodes.length) return null;
     const tailBlock = blockEl.cloneNode(false);
     tailBlock.appendChild(frag);
+    // A filled-in value cut across two lines is still one value: the editor counts its first part only.
+    const first = tailBlock.firstElementChild, last = blockEl.lastElementChild;
+    if (first && last && first === tailBlock.firstChild && first.hasAttribute("data-fmdoc-token") && first.textContent && last.textContent &&
+      last.getAttribute("data-fmdoc-token") === first.getAttribute("data-fmdoc-token") && range.startContainer.nodeType === 3) first.setAttribute("data-fmdoc-token-tail", "true");
     tailBlock.style.textIndent = "0"; // continuation lines are not first lines
     tailBlock.style.marginTop = "0"; // space_before belongs to the head part
     return tailBlock;

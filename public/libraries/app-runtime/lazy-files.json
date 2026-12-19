@@ -8,6 +8,9 @@
   "libraries/flows/flow-script-editor.js",
   "libraries/canvassing-api/canvassing-api.js",
   "libraries/doc-editor/firstmate-doc-editor.js",
+  "libraries/doc-widgets/widget-previews.js",
+  "libraries/doc-editor/sample-previews.js",
+  "libraries/doc-editor/widget-tray.js",
   "libraries/visual-editor/firstmate-visual-editor.js",
   "libraries/doc-present/firstmate-presentation-editor.js",
   "libraries/apps/documents/presentation-editor.js",
@@ -129,8 +132,10 @@
    "libraries/apps/documents/template-editor.js"
   ],
   "libraries/apps/documents/template-editor.js": [
-   "libraries/doc-agent/doc-agent.js",
    "libraries/doc-editor/firstmate-doc-editor.js",
+   "libraries/doc-widgets/widget-previews.js",
+   "libraries/doc-editor/sample-previews.js",
+   "libraries/doc-editor/widget-tray.js",
    "libraries/visual-editor/firstmate-visual-editor.js"
   ],
   "libraries/apps/settings/forms.js": [
@@ -151,6 +156,9 @@
    "libraries/doc-agent/doc-agent.js",
    "libraries/doc-editor/firstmate-doc-editor.js",
    "libraries/visual-editor/firstmate-visual-editor.js"
+  ],
+  "libraries/doc-editor/firstmate-doc-editor.js": [
+   "libraries/doc-editor/widget-tray.js"
   ],
   "libraries/doc-present/firstmate-presentation-editor.js": [
    "libraries/visual-editor/firstmate-visual-editor.js"
@@ -323,11 +331,14 @@
   "libraries/date-time-picker/date-time-picker.js",
   "libraries/doc-agent/doc-agent.js",
   "libraries/doc-editor/firstmate-doc-editor.js",
+  "libraries/doc-editor/sample-previews.js",
+  "libraries/doc-editor/widget-tray.js",
   "libraries/doc-model/firstmate-doc-model.js",
   "libraries/doc-present/firstmate-presentation-editor.js",
   "libraries/doc-renderer/firstmate-doc-renderer.js",
   "libraries/doc-viewer/firstmate-doc-viewer.js",
   "libraries/doc-widgets/firstmate-doc-widgets.js",
+  "libraries/doc-widgets/widget-previews.js",
   "libraries/doc-workflow/firstmate-doc-workflow.js",
   "libraries/doc-workflow/firstmate-workflow-editor.js",
   "libraries/documents-api/documents-api.js",

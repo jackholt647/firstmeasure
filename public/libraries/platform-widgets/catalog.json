@@ -2869,7 +2869,7 @@
     "id": "documents.template_editor",
     "version": "1",
     "title": "Template editor",
-    "description": "A document template (a proposal, contract, invoice or other document new ones are made from) in the full document editor with its panel beside it: the widget to open when someone wants to edit or look at a template. Set template_id. tabs limits the panel (setup = params, tags, payment schedule, outputs, edit policy and sample data; data = data and behavior; agent = the design copilot); tab is the one that is open.",
+    "description": "A document template (a proposal, contract, invoice or other document new ones are made from) in the full document editor, filled with a sample job: the widget to open when someone wants to edit or look at a template. Clicking an item opens its settings. Set template_id. tabs and tab are no longer used.",
     "app": "documents",
     "surfaces": [
       "assistant",
@@ -2921,7 +2921,7 @@
     "id": "documents.template_document",
     "version": "1",
     "title": "Template document",
-    "description": "A document template's document alone in the editor, without its panel. Set template_id.",
+    "description": "A document template's document alone in the editor, without its settings. Set template_id.",
     "app": "documents",
     "surfaces": [
       "assistant",
@@ -2954,8 +2954,8 @@
   {
     "id": "documents.template_panel",
     "version": "1",
-    "title": "Template panel",
-    "description": "A document template's panel without the document, or only some of its tabs: setup (params, tags, payment schedule, outputs, edit policy, sample data), data (data and behavior), agent (the design copilot). Set template_id.",
+    "title": "Template settings",
+    "description": "A document template's own settings without the document: tags, departments, who may change what, the details it asks for and its calculations. Set template_id. tabs and tab are no longer used.",
     "app": "documents",
     "surfaces": [
       "assistant",

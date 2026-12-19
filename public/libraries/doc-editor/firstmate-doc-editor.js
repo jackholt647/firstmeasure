@@ -1645,6 +1645,13 @@
 
     // ---- state ---------------------------------------------------------------
 
+    // opts.samplePreviews (doc-editor/sample-previews.js): the canvas shows the template with a realistic job in it.
+    // opts.settingsTray (doc-editor/widget-tray.js): one tray, opened by clicking an item, in place of the panel and
+    // its tabs. Both are the host's choice; without them the editor is as it always was.
+    const samples = opts.samplePreviews || null;
+    const trayOn = !!(samples && opts.settingsTray && root && root.FMDocWidgetTray);
+    let tray = null;
+
     // opts.shell: "open", or { layout: "open", lead(host), menu() }. The open layout: no panel around the document,
     // a floating toolbar of the everyday controls, every menu behind one button, the right panel a floating card.
     // lead draws the host's own header (name, save state, Publish) at the left of the toolbar's row; menu returns the
@@ -1726,6 +1733,7 @@
     try {
       state.railCollapsed = (root.localStorage && root.localStorage.getItem("fmde_rail_collapsed")) === "1";
       state.inspectorCollapsed = (root.localStorage && root.localStorage.getItem("fmde_insp_collapsed")) === "1";
+      if (trayOn) state.inspectorCollapsed = true;
       state.colorUsage = JSON.parse((root.localStorage && root.localStorage.getItem("fmde_color_usage_v1")) || "{}") || {};
     } catch (e) { /* private mode */ }
     state.sidePanels = Array.isArray(opts.sidePanels)
@@ -2275,7 +2283,8 @@
         " fmde-mode-" + state.mode +
         (state.profile === "inline" ? " fmde-chromeless" : "") +
         (state.profile === "fill" ? " fmde-minimal" : "") +
-        (state.sidePanels.length ? " fmde-has-panels" : "") +
+        (state.sidePanels.length || trayOn ? " fmde-has-panels" : "") +
+        (trayOn ? " fmde-tray-on" : "") +
         (singlePage() ? " fmde-single-page" : "") +
         (previewAgent ? " fmde-preview-agent" : "") +
         (state.commentsVisible ? "" : " fmde-comments-hidden") +
@@ -2298,7 +2307,7 @@
       state[key] = !!collapsed;
       if (which === "inspector" && !options.automatic) state.inspectorAutoOpened = false;
       syncPanelButton();
-      if (options.temporary) {
+      if (options.temporary || (trayOn && which === "inspector")) {
         updateRootClass();
         if (state.fitMode) setZoom(state.fitMode);
         else syncOverlays();
@@ -2337,7 +2346,8 @@
       if (size === state.openSize) return;
       const before = state.openSize;
       state.openSize = size;
-      if (size === "wide") state.inspectorCollapsed = sidePanelPref("fmde_insp_collapsed");
+      if (trayOn) { /* open only because an item was clicked */ }
+      else if (size === "wide") state.inspectorCollapsed = sidePanelPref("fmde_insp_collapsed");
       else if (!before || before === "wide") state.inspectorCollapsed = true;
       updateRootClass();
       syncPanelButton();
@@ -2347,6 +2357,15 @@
       const button = dom.openPanelBtn;
       if (!button) return;
       const open = !state.inspectorCollapsed;
+      if (trayOn) {
+        const on = open && !!tray && (tray.subject() || {}).kind === "template";
+        button.hidden = !tray || !tray.hasTemplate() || state.mode === "preview";
+        button.classList.toggle("active", on);
+        button.title = opts.settingsTray.template ? opts.settingsTray.template.title : "";
+        button.setAttribute("aria-label", button.title);
+        button.setAttribute("aria-pressed", on ? "true" : "false");
+        return;
+      }
       button.hidden = !inspectorTabs().length;
       button.classList.toggle("active", open);
       button.title = open ? (globalThis.PlatformLanguage?.text("doc-editor","m_open_hide_panel","Hide panel") ?? "Hide panel") : (globalThis.PlatformLanguage?.text("doc-editor","m_5ac45739e6a507","Show panel") ?? "Show panel");
@@ -2381,6 +2400,11 @@
       const panelGroup = el("div", { class: "fmde-tb-group fmde-open-panel" });
       dom.openPanelBtn = iconBtn("sidepanel", (globalThis.PlatformLanguage?.text("doc-editor","m_5ac45739e6a507","Show panel") ?? "Show panel"), function () { setSideCollapsed("inspector", !state.inspectorCollapsed, { temporary: state.openSize !== "wide" }); });
       dom.openPanelBtn.classList.add("fmde-open-panel-btn");
+      if (trayOn) {
+        const settings = el("button", { type: "button", class: "fmde-btn fmde-open-panel-btn", html: '<i class="fa-solid fa-sliders" aria-hidden="true"></i>' });
+        settings.addEventListener("click", function () { tray.showTemplate(); syncPanelButton(); });
+        dom.openPanelBtn = settings;
+      }
       panelGroup.appendChild(dom.openPanelBtn);
       dom.toolbar.appendChild(panelGroup);
       syncPanelButton();
@@ -2650,6 +2674,19 @@
     }
 
     function buildDisplayDoc() {
+      if (samples) {
+        state.hiddenSampleBlocks = [];
+        try {
+          const shown = state.mode === "preview" ? samples.finished(state.doc)
+            : samples.show(state.doc, state.mode === "doc" ? buildDocDisplayScaffold(state.doc) : M.deepClone(state.doc));
+          state.sampleData = Object.assign({}, state.widgetData, shown.widgetData);
+          state.hiddenSampleBlocks = shown.hidden;
+          return shown.document;
+        } catch (err) {
+          state.sampleData = null;
+          if (root && root.console) root.console.error("[FMDocEditor] sample previews failed", err);
+        }
+      }
       // Doc mode always edits/renders the SOURCE document — editing a
       // binding-resolved projection would bake resolved values into the doc.
       if (state.mode !== "doc" && state.dataPreview && opts.resolveScope) {
@@ -2824,7 +2861,7 @@
         // One authored coordinate system is used by Visual, Preview, HTML and
         // generated output. Theme chrome never adds an output-only offset.
         applyThemeMargins: false,
-        widgetData: state.widgetData,
+        widgetData: samples && state.sampleData ? state.sampleData : state.widgetData,
         widgetContext: widgetContext,
         capabilities: opts.capabilities || null,
         // Unresolved documents carry media REFS ({media_id}) — without the
@@ -2896,6 +2933,7 @@
           if (normalizeViewLayout()) return; // re-renders; settles again
         }
       }
+      if (tray) tray.refresh("render");
       renderCommentThreads();
       // Pagination and caret decoration can change the stage height after the
       // synchronous update. Reapply once more against the final page stack.
@@ -4279,7 +4317,8 @@
       const selectedTable = !!(selectedInfo && selectedInfo.node && selectedInfo.node.type === "table");
       if (selectedTable) state.activeInspTab = "table";
       else if (state.activeInspTab === "table") state.activeInspTab = state.mode === "visual" ? "inspect" : (state.sidePanels[0] ? String(state.sidePanels[0].id) : "inspect");
-      if (selectedWidget && state.inspectorCollapsed) {
+      if (trayOn) { /* the click that selected it opens the tray */ }
+      else if (selectedWidget && state.inspectorCollapsed) {
         state.inspectorAutoOpened = true;
         setSideCollapsed("inspector", false, { automatic: true, temporary: true });
       } else if (!selectedWidget && state.inspectorAutoOpened) {
@@ -4289,7 +4328,8 @@
       drawSelection();
       if (changed && state.mode === "doc") renderDocWidgetObjects();
       updateToolbarState();
-      if (!options || !options.keepInspector) renderInspector();
+      if (trayOn) { if (tray && changed && next.length) tray.follow(next); }
+      else if (!options || !options.keepInspector) renderInspector();
       if (changed) emitSelection();
     }
 
@@ -7085,11 +7125,27 @@
         const runs = (block.runs || []).map(function (run) {
           const text = esc(run.text || "").replace(/\n/g, "<br>");
           const css = runStyleCss(run);
+          if (samples && text.indexOf("{{") !== -1) return tokensToHtml(run, css);
           return css ? '<span style="' + esc(css) + '">' + text + "</span>" : text;
         }).join("");
         html.push("<div" + align + ">" + (runs || "<br>") + "</div>");
       }
       return html.join("") || "<div><br></div>";
+    }
+
+    /** A value the document fills in, drawn as a sample of it (opts.samplePreviews), stands for its `{{...}}`. */
+    function sampleToken(node) {
+      if (!samples || !node || node.nodeType !== 1 || !node.classList || !node.classList.contains("fmdoc-run--sample")) return null;
+      return node.hasAttribute("data-fmdoc-token-tail") ? "" : "{{" + (node.getAttribute("data-fmdoc-token") || "") + "}}";
+    }
+
+    function tokensToHtml(run, css) {
+      const shown = samples.tokens(state.doc);
+      return String(run.text || "").split(/(\{\{(?:(?!\}\}).)+\}\})/).filter(Boolean).map(function (piece) {
+        const match = /^\{\{(.+)\}\}$/.exec(piece);
+        if (!match) return '<span style="' + esc(css) + '">' + esc(piece).replace(/\n/g, "<br>") + "</span>";
+        return '<span class="fmdoc-run fmdoc-run--sample" contenteditable="false" data-fmdoc-token="' + esc(match[1]) + '" title="' + esc(shown.label(match[1])) + '" style="' + esc(css) + '">' + esc(shown.value(match[1])) + "</span>";
+      }).join("");
     }
 
     function parseInlineStyles(node, inherited) {
@@ -7183,6 +7239,15 @@
           if (prev && sameRunStyle(prev, run)) prev.text += text;
           else runs.push(run);
         } else if (child.nodeType === 1) {
+          const token = sampleToken(child);
+          if (token !== null) {
+            if (!token) continue;
+            const run = styleToRun(token, parseInlineStyles(child, style));
+            const prev = runs[runs.length - 1];
+            if (prev && sameRunStyle(prev, run)) prev.text += token;
+            else runs.push(run);
+            continue;
+          }
           if (skip && skip(child)) continue;
           if ((child.tagName || "").toLowerCase() === "br") {
             const prev = runs[runs.length - 1];
@@ -7221,12 +7286,14 @@
         const cleaned = runs.filter(function (run) { return run.text !== ""; });
         const orig = (originalBlocks || [])[i] || {};
         const align = blockEl.style && blockEl.style.textAlign ? blockEl.style.textAlign : orig.align || "left";
-        blocks.push({
+        const block = {
           id: orig.id || M.generateId("blk"),
           type: orig.type || "paragraph",
           align: align,
           runs: cleaned.length ? cleaned : [{ text: "" }]
-        });
+        };
+        if (orig.collapse_empty) block.collapse_empty = true;
+        blocks.push(block);
       }
       return blocks;
     }
@@ -7519,6 +7586,8 @@
 
       function textLengthOf(node) {
         if (node.nodeType === 3) return (node.nodeValue || "").length;
+        const token = sampleToken(node);
+        if (token !== null) return token.length;
         if (node.nodeType !== 1 || docSkipEl(node)) return 0;
         let total = 0;
         for (let child = node.firstChild; child; child = child.nextSibling) total += textLengthOf(child);
@@ -7543,6 +7612,8 @@
             total += (node.nodeValue || "").length;
             return;
           }
+          const token = sampleToken(node);
+          if (token !== null) { if (node.contains(container)) found = true; total += token.length; return; }
           if (node.nodeType !== 1 || (node !== blockEl && docSkipEl(node))) return;
           for (let child = node.firstChild; child; child = child.nextSibling) {
             walk(child);
@@ -7613,6 +7684,7 @@
               runs: cleaned.length ? normalizeRuns(cleaned) : [{ text: "" }]
             };
             if (src && src.align) block.align = src.align;
+            if (src && src.collapse_empty) block.collapse_empty = true;
             const styleRef = blockEl.getAttribute("data-style-ref") || (src && src.style_ref) || null;
             if (styleRef) block.style_ref = styleRef;
             if (block.type === "heading") {
@@ -7633,6 +7705,15 @@
             if (src && src.first_line_indent_pt !== undefined) block.first_line_indent_pt = src.first_line_indent_pt;
             out.push(block);
           }
+        }
+        // Lines left off the page because the sample has nothing for them are still the template's.
+        for (const hidden of state.hiddenSampleBlocks || []) {
+          if (hidden.node !== nodeId || seenIds.has(String(hidden.block)) || !srcById[String(hidden.block)]) continue;
+          const before = srcBlocks.slice(0, srcBlocks.indexOf(srcById[String(hidden.block)])).map(function (entry) { return String(entry.id); });
+          let at = 0;
+          out.forEach(function (entry, index) { if (before.indexOf(String(entry.id)) !== -1) at = index + 1; });
+          out.splice(at, 0, M.deepClone(srcById[String(hidden.block)]));
+          seenIds.add(String(hidden.block));
         }
         if (!out.length) out.push({ id: M.generateId("blk"), type: "paragraph", runs: [{ text: "" }] });
         return out;
@@ -7699,6 +7780,17 @@
               target = node;
               local = rest;
             } else rest -= len;
+            return;
+          }
+          const token = sampleToken(node);
+          if (token) {
+            // A place inside a filled-in value is the place right after it.
+            if (rest < token.length && rest > 0) rest = token.length;
+            if (rest <= token.length) {
+              const at = Array.prototype.indexOf.call(node.parentNode.childNodes, node);
+              target = node.parentNode;
+              local = rest ? at + 1 : at;
+            } else rest -= token.length;
             return;
           }
           if (node.nodeType !== 1 || (node !== blockEl && docSkipEl(node))) return;
@@ -7768,6 +7860,11 @@
           if (node.nodeType === 3) {
             const len = (node.nodeValue || "").length;
             if (rest <= len) { target = node; local = rest; } else rest -= len;
+            return;
+          }
+          const token = sampleToken(node);
+          if (token) {
+            if (rest <= token.length) { target = node.parentNode; local = Array.prototype.indexOf.call(target.childNodes, node) + (rest ? 1 : 0); } else rest -= token.length;
             return;
           }
           if (node.nodeType !== 1 || (node !== blockEl && docSkipEl(node))) return;
@@ -10863,6 +10960,7 @@
       const memberGroupId = memberId !== node.id ? groupAncestorId(memberId) : null;
       const structural = styleNodes.some(function (selected) { return isStructuralSection(selected.id); });
       const items = [];
+      if (tray && state.mode !== "preview") items.push({ label: (globalThis.PlatformLanguage?.text("doc-editor","tray_label","Settings") ?? "Settings"), icon: "fa-sliders", onClick: function () { tray.showNode(memberId); } }, "-");
       if (!structural) items.push(
         { label: (globalThis.PlatformLanguage?.text("doc-editor","m_28e00c7c9062c6","Bring to front") ?? "Bring to front"), icon: "front", onClick: function () { reorderSelection("front"); } },
         { label: (globalThis.PlatformLanguage?.text("doc-editor","m_e4e0caabc92f90","Bring forward") ?? "Bring forward"), icon: "forward", onClick: function () { reorderSelection("forward"); } },
@@ -13467,6 +13565,7 @@
           state.currentPageId = page.id;
           state.selectedPageId = page.id;
           setSelection([], { keepInspector: true });
+          if (tray && tray.isOpen()) tray.showOther("page", page.id);
           renderInspector();
           renderRailBody();
           scrollToPage(page.id);
@@ -14268,6 +14367,12 @@
 
     function renderInspector() {
       if (state.suppressInspector) return;
+      if (trayOn) {
+        dom.popover.hidden = true;
+        if (tray) tray.refresh("change");
+        syncPanelButton();
+        return;
+      }
       const activeTab = renderInspectorChrome();
       const tableId = state.tableFocus && state.tableFocus.nodeId || (state.selection.length === 1 && state.nodeIndex.get(state.selection[0]) && state.nodeIndex.get(state.selection[0]).node.type === "table" ? state.selection[0] : null);
       if (activeTab === "table" && tableId) {
@@ -14439,11 +14544,12 @@
       target.appendChild(align.root);
     }
 
-    function renderNodeInspector(target, nodeId) {
+    function renderNodeInspector(target, nodeId, trayOptions) {
       const info = state.nodeIndex.get(nodeId);
       if (!info) return;
       const node = info.node;
 
+      const inTray = !!(trayOptions && trayOptions.tray);
       const head = sectionBox(null);
       const nameInput = textInputField(node.name || "", function (v) { nodeSet(nodeId, "name", v, "rename"); }, { placeholder: nodeDisplayName(node) });
       head.body.appendChild(el("div", { class: "fmde-inspector-head" },
@@ -14451,9 +14557,9 @@
         el("span", { text: NODE_TYPE_LABELS[node.type] || node.type })
       ));
       head.body.appendChild(fieldRow("Name", nameInput));
-      if (node.type === "widget") renderWidgetInspector(target, node, nodeId);
+      if (node.type === "widget" && !inTray) renderWidgetInspector(target, node, nodeId);
       if (node.type === "table") renderTableInspector(target, node, nodeId);
-      target.appendChild(head.root);
+      if (!inTray) target.appendChild(head.root);
 
       // Position & size
       const frame = node.frame || {};
@@ -14536,7 +14642,7 @@
 
       // Image
       if (node.type === "image") {
-        const imageBox = sectionBox("Image");
+        const imageBox = inTray ? { body: el("div", {}), root: document.createDocumentFragment() } : sectionBox("Image");
         imageBox.body.appendChild(fieldRow("Media", mediaField(node.props && node.props.media, function (ref) {
           nodeSet(nodeId, "props.media", ref, "media");
         }, { disabled: lockBlocked(node, "content") || !can("images") })));
@@ -14962,6 +15068,8 @@
       root.removeEventListener?.("fm:theme:updated", onCompanyThemeUpdated);
       closeFindPanel();
       closeSpellingPanel();
+      if (stopSamples) stopSamples();
+      if (tray) tray.destroy();
       if (state.collabSession && state.collabSession.transport && state.collabSession.transport.close) {
         try { state.collabSession.transport.close(); } catch (err) { /* gone */ }
         state.collabSession = null;
@@ -14976,6 +15084,43 @@
       if (dom.root && dom.root.parentNode) dom.root.parentNode.removeChild(dom.root);
     }
 
+    let stopSamples = null;
+    /** What the tray works with: the editor's own controls and commands. */
+    function trayEditor() {
+      return {
+        state: state, dom: dom, M: M, el: el, samples: samples, host: opts.settingsTray, emit: emit, can: can,
+        rawNodeId: function (id) { return rawNodeId(String(id || "").replace(/::part\d+$/, "")); },
+        setOpen: function (open) { setSideCollapsed("inspector", !open); },
+        commit: function (commands, label) { return commitGuarded(commands, label); },
+        commitText: function () { if (state.textEditing) commitTextEdit(); docProjection.commitNow("fullview"); },
+        locked: function (node) { return lockBlocked(node, "content"); },
+        findWidgetDef: findWidgetDef, fieldRow: fieldRow, sectionBox: sectionBox, selectField: selectField, textInputField: textInputField,
+        numberInput: numberInput, toggleField: toggleField, fieldVisible: fieldVisible, renderField: renderDslField,
+        hostFields: function () { return typeof opts.settingsTray.fields === "function" ? opts.settingsTray.fields(state.doc) : []; },
+        fieldLabel: function (path) { return samples.label(path.indexOf(".") === -1 ? "params." + path : path, state.doc); },
+        /** A widget's settings with nothing left to fill in: what it is drawn with. */
+        plainConfig: function (node, config) {
+          const probe = M.createNode("widget", { props: { widget: node.props.widget, config: M.deepClone(config) } });
+          return samples.configFor(probe, state.doc);
+        },
+        renderImageBasics: function (target, node) {
+          const bound = node.bind && node.bind.props && node.bind.props["props.media"];
+          if (!bound) target.appendChild(fieldRow((globalThis.PlatformLanguage?.text("doc-editor","tray_picture","Picture") ?? "Picture"), mediaField(node.props && node.props.media, function (ref) { nodeSet(node.id, "props.media", ref, "media"); }, { disabled: lockBlocked(node, "content") || !can("images") })));
+          target.appendChild(fieldRow((globalThis.PlatformLanguage?.text("doc-editor","tray_fit","Fit") ?? "Fit"), selectField((node.props && node.props.fit) || "cover", [
+            { value: "cover", label: (globalThis.PlatformLanguage?.text("doc-editor","tray_fit_fill","Fill the space") ?? "Fill the space") },
+            { value: "contain", label: (globalThis.PlatformLanguage?.text("doc-editor","tray_fit_whole","Show all of it") ?? "Show all of it") }
+          ], function (value) { nodeSet(node.id, "props.fit", value, "fit"); }, { disabled: lockBlocked(node, "style") })));
+        },
+        renderNode: function (target, id) { renderNodeInspector(target, id, { tray: true }); },
+        renderPage: renderPageInspector, renderDocument: renderDocumentInspector, renderMulti: renderMultiInspector,
+        /** The same renderer as the canvas, for one item on its own. */
+        draw: function (target, view) {
+          return renderer.render(target, { document: view.document, theme: currentTheme(), themeContext: opts.themeContext || null, mode: "interactive", applyThemeMargins: false, widgetData: view.widgetData, widgetContext: Object.assign({}, widgetContext, { refresh: function () {} }), capabilities: opts.capabilities || null, mediaUrl: opts.media && typeof opts.media.url === "function" ? function (media, variant) { return opts.media.url(media, variant) || ""; } : null, scale: view.scale });
+        },
+        handle: function () { return editorHandle; }
+      };
+    }
+
     const editorHandle = {
       insertMarkdown: insertMarkdown,
       exportMarkdown: exportMarkdown,
@@ -14986,6 +15131,7 @@
         docProjection.reset();
         closeComponentCard();
         state.doc = reconcileAgentDocument(doc, !!(setOptions && setOptions.source === "agent"));
+        if (samples) samples.bindsToText(state.doc);
         state.policy = computePolicy();
         state.flags = computeFlags(state.profile);
         engine.clear();
@@ -15052,7 +15198,11 @@
         opts.resolveScope = scope || null;
         if (!quiet && !state.destroyed) { docProjection.commitNow("scope"); preserveCanvasScrollForRender(); renderCanvas(); }
       },
-      activeSidePanel: function () { return state.activeInspTab; }
+      activeSidePanel: function () { return state.activeInspTab; },
+      /** The widgets that can be added, after the host made or read new ones. */
+      setCatalogWidgets: function (widgets) { opts.catalog = Object.assign({}, opts.catalog, { widgets: widgets }); },
+      /** The settings tray and full view (opts.settingsTray); null without them. */
+      tray: function () { return tray; }
     };
 
     // ---- init --------------------------------------------------------------------------------------------
@@ -15060,6 +15210,7 @@
     // Repair previously saved Doc/agent-generated region scaffolds as they are
     // opened, without rewriting custom visual page geometry.
     state.doc = reconcileAgentDocument(state.doc, false);
+    if (samples) samples.bindsToText(state.doc);
     state.policy = computePolicy();
     const requestedProfile = PROFILE_FLAGS[opts.profile] ? opts.profile : (state.policy.base_profile && PROFILE_FLAGS[state.policy.base_profile] ? state.policy.base_profile : "document");
     state.baseProfile = requestedProfile;
@@ -15067,6 +15218,14 @@
     state.flags = computeFlags(requestedProfile);
     if (modesAvailable().indexOf(state.mode) === -1) state.mode = modesAvailable()[0] || "visual";
     buildChrome();
+    if (trayOn) tray = root.FMDocWidgetTray.create(trayEditor());
+    if (samples) stopSamples = samples.onChange(function () {
+      if (state.destroyed) return;
+      if (state.textEditing) commitTextEdit();
+      docProjection.commitNow("samples");
+      preserveCanvasScrollForRender();
+      renderCanvas();
+    });
     rebuildNodeIndex();
     applyProfile(requestedProfile);
     if (state.mode === "doc") ensureDocumentBodyFrame();

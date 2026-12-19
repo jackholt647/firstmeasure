@@ -1,11 +1,12 @@
 /* public/libraries/apps/documents/template-editor.js
  * A document template being edited (docs/architecture/document-templates.md): the document in the document editor's
- * open layout (FMDocEditor `shell: 'open'`) and its panel (Setup, Data & behavior) beside it. The same pieces
+ * open layout (FMDocEditor `shell: 'open'`), filled with a sample job, and one settings tray beside it, opened by
+ * clicking an item (doc-editor/widget-tray.js). The same pieces
  * are the Template Studio's template page and the assistant's template widgets (platform-widgets/template-widgets.js).
  *
  *   FirstMateTemplateEditor.store(orgId, templateId)   one per template and page, counted; release() when done
- *   .mountEditor(root, { orgId, templateId, panel, tabs, tab, start })  the document, with its panel unless panel:false
- *   .mountPanel(root, { orgId, templateId, tabs, tab })                 the panel's tabs alone
+ *   .mountEditor(root, { orgId, templateId, panel, start })  the document, with its settings tray unless panel:false
+ *   .mountPanel(root, { orgId, templateId })                 the template's own settings alone
  *   .mountHeader(root, store, { start })                                name, save state, Save draft, Publish
  *
  * Everything open on one template shares its store, so an edit in the document and one in the panel are one draft. The
@@ -170,54 +171,6 @@
     };
   }
 
-  // ------------------------------------------------------- sample data kit
-  // Realistic stand-in entities so designers preview bindings the way a real
-  // issued document will resolve them (contract §5: sample-data panel).
-  const SAMPLE_PROJECT = { id: 'proj_sample', name: 'Jordan Residence Re-roof', customer_name: 'Jordan Customer', address: '123 Main Street, Springfield', status: 'sold' };
-  const SAMPLE_CUSTOMER = { id: 'cust_sample', name: 'Jordan Customer', first_name: 'Jordan', last_name: 'Customer', email: 'jordan@example.com', phone: '(555) 010-1234' };
-  const SAMPLE_SCOPE_ITEMS = [
-    { id: 'li_1', name: 'Tear-off & disposal', description: (globalThis.PlatformLanguage?.text("documents","m_dff268d8985ff8","Remove existing roofing to the deck") ?? "Remove existing roofing to the deck"), quantity: 24, unit: 'sq', unit_price_cents: 9500, amount_cents: 228000, included: false, optional: false, selected: true, depth: 0 },
-    { id: 'li_2', name: 'Architectural shingles', description: (globalThis.PlatformLanguage?.text("documents","m_436965508556bc","GAF Timberline HDZ, weathered wood") ?? "GAF Timberline HDZ, weathered wood"), quantity: 24, unit: 'sq', unit_price_cents: 32500, amount_cents: 780000, included: false, optional: false, selected: true, depth: 0 },
-    { id: 'li_3', name: 'Ice & water shield', description: (globalThis.PlatformLanguage?.text("documents","m_01cc25c626b9d1","Eaves and valleys") ?? "Eaves and valleys"), quantity: 1, unit: 'ea', unit_price_cents: 0, amount_cents: 0, included: true, optional: false, selected: true, depth: 1 },
-    { id: 'li_4', name: 'Ridge vent upgrade', description: '', quantity: 1, unit: 'ea', unit_price_cents: 45000, amount_cents: 45000, included: false, optional: true, selected: true, depth: 0 }
-  ];
-
-  function sampleParamsForDefs(defs){
-    const out = {};
-    Object.entries(objectValue(defs)).forEach(([key, rawDef]) => {
-      const def = objectValue(rawDef);
-      const type = cleanText(def.type).toLowerCase();
-      if (def.default !== undefined) { out[key] = clone(def.default); return; }
-      if (key === 'scope_items' || type === 'pricebook_line' || (type === 'list' && cleanText(objectValue(def.items).type).toLowerCase() === 'pricebook_line')) {
-        out[key] = clone(SAMPLE_SCOPE_ITEMS);
-        return;
-      }
-      switch (type) {
-        case 'currency': out[key] = 1053000; break;
-        case 'number': out[key] = 24; break;
-        case 'percent': out[key] = 7.5; break;
-        case 'boolean': out[key] = true; break;
-        case 'date': out[key] = new Date().toISOString().slice(0, 10); break;
-        case 'datetime': out[key] = new Date().toISOString(); break;
-        case 'email': out[key] = 'jordan@example.com'; break;
-        case 'phone': out[key] = '(555) 010-1234'; break;
-        case 'address': out[key] = { line1: '123 Main Street', city: 'Springfield', state: 'OH', postal_code: '45501' }; break;
-        case 'entity': out[key] = cleanText(def.entity).toLowerCase() === 'project' ? clone(SAMPLE_PROJECT) : clone(SAMPLE_CUSTOMER); break;
-        case 'measurements': out[key] = { totalSquares: 24, ridgeLf: 86, valleyLf: 42, eaveLf: 130 }; break;
-        case 'payment_schedule': out[key] = [
-          { label: (globalThis.PlatformLanguage?.text("documents","m_894309a0cbf8a4","Deposit") ?? "Deposit"), amount_cents: 250000, due: 'on_acceptance' },
-          { label: (globalThis.PlatformLanguage?.text("documents","m_4c3d3abe22cc64","Balance") ?? "Balance"), amount_cents: 803000, due: 'on_completion' }
-        ]; break;
-        case 'media': out[key] = null; break;
-        case 'list': case 'multi_select': out[key] = []; break;
-        case 'object': out[key] = {}; break;
-        case 'text': out[key] = 'Sample paragraph text so bound copy previews realistically.'; break;
-        default: out[key] = 'Sample text'; break;
-      }
-    });
-    return out;
-  }
-
   // Edit-policy rails carried by the template definition (spec §9.3).
   const PROFILE_OPTIONS = ['inline', 'fill', 'document', 'designer'];
   function normalizeEditPolicy(policy){
@@ -285,14 +238,10 @@
     }).catch((error) => { fieldHost.textContent = errorMessage(error, 'Tags could not load.'); });
   }
 
-  function sampleScope(params){
-    return {
-      params: objectValue(params),
-      outputs: {},
-      project: clone(SAMPLE_PROJECT),
-      customer: clone(SAMPLE_CUSTOMER),
-      org: { id: cleanText(window.__APP?.userOrgId), name: firstText(window.__APP?.orgName, window.Portal?.cfg?.orgName, 'Your Company') }
-    };
+  /** A job to show bindings with, for the older document builder pages (studio.js). */
+  function sampleScope(){
+    const org = { id: cleanText(window.__APP?.userOrgId), name: firstText(window.__APP?.orgName, window.Portal?.cfg?.orgName, 'Your Company') };
+    return window.FMDocWidgetPreviews ? window.FMDocWidgetPreviews.scope({}, org) : { params: {}, outputs: {}, project: {}, customer: {}, org };
   }
 
   // ------------------------------------------------------------------ store
@@ -311,7 +260,7 @@
 
   const STORES = new Map();
   /** The template being edited, shared by everything open on it. Listeners hear why: loaded, remote (the whole
-   *  definition was replaced), sample (the sample data), status (saving, saved, published). */
+   *  definition was replaced), fields (the details it asks for), status (saving, saved, published). */
   function store(orgId, templateId){
     const key = `${orgId}:${templateId}`;
     const known = STORES.get(key);
@@ -322,7 +271,7 @@
     const s = {
       refs: 1, orgId, templateId,
       template: { id: templateId }, catalog: null, departmentContext: null,
-      paramRows: [], outputRows: [], editPolicy: null, sampleParams: null,
+      paramRows: [], outputRows: [], editPolicy: null,
       definition: null, hasDraft: false, revision: 0,
       status: 'loading',            // loading | saved | unsaved | saving | conflict | error | published | unavailable
       error: '',
@@ -336,12 +285,11 @@
         if (caps?.effective_by_key && Object.prototype.hasOwnProperty.call(caps.effective_by_key, capability)) return caps.effective_by_key[capability] === true;
         return objectValue(s.catalog?.capabilities)[capability] === true;
       },
-      /** The type's own params with the template's over them: what the sample data is made from. */
+      /** The type's own params with the template's over them: what an item's data can come from. */
       paramDefs(){
         const type = arrayValue(s.catalog?.types).find((entry) => firstText(entry.id, entry.type) === cleanText(s.template.document_type)) || {};
         return { ...objectValue(type.param_schema), ...defsFromSchemaRows(s.paramRows) };
       },
-      scope(){ const scope = sampleScope(s.sampleParams); scope.org.id = orgId; return scope; },
       addEditor(editor, settle){ editors.set(editor, settle); return () => { if (editors.delete(editor) && s.definition) s.definition = editor.getDocument(); }; },
       /** The template as it stands on this page: the open document with the panel's params, outputs and policy. */
       current(){
@@ -439,7 +387,6 @@
       s.paramRows.splice(0, s.paramRows.length, ...schemaRowsFromDefs(next.params));
       s.outputRows.splice(0, s.outputRows.length, ...schemaRowsFromDefs(next.outputs));
       s.editPolicy = normalizeEditPolicy(next.edit_policy);
-      s.sampleParams = { ...sampleParamsForDefs(s.paramDefs()), ...objectValue(s.sampleParams) };
     }
     function take(result){
       takeRow(result?.template);
@@ -517,253 +464,236 @@
     return s;
   }
 
-  // ------------------------------------------------------------------ panels
-  /** The Setup tab: tags, params, departments, payment schedule, outputs, edit policy, sample data. */
-  function mountSetup(side, state){
-    let destroyed = false;
-    const TEMPLATE_SCHEDULE_DUE_OPTIONS = [
-      { value: 'on_signature', label: (globalThis.PlatformLanguage?.text("documents","m_59188fee8a4092","On signature") ?? "On signature") },
-      { value: 'project_completion', label: (globalThis.PlatformLanguage?.text("documents","m_840d3d973229d1","On completion") ?? "On completion") },
-      { value: 'on_invoice', label: (globalThis.PlatformLanguage?.text("documents","m_7e182460eb9a7a","When invoiced") ?? "When invoiced") },
-      { value: 'on_date', label: (globalThis.PlatformLanguage?.text("documents","m_b05e5c3ce8a9f2","Specific date") ?? "Specific date") }
-    ];
-
-    function templateScheduleParamRow(){
-      return state.paramRows.find((row) => cleanText(row.key) === 'payment_schedule' || cleanText(row.type) === 'payment_schedule') || null;
+  // ------------------------------------------------------------------ settings
+  const REMOVE = () => (globalThis.PlatformLanguage?.htmlText("documents","m_f643f568915438","Remove") ?? "Remove");
+  const DUE_OPTIONS = () => [
+    { value: 'on_signature', label: (globalThis.PlatformLanguage?.text("documents","m_59188fee8a4092","On signature") ?? "On signature") },
+    { value: 'project_completion', label: (globalThis.PlatformLanguage?.text("documents","m_840d3d973229d1","On completion") ?? "On completion") },
+    { value: 'on_invoice', label: (globalThis.PlatformLanguage?.text("documents","m_7e182460eb9a7a","When invoiced") ?? "When invoiced") },
+    { value: 'on_date', label: (globalThis.PlatformLanguage?.text("documents","m_b05e5c3ce8a9f2","Specific date") ?? "Specific date") }
+  ];
+  const scheduleRow = (state) => state.paramRows.find((row) => cleanText(row.key) === 'payment_schedule' || cleanText(row.type) === 'payment_schedule') || null;
+  function defaultPayments(state){
+    return arrayValue(objectValue(scheduleRow(state)?.extra).default).map((entry, index) => {
+      const source = objectValue(entry);
+      const label = firstText(source.label, source.name, index === 0 ? 'Deposit' : 'Payment');
+      return {
+        id: firstText(source.id, `template_schedule_${index + 1}`),
+        label,
+        kind: 'percent',
+        percent: Math.max(0, Number(source.percent ?? (Number(source.percent_bps || 0) / 100)) || 0),
+        payment_kind: firstText(source.payment_kind, /deposit/i.test(label) ? 'deposit' : (/final|balance/i.test(label) ? 'final' : 'progress')),
+        due_rule: firstText(source.due_rule, source.due, index === 0 ? 'on_signature' : 'project_completion')
+      };
+    });
+  }
+  function setDefaultPayments(state, rows){
+    let param = scheduleRow(state);
+    if (!param) {
+      param = { key: 'payment_schedule', type: 'payment_schedule', label: (globalThis.PlatformLanguage?.text("documents","m_efee8a08306ce6","Payment schedule") ?? "Payment schedule"), required: true, extra: {} };
+      state.paramRows.push(param);
     }
+    param.key = 'payment_schedule';
+    param.type = 'payment_schedule';
+    param.extra = { ...objectValue(param.extra), default: clone(rows) };
+    state.touch();
+    state.emit('fields');
+  }
 
-    function normalizedTemplateScheduleDefaults(){
-      const row = templateScheduleParamRow();
-      return arrayValue(objectValue(row?.extra).default).map((entry, index) => {
-        const source = objectValue(entry);
-        const label = firstText(source.label, source.name, index === 0 ? 'Deposit' : 'Payment');
-        return {
-          id: firstText(source.id, `template_schedule_${index + 1}`),
-          label,
-          kind: 'percent',
-          percent: Math.max(0, Number(source.percent ?? (Number(source.percent_bps || 0) / 100)) || 0),
-          payment_kind: firstText(source.payment_kind, /deposit/i.test(label) ? 'deposit' : (/final|balance/i.test(label) ? 'final' : 'progress')),
-          due_rule: firstText(source.due_rule, source.due, index === 0 ? 'on_signature' : 'project_completion')
-        };
-      });
-    }
-
-    function setTemplateScheduleDefaults(rows){
-      let param = templateScheduleParamRow();
-      if (!param) {
-        param = { key: 'payment_schedule', type: 'payment_schedule', label: (globalThis.PlatformLanguage?.text("documents","m_efee8a08306ce6","Payment schedule") ?? "Payment schedule"), required: true, extra: {} };
-        state.paramRows.push(param);
-      }
-      param.key = 'payment_schedule';
-      param.type = 'payment_schedule';
-      param.extra = { ...objectValue(param.extra), default: clone(rows) };
-      state.sampleParams = { ...objectValue(state.sampleParams), payment_schedule: clone(rows) };
-      state.touch();
-    }
-
-    function templateScheduleDefaultsHtml(){
-      const param = templateScheduleParamRow();
-      const rows = normalizedTemplateScheduleDefaults();
-      const percentTotal = rows.reduce((sum, row) => sum + Number(row.percent || 0), 0);
-      return `
-        <p class="fmdx-section-label">${(globalThis.PlatformLanguage?.htmlText("documents","m_99e59c09f40339","Payment schedule defaults") ?? "Payment schedule defaults")}</p>
-        <p class="fmdx-data-hint">${(globalThis.PlatformLanguage?.htmlText("documents","m_09f013bfbb44c0","These percentage milestones are copied into every document created from this template and resolved against that document's contract total.") ?? "These percentage milestones are copied into every document created from this template and resolved against that document's contract total.")}</p>
-        <div class="fmdx-rich-card" data-template-schedule>
-          ${String(rows.length ? `<div class="fmdx-sched-rows">
-            ${rows.map((row, index) => `<div class="fmdx-sched-row" data-template-schedule-row="${index}">
-              <input type="text" data-template-schedule-label value="${esc(row.label)}" placeholder="${(globalThis.PlatformLanguage?.htmlText("documents","m_35f2a632435630","Milestone") ?? "Milestone")}">
-              <span style="display:flex;align-items:center;gap:4px"><input type="number" data-template-schedule-percent min="0" max="100" step="0.5" value="${esc(row.percent)}"><b>%</b></span>
-              <select data-template-schedule-due>${TEMPLATE_SCHEDULE_DUE_OPTIONS.map((option) => `<option value="${esc(option.value)}" ${row.due_rule === option.value ? 'selected' : ''}>${esc(option.label)}</option>`).join('')}</select>
-              <button type="button" class="fmdx-icon-btn" data-template-schedule-remove title="${(globalThis.PlatformLanguage?.htmlText("documents","m_f643f568915438","Remove") ?? "Remove")}"><i class="fas fa-trash"></i></button>
-            </div>`).join('')}
-          </div>
-          <p class="fmdx-data-hint" style="${Math.abs(percentTotal - 100) > 0.001 ? 'color:#b42318' : ''}">${((v2,v3) => globalThis.PlatformLanguage?.htmlText("documents","m_5fefe65ff8c93c",`${v2}% scheduled${v3}`,{v2,v3}) ?? `${v2}% scheduled${v3}`)(percentTotal,Math.abs(percentTotal - 100) > 0.001 ? ' — percentages should total 100%' : ' — ready')}</p>`
-          : `<p class="fmdx-data-hint">${param ? 'No default schedule is defined, so new documents receive an empty schedule.' : 'This template has no payment schedule param yet.'}</p>`)}
-          <div class="fmdx-rich-actions">
-            <button type="button" class="fmdx-btn ghost tiny" data-template-schedule-add><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_00a6dac3bb30c9"," Add milestone") ?? " Add milestone")}</button>
-            <button type="button" class="fmdx-btn ghost tiny" data-template-schedule-preset><i class="fas fa-wand-magic-sparkles"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_e718d425696681"," 30% deposit / 70% completion") ?? " 30% deposit / 70% completion")}</button>
-          </div>
+  /** The payments a document made from this template starts with: part of the payment schedule's own tray. */
+  function mountDefaultPayments(host, state){
+    const draw = () => {
+      const rows = defaultPayments(state);
+      const total = rows.reduce((sum, row) => sum + Number(row.percent || 0), 0);
+      host.innerHTML = `
+        <div class="fmte-pays">${rows.map((row, index) => `<div class="fmte-pay" data-pay="${index}">
+          <input type="text" data-pay-label value="${esc(row.label)}" aria-label="${esc(lt('tray_pay_name', 'Payment name'))}">
+          <span class="fmte-pct"><input type="number" data-pay-percent min="0" max="100" step="0.5" value="${esc(row.percent)}" aria-label="${esc(lt('tray_pay_percent', 'Percent'))}">%</span>
+          <button type="button" class="fmte-x" data-pay-remove title="${REMOVE()}" aria-label="${REMOVE()}"><i class="fas fa-xmark"></i></button>
+          <select data-pay-due aria-label="${esc(lt('tray_pay_due', 'When it is due'))}">${DUE_OPTIONS().map((option) => `<option value="${option.value}" ${row.due_rule === option.value ? 'selected' : ''}>${esc(option.label)}</option>`).join('')}</select>
+        </div>`).join('')}</div>
+        ${rows.length && Math.abs(total - 100) > 0.001 ? `<p class="fmte-warn">${esc(lt('tray_pay_total', 'These add up to {total}%. They should add up to 100%.', { total: Math.round(total * 100) / 100 }))}</p>` : ''}
+        ${rows.length ? '' : `<p class="fmde-tray-note" style="margin-bottom:10px">${esc(lt('tray_pay_none', 'None yet. A new document starts without payments.'))}</p>`}
+        <div class="fmte-row">
+          <button type="button" class="fmde-tray-btn" data-pay-add><i class="fas fa-plus"></i>${esc(lt('tray_pay_add', 'Add a payment'))}</button>
+          ${rows.length ? '' : `<button type="button" class="fmde-tray-btn" data-pay-preset>${esc(lt('tray_pay_preset', '30% deposit, 70% at the end'))}</button>`}
         </div>`;
-    }
-
-    function bindTemplateScheduleDefaults(side){
-      const rows = normalizedTemplateScheduleDefaults();
-      side.querySelectorAll('[data-template-schedule-row]').forEach((rowEl) => {
-        const index = Number(rowEl.dataset.templateScheduleRow);
-        const commit = () => { setTemplateScheduleDefaults(rows); renderSchemaPanel(); };
-        rowEl.querySelector('[data-template-schedule-label]')?.addEventListener('change', (event) => {
-          rows[index].label = cleanText(event.target.value) || rows[index].label;
-          rows[index].payment_kind = /deposit/i.test(rows[index].label) ? 'deposit' : (/final|balance/i.test(rows[index].label) ? 'final' : 'progress');
+      const commit = () => { setDefaultPayments(state, rows); draw(); };
+      host.querySelectorAll('[data-pay]').forEach((row) => {
+        const at = Number(row.dataset.pay);
+        row.querySelector('[data-pay-label]').addEventListener('change', (event) => {
+          rows[at].label = cleanText(event.target.value) || rows[at].label;
+          rows[at].payment_kind = /deposit/i.test(rows[at].label) ? 'deposit' : (/final|balance/i.test(rows[at].label) ? 'final' : 'progress');
           commit();
         });
-        rowEl.querySelector('[data-template-schedule-percent]')?.addEventListener('change', (event) => { rows[index].percent = Math.max(0, Number(event.target.value) || 0); commit(); });
-        rowEl.querySelector('[data-template-schedule-due]')?.addEventListener('change', (event) => { rows[index].due_rule = cleanText(event.target.value); commit(); });
-        rowEl.querySelector('[data-template-schedule-remove]')?.addEventListener('click', () => { rows.splice(index, 1); commit(); });
+        row.querySelector('[data-pay-percent]').addEventListener('change', (event) => { rows[at].percent = Math.max(0, Number(event.target.value) || 0); commit(); });
+        row.querySelector('[data-pay-due]').addEventListener('change', (event) => { rows[at].due_rule = cleanText(event.target.value); commit(); });
+        row.querySelector('[data-pay-remove]').addEventListener('click', () => { rows.splice(at, 1); commit(); });
       });
-      side.querySelector('[data-template-schedule-add]')?.addEventListener('click', () => {
-        rows.push({ id: `template_schedule_${rows.length + 1}`, label: rows.length ? 'Payment' : 'Deposit', kind: 'percent', percent: 0, payment_kind: rows.length ? 'progress' : 'deposit', due_rule: rows.length ? 'project_completion' : 'on_signature' });
-        setTemplateScheduleDefaults(rows);
-        renderSchemaPanel();
+      host.querySelector('[data-pay-add]').addEventListener('click', () => {
+        rows.push({ id: `template_schedule_${Date.now().toString(36)}`, label: rows.length ? lt('tray_pay_payment', 'Payment') : lt('tray_pay_deposit', 'Deposit'), kind: 'percent', percent: Math.max(0, 100 - total), payment_kind: rows.length ? 'progress' : 'deposit', due_rule: rows.length ? 'project_completion' : 'on_signature' });
+        commit();
       });
-      side.querySelector('[data-template-schedule-preset]')?.addEventListener('click', () => {
-        setTemplateScheduleDefaults([
-          { id: 'deposit', label: (globalThis.PlatformLanguage?.text("documents","m_894309a0cbf8a4","Deposit") ?? "Deposit"), kind: 'percent', percent: 30, payment_kind: 'deposit', due_rule: 'on_signature' },
-          { id: 'final', label: (globalThis.PlatformLanguage?.text("documents","m_eb3b751277fbeb","Final payment") ?? "Final payment"), kind: 'percent', percent: 70, payment_kind: 'final', due_rule: 'project_completion' }
-        ]);
-        renderSchemaPanel();
+      host.querySelector('[data-pay-preset]')?.addEventListener('click', () => {
+        rows.push({ id: 'deposit', label: (globalThis.PlatformLanguage?.text("documents","m_894309a0cbf8a4","Deposit") ?? "Deposit"), kind: 'percent', percent: 30, payment_kind: 'deposit', due_rule: 'on_signature' },
+          { id: 'final', label: (globalThis.PlatformLanguage?.text("documents","m_eb3b751277fbeb","Final payment") ?? "Final payment"), kind: 'percent', percent: 70, payment_kind: 'final', due_rule: 'project_completion' });
+        commit();
       });
+    };
+    draw();
+  }
+
+  const TYPE_WORDS = () => ({
+    string: lt('field_type_string', 'Short text'), text: lt('field_type_text', 'Long text'), number: lt('field_type_number', 'Number'), currency: lt('field_type_currency', 'Money'), percent: lt('field_type_percent', 'Percent'),
+    date: lt('field_type_date', 'Date'), datetime: lt('field_type_datetime', 'Date and time'), boolean: lt('field_type_boolean', 'Yes or no'), email: lt('field_type_email', 'Email'), phone: lt('field_type_phone', 'Phone'), address: lt('field_type_address', 'Address'),
+    select: lt('field_type_select', 'One choice'), multi_select: lt('field_type_multi_select', 'Several choices'), media: lt('field_type_media', 'Photo'), list: lt('field_type_list', 'List'), object: lt('field_type_object', 'Group of details'), entity: lt('field_type_entity', 'Project or customer'),
+    pricebook_line: lt('field_type_pricebook_line', 'Price book lines'), measurements: lt('field_type_measurements', 'Measurements'), payment_schedule: lt('field_type_payment_schedule', 'Payments'),
+    signature: lt('field_type_signature', 'Signature'), payment: lt('field_type_payment', 'Payment'), form_values: lt('field_type_form_values', 'Form answers'), value: lt('field_type_value', 'Value')
+  });
+  function freeKey(rows, label){
+    const base = cleanText(label).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').replace(/^(\d)/, '_$1') || 'detail';
+    let key = base, at = 2;
+    while (rows.some((row) => row.key === key)) key = `${base}_${at++}`;
+    return key;
+  }
+
+  /** The settings of the template itself: tags, departments, who may change what, and the details a document asks for.
+   *  What an item needs is in the item's own tray. openPage shows the template's calculations as a page of their own. */
+  function mountSettings(side, state, { openPage } = {}){
+    let destroyed = false;
+    if (!state.editPolicy) state.editPolicy = normalizeEditPolicy(null);
+    const open = new Set();
+    const PROFILES = () => ({ inline: lt('policy_inline', 'Nothing'), fill: lt('policy_fill', 'Only fill in the blanks'), document: lt('policy_document', 'The words and items'), designer: lt('policy_designer', 'Everything, with the layout') });
+
+    function fieldsHtml(rows, kind){
+      const words = TYPE_WORDS(), types = kind === 'outputs' ? OUTPUT_TYPES() : PARAM_TYPES();
+      const off = (type) => (type === 'signature' && !state.can('documents.esign')) || ((type === 'payment' || type === 'payment_schedule') && !state.can('documents.payments'));
+      return `<div class="fmte-fields">${rows.map((row, index) => `<div class="fmte-fieldrow" data-field-row="${index}">
+          <input type="text" data-field-label value="${esc(row.label)}" placeholder="${esc(row.key.replace(/_cents$/, '').replace(/_/g, ' ') || lt('field_name', 'Name'))}" aria-label="${esc(lt('field_name', 'Name'))}">
+          <select data-field-type aria-label="${esc(lt('field_kind', 'Kind'))}">${types.map((type) => `<option value="${esc(type)}" ${row.type === type ? 'selected' : ''} ${off(type) ? 'disabled' : ''}>${esc(words[type] || type)}</option>`).join('')}</select>
+          <button type="button" class="fmte-x" data-field-remove title="${REMOVE()}" aria-label="${REMOVE()}"><i class="fas fa-xmark"></i></button>
+          <label class="fmte-key"><span>${esc(lt('field_key', 'Used as'))}</span><input type="text" data-field-key value="${esc(row.key)}" spellcheck="false"></label>
+          <label class="fmte-need"><input type="checkbox" data-field-required ${row.required ? 'checked' : ''}>${esc(lt('field_required', 'Required'))}</label>
+        </div>`).join('')}</div>
+        <button type="button" class="fmde-tray-btn" data-field-add><i class="fas fa-plus"></i>${esc(kind === 'outputs' ? lt('field_add_output', 'Add something it collects') : lt('field_add', 'Add a detail'))}</button>`;
     }
-    function schemaTableHtml(rows, kind){
-      const types = kind === 'outputs' ? OUTPUT_TYPES() : PARAM_TYPES();
-      const typeDisabled = (type) => (type === 'signature' && !state.can('documents.esign')) || ((type === 'payment' || type === 'payment_schedule') && !state.can('documents.payments'));
-      return `
-        <table class="fmdx-schema-table">
-          <thead><tr><th>${(globalThis.PlatformLanguage?.htmlText("documents","m_76608e0c91e510","Key") ?? "Key")}</th><th>${(globalThis.PlatformLanguage?.htmlText("documents","m_2e88df13ca7101","Type") ?? "Type")}</th><th>${(globalThis.PlatformLanguage?.htmlText("documents","m_9fd79f4276d659","Label") ?? "Label")}</th><th title="${(globalThis.PlatformLanguage?.htmlText("documents","m_db97f048cd99aa","Required") ?? "Required")}">${(globalThis.PlatformLanguage?.htmlText("documents","m_3bea324566aaf7","Req") ?? "Req")}</th><th></th></tr></thead>
-          <tbody>
-            ${String(rows.map((row, index) => `
-              <tr data-schema-row="${index}">
-                <td style="width:30%"><input type="text" data-schema-key value="${esc(row.key)}" placeholder="${(globalThis.PlatformLanguage?.htmlText("documents","m_6d35930a509b39","key") ?? "key")}"></td>
-                <td style="width:26%"><select data-schema-type>${types.map((t) => `<option value="${esc(t)}" ${row.type === t ? 'selected' : ''} ${typeDisabled(t) ? 'disabled' : ''}>${esc(t)}${typeDisabled(t) ? ' (disabled)' : ''}</option>`).join('')}</select></td>
-                <td><input type="text" data-schema-label value="${esc(row.label)}" placeholder="${(globalThis.PlatformLanguage?.htmlText("documents","m_9fd79f4276d659","Label") ?? "Label")}"></td>
-                <td style="width:34px;text-align:center"><input type="checkbox" data-schema-required ${row.required ? 'checked' : ''}></td>
-                <td style="width:30px"><button type="button" class="fmdx-icon-btn danger" data-schema-remove title="${(globalThis.PlatformLanguage?.htmlText("documents","m_f643f568915438","Remove") ?? "Remove")}" style="width:24px;height:24px;font-size:9px"><i class="fas fa-xmark"></i></button></td>
-              </tr>`).join(''))}
-            ${String(rows.length ? '' : `<tr><td colspan="5" style="text-align:center;color:#98a2b3;font-weight:850;padding:12px">${((v0) => globalThis.PlatformLanguage?.htmlText("documents","m_2916afbfb15e22",`No ${v0} defined`,{v0}) ?? `No ${v0} defined`)(kind)}</td></tr>`)}
-          </tbody>
-        </table>
-        <button type="button" class="fmdx-btn" data-schema-add style="align-self:flex-start;min-height:30px;font-size:10.5px"><i class="fas fa-plus"></i>${((v2) => globalThis.PlatformLanguage?.htmlText("documents","m_1c6236376deabc",` Add ${v2}`,{v2}) ?? ` Add ${v2}`)(kind === 'outputs' ? 'output' : 'param')}</button>`;
-    }
-
-    function renderSchemaPanel(){
-      if (destroyed) return;
-      if (!state.editPolicy) state.editPolicy = normalizeEditPolicy(null);
-      const policy = state.editPolicy;
-      const widgets = arrayValue(state.catalog?.widgets);
-      const profileOptions = (selected) => PROFILE_OPTIONS.map((p) => `<option value="${esc(p)}" ${selected === p ? 'selected' : ''}>${esc(p)}</option>`).join('');
-      side.innerHTML = `
-        <div class="fmdx-data-head">
-          <strong><i class="fas fa-sliders"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_0dd25c7f3e2f90"," Template setup") ?? " Template setup")}</strong>
-        </div>
-        <div class="fmdx-data-body">
-          <div data-schema-tags></div>
-          <p class="fmdx-data-hint">${(globalThis.PlatformLanguage?.htmlText("documents","m_40cc89e053e04d","Params are the data a document asks for when it’s issued — they drive bound text and widgets. Outputs are what it produces: signatures, payments, form values.") ?? "Params are the data a document asks for when it’s issued — they drive bound text and widgets. Outputs are what it produces: signatures, payments, form values.")}</p>
-          <p class="fmdx-section-label">${(globalThis.PlatformLanguage?.htmlText("documents","m_c1ae131a4dce26","Params") ?? "Params")}</p>
-          <div data-schema-params style="display:flex;flex-direction:column;gap:8px"></div>
-          ${state.departmentContext?.show_selector ? `<p class="fmdx-section-label">${esc(state.departmentContext.departments_label || 'Departments')}</p><p class="fmdx-data-hint">Choose where this template is suggested. Leave all unchecked for shared use.</p>${arrayValue(state.departmentContext.departments).map(d => `<label class="fmdx-check"><input type="checkbox" data-template-department-id="${esc(d.id)}" ${arrayValue(state.template?.department_ids).includes(d.id) ? 'checked' : ''}> ${esc(d.label)}</label>`).join('')}<label class="fmdx-check"><input type="checkbox" data-template-department-restricted ${state.template?.department_access === 'restricted' ? 'checked' : ''}> Restrict access to these ${esc((state.departmentContext.departments_label || 'departments').toLowerCase())}</label>` : ''}
-
-          ${String(templateScheduleDefaultsHtml())}
-          <p class="fmdx-section-label">${(globalThis.PlatformLanguage?.htmlText("documents","m_2fba86d9405c0d","Outputs") ?? "Outputs")}</p>
-          <div data-schema-outputs style="display:flex;flex-direction:column;gap:8px"></div>
-
-          <p class="fmdx-section-label">${(globalThis.PlatformLanguage?.htmlText("documents","m_a1006c93fe3cbe","Edit policy") ?? "Edit policy")}</p>
-          <p class="fmdx-data-hint">${(globalThis.PlatformLanguage?.htmlText("documents","m_7d6bfc0f2725e2","What downstream editors may touch when a document is issued from this template. The policy travels with the template.") ?? "What downstream editors may touch when a document is issued from this template. The policy travels with the template.")}</p>
-          <div class="fmdx-form-grid" style="grid-template-columns:1fr 1fr">
-            <label class="fmdx-field"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_dbc7ded34a0363","Base profile") ?? "Base profile")}</span><select data-policy-base>${String(profileOptions(policy.base_profile))}</select></label>
-            <label class="fmdx-field"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_97b8ded915cbaa","Max profile (unlock)") ?? "Max profile (unlock)")}</span><select data-policy-max>${String(profileOptions(policy.max_profile))}</select></label>
-          </div>
-          <label class="fmdx-check"><input type="checkbox" data-policy-unlock ${String(policy.unlock.allowed ? 'checked' : '')}>${(globalThis.PlatformLanguage?.htmlText("documents","m_c5050a2ff26fd7"," Allow unlocking up to the max profile") ?? " Allow unlocking up to the max profile")}</label>
-          <label class="fmdx-check"><input type="checkbox" data-policy-pages ${String(policy.features.page_manage ? 'checked' : '')}>${(globalThis.PlatformLanguage?.htmlText("documents","m_f88ecce01514b2"," Allow adding / removing pages") ?? " Allow adding / removing pages")}</label>
-          <div>
-            <p class="fmdx-data-hint" style="margin-bottom:6px">${(globalThis.PlatformLanguage?.htmlText("documents","m_e87692862927f0","Insertable widgets (none checked = all allowed):") ?? "Insertable widgets (none checked = all allowed):")}</p>
-            <div style="display:flex;flex-direction:column;gap:4px;max-height:150px;overflow:auto;border:1px solid #eef0f6;border-radius:10px;padding:8px">
-              ${String(widgets.length ? widgets.map((widget) => {
-                const id = firstText(widget.id, widget.widget_id);
-                return `<label class="fmdx-check" style="min-height:0"><input type="checkbox" data-policy-widget="${esc(id)}" ${policy.features.widget_insert.includes(id) ? 'checked' : ''}> ${esc(firstText(widget.title, id))}</label>`;
-              }).join('') : `<span class="fmdx-data-hint">${(globalThis.PlatformLanguage?.htmlText("documents","m_be16c4e5e5045b","Widget catalog unavailable.") ?? "Widget catalog unavailable.")}</span>`)}
-            </div>
-          </div>
-
-          <p class="fmdx-section-label">${(globalThis.PlatformLanguage?.htmlText("documents","m_456f2a38f6360b","Sample data") ?? "Sample data")}</p>
-          <p class="fmdx-data-hint">${(globalThis.PlatformLanguage?.htmlText("documents","m_36ffd77f66c8b6","Feeds the canvas’ binding previews (") ?? "Feeds the canvas’ binding previews (")}<code>${(globalThis.PlatformLanguage?.htmlText("documents","m_5cf416ec8739f9","params.*") ?? "params.*")}</code>, <code>${(globalThis.PlatformLanguage?.htmlText("documents","m_f9efec060a8721","customer.*") ?? "customer.*")}</code>${(globalThis.PlatformLanguage?.htmlText("documents","m_46cf5e3f679f8c",") so the design reads like a real issued document.") ?? ") so the design reads like a real issued document.")}</p>
-          <textarea data-sample-json spellcheck="false" style="width:100%;min-height:140px;border:1px solid #d4d9e6;border-radius:10px;padding:9px 11px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;font-weight:600;line-height:1.5;color:#111827;background:#fbfcfe">${String(esc(JSON.stringify(objectValue(state.sampleParams), null, 2)))}</textarea>
-          <div style="display:flex;gap:7px;flex-wrap:wrap">
-            <button type="button" class="fmdx-btn" data-sample-regen style="min-height:30px;font-size:10.5px"><i class="fas fa-rotate"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_8f6f92ef00448a"," Regenerate from schema") ?? " Regenerate from schema")}</button>
-            <button type="button" class="fmdx-btn" data-sample-apply style="min-height:30px;font-size:10.5px"><i class="fas fa-eye"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_d8c6b198f1978f"," Apply to preview") ?? " Apply to preview")}</button>
-          </div>
-        </div>
-        <div class="fmdx-data-foot">
-          <button type="button" class="fmdx-btn primary" data-schema-apply><i class="fas fa-check"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_068dadf3cb9dc7"," Apply to draft") ?? " Apply to draft")}</button>
-        </div>`;
-      mountAssetTagField(side.querySelector('[data-schema-tags]'), state.orgId, state.template, 'templates');
-      side.querySelector('[data-schema-apply]')?.addEventListener('click', () => {
-        state.touch();
-        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_7e6c5a0aac03f9","Schema and policy staged. Save the draft to persist them.") ?? "Schema and policy staged. Save the draft to persist them."), true);
-      });
-      // Edit-policy wiring — mutate state.editPolicy live; written into the
-      // definition by currentTemplateDefinition() on save/publish.
-      const markPolicyDirty = () => { state.touch(); };
-      side.querySelector('[data-policy-base]')?.addEventListener('change', (e) => { state.editPolicy.base_profile = e.target.value; markPolicyDirty(); });
-      side.querySelectorAll('[data-template-department-id], [data-template-department-restricted]').forEach(input => input.addEventListener('change', () => {
-        state.template.department_ids = [...side.querySelectorAll('[data-template-department-id]:checked')].map(el => el.dataset.templateDepartmentId);
-        state.template.department_access = side.querySelector('[data-template-department-restricted]')?.checked ? 'restricted' : 'shared';
-        markPolicyDirty();
-      }));
-      side.querySelector('[data-policy-max]')?.addEventListener('change', (e) => { state.editPolicy.max_profile = e.target.value; markPolicyDirty(); });
-      side.querySelector('[data-policy-unlock]')?.addEventListener('change', (e) => { state.editPolicy.unlock.allowed = e.target.checked; markPolicyDirty(); });
-      side.querySelector('[data-policy-pages]')?.addEventListener('change', (e) => { state.editPolicy.features.page_manage = e.target.checked; markPolicyDirty(); });
-      side.querySelectorAll('[data-policy-widget]').forEach((input) => input.addEventListener('change', () => {
-        state.editPolicy.features.widget_insert = [...side.querySelectorAll('[data-policy-widget]')]
-          .filter((el) => el.checked)
-          .map((el) => el.dataset.policyWidget);
-        markPolicyDirty();
-      }));
-      // Sample-data wiring.
-      side.querySelector('[data-sample-regen]')?.addEventListener('click', () => {
-        state.sampleParams = sampleParamsForDefs(state.paramDefs());
-        const textarea = side.querySelector('[data-sample-json]');
-        if (textarea) textarea.value = JSON.stringify(state.sampleParams, null, 2);
-      });
-      side.querySelector('[data-sample-apply]')?.addEventListener('click', () => {
-        const textarea = side.querySelector('[data-sample-json]');
-        try {
-          state.sampleParams = objectValue(JSON.parse(textarea?.value || '{}'));
-        } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_0bb82cab8bc2af","Sample data is not valid JSON.") ?? "Sample data is not valid JSON."), false);
-          return;
-        }
-        state.emit('sample');
-        showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","m_0c14de7824f7ed","Preview refreshed with your sample data.") ?? "Preview refreshed with your sample data."), true);
-      });
-      mountSchemaTable(side.querySelector('[data-schema-params]'), state.paramRows, 'params');
-      mountSchemaTable(side.querySelector('[data-schema-outputs]'), state.outputRows, 'outputs');
-      bindTemplateScheduleDefaults(side);
-    }
-
-    function mountSchemaTable(holder, rows, kind){
-      if (!holder) return;
-      function draw(){
-        holder.innerHTML = schemaTableHtml(rows, kind);
-        holder.querySelectorAll('[data-schema-row]').forEach((tr) => {
-          const index = Number(tr.dataset.schemaRow);
-          tr.querySelector('[data-schema-key]')?.addEventListener('change', (e) => { rows[index].key = e.target.value; });
-          tr.querySelector('[data-schema-type]')?.addEventListener('change', (e) => {
-            rows[index].type = e.target.value;
-            if (kind === 'params') renderSchemaPanel();
+    function bindFields(holder, rows, kind){
+      const draw = () => {
+        holder.innerHTML = fieldsHtml(rows, kind);
+        const changed = () => { state.touch(); state.emit('fields'); };
+        holder.querySelectorAll('[data-field-row]').forEach((row) => {
+          const at = Number(row.dataset.fieldRow);
+          row.querySelector('[data-field-label]').addEventListener('change', (event) => {
+            rows[at].label = cleanText(event.target.value);
+            if (!rows[at].key) { rows[at].key = freeKey(rows, rows[at].label); row.querySelector('[data-field-key]').value = rows[at].key; }
+            changed();
           });
-          tr.querySelector('[data-schema-label]')?.addEventListener('change', (e) => { rows[index].label = e.target.value; });
-          tr.querySelector('[data-schema-required]')?.addEventListener('change', (e) => { rows[index].required = e.target.checked; });
-          tr.querySelector('[data-schema-remove]')?.addEventListener('click', () => { rows.splice(index, 1); draw(); });
+          row.querySelector('[data-field-key]').addEventListener('change', (event) => { rows[at].key = cleanText(event.target.value).replace(/[^a-zA-Z0-9_]/g, '_'); changed(); });
+          row.querySelector('[data-field-type]').addEventListener('change', (event) => { rows[at].type = event.target.value; changed(); });
+          row.querySelector('[data-field-required]').addEventListener('change', (event) => { rows[at].required = event.target.checked; changed(); });
+          row.querySelector('[data-field-remove]').addEventListener('click', () => { rows.splice(at, 1); draw(); changed(); });
         });
-        holder.querySelector('[data-schema-add]')?.addEventListener('click', () => {
-          const outputDefault = state.can('documents.esign') ? 'signature' : state.can('documents.payments') ? 'payment' : 'value';
-          rows.push({ key: '', type: kind === 'outputs' ? outputDefault : 'string', label: '', required: false, extra: {} });
+        holder.querySelector('[data-field-add]').addEventListener('click', () => {
+          rows.push({ key: '', type: kind === 'outputs' ? (state.can('documents.esign') ? 'signature' : 'value') : 'string', label: '', required: false, extra: {} });
           draw();
+          holder.querySelector('[data-field-row]:last-child [data-field-label]')?.focus();
         });
-      }
+      };
       draw();
     }
-    renderSchemaPanel();
+
+    function draw(){
+      if (destroyed) return;
+      const policy = state.editPolicy, context = state.departmentContext, widgets = [...arrayValue(WIDGETS.get(state.orgId)?.list), ...arrayValue(state.catalog?.widgets)], words = PROFILES();
+      const department = arrayValue(state.template.department_ids).map(String);
+      const options = (selected) => PROFILE_OPTIONS.map((id) => `<option value="${id}" ${selected === id ? 'selected' : ''}>${esc(words[id])}</option>`).join('');
+      const more = (id, title, inside) => `<details class="fmde-tray-more" data-more="${id}" ${open.has(id) ? 'open' : ''}><summary><i class="fas fa-chevron-right"></i>${esc(title)}</summary><div class="fmde-tray-fields">${inside}</div></details>`;
+      side.classList.add('fmte-settings');
+      side.innerHTML = `
+        <section data-schema-tags></section>
+        ${context?.show_selector ? `<section><h4 class="fmde-tray-h">${esc(context.departments_label || lt('settings_departments', 'Departments'))}</h4><p class="fmde-tray-note">${esc(lt('settings_departments_note', 'Where this template is suggested. Leave all unchecked to share it.'))}</p>
+          ${arrayValue(context.departments).map((entry) => `<label class="fmdx-check"><input type="checkbox" data-template-department-id="${esc(entry.id)}" ${department.includes(String(entry.id)) ? 'checked' : ''}>${esc(entry.name || entry.label || entry.id)}</label>`).join('')}
+          <label class="fmdx-check"><input type="checkbox" data-template-department-restricted ${state.template.department_access === 'restricted' ? 'checked' : ''}>${esc(lt('settings_departments_only', 'Only these can use it'))}</label></section>` : ''}
+        <section><h4 class="fmde-tray-h">${esc(lt('settings_who', 'What people may change in a document'))}</h4>
+          <div class="fmde-tray-fields"><label class="fmte-line"><span>${esc(lt('settings_base', 'Normally'))}</span><select data-policy-base>${options(policy.base_profile)}</select></label>
+          <label class="fmdx-check"><input type="checkbox" data-policy-unlock ${policy.unlock.allowed ? 'checked' : ''}>${esc(lt('settings_unlock', 'They can unlock more'))}</label>
+          ${policy.unlock.allowed ? `<label class="fmte-line"><span>${esc(lt('settings_max', 'Up to'))}</span><select data-policy-max>${options(policy.max_profile)}</select></label>` : ''}
+          <label class="fmdx-check"><input type="checkbox" data-policy-pages ${policy.features.page_manage ? 'checked' : ''}>${esc(lt('settings_pages', 'Add and remove pages'))}</label></div></section>
+        ${more('items', lt('settings_items', 'Items they may add'), `<p class="fmde-tray-note">${esc(lt('settings_items_note', 'Check none to allow every item.'))}</p><div class="fmte-checks">${widgets.map((widget) => { const id = firstText(widget.id, widget.widget_id); return `<label class="fmdx-check"><input type="checkbox" data-policy-widget="${esc(id)}" ${policy.features.widget_insert.includes(id) ? 'checked' : ''}>${esc(firstText(widget.title, id))}</label>`; }).join('')}</div>`)}
+        ${more('asks', lt('settings_asks', 'Details a document asks for'), `<p class="fmde-tray-note">${esc(lt('settings_asks_note', 'Items add what they need. Change them here to rename one or add your own.'))}</p><div data-fields="params"></div>`)}
+        ${more('collects', lt('settings_collects', 'What a document collects'), `<p class="fmde-tray-note">${esc(lt('settings_collects_note', 'Signatures, payments and answers it keeps.'))}</p><div data-fields="outputs"></div>`)}
+        ${openPage ? `<section><h4 class="fmde-tray-h">${esc(lt('settings_calculations', 'Calculations and materials'))}</h4><p class="fmde-tray-note" style="margin-bottom:10px">${esc(lt('settings_calculations_note', 'What the template works out, the information it reads, and the material lists it makes when signed. The assistant can change these for you.'))}</p><button type="button" class="fmde-tray-btn wide" data-open-program><i class="fas fa-up-right-and-down-left-from-center"></i>${esc(lt('settings_calculations_open', 'Open calculations'))}</button></section>` : ''}`;
+      mountAssetTagField(side.querySelector('[data-schema-tags]'), state.orgId, state.template, 'templates');
+      bindFields(side.querySelector('[data-fields="params"]'), state.paramRows, 'params');
+      bindFields(side.querySelector('[data-fields="outputs"]'), state.outputRows, 'outputs');
+      side.querySelectorAll('[data-more]').forEach((part) => part.addEventListener('toggle', () => { if (part.open) open.add(part.dataset.more); else open.delete(part.dataset.more); }));
+      side.querySelector('[data-open-program]')?.addEventListener('click', () => openPage({ title: lt('settings_calculations', 'Calculations and materials'), render: (host) => mountProgram(host, state) }));
+      const on = (selector, fn) => side.querySelectorAll(selector).forEach((input) => input.addEventListener('change', () => { fn(input); state.touch(); }));
+      on('[data-policy-base]', (input) => { policy.base_profile = input.value; });
+      on('[data-policy-max]', (input) => { policy.max_profile = input.value; });
+      on('[data-policy-unlock]', (input) => { policy.unlock.allowed = input.checked; draw(); });
+      on('[data-policy-pages]', (input) => { policy.features.page_manage = input.checked; });
+      on('[data-policy-widget]', () => { policy.features.widget_insert = [...side.querySelectorAll('[data-policy-widget]:checked')].map((input) => input.dataset.policyWidget); });
+      on('[data-template-department-id],[data-template-department-restricted]', () => {
+        state.template.department_ids = [...side.querySelectorAll('[data-template-department-id]:checked')].map((input) => input.dataset.templateDepartmentId);
+        state.template.department_access = side.querySelector('[data-template-department-restricted]')?.checked ? 'restricted' : 'shared';
+      });
+    }
+    draw();
     const off = state.subscribe((reason) => {
       if (reason !== 'remote' || destroyed) return;
       // Someone is typing here: their field stays; it is drawn again when they leave it.
       const active = document.activeElement;
-      if (active && side.contains(active) && active.matches('input:not([type=checkbox]),select,textarea')) active.addEventListener('blur', () => setTimeout(renderSchemaPanel, 0), { once: true });
-      else renderSchemaPanel();
+      if (active && side.contains(active) && active.matches('input:not([type=checkbox]),select,textarea')) active.addEventListener('blur', () => setTimeout(draw, 0), { once: true });
+      else draw();
     });
     return () => { destroyed = true; off(); };
   }
 
-  /** The Data & behavior tab: the template's program (program-panel.js). */
+  // ------------------------------------------------------------------ widgets
+  const WIDGETS = new Map();
+  /** The widgets this company can put in a template: the library's and its own, by id and version. */
+  function widgetsFor(orgId, again){
+    if (again || !WIDGETS.has(orgId)) {
+      const before = WIDGETS.get(orgId);
+      const entry = { known: before?.known || new Map(), list: before?.list || [], organization: before?.organization || {} };
+      entry.ready = Promise.resolve(api()?.widgets?.list?.(orgId)).then((result) => {
+        entry.list = arrayValue(result?.widgets);
+        entry.organization = objectValue(result?.organization);
+        for (const widget of entry.list) entry.known.set(`${widget.id}@${widget.version}`, widget);
+        return entry;
+      }).catch((error) => { console.warn('[template-editor] widgets unavailable', error); WIDGETS.delete(orgId); return entry; });
+      WIDGETS.set(orgId, entry);
+    }
+    return WIDGETS.get(orgId);
+  }
+
+  /** The template with a realistic job in it (doc-editor/sample-previews.js). */
+  function samplesFor(s, widgets){
+    if (!window.FMDocSamplePreviews || !window.FMDocWidgetPreviews || !window.FMDocModel) return null;
+    const branding = objectValue(window.__APP?.orgBranding || window.Portal?.cfg?.branding);
+    return window.FMDocSamplePreviews.createController({
+      M: window.FMDocModel, previews: window.FMDocWidgetPreviews, remember: s.templateId,
+      ownTitle: lt('tray_own_payments', 'This template’s payments'),
+      org: { id: s.orgId, name: firstText(widgets.organization.name, window.__APP?.orgName, window.Portal?.cfg?.orgName, 'Your Company'), logo_url: cleanText(widgets.organization.logo_url), color: firstText(objectValue(branding.colors).primary, branding.primary) },
+      params: () => defsFromSchemaRows(s.paramRows),
+      definitionFor: (id, version) => {
+        const exact = widgets.known.get(`${id}@${version}`), latest = widgets.list.find((widget) => widget.id === id);
+        return exact ? { ...exact, versions: latest?.versions || [version] } : null;
+      },
+      fetchViews: async (items) => {
+        const result = await api().widgets.previews(s.orgId, items);
+        for (const [ref, definition] of Object.entries(objectValue(result?.definitions))) {
+          if (widgets.known.has(ref)) continue;
+          const [id, version] = ref.split('@');
+          widgets.known.set(ref, { id, version: Number(version), definition, custom: true });
+        }
+        return result;
+      }
+    });
+  }
+
+  /** What the template works out and the material lists it makes: its program (program-panel.js), in a full view. */
   function mountProgram(side, state){
     let destroyed = false, drawn = '';
     const draw = async () => {
@@ -780,18 +710,6 @@
     void draw().catch((error) => { if (!destroyed) side.textContent = errorMessage(error, ''); });
     const off = state.subscribe((reason, from) => { if (reason === 'remote' && from !== side && JSON.stringify(objectValue(state.definition?.program)) !== drawn) void draw().catch(() => {}); });
     return () => { destroyed = true; off(); };
-  }
-
-  const TAB_IDS = ['setup', 'data'];
-  /** The panel's tabs by the names widgets and the assistant use; the editor calls Data & behavior "program". */
-  function panelTabs(state, names){
-    const all = [
-      { id: 'setup', label: (globalThis.PlatformLanguage?.text("documents","m_b06faf127e1505","Setup") ?? "Setup"), mount: (host) => mountSetup(host, state) },
-      { id: 'data', label: (globalThis.PlatformLanguage?.text("documents","m_f8e3874860785b","Data & behavior") ?? "Data & behavior"), mount: (host) => mountProgram(host, state) }
-    ];
-    const wanted = arrayValue(names).map(cleanText).filter((name) => TAB_IDS.includes(name));
-    const shown = wanted.length ? all.filter((tab) => wanted.includes(tab.id)) : all;
-    return shown.length ? shown : all;
   }
 
   async function openVersionHistory(state){
@@ -880,12 +798,24 @@
 /* Neither button works during a conflict, and its question needs the room: the name stays. */
 @container fmte-head (max-width:1000px){.fmte-head:has(>.fmte-status[data-state=conflict])>.fmte-actions{display:none}}
 .fmte-panel{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--fm-surface,#fff);border:1px solid var(--fm-border,#e4e7ec);border-radius:16px;overflow:hidden}
-.fmte-tabs{display:flex;gap:2px;padding:8px 8px 0;border-bottom:1px solid var(--fm-border,#e4e7ec);overflow-x:auto;scrollbar-width:none;flex:none}
-.fmte-tabs::-webkit-scrollbar{display:none}
-.fmte-tab{appearance:none;border:0;border-bottom:2px solid transparent;background:transparent;padding:9px 10px;font:inherit;font-size:12px;font-weight:700;line-height:1;color:var(--fm-text-3,#667085);cursor:pointer;white-space:nowrap}
-.fmte-tab[aria-selected=true]{color:var(--primary-readable,#1570ef);border-bottom-color:currentColor}
 .fmte-pane{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}
-.fmte-pane[hidden]{display:none}
+.fmte-pane.fmde-tray-body{gap:18px;padding:18px}
+.fmte-back{align-self:flex-start;margin:12px 12px 0}
+.fmte-settings section>.fmdx-section-label{margin:0 0 6px;font-size:12px;font-weight:700;letter-spacing:0;text-transform:none;color:inherit}
+.fmte-settings .fmdx-check{min-height:30px;font-size:12.5px;font-weight:500}
+.fmte-settings input[type=text],.fmte-settings select,.fmte-pays input,.fmte-pays select{height:34px;min-width:0;width:100%;padding:0 9px;border:1px solid var(--fm-border,#d0d5dd);border-radius:9px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:12.5px}
+.fmte-settings .fmdx-data-hint{margin:0 0 8px;font-size:12px;font-weight:400;color:var(--fm-text-3,#667085)}
+.fmte-line{display:grid;grid-template-columns:76px 1fr;gap:10px;align-items:center;font-size:12.5px}
+.fmte-checks{display:flex;flex-direction:column;max-height:240px;overflow:auto}
+.fmte-fields,.fmte-pays{display:flex;flex-direction:column;gap:10px;margin-bottom:10px}
+.fmte-fieldrow{display:grid;grid-template-columns:1fr 122px 28px;gap:6px;padding-bottom:10px;border-bottom:1px solid var(--fm-border,#eaecf0)}
+.fmte-key{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--fm-text-3,#667085)}.fmte-key span{flex:none}.fmte-settings .fmte-key input{height:28px;font-family:ui-monospace,Consolas,monospace;font-size:11px}
+.fmte-need{display:flex;align-items:center;gap:6px;grid-column:2/-1;font-size:11.5px;color:var(--fm-text-3,#667085)}
+.fmte-pay{display:grid;grid-template-columns:1fr 78px 28px;gap:6px;align-items:center}.fmte-pay select{grid-column:1/3}
+.fmte-pct{display:flex;align-items:center;gap:4px;font-size:12px}
+.fmte-x{display:grid;place-items:center;width:28px;height:34px;border:0;border-radius:8px;background:transparent;color:var(--fm-text-3,#667085);cursor:pointer}.fmte-x:hover{color:var(--fm-danger,#d92d20)}
+.fmte-row{display:flex;flex-wrap:wrap;gap:8px}
+.fmte-warn{margin:0 0 10px;font-size:12px;color:var(--fm-danger,#b42318)}
 `;
     document.head.append(style);
   }
@@ -953,18 +883,16 @@
   // ------------------------------------------------------------------ editor
   /**
    * The template in the document editor's open layout. options: orgId, templateId (or store), panel (false: the document
-   * alone), tabs, tab (the panel's), start (an element at the left of the header: a way back), agent ({ ask(task) }:
+   * alone), start (an element at the left of the header: a way back), agent ({ ask(task) }:
    * the agent beside the document, for the menu's agent items), onHead(height) (the header row's, with its gap), padded (a widget in someone else's frame).
    */
   function mountEditor(root, options = {}){
     styles();
     const s = options.store || store(options.orgId, options.templateId);
     const owns = !options.store;
-    let destroyed = false, editor = null, removeEditor = null, header = null, headWatch = null, baseline = '', wanted = null;
-    const cleanups = new Map();
+    let destroyed = false, editor = null, removeEditor = null, header = null, headWatch = null, baseline = '', wanted = null, awaited = null, samples = null, widgets = null;
     root.innerHTML = `<div class="fmte${options.padded ? ' is-padded' : ''}"><div class="fmte-editor" data-fmte-editor data-tpl-canvas>${loadingHtml()}</div></div>`;
     const host = root.querySelector('[data-fmte-editor]');
-    const editorTab = (id) => id === 'data' ? 'program' : id;
     const menu = () => [
       { label: lt('template_editor_menu_save', 'Save draft'), icon: 'fa-floppy-disk', disabled: !s.dirty, onClick: () => void s.save() },
       { label: lt('template_editor_menu_publish', 'Publish'), icon: 'fa-rocket', disabled: !mayPublish(s), onClick: () => void publish(s) },
@@ -983,7 +911,7 @@
       if (!open) { host.innerHTML = failedHtml(lt('template_editor_library_missing', 'The document editor could not be loaded. Reload the page to try again.')); return; }
       host.innerHTML = '';
       const designer = s.can('documents.designer_profile');
-      const tabs = options.panel === false ? [] : panelTabs(s, options.tabs);
+      const platform = arrayValue(s.catalog?.widgets), mine = arrayValue(widgets?.list);
       editor = open(host, {
         ...(window.FMVisualEditor?.mount ? { chrome: { contentKind: 'document', orgId: s.orgId, upload: { ownerType: 'document_template', ownerId: s.templateId, collection: 'documents' } } } : {}),
         shell: { layout: 'open', lead: (lead) => {
@@ -1000,15 +928,15 @@
         // The menu's agent items go to the agent beside the document; without one there are none.
         agentEnabled: !!options.agent && s.can('documents.agent'),
         editPolicy: { features: {
-          widget_insert: arrayValue(s.catalog?.widgets).map((widget) => firstText(widget.id, widget.widget_id)).filter(Boolean),
+          widget_insert: [...platform, ...mine].map((widget) => firstText(widget.id, widget.widget_id)).filter(Boolean),
           ...(s.can('documents.advanced_definition_editing') ? {} : { bind_edit: false })
         } },
-        catalog: s.catalog,
+        catalog: { ...s.catalog, widgets: [...mine, ...platform] },
         capabilities: objectValue(s.catalog?.capabilities),
-        resolveScope: s.scope(),
+        ...(samples ? { samplePreviews: samples } : { resolveScope: sampleScope() }),
+        ...(samples && options.panel !== false ? { settingsTray: trayHost() } : {}),
         collaboration: { actor: editorActor() },
         documentActions: { versions: () => openVersionHistory(s), ...(options.agent ? { agent: ({ task } = {}) => options.agent.ask(cleanText(task)) } : {}) },
-        sidePanels: tabs.map((tab) => ({ id: editorTab(tab.id), label: tab.label, render: (panelHost) => { cleanups.get(tab.id)?.(); cleanups.set(tab.id, tab.mount(panelHost)); } })),
         onDictate: () => transcribeDocumentDictation(s.orgId, s.template.name),
         media: {
           pick: () => pickDocumentMedia({ organizationId: s.orgId, ownerType: 'document_template', ownerId: s.templateId }),
@@ -1024,28 +952,93 @@
       removeEditor = s.addEditor(editor, () => settle());
       baseline = JSON.stringify(editor.getDocument());
       if (wanted) { const next = wanted; wanted = null; focus(next); }
-      else if (options.tab) focus({ tab: options.tab });
     }
     const off = s.subscribe((reason) => {
       if (!editor) return;
-      if (reason === 'sample' || reason === 'remote') editor.setResolveScope?.(s.scope(), reason === 'remote');
-      if (reason === 'remote') { editor.setDocument(clone(s.definition), { source: 'agent' }); baseline = JSON.stringify(editor.getDocument()); }
+      if (reason === 'fields') samples?.changed();
+      if (reason === 'remote') void follow();
     });
-    s.ready.then(() => { try { mount(); } catch (error) { console.warn('FMDocEditor mount failed', error); host.innerHTML = failedHtml(errorMessage(error, '')); } },
+    let following = 0;
+    /** The template was changed elsewhere (the assistant, another page): new items are drawn before it shows. */
+    async function follow(){
+      const mark = ++following;
+      const definition = clone(s.definition), unknown = samples && window.FMDocModel.widgetRefs(definition).some((ref) => samples.isCustom(ref.id) && !samples.definition(ref.id, ref.version));
+      if (unknown) { widgets = widgetsFor(s.orgId, true); await widgets.ready; editor?.setCatalogWidgets?.([...widgets.list, ...arrayValue(s.catalog?.widgets)]); }
+      try { await samples?.prefetch(definition, 4000); } catch (error) { /* drawn when it arrives */ }
+      if (destroyed || !editor || mark !== following) return;
+      editor.setDocument(clone(s.definition), { source: 'agent' });
+      baseline = JSON.stringify(editor.getDocument());
+      if (awaited) focus(awaited);
+    }
+    async function prepare(){
+      widgets = widgetsFor(s.orgId);
+      await widgets.ready;
+      // Read through `widgets`, so a widget made while this is open is known too.
+      samples = samplesFor(s, { get known(){ return widgets.known; }, get list(){ return widgets.list; }, organization: widgets.organization });
+      try { await samples?.prefetch(s.definition, 5000); } catch (error) { console.warn('[template-editor] samples', error); }
+    }
+    /** What the settings tray needs from the template: its own settings, its details, and the payments it starts with. */
+    function trayHost(){
+      const basics = [['customer.name', 'Customer name', 'string'], ['project.name', 'Project name', 'string'], ['project.address', 'Project address', 'string'], ['project.photos', 'Project photos', 'list'], ['org.name', 'Company name', 'string'], ['org.logo_url', 'Company logo', 'media']];
+      const plain = (key) => { const words = key.replace(/_cents$/, '').replace(/_/g, ' '); return words.charAt(0).toUpperCase() + words.slice(1); };
+      return {
+        hasLogo: !!cleanText(widgets.organization.logo_url),
+        template: { title: lt('template_settings', 'Template settings'), render: (body, { openPage }) => mountSettings(body, s, { openPage }) },
+        fields: (doc) => [
+          ...Object.entries(s.paramDefs()).map(([key, def]) => ({ path: `params.${key}`, label: firstText(objectValue(def).label, plain(key)), type: firstText(objectValue(def).type, 'string') })),
+          ...Object.keys(objectValue(doc.computed)).map((key) => ({ path: `computed.${key}`, label: plain(key), type: /cents$|total|tax|deposit|amount/.test(key) ? 'currency' : 'number' })),
+          ...basics.map(([path, label, type]) => ({ path, label: lt(`field_${path.replace('.', '_')}`, label), type }))
+        ],
+        addField(input, name){
+          const type = { rows: 'list', money: 'currency', number: 'number', date: 'date', boolean: 'boolean', image: 'media', object: 'object' }[input.type] || 'string';
+          const key = freeKey(s.paramRows, name);
+          s.paramRows.push({ key, type, label: cleanText(input.label) || name, required: false, extra: {} });
+          s.touch(); s.emit('fields');
+          return `params.${key}`;
+        },
+        priceBookLines: (asked) => api().widgets.priceBookLines(s.orgId, asked),
+        ...(options.agent && s.can('documents.agent') ? { ask: () => options.agent.ask('') } : {}),
+        sections(part, { node, about, heading, note }){
+          const inputs = objectValue(objectValue(node.props).inputs);
+          const pays = about.ref?.id === 'doc.payment_schedule' || Object.entries(objectValue(about.inputs)).some(([key, input]) => cleanText(objectValue(inputs[key] || input.source).path) === 'params.payment_schedule');
+          if (!pays) return;
+          const box = document.createElement('div');
+          box.style.marginTop = '10px';
+          part.append(heading(lt('tray_default_payments', 'Default payments')), note(lt('tray_default_payments_note', 'A new document starts with these. They can be changed on each one.')), box);
+          mountDefaultPayments(box, s);
+        }
+      };
+    }
+    s.ready.then(prepare).then(() => { if (destroyed) return; try { mount(); } catch (error) { console.warn('FMDocEditor mount failed', error); host.innerHTML = failedHtml(errorMessage(error, '')); } },
       () => { if (!destroyed) host.innerHTML = failedHtml(s.error); });
-    /** What the assistant points at: a tab of the panel, or the document alone. */
-    function focus({ view, tab } = {}){
-      if (!editor) { wanted = { view, tab }; return; }
-      if (TAB_IDS.includes(cleanText(tab))) editor.openSidePanel?.(editorTab(cleanText(tab)));
-      else if (view === 'document') editor.closeSidePanel?.();
-      else if (view === 'panel') editor.openSidePanel?.(editorTab(panelTabs(s, options.tabs)[0].id));
+    /** What the assistant points at: one item (its settings or its full view), the template's settings, or the document alone. */
+    function focus({ view, node, sample, count } = {}){
+      if (!editor) { wanted = { view, node, sample, count }; return; }
+      const tray = editor.tray?.();
+      if (!tray) return;
+      const item = cleanText(node) ? window.FMDocModel.findNode(editor.getDocument(), cleanText(node))?.node : null;
+      // About an item the assistant just added: it is pointed at once the change is here.
+      awaited = cleanText(node) && !item ? { view, node, sample, count } : null;
+      if (awaited) return;
+      if (item && samples && (cleanText(sample) || count > 0)) samples.point(item, { sample: cleanText(sample), count: Number(count) || 0 });
+      if (item) {
+        tray.showNode(cleanText(node));
+        host.querySelector(`[data-node-id="${cleanText(node).replace(/["\\]/g, '')}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        if (view === 'full') tray.openFull(cleanText(node)); else tray.closeFull();
+      } else if (view === 'template_settings') { tray.closeFull(); if (tray.subject()?.kind !== 'template' || !tray.isOpen()) tray.showTemplate(); }
+      else if (view === 'document') { tray.closeFull(); tray.close(); }
+    }
+    /** What is on screen beside the document, for the assistant that is asked about it. */
+    function showing(){
+      const tray = editor?.tray?.(), subject = tray?.isOpen() ? tray.subject() : null;
+      const full = tray?.fullView() || '', item = full || (subject?.kind === 'node' ? subject.id : '');
+      return { ...(item ? { template_item: item } : {}), template_view: full ? 'full' : subject?.kind === 'template' ? 'template_settings' : subject ? 'settings' : 'document' };
     }
     return {
-      store: s, ready: s.ready, focus,
+      store: s, ready: s.ready, focus, showing,
       get editor(){ return editor; },
       destroy(){
         destroyed = true; off();
-        for (const cleanup of cleanups.values()) { try { cleanup?.(); } catch (e) {} }
         // The document as it was being typed stays with the store, which saves it.
         try { editor?.destroy?.(); if (editor) settle(); } catch (e) {}
         try { removeEditor?.(); } catch (e) {}
@@ -1067,52 +1060,39 @@
     });
   }
 
-  // ------------------------------------------------------------------- panel
-  /** The panel's tabs without the document, for a conversation about one of them ("show me the setup"). */
+  // ------------------------------------------------------------------- settings alone
+  /** The template's own settings without the document, for a conversation about them. */
   function mountPanel(root, options = {}){
     styles();
     const s = options.store || store(options.orgId, options.templateId);
     const owns = !options.store;
-    let destroyed = false, tabs = [], current = '', wanted = cleanText(options.tab);
-    const panes = new Map();
+    let destroyed = false, cleanup = null;
     root.innerHTML = `<div class="fmte${options.padded ? ' is-padded' : ''}"><div data-fmte-head></div><div class="fmte-panel" data-fmte-panel>${loadingHtml()}</div></div>`;
     const card = root.querySelector('[data-fmte-panel]');
     const header = mountHeader(root.querySelector('[data-fmte-head]'), s);
-    function show(id){
-      const tab = tabs.find((entry) => entry.id === id) || tabs[0];
-      if (!tab) return;
-      current = tab.id;
-      if (!panes.has(tab.id)) {
-        const pane = document.createElement('div');
-        pane.className = 'fmte-pane';
-        card.append(pane);
-        panes.set(tab.id, { pane, cleanup: tab.mount(pane) });
+    const show = (page) => {
+      cleanup?.();
+      card.innerHTML = '';
+      const pane = document.createElement('div');
+      pane.className = page ? 'fmte-pane' : 'fmte-pane fmde-tray-body';
+      if (page) {
+        const back = document.createElement('button');
+        back.type = 'button'; back.className = 'fmte-btn fmte-back'; back.innerHTML = `<i class="fas fa-arrow-left"></i>${esc(lt('template_settings', 'Template settings'))}`;
+        back.addEventListener('click', () => show());
+        card.append(back);
       }
-      for (const [key, entry] of panes) entry.pane.hidden = key !== current;
-      card.querySelectorAll('[data-fmte-tab]').forEach((button) => button.setAttribute('aria-selected', String(button.dataset.fmteTab === current)));
-    }
-    s.ready.then(() => {
-      if (destroyed) return;
-      tabs = panelTabs(s, options.tabs);
-      card.innerHTML = tabs.length > 1 ? `<div class="fmte-tabs" role="tablist">${tabs.map((tab) => `<button type="button" class="fmte-tab" role="tab" data-fmte-tab="${tab.id}">${esc(tab.label)}</button>`).join('')}</div>` : '';
-      card.querySelector('.fmte-tabs')?.addEventListener('click', (event) => { const button = event.target.closest('[data-fmte-tab]'); if (button) show(button.dataset.fmteTab); });
-      show(wanted);
-    }, () => { if (!destroyed) card.innerHTML = failedHtml(s.error); });
+      card.append(pane);
+      cleanup = page ? page.render(pane) : mountSettings(pane, s, { openPage: show });
+    };
+    s.ready.then(() => { if (!destroyed) { window.FMDocWidgetTray?.styles(); show(); } }, () => { if (!destroyed) card.innerHTML = failedHtml(s.error); });
     return {
-      store: s, ready: s.ready,
-      focus({ tab } = {}){ wanted = cleanText(tab); if (wanted && tabs.length) show(wanted); },
-      destroy(){
-        destroyed = true;
-        for (const entry of panes.values()) { try { entry.cleanup?.(); } catch (e) {} }
-        header.destroy();
-        root.innerHTML = '';
-        if (owns) s.release();
-      }
+      store: s, ready: s.ready, focus(){},
+      destroy(){ destroyed = true; cleanup?.(); header.destroy(); root.innerHTML = ''; if (owns) s.release(); }
     };
   }
 
   window.FirstMateTemplateEditor = {
-    store, mountEditor, mountPanel, mountHeader, TABS: TAB_IDS, styles,
+    store, mountEditor, mountPanel, mountHeader, styles,
     // Shared with the rest of the Template Studio (studio.js).
     blankDefinition, openModal, pickDocumentMedia, transcribeDocumentDictation, editorActor, sampleScope, mountAssetTagField
   };

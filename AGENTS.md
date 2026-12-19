@@ -340,6 +340,18 @@ template editing code to `studio.js` or a widget. The floating layout is the doc
 parameter of the one editor, not a copy. Run `tests/document-template-drafts.test.ts` and
 `tests/template-workspace-browser.test.mjs` for changes here.
 
+## Document widgets
+
+Read [document widgets](docs/architecture/document-widgets.md) before adding or changing anything a document template can
+hold (line items, payments, signature, logo, a widget an organization or the assistant builds), its preview, its settings
+tray or its full view. A widget is one definition: the data it reads, sandboxed code, settings, looks and at least two
+realistic samples, all checked on save. FirstMate's own are config library entries (`document_widget`, one entry per
+version, never edited); an organization's are in its library. Samples are for the template editor and the assistant's
+pictures only: nothing that resolves, sends, prints or signs a document may import `documents/widgets/samples.ts`. Money
+comes from `pricing.*`, never a widget's own sums; signing and charging stay `doc.signature` and `doc.pay_now`. There is
+one tray and one full view (`libraries/doc-editor/widget-tray.js`); never add a tab or a per-widget panel. Run
+`tests/document-widgets.test.ts` and `tests/document-widget-tray-browser.test.ts` for changes here.
+
 ## App experience
 
 Read [app experience](docs/architecture/app-experience.md) before changing which

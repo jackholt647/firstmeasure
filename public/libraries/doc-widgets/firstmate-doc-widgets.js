@@ -95,6 +95,12 @@
 .fmdoc-pay-now-qr { display: flex; flex-direction: column; align-items: center; gap: 3pt; margin-top: 8pt; }
 .fmdoc-pay-now-qr svg { width: 58pt; height: 58pt; }
 .fmdoc-pay-now-qr-hint { font-size: 7pt; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #667085; }
+.fmdoc-pay-now--plain { border: 0; background: none; padding-left: 0; padding-right: 0; }
+.fmdoc-pay-now--bold { border-color: var(--fmdoc-primary); background: var(--fmdoc-primary); }
+.fmdoc-pay-now--bold .fmdoc-pay-now-label, .fmdoc-pay-now--bold .fmdoc-pay-now-amount, .fmdoc-pay-now--bold .fmdoc-pay-now-note { color: #fff; }
+.fmdoc-pay-now--bold .fmdoc-pay-now-button { background: #fff; color: var(--fmdoc-primary); }
+.fmdoc-pay-now--bold .fmdoc-pay-now-qr { background: #fff; border-radius: 4pt; padding: 6pt; }
+.fmdoc-signature--box { border: .75pt solid var(--fmdoc-border, #d0d5dd); border-radius: 5pt; padding: 8pt 10pt; box-sizing: border-box; }
 .fmdoc-financing { box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 72pt minmax(0, 1fr); gap: 10pt; align-items: start; padding: 8pt; border: 1px solid #d0d5dd; border-radius: 8pt; background: #fff; break-inside: avoid; }
 .fmdoc-financing-media { width: 72pt; height: 72pt; display: grid; place-items: center; border-radius: 6pt; }
 .fmdoc-financing-media svg { width: 100%; height: 100%; display: block; }
@@ -304,7 +310,24 @@
   }
 
   /** Highest registered version <= requested (exact match preferred); null when nothing qualifies. */
+  // Widgets written as data (docs/architecture/document-widgets.md): the library's (fm.*) and an organization's own
+  // (org.*). The server runs their code and sends the nodes to draw; no widget code ever reaches a page.
+  const customWidgets = new Map();
+  function customWidget(id, version) {
+    const key = id + "@" + (Number(version) || 1);
+    if (!customWidgets.has(key)) {
+      const render = function (el, ctx) {
+        clearEl(el);
+        const view = ctx.data && ctx.data.view;
+        if (view && typeof ctx.renderView === "function") ctx.renderView(el, view);
+      };
+      customWidgets.set(key, { id, version: Number(version) || 1, title: "Widget", category: "data", custom: true, heightMode: "content", configPanel: [], defaults: { config: {}, frame: { w: 540, h: 200 } }, renderStatic: render, renderInteractive: render });
+    }
+    return customWidgets.get(key);
+  }
+
   function get(id, version) {
+    if (typeof id === "string" && /^(fm|org)\./.test(id)) return customWidget(id, version);
     const versions = registry.get(id);
     if (!versions || !versions.length) return null;
     const wanted = version === undefined || version === null ? Infinity : Number(version);
@@ -1352,6 +1375,12 @@
     return null;
   }
 
+  /** The class for a widget's chosen look, when it is one the widget has. */
+  function lookClass(base, cfg, looks) {
+    const look = cleanText((cfg || {}).look);
+    return looks.includes(look) ? " " + base + "--" + look : "";
+  }
+
   function payNowKey(ctx) {
     return cleanText((ctx.config || {}).output_key) || "payment";
   }
@@ -1364,7 +1393,7 @@
     // payment. A zero is deliberately data-shaped; a dash made the configured
     // widget look shorter and caused surprises when project data arrived.
     const amount = resolvedAmount === null && ctx.preview === true ? 0 : resolvedAmount;
-    const box = h("div", "fmdoc-pay-now");
+    const box = h("div", "fmdoc-pay-now" + lookClass("fmdoc-pay-now", cfg, ["plain", "bold"]));
     box.appendChild(h("div", "fmdoc-pay-now-label", cleanText(cfg.amount_label) || "Amount due"));
     box.appendChild(h("div", "fmdoc-pay-now-amount", amount === null ? "—" : money(amount, data.currency)));
     const note = cleanText(cfg.note || data.note);
@@ -1374,7 +1403,7 @@
 
   /** The paid state of a Pay box, or null while the payment is still due. */
   function payNowPaidBox(ctx) {
-    const value = currentOutput(ctx, payNowKey(ctx));
+    const value = currentOutput(ctx, payNowKey(ctx)) || (ctx.preview === true && ctx.data && ctx.data.sample_output);
     if (!value || typeof value !== "object") return null;
     const paid = cleanText(value.payment_method || value.method || (value.checkout && value.checkout.payment_method)) || cleanText(value.intent) === "paid" || cleanText(value.payment_id);
     if (!paid) return null;
@@ -1580,7 +1609,7 @@
     clearEl(el);
     const cfg = ctx.config || {};
     const value = signatureValue(ctx);
-    const wrap = h("div", "fmdoc-signature");
+    const wrap = h("div", "fmdoc-signature" + lookClass("fmdoc-signature", cfg, ["box"]));
     wrap.dataset.signatureField = signatureKey(ctx);
     if (value) {
       const face = h("div", "fmdoc-signature-face");
