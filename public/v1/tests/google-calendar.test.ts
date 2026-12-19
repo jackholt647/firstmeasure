@@ -322,6 +322,26 @@ test("nothing of mine: the sync says how many events every event I can see would
   assert.equal(synced.account.counts.elsewhere, 1);
 });
 
+test("whoever runs the schedule sends every event until they choose otherwise, unassigned ones included", async () => {
+  const owner = sessionClient();
+  const { orgId } = await register(owner);
+  await owner.request("PUT", `/v1/platform/organizations/${orgId}/projects/proj_all`, { data: { id: "proj_all", title: "Job", events: [] }, metadata: { kind: "platform_project" } });
+  await owner.request("POST", `/v1/platform/organizations/${orgId}/projects/proj_all/events`, { event: { id: "ev_nobody", type_id: "project_work", title: "Unassigned", start_at: hour(9), end_at: hour(10), resource_refs: [] } });
+  const { account } = await owner.request("POST", base(orgId), { mode: "sample" });
+  assert.equal(account.events, "all");
+  let synced = await owner.request("POST", `${base(orgId)}/sync`, {});
+  assert.equal(synced.account.counts.linked, 1);
+  // A connection that never recorded a choice takes the default on its next sync; a choice made is kept.
+  const { read, save } = await import("../integrations/storage.js");
+  const { id, revision, eventsBy: _by, ...old } = (await read(orgId, "google-calendar", account.id))!;
+  await save(orgId, "google-calendar", String(id), { ...old, events: "mine" }, Number(revision));
+  synced = await owner.request("POST", `${base(orgId)}/sync`, {});
+  assert.deepEqual([synced.account.events, synced.account.counts.linked], ["all", 1]);
+  await owner.request("PATCH", base(orgId), { events: "mine" });
+  synced = await owner.request("POST", `${base(orgId)}/sync`, {});
+  assert.deepEqual([synced.account.events, synced.account.counts.linked], ["mine", 0]);
+});
+
 test("how far back: 30 days by default, widened or forever, and a full resync reads Google again", async () => {
   const owner = sessionClient();
   const { orgId, userId } = await register(owner);

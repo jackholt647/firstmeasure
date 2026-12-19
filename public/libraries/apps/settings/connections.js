@@ -1408,9 +1408,9 @@
       const c=a?.counts||{},none=a?.lastSyncAt&&!a.syncing&&Number(c.linked||0)===0&&a.events!=="all"&&Number(c.elsewhere)>0&&state?.canSyncAll;
       // Until it is connected there is only the setup screen; what to send is chosen here afterwards.
       const linked=!!a&&a.status!=="authorizing";
-      if(linked)body.innerHTML=`${cxCard("Account",[cxItem({mark:cxAvatar(a.mode==="sample"?"S":a.googleEmail||"G"),title:a.mode==="sample"?"Sample calendar":a.googleEmail||"Google account",text:accountFacts,attrs:"data-gcal-account"})])}
+      if(linked)body.innerHTML=`${none?`<div class="cx-alert" data-tone="attention" data-gcal-none><span>Nothing is going to Google: you aren't assigned to any of the ${esc(c.elsewhere)} events on the schedule.</span><button type="button" class="ls-btn" data-gcal-send-all>Send every event</button></div>`:""}${cxCard("Account",[cxItem({mark:cxAvatar(a.mode==="sample"?"S":a.googleEmail||"G"),title:a.mode==="sample"?"Sample calendar":a.googleEmail||"Google account",text:accountFacts,attrs:"data-gcal-account"})])}
         ${cxCard("Events",[
-          cxItem({title:"Send",tip:"Events I'm on: events you're assigned to, directly or through a group you're in, and actions you planned. Every event I can see: the whole schedule you can see in FirstMate.",text:none?`You're on none of the events in this window. ${esc(c.elsewhere)} would go with Every event I can see.`:"",wide:true,
+          cxItem({title:"Send",tip:"Events I'm on: events you're assigned to, directly or through a group you're in, and actions you planned. Every event I can see: the whole schedule you can see in FirstMate.",wide:true,
             side:`<select data-gcal-events aria-label="Send"><option value="mine"${a?.events!=="all"?" selected":""}>Events I'm on</option>${state?.canSyncAll?`<option value="all"${a?.events==="all"?" selected":""}>Every event I can see</option>`:""}</select>`}),
           cxItem({title:"Go back",tip:"How far back events go to Google. Everything from then to a year ahead stays in step. Events that fall out of the window stay in Google as they were.",wide:true,
             side:`<button type="button" class="ls-btn gcal-resync" data-gcal-resync${resync?"":" hidden"}><i class="fas fa-rotate" aria-hidden="true"></i>Resync</button>${backPicker(pastDays())}`}),
@@ -1424,7 +1424,8 @@
       const q=s=>host.querySelector(s);
       // No expected revision: the sync saves the connection every few minutes, and these are the owner's own choices.
       const patch=b=>calendarCall(orgId,"PATCH","",b);
-      const chosen=()=>({events:q("[data-gcal-events]")?.value||"mine",...(pastDraft!==null?{pastDays:pastDraft}:{}),...(draft||state?.layout?{layout:layout()}:{})});
+      // What to send is not asked before connecting: the server starts with what suits the person.
+      const chosen=()=>({...(pastDraft!==null?{pastDays:pastDraft}:{}),...(draft||state?.layout?{layout:layout()}:{})});
       q("[data-gcal-connect]")?.addEventListener("click",e=>act(e.currentTarget,"Opening Google…",async()=>{const r=await calendarCall(orgId,"POST","",{mode:"google",...chosen()});draft=null;await load();if(r.authorizeUrl)openGoogle(r.authorizeUrl);}));
       q("[data-gcal-sample]")?.addEventListener("click",e=>act(e.currentTarget,"Connecting…",async()=>{await calendarCall(orgId,"POST","",{mode:"sample",...chosen()});draft=null;await load();}));
       q("[data-gcal-reauth]")?.addEventListener("click",e=>act(e.currentTarget,"Opening Google…",async()=>{openGoogle((await calendarCall(orgId,"POST","/authorize",{})).url);}));
@@ -1432,6 +1433,7 @@
       q("[data-gcal-pause]")?.addEventListener("click",e=>act(e.currentTarget,"Pausing…",async()=>{await patch({enabled:false});await load();}));
       q("[data-gcal-resume]")?.addEventListener("click",e=>act(e.currentTarget,"Resuming…",async()=>{await patch({enabled:true});await load();}));
       if(a)q("[data-gcal-events]")?.addEventListener("change",e=>act(null,"",async()=>{await patch({events:e.target.value});await load();}));
+      q("[data-gcal-send-all]")?.addEventListener("click",e=>act(e.currentTarget,"Sending…",async()=>{await patch({events:"all"});await load();}));
       wireBack(a,patch);
       q("[data-gcal-resync]")?.addEventListener("click",e=>act(e.currentTarget,"Resyncing…",async()=>{const pending=calendarCall(orgId,"POST","/sync",{full:true});setTimeout(load,800);await pending;resync=false;await load();}));
       q("[data-gcal-remove]")?.addEventListener("click",e=>act(e.currentTarget,"Disconnecting…",async()=>{
