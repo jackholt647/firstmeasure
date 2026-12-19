@@ -57,8 +57,11 @@ export async function findTheme(orgId: string, idOrName: string) {
 
 function announce(ctx: PlatformAuthContext, themeId: string, change: "draft" | "published" | "discarded", revision: number) {
   void publishRealtimeEvent({ organization_id: ctx.orgId, topic: themeTopic(themeId), payload: { theme_id: themeId, change, revision, by_user_id: ctx.userId } }).catch(() => null);
-  // Its picture in the Themes list is drawn again (theme-thumbnails.ts imports this file, so it is loaded here on use).
-  void import("./theme-thumbnails.js").then(({ scheduleThemeThumbnail }) => scheduleThemeThumbnail(ctx.orgId, themeId)).catch(() => null);
+  // Its thumbnail is drawn again, and a published change reaches the templates' (thumbnails.ts imports this file, so it is loaded here on use).
+  void import("./thumbnails.js").then((thumbnails) => {
+    thumbnails.scheduleThumbnail(ctx.orgId, "theme", themeId);
+    if (change === "published") thumbnails.scheduleOrganizationThumbnails(ctx.orgId);
+  }).catch(() => null);
 }
 
 /** Checks a whole theme definition: the stored shape and the layout rules (a default page design, margins in range). */

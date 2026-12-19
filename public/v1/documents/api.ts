@@ -267,6 +267,33 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
   }));
 
   // -------------------------------------------------------------------------
+  // Thumbnails (documents/thumbnails.ts): the picture of a theme, template, workflow or folder document, for whoever may
+  // see it in its list; a template's unpublished draft (?draft=1) only for those who may edit templates. Asked for by
+  // the key the list gave (?v=), a picture never changes, so the browser keeps it. This route never draws.
+  // -------------------------------------------------------------------------
+
+  app.get("/organizations/:orgId/thumbnails/:kind/:id", async (request, reply) => {
+    const orgId = getParam(request.params, "orgId"), id = getParam(request.params, "id");
+    const ctx = await requirePlatformAuth(request, { orgId, permission: "view_projects", allowScopedPermission: true });
+    const { mayEditThumbnail, readThumbnail, THUMBNAIL_KINDS } = await import("./thumbnails.js");
+    const missing = () => notFound("document_thumbnail_not_found", "There is no picture of this yet.");
+    const kind = THUMBNAIL_KINDS.find((entry) => entry === getParam(request.params, "kind"));
+    if (!kind) throw missing();
+    const query = asObject(request.query), draft = kind === "template" && cleanText(query.draft) === "1";
+    if (kind === "template" || kind === "workflow") {
+      const row = await (kind === "template" ? readDocumentTemplate(orgId, id) : readDocumentWorkflow(orgId, id));
+      const shown = canAccessDepartmentResource(ctx, row, "view_projects") && hasResourcePermission(ctx, "view_projects", row)
+        && (kind === "workflow" || documentTypeEnabled(await documentCapabilityState(orgId), row.document_type));
+      if (!shown || (draft && !await mayEditThumbnail(ctx, kind))) throw missing();
+    }
+    const picture = await readThumbnail(orgId, kind, id, draft);
+    if (!picture) throw missing();
+    reply.header("Cache-Control", cleanText(query.v) === picture.key ? "private, max-age=31536000, immutable" : "private, no-store");
+    reply.header("X-Content-Type-Options", "nosniff");
+    return reply.type(picture.content_type).send(picture.bytes);
+  });
+
+  // -------------------------------------------------------------------------
   // Templates
   // -------------------------------------------------------------------------
 
@@ -281,7 +308,9 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
       document_type: cleanText(query.document_type) || undefined,
       status: cleanText(query.status) || undefined
     })).filter((template) => documentTypeEnabled(capabilityState, template.document_type) && canAccessDepartmentResource(departmentCtx, template, "view_projects") && hasResourcePermission(departmentCtx, "view_projects", template) && matchesDepartmentFilter(departmentCtx, template, cleanText(query.department_id)));
-    return { ok: true, templates: templates.map(templateRow), count: templates.length, department_context: relevantDepartmentContext(departmentCtx) };
+    const { mayEditThumbnail, withThumbnails } = await import("./thumbnails.js");
+    const pictured = await withThumbnails(orgId, "template", templates, { drafts: await mayEditThumbnail(departmentCtx, "template") });
+    return { ok: true, templates: pictured.map(templateRow), count: templates.length, department_context: relevantDepartmentContext(departmentCtx) };
   });
 
   app.post("/organizations/:orgId/templates", async (request, reply) => {
@@ -395,8 +424,7 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     await requirePlatformAuth(request, { orgId, permission: "view_projects", allowScopedPermission: true });
     await ensureDefaultDocumentAssets(orgId);
     const query = asObject(request.query);
-    const { themesWithThumbnails } = await import("./theme-thumbnails.js");
-    const themes = await themesWithThumbnails(orgId, await themesWithCurrentDefinitions(orgId, await listDocumentThemes(orgId, { status: cleanText(query.status) || undefined })));
+    const themes = await (await import("./thumbnails.js")).withThumbnails(orgId, "theme", await themesWithCurrentDefinitions(orgId, await listDocumentThemes(orgId, { status: cleanText(query.status) || undefined })));
     return { ok: true, themes, count: themes.length };
   });
 
@@ -423,20 +451,6 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     const { draft, ...row } = theme;
     const draftDefinition = asObject(asObject(draft).definition);
     return { ok: true, theme: { ...row, definition: version ? asObject(version).definition : null, has_draft: Object.keys(draftDefinition).length > 0, draft_definition: Object.keys(draftDefinition).length ? draftDefinition : null } };
-  });
-
-  // The theme's picture (documents/theme-thumbnails.ts), drawn now when it is missing or out of date. Asked for by the
-  // key the theme list gave (?v=), it never changes, so the browser keeps it.
-  app.get("/organizations/:orgId/themes/:themeId/thumbnail", async (request, reply) => {
-    const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "view_projects", allowScopedPermission: true });
-    const { readThemeThumbnail } = await import("./theme-thumbnails.js");
-    const { picture, current } = await readThemeThumbnail(orgId, getParam(request.params, "themeId"));
-    if (!picture) throw notFound("document_theme_thumbnail_not_found", "There is no picture of this theme yet.");
-    const keep = current && cleanText(asObject(request.query).v) === picture.key;
-    reply.header("Cache-Control", keep ? "private, max-age=31536000, immutable" : "private, no-store");
-    reply.header("X-Content-Type-Options", "nosniff");
-    return reply.type(picture.content_type).send(picture.bytes);
   });
 
   // The theme being edited (documents/theme-drafts.ts): the draft, else the published definition, and saving,
@@ -503,6 +517,7 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_company_settings", capability: DOCUMENT_CAPABILITIES.themeAuthoring });
     const body = publishThemeSchema.parse(request.body ?? {});
     const theme = await publishDocumentTheme(orgId, getParam(request.params, "themeId"), body, ctx);
+    (await import("./thumbnails.js")).scheduleOrganizationThumbnails(orgId);
     reply.code(201);
     return { ok: true, theme };
   });
@@ -518,7 +533,7 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     const query = asObject(request.query);
     const departmentCtx = await requirePlatformAuth(request, { orgId });
     const workflows = (await listDocumentWorkflows(orgId, { status: cleanText(query.status) || undefined })).filter(row => canAccessDepartmentResource(departmentCtx, row) && hasResourcePermission(departmentCtx, "view_projects", row) && matchesDepartmentFilter(departmentCtx, row, cleanText(query.department_id)));
-    return { ok: true, workflows, count: workflows.length };
+    return { ok: true, workflows: await (await import("./thumbnails.js")).withThumbnails(orgId, "workflow", workflows), count: workflows.length };
   });
 
   app.post("/organizations/:orgId/workflows", async (request, reply) => {
@@ -575,6 +590,7 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_company_settings", capability: DOCUMENT_CAPABILITIES.workflowAuthoring });
     const body = publishWorkflowSchema.parse(request.body ?? {});
     const workflow = await publishDocumentWorkflow(orgId, getParam(request.params, "workflowId"), body, ctx);
+    (await import("./thumbnails.js")).scheduleThumbnail(orgId, "workflow", cleanText(workflow.id));
     reply.code(201);
     return { ok: true, workflow };
   });
@@ -629,7 +645,7 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     const items = await listDocumentFolderItems(orgId, getParam(request.params, "folderId"), {
       status: cleanText(asObject(request.query).status) || undefined
     });
-    return { ok: true, items, count: items.length };
+    return { ok: true, items: await (await import("./thumbnails.js")).withThumbnails(orgId, "item", items), count: items.length };
   });
 
   app.post("/organizations/:orgId/folders/:folderId/items", async (request, reply) => {
@@ -662,6 +678,7 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     await requireFolderAuthoringCapability(orgId, getParam(request.params, "folderId"));
     const body = patchFolderItemSchema.parse(request.body ?? {});
     const item = await patchDocumentFolderItem(orgId, getParam(request.params, "itemId"), body, ctx);
+    (await import("./thumbnails.js")).scheduleThumbnail(orgId, "item", cleanText(item.id), 4000);
     return { ok: true, item };
   });
 

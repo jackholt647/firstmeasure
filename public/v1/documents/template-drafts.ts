@@ -74,6 +74,8 @@ export async function findTemplates(orgId: string, idOrName: string) {
 
 function announce(ctx: PlatformAuthContext, templateId: string, change: "draft" | "published" | "discarded", revision: number) {
   void publishRealtimeEvent({ organization_id: ctx.orgId, topic: templateTopic(templateId), payload: { template_id: templateId, change, revision, by_user_id: ctx.userId } }).catch(() => null);
+  // Its thumbnails are drawn again (thumbnails.ts reaches this file through the assistant's tools, so it is loaded here on use).
+  void import("./thumbnails.js").then(({ scheduleThumbnail }) => scheduleThumbnail(ctx.orgId, "template", templateId)).catch(() => null);
 }
 
 /** What stops a definition from being saved: the document model's own rules. */

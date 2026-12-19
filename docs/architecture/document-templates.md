@@ -89,3 +89,6 @@ or an ordinary frame (`overflow: "paginate"`, as in these proposals). What a wid
 draws is not the template's text. A part that only stands in for something missing (`bind.if: "!not_empty(...)"`, the
 company's name when there is no logo) is left out of the preview while the sample has the real thing.
 "Who signs" and "Must be signed" in the signature's tray read and write the document's own signature record.
+
+The picture of a template in Template Studio and in New document is drawn by
+[document thumbnails](document-thumbnails.md).

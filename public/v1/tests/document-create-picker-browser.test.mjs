@@ -114,7 +114,7 @@ test('New document shows the everyday templates pinned, the user\'s departments,
     assert.equal(await page.locator('.fmdx-tpl-grid').count(), 0, 'library folded');
     const toggle = page.locator('[data-library-toggle]');
     assert.match(await toggle.innerText(), /More\s*3/);
-    assert.ok(await page.locator('.fmdx-create-modal').evaluate((el) => el.getBoundingClientRect().height) < 420, 'a short dialog while folded');
+    assert.ok(await page.locator('.fmdx-create-modal').evaluate((el) => el.getBoundingClientRect().height) < 460, 'a short dialog while folded');
     await toggle.click();
     assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
     // One flat set of tiles, A to Z: no rows per type, no type filters, and nothing pinned again. It starts on the
@@ -320,7 +320,7 @@ test('on a phone New document opens as a tray from the bottom and grows to full 
     assert.equal(tray.tray, true);
     assert.equal(tray.full, false);
     assert.equal(tray.bottom, 870, 'sits on the bottom');
-    assert.ok(tray.top > 870 * 0.3, `as tall as what it shows (top ${tray.top})`);
+    assert.ok(tray.top > 870 * 0.28, `as tall as what it shows (top ${tray.top})`);
     if (process.env.TRAY_SHOT) await page.screenshot({ path: process.env.TRAY_SHOT });
     // Searching holds it at the sheet's full height, so the search box does not move with each letter.
     await page.locator('[data-tpl-search]').pressSequentially('in');
