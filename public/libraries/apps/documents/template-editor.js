@@ -890,10 +890,10 @@
 .fmte-head{display:flex;align-items:center;gap:8px;min-width:0;min-height:44px}
 .fmte-start{display:flex;align-items:center;gap:8px;flex:none;min-width:0}
 .fmte-start:empty{display:none}
-.fmte-name{flex:0 1 auto;field-sizing:content;min-width:60px;max-width:280px;font:inherit;font-size:15px;font-weight:750;line-height:1.25;color:var(--fm-text,#101828);border:1px solid transparent;border-radius:9px;padding:6px 8px;background:transparent;text-overflow:ellipsis}
+.fmte-name{flex:0 1 auto;width:auto;field-sizing:content;min-width:60px;max-width:280px;font:inherit;font-size:15px;font-weight:750;line-height:1.25;color:var(--fm-text,#101828);border:1px solid transparent;border-radius:9px;padding:6px 8px;background:transparent;text-overflow:ellipsis}
 .fmte-name:hover,.fmte-name:focus{border-color:var(--fm-border,#d0d5dd);background:var(--fm-surface,#fff);outline:none}
-.fmte-status{flex:0 1 auto;min-width:0;display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;color:var(--fm-text-3,#667085);white-space:nowrap;overflow:hidden}
-.fmte-status .t{overflow:hidden;text-overflow:ellipsis}
+.fmte-status{flex:0 0 auto;max-width:100%;min-width:0;display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;color:var(--fm-text-3,#667085);white-space:nowrap;overflow:hidden}
+.fmte-status .t{overflow:hidden;text-overflow:ellipsis}.fmte-status .s{display:none}
 .fmte-status .dot{width:7px;height:7px;border-radius:50%;background:#12b76a;flex:none}
 .fmte-status[data-state=draft] .dot{background:#f79009}
 .fmte-status[data-state=unsaved] .dot,.fmte-status[data-state=saving] .dot{background:#98a2b3}
@@ -906,8 +906,9 @@
 .fmte-btn.primary{border-color:transparent;background:var(--primary,#1570ef);color:var(--on-primary,#fff)}
 .fmte-btn.primary:hover:not([disabled]){background:var(--primary,#1570ef);filter:brightness(.94)}
 .fmte-btn[disabled]{opacity:.5;cursor:default}
-@container fmte-head (max-width:520px){.fmte-btn[data-tpl-save] span{display:none}.fmte-btn[data-tpl-save]{width:34px;padding:0;justify-content:center}.fmte-name{max-width:170px}}
-@container fmte-head (max-width:360px){.fmte-status .t{display:none}}
+@container fmte-head (max-width:520px){.fmte-status [data-long]{display:none}.fmte-status .s{display:inline}.fmte-btn[data-tpl-save] span{display:none}.fmte-btn[data-tpl-save]{width:34px;padding:0;justify-content:center}.fmte-name{max-width:170px}}
+@container fmte-head (max-width:360px){.fmte-status:not([data-state=error],[data-state=conflict]) .t{display:none}}
+@container fmte-head (max-width:620px){.fmte-head:has(>.fmte-status[data-state=conflict])>.fmte-name{display:none}}
 .fmte-panel{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--fm-surface,#fff);border:1px solid var(--fm-border,#e4e7ec);border-radius:16px;overflow:hidden}
 .fmte-tabs{display:flex;gap:2px;padding:8px 8px 0;border-bottom:1px solid var(--fm-border,#e4e7ec);overflow-x:auto;scrollbar-width:none;flex:none}
 .fmte-tabs::-webkit-scrollbar{display:none}
@@ -925,7 +926,7 @@
     if (s.status === 'unsaved') return ['unsaved', lt('template_editor_unsaved', 'Unsaved changes')];
     if (s.status === 'conflict' || s.status === 'error' || s.status === 'unavailable') return [s.status === 'conflict' ? 'conflict' : 'error', s.error];
     const version = Number(s.template.current_version || 0);
-    if (s.hasDraft && version) return ['draft', lt('template_editor_draft_saved', 'Draft saved, not published')];
+    if (s.hasDraft && version) return ['draft', lt('template_editor_draft_saved', 'Draft saved, not published'), lt('template_editor_draft_saved_short', 'Draft')];
     return version ? ['published', lt('template_editor_published', 'Published v{v}', { v: version })] : ['draft', lt('template_editor_never_published', 'Draft, never published')];
   }
 
@@ -953,10 +954,10 @@
     const draw = () => {
       if (document.activeElement !== name) name.value = firstText(s.template.name, s.status === 'loading' ? '' : lt('template_editor_untitled', 'Untitled template'));
       name.title = name.value;
-      const [state, text] = statusOf(s);
+      const [state, text, short] = statusOf(s);
       status.dataset.state = state;
       status.title = text;
-      status.innerHTML = text ? `<i class="dot"></i><span class="t">${esc(text)}</span>${state === 'conflict' ? `<button type="button" data-fmte-settle="theirs">${esc(lt('template_editor_use_theirs', 'Load theirs'))}</button><button type="button" data-fmte-settle="mine">${esc(lt('template_editor_keep_mine', 'Keep mine'))}</button>` : ''}` : '';
+      status.innerHTML = text ? `<i class="dot"></i><span class="t"${short ? ' data-long' : ''}>${esc(text)}</span>${short ? `<span class="t s">${esc(short)}</span>` : ''}${state === 'conflict' ? `<button type="button" data-fmte-settle="theirs">${esc(lt('template_editor_use_theirs', 'Load theirs'))}</button><button type="button" data-fmte-settle="mine">${esc(lt('template_editor_keep_mine', 'Keep mine'))}</button>` : ''}` : '';
       saveButton.disabled = !s.dirty || s.status === 'saving' || s.status === 'conflict';
       publishButton.disabled = !mayPublish(s);
     };
