@@ -4109,6 +4109,13 @@
     const templated = clean(window.PlatformScheduling?.autoEventTitle?.(schedulingConfig, event, eventProject(event)));
     return !!templated && title === templated;
   }
+  /* The title a new event gets when nobody types one: its appointment type's
+   * title, else its event type's ("New Event" with no type). */
+  function defaultEventTitle(event = {}){
+    const presetId = clean(event.appointment_preset_id);
+    const preset = presetId ? appointmentTypes().find((entry) => entry.id === presetId) : null;
+    return (preset && appointmentTypeTitle(preset)) || eventTypeMeta(eventTypeId(event)).title;
+  }
   function floatingEventId(){
     return `floating_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   }
@@ -4121,12 +4128,11 @@
     return clean(event.assignee_label || '');
   }
   function decorateFloatingEvent(event = {}){
-    const meta = eventTypeMeta(eventTypeId(event));
     return {
       ...event,
       requirement_warnings:requirementWarningsForEvent(event),
       id: event.id || floatingEventId(),
-      title: event.title || meta.title,
+      title: event.title || defaultEventTitle(event),
       project_title: event.project_id ? projectTitle(eventProject(event), event) : '',
       project_address: event.project_address || '',
       assignee_label: floatingAssigneeLabel(event),
@@ -6358,11 +6364,12 @@
   }
   function updateEditorTitle(value = ''){
     // An emptied title stays empty on the draft; Save asks for one instead of
-    // silently storing a placeholder.
+    // silently storing a placeholder. A new event goes back to its default
+    // title, which the empty field shows as its placeholder.
     const title = clean(value);
     const ctx = eventEditorContext();
     if (!ctx) return;
-    if (ctx.kind === 'floating') stageEditorEdit(ctx, { title, project_title: ctx.event.project_id ? ctx.event.project_title : '', title_is_custom: !!title });
+    if (ctx.kind === 'floating') stageEditorEdit(ctx, { title: title || (floatingEventIsDisposableDraft(ctx.event) ? defaultEventTitle(ctx.event) : ''), project_title: ctx.event.project_id ? ctx.event.project_title : '', title_is_custom: !!title });
     else if (ctx.editorOnly) stageEditorEdit(ctx, { title, title_is_custom: !!title });
     // A placement draft keeps its project name: only the item title changes
     // (it shows on the draft chip and banner at once).
@@ -6370,6 +6377,15 @@
     else if (ctx.kind === 'production') productionScheduleDraft = { ...(productionScheduleDraft || ctx.event || {}), title, title_is_custom: true };
     else appointmentScheduleDraft = { ...(appointmentScheduleDraft || {}), title, title_is_custom: true };
     placementDraftEdited(ctx, { title });
+    if (ctx.kind === 'floating' && floatingEventIsDisposableDraft(ctx.event)) redrawTypedDraft(ctx.event.id);
+  }
+  // A new event's card follows its title as it is typed.
+  function redrawTypedDraft(id = ''){
+    clearTimeout(redrawTypedDraft.timer);
+    redrawTypedDraft.timer = setTimeout(() => {
+      const draft = floatingEvents.find((event) => String(event.id || '') === String(id));
+      if (draft && floatingEventIsDisposableDraft(draft)) refreshActiveScheduleSurface();
+    }, 120);
   }
   function dateTimeLocalValue(value){
     const date = validDate(value);
@@ -7536,7 +7552,9 @@
     // otherwise save that placeholder silently.
     const shownTitleInput = document.querySelector('.dash-event-popover [data-event-title]');
     const titleMissing = shownTitleInput && !shownTitleInput.disabled ? !clean(shownTitleInput.value) : !clean(ctx.event?.title);
-    if (titleMissing && (ctx.kind === 'floating' || ctx.editorOnly)) {
+    // A new event left untitled is saved with the default its field shows.
+    const hasDefaultTitle = ctx.kind === 'floating' && floatingEventIsDisposableDraft(ctx.event);
+    if (titleMissing && !hasDefaultTitle && (ctx.kind === 'floating' || ctx.editorOnly)) {
       const titleInput = shownTitleInput;
       titleInput?.classList.add('invalid');
       titleInput?.setAttribute('aria-invalid', 'true');
@@ -8103,7 +8121,9 @@
     const titleEdited = (!!eventEditorDraft && String(eventEditorDraft.id || '') === String(draft.id || '') && Object.prototype.hasOwnProperty.call(eventEditorDraft.patch || {}, 'title'))
       // A placement draft's retyped title (even emptied) stays in the field.
       || (placementContext && draft.title_is_custom === true && typeof draft.title === 'string');
-    const titleValue = titleEdited ? clean(draft.title) : clean(draft.title || draft.project_title || '');
+    // A new event's generated title is the field's placeholder, not its text.
+    const defaultTitle = disposableFloatingDraft && shouldAutoTitle(draft) ? (clean(draft.title) || defaultEventTitle(draft)) : '';
+    const titleValue = defaultTitle ? '' : titleEdited ? clean(draft.title) : clean(draft.title || draft.project_title || '');
     const errorLines = saveError ? scheduleSaveErrorLines(saveError) : [];
     const noticeHtml = [
       readOnly ? `<div class="dash-event-notice" role="note"><i class="fas fa-${cancelledItem ? 'ban' : 'eye'}" aria-hidden="true"></i><span>${escapeHtml(cancelledItem ? 'This item was cancelled. It is shown for reference and can’t be changed.' : scheduleReadOnlyMessage())}</span></div>` : '',
@@ -8133,7 +8153,7 @@
     const assigneeSectionHtml = eventAssigneeSectionHtml(ctx, draft);
     pop.innerHTML = `
       <div class="dash-event-pop-head">
-        <input class="dash-event-title-input" data-event-title value="${String(escapeHtml(titleValue))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_e070e90d9c7a33","Event title") ?? "Event title")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_e070e90d9c7a33","Event title") ?? "Event title")}">
+        <input class="dash-event-title-input" data-event-title value="${String(escapeHtml(titleValue))}" placeholder="${disposableFloatingDraft ? escapeHtml(defaultTitle || defaultEventTitle(draft)) : (globalThis.PlatformLanguage?.htmlText("scheduling","m_e070e90d9c7a33","Event title") ?? "Event title")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_e070e90d9c7a33","Event title") ?? "Event title")}">
         <button type="button" class="dash-event-close" data-event-cancel aria-label="${!readOnly && (ctx.kind === 'floating' || ctx.editorOnly) ? (globalThis.PlatformLanguage?.htmlText("scheduling","m_close_discard","Close without saving") ?? "Close without saving") : (globalThis.PlatformLanguage?.htmlText("scheduling","m_close","Close") ?? "Close")}" title="${!readOnly && (ctx.kind === 'floating' || ctx.editorOnly) ? (globalThis.PlatformLanguage?.htmlText("scheduling","m_close_discard","Close without saving") ?? "Close without saving") : (globalThis.PlatformLanguage?.htmlText("scheduling","m_close","Close") ?? "Close")} (Esc)"><i class="fas fa-xmark"></i></button>
         <div class="dash-event-pop-meta">
           ${String(equipmentWindow ? '' : projectNameRowHtml)}
