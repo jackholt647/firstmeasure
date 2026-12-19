@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -66,6 +67,12 @@ test("every library widget draws each sample in each look, and every built-in on
     assert.ok(drawn, `${widget.id} has a sample`);
     assert.doesNotMatch(text(drawn.data || {}), /lorem|placeholder|nothing here|\{\{/i, String(widget.id));
   }
+});
+
+test("the built-in samples are found by the source and by the built server, one folder deeper", async () => {
+  const { browserLibraryFile } = await import("../documents/widgets/samples.js");
+  for (const folder of ["../documents/widgets/", "../dist/documents/widgets/"])
+    assert.equal(existsSync(browserLibraryFile("doc-widgets/widget-previews.js", new URL(`${folder}samples.js`, import.meta.url).href)), true, folder);
 });
 
 test("a widget that is not ready is refused with what to fix", async () => {

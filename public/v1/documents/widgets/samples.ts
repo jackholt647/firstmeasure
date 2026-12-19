@@ -2,7 +2,9 @@
 // (docs/architecture/document-widgets.md, "Samples"). Nothing that resolves, sends, prints or signs a document calls
 // this file: a real document's widgets come from documents/widgets/registry.ts, which knows nothing about samples.
 
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import type { JsonObject } from "../../platform/storage.js";
 import { readOrganizationPricebook } from "../../pricebook/storage.js";
 import { generatePieceScope, scopeGenerationSupports } from "../../pricebook/scope-generation.js";
@@ -20,9 +22,15 @@ const text = (value: unknown) => String(value ?? "").trim();
 export type SampleChoice = { sample?: string; controls?: JsonObject };
 type BuiltinPreviews = { sample(ref: string, choice?: SampleChoice): { data: unknown } | null; scope(definition: JsonObject, org?: JsonObject): JsonObject };
 let builtins: BuiltinPreviews | null = null;
+/** A browser library's file, from a source file (public/v1/documents/widgets) or the built server's copy of it, one
+ *  folder deeper (public/v1/dist/documents/widgets). */
+export function browserLibraryFile(relative: string, from: string) {
+  const places = ["../../../", "../../../../"].map((up) => fileURLToPath(new URL(`${up}libraries/${relative}`, from)));
+  return places.find((place) => existsSync(place)) || places[0]!;
+}
 /** The platform widgets' samples: the same file the editor reads. */
 export function builtinPreviews() {
-  builtins ||= createRequire(import.meta.url)("../../../libraries/doc-widgets/widget-previews.js") as BuiltinPreviews;
+  builtins ||= createRequire(import.meta.url)(browserLibraryFile("doc-widgets/widget-previews.js", import.meta.url)) as BuiltinPreviews;
   return builtins;
 }
 
