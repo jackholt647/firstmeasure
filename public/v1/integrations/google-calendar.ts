@@ -403,6 +403,8 @@ export type CalendarClient = {
   calendarExists(calendarId: string): Promise<boolean>;
   createCalendar(summary: string, timeZone: string): Promise<string>;
   renameCalendar(calendarId: string, summary: string): Promise<void>;
+  /** The color the calendar has in the person's own list. */
+  colorCalendar(calendarId: string, color: string): Promise<void>;
   deleteCalendar(calendarId: string): Promise<void>;
   /** Changed events since the token (everything from `timeMin` without one). Throws GoogleCalendarError 410 when the token expired. */
   changes(calendarId: string, syncToken: string, timeMin: string): Promise<{ items: GoogleEvent[]; nextSyncToken: string }>;
@@ -445,6 +447,7 @@ export function googleClient(org: string, acct: Obj): CalendarClient {
     async calendarExists(id) { try { await call(cal(id)); return true; } catch (error) { if (error instanceof GoogleCalendarError && (error.status === 404 || error.status === 410)) return false; throw error; } },
     async createCalendar(summary, timeZone) { return text((await call(`${API}/calendars`, "POST", { summary, timeZone, description: "Kept in step with your FirstMate schedule. Changes you make here go back to FirstMate." })).id); },
     async renameCalendar(id, summary) { await call(cal(id), "PATCH", { summary }); },
+    async colorCalendar(id, color) { await call(`${API}/users/me/calendarList/${encodeURIComponent(id)}?colorRgbFormat=true`, "PATCH", { backgroundColor: color, foregroundColor: "#ffffff" }); },
     async deleteCalendar(id) {
       try { await call(cal(id), "DELETE"); }
       catch (error) { if (!(error instanceof GoogleCalendarError && (error.status === 404 || error.status === 410))) throw error; }
@@ -504,6 +507,7 @@ export function sampleClient(org: string, acctValue: Obj): CalendarClient {
     async calendarExists(id) { const known = Object.values(object((await read(org, GOOGLE_CALENDAR_KIND, acct))?.calendars)).map(c => text(object(c).id)); return known.includes(id) || id === `sample_${acct}`; },
     async createCalendar() { return `sample_${acct}_${randomBytes(6).toString("hex")}`; },
     async renameCalendar() {},
+    async colorCalendar() {},
     async deleteCalendar(id) {
       for (const row of await sampleRows(org, acct)) if (on(row, id)) await db().prepare("DELETE FROM integration_objects WHERE organization_id=? AND kind=? AND id=?").run(org, SAMPLE_KIND, text(row.id));
     },
@@ -770,8 +774,8 @@ export async function syncAccount(org: string, key: string) {
       // connection made before calendars were split becomes Operations (or the first one in use); links from then name
       // no calendar and are on it. Calendars of an earlier layout (one per event type) are deleted below like any other
       // calendar no longer in use, and their events written again to the calendars they belong in now.
-      const calendars: Record<string, { id: string; name: string }> = {};
-      for (const [group, value] of Object.entries(object(acct.calendars))) if (text(object(value).id)) calendars[group] = { id: text(object(value).id), name: text(object(value).name) };
+      const calendars: Record<string, { id: string; name: string; color?: string }> = {};
+      for (const [group, value] of Object.entries(object(acct.calendars))) if (text(object(value).id)) calendars[group] = { id: text(object(value).id), name: text(object(value).name), ...(text(object(value).color) ? { color: text(object(value).color) } : {}) };
       const tokens: Record<string, string> = Object.fromEntries(Object.entries(object(acct.syncTokens)).map(([id, token]) => [id, text(token)]));
       if (legacyCalendar && !Object.values(calendars).some(c => c.id === legacyCalendar)) {
         const adopt = shared.on.has("operations") ? "operations" : [...shared.on][0];
@@ -801,6 +805,9 @@ export async function syncAccount(org: string, key: string) {
         const name = calendarName(company, set);
         if (!calendars[set.id]) calendars[set.id] = { id: await client.createCalendar(name, timezone), name };
         else if (calendars[set.id]!.name !== name) { await client.renameCalendar(calendars[set.id]!.id, name).catch(() => undefined); calendars[set.id]!.name = name; }
+        // Its column's color, sent once and again only when that changes: a color picked in Google afterwards stays.
+        const made = calendars[set.id]!;
+        if (made.color !== set.color) await client.colorCalendar(made.id, set.color).then(() => { made.color = set.color; }, () => undefined);
       }
       await saveAccountPatch(org, key, { calendars, checkCalendars: false });
       // An event made in Google takes the first event type in the calendar it was made in.

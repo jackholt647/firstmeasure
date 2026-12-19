@@ -342,6 +342,31 @@ test("whoever runs the schedule sends every event until they choose otherwise, u
   assert.deepEqual([synced.account.events, synced.account.counts.linked], ["mine", 0]);
 });
 
+test("each calendar takes its column's color in Google, once, and again when the column's changes or Google refused it", async () => {
+  const gcal = await import("../integrations/google-calendar.js");
+  const owner = sessionClient();
+  const { orgId } = await register(owner);
+  const colored: string[] = [];
+  let refuse = true;
+  gcal.setGoogleCalendarClientForTests((org, acct) => ({ ...gcal.sampleClient(org, acct), async colorCalendar(_id, color) { if (refuse) throw new Error("busy"); colored.push(color); } }));
+  try {
+    const { account } = await owner.request("POST", base(orgId), { mode: "sample" });
+    assert.equal((await owner.request("POST", `${base(orgId)}/sync`, {})).account.lastError, "", "a refused color never stops the sync");
+    refuse = false;
+    await owner.request("POST", `${base(orgId)}/sync`, {});
+    assert.equal(new Set(colored).size, colored.length, "every calendar its own color");
+    assert.ok(colored.includes("#2563eb") && colored.includes("#16a34a"), colored.join());
+    colored.length = 0;
+    await owner.request("POST", `${base(orgId)}/sync`, {});
+    assert.deepEqual(colored, [], "not sent again: a color picked in Google stays");
+    const state = await owner.request("GET", base(orgId));
+    await owner.request("PATCH", base(orgId), { layout: { calendars: state.layout.calendars.map((c: any) => c.id === "sales" ? { ...c, color: "#f97316" } : c), assign: state.layout.assign } });
+    await owner.request("POST", `${base(orgId)}/sync`, {});
+    assert.deepEqual(colored, ["#f97316"]);
+    assert.ok(account.id);
+  } finally { gcal.setGoogleCalendarClientForTests(null); }
+});
+
 test("how far back: 30 days by default, widened or forever, and a full resync reads Google again", async () => {
   const owner = sessionClient();
   const { orgId, userId } = await register(owner);

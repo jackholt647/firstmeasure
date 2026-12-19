@@ -63,6 +63,9 @@ and, on each link, the Google calendar the event is on. A connection from before
 old calendar as Operations; calendars of the short-lived one-calendar-per-type layout are deleted on the next sync and
 their events written again to the calendars they belong in now.
 
+Each calendar in Google takes its column's color (`calendarList.patch`, which `calendar.app.created` allows). The color
+last sent is kept with the calendar and sent again only when the column's changes, so a color picked in Google stays.
+
 When "Events I'm on" sends nothing and the person may see the whole schedule, the sync counts what "Every event I can
 see" would send (`counts.elsewhere`) and Settings says so at the top, with a button that sends them.
 
