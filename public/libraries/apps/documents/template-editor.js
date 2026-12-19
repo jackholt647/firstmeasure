@@ -782,50 +782,12 @@
     return () => { destroyed = true; off(); };
   }
 
-  /** The Agent tab: the design copilot over this template (the workspace's own agent is beside it). */
-  function mountTemplateAgent(host, state, brief){
-    if (!window.FMDocAgentPanel?.create) {
-      host.innerHTML = `<div class="fmdx-state" style="margin:14px"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_85a6a9fb425b48","The design copilot library is not loaded.") ?? "The design copilot library is not loaded.")}</span></div>`;
-      return null;
-    }
-    return window.FMDocAgentPanel.create(host, {
-      orgId: state.orgId,
-      subjectId: firstText(state.template?.id),
-      title: (globalThis.PlatformLanguage?.text("documents","m_e787439f610290","Design copilot") ?? "Design copilot"),
-      initialMessage: firstText(brief),
-      placeholder: (globalThis.PlatformLanguage?.text("documents","m_f40a4b677e19ea","Describe the design change…") ?? "Describe the design change…"),
-      welcome: 'Tell me what this template should look like — layout, copy, params — and I’ll edit the canvas in real time.',
-      suggestions: [
-        'Add a signature block on the last page',
-        'Tighten the cover page copy and make the headline bolder',
-        'Add a deposit_cents param and bind it under the total'
-      ],
-      getInput: () => ({
-        mode: 'template',
-        subject: {
-          id: firstText(state.template?.id),
-          name: firstText(state.template?.name),
-          document_type: cleanText(state.template?.document_type) || 'generic',
-          current_version: Number(state.template?.current_version || 0)
-        },
-        definition: objectValue(state.current())
-      }),
-      onAction: (action) => {
-        if (cleanText(objectValue(action).type) !== 'document.set_definition') return;
-        const doc = clone(objectValue(objectValue(action).document));
-        if (!arrayValue(doc.pages).length && !doc.root) return;
-        state.replace(doc);
-      }
-    });
-  }
-
-  const TAB_IDS = ['setup', 'data', 'agent'];
+  const TAB_IDS = ['setup', 'data'];
   /** The panel's tabs by the names widgets and the assistant use; the editor calls Data & behavior "program". */
-  function panelTabs(state, names, brief){
+  function panelTabs(state, names){
     const all = [
       { id: 'setup', label: (globalThis.PlatformLanguage?.text("documents","m_b06faf127e1505","Setup") ?? "Setup"), mount: (host) => mountSetup(host, state) },
-      { id: 'data', label: (globalThis.PlatformLanguage?.text("documents","m_f8e3874860785b","Data & behavior") ?? "Data & behavior"), mount: (host) => mountProgram(host, state) },
-      ...(state.can('documents.agent') ? [{ id: 'agent', label: (globalThis.PlatformLanguage?.text("documents","m_b8071e017821d8","Agent") ?? "Agent"), mount: (host) => { const handle = mountTemplateAgent(host, state, brief?.()); return () => { try { handle?.destroy?.(); } catch (e) {} }; } }] : [])
+      { id: 'data', label: (globalThis.PlatformLanguage?.text("documents","m_f8e3874860785b","Data & behavior") ?? "Data & behavior"), mount: (host) => mountProgram(host, state) }
     ];
     const wanted = arrayValue(names).map(cleanText).filter((name) => TAB_IDS.includes(name));
     const shown = wanted.length ? all.filter((tab) => wanted.includes(tab.id)) : all;
@@ -983,8 +945,8 @@
   // ------------------------------------------------------------------ editor
   /**
    * The template in the document editor's open layout. options: orgId, templateId (or store), panel (false: the document
-   * alone), tabs, tab (the panel's), start (an element at the left of the header: a way back), brief (what to tell the
-   * Agent tab first), padded (a widget in someone else's frame).
+   * alone), tabs, tab (the panel's), start (an element at the left of the header: a way back), agent ({ ask(task) }:
+   * the agent beside the document, for the menu's agent items), padded (a widget in someone else's frame).
    */
   function mountEditor(root, options = {}){
     styles();
@@ -995,7 +957,6 @@
     root.innerHTML = `<div class="fmte${options.padded ? ' is-padded' : ''}"><div class="fmte-editor" data-fmte-editor data-tpl-canvas>${loadingHtml()}</div></div>`;
     const host = root.querySelector('[data-fmte-editor]');
     const editorTab = (id) => id === 'data' ? 'program' : id;
-    let brief = cleanText(options.brief);
     const menu = () => [
       { label: lt('template_editor_menu_save', 'Save draft'), icon: 'fa-floppy-disk', disabled: !s.dirty, onClick: () => void s.save() },
       { label: lt('template_editor_menu_publish', 'Publish'), icon: 'fa-rocket', disabled: !mayPublish(s), onClick: () => void publish(s) },
@@ -1014,7 +975,7 @@
       if (!open) { host.innerHTML = failedHtml(lt('template_editor_library_missing', 'The document editor could not be loaded. Reload the page to try again.')); return; }
       host.innerHTML = '';
       const designer = s.can('documents.designer_profile');
-      const tabs = options.panel === false ? [] : panelTabs(s, options.tabs, () => { const text = brief; brief = ''; return text; });
+      const tabs = options.panel === false ? [] : panelTabs(s, options.tabs);
       editor = open(host, {
         ...(window.FMVisualEditor?.mount ? { chrome: { contentKind: 'document', orgId: s.orgId, upload: { ownerType: 'document_template', ownerId: s.templateId, collection: 'documents' } } } : {}),
         shell: { layout: 'open', lead: (lead) => { header = mountHeader(lead, s, { start: options.start }); }, menu },
@@ -1025,7 +986,8 @@
         // Templates are document definitions, so start on the word-processor surface.
         mode: 'doc',
         allowedModes: designer ? ['doc', 'visual', 'preview'] : ['doc', 'preview'],
-        agentEnabled: s.can('documents.agent'),
+        // The menu's agent items go to the agent beside the document; without one there are none.
+        agentEnabled: !!options.agent && s.can('documents.agent'),
         editPolicy: { features: {
           widget_insert: arrayValue(s.catalog?.widgets).map((widget) => firstText(widget.id, widget.widget_id)).filter(Boolean),
           ...(s.can('documents.advanced_definition_editing') ? {} : { bind_edit: false })
@@ -1034,7 +996,7 @@
         capabilities: objectValue(s.catalog?.capabilities),
         resolveScope: s.scope(),
         collaboration: { actor: editorActor() },
-        documentActions: { versions: () => openVersionHistory(s) },
+        documentActions: { versions: () => openVersionHistory(s), ...(options.agent ? { agent: ({ task } = {}) => options.agent.ask(cleanText(task)) } : {}) },
         sidePanels: tabs.map((tab) => ({ id: editorTab(tab.id), label: tab.label, render: (panelHost) => { cleanups.get(tab.id)?.(); cleanups.set(tab.id, tab.mount(panelHost)); } })),
         onDictate: () => transcribeDocumentDictation(s.orgId, s.template.name),
         media: {

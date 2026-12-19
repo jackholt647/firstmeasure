@@ -28,7 +28,7 @@ import { TEMPLATE_EDIT_FLOW_ID } from "./template-flow.js";
 /** The template workspace's conversation: `agentic-flow:template_edit:<template id>` (documents/template-flow.ts). */
 export const TEMPLATE_EDIT_SUBJECT = `agentic-flow:${TEMPLATE_EDIT_FLOW_ID}:`;
 /** The panel's tabs, as the widget names them (template-widgets.js). */
-const TABS = ["setup", "data", "agent"];
+const TABS = ["setup", "data"];
 const VIEWS = ["editor", "document", "panel"];
 
 function auth(run: AgentRun): PlatformAuthContext {
@@ -102,7 +102,7 @@ export const documentTemplateEditingTools: AgentTool[] = [
     return { templates: templates.map(templateRow).map((template) => ({ template_id: cleanText(template.id), name: cleanText(template.name), type: cleanText(template.document_type), status: cleanText(template.status), version: Number(template.current_version || 0), has_draft: template.has_draft === true })) };
   }),
   tool("document_template_show",
-    "Open a document template for editing beside the conversation: view \"editor\" (the default) is the document in the full editor with its panel (Setup, Data & behavior, Agent), \"document\" only the document, \"panel\" only the panel. tabs limits the panel to those tabs (\"just the data\" = [\"data\"]); tab opens it on one. Use it whenever someone wants to edit, open or look at a template (\"let's edit the roof proposal template\"). Not needed to change one: the other document_template_* tools work without it, and an open editor follows them.",
+    "Open a document template for editing beside the conversation: view \"editor\" (the default) is the document in the full editor with its panel (Setup, Data & behavior), \"document\" only the document, \"panel\" only the panel. tabs limits the panel to those tabs (\"just the data\" = [\"data\"]); tab opens it on one. Use it whenever someone wants to edit, open or look at a template (\"let's edit the roof proposal template\"). Not needed to change one: the other document_template_* tools work without it, and an open editor follows them.",
     { template: templateProp, view: { type: "string", enum: VIEWS }, tabs: { type: "array", items: { type: "string", enum: TABS } }, tab: { type: "string", enum: TABS } }, [], false,
     async (run, args) => {
       const templateId = await templateArg(run, args);

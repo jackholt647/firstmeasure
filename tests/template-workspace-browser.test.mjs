@@ -122,6 +122,20 @@ test('the agent, the floating document and its panel, the toolbar and the one me
     await page.locator('[data-schema-params]').waitFor();
     await page.waitForTimeout(400);
     await shot('panel-setup');
+    // The only agent is the one on the left: the panel has no tab for one, and the menu's agent item brings it up.
+    assert.deepEqual((await page.locator('.fmde-inspector .fmde-rail-tab').allInnerTexts()).map((name) => name.trim()), ['Setup', 'Data & behavior']);
+    await page.locator('.fmaf-agent-hide').click();
+    await page.locator('.fma-ws[data-chat=hidden]').waitFor();
+    await page.locator('.fmde-open-menu-btn').click();
+    await page.locator('.fmde-open-menu-list .fmde-menu-item', { hasText: 'Tools' }).first().hover();
+    await page.locator('.fmde-menu-item', { hasText: 'Document Agent' }).click();
+    await page.waitForFunction(() => document.querySelector('.fma-ws')?.dataset.chat !== 'hidden');
+    // Preview is the document alone.
+    await page.locator('.fmde-modebtn', { hasText: 'Preview' }).click();
+    await page.waitForTimeout(500);
+    assert.equal(await page.locator('.fmde-inspector').isVisible(), false);
+    assert.equal(await page.locator('.fmde-open-panel-btn').isVisible(), false);
+    await shot('preview');
   });
 });
 
@@ -169,6 +183,7 @@ test('an edit is saved as the draft, published on Publish, and a change from els
 test('without the agent the editor fills the page with its way back', async () => {
   await withStudio({ agent: false, viewport: { width: 1180, height: 800 } }, async (page, { shot }) => {
     assert.equal(await page.locator('.fma-ws-chat').count(), 0);
+    assert.ok(!(await page.locator('.fmde-inspector .fmde-rail-tab').allInnerTexts()).includes('Agent'));
     await shot('solo');
     await page.locator('[data-tpl-back]').click();
     await page.locator('[data-template-card="tpl_1"]').waitFor();

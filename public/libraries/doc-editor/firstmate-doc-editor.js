@@ -1590,7 +1590,7 @@
     ".fmde-shell-open .fmde-toolbar>.fmde-tb-group:first-child{padding-left:0}.fmde-shell-open .fmde-toolbar>.fmde-tb-group:last-child{padding-right:0}\n" +
     ".fmde-shell-open .fmde-editor-zoom .fmde-btn:not(.fmde-zoom-label){display:none}\n" +
     ".fmde-shell-open .fmde-fontselect{max-width:116px}.fmde-shell-open .fmde-fontselect span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n" +
-    ".fmde-open-menu-btn,.fmde-open-panel-btn{width:32px;height:32px;border-radius:10px;justify-content:center}.fmde-open-panel-btn.active{background:var(--fmde-accent-soft);color:var(--fmde-accent)}\n" +
+    ".fmde-open-menu-btn,.fmde-open-panel-btn{width:32px;height:32px;border-radius:10px;justify-content:center}.fmde-open-panel-btn[hidden]{display:none}.fmde-shell-open.fmde-mode-preview:not(.fmde-preview-agent) .fmde-inspector{display:none!important}.fmde-open-panel-btn.active{background:var(--fmde-accent-soft);color:var(--fmde-accent)}\n" +
     ".fmde-shell-open .fmde-body{gap:var(--fmde-open-gap);overflow:visible;background:transparent;min-height:0}\n" +
     ".fmde-shell-open .fmde-canvas{background:transparent;scrollbar-gutter:stable;border-radius:6px}.fmde-open-fitted .fmde-canvas{overflow-x:hidden}\n" +
     ".fmde-shell-open .fmde-stage,.fmde-shell-open.fmde-single-page .fmde-stage{padding:4px 12px 28px;gap:20px}\n" +

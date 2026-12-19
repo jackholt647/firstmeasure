@@ -31,8 +31,11 @@ tabs alone) and the header (name, save state, Save draft, Publish). It is mounte
 
 Widgets about the same template on one page share its store, so the document and the panel may be apart.
 
-The panel's tabs are data (`TABS`): `setup`, `data` (Data & behavior) and `agent` (the design copilot). Add a tab there
-and to the widget's `tabs` enum in `catalog.json`, never in the studio.
+The panel's tabs are data (`TABS`): `setup` and `data` (Data & behavior). Add a tab there
+and to the widget's `tabs` enum in `catalog.json`, never in the studio. The panel has no agent tab (Jack, 2026-12-18):
+the only agent is the one beside the document. The menu's agent items (Translate, Document Agent) go
+to it through `mountEditor`'s `agent: { ask(task) }`; without it (a widget in a conversation, or no
+assistant) they are not offered.
 
 The assistant edits the same draft without any widget open: `document_templates_list`, `document_template_read`,
 `_view`, `_edit_text`, `_layout`, `_set_data`, `_replace` and `_publish` (only when asked)
