@@ -40,6 +40,7 @@ export type FMDocModelApi = {
   applyOverrides: (definition: JsonObject, ops: unknown[]) => { document: JsonObject; applied: number; skipped: unknown[] };
   overrideItemId: (op: unknown) => string;
   withOverrideIds: (ops: unknown[]) => JsonObject[];
+  parseExpression: (input: string) => JsonObject;
   interpolate: (template: unknown, scope: JsonObject) => unknown;
   hasInterpolation: (value: unknown) => boolean;
   evaluateSafe: (expr: string, scope: JsonObject, fallback?: unknown) => unknown;

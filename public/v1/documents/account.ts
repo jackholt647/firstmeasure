@@ -61,7 +61,18 @@ function dueText(row: Omit<AccountRow, "due_text">) {
   return "Not yet scheduled";
 }
 
-type AccountOptions = { documentId?: string; sourceDocumentId?: string };
+/** `pick`: which agreement the account is read from (a template's choice, variables/references.ts AGREEMENT_PICKS); "" is all of them together. */
+type AccountOptions = { documentId?: string; sourceDocumentId?: string; pick?: string };
+
+/** When a signed document was signed; one that never said is dated from when it went out. */
+export function documentSignedAt(document: JsonObject) {
+  return cleanText(asObject(document.delivery).signed_at) || cleanText(asObject(document.delivery).sent_at) || cleanText(document.created_at);
+}
+/** Signed proposals and contracts, the latest signed first. */
+function signedAgreements(documents: JsonObject[]) {
+  return documents.filter((document) => ["signed", "completed"].includes(cleanText(document.status)) && ["proposal", "contract"].includes(cleanText(document.document_type)))
+    .sort((a, b) => documentSignedAt(b).localeCompare(documentSignedAt(a)));
+}
 
 /** A signed proposal or contract on the project, for projects whose receivables were never minted. */
 async function signedAgreement(orgId: string, projectId: string, options: AccountOptions) {
@@ -71,7 +82,20 @@ async function signedAgreement(orgId: string, projectId: string, options: Accoun
   return signed.find((document) => cleanText(document.id) === cleanText(options.sourceDocumentId)) || signed[0] || null;
 }
 
-async function agreementTotalCents(orgId: string, document: JsonObject) {
+/** The one agreement a template's account is about, and the documents whose receivables belong to it: its own and its change orders'. */
+async function pickedAgreement(orgId: string, projectId: string, options: AccountOptions) {
+  const documents = (await listProjectDocuments(orgId, projectId).catch(() => [] as JsonObject[])).filter((document) => cleanText(document.id) !== cleanText(options.documentId));
+  const signed = signedAgreements(documents);
+  const [order = "", , type = ""] = cleanText(options.pick).split("_");
+  const listed = type ? signed.filter((document) => cleanText(document.document_type) === type) : signed;
+  // The agreement this document was made for stays its agreement, whatever is signed later.
+  const agreement = signed.find((document) => cleanText(document.id) === cleanText(options.sourceDocumentId)) || (order === "first" ? listed[listed.length - 1] : listed[0]) || null;
+  if (!agreement) return null;
+  const changes = documents.filter((document) => cleanText(document.document_type) === "change_order" && cleanText(asObject(document.params).source_document_id) === cleanText(agreement.id));
+  return { agreement, documentIds: new Set([agreement, ...changes].map((document) => cleanText(document.id))) };
+}
+
+export async function agreementTotalCents(orgId: string, document: JsonObject) {
   const { documentCheckoutPricing } = await import("./service.js");
   const params = asObject(document.params);
   const pricing = await documentCheckoutPricing(orgId, document, params, {}).catch(() => null);
@@ -91,12 +115,16 @@ export async function projectAccount(orgId: string, projectId: string, options: 
     payments.listProjectObligations(orgId, projectId, { skipFlag: true }).catch(() => [] as JsonObject[]),
     payments.listProjectPaymentSchedules(orgId, projectId, { skipFlag: true }).catch(() => [] as JsonObject[])
   ]);
+  const picked = cleanText(options.pick) ? await pickedAgreement(orgId, projectId, options) : null;
+  if (cleanText(options.pick) && !picked) return empty;
+  const belongs = (item: JsonObject) => !picked || picked.documentIds.has(cleanText(asObject(item.source).id));
   const liveSchedules = new Set(schedules.map((schedule) => cleanText(schedule.id)));
   // The document's own receivables are what it adds to the account, never part of it.
   const rows = obligations
     .filter((item) => cleanText(item.direction || "inbound") !== "outbound" && cleanText(item.status) !== "void")
     .filter((item) => !cleanText(item.schedule_id) || liveSchedules.has(cleanText(item.schedule_id)))
     .filter((item) => !options.documentId || (cleanText(asObject(item.source).id) !== options.documentId && cleanText(item.id) !== invoiceChargesObligationId(options.documentId)))
+    .filter(belongs)
     // Dated payments first, then the order they were agreed in.
     .sort((a, b) => (cleanText(a.due_at) || "9999").localeCompare(cleanText(b.due_at) || "9999") || cleanText(a.created_at).localeCompare(cleanText(b.created_at)) || Number(a.sequence || 0) - Number(b.sequence || 0))
     .map((item): AccountRow => {
@@ -110,7 +138,7 @@ export async function projectAccount(orgId: string, projectId: string, options: 
       return { ...row, due_text: dueText(row) };
     });
   if (!rows.length) {
-    const agreement = await signedAgreement(orgId, projectId, options);
+    const agreement = picked ? picked.agreement : await signedAgreement(orgId, projectId, options);
     if (!agreement) return empty;
     const total = await agreementTotalCents(orgId, agreement);
     return { ...empty, has_contract: true, contract_title: cleanText(agreement.title), contract_document_id: cleanText(agreement.id), contract_cents: total, total_cents: total, balance_cents: total };
@@ -123,8 +151,8 @@ export async function projectAccount(orgId: string, projectId: string, options: 
   const open = rows.filter((row) => row.balance_cents > 0);
   return {
     has_contract: true,
-    contract_title: cleanText(base.title),
-    contract_document_id: cleanText(asObject(base.source).id),
+    contract_title: cleanText(picked ? picked.agreement.title : base.title),
+    contract_document_id: cleanText(picked ? picked.agreement.id : asObject(base.source).id),
     contract_cents: total - changeOrders,
     change_orders_cents: changeOrders,
     total_cents: total,
@@ -218,7 +246,7 @@ export async function deriveAccountParams(orgId: string, document: JsonObject, p
   const params = { ...paramsValue };
   const documentId = cleanText(document.id);
   const projectId = cleanText(document.project_id);
-  const account = await projectAccount(orgId, projectId, { documentId, sourceDocumentId: cleanText(params.source_document_id) });
+  const account = await projectAccount(orgId, projectId, { documentId, sourceDocumentId: cleanText(params.source_document_id), pick: cleanText(asObject(asObject(document.param_defs).account).pick) });
   params.account = account;
   const type = cleanText(document.document_type);
   if (type === "change_order") {

@@ -20,6 +20,7 @@ import { applyLayoutChanges, documentPageImages, find, LAYOUT_OPS, layoutChanges
 import { ensureDefaultDocumentAssets } from "./library-copies.js";
 import { FMDocModel } from "./schemas.js";
 import { listDocumentTemplates } from "./storage.js";
+import { documentVariableInstructions, documentVariableTools } from "./variables/assistant.js";
 import { documentWidgetInstructions, documentWidgetTools } from "./widget-assistant.js";
 import { sampledWidgetData, sampleParams } from "./widgets/samples.js";
 import { findTemplates, publishTemplateDraft, readTemplateForEditing, saveTemplateDraft, TEMPLATE_EDIT_PERMISSION, templateDefinitionProblems, templateRow } from "./template-drafts.js";
@@ -194,6 +195,14 @@ ${LAYOUT_OPS}`, { template: templateProp, changes: layoutChanges }, ["changes"],
     const published = await publishTemplateDraft(auth(run), templateId);
     return { ok: true, template_id: templateId, version: Number(published.template.current_version || 0) };
   }),
+  // What a template prints from the job: find, describe, put in and change one step (documents/variables/assistant.ts).
+  ...documentVariableTools({
+    tool, templateProp, templateArg, save,
+    read: async (run, templateId) => {
+      const { template, definition, revision } = await readTemplateForEditing(run.orgId, templateId);
+      return { definition, revision, documentType: cleanText(template.document_type) };
+    }
+  }),
   // The items on a template: set one up, copy and change one, or build one (documents/widget-assistant.ts).
   ...documentWidgetTools({
     tool, templateProp, templateArg, save, onScreen: workspaceTemplate,
@@ -206,5 +215,7 @@ ${LAYOUT_OPS}`, { template: templateProp, changes: layoutChanges }, ["changes"],
 
 export const documentTemplateEditingInstructions = `## Editing document templates
 A template is what new proposals, contracts, invoices and other documents are made from; a document is one made for a job. "Edit the roof proposal template" is a template: open it with document_template_show (the document in its editor, filled with a sample job), and change it with document_template_edit_text (wording), document_template_layout (sections, pages, photos, styles) and document_template_set_data (what it asks for). Read it first with document_template_read; look at it with document_template_view after a visual change. No editor has to be open for a change. Every change is saved as the template's draft; nothing customers see changes until it is published, which you do only when they say so (document_template_publish). Colors, fonts and margins of every document belong to its theme (document_theme_change), not to one template. Keep every {{binding}}: it is where each job's details go.
+
+${documentVariableInstructions}
 
 ${documentWidgetInstructions}`;

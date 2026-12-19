@@ -1316,6 +1316,22 @@
     }
   }
 
+  const COMPANY_NAME = /(^|[\s,.&])(llc|inc|incorporated|co|corp|corporation|company|ltd|llp|lp|pllc|plc|trust|estate|church|school|association|hoa|properties|partners|group|holdings|management|sons)\.?(?=$|[\s,.])|^the\s|\d/i;
+  function personName(value) {
+    const whole = String(value === null || value === undefined ? "" : value).trim().replace(/\s+/g, " ");
+    if (!whole || COMPANY_NAME.test(whole)) return { first: whole, last: whole };
+    const comma = whole.indexOf(",");
+    const ordered = comma > 0 ? whole.slice(comma + 1).trim() + " " + whole.slice(0, comma).trim() : whole;
+    const words = ordered.trim().split(" ").filter((word, index, all) => !(index === 0 && all.length > 2 && /^(mr|mrs|ms|miss|dr|prof|rev)\.?$/i.test(word)));
+    while (words.length > 2 && /^(jr|sr|ii|iii|iv)\.?$/i.test(words[words.length - 1])) words.pop();
+    // "Van Dyke" and "de la Cruz" are one last name; "John & Mary Smith" are John & Mary.
+    let from = words.length - 1;
+    while (from > 1 && /^(van|von|der|den|de|del|della|di|da|la|le|st|bin|al)\.?$/i.test(words[from - 1])) from -= 1;
+    const pair = words.findIndex((word) => word === "&" || word.toLowerCase() === "and");
+    if (words.length < 2 || pair === words.length - 2) return { first: pair > 0 ? words.join(" ") : words[0] || "", last: pair > 0 ? words.join(" ") : words[0] || "" };
+    return { first: pair > 0 && pair < from ? words.slice(0, from).join(" ") : words[0], last: words.slice(from).join(" ") };
+  }
+
   const FORMATTERS = {
     money: (value, currency, locale) => formatMoney(value, currency, locale),
     number: (value, dp, locale) => {
@@ -1346,6 +1362,12 @@
     },
     initials: (value) => String(value || "").split(/\s+/).filter(Boolean).map((w) => w[0].toUpperCase()).slice(0, 3).join(""),
     default: (value, fallback) => (value === null || value === undefined || value === "" ? fallback : value),
+    // A person's first or last name. A company's name is kept whole ("Ellis Roofing LLC" has no first name).
+    first_name: (value) => personName(value).first,
+    last_name: (value) => personName(value).last,
+    // An amount kept in dollars (a currency custom field); "money" is for amounts kept in cents. Empty stays empty.
+    dollars: (value, currency, locale) => (value === null || value === undefined || value === "" ? "" : formatMoney(Number(value) * 100, currency, locale)),
+    yes_no: (value) => (value === null || value === undefined || value === "" ? "" : truthy(value) ? "Yes" : "No"),
     json: (value) => JSON.stringify(value)
   };
 

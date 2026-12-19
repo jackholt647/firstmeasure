@@ -151,6 +151,8 @@
     archive(orgId, templateId){ return request(`/organizations/${enc(orgId)}/templates/${enc(templateId)}`, { method: 'DELETE' }); },
     versions(orgId, templateId){ return request(`/organizations/${enc(orgId)}/templates/${enc(templateId)}/versions`); },
     version(orgId, templateId, version){ return request(`/organizations/${enc(orgId)}/templates/${enc(templateId)}/versions/${enc(version)}`); },
+    /** What a template's values are, in plain words: what is 'describe', 'list' or 'change' (libraries/doc-fields). */
+    variables(orgId, what, body){ return request(`/organizations/${enc(orgId)}/template-variables/${enc(what)}`, { method: 'POST', body }); },
     publish(orgId, templateId, body = {}){ return request(`/organizations/${enc(orgId)}/templates/${enc(templateId)}/publish`, { method: 'POST', body }); },
     // The template being edited (documents/template-drafts.ts): its draft, else the published definition; save, discard.
     editing(orgId, templateId){ return request(`/organizations/${enc(orgId)}/templates/${enc(templateId)}/editing`); },

@@ -51,6 +51,8 @@ import {
   readDocumentWorkflowVersion,
   readDocumentFolderItem
 } from "./storage.js";
+import { valuesOf } from "../custom_fields/records.js";
+import { jobDocuments } from "./variables/project-documents.js";
 import { documentType, documentTypeIsPrivate, type DocumentTypeDefinition } from "./types/registry.js";
 import { registerBuiltinDocumentWidgetResolvers, publicDocumentPortalUrl } from "./widgets/builtins.js";
 import {
@@ -333,6 +335,7 @@ export async function documentScopeEntities(orgId: string, documentValue: JsonOb
     org: {
       id: orgId,
       name: cleanText(orgRecord.name || globalData.company_name),
+      ...Object.fromEntries(["phone", "email", "address", "website"].map((key) => [key, cleanText(asObject(globalData.contact)[key])])),
       branding,
       // Raw logo candidates carried through so resolveDocumentInstance can
       // produce org.logo_url (invoices read the same fields).
@@ -1983,6 +1986,12 @@ export async function resolveDocumentInstance(
   if (cleanText(documentValue.document_type) === "contract") {
     params = { ...params, spec_derived: deriveContractSpec(asArray(params.scope_rows)) };
   }
+  // What only some templates read is loaded for those (documents/variables): the project's other documents, and the
+  // company's own custom fields.
+  const definitionText = JSON.stringify([applied.document, asObject(definition.components)]);
+  const others = await jobDocuments(orgId, documentValue, definitionText);
+  if (others) entities.project = { ...entities.project, job_documents: others };
+  if (definitionText.includes("org.custom_field_values")) (entities.org as JsonObject).custom_field_values = valuesOf(asObject(asObject(await readDocument(orgId, "organization_custom_fields", "values").catch(() => null)).data), "organization");
   // Branding is the version the document pins (style-pins.ts), logo included; a document without one (a preview
   // of one not saved) reads the organization's branding as it is now.
   const pinnedBranding = await readBrandingVersion(orgId, documentValue.branding_ref);
