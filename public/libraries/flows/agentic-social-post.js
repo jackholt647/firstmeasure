@@ -117,8 +117,8 @@
 .fm-social .stack .row{display:flex;gap:8px}
 
 /* Where: each network with its mark and whether FirstMate posts there */
-.fm-social .nets{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
-.fm-social .net{position:relative;display:flex;align-items:center;gap:10px;width:100%;min-width:0;min-height:56px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--sheet);font:inherit;text-align:left;cursor:pointer;color:var(--ink)}
+.fm-social .nets{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+.fm-social .net{position:relative;display:flex;align-items:center;gap:10px;width:100%;min-width:0;min-height:56px;padding:8px 30px 8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--sheet);font:inherit;text-align:left;cursor:pointer;color:var(--ink)}
 .fm-social .net:hover:not(:disabled){border-color:var(--line-strong);background:var(--soft)}
 .fm-social .net[aria-pressed=true]{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 5%,var(--sheet));box-shadow:inset 0 0 0 1px var(--brand)}
 .fm-social .net .mark{flex:none;width:30px;height:30px;display:grid;place-items:center}
@@ -129,7 +129,7 @@
 .fm-social .net-text small{display:flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fm-social .net-text small.on{color:var(--ok);font-weight:600}
 .fm-social .net-text small.on::before{content:'';flex:none;width:7px;height:7px;border-radius:50%;background:var(--ok)}
-.fm-social .net .check{flex:none;width:22px;height:22px;display:grid;place-items:center;border:1.5px solid var(--line-strong);border-radius:7px;color:transparent;font-size:11px}
+.fm-social .net .check{position:absolute;top:8px;right:8px;width:18px;height:18px;display:grid;place-items:center;border:1.5px solid var(--line-strong);border-radius:50%;color:transparent;font-size:9px}
 .fm-social .net[aria-pressed=true] .check{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}
 .fm-social .net .connect{flex:none;padding:0;border:0;background:none;color:var(--brand);font:inherit;font-size:12px;font-weight:700;cursor:pointer}
 .fm-social .net .connect:hover{text-decoration:underline}
@@ -152,7 +152,7 @@
 .fm-social .summary span{color:var(--quiet);font-size:12.5px;overflow-wrap:anywhere}
 .fm-social .summary.warning b{color:var(--fm-danger,#b42318)}
 .fm-social .bar-actions{display:flex;align-items:center;gap:8px;margin-left:auto}
-.fm-social .consent{flex-basis:100%;display:flex;gap:10px;align-items:flex-start;font-size:12.5px;font-weight:500;color:var(--fm-text-2,#344054);cursor:pointer}
+.fm-social .consent{display:flex;gap:10px;align-items:flex-start;padding-top:12px;border-top:1px solid var(--line);font-size:12.5px;font-weight:500;color:var(--fm-text-2,#344054);cursor:pointer}
 .fm-social .consent input{flex:none;width:17px;height:17px;min-height:0;margin:1px 0 0;padding:0;accent-color:var(--primary,#d93025)}
 .fm-social .result:empty{display:none}
 .fm-social .result{flex-basis:100%;font-size:13px;font-weight:600}
@@ -361,6 +361,7 @@
           <div data-now class="stack"><p class="note" data-now-note></p>
             <div class="downloads">${button('copy', 'Copy caption', 'copy', 'btn small')}<span data-downloads class="downloads"></span></div></div>
           <p class="note" data-future-note></p>
+          <label class="consent"><input type="checkbox" data-consent>I’ve reviewed this post and have permission to share it, and the people and property in it.</label>
         </section>`
         : '';
       el.innerHTML = `<div class="fm-social">
@@ -372,7 +373,6 @@
             ? `<div class="bar">
           <div data-summary class="summary" role="status"></div>
           <div class="bar-actions">${save}${button('deliver', 'Schedule', 'calendar-plus', 'btn primary')}</div>
-          <label class="consent"><input type="checkbox" data-consent>I’ve reviewed this post and have permission to share it, and the people and property in it.</label>
           <div class="result" role="status" data-result></div>
         </div>`
             : ''
@@ -535,7 +535,8 @@
                     (auto.length && hand.length ? ' · ' : '') +
                     (hand.length ? 'You share to ' + hand.map(nameOf).join(', ') : ''),
                 ];
-      set('[data-summary]', `<b>${esc(head)}</b>${detail ? `<span>${esc(detail)}</span>` : ''}`);
+      const ask = !s.pending && s.report && p.channels.length && !problem && !s.consent && !s.success ? 'Confirm you may share it, under When.' : '';
+      set('[data-summary]', `<b>${esc(head)}</b>${detail || ask ? `<span>${esc([detail, ask].filter(Boolean).join(' · '))}</span>` : ''}`);
       summary.classList.toggle('warning', !!problem && !!p.channels.length && !s.pending);
       const deliver = $('[data-do=deliver]');
       const label = later ? (auto.length ? 'Schedule post' : 'Schedule reminder') : posting ? 'Post now' : p.media_ids.length && !s.files ? 'Prepare files' : 'Open share sheet';
