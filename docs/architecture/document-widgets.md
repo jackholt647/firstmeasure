@@ -283,3 +283,8 @@ computes money, and never claims a widget signs or charges.
 
 Run `tests/document-widgets.test.ts` and
 `tests/document-widget-tray-browser.test.ts` for changes here.
+
+The assistant sees a widget as pictures and, in `to_fix`, in words: what goes past the widget's edge and which text does
+not fit its column (`renderDocumentPageImages`, `layoutProblems`). A template's column is not the picture's width, so a
+bar or column that should fill what is left uses `grow: true` (`ui.bar(share, { grow: true, start })` for timelines),
+never a width worked out from the page.

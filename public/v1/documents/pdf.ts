@@ -203,12 +203,30 @@ export async function renderDocumentPageImages(input: {
     const pageCount = await pages.count();
     const wanted = (input.pages?.length ? input.pages : Array.from({ length: pageCount }, (_, index) => index + 1))
       .map(Number).filter((number) => Number.isInteger(number) && number >= 1 && number <= pageCount);
+    // What a widget draws past its own edge, or cuts off: easy to miss in a picture, so it is said in words too.
+    const layoutProblems = await page.evaluate(() => {
+      const found: string[] = [];
+      for (const widget of Array.from(document.querySelectorAll('[data-node-type="widget"]'))) {
+        const edge = widget.getBoundingClientRect().right;
+        for (const node of Array.from(widget.querySelectorAll("[data-node-id]"))) {
+          const said = (node.textContent || node.parentElement?.closest("[data-node-id]")?.parentElement?.textContent || "").trim().replace(/\s+/g, " ").slice(0, 40);
+          const box = node.getBoundingClientRect(), over = box.right - edge;
+          if (box.width && over > 2) { found.push(`Something goes ${Math.round(over * 0.75)} points past the widget's right edge${said ? ` near "${said}"` : ""}.`); continue; }
+          if (node.getAttribute("data-node-type") !== "text" || !said) continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const cut = range.getBoundingClientRect().right - box.right;
+          if (cut > 2) found.push(`"${said}" does not fit its column (${Math.round(cut * 0.75)} points too wide).`);
+        }
+      }
+      return [...new Set(found)].slice(0, 6);
+    }).catch(() => [] as string[]);
     const images: Array<{ page: number; image: string }> = [];
     for (const number of [...new Set(wanted)]) {
       const bytes = await pages.nth(number - 1).screenshot({ type: "jpeg", quality: Math.min(95, Math.max(40, Number(input.quality) || 80)) });
       images.push({ page: number, image: `data:image/jpeg;base64,${Buffer.from(bytes).toString("base64")}` });
     }
-    return { pageCount, images, error };
+    return { pageCount, images, error, layoutProblems };
     } finally {
       await page.close().catch(() => undefined);
     }
