@@ -1755,7 +1755,11 @@
           title: ((v0) => globalThis.PlatformLanguage?.text("documents","m_69a8e411deda5e",`${v0} (copy)`,{v0}) ?? `${v0} (copy)`)(firstText(doc.title, 'Document')),
           tags: arrayValue(doc.tags),
           params: clone(objectValue(doc.params)),
-          ...(doc.theme_ref ? { theme_ref: clone(doc.theme_ref) } : {})
+          // A copy in the same organization keeps what the original pins: its template version, theme version and
+          // branding version (v1/documents/style-pins.ts).
+          ...(Number(objectValue(doc.template_ref).version) > 0 ? { template_version: Number(objectValue(doc.template_ref).version) } : {}),
+          ...(doc.theme_ref ? { theme_ref: clone(doc.theme_ref) } : {}),
+          ...(objectValue(doc.branding_ref).branding_id ? { branding_ref: clone(doc.branding_ref) } : {})
         });
         showToast((globalThis.PlatformLanguage?.text("documents","m_5d7c7ad6033624","Documents") ?? "Documents"), (globalThis.PlatformLanguage?.text("documents","m_2e37959a7fa632","Draft copy created.") ?? "Draft copy created."), true);
         rememberStandaloneDoc(objectValue(res.document || res.doc || res));
@@ -5249,7 +5253,8 @@
     function openThemeMenu(anchor){
       const doc = state.doc || {};
       const themes = arrayValue(state.catalog?.themes);
-      const currentId = firstText(objectValue(doc.theme_ref).theme_id);
+      // A theme pinned only because the document has none of its own (documents/style-pins.ts) is the template default.
+      const currentId = objectValue(doc.theme_ref).implied === true ? '' : firstText(objectValue(doc.theme_ref).theme_id);
       const branding = objectValue(window.__APP?.orgBranding || window.Portal?.cfg?.branding);
       // With no theme chosen the server draws the document type's default
       // theme (documents/service.ts resolveInstanceTheme): sample that one, in
@@ -5275,6 +5280,33 @@
           current: firstText(theme.id, theme.theme_id) === currentId
         })).join('') : `<div class="fmdx-menu-note">${(globalThis.PlatformLanguage?.htmlText("documents","themes_none_template_studio","No published themes yet — create them in Template Studio.") ?? "No published themes yet — create them in Template Studio.")}</div>`)}`);
       menu.el.classList.add('fmdx-theme-menu');
+      // A document keeps the theme version and branding it was made with (v1/documents/style-pins.ts): when newer
+      // ones exist the menu offers them, and moving is this one click.
+      if (!isReadOnlyStatus(doc.status)) api().documents.styleStatus?.(orgId(), doc.id).then((res) => {
+        const status = objectValue(res?.style);
+        if (status.newer_available !== true || !menu.el.isConnected) return;
+        const note = document.createElement('div');
+        note.className = 'fmdx-menu-note fmdx-theme-newer';
+        const words = status.theme?.newer
+          ? (globalThis.PlatformLanguage?.text("documents","theme_newer_version_available","A newer version of this theme is available.") ?? "A newer version of this theme is available.")
+          : (globalThis.PlatformLanguage?.text("documents","theme_newer_branding_available","Your company's branding has changed since this document was made.") ?? "Your company's branding has changed since this document was made.");
+        note.innerHTML = `<span>${esc(words)}</span> <button type="button" class="fmdx-theme-newer-use">${esc(globalThis.PlatformLanguage?.text("documents","theme_newer_use","Use the newest") ?? "Use the newest")}</button>`;
+        menu.el.insertBefore(note, menu.el.firstChild);
+        note.querySelector('button').addEventListener('click', async () => {
+          menu.close();
+          try {
+            await flushAutosave();
+            const res = await api().documents.patch(orgId(), state.doc.id, { style_update: true });
+            const updated = objectValue(res.document || res.doc);
+            if (updated.id) state.doc = { ...state.doc, ...updated };
+            showToast((globalThis.PlatformLanguage?.text("documents","m_5d7c7ad6033624","Documents") ?? "Documents"), (globalThis.PlatformLanguage?.text("documents","theme_newer_applied","Now using the newest theme and branding.") ?? "Now using the newest theme and branding."), true);
+            await refreshResolvedEditor();
+            try { state.workflowHandle?.refreshPreview?.(); } catch (e) {}
+          } catch (error) {
+            showToast((globalThis.PlatformLanguage?.text("documents","m_5d7c7ad6033624","Documents") ?? "Documents"), errorMessage(error, 'Could not change the theme.'), false);
+          }
+        });
+      }).catch(() => {});
       // The card layout is wider than the default menu — re-clamp to viewport.
       menu.el.style.left = `${Math.max(8, Math.min(parseFloat(menu.el.style.left) || 8, window.innerWidth - menu.el.offsetWidth - 8))}px`;
       menu.el.querySelectorAll('[data-menu-theme]').forEach((button) => button.addEventListener('click', async () => {

@@ -817,6 +817,17 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     return { ok: true, document };
   });
 
+  // Whether a newer version of the document's theme, or newer branding, exists than the ones it pins
+  // (documents/style-pins.ts). Moving to them is the patch's style_update.
+  app.get("/organizations/:orgId/documents/:documentId/style", async (request) => {
+    const orgId = getParam(request.params, "orgId");
+    const ctx = await requirePlatformAuth(request, { orgId, permission: "view_projects", allowScopedPermission: true });
+    const document = await readDocumentInstance(orgId, getParam(request.params, "documentId"));
+    requireDocumentDepartmentAccess(ctx, document);
+    const { documentStyleStatus } = await import("./style-pins.js");
+    return { ok: true, style: await documentStyleStatus(orgId, document) };
+  });
+
   app.patch("/organizations/:orgId/documents/:documentId", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "view_projects", allowScopedPermission: true });

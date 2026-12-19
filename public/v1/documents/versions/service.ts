@@ -285,7 +285,7 @@ export type FieldChange = {
 };
 
 /** Sections the History panel shows, in order. Content (the editable definition) is diffed by text block instead. */
-const SECTION_ORDER = ["title", "status", "params", "outputs", "workflow_state", "delivery", "contact_ids", "tags", "theme_ref", "theme_overrides", "template_ref", "metadata"];
+const SECTION_ORDER = ["title", "status", "params", "outputs", "workflow_state", "delivery", "contact_ids", "tags", "theme_ref", "branding_ref", "theme_overrides", "template_ref", "metadata"];
 const HIDDEN_FIELDS = new Set(["overrides", "param_defs", "output_defs", "module_render", "module_resolved", "materials_deliverables"]);
 const SECRET_KEY = /token|secret|password|credential/i;
 const MAX_FIELD_CHANGES = 400;

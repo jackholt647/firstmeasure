@@ -531,6 +531,9 @@ export async function resumeCopy(instanceId: string, options: { resumed?: boolea
     const organization = await readLaunchBranding(instanceId) || (Object.keys(saved).length ? launchOrganization({ name: String(record.org_name), colors: saved.colors,
       logo: logo.data_base64 ? { filename: logo.filename, content_type: logo.content_type, data_base64: logo.data_base64 } : null }) : null);
     const branding = organization ? await applyBranding(orgId, organization) : {};
+    // The copy's documents not sent yet are drawn in its own brand: pinned again to the newest theme versions and the
+    // branding just written (documents/style-pins.ts). Documents keep their pins otherwise.
+    if (organization) await (await import("../documents/style-pins.js")).pinOrganizationDocuments(orgId, "restyle").catch((error) => console.warn("Signup Suite copy: documents not restyled", instanceId, error));
     // A copy of a master made before every app setup was finished: finished now, so nobody in it sees a Setup pill.
     await (await import("../development/demo-company/index.js")).installDemoAppSetups(orgId, "signup_suite_copy").catch((error) => console.warn("Signup Suite copy: app setups not marked finished", instanceId, error));
     // The demo company's setup as the code has it now (boards, results, sources, intake rules, dashboards:

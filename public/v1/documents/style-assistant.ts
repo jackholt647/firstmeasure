@@ -12,6 +12,7 @@ import { pushWidgetRender } from "../flows/agentic.js";
 import { libraryThemeStyles } from "./library-copies.js";
 import { patchDocumentInstance, requireDocumentDepartmentAccess, typeDefinitionFor } from "./service.js";
 import { listDocumentThemes, readDocumentInstance } from "./storage.js";
+import { documentStyleStatus } from "./style-pins.js";
 
 const PERMISSION = "view_projects";
 /** The agentic flows whose conversations are about a document: `agentic-flow:<flow id>:<document id>`. */
@@ -53,6 +54,7 @@ export function documentStyleId(document: JsonObject) {
  * (FMDocModel.applyThemeLayout: margins, orientation, regions clear of artwork), so nothing else changes.
  */
 export async function documentStylePatch(_orgId: string, _document: JsonObject, themeId: string): Promise<JsonObject> {
+  // No version: the document pins the style's newest (patchDocumentInstance, style-pins.ts).
   return { theme_ref: { theme_id: themeId } };
 }
 
@@ -76,7 +78,13 @@ export const documentStyleTools: AgentTool[] = [
     const { ctx, document } = await readStyled(run, args);
     const themes = await documentStyles(ctx.orgId);
     const current = documentStyleId(document);
-    return { current: { id: current, name: themes.find((theme) => theme.id === current)?.name || current }, themes: themes.map(({ id, name }) => ({ id, name })) };
+    const status = await documentStyleStatus(ctx.orgId, document).catch(() => null);
+    return {
+      current: { id: current, name: themes.find((theme) => theme.id === current)?.name || current, version: status?.theme.version ?? null, latest_version: status?.theme.latest_version ?? null },
+      newer_theme_version: status?.theme.newer === true,
+      newer_branding: status?.branding.newer === true,
+      themes: themes.map(({ id, name }) => ({ id, name }))
+    };
   }),
   tool("proposal_builder_style", "Put a document in another style (theme_id: one of proposal_builder_styles' themes), as choosing a style in the document editor does: its page is refitted to the style's margins. Shows the preview.", {
     document_id: documentId,
@@ -92,7 +100,19 @@ export const documentStyleTools: AgentTool[] = [
     run.changeLog.push(`Changed the document's style to ${theme.name}.`);
     pushWidgetRender(run, { widget: "preview", open: true, inline: true, title: cleanText(saved.title) || "Document", rows: [{ label: "Style", value: theme.name }] });
     return { ok: true, current: { id: theme.id, name: theme.name } };
+  }),
+  tool("proposal_builder_style_update", "Move a document to the newest version of its style and the company's current branding (colors, logo). A document keeps the style version and branding it was made with until this is asked for; proposal_builder_styles says whether newer ones exist. Not for a signed document. Shows the preview.", {
+    document_id: documentId
+  }, [], "write", async (run, args) => {
+    const { ctx, id, document } = await readStyled(run, args);
+    const before = await documentStyleStatus(ctx.orgId, document);
+    if (!before.newer_available && Number(before.theme.version || 0) > 0 && before.branding.branding_id) return { ok: true, unchanged: true, theme_version: before.theme.version };
+    const saved = await patchDocumentInstance(ctx.orgId, id, { style_update: true }, ctx);
+    const theme = asObject(saved.theme_ref);
+    run.changeLog.push("Moved the document to its style's newest version and the current branding.");
+    pushWidgetRender(run, { widget: "preview", open: true, inline: true, title: cleanText(saved.title) || "Document", rows: [{ label: "Style version", value: String(theme.version || "") }] });
+    return { ok: true, theme_version: Number(theme.version || 0) || null, branding_updated: before.branding.newer };
   })
 ];
 
-export const documentStyleInstructions = `proposal_builder_styles lists a document's styles and the one it has; proposal_builder_style changes it. Call the styles by their names, never their ids.`;
+export const documentStyleInstructions = `proposal_builder_styles lists a document's styles and the one it has; proposal_builder_style changes it. A document keeps the style version and branding it was made with: publishing a style or changing the company's colors or logo changes only documents made afterwards. When the person wants an existing document to follow such a change, proposal_builder_style_update moves it to the newest. Call the styles by their names, never their ids.`;

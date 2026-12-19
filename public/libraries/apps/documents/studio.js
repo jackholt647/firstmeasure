@@ -3306,7 +3306,8 @@
     // and the settings groups (libraries/platform-widgets/theme-widgets.js), the same widgets the assistant opens beside
     // any conversation. Every change is saved as the theme's draft and published with Publish. Without the agent the
     // same widgets fill the screen under the way back.
-    // Its styles are documents.css .fmdx-theme-* (one widget, so the card shows no tab for it).
+    // Its styles are documents.css .fmdx-theme-* (one widget, so the card shows no tab for it); the theme menu's
+    // newer-version note is .fmdx-theme-newer.
     const THEME_FLOW = 'theme_edit';
     async function openThemeEditor(theme){
       state.view = 'theme';

@@ -1,3 +1,4 @@
+import { chosenThemeId } from "./style-pins.js";
 import type { PlatformAuthContext } from "../platform/auth.js";
 import type { JsonObject } from "../platform/storage.js";
 import {
@@ -58,7 +59,7 @@ export type TemplatedArtifactInput = {
 
 /** Gives a written artifact the style asked for, unless someone has since chosen another for it. */
 async function styleArtifact(orgId: string, document: JsonObject, themeId: string, ctx: PlatformAuthContext) {
-  const current = cleanText(asObject(document.theme_ref).theme_id);
+  const current = chosenThemeId(document);
   if (!themeId || current === themeId) return document;
   const templateRef = asObject(document.template_ref);
   const template = cleanText(templateRef.template_id)

@@ -212,6 +212,9 @@
     issue(orgId, documentId, body = {}){ return request(documentPath(orgId, documentId, '/issue'), { method: 'POST', body }); },
     send(orgId, documentId, body = {}){ return request(documentPath(orgId, documentId, '/send'), { method: 'POST', body }); },
     snapshots(orgId, documentId){ return request(documentPath(orgId, documentId, '/snapshots')); },
+    // Whether a newer version of the document's theme, or newer branding, exists than the ones it keeps; moving to
+    // them is patch(orgId, documentId, { style_update: true }) (v1/documents/style-pins.ts).
+    styleStatus(orgId, documentId){ return request(documentPath(orgId, documentId, '/style')); },
     createSnapshot(orgId, documentId, body = {}){ return request(documentPath(orgId, documentId, '/snapshots'), { method: 'POST', body }); },
     generatePdf(orgId, documentId, body = {}){ return request(documentPath(orgId, documentId, '/pdf'), { method: 'POST', body }); },
     pdfUrl(orgId, documentId, options = {}){

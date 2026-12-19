@@ -9911,7 +9911,7 @@
         const lines = [0, 1, 2].map(function (at) { return '<i style="left:' + pct(inset.left, 612) + ';right:' + pct(inset.right === undefined ? inset.left : inset.right, 612) + ';top:calc(' + pct(inset.top, 792) + ' + ' + (at * 8) + 'px)"></i>'; }).join("");
         return '<span class="fmde-template-preview" style="' + esc(varStyle) + '">' + chrome + lines + '</span>';
       };
-      const styleCards = [{ id: "", name: "No style", description: (globalThis.PlatformLanguage?.text("doc-editor","m_1d608b0726d77f","Plain page without decorative chrome") ?? "Plain page without decorative chrome"), preview: stylePreviewHtml(null), version: 1, setup: pageSetupForStyle(null, { top: 72, right: 72, bottom: 72, left: 72 }) }].concat(styleThemes.map(function (theme) { const id = theme.id || theme.theme_id; return { id: id, name: theme.name || id, description: theme.description || "Apply this page style", preview: stylePreviewHtml(theme), version: theme.version || theme.current_version || 1, setup: pageSetupForStyle(theme, { top: 72, right: 72, bottom: 72, left: 72 }) }; }));
+      const styleCards = [{ id: "", name: "No style", description: (globalThis.PlatformLanguage?.text("doc-editor","m_1d608b0726d77f","Plain page without decorative chrome") ?? "Plain page without decorative chrome"), preview: stylePreviewHtml(null), version: 1, setup: pageSetupForStyle(null, { top: 72, right: 72, bottom: 72, left: 72 }) }].concat(styleThemes.map(function (theme) { const id = theme.id || theme.theme_id; return { id: id, name: theme.name || id, description: theme.description || "Apply this page style", preview: stylePreviewHtml(theme), version: theme.current_version || theme.version || "", setup: pageSetupForStyle(theme, { top: 72, right: 72, bottom: 72, left: 72 }) }; }));
       const html = `<section class="fmde-template-section"><div class="fmde-page-section-head"><h3>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_4495434b41ec4e","Page style") ?? "Page style")}</h3><span>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_5193d553b4ad9e","Choose the visual treatment for every page. Your document content is preserved.") ?? "Choose the visual treatment for every page. Your document content is preserved.")}</span></div><div class="fmde-template-grid">` + styleCards.map(function (style) { return '<button type="button" class="fmde-template-card fmde-style-card' + (style.id === currentThemeId ? ' selected' : '') + '" data-theme-id="' + esc(style.id) + '" data-theme-version="' + esc(style.version) + '">' + style.preview + '<b>' + esc(style.name) + '</b><small>' + esc(style.description) + '</small></button>'; }).join("") + '</div></section>' +
         `<section class="fmde-page-options"><div class="fmde-page-section-head"><h3>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_54c1f2ff02a0e7","Page format") ?? "Page format")}</h3><span>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_ac1d07223bdf50","Choose a starting margin preset or enter each side precisely.") ?? "Choose a starting margin preset or enter each side precisely.")}</span></div><div class="fmde-page-presets"><button type="button" data-margin-preset="normal"><b>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_9a27adafe8f638","Normal") ?? "Normal")}</b><span>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_a894ef24605cb2","1 in all sides") ?? "1 in all sides")}</span></button><button type="button" data-margin-preset="narrow"><b>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_32a5871815538b","Narrow") ?? "Narrow")}</b><span>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_9623c74afaa2bb","0.5 in all sides") ?? "0.5 in all sides")}</span></button><button type="button" data-margin-preset="wide"><b>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_9246870f32f935","Wide") ?? "Wide")}</b><span>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_0a74a91f67d09a","1 in vertical, 2 in horizontal") ?? "1 in vertical, 2 in horizontal")}</span></button></div>` +
         `<div class="fmde-dialog-grid fmde-page-grid"><label>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_b128ef8b7d700d","Paper size") ?? "Paper size")}<select data-page-size><option value="letter">${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_cfd7e44a195bbf","Letter (8.5 × 11 in)") ?? "Letter (8.5 × 11 in)")}</option><option value="legal">${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_1e81213c70c664","Legal (8.5 × 14 in)") ?? "Legal (8.5 × 14 in)")}</option><option value="a4">${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_ad6459807c5700","A4 (8.27 × 11.69 in)") ?? "A4 (8.27 × 11.69 in)")}</option><option value="custom">${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_6edcf7d7d41112","Custom") ?? "Custom")}</option></select></label><label>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_94e1ced461b291","Orientation") ?? "Orientation")}<select data-page-orientation><option value="portrait">${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_f00ff8e935b5c7","Portrait") ?? "Portrait")}</option><option value="landscape">${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_2cb32e3d02e5f4","Landscape") ?? "Landscape")}</option></select></label><label data-custom-width>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_9e862d6918de50","Width (in)") ?? "Width (in)")}<input type="number" min="2" step="0.01" data-page-width></label><label data-custom-height>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_cb2cea2cc10249","Height (in)") ?? "Height (in)")}<input type="number" min="2" step="0.01" data-page-height></label></div><div class="fmde-page-color-row"><label class="fmde-page-color-field"><span>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_6bf0fde24555a0","Page color") ?? "Page color")}</span><input class="fmde-page-color-swatch" type="color" data-page-color></label><label class="fmde-page-color-toggle"><input type="checkbox" data-page-color-show>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_b19ed196a1c77c"," Show page color") ?? " Show page color")}</label></div>` +
@@ -9919,7 +9919,7 @@
       showEditorDialog("Page setup", html, function (dialog, close) {
         dialog.classList.add("fmde-page-setup-dialog");
         let selectedThemeId = currentThemeId;
-        let selectedThemeVersion = 1;
+        let selectedThemeVersion;
         const sizeSelect = dialog.querySelector("[data-page-size]");
         const pageBackground = M.getPath(state.doc, "settings.page_background") || "";
         const pageColorInput = dialog.querySelector("[data-page-color]");
@@ -9980,10 +9980,10 @@
           if (note) note.hidden = false;
         }
         dialog.querySelectorAll("[data-theme-id]").forEach(function (button) {
-          if ((button.dataset.themeId || "") === currentThemeId) selectedThemeVersion = Number(button.dataset.themeVersion) || 1;
+          if ((button.dataset.themeId || "") === currentThemeId) selectedThemeVersion = Number(button.dataset.themeVersion) || undefined;
           button.addEventListener("click", function () {
             selectedThemeId = button.dataset.themeId || "";
-            selectedThemeVersion = Number(button.dataset.themeVersion) || 1;
+            selectedThemeVersion = Number(button.dataset.themeVersion) || undefined;
             dialog.querySelectorAll("[data-theme-id]").forEach(function (card) { card.classList.toggle("selected", card === button); });
             const style = styleCards.find(function (item) { return item.id === selectedThemeId; });
             if (style) applyStyleSetupToDialog(style.setup);
@@ -9993,7 +9993,7 @@
         dialog.querySelector("[data-page-apply]").addEventListener("click", function () {
           const button = dialog.querySelector("[data-page-apply]"); button.disabled = true; button.textContent = (globalThis.PlatformLanguage?.text("doc-editor","m_542d0e0fa65d83","Applying…") ?? "Applying…");
           if (selectedThemeId !== currentThemeId || themeDisabled === !!selectedThemeId) runCommands([
-            { type: "theme.apply", theme_ref: selectedThemeId ? { theme_id: selectedThemeId, version: selectedThemeVersion } : null },
+            { type: "theme.apply", theme_ref: selectedThemeId ? Object.assign({ theme_id: selectedThemeId }, selectedThemeVersion ? { version: selectedThemeVersion } : {}) : null },
             { type: "doc.set", prop: "metadata.theme_disabled", value: !selectedThemeId }
           ], "page-style");
           const nextBackground = dialog.querySelector("[data-page-color-show]").checked ? dialog.querySelector("[data-page-color]").value : null;
@@ -14668,7 +14668,7 @@
         })), function (v) {
           const theme = themes.find(function (t) { return (t.id || t.theme_id) === v; });
           commitGuarded([
-            { type: "doc.set", prop: "theme_ref", value: v ? { theme_id: v, version: (theme && theme.version) || 1 } : null },
+            { type: "doc.set", prop: "theme_ref", value: v ? Object.assign({ theme_id: v }, theme && (theme.current_version || theme.version) ? { version: theme.current_version || theme.version } : {}) : null },
             { type: "doc.set", prop: "metadata.theme_disabled", value: !v }
           ], "theme");
         }, { disabled: !can("theme_edit") })));

@@ -25,6 +25,7 @@ import { hasPermission } from "../platform/auth.js";
 import { inferSignatureDefinitions, signatureDefinitions, publicSignatureOutputs } from "./signing/model.js";
 import { withSigningLock, withDocumentWorkLock, packageForSnapshot, packagesForDocument } from "./signing/store.js";
 import { withDocumentChange } from "./versions/context.js";
+import { documentStylePins, newestOf, pinBranding, pinThemeRef, readBrandingVersion } from "./style-pins.js";
 import { assertSigningEditable, validateSigningIssue, issueSigningPackage, revokeSigningPackages, publicSigningAccess, internalSigningAccess, presentedSigningAccess, acceptSigning, signingPdf, signingStatus } from "./signing/service.js";
 import { listProjectObligations, listProjectPayments } from "../payments/storage.js";
 import { normalizeScheduleRows, resolveScheduleItems } from "../payments/schedule_terms.js";
@@ -751,7 +752,10 @@ export async function createDocumentInstance(orgId: string, projectId: string, i
     tags: documentTags([...asArray(asObject(template).tags), ...asArray(asObject(workflow).tags), ...asArray(input.tags)]),
     title: cleanText(input.title || asObject(template).name || projectData.title || typeDef.label) || typeDef.label,
     template_ref: template ? { template_id: cleanText(template.id), version } : null,
-    theme_ref: style.theme_ref,
+    // Pinned: the theme version and branding current now (style-pins.ts); later changes reach it only when chosen.
+    // A version is kept only when asked for (a copy of a document); a template's or the organization's theme is
+    // pinned at its newest.
+    ...await documentStylePins(orgId, { theme_ref: Object.keys(asObject(input.theme_ref)).length ? style.theme_ref : (style.theme_ref ? { theme_id: cleanText(asObject(style.theme_ref).theme_id) } : null), branding_ref: input.branding_ref, document_type: typeDef.id, branch_id: cleanText(projectData.branch_id || ctx.branchId || "default") || "default" }),
     theme_overrides: asObject(input.theme_overrides),
     contact_ids: asArray(input.contact_ids).map(cleanText).filter(Boolean),
     params,
@@ -897,12 +901,15 @@ async function patchDocumentInstanceLocked(orgId: string, documentId: string, pa
   }
   const statusPatch = cleanText(patch.status);
   const contentKeys = ["tags", "params", "overrides", "title", "theme_ref", "theme_overrides", "contact_ids"];
-  const editsContent = contentKeys.some((key) => Object.prototype.hasOwnProperty.call(patch, key));
+  // style_update: move the document to its theme's newest version and the current branding (an explicit choice,
+  // style-pins.ts); nothing else ever moves a document's pins.
+  const restyle = patch.style_update === true;
+  const editsContent = restyle || contentKeys.some((key) => Object.prototype.hasOwnProperty.call(patch, key));
   if (editsContent || patch.template_ref || patch.workflow_ref || patch.metadata) await assertSigningEditable(orgId, documentId);
   if (editsContent && isLockedSigned(current)) {
     throw conflict("document_locked_signed", "Signed documents cannot be edited. Amend with a change order instead.");
   }
-  if (cleanText(asObject(current.module_ref).execution_id) && ["params", "overrides", "template_ref", "workflow_ref", "theme_ref", "theme_overrides"].some(key => Object.prototype.hasOwnProperty.call(patch, key))) {
+  if (cleanText(asObject(current.module_ref).execution_id) && (restyle || ["params", "overrides", "template_ref", "workflow_ref", "theme_ref", "theme_overrides"].some(key => Object.prototype.hasOwnProperty.call(patch, key)))) {
     throw conflict("document_module_owned", "Update the module inputs, evaluate, and explicitly attach the new result to this draft.");
   }
   const retemplate = await resolveRetemplatePatch(orgId, current, patch);
@@ -928,7 +935,10 @@ async function patchDocumentInstanceLocked(orgId: string, documentId: string, pa
     params: Object.prototype.hasOwnProperty.call(patch, "params") ? { ...asObject(current.params), ...asObject(patch.params) } : current.params,
     // Every override item has an id, so edits to different items merge (FMDocModel.withOverrideIds).
     overrides: Object.prototype.hasOwnProperty.call(patch, "overrides") ? FMDocModel.withOverrideIds(asArray(patch.overrides).map(asObject)) : current.overrides,
-    theme_ref: Object.prototype.hasOwnProperty.call(patch, "theme_ref") ? (patch.theme_ref === null ? null : asObject(patch.theme_ref)) : current.theme_ref,
+    // Choosing a theme pins the version chosen (or the theme's newest when none is named).
+    theme_ref: restyle
+      ? await pinThemeRef(orgId, newestOf(Object.prototype.hasOwnProperty.call(patch, "theme_ref") ? patch.theme_ref : current.theme_ref), cleanText(current.document_type))
+      : Object.prototype.hasOwnProperty.call(patch, "theme_ref") ? await pinThemeRef(orgId, patch.theme_ref, cleanText(current.document_type)) : current.theme_ref,
     theme_overrides: Object.prototype.hasOwnProperty.call(patch, "theme_overrides") ? asObject(patch.theme_overrides) : current.theme_overrides,
     contact_ids: Object.prototype.hasOwnProperty.call(patch, "contact_ids") ? asArray(patch.contact_ids).map(cleanText).filter(Boolean) : current.contact_ids,
     metadata: { ...asObject(current.metadata), ...asObject(patch.metadata) },
@@ -936,6 +946,18 @@ async function patchDocumentInstanceLocked(orgId: string, documentId: string, pa
     updated_by_user_id: ctx.userId,
     updated_at: nowIso()
   };
+  // Branding is pinned per branch: a document that moves branch (attached to a project), or is restyled, takes the
+  // branding current now. A document made before pins existed gets one with its first choice of style.
+  if (restyle || attach.branch_id !== undefined && attach.branch_id !== cleanText(current.branch_id) || (Object.prototype.hasOwnProperty.call(patch, "theme_ref") && !Object.keys(asObject(current.branding_ref)).length)) {
+    data.branding_ref = await pinBranding(orgId, cleanText(data.branch_id) || "default");
+  }
+  // The stored PDF of a document not delivered yet is of before this edit: forgotten, so every viewer draws the
+  // document as it is and the next PDF is made new. (An upload's file has no snapshot and stays.)
+  const storedPdfSnapshot = cleanText(asObject(current.pdf).latest_snapshot_id);
+  if ((editsContent || Object.keys(retemplate).length) && storedPdfSnapshot) {
+    const snapshot = await readDocumentSnapshot(orgId, storedPdfSnapshot).catch(() => null);
+    if (snapshot && !snapshotDelivered(current, snapshot)) data.pdf = {};
+  }
   if (statusPatch && ["declined", "expired"].includes(statusPatch)) {
     data.status = statusPatch;
   }
@@ -1041,7 +1063,7 @@ function annotateAsSentNodes(resolvedDefinition: JsonObject, templateDefinition:
 /** Revoke every live public token minted for this document's snapshots so
  *  old links stop resolving. The original token is kept for audit. */
 /** The fields a restore writes back: what the document says, never its delivery, responses or status. */
-export const RESTORABLE_DOCUMENT_FIELDS = ["title", "params", "overrides", "theme_ref", "theme_overrides", "contact_ids", "tags"];
+export const RESTORABLE_DOCUMENT_FIELDS = ["title", "params", "overrides", "theme_ref", "branding_ref", "theme_overrides", "contact_ids", "tags"];
 
 /** Put an earlier version's content back, replacing (not merging) each restorable field, under the same locks as an edit. */
 export async function restoreDocumentInstanceContent(orgId: string, documentId: string, content: JsonObject, ctx: PlatformAuthContext) {
@@ -1330,12 +1352,18 @@ export async function issueDocumentFromAutomation(orgId: string, input: {
 // Resolution — overrides → bindings → widget data → theme
 // ---------------------------------------------------------------------------
 
+/**
+ * A document's theme: exactly the version it pins (style-pins.ts). One with no version (a preview of a document not
+ * saved, such as the invoice draft) takes the theme's newest. A pinned version that is missing here would be lost
+ * data; the newest is drawn rather than no theme at all.
+ */
 async function resolveInstanceTheme(orgId: string, documentValue: JsonObject) {
   const typeDef = typeDefinitionFor(cleanText(documentValue.document_type));
   const themeRef = asObject(documentValue.theme_ref);
   const themeId = cleanText(themeRef.theme_id) || cleanText(typeDef.default_theme_id) || "thm_margin";
   const version = Number(themeRef.version || 0) || undefined;
-  const themeVersion = await readDocumentThemeVersion(orgId, themeId, version).catch(() => null);
+  const themeVersion = await readDocumentThemeVersion(orgId, themeId, version).catch(() => null)
+    ?? (version ? await readDocumentThemeVersion(orgId, themeId).catch(() => null) : null);
   const theme = asObject(asObject(themeVersion).definition);
   return {
     theme,
@@ -1952,9 +1980,12 @@ export async function resolveDocumentInstance(
   if (cleanText(documentValue.document_type) === "contract") {
     params = { ...params, spec_derived: deriveContractSpec(asArray(params.scope_rows)) };
   }
-  const branding = await organizationBranding(orgId, cleanText(documentValue.branch_id || "default"));
+  // Branding is the version the document pins (style-pins.ts), logo included; a document without one (a preview
+  // of one not saved) reads the organization's branding as it is now.
+  const pinnedBranding = await readBrandingVersion(orgId, documentValue.branding_ref);
+  const branding = pinnedBranding ? pinnedBranding.branding : await organizationBranding(orgId, cleanText(documentValue.branch_id || "default"));
   const staticTarget = options.target === "static";
-  const logoUrl = await organizationLogoUrl(orgId, branding, asObject(entities.org), staticTarget);
+  const logoUrl = pinnedBranding ? pinnedBranding.logo_url : await organizationLogoUrl(orgId, branding, asObject(entities.org), staticTarget);
   // Named data sources: pre-scan the working definition + workflow + params
   // for "source:<id>" strings, resolve each unique source server-side, inject
   // the rows under params.__sources and rewrite the sugar strings to
@@ -2103,8 +2134,7 @@ async function createSnapshotLocked(orgId: string, documentId: string, input: Js
   };
   // The snapshot, the document's pointer to it and the event land together or not at all.
   const snapshot = await withSigningLock(orgId, documentId, async () => {
-    const saved = await saveDocumentSnapshot(orgId, id, data);
-    await saveDocumentInstance(orgId, documentId, {
+    const pointed = await saveDocumentInstance(orgId, documentId, {
       ...document,
       delivery: {
         ...deliveryState(document.delivery),
@@ -2113,6 +2143,9 @@ async function createSnapshotLocked(orgId: string, documentId: string, input: Js
       },
       updated_at: now
     });
+    // The document's revision with this snapshot as its current one: a later revision is an edit the snapshot
+    // does not show (generateDocumentPdf makes a new one for a document not sent yet).
+    const saved = await saveDocumentSnapshot(orgId, id, { ...data, document_revision: Number(pointed.revision || 0) });
     await recordDocumentEvent(orgId, document, "document.snapshot_created", { snapshot_id: id, reason }, ctx, { emit: false });
     return saved;
   });
@@ -2413,6 +2446,17 @@ export function fallbackPagesFromDefinition(definition: JsonObject) {
   return pages;
 }
 
+/** Whether someone outside has this snapshot as their copy: sent, signed, or shared in the customer portal unsent. */
+function snapshotDelivered(document: JsonObject, snapshot: JsonObject) {
+  return Boolean(cleanText(deliveryState(document.delivery).sent_at)) || isLockedSigned(document) || cleanText(snapshot.reason) === "portal_share";
+}
+
+/** Whether a document not delivered yet has changed since its snapshot was made (by revision). */
+export function snapshotOutdated(document: JsonObject, snapshot: JsonObject) {
+  if (snapshotDelivered(document, snapshot)) return false;
+  return Number(snapshot.document_revision || 0) !== Number(document.revision || 0);
+}
+
 export async function generateDocumentPdf(orgId: string, documentId: string, input: JsonObject, ctx: PlatformAuthContext | null) {
   // The render and the stored file happen under a lease; only recording the file on the snapshot and the document
   // is a transaction (documents/signing/store.ts).
@@ -2429,6 +2473,10 @@ async function generateDocumentPdfLocked(orgId: string, documentId: string, inpu
   }
   let snapshotId = cleanText(input.snapshot_id || deliveryState(document.delivery).current_snapshot_id);
   let snapshot = snapshotId ? await readDocumentSnapshot(orgId, snapshotId).catch(() => null) : null;
+  // A document not sent yet shows its edits: its current snapshot is used only while the document is at the
+  // revision the snapshot was made from. A document sent, or shared in the portal, keeps the snapshot its recipients have
+  // until it is sent again; a signed one never reaches here (its sealed package, above).
+  if (snapshot && !cleanText(input.snapshot_id) && snapshotOutdated(document, snapshot)) snapshot = null;
   if (!snapshot) {
     snapshot = await createSnapshot(orgId, documentId, { reason: "pdf" }, ctx);
     snapshotId = cleanText(snapshot.id);
@@ -2446,7 +2494,7 @@ async function generateDocumentPdfLocked(orgId: string, documentId: string, inpu
       // is made; the portal and the internal locked view render from them too.
       themeContext: Object.keys(asObject(snapshot.theme_vars)).length
         ? { overrides: asObject(snapshot.theme_vars) }
-        : { branding: await organizationBranding(orgId, cleanText(document.branch_id || "default")), overrides: asObject(document.theme_overrides) },
+        : { branding: asObject(await readBrandingVersion(orgId, document.branding_ref).catch(() => null))?.branding as JsonObject || await organizationBranding(orgId, cleanText(document.branch_id || "default")), overrides: asObject(document.theme_overrides) },
       widgetData: asObject(snapshot.widget_data) as Record<string, unknown>,
       scope: { params: asObject(snapshot.params), outputs: asObject(snapshot.outputs) },
       title
@@ -2493,13 +2541,8 @@ async function generateDocumentPdfLocked(orgId: string, documentId: string, inpu
   const now = nowIso();
   const stored = snapshot;
   await withSigningLock(orgId, documentId, async () => {
-    await saveDocumentSnapshot(orgId, snapshotId, {
-      ...stored,
-      pdf: { media_id: cleanText(media.id), media_ref: mediaRef, page_count: rendered.pageCount, generated_at: now },
-      updated_at: now
-    });
     const latest = await readDocumentInstance(orgId, documentId);
-    await saveDocumentInstance(orgId, documentId, {
+    const recorded = await saveDocumentInstance(orgId, documentId, {
       ...latest,
       pdf: {
         ...asObject(latest.pdf),
@@ -2509,6 +2552,14 @@ async function generateDocumentPdfLocked(orgId: string, documentId: string, inpu
         page_count: rendered.pageCount,
         generated_at: now
       },
+      updated_at: now
+    });
+    // Recording the file is not an edit: a snapshot that was current stays current.
+    const current = Number(stored.document_revision || 0) === Number(latest.revision || 0) && cleanText(deliveryState(latest.delivery).current_snapshot_id) === snapshotId;
+    await saveDocumentSnapshot(orgId, snapshotId, {
+      ...stored,
+      ...(current ? { document_revision: Number(recorded.revision || 0) } : {}),
+      pdf: { media_id: cleanText(media.id), media_ref: mediaRef, page_count: rendered.pageCount, generated_at: now },
       updated_at: now
     });
   });
@@ -2560,6 +2611,14 @@ export async function readDocumentPdfFile(orgId: string, documentId: string, med
   if (signingPackage?.final_pdf || signingPackage?.review_pdf) return (await signingPdf(orgId, signingSnapshotId))!;
   const pdf = asObject(document.pdf);
   let resolvedMediaId = cleanText(mediaId);
+  if (!resolvedMediaId && !cleanText(snapshotId) && cleanText(pdf.latest_snapshot_id)) {
+    // The latest PDF of a document not delivered yet is of the document as it is now.
+    const latest = await readDocumentSnapshot(orgId, cleanText(pdf.latest_snapshot_id)).catch(() => null);
+    if (latest && snapshotOutdated(document, latest)) {
+      const generated = await generateDocumentPdf(orgId, documentId, { store: true }, null);
+      return { contentType: "application/pdf", fileName: generated.fileName, bytes: generated.bytes };
+    }
+  }
   if (!resolvedMediaId && cleanText(snapshotId)) {
     const snapshot = await readDocumentSnapshot(orgId, cleanText(snapshotId)).catch(() => null);
     resolvedMediaId = cleanText(asObject(asObject(snapshot).pdf).media_id);

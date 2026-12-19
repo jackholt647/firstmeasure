@@ -296,6 +296,8 @@ export const createDocumentInstanceSchema = jsonObjectSchema.extend({
   title: z.string().trim().max(300).optional(),
   params: jsonObjectSchema.optional(),
   theme_ref: themeRefSchema.optional(),
+  /** A copy of a document in the same organization keeps its branding version (documents/style-pins.ts). */
+  branding_ref: jsonObjectSchema.extend({ branding_id: z.string().trim().min(1).max(160) }).passthrough().optional(),
   theme_overrides: jsonObjectSchema.optional(),
   contact_ids: z.array(z.string().trim()).optional(),
   metadata: jsonObjectSchema.optional()
@@ -326,6 +328,8 @@ export const patchDocumentInstanceSchema = jsonObjectSchema.extend({
   params: jsonObjectSchema.optional(),
   overrides: z.array(overrideOpSchema).optional(),
   theme_ref: themeRefSchema.nullable().optional(),
+  /** Move the document to its theme's newest version and the current branding (documents/style-pins.ts). */
+  style_update: z.boolean().optional(),
   theme_overrides: jsonObjectSchema.optional(),
   template_ref: patchTemplateRefSchema.optional(),
   workflow_ref: patchWorkflowRefSchema.optional(),
