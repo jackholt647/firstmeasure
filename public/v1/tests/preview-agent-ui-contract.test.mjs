@@ -6,6 +6,7 @@ const docEditor = await readFile(new URL("../../libraries/doc-editor/firstmate-d
 const workflowEditor = await readFile(new URL("../../libraries/doc-workflow/firstmate-workflow-editor.js", import.meta.url), "utf8");
 const webEditor = await readFile(new URL("../../libraries/apps/web-editor/app.js", import.meta.url), "utf8");
 const documentStudio = await readFile(new URL("../../libraries/apps/documents/studio.js", import.meta.url), "utf8");
+const templateEditor = await readFile(new URL("../../libraries/apps/documents/template-editor.js", import.meta.url), "utf8");
 const agentDefinition = await readFile(new URL("../documents/agent/definition.ts", import.meta.url), "utf8");
 
 test("shared preview keeps only the Agent side panel available", () => {
@@ -18,8 +19,8 @@ test("shared preview keeps only the Agent side panel available", () => {
 });
 
 test("document and workflow hosts continue to supply the shared Agent panel", () => {
-  assert.match(documentStudio, /id:\s*['"]agent['"]/);
-  assert.match(documentStudio, /mountTemplateAgent/);
+  assert.match(templateEditor, /id:\s*['"]agent['"]/);
+  assert.match(templateEditor, /sidePanels:/);
   assert.match(documentStudio, /mountWorkflowAgent/);
   assert.match(workflowEditor, /sidePanels:\s*\[flowPanel, \.\.\.suppliedPanels\]/);
 });

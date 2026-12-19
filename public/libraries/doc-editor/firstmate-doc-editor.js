@@ -284,6 +284,8 @@
     chevdown: '<path d="m4 6 4 4 4-4"/>',
     chevleft: '<path d="m10 4-4 4 4 4"/>',
     chevright: '<path d="m6 4 4 4-4 4"/>',
+    bars: '<path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/>',
+    sidepanel: '<rect x="2" y="3" width="12" height="10" rx="2"/><path d="M9.8 3v10"/>',
     drag: '<circle cx="6" cy="3.6" r="1"/><circle cx="10" cy="3.6" r="1"/><circle cx="6" cy="8" r="1"/><circle cx="10" cy="8" r="1"/><circle cx="6" cy="12.4" r="1"/><circle cx="10" cy="12.4" r="1"/>',
     token: '<path d="M6 3.2C4.6 3.2 4.4 4 4.4 5v1.4c0 .9-.6 1.6-1.6 1.6 1 0 1.6.7 1.6 1.6V11c0 1 .2 1.8 1.6 1.8M10 3.2c1.4 0 1.6.8 1.6 1.8v1.4c0 .9.6 1.6 1.6 1.6-1 0-1.6.7-1.6 1.6V11c0 1-.2 1.8-1.6 1.8"/>',
     bold: '<path d="M5 2.8h4a2.4 2.4 0 0 1 0 4.8H5zM5 7.6h4.6a2.6 2.6 0 0 1 0 5.2H5z" stroke-width="1.7"/>',
@@ -1449,7 +1451,7 @@
     ".fmde-preview-agent .fmde-preview-agent-btn.active{background:var(--fmde-accent-soft);color:var(--fmde-accent)}\n";
 
   const EDITOR_CSS_V6 = "\n/* ---------- v6: word-processing document surface ---------- */\n" +
-    ".fmde-mode-doc .fmde-toolbar{gap:0;overflow:hidden;padding:0 7px;container-type:inline-size}\n" +
+    ".fmde-mode-doc .fmde-toolbar{gap:0;overflow:hidden;padding:0 7px;container:fmde-toolbar/inline-size}\n" +
     ".fmde-mode-doc .fmde-tb-group{flex:0 0 auto;padding:0 3px;gap:0}\n" +
     ".fmde-mode-doc .fmde-btn{height:28px;min-width:26px;padding:0 3px;gap:3px}\n" +
     ".fmde-mode-doc .fmde-modebtn{padding:0 7px}\n" +
@@ -1472,13 +1474,13 @@
     ".fmde-color-frequent{margin-top:9px;padding-top:8px;border-top:1px solid var(--fmde-border-soft)}.fmde-color-frequent-label{margin-bottom:6px;color:#5f6368;font-size:10px;font-weight:750}.fmde-color-frequent-row{display:grid;grid-template-columns:repeat(10,20px);gap:3px}.fmde-color-chip.brand{box-shadow:inset 0 0 0 2px #fff,0 0 0 1px var(--fmde-accent)}\n" +
     ".fmde-menu{max-height:calc(100vh - 60px);overflow-y:auto}\n" +
     ".fmde-overflowed{display:none!important}\n" +
-    "@container (max-width:1120px){.fmde-doc-list{display:none!important}}\n" +
-    "@container (max-width:980px){.fmde-doc-para{display:none!important}}\n" +
-    "@container (max-width:880px){.fmde-doc-insert{display:none!important}}\n" +
-    "@container (max-width:760px){.fmde-doc-utility{display:none!important}.fmde-doc-style{display:none!important}}\n" +
-    "@container (max-width:610px){.fmde-doc-format{display:none!important}}\n" +
-    "@container (max-width:520px){.fmde-doc-zoom{display:none!important}}\n" +
-    "@container (max-width:390px){.fmde-doc-history{display:none!important}}\n" +
+    "@container fmde-toolbar (max-width:1120px){.fmde-doc-list{display:none!important}}\n" +
+    "@container fmde-toolbar (max-width:980px){.fmde-doc-para{display:none!important}}\n" +
+    "@container fmde-toolbar (max-width:880px){.fmde-doc-insert{display:none!important}}\n" +
+    "@container fmde-toolbar (max-width:760px){.fmde-doc-utility{display:none!important}.fmde-doc-style{display:none!important}}\n" +
+    "@container fmde-toolbar (max-width:610px){.fmde-doc-format{display:none!important}}\n" +
+    "@container fmde-toolbar (max-width:520px){.fmde-doc-zoom{display:none!important}}\n" +
+    "@container fmde-toolbar (max-width:390px){.fmde-doc-history{display:none!important}}\n" +
     ".fmde-mode-doc [data-page-region]{outline:1px solid transparent;outline-offset:3px;transition:outline-color .12s ease,background-color .12s ease}\n" +
     ".fmde-mode-doc [data-page-region]:hover{outline-color:rgba(95,99,104,.2)}\n" +
     ".fmde-mode-doc [data-page-region]:focus-within{outline-color:rgba(26,115,232,.42);background:rgba(26,115,232,.018)}\n" +
@@ -1575,6 +1577,42 @@
     ".fmde-selbox.fmde-selbox-part{--fmde-selection-color:#7a5af8!important;--fmde-selection-halo:rgba(255,255,255,.8)!important}.fmde-partchip{position:absolute;left:calc(-1.5 * var(--fmde-px,1px));top:100%;margin-top:calc(4 * var(--fmde-px,1px));display:inline-flex;align-items:center;gap:calc(4 * var(--fmde-px,1px));height:calc(18 * var(--fmde-px,1px));padding:0 calc(7 * var(--fmde-px,1px));border-radius:calc(5 * var(--fmde-px,1px));background:#7a5af8;color:#fff;font:700 calc(10 * var(--fmde-px,1px))/1 Inter,ui-sans-serif,system-ui,sans-serif;letter-spacing:.01em;white-space:nowrap;pointer-events:none;z-index:3}.fmde-partchip svg{width:calc(10 * var(--fmde-px,1px));height:calc(10 * var(--fmde-px,1px))}\n" +
     ".fmde-tb-host-buttons{gap:8px!important;padding-right:0!important;border-right:none!important}.fmde-host-btn{height:32px;padding:0 13px;border:1px solid var(--fmde-border);border-radius:8px;background:#fff}.fmde-host-btn.primary{border-color:var(--fmde-accent);background:var(--fmde-accent);color:var(--fmde-on-accent,#fff)}.fmde-host-btn.primary:hover:not(:disabled){background:var(--fmde-accent);filter:brightness(.94)}.fmde-host-btn:disabled{opacity:.45}\n";
 
+  // The open layout (opts.shell): no panel around the document, the controls float on the host's own background.
+  const EDITOR_CSS_OPEN = "\n/* ---------- open shell: the document and its controls float ---------- */\n" +
+    ".fmde-shell-open{--fmde-open-gap:12px;--fmde-open-card:var(--fm-surface,var(--fmde-panel));--fmde-open-line:var(--fm-border,var(--fmde-border));--fmde-open-shadow:0 1px 2px rgba(16,24,40,.06),0 6px 20px rgba(16,24,40,.08);min-height:0;background:transparent;gap:var(--fmde-open-gap);overflow:visible}\n" +
+    ".fmde-open-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;flex:0 0 auto;min-width:0;position:relative;z-index:31}\n" +
+    ".fmde-open-lead{flex:1 1 0;min-width:min(250px,100%);max-width:100%}.fmde-open-lead:empty{display:none}\n" +
+    ".fmde-shell-open .fmde-menubar,.fmde-shell-open .fmde-tucked,.fmde-shell-open .fmde-toolbar>.fmde-tb-spacer,.fmde-shell-open .fmde-side-expand,.fmde-shell-open .fmde-insp-collapse{display:none!important}\n" +
+    ".fmde-shell-open .fmde-toolbar,.fmde-shell-open.fmde-mode-doc .fmde-toolbar{container-type:normal;flex:0 1 auto;width:auto;min-width:0;max-width:100%;height:44px;margin-left:auto;padding:0 6px;gap:0;border:1px solid var(--fmde-open-line);border-radius:14px;background:var(--fmde-open-card);box-shadow:var(--fmde-open-shadow);overflow-x:auto;overflow-y:hidden;scrollbar-width:none}\n" +
+    ".fmde-shell-open .fmde-toolbar::-webkit-scrollbar{display:none}\n" +
+    ".fmde-shell-open .fmde-toolbar>.fmde-tb-group{flex:0 0 auto;padding:0 5px;margin:0;border:0}\n" +
+    ".fmde-shell-open .fmde-toolbar>.fmde-tb-group+.fmde-tb-group{border-left:1px solid var(--fmde-open-line)}\n" +
+    ".fmde-shell-open .fmde-toolbar>.fmde-tb-group:first-child{padding-left:0}.fmde-shell-open .fmde-toolbar>.fmde-tb-group:last-child{padding-right:0}\n" +
+    ".fmde-shell-open .fmde-editor-zoom .fmde-btn:not(.fmde-zoom-label){display:none}\n" +
+    ".fmde-shell-open .fmde-fontselect{max-width:116px}.fmde-shell-open .fmde-fontselect span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n" +
+    ".fmde-open-menu-btn,.fmde-open-panel-btn{width:32px;height:32px;border-radius:10px;justify-content:center}.fmde-open-panel-btn.active{background:var(--fmde-accent-soft);color:var(--fmde-accent)}\n" +
+    ".fmde-shell-open .fmde-body{gap:var(--fmde-open-gap);overflow:visible;background:transparent;min-height:0}\n" +
+    ".fmde-shell-open .fmde-canvas{background:transparent;border-radius:6px}\n" +
+    ".fmde-shell-open .fmde-stage,.fmde-shell-open.fmde-single-page .fmde-stage{padding:4px 12px 28px;gap:20px}\n" +
+    ".fmde-shell-open .fmde-inspector,.fmde-shell-open.fmde-mode-doc .fmde-inspector{flex:0 0 336px;width:336px;min-width:0;max-width:none;box-sizing:border-box;border:1px solid var(--fmde-open-line);border-radius:16px;background:var(--fmde-open-card);box-shadow:var(--fmde-open-shadow);overflow:hidden;transition:margin-right .28s cubic-bezier(.2,.8,.2,1),transform .28s cubic-bezier(.2,.8,.2,1),opacity .2s ease,visibility 0s}\n" +
+    ".fmde-shell-open .fmde-insp-tabs{padding:8px 8px 0;border-bottom:1px solid var(--fmde-open-line)}\n" +
+    ".fmde-shell-open.fmde-has-panels.fmde-insp-collapsed:not(.fmde-mode-preview) .fmde-inspector,.fmde-shell-open.fmde-preview-agent.fmde-insp-collapsed .fmde-inspector{display:flex;flex-direction:column;padding:0;margin-right:calc(-336px - var(--fmde-open-gap));transform:translateX(28px);opacity:0;visibility:hidden;pointer-events:none;transition-delay:0s,0s,0s,.28s}\n" +
+    ".fmde-shell-open .fmde-rail{border:1px solid var(--fmde-open-line);border-radius:16px;background:var(--fmde-open-card);box-shadow:var(--fmde-open-shadow);overflow:hidden}\n" +
+    // The outline opens from the View menu; its button is only there to close it.
+    ".fmde-shell-open .fmde-outline-toggle{top:0;left:0}.fmde-shell-open .fmde-outline-toggle:not(.active){display:none}\n" +
+    ".fmde-open-tight .fmde-toolbar>.fmde-tb-group{padding:0 3px}.fmde-open-tight .fmde-modebtn{padding:0 8px}.fmde-open-tight .fmde-open-top{column-gap:8px}\n" +
+    // Less room: the panel comes over the document instead of beside it; on a phone it fills the editor.
+    ".fmde-shell-open.fmde-open-mid .fmde-inspector{position:absolute;top:0;right:0;bottom:0;z-index:30;margin-right:0!important;box-shadow:0 2px 6px rgba(16,24,40,.08),0 18px 48px rgba(16,24,40,.2)}\n" +
+    ".fmde-shell-open.fmde-open-mid.fmde-insp-collapsed .fmde-inspector{transform:translateX(calc(100% + 24px))!important}\n" +
+    ".fmde-shell-open.fmde-open-small{--fmde-open-gap:8px}.fmde-shell-open.fmde-open-small .fmde-inspector{width:100%;flex-basis:100%}\n" +
+    ".fmde-shell-open.fmde-open-small .fmde-open-lead{flex-basis:100%}.fmde-shell-open.fmde-open-small .fmde-toolbar{margin:0 auto}\n" +
+    ".fmde-shell-open.fmde-open-small .fmde-stage{padding:2px 4px 20px;gap:12px}\n" +
+    ".fmde-shell-open.fmde-open-small .fmde-modebtn{padding:0 8px}\n" +
+    ".fmde-menu-back{color:var(--fmde-muted);border-bottom:1px solid var(--fmde-border-soft);border-radius:0}\n" +
+    ".fmde-shell-open:not(.fmde-open-mid) .fmde-open-top{flex-wrap:nowrap}\n" +
+    // A phone keeps every control: the strip scrolls sideways under its menu and panel buttons.
+    ".fmde-open-small .fmde-toolbar>.fmde-tb-group:is(:first-child,:last-child){position:sticky;z-index:1;background:var(--fmde-open-card)}.fmde-open-small .fmde-toolbar>.fmde-tb-group:first-child{left:-6px;padding-left:6px;margin-left:-6px}.fmde-open-small .fmde-toolbar>.fmde-tb-group:last-child{right:-6px;padding-right:6px;margin-right:-6px;border-left:1px solid var(--fmde-open-line)}\n" +
+    "@media (prefers-reduced-motion:reduce){.fmde-shell-open .fmde-inspector{transition:none!important}}\n";
   const EDITOR_CSS_V14 = "\n/* ---------- v14: touch: two fingers pan and zoom, press and hold lifts what it moves ---------- */\n" +
     "@media(pointer:coarse){.fmde-canvas{touch-action:none;-webkit-touch-callout:none;overscroll-behavior:contain}}\n" +
     ".fmde-touch-lifted .fmde-selbox:not(.member){border-width:calc(3 * var(--fmde-px,1px));border-style:solid;box-shadow:0 0 0 calc(5 * var(--fmde-px,1px)) color-mix(in srgb,var(--fmde-accent) 26%,transparent),0 calc(14 * var(--fmde-px,1px)) calc(30 * var(--fmde-px,1px)) rgba(15,23,42,.28);animation:fmde-lift-pulse .8s ease-in-out infinite alternate}\n" +
@@ -1587,7 +1625,7 @@
     if (!doc || !doc.head || doc.getElementById(EDITOR_STYLE_ELEMENT_ID)) return;
     const style = doc.createElement("style");
     style.id = EDITOR_STYLE_ELEMENT_ID;
-    style.textContent = EDITOR_CSS + EDITOR_CSS_V3 + EDITOR_CSS_V5 + EDITOR_CSS_V6 + EDITOR_CSS_V7 + EDITOR_CSS_V8 + EDITOR_CSS_V9 + EDITOR_CSS_V10 + EDITOR_CSS_V13 + EDITOR_CSS_V11 + EDITOR_CSS_V12 + EDITOR_CSS_V14;
+    style.textContent = EDITOR_CSS + EDITOR_CSS_V3 + EDITOR_CSS_V5 + EDITOR_CSS_V6 + EDITOR_CSS_V7 + EDITOR_CSS_V8 + EDITOR_CSS_V9 + EDITOR_CSS_V10 + EDITOR_CSS_V13 + EDITOR_CSS_OPEN + EDITOR_CSS_V11 + EDITOR_CSS_V12 + EDITOR_CSS_V14;
     doc.head.appendChild(style);
   }
 
@@ -1606,6 +1644,12 @@
 
     // ---- state ---------------------------------------------------------------
 
+    // opts.shell: "open", or { layout: "open", lead(host), menu() }. The open layout: no panel around the document,
+    // a floating toolbar of the everyday controls, every menu behind one button, the right panel a floating card.
+    // lead draws the host's own header (name, save state, Publish) at the left of the toolbar's row; menu returns the
+    // host's own items for the menu button. Without it the editor is framed as it always was.
+    const shell = opts.shell && typeof opts.shell === "object" ? opts.shell : {};
+    const openShell = opts.shell === "open" || shell.layout === "open";
     const state = {
       doc: opts.document ? M.deepClone(opts.document) : M.createDocument({}),
       widgetData: opts.widgetData || null,
@@ -1662,6 +1706,7 @@
       destroyed: false,
       suppressInspector: false,
       activeRailTab: "pages",
+      openSize: "", // the open layout's size: wide | mid | small (syncOpenSize)
       railCollapsed: false,
       inspectorCollapsed: false,
       inspectorAutoOpened: false,
@@ -2025,7 +2070,15 @@
       dom.body.appendChild(dom.inspExpand);
       dom.body.appendChild(dom.inspCollapse);
       dom.root.appendChild(dom.menubar);
-      dom.root.appendChild(dom.toolbar);
+      if (openShell) {
+        // One row above the document: the host's own header (name, save state, Publish) and the floating toolbar.
+        dom.openTop = el("div", { class: "fmde-open-top" });
+        dom.openLead = el("div", { class: "fmde-open-lead" });
+        dom.openTop.appendChild(dom.openLead);
+        dom.openTop.appendChild(dom.toolbar);
+        dom.root.appendChild(dom.openTop);
+        if (typeof shell.lead === "function") shell.lead(dom.openLead);
+      } else dom.root.appendChild(dom.toolbar);
       dom.root.appendChild(dom.body);
       container.appendChild(dom.root);
 
@@ -2191,6 +2244,7 @@
     // ---- profile -------------------------------------------------------------------
 
     function applyProfile(profile) {
+      syncOpenSize();
       const next = PROFILE_FLAGS[profile] ? profile : "document";
       docProjection.commitNow("profile-switch");
       state.profile = next;
@@ -2226,6 +2280,7 @@
         (state.printLayout ? "" : " fmde-print-layout-off") +
         (state.showNonPrinting ? " fmde-show-nonprinting" : "") +
         (state.showRuler ? " fmde-show-ruler" : "") +
+        (openShell ? " fmde-shell-open" + (state.openSize === "wide" ? "" : " fmde-open-mid") + (state.openSize === "small" ? " fmde-open-small" : "") + (state.openTight ? " fmde-open-tight" : "") : "") +
         (state.railCollapsed ? " fmde-rail-collapsed" : "") +
         (state.inspectorCollapsed ? " fmde-insp-collapsed" : "");
     }
@@ -2240,6 +2295,7 @@
       if (state[key] === !!collapsed) return;
       state[key] = !!collapsed;
       if (which === "inspector" && !options.automatic) state.inspectorAutoOpened = false;
+      syncPanelButton();
       if (options.temporary) {
         updateRootClass();
         if (state.fitMode) setZoom(state.fitMode);
@@ -2253,6 +2309,97 @@
       // The canvas just changed width; keep fit zoom modes true to it.
       if (state.fitMode) setZoom(state.fitMode);
       else syncOverlays();
+    }
+
+    // ---- open shell (opts.shell) ------------------------------------------------------
+    // The same editor without a frame: the document floats on the host's background, the everyday controls are one
+    // rounded toolbar above it, every menu is behind one button, and the right panel is a rounded card beside it.
+
+    /** The room the editor itself has decides the layout, never the window: "wide" | "mid" (the panel comes over the
+     *  document) | "small" (a phone, or a narrow panel). The panel starts closed wherever it would cover the document. */
+    function syncOpenSize() {
+      if (!openShell || !dom.root || state.destroyed) return;
+      const width = dom.root.clientWidth;
+      if (!width) return;
+      if ((width < 980) !== !!state.openTight) {
+        state.openTight = width < 980;
+        dom.root.classList.toggle("fmde-open-tight", state.openTight);
+      }
+      const size = width < 560 ? "small" : width < 860 ? "mid" : "wide";
+      if (size === state.openSize) return;
+      const before = state.openSize;
+      state.openSize = size;
+      if (size === "wide") state.inspectorCollapsed = sidePanelPref("fmde_insp_collapsed");
+      else if (!before || before === "wide") state.inspectorCollapsed = true;
+      updateRootClass();
+      syncPanelButton();
+    }
+
+    function syncPanelButton() {
+      const button = dom.openPanelBtn;
+      if (!button) return;
+      const open = !state.inspectorCollapsed;
+      button.hidden = !inspectorTabs().length;
+      button.classList.toggle("active", open);
+      button.title = open ? (globalThis.PlatformLanguage?.text("doc-editor","m_open_hide_panel","Hide panel") ?? "Hide panel") : (globalThis.PlatformLanguage?.text("doc-editor","m_5ac45739e6a507","Show panel") ?? "Show panel");
+      button.setAttribute("aria-label", button.title);
+      button.setAttribute("aria-pressed", open ? "true" : "false");
+    }
+
+    /** What a menu opens against: a control that is tucked away in the open layout opens its menu from the menu button. */
+    function menuAnchor(anchor) {
+      if (!openShell || !dom.openMenuBtn) return anchor;
+      if (!anchor || !anchor.isConnected) return dom.openMenuBtn;
+      const rect = anchor.getBoundingClientRect();
+      return rect.width || rect.height ? anchor : dom.openMenuBtn;
+    }
+
+    /** Always in the toolbar; every other group is in the menu. */
+    const OPEN_TOOLBAR = ["fmde-tb-mode", "fmde-open-history", "fmde-editor-zoom", "fmde-doc-font", "fmde-doc-size", "fmde-doc-format", "fmde-visual-element-tools", "fmde-tb-host-actions", "fmde-tb-host-buttons"];
+    function arrangeOpenToolbar() {
+      const historyGroup = dom.btnUndo && dom.btnUndo.closest(".fmde-tb-group");
+      if (historyGroup) historyGroup.classList.add("fmde-open-history");
+      for (const entry of Array.from(dom.toolbar.children)) {
+        if (entry.classList.contains("fmde-tb-spacer")) continue;
+        if (!OPEN_TOOLBAR.some(function (name) { return entry.classList.contains(name); })) entry.classList.add("fmde-tucked");
+      }
+      const menuGroup = el("div", { class: "fmde-tb-group fmde-open-menu" });
+      dom.openMenuBtn = iconBtn("bars", (globalThis.PlatformLanguage?.text("doc-editor","m_open_menu","Menu") ?? "Menu"), showOpenMenu);
+      dom.openMenuBtn.classList.add("fmde-open-menu-btn");
+      dom.openMenuBtn.setAttribute("aria-haspopup", "menu");
+      dom.openMenuBtn.addEventListener("pointerdown", function (ev) { ev.preventDefault(); });
+      menuGroup.appendChild(dom.openMenuBtn);
+      dom.toolbar.insertBefore(menuGroup, dom.toolbar.firstChild);
+      const panelGroup = el("div", { class: "fmde-tb-group fmde-open-panel" });
+      dom.openPanelBtn = iconBtn("sidepanel", (globalThis.PlatformLanguage?.text("doc-editor","m_5ac45739e6a507","Show panel") ?? "Show panel"), function () { setSideCollapsed("inspector", !state.inspectorCollapsed, { temporary: state.openSize !== "wide" }); });
+      dom.openPanelBtn.classList.add("fmde-open-panel-btn");
+      panelGroup.appendChild(dom.openPanelBtn);
+      dom.toolbar.appendChild(panelGroup);
+      syncPanelButton();
+    }
+
+    /** Every menu the document menubar has, in one dropdown: File, Edit, View, Insert, Format, Tools and Help as
+     *  submenus, the tools that are not in the toolbar, and whatever the host adds (opts.shell.menu). */
+    function showOpenMenu() {
+      const definitions = dom.menuDefinitions || [];
+      const more = openMoreItems();
+      const extra = typeof shell.menu === "function" ? shell.menu() : [];
+      showMenu(dom.openMenuBtn, [
+        { label: (globalThis.PlatformLanguage?.text("doc-editor","m_f9b41a195a8735","Search the menus") ?? "Search the menus"), icon: "fa-magnifying-glass", shortcut: "Alt+/", onClick: function () { showMenuSearch(dom.openMenuBtn, definitions.concat(more.length ? [{ label: (globalThis.PlatformLanguage?.text("doc-editor","m_open_more_tools","More tools") ?? "More tools"), items: more }] : [])); } }, "-"
+      ].concat(extra.length ? extra.concat(["-"]) : [], definitions.map(function (definition) {
+        return { label: definition.label, children: definition.items };
+      }), more.length ? ["-", { label: (globalThis.PlatformLanguage?.text("doc-editor","m_open_more_tools","More tools") ?? "More tools"), children: more }] : []), { className: "fmde-open-menu-list" });
+    }
+
+    /** The toolbar's other commands. Doc mode lists them with the More button's own items. */
+    function openMoreItems() {
+      if (state.mode === "doc" && dom.moreItems) return dom.moreItems();
+      const items = [];
+      for (const button of Array.from(dom.toolbar.querySelectorAll(".fmde-tucked .fmde-btn"))) {
+        if (button.hidden) continue;
+        items.push({ label: button.textContent.trim() || button.title, disabled: button.disabled, onClick: function () { button.click(); } });
+      }
+      return items;
     }
 
     function modesAvailable() {
@@ -4174,7 +4321,7 @@
       }
       // Fluid pages already span the canvas — fitting is a no-op at 100%.
       if (viewIsFill()) return 1;
-      const pad = 96;
+      const pad = openShell ? (state.openSize === "small" ? 8 : 24) : 96;
       const availW = Math.max(120, dom.canvas.clientWidth - pad);
       // View docs fit against their actual design width (the root frame may
       // be wider than settings.paper); paged docs keep the paper width.
@@ -4500,6 +4647,7 @@
     }
 
     let resizeObserver = null;
+    let openSizeObserver = null;
     const onViewportResize = debounce(function () {
       if (state.destroyed) return;
       fitDocToolbar();
@@ -9371,6 +9519,7 @@
       options = options || {};
       const depth = Number(options.depth) || 0;
       const point = options.point;
+      if (!point) anchor = menuAnchor(anchor);
       const anchorRect = point
         ? { left: point.x, right: point.x, top: point.y, bottom: point.y }
         : anchor.getBoundingClientRect();
@@ -9402,7 +9551,9 @@
         // Keep any live text selection (doc-mode style/format menus act on it).
         row.addEventListener("pointerdown", function (ev) { ev.preventDefault(); });
         const openChildren = function () { if (children && children.length && !disabled) showMenu(row, children, { depth: depth + 1, submenu: true, className: item.submenuClass || "" }); };
-        row.addEventListener("pointerenter", function () {
+        row.addEventListener("pointerenter", function (ev) {
+          // A touch opens it with its click; where the submenu would cover this one, so does a mouse.
+          if (ev.pointerType === "touch" || root.innerWidth < 560) return;
           if (children && children.length) openChildren();
           else closeMenusFrom(depth + 1);
         });
@@ -9420,7 +9571,16 @@
       let top = options.submenu ? rect.top - 5 : (point ? rect.top : rect.bottom + 4);
       if (left + menu.offsetWidth > root.innerWidth - 8) left = options.submenu ? rect.left - menu.offsetWidth - 4 : root.innerWidth - menu.offsetWidth - 8;
       if (top + menu.offsetHeight > root.innerHeight - 8) top = Math.max(8, root.innerHeight - menu.offsetHeight - 8);
-      menu.style.left = Math.max(8, left) + "px";
+      left = Math.max(8, left);
+      // No room beside its parent (a phone): the submenu covers it, so it says how to go back.
+      if (options.submenu && left < rect.right - 24 && left + menu.offsetWidth > rect.left + 24) {
+        const back = el("button", { type: "button", class: "fmde-menu-item fmde-menu-back", html: '<span class="fmde-menu-ic">' + iconSvg("chevleft") + '</span><span class="fmde-menu-label">' + esc((globalThis.PlatformLanguage?.text("doc-editor","m_open_back","Back") ?? "Back")) + "</span>" });
+        back.addEventListener("pointerdown", function (ev) { ev.preventDefault(); });
+        back.addEventListener("click", function () { closeMenusFrom(depth); });
+        menu.insertBefore(back, menu.firstChild);
+        if (top + menu.offsetHeight > root.innerHeight - 8) top = root.innerHeight - menu.offsetHeight - 8;
+      }
+      menu.style.left = left + "px";
       menu.style.top = Math.max(8, top) + "px";
       openMenus[depth] = menu;
       openMenu = openMenus[0];
@@ -9493,6 +9653,7 @@
     }
 
     function showColorPalette(anchor, current, options) {
+      anchor = menuAnchor(anchor);
       const anchorRect = anchor.getBoundingClientRect();
       options = options || {};
       let selectedColor = current && current !== "transparent" ? String(current) : "#ffffff";
@@ -9586,11 +9747,12 @@
 
     function fitDocToolbar() {
       if (!dom.toolbar || state.mode !== "doc") return;
-      const priorities = ["fmde-doc-list", "fmde-doc-para", "fmde-doc-insert", "fmde-doc-utility", "fmde-doc-style", "fmde-doc-format", "fmde-doc-zoom", "fmde-doc-history", "fmde-doc-dictation", "fmde-tb-profile", "fmde-doc-font", "fmde-doc-size"];
+      const priorities = openShell ? ["fmde-editor-zoom", "fmde-doc-font", "fmde-doc-history", "fmde-doc-size", "fmde-doc-format"] : ["fmde-doc-list", "fmde-doc-para", "fmde-doc-insert", "fmde-doc-utility", "fmde-doc-style", "fmde-doc-format", "fmde-doc-zoom", "fmde-doc-history", "fmde-doc-dictation", "fmde-tb-profile", "fmde-doc-font", "fmde-doc-size"];
       for (const className of priorities) {
         const item = dom.toolbar.querySelector("." + className);
         if (item) item.classList.remove("fmde-overflowed");
       }
+      if (openShell && state.openSize === "small") return;
       for (const className of priorities) {
         if (dom.toolbar.scrollWidth <= dom.toolbar.clientWidth) break;
         const item = dom.toolbar.querySelector("." + className);
@@ -10758,6 +10920,15 @@
     }
 
     function buildToolbar() {
+      dom.openMenuBtn = null; dom.openPanelBtn = null; dom.moreItems = null;
+      buildToolbarGroups();
+      if (openShell) {
+        if (state.mode !== "doc") buildDocumentMenubar();
+        arrangeOpenToolbar();
+      }
+    }
+
+    function buildToolbarGroups() {
       closeMenu();
       dom.toolbar.innerHTML = "";
       dom.btnUndo = null; dom.btnRedo = null; dom.zoomLabel = null;
@@ -11239,7 +11410,7 @@
       // Product-specific layout commands live behind the right-aligned More
       // menu instead of displacing familiar word-processing controls.
       const advancedGroup = group("fmde-tb-advanced");
-      const advancedBtn = iconBtn("more", "More document options", function () {
+      const moreItems = function () {
         const pageNumOn = !!M.getPath(state.doc, "metadata.page_numbers");
         const items = [];
         const hidden = function (toolbarGroup) {
@@ -11272,6 +11443,12 @@
         ]);
         if (hidden(styleGroup)) section([
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_d06f75e8bb6f9f","Paragraph style…") ?? "Paragraph style…"), onClick: function () { setTimeout(function () { showStyleChoices(advancedBtn); }, 0); } }
+        ]);
+        if (openShell && hidden(backgroundGroup)) section([
+          { label: (globalThis.PlatformLanguage?.text("doc-editor","m_open_section_background","Section background…") ?? "Section background…"), disabled: dom.docBackgroundBtn.disabled, onClick: function () { setTimeout(function () { dom.docBackgroundBtn.click(); }, 0); } },
+          dom.docBorderColorBtn.hidden ? null : { label: (globalThis.PlatformLanguage?.text("doc-editor","m_open_section_border","Section border color…") ?? "Section border color…"), onClick: function () { setTimeout(function () { dom.docBorderColorBtn.click(); }, 0); } },
+          { label: (globalThis.PlatformLanguage?.text("doc-editor","m_open_section_line","Section line width…") ?? "Section line width…"), disabled: dom.docStrokeBtn.disabled, onClick: function () { setTimeout(function () { dom.docStrokeBtn.click(); }, 0); } },
+          { label: (globalThis.PlatformLanguage?.text("doc-editor","m_open_section_corners","Section corners…") ?? "Section corners…"), disabled: dom.docCornersBtn.disabled, onClick: function () { setTimeout(function () { dom.docCornersBtn.click(); }, 0); } }
         ]);
         if (hidden(fontGroup)) section([
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_a0c15eef4e654f","Font…") ?? "Font…"), onClick: function () { setTimeout(function () { showMenu(advancedBtn, catalogFonts().map(function (font) { return { label: font.label, labelHtml: '<span style="font-family:' + esc(font.value) + '">' + esc(font.label) + "</span>", onClick: function () { state.typingFormat.family = font.value; fontBtn.querySelector("span").textContent = font.label; docProjection.format("fontName", font.value); } }; })); }, 0); } }
@@ -11328,8 +11505,10 @@
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_9ad6a81582baab","Margins…") ?? "Margins…"), icon: "margins", onClick: function () { showMargins(); } },
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_3b321d9a875e5b","Page numbers") ?? "Page numbers"), icon: "pages", checked: pageNumOn, onClick: showPageNumbers }
         ]);
-        showMenu(advancedBtn, items);
-      });
+        return items;
+      };
+      dom.moreItems = moreItems;
+      const advancedBtn = iconBtn("more", "More document options", function () { showMenu(advancedBtn, moreItems()); });
       const showMargins = function () {
         const chainId = state.doc.chains && state.doc.chains.body ? "body" : docProjection.currentChainId();
         if (!chainId) { showMenu(advancedBtn, [{ label: (globalThis.PlatformLanguage?.text("doc-editor","m_380f593526f18c","Margins unavailable") ?? "Margins unavailable"), disabled: true }]); return; }
@@ -12666,6 +12845,7 @@
     }
 
     function showMenuSearch(anchor, definitions) {
+      anchor = menuAnchor(anchor);
       closeMenu();
       const menu = applyEditorBranding(el("div", { class: "fmde-menu fmde-command-menu" }));
       const input = el("input", { class: "fmde-command-search", placeholder: (globalThis.PlatformLanguage?.text("doc-editor","m_bf750c546bd2e3","Search menus") ?? "Search menus"), "aria-label": "Search document menus" });
@@ -12743,7 +12923,7 @@
     function buildDocumentMenubar() {
       if (!dom.menubar) return;
       dom.menubar.innerHTML = "";
-      if (state.mode !== "doc") return;
+      if (state.mode !== "doc" && !openShell) return;
       const clickTool = function (title) { const button = dom.toolbar.querySelector('button[title="' + title.replace(/"/g, '\\"') + '"]'); if (button) button.click(); };
       const comments = function () { state.commentsVisible = !state.commentsVisible; updateRootClass(); renderCommentThreads(); };
       const reviewSuggestions = function () { state.commentsVisible = true; updateRootClass(); renderCommentThreads(); const first = dom.stage.querySelector("[data-suggestion-id]"); if (first) { allowExplicitCanvasScroll(); first.scrollIntoView({ block: "center", behavior: "smooth" }); } else showStatus("No suggested edits to review"); };
@@ -12754,22 +12934,22 @@
       const menuDefinitions = [
         { label: (globalThis.PlatformLanguage?.text("doc-editor","m_fa09b3f3085cdc","File") ?? "File"), items: [
           { label: "Insert Markdown…", disabled: !can("text_style"), onClick: showMarkdownImport },
-          { label: "Export Markdown…", onClick: showMarkdownExport },
-          { label: (globalThis.PlatformLanguage?.text("doc-editor","m_96834d2fc9c9a5","New") ?? "New"), icon: "plus", onClick: function () { invokeDocumentAction("new"); } },
-          { label: (globalThis.PlatformLanguage?.text("doc-editor","m_c25cc66b28cc9d","Open") ?? "Open"), onClick: function () { invokeDocumentAction("open"); }, shortcut: "Ctrl+O" },
-          { label: (globalThis.PlatformLanguage?.text("doc-editor","m_769d461c7b7abf","Make a copy") ?? "Make a copy"), icon: "copy", onClick: function () { invokeDocumentAction("copy"); } }, "-",
-          { label: (globalThis.PlatformLanguage?.text("doc-editor","m_8cf67173c2dbd0","Share") ?? "Share"), onClick: function () { invokeDocumentAction("share"); } },
-          { label: (globalThis.PlatformLanguage?.text("doc-editor","m_5d2b9327181e33","Email") ?? "Email"), onClick: function () { invokeDocumentAction("email"); } },
-          { label: (globalThis.PlatformLanguage?.text("doc-editor","m_871659bb2df660","Download") ?? "Download"), children: function () { return [{ label: (globalThis.PlatformLanguage?.text("doc-editor","m_b173eca04826a1","PDF document (.pdf)") ?? "PDF document (.pdf)"), onClick: function () { invokeDocumentAction("download", { format: "pdf" }); } }, { label: (globalThis.PlatformLanguage?.text("doc-editor","m_58bdd51238bc30","Microsoft Word (.doc)") ?? "Microsoft Word (.doc)"), onClick: function () { invokeDocumentAction("download", { format: "doc" }); } }, { label: (globalThis.PlatformLanguage?.text("doc-editor","m_f23cf21e890282","Web page (.html)") ?? "Web page (.html)"), onClick: exportHtmlDownload }, { label: (globalThis.PlatformLanguage?.text("doc-editor","m_cea915020d63e8","Plain text (.txt)") ?? "Plain text (.txt)"), onClick: function () { invokeDocumentAction("download", { format: "txt" }); } }, { label: (globalThis.PlatformLanguage?.text("doc-editor","m_0c510eaef6b6ff","FirstMate source (.json)") ?? "FirstMate source (.json)"), onClick: function () { invokeDocumentAction("download", { format: "json" }); } }]; }, onClick: showDownloadDialog }, "-",
-          { label: (globalThis.PlatformLanguage?.text("doc-editor","m_e32e6dab52dcf9","Rename") ?? "Rename"), icon: "pencil", onClick: function () { invokeDocumentAction("rename"); } },
-          { label: (globalThis.PlatformLanguage?.text("doc-editor","m_552d55b4b2e140","Move") ?? "Move"), onClick: function () { invokeDocumentAction("move"); } },
-          { label: (globalThis.PlatformLanguage?.text("doc-editor","m_6561131d114e45","Move to trash") ?? "Move to trash"), icon: "trash", onClick: function () { invokeDocumentAction("trash"); } }, "-",
-          { label: (globalThis.PlatformLanguage?.text("doc-editor","m_a86cbfff424ed3","Version history") ?? "Version history"), onClick: showVersionHistoryDialog },
-          { label: (globalThis.PlatformLanguage?.text("doc-editor","m_4fd970c3534ec1","Page setup") ?? "Page setup"), icon: "pages", onClick: showPageSetup },
-          { label: (globalThis.PlatformLanguage?.text("doc-editor","m_441fd948b74354","Print") ?? "Print"), icon: "print", onClick: function () { if (root.print) root.print(); }, shortcut: "Ctrl+P" }
+          { any: true, label: "Export Markdown…", onClick: showMarkdownExport },
+          { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_96834d2fc9c9a5","New") ?? "New"), icon: "plus", onClick: function () { invokeDocumentAction("new"); } },
+          { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_c25cc66b28cc9d","Open") ?? "Open"), onClick: function () { invokeDocumentAction("open"); }, shortcut: "Ctrl+O" },
+          { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_769d461c7b7abf","Make a copy") ?? "Make a copy"), icon: "copy", onClick: function () { invokeDocumentAction("copy"); } }, "-",
+          { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_8cf67173c2dbd0","Share") ?? "Share"), onClick: function () { invokeDocumentAction("share"); } },
+          { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_5d2b9327181e33","Email") ?? "Email"), onClick: function () { invokeDocumentAction("email"); } },
+          { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_871659bb2df660","Download") ?? "Download"), children: function () { return [{ label: (globalThis.PlatformLanguage?.text("doc-editor","m_b173eca04826a1","PDF document (.pdf)") ?? "PDF document (.pdf)"), onClick: function () { invokeDocumentAction("download", { format: "pdf" }); } }, { label: (globalThis.PlatformLanguage?.text("doc-editor","m_58bdd51238bc30","Microsoft Word (.doc)") ?? "Microsoft Word (.doc)"), onClick: function () { invokeDocumentAction("download", { format: "doc" }); } }, { label: (globalThis.PlatformLanguage?.text("doc-editor","m_f23cf21e890282","Web page (.html)") ?? "Web page (.html)"), onClick: exportHtmlDownload }, { label: (globalThis.PlatformLanguage?.text("doc-editor","m_cea915020d63e8","Plain text (.txt)") ?? "Plain text (.txt)"), onClick: function () { invokeDocumentAction("download", { format: "txt" }); } }, { label: (globalThis.PlatformLanguage?.text("doc-editor","m_0c510eaef6b6ff","FirstMate source (.json)") ?? "FirstMate source (.json)"), onClick: function () { invokeDocumentAction("download", { format: "json" }); } }]; }, onClick: showDownloadDialog }, "-",
+          { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_e32e6dab52dcf9","Rename") ?? "Rename"), icon: "pencil", onClick: function () { invokeDocumentAction("rename"); } },
+          { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_552d55b4b2e140","Move") ?? "Move"), onClick: function () { invokeDocumentAction("move"); } },
+          { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_6561131d114e45","Move to trash") ?? "Move to trash"), icon: "trash", onClick: function () { invokeDocumentAction("trash"); } }, "-",
+          { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_a86cbfff424ed3","Version history") ?? "Version history"), onClick: showVersionHistoryDialog },
+          { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_4fd970c3534ec1","Page setup") ?? "Page setup"), icon: "pages", onClick: showPageSetup },
+          { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_441fd948b74354","Print") ?? "Print"), icon: "print", onClick: function () { if (root.print) root.print(); }, shortcut: "Ctrl+P" }
         ] },
         { label: (globalThis.PlatformLanguage?.text("doc-editor","m_5b9378df7220c1","Edit") ?? "Edit"), items: [
-          { label: (globalThis.PlatformLanguage?.text("doc-editor","m_4004b71744b54e","Undo") ?? "Undo"), icon: "undo", onClick: performUndo, shortcut: "Ctrl+Z" }, { label: (globalThis.PlatformLanguage?.text("doc-editor","m_c6c0222a77068a","Redo") ?? "Redo"), icon: "redo", onClick: performRedo, shortcut: "Ctrl+Y" }, "-",
+          { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_4004b71744b54e","Undo") ?? "Undo"), icon: "undo", onClick: performUndo, shortcut: "Ctrl+Z" }, { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_c6c0222a77068a","Redo") ?? "Redo"), icon: "redo", onClick: performRedo, shortcut: "Ctrl+Y" }, "-",
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_53535369713fb9","Cut") ?? "Cut"), onClick: function () { document.execCommand("cut"); }, shortcut: "Ctrl+X" }, { label: (globalThis.PlatformLanguage?.text("doc-editor","m_9302911bb13773","Copy") ?? "Copy"), icon: "copy", onClick: function () { document.execCommand("copy"); }, shortcut: "Ctrl+C" },
           // execCommand("paste") is blocked outside extensions; go through the
           // async clipboard API and fall back to telling the user the shortcut.
@@ -12777,15 +12957,15 @@
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_65046f5dd815ba","Select all") ?? "Select all"), onClick: function () { document.execCommand("selectAll"); }, shortcut: "Ctrl+A" }, { label: (globalThis.PlatformLanguage?.text("doc-editor","m_4fc60207629a44","Delete") ?? "Delete"), icon: "trash", onClick: deleteSelection }, "-", { label: (globalThis.PlatformLanguage?.text("doc-editor","m_60060ed2b4f549","Find and replace") ?? "Find and replace"), onClick: showFindReplace, shortcut: "Ctrl+H" }
         ] },
         { label: (globalThis.PlatformLanguage?.text("doc-editor","m_2b8e4c9b866e80","View") ?? "View"), items: [
-          { label: (globalThis.PlatformLanguage?.text("doc-editor","m_669e1e42b35fa1","Mode") ?? "Mode"), children: function () { const labels = { doc: "Document", visual: "Visual", preview: "Preview" }; return modesAvailable().map(function (mode) { return { label: labels[mode] || mode, checked: state.mode === mode, onClick: function () { setMode(mode); } }; }); } },
+          { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_669e1e42b35fa1","Mode") ?? "Mode"), children: function () { const labels = { doc: "Document", visual: "Visual", preview: "Preview" }; return modesAvailable().map(function (mode) { return { label: labels[mode] || mode, checked: state.mode === mode, onClick: function () { setMode(mode); } }; }); } },
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_e54fc1b3a14807","Comments") ?? "Comments"), checked: function () { return state.commentsVisible; }, onClick: comments },
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_8d4d587ae8e3bc","Show document outline") ?? "Show document outline"), checked: function () { return state.showOutline; }, onClick: function () { state.showOutline = !state.showOutline; renderOutlinePanel(); } },
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_8b5e9957f3632d","Pageless") ?? "Pageless"), checked: function () { return !!M.getPath(state.doc, "settings.pageless"); }, onClick: togglePageless }, "-",
-          { label: (globalThis.PlatformLanguage?.text("doc-editor","m_9d9351df5da72d","Collapse side panels") ?? "Collapse side panels"), onClick: function () { setSideCollapsed("rail", true); setSideCollapsed("inspector", true); } },
+          { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_9d9351df5da72d","Collapse side panels") ?? "Collapse side panels"), onClick: function () { setSideCollapsed("rail", true); setSideCollapsed("inspector", true); } },
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_c556f9e226aae6","Show print layout") ?? "Show print layout"), checked: function () { return state.printLayout; }, onClick: function () { state.printLayout = !state.printLayout; updateRootClass(); } },
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_e876f0635f37c9","Show ruler") ?? "Show ruler"), checked: function () { return state.showRuler; }, onClick: function () { state.showRuler = !state.showRuler; updateRootClass(); renderRulerUI(); } },
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_8c569cf679205d","Show non-printing characters") ?? "Show non-printing characters"), checked: function () { return state.showNonPrinting; }, onClick: function () { state.showNonPrinting = !state.showNonPrinting; updateRootClass(); } },
-          { label: (globalThis.PlatformLanguage?.text("doc-editor","m_b4ff33c54a8197","Full screen") ?? "Full screen"), icon: "fit", onClick: toggleFullscreen }
+          { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_b4ff33c54a8197","Full screen") ?? "Full screen"), icon: "fit", onClick: toggleFullscreen }
         ] },
         { label: (globalThis.PlatformLanguage?.text("doc-editor","m_900227393b1fd1","Insert") ?? "Insert"), items: [
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_8c751c81403a14","Media…") ?? "Media…"), icon: "image", onClick: function () { showDocInsertMenu(dom.menubar.querySelector('[data-menu-name="Insert"]'), "media"); } },
@@ -12842,19 +13022,26 @@
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_4fb436421421cc","Spelling and grammar") ?? "Spelling and grammar"), icon: "spellcheck", checked: state.spellcheck, onClick: function () { clickTool("Spelling and grammar"); } },
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_5d63803b636282","Spelling & grammar check") ?? "Spelling & grammar check"), icon: "spellcheck", onClick: showSpellingPanel },
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_425b432505615b","Autocorrect") ?? "Autocorrect"), checked: function () { return state.autocorrect !== false; }, onClick: function () { state.autocorrect = state.autocorrect === false ? true : false; } },
-          { label: (globalThis.PlatformLanguage?.text("doc-editor","m_d9cce4b2626051","Word count") ?? "Word count"), onClick: showWordCount, shortcut: "Ctrl+Shift+C" },
+          { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_d9cce4b2626051","Word count") ?? "Word count"), onClick: showWordCount, shortcut: "Ctrl+Shift+C" },
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_0c6f2d36d3d866","Word count while typing") ?? "Word count while typing"), checked: function () { return state.wordCountLive; }, onClick: function () { state.wordCountLive = !state.wordCountLive; updateWordCountChip(); } },
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_923aed2a89af34","Review suggested edits") ?? "Review suggested edits"), icon: "comment", onClick: reviewSuggestions },
-          { label: (globalThis.PlatformLanguage?.text("doc-editor","m_bdac714b91b36e","Compare with version") ?? "Compare with version"), onClick: showCompareDialog },
+          { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_bdac714b91b36e","Compare with version") ?? "Compare with version"), onClick: showCompareDialog },
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_bad1d04f3c2f9e","Voice typing") ?? "Voice typing"), icon: "dictation", onClick: function () { if (dom.btnDictate) dom.btnDictate.click(); } }
         ].concat(opts.agentEnabled === false ? [] : ["-", { label: (globalThis.PlatformLanguage?.text("doc-editor","m_f449ca5a90fc35","Translate document with Agent") ?? "Translate document with Agent"), onClick: function () { openDocumentAgent("Translate this document while preserving its formatting and structure."); } }, { label: (globalThis.PlatformLanguage?.text("doc-editor","m_3fe4c1ec7e3810","Document Agent") ?? "Document Agent"), icon: "pencil", onClick: function () { openDocumentAgent(""); } }]).concat(hasDocumentAction("accessibility") ? [{ label: (globalThis.PlatformLanguage?.text("doc-editor","m_b59f79dbfa152e","Accessibility") ?? "Accessibility"), onClick: function () { invokeDocumentAction("accessibility"); } }] : []) },
         { label: (globalThis.PlatformLanguage?.text("doc-editor","m_67b289b34e4ca4","Help") ?? "Help"), items: [
           { label: (globalThis.PlatformLanguage?.text("doc-editor","m_f9b41a195a8735","Search the menus") ?? "Search the menus"), onClick: function () { showMenuSearch(dom.menuSearch, menuDefinitions); }, shortcut: "Alt+/" },
-          ...(opts.agentEnabled === false ? [] : [{ label: (globalThis.PlatformLanguage?.text("doc-editor","m_0a4e79f4618e3e","Ask the document Agent") ?? "Ask the document Agent"), onClick: function () { openDocumentAgent(""); } }]),
-          { label: (globalThis.PlatformLanguage?.text("doc-editor","m_c046be920a4e35","Keyboard shortcuts") ?? "Keyboard shortcuts"), onClick: showKeyboardShortcuts, shortcut: "Ctrl+/" }
+          ...(opts.agentEnabled === false ? [] : [{ any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_0a4e79f4618e3e","Ask the document Agent") ?? "Ask the document Agent"), onClick: function () { openDocumentAgent(""); } }]),
+          { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_c046be920a4e35","Keyboard shortcuts") ?? "Keyboard shortcuts"), onClick: showKeyboardShortcuts, shortcut: "Ctrl+/" }
         ] }
       ];
       dom.menuDefinitions = menuDefinitions;
+      if (state.mode !== "doc") {
+        // Visual and Preview (the open layout's menu): what acts on the document, not on a text caret.
+        dom.menuDefinitions = menuDefinitions.map(function (definition) {
+          return { label: definition.label, items: definition.items.filter(function (item) { return item && item.any; }) };
+        }).filter(function (definition) { return definition.items.length; });
+        return;
+      }
       dom.menuSearch = el("button", { type: "button", class: "fmde-menu-search-btn", html: iconSvg("zoomin") + `<span>${(globalThis.PlatformLanguage?.htmlText("doc-editor","m_f00f13e882810c","Menus") ?? "Menus")}</span>`, title: (globalThis.PlatformLanguage?.text("doc-editor","m_f9b41a195a8735","Search the menus") ?? "Search the menus") });
       dom.menuSearch.addEventListener("click", function () { showMenuSearch(dom.menuSearch, menuDefinitions); });
       dom.menubar.appendChild(dom.menuSearch);
@@ -14055,6 +14242,7 @@
         sidePanelHost(active.panel).hidden = false;
       }
       dom.root.classList.toggle("fmde-table-tools", !!tabs.some(function (tab) { return tab.id === "table"; }));
+      syncPanelButton();
       return state.activeInspTab;
     }
 
@@ -14759,6 +14947,7 @@
         state.collabSession = null;
       }
       if (resizeObserver) resizeObserver.disconnect();
+      if (openSizeObserver) openSizeObserver.disconnect();
       if (touch.remove) touch.remove();
       if (state.renderHandle && typeof state.renderHandle.destroy === "function") {
         try { state.renderHandle.destroy(); } catch (err) { /* renderer already gone */ }
@@ -14831,8 +15020,16 @@
       openSidePanel: function (id) {
         if (!state.sidePanels.length) return;
         state.activeInspTab = String(id || "inspect");
-        if (state.inspectorCollapsed) setSideCollapsed("inspector", false);
+        if (state.inspectorCollapsed) setSideCollapsed("inspector", false, openShell && state.openSize !== "wide" ? { temporary: true } : undefined);
         renderInspector();
+      },
+      closeSidePanel: function () {
+        if (!state.inspectorCollapsed) setSideCollapsed("inspector", true, { temporary: true });
+      },
+      /** What bindings are shown with (a template's sample data). `quiet` when a setDocument follows and draws it. */
+      setResolveScope: function (scope, quiet) {
+        opts.resolveScope = scope || null;
+        if (!quiet && !state.destroyed) { docProjection.commitNow("scope"); preserveCanvasScrollForRender(); renderCanvas(); }
       },
       activeSidePanel: function () { return state.activeInspTab; }
     };
@@ -14856,6 +15053,10 @@
     if (typeof ResizeObserver !== "undefined") {
       resizeObserver = new ResizeObserver(function () { onViewportResize(); });
       resizeObserver.observe(dom.canvas);
+      if (openShell) {
+        openSizeObserver = new ResizeObserver(syncOpenSize);
+        openSizeObserver.observe(dom.root);
+      }
     }
     if (root && typeof root.requestAnimationFrame === "function") {
       root.requestAnimationFrame(function () {

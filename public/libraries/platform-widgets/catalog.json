@@ -2864,5 +2864,147 @@
       }
     ],
     "actions": []
+  },
+  {
+    "id": "documents.template_editor",
+    "version": "1",
+    "title": "Template editor",
+    "description": "A document template (a proposal, contract, invoice or other document new ones are made from) in the full document editor with its panel beside it: the widget to open when someone wants to edit or look at a template. Set template_id. tabs limits the panel (setup = params, tags, payment schedule, outputs, edit policy and sample data; data = data and behavior; agent = the design copilot); tab is the one that is open.",
+    "app": "documents",
+    "surfaces": [
+      "assistant",
+      "dashboard"
+    ],
+    "sizing": {
+      "mode": "fill",
+      "minWidth": 360,
+      "minHeight": 520,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "template_id": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "tabs": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "string",
+            "enum": [
+              "setup",
+              "data",
+              "agent"
+            ]
+          }
+        },
+        "tab": {
+          "type": "string",
+          "enum": [
+            "setup",
+            "data",
+            "agent"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "document-templates",
+        "export": "catalog"
+      }
+    ],
+    "actions": []
+  },
+  {
+    "id": "documents.template_document",
+    "version": "1",
+    "title": "Template document",
+    "description": "A document template's document alone in the editor, without its panel. Set template_id.",
+    "app": "documents",
+    "surfaces": [
+      "assistant",
+      "dashboard"
+    ],
+    "sizing": {
+      "mode": "fill",
+      "minWidth": 320,
+      "minHeight": 480,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "template_id": {
+          "type": "string",
+          "maxLength": 120
+        }
+      },
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "document-templates",
+        "export": "catalog"
+      }
+    ],
+    "actions": []
+  },
+  {
+    "id": "documents.template_panel",
+    "version": "1",
+    "title": "Template panel",
+    "description": "A document template's panel without the document, or only some of its tabs: setup (params, tags, payment schedule, outputs, edit policy, sample data), data (data and behavior), agent (the design copilot). Set template_id.",
+    "app": "documents",
+    "surfaces": [
+      "assistant",
+      "dashboard"
+    ],
+    "sizing": {
+      "mode": "fill",
+      "minWidth": 300,
+      "minHeight": 420,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "template_id": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "tabs": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "string",
+            "enum": [
+              "setup",
+              "data",
+              "agent"
+            ]
+          }
+        },
+        "tab": {
+          "type": "string",
+          "enum": [
+            "setup",
+            "data",
+            "agent"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "document-templates",
+        "export": "catalog"
+      }
+    ],
+    "actions": []
   }
 ]

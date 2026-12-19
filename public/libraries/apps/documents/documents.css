@@ -1161,5 +1161,10 @@ html[data-fm-doc-phone] .fmdx-present-overlay .fmdp-count{white-space:nowrap;fon
 .fmdx-theme-back{appearance:none;border:1px solid var(--fm-border,#d0d5dd);background:var(--fm-surface,#fff);color:var(--fm-text-2,#344054);border-radius:9px;height:32px;padding:0 10px;display:inline-flex;align-items:center;gap:7px;font:700 12px/1 inherit;cursor:pointer}
 .fmdx-theme-solobody{flex:1 1 auto;min-height:0;padding:0 20px 18px}
 @container fmdx-theme-solo (max-width:520px){.fmdx-theme-back span,.fmdx-theme-publish span,.fmdx-theme-save{display:none}}
+/* The template workspace (studio.js renderTemplateEditor): the template's editor floats on the page beside the agent; alone, it
+   fills the page with the same margin. Its own styles are template-editor.js .fmte-*. */
+.fmdx-template-workspace{background:var(--fm-bg,#f2f4f7)}
+.fmdx-template-solo{position:absolute;inset:0;padding:14px 18px 12px}
+@media(max-width:600px){.fmdx-template-solo{padding:8px 8px 4px}}
 /* One widget (the theme): no tab strip for it. */
 .fmdx-theme-workspace [data-fmaf-chips]{display:none}

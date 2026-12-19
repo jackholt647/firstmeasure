@@ -1999,6 +1999,18 @@
 .fmve-confirm .foot button.danger { color: #b42318; border-color: #fecdca; }
 .fmve-confirm .foot button.danger:hover { background: #fef3f2; }
 
+/* ---- the open layout (FMDocEditor shell:'open'): the palette and the bottom bar float like its other cards ---- */
+.fmde-shell-open .fmwe-ch-rail,
+.fmde-shell-open .fmwe-ch-panel:not(.hidden),
+.fmde-shell-open .fmwe-ch-bottom { border: 1px solid var(--fmde-open-line, #e4e7ec); border-radius: 16px; background: var(--fmde-open-card, #fff); box-shadow: var(--fmde-open-shadow, none); }
+.fmde-shell-open .fmwe-ch-rail { flex-basis: 76px; scrollbar-width: none; }
+.fmde-shell-open .fmwe-ch-panel.hidden { margin-left: calc(-1 * var(--fmde-open-gap, 12px)); border: 0; background: transparent; box-shadow: none; }
+.fmde-shell-open .fmwe-ch-panel-clip { border-radius: 15px; }
+.fmde-shell-open .fmwe-ch-bottom { margin: 8px 12px 2px; border-radius: 12px; overflow-x: auto; scrollbar-width: none; }
+.fmde-shell-open.fmde-open-mid .fmwe-ch-panel:not(.hidden) { position: absolute; left: calc(76px + var(--fmde-open-gap, 12px)); top: 0; bottom: 0; width: min(320px, calc(100% - 92px)); max-width: none; z-index: 29; box-shadow: 0 18px 48px rgba(16, 24, 40, .2); }
+.fmde-shell-open.fmde-open-mid .fmwe-ch-panel-body { width: 100%; flex: 1 1 auto; }
+.fmde-shell-open.fmde-open-small .fmwe-ch-rail { flex-basis: 58px; padding: 6px 3px; }
+
 @media (max-width: 760px) {
   .fmwe-ch-panel { flex-basis: 300px; max-width: 300px; }
   .fmwe-ch-panel.hidden { flex-basis: 0; max-width: 0; }

@@ -147,7 +147,12 @@
       .fma-ws[data-chat=hidden]{grid-template-columns:0 0 minmax(0,1fr);}
       .fma-ws[data-chat=hidden][data-side=right]{grid-template-columns:minmax(0,1fr) 0 0;}
       .fma-ws-chat{grid-area:chat;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;}
-      .fma-ws[data-chat=hidden] .fma-ws-chat,.fma-ws[data-chat=hidden] .fma-ws-split{visibility:hidden;}
+      .fma-ws[data-chat=hidden] .fma-ws-split{visibility:hidden;}
+      /* Closing (and opening) it slides it out past its own edge at its full width while the content takes the room. */
+      .fma-ws[data-chat=hidden] .fma-ws-chat{visibility:hidden;opacity:0;transition:visibility 0s .28s,opacity .2s ease;}
+      .fma-ws:is([data-chat-sliding],[data-chat=hidden]){overflow:clip;}
+      .fma-ws[data-chat-sliding]:not([data-chat=hidden]) .fma-ws-chat{transition:opacity .28s ease;}
+      @media(prefers-reduced-motion:reduce){.fma-ws,.fma-ws .fma-ws-chat,.fma-ws[data-chat=hidden] .fma-ws-chat{transition:none;}}
       .fma-ws-agent{flex:1;min-height:0;display:flex;flex-direction:column;}
       .fma-ws-agent>*{flex:1;min-height:0;}
       .fma-ws-compose{flex:0 0 auto;display:flex;min-width:0;}
@@ -201,6 +206,7 @@
       commit:() => { element.classList.remove('fma-ws-resizing'); if (widthKey) { try { localStorage.setItem(`fma:ws:${widthKey}`, JSON.stringify(width)); } catch (_) {} } }
     });
     container.append(element);
+    let slideWidth = 0, slideTimer = 0;
     const layout = {
       element, chat, compose, content, surface:null,
       setSide(side){ element.dataset.side = side === 'right' ? 'right' : 'left'; },
@@ -208,7 +214,16 @@
       showChat(show = true){ element.dataset.pane = show ? 'chat' : 'content'; },
       isChatShown(){ return element.dataset.pane === 'chat'; },
       /** No conversation at all (the assistant is off), or the person closed it: the content takes the whole width. */
-      setChatHidden(hidden){ if (hidden) element.dataset.chat = 'hidden'; else delete element.dataset.chat; },
+      setChatHidden(hidden){
+        if (!!hidden === (element.dataset.chat === 'hidden')) return;
+        const column = element.querySelector('.fma-ws-chat');
+        const width = hidden ? column.offsetWidth : slideWidth;
+        clearTimeout(slideTimer);
+        // Kept at its width and held by its inner edge, so it moves as one piece and nothing in it wraps on the way.
+        if (width) { slideWidth = width; column.style.width = `${width}px`; column.style.justifySelf = element.dataset.side === 'right' ? 'start' : 'end'; element.dataset.chatSliding = ''; }
+        if (hidden) element.dataset.chat = 'hidden'; else delete element.dataset.chat;
+        slideTimer = setTimeout(() => { delete element.dataset.chatSliding; if (element.dataset.chat !== 'hidden') { column.style.width = ''; column.style.justifySelf = ''; } }, 320);
+      },
       /** Nothing on the content side yet: the conversation sits centred until there is (GP-349). */
       setContentEmpty(empty){ if (empty) element.dataset.content = 'empty'; else delete element.dataset.content; },
       mount(surfaceOptions = {}){

@@ -19,6 +19,7 @@
   "libraries/apps/training/app.js",
   "libraries/apps/training/studio.js",
   "libraries/apps/equipment/app.js",
+  "libraries/apps/documents/template-editor.js",
   "libraries/apps/documents/studio.js",
   "libraries/apps/web-editor/app.js",
   "libraries/apps/canvassing/app.js",
@@ -42,6 +43,9 @@
   ],
   "libraries/platform-widgets/automations-widgets.js": [
    "FirstMateAutomations"
+  ],
+  "libraries/platform-widgets/template-widgets.js": [
+   "FirstMateTemplateEditor"
   ]
  },
  "start": {
@@ -121,9 +125,17 @@
   ],
   "libraries/apps/documents/studio.js": [
    "libraries/doc-agent/doc-agent.js",
+   "libraries/doc-workflow/firstmate-workflow-editor.js",
+   "libraries/apps/documents/template-editor.js"
+  ],
+  "libraries/apps/documents/template-editor.js": [
+   "libraries/doc-agent/doc-agent.js",
    "libraries/doc-editor/firstmate-doc-editor.js",
-   "libraries/visual-editor/firstmate-visual-editor.js",
-   "libraries/doc-workflow/firstmate-workflow-editor.js"
+   "libraries/visual-editor/firstmate-visual-editor.js"
+  ],
+  "libraries/apps/settings/forms.js": [
+   "libraries/flows/flow-editor.js",
+   "libraries/flows/flow-script-editor.js"
   ],
   "libraries/apps/stats/app.js": [
    "libraries/stats-api/stats-api.js"
@@ -160,7 +172,8 @@
   "FirstMateAutomations": "libraries/apps/automations/app.js",
   "FirstMateFlowEditor": "libraries/flows/flow-editor.js",
   "FirstMateFlowScriptEditor": "libraries/flows/flow-script-editor.js",
-  "FirstMateJourneyMap": "libraries/apps/payroll/journey-map.js"
+  "FirstMateJourneyMap": "libraries/apps/payroll/journey-map.js",
+  "FirstMateTemplateEditor": "libraries/apps/documents/template-editor.js"
  },
  "files": [
   "libraries/agent-chat/agent-chat.js",
@@ -209,6 +222,7 @@
   "libraries/apps/documents/presentation-editor.js",
   "libraries/apps/documents/project.js",
   "libraries/apps/documents/studio.js",
+  "libraries/apps/documents/template-editor.js",
   "libraries/apps/equipment/app.js",
   "libraries/apps/feedback/app.js",
   "libraries/apps/financials/app.js",
@@ -220,7 +234,9 @@
   "libraries/apps/measurements/holiday-lights.js",
   "libraries/apps/measurements/project.js",
   "libraries/apps/measurements/roof-viewer.js",
-  "libraries/apps/money/project.js",
+  "libraries/apps/money/project-c.js",
+  "libraries/apps/money/reports.js",
+  "libraries/apps/money/settings.js",
   "libraries/apps/onboarding/wizard.js",
   "libraries/apps/partners/app.js",
   "libraries/apps/partners/share-dialog.js",

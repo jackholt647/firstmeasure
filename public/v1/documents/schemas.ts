@@ -208,6 +208,13 @@ export const patchTemplateSchema = jsonObjectSchema.extend({
   metadata: jsonObjectSchema.optional()
 }).passthrough();
 
+export const templateDraftSchema = z.object({
+  definition: docModelDefinitionSchema,
+  department_ids: z.array(idSchema).max(100).optional(),
+  department_access: z.enum(["shared", "restricted"]).optional(),
+  expected_revision: z.number().int().positive().optional()
+}).strict();
+
 export const publishTemplateSchema = jsonObjectSchema.extend({
   definition: docModelDefinitionSchema,
   expected_version: z.number().int().min(0).optional()

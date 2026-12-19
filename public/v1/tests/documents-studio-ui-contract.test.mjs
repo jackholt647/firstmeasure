@@ -7,6 +7,7 @@ import { runInNewContext } from 'node:vm';
 
 const publicRoot = path.resolve(import.meta.dirname, '..', '..');
 const documentStudio = await readFile(path.join(publicRoot, 'libraries/apps/documents/studio.js'), 'utf8');
+const templateEditor = await readFile(path.join(publicRoot, 'libraries/apps/documents/template-editor.js'), 'utf8');
 const documentStudioCss = await readFile(path.join(publicRoot, 'libraries/apps/documents/documents.css'), 'utf8');
 const appManifest = await readFile(path.join(publicRoot, 'libraries/apps/firstmate-apps-manifest.js'), 'utf8');
 const documentEditor = await readFile(path.join(publicRoot, 'libraries/doc-editor/firstmate-doc-editor.js'), 'utf8');
@@ -67,8 +68,8 @@ test('Template Studio header keeps one New and New Folder on every section and a
   assert.doesNotMatch(documentStudio, /data-tag-manager|data-tpl-tags|data-wf-tags[^-]/);
   assert.match(documentStudio, /tool\(`data-studio-settings aria-pressed="\$\{state\.tab === 'settings'\}"`, 'fa-gear', lt\('studio_settings', 'Settings'\), \{ iconOnly:true \}\)/);
   assert.match(documentStudio, /if \(state\.tab === 'settings'\) \{ renderStudioSettings\(body\); return; \}/);
-  assert.match(documentStudio, /mountAssetTagField\(side\.querySelector\('\[data-schema-tags\]'\), state\.template, 'templates'\)/);
-  assert.match(documentStudio, /mountAssetTagField\(host\.querySelector\('\[data-wf-tags-field\]'\), state\.workflow, 'workflows'\)/);
+  assert.match(templateEditor, /mountAssetTagField\(side\.querySelector\('\[data-schema-tags\]'\), state\.orgId, state\.template, 'templates'\)/);
+  assert.match(documentStudio, /mountAssetTagField\(host\.querySelector\('\[data-wf-tags-field\]'\), orgId\(\), state\.workflow, 'workflows'\)/);
   assert.match(documentStudioCss, /button\.fmdx-studio-tool\.icon-only\{width:38px;min-width:38px;/);
   // Brand Kit is now Branding (new keys; the section id stays brand-kit).
   assert.match(documentStudio, /\{ id:'brand-kit', title:lt\('studio_tab_branding', 'Branding'\)/);
@@ -91,8 +92,8 @@ test('Doc Studio never publishes a missing or stale folder snapshot', () => {
 });
 
 test('Doc Studio opens document templates in Doc mode', () => {
-  assert.match(documentStudio, /function mountTemplateCanvas\(\)[\s\S]*?profile: capabilityEnabled\('documents\.designer_profile'\) \? 'designer' : 'document',[\s\S]*?mode: 'doc'/);
-  assert.match(documentStudio, /allowedModes: capabilityEnabled\('documents\.designer_profile'\) \? \['doc', 'visual', 'preview'\] : \['doc', 'preview'\]/);
+  assert.match(templateEditor, /const designer = s\.can\('documents\.designer_profile'\);[\s\S]*?profile: designer \? 'designer' : 'document',[\s\S]*?mode: 'doc'/);
+  assert.match(templateEditor, /allowedModes: designer \? \['doc', 'visual', 'preview'\] : \['doc', 'preview'\]/);
 });
 
 test('Doc Studio persists and restores an open document through portal navigation', () => {
@@ -129,7 +130,7 @@ test('blank documents start as a Letter word-processing surface', () => {
   assert.equal(body.children[0].type, 'text');
   assert.equal(body.children[0].props.blocks[0].runs[0].text, '');
   assert.match(documentService, /FMDocModel\.createBlankDocument \|\| FMDocModel\.createDocument/);
-  assert.match(documentStudio, /window\.FMDocModel\.createBlankDocument \|\| window\.FMDocModel\.createDocument/);
+  assert.match(templateEditor, /window\.FMDocModel\.createBlankDocument \|\| window\.FMDocModel\.createDocument/);
 });
 
 test('Doc bodies stay atomic in Visual and are restored before Doc mode opens', () => {
@@ -391,7 +392,7 @@ test('Doc mode exposes familiar word-processing controls and hides layout tools 
   assert.match(documentEditor, /iconBtn\("print"[\s\S]*?iconBtn\("spellcheck"[\s\S]*?iconBtn\("paint"[\s\S]*?addZoomGroup\(\)[\s\S]*?Normal text[\s\S]*?fmde-fontselect[\s\S]*?fmde-fontsize/);
   assert.match(documentEditor, /Text color[\s\S]*?Highlight color[\s\S]*?Insert link[\s\S]*?Add comment[\s\S]*?Paragraph alignment[\s\S]*?Line and paragraph spacing/);
   assert.match(documentEditor, /Checklist[\s\S]*?Bulleted list[\s\S]*?Numbered list[\s\S]*?Decrease indent[\s\S]*?Increase indent[\s\S]*?Clear formatting/);
-  assert.match(documentEditor, /More document options[\s\S]*?Margins…[\s\S]*?Page numbers/);
+  assert.match(documentEditor, /const moreItems = [\s\S]*?Margins…[\s\S]*?Page numbers[\s\S]*?More document options/);
 });
 
 test('Doc toolbar uses plain size controls and responsive non-scrolling groups', () => {

@@ -30,6 +30,9 @@
  *     canvas?: true,         // with `card`: the open layout. No card: the widgets sit on the page's own background with an
  *       outer margin (--fmaf-canvas-margin on the host changes it), the bar is a plain row over them, and a widget
  *       draws the cards it needs itself (the theme workspace: a floating page and one inset settings card)
+ *     leadHost?(),          // with `canvas`: where the way back and the button that brings the agent back are drawn while
+ *       the agent is closed (a widget's own header; the template workspace). Without it, the row over the widgets
+ *     onChatHidden?(hidden), // the agent was closed or brought back
  *     thread?                // the conversation to open again (GP-377: a chained one, back from the checkout)
  *     fast?: true,           // fast open (the automation editor): the opening lines show at once (no intro, no typing,
  *       the pop sound still plays) and the opener's widget the opening shows with them, in the window's first frame when
@@ -457,6 +460,16 @@
       .fmaf.is-card.is-canvas .fmaf-cardhead{padding:0 0 12px;border-bottom:0;min-height:36px}
       .fmaf.is-card.is-canvas .fmaf-content{overflow:visible}
       .fmaf.is-card.is-canvas .fmaf-pane,.fmaf.is-card.is-canvas .fmaf-ws[data-side=right] .fmaf-pane{padding:0;overflow:visible}
+      /* Its agent closes: it slides away and the way back, with a button that brings it back, goes over the widgets
+         (or where the opener's leadHost says). */
+      .fmaf.is-canvas .fmaf-ws{--fma-ws-gap:20px}
+      .fmaf.is-canvas .fmaf-lead:not(.is-away){min-height:44px;padding-bottom:10px}
+      .fmaf.is-canvas.is-bare .fmaf-cardhead{display:none}
+      .fmaf-agent-hide,.fmaf-agent-show{width:34px;height:34px;padding:0;justify-content:center;border-radius:10px}
+      .fmaf-agent-hide{margin-left:auto}
+      .fmaf-agent-show{width:auto;padding:0 12px;gap:7px;border:1px solid var(--fm-border-strong,#d0d5dd);background:var(--fm-surface,#fff);color:var(--primary-readable,#1570ef);font-weight:700}
+      .fmaf-lead.is-away{padding:0;min-height:0}.fmaf-lead.is-away :is(.fmaf-titles,.fmaf-edit-agent,.fmaf-agent-hide){display:none!important}
+      .fmaf-lead:not(.is-away) .fmaf-agent-show{display:none}
       .fmaf-cardhead>.fmaf-lead{padding:0}.fmaf-cardhead>.fmaf-lead :is(.fmaf-titles,.fmaf-edit-agent){display:none}
     `;
     document.head.appendChild(style);
@@ -469,8 +482,8 @@
     if (!orgId) throw new Error('An organization is required.');
     if (!flowId) throw new Error('A flow is required.');
     // `contact_id` (GP-342): a flow that ensures a project, opened from a contact, asks about that contact's projects.
-    // `form_id` (GP-584): the form builder's conversation is about one website form; `theme_id`, the theme workspace's about one document theme.
-    const subjectOf = (value) => Object.fromEntries(['document_id', 'project_id', 'contact_id', 'form_id', 'theme_id', 'automation_key', 'blast_key', 'connection_key'].map((key) => [key, text(value?.[key])]).filter(([, entry]) => entry));
+    // `form_id` (GP-584): the form builder's conversation is about one website form; `theme_id` and `template_id`, the theme and template workspaces' about one document theme or template.
+    const subjectOf = (value) => Object.fromEntries(['document_id', 'project_id', 'contact_id', 'form_id', 'theme_id', 'template_id', 'automation_key', 'blast_key', 'connection_key'].map((key) => [key, text(value?.[key])]).filter(([, entry]) => entry));
     let subject = subjectOf(options.subject);
     const baseWidgets = options.widgets && typeof options.widgets === 'object' ? options.widgets : {};
     let hostWidgets = baseWidgets;
@@ -499,7 +512,7 @@
     // The card (GP-599): a desktop in its opener's container, the widgets in a card beside the agent.
     const card = options.card === true && !phone && !modal && !headless;
     const canvas = card && options.canvas === true;
-    frame.className = `fmaf${modal ? '' : ' is-host'}${phone ? ' is-phone' : inChat ? ' is-inchat' : ''}${headless ? ' is-headless' : ''}${card ? ' is-card' : ''}${canvas ? ' is-canvas' : ''}${barBefore || barAfter ? ' has-bar' : ''}${options.tabs ? ' has-tabs' : ''}`;
+    frame.className = `fmaf${modal ? '' : ' is-host'}${phone ? ' is-phone' : inChat ? ' is-inchat' : ''}${headless ? ' is-headless' : ''}${card ? ' is-card' : ''}${canvas ? ' is-canvas' : ''}${canvas && options.leadHost ? ' is-bare' : ''}${barBefore || barAfter ? ' has-bar' : ''}${options.tabs ? ' has-tabs' : ''}`;
     if (phone) frame.dataset.view = 'chat';
     frame.dataset.flow = flowId;
     if (modal) { frame.setAttribute('role', 'dialog'); frame.setAttribute('aria-modal', 'true'); }
@@ -560,6 +573,15 @@
       cardHead.append(...header.children);
       workspace.chat.parentElement.prepend(lead);
       workspace.content.prepend(cardHead);
+      if (canvas) {
+        lead.insertAdjacentHTML('beforeend', `<button type="button" class="fmaf-tool fmaf-agent-show" data-fmaf-agent-set="on"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>${esc(t('agentic_agent', 'Agent'))}</button><button type="button" class="fmaf-tool fmaf-agent-hide" data-fmaf-agent-set="off" aria-label="${esc(t('agentic_hide_agent', 'Close the agent'))}" data-fm-tooltip="${esc(t('agentic_hide_agent', 'Close the agent'))}"><i class="fas fa-angles-left" aria-hidden="true"></i></button>`);
+        // The opener may draw it in its own header while the agent is away, so its buttons answer wherever they are.
+        lead.addEventListener('click', (event) => {
+          const set = event.target.closest('[data-fmaf-agent-set]');
+          if (set) { api.setChatHidden(set.dataset.fmafAgentSet === 'off'); try { options.onChatHidden?.(api.chatHidden); } catch (_) {} return; }
+          if (!frame.contains(lead) && event.target.closest('[data-fmaf-leave]')) backTo?.run();
+        });
+      }
     }
     // A phone (GP-366): the pane lies over the conversation, the message box under it (its height kept in --fmaf-compose-h).
     let composeWatch = null;
@@ -1276,7 +1298,7 @@
 
     // ---- Dev mode (flows.md "Dev mode"): the dev console's Agentic flows section learns the open workspace from these
     // events, asks with fm:agentic-flow:query when it loads late, and after a save hands back the definition to reload.
-    const keyOf = () => `${flowId}:${subject.document_id || subject.project_id || subject.form_id || subject.theme_id || ''}:${Math.random().toString(36).slice(2, 8)}`;
+    const keyOf = () => `${flowId}:${subject.document_id || subject.project_id || subject.form_id || subject.theme_id || subject.template_id || ''}:${Math.random().toString(36).slice(2, 8)}`;
     let key = keyOf();
     const announce = () => {
       if (state.closed || !state.flow) return;
@@ -1495,7 +1517,11 @@
       setChatHidden(hidden){
         workspace?.setChatHidden?.(!!hidden); if (!hidden) workspace?.showChat(true);
         // The card's back button stays in view: at the card's top while the agent is away.
-        if (lead) { if (hidden) cardHead.prepend(lead); else workspace.chat.parentElement.prepend(lead); }
+        if (!lead) return;
+        lead.classList.toggle('is-away', !!hidden && canvas);
+        if (!hidden) { workspace.chat.parentElement.prepend(lead); return; }
+        let own = null; try { own = options.leadHost?.() || null; } catch (_) {}
+        (own || cardHead).prepend(lead);
       },
       /** The tabs drawn again (a host widget's label changed, GP-599). */
       refreshTabs:() => drawChips(),

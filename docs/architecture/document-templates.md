@@ -1,0 +1,61 @@
+# Document templates: editing
+
+A document template is the document new proposals, contracts, invoices and the rest are made from. Published versions
+are immutable (`documents/storage.ts`); this page is about the edit in progress and where it happens.
+
+## One draft
+
+The edit in progress is the template's one draft, `draft` on the template record (`documents/template-drafts.ts`):
+`GET .../templates/:id/editing` (the draft, else the published definition), `PUT|DELETE .../templates/:id/draft`, and
+the publish route. A draft changes nothing for new documents until it is published. A save with an `expected_revision`
+that is no longer current is refused (409), and the editor then offers "Load theirs" or "Keep mine". Every save,
+publish and discard is announced on the realtime topic `documents.template.<id>`; open editors follow it, and are left
+alone while they hold changes of their own. Editing needs `manage_company_settings` and `documents.templates_studio`.
+
+The editor saves the draft by itself a moment after the last change; **Save draft** saves at once. Only an edit counts:
+opening a template, or drawing a change from elsewhere, is never reported as one.
+
+## One editor, opened anywhere
+
+`libraries/apps/documents/template-editor.js` (`FirstMateTemplateEditor`, loaded when first needed) holds everything:
+a store per template on the page, `mountEditor` (the document with its panel, or without it), `mountPanel` (the panel's
+tabs alone) and the header (name, save state, Save draft, Publish). It is mounted by:
+
+- the **platform widgets** `documents.template_editor`, `documents.template_document` and `documents.template_panel`
+  (`libraries/platform-widgets/template-widgets.js`, a small file registered at page start; config `template_id`,
+  `tabs`, `tab`). The global assistant opens them with `document_template_show` from any conversation;
+- **Template Studio › Templates**, which opens a template as the agentic flow `template_edit` (config library
+  `flow_template/template_edit`, server `documents/template-flow.ts`, subject `template`) in the player's open layout
+  (flows.md, `canvas`): the agent on the left, the same widget beside it. Without the agent (the assistant is off, or the
+  flow is missing) the same editor fills the page with the way back in its header.
+
+Widgets about the same template on one page share its store, so the document and the panel may be apart.
+
+The panel's tabs are data (`TABS`): `setup`, `data` (Data & behavior) and `agent` (the design copilot). Add a tab there
+and to the widget's `tabs` enum in `catalog.json`, never in the studio.
+
+The assistant edits the same draft without any widget open: `document_templates_list`, `document_template_read`,
+`_view`, `_edit_text`, `_layout`, `_set_data`, `_replace` and `_publish` (only when asked)
+(`documents/template-assistant.ts`).
+
+## The open layout of the document editor
+
+`FMDocEditor.mount` (and `FMVisualEditor.mount`, which passes it on) takes `shell`: `"open"`, or
+`{ layout: "open", lead(host), menu() }`. It is a parameter of the one editor, never a copy. Without it the editor is
+framed as it always was, which is what "Edit manually" (document-as-sent-editing.md), the web editor and the workflow
+builder use.
+
+- Nothing is drawn behind the page: it floats on the host's background with a small margin.
+- The toolbar is a floating strip at the top right with the everyday controls (`OPEN_TOOLBAR`: mode, undo and redo,
+  zoom, font, size, bold, italic, underline and colors). Everything else is one menu button: the whole File to Help
+  menubar as submenus, the host's own items (`menu()`), and "More tools" for the toolbar controls that were put away.
+- The right panel is a floating card that slides away; its button is at the end of the toolbar.
+- `lead(host)` draws the host's header at the left of the toolbar's row.
+- What fits follows the editor's own width, never the window's: under 860px the panel comes over the document, under
+  560px the header takes its own row, the toolbar scrolls sideways and the panel fills the editor.
+
+## Tests
+
+`tests/document-template-drafts.test.ts` (in `public/v1`), `tests/template-workspace-browser.test.mjs` (screenshots with
+`TEMPLATE_WORKSPACE_SHOTS=<folder>`), `tests/documents-studio-ui-contract.test.mjs` and
+`tests/work-departments-browser.test.mjs` (in `public/v1`).

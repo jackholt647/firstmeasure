@@ -2666,6 +2666,7 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/apps/training/app.js?v=<?= portalAssetVersion('../libraries/apps/training/app.js') ?>"></script>
   <script src="../libraries/apps/training/studio.js?v=<?= portalAssetVersion('../libraries/apps/training/studio.js') ?>"></script>
   <script src="../libraries/apps/equipment/app.js?v=<?= portalAssetVersion('../libraries/apps/equipment/app.js') ?>"></script>
+  <script src="../libraries/apps/documents/template-editor.js?v=<?= portalAssetVersion('../libraries/apps/documents/template-editor.js') ?>"></script>
   <script src="../libraries/apps/documents/studio.js?v=<?= portalAssetVersion('../libraries/apps/documents/studio.js') ?>"></script>
   <script src="../libraries/apps/web-editor/app.js?v=<?= portalAssetVersion('../libraries/apps/web-editor/app.js') ?>"></script>
   <script src="../libraries/apps/chat/app.js?v=<?= portalAssetVersion('../libraries/apps/chat/app.js') ?>"></script>
@@ -2690,6 +2691,7 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/platform-widgets/forms-widgets.js?v=<?= portalAssetVersion('../libraries/platform-widgets/forms-widgets.js') ?>"></script>
   <script src="../libraries/doc-model/theme-sample.js?v=<?= portalAssetVersion('../libraries/doc-model/theme-sample.js') ?>"></script>
   <script src="../libraries/platform-widgets/theme-widgets.js?v=<?= portalAssetVersion('../libraries/platform-widgets/theme-widgets.js') ?>"></script>
+  <script src="../libraries/platform-widgets/template-widgets.js?v=<?= portalAssetVersion('../libraries/platform-widgets/template-widgets.js') ?>"></script>
   <script src="../libraries/platform-widgets/automations-widgets.js?v=<?= portalAssetVersion('../libraries/platform-widgets/automations-widgets.js') ?>"></script>
   <script src="../libraries/platform-widgets/lead-source-widgets.js?v=<?= portalAssetVersion('../libraries/platform-widgets/lead-source-widgets.js') ?>"></script>
   <script src="../libraries/platform-widgets/connection-widgets.js?v=<?= portalAssetVersion('../libraries/platform-widgets/connection-widgets.js') ?>"></script>

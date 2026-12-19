@@ -1,0 +1,196 @@
+// The template workspace (docs/architecture/document-templates.md): the Template Studio's template page drawn with the
+// real studio, template editor, document editor, agentic flow player and assistant workspace, over stub APIs. The agent
+// is beside the document with no card of its own and slides away; the document editor's open layout keeps every menu
+// behind one button; the panel floats and can be closed; an edit is saved as the draft; a change from elsewhere arrives.
+// Screenshots go to TEMPLATE_WORKSPACE_SHOTS when it is set.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+
+const { chromium } = createRequire(new URL('../public/v1/package.json', import.meta.url))('playwright-core');
+const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const SHOTS = process.env.TEMPLATE_WORKSPACE_SHOTS || '';
+const ORIGIN = 'http://fm.test';
+const PUBLIC = new URL('../public/', import.meta.url);
+const SCRIPTS = ['doc-model/firstmate-doc-model.js', 'doc-widgets/firstmate-doc-widgets.js', 'doc-renderer/firstmate-doc-renderer.js', 'doc-markdown/firstmate-markdown.js',
+  'doc-editor/firstmate-doc-editor.js', 'visual-editor/firstmate-visual-editor.js', 'platform-assistant/platform-assistant.js', 'flows/agentic.js',
+  'apps/documents/template-editor.js', 'apps/documents/studio.js'];
+// The page starts from the model's own blank document, so its regions are the ones the editor expects.
+const PAGE_DOCUMENT = `(() => {
+  const M = window.FMDocModel, doc = M.createDocument({ metadata: { document_type: 'proposal' } });
+  doc.params = { customer_name: { type: 'string', label: 'Customer name' } };
+  const text = (content, ref) => M.createNode('text', { anchor: 'flow', frame: { x: 0, y: 0, w: 516, h: 'auto', rotation: 0, z: 0, layout: 'flow', constraints: { h: 'stretch', v: 'top' } }, props: { blocks: [{ id: M.generateId ? M.generateId('blk') : 'b' + Math.random(), type: 'paragraph', style_ref: ref || 'body', runs: [{ text: content }] }] } });
+  const body = M.createNode('frame', { name: 'Body', frame: { x: 48, y: 72, w: 516, h: 660, rotation: 0, z: 0, layout: 'flow', constraints: { h: 'stretch', v: 'top' } }, props: { background: null, clip: false, flow: { direction: 'column', gap: 10, padding: [0, 0, 0, 0], align: 'stretch', wrap: false }, overflow: 'paginate', page_region: 'body', chain: { id: 'body', index: 0 } } });
+  body.children = [text('Roof replacement proposal', 'h1'), text('We will remove the existing roof to the deck and install new architectural shingles.'), text('Work starts within two weeks of signing.')];
+  doc.pages[0].children = [body];
+  return doc;
+})()`;
+const FLOW = { id: 'template_edit', version: 1, name: 'Edit a template', icon: 'fa-pen-ruler', definition: { kind: 'agentic' },
+  agent: { title: 'Template agent', icon: 'fa-pen-ruler', instructions: 'Edit the template.', open: 'template', subject: 'template', opening: [], widgets: [{ id: 'template', label: 'Template', icon: 'fa-file-lines', source: 'host', layout: 'padded' }] },
+  steps: [{ id: 'edit', title: 'Edit the template' }] };
+const THREAD = { id: 'thr_1', title: 'Template agent', updated_at: '2026-12-18T00:00:00Z' };
+const MESSAGES = [{ id: 'm1', role: 'assistant', content: 'This is your roof proposal. What should change?', created_at: '2026-12-18T00:00:00Z', data: { source: 'agentic_flow_opening', flow_id: 'template_edit', renders: [] } }];
+
+const PAGE = (options) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${SHOTS ? '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">' : ''}<link id="fmdx-documents-css" rel="stylesheet" href="/libraries/apps/documents/documents.css">
+<style>html,body{margin:0;height:100%;font-family:system-ui,Segoe UI,sans-serif;background:#f2f4f7;--primary:#b42318;--secondary:#202124}#studio{position:fixed;inset:0}</style><script>
+  const copy = (value) => JSON.parse(JSON.stringify(value));
+  const server = window.__server = { template: { id: 'tpl_1', name: 'Roof Proposal', document_type: 'proposal', status: 'active', current_version: 3, revision: 7, department_ids: [], department_access: 'shared' }, published: null, draft: null, saves: [], publishes: [] };
+  const editing = () => ({ ok: true, template: copy(server.template), definition: copy(server.draft || server.published), has_draft: !!server.draft, draft_behind: false, revision: server.template.revision, department_context: { show_selector: false, departments: [] } });
+  const bump = () => { server.template.revision += 1; };
+  const topics = {};
+  window.__elsewhere = (change) => { const next = copy(server.draft || server.published); change(next); server.draft = next; bump(); topics['documents.template.tpl_1']?.({}); };
+  window.PlatformRealtime = { subscribe: (org, topic, fn) => { topics[topic] = fn; return () => { delete topics[topic]; }; } };
+  const caps = { 'documents.templates_studio': true, 'documents.designer_profile': true, 'documents.advanced_definition_editing': true, 'documents.agent': true, 'documents.esign': true, 'documents.payments': true };
+  window.Portal = { appFlags: { current: () => ({}), has: () => true }, capabilities: { current: () => ({ effective_by_key: caps }), value: (key, fallback) => fallback }, ui: { showToast: (...args) => (window.__toasts ||= []).push(args) } };
+  window.__APP = { userOrgId: 'org_1', orgName: 'Sample Roofing' };
+  window.DocumentsAPI = {
+    catalog: { get: async () => ({ widgets: [], types: [{ id: 'proposal', label: 'Proposal' }], themes: [], fonts: [], capabilities: caps }) },
+    templates: {
+      list: async () => ({ templates: [{ ...copy(server.template), has_draft: !!server.draft }], department_context: {} }), get: async () => ({ template: { ...copy(server.template), definition: copy(server.published) } }),
+      editing: async () => editing(),
+      saveDraft: async (org, id, body) => { if (body.expected_revision && body.expected_revision !== server.template.revision) throw Object.assign(new Error('conflict'), { status: 409 }); server.saves.push(body); server.draft = copy(body.definition); bump(); return editing(); },
+      discardDraft: async () => { server.draft = null; bump(); return editing(); },
+      publish: async (org, id, body) => { server.publishes.push(body); server.published = copy(body.definition); server.draft = null; server.template.current_version += 1; bump(); return { template: copy(server.template) }; },
+      patch: async (org, id, patch) => { Object.assign(server.template, patch); bump(); return { template: copy(server.template) }; },
+      versions: async () => ({ versions: [] })
+    },
+    themes: { list: async () => ({ themes: [] }) }, workflows: { list: async () => ({ workflows: [] }) },
+    folders: { list: async () => ({ folders: [{ id: 'docfld_marketing', key: 'marketing', label: 'Marketing', system: true }] }) }, tags: { list: async () => ({ tags: [] }) }
+  };
+  window.FirstMateEmbeddableApps = { registerApp: (app) => { window.studioApp = app; }, need: async (name) => window[name] };
+  window.AssistantAPI = { context: async () => ({ main_thread: null, threads: [], agents: [], dashboard: [] }), thread: async () => ({ thread: ${JSON.stringify(THREAD)}, messages: ${JSON.stringify(MESSAGES)} }), send: async () => ({ assistant_message: ${JSON.stringify(MESSAGES[0])}, thread: ${JSON.stringify(THREAD)} }) };
+  window.FirstMateWidgets = { registerDocumentWidget(){}, ready: Promise.resolve(), describe: async () => ({}), attachRenderer(){}, mount(){} };
+  window.__agent = ${options.agent !== false};
+</script>${SCRIPTS.map((file) => `<script src="/libraries/${file}"></script>`).join('')}</head><body><div id="studio"></div></body></html>`;
+
+async function withStudio(options, run) {
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
+  try {
+    const page = await browser.newPage({ viewport: options.viewport || { width: 1600, height: 1000 }, reducedMotion: options.motion ? 'no-preference' : 'reduce' });
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.route('**/*', async (route) => {
+      const { origin, pathname } = new URL(route.request().url());
+      if (origin !== ORIGIN) return SHOTS && origin.includes('cdnjs') ? route.continue() : route.abort();
+      if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: PAGE(options) });
+      if (pathname.startsWith('/libraries/')) return route.fulfill({ contentType: pathname.endsWith('.css') ? 'text/css' : 'text/javascript', body: await readFile(new URL(`.${pathname}`, PUBLIC), 'utf8').catch(() => '') });
+      if (pathname.endsWith('/flows/template_edit')) return options.agent === false ? route.fulfill({ status: 404, json: {} }) : route.fulfill({ json: { flow: FLOW } });
+      if (pathname.endsWith('/conversation')) return route.fulfill({ json: { flow: FLOW, thread: THREAD, messages: MESSAGES, created: true } });
+      return route.fulfill({ status: 404, json: {} });
+    });
+    await page.goto(`${ORIGIN}/`);
+    await page.evaluate(`window.__server.published = ${PAGE_DOCUMENT}`);
+    await page.evaluate(() => { window.handle = window.studioApp.mount({ root: document.querySelector('#studio'), orgId: 'org_1' }); });
+    await page.locator('[data-template-card="tpl_1"] [data-tpl-open]').first().click();
+    const shot = (name) => SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png` }) : null;
+    await page.locator('.fmde-shell-open .fmde-page, .fmde-shell-open [data-page-id]').first().waitFor({ timeout: 15000 });
+    await page.waitForTimeout(400);
+    await run(page, { shot, errors });
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+}
+const box = (page, selector) => page.locator(selector).first().boundingBox();
+
+test('the agent, the floating document and its panel, the toolbar and the one menu', async () => {
+  await withStudio({}, async (page, { shot }) => {
+    await page.locator('.fma-ws-chat').waitFor();
+    await shot('desktop');
+    // The document floats: nothing behind it but the page.
+    assert.equal(await page.locator('.fmde-canvas').evaluate((el) => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
+    const toolbar = await box(page, '.fmde-toolbar'), canvas = await box(page, '.fmde-canvas'), panel = await box(page, '.fmde-inspector'), chat = await box(page, '.fma-ws-chat');
+    assert.ok(toolbar.y + toolbar.height <= canvas.y + 1, 'the toolbar is above the document');
+    assert.ok(Math.abs(toolbar.x + toolbar.width - (panel.x + panel.width)) < 3, 'and ends at the right edge');
+    assert.ok(chat.x + chat.width < canvas.x && panel.x >= canvas.x + canvas.width);
+    assert.ok(panel.x + panel.width < 1600 - 8 && panel.y + panel.height < 1000 - 4, 'the panel is inset from the edges');
+    // Every menu the document menubar has, behind one button.
+    await page.locator('.fmde-open-menu-btn').click();
+    const names = await page.locator('.fmde-open-menu-list .fmde-menu-label').allInnerTexts();
+    for (const name of ['File', 'Edit', 'View', 'Insert', 'Format', 'Tools', 'Help', 'Save draft', 'Publish']) assert.ok(names.some((entry) => entry.trim() === name), `${name} is in the menu: ${names}`);
+    await page.locator('.fmde-open-menu-list .fmde-menu-item', { hasText: 'Insert' }).first().hover();
+    await page.waitForTimeout(350);
+    assert.ok(await page.locator('.fmde-menu').count() >= 2, 'a menu opens beside it');
+    await shot('menu');
+    await page.keyboard.press('Escape');
+    // The panel closes and the document takes the room.
+    await page.locator('.fmde-open-panel-btn').click();
+    await page.waitForTimeout(500);
+    assert.ok((await box(page, '.fmde-canvas')).width > canvas.width + 200);
+    await shot('panel-closed');
+    await page.locator('.fmde-open-panel-btn').click();
+    await page.locator('.fmde-inspector .fmde-rail-tab', { hasText: 'Setup' }).first().click();
+    await page.locator('[data-schema-params]').waitFor();
+    await page.waitForTimeout(400);
+    await shot('panel-setup');
+  });
+});
+
+test('the agent slides away at its own width and comes back', async () => {
+  await withStudio({ motion: true }, async (page, { shot }) => {
+    await page.locator('.fmaf-agent-hide').waitFor();
+    const before = await box(page, '.fma-ws-chat');
+    await page.locator('.fmaf-agent-hide').click();
+    await page.waitForTimeout(90);
+    const during = await box(page, '.fma-ws-chat');
+    await shot('agent-sliding');
+    assert.ok(Math.abs(during.width - before.width) < 2, 'it keeps its width while it moves');
+    await page.waitForTimeout(500);
+    assert.ok((await box(page, '.fmde-canvas')).x < before.width, 'the document takes the room');
+    // The way back and the agent's button are in the template's header meanwhile.
+    assert.ok(await page.locator('[data-fmte-start] [data-fmaf-leave]').isVisible());
+    await shot('agent-closed');
+    await page.locator('[data-fmte-start] .fmaf-agent-show').click();
+    await page.waitForTimeout(500);
+    assert.ok(Math.abs((await box(page, '.fma-ws-chat')).width - before.width) < 2);
+  });
+});
+
+test('an edit is saved as the draft, published on Publish, and a change from elsewhere is drawn', async () => {
+  await withStudio({}, async (page) => {
+    assert.equal(await page.evaluate(() => window.__server.saves.length), 0);
+    assert.equal(await page.locator('[data-tpl-save]').isDisabled(), true, 'opening is not a change');
+    await page.evaluate(() => window.__elsewhere((doc) => { doc.pages[0].children[0].children[2].props.blocks[0].runs[0].text = 'Work starts on Monday.'; }));
+    await page.locator('.fmde-canvas', { hasText: 'Work starts on Monday.' }).waitFor();
+    await page.locator('[data-tpl-save-state]', { hasText: 'not published' }).waitFor();
+    await page.locator('.fmde-canvas').getByText('Work starts on Monday.').click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' Weather permitting.');
+    await page.locator('[data-tpl-save]:not([disabled])').click();
+    await page.waitForFunction(() => window.__server.saves.length > 0);
+    assert.match(await page.evaluate(() => JSON.stringify(window.__server.draft)), /Weather permitting/);
+    await page.locator('[data-tpl-publish]:not([disabled])').click();
+    await page.waitForFunction(() => window.__server.publishes.length === 1);
+    await page.locator('[data-tpl-save-state]', { hasText: 'Published v4' }).waitFor();
+    assert.match(await page.evaluate(() => JSON.stringify(window.__server.published)), /Weather permitting/);
+  });
+});
+
+test('without the agent the editor fills the page with its way back', async () => {
+  await withStudio({ agent: false, viewport: { width: 1180, height: 800 } }, async (page, { shot }) => {
+    assert.equal(await page.locator('.fma-ws-chat').count(), 0);
+    await shot('solo');
+    await page.locator('[data-tpl-back]').click();
+    await page.locator('[data-template-card="tpl_1"]').waitFor();
+  });
+});
+
+test('narrow and phone widths: the panel comes over the document and nothing overflows', async () => {
+  for (const [width, height, name] of [[1280, 800, 'laptop'], [960, 800, 'narrow'], [375, 812, 'phone']]) {
+    await withStudio({ agent: width === 375 ? false : undefined, viewport: { width, height } }, async (page, { shot }) => {
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `no sideways scroll at ${width}`);
+      const root = await box(page, '.fmde-shell-open'), toolbar = await box(page, '.fmde-toolbar');
+      assert.ok(toolbar.x >= root.x - 1 && toolbar.x + toolbar.width <= root.x + root.width + 1, `the toolbar fits at ${width}`);
+      await shot(name);
+      if (width === 1280) return;
+      await page.locator('.fmde-open-panel-btn').click();
+      await page.waitForTimeout(400);
+      const panel = await box(page, '.fmde-inspector');
+      assert.ok(panel.x >= root.x - 1 && panel.x + panel.width <= root.x + root.width + 1);
+      await shot(`${name}-panel`);
+      await page.locator('.fmde-open-menu-btn').click();
+      await page.locator('.fmde-open-menu-list .fmde-menu-item', { hasText: 'Format' }).first().click();
+      await page.waitForTimeout(200);
+      await shot(`${name}-menu`);
+    });
+  }
+});
