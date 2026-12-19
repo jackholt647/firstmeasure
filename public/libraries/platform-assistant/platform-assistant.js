@@ -254,6 +254,8 @@
   const dockDefaults = new Map();
   let dockSideOverride = '';
   let dockWindow = null;
+  // The page's assistant out of its column, in its own window (the large view, GP-678): that window's mode, else ''.
+  let dockAway = '';
   // A preview in this browser only (the dev console's Assistant section, GP-338): placement and the window tray, over
   // whatever the organization's settings say, so the two can be compared live. Nothing is saved for anyone else.
   const DOCK_PREVIEW_KEY = 'fma:dock:preview';
@@ -298,7 +300,7 @@
     const button = document.getElementById('platformAssistantBtn');
     if (!button) return;
     const host = dockEnabled() ? dockHostFor() : null;
-    const open = !!(host ? host.isOpen?.() : dockWindow?.state.visible);
+    const open = !!(host ? host.isOpen?.() : dockWindow?.state.visible || (dockAway && dockAway !== 'minimized'));
     button.setAttribute('aria-pressed', String(dockEnabled() && open));
   }
   function announceDock(reason){
@@ -1545,6 +1547,37 @@
         .fma-large .fma-large-dialog .fma-ws.fma-large-ws[data-content=empty]>.fma-ws-content{visibility:hidden;}
         .fma-large-content{padding:8px 12px 12px;}
       }
+      /* The page's assistant in full screen is a window (GP-678): its controls sit top right, and it can fill the content
+         area, float or be minimized over the app. Only the full screen form dims and blocks the page. */
+      .fma-large[data-window-mode]{padding:0;}
+      .fma-large[data-window-mode]:not([data-window-mode=modal],[data-window-mode=fullscreen]){background:transparent;pointer-events:none;}
+      .fma-large[data-window-mode]>.fma-large-dialog{pointer-events:auto;}
+      .fma-large>.fma-large-dialog:is([data-window=modal],[data-window=full],[data-window=fullscreen]){border:0;}
+      .fma-large>.fma-large-dialog:is([data-window=full],[data-window=fullscreen]){border-radius:0;box-shadow:none;}
+      .fma-large>.fma-large-dialog[data-window=floating]{border:1px solid #d0d5dd;border-radius:12px;box-shadow:0 18px 60px rgba(16,24,40,.26);}
+      .fma-large>.fma-large-dialog[data-window=floating]>.fma-large-head{padding:10px 12px 6px 18px;cursor:move;touch-action:none;user-select:none;}
+      .fma-large-controls{flex:none;display:flex;align-items:center;}
+      .fma-large-controls .fm-window-controls button{width:32px;height:32px;border-radius:8px;color:#667085;font-size:13px;}
+      .fma-large-controls .fm-window-controls button:not([data-window-action=close]):hover{background:rgba(15,23,42,.06);color:#344054;}
+      .fma-large-controls .fm-window-controls button[aria-pressed=true]{background:#eaecf0;color:#101828;}
+      .fma-large-controls .fm-window-controls button[data-window-action=close]{font-size:16px;}
+      /* Minimized: the bar every window shares (window-manager.js, GP-153). */
+      .fma-large>.fma-large-dialog[data-window=minimized]{border:1px solid #d0d5dd;border-radius:7px;box-shadow:0 14px 42px #10182826;}
+      .fma-large>.fma-large-dialog[data-window=minimized]>.fma-large-body,.fma-large>.fma-large-dialog[data-window=minimized]>.fma-large-head>:is(.fmaf-break,.fma-large-tabs){display:none!important;}
+      .fma-large>.fma-large-dialog[data-window=minimized]>.fma-large-head{flex-wrap:nowrap;box-sizing:border-box;height:30px;min-height:30px;gap:var(--fm-min-gap);padding:0 2px 0 8px;cursor:pointer;}
+      .fma-large>.fma-large-dialog[data-window=minimized] .fmaf-mark{width:18px;height:18px;border-radius:0;background:none;font-size:var(--fm-min-icon-size);}
+      .fma-large>.fma-large-dialog[data-window=minimized] .fmaf-titles{display:flex;align-items:center;gap:6px;}
+      .fma-large>.fma-large-dialog[data-window=minimized] .fmaf-titles h2{font-size:var(--fm-min-font-size);font-weight:var(--fm-min-font-weight);color:var(--fm-min-color);letter-spacing:0;}
+      .fma-large>.fma-large-dialog[data-window=minimized] .fm-window-controls button{width:var(--fm-min-button-width);height:28px;border-radius:6px;font-size:12px;}
+      .fma-large>.fma-large-dialog[data-window=minimized] .fm-window-controls button:not([data-window-action=minimize],[data-window-action=close]){display:none;}
+      /* A narrow window on a wide page is laid out as a narrow page is. */
+      .fma-large>.fma-large-dialog[data-window-narrow=true]:not([data-window=minimized])>.fma-large-head{flex-wrap:wrap;row-gap:8px;}
+      .fma-large-dialog[data-window-narrow=true] .fmaf-break{display:block;order:4;flex-basis:100%;height:0;}
+      .fma-large-dialog[data-window-narrow=true] .fma-large-tabs{order:5;max-width:100%;}
+      .fma-large .fma-large-dialog[data-window-narrow=true] .fma-ws.fma-large-ws{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1.15fr) minmax(0,1fr);grid-template-areas:"content" "chat";}
+      .fma-large .fma-large-dialog[data-window-narrow=true] .fma-ws.fma-large-ws[data-content=empty]{grid-template-rows:0 minmax(0,1fr);}
+      .fma-large .fma-large-dialog[data-window-narrow=true] .fma-ws.fma-large-ws>.fma-split{display:none;}
+      .fma-large .fma-large-dialog[data-window-narrow=true] .fma-large-content{padding:8px 12px 12px;}
       @media (prefers-reduced-motion:reduce){.fma-large,.fma-large-dialog,.fma-preview,.fma-large-pill{transition:none;}.fma-large>.fma-large-dialog{transform:none;}}
 
       /* Full workspace: centered conversation, or conversation on the right of the dashboard. */
@@ -1819,7 +1852,8 @@
       }
     });
     listen(document, 'keydown', (event) => {
-      if (event.key === 'Escape' && state.open && (!embedded || els.drawer.contains(event.target))) {
+      // In its own window Escape is the page's, but for the full screen form, which takes it itself (buildLarge).
+      if (event.key === 'Escape' && state.open && !large?.win && (!embedded || els.drawer.contains(event.target))) {
         if (state.sidebarOpen) { state.sidebarOpen = false; syncSidebar(); }
         else if (!embedded) close();
       }
@@ -3777,8 +3811,62 @@
     script.onload = () => { if (ready()) view.FirstMateAgenticFlow.styles(); };
     document.head.append(script);
   }
+  // The page's own assistant opens large as a window of the shared window manager (GP-678): full screen (the form it
+  // opens in), filling the content area beside the left column and under the top bar, floating, or minimized. Its Dock
+  // button is the column in the app, never an edge of the page. An agent inside a project or contact window keeps the
+  // plain modal, whose X puts it back in its tab.
+  function largeWindowHost(){
+    if (embedded || !assistantWindow?.isDock || !dockPage() || !window.FirstMateWindows?.attach) return null;
+    return document.querySelector('main.main') || document.querySelector('.main');
+  }
+  /** The window's mode while the page's assistant is out of its column, else ''. */
+  function largeMode(){ return large?.win ? large.win.state.mode : ''; }
+  /** It covers the app: what the person (or the assistant) opens there would be behind it. */
+  function largeCovers(){ return ['modal', 'full', 'fullscreen'].includes(largeMode()); }
+  function syncLargeWindow(mode){
+    if (!large) return;
+    const modal = mode === 'modal' || mode === 'fullscreen', dialog = large.dialog;
+    large.root.dataset.windowMode = mode;
+    dialog.setAttribute('role', modal ? 'dialog' : 'region');
+    if (modal) dialog.setAttribute('aria-modal', 'true'); else dialog.removeAttribute('aria-modal');
+    dockAway = mode;
+    syncDockButton();
+  }
+  /** The window's Dock button, and opening the assistant while it is minimized: back to its place in the open app. */
+  function dockHome(){
+    if (!dockLarge()) return false;
+    const host = dockHostFor();
+    if (host) { if (!host.isOpen?.()) host.toggle?.(); } else dockRemember(dockTabId(), true);
+    syncDockButton();
+    setTimeout(() => els?.input?.focus({ preventScroll:true }), 220);
+    return true;
+  }
+  /** Out of the way of an app being opened: docked beside it, or minimized when a workflow has unsaved changes. */
+  function stepAside(){
+    if (!largeCovers()) return;
+    if (large.editor?.dirty?.()) large.win.setMode('minimized');
+    else dockLarge();
+  }
+  function attachLargeWindow(host, title){
+    const { root, dialog } = large;
+    const win = window.FirstMateWindows.attach({
+      element:dialog, stackElement:root, host, menuHost:root, header:dialog.querySelector('.fma-large-head'),
+      controlsHost:dialog.querySelector('[data-large-controls]'), title:dialog.querySelector('.fmaf-titles'),
+      customChrome:true, titleMenu:false, presentationModes:true, allowFullscreen:false, viewportCoordinates:true, animateGeometry:true,
+      name:'assistant', label:title, mode:'modal', modalInset:16, width:980, height:760, minWidth:360, minHeight:340, narrowWidth:900,
+      topInset:() => document.getElementById('platformTopbar')?.offsetHeight || 0,
+      onDock:dockHome,
+      onClose:() => { const tab = dockTabId(); close(); if (!state.open) dockRemember(tab, false); },
+      onChange:({ mode }) => syncLargeWindow(mode)
+    });
+    large.win = win;
+    dialog.setAttribute('aria-labelledby', 'fmaLargeTitle');
+    syncLargeWindow(win.state.mode);
+    // The app takes its room back: the column is empty while the conversation is in the window.
+    assistantWindow.setVisible(false);
+  }
   function buildLarge(){
-    const drawer = els.drawer;
+    const drawer = els.drawer, windowHost = largeWindowHost();
     largeStyles();
     const root = document.createElement('div');
     root.className = 'fma-large';
@@ -3791,7 +3879,7 @@
           <div class="fmaf-titles"><h2 id="fmaLargeTitle">${esc(title)}</h2></div>
           <span class="fmaf-break" aria-hidden="true"></span>
           <div class="fmaf-chips fma-large-tabs" role="tablist" aria-label="${largeHtml('large_tabs', 'What the assistant built')}"></div>
-          <button type="button" class="fmaf-tool fmaf-close" data-large-close aria-label="${largeHtml('large_close_label', 'Close full screen')}" data-fm-tooltip="${largeHtml('large_close', 'Close')}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+          ${windowHost ? '<span class="fma-large-controls" data-large-controls></span>' : `<button type="button" class="fmaf-tool fmaf-close" data-large-close aria-label="${largeHtml('large_close_label', 'Close full screen')}" data-fm-tooltip="${largeHtml('large_close', 'Close')}"><i class="fas fa-xmark" aria-hidden="true"></i></button>`}
         </header>
         <div class="fmaf-body fma-large-body"></div>
       </section>`;
@@ -3802,11 +3890,12 @@
     ws.chat.classList.add('fma-large-chat');
     ws.showChat(true);
     ws.setContentEmpty(true);
-    large = { root, ws, home:drawer.parentElement, next:drawer.nextSibling, chat:ws.chat, content,
+    large = { root, dialog:root.querySelector('.fma-large-dialog'), win:null, ws, home:drawer.parentElement, next:drawer.nextSibling, chat:ws.chat, content,
       tabs:root.querySelector('.fma-large-tabs'), key:'', editor:null, token:0 };
     document.body.append(root);
     drawer.classList.add('fma-in-large');
     large.chat.append(drawer);
+    if (windowHost) attachLargeWindow(windowHost, title);
     // A panel is drawn at the width it gets once the conversation has slid aside.
     if (typeof ResizeObserver === 'function') { large.resize = new ResizeObserver(() => { fitLargeWidget(content); fitPanels(content); }); large.resize.observe(content); }
     root.addEventListener('click', (event) => {
@@ -3818,6 +3907,7 @@
     const view = document.defaultView || window;
     const escape = (event) => {
       if (event.key !== 'Escape' || event.defaultPrevented || !large) return;
+      if (large.win && largeMode() !== 'modal') return;
       if (document.querySelector('.fme-play') || event.target?.closest?.('[role=menu],[role=listbox],.fma-attach-menu')) return;
       event.preventDefault(); event.stopPropagation();
       dockLarge();
@@ -3839,15 +3929,16 @@
     large.editor = null;
     large.content.replaceChildren();
   }
-  /** Back to the dock: the conversation goes home, where it was, and goes on there. */
+  /** Back to the dock: the conversation goes home, where it was, and goes on there (`hide`: it is being closed). */
   function dockLarge(options = {}){
     if (!large) return true;
     if (!options.force && !largeLeave()) return false;
     disposeLargeContent();
-    const { root, home, next } = large;
+    const { root, home, next, win } = large;
     large.unlisten?.();
     large.resize?.disconnect();
     large = null;
+    if (win) { win.destroy(); dockAway = ''; }
     const drawer = els?.drawer;
     if (drawer) {
       drawer.classList.remove('fma-in-large');
@@ -3855,6 +3946,7 @@
     }
     root.remove();
     if (options.force) return true;
+    if (win) assistantWindow?.setVisible?.(!options.hide);
     try { assistantWindow?.place?.(); assistantWindow?.settle?.(); } catch (_) {}
     renderMessages({ keepScroll:true });
     homeLargePill();
@@ -3982,6 +4074,7 @@
     const host = document.querySelector('main.main') || document.querySelector('.main');
     if (!host) return;
     const wasOpen = state.open;
+    if (large) dockLarge({ force:true });
     assistantWindow.setVisible?.(false);
     assistantWindow.destroy();
     els.drawer.hidden = true;
@@ -3997,8 +4090,13 @@
     syncPlacement();
     if (!assistantWindow) return;
     state.open = true;
-    if (assistantWindow.state.mode === 'minimized') assistantWindow.restore();
-    assistantWindow.setVisible(true);
+    // In its own window (GP-678): minimized, it comes back to its dock; otherwise it stays where the person put it.
+    if (largeMode() === 'minimized') dockHome();
+    else if (large?.win) large.win.focus();
+    else {
+      if (assistantWindow.state.mode === 'minimized') assistantWindow.restore();
+      assistantWindow.setVisible(true);
+    }
     replayOpener();
     if (state.booted) void refresh(); else void boot();
     setTimeout(() => els?.input?.focus({preventScroll:embedded}), 220);
@@ -4062,6 +4160,7 @@
   }
 
   function dockIfFull(){
+    if (large?.win) { stepAside(); return; }
     if (assistantWindow?.state.mode === 'full') {
       assistantWindow.setMode('docked', {silent:true});
       state.mode = 'docked';
@@ -4070,6 +4169,7 @@
   }
 
   function close(){
+    if (large?.win && !dockLarge({ hide:true })) return;
     stopVoice();
     if (!state.built) return;
     state.open = false;
@@ -4199,7 +4299,7 @@
     if (reportedWorking) reportActivity(null);
     lifetime.abort(); observers.forEach(observer => observer.disconnect());
     clearInterval(refreshTimer); clearTimeout(historySearchTimer); cancelAnimationFrame(boardRenderFrame);
-    els?.tooltip?.remove(); closeZoom(); if (large) { disposeLargeContent(); large.unlisten?.(); large.root.remove(); large = null; } assistantWindow?.destroy();
+    els?.tooltip?.remove(); closeZoom(); if (large) { disposeLargeContent(); large.unlisten?.(); if (large.win) { large.win.destroy(); dockAway = ''; } large.root.remove(); large = null; } assistantWindow?.destroy();
     if (els && surface.composerHost) els.composer.remove();
     // What speaks here (an agentic tutorial) stops with the conversation.
     tellTurn('closed'); turnWatchers.clear();
@@ -4385,7 +4485,8 @@
     setCompact(value){els?.drawer.classList.toggle('fma-pinned',value);const button=els?.drawer.querySelector('[data-fma=pinSurface]');if(button){button.setAttribute('aria-label',value?'Expand assistant':'Pin assistant');button.title=value?'Expand assistant':'Pin assistant';button.innerHTML='<i class="fas '+(value?'fa-up-right-and-down-left-from-center':'fa-thumbtack')+'"></i>';}},
     // While the large view holds the conversation, a move only changes where it goes back to.
     moveTo(container){if(large){large.home=container;large.next=null;return;}if(els && els.drawer.parentElement!==container)container.append(els.drawer);},
-    openLarge, dockLarge:()=>dockLarge(), isLarge:()=>!!large,
+    openLarge, dockLarge:()=>dockLarge(), isLarge:()=>!!large, largeMode, stepAside,
+    isCovering(){ return assistantWindow?.state.mode === 'full' || largeCovers(); },
     destroy, boot, refresh, suspend(){stopVoice();stopRecording(true);},
     openPaymentSetup,
     // The assistant look (bubbles, welcome, suggestions, composer) for other assistants drawn with the same fma- classes (GP-191).
@@ -4495,7 +4596,7 @@
     visibility.observe(container.ownerDocument.body,{childList:true,subtree:true});
     return {...instance,ready:instance.boot(),destroy(){visibility.disconnect();leave();if(!instance.isTransferred())instance.destroy();}};
   },carryConversation};
-  for(const name of ['open','openFull','toggle','close','isOpen','isFull','dockIfFull','openConversation','mountSidebar','unmountSidebar','sendWithFiles'])publicApi[name]=(...args)=>(adoptedAssistant || globalAssistant)[name](...args);
+  for(const name of ['open','openFull','toggle','close','isOpen','isFull','isCovering','largeMode','dockIfFull','openConversation','mountSidebar','unmountSidebar','sendWithFiles'])publicApi[name]=(...args)=>(adoptedAssistant || globalAssistant)[name](...args);
   publicApi.mountSurface=(container,options={})=>{
     if(!container)throw new Error('A container is required.');
     const held=options.threadId?'':waitingFor(options);
@@ -4514,6 +4615,8 @@
     const trayHost = !dockEnabled() && dockPage() ? dockHostFor() : null;
     if (trayHost?.tray) { trayHost.toggle?.(); return; }
     if (!dockEnabled()) return publicApi.toggle();
+    // Minimized, the button brings the conversation back to its dock (GP-678).
+    if (dockAway === 'minimized') { (adoptedAssistant || globalAssistant).open(); return; }
     const host = dockHostFor();
     if (host) { host.toggle?.(); syncDockButton(); return; }
     const target = adoptedAssistant || globalAssistant, opening = !target.isOpen();
@@ -4532,8 +4635,10 @@
     void window.Portal?.capabilities?.load?.({ refresh:true })?.catch?.(() => null);
   }
   // A tab opens: the assistant opens or closes with it, as that app says (or as the person left it there).
-  function dockFollowTab({ keepOpen = false } = {}){
+  function dockFollowTab({ keepOpen = false, opened = false } = {}){
     if (!dockEnabled()) return;
+    // In its own window it stays over whichever app opens, but filling the content area it gives way to it (GP-678).
+    if (dockAway) { if (opened && dockAway === 'full') (adoptedAssistant || globalAssistant).stepAside(); syncDockButton(); return; }
     const panel = dockActivePanel();
     if (!panel || dockHostFor(panel)) { dockWindow?.place(); syncDockButton(); return; }
     const target = adoptedAssistant || globalAssistant, want = dockWantsOpen(dockTabId(panel));
@@ -4541,7 +4646,7 @@
     else if (!want && target.isOpen() && !keepOpen) target.close();
     syncDockButton();
   }
-  window.addEventListener('fm:portal-tab:activated', () => setTimeout(dockFollowTab, 0));
+  window.addEventListener('fm:portal-tab:activated', () => setTimeout(() => dockFollowTab({ opened:true }), 0));
   window.addEventListener('fm:capabilities:updated', () => dockSettingsChanged('capabilities'));
   function dockSettingsChanged(reason){
     if (dockSideOverride && dockCapabilitySide() === dockSideOverride) dockSideOverride = '';

@@ -867,7 +867,7 @@
     let arrivedHere = false;
     try {
       // Let the person watch: a full-screen assistant steps aside to its dock.
-      try { if (root.PlatformAssistant?.isFull?.() && lower(target.app) !== 'assistant') { root.PlatformAssistant.dockIfFull(); steps.push({ step: 'dock_assistant' }); await sleep(reducedMotion() ? 20 : 260); } } catch (_) {}
+      try { if ((root.PlatformAssistant?.isCovering?.() ?? root.PlatformAssistant?.isFull?.()) && lower(target.app) !== 'assistant') { root.PlatformAssistant.dockIfFull(); steps.push({ step: 'dock_assistant' }); await sleep(reducedMotion() ? 20 : 260); } } catch (_) {}
 
       const wantsProject = !!(target.project_id || target.tab || target.tray);
       if (wantsProject) {
