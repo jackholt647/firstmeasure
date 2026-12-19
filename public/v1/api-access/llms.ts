@@ -32,7 +32,7 @@ export function llmsText(origin: string, options: { full?: boolean } = {}) {
     "## Connect",
     "",
     `- MCP endpoint (Streamable HTTP, JSON responses, no sessions): ${origin}/v1/api/mcp`,
-    "- Authentication: OAuth (the client opens FirstMate in the person's browser and they choose Allow), or a key sent as `Authorization: Bearer fmpk_...`. A person makes a key in FirstMate under Settings > API & agents. Keys are shown once; keep them out of committed files.",
+    "- Authentication: OAuth (the client opens FirstMate in the person's browser and they choose Allow), or a key sent as `Authorization: Bearer fmpk_...`. A person makes a key in FirstMate under Settings > Connections > API & agents. Keys are shown once; keep them out of committed files.",
     "- A key's scope is `read` or `read_write`. A `read` key can read and search but runs no action that changes anything.",
     `- To install the server in an agent, follow ${origin}/v1/api/install.md: the exact command for each client. Clients that support it sign in with OAuth (the person approves in their browser); otherwise send a key.`,
     `- Setup for Claude Code, Claude Desktop, Codex, Cursor, Antigravity, ChatGPT and plain HTTP: ${docs}/connect.html`,

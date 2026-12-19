@@ -165,7 +165,7 @@ test("the install page and root llms.txt lead an agent to the install guide, fro
   const page = textByFile.get(path.join(firstmateDir, "install.html"));
   assert.match(page, /id="installTabs"/);
   assert.match(page, /\/v1\/api\/install\.md/);
-  assert.match(page, /Settings › API &amp; agents/);
+  assert.match(page, /Settings › Connections › API &amp; agents/);
   const script = textByFile.get(path.join(firstmateDir, "firstmate.js"));
   assert.match(script, /shared\.installs\(/);
   assert.match(script, /cursorInstallLink\(origin\)/);
@@ -173,7 +173,7 @@ test("the install page and root llms.txt lead an agent to the install guide, fro
   assert.match(llms, /^# FirstMate\r?\n\r?\n> /);
   assert.ok(llms.indexOf("/v1/api/install.md") < llms.indexOf("/v1/api/llms.txt"), "llms.txt points to the install guide first");
   assert.match(llms, /\/v1\/api\/mcp/);
-  assert.match(llms, /Settings › API & agents/);
+  assert.match(llms, /Settings › Connections › API & agents/);
   assert.doesNotMatch(llms, /dev\.1m8\.ai/);
   for (const marker of ["local" + "host", "127.0" + ".0.1"]) assert.ok(!llms.includes(marker));
   for (const href of llms.match(/\]\((\/documentation\/[^)#?]+)/g) || []) {

@@ -118,6 +118,8 @@ test("the full flow with PKCE gives a token that acts as the person, as a read-o
   assert.equal(client.client_secret, undefined, "a public client gets no secret");
   const { verifier, challenge } = pkce();
   const { page, back } = await authorize(owner, client.client_id, challenge, { access: "read" });
+  assert.match(page.body, /name="access" value="read" checked/);
+  assert.doesNotMatch(page.body, /value="read_write" checked/);
   assert.match(page.body, /Claude wants to connect as you/);
   assert.match(page.body, /OAuth Test Co Roofing/);
   assert.match(page.body, /claude\.ai/);
@@ -162,6 +164,16 @@ test("a read-only consent refuses a write", async () => {
   const allowed = await app.inject({ method: "POST", url: "/v1/api/actions/invoke", payload: { action: "company-profile.save", input: { locations: 2 } },
     headers: { authorization: `Bearer ${writeTokens.access_token}`, "idempotency-key": "oauth-rw" } }) as unknown as Reply;
   assert.equal(allowed.statusCode, 200, allowed.body);
+});
+
+test("a client asking only for read cannot get write access even from an administrator", async () => {
+  const owner = await person("readonlyclient", { connect_api: true, connect_api_write: true });
+  const client = await register();
+  const { verifier, challenge } = pkce();
+  const { page, back } = await authorize(owner, client.client_id, challenge, { scope: "read", access: "read_write" });
+  assert.doesNotMatch(page.body, /value="read_write"/);
+  const tokens = (await exchange(client.client_id, back!.searchParams.get("code")!, verifier)).json();
+  assert.equal(tokens.scope, "read");
 });
 
 test("without connect_api_write only read is offered, and a forged read_write answer still gets read", async () => {

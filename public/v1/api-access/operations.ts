@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { howToEntry, howToSummary, presentHowToStep, searchHowTos } from "../agents/how-tos/index.js";
 import { badRequest, forbidden } from "../platform/errors.js";
 import { describeAction, invokeAction, type ActionDescription } from "../platform/publication/actions.js";
@@ -158,7 +157,7 @@ export async function listData(caller: Caller, input: Parameters<typeof sourceRe
 
 /**
  * Run an action. The idempotency key makes a retry safe: the same key with the same input returns the first result
- * and never repeats the effect. A caller that sends none gets a fresh one, which protects nothing on retry.
+ * and never repeats the effect. Both transports require the caller to supply the key.
  */
 export async function invoke(caller: Caller, input: { action?: unknown; version?: unknown; target?: unknown; input?: unknown }, idempotencyKey?: string, notices?: Notices) {
   await loadOrganization(caller.auth.orgId);
@@ -168,7 +167,8 @@ export async function invoke(caller: Caller, input: { action?: unknown; version?
   if (chosen) notice(notices, "action", chosen.id, chosen.version, chosen.lifecycle);
   const version = chosen?.version ?? (input.version ? String(input.version) : undefined);
   const args = input.input && typeof input.input === "object" && !Array.isArray(input.input) ? input.input : {};
-  const key = String(idempotencyKey || "").trim().slice(0, 200) || randomUUID();
+  const key = idempotencyKey?.trim();
+  if (!key || key.length > 200) throw badRequest("api_idempotency_required", "Supply a unique idempotency key (1–200 characters) and reuse it for retries.");
   return invokeAction(caller.context("command"), { action, ...(version ? { version } : {}), target: normalizeTarget(caller, input.target) }, args, { idempotencyKey: `client:${caller.connection.id}:${key}` });
 }
 

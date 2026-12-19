@@ -286,7 +286,7 @@ export const CONSENT_TEXT = {
   limit_sensitive: "Read fields FirstMate marks as sensitive",
   limit_beyond_you: "Do anything you can't do yourself",
   limits_history: "Everything runs as you and is recorded in history.",
-  limits_disconnect: "Disconnect any time in Settings › API & agents.",
+  limits_disconnect: "Disconnect any time in Settings › Connections › API & agents.",
   allow: "Allow",
   cancel: "Cancel",
   returns_to: "You'll return to {host}",
@@ -354,9 +354,9 @@ export async function showConsent(request: FastifyRequest, reply: FastifyReply) 
     `<label class="tile"><input type="radio" name="access" value="${value}"${checked ? " checked" : ""}><span class="icon" aria-hidden="true">${icon}</span><strong>${label}</strong><small>${hint}</small></label>`;
   const eye = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>`;
   const pencil = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>`;
-  const choice = mayWrite
-    ? `<fieldset class="choices"><legend>${t("access_legend")}</legend>${tile("read", t("access_read"), t("access_read_hint"), !wantsWrite, eye)}${tile("read_write", t("access_write"), t("access_write_hint"), wantsWrite, pencil)}</fieldset>`
-    : `<input type="hidden" name="access" value="read"><p class="note">${eye}<span>${t("access_read_only_role")}</span></p>`;
+  const choice = mayWrite && wantsWrite
+    ? `<fieldset class="choices"><legend>${t("access_legend")}</legend>${tile("read", t("access_read"), t("access_read_hint"), true, eye)}${tile("read_write", t("access_write"), t("access_write_hint"), false, pencil)}</fieldset>`
+    : `<input type="hidden" name="access" value="read"><p class="note">${eye}<span>${t(mayWrite ? "access_read" : "access_read_only_role")}</span></p>`;
   const limits = (["limit_payments", "limit_messages", "limit_money_areas", "limit_sensitive", "limit_beyond_you"] as const).map((key) => `<li>${t(key)}</li>`).join("");
   const body = `${account}
     <form method="post" action="${OAUTH_BASE}/consent">
@@ -386,7 +386,7 @@ export async function answerConsent(request: FastifyRequest, reply: FastifyReply
   try { await requireMayConnect(auth); } catch (error) {
     return reply.redirect(errorRedirect(pending.redirect_uri, "access_denied", (error as Error).message, pending.state, pending.issuer), 303);
   }
-  const scope: ConnectionScope = param(body, "access") === "read_write" && hasPermission(auth, WRITE_PERMISSION) ? "read_write" : "read";
+  const scope: ConnectionScope = param(body, "access") === "read_write" && (!pending.scope || pending.scope.split(" ").includes("write")) && hasPermission(auth, WRITE_PERMISSION) ? "read_write" : "read";
   const code = randomBytes(32).toString("base64url");
   const now = Date.now();
   await db.prepare("DELETE FROM api_oauth_codes WHERE expires_at<?").run(now - 86_400_000);

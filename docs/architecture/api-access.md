@@ -167,7 +167,13 @@ dev web node sent everything outside `/v1/` to PHP, which redirected these to `/
 block (exactly these three; `acme-challenge` and the rest still go to PHP), applied in place on the web node (backup
 `firstmeasure-development.before-oauth-well-known-20261215`) and kept identical in
 `deploy/digitalocean/nginx-development-web.conf` and `tools/dev-push/host/install.sh` (which adds it on new nodes).
-Production needs the same block in `nginx-web.conf.template` before OAuth is released there.
+The matching block is staged in `nginx-web.conf.template`. It has not been activated on production.
+
+On dev, Settings > Connections > API & agents uses the shared Connections panel. When the person
+cannot see Connections, Settings > API & agents opens the same panel directly. Consent defaults to read.
+A client explicitly requesting read alone cannot receive write access. Both HTTP and MCP require a
+unique retry key (1–200 characters, `Idempotency-Key` or `idempotency_key`) for each invocation.
+Keep this key unchanged when retrying the same operation.
 
 Checked on dev 2026-12-15 with the official MCP TypeScript SDK client (what Claude Code and the MCP Inspector use):
 401, protected resource metadata, authorization server metadata at the root well-known path, registration, consent,
@@ -357,10 +363,10 @@ build apps through a connection instead of a per-app key.
   `manage_company_users`). `public/libraries/api-access/agent-setup.js`: the setup for each agent (Claude Code, Claude
   Desktop and claude.ai, Codex, Cursor, Antigravity, ChatGPT, any MCP client, curl), one module for this page and the
   documentation; each snippet names the vendor page it was checked against. ChatGPT's custom connectors take OAuth or
-  no sign-in, never a key, so ChatGPT waits for OAuth. Browser test: `tests/api-agents-settings-browser.test.mjs`.
+  no sign-in, never a key, so ChatGPT uses OAuth. Browser test: `tests/api-agents-settings-browser.test.mjs`.
 - Versions: `platform/publication/lifecycle.ts` (lifecycle rules), `api-access/versions.ts` (which version a call
   gets, warnings, headers), `api-access/catalog-lock.ts` (snapshot and compatibility), `api-access/catalog.lock.json`
   and `api-access/changelog.json`.
 - `public/v1/api-access/oauth.ts`: the OAuth authorization server and consent screen.
-- Tests: `tests/api-access.test.ts`, `tests/api-oauth.test.ts`, `tests/api-access-mcp.test.ts`, `tests/api-sensitive-fields.test.ts`,
+- Tests: `tests/api-access.test.ts`, `tests/api-oauth.test.ts`, `tests/api-sensitive-fields.test.ts`,
   `tests/api-versions.test.ts`, and `tests/route-access.test.ts` for route declarations.

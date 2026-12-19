@@ -4,7 +4,7 @@ window.FirstMateSettingsIndex = {
   "inputs": [
     [
       "libraries/apps/settings/company.js",
-      "75eb447dfff47910a2cd47594455d432723ca6e49c7c975181ba95338baf7578"
+      "558814f7f4da607a8060a557fee620e0e93b6c98c71429feabdc8373195f066a"
     ],
     [
       "libraries/appointment-booking/settings.js",
@@ -128,7 +128,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/connections.js",
-      "72563286909f9ee8b7fe0c4b0c9d3ec4c4c7fb39e225b1ab01b1941402dff5cb"
+      "a6d9b367f7970507d02156dce3f06a4ca700d87b96efbf8fa11e6009627eabf7"
     ],
     [
       "libraries/apps/settings/contacts.js",
@@ -2495,7 +2495,7 @@ window.FirstMateSettingsIndex = {
       "section": "connections",
       "tab": "Connections",
       "title": "Connections",
-      "description": "Connect external tools, publish data, and automate workflows.",
+      "description": "Manage API & agents, MCP, social posts, lead imports and calendar sync.",
       "view": "",
       "kind": "section",
       "selector": ""
