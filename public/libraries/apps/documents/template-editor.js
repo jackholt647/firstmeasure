@@ -1,6 +1,6 @@
 /* public/libraries/apps/documents/template-editor.js
  * A document template being edited (docs/architecture/document-templates.md): the document in the document editor's
- * open layout (FMDocEditor `shell: 'open'`) and its panel (Setup, Data & behavior, Agent) beside it. The same pieces
+ * open layout (FMDocEditor `shell: 'open'`) and its panel (Setup, Data & behavior) beside it. The same pieces
  * are the Template Studio's template page and the assistant's template widgets (platform-widgets/template-widgets.js).
  *
  *   FirstMateTemplateEditor.store(orgId, templateId)   one per template and page, counted; release() when done
@@ -848,15 +848,20 @@
 .fmte.is-padded{padding:10px 12px 4px}.fmaf.is-phone .fmte{padding:4px 8px 0}
 .fmte-state{margin:auto;padding:24px;text-align:center;color:var(--fm-text-3,#667085);flex:none}
 .fmte-state strong{display:block;margin:10px 0 4px;color:var(--fm-text,#101828)}
-.fmte-headwrap{container:fmte-head/inline-size;box-sizing:border-box;min-width:0;width:100%;padding-left:var(--fmaf-lead-room,0px);transition:padding-left .28s cubic-bezier(.2,.8,.25,1)}
-@media(prefers-reduced-motion:reduce){.fmte-headwrap{transition:none}}
+/* The whole row is the container (the editor's top row, or the panel's header), so the name and the toolbar share it. */
+.fmte .fmde-open-top,.fmte>[data-fmte-head]{container:fmte-head/inline-size}
+.fmte-headwrap{box-sizing:border-box;min-width:0;width:100%;padding-left:var(--fmaf-lead-room,0px)}
+/* Beside an agent (flows/agentic.js, ownHead) only what is under the row makes room for it. */
+.fmte .fmde-shell-open>.fmde-body{margin-left:var(--fmaf-chat-room,0px);transition:margin-left .28s cubic-bezier(.2,.8,.25,1)}
+.fma-ws-resizing .fmte .fmde-shell-open>.fmde-body{transition:none}
+@media(prefers-reduced-motion:reduce){.fmte .fmde-shell-open>.fmde-body{transition:none}}
 .fmte-head{display:flex;align-items:center;gap:8px;min-width:0;min-height:44px}
 .fmte-start{display:flex;align-items:center;gap:8px;flex:none;min-width:0}
 .fmte-start:empty{display:none}
-.fmte-name{flex:0 1 auto;width:auto;field-sizing:content;min-width:60px;max-width:280px;font:inherit;font-size:15px;font-weight:750;line-height:1.25;color:var(--fm-text,#101828);border:1px solid transparent;border-radius:9px;padding:6px 8px;background:transparent;text-overflow:ellipsis}
+.fmte-name{flex:0 1 auto;width:auto;field-sizing:content;min-width:60px;max-width:100%;font:inherit;font-size:15px;font-weight:750;line-height:1.25;color:var(--fm-text,#101828);border:1px solid transparent;border-radius:9px;padding:6px 8px;background:transparent;text-overflow:ellipsis}
 .fmte-name:hover,.fmte-name:focus{border-color:var(--fm-border,#d0d5dd);background:var(--fm-surface,#fff);outline:none}
-.fmte-status{flex:0 0 auto;max-width:100%;min-width:0;display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;color:var(--fm-text-3,#667085);white-space:nowrap;overflow:hidden}
-.fmte-status .t{overflow:hidden;text-overflow:ellipsis}.fmte-status .s{display:none}
+.fmte-status{flex:0 0 auto;min-width:150px;max-width:100%;display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;color:var(--fm-text-3,#667085);white-space:nowrap;overflow:hidden}
+.fmte-status:is([data-state=error],[data-state=conflict]){flex-shrink:20}.fmte-status .t{overflow:hidden;text-overflow:ellipsis}.fmte-status .s{display:none}
 .fmte-status .dot{width:7px;height:7px;border-radius:50%;background:#12b76a;flex:none}
 .fmte-status[data-state=draft] .dot{background:#f79009}
 .fmte-status[data-state=unsaved] .dot,.fmte-status[data-state=saving] .dot{background:#98a2b3}
@@ -869,9 +874,11 @@
 .fmte-btn.primary{border-color:transparent;background:var(--primary,#1570ef);color:var(--on-primary,#fff)}
 .fmte-btn.primary:hover:not([disabled]){background:var(--primary,#1570ef);filter:brightness(.94)}
 .fmte-btn[disabled]{opacity:.5;cursor:default}
-@container fmte-head (max-width:520px){.fmte-status [data-long]{display:none}.fmte-status .s{display:inline}.fmte-btn[data-tpl-save] span{display:none}.fmte-btn[data-tpl-save]{width:34px;padding:0;justify-content:center}.fmte-name{max-width:170px}}
+@container fmte-head (max-width:1560px){.fmte-status{min-width:104px}.fmte-status [data-long]{display:none}.fmte-status .s{display:inline}.fmte-btn[data-tpl-save] span{display:none}.fmte-btn[data-tpl-save]{width:34px;padding:0;justify-content:center}}
+@container fmte-head (max-width:560px){.fmte-status{min-width:0}}
 @container fmte-head (max-width:360px){.fmte-status:not([data-state=error],[data-state=conflict]) .t{display:none}}
-@container fmte-head (max-width:620px){.fmte-head:has(>.fmte-status[data-state=conflict])>.fmte-name{display:none}}
+/* Neither button works during a conflict, and its question needs the room: the name stays. */
+@container fmte-head (max-width:1000px){.fmte-head:has(>.fmte-status[data-state=conflict])>.fmte-actions{display:none}}
 .fmte-panel{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--fm-surface,#fff);border:1px solid var(--fm-border,#e4e7ec);border-radius:16px;overflow:hidden}
 .fmte-tabs{display:flex;gap:2px;padding:8px 8px 0;border-bottom:1px solid var(--fm-border,#e4e7ec);overflow-x:auto;scrollbar-width:none;flex:none}
 .fmte-tabs::-webkit-scrollbar{display:none}
@@ -947,13 +954,13 @@
   /**
    * The template in the document editor's open layout. options: orgId, templateId (or store), panel (false: the document
    * alone), tabs, tab (the panel's), start (an element at the left of the header: a way back), agent ({ ask(task) }:
-   * the agent beside the document, for the menu's agent items), padded (a widget in someone else's frame).
+   * the agent beside the document, for the menu's agent items), onHead(height) (the header row's, with its gap), padded (a widget in someone else's frame).
    */
   function mountEditor(root, options = {}){
     styles();
     const s = options.store || store(options.orgId, options.templateId);
     const owns = !options.store;
-    let destroyed = false, editor = null, removeEditor = null, header = null, baseline = '', wanted = null;
+    let destroyed = false, editor = null, removeEditor = null, header = null, headWatch = null, baseline = '', wanted = null;
     const cleanups = new Map();
     root.innerHTML = `<div class="fmte${options.padded ? ' is-padded' : ''}"><div class="fmte-editor" data-fmte-editor data-tpl-canvas>${loadingHtml()}</div></div>`;
     const host = root.querySelector('[data-fmte-editor]');
@@ -979,7 +986,10 @@
       const tabs = options.panel === false ? [] : panelTabs(s, options.tabs);
       editor = open(host, {
         ...(window.FMVisualEditor?.mount ? { chrome: { contentKind: 'document', orgId: s.orgId, upload: { ownerType: 'document_template', ownerId: s.templateId, collection: 'documents' } } } : {}),
-        shell: { layout: 'open', lead: (lead) => { header = mountHeader(lead, s, { start: options.start }); }, menu },
+        shell: { layout: 'open', lead: (lead) => {
+          header = mountHeader(lead, s, { start: options.start });
+          if (options.onHead) { headWatch = new ResizeObserver(() => options.onHead(lead.parentElement.offsetHeight + 12)); headWatch.observe(lead.parentElement); }
+        }, menu },
         document: clone(s.definition),
         theme: arrayValue(s.catalog?.themes)[0]?.definition || null,
         themeContext: { branding: objectValue(window.__APP?.orgBranding || window.Portal?.cfg?.branding) },
@@ -1039,6 +1049,7 @@
         // The document as it was being typed stays with the store, which saves it.
         try { editor?.destroy?.(); if (editor) settle(); } catch (e) {}
         try { removeEditor?.(); } catch (e) {}
+        headWatch?.disconnect();
         header?.destroy();
         root.innerHTML = '';
         if (owns) s.release();
