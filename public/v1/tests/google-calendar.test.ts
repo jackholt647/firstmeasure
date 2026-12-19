@@ -342,29 +342,27 @@ test("whoever runs the schedule sends every event until they choose otherwise, u
   assert.deepEqual([synced.account.events, synced.account.counts.linked], ["mine", 0]);
 });
 
-test("each calendar takes its column's color in Google, once, and again when the column's changes or Google refused it", async () => {
-  const gcal = await import("../integrations/google-calendar.js");
+test("events carry their calendar's color in Google, and a column's new color reaches events already there", async () => {
+  const { googleColorId } = await import("../integrations/google-calendar.js");
+  const offered = ["#2563eb", "#16a34a", "#db2777", "#f97316", "#7c3aed", "#0891b2", "#ca8a04", "#64748b"];
+  assert.equal(new Set(offered.map(googleColorId)).size, offered.length, "no two offered colors look the same in Google");
+  assert.equal(googleColorId("#d40101"), "11", "any other color takes the nearest");
   const owner = sessionClient();
   const { orgId } = await register(owner);
-  const colored: string[] = [];
-  let refuse = true;
-  gcal.setGoogleCalendarClientForTests((org, acct) => ({ ...gcal.sampleClient(org, acct), async colorCalendar(_id, color) { if (refuse) throw new Error("busy"); colored.push(color); } }));
-  try {
-    const { account } = await owner.request("POST", base(orgId), { mode: "sample" });
-    assert.equal((await owner.request("POST", `${base(orgId)}/sync`, {})).account.lastError, "", "a refused color never stops the sync");
-    refuse = false;
-    await owner.request("POST", `${base(orgId)}/sync`, {});
-    assert.equal(new Set(colored).size, colored.length, "every calendar its own color");
-    assert.ok(colored.includes("#2563eb") && colored.includes("#16a34a"), colored.join());
-    colored.length = 0;
-    await owner.request("POST", `${base(orgId)}/sync`, {});
-    assert.deepEqual(colored, [], "not sent again: a color picked in Google stays");
-    const state = await owner.request("GET", base(orgId));
-    await owner.request("PATCH", base(orgId), { layout: { calendars: state.layout.calendars.map((c: any) => c.id === "sales" ? { ...c, color: "#f97316" } : c), assign: state.layout.assign } });
-    await owner.request("POST", `${base(orgId)}/sync`, {});
-    assert.deepEqual(colored, ["#f97316"]);
-    assert.ok(account.id);
-  } finally { gcal.setGoogleCalendarClientForTests(null); }
+  await owner.request("PUT", `/v1/platform/organizations/${orgId}/projects/proj_color`, { data: { id: "proj_color", title: "Job", events: [] }, metadata: { kind: "platform_project" } });
+  for (const [id, type] of [["ev_sale", "sales_appointment"], ["ev_work", "project_work"]])
+    await owner.request("POST", `/v1/platform/organizations/${orgId}/projects/proj_color/events`, { event: { id, type_id: type, title: id, start_at: hour(9), end_at: hour(10), resource_refs: [] } });
+  await owner.request("POST", base(orgId), { mode: "sample" });
+  const sync = () => owner.request("POST", `${base(orgId)}/sync`, {});
+  const colors = async () => Object.fromEntries(((await owner.request("GET", `${base(orgId)}/sample/events`)).events as any[]).map(e => [e.summary, e.colorId]));
+  await sync();
+  assert.deepEqual(await colors(), { ev_sale: "9", ev_work: "10" });
+  const state = await owner.request("GET", base(orgId));
+  await owner.request("PATCH", base(orgId), { layout: { calendars: state.layout.calendars.map((c: any) => c.id === "sales" ? { ...c, color: "#f97316" } : c), assign: state.layout.assign } });
+  await sync();
+  assert.deepEqual(await colors(), { ev_sale: "6", ev_work: "10" });
+  const out = (await sync()).account.counts.out;
+  assert.equal((await sync()).account.counts.out, out, "nothing is written again once the colors match");
 });
 
 test("how far back: 30 days by default, widened or forever, and a full resync reads Google again", async () => {

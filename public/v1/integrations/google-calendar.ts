@@ -403,8 +403,6 @@ export type CalendarClient = {
   calendarExists(calendarId: string): Promise<boolean>;
   createCalendar(summary: string, timeZone: string): Promise<string>;
   renameCalendar(calendarId: string, summary: string): Promise<void>;
-  /** The color the calendar has in the person's own list. */
-  colorCalendar(calendarId: string, color: string): Promise<void>;
   deleteCalendar(calendarId: string): Promise<void>;
   /** Changed events since the token (everything from `timeMin` without one). Throws GoogleCalendarError 410 when the token expired. */
   changes(calendarId: string, syncToken: string, timeMin: string): Promise<{ items: GoogleEvent[]; nextSyncToken: string }>;
@@ -447,7 +445,6 @@ export function googleClient(org: string, acct: Obj): CalendarClient {
     async calendarExists(id) { try { await call(cal(id)); return true; } catch (error) { if (error instanceof GoogleCalendarError && (error.status === 404 || error.status === 410)) return false; throw error; } },
     async createCalendar(summary, timeZone) { return text((await call(`${API}/calendars`, "POST", { summary, timeZone, description: "Kept in step with your FirstMate schedule. Changes you make here go back to FirstMate." })).id); },
     async renameCalendar(id, summary) { await call(cal(id), "PATCH", { summary }); },
-    async colorCalendar(id, color) { await call(`${API}/users/me/calendarList/${encodeURIComponent(id)}?colorRgbFormat=true`, "PATCH", { backgroundColor: color, foregroundColor: "#ffffff" }); },
     async deleteCalendar(id) {
       try { await call(cal(id), "DELETE"); }
       catch (error) { if (!(error instanceof GoogleCalendarError && (error.status === 404 || error.status === 410))) throw error; }
@@ -507,7 +504,6 @@ export function sampleClient(org: string, acctValue: Obj): CalendarClient {
     async calendarExists(id) { const known = Object.values(object((await read(org, GOOGLE_CALENDAR_KIND, acct))?.calendars)).map(c => text(object(c).id)); return known.includes(id) || id === `sample_${acct}`; },
     async createCalendar() { return `sample_${acct}_${randomBytes(6).toString("hex")}`; },
     async renameCalendar() {},
-    async colorCalendar() {},
     async deleteCalendar(id) {
       for (const row of await sampleRows(org, acct)) if (on(row, id)) await db().prepare("DELETE FROM integration_objects WHERE organization_id=? AND kind=? AND id=?").run(org, SAMPLE_KIND, text(row.id));
     },
@@ -572,6 +568,19 @@ export function editableFields(event: Obj) {
 }
 
 /** The Google event that wraps one of ours. Pure, so the same event always gives the same payload. */
+/** Google's eleven event colors. */
+const GOOGLE_COLORS: Record<string, string> = { 1: "#7986cb", 2: "#33b679", 3: "#8e24aa", 4: "#e67c73", 5: "#f6bf26", 6: "#f4511e", 7: "#039be5", 8: "#616161", 9: "#3f51b5", 10: "#0b8043", 11: "#d50000" };
+/** The colors Settings offers, matched by hand so that no two of them become the same one. */
+const COLUMN_COLORS: Record<string, string> = { "#2563eb": "9", "#16a34a": "10", "#db2777": "4", "#f97316": "6", "#7c3aed": "3", "#0891b2": "7", "#ca8a04": "5", "#64748b": "8" };
+/**
+ * A calendar column's color as Google has it: on each event, because Google answers 401 to setting a calendar's own
+ * color (calendarList.patch) with the calendar.app.created permission.
+ */
+export function googleColorId(color: string) {
+  const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  const far = (hex: string) => rgb(hex).reduce((sum, v, i) => sum + (v - rgb(color)[i]!) ** 2, 0);
+  return COLUMN_COLORS[color.toLowerCase()] || Object.entries(GOOGLE_COLORS).sort((a, b) => far(a[1]) - far(b[1]))[0]![0];
+}
 export function googlePayload(acct: Obj, our: OurEvent, options: { origin: string; timezone: string }): Obj {
   const event = our.event, project = our.project;
   const start = Date.parse(text(event.start_at));
@@ -764,18 +773,19 @@ export async function syncAccount(org: string, key: string) {
       const client = clientFor(org, { ...acct, organization_id: org });
       const acctId = text(acct.id), legacyCalendar = text(acct.calendarId);
       const canEdit = hasPermission(ctx, SCHEDULE_MANAGE);
-      const payloadOf = (our: OurEvent) => googlePayload({ ...acct, organization_id: org }, our, { origin: config.origin, timezone });
-      const hashOf = (our: OurEvent) => sha(payloadOf(our));
       const fieldsHash = (event: Obj) => sha(editableFields(event));
       const shared = await sharedGroups(org, acct);
+      const colorOf = new Map(shared.calendars.map(c => [c.id, googleColorId(c.color)]));
+      const payloadOf = (our: OurEvent) => ({ ...googlePayload({ ...acct, organization_id: org }, our, { origin: config.origin, timezone }), ...(our.group && colorOf.has(our.group) ? { colorId: colorOf.get(our.group) } : {}) });
+      const hashOf = (our: OurEvent) => sha(payloadOf(our));
       const company = await companyName(org);
 
       // 0. A Google calendar for each of the person's calendars that has something in it. The single calendar of a
       // connection made before calendars were split becomes Operations (or the first one in use); links from then name
       // no calendar and are on it. Calendars of an earlier layout (one per event type) are deleted below like any other
       // calendar no longer in use, and their events written again to the calendars they belong in now.
-      const calendars: Record<string, { id: string; name: string; color?: string; colorError?: string }> = {};
-      for (const [group, value] of Object.entries(object(acct.calendars))) if (text(object(value).id)) calendars[group] = { id: text(object(value).id), name: text(object(value).name), ...(text(object(value).color) ? { color: text(object(value).color) } : {}) };
+      const calendars: Record<string, { id: string; name: string }> = {};
+      for (const [group, value] of Object.entries(object(acct.calendars))) if (text(object(value).id)) calendars[group] = { id: text(object(value).id), name: text(object(value).name) };
       const tokens: Record<string, string> = Object.fromEntries(Object.entries(object(acct.syncTokens)).map(([id, token]) => [id, text(token)]));
       if (legacyCalendar && !Object.values(calendars).some(c => c.id === legacyCalendar)) {
         const adopt = shared.on.has("operations") ? "operations" : [...shared.on][0];
@@ -805,11 +815,6 @@ export async function syncAccount(org: string, key: string) {
         const name = calendarName(company, set);
         if (!calendars[set.id]) calendars[set.id] = { id: await client.createCalendar(name, timezone), name };
         else if (calendars[set.id]!.name !== name) { await client.renameCalendar(calendars[set.id]!.id, name).catch(() => undefined); calendars[set.id]!.name = name; }
-        // Its column's color, sent once and again only when that changes: a color picked in Google afterwards stays.
-        const made = calendars[set.id]!;
-        if (made.color !== set.color) await client.colorCalendar(made.id, set.color).then(() => { made.color = set.color; delete made.colorError; },
-          // Never worth stopping the sync for: the reason is kept with the calendar and it is tried again next time.
-          error => { made.colorError = error instanceof GoogleCalendarError ? error.message.slice(0, 300) : safeMessage(error); });
       }
       await saveAccountPatch(org, key, { calendars, checkCalendars: false });
       // An event made in Google takes the first event type in the calendar it was made in.
@@ -880,7 +885,7 @@ export async function syncAccount(org: string, key: string) {
             await writeOurEvent(org, ctx, our, patch);
             link.pushed = fieldsHash(google);
             const after = await readOurEvent(org, link.ourKey);
-            link.ours = after ? hashOf({ ...after, event: { ...after.event, ...(our.event.event_type_name && !after.event.event_type_name ? { event_type_name: our.event.event_type_name } : {}) } }) : "";
+            link.ours = after ? hashOf({ ...after, group: our.group, event: { ...after.event, ...(our.event.event_type_name && !after.event.event_type_name ? { event_type_name: our.event.event_type_name } : {}) } }) : "";
             await putLink(org, link, acctId);
             counts.in++; changedOurs = true;
           } catch (error) {
