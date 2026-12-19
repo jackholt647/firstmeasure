@@ -28,6 +28,8 @@ export const DOCUMENT_SNAPSHOT_COLLECTION = "document_snapshots";
 export const DOCUMENT_EVENT_COLLECTION = "document_events";
 export const DOCUMENT_THEME_COLLECTION = "document_themes";
 export const DOCUMENT_THEME_VERSION_COLLECTION = "document_theme_versions";
+export const DOCUMENT_WIDGET_COLLECTION = "document_widgets";
+export const DOCUMENT_WIDGET_VERSION_COLLECTION = "document_widget_versions";
 export const DOCUMENT_WORKFLOW_COLLECTION = "document_workflows";
 export const DOCUMENT_WORKFLOW_VERSION_COLLECTION = "document_workflow_versions";
 
@@ -112,6 +114,17 @@ const THEME_ASSET: VersionedAssetOptions = {
   idPrefix: "docthm",
   notFoundCode: "document_theme_not_found",
   conflictCode: "document_theme_version_conflict"
+};
+
+/** An organization's own widgets (docs/architecture/document-widgets.md): a draft and immutable published versions. */
+const WIDGET_ASSET: VersionedAssetOptions = {
+  collection: DOCUMENT_WIDGET_COLLECTION,
+  versionCollection: DOCUMENT_WIDGET_VERSION_COLLECTION,
+  kind: "document_widget",
+  versionKind: "document_widget_version",
+  idPrefix: "docwgt",
+  notFoundCode: "document_widget_not_found",
+  conflictCode: "document_widget_version_conflict"
 };
 
 const WORKFLOW_ASSET: VersionedAssetOptions = {
@@ -313,7 +326,7 @@ async function publishAsset(orgId: string, asset: VersionedAssetOptions, assetId
       current_version: nextVersion,
       metadata,
       // Publishing a theme or a template makes its draft the published version: nothing is left unpublished.
-      ...(asset.kind === "document_theme" || asset.kind === "document_template" ? { draft: null } : {}),
+      ...(asset.kind === "document_theme" || asset.kind === "document_template" || asset.kind === "document_widget" ? { draft: null } : {}),
       updated_by_user_id: ctx?.userId || "system",
       updated_at: now,
       revision: undefined
@@ -362,6 +375,16 @@ export async function listDocumentTemplateVersions(orgId: string, templateId: st
 export async function readDocumentTemplateVersion(orgId: string, templateId: string, version?: number) {
   return await readAssetVersion(orgId, TEMPLATE_ASSET, templateId, version);
 }
+
+// --- widget façade (documents/widgets/library.ts is the only caller) ---------
+
+export const listDocumentWidgets = async (orgId: string) => (await listAssets(orgId, WIDGET_ASSET)).filter((row) => cleanText(row.status) !== "archived");
+export const readDocumentWidget = (orgId: string, widgetId: string) => readAsset(orgId, WIDGET_ASSET, widgetId);
+export const createDocumentWidget = (orgId: string, input: JsonObject, ctx: PlatformAuthContext | null) => createAsset(orgId, WIDGET_ASSET, input, ctx);
+export const patchDocumentWidget = (orgId: string, widgetId: string, patch: JsonObject, ctx: PlatformAuthContext | null) => patchAsset(orgId, WIDGET_ASSET, widgetId, patch, ctx);
+export const archiveDocumentWidget = (orgId: string, widgetId: string, ctx: PlatformAuthContext | null) => archiveAsset(orgId, WIDGET_ASSET, widgetId, ctx);
+export const publishDocumentWidget = (orgId: string, widgetId: string, input: JsonObject, ctx: PlatformAuthContext | null) => publishAsset(orgId, WIDGET_ASSET, widgetId, input, ctx);
+export const readDocumentWidgetVersion = (orgId: string, widgetId: string, version?: number) => readAssetVersion(orgId, WIDGET_ASSET, widgetId, version);
 
 // --- theme façade --------------------------------------------------------------
 

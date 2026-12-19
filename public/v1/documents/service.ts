@@ -1916,6 +1916,8 @@ export async function resolveDocumentInstance(
     trace?: boolean;
     /** Render this definition instead of the document's template (a template not saved yet: the document setup's previews). */
     definition?: JsonObject;
+    /** Who is resolving it: a widget that reads published data reads it as them. */
+    viewer?: PlatformAuthContext | null;
   } = {}
 ) {
   if (cleanText(asObject(documentValue.module_ref).execution_id) && Object.keys(asObject(documentValue.module_resolved)).length) {
@@ -2033,6 +2035,7 @@ export async function resolveDocumentInstance(
   // Media picker refs ({media_id, variant}) become loadable URLs; static/PDF
   // resolution inlines them as data URIs like widget static renders do.
   await attachImageMediaUrls(orgId, resolvedDefinition, staticTarget);
+  const widgetProblems: JsonObject = {};
   const widgetCtx: WidgetResolveContext = {
     organizationId: orgId,
     document: documentValue,
@@ -2040,9 +2043,20 @@ export async function resolveDocumentInstance(
     project: entities.project,
     snapshot: options.snapshot || null,
     target: options.target || "interactive",
-    services: widgetServices()
+    services: widgetServices(),
+    scope: { ...scopeData, computed: asObject(resolvedDefinition.computed_values) },
+    viewer: options.viewer || null,
+    problems: widgetProblems
   };
   const widgetData = await resolveDocumentWidgetData(resolvedDefinition, widgetCtx);
+  for (const value of Object.values(widgetData)) {
+    const view = asObject(asObject(value).view);
+    if (Object.keys(view).length) {
+      const drawn = { kind: "view", root: view };
+      await attachImageMediaUrls(orgId, drawn, staticTarget);
+      (value as JsonObject).view = drawn.root;
+    }
+  }
   const themed = options.themeRef !== undefined
     ? { theme: asObject(asObject(await readDocumentThemeVersion(orgId, cleanText(asObject(options.themeRef).theme_id), Number(asObject(options.themeRef).version || 0) || undefined).catch(() => null)).definition), theme_ref: asObject(options.themeRef) }
     : await resolveInstanceTheme(orgId, documentValue);
@@ -2056,6 +2070,7 @@ export async function resolveDocumentInstance(
   return {
     resolved_definition: resolvedDefinition,
     widget_data: widgetData,
+    widget_problems: widgetProblems,
     theme: themed.theme,
     theme_ref: themed.theme_ref,
     theme_vars: themeVars,
@@ -2093,6 +2108,7 @@ async function createSnapshotLocked(orgId: string, documentId: string, input: Js
   // static mode (small images inline as data URIs the PDF harness can load).
   const resolved = await resolveDocumentInstance(orgId, document, {
     target: "static",
+    viewer: ctx,
     snapshot: { public_token: publicToken }
   });
   const snapshots = await listDocumentSnapshots(orgId, documentId);

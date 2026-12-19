@@ -2,6 +2,8 @@ import { platformTimersRunOnWorker } from "../platform/runtime.js";
 import { canAccessDepartmentResource, hasResourcePermission, matchesDepartmentFilter, relevantDepartmentContext } from "../workforce/department-access.js";
 import { documentSummary } from "./summary.js";
 import { DEFAULT_PINNED_TEMPLATE_IDS, readDocumentDeliveryDefaults, readOrganizationDocumentTypes, readPinnedTemplateIds, saveOrganizationDocumentTypes, savePinnedTemplateIds } from "./settings.js";
+import { registerDocumentWidgetRoutes } from "./widgets/api.js";
+import { widgetCatalogEntries } from "./widgets/samples.js";
 import { registerDocumentTagRoutes } from "./tag-catalog.js";
 import type { FastifyPluginAsync, FastifyReply } from "fastify";
 import { ZodError } from "zod";
@@ -202,6 +204,7 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
   // Collaboration (presence + serialized command log) and version-history
   // checkpoints live in their own modules; they self-manage auth per route.
   registerDocumentTagRoutes(app);
+  registerDocumentWidgetRoutes(app);
   registerCollabRoutes(app);
   registerVersionRoutes(app);
   // Every organization-scoped document route belongs to the Documents app.
@@ -735,7 +738,8 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
           ...descriptor,
           ...asObject(resolverMeta.get(cleanText(descriptor.id))),
           has_server_resolver: resolverMeta.has(cleanText(descriptor.id))
-        })),
+        }))
+        .concat(await widgetCatalogEntries(orgId) as never),
       types: listDocumentTypes().filter((type) => documentTypeEnabled(capabilityState, type.id)).map((type) => ({
         id: type.id,
         label: type.label,
@@ -880,7 +884,7 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
   /** Live resolution for the editor/preview: overrides+bindings+widgets+theme. */
   app.post("/organizations/:orgId/documents/:documentId/resolve", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, csrf: true, permission: "view_projects", allowScopedPermission: true });
+    const viewer = await requirePlatformAuth(request, { orgId, csrf: true, permission: "view_projects", allowScopedPermission: true });
     const body = resolveDocumentSchema.parse(request.body ?? {});
     const document = await readDocumentInstance(orgId, getParam(request.params, "documentId"));
     const resolved = await resolveDocumentInstance(orgId, document, {
@@ -889,12 +893,14 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
       themeRef: Object.prototype.hasOwnProperty.call(body, "theme_ref") ? asObject(body.theme_ref) : undefined,
       themeOverrides: asObject(body.theme_overrides),
       checkout: Object.prototype.hasOwnProperty.call(body, "checkout") ? asObject(body.checkout) : undefined,
-      trace: body.trace === true
+      trace: body.trace === true,
+      viewer
     });
     return {
       ok: true,
       resolved_definition: resolved.resolved_definition,
       widget_data: resolved.widget_data,
+      widget_problems: asObject((resolved as JsonObject).widget_problems),
       sources: resolved.sources,
       theme: resolved.theme,
       theme_vars: resolved.theme_vars,

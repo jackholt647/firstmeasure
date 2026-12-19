@@ -107,6 +107,10 @@ export function documentDefinitionErrors(definition: Record<string, unknown>, ct
   const registry = documentWidgets();
   if (registry) {
     for (const ref of FMDocModel.widgetRefs(definition)) {
+      if (ref.id.startsWith("fm.")) {
+        if (missingEntry(ctx, "document_widget", `${ref.id.slice(3)}-${ref.version}`)) errors.push(`${at}: node ${ref.node_id} uses widget ${ref.id}@${ref.version}, which is not in the library.`);
+        continue;
+      }
       if (!registry.get(ref.id, ref.version)) errors.push(`${at}: node ${ref.node_id} uses widget ${ref.id}@${ref.version}, which does not exist.`);
     }
   }

@@ -304,7 +304,24 @@
   }
 
   /** Highest registered version <= requested (exact match preferred); null when nothing qualifies. */
+  // Widgets written as data (docs/architecture/document-widgets.md): the library's (fm.*) and an organization's own
+  // (org.*). The server runs their code and sends the nodes to draw; no widget code ever reaches a page.
+  const customWidgets = new Map();
+  function customWidget(id, version) {
+    const key = id + "@" + (Number(version) || 1);
+    if (!customWidgets.has(key)) {
+      const render = function (el, ctx) {
+        clearEl(el);
+        const view = ctx.data && ctx.data.view;
+        if (view && typeof ctx.renderView === "function") ctx.renderView(el, view);
+      };
+      customWidgets.set(key, { id, version: Number(version) || 1, title: "Widget", category: "data", custom: true, heightMode: "content", configPanel: [], defaults: { config: {}, frame: { w: 540, h: 200 } }, renderStatic: render, renderInteractive: render });
+    }
+    return customWidgets.get(key);
+  }
+
   function get(id, version) {
+    if (typeof id === "string" && /^(fm|org)\./.test(id)) return customWidget(id, version);
     const versions = registry.get(id);
     if (!versions || !versions.length) return null;
     const wanted = version === undefined || version === null ? Infinity : Number(version);
@@ -1352,6 +1369,12 @@
     return null;
   }
 
+  /** The class for a widget's chosen look, when it is one the widget has. */
+  function lookClass(base, cfg, looks) {
+    const look = cleanText((cfg || {}).look);
+    return looks.includes(look) ? " " + base + "--" + look : "";
+  }
+
   function payNowKey(ctx) {
     return cleanText((ctx.config || {}).output_key) || "payment";
   }
@@ -1364,7 +1387,7 @@
     // payment. A zero is deliberately data-shaped; a dash made the configured
     // widget look shorter and caused surprises when project data arrived.
     const amount = resolvedAmount === null && ctx.preview === true ? 0 : resolvedAmount;
-    const box = h("div", "fmdoc-pay-now");
+    const box = h("div", "fmdoc-pay-now" + lookClass("fmdoc-pay-now", cfg, ["plain", "bold"]));
     box.appendChild(h("div", "fmdoc-pay-now-label", cleanText(cfg.amount_label) || "Amount due"));
     box.appendChild(h("div", "fmdoc-pay-now-amount", amount === null ? "—" : money(amount, data.currency)));
     const note = cleanText(cfg.note || data.note);
@@ -1580,7 +1603,7 @@
     clearEl(el);
     const cfg = ctx.config || {};
     const value = signatureValue(ctx);
-    const wrap = h("div", "fmdoc-signature");
+    const wrap = h("div", "fmdoc-signature" + lookClass("fmdoc-signature", cfg, ["box"]));
     wrap.dataset.signatureField = signatureKey(ctx);
     if (value) {
       const face = h("div", "fmdoc-signature-face");

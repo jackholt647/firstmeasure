@@ -45,6 +45,7 @@ import { financingOfferKind } from "./financing_offer.js";
 import { financingPlacementKind } from "./financing_placement.js";
 import { quickbooksDefaultsKind } from "./quickbooks_defaults.js";
 import { scheduleLayerKind } from "./schedule_layer.js";
+import { documentWidgetKind } from "./document_widget.js";
 import { canvassingOutcomesKind } from "./canvassing_outcomes.js";
 
 /**
@@ -85,6 +86,7 @@ export function registerAllLibraryKinds() {
   registerLibraryKind(materialLibraryKind);
   registerLibraryKind(pricebookSetupKind);
   registerLibraryKind(documentThemeKind);
+  registerLibraryKind(documentWidgetKind);
   registerLibraryKind(documentTemplateKind);
   registerLibraryKind(documentWorkflowKind);
   registerLibraryKind(presentationDeckKind);
