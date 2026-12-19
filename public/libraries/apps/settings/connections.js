@@ -50,6 +50,7 @@
     facebook:"facebook.svg",instagram:"instagram.svg",threads:"threads.svg",linkedin:"linkedin.svg",tiktok:"tiktok.svg",quickbooks:"quickbooks.svg"};
   const TILE_ICONS=new Set(["threads","tiktok"]);
   function serviceMark(key) {
+    if (key === "meta") return '<span class="ic-mark ic-duo" aria-hidden="true"><img alt="" src="/libraries/service-icons/facebook.svg"><img alt="" src="/libraries/service-icons/instagram.svg"></span>';
     if (key === "x") return '<span class="ic-mark" aria-hidden="true"><img class="ic-x" alt="" src="/libraries/service-icons/x.svg"></span>';
     const image = SERVICE_ICONS[key];
     const glyph = {inbox:"inbox",book:"book"}[key];
@@ -60,18 +61,17 @@
   const SERVICES={
     google_calendar:{description:"Your FirstMate schedule in Google Calendar, both ways",tags:["Schedule"]},
     google_ads:{description:"Local Services leads and lead form leads from your Google ads",tags:["Leads","Call recordings"]},
-    facebook_lead_ads:{description:"Leads from your Facebook and Instagram lead forms",tags:["Leads"]},
+    meta:{description:"Posts to Facebook, Instagram and Threads, and leads from your lead forms",tags:["Social posts","Leads"]},
     quickbooks:{description:"Keeps your books in step with FirstMate",tags:["Customers","Invoices","Payments","Purchasing"]},
     social:{description:"You share posts from your device",tags:["Social posts"]},
-    facebook:{description:"FirstMate posts to your Facebook Page",tags:["Social posts","Leads"]},
-    instagram:{description:"FirstMate posts to the Instagram account linked to your Page",tags:["Social posts"]},
-    threads:{description:"FirstMate posts to your Threads profile",tags:["Social posts"]},
   };
+  // A connection made with the assistant, in the same words as the rest (STATES).
+  const customState=c=>c.enabled?"Connected":c.activeVersion?"Paused":"Finish setup";
   const tagList=tags=>(tags||[]).length?`<span class="ic-tags">${tags.map(t=>`<span class="ic-tag">${esc(t)}</span>`).join("")}</span>`:"";
   // The top of every connection screen: back to the list, then the service, its tags and one line on what it does.
   // The top of a connection screen in Settings: back to the list, then (for screens that are not a connection panel of
   // their own) the same one header every connection has.
-  const detailTop=({mark="",title,description="",badge="",actions=""})=>`<nav class="ic-nav"><button type="button" class="ic-back" data-back><i class="fas fa-chevron-left" aria-hidden="true"></i>Connections</button></nav>${title?`<div class="cx"><header class="cx-head${mark?"":" cx-nomark"}">${mark}<div class="cx-id"><div class="cx-title"><h2>${esc(title)}</h2>${badge}</div>${description?`<p class="cx-meta">${esc(description)}</p>`:""}</div>${actions?`<div class="cx-actions">${actions}</div>`:""}</header></div>`:""}`;
+  const detailTop=({mark="",title,description="",badge="",actions=""})=>`<nav class="ic-nav"><button type="button" class="ic-back" data-back><i class="fas fa-chevron-left" aria-hidden="true"></i>Connections</button></nav>${title?`<div class="cx" data-size="full"><header class="cx-head${mark?"":" cx-nomark"}">${mark}<div class="cx-id"><div class="cx-title"><h2>${esc(title)}</h2>${badge}</div>${description?`<p class="cx-meta">${esc(description)}</p>`:""}</div>${actions?`<div class="cx-actions">${actions}</div>`:""}</header></div>`:""}`;
   function styles() {
     cxStyles();
     if (document.getElementById("fm-connections-style")) return;
@@ -476,9 +476,11 @@
       let library = [];
       const addList = main.querySelector("[data-add-list]");
       const libraryMatch = (e,q) => JSON.stringify([e.name,e.aliases,e.domain,e.description||""]).toLowerCase().includes(q);
+      /** The services a row stands for: one, or all of Meta's. */
+      const serves = r => (r.dataset.serves||r.dataset.channel||r.dataset.service).split(" ");
       const paintAdd = (q,named) => {
         if(!q){addList.hidden=true;addList.replaceChildren();return;}
-        const rows=new Set(Array.from(services.querySelectorAll("[data-service]")).map(r=>r.dataset.channel||r.dataset.service));
+        const rows=new Set(Array.from(services.querySelectorAll("[data-service]")).flatMap(serves));
         const entries=library.filter(e=>libraryMatch(e,q)&&!(e.service&&rows.has(e.service))&&!items.some(c=>c.name.toLowerCase()===String(e.name).toLowerCase()));
         const pick=(name,detail,attrs)=>`<button type="button" ${attrs}><span class="ic-mark" aria-hidden="true">${attrs.includes('data-add="custom"')?'<i class="fas fa-wand-magic-sparkles"></i>':serviceMark(String(attrs.match(/data-mark="([^"]*)"/)?.[1]||""))}</span><span class="ic-info"><strong>${esc(name)}</strong><small>${esc(detail)}</small></span><i class="fas fa-chevron-right" aria-hidden="true"></i></button>`;
         addList.innerHTML=`<section><h3>Add a connection</h3>${entries.map((e,i)=>pick(e.name,e.description||(e.connector?"Ready to connect with the assistant":"Connect it with the assistant"),`data-add="${i}" data-mark="${esc(e.service||"")}"`)).join("")}${pick("Custom…","Connect any other service with the assistant",'data-add="custom"')}</section>`;
@@ -493,18 +495,18 @@
         const named = new Set(q ? library.filter(e=>e.service&&libraryMatch(e,q)).map(e=>e.service) : []);
         for(const group of groups.values()){
           const rows = Array.from(group.querySelectorAll("[data-service]"));
-          rows.forEach(row => row.hidden = !(named.has(row.dataset.channel||row.dataset.service) || (group.dataset.provider+" "+row.textContent+" "+row.dataset.service).toLowerCase().includes(q)));
+          rows.forEach(row => row.hidden = !(serves(row).some(s=>named.has(s)) || (group.dataset.provider+" "+row.textContent+" "+row.dataset.service+" "+serves(row).join(" ").replace(/_/g," ")).toLowerCase().includes(q)));
           group.hidden = rows.every(row => row.hidden);
         }
         paintAdd(q,named);
-        const filtered = items.filter(c => [c.name,c.description,capabilities(c),c.enabled?"Active":c.activeVersion?"Paused":"Setup"].join(" ").toLowerCase().includes(q));
+        const filtered = items.filter(c => [c.name,c.description,capabilities(c),customState(c)].join(" ").toLowerCase().includes(q));
         const found = Array.from(groups.values()).some(g=>!g.hidden);
         // Background status reads must not replace a focused custom connection.
         const listKey = JSON.stringify([q,filtered.length ? true : found]);
         if(lastList===listKey)return;
         lastList=listKey;
         // Connections made with the assistant: the same rows as the built-in services, under their own heading.
-        content.innerHTML = filtered.length ? `<div class="ic-services ic-custom"><section><h3>Your connections</h3>${filtered.map(c=>`<button type="button" data-id="${esc(c.id)}" data-service="custom" data-tone="${c.enabled?"active":""}"><span class="ic-mark" aria-hidden="true">${logo(c)}</span><span class="ic-info"><strong>${esc(c.name)}</strong><small>${esc(c.description || "Made with the assistant")}</small>${tagList([c.leadImport?"Leads":"",c.enabledOperations?.length?"Data":""].filter(Boolean))}</span><span class="ic-state">${c.enabled?"Active":c.activeVersion?"Paused":"Setting up"}</span><i class="fas fa-chevron-right" aria-hidden="true"></i></button>`).join("")}</section></div>`
+        content.innerHTML = filtered.length ? `<div class="ic-services ic-custom"><section><h3>Your connections</h3>${filtered.map(c=>`<button type="button" data-id="${esc(c.id)}" data-service="custom" data-tone="${c.enabled?"active":""}"><span class="ic-mark" aria-hidden="true">${logo(c)}</span><span class="ic-info"><strong>${esc(c.name)}</strong><small>${esc(c.description || "Made with the assistant")}</small>${tagList([c.leadImport?"Leads":"",c.enabledOperations?.length?"Data":""].filter(Boolean))}</span><span class="ic-state">${customState(c)}</span><i class="fas fa-chevron-right" aria-hidden="true"></i></button>`).join("")}</section></div>`
           : found || q ? "" : `<p class="ic-muted ic-none">Choose Custom to connect a service with the assistant.</p>`;
         content.querySelectorAll("[data-id]").forEach(b=>b.onclick=guarded(()=>custom(b.dataset.id)));
       };
@@ -539,6 +541,7 @@
       const load = (promise,success,failure) => promise.then(result=>{
         if(!disposed && root.contains(main)){success(result);filter();}
       }).catch(()=>{if(!disposed && root.contains(main)){failure();filter();}});
+      const rowTone = key => ({connected:"active",off:""})[STATES[key][0]] ?? STATES[key][0];
       function account(provider,name,icon,key,call,open){
         if(!enabled(key))return;
         const calendar=key==="google_calendar",{description,tags}=SERVICES[key];
@@ -547,17 +550,18 @@
         load(call(orgId,"GET",""),({account:a})=>{
           if(!a||a.status==="authorizing")return update("Not connected");
           const sample=a.mode==="sample",sandbox=a.environment==="sandbox";
+          const lost=/sign-in|reconnect|authoriz/i.test(a.lastError||"");
+          const say=(key,detail)=>update(STATES[key][1],detail,rowTone(key));
           const identity=calendar ? a.googleEmail||a.calendarName : a.companyName;
           const feature=calendar ? (a.events==="all"?"All events":"My events")+" · two-way sync" :
             ["Customers","invoices","payments",a.settings?.projects==="sub_customer"?"projects":""].filter(Boolean).join(", ");
-          const label=[sample?"Sample":sandbox?"Sandbox":"",identity,feature].filter(Boolean).join(" · ");
-          if(a.lastError||a.status==="error")return update("Needs attention",label,"attention");
-          if(!a.enabled)return update(calendar?"Paused":"Sending off",label);
-          update(sample?"Sample on":sandbox?"Sandbox on":calendar?"Syncing":"Sending",label,sample||sandbox?"sample":"active");
+          const label=[sandbox?"Sandbox":"",identity,feature].filter(Boolean).join(" · ");
+          if(a.lastError||a.status==="error")return say(lost?"signin":"problem",label);
+          if(!a.enabled)return say(!calendar&&a.status==="setup"?"setup":"paused",label);
+          say(sample?"sample":"on",label);
         },()=>update("Status unavailable",description,"attention"));
       }
       account("Google","Google Calendar","calendar","google_calendar",calendarCall,googleCalendarView);
-      const leadRows = [];
       // A lead connection opens as the widget connections.connection, the same panel the assistant shows.
       const openConnection = async key=>{
         shell();
@@ -568,52 +572,39 @@
         const handle=mountConnectionWidget(body.querySelector("[data-lead-panel]"),{orgId,connection:key});
         if(disposed||!root.contains(body))handle.destroy();else leadController=handle;
       };
-      const lead = (provider,name,key,icon) => {
-        if(!enabled("lead_import"))return;
-        const entry=row(provider,name,SERVICES[key].description,icon,()=>openConnection(key),key,SERVICES[key].tags);
-        leadRows.push({...entry,key});
-      };
       // Google Ads (Local Services leads and lead forms): its own state, read from the connection.
       if(enabled("lead_import")){
         const {el,update}=row("Google","Google Ads",SERVICES.google_ads.description,"ads",()=>openConnection("google_ads"),"google_ads",SERVICES.google_ads.tags);
         el.setAttribute("data-google-ads","");
-        load(adsCall(orgId,"GET",""),({connection:c})=>{const {tone,label}=adsState(c);update(label,adsFacts(c),tone==="connected"?"active":tone==="off"?"":tone);},()=>update("Status unavailable",SERVICES.google_ads.description,"attention"));
+        load(adsCall(orgId,"GET",""),({connection:c})=>{const {key,label}=adsState(c);update(label,adsFacts(c),rowTone(key));},()=>update("Status unavailable",SERVICES.google_ads.description,"attention"));
       }
-      lead("Meta","Facebook Lead Ads","facebook_lead_ads","facebook");
-      if(leadRows.length)load(readLeadSources(orgId),sources=>{
-        for(const {update,key} of leadRows){
-          const source=sources.find(s=>s.id===key);
-          if(!source){update("Unavailable");continue;}
-          if(!source.ready){update("Off",offNote(source));continue;}
-          const list=source.items;
-          if(!list.length){update("Not connected");continue;}
-          const active=list.filter(i=>i.status==="active"&&!i.sample);
-          const attention=list.some(i=>["setup","attention"].includes(i.status));
-          const sample=list.some(i=>i.sample&&i.status==="active");
-          update(attention?"Needs attention":active.length?"Importing":sample?"Sample on":"Paused",
-            list.map(i=>[i.name,i.sample?"Sample":"",ITEM_LABEL[i.status]].filter(Boolean).join(" · ")).join(" / "),
-            attention?"attention":active.length?"active":sample?"sample":"");
-        }
-      },()=>leadRows.forEach(r=>r.update("Status unavailable","Import leads","attention")));
+      // Facebook, Instagram, Facebook Lead Ads and Threads are one connection, so one row, with the panel's own state.
+      const planner=has("apps","crm") && has("crm","views");
+      if(planner||enabled("lead_import")){
+        const {el,update}=row("Social networks",SETUP.meta.name,SERVICES.meta.description,"meta",()=>openConnection("meta"),"meta",SERVICES.meta.tags);
+        el.dataset.serves="facebook instagram threads facebook_lead_ads";
+        load(metaCall(orgId,"GET",""),state=>{const {key,detail}=metaSummary(state);update(STATES[key][1],detail||SERVICES.meta.description,rowTone(key));},()=>update("Status unavailable",SERVICES.meta.description,"attention"));
+      }
       account("Accounting","QuickBooks Online","quickbooks","quickbooks",quickbooksCall,quickbooksView);
       // Social networks: posting only (social/posts.ts). Planning and sharing posts lives with the schedule, not here
       // (GP-668). A network with a panel in SOCIAL_PANELS is a real connection (social/publishers.ts): its row shows the
       // state `social-post.inspect` reports in `connections` and opens its panel as `social_<channel>`. The rest are
       // shared by hand.
       const api=window.PlatformAPI;
-      if(has("apps","crm") && has("crm","views") && api?.publication?.invoke){
+      if(planner && api?.publication?.invoke){
         load(api.publication.invoke(orgId,"social-post.inspect",{scope:"organization",organizationId:orgId},{}),({value})=>{
           if(!Array.isArray(value?.checks))return;
           const links=new Map((value.connections||[]).map(c=>[c.channel,c]));
           for(const c of value.checks){
-            const provider=["facebook","instagram","threads"].includes(c.channel)?"Meta":["google","youtube"].includes(c.channel)?"Google":"Social networks";
+            if(META_CHANNELS.includes(c.channel))continue;
+            const provider=["google","youtube"].includes(c.channel)?"Google":"Social networks";
             if(!SOCIAL_PANELS.has(c.channel)){row(provider,c.name,SERVICES.social.description,c.channel,null,"social",SERVICES.social.tags).update("Manual");continue;}
             const link=links.get(c.channel)||{};
             const {el,update}=row(provider,c.name,"Posts for you from Social posts",c.channel,()=>socialView(`social_${c.channel}`),"social",SERVICES.social.tags);
             el.setAttribute("data-social-connection",c.channel);
-            if(link.reconnect)update("Needs attention",link.account||"Sign in again","attention");
-            else if(link.connected)update(/· Sample$/.test(link.account||"")?"Sample on":"Posting",link.account||"Connected",/· Sample$/.test(link.account||"")?"sample":"active");
-            else update("Not connected");
+            const name=String(link.account||""),sample=/ · Sample$/.test(name);
+            const key=link.issue==="choose"?"setup":link.reconnect?"signin":link.issue==="error"?"problem":link.connected?(sample?"sample":"on"):"off";
+            update(STATES[key][1],name.replace(/ · Sample$/,"")||"Posts for you from Social posts",rowTone(key));
           }
         },()=>{});
       }
@@ -715,7 +706,7 @@
       const c = data.connection;
       root.querySelector("[data-main]").innerHTML =
         detailTop({mark:`<span class="ic-mark">${logo(c)}</span>`,title:c.name,description:c.description || data.definition.description,
-          badge:`<span class="ic-badge ${c.enabled ? "active" : ""}">${c.enabled ? "Active" : c.activeVersion ? "Paused" : "Draft"}</span>`,
+          badge:`<span class="ic-badge ${c.enabled ? "active" : ""}">${customState(c)}</span>`,
           actions:`<button type="button" class="ic-icon" data-refresh aria-label="Refresh" data-fm-tooltip="Refresh"><i class="fas fa-rotate-right" aria-hidden="true"></i></button>${embedded?"":`<button type="button" data-assistant><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>Ask assistant</button>`}`})+`<nav class="ic-tabs" role="tablist">${["overview", "data", "automations", "access", "activity", "setup"].map((t) => `<button role="tab" aria-selected="${tab === t}" data-tab="${t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join("")}</nav>`;
       root.querySelector("[data-back]").onclick = () => {
         current = null;
@@ -1067,7 +1058,7 @@
     .cx .gcal-hint{margin:-4px 0 0 90px;font-size:12.5px;color:#667085}
     .cx.cx .gcal-what>.ls-meta{margin:0}
     @container (max-width:420px){.cx .gcal-row{grid-template-columns:minmax(0,1fr);gap:6px}.cx .gcal-hint{margin-left:0}}
-    .cx .gcal-back{position:relative;width:180px;max-width:100%}
+    .cx .gcal-back{position:relative;flex:1;min-width:0}
     .cx.cx input.gcal-back-input{width:100%;height:36px;margin:0;padding:0 34px 0 12px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;font-size:14px;color:#101828}
     .cx.cx input.gcal-back-input:focus{border-color:#84caff;outline:none;box-shadow:0 0 0 3px #d1e9ff}
     .cx.cx button.gcal-back-toggle{position:absolute;top:0;right:0;display:grid;place-items:center;width:34px;height:36px;margin:0;padding:0;border:0;background:none;color:#667085;cursor:pointer;font-size:12px}
@@ -1097,6 +1088,43 @@
     .cx .gcal-menu p{margin:2px 8px 6px;font-size:11.5px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;color:#98a2b3}
     .cx.cx .gcal-menu button{display:flex;align-items:center;gap:8px;width:100%;margin:0;padding:8px;border:0;border-radius:6px;background:none;font-size:13px;color:#344054;text-align:left;cursor:pointer}
     .cx.cx .gcal-menu button:hover,.cx.cx .gcal-menu button:focus-visible{background:#f2f4f7}.cx.cx .gcal-menu button[aria-current]{font-weight:650}
+    .cx{width:100%;max-width:760px;margin-inline:auto}.cx[data-size=wide]{max-width:1080px}.cx[data-size=full]{max-width:none}
+    .cx .cx-head{align-items:center;padding-bottom:20px}
+    .cx .cx-body>section.cx-card,.cx .cx-card{margin:0 0 22px;padding:0;border:0}
+    .cx .cx-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:24px;margin:0 0 8px}
+    .cx.cx .cx-card-head h3{display:flex;align-items:center;gap:4px;margin:0;font-size:13.5px;font-weight:650;letter-spacing:0;text-transform:none;color:#344054}
+    .cx.cx .cx-card-head .ls-btn{height:28px;padding:0 8px;font-size:12.5px}.cx .cx-card-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:2px}
+    .cx .cx-items{border:1px solid var(--ls-line,#eaecf0);border-radius:12px;background:var(--fm-surface,#fff)}
+    .cx .cx-item{display:flex;align-items:center;gap:8px 14px;min-height:64px;padding:12px 16px}
+    .cx .cx-item+.cx-item{border-top:1px solid var(--ls-line,#eaecf0)}
+    .cx.cx .cx-item>.ic-mark{flex:none;width:36px;height:36px;min-height:36px;border-radius:9px;margin:0}
+    .cx .cx-item-text{flex:1 1 0;min-width:0}
+    .cx .cx-item-text strong{display:flex;align-items:center;gap:4px;font-size:14px;font-weight:600;line-height:1.35;color:var(--ls-text,#101828);overflow-wrap:anywhere}
+    .cx.cx .cx-item-text p{margin:2px 0 0;font-size:13px;line-height:1.45;color:#667085;overflow-wrap:anywhere}
+    .cx .cx-item-side{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:none;max-width:60%}
+    .cx .cx-item[data-wide] .cx-item-side{width:min(300px,50%)}
+    .cx.cx .cx-item-side select,.cx.cx .cx-item-side input:not([type=checkbox]){width:100%;min-width:0;height:36px;margin:0;padding:0 12px;border:1px solid #d0d5dd;border-radius:8px;background-color:#fff;font:inherit;font-size:13.5px;color:#101828}.cx.cx .cx-item-side select{padding-right:30px}
+    .cx .cx-item-side .ls-copy{width:100%;min-width:0}.cx .cx-item-side .ls-copy code{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .cx a.ls-btn{text-decoration:none}
+    .cx .cx-avatar{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:9px;background:color-mix(in srgb,var(--primary,#d93025) 12%,#fff);color:var(--primary,#d93025);font-size:15px;font-weight:650}
+    .cx.cx input.cx-switch{appearance:none;-webkit-appearance:none;position:relative;flex:none;width:40px;height:24px;min-width:0;margin:0;padding:0;border:0;border-radius:12px;background:#d0d5dd;cursor:pointer;transition:background .15s}
+    .cx.cx input.cx-switch::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.25);transition:transform .15s}
+    .cx.cx input.cx-switch:checked{background:var(--primary,#d93025)}.cx.cx input.cx-switch:checked::after{transform:translateX(16px)}
+    .cx.cx input.cx-switch:disabled{opacity:.5;cursor:default}.cx.cx input.cx-switch:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
+    .cx .cx-setup-error,.cx .cx-setup-empty{margin:18px 0 0;font-size:13.5px;line-height:1.5;text-align:center;color:#475467}
+    .cx.cx .cx-setup-error{padding:10px 12px;border-radius:10px;background:#fef3f2;color:#b42318}
+    .cx .cx-choose{margin:20px 0 0}.cx .cx-setup-more{display:flex;flex-wrap:wrap;justify-content:center;gap:0 4px}.cx.cx .cx-setup-more .ls-btn{width:auto}
+    .cx.cx input.cx-choose-find{width:100%;height:40px;margin:0 0 10px;padding:0 12px;border:1px solid #d0d5dd;border-radius:9px;font-size:14px}
+    .cx .cx-options{display:grid;max-height:420px;overflow:auto;border:1px solid var(--ls-line,#eaecf0);border-radius:12px;background:var(--fm-surface,#fff)}
+    .cx.cx label.cx-option{display:flex;align-items:center;gap:12px;margin:0;padding:11px 14px;cursor:pointer}
+    .cx.cx label.cx-option+label.cx-option{border-top:1px solid var(--ls-line,#eaecf0)}
+    .cx.cx label.cx-option:hover{background:#f9fafb}.cx.cx label.cx-option:has(input:checked){background:color-mix(in srgb,var(--primary,#d93025) 6%,#fff)}
+    .cx .cx-option-text{display:flex;flex-direction:column;flex:1;min-width:0}.cx .cx-option-text strong{font-size:14px;font-weight:600;line-height:1.35;color:#101828;overflow-wrap:anywhere}.cx .cx-option-text span{font-size:13px;font-weight:400;color:#667085}
+    .cx.cx label.cx-option input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--primary,#d93025)}
+    .cx .ls-badge[data-tone=sample]{background:#eff8ff;color:#175cd3}
+    .cx .cx-save{display:flex;justify-content:flex-end;gap:8px;margin:0 0 22px}.cx .cx-checks{display:grid;gap:6px;width:100%}
+    .ic-mark.ic-duo.ic-duo{position:relative;display:block}.ic-mark.ic-duo.ic-duo.ic-duo img{position:absolute;width:56%;height:56%}.ic-mark.ic-duo img:first-child{left:10%;top:10%}.ic-mark.ic-duo img:last-child{right:10%;bottom:10%;border-radius:26%;background:#f2f4f7;box-shadow:0 0 0 2px #f2f4f7}
+    @container (max-width:520px){.cx .cx-item{padding:12px}.cx .cx-item[data-wide]{flex-wrap:wrap}.cx .cx-item[data-wide] .cx-item-text{flex-basis:100%}.cx .cx-item[data-wide] .cx-item-side{width:100%;max-width:none;justify-content:flex-start}}
     @container (max-width:380px){.cx .cx-setup dl>div{grid-template-columns:minmax(0,1fr);gap:2px}}
     @container (max-width:600px){
       .cx .gcal-board{grid-template-columns:1fr}
@@ -1115,20 +1143,35 @@
     google_calendar:{name:"Google Calendar",does:"Puts your FirstMate events in Google Calendar. A change in either place updates the other.",need:"Your Google account. Each person connects their own.",know:"FirstMate makes its own calendars and never sees your other ones."},
     google_ads:{name:"Google Ads",does:"Brings in Local Services calls, messages and bookings as leads, with call recordings.",need:"The Google account that runs your ads, or your agency's manager account.",know:"Lead forms work without signing in."},
     quickbooks:{name:"QuickBooks Online",does:"Sends customers, invoices, payments and job costs to QuickBooks, and brings invoice balances back.",need:"An admin sign-in for your QuickBooks company.",know:"Nothing is sent until you check the settings and turn it on."},
-    facebook:{name:"Facebook",does:"Publishes the posts you share or schedule in FirstMate to your company Page.",need:"A Facebook account that manages the Page.",know:"This also connects the Instagram account linked to the Page."},
-    instagram:{name:"Instagram",does:"Publishes the posts you share or schedule in FirstMate to your company's Instagram.",need:"An Instagram professional account linked to a Facebook Page you manage.",know:"You sign in with Facebook, which connects the Page too."},
-    facebook_lead_ads:{name:"Facebook Lead Ads",does:"Turns submissions from your Facebook and Instagram lead forms into leads.",need:"A Facebook account that manages the Page your forms belong to.",know:"It's the same sign-in FirstMate uses to post to Facebook and Instagram."},
-    threads:{name:"Threads",does:"Publishes the posts you share or schedule in FirstMate to your company's Threads profile.",need:"The sign-in for the Threads profile you post from.",know:"Threads signs in separately from Facebook and Instagram."},
+    meta:{name:"Facebook & Instagram",does:"Publishes the posts you share or schedule to your company Page and Instagram, and brings in leads from your Facebook and Instagram lead forms.",need:"A Facebook account that manages your company Page. For Instagram, a professional account linked to that Page.",know:"One sign-in covers all of it. Threads signs in separately, from the same screen."},
     google:{name:"Google Business Profile",does:"Publishes the posts you share or schedule in FirstMate to your profile on Google Search and Maps.",need:"A Google account that manages the profile.",know:"Each post carries one photo. Google can take a few minutes to show it."},
     youtube:{name:"YouTube",does:"Uploads the videos you share or schedule in FirstMate to your channel.",need:"The Google account your channel belongs to.",know:"Videos are unlisted unless you choose otherwise."},
     linkedin:{name:"LinkedIn",does:"Publishes the posts you share or schedule in FirstMate to your company Page.",need:"A LinkedIn account that administers the Page.",know:"You choose the Page after signing in."},
     x:{name:"X",does:"Publishes the posts you share or schedule in FirstMate to your X account.",need:"The sign-in for the X account you post from.",know:"A post can have up to four photos or one video."},
     tiktok:{name:"TikTok",does:"Publishes the videos you share or schedule in FirstMate to your TikTok account.",need:"The sign-in for the TikTok account you post from.",know:"Photo posts are still shared from the TikTok app."},
   };
+  // ── The connected screen: the same parts on every connection ──────────────────────────────────────────────────────
+  // A connection moves through three screens, all drawn by connectionPanel: setup (not connected), choose (which Page,
+  // location, channel or account to use) and connected (the header, then cards of rows). Its state is one of these, in
+  // its row in the list and in its header alike.
+  const STATES={off:["off","Not connected"],setup:["attention","Finish setup"],signin:["attention","Sign in again"],problem:["attention","Needs attention"],paused:["off","Paused"],on:["connected","Connected"],sample:["sample","Sample"]};
+  const SAVED="Saved.";
+  const cxTip=text=>`<button type="button" class="cx-info" data-fm-tooltip="${esc(text)}" aria-label="${esc(text)}"><i class="fas fa-circle-info" aria-hidden="true"></i></button>`;
+  const cxAvatar=name=>`<span class="cx-avatar" aria-hidden="true">${esc((String(name||"").replace(/^[^\p{L}\p{N}]+/u,"")[0]||"?").toUpperCase())}</span>`;
+  const cxOn=(label="On")=>`<span class="ls-badge" data-tone="connected">${esc(label)}</span>`;
+  const cxSwitch=(attr,on,label,disabled=false)=>`<input type="checkbox" role="switch" class="cx-switch" ${attr} aria-label="${esc(label)}"${on?" checked":""}${disabled?" disabled":""}>`;
+  /** One row: what it is on the left, its value or control on the right. `text` and `side` are HTML; `wide` gives the
+   *  control its own line on a narrow screen. */
+  const cxItem=({mark="",title,text="",tip="",side="",wide=false,attrs=""})=>`<div class="cx-item"${wide?" data-wide":""} ${attrs}>${mark}<div class="cx-item-text"><strong>${esc(title)}${tip?cxTip(tip):""}</strong>${text?`<p>${text}</p>`:""}</div>${side?`<div class="cx-item-side">${side}</div>`:""}</div>`;
+  const cxCard=(title,items,{tip="",action=""}={})=>{const rows=items.filter(Boolean);return rows.length?`<section class="cx-card"><div class="cx-card-head"><h3>${esc(title)}${tip?cxTip(tip):""}</h3>${action}</div><div class="cx-items">${rows.join("")}</div></section>`:"";};
+  const cxWhen=v=>{if(!v)return"not yet";const s=Math.round((Date.now()-Date.parse(v))/1000);return s<60?"just now":s<3600?`${Math.round(s/60)} min ago`:s<86400?`${Math.round(s/3600)} h ago`:new Date(v).toLocaleDateString([],{month:"short",day:"numeric",year:"numeric"});};
+  /** The last thing posted, on every network that posts. */
+  const cxLastPost=a=>cxItem({title:"Last post",text:a.lastPostAt?esc(cxWhen(a.lastPostAt)):"Nothing posted yet",side:a.lastPostUrl?`<a class="ls-btn" href="${esc(a.lastPostUrl)}" target="_blank" rel="noopener">Open</a>`:""});
+  const cxConfirm=(message,title,okLabel="Disconnect")=>window.PlatformUI?.confirm?window.PlatformUI.confirm(message,{title,okLabel}):Promise.resolve(window.confirm(message));
   function connectionPanel(host,{mark="",title,about=""}){
     styles();cxStyles();
     host.classList.add("ls");
-    host.innerHTML=`<section class="cx" data-connection-panel><header class="cx-head">${mark}<div class="cx-id"><div class="cx-title"><h2>${esc(title)}</h2><span data-cx-status></span>${about?`<button type="button" class="cx-info" data-fm-tooltip="${esc(about)}" aria-label="${esc(about)}"><i class="fas fa-circle-info" aria-hidden="true"></i></button>`:""}</div><p class="cx-meta" data-cx-meta></p></div><div class="cx-actions" data-cx-actions></div></header><div class="cx-progress" data-cx-progress hidden><span></span></div><div class="cx-alert" data-cx-alert hidden></div><div class="cx-body" data-cx-body></div><div class="cx-setup" data-cx-setup hidden></div><p class="cx-note" data-cx-note role="status" aria-live="polite"></p></section>`;
+    host.innerHTML=`<section class="cx" data-connection-panel><header class="cx-head">${mark}<div class="cx-id"><div class="cx-title"><h2>${esc(title)}</h2>${about?`<button type="button" class="cx-info" data-fm-tooltip="${esc(about)}" aria-label="${esc(about)}"><i class="fas fa-circle-info" aria-hidden="true"></i></button>`:""}<span data-cx-status></span></div><p class="cx-meta" data-cx-meta></p></div><div class="cx-actions" data-cx-actions></div></header><div class="cx-progress" data-cx-progress hidden><span></span></div><div class="cx-alert" data-cx-alert hidden></div><div class="cx-body" data-cx-body></div><div class="cx-setup" data-cx-setup hidden></div><p class="cx-note" data-cx-note role="status" aria-live="polite"></p></section>`;
     const q=s=>host.querySelector(s);
     const panel={
       root:q("[data-connection-panel]"),body:q("[data-cx-body]"),
@@ -1143,14 +1186,31 @@
       },
       /** Not connected: the one setup screen. `key` is its entry in SETUP; `connect` the button's data attribute; `ready`
        *  whether this server can sign in; `know` replaces that fact; `more` is [attribute, label] for quieter choices. */
-      setup(key,{connect,ready=true,know="",more=[]}){
+      setup(key,{connect,ready=true,know="",more=[],error=""}){
         const s=SETUP[key],facts={...s,...(know?{know}:{})};
         panel.set({status:null,meta:"",actions:"",progress:null,alert:null});
         panel.body.innerHTML="";panel.root.dataset.setup=key;
         const box=q("[data-cx-setup]");box.hidden=false;
-        box.innerHTML=`<div class="cx-setup-top">${mark}<h2>${esc(s.name)}</h2></div>
+        box.innerHTML=`<div class="cx-setup-top">${mark}<h2>${esc(s.name)}</h2></div>${error?`<p class="cx-setup-error">${esc(error)}</p>`:""}
           <div class="cx-setup-go"><button type="button" class="ls-btn primary" ${ready?connect:"disabled"}>Connect ${esc(s.name)}</button>${ready?"":`<p>Signing in isn't available on this server yet.</p>`}${more.map(([attr,label])=>`<button type="button" class="ls-btn quiet" ${attr}>${esc(label)}</button>`).join("")}</div>
           <dl>${SETUP_FACTS.filter(([k])=>facts[k]).map(([k,label])=>`<div><dt>${label}</dt><dd>${esc(facts[k])}</dd></div>`).join("")}</dl>`;
+      },
+      /** Connected, but nothing chosen yet (or choosing again): which Page, location, channel or account to use.
+       *  options: [{id,name,detail}]; `multi` allows several; `onChoose(ids,button)` saves; `more` as in setup. */
+      choose({title,options,selected=[],multi=false,button,empty="",more=[],error="",onChoose}){
+        panel.set({status:null,meta:"",actions:"",progress:null,alert:null});
+        panel.body.innerHTML="";panel.root.dataset.setup="choose";
+        const on=new Set(selected),box=q("[data-cx-setup]");box.hidden=false;
+        const quiet=more.map(([attr,label])=>`<button type="button" class="ls-btn quiet" ${attr}>${esc(label)}</button>`).join("");
+        box.innerHTML=`<div class="cx-setup-top">${mark}<h2>${esc(title)}</h2></div>${error?`<p class="cx-setup-error">${esc(error)}</p>`:""}
+          ${options.length?`<form class="cx-choose" data-cx-choose>${options.length>8?`<input type="search" class="cx-choose-find" placeholder="Search" aria-label="Search" data-cx-find>`:""}<div class="cx-options" role="${multi?"group":"radiogroup"}" aria-label="${esc(title)}">${options.map(o=>`<label class="cx-option">${cxAvatar(o.name)}<span class="cx-option-text"><strong>${esc(o.name)}</strong>${o.detail?`<span>${esc(o.detail)}</span>`:""}</span><input type="${multi?"checkbox":"radio"}" name="choice" value="${esc(o.id)}"${on.has(o.id)?" checked":""}></label>`).join("")}</div>
+            <div class="cx-setup-go"><button type="submit" class="ls-btn primary">${esc(button)}</button><div class="cx-setup-more">${quiet}</div></div></form>`
+            :`<p class="cx-setup-empty">${esc(empty)}</p><div class="cx-setup-go"><div class="cx-setup-more">${quiet}</div></div>`}`;
+        const form=box.querySelector("[data-cx-choose]");if(!form)return;
+        const submit=form.querySelector("[type=submit]"),ids=()=>[...form.querySelectorAll("[name=choice]:checked")].map(i=>i.value);
+        const paint=()=>{submit.disabled=!ids().length;};paint();form.onchange=paint;
+        form.querySelector("[data-cx-find]")?.addEventListener("input",e=>{const t=e.target.value.trim().toLowerCase();form.querySelectorAll(".cx-option").forEach(o=>{o.hidden=!!t&&!o.textContent.toLowerCase().includes(t);});});
+        form.onsubmit=e=>{e.preventDefault();if(ids().length)onChoose(ids(),submit);};
       },
       note(message,error=false){const n=q("[data-cx-note]");if(!n)return;n.textContent=message||"";n.classList.toggle("ls-error",!!error);},
     };
@@ -1162,9 +1222,10 @@
   // planned actions, Other events). Drag a chip to another column, or tap it and choose, to move it.
   const CALENDAR_COLORS=["#2563eb","#16a34a","#db2777","#f97316","#7c3aed","#0891b2","#ca8a04","#64748b"];
   function mountGoogleCalendar(host,{orgId}){
-    let state=null,disposed=false,samples=[],sampleCalendars=[],editing=null,timer=0,draft=null,menu=null,dragging=false,saving=false,pastDraft=null,resync=false,backOpen=false;
+    let state=null,disposed=false,samples=[],sampleCalendars=[],editing=null,timer=0,draft=null,menu=null,dragging=false,saving=false,pastDraft=null,resync=false,backOpen=false,accountFacts="";
     const panel=connectionPanel(host,{mark:serviceMark("calendar"),title:"Google Calendar",
       about:"Your FirstMate schedule in your Google Calendar, both ways. Events go into calendars FirstMate makes in your Google account, from as far back as you choose (30 days to start) to a year ahead, each with its project, customer and people. A change to the title, time or notes in Google comes back here with the same checks as a change made in FirstMate, and an event you add to one of those calendars comes onto your schedule. FirstMate never sees your other calendars."});
+    panel.root.dataset.size="wide";
     const status=(m,e)=>panel.note(m,e);
     const body=panel.body;
     const ago=v=>{if(!v)return"not yet";const s=Math.round((Date.now()-Date.parse(v))/1000);return s<60?"just now":s<3600?`${Math.round(s/60)} min ago`:s<86400?`${Math.round(s/3600)} h ago`:new Date(v).toLocaleString();};
@@ -1187,7 +1248,7 @@
       return days>36500?"all":days;
     };
     const pastDays=()=>pastDraft??state?.account?.pastDays??30;
-    const backPicker=v=>`<div class="gcal-back" data-gcal-back><input class="gcal-back-input" data-gcal-back-input role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="gcal-back-list" aria-labelledby="gcal-back-label" value="${esc(backLabel(v))}" autocomplete="off" spellcheck="false"><button type="button" class="gcal-back-toggle" data-gcal-back-toggle tabindex="-1" aria-label="Show choices"><i class="fas fa-chevron-down" aria-hidden="true"></i></button></div>`;
+    const backPicker=v=>`<div class="gcal-back" data-gcal-back><input class="gcal-back-input" data-gcal-back-input role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="gcal-back-list" aria-label="Go back" value="${esc(backLabel(v))}" autocomplete="off" spellcheck="false"><button type="button" class="gcal-back-toggle" data-gcal-back-toggle tabindex="-1" aria-label="Show choices"><i class="fas fa-chevron-down" aria-hidden="true"></i></button></div>`;
     const info=text=>`<button type="button" class="cx-info" data-fm-tooltip="${esc(text)}" aria-label="${esc(text)}"><i class="fas fa-circle-info" aria-hidden="true"></i></button>`;
     const layout=()=>draft||state?.layout||{calendars:[],assign:{}};
     const groups=()=>state?.groups||[];
@@ -1282,13 +1343,15 @@
         return;
       }
       const c=a.counts||{},sync=a.syncing,first=!a.lastSyncAt&&a.enabled&&a.status==="active",signInLost=/sign-in expired|Reconnect/i.test(a.lastError||"");
-      const tone=!a.enabled?["off","Paused"]:sync?["syncing",sync.total?`Syncing ${sync.done} of ${sync.total}`:"Syncing",true]:first?["syncing","Starting",true]:a.lastError?["attention","Needs attention"]:["connected","Up to date"];
+      const tone=!a.enabled?STATES.paused:sync?["syncing",sync.total?`Syncing ${sync.done} of ${sync.total}`:"Syncing",true]:first?["syncing","Starting",true]:a.lastError?(signInLost?STATES.signin:STATES.problem):a.mode==="sample"?STATES.sample:STATES.on;
       const linked=Number(c.linked||0);
-      const meta=[a.mode==="sample"?"Sample calendar (development)":a.googleEmail?esc(a.googleEmail):"",first?"making your calendars in Google":"",a.lastSyncAt?`${linked} ${linked===1?"event":"events"} in Google`:"",a.lastSyncAt&&c.in?`${esc(c.in)} ${Number(c.in)===1?"change":"changes"} from Google`:"",a.lastSyncAt&&!sync?`synced ${esc(ago(a.lastSyncAt))}`:""].filter(Boolean).join(" · ");
+      const facts=[first?"making your calendars in Google":"",a.lastSyncAt?`${linked} ${linked===1?"event":"events"} in Google`:"",a.lastSyncAt&&c.in?`${esc(c.in)} ${Number(c.in)===1?"change":"changes"} from Google`:"",a.lastSyncAt&&!sync?`synced ${esc(ago(a.lastSyncAt))}`:""].filter(Boolean).join(" · ");
       let alert=null;
       if(a.lastError)alert={tone:"error",html:`<span>${esc(a.lastError)}</span>`};
-      panel.set({status:tone,meta,progress:sync||null,alert,
-        actions:`${a.enabled?`<button type="button" class="ls-btn" data-gcal-sync${sync||first?" disabled":""}>Sync now</button><button type="button" class="ls-btn" data-gcal-pause>Pause</button>`:`<button type="button" class="ls-btn primary" data-gcal-resume>Resume</button>`}${a.mode==="google"&&signInLost?`<button type="button" class="ls-btn primary" data-gcal-reauth>Sign in again</button>`:""}<button type="button" class="ls-btn danger" data-gcal-remove>Disconnect</button>`});
+      // The facts sit in the Account row; a poll that does not redraw the body still brings them up to date.
+      accountFacts=facts||"Starting";const at=host.querySelector("[data-gcal-account] .cx-item-text p");if(at)at.innerHTML=accountFacts;
+      panel.set({status:tone,meta:"",progress:sync||null,alert,
+        actions:`${a.mode==="google"&&signInLost?`<button type="button" class="ls-btn primary" data-gcal-reauth>Sign in again</button>`:""}${a.enabled?`<button type="button" class="ls-btn" data-gcal-sync${sync||first?" disabled":""}>Sync now</button><button type="button" class="ls-btn" data-gcal-pause>Pause</button>`:`<button type="button" class="ls-btn primary" data-gcal-resume>Resume</button>`}<button type="button" class="ls-btn danger" data-gcal-remove>Disconnect</button>`});
     }
     function wireBack(account,patch){
       const box=host.querySelector("[data-gcal-back]");if(!box)return;
@@ -1341,14 +1404,16 @@
       const c=a?.counts||{},none=a?.lastSyncAt&&!a.syncing&&Number(c.linked||0)===0&&a.events!=="all"&&Number(c.elsewhere)>0&&state?.canSyncAll;
       // Until it is connected there is only the setup screen; what to send is chosen here afterwards.
       const linked=!!a&&a.status!=="authorizing";
-      if(linked)body.innerHTML=`<section class="cx-sec gcal-what">
-          <div class="gcal-row"><span class="gcal-label" id="gcal-send-label">Send</span><div class="gcal-field"><select data-gcal-events aria-labelledby="gcal-send-label"><option value="mine"${a?.events!=="all"?" selected":""}>Events I'm on</option>${state?.canSyncAll?`<option value="all"${a?.events==="all"?" selected":""}>Every event I can see</option>`:""}</select>${info("Events I'm on: events you're assigned to, directly or through a group you're in, and actions you planned. Every event I can see: the whole schedule you can see in FirstMate.")}</div></div>
-          ${none?`<p class="gcal-hint">You're on none of the events in this window. ${esc(c.elsewhere)} would go with Every event I can see.</p>`:""}
-          <div class="gcal-row"><span class="gcal-label" id="gcal-back-label">Go back</span><div class="gcal-field">${backPicker(pastDays())}${info("How far back events go to Google. Everything from then to a year ahead stays in step. Events that fall out of the window stay in Google as they were.")}<button type="button" class="ls-btn gcal-resync" data-gcal-resync${resync?"":" hidden"}><i class="fas fa-rotate" aria-hidden="true"></i>Resync</button></div></div>
-          ${state?.canEdit===false?`<p class="ls-meta">You can't change the schedule, so changes made in Google are undone and events added there stay in Google.</p>`:""}</section>
-        <section class="cx-sec"><div class="cx-sec-head"><h3>Calendars ${info("Each column is a calendar in your Google account, named after your company, which you can show, hide and colour there. Drag an event type to the calendar it belongs in, or to Not in Google to leave it out. Click a calendar's name to rename it.")}</h3></div><div data-gcal-board></div></section>
-        ${(a?.notices||[]).length?`<section class="cx-sec"><div class="cx-sec-head"><h3>Recent notes</h3></div>${a.notices.slice().reverse().map(n=>`<p class="ls-meta">${esc(ago(n.at))}: ${esc(n.message)}</p>`).join("")}</section>`:""}
-        ${a?.mode==="sample"?`<section class="cx-sec"><div class="cx-sec-head"><h3>Sample calendars ${info("These stand in for Google Calendar on this development server. Change or add an event here, then Sync now (or wait two minutes) and check the schedule.")}</h3><button type="button" class="ls-btn" data-gcal-add>Add an event</button></div>
+      if(linked)body.innerHTML=`${cxCard("Account",[cxItem({mark:cxAvatar(a.mode==="sample"?"S":a.googleEmail||"G"),title:a.mode==="sample"?"Sample calendar":a.googleEmail||"Google account",text:accountFacts,attrs:"data-gcal-account"})])}
+        ${cxCard("Events",[
+          cxItem({title:"Send",tip:"Events I'm on: events you're assigned to, directly or through a group you're in, and actions you planned. Every event I can see: the whole schedule you can see in FirstMate.",text:none?`You're on none of the events in this window. ${esc(c.elsewhere)} would go with Every event I can see.`:"",wide:true,
+            side:`<select data-gcal-events aria-label="Send"><option value="mine"${a?.events!=="all"?" selected":""}>Events I'm on</option>${state?.canSyncAll?`<option value="all"${a?.events==="all"?" selected":""}>Every event I can see</option>`:""}</select>`}),
+          cxItem({title:"Go back",tip:"How far back events go to Google. Everything from then to a year ahead stays in step. Events that fall out of the window stay in Google as they were.",wide:true,
+            side:`<button type="button" class="ls-btn gcal-resync" data-gcal-resync${resync?"":" hidden"}><i class="fas fa-rotate" aria-hidden="true"></i>Resync</button>${backPicker(pastDays())}`}),
+          state?.canEdit===false?cxItem({title:"Changes in Google",text:"You can't change the schedule, so changes made in Google are undone and events added there stay in Google."}):""])}
+        <section class="cx-card"><div class="cx-card-head"><h3>Calendars ${info("Each column is a calendar in your Google account, named after your company, which you can show, hide and colour there. Drag an event type to the calendar it belongs in, or to Not in Google to leave it out. Click a calendar's name to rename it.")}</h3></div><div data-gcal-board></div></section>
+        ${(a?.notices||[]).length?cxCard("Recent notes",a.notices.slice().reverse().map(n=>cxItem({title:n.message,text:esc(ago(n.at))}))):""}
+        ${a?.mode==="sample"?`<section class="cx-card"><div class="cx-card-head"><h3>Sample calendars ${info("These stand in for Google Calendar on this development server. Change or add an event here, then Sync now (or wait two minutes) and check the schedule.")}</h3><button type="button" class="ls-btn" data-gcal-add>Add an event</button></div>
             ${editing==="new"?sampleEditor():""}
             <div class="ls-items">${samples.length?samples.map(e=>`<div class="ls-item" data-gcal-sample-row="${esc(e.id)}"><div class="ls-item-main"><div class="ls-item-title"><strong>${esc(e.summary||"(no title)")}</strong>${e.extendedProperties?.private?.fm_event?pill("muted","From FirstMate"):pill("connected","Made in Google")}</div><p class="ls-meta">${esc(sampleCalendars.find(c=>c.id===e.calendarId)?.name||"")} · ${esc(when(e))}${e.location?` · ${esc(e.location)}`:""}</p>${userNotes(e.description)?`<p class="ls-meta">${esc(userNotes(e.description))}</p>`:""}${editing===e.id?sampleEditor():""}</div><div class="ls-item-actions"><button type="button" class="ls-btn" data-gcal-edit>Change</button><button type="button" class="ls-btn" data-gcal-delete>Delete</button></div></div>`).join(""):`<p class="ls-meta">Nothing yet. Events appear here after the first sync.</p>`}</div></section>`:""}`;
       if(linked)renderBoard();
@@ -1429,32 +1494,36 @@
       const s=a.settings,ref=a.reference||{},acc=ref.accounts||[],items=ref.items||[];
       const of=(...types)=>acc.filter(x=>types.includes(x.type));
       const branches=state.branches||[],places=s.branches==="location"?(ref.locations||[]):s.branches==="class"?(ref.classes||[]):[];
-      return `<form class="ls-fields" data-qb-setup style="display:grid;gap:10px">
-        <label>Send records dated on or after<input type="date" name="startDate" value="${esc(s.startDate)}"></label>
-        <p class="ls-meta" style="margin-top:-6px">Older records are usually in your books already, so they are left alone.</p>
-        <label>Projects<select name="projects"><option value="sub_customer"${s.projects==="sub_customer"?" selected":""}>Each project as a sub-customer of its customer</option><option value="none"${s.projects==="none"?" selected":""}>Bill the customer directly</option></select></label>
-        <label>Sales tax<select name="tax"><option value="line"${s.tax==="line"?" selected":""}>Our tax as its own line (QuickBooks totals match ours)</option><option value="quickbooks"${s.tax==="quickbooks"?" selected":""}>Mark lines taxable and let QuickBooks work out the tax</option></select></label>
-        <label>Payments entered in QuickBooks<select name="paymentsFromQuickBooks"><option value="record"${s.paymentsFromQuickBooks==="record"?" selected":""}>Record them here against the invoice</option><option value="show"${s.paymentsFromQuickBooks==="show"?" selected":""}>Only show the QuickBooks balance</option></select></label>
-        <label>Invoice lines go to item<select name="items.sales">${option(items,s.items.sales)}</select></label>
-        <label>Sales tax lines go to item<select name="items.tax">${option(items,s.items.tax,"None")}</select></label>
-        <label>Payments are deposited to<select name="accounts.deposit">${option(of("Other Current Asset","Bank"),s.accounts.deposit)}</select></label>
-        <label>Processor payouts arrive in<select name="accounts.bank">${option(of("Bank"),s.accounts.bank)}</select></label>
-        <label>Processing fees are recorded to<select name="accounts.fees">${option(of("Expense","Other Expense","Cost of Goods Sold"),s.accounts.fees)}</select></label>
-        <label>Refunds are paid from<select name="accounts.refunds">${option(of("Bank","Other Current Asset"),s.accounts.refunds)}</select></label>
-        ${branches.length>1?`<label>Branches<select name="branches"><option value="none"${s.branches==="none"?" selected":""}>Not tracked in QuickBooks</option><option value="location"${s.branches==="location"?" selected":""}>As QuickBooks locations</option><option value="class"${s.branches==="class"?" selected":""}>As QuickBooks classes</option></select></label>
-          ${s.branches!=="none"?branches.map(b=>`<label>${esc(b.name)}<select name="locations.${esc(b.id)}">${option(places,s.locations[b.id],"Not tracked")}</select></label>`).join(""):""}`:""}
-        <p class="ls-label" style="margin-top:6px">Job costs</p>
-        <details class="ic-more" style="margin-top:-6px"><summary>How job costs are sent</summary><p class="ls-meta">Every cost line goes on the project's sub-customer, so QuickBooks' job costing reports show what each job cost. Payroll and subcontractor bills and hours are not sent: pay reaches your books through the payroll exports.</p></details>
-        <label>Estimates are sent<select name="estimates.when"><option value="accepted"${s.estimates.when==="accepted"?" selected":""}>Once the customer accepts them</option><option value="sent"${s.estimates.when==="sent"?" selected":""}>Once sent, then marked accepted when signed</option></select></label>
-        <fieldset style="border:0;padding:0;margin:0"><legend class="ls-meta">Documents that are estimates</legend>${(state.documentTypes||[]).filter(t=>["proposal","change_order","contract","scope_of_work","generic"].includes(t.id)||s.estimates.documentTypes.includes(t.id)).map(t=>`<label class="ls-check"><input type="checkbox" data-qb-estimate-type value="${esc(t.id)}"${s.estimates.documentTypes.includes(t.id)?" checked":""}><span>${esc(t.label)}</span></label>`).join("")}</fieldset>
-        <label>Estimate lines go to item<select name="items.estimates">${option(items,s.items.estimates)}</select></label>
-        <label>Purchase orders are recorded to<select name="accounts.purchaseOrders">${option(of(...costs),s.accounts.purchaseOrders)}</select></label>
-        <label>Supplier bills and receipts are recorded to<select name="accounts.bills">${option(of(...costs),s.accounts.bills)}</select></label>
-        <label>Project expenses are recorded to<select name="accounts.expenses">${option(of(...costs),s.accounts.expenses)}</select></label>
-        <label>Project expenses are paid from<select name="accounts.expensesPaidFrom">${option(of("Bank","Credit Card"),s.accounts.expensesPaidFrom)}</select></label>
-        <fieldset style="border:0;padding:0;margin:4px 0"><legend class="ls-label">What to send</legend>${Object.keys(SENDS).map(k=>`<label class="ls-check"><input type="checkbox" name="send.${k}"${s.send[k]?" checked":""}><span>${esc(SENDS[k])}</span></label>`).join("")}</fieldset>
-        <p class="ls-meta">Lists come from your company (refreshed ${esc(ago(a.referenceAt))}). <button type="button" class="ls-btn quiet" data-qb-reference>Refresh lists</button></p>
-        <div class="ls-actions"><button type="submit" class="ls-btn">Save</button>${a.enabled?"":`<button type="button" class="ls-btn primary" data-qb-start>Save and start sending</button>`}</div></form>`;
+      const pick=(name,title,html,text="")=>cxItem({title,text,wide:true,side:`<select name="${name}" aria-label="${esc(title)}">${html}</select>`});
+      const oneOf=(value,list)=>list.map(([v,l])=>`<option value="${v}"${v===value?" selected":""}>${esc(l)}</option>`).join("");
+      const types=(state.documentTypes||[]).filter(t=>["proposal","change_order","contract","scope_of_work","generic"].includes(t.id)||s.estimates.documentTypes.includes(t.id));
+      return `<form data-qb-setup>
+        ${cxCard("What to send",Object.keys(SENDS).map(k=>cxItem({title:SENDS[k],side:cxSwitch(`name="send.${k}"`,s.send[k],SENDS[k])})))}
+        ${cxCard("How records are kept",[
+          cxItem({title:"Start from",text:"Older records are usually in your books already, so they're left alone",wide:true,side:`<input type="date" name="startDate" aria-label="Send records dated on or after" value="${esc(s.startDate)}">`}),
+          pick("projects","Projects",oneOf(s.projects,[["sub_customer","A sub-customer of the customer"],["none","Bill the customer directly"]])),
+          pick("tax","Sales tax",oneOf(s.tax,[["line","Our tax, as its own line"],["quickbooks","Let QuickBooks work it out"]]),"Our tax keeps QuickBooks totals the same as ours"),
+          pick("paymentsFromQuickBooks","Payments entered in QuickBooks",oneOf(s.paymentsFromQuickBooks,[["record","Record them here too"],["show","Only show the balance"]])),
+          branches.length>1?pick("branches","Branches",oneOf(s.branches,[["none","Not tracked"],["location","QuickBooks locations"],["class","QuickBooks classes"]])):"",
+          ...(branches.length>1&&s.branches!=="none"?branches.map(b=>pick(`locations.${esc(b.id)}`,b.name,option(places,s.locations[b.id],"Not tracked"))):[])])}
+        ${cxCard("Invoices and payments",[
+          pick("items.sales","Invoice lines",option(items,s.items.sales)),
+          pick("items.tax","Sales tax lines",option(items,s.items.tax,"None")),
+          pick("accounts.deposit","Payments are deposited to",option(of("Other Current Asset","Bank"),s.accounts.deposit)),
+          pick("accounts.bank","Card payouts arrive in",option(of("Bank"),s.accounts.bank)),
+          pick("accounts.fees","Processing fees",option(of("Expense","Other Expense","Cost of Goods Sold"),s.accounts.fees)),
+          pick("accounts.refunds","Refunds are paid from",option(of("Bank","Other Current Asset"),s.accounts.refunds))],
+          {tip:"The items and accounts in your QuickBooks company that each kind of record is kept under.",action:`<button type="button" class="ls-btn quiet" data-qb-reference data-fm-tooltip="Read your items and accounts from QuickBooks again. Last read ${esc(cxWhen(a.referenceAt))}.">Refresh lists</button>`})}
+        ${cxCard("Job costs",[
+          pick("estimates.when","Estimates are sent",oneOf(s.estimates.when,[["accepted","Once accepted"],["sent","Once sent"]])),
+          types.length?cxItem({title:"Documents that are estimates",wide:true,side:`<div class="cx-checks">${types.map(t=>`<label class="ls-check"><input type="checkbox" data-qb-estimate-type value="${esc(t.id)}"${s.estimates.documentTypes.includes(t.id)?" checked":""}><span>${esc(t.label)}</span></label>`).join("")}</div>`}):"",
+          pick("items.estimates","Estimate lines",option(items,s.items.estimates)),
+          pick("accounts.purchaseOrders","Purchase orders",option(of(...costs),s.accounts.purchaseOrders)),
+          pick("accounts.bills","Supplier bills and receipts",option(of(...costs),s.accounts.bills)),
+          pick("accounts.expenses","Project expenses",option(of(...costs),s.accounts.expenses)),
+          pick("accounts.expensesPaidFrom","Project expenses are paid from",option(of("Bank","Credit Card"),s.accounts.expensesPaidFrom))],
+          {tip:"Every cost line goes on the project's sub-customer, so QuickBooks' job costing reports show what each job cost. Payroll and subcontractor bills and hours are not sent: pay reaches your books through the payroll exports."})}
+        <div class="cx-save">${a.enabled?`<button type="button" class="ls-btn" data-qb-toggle>Cancel</button><button type="submit" class="ls-btn primary">Save</button>`:`<button type="submit" class="ls-btn">Save</button><button type="button" class="ls-btn primary" data-qb-start>Save and start sending</button>`}</div></form>`;
     };
     const readSetup=form=>{
       const out={accounts:{},items:{},locations:{},send:{},estimates:{}};
@@ -1470,24 +1539,25 @@
       if(!a||a.status==="authorizing"){
         panel.setup("quickbooks",{ready:configured,connect:a?"data-qb-reauth":"data-qb-connect",more:!a&&state?.samplesAllowed?[["data-qb-sample","Try a sample company"]]:[]});
       }else{
-        const tone=a.status==="error"?["attention","Needs attention"]:!a.enabled?["off","Not sending yet"]:a.lastError?["attention","Needs attention"]:["connected","Sending"];
-        const failed=records.filter(r=>r.state==="failed"),warned=records.filter(r=>r.warning);
+        const key=a.status==="error"?"problem":!a.enabled?(a.status==="setup"?"setup":"paused"):a.lastError?"problem":a.mode==="sample"?"sample":"on";
+        const failed=records.filter(r=>r.state==="failed"),warned=records.filter(r=>r.warning&&r.state!=="failed");
         const showSetup=openSetup||!a.enabled;
         const signInLost=/sign-in|reconnect|authoriz/i.test(a.lastError||"");
         const notes=[a.lastError?`<span>${esc(a.lastError)}</span>`:"",(a.problems||[]).length&&!a.enabled?`<span>${esc(a.problems[0])}</span>`:"",...(a.waitingOn||[]).map(w=>`<span>${esc(SENDS[w.kind]||w.kind)} wait: ${esc(w.message)}</span>`)].filter(Boolean);
-        panel.set({status:tone,progress:null,
-          meta:[`${esc(a.companyName||"QuickBooks company")}${a.mode==="sample"?" (sample company)":a.environment==="sandbox"?" (Intuit sandbox)":""}`,counted(a.counts)||"Nothing sent yet",`checked ${esc(ago(a.lastSyncAt))}`].join(" · "),
+        panel.set({status:signInLost?STATES.signin:STATES[key],progress:null,meta:"",
           alert:notes.length?{tone:a.lastError?"error":"attention",html:notes.join("")}:null,
-          actions:`${a.enabled?`<button type="button" class="ls-btn" data-qb-sync>Send now</button><button type="button" class="ls-btn" data-qb-pause>Pause</button>`:""}${a.mode==="quickbooks"&&signInLost?`<button type="button" class="ls-btn primary" data-qb-reauth>Sign in again</button>`:""}<button type="button" class="ls-btn danger" data-qb-remove>Disconnect</button>`});
-        body.innerHTML=`
-        ${a.status==="authorizing"?"":`<div class="ls-section"><div class="ls-section-head"><p class="ls-label">Setup</p>${a.enabled?`<button type="button" class="ls-btn quiet" data-qb-toggle>${showSetup?"Hide":"Change setup"}</button>`:""}</div>${showSetup?setupForm(a):""}</div>
-        <div class="ls-section"><div class="ls-section-head"><p class="ls-label">Customers already in QuickBooks</p><button type="button" class="ls-btn" data-qb-matches>${matches?"Reload":"Match customers"}</button></div>
-          <p class="ls-meta">${a.matchedAt?`Matched ${esc(ago(a.matchedAt))}. `:""}Pair them with your contacts so nothing is entered twice.</p>
-          ${matches?`<form data-qb-match-form><div class="ls-items">${matches.customers.length?matches.customers.map((m,i)=>`<label class="ls-item" style="cursor:pointer"><div class="ls-item-main"><div class="ls-item-title">${m.contact&&!m.linked?`<input type="checkbox" data-qb-pair="${i}" checked style="width:18px;height:18px;margin:0 6px 0 0;flex:none">`:""}<strong>${esc(m.quickbooks.name)}</strong>${m.linked?pill("connected","Matched"):m.contact?pill("muted",`Same ${m.reason}`):pill("off","No contact found")}</div><p class="ls-meta">${esc(m.quickbooks.email||m.quickbooks.phone||"")}${m.contact?` → ${esc(m.contact.name)}${m.contact.email?` (${esc(m.contact.email)})`:""}`:""}</p></div></label>`).join(""):`<p class="ls-meta">QuickBooks has no customers yet.</p>`}</div>
-            ${matches.customers.some(m=>m.contact&&!m.linked)?`<div class="ls-actions" style="margin-top:10px"><button type="submit" class="ls-btn primary">Match the checked customers</button></div>`:""}</form>`:""}</div>
-        <div class="ls-section"><p class="ls-label">Needs attention</p>${failed.length||warned.length?`<div class="ls-items">${[...failed,...warned.filter(w=>w.state!=="failed")].map(r=>`<div class="ls-item"><div class="ls-item-main"><div class="ls-item-title"><strong>${esc(NOUN[r.kind]||r.kind)} ${esc(r.id)}</strong>${r.state==="failed"?pill("attention","Not sent"):pill("muted","Check")}</div><p class="ls-${r.state==="failed"?"error":"meta"}">${esc(r.error||r.warning)}</p>${r.retryAt?`<p class="ls-meta">Tried again ${esc(new Date(r.retryAt).toLocaleString())} on its own.</p>`:""}</div>${r.state==="failed"?`<div class="ls-item-actions"><button type="button" class="ls-btn" data-qb-retry="${esc(r.kind)}:${esc(r.id)}">Try again now</button></div>`:""}</div>`).join("")}</div>`:`<p class="ls-meta">Nothing. Every record that should be in QuickBooks is there.</p>`}</div>
-        ${a.mode==="sample"?`<div class="ls-section"><div class="ls-section-head"><p class="ls-label">The sample company's books</p><button type="button" class="ls-btn" data-qb-books>${books?"Reload":"Show"}</button></div><p class="ls-meta">This stands in for QuickBooks on this development server.</p>
-          ${books?Object.entries(books).map(([entity,rows])=>`<p class="ls-label" style="margin-top:10px">${esc(entity)} (${rows.length})</p>${rows.slice(-12).map(r=>`<p class="ls-meta">#${esc(r.Id)} ${esc(r.DisplayName||r.DocNumber||r.PrivateNote||"")}${r.TotalAmt!=null?` · ${esc(Number(r.TotalAmt).toFixed(2))}`:""}${r.Balance!=null&&entity==="Invoice"?` · balance ${esc(Number(r.Balance).toFixed(2))}`:""}${r.Job?" · sub-customer":""}${r.TxnStatus?` · ${esc(r.TxnStatus)}`:""}${r.Line?.some(l=>l.LinkedTxn?.some(t=>t.TxnType==="PurchaseOrder"))?" · against a purchase order":""}</p>`).join("")}`).join(""):""}</div>`:""}`}`;
+          actions:`${a.mode==="quickbooks"&&signInLost?`<button type="button" class="ls-btn primary" data-qb-reauth>Sign in again</button>`:""}${a.enabled?`<button type="button" class="ls-btn" data-qb-sync>Send now</button><button type="button" class="ls-btn" data-qb-pause>Pause</button>`:""}<button type="button" class="ls-btn danger" data-qb-remove>Disconnect</button>`});
+        const attention=[...failed,...warned].map(r=>cxItem({title:`${NOUN[r.kind]||r.kind} ${r.id}`,text:`${esc(r.error||r.warning)}${r.retryAt?` Tried again ${esc(new Date(r.retryAt).toLocaleString())} on its own.`:""}`,side:r.state==="failed"?`<button type="button" class="ls-btn" data-qb-retry="${esc(r.kind)}:${esc(r.id)}">Try again</button>`:pill("muted","Check")}));
+        body.innerHTML=cxCard("Account",[cxItem({mark:cxAvatar(a.companyName||"Q"),title:a.companyName||"QuickBooks company",text:`${a.mode==="sample"?"Sample company · ":a.environment==="sandbox"?"Intuit sandbox · ":""}${counted(a.counts)||"Nothing sent yet"} ${a.lastSyncAt?` · checked ${esc(cxWhen(a.lastSyncAt))}`:""}`}),
+            cxItem({title:"Customers already in QuickBooks",text:`Match them to your contacts so nothing is entered twice${a.matchedAt?` · matched ${esc(cxWhen(a.matchedAt))}`:""}`,side:`<button type="button" class="ls-btn" data-qb-matches>${matches?"Reload":"Match"}</button>`}),
+            a.enabled&&!showSetup?cxItem({title:"What's sent and where it goes",text:esc(Object.keys(SENDS).filter(k=>a.settings.send[k]).map(k=>SENDS[k].replace(/ \(.*/,"")).join(", ")||"Nothing"),side:`<button type="button" class="ls-btn" data-qb-toggle>Change</button>`}):""])
+          +(matches?`<form data-qb-match-form>${cxCard("Match customers",matches.customers.length?matches.customers.map((m,i)=>cxItem({title:m.quickbooks.name,text:`${esc(m.quickbooks.email||m.quickbooks.phone||"")}${m.contact?` → ${esc(m.contact.name)}${m.contact.email?` (${esc(m.contact.email)})`:""}`:""}`,
+              side:`${m.linked?pill("connected","Matched"):m.contact?pill("muted",`Same ${m.reason}`):pill("off","No contact found")}${m.contact&&!m.linked?`<input type="checkbox" data-qb-pair="${i}" aria-label="Match ${esc(m.quickbooks.name)}" checked style="width:18px;height:18px;margin:0;min-width:0">`:""}`})):[cxItem({title:"QuickBooks has no customers yet"})])}
+            ${matches.customers.some(m=>m.contact&&!m.linked)?`<div class="cx-save"><button type="submit" class="ls-btn primary">Match the checked customers</button></div>`:""}</form>`:"")
+          +cxCard("Needs attention",attention)
+          +(showSetup?setupForm(a):"")
+          +(a.mode==="sample"?cxCard("Sample books",[cxItem({title:"The sample company's books",text:"Stands in for QuickBooks on this development server",side:`<button type="button" class="ls-btn" data-qb-books>${books?"Reload":"Show"}</button>`}),
+            ...(books?Object.entries(books).map(([entity,rows])=>cxItem({title:`${entity} (${rows.length})`,text:rows.slice(-12).map(r=>`#${esc(r.Id)} ${esc(r.DisplayName||r.DocNumber||r.PrivateNote||"")}${r.TotalAmt!=null?` · ${esc(Number(r.TotalAmt).toFixed(2))}`:""}${r.Balance!=null&&entity==="Invoice"?` · balance ${esc(Number(r.Balance).toFixed(2))}`:""}${r.Job?" · sub-customer":""}${r.TxnStatus?` · ${esc(r.TxnStatus)}`:""}${r.Line?.some(l=>l.LinkedTxn?.some(t=>t.TxnType==="PurchaseOrder"))?" · against a purchase order":""}`).join("<br>")})):[])]):"");
       }
       const patch=b=>quickbooksCall(orgId,"PATCH","",b);
       host.querySelector("[data-qb-connect]")?.addEventListener("click",e=>act(e.currentTarget,"Opening QuickBooks…",async()=>{const r=await quickbooksCall(orgId,"POST","",{mode:"quickbooks"});await load();if(r.authorizeUrl)openIntuit(r.authorizeUrl);}));
@@ -1495,12 +1565,12 @@
       host.querySelector("[data-qb-reauth]")?.addEventListener("click",e=>act(e.currentTarget,"Opening QuickBooks…",async()=>{openIntuit((await quickbooksCall(orgId,"POST","/authorize",{})).url);}));
       host.querySelector("[data-qb-sync]")?.addEventListener("click",e=>act(e.currentTarget,"Sending…",async()=>{await quickbooksCall(orgId,"POST","/sync",{});await load();}));
       host.querySelector("[data-qb-pause]")?.addEventListener("click",e=>act(e.currentTarget,"Pausing…",async()=>{await patch({enabled:false});await load();}));
-      host.querySelector("[data-qb-toggle]")?.addEventListener("click",()=>{openSetup=!openSetup;render();});
+      host.querySelectorAll("[data-qb-toggle]").forEach(b=>b.addEventListener("click",()=>{openSetup=!openSetup;render();}));
       host.querySelector("[data-qb-reference]")?.addEventListener("click",e=>act(e.currentTarget,"Refreshing…",async()=>{await quickbooksCall(orgId,"POST","/reference",{});await load();}));
       const form=host.querySelector("[data-qb-setup]");
       if(form){
         form.querySelector("[name=branches]")?.addEventListener("change",()=>act(null,"",async()=>{await patch({settings:{branches:form.elements.branches.value}});await load();}));
-        form.onsubmit=ev=>{ev.preventDefault();act(form.querySelector("[type=submit]"),"Saving…",async()=>{await patch({settings:readSetup(form)});await load();status("Saved.");});};
+        form.onsubmit=ev=>{ev.preventDefault();act(form.querySelector("[type=submit]"),"Saving…",async()=>{await patch({settings:readSetup(form)});openSetup=false;await load();status(SAVED);});};
         form.querySelector("[data-qb-start]")?.addEventListener("click",e=>act(e.currentTarget,"Starting…",async()=>{await patch({settings:readSetup(form),enabled:true});openSetup=false;await quickbooksCall(orgId,"POST","/sync",{});await load();status("Sending to QuickBooks. Records appear there within a few minutes.");}));
       }
       host.querySelector("[data-qb-matches]")?.addEventListener("click",e=>act(e.currentTarget,"Reading QuickBooks…",async()=>{matches=await quickbooksCall(orgId,"GET","/matches");render();}));
@@ -1538,65 +1608,75 @@
     const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.message||"Could not complete this request.");return result;
   }
   const openMeta=(url,name)=>{const w=window.open(url,name,"width=600,height=720");if(!w)location.assign(url);};
-  // `as` is the service that was opened: facebook, instagram and facebook_lead_ads are one Facebook sign-in, each showing
-  // its own part of it; threads is a sign-in of its own.
-  function mountMeta(host,{orgId,as="facebook"}){
-    const threads=as==="threads",leadAds=as==="facebook_lead_ads",service=SETUP[as];
-    const panel=connectionPanel(host,{mark:serviceMark(leadAds?"facebook":as),title:service.name,about:threads
-      ?"FirstMate posts to your company's Threads profile when you share or schedule a post: text, photos and a video. It never posts anything you did not share or schedule."
-      :"Facebook, Instagram and Facebook Lead Ads use one Facebook sign-in and one company Page. FirstMate posts to the Page and to the Instagram professional account linked to it when you share or schedule a post, and can bring the Page's lead form submissions in as leads."});
+  // Facebook, Instagram, Facebook Lead Ads and Threads are one connection, "Facebook & Instagram"
+  // (integrations/meta/): one Facebook sign-in and one company Page carry the first three; Threads is a second sign-in
+  // on the same screen. Every way in (the list, Lead import, an assistant) opens this screen.
+  const metaLive=x=>x&&!["authorizing","disconnected"].includes(x.status)?x:null;
+  /** The whole connection's state and one line on what it is connected to, for its row and its header. */
+  function metaSummary(state){
+    const a=metaLive(state?.account),t=metaLive(state?.threads);
+    const key=!a&&!t?"off":[a,t].some(x=>x?.status==="reconnect")?"signin":a?.status==="choose_page"?"setup":a?.lastError||t?.lastError?"problem":"on";
+    return{a,t,key,detail:[a?.pageName,a?.instagramUsername?`@${a.instagramUsername}`:"",t?`Threads${t.username?` @${t.username}`:""}`:""].filter(Boolean).join(" · ")};
+  }
+  function mountMeta(host,{orgId,leadAds=false}){
+    const panel=connectionPanel(host,{mark:serviceMark("meta"),title:SETUP.meta.name,about:"One Facebook sign-in and one company Page. FirstMate posts to the Page and to the Instagram professional account linked to it when you share or schedule a post, and can bring the Page's lead form submissions in as leads. It never posts anything you did not share or schedule."});
     const body=panel.body,note=(m,e)=>panel.note(m,e);
     let state=null,disposed=false,choosing=false;
     const act=async(button,label,work)=>{const done=busyButton(button,label);note("");try{await work();}catch(error){note(error.message,true);}finally{done();}};
-    const confirmAsk=(message,title,okLabel)=>window.PlatformUI?.confirm?window.PlatformUI.confirm(message,{title,okLabel}):Promise.resolve(window.confirm(message));
     const changed=()=>window.dispatchEvent(new CustomEvent("fm:connection-updated",{detail:{connection:"meta"}}));
-    const renderThreads=()=>{
-      const t=state?.threads,configured=!!state?.configured?.threads;
-      if(!t||t.status==="authorizing"){panel.setup("threads",{ready:configured,connect:"data-meta-threads-connect"});return;}
-      const tone=t.status==="connected"?["connected","Posting"]:["attention","Reconnect"];
-      panel.set({status:tone,progress:null,meta:t.username?`Posting as @${esc(t.username)}`:"Threads profile",
-        alert:t.lastError?{tone:"error",html:`<span>${esc(t.lastError)}</span>`}:null,
-        actions:`${t.status!=="connected"?`<button type="button" class="ls-btn primary" data-meta-threads-connect>Sign in again</button>`:""}<button type="button" class="ls-btn danger" data-meta-threads-remove>Disconnect</button>`});
-      body.innerHTML="";
-    };
-    const pageChooser=a=>`<form class="ls-fields" data-meta-pages style="display:grid;gap:8px">${a.pages.length?a.pages.map(p=>`<label class="ls-check"><input type="radio" name="page" value="${esc(p.id)}"${p.id===(a.pageId||a.pages[0].id)?" checked":""}><span><strong>${esc(p.name)}</strong>${p.instagram?` · Instagram @${esc(p.instagram.username)}`:" · no Instagram account linked"}</span></label>`).join(""):`<p class="ls-meta">You didn't allow FirstMate to use any Page. Sign in again and choose your company Page.</p>`}
-      ${a.pages.length?`<div class="ls-actions"><button type="submit" class="ls-btn primary">${leadAds?"Import from this Page":"Post as this Page"}</button>${a.pageId?`<button type="button" class="ls-btn quiet" data-meta-cancel>Cancel</button>`:""}</div>`:""}</form>`;
-    const renderMeta=()=>{
-      const a=state?.account,configured=!!state?.configured?.meta;
-      if(!a||a.status==="authorizing"){panel.setup(as,{ready:configured,connect:"data-meta-connect"});return;}
-      const on=a.status==="connected",noInstagram=as==="instagram"&&!a.instagramUsername;
-      const tone=a.status==="reconnect"?["attention","Reconnect"]:!on?["attention","Choose a Page"]:noInstagram?["attention","No Instagram account"]:leadAds?(a.leads?["connected","Importing"]:["off","Paused"]):["connected","Posting"];
-      const meta=!on?"":as==="instagram"?(a.instagramUsername?`@${esc(a.instagramUsername)} · linked to ${esc(a.pageName)}`:esc(a.pageName)):esc(a.pageName);
-      panel.set({status:tone,progress:null,meta,
-        alert:a.lastError?{tone:"error",html:`<span>${esc(a.lastError)}</span>`}:null,
-        actions:`${a.status==="reconnect"||on&&noInstagram?`<button type="button" class="ls-btn primary" data-meta-reauth>Sign in again</button>`:""}${on&&a.pages.length>1&&!choosing?`<button type="button" class="ls-btn" data-meta-change>Change Page</button>`:""}<button type="button" class="ls-btn danger" data-meta-remove>Disconnect</button>`});
-      const pick=a.status==="choose_page"||choosing;
-      body.innerHTML=`${pick?`<section class="cx-sec"><div class="cx-sec-head"><h3>Your company Page</h3></div>${pageChooser(a)}</section>`:""}
-        ${on&&!pick&&!leadAds?`<section class="cx-sec"><div class="cx-sec-head"><h3>Instagram</h3></div><p class="ls-meta">${a.instagramUsername?`Posts you share to Instagram go to @${esc(a.instagramUsername)}.`:`${esc(a.pageName)} has no Instagram professional account linked. Link one in the Page's settings on Facebook, then sign in again here.`}</p></section>`:""}
-        ${on&&!pick&&as!=="instagram"?`<section class="cx-sec"><div class="cx-sec-head"><h3>Lead forms</h3></div><label class="ls-check"><input type="checkbox" role="switch" data-meta-leads${a.leads?" checked":""}><span>Bring ${esc(a.pageName)}'s lead form submissions in as leads</span></label></section>`:""}`;
+    const leadsOffered=()=>{const flags=window.PlatformAPI?.appFlags;return !flags?.has||flags.has("platform","lead_import");};
+    const draw=()=>{
+      const {a,t,key}=metaSummary(state),ready=!!state?.configured?.meta,threadsReady=!!state?.configured?.threads;
+      if(key==="off"){
+        panel.setup("meta",{ready,connect:"data-meta-connect",error:state?.account?.lastError||state?.threads?.lastError||"",more:threadsReady?[["data-meta-threads-connect","Connect Threads only"]]:[]});
+        return;
+      }
+      if(a&&(a.status==="choose_page"||choosing)){
+        panel.choose({title:"Choose your company Page",button:"Use this Page",selected:a.pageId?[a.pageId]:[],
+          options:a.pages.map(p=>({id:p.id,name:p.name,detail:p.instagram?`Instagram @${p.instagram.username}`:"No Instagram account linked"})),
+          empty:"Facebook didn't share any Page with FirstMate. Sign in again and allow your company Page.",
+          more:[["data-meta-reauth",a.pages.length?"My Page isn't listed":"Sign in again"],a.pageId&&choosing?["data-meta-cancel","Cancel"]:["data-meta-remove","Disconnect"]],
+          onChoose:([pageId],button)=>act(button,"Saving…",async()=>{await metaCall(orgId,"PATCH","",{pageId,...(leadAds?{leads:true}:{}),expectedRevision:state.account.revision});choosing=false;await load();changed();})});
+        return;
+      }
+      const live=a?.status==="reconnect"?badge("off","Paused"):cxOn();
+      const error=a?.lastError||t?.lastError||"",page=esc(a?.pageName||"");
+      panel.set({status:STATES[key],progress:null,meta:"",alert:error?{tone:"error",html:`<span>${esc(error)}</span>`}:null,
+        actions:`${a?.status==="reconnect"?`<button type="button" class="ls-btn primary" data-meta-reauth>Sign in again</button>`:""}<button type="button" class="ls-btn danger" data-meta-remove>Disconnect</button>`});
+      body.innerHTML=cxCard("Account",[a?cxItem({mark:cxAvatar(a.pageName),title:a.pageName||"Facebook Page",text:"Your company Page",side:`<button type="button" class="ls-btn" data-meta-change>Change</button>`})
+          :cxItem({mark:serviceMark("facebook"),title:"Facebook Page",text:"Not connected",side:`<button type="button" class="ls-btn" data-meta-connect${ready?"":" disabled"}>Connect</button>`})])
+        +cxCard("What it does",[
+          a&&cxItem({mark:serviceMark("facebook"),title:"Facebook posts",text:`Posts you share go to ${page}`,side:live}),
+          a&&(a.instagramUsername?cxItem({mark:serviceMark("instagram"),title:"Instagram posts",text:`Posts you share go to @${esc(a.instagramUsername)}`,side:live})
+            :cxItem({mark:serviceMark("instagram"),title:"Instagram posts",text:`No Instagram professional account is linked to ${page}. Link one in the Page's settings on Facebook, then check again.`,side:`<button type="button" class="ls-btn" data-meta-reauth>Check again</button>`})),
+          a&&(leadsOffered()||a.leads)&&cxItem({mark:serviceMark("inbox"),title:"Lead forms",text:"New Facebook and Instagram form submissions come in as leads",side:cxSwitch("data-meta-leads",a.leads,"Bring lead form submissions in as leads",a.status==="reconnect")}),
+          t?cxItem({mark:serviceMark("threads"),title:"Threads posts",text:t.status==="reconnect"?"Sign in again to keep posting":t.username?`Posts you share go to @${esc(t.username)}`:"Posts you share go to your profile",
+              side:`<button type="button" class="ls-btn quiet" data-meta-threads-remove>Disconnect</button>${t.status==="reconnect"?`<button type="button" class="ls-btn" data-meta-threads-connect>Sign in again</button>`:cxOn()}`})
+            :threadsReady&&cxItem({mark:serviceMark("threads"),title:"Threads posts",text:"Threads has its own sign-in",side:`<button type="button" class="ls-btn" data-meta-threads-connect>Connect</button>`}),
+        ]);
     };
     const render=()=>{
       if(disposed||!host.isConnected)return;
-      threads?renderThreads():renderMeta();
-      const q=sel=>host.querySelector(sel);
-      q("[data-meta-connect]")?.addEventListener("click",e=>act(e.currentTarget,"Opening Facebook…",async()=>{const r=await metaCall(orgId,"POST","",{});await load();if(r.authorizeUrl)openMeta(r.authorizeUrl,"fm-meta");}));
-      q("[data-meta-reauth]")?.addEventListener("click",e=>act(e.currentTarget,"Opening Facebook…",async()=>{openMeta((await metaCall(orgId,"POST","/authorize",{})).url,"fm-meta");}));
-      q("[data-meta-change]")?.addEventListener("click",()=>{choosing=true;render();});
-      q("[data-meta-cancel]")?.addEventListener("click",()=>{choosing=false;render();});
-      const form=q("[data-meta-pages]");
-      if(form)form.onsubmit=ev=>{ev.preventDefault();const pageId=form.querySelector("[name=page]:checked")?.value;if(!pageId){note("Choose a Page.",true);return;}
-        act(form.querySelector("[type=submit]"),"Saving…",async()=>{await metaCall(orgId,"PATCH","",{pageId,...(leadAds?{leads:true}:{}),expectedRevision:state.account.revision});choosing=false;await load();changed();note(leadAds?"Saved. New submissions come in as leads.":"Saved. FirstMate posts as this Page.");});};
-      q("[data-meta-leads]")?.addEventListener("change",e=>act(null,"",async()=>{try{await metaCall(orgId,"PATCH","",{leads:e.target.checked,expectedRevision:state.account.revision});}finally{await load();changed();}}));
-      q("[data-meta-remove]")?.addEventListener("click",e=>act(e.currentTarget,"Disconnecting…",async()=>{
-        if(!await confirmAsk("Stop posting to Facebook and Instagram, and stop importing lead forms? Posts already published stay on Facebook and Instagram.","Disconnect Facebook","Disconnect"))return;
-        await metaCall(orgId,"DELETE","");choosing=false;await load();changed();}));
-      q("[data-meta-threads-connect]")?.addEventListener("click",e=>act(e.currentTarget,"Opening Threads…",async()=>{const r=await metaCall(orgId,"POST","/threads",{});await load();if(r.authorizeUrl)openMeta(r.authorizeUrl,"fm-threads");}));
-      q("[data-meta-threads-remove]")?.addEventListener("click",e=>act(e.currentTarget,"Disconnecting…",async()=>{
-        if(!await confirmAsk("Stop posting to Threads? Posts already published stay on Threads.","Disconnect Threads","Disconnect"))return;
-        await metaCall(orgId,"DELETE","/threads");await load();}));
+      draw();
+      const on=(sel,work)=>host.querySelectorAll(sel).forEach(b=>b.addEventListener("click",work));
+      on("[data-meta-connect]",e=>act(e.currentTarget,"Opening Facebook…",async()=>{const r=await metaCall(orgId,"POST","",{});await load();if(r.authorizeUrl)openMeta(r.authorizeUrl,"fm-meta");}));
+      on("[data-meta-reauth]",e=>act(e.currentTarget,"Opening Facebook…",async()=>{openMeta((await metaCall(orgId,"POST","/authorize",{})).url,"fm-meta");}));
+      on("[data-meta-change]",()=>{choosing=true;note("");render();});
+      on("[data-meta-cancel]",()=>{choosing=false;note("");render();});
+      host.querySelector("[data-meta-leads]")?.addEventListener("change",e=>act(null,"",async()=>{try{await metaCall(orgId,"PATCH","",{leads:e.target.checked,expectedRevision:state.account.revision});}finally{await load();changed();}}));
+      on("[data-meta-remove]",e=>act(e.currentTarget,"Disconnecting…",async()=>{
+        const {a,t}=metaSummary(state);
+        if(!await cxConfirm(`FirstMate stops posting to ${[a?"Facebook and Instagram":"",t?"Threads":""].filter(Boolean).join(" and ")}${a?", and lead form submissions stop coming in":""}. Posts already published stay where they are.`,`Disconnect ${SETUP.meta.name}`))return;
+        if(a)await metaCall(orgId,"DELETE","");
+        if(t)await metaCall(orgId,"DELETE","/threads");
+        choosing=false;await load();changed();}));
+      on("[data-meta-threads-connect]",e=>act(e.currentTarget,"Opening Threads…",async()=>{const r=await metaCall(orgId,"POST","/threads",{});await load();if(r.authorizeUrl)openMeta(r.authorizeUrl,"fm-threads");}));
+      on("[data-meta-threads-remove]",e=>act(e.currentTarget,"Disconnecting…",async()=>{
+        if(!await cxConfirm("FirstMate stops posting to Threads. Posts already published stay there.","Disconnect Threads"))return;
+        await metaCall(orgId,"DELETE","/threads");await load();changed();}));
     };
     async function load(){try{state=await metaCall(orgId,"GET","");}catch(error){state=state||{configured:{}};note(error.message,true);}render();}
-    const onMessage=e=>{if(e.origin===location.origin&&/^fm-app-(meta|threads)-/.test(String(e.data?.type||"")))load().then(changed);};
+    const onMessage=e=>{if(e.origin===location.origin&&/^fm-app-(meta|threads)-/.test(String(e.data?.type||""))){choosing=false;load().then(changed);}};
     window.addEventListener("message",onMessage);
     body.innerHTML='<p class="ls-meta">Loading…</p>';load();
     return {destroy(){disposed=true;window.removeEventListener("message",onMessage);},refresh:load};
@@ -1607,11 +1687,12 @@
   /** The state of a Google Ads connection in a word or two, for its row in Connections and its panel header. */
   function adsState(c){
     const forms=c?.forms||{};
-    if(!c||adsUnstarted(c))return{tone:"off",label:"Not connected"};
-    if(c.lastError||forms.lastError)return{tone:"attention",label:"Needs attention"};
-    if(c.status==="choose_accounts"&&!forms.enabled)return{tone:"attention",label:"Choose Ads accounts"};
-    if(c.lsaEnabled||forms.enabled)return{tone:c.mode==="sample"?"sample":"connected",label:c.mode==="sample"?"Sample on":"Importing"};
-    return{tone:"off",label:"Paused"};
+    const as=key=>({key,tone:STATES[key][0],label:STATES[key][1]});
+    if(!c||adsUnstarted(c))return as("off");
+    if(c.lastError||forms.lastError)return as(/sign-in|sign in/i.test(c.lastError||"")?"signin":"problem");
+    if(c.mode!=="sample"&&c.signedIn&&!(c.accounts||[]).length&&!forms.enabled)return as("setup");
+    if(c.lsaEnabled||forms.enabled)return as(c.mode==="sample"?"sample":"on");
+    return as("paused");
   }
   function adsFacts(c){
     if(!c)return SERVICES.google_ads.description;
@@ -1623,49 +1704,46 @@
     const panel=connectionPanel(host,{mark:serviceMark("ads"),title:"Google Ads",
       about:"Leads from your Google ads come straight into your pipeline. Local Services leads (calls, messages and bookings, with call recordings) are read from the Ads accounts you choose after signing in with Google. Lead form submissions are sent by Google to a FirstMate address with a key you paste into each lead form; that part needs no sign-in."});
     const body=panel.body,status=(m,e)=>panel.note(m,e);
-    let state=null,disposed=false;
+    let state=null,disposed=false,choosing=false;
     const ago=v=>{if(!v)return"not yet";const s=Math.round((Date.now()-Date.parse(v))/1000);return s<60?"just now":s<3600?`${Math.round(s/60)} min ago`:s<86400?`${Math.round(s/3600)} h ago`:new Date(v).toLocaleString();};
     const act=async(button,label,work)=>{const done=busyButton(button,label);status("");try{await work();}catch(error){status(error.message,true);}finally{done();}};
     const openGoogle=url=>{const w=window.open(url,"fm-google-ads","width=520,height=680");if(!w)location.assign(url);};
     const copyRow=(value,what)=>`<div class="ls-copy"><code>${esc(value)}</code><button type="button" class="ls-btn" data-ads-copy="${esc(value)}" aria-label="Copy the ${esc(what)}"><i class="fa-solid fa-copy" aria-hidden="true"></i>Copy</button></div>`;
     const changed=()=>window.dispatchEvent(new CustomEvent("fm:connection-updated",{detail:{connection:"google_ads"}}));
-    const formsOff=configured=>`<p class="ls-meta">Google sends each lead form submission to FirstMate. Turn this on for the address and key to paste into your lead forms in Google Ads. No sign-in needed.</p>
-      ${configured.forms?`<div class="ls-actions" style="margin-top:10px"><button type="button" class="ls-btn" data-ads-forms-on>Turn on lead forms</button></div>`:`<p class="ls-meta">Lead forms can't be received on this server.</p>`}`;
-    const signInPrompt=(configured,c)=>`<p class="ls-meta">${c?.status==="authorizing"?"Finish signing in with Google, then choose the Ads accounts to import from.":"Sign in with the Google account that runs your Local Services ads, or your agency's manager account. Calls, messages and bookings come in as leads, with call recordings in the lead's project."}</p>
-      ${configured.oauth?`<div class="ls-actions" style="margin-top:10px"><button type="button" class="ls-btn primary" data-ads-reauth><i class="fa-brands fa-google" aria-hidden="true"></i>Sign in with Google</button></div>`:`<p class="ls-meta">Signing in to Google Ads isn't set up on this server yet.</p>`}`;
+    const patch=b=>adsCall(orgId,"PATCH","",{...b,expectedRevision:state?.connection?.revision});
+    const done=async()=>{await load();changed();};
     const render=()=>{
       if(disposed||!host.isConnected)return;
       const c=state?.connection,configured=state?.configured||{},samples=!!state?.samplesAllowed;
-      const {tone,label}=adsState(c);
+      const {key}=adsState(c),forms=c?.forms||{},counts=c?.counts||{},sample=c?.mode==="sample",signedIn=!!c?.signedIn,n=v=>Number(v||0);
+      const clients=(c?.accessible||[]).filter(a=>!a.manager),managers=new Map((c?.accessible||[]).filter(a=>a.manager).map(a=>[a.id,a.name||adsId(a.id)]));
+      const chosen=(c?.accounts||[]).map(a=>a.customerId);
       if(!c||adsUnstarted(c)){
-        panel.setup("google_ads",{ready:!!configured.oauth,connect:"data-ads-reauth",more:[...(configured.forms?[["data-ads-forms-on","Turn on lead forms only"]]:[]),...(!c&&samples?[["data-ads-sample","Try a sample account"]]:[])]});
+        panel.setup("google_ads",{ready:!!configured.oauth,connect:"data-ads-reauth",error:c?.lastError||"",more:[...(configured.forms?[["data-ads-forms-on","Turn on lead forms only"]]:[]),...(!c&&samples?[["data-ads-sample","Try a sample account"]]:[])]});
+      }else if(signedIn&&!sample&&(choosing||!chosen.length&&!forms.enabled)){
+        panel.choose({title:"Choose your Ads accounts",button:"Import leads from these",multi:true,selected:chosen,error:c.lastError||"",
+          options:clients.map(a=>({id:a.id,name:a.name||"Ads account",detail:`${adsId(a.id)}${a.managerId?` · through ${managers.get(a.managerId)||adsId(a.managerId)}`:""}`})),
+          empty:"This Google sign-in reaches no Ads accounts. Give it access to your Ads account in Google Ads, then refresh.",
+          more:[["data-ads-refresh","Refresh accounts"],["data-ads-reauth","Use another Google account"],choosing?["data-ads-cancel","Cancel"]:["data-ads-remove","Disconnect"]],
+          onChoose:(ids,button)=>act(button,"Saving…",async()=>{await patch({accounts:ids.map(customerId=>({customerId})),...(chosen.length?{}:{lsaEnabled:true})});choosing=false;if(!chosen.length)await adsCall(orgId,"POST","/poll",{});await done();})});
       }else{
-        const forms=c.forms||{},counts=c.counts||{},sample=c.mode==="sample",signedIn=c.signedIn;
-        const reconnect=/sign-in|sign in/i.test(c.lastError||"");
-        panel.set({status:[tone,label],progress:null,
-          meta:[adsFacts(c),c.lsaEnabled?`checked ${ago(c.lastPollAt)}`:""].filter(Boolean).map(v=>esc(v)).join(" · "),
-          alert:c.lastError?{tone:"error",html:`<span>${esc(c.lastError)}</span>${reconnect?`<button type="button" class="ls-btn" data-ads-reauth>Sign in again</button>`:""}`}:forms.lastError?{tone:"error",html:`<span>${esc(forms.lastError)}</span>`}:null,
-          actions:`${c.lsaEnabled&&signedIn?`<button type="button" class="ls-btn" data-ads-poll>Check now</button>`:""}<button type="button" class="ls-btn danger" data-ads-remove>Disconnect</button>`});
-        const clients=(c.accessible||[]).filter(a=>!a.manager),managers=new Map((c.accessible||[]).filter(a=>a.manager).map(a=>[a.id,a.name||adsId(a.id)]));
-        const chosen=new Set((c.accounts||[]).map(a=>a.customerId));
-        const lsa=!signedIn?signInPrompt(configured,c)
-          :`${clients.length?`<fieldset style="border:0;padding:0;margin:0 0 6px"><legend class="ls-meta">Import from these Ads accounts</legend>${clients.map(a=>`<label class="ls-check"><input type="checkbox" data-ads-account="${esc(a.id)}"${chosen.has(a.id)?" checked":""}${sample?" disabled":""}><span>${esc(a.name||"Ads account")} · ${esc(adsId(a.id))}${a.managerId?` · through ${esc(managers.get(a.managerId)||adsId(a.managerId))}`:""}</span></label>`).join("")}</fieldset>`
-              :`<p class="ls-meta">This Google sign-in reaches no Ads accounts. Give it access to your Ads account in Google Ads, then refresh.</p>`}
-            <label class="ls-check"><input type="checkbox" role="switch" data-ads-lsa${c.lsaEnabled?" checked":""}${chosen.size||c.lsaEnabled?"":" disabled"}><span>Import Local Services leads</span></label>
-            <label class="ls-check"><input type="checkbox" role="switch" data-ads-feedback${c.feedback?.enabled?" checked":""}><span>Tell Google when a lead is won or lost</span><span class="fm-ui-help" tabindex="0" role="button" aria-label="About lead feedback" data-fm-tooltip="Sends Google's lead feedback once per lead when its opportunity is won (booked) or lost. Only outcomes after you turn this on are sent.">i</span></label>
-            <p class="ls-meta" style="margin-top:8px">${esc(Number(counts.leads||0))} leads, ${esc(Number(counts.recordings||0))} call recordings${counts.skipped?`, ${esc(counts.skipped)} skipped`:""}.</p>
-            ${sample?"":`<div class="ls-actions" style="margin-top:8px"><button type="button" class="ls-btn quiet" data-ads-refresh>Refresh accounts</button><button type="button" class="ls-btn quiet" data-ads-reauth>Use another Google account</button></div>`}`;
-        const formsBody=!forms.url?formsOff(configured)
-          :`<label class="ls-check" style="margin:0 0 12px"><input type="checkbox" role="switch" data-ads-forms${forms.enabled?" checked":""}><span>Receive lead form leads</span></label>
-            <p class="ls-label" style="margin:0 0 6px">Webhook URL</p>${copyRow(forms.url,"webhook URL")}
-            <p class="ls-label" style="margin:12px 0 6px">Key</p>${copyRow(forms.key,"key")}
-            <p class="ls-meta" style="margin-top:10px">In Google Ads, open each lead form's lead delivery options and add a webhook with this URL and key. “Send test data” there checks it: a test shows here and makes no lead.</p>
-            <p class="ls-meta" style="margin-top:6px">Last lead ${esc(ago(forms.lastReceivedAt))} · last test ${esc(ago(forms.lastTestAt))} · ${esc(Number(counts.formLeads||0))} received</p>
-            <div class="ls-actions" style="margin-top:8px">${samples?`<button type="button" class="ls-btn" data-ads-form-sample>Send a sample lead</button>`:""}<button type="button" class="ls-btn quiet" data-ads-newkey>Get a new key</button></div>`;
-        body.innerHTML=`<section class="cx-sec"><div class="cx-sec-head"><h3>Local Services leads</h3></div>${lsa}</section><section class="cx-sec"><div class="cx-sec-head"><h3>Lead forms</h3></div>${formsBody}</section>`;
+        const reconnect=/sign-in|sign in/i.test(c.lastError||""),error=c.lastError||forms.lastError||"",names=(c.accounts||[]).map(a=>a.name||adsId(a.customerId));
+        panel.set({status:STATES[key],progress:null,meta:"",alert:error?{tone:"error",html:`<span>${esc(error)}</span>`}:null,
+          actions:`${reconnect?`<button type="button" class="ls-btn primary" data-ads-reauth>Sign in again</button>`:""}${c.lsaEnabled&&signedIn?`<button type="button" class="ls-btn" data-ads-poll>Check now</button>`:""}<button type="button" class="ls-btn danger" data-ads-remove>Disconnect</button>`});
+        body.innerHTML=cxCard("Account",[signedIn
+            ?cxItem({mark:cxAvatar(names[0]||"G"),title:names.join(", ")||"No Ads account chosen",text:esc(`${n(counts.leads)} ${n(counts.leads)===1?"lead":"leads"}, ${n(counts.recordings)} call ${n(counts.recordings)===1?"recording":"recordings"}${n(counts.skipped)?`, ${n(counts.skipped)} skipped`:""}${c.lsaEnabled&&c.lastPollAt?` · checked ${cxWhen(c.lastPollAt)}`:""}`),side:sample?"":`<button type="button" class="ls-btn" data-ads-change>Change</button>`})
+            :cxItem({mark:serviceMark("ads"),title:"Google account",text:"Sign in to bring in Local Services calls, messages and bookings",side:`<button type="button" class="ls-btn" data-ads-reauth${configured.oauth?"":" disabled"}>Sign in</button>`})])
+          +(signedIn?cxCard("Local Services leads",[
+            cxItem({title:"Import leads",text:"Calls, messages and bookings, with call recordings",side:cxSwitch("data-ads-lsa",c.lsaEnabled,"Import Local Services leads",!chosen.length&&!c.lsaEnabled)}),
+            cxItem({title:"Tell Google when a lead is won or lost",tip:"Sends Google's lead feedback once per lead when its opportunity is won (booked) or lost. Only outcomes after you turn this on are sent.",side:cxSwitch("data-ads-feedback",c.feedback?.enabled,"Tell Google when a lead is won or lost")})]):"")
+          +cxCard("Lead forms",!forms.url?[cxItem({title:"Import lead forms",text:configured.forms?"Google sends each submission to FirstMate. No sign-in needed.":"Lead forms can't be received on this server.",side:configured.forms?`<button type="button" class="ls-btn" data-ads-forms-on>Turn on</button>`:""})]:[
+            cxItem({title:"Import lead forms",text:esc([`${n(counts.formLeads)} received`,forms.lastReceivedAt?`last lead ${cxWhen(forms.lastReceivedAt)}`:"",forms.lastTestAt?`last test ${cxWhen(forms.lastTestAt)}`:"not tested yet"].filter(Boolean).join(" · ")),side:cxSwitch("data-ads-forms",forms.enabled,"Receive lead form leads")}),
+            cxItem({title:"Webhook URL",text:"Paste into each lead form's delivery options in Google Ads",wide:true,side:copyRow(forms.url,"webhook URL")}),
+            cxItem({title:"Key",text:"Goes with the URL. “Send test data” there checks both.",wide:true,side:copyRow(forms.key,"key")})],
+            {action:forms.url?`<span class="cx-card-actions">${samples?`<button type="button" class="ls-btn quiet" data-ads-form-sample>Send a sample lead</button>`:""}<button type="button" class="ls-btn quiet" data-ads-newkey>Get a new key</button></span>`:""});
       }
-      const patch=b=>adsCall(orgId,"PATCH","",{...b,expectedRevision:state?.connection?.revision});
-      const done=async()=>{await load();changed();};
+      host.querySelector("[data-ads-change]")?.addEventListener("click",()=>{choosing=true;status("");render();});
+      host.querySelector("[data-ads-cancel]")?.addEventListener("click",()=>{choosing=false;status("");render();});
       host.querySelector("[data-ads-sample]")?.addEventListener("click",e=>act(e.currentTarget,"Importing sample leads…",async()=>{await adsCall(orgId,"POST","",{mode:"sample",branchId});const r=await adsCall(orgId,"POST","/poll",{});await done();
         const n=Number(r.connection?.counts?.leads||0);status(r.result?.busy?"The sample import is still running. Its leads appear in a moment.":`${n} sample lead${n===1?"":"s"} imported. They're in your pipeline.`);}));
       host.querySelectorAll("[data-ads-reauth]").forEach(b=>b.addEventListener("click",e=>act(e.currentTarget,"Opening Google…",async()=>{
@@ -1675,9 +1753,6 @@
       host.querySelector("[data-ads-forms]")?.addEventListener("change",e=>act(null,"",async()=>{await patch({formsEnabled:e.target.checked});await done();}));
       host.querySelector("[data-ads-lsa]")?.addEventListener("change",e=>act(null,"",async()=>{await patch({lsaEnabled:e.target.checked});if(e.target.checked)await adsCall(orgId,"POST","/poll",{});await done();}));
       host.querySelector("[data-ads-feedback]")?.addEventListener("change",e=>act(null,"",async()=>{await patch({feedback:{enabled:e.target.checked}});await load();}));
-      host.querySelectorAll("[data-ads-account]").forEach(box=>box.addEventListener("change",()=>act(null,"",async()=>{
-        const accounts=[...host.querySelectorAll("[data-ads-account]:checked")].map(b=>({customerId:b.dataset.adsAccount}));
-        await patch({accounts,...(accounts.length?{}:{lsaEnabled:false})});await done();})));
       host.querySelector("[data-ads-refresh]")?.addEventListener("click",e=>act(e.currentTarget,"Reading Google Ads…",async()=>{await adsCall(orgId,"POST","/accounts",{});await load();}));
       host.querySelector("[data-ads-poll]")?.addEventListener("click",e=>act(e.currentTarget,"Checking…",async()=>{await adsCall(orgId,"POST","/poll",{});await done();}));
       host.querySelector("[data-ads-form-sample]")?.addEventListener("click",e=>act(e.currentTarget,"Sending…",async()=>{await adsCall(orgId,"POST","/forms/sample",{});await done();status("A sample lead form lead came in. It's in your pipeline.");}));
@@ -1692,7 +1767,7 @@
         if(ok)act(button,"Disconnecting…",async()=>{await adsCall(orgId,"DELETE","");await done();});});
     };
     async function load(){try{state=await adsCall(orgId,"GET","");}catch(error){state=state||{};status(error.message,true);}render();}
-    const onMessage=e=>{if(e.origin===location.origin&&/^fm-app-google-/.test(String(e.data?.type||"")))load().then(changed);};
+    const onMessage=e=>{if(e.origin===location.origin&&/^fm-app-google-/.test(String(e.data?.type||""))){choosing=false;load().then(changed);}};
     window.addEventListener("message",onMessage);
     body.innerHTML='<p class="ls-meta">Loading…</p>';load();
     // A slow safety net while someone is looking, so new leads and tests show; it waits while a control has focus.
@@ -1765,7 +1840,7 @@
         host.querySelector(".ls-source>.cx-head")?.remove();host.querySelector("[data-ls-status]")?.remove();
         // Its changes announce themselves (fm:connection-updated), which the lead import page listens for.
         const at=host.querySelector("[data-ls-body]");
-        setup=s.setup==="google_ads"?mountGoogleAds(at,{orgId,branchId}):mountMeta(at,{orgId,as:"facebook_lead_ads"});
+        setup=s.setup==="google_ads"?mountGoogleAds(at,{orgId,branchId}):mountMeta(at,{orgId,leadAds:true});
         return;
       }
       const prompt=s.setup==="connection"?(s.prompt||""):"";
@@ -1898,59 +1973,59 @@
     const info=GOOGLE_SOCIAL[channel],call=(m,p,b)=>googleSocialCall(orgId,channel,m,p,b);
     const panel=connectionPanel(host,{mark:serviceMark(info.mark),title:info.title,about:info.about});
     const body=panel.body,status=(m,e)=>panel.note(m,e);
-    let state=null,disposed=false;
+    let state=null,disposed=false,choosing=false;
     const act=async(button,label,work)=>{const done=busyButton(button,label);status("");try{await work();}catch(error){status(error.message,true);}finally{done();}};
     const openGoogle=url=>{const w=window.open(url,"fm-google-social","width=520,height=680");if(!w)location.assign(url);};
     const options=(list,value)=>list.map(([v,l])=>`<option value="${esc(v)}"${v===value?" selected":""}>${esc(l)}</option>`).join("");
     function render(){
-      if(disposed)return;
-      const a=state?.account,configured=state?.configured?.oauth;
+      if(disposed||!host.isConnected)return;
+      const a=state?.account,ready=!!state?.configured?.oauth;
       if(!a||a.status==="authorizing"){
-        panel.setup(channel,{ready:!!configured,connect:"data-gs-connect",more:!a&&state?.samplesAllowed?[["data-gs-sample",`Try a sample ${info.thing}`]]:[]});
+        panel.setup(channel,{ready,connect:"data-gs-connect",error:a?.lastError||"",more:!a&&state?.samplesAllowed?[["data-gs-sample",`Try a sample ${info.thing}`]]:[]});
+      }else if(a.status==="choose"||!a.chosen||choosing){
+        panel.choose({title:`Choose your ${info.thing}`,button:`Use this ${info.thing}`,selected:a.chosen?[a.chosen.id]:[],
+          options:(a.choices||[]).map(c=>({id:c.id,name:c.title,detail:c.detail})),empty:a.lastError||`This Google account has no ${info.things}.`,error:(a.choices||[]).length?a.lastError:"",
+          more:[["data-gs-reauth","Use another Google account"],choosing&&a.chosen?["data-gs-cancel","Cancel"]:["data-gs-remove","Disconnect"]],
+          onChoose:([choice],button)=>act(button,"Saving…",async()=>{state.account=(await call("PATCH","",{choice})).account;choosing=false;render();})});
       }else{
-        const sample=a.mode==="sample",chosen=a.chosen,choose=a.status==="choose"||!chosen;
-        const label=a.reconnect?["attention","Sign in again"]:choose?["attention",`Choose a ${info.thing}`]:a.lastError?["attention","Needs attention"]:sample?["sample","Sample on"]:["connected","Posting"];
-        panel.set({status:label,progress:null,
-          meta:chosen?`${esc(chosen.title)}${chosen.detail?` · ${esc(chosen.detail)}`:""}${sample?" · Sample":""}`:esc(`Choose which ${info.thing} posts go to.`),
-          alert:a.lastError?{tone:"attention",html:esc(a.lastError)}:null,
-          actions:`${a.reconnect?`<button type="button" class="ls-btn primary" data-gs-reauth>Sign in again</button>`:""}${!sample?`<button type="button" class="ls-btn" data-gs-choices>Refresh ${esc(info.things)}</button>`:""}<button type="button" class="ls-btn danger" data-gs-remove>Disconnect</button>`});
-        const choices=a.choices||[];
-        const picker=choices.length>1||choose&&choices.length?`<label>${esc(info.thing[0].toUpperCase()+info.thing.slice(1))}<select name="choice">${chosen?"":`<option value="">Choose…</option>`}${choices.map(c=>`<option value="${esc(c.id)}"${chosen&&c.id===chosen.id?" selected":""}>${esc(c.title)}${c.detail?` · ${esc(c.detail)}`:""}</option>`).join("")}</select></label>`:"";
-        const s=a.settings||{};
-        const defaults=channel==="google"
-          ?`<label>Button on posts<select name="action">${options(GBP_BUTTONS,s.action||"NONE")}</select></label><label data-gs-url${["NONE","CALL",""].includes(s.action||"")?' style="display:none"':""}>Button opens<input name="url" type="url" inputmode="url" placeholder="https://" value="${esc(s.url||"")}" maxlength="500"></label>`
-          :`<label>Videos are<select name="privacy">${options(YT_PRIVACY,s.privacy||"unlisted")}</select></label>`;
-        body.innerHTML=`<form data-gs-form class="ls-fields">${picker}${chosen?defaults:""}</form>${chosen?`<p class="ls-meta">${channel==="google"?"Each post can choose its own button; this is the default.":"Each post can choose its own privacy; this is the default."}${a.lastPostAt?` Last post ${esc(new Date(a.lastPostAt).toLocaleString())}${a.lastPostUrl?` · <a href="${esc(a.lastPostUrl)}" target="_blank" rel="noopener">Open</a>`:""}.`:""}</p>`:""}`;
+        const sample=a.mode==="sample",s=a.settings||{},key=a.reconnect?"signin":a.lastError?"problem":sample?"sample":"on";
+        panel.set({status:STATES[key],progress:null,meta:"",alert:a.lastError?{tone:"error",html:`<span>${esc(a.lastError)}</span>`}:null,
+          actions:`${a.reconnect?`<button type="button" class="ls-btn primary" data-gs-reauth>Sign in again</button>`:""}<button type="button" class="ls-btn danger" data-gs-remove>Disconnect</button>`});
+        const needsUrl=!["NONE","CALL",""].includes(s.action||"");
+        body.innerHTML=cxCard("Account",[cxItem({mark:cxAvatar(a.chosen.title),title:a.chosen.title,text:esc(a.chosen.detail||`Your ${info.title} ${info.thing}`),side:sample?"":`<button type="button" class="ls-btn" data-gs-choices>Change</button>`}),cxLastPost(a)])
+          +`<form data-gs-form>${cxCard("New posts",channel==="google"?[
+            cxItem({title:"Button",text:"Each post can choose its own",wide:true,side:`<select name="action" aria-label="Button on posts">${options(GBP_BUTTONS,s.action||"NONE")}</select>`}),
+            cxItem({title:"Button opens",wide:true,attrs:`data-gs-url${needsUrl?"":" hidden"}`,side:`<input name="url" type="url" inputmode="url" placeholder="https://" aria-label="Button opens" value="${esc(s.url||"")}" maxlength="500">`})]
+            :[cxItem({title:"Who can watch",text:"Each video can choose its own",wide:true,side:`<select name="privacy" aria-label="Who can watch">${options(YT_PRIVACY,s.privacy||"unlisted")}</select>`})])}</form>`;
       }
-      const save=async patch=>{status("");try{state.account=(await call("PATCH","",patch)).account;status("Saved.");}catch(error){status(error.message,true);}render();};
+      const save=async patch=>{status("");try{state.account=(await call("PATCH","",patch)).account;status(SAVED);}catch(error){status(error.message,true);}render();};
       host.querySelector("[data-gs-connect]")?.addEventListener("click",e=>act(e.currentTarget,"Opening Google…",async()=>{const r=await call("POST","",{mode:"google"});await load();if(r.authorizeUrl)openGoogle(r.authorizeUrl);}));
       host.querySelector("[data-gs-sample]")?.addEventListener("click",e=>act(e.currentTarget,"Connecting…",async()=>{await call("POST","",{mode:"sample"});await load();}));
       host.querySelector("[data-gs-reauth]")?.addEventListener("click",e=>act(e.currentTarget,"Opening Google…",async()=>{openGoogle((await call("POST","/authorize",{})).url);}));
-      host.querySelector("[data-gs-choices]")?.addEventListener("click",e=>act(e.currentTarget,"Reading Google…",async()=>{state.account=(await call("POST","/choices",{})).account;render();}));
+      host.querySelector("[data-gs-choices]")?.addEventListener("click",e=>act(e.currentTarget,"Reading Google…",async()=>{state.account=(await call("POST","/choices",{})).account;choosing=true;render();}));
+      host.querySelector("[data-gs-cancel]")?.addEventListener("click",()=>{choosing=false;status("");render();});
       host.querySelector("[data-gs-remove]")?.addEventListener("click",e=>act(e.currentTarget,"Disconnecting…",async()=>{
-        if(!confirm(`Disconnect ${info.title}? Posts already made stay there. New posts to ${info.title} will be shared by hand.`))return;
-        await call("DELETE","");await load();}));
+        if(!await cxConfirm(`FirstMate stops posting to ${info.title}. Posts already published stay there.`,`Disconnect ${info.title}`))return;
+        await call("DELETE","");choosing=false;await load();}));
       const form=body.querySelector("[data-gs-form]");
-      form?.querySelector("[name=choice]")?.addEventListener("change",e=>{if(e.target.value)save({choice:e.target.value});});
       form?.querySelector("[name=privacy]")?.addEventListener("change",e=>save({settings:{privacy:e.target.value}}));
-      form?.querySelector("[name=action]")?.addEventListener("change",e=>{const v=e.target.value,needsUrl=!["NONE","CALL"].includes(v);form.querySelector("[data-gs-url]").style.display=needsUrl?"":"none";const url=form.querySelector("[name=url]").value.trim();if(!needsUrl||url)save({settings:{action:v,...(needsUrl?{url}:{})}});else{status("Add the web address the button opens.");form.querySelector("[name=url]").focus();}});
+      form?.querySelector("[name=action]")?.addEventListener("change",e=>{const v=e.target.value,needsUrl=!["NONE","CALL"].includes(v);form.querySelector("[data-gs-url]").hidden=!needsUrl;const url=form.querySelector("[name=url]").value.trim();if(!needsUrl||url)save({settings:{action:v,...(needsUrl?{url}:{})}});else{status("Add the web address the button opens.");form.querySelector("[name=url]").focus();}});
       form?.querySelector("[name=url]")?.addEventListener("change",e=>{const url=e.target.value.trim(),action=form.querySelector("[name=action]").value;if(url&&!/^https:\/\//.test(url)){status("Use a web address that starts with https://",true);return;}save({settings:{action,url}});});
     }
     async function load(){
       try{state=await call("GET","");}catch(error){state=state||{};status(error.message,true);}
       render();
     }
-    const onMessage=e=>{if(e.origin===location.origin&&/^fm-app-google-/.test(String(e.data?.type||"")))load();};
+    const onMessage=e=>{if(e.origin===location.origin&&/^fm-app-google-/.test(String(e.data?.type||""))){choosing=false;load();}};
     window.addEventListener("message",onMessage);
     body.innerHTML='<p class="ls-meta">Loading…</p>';load();
     return {destroy(){disposed=true;window.removeEventListener("message",onMessage);},refresh:load};
   }
   SOCIAL_PANELS.set("google",mountGoogleSocial);
   SOCIAL_PANELS.set("youtube",mountGoogleSocial);
-  // Facebook and Instagram share one Meta connection (a Page and its Instagram account); Threads signs in on its own.
-  SOCIAL_PANELS.set("facebook",(host,{orgId})=>mountMeta(host,{orgId}));
-  SOCIAL_PANELS.set("instagram",(host,{orgId})=>mountMeta(host,{orgId,as:"instagram"}));
-  SOCIAL_PANELS.set("threads",(host,{orgId})=>mountMeta(host,{orgId,as:"threads"}));
+  // Facebook, Instagram and Threads are one connection and one screen (mountMeta).
+  const META_CHANNELS=["facebook","instagram","threads"];
+  for(const channel of META_CHANNELS)SOCIAL_PANELS.set(channel,(host,{orgId})=>mountMeta(host,{orgId}));
   // ── One connection on its own: the widget connections.connection (platform-widgets/connection-widgets.js) ─────────
   // `connection` is google_calendar, quickbooks, google_ads, a lead source with a connection of its own
   // (facebook_lead_ads) or the id of a connection made with the assistant. Settings opens a connection through the widget
@@ -1961,6 +2036,7 @@
     host.replaceChildren();
     if(connection==="google_calendar")return mountGoogleCalendar(host,{orgId});
     if(connection==="quickbooks")return mountQuickBooks(host,{orgId});
+    if(connection==="meta")return mountMeta(host,{orgId});
     if(connection==="google_ads")return mountGoogleAds(host,{orgId,branchId:branchId||currentBranch()});
     if(LEAD_CONNECTIONS.has(connection))return mountLeadSource(host,{orgId,branchId:branchId||currentBranch(),source:connection});
     const social=/^social_([a-z]+)$/.exec(connection||"");
@@ -1996,39 +2072,39 @@
     const names={linkedin:"LinkedIn",x:"X",tiktok:"TikTok"},name=names[channel]||channel;
     const panel=connectionPanel(host,{mark:serviceMark(channel),title:name,about:info.about});
     const body=panel.body,status=(m,e)=>panel.note(m,e);
-    let state=null,disposed=false;
+    let state=null,disposed=false,choosing=false;
     const act=async(button,label,work)=>{const done=busyButton(button,label);status("");try{await work();}catch(error){status(error.message,true);}finally{done();}};
     const open=url=>{const w=window.open(url,`fm-social-${channel}`,"width=560,height=720");if(!w)location.assign(url);};
-    const link=a=>a.accountUrl?`<a href="${esc(a.accountUrl)}" target="_blank" rel="noopener">${esc(a.accountName)}</a>`:esc(a.accountName);
     function render(){
       if(disposed||!host.isConnected)return;
-      const a=state?.account,configured=!!state?.configured,noun=state?.accountNoun||"account";
-      const limits=state?.limits?{tone:"attention",html:`<span>${esc(state.limits)}</span>`}:null;
+      const a=state?.account,ready=!!state?.configured,noun=state?.accountNoun||"account";
       if(!a||a.status==="disconnected"||a.status==="authorizing"){
-        panel.setup(channel,{ready:configured,connect:"data-sa-connect",know:state?.limits||""});
+        panel.setup(channel,{ready,connect:"data-sa-connect",know:state?.limits||"",error:a?.lastError||""});
+      }else if(a.status==="choose"||choosing){
+        panel.choose({title:`Choose your ${noun}`,button:`Use this ${noun.split(" ").pop()}`,selected:a.accountId?[a.accountId]:[],
+          options:(a.choices||[]).map(c=>({id:c.id,name:c.name})),empty:`This sign-in has no ${noun}.`,
+          more:[["data-sa-connect",`Use another ${name} sign-in`],choosing?["data-sa-cancel","Cancel"]:["data-sa-remove","Disconnect"]],
+          onChoose:([accountId],button)=>act(button,"Saving…",async()=>{state.account=(await call("PATCH",{accountId})).account;choosing=false;render();})});
       }else{
-        const choose=a.status==="choose";
-        const tone=choose?["attention",`Choose a ${noun}`]:a.reconnect?["attention","Sign in again"]:a.lastError?["attention","Needs attention"]:["connected","Posting"];
-        const alerts=[a.lastError?`<span>${esc(a.lastError)}</span>`:"",a.status==="connected"&&limits?limits.html:""].filter(Boolean);
-        panel.set({status:tone,progress:null,
-          meta:a.status==="connected"?`${link(a)}${a.lastPostAt?` · last post ${esc(new Date(a.lastPostAt).toLocaleString())}${a.lastPostUrl?` · <a href="${esc(a.lastPostUrl)}" target="_blank" rel="noopener">Open</a>`:""}`:" · nothing posted yet"}`
-            :esc(`Choose which ${noun} posts go to.`),
-          alert:alerts.length?{tone:a.lastError?"error":"attention",html:alerts.join("")}:null,
-          actions:`${a.reconnect||choose?`<button type="button" class="ls-btn${choose?"":" primary"}" data-sa-connect>Sign in again</button>`:""}<button type="button" class="ls-btn danger" data-sa-remove>Disconnect</button>`});
-        const choices=a.choices||[];
-        body.innerHTML=choose||(a.status==="connected"&&choices.length>1)?`<form class="ls-fields" data-sa-form><label>${esc(noun[0].toUpperCase()+noun.slice(1))}<select name="account">${choose?`<option value="">Choose…</option>`:""}${choices.map(c=>`<option value="${esc(c.id)}"${c.id===a.accountId?" selected":""}>${esc(c.name)}</option>`).join("")}</select></label></form>`:"";
+        const key=a.reconnect?"signin":a.lastError?"problem":"on";
+        panel.set({status:STATES[key],progress:null,meta:"",
+          alert:a.lastError?{tone:"error",html:`<span>${esc(a.lastError)}</span>`}:state?.limits?{tone:"attention",html:`<span>${esc(state.limits)}</span>`}:null,
+          actions:`${a.reconnect?`<button type="button" class="ls-btn primary" data-sa-connect>Sign in again</button>`:""}<button type="button" class="ls-btn danger" data-sa-remove>Disconnect</button>`});
+        body.innerHTML=cxCard("Account",[cxItem({mark:cxAvatar(a.accountName),title:a.accountName,text:`Your ${esc(name)} ${esc(noun)}${a.accountUrl?` · <a href="${esc(a.accountUrl)}" target="_blank" rel="noopener">View</a>`:""}`,
+          side:(a.choices||[]).length>1?`<button type="button" class="ls-btn" data-sa-change>Change</button>`:""}),cxLastPost(a)]);
       }
+      host.querySelector("[data-sa-change]")?.addEventListener("click",()=>{choosing=true;status("");render();});
+      host.querySelector("[data-sa-cancel]")?.addEventListener("click",()=>{choosing=false;status("");render();});
       host.querySelectorAll("[data-sa-connect]").forEach(b=>b.addEventListener("click",e=>act(e.currentTarget,`Opening ${name}…`,async()=>{const r=await call("POST");await load();if(r.authorizeUrl)open(r.authorizeUrl);})));
       host.querySelector("[data-sa-remove]")?.addEventListener("click",e=>act(e.currentTarget,"Disconnecting…",async()=>{
-        if(!confirm(`Disconnect ${name}? Posts already made stay there. New posts to ${name} will be shared by hand.`))return;
-        await call("DELETE");await load();}));
-      body.querySelector("[name=account]")?.addEventListener("change",async e=>{if(!e.target.value)return;status("");try{state.account=(await call("PATCH",{accountId:e.target.value})).account;status("Saved.");}catch(error){status(error.message,true);}render();});
+        if(!await cxConfirm(`FirstMate stops posting to ${name}. Posts already published stay there.`,`Disconnect ${name}`))return;
+        await call("DELETE");choosing=false;await load();}));
     }
     async function load(){
       try{state=await call("GET");}catch(error){state=state||{};status(error.message,true);}
       render();
     }
-    const onMessage=e=>{if(e.origin===location.origin&&String(e.data?.type||"").startsWith(`fm-app-${channel}-`)){load();if(/-error$/.test(e.data.type))status(`${name} was not connected. Try again.`,true);}};
+    const onMessage=e=>{if(e.origin===location.origin&&String(e.data?.type||"").startsWith(`fm-app-${channel}-`)){choosing=false;load();if(/-error$/.test(e.data.type))status(`${name} was not connected. Try again.`,true);}};
     window.addEventListener("message",onMessage);
     body.innerHTML='<p class="ls-meta">Loading…</p>';load();
     return {destroy(){disposed=true;window.removeEventListener("message",onMessage);},refresh:load};

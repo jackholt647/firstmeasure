@@ -284,14 +284,14 @@ export function googleSocialConsumer(channel: GoogleChannel): AppConnectionConsu
 /** Whether this network posts for the organization, and as what. */
 export async function socialStatus(org: string, channel: GoogleChannel) {
   const account = await currentAccount(org, channel);
-  if (!account || account.status !== "active" || !account.chosen) return { connected: false };
+  if (!account || account.status !== "active" || !account.chosen) return { connected: false, ...(account && account.status !== "authorizing" ? { issue: "choose" as const } : {}) };
   const title = text(object(account.chosen).title) + (account.mode === "sample" ? " · Sample" : "");
   if (account.mode === "google") {
     const context = await connectionContext(org, "google", text(account.connection));
     if (!text(context?.account)) return { connected: false };
     if (account.reconnect === true) return { connected: false, reconnect: true, account: title };
   }
-  return { connected: true, account: title };
+  return { connected: true, account: title, ...(text(account.lastError) ? { issue: "error" as const } : {}) };
 }
 
 /** The account and a current token, or a plain reason this network cannot post now. */

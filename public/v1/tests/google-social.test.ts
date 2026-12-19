@@ -85,7 +85,7 @@ test("Business Profile: choose a location, set a default button, post text with 
   assert.deepEqual(account.choices.map((c: { id: string }) => c.id), ["accounts/111/locations/222", "accounts/111/locations/333"]);
   const { socialPublisher } = await import("../social/publishers.js");
   const publisher = (await socialPublisher("google"))!;
-  assert.deepEqual(await publisher.status(ctx), { connected: false });
+  assert.deepEqual(await publisher.status(ctx), { connected: false, issue: "choose" });
   await assert.rejects(gs.updateGoogleSocial(ctx, "google", { choice: "accounts/9/locations/9" }), /Choose one of your locations/);
   await gs.updateGoogleSocial(ctx, "google", { choice: "accounts/111/locations/333" });
   await assert.rejects(gs.updateGoogleSocial(ctx, "google", { settings: { action: "BOOK" } }), /web address/);

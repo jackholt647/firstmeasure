@@ -17,6 +17,8 @@ export type PublisherStatus = {
   account?: string;
   /** The connection exists but its sign-in must be renewed before it can post. */
   reconnect?: boolean;
+  /** Signed in but an account still has to be chosen; or connected and the last post was refused. */
+  issue?: "choose" | "error";
 };
 /** An upload the post carries, already checked by `inspectPost`; `read` gives its original bytes. */
 export type PublisherAsset = Asset & { read(): Promise<{ bytes: Buffer; contentType: string; fileName: string }> };
@@ -53,7 +55,7 @@ export async function publisherStatuses(ctx: PublisherContext, channels: readonl
   return Promise.all(channels.map(async channel => {
     const publisher = await socialPublisher(channel).catch(() => null);
     const status: PublisherStatus = publisher ? await publisher.status(ctx).catch(() => ({ connected: false })) : { connected: false };
-    return { channel, connected: status.connected === true, account: status.account || "", reconnect: status.reconnect === true };
+    return { channel, connected: status.connected === true, account: status.account || "", reconnect: status.reconnect === true, ...(status.issue ? { issue: status.issue } : {}) };
   }));
 }
 

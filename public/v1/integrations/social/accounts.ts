@@ -175,9 +175,9 @@ export function socialAccountPublisher(channel: string): SocialPublisher {
     app: channel,
     async status(ctx) {
       const account = await currentAccount(ctx.orgId, channel);
-      if (!account || account.status !== "connected") return { connected: false };
+      if (!account || account.status !== "connected") return { connected: false, ...(account?.status === "choose" ? { issue: "choose" as const } : {}) };
       if (account.reconnect === true) return { connected: false, account: text(account.accountName), reconnect: true };
-      return { connected: true, account: text(account.accountName) };
+      return { connected: true, account: text(account.accountName), ...(text(account.lastError) ? { issue: "error" as const } : {}) };
     },
     async publish(ctx, post, assets) {
       const n = await network(channel), account = await currentAccount(ctx.orgId, channel);

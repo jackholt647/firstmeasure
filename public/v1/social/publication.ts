@@ -37,7 +37,7 @@ const checked = z.object({
   ready: z.boolean(),
   delivery: z.literal("manual"),
   connections: z
-    .array(z.object({ channel: z.string(), connected: z.boolean(), account: z.string(), reconnect: z.boolean() }))
+    .array(z.object({ channel: z.string(), connected: z.boolean(), account: z.string(), reconnect: z.boolean(), issue: z.enum(["choose", "error"]).optional() }))
     .optional(),
 });
 const outcome = z.object({

@@ -303,10 +303,24 @@ assistant renderer at desktop/mobile widths. These tests do not certify live
 provider onboarding or a live model's decisions; verify those with the intended
 provider account before rollout. No deployment is part of this implementation.
 
-## Not connected: one setup screen
+## One connection's screens
 
-Every built-in connection that is not connected shows the same screen, `panel.setup(key, …)` of `connectionPanel`
-(`apps/settings/connections.js`): the service's mark and name, one Connect button, then three facts from `SETUP` (what it
-does, what you need, what is good to know), one sentence each. A new connection adds an entry to `SETUP` and calls
-`panel.setup`; it does not draw its own. A sign-in that was started and closed (`authorizing`) is still not connected and
-shows this screen again, in the panel and in the list. Run `tests/connection-setup-browser.test.mjs` for changes here.
+Every built-in connection is drawn by `connectionPanel` (`apps/settings/connections.js`) and moves through three screens.
+A new connection uses these; it does not draw its own.
+
+1. **Setup** (`panel.setup(key, …)`): not connected. The mark and name, one Connect button, then three one-sentence facts
+   from `SETUP`. A sign-in that was started and closed (`authorizing`) is still not connected and shows this again.
+2. **Choose** (`panel.choose(…)`): signed in, and a Page, location, channel or account still has to be picked. Nothing is
+   picked for the person. "Change" on a connected connection opens it again with Cancel.
+3. **Connected** (`panel.set(…)` and `panel.body`): the header has the state and the buttons, Disconnect last; the body is
+   cards of rows (`cxCard`, `cxItem`, `cxSwitch`), the first always "Account", saying what it is connected to.
+
+A state is one of `STATES` (Not connected, Finish setup, Sign in again, Needs attention, Paused, Connected, Sample), in the
+panel's header and in the connection's row alike. A social network's publisher reports `issue: "choose" | "error"` so its
+row can say the same as its panel.
+
+Facebook, Instagram, Facebook Lead Ads and Threads are **one** connection, "Facebook & Instagram" (`mountMeta`, widget
+connection `meta`): one Facebook sign-in and one Page carry the first three, and Threads is a second sign-in on the same
+screen. `social_facebook`, `social_instagram`, `social_threads` and `facebook_lead_ads` open that same screen.
+
+Run `tests/connection-setup-browser.test.mjs` for changes here.
