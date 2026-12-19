@@ -72,10 +72,11 @@ export function sampleParams(definition: JsonObject): JsonObject {
   const scope = builtinPreviews().scope(definition) as JsonObject, params = obj(scope.params);
   // Options are worked out from lines that hold lines of their own, so a template that shows them gets such lines.
   if (JSON.stringify(list(definition.pages)).includes("scope_packages")) {
-    const own = list(params.scope_items).map(obj);
+    // An option's price is added up from its lines' own amounts, which are in dollars.
+    const line = (value: JsonObject) => ({ ...value, amount: Number(value.amount_cents) / 100 }), own = list(params.scope_items).map(obj).map(line);
     params.scope_items = list(params.scope_packages).map(obj).map((option) => ({
-      id: option.id, name: option.name, highlights: option.highlights, selection: { mode: "choice", group_id: "sample_options", selected: option.selected === true },
-      children: option.selected === true ? own : [{ id: `${text(option.id)}_work`, name: text(option.name), quantity: 1, unit: "job", unit_price_cents: option.price_cents, amount_cents: option.price_cents }]
+      id: option.id, name: option.name, quantity: 1, unit: "job", highlights: option.highlights, selection: { mode: "choice", group_id: "sample_options", selected: option.selected === true },
+      children: option.selected === true ? own : [line({ id: `${text(option.id)}_work`, name: text(option.name), quantity: 1, unit: "job", unit_price_cents: option.price_cents, amount_cents: option.price_cents })]
     }));
   }
   return { ...params, customer: obj(params.customer).name ? params.customer : scope.customer, project: obj(params.project).title ? params.project : scope.project };
