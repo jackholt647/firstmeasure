@@ -229,6 +229,11 @@
 .fmapi .fmapi-code pre{margin:0;background:#101828;color:#f2f4f7;border-radius:10px;padding:12px 14px;padding-right:76px;font-family:${MONO};font-size:12.5px;line-height:1.5;overflow-x:auto;white-space:pre}
 .fmapi .fmapi-code .fmapi-btn{position:absolute;top:8px;right:8px;background:#1d2939;border-color:#344054;color:#f2f4f7}
 .fmapi .fmapi-code .fmapi-btn:hover{background:#344054}
+.cx .fmapi .fmapi-code pre{background:var(--fm-surface-2,#f8fafc);color:var(--ls-text,#101828);padding:14px 80px 14px 12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.cx .fmapi .fmapi-code .ls-btn{background:var(--fm-surface,#fff);color:var(--ls-text,#101828);border-color:var(--fm-border-strong,#d0d5dd)}
+.cx .fmapi .fmapi-code .ls-btn:hover{background:var(--fm-hover,#f2f4f7)}
+.cx .fmapi [data-agent-client]{max-width:100%;width:100%}
+.cx .fmapi .cx-card{margin-bottom:0}
 .fmapi details.fmapi-more>summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--fm-text-2,#344054)}
 .fmapi details.fmapi-more[open]>summary{margin-bottom:10px}
 .fmapi .fmapi-more-body{display:flex;flex-direction:column;gap:18px}
@@ -241,7 +246,7 @@
   .fmapi .fmapi-clients{grid-template-columns:repeat(3,minmax(0,1fr))}
   .fmapi .fmapi-access{grid-template-columns:1fr 1fr}
 }
-@container fmapi (min-width:760px){
+@container fmapi (min-width:900px){
   .fmapi .fmapi-row{grid-template-columns:minmax(170px,2.2fr) minmax(90px,1fr) minmax(140px,1.2fr) minmax(90px,1fr) minmax(90px,1fr) 96px}
   .fmapi .fmapi-row.with-person{grid-template-columns:minmax(160px,2fr) minmax(110px,1.3fr) minmax(90px,1fr) minmax(140px,1.2fr) minmax(90px,1fr) minmax(90px,1fr) 96px}
   .fmapi .fmapi-row.header{display:grid}
@@ -356,18 +361,18 @@
         <div class="fmapi-cell fmapi-meta" role="cell">${access}</div>
         <div class="fmapi-cell fmapi-meta" role="cell">${lastUsed}</div>
         <div class="fmapi-cell fmapi-meta" role="cell">${expires}</div>
-        <div class="fmapi-cell fmapi-actions" role="cell">${active && !confirming ? `<button type="button" class="fmapi-btn danger small" data-action="revoke" data-id="${esc(connection.id)}" aria-label="${esc(T('revoke'))} ${esc(connection.name)}">${H('revoke')}</button>` : ''}</div>
+        <div class="fmapi-cell fmapi-actions" role="cell">${active && !confirming ? `<button type="button" class="ls-btn fmapi-btn danger small" data-action="revoke" data-id="${esc(connection.id)}" aria-label="${esc(T('revoke'))} ${esc(connection.name)}">${H('revoke')}</button>` : ''}</div>
         <div class="fmapi-meta-line" aria-hidden="true">${meta}</div>
         ${confirming ? `<div class="fmapi-confirm" role="alertdialog" aria-label="${esc(T('revoke_confirm_title', { name: connection.name }))}">
           <strong>${esc(T('revoke_confirm_title', { name: connection.name }))}</strong>
           <p>${esc(confirmText)}</p>
-          <div class="fmapi-confirm-actions"><button type="button" class="fmapi-btn danger solid small" data-action="revoke-yes" data-id="${esc(connection.id)}">${H('revoke_yes')}</button><button type="button" class="fmapi-btn small" data-action="revoke-no">${H('cancel')}</button></div>
+          <div class="fmapi-confirm-actions"><button type="button" class="ls-btn fmapi-btn danger solid small" data-action="revoke-yes" data-id="${esc(connection.id)}">${H('revoke_yes')}</button><button type="button" class="ls-btn fmapi-btn small" data-action="revoke-no">${H('cancel')}</button></div>
         </div>` : ''}
       </div>`;
     }
 
     function newKeyButton() {
-      return `<button type="button" class="fmapi-btn primary" data-action="new"><i class="fas fa-plus" aria-hidden="true"></i><span>${H('new_key')}</span></button>`;
+      return `<button type="button" class="ls-btn fmapi-btn primary" data-action="new"><i class="fas fa-plus" aria-hidden="true"></i><span>${H('new_key')}</span></button>`;
     }
     const mayMake = () => !!state.options?.may_connect && !state.draft && !state.created;
 
@@ -380,7 +385,7 @@
       // Nothing to show (or only revoked and expired ones, folded): the empty state, with the button in it.
       const empty = !shown.length;
       const toggle = inactive ? `<button type="button" class="fmapi-link" data-action="toggle-inactive">${state.showInactive ? H('hide_inactive') : H('show_inactive', { count: inactive })}</button>` : '';
-      const head = `<div class="fmapi-head"><div class="fmapi-head-title"><h3>${H('list_title')}</h3>${activeOnes.length ? `<span class="fmapi-count" data-api-count>${activeOnes.length}</span>` : ''}${withPerson ? `<span class="fmapi-muted">${H('list_scope_all')}</span>` : ''}</div>${mayMake() && !empty ? newKeyButton() : ''}</div>`;
+      const head = `<div class="cx-card-head fmapi-head"><div class="fmapi-head-title"><h3>${H('list_title')}</h3>${activeOnes.length ? `<span class="fmapi-count" data-api-count>${activeOnes.length}</span>` : ''}${withPerson ? `<span class="fmapi-muted">${H('list_scope_all')}</span>` : ''}</div>${mayMake() && !empty ? newKeyButton() : ''}</div>`;
       if (empty) {
         return `<section class="fmapi-section" data-connections>${head}<div class="fmapi-table"><div class="fmapi-empty" data-api-empty><i class="fas fa-key" aria-hidden="true"></i><h4>${H(list.length ? 'none_active' : 'empty_title')}</h4><p class="fmapi-muted">${H('empty_text')}</p>${mayMake() ? newKeyButton() : ''}</div></div>${toggle}</section>`;
       }
@@ -407,12 +412,12 @@
         </fieldset>
         <div class="fmapi-field"><label for="fmapi-days">${H('form_lifetime')}</label><select id="fmapi-days" name="days">${LIFETIMES.map((d) => `<option value="${d}"${Number(draft.days) === d ? ' selected' : ''}>${H('days_' + d)}</option>`).join('')}</select></div>
         ${state.formError ? `<p class="fmapi-error" role="alert">${esc(state.formError)}</p>` : ''}
-        <div class="fmapi-form-actions"><button type="submit" class="fmapi-btn primary"${state.creating ? ' disabled' : ''}>${state.creating ? H('form_creating') : H('form_create')}</button><button type="button" class="fmapi-btn" data-action="cancel-new">${H('cancel')}</button></div>
+        <div class="fmapi-form-actions"><button type="submit" class="ls-btn fmapi-btn primary"${state.creating ? ' disabled' : ''}>${state.creating ? H('form_creating') : H('form_create')}</button><button type="button" class="ls-btn fmapi-btn" data-action="cancel-new">${H('cancel')}</button></div>
       </form>`;
     }
 
     function codeHtml(code, id) {
-      return `<div class="fmapi-code"><pre tabindex="0"><code>${esc(code)}</code></pre><button type="button" class="fmapi-btn small" data-action="copy" data-copy="${esc(id)}"><span>${H('copy')}</span></button></div>`;
+      return `<div class="fmapi-code"><pre tabindex="0"><code>${esc(code)}</code></pre><button type="button" class="ls-btn fmapi-btn small" data-action="copy" data-copy="${esc(id)}"><span>${H('copy')}</span></button></div>`;
     }
 
     function setupHtml(guide) {
@@ -430,17 +435,28 @@
       return `<div class="fmapi-card fmapi-form" data-api-created data-fmr-ignore>
         <h3>${esc(T('created_title', { name: created.connection.name }))}</h3>
         <div class="fmapi-once"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span>${H('created_once')}</span></div>
-        <div class="fmapi-field"><span class="fmapi-label">${H('key_label')}</span><div class="fmapi-secret"><code data-api-key>${esc(created.key)}</code><button type="button" class="fmapi-btn primary" data-action="copy" data-copy="key"><i class="fas fa-copy" aria-hidden="true"></i><span>${H('copy')}</span></button></div>
+        <div class="fmapi-field"><span class="fmapi-label">${H('key_label')}</span><div class="fmapi-secret"><code data-api-key>${esc(created.key)}</code><button type="button" class="ls-btn fmapi-btn primary" data-action="copy" data-copy="key"><i class="fas fa-copy" aria-hidden="true"></i><span>${H('copy')}</span></button></div>
           <span class="fmapi-muted">${esc(T('expires_on', { date: day(created.connection.expires_at) }))}</span></div>
         ${chosen.map(setupHtml).join('')}
         ${others.length ? `<details class="fmapi-more"><summary>${H('setup_other')}</summary><div class="fmapi-more-body">${others.map(setupHtml).join('')}</div></details>` : ''}
-        <div class="fmapi-form-actions"><button type="button" class="fmapi-btn" data-action="done">${H('done')}</button></div>
+        <div class="fmapi-form-actions"><button type="button" class="ls-btn fmapi-btn" data-action="done">${H('done')}</button></div>
       </div>`;
     }
 
     let selected = 'codex';
     const guides = () => setup().installs({ origin: origin() });
-    const steps = guide => [...guide.steps, ...guide.signIn];
+    const steps = guide => {
+      const instructions = [...guide.steps, ...guide.signIn];
+      if (guide.id === 'codex') return [
+        { ...instructions[0], text: 'Run this in your terminal, then sign in to FirstMate in your browser.' },
+        { ...instructions[1], text: 'If the browser does not open, run this command.' }
+      ];
+      if (guide.id === 'claude-code') return [
+        { ...instructions[0], text: 'Run this in the project where you use Claude Code.' },
+        { text: 'In Claude Code, type /mcp, choose firstmate, then Authenticate. Sign in to FirstMate and choose Allow.' }
+      ];
+      return instructions;
+    };
     function guideHtml() {
       const { card, item } = options.ui;
       const clients = guides();
@@ -448,7 +464,7 @@
       const pick = `<select class="ls-btn" data-agent-client aria-label="AI assistant">${clients.map(g => `<option value="${esc(g.id)}"${selected === g.id ? ' selected' : ''}>${esc(g.title)}</option>`).join('')}</select>`;
       const instructions = steps(guide).map((step, i) => `<div class="fmapi-step"><p>${esc(step.text)}</p>${step.code ? codeHtml(step.code, 'install:' + i) : ''}${step.link ? `<a class="ls-btn" href="${esc(step.link)}">Add to Cursor</a>` : ''}</div>`).join('');
       return card('Connect an assistant', [
-        item({ title: 'Sign in with FirstMate', text: 'Start with read-only access. You can allow changes when you sign in.', side: pick }),
+        item({ title: 'Sign in with FirstMate', text: 'Start with read-only access. Approve changes only if you need them.', wide: true, side: pick }),
         `<div class="cx-item"><div class="cx-item-text fmapi-setup" data-install="${selected}">${instructions}</div></div>`,
         item({ title: 'MCP server URL', text: esc(setup().mcpUrl(origin())), side: '<button type="button" class="ls-btn" data-action="copy" data-copy="server"><span>Copy</span></button>' })
       ]);
@@ -470,7 +486,7 @@
       const o = state.options;
       let html = '';
       if (!o && !state.loadError) html = `<p class="fmapi-muted" role="status">${H('loading')}</p>`;
-      else if (state.loadError) html = `<div class="fmapi-notice" role="alert"><i class="fas fa-circle-exclamation" aria-hidden="true"></i><div><p>${esc(state.loadError)}</p><p style="margin-top:8px"><button type="button" class="fmapi-btn small" data-action="reload">${H('retry')}</button></p></div></div>`;
+      else if (state.loadError) html = `<div class="fmapi-notice" role="alert"><i class="fas fa-circle-exclamation" aria-hidden="true"></i><div><p>${esc(state.loadError)}</p><p style="margin-top:8px"><button type="button" class="ls-btn fmapi-btn small" data-action="reload">${H('retry')}</button></p></div></div>`;
       else {
         if (options.ui) {
           const active = (state.list || []).filter(c => isMine(c) && statusOf(c) === 'active').length;
@@ -492,7 +508,7 @@
         }
       }
       const focusName = host.contains(document.activeElement) && document.activeElement?.name === 'name';
-      host.innerHTML = options.ui ? html.replaceAll('class="fmapi-btn', 'class="ls-btn fmapi-btn').replaceAll('class="fmapi-head"', 'class="cx-card-head fmapi-head"') : html;
+      host.innerHTML = html;
       if (focusName || (state.draft && !state.draft.focused)) {
         const input = host.querySelector('#fmapi-name');
         if (input) { input.focus(); const len = input.value.length; try { input.setSelectionRange(len, len); } catch (_) { /* */ } }

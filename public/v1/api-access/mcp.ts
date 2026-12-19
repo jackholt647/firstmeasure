@@ -36,7 +36,7 @@ export const MCP_TOOLS = [
   { name: "firstmate_list", readOnly: true, description: "List a page of a listable data export (args filter it, as firstmate_describe shows). The result has items and, when there are more, nextCursor: pass it back as cursor for the next page. An empty items list means nothing matched.",
     inputSchema: { type: "object", properties: { id: string, version: string, target: targetSchema, args: { type: "object" }, limit: { type: "integer", minimum: 1, maximum: 200 }, cursor: string }, required: ["id"], additionalProperties: false } },
   { name: "firstmate_invoke", readOnly: false, description: "Run a published action with its declared input. Changes are real. Use the same idempotency_key to retry safely; an uncertain outcome is never repeated automatically.",
-    inputSchema: { type: "object", properties: { action: string, version: string, target: targetSchema, input: { type: "object" }, idempotency_key: string }, required: ["action", "input"], additionalProperties: false } },
+    inputSchema: { type: "object", properties: { action: string, version: string, target: targetSchema, input: { type: "object" }, idempotency_key: { type: "string", minLength: 1, maxLength: 200, description: "Generate a unique key for each new action. Reuse it only to retry that action." } }, required: ["action", "input", "idempotency_key"], additionalProperties: false } },
   { name: "firstmate_how_to_search", readOnly: true, description: "Search checked recipes for business tasks that combine several FirstMate capabilities. An empty query lists them all.",
     inputSchema: { type: "object", properties: { query: string }, additionalProperties: false } },
   { name: "firstmate_how_to_read", readOnly: true, description: "Read one how-to's ordered steps and the exact data and action ids each step uses. A step marked planned is not built: never attempt it.",
@@ -65,7 +65,7 @@ async function runTool(caller: Caller, name: string, args: Args, notices: Notice
     case "firstmate_describe": return describeOperation(caller, args.kind === "action" ? "action" : "data", String(args.id || ""), args.version ? String(args.version) : undefined, notices);
     case "firstmate_read": return readData(caller, args, notices);
     case "firstmate_list": return listData(caller, args, notices);
-    case "firstmate_invoke": return invoke(caller, args, args.idempotency_key ? String(args.idempotency_key) : undefined, notices);
+    case "firstmate_invoke": return invoke(caller, args, typeof args.idempotency_key === "string" ? args.idempotency_key : undefined, notices);
     case "firstmate_how_to_search": return howTos(String(args.query || ""));
     case "firstmate_how_to_read": return howTo(String(args.id || ""));
     default: throw new PlatformError("api_tool_unknown", 404, `There is no tool called ${name}.`);

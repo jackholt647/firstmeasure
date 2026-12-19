@@ -173,7 +173,13 @@ test("MCP: one URL and a key, a small fixed tool set, and refusals the model can
   assert.equal(described.value.lifecycle.stability, "stable");
   const saved = await tool(key, "firstmate_invoke", { action: "company-profile.save", input: { locations: 5 }, idempotency_key: "mcp-1" });
   assert.equal(saved.isError, false, JSON.stringify(saved.value));
-  const refused = await tool(key, "firstmate_invoke", { action: "comms.project.sendEmail", target: { scope: "project", projectId: "p1" }, input: {} });
+  const retry = await tool(key, "firstmate_invoke", { action: "company-profile.save", input: { locations: 5 }, idempotency_key: "mcp-1" });
+  assert.equal(retry.value.receipt.replayed, true);
+  for (const idempotency_key of [undefined, " ", 123, "a".repeat(201)]) {
+    const invalid = await tool(key, "firstmate_invoke", { action: "company-profile.save", input: { locations: 6 }, idempotency_key });
+    assert.equal(invalid.value.error, "api_idempotency_required");
+  }
+  const refused = await tool(key, "firstmate_invoke", { action: "comms.project.sendEmail", idempotency_key: "restricted", target: { scope: "project", projectId: "p1" }, input: {} });
   assert.equal(refused.isError, true);
   assert.equal(refused.value.error, "api_operation_restricted");
   const howTos = await tool(key, "firstmate_how_to_search", { query: "" });
@@ -284,7 +290,7 @@ test("the public reference and llms.txt describe every operation a connection se
   assert.match(install.body, /^claude mcp add --transport http firstmate https:\/\/dev\.1m8\.ai\/v1\/api\/mcp$/m);
   assert.match(install.body, /^codex mcp add firstmate --url https:\/\/dev\.1m8\.ai\/v1\/api\/mcp$/m);
   assert.match(install.body, /cursor:\/\/anysphere\.cursor-deeplink\/mcp\/install\?name=firstmate&config=/);
-  assert.match(install.body, /Settings › API & agents/);
+  assert.match(install.body, /Settings › Connections › API & agents/);
   assert.match(install.body, /organization\.profile/);
   assert.equal(install.body.includes(ORG), false);
   const installSpoofed = await app.inject({ method: "GET", url: "/v1/api/install.md", headers: { host: "evil.example" } });

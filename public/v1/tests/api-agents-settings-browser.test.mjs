@@ -34,11 +34,13 @@ async function open(state, viewport = { width: 1100, height: 900 }) {
   await page.route(`${ORIGIN}/**`, async (route) => {
     const req = route.request();
     const url = new URL(req.url());
+    if (url.pathname === '/images/logo_square.png') return route.fulfill({ contentType: 'image/png', body: await readFile(new URL('../../images/logo_square.png', import.meta.url)) });
     if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: '<style>body{font-family:Arial;margin:0;background:#f8fafc}#root{padding:20px;max-width:100%}</style><div id="root"></div>' });
     const base = '/v1/api/organizations/org1/connections';
     const json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     // Like the server (Fastify): a JSON content type with an empty body is refused.
     if (/application\/json/.test(req.headers()['content-type'] || '') && !req.postData()) return json({ ok: false, message: 'Body cannot be empty when content-type is set to \'application/json\'' }, 400);
+    if (url.pathname === '/v1/integrations/organizations/org1/connections') return json({ connections: [] });
     if (url.pathname === `${base}/options`) return json(state.options);
     if (url.pathname === base && req.method() === 'GET') {
       const all = url.searchParams.get('all') === '1';
@@ -210,4 +212,48 @@ test('without write permission keys are read only; without connect permission or
       assert.deepEqual(errors, []);
     } finally { await browser.close(); }
   }
+});
+
+test('Connections finds MCP by client, uses the shared panel and shows sign-in steps without making a key', async () => {
+  const { browser, page, errors } = await open(fixture());
+  try {
+    await page.addScriptTag({ content: await library('apps/settings/connections.js') });
+    await page.evaluate(async () => {
+      window.__handle.destroy();
+      const host = document.createElement('main');
+      document.body.replaceChildren(host);
+      window.PlatformAPI = { appFlags: { has: (group, key) => key === 'api_access' } };
+      window.__handle = await window.FirstMateConnections.mount(host, { orgId: 'org1' });
+    });
+    const row = page.locator('[data-service="api_access"]');
+    for (const term of ['MCP', 'Claude', 'Codex', 'ChatGPT', 'Cursor', 'API keys']) {
+      await page.locator('[data-search]').fill(term);
+      assert.ok(await row.isVisible(), term);
+    }
+    await row.click();
+    await page.locator('[data-connection-panel] .cx-card [data-install="codex"]').waitFor();
+    assert.match(await page.locator('[data-install]').innerText(), /codex mcp add firstmate --url https:\/\/agents.test\/v1\/api\/mcp/);
+    await page.locator('[data-copy="server"]').click();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), ORIGIN + '/v1/api/mcp');
+    for (const width of [1100, 375]) {
+      await page.setViewportSize({ width, height: 850 });
+      for (const client of ['claude-code','cursor','antigravity','claude-app','chatgpt','mcp','codex']) {
+        await page.selectOption('[data-agent-client]', client);
+        await page.locator(`[data-install="${client}"]`).waitFor();
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), client);
+        assert.equal(await page.locator('[data-api-key]').count(), 0);
+      }
+      await page.screenshot({path:shot('connections-' + width),fullPage:true});
+    }
+    const revoke = page.locator('[data-connection="conn_bob"] [data-action="revoke"]');
+    await revoke.scrollIntoViewIfNeeded();
+    assert.ok(await revoke.evaluate(el => el.getBoundingClientRect().right <= el.closest('.fmapi-table').getBoundingClientRect().right));
+    await page.locator('.ls-btn[data-action="new"]').click();
+    assert.ok(await page.locator('input[value="read"]').isChecked());
+    await page.locator('[data-back]').click();
+    await row.waitFor();
+    await page.evaluate(async () => { window.PlatformAPI.appFlags.has = () => false; await window.__handle.refresh(); });
+    assert.equal(await row.count(), 0);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
 });

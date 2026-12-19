@@ -27,9 +27,9 @@
         method: body === undefined ? "GET" : "POST",
         credentials: "same-origin",
         headers: {
-          "Content-Type": "application/json",
           ...(body !== undefined
             ? {
+                "Content-Type": "application/json",
                 "X-CSRF-Token": csrf
                   ? decodeURIComponent(csrf.slice(csrf.indexOf("=") + 1))
                   : "",
@@ -50,10 +50,11 @@
     facebook:"facebook.svg",instagram:"instagram.svg",threads:"threads.svg",linkedin:"linkedin.svg",tiktok:"tiktok.svg",quickbooks:"quickbooks.svg"};
   const TILE_ICONS=new Set(["threads","tiktok"]);
   function serviceMark(key) {
+    if (key === "api_access") return '<span class="ic-mark" aria-hidden="true"><img alt="" src="/images/logo_square.png"></span>';
     if (key === "meta") return '<span class="ic-mark ic-duo" aria-hidden="true"><img alt="" src="/libraries/service-icons/facebook.svg"><img alt="" src="/libraries/service-icons/instagram.svg"></span>';
     if (key === "x") return '<span class="ic-mark" aria-hidden="true"><img class="ic-x" alt="" src="/libraries/service-icons/x.svg"></span>';
     const image = SERVICE_ICONS[key];
-    const glyph = {inbox:"inbox",book:"book",api_access:"robot"}[key];
+    const glyph = {inbox:"inbox",book:"book"}[key];
     return `<span class="ic-mark" aria-hidden="true">${image ? `<img${TILE_ICONS.has(key)?' class="ic-tile"':""} alt="" src="/libraries/service-icons/${image}">` : `<i class="fas fa-${glyph||"plug"}"></i>`}</span>`;
   }
   // GP-668: what each built-in service is for, in one short line, and the parts of FirstMate it feeds (tags). A tag

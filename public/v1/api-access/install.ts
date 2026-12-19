@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 /**
  * `GET /v1/api/install.md`: how to install the FirstMate MCP server, written for an agent that was asked to install
- * it. The commands come from the one setup module the documentation and Settings › API & agents use
+ * it. The commands come from the one setup module the documentation and Settings › Connections › API & agents use
  * (`public/libraries/api-access/agent-setup.js`), so this text cannot drift from them. Built once per origin.
  */
 type Step = { text: string; code?: string; language?: string; link?: string };
@@ -63,7 +63,7 @@ export function installMarkdown(origin: string) {
     "- Transport: Streamable HTTP (in client settings: `http`, `streamable-http` or a plain `url`).",
     "- Server name: `firstmate`.",
     "- Sign-in: OAuth. The client opens FirstMate in the person's browser; they sign in, see what the agent may do, and choose Allow. No key is needed.",
-    "- Or a key: the person makes one in FirstMate under Settings › API & agents and gives it to you; send it as `Authorization: Bearer fmpk_...`. Never guess, invent or reuse a key, and never write one into a file that is committed.",
+    "- Or a key: the person makes one in FirstMate under Settings › Connections › API & agents and gives it to you; send it as `Authorization: Bearer fmpk_...`. Never guess, invent or reuse a key, and never write one into a file that is committed.",
     "- The connection acts as that person, with exactly their permissions in FirstMate. Connecting is always the person's choice.",
     "",
     "## Which client are you?",
@@ -94,7 +94,7 @@ export function installMarkdown(origin: string) {
     "",
     "Once connected, call the `firstmate_read` tool with id `organization.profile` (the organization's id and name); the result names the company. If a tool answers 401, the sign-in was not finished or the key is wrong, expired or revoked.",
     "",
-    "Your own session will not list a server added during it until the client restarts. To check at once, call the server over HTTP with a key (the person's key from Settings › API & agents; replace fmpk_YOUR_KEY):",
+    "Your own session will not list a server added during it until the client restarts. To check at once, call the server over HTTP with a key (the person's key from Settings › Connections › API & agents; replace fmpk_YOUR_KEY):",
     "",
     ...steps(setup.setups({ client: "other", origin }).find((entry) => entry.id === "curl")?.steps || []),
     "",

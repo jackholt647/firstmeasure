@@ -26217,7 +26217,7 @@
     "limit_sensitive": "Read fields FirstMate marks as sensitive",
     "limit_beyond_you": "Do anything you can't do yourself",
     "limits_history": "Everything runs as you and is recorded in history.",
-    "limits_disconnect": "Disconnect any time in Settings › API & agents.",
+    "limits_disconnect": "Disconnect any time in Settings › Connections › API & agents.",
     "allow": "Allow",
     "cancel": "Cancel",
     "returns_to": {

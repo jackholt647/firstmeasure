@@ -21,7 +21,7 @@ test('company connections group live services, tag what each feeds, distinguish 
           contentType: 'text/html',
           body: '<meta charset="utf-8"><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css"><style>body{margin:0;font:14px Arial;--primary:#b72f24;--on-primary:white;}main{height:100vh}</style><main></main>',
         });
-      if (path.startsWith('/libraries/service-icons/')) return r.fulfill({ path: file(path.slice(1)) });
+      if (path === '/images/logo_square.png' || path.startsWith('/libraries/service-icons/')) return r.fulfill({ path: file(path.slice(1)) });
       if (path.endsWith('/connections'))
         return r.fulfill({
           json: {

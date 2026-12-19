@@ -4,7 +4,7 @@
 
 Links below are relative to the address you read this file from. The FirstMate MCP server is at /v1/api/mcp on this same host. For example, if you read https://example.1m8.ai/llms.txt, the server is https://example.1m8.ai/v1/api/mcp.
 
-To install it, follow the install guide first. It gives the exact command or settings for each agent. The person must approve the connection: either they sign in to FirstMate in their browser and allow the agent, or they make a key in FirstMate under Settings › API & agents and give it to you. Never guess or invent a key.
+To install it, follow the install guide first. It gives the exact command or settings for each agent. The person must approve the connection: either they sign in to FirstMate in their browser and allow the agent, or they make a key in FirstMate under Settings › Connections › API & agents and give it to you. Never guess or invent a key.
 
 ## Install the FirstMate MCP server
 
