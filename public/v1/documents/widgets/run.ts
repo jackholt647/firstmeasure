@@ -126,6 +126,9 @@ export function previewProblem(view: JsonObject): string {
   return keyName ? `it prints the key name "${keyName}"` : "";
 }
 
+/** What a customer should never read: words to whoever makes the document, standing where something is not known yet. */
+const TO_THE_AUTHOR = /\b(?:TBD|TBA|N\/A|to be (?:determined|confirmed|set)|not (?:set|entered|provided|specified|available|yet set)|(?:set|add|enter|choose|pick|select) (?:a|an|the|your)?\s*(?:[a-z]+ )?(?:date|name|phase|row|item|value|amount|price|start))\b/i;
+
 /** The whole check: the definition, then every sample with every look. Empty when the widget may be saved to a library. */
 export async function checkWidget(definition: DocumentWidgetDefinition): Promise<string[]> {
   const problems = widgetDefinitionProblems(definition);
@@ -143,6 +146,18 @@ export async function checkWidget(definition: DocumentWidgetDefinition): Promise
       } catch (error) { return `${where}: ${errorMessage(error)}`; }
     }));
     problems.push(...found.filter(Boolean));
+  }
+  // A real document may not have everything yet: the first sample again without what is optional.
+  const optional = Object.entries(definition.inputs).filter(([, input]) => !input.required).map(([name]) => name);
+  if (optional.length && !problems.length) {
+    const { inputs, settings } = sampleInputs(definition);
+    for (const name of optional) inputs[name] = definition.inputs[name]!.type === "rows" ? [] : null;
+    try {
+      const { view } = await runWidget(definition, { inputs, settings });
+      const said = viewTexts(view).find((text) => TO_THE_AUTHOR.test(text)), odd = said ? "" : viewTexts(view).length ? previewProblem(view) : "";
+      if (said) problems.push(`Without its optional data (${optional.join(", ")}) it prints "${said.slice(0, 60)}" to the customer. Leave the line or column out instead.`);
+      else if (odd) problems.push(`Without its optional data (${optional.join(", ")}): ${odd}.`);
+    } catch (error) { problems.push(`Without its optional data (${optional.join(", ")}): ${errorMessage(error)}`); }
   }
   return [...new Set(problems)].slice(0, 12);
 }
