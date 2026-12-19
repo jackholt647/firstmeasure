@@ -2925,15 +2925,25 @@ ob_start('portalDocumentFilter');
         if (raw === 'off' || raw === 'none' || raw === 'hidden' || raw === 'disabled') return 'off';
         return modes[raw] ? raw : 'report';
       };
-      // The default New menu: Project, Contact, Report (leads setup and Settings › Company reorder it; flows join below).
-      const DEFAULT_MENU_ITEMS = ['project', 'contact', 'report'];
+      // The default New menu: Project, Contact, Report, Appointment (leads setup and Settings › Company reorder it; flows
+      // join below).
+      const DEFAULT_MENU_ITEMS = ['project', 'contact', 'report', 'appointment'];
       /* Ordering a report needs order_reports (1M8-227). Until the session's permissions arrive nothing is hidden. */
       const cannotOrderReports = () => {
         const permissions = window.Portal?.currentUser?.permissions;
         return !!permissions && Object.keys(permissions).length > 0 && window.Portal?.util?.hasPerm?.('order_reports') !== true;
       };
+      /* Booking needs Scheduling with appointment slots on and a permission the booking route takes (GP-677). Nobody is
+         offered it until the flags are read; until the session's permissions arrive it is not hidden for them. */
+      const canBookAppointments = () => {
+        const flags = window.Portal?.appFlags || window.PlatformAPI?.appFlags;
+        return flags?.value?.('platform', 'scheduling', false) === true
+          && flags.value('scheduling', 'appointment_slots', false) === true
+          && window.Portal?.util?.mayUse?.('manage_schedule|manage_projects') !== false;
+      };
       const itemAvailable = (id) => {
         if (id === 'report' && cannotOrderReports()) return false;
+        if (id === 'appointment') return canBookAppointments();
         if (isDocMode(id)) return documentsEnabled();
         if (String(id).startsWith('form:')) return !!staffForm(id);
         if (String(id).startsWith('flow:')) return !!menuFlow(id);
@@ -3002,7 +3012,7 @@ ob_start('portalDocumentFilter');
         let mode = configuredMode();
         btn.dataset.newButtonMode = mode;
         if (!syncCreateAccess(mode)) return;
-        if (isDocMode(mode) && !documentsEnabled()) mode = 'selector';
+        if ((isDocMode(mode) && !documentsEnabled()) || (mode === 'appointment' && !canBookAppointments())) mode = 'selector';
         const config = modeConfig(mode) || modes.selector;
         btn.querySelector('span').textContent = config.label;
         const icon = btn.querySelector('i');
@@ -3281,9 +3291,22 @@ ob_start('portalDocumentFilter');
         renderIntake();
         void loadPaymentProjects().then((loaded) => { projects = loaded; renderSearch(); renderMethods(); });
       };
+      /* New appointment is the platform's booking dialog, the one Scheduling's own button opens (GP-677). */
+      const openNewAppointment = async () => {
+        try {
+          if (!window.FirstMateBooking?.open) throw new Error('Could not open booking.');
+          await window.FirstMateBooking.open({ orgId: paymentOrgId() });
+        } catch (error) {
+          window.Portal?.ui?.showToast?.('New appointment', error?.message || 'Could not open booking.', false);
+        }
+      };
       const runMode = (mode) => {
         closeMenu();
         if (sidebar?.classList.contains('mob-open')) closeSidebar();
+        if (mode === 'appointment') {
+          void openNewAppointment();
+          return;
+        }
         if (mode === 'payment') {
           openNewPaymentModal();
           return;
@@ -3310,7 +3333,7 @@ ob_start('portalDocumentFilter');
         if (timeClockMode()) { timeClock().press(); return; }
         let mode = configuredMode();
         if (!syncCreateAccess(mode)) return;
-        if (isDocMode(mode) && !documentsEnabled()) mode = 'selector';
+        if ((isDocMode(mode) && !documentsEnabled()) || (mode === 'appointment' && !canBookAppointments())) mode = 'selector';
         if (mode !== 'selector') {
           runMode(mode);
           return;

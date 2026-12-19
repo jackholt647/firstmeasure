@@ -1973,7 +1973,7 @@ edited in the map editor, and undo.
   `flow.run.completed`, the `flow_template` library kind (no entries yet).
 - Player: `public/libraries/flows/flow-player.js`, loaded by `portal/index.php`; New menu `flow:<id>` items (the
   capability `platform.new_button_items` accepts `flow:`/`form:` values through its `option_pattern`). The default
-  New menu, before any setup, is Project, Contact, Report.
+  New menu, before any setup, is Project, Contact, Report, and Appointment (the booking dialog) where Scheduling is on.
 - Leads setup: `public/v1/leads/setup.ts` (`lead-setup.status`, `leads.setup.save`), the step module
   `public/libraries/setup-steps/leads-setup.js`, and its library entries (`tests/fixtures/leads-setup-library.json`,
   as put on dev): setup steps `leads.sources` → `leads.contact` → `leads.no_answer` → `leads.questions` →

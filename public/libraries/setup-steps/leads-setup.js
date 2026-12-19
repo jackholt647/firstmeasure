@@ -364,7 +364,7 @@ export function mount(el, ctx){
     if (part === 'script') state.definition = given.definition || status.flow;
     if (part === 'new_menu') {
       const saved = Array.isArray(given.items) ? given.items : Array.isArray(answers.new_menu) ? answers.new_menu : null;
-      const order = saved || ['lead', 'project', 'contact', 'report'];
+      const order = saved || ['lead', 'project', 'contact', 'report', 'appointment'];
       state.items = [...order.filter((id) => MENU[id]).map((id) => ({ id, on: true })), ...Object.keys(MENU).filter((id) => !order.includes(id)).map((id) => ({ id, on: false }))];
     }
     draw(); report();
