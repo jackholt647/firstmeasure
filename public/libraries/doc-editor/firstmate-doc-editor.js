@@ -4321,7 +4321,7 @@
       }
       // Fluid pages already span the canvas — fitting is a no-op at 100%.
       if (viewIsFill()) return 1;
-      const pad = openShell ? (state.openSize === "small" ? 8 : 24) : 96;
+      const pad = openShell ? (state.openSize === "small" ? 10 : 26) : 96; // the stage's padding, and 2 for a fraction of a pixel
       const availW = Math.max(120, dom.canvas.clientWidth - pad);
       // View docs fit against their actual design width (the root frame may
       // be wider than settings.paper); paged docs keep the paper width.

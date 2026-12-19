@@ -151,7 +151,7 @@ test('an edit is saved as the draft, published on Publish, and a change from els
     assert.equal(await page.locator('[data-tpl-save]').isDisabled(), true, 'opening is not a change');
     await page.evaluate(() => window.__elsewhere((doc) => { doc.pages[0].children[0].children[2].props.blocks[0].runs[0].text = 'Work starts on Monday.'; }));
     await page.locator('.fmde-canvas', { hasText: 'Work starts on Monday.' }).waitFor();
-    await page.locator('[data-tpl-save-state]', { hasText: 'not published' }).waitFor();
+    await page.locator('[data-tpl-save-state][data-state=draft]').waitFor();
     await page.locator('.fmde-canvas').getByText('Work starts on Monday.').click();
     await page.keyboard.press('End');
     await page.keyboard.type(' Weather permitting.');
