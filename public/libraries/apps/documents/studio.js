@@ -2640,7 +2640,7 @@
         if (!window.FirstMateAgenticFlow?.open) {
           agenticScript ||= new Promise((resolve, reject) => {
             const tag = document.createElement('script');
-            tag.src = '/libraries/flows/agentic.js?v=20261219-own-row';
+            tag.src = '/libraries/flows/agentic.js?v=20261219-own-row-2';
             tag.onload = () => window.FirstMateAgenticFlow?.open ? resolve() : reject(new Error('agentic.js'));
             tag.onerror = () => { agenticScript = null; reject(new Error('agentic.js')); };
             document.head.append(tag);
