@@ -2008,6 +2008,7 @@
     function destroyTemplateEditor(){
       const handle = state.templateEditor;
       state.templateEditor = null;
+      try { handle?.releaseWidth?.(); } catch (e) {}
       try { handle?.releaseDock?.(); } catch (e) {}
       try { handle?.flow?.close?.(); } catch (e) {}
       try { handle?.editor?.destroy?.(); } catch (e) {}
@@ -2067,7 +2068,7 @@
       if (player) {
         try {
           token.flow = player.open(host, {
-            orgId: orgId(), flowId: TEMPLATE_FLOW, subject: { template_id: templateId }, open: 'template', card: true, canvas: true,
+            orgId: orgId(), flowId: TEMPLATE_FLOW, subject: { template_id: templateId }, open: 'template', card: true, canvas: true, paneFirst: true,
             style: { chat_side: 'left', chat_width: 26 },
             back: { label: backLabel, run: back },
             tabs: ['template'],
@@ -2089,6 +2090,11 @@
             onClose: () => { if (state.templateEditor === token) back(); }
           });
           const handle = token.flow;
+          // The workspace is a phone's or a desktop's from the moment it opens: past that width it is drawn again.
+          const narrow = window.matchMedia?.('(max-width: 900px)');
+          const redraw = () => void store.flush().finally(() => { if (state.templateEditor === token && !leaving) void renderTemplateEditor(true); });
+          narrow?.addEventListener?.('change', redraw);
+          token.releaseWidth = () => narrow?.removeEventListener?.('change', redraw);
           token.releaseDock = window.PlatformAssistant?.dock?.host?.(handle.element, { tray: true, isOpen: () => !handle.chatHidden, toggle: () => handle.setChatHidden(!handle.chatHidden) }) || null;
           if (brief) { const text = brief; brief = ''; void store.ready.then(() => { if (state.templateEditor === token) handle.say(text); }, () => {}); }
           return;

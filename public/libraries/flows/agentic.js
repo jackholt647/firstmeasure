@@ -32,6 +32,8 @@
  *       draws the cards it needs itself (the theme workspace: a floating page and one inset settings card)
  *     leadHost?(),          // with `canvas`: where the way back and the button that brings the agent back are drawn while
  *       the agent is closed (a widget's own header; the template workspace). Without it, the row over the widgets
+ *     paneFirst?: true,      // a phone opens on its pane (the template's document), at full height until the person writes to
+ *       the agent; one tab needs no row of tabs there
  *     onChatHidden?(hidden), // the agent was closed or brought back
  *     thread?                // the conversation to open again (GP-377: a chained one, back from the checkout)
  *     fast?: true,           // fast open (the automation editor): the opening lines show at once (no intro, no typing,
@@ -364,6 +366,9 @@
       .fmaf.is-phone .fmaf-content{position:absolute;left:0;right:0;top:0;bottom:auto;z-index:5;height:0;overflow:hidden;background:#fff;box-shadow:0 10px 18px -14px rgba(16,24,40,.45);visibility:hidden;pointer-events:none;transition:height .42s cubic-bezier(.16,1,.3,1),visibility 0s linear .42s}
       .fmaf.is-phone[data-view=pane] .fmaf-content{height:calc(100% - var(--fmaf-compose-h,64px) - var(--fmaf-mini,120px));visibility:visible;pointer-events:auto;transition:height .42s cubic-bezier(.16,1,.3,1)}
       .fmaf.is-phone .fmaf-pane{padding:4px 0 12px}
+      /* Opened to work on the pane: it has the whole height until the person writes to the agent (paneFirst). */
+      .fmaf.is-panefirst[data-view=pane]:not([data-asked]) .fmaf-content{height:calc(100% - var(--fmaf-compose-h,64px))}
+      .fmaf.is-panefirst[data-view=pane]:not([data-asked]) .fmaf-replies-slot{display:none}
       .fmaf.is-phone .fmaf-state{display:none}
       /* A pane widget's own buttons (the document's Edit manually) float in the pane's top right, so they show only with it
          (Jack: the viewer's controls are top left, its editor top right); one that asks first says so under them. */
@@ -503,6 +508,7 @@
     // `inChat` (GP-379): a desktop draws the widgets in the conversation too, as a phone does; only a pane widget (`phone:
     // 'pane'`, the Ops configuration's whole lists) opens on the other side.
     const inChat = phone || options.inChat === true;
+    const paneFirst = phone && options.paneFirst === true;
     // Fast open (the automation editor, one after another): no intro, and what the flow opens with drawn at once.
     const fast = options.fast === true;
     const frame = document.createElement('section');
@@ -512,7 +518,7 @@
     // The card (GP-599): a desktop in its opener's container, the widgets in a card beside the agent.
     const card = options.card === true && !phone && !modal && !headless;
     const canvas = card && options.canvas === true;
-    frame.className = `fmaf${modal ? '' : ' is-host'}${phone ? ' is-phone' : inChat ? ' is-inchat' : ''}${headless ? ' is-headless' : ''}${card ? ' is-card' : ''}${canvas ? ' is-canvas' : ''}${canvas && options.leadHost ? ' is-bare' : ''}${barBefore || barAfter ? ' has-bar' : ''}${options.tabs ? ' has-tabs' : ''}`;
+    frame.className = `fmaf${modal ? '' : ' is-host'}${phone ? ' is-phone' : inChat ? ' is-inchat' : ''}${headless ? ' is-headless' : ''}${card ? ' is-card' : ''}${canvas ? ' is-canvas' : ''}${canvas && options.leadHost ? ' is-bare' : ''}${barBefore || barAfter ? ' has-bar' : ''}${options.tabs && !(paneFirst && options.tabs.length < 2) ? ' has-tabs' : ''}${paneFirst ? ' is-panefirst' : ''}`;
     if (phone) frame.dataset.view = 'chat';
     frame.dataset.flow = flowId;
     if (modal) { frame.setAttribute('role', 'dialog'); frame.setAttribute('aria-modal', 'true'); }
@@ -893,6 +899,7 @@
         for (const other of state.panes.values()) if (!other.inline) other.pane.hidden = other !== entry;
         syncToggle();
         // The document opened for the person to look at: the keyboard goes down so it shows (Jack).
+        if (paneFirst && !state.paneShown) { state.paneShown = true; setView('pane'); }
         if (reveal) { if (typesText(document.activeElement)) document.activeElement.blur(); setView('pane'); }
       } else {
         placeLive();
@@ -1237,7 +1244,7 @@
           // A reply on its way (GP-357): a widget that finishes meanwhile leaves the typing dots in its place. The reply
           // settles it (onReply, which comes after 'done'); a turn that ends with no reply settles a moment later.
           onTurn:(phase, ...rest) => {
-            if (phase === 'sent') { state.turn = ++turns; state.sayContext = null; if (phone) requestAnimationFrame(() => mini()); }
+            if (phase === 'sent') { state.turn = ++turns; state.sayContext = null; frame.dataset.asked = 'true'; if (phone) requestAnimationFrame(() => mini()); }
             else if (phase === 'done' && state.turn) { const turn = state.turn; setTimeout(() => { if (state.turn === turn && !state.handing) settle(); }, 1000); }
             return typeof options.onTurn === 'function' ? options.onTurn(phase, ...rest) : undefined;
           },

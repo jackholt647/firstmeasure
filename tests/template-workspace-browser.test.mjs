@@ -156,7 +156,8 @@ test('an edit is saved as the draft, published on Publish, and a change from els
     await page.keyboard.press('End');
     await page.keyboard.type(' Weather permitting.');
     await page.locator('[data-tpl-save]:not([disabled])').click();
-    await page.waitForFunction(() => window.__server.saves.length > 0);
+    // Its own autosave can come while the words are still typed: none of them may be lost.
+    await page.waitForFunction(() => /Weather permitting\./.test(JSON.stringify(window.__server.draft)));
     assert.match(await page.evaluate(() => JSON.stringify(window.__server.draft)), /Weather permitting/);
     await page.locator('[data-tpl-publish]:not([disabled])').click();
     await page.waitForFunction(() => window.__server.publishes.length === 1);
@@ -193,4 +194,18 @@ test('narrow and phone widths: the panel comes over the document and nothing ove
       await shot(`${name}-menu`);
     });
   }
+});
+
+test('a phone opens on the document, and the workspace is drawn again when the width changes', async () => {
+  await withStudio({ viewport: { width: 375, height: 812 } }, async (page, { shot }) => {
+    await page.locator('.fmaf.is-phone[data-view=pane] .fmde-canvas').waitFor();
+    await page.waitForTimeout(600);
+    assert.ok((await box(page, '.fmde-canvas')).height > 380, 'the document has the height');
+    await shot('phone-agent');
+    await page.locator('[data-fmaf-view="chat"]').click();
+    await page.locator('.fmaf[data-view=chat]').waitFor();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.locator('.fmaf.is-canvas .fmde-canvas').waitFor();
+    assert.equal(await page.locator('.fmaf.is-phone').count(), 0);
+  });
 });
