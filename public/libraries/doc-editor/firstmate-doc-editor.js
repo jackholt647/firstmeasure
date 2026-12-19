@@ -1592,7 +1592,7 @@
     ".fmde-shell-open .fmde-fontselect{max-width:116px}.fmde-shell-open .fmde-fontselect span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n" +
     ".fmde-open-menu-btn,.fmde-open-panel-btn{width:32px;height:32px;border-radius:10px;justify-content:center}.fmde-open-panel-btn.active{background:var(--fmde-accent-soft);color:var(--fmde-accent)}\n" +
     ".fmde-shell-open .fmde-body{gap:var(--fmde-open-gap);overflow:visible;background:transparent;min-height:0}\n" +
-    ".fmde-shell-open .fmde-canvas{background:transparent;scrollbar-gutter:stable;border-radius:6px}\n" +
+    ".fmde-shell-open .fmde-canvas{background:transparent;scrollbar-gutter:stable;border-radius:6px}.fmde-open-fitted .fmde-canvas{overflow-x:hidden}\n" +
     ".fmde-shell-open .fmde-stage,.fmde-shell-open.fmde-single-page .fmde-stage{padding:4px 12px 28px;gap:20px}\n" +
     ".fmde-shell-open .fmde-inspector,.fmde-shell-open.fmde-mode-doc .fmde-inspector{flex:0 0 336px;width:336px;min-width:0;max-width:none;box-sizing:border-box;border:1px solid var(--fmde-open-line);border-radius:16px;background:var(--fmde-open-card);box-shadow:var(--fmde-open-shadow);overflow:hidden;transition:margin-right .28s cubic-bezier(.2,.8,.2,1),transform .28s cubic-bezier(.2,.8,.2,1),opacity .2s ease,visibility 0s}\n" +
     ".fmde-shell-open .fmde-insp-tabs{padding:8px 8px 0;border-bottom:1px solid var(--fmde-open-line)}\n" +
@@ -2280,7 +2280,7 @@
         (state.printLayout ? "" : " fmde-print-layout-off") +
         (state.showNonPrinting ? " fmde-show-nonprinting" : "") +
         (state.showRuler ? " fmde-show-ruler" : "") +
-        (openShell ? " fmde-shell-open" + (state.openSize === "wide" ? "" : " fmde-open-mid") + (state.openSize === "small" ? " fmde-open-small" : "") + (state.openTight ? " fmde-open-tight" : "") : "") +
+        (openShell ? " fmde-shell-open" + (state.openSize === "wide" ? "" : " fmde-open-mid") + (state.openSize === "small" ? " fmde-open-small" : "") + (state.openTight ? " fmde-open-tight" : "") + (state.fitMode && !state.viewportWidth ? " fmde-open-fitted" : "") : "") +
         (state.railCollapsed ? " fmde-rail-collapsed" : "") +
         (state.inspectorCollapsed ? " fmde-insp-collapsed" : "");
     }
@@ -4386,6 +4386,8 @@
         state.fitMode = null;
         state.zoom = clamp(z, MIN_ZOOM, MAX_ZOOM);
       }
+      // Fitted, the page is never wider than its room: no sideways scrolling, whatever was drawn before the fit.
+      if (openShell) dom.root.classList.toggle("fmde-open-fitted", !!state.fitMode && !state.viewportWidth);
       // Scale-only fast path: retransform the existing render instead of a
       // full async rebuild — keeps zooming instant and the overlays live.
       if (state.renderHandle && typeof state.renderHandle.setScale === "function" && !state.renderError) {
