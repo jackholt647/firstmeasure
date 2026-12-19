@@ -338,6 +338,9 @@
           arr(drawn && drawn.children).forEach(widgetsIn);
           return Object.assign({}, node, { bind: null, children: arr(drawn && drawn.children) });
         }
+        // Shown only when something else is missing (the company's name when it has no logo): the sample has that something.
+        const when = text(obj(node.bind).if);
+        if (/^!\s*not_empty\(/.test(when) && !M.interpolate(`{{${when}}}`, values2)) node.visible = false;
         if (node.type === 'text') showText(node, values2, doc, hidden);
         else if (node.type === 'image') showImage(node, values2);
         else if (node.type === 'widget') widget(node, byId.get(node.id) || byId.get(`${node.id}__r0`) || node);

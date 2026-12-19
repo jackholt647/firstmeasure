@@ -28,13 +28,13 @@ export default {
   frame: { w: 540, h: 150 },
   code: `
 const s = settings, rows = await pricing.schedule(inputs.payments, inputs.total);
-const due = (row) => row.due_label || (row.due_rule === 'on_signature' ? s.signing_words : row.due_rule === 'project_completion' ? s.completion_words : row.due_at || row.due_date ? 'Due ' + ui.date(row.due_at || row.due_date) : row.due_rule === 'on_invoice' ? 'When we send the invoice' : 'We will agree the date with you');
+const due = (row) => row.due_label || (row.due_rule === 'on_signature' ? s.signing_words : row.due_rule === 'project_completion' ? s.completion_words : row.due_at || row.due_date ? 'Due ' + ui.date(row.due_at || row.due_date) : row.due_rule === 'on_invoice' ? 'When we send the invoice' : row.due_rule === 'manual' ? '' : 'We will agree the date with you');
 const name = (row, i) => row.label || row.name || 'Payment ' + (i + 1);
 const percent = (row) => s.show_percent && Number(row.percent) > 0 ? ui.number(row.percent) + '%' : '';
 const last = rows.length - 1;
 const step = (row, i) => ui.row([
   ui.stack([ui.text(String(i + 1), { align: 'center', size: 9, weight: 750, color: i ? 'primary' : 'white', line_height: 1.2 })], { width: 22, pad: [5, 0], radius: 11, fill: i ? 'tint' : 'primary' }),
-  ui.stack([ui.text(name(row, i), { size: 10.5, weight: 650 }), ui.text(due(row), { size: 9, color: 'muted' })], { grow: true, gap: 1 }),
+  ui.stack([ui.text(name(row, i), { size: 10.5, weight: 650 }), due(row) ? ui.text(due(row), { size: 9, color: 'muted' }) : null], { grow: true, gap: 1 }),
   percent(row) ? ui.text(percent(row), { width: 42, align: 'right', size: 9.5, color: 'muted' }) : null,
   ui.text(ui.money(row.amount_cents), { width: 92, align: 'right', size: 11.5, weight: 750 })
 ], { gap: 12, pad: [9, 0], align: 'center' });

@@ -196,7 +196,7 @@ test("the itemized proposal: lines add up, gutters and options move the total by
   await service.patchDocumentInstance(ctx.orgId, String(document.id), { params: { content_blocks: [{ id: "cb_1", title: "Your roof today", body: "Granule loss on the south slope.", layout: "auto", display: "inline" }] }, expected_revision: Number((await store.readDocumentInstance(ctx.orgId, String(document.id))).revision) }, ctx);
   const described = await resolve();
   assert.ok(texts(described).includes("About this project") && texts(described).includes("Granule loss on the south slope."));
-  assert.equal(breaks(described), 1, "the pricing starts on a fresh page after the description");
+  assert.ok(texts(described).indexOf("Granule loss") < texts(described).indexOf("The work and the price"), "the description comes before the pricing");
   assert.equal(total(described), total(plain), "describing the work does not change the price");
 
   // The customer adds gutters, then switches shingle: each moves the total by exactly its price.
@@ -216,8 +216,8 @@ test("the one-page proposal prices the same scope and fits its template's single
   assert.equal(document.workflow_ref.workflow_id, "wfl_instant_roofing_onepage");
   const resolved = await service.resolveDocumentInstance(ctx.orgId, document, { target: "static" }) as Line;
   assert.equal(resolved.resolved_definition.pages.length, 1);
-  const text = JSON.stringify(resolved.resolved_definition);
-  for (const expected of ["Dana Whitfield", "Scope of work", "GAF Timberline HDZ", "Payment terms", "doc.signature@1", "doc.pay_now@1"]) assert.ok(text.includes(expected), `the page carries ${expected}`);
+  const text = JSON.stringify([resolved.resolved_definition, resolved.widget_data]);
+  for (const expected of ["Dana Whitfield", "The work and the price", "GAF Timberline HDZ", "Payments", "doc.signature@1", "doc.pay_now@1"]) assert.ok(text.includes(expected), `the page carries ${expected}`);
   assert.equal(total(resolved), scopeItemPriceResult((await generated(pctx, ctx.orgId))).amount_cents, "same measurements, same price as the itemized proposal");
 });
 

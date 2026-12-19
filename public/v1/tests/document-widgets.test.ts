@@ -21,7 +21,7 @@ before(async () => {
   ctx = await buildAuthContext(made.authContext.sessionId, made.authContext.session);
   other = await buildAuthContext(second.authContext.sessionId, second.authContext.session);
   const { applyLibraryChange } = await import("../config-library/library.js");
-  for (const [name, entry] of [["line_items", "line_items-1"], ["line_items", "line_items-2"], ["payment_schedule", "payment_schedule-1"], ["options", "options-1"]]) {
+  for (const [name, entry] of [["line_items", "line_items-1"], ["line_items", "line_items-2"], ["line_items", "line_items-3"], ["line_items", "line_items-4"], ["payment_schedule", "payment_schedule-1"], ["payment_schedule", "payment_schedule-2"], ["options", "options-1"]]) {
     if ((await import("../config-library/library.js")).libraryEntry("document_widget", entry!)) continue;
     const data = (await import(`./fixtures/document-widgets/${name}.js`)).default;
     const { documentWidgetDefinitionSchema } = await import("../documents/widgets/definition.js");
@@ -83,7 +83,7 @@ test("a sample never reaches a document, a sent page or a PDF", async () => {
   const { saveWidgetDraft, publishWidgetDraft } = await import("../documents/widgets/library.js");
   const { renderHarnessPayload } = await import("../documents/render.js");
   const saved = await saveWidgetDraft(ctx, simple()), published = await publishWidgetDraft(ctx, saved.id);
-  for (const ref of [`${published.id}@${published.version}`, "fm.line_items@2", "fm.options@1", "fm.payment_schedule@1", "doc.payment_schedule@1", "doc.signature@1", "doc.pay_now@1"]) {
+  for (const ref of [`${published.id}@${published.version}`, "fm.line_items@4", "fm.options@1", "fm.payment_schedule@2", "doc.payment_schedule@1", "doc.signature@1", "doc.pay_now@1"]) {
     const { doc } = await templateWith(ref);
     for (const target of ["static", "interactive"]) {
       const resolved: any = await resolveDocumentInstance(ctx.orgId, { document_type: "generic", status: "draft", title: "Real", params: {} } as any, { target, definition: doc, overrides: [] } as any);
@@ -103,7 +103,7 @@ test("a sample never reaches a document, a sent page or a PDF", async () => {
 test("a line a widget shows can be typed over like any other, and only an editor is told where it is stored", async () => {
   const { resolveDocumentInstance, createDocumentInstance, editDocumentAsSent } = await import("../documents/service.js");
   const { createDocumentTemplate, readDocumentInstance } = await import("../documents/storage.js");
-  const { doc, node } = await templateWith("fm.line_items@2", undefined, { scope_items: { type: "list", items: { type: "pricebook_line" } }, pricing_adjustments: { type: "list" } });
+  const { doc, node } = await templateWith("fm.line_items@4", undefined, { scope_items: { type: "list", items: { type: "pricebook_line" } }, pricing_adjustments: { type: "list" } });
   doc.computed = { subtotal_cents: "sum(params.scope_items[].amount_cents)", adjustments_cents: "sum(params.pricing_rows[].amount_cents)", total_cents: "computed.subtotal_cents + computed.adjustments_cents" };
   const template: any = await createDocumentTemplate(ctx.orgId, { name: "Typed lines", document_type: "generic", definition: doc } as any, ctx);
   const project = await (await import("./helpers/project-contacts.js")).upsertProjectWithContacts(ctx.orgId, { id: "project_widget_lines", data: { title: "Lines", contacts: [{ name: "Dana", primary: true }] } });
@@ -175,7 +175,7 @@ test("the assistant builds a widget, looks at it, places it, and opens it for th
   assert.match(copied.widget, /^org\./, text(copied));
   assert.match((await run("document_widget_write", { copy_of: "doc.signature" })).errors[0], /built in/);
   const listed = await run("document_widgets_list");
-  assert.ok(listed.widgets.some((row: any) => row.widget === "fm.line_items@2") && listed.widgets.some((row: any) => row.title === "Roof sections"));
+  assert.ok(listed.widgets.some((row: any) => row.widget === "fm.line_items@4") && listed.widgets.some((row: any) => row.title === "Roof sections"));
 
   assert.equal((await run("document_widget_open", { node_id: placed.node_id, view: "full" })).ok, false, "this one has no full view");
   const { FMDocModel } = await import("../documents/schemas.js");

@@ -1,10 +1,10 @@
 {
   "kind": "document_template",
   "id": "tpl_instant_roofing_onepage",
-  "revision": 5,
-  "sha256": "9bb7f84d52424a4cd0f778feab6db94c24fa029ee335e792d2b1d2774260576b",
+  "revision": 7,
+  "sha256": "1ffdb154bd189222e460f0c47838a42c342120f95a3b30b94aeaf2f46575efcd",
   "title": "Roof replacement · One-page proposal",
-  "updated_at": "2026-12-07T18:31:51.092Z",
+  "updated_at": "2026-12-19T20:50:11.218Z",
   "updated_by": "key:ck_7897b5259beb4fa3 agents:jack-pc",
   "data": {
     "name": "Roof replacement · One-page proposal",
@@ -120,835 +120,8 @@
           "required_for": "completed"
         }
       },
-      "styles": {
-        "li_name": {
-          "family": "var(--fm-body-font)",
-          "size_pt": 10.5,
-          "weight": 700,
-          "color": "var(--fm-text)"
-        },
-        "li_meta": {
-          "family": "var(--fm-body-font)",
-          "size_pt": 8.5,
-          "weight": 400,
-          "color": "var(--fm-color-muted)"
-        },
-        "li_amount": {
-          "family": "var(--fm-body-font)",
-          "size_pt": 10.5,
-          "weight": 700,
-          "color": "var(--fm-text)"
-        },
-        "li_total": {
-          "family": "var(--fm-display-font)",
-          "size_pt": 13,
-          "weight": 800,
-          "color": "var(--fm-text)"
-        }
-      },
-      "components": {
-        "li_header": {
-          "params": {},
-          "root": {
-            "id": "nd_e0uf2091hikos",
-            "type": "frame",
-            "name": "",
-            "frame": {
-              "x": 0,
-              "y": 0,
-              "w": 0,
-              "h": "auto",
-              "rotation": 0,
-              "z": 0,
-              "layout": "flow",
-              "constraints": {
-                "h": "left",
-                "v": "top"
-              }
-            },
-            "style": {
-              "fill": {
-                "type": "solid",
-                "color": "var(--fm-primary)"
-              }
-            },
-            "locks": {},
-            "bind": null,
-            "visible": true,
-            "props": {
-              "background": null,
-              "clip": false,
-              "flow": {
-                "direction": "row",
-                "gap": 8,
-                "padding": [
-                  5,
-                  8,
-                  5,
-                  8
-                ],
-                "align": "center",
-                "wrap": false
-              },
-              "overflow": "visible"
-            },
-            "children": [
-              {
-                "id": "nd_e0uf21zf803ol",
-                "type": "text",
-                "name": "",
-                "frame": {
-                  "x": 0,
-                  "y": 0,
-                  "w": 0,
-                  "h": "auto",
-                  "rotation": 0,
-                  "z": 0,
-                  "layout": "flow",
-                  "constraints": {
-                    "h": "left",
-                    "v": "top"
-                  },
-                  "grow": 1
-                },
-                "style": {
-                  "font": {
-                    "family": "var(--fm-body-font)",
-                    "size_pt": 8.5,
-                    "weight": 800,
-                    "color": "#ffffff",
-                    "transform": "uppercase"
-                  }
-                },
-                "locks": {},
-                "bind": null,
-                "visible": true,
-                "props": {
-                  "blocks": [
-                    {
-                      "id": "blk_e0uf2owbjuhoj",
-                      "type": "paragraph",
-                      "align": "left",
-                      "runs": [
-                        {
-                          "text": "Item"
-                        }
-                      ]
-                    }
-                  ],
-                  "valign": "top",
-                  "auto_fit": false,
-                  "line_height": 1.4,
-                  "letter_spacing": 0
-                },
-                "anchor": "flow"
-              },
-              {
-                "id": "nd_e0uf23bs33uoo",
-                "type": "text",
-                "name": "",
-                "frame": {
-                  "x": 0,
-                  "y": 0,
-                  "w": 72,
-                  "h": "auto",
-                  "rotation": 0,
-                  "z": 0,
-                  "layout": "flow",
-                  "constraints": {
-                    "h": "left",
-                    "v": "top"
-                  }
-                },
-                "style": {
-                  "font": {
-                    "family": "var(--fm-body-font)",
-                    "size_pt": 8.5,
-                    "weight": 800,
-                    "color": "#ffffff",
-                    "transform": "uppercase"
-                  }
-                },
-                "locks": {},
-                "bind": null,
-                "visible": true,
-                "props": {
-                  "blocks": [
-                    {
-                      "id": "blk_e0uf2s5grauom",
-                      "type": "paragraph",
-                      "align": "center",
-                      "runs": [
-                        {
-                          "text": "Qty"
-                        }
-                      ]
-                    }
-                  ],
-                  "valign": "top",
-                  "auto_fit": false,
-                  "line_height": 1.4,
-                  "letter_spacing": 0
-                },
-                "anchor": "flow"
-              },
-              {
-                "id": "nd_e0uf2md4ydzor",
-                "type": "text",
-                "name": "",
-                "frame": {
-                  "x": 0,
-                  "y": 0,
-                  "w": 96,
-                  "h": "auto",
-                  "rotation": 0,
-                  "z": 0,
-                  "layout": "flow",
-                  "constraints": {
-                    "h": "left",
-                    "v": "top"
-                  }
-                },
-                "style": {
-                  "font": {
-                    "family": "var(--fm-body-font)",
-                    "size_pt": 8.5,
-                    "weight": 800,
-                    "color": "#ffffff",
-                    "transform": "uppercase"
-                  }
-                },
-                "locks": {},
-                "bind": null,
-                "visible": true,
-                "props": {
-                  "blocks": [
-                    {
-                      "id": "blk_e0uf2z8fa4gop",
-                      "type": "paragraph",
-                      "align": "right",
-                      "runs": [
-                        {
-                          "text": "Amount"
-                        }
-                      ]
-                    }
-                  ],
-                  "valign": "top",
-                  "auto_fit": false,
-                  "line_height": 1.4,
-                  "letter_spacing": 0
-                },
-                "anchor": "flow"
-              }
-            ]
-          }
-        },
-        "li_row": {
-          "params": {
-            "item": {
-              "type": "pricebook_line"
-            }
-          },
-          "root": {
-            "id": "nd_e0uf2d8v3ukp5",
-            "type": "frame",
-            "name": "",
-            "frame": {
-              "x": 0,
-              "y": 0,
-              "w": 0,
-              "h": "auto",
-              "rotation": 0,
-              "z": 0,
-              "layout": "flow",
-              "constraints": {
-                "h": "left",
-                "v": "top"
-              }
-            },
-            "style": {},
-            "locks": {},
-            "bind": null,
-            "visible": true,
-            "props": {
-              "background": null,
-              "clip": false,
-              "flow": {
-                "direction": "row",
-                "gap": 8,
-                "padding": [
-                  6,
-                  8,
-                  6,
-                  8
-                ],
-                "align": "start",
-                "wrap": false
-              },
-              "overflow": "visible"
-            },
-            "children": [
-              {
-                "id": "nd_e0uf28dwdxeoy",
-                "type": "text",
-                "name": "",
-                "frame": {
-                  "x": 0,
-                  "y": 0,
-                  "w": 0,
-                  "h": "auto",
-                  "rotation": 0,
-                  "z": 0,
-                  "layout": "flow",
-                  "constraints": {
-                    "h": "left",
-                    "v": "top"
-                  },
-                  "grow": 1
-                },
-                "style": {},
-                "locks": {},
-                "bind": null,
-                "visible": true,
-                "props": {
-                  "blocks": [
-                    {
-                      "id": "blk_e0uf2u0il2wot",
-                      "type": "paragraph",
-                      "align": "left",
-                      "style_ref": "li_name",
-                      "runs": [
-                        {
-                          "text": "",
-                          "bind": "coalesce(item.display_name, item.name)"
-                        }
-                      ]
-                    },
-                    {
-                      "id": "blk_e0uf2fknuojou",
-                      "type": "paragraph",
-                      "align": "left",
-                      "style_ref": "li_meta",
-                      "collapse_empty": true,
-                      "runs": [
-                        {
-                          "text": "",
-                          "bind": "coalesce(item.variant_summary, '')"
-                        }
-                      ]
-                    },
-                    {
-                      "id": "blk_e0uf2ku4liqov",
-                      "type": "paragraph",
-                      "align": "left",
-                      "style_ref": "li_meta",
-                      "collapse_empty": true,
-                      "runs": [
-                        {
-                          "text": "",
-                          "bind": "coalesce(item.description, '')"
-                        }
-                      ]
-                    },
-                    {
-                      "id": "blk_e0uf2gwdf6eow",
-                      "type": "paragraph",
-                      "align": "left",
-                      "style_ref": "li_badge",
-                      "collapse_empty": true,
-                      "runs": [
-                        {
-                          "text": "",
-                          "bind": "coalesce(item.badge, '')"
-                        }
-                      ]
-                    }
-                  ],
-                  "valign": "top",
-                  "auto_fit": false,
-                  "line_height": 1.4,
-                  "letter_spacing": 0
-                },
-                "anchor": "flow"
-              },
-              {
-                "id": "nd_e0uf26yjfifp1",
-                "type": "text",
-                "name": "",
-                "frame": {
-                  "x": 0,
-                  "y": 0,
-                  "w": 72,
-                  "h": "auto",
-                  "rotation": 0,
-                  "z": 0,
-                  "layout": "flow",
-                  "constraints": {
-                    "h": "left",
-                    "v": "top"
-                  }
-                },
-                "style": {},
-                "locks": {},
-                "bind": null,
-                "visible": true,
-                "props": {
-                  "blocks": [
-                    {
-                      "id": "blk_e0uf2dj7flooz",
-                      "type": "paragraph",
-                      "align": "center",
-                      "style_ref": "body",
-                      "runs": [
-                        {
-                          "text": "",
-                          "bind": "item.quantity | qty(item.unit)"
-                        }
-                      ]
-                    }
-                  ],
-                  "valign": "top",
-                  "auto_fit": false,
-                  "line_height": 1.4,
-                  "letter_spacing": 0
-                },
-                "anchor": "flow"
-              },
-              {
-                "id": "nd_e0uf2z3b2rfp4",
-                "type": "text",
-                "name": "",
-                "frame": {
-                  "x": 0,
-                  "y": 0,
-                  "w": 96,
-                  "h": "auto",
-                  "rotation": 0,
-                  "z": 0,
-                  "layout": "flow",
-                  "constraints": {
-                    "h": "left",
-                    "v": "top"
-                  }
-                },
-                "style": {},
-                "locks": {},
-                "bind": null,
-                "visible": true,
-                "props": {
-                  "blocks": [
-                    {
-                      "id": "blk_e0uf2wb33pdp2",
-                      "type": "paragraph",
-                      "align": "right",
-                      "style_ref": "li_amount",
-                      "runs": [
-                        {
-                          "text": "",
-                          "bind": "(coalesce(item.show_amount, true) || coalesce(params.show_line_prices, false)) ? (item.amount_cents | money) : 'Included'"
-                        }
-                      ]
-                    }
-                  ],
-                  "valign": "top",
-                  "auto_fit": false,
-                  "line_height": 1.4,
-                  "letter_spacing": 0
-                },
-                "anchor": "flow"
-              }
-            ]
-          },
-          "variants": {
-            "child": {
-              "props": {
-                "flow": {
-                  "padding": [
-                    4,
-                    8,
-                    4,
-                    24
-                  ]
-                }
-              }
-            },
-            "group": {
-              "props": {
-                "flow": {
-                  "padding": [
-                    8,
-                    8,
-                    4,
-                    8
-                  ]
-                }
-              }
-            }
-          }
-        },
-        "li_totals": {
-          "params": {},
-          "root": {
-            "id": "nd_e0uf2yl7d4dpc",
-            "type": "frame",
-            "name": "",
-            "frame": {
-              "x": 0,
-              "y": 0,
-              "w": 0,
-              "h": "auto",
-              "rotation": 0,
-              "z": 0,
-              "layout": "flow",
-              "constraints": {
-                "h": "left",
-                "v": "top"
-              }
-            },
-            "style": {},
-            "locks": {},
-            "bind": null,
-            "visible": true,
-            "props": {
-              "background": null,
-              "clip": false,
-              "flow": {
-                "direction": "column",
-                "gap": 8,
-                "padding": [
-                  8,
-                  8,
-                  4,
-                  8
-                ],
-                "align": "stretch",
-                "wrap": false
-              },
-              "overflow": "visible"
-            },
-            "children": [
-              {
-                "id": "nd_e0uf2h957njpb",
-                "type": "text",
-                "name": "",
-                "frame": {
-                  "x": 0,
-                  "y": 0,
-                  "w": 0,
-                  "h": "auto",
-                  "rotation": 0,
-                  "z": 0,
-                  "layout": "flow",
-                  "constraints": {
-                    "h": "left",
-                    "v": "top"
-                  }
-                },
-                "style": {},
-                "locks": {},
-                "bind": null,
-                "visible": true,
-                "props": {
-                  "blocks": [
-                    {
-                      "id": "blk_e0uf2tde03wp6",
-                      "type": "paragraph",
-                      "align": "right",
-                      "style_ref": "body",
-                      "runs": [
-                        {
-                          "text": "Subtotal   "
-                        },
-                        {
-                          "text": "",
-                          "bind": "computed.subtotal_cents | money"
-                        }
-                      ]
-                    },
-                    {
-                      "id": "blk_e0uf2i1lecbp7",
-                      "type": "paragraph",
-                      "align": "right",
-                      "style_ref": "body",
-                      "collapse_empty": true,
-                      "runs": [
-                        {
-                          "text": "",
-                          "bind": "coalesce(computed.adjustments_cents, 0) != 0 ? concat('Adjustments   ', (computed.adjustments_cents | money)) : ''"
-                        }
-                      ],
-                      "space_before_pt": 6
-                    },
-                    {
-                      "id": "blk_e0uf2ax7tllp8",
-                      "type": "paragraph",
-                      "align": "right",
-                      "style_ref": "body",
-                      "runs": [
-                        {
-                          "text": "Tax ("
-                        },
-                        {
-                          "text": "",
-                          "bind": "coalesce(params.tax_percent, 0)"
-                        },
-                        {
-                          "text": "%)   "
-                        },
-                        {
-                          "text": "",
-                          "bind": "computed.tax_cents | money"
-                        }
-                      ],
-                      "space_before_pt": 6
-                    },
-                    {
-                      "id": "blk_e0uf2n40fnpp9",
-                      "type": "paragraph",
-                      "align": "right",
-                      "style_ref": "li_total",
-                      "runs": [
-                        {
-                          "text": "Total   "
-                        },
-                        {
-                          "text": "",
-                          "bind": "computed.total_cents | money"
-                        }
-                      ],
-                      "space_before_pt": 9
-                    }
-                  ],
-                  "valign": "top",
-                  "auto_fit": false,
-                  "line_height": 1.4,
-                  "letter_spacing": 0
-                },
-                "anchor": "flow"
-              }
-            ]
-          }
-        },
-        "scope_summary_row": {
-          "params": {
-            "item": {
-              "type": "pricebook_line"
-            }
-          },
-          "root": {
-            "id": "nd_e0uf2ukg1xzn7",
-            "type": "frame",
-            "name": "",
-            "frame": {
-              "x": 0,
-              "y": 0,
-              "w": 0,
-              "h": "auto",
-              "rotation": 0,
-              "z": 0,
-              "layout": "flow",
-              "constraints": {
-                "h": "left",
-                "v": "top"
-              }
-            },
-            "style": {},
-            "locks": {},
-            "bind": null,
-            "visible": true,
-            "props": {
-              "background": null,
-              "clip": false,
-              "flow": {
-                "direction": "row",
-                "gap": 6,
-                "padding": [
-                  1,
-                  12,
-                  1,
-                  0
-                ],
-                "align": "start",
-                "wrap": false
-              },
-              "overflow": "visible"
-            },
-            "children": [
-              {
-                "id": "nd_e0uf2fx51u1n3",
-                "type": "text",
-                "name": "",
-                "frame": {
-                  "x": 0,
-                  "y": 0,
-                  "w": 0,
-                  "h": "auto",
-                  "rotation": 0,
-                  "z": 0,
-                  "layout": "flow",
-                  "constraints": {
-                    "h": "left",
-                    "v": "top"
-                  },
-                  "grow": 1
-                },
-                "style": {
-                  "font": {
-                    "family": "var(--fm-body-font)",
-                    "size_pt": 8.6,
-                    "color": "var(--fm-text)",
-                    "weight": 500
-                  }
-                },
-                "locks": {},
-                "bind": null,
-                "visible": true,
-                "props": {
-                  "blocks": [
-                    {
-                      "id": "blk_e0uf2d04zgtn1",
-                      "type": "paragraph",
-                      "align": "left",
-                      "runs": [
-                        {
-                          "text": "",
-                          "bind": "coalesce(item.display_name, item.name)"
-                        },
-                        {
-                          "text": "",
-                          "bind": "coalesce(item.variant_summary, '') != '' ? concat('  ·  ', item.variant_summary) : ''",
-                          "font": {
-                            "weight": 400,
-                            "color": "var(--fm-color-muted)"
-                          }
-                        }
-                      ]
-                    }
-                  ],
-                  "valign": "top",
-                  "auto_fit": false,
-                  "line_height": 1.4,
-                  "letter_spacing": 0
-                },
-                "anchor": "flow"
-              },
-              {
-                "id": "nd_e0uf2679kkqn6",
-                "type": "text",
-                "name": "",
-                "frame": {
-                  "x": 0,
-                  "y": 0,
-                  "w": 62,
-                  "h": "auto",
-                  "rotation": 0,
-                  "z": 0,
-                  "layout": "flow",
-                  "constraints": {
-                    "h": "left",
-                    "v": "top"
-                  }
-                },
-                "style": {
-                  "font": {
-                    "family": "var(--fm-body-font)",
-                    "size_pt": 8.6,
-                    "color": "var(--fm-color-muted)"
-                  }
-                },
-                "locks": {},
-                "bind": null,
-                "visible": true,
-                "props": {
-                  "blocks": [
-                    {
-                      "id": "blk_e0uf27pgwesn4",
-                      "type": "paragraph",
-                      "align": "right",
-                      "runs": [
-                        {
-                          "text": "",
-                          "bind": "item.quantity | qty(item.unit)"
-                        }
-                      ]
-                    }
-                  ],
-                  "valign": "top",
-                  "auto_fit": false,
-                  "line_height": 1.4,
-                  "letter_spacing": 0
-                },
-                "anchor": "flow"
-              }
-            ]
-          },
-          "variants": {
-            "group": {
-              "children": [
-                {
-                  "id": "nd_e0uf25lbu5soi",
-                  "type": "text",
-                  "name": "",
-                  "frame": {
-                    "x": 0,
-                    "y": 0,
-                    "w": 0,
-                    "h": "auto",
-                    "rotation": 0,
-                    "z": 0,
-                    "layout": "flow",
-                    "constraints": {
-                      "h": "left",
-                      "v": "top"
-                    },
-                    "grow": 1
-                  },
-                  "style": {
-                    "font": {
-                      "family": "var(--fm-body-font)",
-                      "size_pt": 8.6,
-                      "color": "var(--fm-text)",
-                      "weight": 800
-                    }
-                  },
-                  "locks": {},
-                  "bind": null,
-                  "visible": true,
-                  "props": {
-                    "blocks": [
-                      {
-                        "id": "blk_e0uf2pemft7og",
-                        "type": "paragraph",
-                        "align": "left",
-                        "runs": [
-                          {
-                            "text": "",
-                            "bind": "coalesce(item.display_name, item.name)"
-                          },
-                          {
-                            "text": "",
-                            "bind": "coalesce(item.variant_summary, '') != '' ? concat('  ·  ', item.variant_summary) : ''",
-                            "font": {
-                              "weight": 400,
-                              "color": "var(--fm-color-muted)"
-                            }
-                          }
-                        ]
-                      }
-                    ],
-                    "valign": "top",
-                    "auto_fit": false,
-                    "line_height": 1.4,
-                    "letter_spacing": 0
-                  },
-                  "anchor": "flow"
-                }
-              ]
-            }
-          }
-        }
-      },
+      "styles": {},
+      "components": {},
       "chains": {},
       "assets": [],
       "edit_policy": {
@@ -996,7 +169,7 @@
                 "clip": false,
                 "flow": {
                   "direction": "column",
-                  "gap": 8,
+                  "gap": 0,
                   "padding": [
                     0,
                     0,
@@ -1011,8 +184,46 @@
               },
               "children": [
                 {
-                  "id": "nd_e0uf2bk1kmkng",
-                  "type": "frame",
+                  "id": "nd_e0uf2ka5prtn8",
+                  "type": "image",
+                  "name": "",
+                  "frame": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 180,
+                    "h": 48,
+                    "rotation": 0,
+                    "z": 0,
+                    "layout": "flow",
+                    "constraints": {
+                      "h": "left",
+                      "v": "top"
+                    }
+                  },
+                  "style": {},
+                  "locks": {},
+                  "bind": {
+                    "props": {
+                      "props.media": "{{org.logo_url}}"
+                    },
+                    "if": "not_empty(org.logo_url)"
+                  },
+                  "visible": true,
+                  "props": {
+                    "media": null,
+                    "fit": "contain",
+                    "focal": {
+                      "x": 0,
+                      "y": 0.5
+                    },
+                    "crop": null,
+                    "alt": "Company logo"
+                  },
+                  "anchor": "flow"
+                },
+                {
+                  "id": "nd_proposal_company",
+                  "type": "text",
                   "name": "",
                   "frame": {
                     "x": 0,
@@ -1027,241 +238,49 @@
                       "v": "top"
                     }
                   },
-                  "style": {},
+                  "style": {
+                    "font": {
+                      "family": "var(--fm-display-font)",
+                      "size_pt": 16,
+                      "weight": 800,
+                      "color": "var(--fm-text)"
+                    }
+                  },
                   "locks": {},
-                  "bind": null,
+                  "bind": {
+                    "if": "!not_empty(org.logo_url)"
+                  },
                   "visible": true,
                   "props": {
-                    "background": null,
-                    "clip": false,
-                    "flow": {
-                      "direction": "row",
-                      "gap": 20,
-                      "padding": [
-                        0,
-                        0,
-                        0,
-                        0
-                      ],
-                      "align": "start",
-                      "wrap": false
-                    },
-                    "overflow": "visible"
-                  },
-                  "children": [
-                    {
-                      "id": "nd_e0uf2xfyt12nc",
-                      "type": "frame",
-                      "name": "",
-                      "frame": {
-                        "x": 0,
-                        "y": 0,
-                        "w": 0,
-                        "h": "auto",
-                        "rotation": 0,
-                        "z": 0,
-                        "layout": "flow",
-                        "constraints": {
-                          "h": "left",
-                          "v": "top"
-                        },
-                        "grow": 1
-                      },
-                      "style": {},
-                      "locks": {},
-                      "bind": null,
-                      "visible": true,
-                      "props": {
-                        "background": null,
-                        "clip": false,
-                        "flow": {
-                          "direction": "column",
-                          "gap": 4,
-                          "padding": [
-                            0,
-                            0,
-                            0,
-                            0
-                          ],
-                          "align": "stretch",
-                          "wrap": false
-                        },
-                        "overflow": "visible"
-                      },
-                      "children": [
-                        {
-                          "id": "nd_e0uf2ka5prtn8",
-                          "type": "image",
-                          "name": "",
-                          "frame": {
-                            "x": 0,
-                            "y": 0,
-                            "w": 150,
-                            "h": 34,
-                            "rotation": 0,
-                            "z": 0,
-                            "layout": "flow",
-                            "constraints": {
-                              "h": "left",
-                              "v": "top"
-                            }
-                          },
-                          "style": {},
-                          "locks": {},
-                          "bind": {
-                            "props": {
-                              "props.media": "{{org.logo_url}}"
-                            },
-                            "if": "not_empty(org.logo_url)"
-                          },
-                          "visible": true,
-                          "props": {
-                            "media": null,
-                            "fit": "contain",
-                            "focal": {
-                              "x": 0,
-                              "y": 0.5
-                            },
-                            "crop": null,
-                            "alt": "Company logo"
-                          },
-                          "anchor": "flow"
-                        },
-                        {
-                          "id": "nd_e0uf25uieeynb",
-                          "type": "text",
-                          "name": "",
-                          "frame": {
-                            "x": 0,
-                            "y": 0,
-                            "w": 0,
-                            "h": "auto",
-                            "rotation": 0,
-                            "z": 0,
-                            "layout": "flow",
-                            "constraints": {
-                              "h": "left",
-                              "v": "top"
-                            }
-                          },
-                          "style": {
-                            "font": {
-                              "family": "var(--fm-body-font)",
-                              "size_pt": 10.5,
-                              "color": "var(--fm-color-muted)",
-                              "weight": 700
-                            }
-                          },
-                          "locks": {},
-                          "bind": {
-                            "if": "!not_empty(org.logo_url)"
-                          },
-                          "visible": true,
-                          "props": {
-                            "blocks": [
-                              {
-                                "id": "blk_e0uf2msqz3hn9",
-                                "type": "paragraph",
-                                "align": "left",
-                                "runs": [
-                                  {
-                                    "text": "",
-                                    "bind": "coalesce(org.name, '')"
-                                  }
-                                ]
-                              }
-                            ],
-                            "valign": "top",
-                            "auto_fit": false,
-                            "line_height": 1.4,
-                            "letter_spacing": 0
-                          },
-                          "anchor": "flow"
-                        }
-                      ],
-                      "anchor": "flow"
-                    },
-                    {
-                      "id": "nd_e0uf2oon6acnf",
-                      "type": "text",
-                      "name": "",
-                      "frame": {
-                        "x": 0,
-                        "y": 0,
-                        "w": 0,
-                        "h": "auto",
-                        "rotation": 0,
-                        "z": 0,
-                        "layout": "flow",
-                        "constraints": {
-                          "h": "left",
-                          "v": "top"
-                        },
-                        "grow": 1
-                      },
-                      "style": {
-                        "font": {
-                          "family": "var(--fm-body-font)",
-                          "size_pt": 11,
-                          "weight": 700
-                        }
-                      },
-                      "locks": {},
-                      "bind": null,
-                      "visible": true,
-                      "props": {
-                        "blocks": [
+                    "blocks": [
+                      {
+                        "id": "blk_proposal_company",
+                        "type": "paragraph",
+                        "align": "left",
+                        "runs": [
                           {
-                            "id": "blk_e0uf2khyjd2nd",
-                            "type": "paragraph",
-                            "align": "right",
-                            "runs": [
-                              {
-                                "text": "Prepared for\n",
-                                "font": {
-                                  "size_pt": 8.5,
-                                  "weight": 800,
-                                  "color": "var(--fm-color-muted)",
-                                  "transform": "uppercase"
-                                }
-                              },
-                              {
-                                "text": "",
-                                "bind": "coalesce(customer.name, 'Customer')"
-                              },
-                              {
-                                "text": "\n"
-                              },
-                              {
-                                "text": "",
-                                "bind": "coalesce(project.address, project.title, '')",
-                                "font": {
-                                  "weight": 400,
-                                  "color": "var(--fm-color-muted)"
-                                }
-                              }
-                            ]
+                            "text": "",
+                            "bind": "coalesce(org.name, '')"
                           }
-                        ],
-                        "valign": "top",
-                        "auto_fit": false,
-                        "line_height": 1.4,
-                        "letter_spacing": 0
-                      },
-                      "anchor": "flow"
-                    }
-                  ],
+                        ]
+                      }
+                    ],
+                    "valign": "top",
+                    "auto_fit": false,
+                    "line_height": 1.45,
+                    "letter_spacing": 0
+                  },
                   "anchor": "flow"
                 },
                 {
-                  "id": "nd_e0uf2qhe0ujnh",
+                  "id": "nd_proposal_space_logo",
                   "type": "frame",
                   "name": "Spacer",
                   "frame": {
                     "x": 0,
                     "y": 0,
                     "w": 0,
-                    "h": 2,
+                    "h": 12,
                     "rotation": 0,
                     "z": 0,
                     "layout": "flow",
@@ -1279,7 +298,7 @@
                     "clip": false,
                     "flow": {
                       "direction": "column",
-                      "gap": 8,
+                      "gap": 0,
                       "padding": [
                         0,
                         0,
@@ -1291,12 +310,12 @@
                     },
                     "overflow": "visible"
                   },
-                  "children": [],
-                  "anchor": "flow"
+                  "anchor": "flow",
+                  "children": []
                 },
                 {
-                  "id": "nd_e0uf2840jt9nw",
-                  "type": "frame",
+                  "id": "nd_proposal_title",
+                  "type": "text",
                   "name": "",
                   "frame": {
                     "x": 0,
@@ -1316,31 +335,121 @@
                   "bind": null,
                   "visible": true,
                   "props": {
+                    "blocks": [
+                      {
+                        "id": "blk_proposal_title",
+                        "type": "paragraph",
+                        "align": "left",
+                        "runs": [
+                          {
+                            "text": "Your project proposal"
+                          }
+                        ],
+                        "style_ref": "h1"
+                      }
+                    ],
+                    "valign": "top",
+                    "auto_fit": false,
+                    "line_height": 1.15,
+                    "letter_spacing": 0
+                  },
+                  "anchor": "flow"
+                },
+                {
+                  "id": "nd_proposal_space_intro",
+                  "type": "frame",
+                  "name": "Spacer",
+                  "frame": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 0,
+                    "h": 10,
+                    "rotation": 0,
+                    "z": 0,
+                    "layout": "flow",
+                    "constraints": {
+                      "h": "left",
+                      "v": "top"
+                    }
+                  },
+                  "style": {},
+                  "locks": {},
+                  "bind": null,
+                  "visible": true,
+                  "props": {
                     "background": null,
                     "clip": false,
                     "flow": {
-                      "direction": "row",
-                      "gap": 20,
+                      "direction": "column",
+                      "gap": 0,
                       "padding": [
                         0,
                         0,
                         0,
                         0
                       ],
-                      "align": "center",
+                      "align": "stretch",
                       "wrap": false
                     },
                     "overflow": "visible"
                   },
+                  "anchor": "flow",
+                  "children": []
+                },
+                {
+                  "id": "nd_proposal_facts",
+                  "type": "frame",
+                  "name": "At a glance",
+                  "frame": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 0,
+                    "h": "auto",
+                    "rotation": 0,
+                    "z": 0,
+                    "layout": "flow",
+                    "constraints": {
+                      "h": "left",
+                      "v": "top"
+                    }
+                  },
+                  "style": {
+                    "fill": {
+                      "type": "solid",
+                      "color": "color-mix(in srgb, var(--fm-primary) 7%, white)"
+                    },
+                    "radius": 8
+                  },
+                  "locks": {},
+                  "bind": null,
+                  "visible": true,
+                  "props": {
+                    "background": null,
+                    "clip": false,
+                    "flow": {
+                      "direction": "row",
+                      "gap": 16,
+                      "padding": [
+                        12,
+                        14,
+                        12,
+                        14
+                      ],
+                      "align": "start",
+                      "wrap": false
+                    },
+                    "overflow": "visible"
+                  },
+                  "anchor": "flow",
                   "children": [
                     {
-                      "id": "nd_e0uf2tm1jgtno",
+                      "id": "nd_proposal_fact_customer",
                       "type": "frame",
                       "name": "",
                       "frame": {
                         "x": 0,
                         "y": 0,
-                        "w": 0,
+                        "w": 10,
                         "h": "auto",
                         "rotation": 0,
                         "z": 0,
@@ -1360,7 +469,7 @@
                         "clip": false,
                         "flow": {
                           "direction": "column",
-                          "gap": 4,
+                          "gap": 2,
                           "padding": [
                             0,
                             0,
@@ -1372,145 +481,10 @@
                         },
                         "overflow": "visible"
                       },
+                      "anchor": "flow",
                       "children": [
                         {
-                          "id": "nd_e0uf2tczrtnnk",
-                          "type": "text",
-                          "name": "",
-                          "frame": {
-                            "x": 0,
-                            "y": 0,
-                            "w": 0,
-                            "h": "auto",
-                            "rotation": 0,
-                            "z": 0,
-                            "layout": "flow",
-                            "constraints": {
-                              "h": "left",
-                              "v": "top"
-                            }
-                          },
-                          "style": {},
-                          "locks": {},
-                          "bind": null,
-                          "visible": true,
-                          "props": {
-                            "blocks": [
-                              {
-                                "id": "blk_e0uf2rk07h8ni",
-                                "type": "paragraph",
-                                "align": "left",
-                                "style_ref": "h2",
-                                "runs": [
-                                  {
-                                    "text": "Roof replacement proposal"
-                                  }
-                                ]
-                              }
-                            ],
-                            "valign": "top",
-                            "auto_fit": false,
-                            "line_height": 1.4,
-                            "letter_spacing": 0
-                          },
-                          "anchor": "flow"
-                        },
-                        {
-                          "id": "nd_e0uf285x5cwnn",
-                          "type": "text",
-                          "name": "",
-                          "frame": {
-                            "x": 0,
-                            "y": 0,
-                            "w": 0,
-                            "h": "auto",
-                            "rotation": 0,
-                            "z": 0,
-                            "layout": "flow",
-                            "constraints": {
-                              "h": "left",
-                              "v": "top"
-                            }
-                          },
-                          "style": {
-                            "font": {
-                              "family": "var(--fm-body-font)",
-                              "size_pt": 9.5,
-                              "color": "var(--fm-color-muted)"
-                            }
-                          },
-                          "locks": {},
-                          "bind": null,
-                          "visible": true,
-                          "props": {
-                            "blocks": [
-                              {
-                                "id": "blk_e0uf2fxio03nl",
-                                "type": "paragraph",
-                                "align": "left",
-                                "runs": [
-                                  {
-                                    "text": "Complete tear-off and replacement of the roof at the address above, as summarized below."
-                                  }
-                                ]
-                              }
-                            ],
-                            "valign": "top",
-                            "auto_fit": false,
-                            "line_height": 1.4,
-                            "letter_spacing": 0
-                          },
-                          "anchor": "flow"
-                        }
-                      ],
-                      "anchor": "flow"
-                    },
-                    {
-                      "id": "nd_e0uf2jkejs1nv",
-                      "type": "frame",
-                      "name": "",
-                      "frame": {
-                        "x": 0,
-                        "y": 0,
-                        "w": 190,
-                        "h": "auto",
-                        "rotation": 0,
-                        "z": 0,
-                        "layout": "flow",
-                        "constraints": {
-                          "h": "left",
-                          "v": "top"
-                        }
-                      },
-                      "style": {
-                        "fill": {
-                          "type": "solid",
-                          "color": "color-mix(in srgb, var(--fm-primary) 7%, var(--fm-color-paper))"
-                        }
-                      },
-                      "locks": {},
-                      "bind": null,
-                      "visible": true,
-                      "props": {
-                        "background": null,
-                        "clip": false,
-                        "flow": {
-                          "direction": "column",
-                          "gap": 0,
-                          "padding": [
-                            10,
-                            14,
-                            10,
-                            14
-                          ],
-                          "align": "stretch",
-                          "wrap": false
-                        },
-                        "overflow": "visible"
-                      },
-                      "children": [
-                        {
-                          "id": "nd_e0uf2wuwhdwnr",
+                          "id": "nd_proposal_customer_label",
                           "type": "text",
                           "name": "",
                           "frame": {
@@ -1530,8 +504,8 @@
                             "font": {
                               "family": "var(--fm-body-font)",
                               "size_pt": 8,
-                              "color": "var(--fm-color-muted)",
-                              "weight": 800
+                              "weight": 700,
+                              "color": "var(--fm-primary)"
                             }
                           },
                           "locks": {},
@@ -1540,25 +514,25 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_e0uf2kq2q21np",
+                                "id": "blk_proposal_customer_label",
                                 "type": "paragraph",
-                                "align": "right",
+                                "align": "left",
                                 "runs": [
                                   {
-                                    "text": "TOTAL"
+                                    "text": "Prepared for"
                                   }
                                 ]
                               }
                             ],
                             "valign": "top",
                             "auto_fit": false,
-                            "line_height": 1.4,
+                            "line_height": 1.3,
                             "letter_spacing": 0
                           },
                           "anchor": "flow"
                         },
                         {
-                          "id": "nd_e0uf2eddy65nu",
+                          "id": "nd_proposal_customer",
                           "type": "text",
                           "name": "",
                           "frame": {
@@ -1576,9 +550,9 @@
                           },
                           "style": {
                             "font": {
-                              "family": "var(--fm-display-font)",
-                              "size_pt": 24,
-                              "weight": 800,
+                              "family": "var(--fm-body-font)",
+                              "size_pt": 10.5,
+                              "weight": 650,
                               "color": "var(--fm-text)"
                             }
                           },
@@ -1588,9 +562,289 @@
                           "props": {
                             "blocks": [
                               {
-                                "id": "blk_e0uf2chchhfns",
+                                "id": "blk_proposal_customer",
                                 "type": "paragraph",
-                                "align": "right",
+                                "align": "left",
+                                "runs": [
+                                  {
+                                    "text": "",
+                                    "bind": "coalesce(customer.name, 'Customer')"
+                                  }
+                                ]
+                              }
+                            ],
+                            "valign": "top",
+                            "auto_fit": false,
+                            "line_height": 1.35,
+                            "letter_spacing": 0
+                          },
+                          "anchor": "flow"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "nd_proposal_fact_property",
+                      "type": "frame",
+                      "name": "",
+                      "frame": {
+                        "x": 0,
+                        "y": 0,
+                        "w": 10,
+                        "h": "auto",
+                        "rotation": 0,
+                        "z": 0,
+                        "layout": "flow",
+                        "constraints": {
+                          "h": "left",
+                          "v": "top"
+                        },
+                        "grow": 1
+                      },
+                      "style": {},
+                      "locks": {},
+                      "bind": null,
+                      "visible": true,
+                      "props": {
+                        "background": null,
+                        "clip": false,
+                        "flow": {
+                          "direction": "column",
+                          "gap": 2,
+                          "padding": [
+                            0,
+                            0,
+                            0,
+                            0
+                          ],
+                          "align": "stretch",
+                          "wrap": false
+                        },
+                        "overflow": "visible"
+                      },
+                      "anchor": "flow",
+                      "children": [
+                        {
+                          "id": "nd_proposal_property_label",
+                          "type": "text",
+                          "name": "",
+                          "frame": {
+                            "x": 0,
+                            "y": 0,
+                            "w": 0,
+                            "h": "auto",
+                            "rotation": 0,
+                            "z": 0,
+                            "layout": "flow",
+                            "constraints": {
+                              "h": "left",
+                              "v": "top"
+                            }
+                          },
+                          "style": {
+                            "font": {
+                              "family": "var(--fm-body-font)",
+                              "size_pt": 8,
+                              "weight": 700,
+                              "color": "var(--fm-primary)"
+                            }
+                          },
+                          "locks": {},
+                          "bind": null,
+                          "visible": true,
+                          "props": {
+                            "blocks": [
+                              {
+                                "id": "blk_proposal_property_label",
+                                "type": "paragraph",
+                                "align": "left",
+                                "runs": [
+                                  {
+                                    "text": "Property"
+                                  }
+                                ]
+                              }
+                            ],
+                            "valign": "top",
+                            "auto_fit": false,
+                            "line_height": 1.3,
+                            "letter_spacing": 0
+                          },
+                          "anchor": "flow"
+                        },
+                        {
+                          "id": "nd_proposal_property",
+                          "type": "text",
+                          "name": "",
+                          "frame": {
+                            "x": 0,
+                            "y": 0,
+                            "w": 0,
+                            "h": "auto",
+                            "rotation": 0,
+                            "z": 0,
+                            "layout": "flow",
+                            "constraints": {
+                              "h": "left",
+                              "v": "top"
+                            }
+                          },
+                          "style": {
+                            "font": {
+                              "family": "var(--fm-body-font)",
+                              "size_pt": 10.5,
+                              "weight": 650,
+                              "color": "var(--fm-text)"
+                            }
+                          },
+                          "locks": {},
+                          "bind": null,
+                          "visible": true,
+                          "props": {
+                            "blocks": [
+                              {
+                                "id": "blk_proposal_property",
+                                "type": "paragraph",
+                                "align": "left",
+                                "runs": [
+                                  {
+                                    "text": "",
+                                    "bind": "coalesce(project.address, project.title, params.structure)"
+                                  }
+                                ]
+                              }
+                            ],
+                            "valign": "top",
+                            "auto_fit": false,
+                            "line_height": 1.35,
+                            "letter_spacing": 0
+                          },
+                          "anchor": "flow"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "nd_proposal_fact_total",
+                      "type": "frame",
+                      "name": "",
+                      "frame": {
+                        "x": 0,
+                        "y": 0,
+                        "w": 10,
+                        "h": "auto",
+                        "rotation": 0,
+                        "z": 0,
+                        "layout": "flow",
+                        "constraints": {
+                          "h": "left",
+                          "v": "top"
+                        },
+                        "grow": 1
+                      },
+                      "style": {},
+                      "locks": {},
+                      "bind": null,
+                      "visible": true,
+                      "props": {
+                        "background": null,
+                        "clip": false,
+                        "flow": {
+                          "direction": "column",
+                          "gap": 2,
+                          "padding": [
+                            0,
+                            0,
+                            0,
+                            0
+                          ],
+                          "align": "stretch",
+                          "wrap": false
+                        },
+                        "overflow": "visible"
+                      },
+                      "anchor": "flow",
+                      "children": [
+                        {
+                          "id": "nd_proposal_total_label",
+                          "type": "text",
+                          "name": "",
+                          "frame": {
+                            "x": 0,
+                            "y": 0,
+                            "w": 0,
+                            "h": "auto",
+                            "rotation": 0,
+                            "z": 0,
+                            "layout": "flow",
+                            "constraints": {
+                              "h": "left",
+                              "v": "top"
+                            }
+                          },
+                          "style": {
+                            "font": {
+                              "family": "var(--fm-body-font)",
+                              "size_pt": 8,
+                              "weight": 700,
+                              "color": "var(--fm-primary)"
+                            }
+                          },
+                          "locks": {},
+                          "bind": null,
+                          "visible": true,
+                          "props": {
+                            "blocks": [
+                              {
+                                "id": "blk_proposal_total_label",
+                                "type": "paragraph",
+                                "align": "left",
+                                "runs": [
+                                  {
+                                    "text": "Your price"
+                                  }
+                                ]
+                              }
+                            ],
+                            "valign": "top",
+                            "auto_fit": false,
+                            "line_height": 1.3,
+                            "letter_spacing": 0
+                          },
+                          "anchor": "flow"
+                        },
+                        {
+                          "id": "nd_proposal_total",
+                          "type": "text",
+                          "name": "",
+                          "frame": {
+                            "x": 0,
+                            "y": 0,
+                            "w": 0,
+                            "h": "auto",
+                            "rotation": 0,
+                            "z": 0,
+                            "layout": "flow",
+                            "constraints": {
+                              "h": "left",
+                              "v": "top"
+                            }
+                          },
+                          "style": {
+                            "font": {
+                              "family": "var(--fm-body-font)",
+                              "size_pt": 10.5,
+                              "weight": 650,
+                              "color": "var(--fm-text)"
+                            }
+                          },
+                          "locks": {},
+                          "bind": null,
+                          "visible": true,
+                          "props": {
+                            "blocks": [
+                              {
+                                "id": "blk_proposal_total",
+                                "type": "paragraph",
+                                "align": "left",
                                 "runs": [
                                   {
                                     "text": "",
@@ -1601,26 +855,24 @@
                             ],
                             "valign": "top",
                             "auto_fit": false,
-                            "line_height": 1.4,
+                            "line_height": 1.35,
                             "letter_spacing": 0
                           },
                           "anchor": "flow"
                         }
-                      ],
-                      "anchor": "flow"
+                      ]
                     }
-                  ],
-                  "anchor": "flow"
+                  ]
                 },
                 {
-                  "id": "nd_e0uf2bm99vfnz",
-                  "type": "text",
-                  "name": "",
+                  "id": "nd_proposal_space_facts",
+                  "type": "frame",
+                  "name": "Spacer",
                   "frame": {
                     "x": 0,
                     "y": 0,
                     "w": 0,
-                    "h": "auto",
+                    "h": 14,
                     "rotation": 0,
                     "z": 0,
                     "layout": "flow",
@@ -1629,40 +881,33 @@
                       "v": "top"
                     }
                   },
-                  "style": {
-                    "font": {
-                      "family": "var(--fm-display-font)",
-                      "size_pt": 11,
-                      "weight": 800,
-                      "color": "var(--fm-text)"
-                    }
-                  },
+                  "style": {},
                   "locks": {},
                   "bind": null,
                   "visible": true,
                   "props": {
-                    "blocks": [
-                      {
-                        "id": "blk_e0uf21qbog7nx",
-                        "type": "paragraph",
-                        "align": "left",
-                        "runs": [
-                          {
-                            "text": "Scope of work"
-                          }
-                        ]
-                      }
-                    ],
-                    "valign": "top",
-                    "auto_fit": false,
-                    "line_height": 1.4,
-                    "letter_spacing": 0
+                    "background": null,
+                    "clip": false,
+                    "flow": {
+                      "direction": "column",
+                      "gap": 0,
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        0
+                      ],
+                      "align": "stretch",
+                      "wrap": false
+                    },
+                    "overflow": "visible"
                   },
-                  "anchor": "flow"
+                  "anchor": "flow",
+                  "children": []
                 },
                 {
-                  "id": "nd_e0uf2o8f50do0",
-                  "type": "repeater",
+                  "id": "nd_proposal_work_title",
+                  "type": "text",
                   "name": "",
                   "frame": {
                     "x": 0,
@@ -1682,34 +927,36 @@
                   "bind": null,
                   "visible": true,
                   "props": {
-                    "source": "{{coalesce(params.scope_rows, params.scope_items)}}",
-                    "component": "scope_summary_row",
-                    "variant": null,
-                    "as": "row",
-                    "index_as": "index",
-                    "layout": {
-                      "direction": "column",
-                      "columns": 2,
-                      "gap_pt": 2
-                    },
-                    "break_rules": {
-                      "repeat_header": false,
-                      "min_rows_per_segment": 1,
-                      "keep_with_next": []
-                    },
-                    "empty_text": "The scope appears here once the line items are generated."
+                    "blocks": [
+                      {
+                        "id": "blk_proposal_work_title",
+                        "type": "paragraph",
+                        "align": "left",
+                        "runs": [
+                          {
+                            "text": "The work and the price"
+                          }
+                        ],
+                        "style_ref": "h2"
+                      }
+                    ],
+                    "valign": "top",
+                    "auto_fit": false,
+                    "line_height": 1.25,
+                    "letter_spacing": 0,
+                    "keep_next": true
                   },
                   "anchor": "flow"
                 },
                 {
-                  "id": "nd_e0uf2gf4k2eo3",
-                  "type": "text",
-                  "name": "",
+                  "id": "nd_proposal_space_work",
+                  "type": "frame",
+                  "name": "Spacer",
                   "frame": {
                     "x": 0,
                     "y": 0,
                     "w": 0,
-                    "h": "auto",
+                    "h": 10,
                     "rotation": 0,
                     "z": 0,
                     "layout": "flow",
@@ -1718,39 +965,33 @@
                       "v": "top"
                     }
                   },
-                  "style": {
-                    "font": {
-                      "family": "var(--fm-display-font)",
-                      "size_pt": 11,
-                      "weight": 800,
-                      "color": "var(--fm-text)"
-                    }
-                  },
+                  "style": {},
                   "locks": {},
                   "bind": null,
                   "visible": true,
                   "props": {
-                    "blocks": [
-                      {
-                        "id": "blk_e0uf2hi7xb9o1",
-                        "type": "paragraph",
-                        "align": "left",
-                        "runs": [
-                          {
-                            "text": "Payment terms"
-                          }
-                        ]
-                      }
-                    ],
-                    "valign": "top",
-                    "auto_fit": false,
-                    "line_height": 1.4,
-                    "letter_spacing": 0
+                    "background": null,
+                    "clip": false,
+                    "flow": {
+                      "direction": "column",
+                      "gap": 0,
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        0
+                      ],
+                      "align": "stretch",
+                      "wrap": false
+                    },
+                    "overflow": "visible",
+                    "keep_next": true
                   },
-                  "anchor": "flow"
+                  "anchor": "flow",
+                  "children": []
                 },
                 {
-                  "id": "nd_e0uf2o03ahyo4",
+                  "id": "nd_proposal_lines",
                   "type": "widget",
                   "name": "",
                   "frame": {
@@ -1771,15 +1012,60 @@
                   "bind": null,
                   "visible": true,
                   "props": {
-                    "widget": "doc.payment_schedule@1",
+                    "widget": "fm.line_items@4",
                     "config": {
-                      "source": "params.payment_schedule"
+                      "style": "simple",
+                      "prices": "{{coalesce(params.show_line_prices, false) ? 'all' : 'total'}}",
+                      "show_package_descriptions": false,
+                      "show_quantity": false,
+                      "show_descriptions": false
                     }
                   },
                   "anchor": "flow"
                 },
                 {
-                  "id": "nd_e0uf2jezremo7",
+                  "id": "nd_proposal_space_lines",
+                  "type": "frame",
+                  "name": "Spacer",
+                  "frame": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 0,
+                    "h": 14,
+                    "rotation": 0,
+                    "z": 0,
+                    "layout": "flow",
+                    "constraints": {
+                      "h": "left",
+                      "v": "top"
+                    }
+                  },
+                  "style": {},
+                  "locks": {},
+                  "bind": null,
+                  "visible": true,
+                  "props": {
+                    "background": null,
+                    "clip": false,
+                    "flow": {
+                      "direction": "column",
+                      "gap": 0,
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        0
+                      ],
+                      "align": "stretch",
+                      "wrap": false
+                    },
+                    "overflow": "visible"
+                  },
+                  "anchor": "flow",
+                  "children": []
+                },
+                {
+                  "id": "nd_proposal_pay_title",
                   "type": "text",
                   "name": "",
                   "frame": {
@@ -1795,39 +1081,146 @@
                       "v": "top"
                     }
                   },
-                  "style": {
-                    "font": {
-                      "family": "var(--fm-display-font)",
-                      "size_pt": 11,
-                      "weight": 800,
-                      "color": "var(--fm-text)"
-                    }
-                  },
+                  "style": {},
                   "locks": {},
                   "bind": null,
                   "visible": true,
                   "props": {
                     "blocks": [
                       {
-                        "id": "blk_e0uf2w41lv9o5",
+                        "id": "blk_proposal_pay_title",
                         "type": "paragraph",
                         "align": "left",
                         "runs": [
                           {
-                            "text": "Terms"
+                            "text": "Payments"
                           }
-                        ]
+                        ],
+                        "style_ref": "h2"
                       }
                     ],
                     "valign": "top",
                     "auto_fit": false,
-                    "line_height": 1.4,
-                    "letter_spacing": 0
+                    "line_height": 1.25,
+                    "letter_spacing": 0,
+                    "keep_next": true
                   },
                   "anchor": "flow"
                 },
                 {
-                  "id": "nd_e0uf2938u04oa",
+                  "id": "nd_proposal_space_pay",
+                  "type": "frame",
+                  "name": "Spacer",
+                  "frame": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 0,
+                    "h": 4,
+                    "rotation": 0,
+                    "z": 0,
+                    "layout": "flow",
+                    "constraints": {
+                      "h": "left",
+                      "v": "top"
+                    }
+                  },
+                  "style": {},
+                  "locks": {},
+                  "bind": null,
+                  "visible": true,
+                  "props": {
+                    "background": null,
+                    "clip": false,
+                    "flow": {
+                      "direction": "column",
+                      "gap": 0,
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        0
+                      ],
+                      "align": "stretch",
+                      "wrap": false
+                    },
+                    "overflow": "visible",
+                    "keep_next": true
+                  },
+                  "anchor": "flow",
+                  "children": []
+                },
+                {
+                  "id": "nd_proposal_payments",
+                  "type": "widget",
+                  "name": "",
+                  "frame": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 0,
+                    "h": "auto",
+                    "rotation": 0,
+                    "z": 0,
+                    "layout": "flow",
+                    "constraints": {
+                      "h": "left",
+                      "v": "top"
+                    }
+                  },
+                  "style": {},
+                  "locks": {},
+                  "bind": null,
+                  "visible": true,
+                  "props": {
+                    "widget": "fm.payment_schedule@2",
+                    "config": {
+                      "style": "table"
+                    }
+                  },
+                  "anchor": "flow"
+                },
+                {
+                  "id": "nd_proposal_space_payments",
+                  "type": "frame",
+                  "name": "Spacer",
+                  "frame": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 0,
+                    "h": 14,
+                    "rotation": 0,
+                    "z": 0,
+                    "layout": "flow",
+                    "constraints": {
+                      "h": "left",
+                      "v": "top"
+                    }
+                  },
+                  "style": {},
+                  "locks": {},
+                  "bind": null,
+                  "visible": true,
+                  "props": {
+                    "background": null,
+                    "clip": false,
+                    "flow": {
+                      "direction": "column",
+                      "gap": 0,
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        0
+                      ],
+                      "align": "stretch",
+                      "wrap": false
+                    },
+                    "overflow": "visible"
+                  },
+                  "anchor": "flow",
+                  "children": []
+                },
+                {
+                  "id": "nd_proposal_terms_all",
                   "type": "text",
                   "name": "",
                   "frame": {
@@ -1846,7 +1239,8 @@
                   "style": {
                     "font": {
                       "family": "var(--fm-body-font)",
-                      "size_pt": 8,
+                      "size_pt": 8.5,
+                      "weight": 400,
                       "color": "var(--fm-color-muted)"
                     }
                   },
@@ -1856,32 +1250,32 @@
                   "props": {
                     "blocks": [
                       {
-                        "id": "blk_e0uf2flhdwoo8",
+                        "id": "blk_proposal_terms_all",
                         "type": "paragraph",
                         "align": "left",
                         "runs": [
                           {
-                            "text": "This proposal is valid for 30 days. Work is scheduled once the signed proposal and deposit are received. Hidden damage found after tear-off, such as rotted decking, and any work not listed here are priced and approved in writing before they are done. Manufacturer warranties cover materials; our workmanship is warranted as stated in your warranty certificate. The balance is due as shown in the payment terms."
+                            "text": "This price is good for 30 days and covers the work listed here. If we find hidden damage, such as rotted decking, we agree the price with you in writing before we do the extra work. The manufacturer's warranty covers the materials, and our workmanship is covered as stated in your warranty certificate."
                           }
                         ]
                       }
                     ],
                     "valign": "top",
                     "auto_fit": false,
-                    "line_height": 1.4,
+                    "line_height": 1.45,
                     "letter_spacing": 0
                   },
                   "anchor": "flow"
                 },
                 {
-                  "id": "nd_e0uf2kmypqzob",
+                  "id": "nd_proposal_space_terms_end",
                   "type": "frame",
                   "name": "Spacer",
                   "frame": {
                     "x": 0,
                     "y": 0,
                     "w": 0,
-                    "h": 2,
+                    "h": 14,
                     "rotation": 0,
                     "z": 0,
                     "layout": "flow",
@@ -1899,7 +1293,7 @@
                     "clip": false,
                     "flow": {
                       "direction": "column",
-                      "gap": 8,
+                      "gap": 0,
                       "padding": [
                         0,
                         0,
@@ -1911,8 +1305,142 @@
                     },
                     "overflow": "visible"
                   },
-                  "children": [],
+                  "anchor": "flow",
+                  "children": []
+                },
+                {
+                  "id": "nd_proposal_approve_title",
+                  "type": "text",
+                  "name": "",
+                  "frame": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 0,
+                    "h": "auto",
+                    "rotation": 0,
+                    "z": 0,
+                    "layout": "flow",
+                    "constraints": {
+                      "h": "left",
+                      "v": "top"
+                    }
+                  },
+                  "style": {},
+                  "locks": {},
+                  "bind": null,
+                  "visible": true,
+                  "props": {
+                    "blocks": [
+                      {
+                        "id": "blk_proposal_approve_title",
+                        "type": "paragraph",
+                        "align": "left",
+                        "runs": [
+                          {
+                            "text": "Approve this proposal"
+                          }
+                        ],
+                        "style_ref": "h2"
+                      }
+                    ],
+                    "valign": "top",
+                    "auto_fit": false,
+                    "line_height": 1.25,
+                    "letter_spacing": 0,
+                    "keep_next": true
+                  },
                   "anchor": "flow"
+                },
+                {
+                  "id": "nd_proposal_approve_words",
+                  "type": "text",
+                  "name": "",
+                  "frame": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 0,
+                    "h": "auto",
+                    "rotation": 0,
+                    "z": 0,
+                    "layout": "flow",
+                    "constraints": {
+                      "h": "left",
+                      "v": "top"
+                    }
+                  },
+                  "style": {
+                    "font": {
+                      "family": "var(--fm-body-font)",
+                      "size_pt": 10,
+                      "weight": 400,
+                      "color": "var(--fm-color-muted)"
+                    }
+                  },
+                  "locks": {},
+                  "bind": null,
+                  "visible": true,
+                  "props": {
+                    "blocks": [
+                      {
+                        "id": "blk_proposal_approve_words",
+                        "type": "paragraph",
+                        "align": "left",
+                        "runs": [
+                          {
+                            "text": "Signing means you accept the work, the price and the payments above."
+                          }
+                        ]
+                      }
+                    ],
+                    "valign": "top",
+                    "auto_fit": false,
+                    "line_height": 1.45,
+                    "letter_spacing": 0,
+                    "keep_next": true
+                  },
+                  "anchor": "flow"
+                },
+                {
+                  "id": "nd_proposal_space_approve",
+                  "type": "frame",
+                  "name": "Spacer",
+                  "frame": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 0,
+                    "h": 12,
+                    "rotation": 0,
+                    "z": 0,
+                    "layout": "flow",
+                    "constraints": {
+                      "h": "left",
+                      "v": "top"
+                    }
+                  },
+                  "style": {},
+                  "locks": {},
+                  "bind": null,
+                  "visible": true,
+                  "props": {
+                    "background": null,
+                    "clip": false,
+                    "flow": {
+                      "direction": "column",
+                      "gap": 0,
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        0
+                      ],
+                      "align": "stretch",
+                      "wrap": false
+                    },
+                    "overflow": "visible",
+                    "keep_next": true
+                  },
+                  "anchor": "flow",
+                  "children": []
                 },
                 {
                   "id": "nd_e0uf2907pw3oe",
@@ -1940,7 +1468,7 @@
                     "clip": false,
                     "flow": {
                       "direction": "row",
-                      "gap": 24,
+                      "gap": 20,
                       "padding": [
                         0,
                         0,
@@ -1979,8 +1507,9 @@
                         "widget": "doc.signature@1",
                         "config": {
                           "output": "sig_customer",
-                          "label": "Customer approval",
-                          "signer": "customer"
+                          "label": "Your signature",
+                          "signer": "customer",
+                          "look": "box"
                         }
                       },
                       "anchor": "flow"
@@ -2009,8 +1538,10 @@
                       "props": {
                         "widget": "doc.pay_now@1",
                         "config": {
-                          "label": "Deposit due",
-                          "output_key": "deposit_payment"
+                          "label": "Deposit",
+                          "output_key": "deposit_payment",
+                          "amount_label": "Due when you approve",
+                          "look": "plain"
                         }
                       },
                       "anchor": "flow"
@@ -2083,6 +1614,7 @@
       "gaf_hd",
       "gutter_replace"
     ],
+    "requires_company_services": [],
     "pricebook_defaults": []
   }
 }

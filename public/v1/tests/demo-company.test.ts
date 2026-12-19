@@ -199,6 +199,24 @@ test("a fully set up roofing company: two departments, a Sales board and a board
   assert.deepEqual(await appsAndCapabilities(org), configured);
   assert.equal((await (await import("../labor/pay-sheets.js")).listPaySheets(org)).length, 7);
 
+  // ---- A copy of an older master: the proposal is made again from today's library template, with its own name and
+  // payments kept; one that is current, or that someone edited, is left alone.
+  const { refreshDemoProposal } = await import("../development/demo-company/setup.js");
+  const demoCtx = ctx;
+  assert.equal(await refreshDemoProposal(demoCtx), false, "current already");
+  const was = await docs.readDocumentTemplate(org, company.templates.proposal) as any;
+  const setupRecord = was.metadata.document_setup;
+  await docs.patchDocumentTemplate(org, company.templates.proposal, { metadata: { document_setup: { ...setupRecord, base_sha256: "older", edited: true } } }, demoCtx);
+  assert.equal(await refreshDemoProposal(demoCtx), false, "someone edited it");
+  await docs.patchDocumentTemplate(org, company.templates.proposal, { metadata: { document_setup: { ...setupRecord, base_sha256: "older", edited: false } } }, demoCtx);
+  assert.equal(await refreshDemoProposal(demoCtx), true);
+  const fresh = await docs.readDocumentTemplate(org, company.templates.proposal) as any;
+  assert.ok(fresh.current_version > was.current_version); assert.equal(fresh.name, "Proposal");
+  assert.equal(fresh.metadata.document_setup.base_sha256, setupRecord.base_sha256);
+  const freshVersion = await docs.readDocumentTemplateVersion(org, company.templates.proposal) as any;
+  assert.deepEqual(freshVersion.definition.params.payment_schedule.default.map((row: any) => row.percent), [40, 30, 30]);
+  assert.equal(await refreshDemoProposal(demoCtx), false, "once");
+
   // ---- A company built before there was one proposal: its gutter and siding proposals are archived and unpinned.
   const current = await docs.readDocumentTemplateVersion(org, company.templates.proposal) as any;
   for (const id of RETIRED_DEMO_TEMPLATES) await docs.createDocumentTemplate(org, { id, name: id, document_type: "proposal", status: "active", definition: current.definition, metadata: { demo_company: true } }, ctx);

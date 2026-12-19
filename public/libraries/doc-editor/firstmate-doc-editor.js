@@ -7157,7 +7157,7 @@
       if (tag === "s" || tag === "strike" || tag === "del") style.strike = true;
       if (tag === "sup") { style.super = true; delete style.sub; }
       if (tag === "sub") { style.sub = true; delete style.super; }
-      if (tag === "font" && node.getAttribute("color")) style.color = node.getAttribute("color");
+      if (tag === "font" && node.getAttribute("color") && normalizeRunColor(node.getAttribute("color")) !== "transparent") style.color = node.getAttribute("color");
       if (tag === "font" && node.getAttribute("face")) style.family = canonicalFontFamily(node.getAttribute("face"));
       if (tag === "a" && node.getAttribute("href")) style.link = node.getAttribute("href");
       const inline = node.style;
@@ -7174,7 +7174,7 @@
           if (deco.indexOf("line-through") !== -1) style.strike = true;
           if (deco.indexOf("none") !== -1) { delete style.underline; delete style.strike; }
         }
-        if (inline.color) style.color = inline.color;
+        if (inline.color && normalizeRunColor(inline.color) !== "transparent") style.color = inline.color;
         if (inline.backgroundColor) style.background = inline.backgroundColor;
         if (inline.fontSize) {
           const m = /^([\d.]+)(pt|px)$/.exec(inline.fontSize);
@@ -8008,6 +8008,26 @@
             projectIndentMarkers(child, info.node);
           }
         }
+        // A page whose body is an ordinary flowing frame (the library's proposals and invoices) has no text chain:
+        // each of its own texts is edited in place the same way. What a widget, a repeated row or a shared section
+        // draws is not the template's text.
+        for (const pageEl of pageElements()) {
+          for (const child of Array.prototype.slice.call(pageEl.querySelectorAll('[data-node-type="text"][data-node-id]'))) {
+            if (child.classList.contains("fmde-docedit") || child.closest('[data-chain],[data-chrome],[data-node-type="widget"],[data-node-type="repeater"],[data-node-type="component_ref"]')) continue;
+            const id = child.getAttribute("data-node-id") || "", info = state.nodeIndex.get(id);
+            if (!info || info.node.type !== "text" || !info.node.frame || info.node.frame.layout !== "flow" || lockBlocked(info.node, "content")) continue;
+            let body = child.parentElement && child.parentElement.closest("[data-node-id]"), paged = false;
+            for (; body && !paged; body = body.parentElement && body.parentElement.closest("[data-node-id]")) {
+              const around = state.nodeIndex.get(rawNodeId(body.getAttribute("data-node-id") || ""));
+              paged = !!(around && around.node.props && around.node.props.overflow === "paginate");
+            }
+            if (!paged) continue;
+            child.setAttribute("contenteditable", "true");
+            child.setAttribute("spellcheck", state.spellcheck ? "true" : "false");
+            child.classList.add("fmde-docedit");
+            projectIndentMarkers(child, info.node);
+          }
+        }
         // Table cells: plain-text cells become directly editable (Docs parity).
         for (const tableEl of Array.prototype.slice.call(dom.stage.querySelectorAll('[data-node-type="table"][data-node-id]'))) {
           const info = state.nodeIndex.get(rawNodeId(tableEl.getAttribute("data-node-id") || ""));
@@ -8824,10 +8844,16 @@
           if (state.typingFormat.size_pt) font.style.fontSize = String(state.typingFormat.size_pt) + "pt";
           font.removeAttribute("size");
         }
+        // Colouring new letters, Chrome marks the words beside them as see-through: they keep the colour they had.
+        for (const font of Array.from(part.querySelectorAll('font[color="rgba(0, 0, 0, 0)"],font[color="transparent"]'))) font.removeAttribute("color");
       }
 
       function applyTypingFormat(part) {
         if (!part) return;
+        // The caret just moved and the toolbar has not followed yet: the letters about to be typed take its format too.
+        // (Chrome reports the move after the first letter, so this compares places instead of waiting to be told.)
+        const at = root.getSelection ? root.getSelection() : null;
+        if (at && at.isCollapsed && (P.formatNode !== at.anchorNode || P.formatOffset !== at.anchorOffset)) syncTypingFormatFromCaret();
         const f = state.typingFormat;
         try {
           if (f.family) document.execCommand("fontName", false, f.family);
@@ -8888,6 +8914,7 @@
         }
         const css = root.getComputedStyle ? root.getComputedStyle(element) : null;
         if (!css) return;
+        P.formatNode = sel.anchorNode; P.formatOffset = sel.anchorOffset;
         const f = state.typingFormat;
         // Chromium can report the concrete @font-face name here (for example
         // `Montserrat-Regular`) even though the user chose the catalog family
@@ -9035,7 +9062,7 @@
       function applySuggestion(suggestion, suggestions) {
         if (!suggestion) return null;
         const info = state.nodeIndex.get(String(suggestion.node_id || ""));
-        if (!info || info.node.type !== "text" || lockBlocked(info.node, "content")) return null;
+        if (!info || info.node.type !== "text" || !info.node.frame || info.node.frame.layout !== "flow" || lockBlocked(info.node, "content")) return null;
         const blocks = parseBlocksFromParts(info.node.id);
         const index = blockIndexIn(blocks, suggestion.block_id);
         if (index < 0) return null;
@@ -9200,7 +9227,7 @@
         const caret = caretOverride || caretTarget();
         if (!value || !caret || !caret.node_id) return null;
         const info = state.nodeIndex.get(caret.node_id);
-        if (!info || info.node.type !== "text" || lockBlocked(info.node, "content")) return null;
+        if (!info || info.node.type !== "text" || !info.node.frame || info.node.frame.layout !== "flow" || lockBlocked(info.node, "content")) return null;
         const blocks = M.deepClone((info.node.props && info.node.props.blocks) || []);
         let blockIndex = blocks.findIndex(function (block) { return block.id === caret.block_id; });
         if (blockIndex < 0) blockIndex = Math.max(0, blocks.length - 1);
@@ -9301,7 +9328,7 @@
       }
       const nodeId = state.textEditing?.nodeId || (state.selection.length === 1 ? state.selection[0] : "");
       const info = nodeId ? state.nodeIndex.get(rawNodeId(nodeId)) : null;
-      if (!info || info.node.type !== "text" || lockBlocked(info.node, "content")) return null;
+      if (!info || info.node.type !== "text" || !info.node.frame || info.node.frame.layout !== "flow" || lockBlocked(info.node, "content")) return null;
       const blocks = (info.node.props && info.node.props.blocks) || [];
       const block = blocks[blocks.length - 1] || null;
       let offset = 0;

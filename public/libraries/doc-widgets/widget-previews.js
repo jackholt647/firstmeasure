@@ -106,8 +106,8 @@
       looks: [{ id: 'line', title: 'Line', settings: { look: '' } }, { id: 'box', title: 'Box', settings: { look: 'box' } }],
       settings: [
         { key: 'label', label: 'Words under the line', kind: 'text' },
-        { key: 'signer', label: 'Who signs', kind: 'select', options: [{ value: 'customer', label: 'The customer' }, { value: 'internal', label: 'Someone at your company' }] },
-        { key: 'required', label: 'Must be signed', kind: 'toggle' },
+        { key: 'signer', label: 'Who signs', kind: 'select', record: true, options: [{ value: 'customer', label: 'The customer' }, { value: 'internal', label: 'Someone at your company' }] },
+        { key: 'required', label: 'Must be signed', kind: 'toggle', record: 'only' },
         { key: 'output_key', label: 'Signature recorded as', kind: 'text', advanced: true },
         { key: 'signer_id', label: 'Signer role', kind: 'text', advanced: true },
         { key: 'output_keys', label: 'Several signatures in one place', help: 'Each one’s record, separated by commas.', kind: 'text', advanced: true },
