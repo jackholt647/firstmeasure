@@ -2082,12 +2082,13 @@
                   ask(task){ const flow = token.flow; if (!flow) return; flow.setChatHidden(false); if (task) flow.say(task); }
                 } });
                 return {
-                  // What the agent pointed at: the document, or a tab of the panel.
-                  refresh(shown){ const set = objectValue(shown?.set); token.editor?.focus({ view: cleanText(set.view), tab: cleanText(set.tab) }); },
+                  // What the agent pointed at: an item's settings or full view, the template's settings, or the document.
+                  refresh(shown){ const set = objectValue(shown?.set); token.editor?.focus({ view: cleanText(set.view), node: cleanText(set.node), sample: cleanText(set.sample), count: Number(set.count) || 0 }); },
                   destroy(){ token.editor?.destroy(); token.editor = null; }
                 };
               }
             } },
+            getContext: () => token.editor?.showing?.() || {},
             // The agent reads the draft: what is on screen is saved before it answers.
             onTurn: (phase) => { if (phase === 'sent') void store.flush(); },
             onClose: () => { if (state.templateEditor === token) back(); }

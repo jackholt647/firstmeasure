@@ -2696,6 +2696,10 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
     if (!frag.childNodes.length) return null;
     const tailBlock = blockEl.cloneNode(false);
     tailBlock.appendChild(frag);
+    // A filled-in value cut across two lines is still one value: the editor counts its first part only.
+    const first = tailBlock.firstElementChild, last = blockEl.lastElementChild;
+    if (first && last && first === tailBlock.firstChild && first.hasAttribute("data-fmdoc-token") && first.textContent && last.textContent &&
+      last.getAttribute("data-fmdoc-token") === first.getAttribute("data-fmdoc-token") && range.startContainer.nodeType === 3) first.setAttribute("data-fmdoc-token-tail", "true");
     tailBlock.style.textIndent = "0"; // continuation lines are not first lines
     tailBlock.style.marginTop = "0"; // space_before belongs to the head part
     return tailBlock;

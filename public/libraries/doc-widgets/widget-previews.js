@@ -228,6 +228,34 @@
     }
   };
 
+  // Situations for a template's own list of lines, where it draws them itself instead of using a widget.
+  const group = (id, name, dollars) => item(id, name, 1, 'job', dollars, '', { variant: 'group' });
+  const child = (id, name, quantity, unit) => item(id, name, quantity, unit, 0, '', { depth: 1, variant: 'child', show_amount: false });
+  const LIST_SAMPLES = {
+    scope: [
+      { id: 'full_roof', title: 'A full re-roof', rows: ITEMS },
+      { id: 'short', title: 'A small repair', rows: [item('a', 'Replace damaged shingles', 2, 'sq', 640, 'Match the existing shingle as closely as possible.'), item('b', 'Reseal pipe boots', 3, 'each', 225)] },
+      { id: 'packages', title: 'Packages with lines inside', rows: [group('p1', 'Roof replacement', 15840), child('p1a', 'Tear off and haul away', 28, 'sq'), child('p1b', 'Architectural shingles, Charcoal', 31, 'sq'), child('p1c', 'Ridge vent and flashing', 286, 'ft'), group('p2', 'Seamless gutters', 2460), child('p2a', '5 inch aluminum gutters, White', 164, 'ft'), child('p2b', 'Downspouts', 6, 'each')] },
+      { id: 'long', title: 'Long descriptions', rows: [item('a', 'Siding replacement', 2140, 'sq ft', 21400, 'Remove the existing siding on all four elevations, inspect the sheathing and replace up to two damaged sheets at no charge. Install a weather-resistant barrier with taped seams, then fiber cement lap siding.'), item('b', 'Trim, soffit and fascia', 380, 'ft', 5320, 'Aluminum-wrapped fascia with vented soffit. Corner boards and window trim in a smooth composite, painted to match.')] }
+    ]
+  };
+  const LISTS = { scope_items: 'scope', scope_rows: 'scope', line_items: 'scope', line_rows: 'scope' };
+  const listSamples = (name) => (LIST_SAMPLES[LISTS[name]] || []).map(({ id, title }) => ({ id, title }));
+  const listSample = (name, id) => { const found = (LIST_SAMPLES[LISTS[name]] || []).find((entry) => entry.id === id); return found ? copy(found.rows) : null; };
+
+  /** A template's own default payments with the sample job's total behind them. */
+  function paymentRows(defaults, whole) {
+    const TOTAL_NOW = Number(whole) || TOTAL;
+    const words = { on_signature: 'When you sign', project_completion: 'On completion', on_completion: 'On completion', on_invoice: 'When we send the invoice', on_date: 'On the date we agree' };
+    let left = TOTAL_NOW;
+    return defaults.map((row, at) => {
+      const percent = Number(row.percent === undefined ? (Number(row.percent_bps) || 0) / 100 : row.percent) || 0;
+      const cents = Number(row.amount_cents) > 0 && !percent ? Number(row.amount_cents) : at === defaults.length - 1 && defaults.reduce((sum, entry) => sum + (Number(entry.percent) || 0), 0) === 100 ? left : Math.round(TOTAL_NOW * percent / 100);
+      left -= cents;
+      return Object.assign(pay(row.label || row.name || 'Payment', cents, words[row.due_rule || row.due] || row.due_label || ''), { percent, due_rule: row.due_rule || row.due || '' });
+    });
+  }
+
   const get = (ref) => WIDGETS[String(ref || '').split('@')[0]] || null;
   const copy = (value) => JSON.parse(JSON.stringify(value === undefined ? null : value));
   const isSet = (value) => value !== undefined && value !== null && value !== '';
@@ -283,12 +311,12 @@
     account: { has_contract: true, contract_title: 'Roof replacement', contract_cents: TOTAL, change_orders_cents: 185000, total_cents: 1860500, paid_cents: 502650, balance_cents: 1357850 },
     change_cents: 185000, new_total_cents: 1860500, due_now_cents: 185000, change_date: day(0), reason: 'Replace rotted decking found during tear-off.',
     invoice_number: 'INV-1042', status: 'Due', issue_date: day(0), due_date: day(14), amount_due_cents: 1357850, bill: 'balance',
-    billing: { lines: [{ id: 'b1', label: 'Roof replacement', detail: 'Signed agreement', amount_cents: TOTAL }, { id: 'b2', label: 'Deposit paid', detail: 'Card', amount_cents: -502650 }] },
+    billing: { lines: [{ id: 'b1', label: 'Roof replacement', detail: 'Signed agreement', amount_cents: TOTAL }, { id: 'b3', label: 'Change order 1', detail: 'Approved by you', amount_cents: 185000 }, { id: 'b2', label: 'Deposit paid', detail: 'Card', amount_cents: -502650 }] },
     receipt_number: 'R-2087', payment_date: day(0), amount_cents: 502650, payment_method: 'Card ending 4242',
     po_number: 'PO-318', order_date: day(0), delivery_label: 'Roof-top delivery, Tuesday morning', supplier: { name: 'ABC Supply', details: '88 Industrial Way, Springfield' }, ship_to: { name: 'Ellis Residence', details: '1204 Maple Street, Springfield' }, buyer: { name: 'Sam Rivera', details: '(555) 010-2200' },
     lines: LIST, rows: LIST, subtotal_cents: 404850, delivery_cents: 9500, total_cents: 414350, prices_complete: true,
     title: 'Job list', list_date: day(0), assignee: 'Sam Rivera', assignee_name: 'Sam Rivera', signer_name: 'Jordan Ellis', signed_on: day(0), signature_required: true,
-    work_order_title: 'Roof replacement', scheduled_date: day(7), total_label: 'Total pay', crew_notes: 'Park on the street. Gate code 2204.',
+    work_order_title: 'Roof replacement', scheduled_date: day(7), total_label: '$3,707.00', crew_notes: 'Park on the street. Gate code 2204.',
     report_title: 'Project report', period_from: day(-30), period_to: day(0), coverage_label: 'This pay period', generated_at: day(0), columns: [{ key: 'name', label: 'Work' }, { key: 'quantity', label: 'Quantity' }],
     completed_at: day(0), warranty_start: day(0), punch_list: 'Nothing left to do.', customer_name: 'Jordan Ellis', property_address: '1204 Maple Street, Springfield', contract_date: day(0), shingle_selection: 'Architectural, Charcoal',
     service_category: 'Roof repair', diagnosis: 'The boot around the plumbing vent has cracked and is letting water in.', notes: 'Thank you for choosing us.'
@@ -319,7 +347,7 @@
       default: { const first = Array.isArray(def.options) ? def.options[0] : null; return first ? String(first.label || first.value || first) : label; }
     }
   }
-  const empty = (value) => !isSet(value) || (Array.isArray(value) && !value.length);
+  const empty = (value) => !isSet(value) || (typeof value === 'object' && !Object.keys(value).length);
 
   /** Values for everything a template reads, so its words and lists show as they would on a real job. */
   function scope(definition, org) {
@@ -334,5 +362,5 @@
     return { params, outputs: {}, project: copy(PROJECT), customer: copy(CUSTOMER), org: Object.assign({ name: 'Your Company' }, org || {}), doc: { title: '', number: '1042' } };
   }
 
-  return { get, sample, scope, countRows, WIDGETS, PHOTOS, ids: () => Object.keys(WIDGETS) };
+  return { get, sample, scope, countRows, listSample, listSamples, paymentRows, TOTAL, WIDGETS, PHOTOS, ids: () => Object.keys(WIDGETS) };
 });

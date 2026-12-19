@@ -268,12 +268,6 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
 
 /* ------------------------------------------------------------------ signature */
 
-.fmdoc-pay-now--plain { border: 0; background: none; padding-left: 0; padding-right: 0; }
-.fmdoc-pay-now--bold { border-color: var(--fmdoc-primary); background: var(--fmdoc-primary); }
-.fmdoc-pay-now--bold .fmdoc-pay-now-label, .fmdoc-pay-now--bold .fmdoc-pay-now-amount, .fmdoc-pay-now--bold .fmdoc-pay-now-note { color: #fff; }
-.fmdoc-pay-now--bold .fmdoc-pay-now-button { background: #fff; color: var(--fmdoc-primary); }
-.fmdoc-pay-now--bold .fmdoc-pay-now-qr { background: #fff; border-radius: 4pt; padding: 6pt; }
-.fmdoc-signature--box { border: .75pt solid var(--fmdoc-border, #d0d5dd); border-radius: 5pt; padding: 8pt 10pt; box-sizing: border-box; }
 .fmdoc-signature { display: flex; flex-direction: column; justify-content: flex-end; gap: 3pt; height: 100%; }
 .fmdoc-signature--actionable { cursor: pointer; border-radius: 4pt; }
 .fmdoc-signature--actionable:hover { background: rgba(37, 99, 235, .05); }

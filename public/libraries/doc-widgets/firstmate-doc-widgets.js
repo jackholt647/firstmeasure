@@ -95,6 +95,12 @@
 .fmdoc-pay-now-qr { display: flex; flex-direction: column; align-items: center; gap: 3pt; margin-top: 8pt; }
 .fmdoc-pay-now-qr svg { width: 58pt; height: 58pt; }
 .fmdoc-pay-now-qr-hint { font-size: 7pt; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #667085; }
+.fmdoc-pay-now--plain { border: 0; background: none; padding-left: 0; padding-right: 0; }
+.fmdoc-pay-now--bold { border-color: var(--fmdoc-primary); background: var(--fmdoc-primary); }
+.fmdoc-pay-now--bold .fmdoc-pay-now-label, .fmdoc-pay-now--bold .fmdoc-pay-now-amount, .fmdoc-pay-now--bold .fmdoc-pay-now-note { color: #fff; }
+.fmdoc-pay-now--bold .fmdoc-pay-now-button { background: #fff; color: var(--fmdoc-primary); }
+.fmdoc-pay-now--bold .fmdoc-pay-now-qr { background: #fff; border-radius: 4pt; padding: 6pt; }
+.fmdoc-signature--box { border: .75pt solid var(--fmdoc-border, #d0d5dd); border-radius: 5pt; padding: 8pt 10pt; box-sizing: border-box; }
 .fmdoc-financing { box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 72pt minmax(0, 1fr); gap: 10pt; align-items: start; padding: 8pt; border: 1px solid #d0d5dd; border-radius: 8pt; background: #fff; break-inside: avoid; }
 .fmdoc-financing-media { width: 72pt; height: 72pt; display: grid; place-items: center; border-radius: 6pt; }
 .fmdoc-financing-media svg { width: 100%; height: 100%; display: block; }
@@ -1397,7 +1403,7 @@
 
   /** The paid state of a Pay box, or null while the payment is still due. */
   function payNowPaidBox(ctx) {
-    const value = currentOutput(ctx, payNowKey(ctx));
+    const value = currentOutput(ctx, payNowKey(ctx)) || (ctx.preview === true && ctx.data && ctx.data.sample_output);
     if (!value || typeof value !== "object") return null;
     const paid = cleanText(value.payment_method || value.method || (value.checkout && value.checkout.payment_method)) || cleanText(value.intent) === "paid" || cleanText(value.payment_id);
     if (!paid) return null;

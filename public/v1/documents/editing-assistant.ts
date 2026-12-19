@@ -227,13 +227,14 @@ async function photoAspect(orgId: string, mediaId: string) {
  * The document's pages as pictures, rendered as its PDF is. `definition`: draw this definition instead (the editor's
  * unsaved one, the Document Designer's view_pages), with the document's data, as already edited (no overrides on top).
  */
-export async function documentPageImages(orgId: string, document: JsonObject, pages: number[] = [], definition?: JsonObject) {
+/** `samples` (a template or a widget looked at by itself, never a document) gives the data its widgets are drawn with. */
+export async function documentPageImages(orgId: string, document: JsonObject, pages: number[] = [], definition?: JsonObject, samples?: (data: JsonObject, resolved: JsonObject) => Promise<JsonObject>) {
   const resolved = await resolveDocumentInstance(orgId, document, definition ? { target: "static", definition, overrides: [] } : { target: "static" });
   const input = {
     resolved_definition: resolved.resolved_definition,
     theme: resolved.theme,
     themeContext: { overrides: resolved.theme_vars },
-    widgetData: resolved.widget_data,
+    widgetData: samples ? await samples(asObject(resolved.widget_data), asObject(resolved.resolved_definition)) : resolved.widget_data,
     scope: { params: asObject(asObject(resolved.scope).params), outputs: asObject(asObject(resolved.scope).outputs) }
   };
   const html = await buildRenderHarnessHtml({ ...input, title: cleanText(document.title), deferPayload: true });
@@ -249,7 +250,7 @@ type Found = { node: JsonObject; parent: JsonObject | null; page: JsonObject | n
 export const find = (doc: JsonObject, id: string) => (id ? FMDocModel.findNode(doc, id) as Found | null : null);
 
 /** Where a change puts a node: before or after another one (in its container), or at the end of a container or page. */
-function placementOf(doc: JsonObject, change: JsonObject): Placement {
+export function placementOf(doc: JsonObject, change: JsonObject): Placement {
   const before = cleanText(change.before), after = cleanText(change.after), inside = cleanText(change.inside);
   const anchor = before || after;
   if (anchor) {

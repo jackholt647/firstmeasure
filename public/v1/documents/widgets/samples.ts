@@ -9,7 +9,7 @@ import { generatePieceScope, scopeGenerationSupports } from "../../pricebook/sco
 import { badRequest } from "../../platform/errors.js";
 import { scopeItemPriceResult } from "../../proposals/scope.js";
 import { FMDocModel } from "../schemas.js";
-import { sampleInputs, type DocumentWidgetDefinition } from "./definition.js";
+import { sampleInputs, widgetInputGaps, type DocumentWidgetDefinition } from "./definition.js";
 import { isCustomWidget, listWidgets, publicDefinition, widgetDefinition, widgetRef } from "./library.js";
 import { placedView, runWidget } from "./run.js";
 
@@ -27,12 +27,13 @@ export function builtinPreviews() {
 }
 
 /** A widget drawn with one of its samples. */
-export async function previewWidget(definition: DocumentWidgetDefinition, choice: SampleChoice, settings: JsonObject = {}) {
+export async function previewWidget(definition: DocumentWidgetDefinition, choice: SampleChoice, settings: JsonObject = {}, inputs: JsonObject = {}) {
   const picked = sampleInputs(definition, text(choice.sample), obj(choice.controls));
-  return { sample: picked.sample, ...await runWidget(definition, { inputs: picked.inputs, settings: { ...picked.settings, ...settings } }) };
+  return { sample: picked.sample, ...await runWidget(definition, { inputs: { ...picked.inputs, ...inputs }, settings: { ...picked.settings, ...settings } }) };
 }
 
-export type PreviewRequest = { key: string; ref: string; config?: JsonObject } & SampleChoice;
+/** `inputs` stand in for a sample's: what the template already has for them (its own default payments). */
+export type PreviewRequest = { key: string; ref: string; config?: JsonObject; inputs?: JsonObject } & SampleChoice;
 
 /** Draws what an editor shows, a few at a time, with the definition of every widget asked about. */
 export async function previewWidgets(orgId: string, requests: PreviewRequest[]) {
@@ -43,7 +44,7 @@ export async function previewWidgets(orgId: string, requests: PreviewRequest[]) 
     results.push(...await Promise.all(requests.slice(at, at + 4).map(async (entry): Promise<JsonObject> => {
       const definition = definitions.get(entry.ref);
       if (!definition) return { key: entry.key, error: `There is no widget ${entry.ref}.` };
-      try { return { key: entry.key, ...await previewWidget(definition, entry, obj(entry.config)) }; }
+      try { return { key: entry.key, ...await previewWidget(definition, entry, obj(entry.config), obj(entry.inputs)) }; }
       catch (error) { return { key: entry.key, error: error instanceof Error ? error.message : "It could not be drawn." }; }
     })));
   }
@@ -56,6 +57,30 @@ export async function widgetCatalogEntries(orgId: string) {
     id: row.id, version: row.version, versions: row.versions, title: row.definition.title, category: row.definition.category, icon: row.definition.icon,
     description: row.definition.description, source: row.source, custom: true, definition: publicDefinition(row.definition)
   }));
+}
+
+/** The sample job a template is drawn with when it has none: what it asks for, filled in. */
+export function sampleParams(definition: JsonObject): JsonObject {
+  const scope = builtinPreviews().scope(definition) as JsonObject, params = obj(scope.params);
+  return { ...params, customer: obj(params.customer).name ? params.customer : scope.customer, project: obj(params.project).title ? params.project : scope.project };
+}
+
+/** Widget data for that picture: a library widget that finds its data in the sample job shows that job, the rest are their own samples. */
+export async function sampledWidgetData(orgId: string, definition: JsonObject, resolved: JsonObject, data: JsonObject): Promise<JsonObject> {
+  const out: JsonObject = { ...(await sampleWidgetData(orgId, resolved, {})) }, params = sampleParams(definition);
+  const empty = (value: unknown) => value === undefined || value === null || value === "" || (Array.isArray(value) && !value.length);
+  for (const ref of FMDocModel.widgetRefs(resolved)) {
+    const widget = isCustomWidget(ref.id) && data[ref.node_id] ? await widgetDefinition(orgId, ref.id, ref.version) : null;
+    if (!widget) continue;
+    const mapped = obj(obj(obj(FMDocModel.findNode(resolved, ref.node_id)?.node).props).inputs);
+    // A detail only this company asks for has no value in the sample job.
+    const missing = Object.entries(widget.inputs).some(([key, input]) => {
+      const name = /^params\.([A-Za-z][A-Za-z0-9_]*)$/.exec(text(obj(mapped[key] || input.source).path))?.[1];
+      return input.required && !!name && empty(params[name]);
+    });
+    if (!missing && !widgetInputGaps(widget, definition, mapped).length) out[ref.node_id] = data[ref.node_id];
+  }
+  return out;
 }
 
 /** widget_data for a template drawn with samples: what the assistant looks at. */

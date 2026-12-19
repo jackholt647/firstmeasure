@@ -263,6 +263,13 @@
     itemPdfUrl(orgId, folderId, itemId){ return url(`/organizations/${enc(orgId)}/folders/${enc(folderId)}/items/${enc(itemId)}/pdf`); }
   };
 
+  // The widgets a template can use and how they look with sample data (docs/architecture/document-widgets.md).
+  const widgets = {
+    list(orgId){ return request(`/organizations/${enc(orgId)}/widgets`); },
+    previews(orgId, items){ return request(`/organizations/${enc(orgId)}/widgets/previews`, { method: 'POST', body: { items } }); },
+    priceBookLines(orgId, body = {}){ return request(`/organizations/${enc(orgId)}/widgets/price-book-lines`, { method: 'POST', body }); }
+  };
+
   const catalog = {
     get(orgId){ return request(`/organizations/${enc(orgId)}/catalog`); }
   };
@@ -363,6 +370,7 @@
     workflows,
     folders,
     catalog,
+    widgets,
     revisions,
     collab,
     ingestion,

@@ -1,0 +1,158 @@
+// The template editor's live previews, settings tray and full view (docs/architecture/document-widgets.md) in Chrome:
+// the real editor with the real library templates, and custom widgets drawn by the real sandbox behind stub routes.
+// Screenshots go to WIDGET_TRAY_SHOTS when it is set.
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test, { after } from "node:test";
+import { chromium, type Browser, type Page } from "playwright-core";
+import { FMDocModel } from "../documents/schemas.js";
+import { documentWidgetDefinitionSchema, type DocumentWidgetDefinition } from "../documents/widgets/definition.js";
+import { previewWidget } from "../documents/widgets/samples.js";
+import lineItems from "./fixtures/document-widgets/line_items.js";
+import paymentSchedule from "./fixtures/document-widgets/payment_schedule.js";
+
+const SHOTS = process.env.WIDGET_TRAY_SHOTS || "";
+const PUBLIC = new URL("../../", import.meta.url);
+const ORIGIN = "http://fm.test";
+const FILES = ["doc-model/firstmate-doc-model.js", "doc-widgets/firstmate-doc-widgets.js", "doc-renderer/firstmate-doc-renderer.js", "doc-markdown/firstmate-markdown.js",
+  "doc-editor/firstmate-doc-editor.js", "doc-widgets/widget-previews.js", "doc-editor/sample-previews.js", "doc-editor/widget-tray.js", "visual-editor/firstmate-visual-editor.js", "apps/documents/template-editor.js"];
+const TYPES: Record<string, string> = { css: "text/css", js: "text/javascript", jpg: "image/jpeg", png: "image/png", webp: "image/webp", svg: "image/svg+xml" };
+const definitions = new Map<string, DocumentWidgetDefinition>([["fm.line_items@1", documentWidgetDefinitionSchema.parse(lineItems)], ["fm.payment_schedule@1", documentWidgetDefinitionSchema.parse(paymentSchedule)]]);
+const widgets = [...definitions].map(([ref, definition]) => ({ id: ref.split("@")[0], version: 1, versions: [1], title: definition.title, category: definition.category, icon: definition.icon, description: definition.description, source: "library", custom: true, definition: { ...definition, code: undefined } }));
+
+let browser: Browser | null = null;
+after(async () => { await browser?.close(); });
+const catalog = { types: [{ id: "proposal", label: "Proposal" }], themes: [{ id: "thm_clean", ...JSON.parse(await readFile(new URL("../config-library/snapshot/document_theme/thm_clean.json", import.meta.url), "utf8")).data }], fonts: [], widgets: [["doc.logo", "Logo"], ["doc.signature", "Signature"], ["doc.payment_schedule", "Payment schedule"], ["doc.pay_now", "Amount due"], ["doc.photo_grid", "Photos"]].map(([id, title]) => ({ id, widget_id: id, version: 1, title })),
+  capabilities: { "documents.templates_studio": true, "documents.designer_profile": true, "documents.advanced_definition_editing": true, "documents.agent": true, "documents.esign": true, "documents.payments": true } };
+
+export async function libraryTemplate(id: string) {
+  return JSON.parse(await readFile(new URL(`../config-library/snapshot/document_template/${id}.json`, import.meta.url), "utf8")).data.definition;
+}
+async function open(definition: unknown, run: (page: Page, shot: (name: string) => Promise<unknown>) => Promise<void>, viewport = { width: 1280, height: 900 }) {
+  browser ||= await chromium.launch({ executablePath: process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true });
+  const page = await browser.newPage({ viewport, reducedMotion: "reduce" });
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.stack || error.message));
+  page.setDefaultTimeout(6000);
+  page.on("console", (message) => { if (/template-editor|doc-editor/.test(message.text())) errors.push(message.text()); });
+  await page.exposeFunction("__draw", async (items: any[]) => ({ results: await Promise.all(items.map(async (item) => {
+    try { return { key: item.key, ...await previewWidget(definitions.get(item.ref)!, item, item.config || {}, item.inputs || {}) }; } catch (error) { return { key: item.key, error: String(error) }; }
+  })), definitions: {} }));
+  await page.route("**/*", async (route) => {
+    const { origin, pathname } = new URL(route.request().url());
+    if (origin !== ORIGIN) return SHOTS && origin.includes("cdnjs") ? route.continue() : route.abort();
+    if (pathname !== "/") return readFile(new URL(`.${pathname}`, PUBLIC)).then((body) => route.fulfill({ contentType: TYPES[pathname.split(".").pop()!] || "text/plain", body }), () => route.fulfill({ status: 404, body: "" }));
+    return route.fulfill({ contentType: "text/html", body: `<!doctype html><meta charset="utf-8">${SHOTS ? '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">' : ""}<link rel="stylesheet" href="/libraries/apps/documents/documents.css"><style>html,body{margin:0;height:100%;font-family:system-ui,Segoe UI,sans-serif;background:#f2f4f7;--primary:#b42318}#host{position:fixed;inset:12px;display:flex;flex-direction:column}#host>*{flex:1;min-height:0}</style><div id="host"></div>${FILES.map((file) => `<script src="/libraries/${file}"></script>`).join("")}` });
+  });
+  await page.addInitScript("window.__name = (fn) => fn");
+  await page.goto(`${ORIGIN}/`);
+  await page.evaluate(([definition, catalog, widgets]: any[]) => {
+    const w = window as any, copy = (value: any) => JSON.parse(JSON.stringify(value));
+    const server = w.__server = { template: { id: "tpl_1", name: "Proposal", document_type: "proposal", status: "active", current_version: 3, revision: 1, department_ids: [] }, definition, saves: [] as any[] };
+    const editing = () => ({ ok: true, template: copy(server.template), definition: copy(server.definition), has_draft: false, revision: server.template.revision, department_context: { show_selector: false, departments: [] } });
+    w.__APP = { userOrgId: "org_1", orgName: "Sample Roofing" };
+    w.Portal = { capabilities: { current: () => ({ effective_by_key: catalog.capabilities }), value: (_: string, fallback: unknown) => fallback }, ui: { showToast() {} } };
+    w.__drawn = [];
+    w.DocumentsAPI = {
+      catalog: { get: async () => catalog }, themes: { list: async () => ({ themes: [] }) }, tags: { list: async () => ({ tags: [] }) }, folders: { list: async () => ({ folders: [] }) },
+      widgets: { list: async () => ({ widgets, organization: { name: "Sample Roofing", logo_url: "" } }), previews: async (_: string, items: any[]) => { w.__drawn.push(...items.map((item) => item.key)); return w.__draw(copy(items)); }, priceBookLines: async () => ({ piece: "roof_replacement", pieces: [{ id: "roof_replacement", title: "Roof replacement" }], measurements: [{ key: "eavesLf", label: "Eaves", unit: "ft", value: 140 }], lines: [{ name: "Drip edge", formula: "eaves × 1.05", quantity: 147, unit: "ft", unit_price_cents: 250, amount_cents: 36750 }], total_cents: 36750 }) },
+      templates: { editing: async () => editing(), saveDraft: async (_: string, __: string, body: any) => { server.saves.push(copy(body)); server.definition = copy(body.definition); server.template.revision += 1; return editing(); } }
+    };
+    w.handle = w.FirstMateTemplateEditor.mountEditor(document.querySelector("#host"), { orgId: "org_1", templateId: "tpl_1" });
+  }, [definition, catalog, widgets]);
+  await page.locator(".fmdoc-page").first().waitFor({ timeout: 20000 });
+  await page.waitForTimeout(400);
+  try { await run(page, (name) => SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png` }) : Promise.resolve()); } catch (error) { if (errors.length) console.error(errors.join("\n")); if (SHOTS) await page.screenshot({ path: `${SHOTS}/failed.png` }); throw error; } finally { await page.close(); }
+  assert.deepEqual(errors, []);
+}
+const trayTitle = (page: Page) => page.locator(".fmde-tray .fmde-tray-title").last().innerText();
+const pageLeft = (page: Page) => page.locator(".fmdoc-page").first().evaluate((el) => Math.round(el.getBoundingClientRect().left));
+
+const texts = (page: Page) => page.evaluate(() => [...document.querySelectorAll(".fmde-canvas .fmdoc-page")].filter((el) => (el as HTMLElement).offsetParent).map((el) => (el as HTMLElement).innerText).join("\n"));
+const badText = (words: string) => words.match(/\{\{[^}]*\}\}|\b[a-z]+_[a-z_]+\b|double-click|nothing here|not loaded|no data/i)?.[0] || "";
+
+test("the tray opens on an item, changes in place and stays until it is closed", async () => {
+  await open(await libraryTemplate("tpl_instant_roofing_detailed"), async (page, shot) => {
+    assert.equal(await page.locator(".fmde-rail-tab:visible").count(), 0, "there are no tabs");
+    assert.equal(await page.locator(".fmde-tray:visible").count(), 0, "and nothing on the right");
+    assert.equal(badText(await texts(page)), "");
+    await shot("1-closed");
+    await page.getByText("Architectural shingles").first().click();
+    await page.locator(".fmde-tray").waitFor();
+    await page.waitForTimeout(500);
+    await shot("2-lines");
+    const left = await pageLeft(page), lines = await trayTitle(page);
+    console.log("lines:", lines);
+    const rows = () => page.locator(".fmdoc-repeater").filter({ hasText: "Tear off" }).first().locator(":scope > *").count();
+    const before = await rows();
+    const range = page.locator(".fmde-tray-range input").first();
+    await range.evaluate((el: HTMLInputElement) => { el.value = el.max; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); });
+    await page.waitForTimeout(500);
+    await shot("3-lines-many");
+    console.log("rows", before, await rows());
+    await range.evaluate((el: HTMLInputElement) => { el.value = el.min; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); });
+    await page.waitForTimeout(300);
+    await shot("4-lines-few");
+    for (const [name, words] of [["signature", "Customer approval"], ["amount", "Amount due"], ["payments", "When you sign"]]) {
+      const item = page.locator(".fmde-canvas").getByText(words!, { exact: false }).first();
+      await item.scrollIntoViewIfNeeded(); await item.click(); await page.waitForTimeout(400);
+      console.log(name, await trayTitle(page), await pageLeft(page) - left);
+      await shot(`5-${name}`);
+      if (process.env.TRAY_LOG && name === "signature") console.log(await page.locator(".fmde-tray-look-pic").first().innerHTML());
+    }
+    const title = await trayTitle(page);
+    await page.locator(".fmde-canvas").getByText("Scope & approval").first().click(); await page.waitForTimeout(200);
+    assert.equal(await trayTitle(page), title, "words leave it as it is");
+    const logo = page.locator(".fmde-canvas .fmdoc-image:visible").first(); await logo.scrollIntoViewIfNeeded(); await logo.click(); await page.waitForTimeout(400);
+    console.log("logo", await trayTitle(page)); await shot("6-logo");
+    await page.locator(".fmde-tray-x").last().click(); await page.waitForTimeout(400);
+    assert.equal(await page.locator(".fmde-tray:visible").count(), 0);
+    await page.locator(".fmde-open-panel-btn").click(); await page.waitForTimeout(400); await shot("7-settings");
+    await page.locator("[data-open-program]").click(); await page.waitForTimeout(600); await shot("8-program");
+    assert.equal(await page.evaluate(() => (window as any).__server.saves.length), 0, "looking changed nothing");
+  });
+});
+
+/** The example proposal's shape: library widgets that share the document's own lines. */
+function widgetTemplate() {
+  const doc = FMDocModel.createDocument({ metadata: { document_type: "proposal" } }) as any;
+  doc.params = { scope_items: { type: "list", label: "Lines" }, payment_schedule: { type: "payment_schedule", label: "Payments", default: [{ id: "deposit", label: "Deposit", percent: 40, payment_kind: "deposit", due_rule: "on_signature" }, { id: "final", label: "Final payment", percent: 60, payment_kind: "final", due_rule: "project_completion" }] } };
+  doc.computed = { subtotal_cents: "sum(params.scope_items[].amount_cents)", total_cents: "computed.subtotal_cents" };
+  const flow = { x: 0, y: 0, w: 516, h: "auto", rotation: 0, z: 0, layout: "flow", constraints: { h: "stretch", v: "top" } };
+  const body = FMDocModel.createNode("frame", { name: "Body", frame: { ...flow, x: 48, y: 72, h: 660 }, props: { background: null, clip: false, flow: { direction: "column", gap: 14, padding: [0, 0, 0, 0], align: "stretch", wrap: false }, overflow: "paginate", page_region: "body", chain: { id: "body", index: 0 } } }) as any;
+  body.children = [FMDocModel.createNode("text", { anchor: "flow", frame: flow, props: { blocks: [{ id: "b1", type: "paragraph", style_ref: "h1", runs: [{ text: "Roof proposal" }] }] } }),
+    FMDocModel.createNode("widget", { id: "nd_lines", anchor: "flow", frame: flow, props: { widget: "fm.line_items@1", config: {} } }), FMDocModel.createNode("widget", { id: "nd_pays", anchor: "flow", frame: flow, props: { widget: "fm.payment_schedule@1", config: {} } })];
+  doc.pages[0].children = [body];
+  return doc;
+}
+test("a library widget: samples, looks and the full view", async () => {
+  await open(widgetTemplate(), async (page, shot) => {
+    const drawn = () => page.locator('.fmde-canvas [data-node-id="nd_lines"]').first().innerText();
+    await shot("w1");
+    assert.equal(badText(await texts(page)), "");
+    const at = (await page.locator('.fmde-canvas [data-node-id="nd_lines"]').first().boundingBox())!; await page.mouse.click(at.x + 60, at.y + 60);
+    await page.locator(".fmde-tray").waitFor(); await page.waitForTimeout(1200); await shot("w2-tray");
+    const first = await drawn();
+    for (const chip of await page.locator("[data-tray-sample]").all()) { await chip.click(); await page.waitForTimeout(700); await shot("w3-" + await chip.getAttribute("data-tray-sample")); }
+    assert.notEqual(await drawn(), first, "another sample shows other lines");
+    await page.locator("[data-tray-look]").nth(1).click(); await page.waitForTimeout(900); await shot("w4-look");
+    const open = page.locator(".fmde-tray .fmde-tray-btn.wide").first();
+    if (await open.count()) { await open.click(); await page.waitForTimeout(1200); await shot("w5-full"); await page.locator(".fmde-full-back").click(); await page.waitForTimeout(300); await shot("w6-back"); }
+  });
+});
+
+const SAFE = ["tpl_change_order_default", "tpl_checklist_default", "tpl_instant_roofing_detailed", "tpl_instant_roofing_gutters", "tpl_instant_roofing_onepage", "tpl_instant_roofing_options", "tpl_instant_roofing_package", "tpl_instant_roofing_quick", "tpl_instant_roofing_twopage", "tpl_invoice_default", "tpl_kitchen_estimate", "tpl_kitchen_selections", "tpl_money_report_default", "tpl_operations_proposal_v1", "tpl_operations_scope_v1", "tpl_payment_receipt_default", "tpl_payroll_report_default", "tpl_purchase_order_default", "tpl_roofing_completion_certificate", "tpl_roofing_paper_upload", "tpl_same_day_service_authorization", "tpl_shopping_list_default", "tpl_work_order_default"];
+test("every library template shows a whole document: no empty box, no code and no key", async () => {
+  const problems: string[] = [];
+  for (const id of SAFE) await open(await libraryTemplate(id), async (page) => {
+    for (const mode of ["Doc", "Visual", "Preview"]) {
+      if (mode !== "Doc") { await page.locator(".fmde-modebtn", { hasText: mode }).click(); await page.waitForTimeout(350); }
+      const bad = badText(await texts(page));
+      const boxes = await page.evaluate(() => [...document.querySelectorAll(".fmde-canvas .fmdoc-placeholder,.fmde-canvas .fmdoc-image-frame--empty,.fmde-canvas .fmdoc-widget-placeholder,.fmde-canvas .fmdoc-widget:empty,.fmde-canvas .fmdoc-widget-unknown")].filter((el) => (el as HTMLElement).offsetParent && !el.closest(".thumb")).map((el) => `${el.className}: ${(el as HTMLElement).innerText}`));
+      if (bad || boxes.length) problems.push(`${id} ${mode}: ${bad} ${boxes.join("; ")}`);
+      if (SHOTS && mode === "Doc") await page.screenshot({ path: `${SHOTS}/t-${id}.png` });
+    }
+    assert.equal(await page.evaluate(() => (window as any).__server.saves.length), 0);
+  });
+  assert.deepEqual(problems, []);
+});
