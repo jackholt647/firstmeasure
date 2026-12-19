@@ -114,6 +114,19 @@ credential a tenant typed. A tenant-authored connector cannot reach a provider a
 Each app's callback is `<origin>/v1/integrations/apps/<app>/oauth/callback`. It is registered for
 `https://dev.1m8.ai` (12/18). Production needs its own origin added in each developer portal.
 
+### Entering an app's keys
+
+`/v1/integrations/provider-keys` (`integrations/provider-app-keys.ts`) is where a FirstMate platform administrator
+enters these keys; they never go through a terminal, chat or commit. It is write-only: it says which keys are set and
+never answers with one, a part of one or a digest. The gate is `isPlatformAdministrator` on the signed-in person's own
+staff record, so an organization's owner, or the manager of a test organization, is refused. A save needs the CSRF
+token, names only the app's own keys, refuses a new client ID without its secret, and records who changed which keys
+(not their values) in `security_audit`. The page loads no portal script, so session replay never records it.
+
+Google is not listed: its client is shared with Gmail and Google Calendar sign-in. A new provider app is added to
+`LISTED` there. The older staff console setting (`/v1/internal/server-config`) still returns stored values to full
+administrators. Run `tests/provider-app-keys.test.ts` for changes here.
+
 ## Adding an app
 
 Add an entry to `PROVIDER_APPS` and a consumer to `CONSUMERS`. If the provider names the account somewhere other than
