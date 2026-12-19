@@ -18,6 +18,7 @@ import { applyThemeSettings, layoutSummary, THEME_GUIDE, themeDefinitionProblems
 import { DOCUMENT_CAPABILITIES } from "./capability_policy.js";
 import { findTheme, publishThemeDraft, readThemeForEditing, saveThemeDraft, THEME_EDIT_PERMISSION } from "./theme-drafts.js";
 import { listDocumentThemes } from "./storage.js";
+import { readThemeThumbnailDesign, setThemeThumbnail } from "./theme-thumbnails.js";
 import { ensureDefaultDocumentAssets } from "./library-copies.js";
 
 // The theme workspace's flow registers its context, opening and reopen lines with this import.
@@ -64,6 +65,12 @@ function tool(name: string, description: string, properties: JsonObject, require
 }
 
 const themeProp = { type: "string", description: "The theme's id or name. Leave out in the theme workspace, which is about one theme." };
+const thumbnailProp = {
+  type: "object",
+  description: "The theme's picture in the Themes list. It is drawn from the theme again by itself after every change; give this only to choose which page design it shows (design) or to draw it again now (redraw:true). Applies at once, published or not.",
+  properties: { design: { type: "string", enum: DESIGNS }, redraw: { type: "boolean" } },
+  additionalProperties: false
+};
 const summary = (editing: Awaited<ReturnType<typeof readThemeForEditing>>) => ({
   theme_id: cleanText(editing.theme.id),
   name: cleanText(editing.theme.name),
@@ -106,7 +113,7 @@ export const themeTools: AgentTool[] = [
   }),
   tool("document_theme_get", "Read a document theme as it is being edited (its unpublished changes included): colors, fonts, text styles and each page design's layout (orientation, paper, margins after the room its artwork claims). full:true also returns the complete definition.", { theme: themeProp, full: { type: "boolean" } }, [], false, async (run, args) => {
     const editing = await readThemeForEditing(run.orgId, await themeArg(run, args));
-    return { ...summary(editing), ...(args.full === true ? { definition: editing.definition } : {}) };
+    return { ...summary(editing), thumbnail_design: await readThemeThumbnailDesign(run.orgId, cleanText(editing.theme.id)), ...(args.full === true ? { definition: editing.definition } : {}) };
   }),
   tool("document_theme_show",
     "Put a document theme's widgets beside the conversation: view \"editor\" (the default) shows the live page preview and the settings side by side, \"preview\" only the preview, \"settings\" only the settings. groups limits the settings to those groups (\"just the colors\" = [\"colors\"]); open chooses which groups start expanded; design opens the preview on that page design. Not needed to change a setting: document_theme_change works without anything open, and open widgets follow it.",
@@ -143,16 +150,20 @@ export const themeTools: AgentTool[] = [
           required: ["design"],
           additionalProperties: false
         }
-      }
+      },
+      thumbnail: thumbnailProp
     }, [], true,
     async (run, args) => {
       const themeId = await themeArg(run, args);
       const editing = await readThemeForEditing(run.orgId, themeId);
-      const { theme: _theme, ...changes } = args;
+      const { theme: _theme, thumbnail: picture, ...changes } = args;
+      const drawThumbnail = async () => picture === undefined ? {} : { thumbnail: await setThemeThumbnail(auth(run), themeId, { design: cleanText(asObject(picture).design) || undefined, redraw: asObject(picture).redraw === true }) };
+      // Only the thumbnail: the theme itself is not touched, so it gets no unpublished change.
+      if (picture !== undefined && !Object.keys(changes).length) return { ok: true, theme_id: themeId, ...(await drawThumbnail()) };
       const { definition, errors } = applyThemeSettings(editing.definition, changes);
       if (errors.length) return { ok: false, errors };
       const saved = await saveThemeDraft(auth(run), themeId, definition);
-      return { ok: true, theme_id: themeId, published: false, note: "Saved as an unpublished change; open theme widgets show it.", page_designs: layoutSummary(saved.definition) };
+      return { ok: true, theme_id: themeId, published: false, note: "Saved as an unpublished change; open theme widgets show it.", page_designs: layoutSummary(saved.definition), ...(await drawThumbnail()) };
     }),
   tool("document_theme_replace", "Replace a document theme's whole definition (tokens, type_styles, page_masters, widget_skins), for changes document_theme_change cannot express. Start from document_theme_get with full:true and keep everything you were not asked to change. Saved as the unpublished draft. Returns {ok:false, errors} to fix and retry.",
     { theme: themeProp, definition: { type: "string", description: "The full theme definition as a JSON string." } }, ["definition"], true,
@@ -184,5 +195,5 @@ export const themeTools: AgentTool[] = [
 ];
 
 export const themeInstructions = `## Document themes
-A document theme decides how the company's documents (proposals, estimates, invoices, contracts) look and how their pages are laid out: colors, fonts, heading and paragraph styles, and page designs: the default page plus optional cover, pricing and signature designs, each with its own orientation, margins and artwork. Find a theme with document_themes_list and read it with document_theme_get. Change it with document_theme_change (document_theme_replace only for what that cannot express): no widget needs to be open, the change is saved at once as an unpublished draft, and any theme widget already open shows it. When someone wants to edit or look at a theme, call document_theme_show (view editor shows the preview and the settings side by side; settings with groups for one part, e.g. just the colors; preview alone to look). After a layout or artwork change, check it with document_theme_view_pages. Documents use the changes only after document_theme_publish, which you call only when the person asks to publish; say that the changes are unpublished until then. Describe changes in plain language, never as JSON or field names.
+A document theme decides how the company's documents (proposals, estimates, invoices, contracts) look and how their pages are laid out: colors, fonts, heading and paragraph styles, and page designs: the default page plus optional cover, pricing and signature designs, each with its own orientation, margins and artwork. Find a theme with document_themes_list and read it with document_theme_get. Change it with document_theme_change (document_theme_replace only for what that cannot express): no widget needs to be open, the change is saved at once as an unpublished draft, and any theme widget already open shows it. When someone wants to edit or look at a theme, call document_theme_show (view editor shows the preview and the settings side by side; settings with groups for one part, e.g. just the colors; preview alone to look). After a layout or artwork change, check it with document_theme_view_pages. Each theme's picture in the Themes list is drawn from the theme again by itself after a change; document_theme_change's thumbnail option chooses which page design it shows ("use the cover page for the thumbnail") or draws it again. Documents use the changes only after document_theme_publish, which you call only when the person asks to publish; say that the changes are unpublished until then. Describe changes in plain language, never as JSON or field names.
 ${THEME_GUIDE.replace(/^## Themes\n/, "")}`;

@@ -163,6 +163,8 @@
     get(orgId, themeId){ return request(`/organizations/${enc(orgId)}/themes/${enc(themeId)}`); },
     patch(orgId, themeId, patch = {}){ return request(`/organizations/${enc(orgId)}/themes/${enc(themeId)}`, { method: 'PATCH', body: patch }); },
     archive(orgId, themeId){ return request(`/organizations/${enc(orgId)}/themes/${enc(themeId)}`, { method: 'DELETE' }); },
+    /** The address of a theme's picture: pass the `thumbnail.key` the theme list gave, and the browser keeps it. */
+    thumbnailUrl(orgId, themeId, key = ''){ return url(`/organizations/${enc(orgId)}/themes/${enc(themeId)}/thumbnail${key ? `?v=${enc(key)}` : ''}`); },
     publish(orgId, themeId, body = {}){ return request(`/organizations/${enc(orgId)}/themes/${enc(themeId)}/publish`, { method: 'POST', body }); },
     // The theme being edited (documents/theme-drafts.ts): its draft, else the published definition; save, discard, publish.
     editing(orgId, themeId){ return request(`/organizations/${enc(orgId)}/themes/${enc(themeId)}/editing`); },

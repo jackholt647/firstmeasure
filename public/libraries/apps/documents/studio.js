@@ -1121,35 +1121,69 @@
         body.querySelector('[data-empty-new]')?.addEventListener('click', () => openNewThemeModal());
         return;
       }
-      body.innerHTML = `<div class="fmdx-card-grid">
-        ${themes.map((theme) => {
-          const colors = objectValue(objectValue(objectValue(theme.definition).tokens).colors);
-          const primary = tokenColor(colors.primary, studioBrandColor('primary'));
-          const accent = tokenColor(colors.accent, studioBrandColor('secondary'));
-          const swatches = ['primary', 'accent', 'text'].map((key) => `<span style="width:18px;height:18px;border-radius:6px;border:1px solid rgba(15,23,42,.12);background:${esc(tokenColor(colors[key], key === 'text' ? '#111827' : studioBrandColor('primary')))}"></span>`).join('');
-          return `
-            <div class="fmdx-tpl-card" data-theme-card="${String(esc(theme.id))}" style="--fm-primary:${String(esc(primary))};--fm-accent:${String(esc(accent))};position:relative">
-              <button type="button" class="fmdx-icon-btn" data-theme-actions title="${(globalThis.PlatformLanguage?.htmlText("documents","m_45b6adab52d821","Theme actions") ?? "Theme actions")}" aria-label="${((v3) => globalThis.PlatformLanguage?.htmlText("documents","m_30396c80099968",`Actions for ${v3}`,{v3}) ?? `Actions for ${v3}`)(esc(firstText(theme.name, 'theme')))}" style="position:absolute;right:10px;top:10px;z-index:2"><i class="fas fa-ellipsis"></i></button>
-              <div class="head" data-theme-open style="padding-right:34px">
-                <span class="icon" style="background:linear-gradient(135deg,${String(esc(primary))} 0 50%,${String(esc(accent))} 50%);color:${String(esc(readableOnColor(primary)))}"><i class="fas fa-palette"></i></span>
-                <div style="min-width:0">
-                  <strong>${String(esc(firstText(theme.name, 'Theme')))}</strong>
-                  <small>${String(esc([`v${theme.current_version || 0}`, theme.updated_at ? `updated ${timeAgo(theme.updated_at)}` : ''].filter(Boolean).join(' · ')))}</small>
-                </div>
-              </div>
-              <div class="foot">${String(statusChip(theme.status))}<span style="display:inline-flex;gap:4px;margin-left:auto">${String(swatches)}</span></div>
-            </div>`;
-        }).join('')}
+      body.innerHTML = `<div class="fmdx-theme-grid">
+        ${themes.map((theme) => `
+            <div class="fmdx-theme-tile" data-theme-card="${esc(theme.id)}">
+              <button type="button" class="fmdx-theme-tile-open" data-theme-open>
+                <span class="fmdx-theme-tile-page" data-theme-page><i class="fas fa-palette"></i></span>
+                <span class="fmdx-theme-tile-info" data-theme-info></span>
+              </button>
+              <button type="button" class="fmdx-icon-btn" data-theme-actions title="${(globalThis.PlatformLanguage?.htmlText("documents","m_45b6adab52d821","Theme actions") ?? "Theme actions")}" aria-label="${((v3) => globalThis.PlatformLanguage?.htmlText("documents","m_30396c80099968",`Actions for ${v3}`,{v3}) ?? `Actions for ${v3}`)(esc(firstText(theme.name, 'theme')))}"><i class="fas fa-ellipsis"></i></button>
+            </div>`).join('')}
       </div>`;
       body.querySelectorAll('[data-theme-card]').forEach((card) => {
-        const theme = themes.find((t) => cleanText(t.id) === card.dataset.themeCard);
-        if (!theme) return;
-        card.querySelector('[data-theme-open]')?.addEventListener('click', () => openThemeEditor(theme));
-        card.querySelector('[data-theme-actions]')?.addEventListener('click', (event) => {
+        const current = () => arrayValue(state.themes).find((t) => cleanText(t.id) === card.dataset.themeCard);
+        fillThemeCard(card, current());
+        card.querySelector('[data-theme-open]').addEventListener('click', () => { const theme = current(); if (theme) openThemeEditor(theme); });
+        card.querySelector('[data-theme-actions]').addEventListener('click', (event) => {
           event.stopPropagation();
-          openThemeActionsMenu(event.currentTarget, theme);
+          const theme = current();
+          if (theme) openThemeActionsMenu(event.currentTarget, theme);
         });
       });
+    }
+
+    /** A theme card's details and picture, as the theme is being edited. Run again on a live card, it changes only what differs. */
+    function fillThemeCard(card, theme){
+      if (!theme) return;
+      const draft = objectValue(objectValue(theme.draft).definition);
+      const edited = Object.keys(draft).length > 0;
+      const colors = objectValue(objectValue((edited ? draft : objectValue(theme.definition)).tokens).colors);
+      const dots = ['primary', 'accent', 'text'].map((key) => `<i style="background:${esc(tokenColor(colors[key], key === 'text' ? '#111827' : studioBrandColor(key === 'accent' ? 'secondary' : 'primary')))}"></i>`).join('');
+      const when = theme.updated_at ? timeAgo(theme.updated_at) : '';
+      const note = edited ? themeText('theme_widgets_unpublished', 'Unpublished changes') : when ? themeText('theme_card_updated', 'updated {when}', { when }) : '';
+      const info = `<strong>${esc(firstText(theme.name, 'Theme'))}</strong><small>${esc([`v${theme.current_version || 0}`, note].filter(Boolean).join(' · '))}</small><span class="fmdx-theme-tile-foot">${statusChip(theme.status)}<span class="fmdx-theme-dots">${dots}</span></span>`;
+      const infoEl = card.querySelector('[data-theme-info]');
+      if (infoEl && infoEl._html !== info) { infoEl._html = info; infoEl.innerHTML = info; }
+      // The picture is the server's own drawing of the theme (documents/theme-thumbnails.ts). A new one loads behind the
+      // old one and replaces it once it can be seen.
+      const key = cleanText(objectValue(theme.thumbnail).key);
+      const page = card.querySelector('[data-theme-page]');
+      if (!page || !key || page.dataset.key === key || !api()?.themes?.thumbnailUrl) return;
+      page.dataset.key = key;
+      const image = new Image();
+      image.alt = '';
+      image.decoding = 'async';
+      image.onload = () => {
+        if (page.dataset.key !== key) return;
+        image.classList.toggle('wide', image.naturalWidth > image.naturalHeight);
+        page.replaceChildren(image);
+      };
+      image.onerror = () => { if (page.dataset.key === key) page.dataset.key = ''; };
+      image.src = api().themes.thumbnailUrl(orgId(), theme.id, key);
+    }
+
+    /** A theme's picture was drawn again, here or by someone else: the open cards follow without being redrawn. */
+    let themeCardsTimer = 0;
+    function followThemeThumbnails(){
+      clearTimeout(themeCardsTimer);
+      themeCardsTimer = setTimeout(async () => {
+        if (state.destroyed || !state.active || state.view !== 'list' || state.tab !== 'themes') return;
+        const res = await api()?.themes.list(orgId()).catch(() => null);
+        if (!res || state.destroyed || state.view !== 'list') return;
+        state.themes = arrayValue(res.themes).map(objectValue);
+        root.querySelectorAll('[data-theme-card]').forEach((card) => fillThemeCard(card, state.themes.find((t) => cleanText(t.id) === card.dataset.themeCard)));
+      }, 200);
     }
 
     // Shared floating kebab menu (theme cards, folder tabs, folder items) —
@@ -3491,6 +3525,7 @@
     window.addEventListener('fm:platform-topbar-visibility', onPlatformTopbarVisibility);
     window.addEventListener('fm:theme:updated', onCompanyThemeUpdated);
     window.addEventListener('resize', onPlatformTopbarVisibility);
+    const offThemeThumbnails = window.PlatformRealtime?.subscribe?.(orgId(), 'documents.theme_thumbnails', followThemeThumbnails, { onResync: followThemeThumbnails });
     loadCatalog().then(() => { if (!state.destroyed && state.view === 'list') render(); });
     loadLists();
 
@@ -3504,6 +3539,8 @@
       update(){},
       destroy(){
         state.destroyed = true;
+        offThemeThumbnails?.();
+        clearTimeout(themeCardsTimer);
         unregisterStudioRoute?.();
         window.removeEventListener('fm:platform-topbar-visibility', onPlatformTopbarVisibility);
         window.removeEventListener('fm:theme:updated', onCompanyThemeUpdated);
