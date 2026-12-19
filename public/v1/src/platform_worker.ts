@@ -61,8 +61,8 @@ const jobs: Array<{ name: string; interval: number; run: () => Promise<unknown> 
   { name: "platform-billing", interval: 3600000, run: async () => (await import("../platform-billing/metering.js")).sweepBilling() },
   // Projects with an address and no point yet (projects/location.ts); the first run after a start fills in old ones.
   { name: "project-locations", interval: 3600000, run: async () => (await import("../projects/location.js")).sweepProjectLocations() },
-  // Documents made before they pinned their theme and branding versions (documents/style-pins.ts), pinned once.
-  { name: "document-style-pins", interval: 86400000, run: async () => (await import("../documents/style-pins.js")).sweepUnpinnedDocuments() },
+  // Unsent documents made before they pinned their theme and branding versions (documents/style-pins.ts), pinned once.
+  { name: "document-style-pins", interval: 86400000, run: async () => { const totals = await (await import("../documents/style-pins.js")).sweepUnpinnedDocuments(); if (totals.failed) app.log.warn({ totals }, "Some documents could not be pinned to their theme"); } },
   { name: "assignee-tracking-retention", interval: 86400000, run: async () => (await import("../assignee-tracking/service.js")).purgeExpiredTracking() },
   // Drives of shifts that closed lately, snapped to roads once and stored (assignee-tracking/snap.ts).
   { name: "assignee-tracking-snap", interval: 600000, run: async () => (await import("../assignee-tracking/snap.js")).snapRecentShifts() },

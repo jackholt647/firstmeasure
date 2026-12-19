@@ -37,7 +37,7 @@ picking a theme pins that theme's newest version; `style_update: true` on the do
 version and the current branding (the documents app's "Use the newest" in the theme menu, shown when
 `GET .../documents/:id/style` says there is something newer; the assistant's `proposal_builder_style_update`). A Signup
 Suite launch restyles the copy's unsent documents in the brand it was given. The worker's `document-style-pins` task
-pins documents made before this.
+pins unsent documents made before this; a sent one is left as its recipients have it.
 
 **PDFs follow edits.** A snapshot records the `document_revision` it was made at. Until a document is sent, signed or
 shared in the portal, its next PDF is made from a new snapshot when the revision has moved, and an edit forgets the stored

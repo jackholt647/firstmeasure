@@ -11,6 +11,8 @@ import { closePlatformFixtureStores } from "./helpers/platform-fixture.js";
 // in its next PDF.
 const dir = await mkdtemp(path.join(os.tmpdir(), "document-style-pins-"));
 Object.assign(process.env, { NODE_ENV: "test", PLATFORM_STORAGE_ROOT: path.join(dir, "platform"), PRICEBOOK_STORAGE_ROOT: path.join(dir, "pricebook"), FIRSTMEASURE_STORAGE_ROOT: path.join(dir, "firstmeasure"), FIRSTMEASURE_INDEX_DB_PATH: path.join(dir, "index.sqlite"), PLATFORM_HEARTBEAT_DISABLED: "1" });
+// On PostgreSQL, as dev and production run: node tests/run-embedded-postgres.mjs tests/document-style-pins.test.ts
+if (process.env.TEST_POSTGRES_URL) Object.assign(process.env, { FIRSTMEASURE_DATABASE_MODE: "postgres", DATABASE_URL: process.env.TEST_POSTGRES_URL, POSTGRES_AUTO_MIGRATE: "false", POSTGRES_POOL_MAX: "4" });
 after(async () => { await closePlatformFixtureStores(); await rm(dir, { recursive: true, force: true }).catch(() => {}); });
 
 const ORG = "org_document_style_pins";
@@ -199,14 +201,16 @@ test("documents made before pins are pinned once; a restyle moves documents not 
   await storage.saveDocumentInstance(ORG, signedId, { ...signedBefore, status: "signed" });
   const signedPins = await storage.readDocumentInstance(ORG, signedId);
 
-  const swept = await pins.pinOrganizationDocuments(ORG, "unpinned");
-  assert.ok(swept.pinned >= 2);
+  const sentAsIs = await storage.readDocumentInstance(ORG, sentId);
+  const swept = await pins.sweepUnpinnedDocuments();
+  assert.ok(swept.pinned >= 1);
+  assert.deepEqual([swept.failed, swept.errors], [0, []]);
   const latest = await pins.currentThemeVersion(ORG, THEME);
-  for (const id of [unpinnedId, sentId]) {
-    const doc = await storage.readDocumentInstance(ORG, id);
-    assert.equal((doc.theme_ref as any).version, latest, "pinned to the version current at migration");
-    assert.ok((doc.branding_ref as any).branding_id);
-  }
+  const migrated = await storage.readDocumentInstance(ORG, unpinnedId);
+  assert.equal((migrated.theme_ref as any).version, latest, "pinned to the version current at migration");
+  assert.ok((migrated.branding_ref as any).branding_id);
+  // What a customer already has, and the signing package made from it, are not touched.
+  assert.deepEqual(await storage.readDocumentInstance(ORG, sentId), sentAsIs);
   // Run again: nothing left to pin.
   const revision = Number((await storage.readDocumentInstance(ORG, unpinnedId)).revision);
   await pins.pinOrganizationDocuments(ORG, "unpinned");
