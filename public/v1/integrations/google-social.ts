@@ -3,7 +3,7 @@ import type { PlatformAuthContext } from "../platform/auth.js";
 import { env } from "../src/config/env.js";
 import { badRequest, conflict, forbidden, notFound, PlatformError } from "../platform/errors.js";
 import { db, id as newId, read, save, now } from "./storage.js";
-import {
+import { googleAccountEmail, GOOGLE_EMAIL_SCOPE, GOOGLE_USERINFO,
   appAccessToken, beginAppAuthorization, connectionContext, forgetAppConnection, providerAppConfig, saveConnectionContext,
   type AppConnectionConsumer,
 } from "./provider-apps.js";
@@ -146,7 +146,7 @@ export function publicAccount(account: Obj) {
     channel, name: NAME[channel], revision: account.revision, mode: account.mode, status: account.status,
     connectedAt: account.connectedAt || "", connectedBy: account.connectedBy || "",
     choices: Array.isArray(account.choices) ? account.choices : [], chosen: account.chosen || null,
-    settings: object(account.settings), lastError: account.lastError || "", reconnect: account.reconnect === true,
+    signedInAs: text(account.signedInAs), settings: object(account.settings), lastError: account.lastError || "", reconnect: account.reconnect === true,
     lastPostAt: account.lastPostAt || "", lastPostUrl: account.lastPostUrl || "",
   };
 }
@@ -163,7 +163,11 @@ async function saveAccount(org: string, account: Obj, changes: Obj) {
 }
 
 export async function googleSocialState(ctx: PlatformAuthContext, channel: GoogleChannel) {
-  const config = await providerAppConfig("google"), account = await currentAccount(ctx.orgId, channel);
+  const config = await providerAppConfig("google");
+  let account = await currentAccount(ctx.orgId, channel);
+  // A sign-in from before the account's address was kept: look it up once.
+  if (account && account.mode === "google" && account.status !== "authorizing" && account.signedInAs === undefined && account.reconnect !== true)
+    account = await saveAccount(ctx.orgId, account, { signedInAs: await signedInAs(ctx.orgId, account) }).catch(() => account);
   return { configured: { oauth: config.configured, redirectUri: config.redirectUri }, samplesAllowed: samplesAllowed(), account: account ? publicAccount(account) : null };
 }
 
@@ -202,6 +206,10 @@ async function token(org: string, account: Obj) {
     throw error;
   }
 }
+/** The Google account this connection is signed in to, or "" when Google does not say. */
+async function signedInAs(org: string, account: Obj) {
+  return appAccessToken(org, "google", text(account.connection)).then((access) => call(access, GOOGLE_USERINFO)).then(googleAccountEmail, () => "");
+}
 async function loadChoices(org: string, channel: GoogleChannel, account: Obj) {
   const access = await token(org, account);
   return channel === "google" ? businessLocations(access) : youtubeChannels(access);
@@ -223,7 +231,7 @@ export async function refreshChoices(ctx: PlatformAuthContext, channel: GoogleCh
   const keep = fresh.chosen && choices.find((c) => c.id === text(object(fresh.chosen).id));
   const only = !keep && choices.length === 1 ? choices[0]! : null;
   if (only) await saveConnectionContext(ctx.orgId, "google", CONNECTION_KIND[channel], text(fresh.connection), { account: only.id, title: only.title });
-  return publicAccount(await saveAccount(ctx.orgId, fresh, { choices, lastError: choices.length ? "" : channel === "google" ? "This Google account manages no Business Profile locations." : "This Google account has no YouTube channel.", reconnect: false, ...(only ? { chosen: only, status: "active" } : keep ? { status: "active" } : { chosen: null, status: "choose" }) }));
+  return publicAccount(await saveAccount(ctx.orgId, fresh, { choices, lastError: "", reconnect: false, ...(only ? { chosen: only, status: "active" } : keep ? { status: "active" } : { chosen: null, status: "choose" }) }));
 }
 
 const updateSchema = z.object({
@@ -266,14 +274,14 @@ export function googleSocialConsumer(channel: GoogleChannel): AppConnectionConsu
     app: "google",
     capability: CAPABILITY,
     permission: PERMISSION,
-    scopes: SCOPES[channel],
+    scopes: [...SCOPES[channel], GOOGLE_EMAIL_SCOPE],
     async accepts(ctx, connectionId) {
       const account = await currentAccount(ctx.orgId, channel);
       if (!account || text(account.connection) !== connectionId) throw forbidden("google_social_missing", "Start again from Settings › Connections.");
     },
     async authorized(ctx) {
       const account = await currentAccount(ctx.orgId, channel);
-      if (account) await saveAccount(ctx.orgId, account, { status: account.chosen ? "active" : "choose", reconnect: false, lastError: "" });
+      if (account) await saveAccount(ctx.orgId, account, { status: account.chosen ? "active" : "choose", reconnect: false, lastError: "", signedInAs: await signedInAs(ctx.orgId, account) });
       return { account: await refreshChoices(ctx, channel) };
     },
   };
@@ -284,7 +292,7 @@ export function googleSocialConsumer(channel: GoogleChannel): AppConnectionConsu
 /** Whether this network posts for the organization, and as what. */
 export async function socialStatus(org: string, channel: GoogleChannel) {
   const account = await currentAccount(org, channel);
-  if (!account || account.status !== "active" || !account.chosen) return { connected: false, ...(account && account.status !== "authorizing" ? { issue: "choose" as const } : {}) };
+  if (!account || account.status !== "active" || !account.chosen) return { connected: false, ...(account && account.status !== "authorizing" ? { issue: "choose" as const, ...(text(account.signedInAs) ? { account: text(account.signedInAs) } : {}) } : {}) };
   const title = text(object(account.chosen).title) + (account.mode === "sample" ? " · Sample" : "");
   if (account.mode === "google") {
     const context = await connectionContext(org, "google", text(account.connection));

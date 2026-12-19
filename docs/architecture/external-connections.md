@@ -312,6 +312,9 @@ A new connection uses these; it does not draw its own.
    from `SETUP`. A sign-in that was started and closed (`authorizing`) is still not connected and shows this again.
 2. **Choose** (`panel.choose(…)`): signed in, and a Page, location, channel or account still has to be picked. Nothing is
    picked for the person. "Change" on a connected connection opens it again with Cancel.
+   It always says which account is signed in (`who`; the server keeps it as `signedInAs`: a Google address, which every
+   Google connection asks for with `GOOGLE_EMAIL_SCOPE`, or a Facebook name). An account with nothing to choose says so,
+   and signing in with another becomes the main button.
 3. **Connected** (`panel.set(…)` and `panel.body`): the header has the state and the buttons, Disconnect last; the body is
    cards of rows (`cxCard`, `cxItem`, `cxSwitch`), the first always "Account", saying what it is connected to.
 

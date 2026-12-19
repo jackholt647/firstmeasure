@@ -34,7 +34,7 @@ const CONNECTED = [
   ['social_x', 'problem', social('x', 'X', 'account', { lastError: 'X refused the post.', choices: [], lastPostAt: '' }), 'Needs attention', /X refused the post[\s\S]*Nothing posted yet/],
   ['social_tiktok', 'connected', social('tiktok', 'TikTok', 'account', { choices: [] }, "Until TikTok approves FirstMate's app, posts are visible only to you."), 'Connected', /visible only to you/],
   ['social_google', 'connected', google('google', {}), 'Connected', /Elm Roofing Dayton[\s\S]*Last post[\s\S]*New posts/],
-  ['social_youtube', 'connected', google('youtube', { settings: { privacy: 'unlisted' } }), 'Connected', /Who can watch/],
+  ['social_youtube', 'connected', google('youtube', { settings: { privacy: 'unlisted' }, signedInAs: 'pat@elm.test' }), 'Connected', /signed in as pat@elm\.test[\s\S]*Who can watch/],
   ['google_ads', 'connected', ads({}), 'Connected', /Elm Roofing[\s\S]*12 leads[\s\S]*Local Services leads[\s\S]*Webhook URL[\s\S]*Key/],
   ['google_ads', 'forms-only', ads({ mode: 'forms', signedIn: false, lsaEnabled: false, accounts: [], accessible: [] }), 'Connected', /Google account[\s\S]*Sign in[\s\S]*Lead forms/],
   ['quickbooks', 'connected', qb({}), 'Connected', /Elm Roofing LLC[\s\S]*What's sent[\s\S]*Change/],
@@ -44,10 +44,10 @@ const CONNECTED = [
 ];
 /** Signed in with nothing chosen yet: the question, the first choice and what picking it saves. */
 const CHOOSE = [
-  ['meta', meta({ status: 'choose_page', pageId: '', pageName: '', instagramUsername: '' }), 'Choose your company Page', { pageId: '1', expectedRevision: 1 }],
+  ['meta', meta({ status: 'choose_page', pageId: '', pageName: '', instagramUsername: '', signedInAs: 'Pat Elm' }), 'Choose your company Page', { pageId: '1', expectedRevision: 1 }],
   ['social_linkedin', social('linkedin', 'LinkedIn', 'company Page', { status: 'choose', accountId: '' }), 'Choose your company Page', { accountId: '1' }],
-  ['social_google', google('google', { status: 'choose', chosen: null }), 'Choose your location', { choice: 'a' }],
-  ['google_ads', ads({ status: 'choose_accounts', accounts: [], lsaEnabled: false, forms: {} }), 'Choose your Ads accounts', { accounts: [{ customerId: '1112223333' }], lsaEnabled: true, expectedRevision: 1 }],
+  ['social_google', google('google', { status: 'choose', chosen: null, signedInAs: 'office@elm.test' }), 'Choose your location', { choice: 'a' }],
+  ['google_ads', ads({ status: 'choose_accounts', accounts: [], lsaEnabled: false, forms: {}, signedInAs: 'ads@elm.test' }), 'Choose your Ads accounts', { accounts: [{ customerId: '1112223333' }], lsaEnabled: true, expectedRevision: 1 }],
 ];
 
 /** What each connection's own route answers: never connected, or a sign-in that was started and closed. */
@@ -90,6 +90,8 @@ async function open(browser, width, answer, writes = []) {
   page.fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
   return page;
 }
+/** Everything to press looks like a button: a visible border or a filled background. */
+const bordered = async (page, at) => assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.cx-setup .ls-btn, .cx-body .ls-btn')].filter((b) => { const s = getComputedStyle(b); return s.borderTopWidth === '0px' || /, 0\)$|^transparent$/.test(s.borderTopColor); }).map((b) => b.textContent)), [], `${at}: buttons have borders`);
 const launch = () => chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
 const shot = (page, name) => process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: true }) : null;
 
@@ -113,6 +115,7 @@ test('every connection that is not connected shows the same setup screen', async
           assert.equal(await page.fits(), true, `${at}: fits`);
           const box = await button.boundingBox();
           places.add([box.x, box.y, box.width, box.height].map(Math.round).join(','));
+          await bordered(page, at);
           if (kind === 'new') await shot(page, `setup-${id}-${width}`);
         }
         assert.equal(places.size, 1, `the button is in one place (${kind}, ${width}): ${[...places].join(' / ')}`);
@@ -137,6 +140,8 @@ test('signed in with nothing chosen, every connection asks the same way and save
         await page.getByRole('heading', { name: title }).waitFor();
         const submit = page.locator('[data-cx-choose] [type=submit]');
         assert.equal(await submit.isDisabled(), true, `${id}: nothing is chosen for you`);
+        assert.match(await page.locator('.cx-who').innerText(), id === 'social_linkedin' ? /LinkedIn account[\s\S]*Signed in to LinkedIn/ : /(Pat Elm|@elm\.test)[\s\S]*Signed in to/, `${id}: says which account`);
+        await bordered(page, id);
         assert.equal(await page.getByRole('button', { name: 'Disconnect' }).count(), 1, id);
         await page.locator('.cx-option').first().click();
         assert.equal(await page.fits(), true, `${id} ${width}: fits`);
@@ -144,6 +149,18 @@ test('signed in with nothing chosen, every connection asks the same way and save
         await submit.click();
         await page.waitForFunction(() => !document.querySelector('[data-cx-choose] [type=submit] .ls-spin'));
         assert.deepEqual(writes[0], saved, id);
+      }
+      // Signed in to an account with nothing on it: say so, say which account, and offer the way out as the main button.
+      for (const [name, body, title, main] of [
+        ['empty', google('youtube', { status: 'choose', chosen: null, choices: [], signedInAs: 'pat@elm.test' }), 'No channel found', 'Use another Google account'],
+        ['unread', google('youtube', { status: 'choose', chosen: null, choices: [], lastError: 'Google could not be reached.' }), "Couldn't read your channels", 'Try again']]) {
+        answer = body;
+        await page.show('social_youtube');
+        await page.getByRole('heading', { name: title }).waitFor();
+        assert.equal(await page.locator('.cx-setup-go .primary').innerText(), main);
+        assert.match(await page.locator('.cx-who').innerText(), name === 'empty' ? /pat@elm\.test/ : /Google account/);
+        await bordered(page, name);
+        await shot(page, `choose-youtube-${name}-${width}`);
       }
       assert.deepEqual(page.errors, []);
       await page.close();
@@ -168,6 +185,7 @@ test('every connected connection has the same parts: one state, Disconnect in th
         assert.equal(await page.locator('.cx-card h3').first().innerText(), 'Account', at);
         assert.equal(await page.locator('[data-cx-actions] button').last().innerText(), 'Disconnect', at);
         assert.match(await page.locator('[data-connection-panel]').innerText(), says, at);
+        await bordered(page, at);
         assert.equal(await page.fits(), true, `${at}: fits`);
         await shot(page, `on-${id}-${name}-${width}`);
       }

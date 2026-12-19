@@ -10,7 +10,7 @@ import { authorizeLeadImport } from "./lead-intake.js";
 import { db, list, read, save, now } from "./storage.js";
 import { secrets, storeCredentials } from "./credentials.js";
 import { requestExternal } from "./transport.js";
-import { appAccessToken, beginAppAuthorization, forgetAppConnection, providerAppConfig, type AppConnectionConsumer } from "./provider-apps.js";
+import { googleAccountEmail, GOOGLE_EMAIL_SCOPE, GOOGLE_USERINFO, appAccessToken, beginAppAuthorization, forgetAppConnection, providerAppConfig, type AppConnectionConsumer } from "./provider-apps.js";
 import type { Connector, Obj } from "./contracts.js";
 import { SAMPLE_CONVERSATIONS, SAMPLE_CUSTOMER_ID, SAMPLE_LEADS, sampleLeadForm, sampleRecording } from "./google-ads-fixtures.js";
 
@@ -120,7 +120,7 @@ async function publicConnection(org: string, c: Obj) {
   const key = hookId ? text((await secrets(org, FORM_SECRET, FORM_VAULT).catch(() => ({} as Obj))).key) : "";
   return {
     id: GOOGLE_ADS_KEY, revision: c.revision, mode: c.mode, status: c.status, branchId: text(c.branchId) || "default",
-    signedIn: c.mode === "sample" || !!c.authorizedAt, authorizedAt: c.authorizedAt || "", connectedBy: c.owner || "",
+    signedIn: c.mode === "sample" || !!c.authorizedAt, authorizedAt: c.authorizedAt || "", signedInAs: text(c.signedInAs), connectedBy: c.owner || "",
     accessible: Array.isArray(c.accessible) ? c.accessible : [],
     accounts: Array.isArray(c.accounts) ? c.accounts : [],
     lsaEnabled: c.lsaEnabled === true, backfillDays: c.backfillDays ?? 7, pollMinutes: c.pollMinutes ?? 15,
@@ -255,7 +255,7 @@ export async function disconnectGoogleAds(ctx: PlatformAuthContext) {
 export const googleAdsConsumer: AppConnectionConsumer = {
   app: APP,
   // Only the Ads scope, added to whatever this Google account already granted FirstMate; refused if it is unticked.
-  scopes: [ADWORDS],
+  scopes: [ADWORDS, GOOGLE_EMAIL_SCOPE],
   requireScopes: true,
   capability: CAPABILITY,
   permission: PERMISSION,
@@ -268,12 +268,15 @@ export const googleAdsConsumer: AppConnectionConsumer = {
   async authorized(ctx) {
     let accessible: Obj[] = [], lastError = "";
     try { accessible = await listAccessible(ctx.orgId); } catch (error) { lastError = safeMessage(error); }
+    const signedInAs = await appAccessToken(ctx.orgId, APP, GOOGLE_ADS_KEY)
+      .then(token => requestExternal(GOOGLE_USERINFO, { method: "GET", headers: { Authorization: `Bearer ${token}` }, maxBytes: 100_000 }))
+      .then(r => r.status === 200 ? googleAccountEmail(object(JSON.parse(r.body || "{}"))) : "").catch(() => "");
     const c = await requireConnection(ctx.orgId);
     const clients = accessible.filter(a => a.manager !== true);
     // Accounts already chosen stay chosen if this sign-in still reaches them; one reachable account is chosen for you.
     let accounts = (Array.isArray(c.accounts) ? c.accounts : []).map(object).filter(a => clients.some(x => text(x.id) === text(a.customerId)));
     if (!accounts.length && clients.length === 1) accounts = [{ customerId: text(clients[0]!.id), loginCustomerId: text(clients[0]!.managerId), name: text(clients[0]!.name) }];
-    const saved = await saveConnection(ctx.orgId, { accessible, accounts, owner: ctx.userId, authorizedAt: now(), lastError, failures: 0,
+    const saved = await saveConnection(ctx.orgId, { accessible, accounts, signedInAs, owner: ctx.userId, authorizedAt: now(), lastError, failures: 0,
       status: accounts.length ? "active" : "choose_accounts", lsaEnabled: c.lsaEnabled === true || accounts.length === 1 && !c.authorizedAt, nextPollAt: now() });
     if (saved?.lsaEnabled) await ensureCatalogSource(ctx.orgId, "lsa");
     return publicConnection(ctx.orgId, saved || c);

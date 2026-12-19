@@ -50,7 +50,7 @@ function graphAnswer(method: string, p: string, params: Record<string, string>):
     { id: "1001", name: "Holt Roofing", access_token: "page-1001", instagram_business_account: { id: "17841400000000001", username: "holtroofing" } },
     { id: "1002", name: "Holt Gutters", access_token: "page-1002" },
   ] };
-  if (p === "/v23.0/me") return { id: "5550001" };
+  if (p === "/v23.0/me") return { id: "5550001", name: "Pat Holt" };
   if (/^\/v23\.0\/\d+\/subscribed_apps$/.test(p)) return { success: true };
   if (/^\/v23\.0\/\d+\/photos$/.test(p)) return { id: `photo-${calls.length}` };
   if (/^\/v23\.0\/\d+\/feed$/.test(p)) return { id: "1001_9001" };

@@ -43,7 +43,7 @@ export function publicMeta(a: Obj) {
     id: text(a.id), revision: Number(a.revision || 0), status: text(a.status),
     pages: (Array.isArray(a.pages) ? a.pages : []).map(object).map((p) => ({ id: text(p.id), name: text(p.name), instagram: p.instagram ? { username: text(object(p.instagram).username) } : null })),
     pageId: text(a.pageId), pageName: text(a.pageName), instagramUsername: text(a.instagramUsername), leads: a.leads === true,
-    connectedAt: text(a.connectedAt), lastError: text(a.lastError),
+    signedInAs: text(a.signedInAs), connectedAt: text(a.connectedAt), lastError: text(a.lastError),
   };
 }
 export function publicThreads(a: Obj) {
@@ -51,7 +51,13 @@ export function publicThreads(a: Obj) {
 }
 
 export async function metaState(ctx: PlatformAuthContext) {
-  const [meta, threads, a, t] = await Promise.all([providerAppConfig("meta"), providerAppConfig("threads"), current(ctx.orgId, META_RECORD), current(ctx.orgId, THREADS_RECORD)]);
+  const [meta, threads, found, t] = await Promise.all([providerAppConfig("meta"), providerAppConfig("threads"), current(ctx.orgId, META_RECORD), current(ctx.orgId, THREADS_RECORD)]);
+  let a = found;
+  // A sign-in from before the person's name was kept: look it up once.
+  if (a && a.authorizedAt && a.signedInAs === undefined && a.status !== "reconnect") {
+    const name = await appAccessToken(ctx.orgId, "meta", text(a.id)).then((token) => graph("facebook", "GET", "me", { fields: "name" }, token)).then((me) => text(me.name).slice(0, 200), () => "");
+    a = await patch(ctx.orgId, META_RECORD, text(a.id), { signedInAs: name }).catch(() => found);
+  }
   return { configured: { meta: meta.configured, threads: threads.configured }, account: a ? publicMeta(a) : null, threads: t ? publicThreads(t) : null };
 }
 
@@ -175,12 +181,13 @@ export const metaConsumer: AppConnectionConsumer = {
     const userToken = await appAccessToken(ctx.orgId, "meta", connectionId);
     const pages = await readPages(ctx.orgId, connectionId, userToken);
     // Who signed in (an app-scoped id), so Meta's deauthorize and data-deletion callbacks find this connection.
-    const metaUserId = text(await graph("facebook", "GET", "me", { fields: "id" }, userToken).then((me) => me.id).catch(() => ""));
+    const me = await graph("facebook", "GET", "me", { fields: "id,name" }, userToken).catch(() => ({} as Obj));
+    const metaUserId = text(me.id);
     const who = /^\d{1,40}$/.test(metaUserId) ? { metaUserId } : {};
     const kept = pages.find((p) => p.id === text(a.pageId));
     // Signing in again keeps the Page chosen before, when it is still allowed; one Page is chosen for you.
     const page = kept || (pages.length === 1 ? pages[0] : undefined);
-    const changes: Obj = { pages, authorizedAt: now(), lastError: "", status: page ? "connected" : "choose_page" };
+    const changes: Obj = { pages, signedInAs: text(me.name).slice(0, 200), authorizedAt: now(), lastError: "", status: page ? "connected" : "choose_page" };
     if (page) {
       Object.assign(changes, { pageId: page.id, pageName: page.name, instagramId: page.instagram?.id || "", instagramUsername: page.instagram?.username || "" });
       await saveConnectionContext(ctx.orgId, "meta", META_KIND, connectionId, { ...who, pageId: page.id, ...(page.instagram ? { instagramId: page.instagram.id } : {}) });

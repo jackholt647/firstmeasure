@@ -338,7 +338,7 @@ export async function completeAppAuthorization(ctx: PlatformAuthContext, appId: 
   const token = app.exchange ? { ...first, ...object(await app.exchange(first, config).catch(() => { throw conflict("oauth_exchange", `${app.name} refused the sign-in. Start again from Settings.`); })) } : first;
   if (owner.requireScopes && owner.scopes) {
     const granted = new Set(text(token.scope).split(/\s+/).filter(Boolean));
-    if (owner.scopes.some(scope => !granted.has(scope))) throw conflict("oauth_scope", `${app.name} access was not granted. Start again and allow everything it asks for.`);
+    if (owner.scopes.some(scope => scope !== GOOGLE_EMAIL_SCOPE && !granted.has(scope))) throw conflict("oauth_scope", `${app.name} access was not granted. Start again and allow everything it asks for.`);
   }
   const context: Obj = {};
   for (const field of app.context) {
@@ -352,6 +352,15 @@ export async function completeAppAuthorization(ctx: PlatformAuthContext, appId: 
   const previous = await connectionContext(ctx.orgId, app.id, connectionId);
   await linkAccount(app, ctx.orgId, text(claimed.kind), connectionId, context, previous);
   return owner.authorized(ctx, connectionId, context);
+}
+
+/** Asked for with every Google connection so a screen can say which Google account it is signed in to; never required. */
+export const GOOGLE_EMAIL_SCOPE = "https://www.googleapis.com/auth/userinfo.email";
+export const GOOGLE_USERINFO = "https://www.googleapis.com/oauth2/v2/userinfo";
+/** The account's address from Google's answer. A brand account has only a made-up one, which would mean nothing to anyone. */
+export function googleAccountEmail(userinfo: Obj) {
+  const email = text(userinfo.email).slice(0, 200);
+  return /@pages\.plusgoogle\.com$/i.test(email) ? "" : email;
 }
 
 function tokenValues(token: Obj, existing: Obj) {
