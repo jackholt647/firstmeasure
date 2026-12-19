@@ -861,7 +861,7 @@
         const colors = objectValue(objectValue((edited ? draft : objectValue(row.definition)).tokens).colors);
         extra = `<span class="fmdx-theme-dots">${['primary', 'accent', 'text'].map((key) => `<i style="background:${esc(tokenColor(colors[key], key === 'text' ? '#111827' : studioBrandColor(key === 'accent' ? 'secondary' : 'primary')))}"></i>`).join('')}</span>`;
       } else if (objectValue(row.metadata).default_for_type === true) {
-        extra = `<span class="fmdx-chip plain default"><i class="fas fa-star"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_f358efad68d29a"," Default") ?? " Default")}</span>`;
+        extra = `<span class="fmdx-chip plain default" title="${(globalThis.PlatformLanguage?.htmlText("documents","m_f358efad68d29a"," Default") ?? " Default").trim()}"><i class="fas fa-star"></i><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_f358efad68d29a"," Default") ?? " Default")}</span></span>`;
       } else if (objectValue(row.metadata).preset) {
         extra = `<span class="fmdx-chip plain">${(globalThis.PlatformLanguage?.htmlText("documents","m_401488cd49adb7","Preset") ?? "Preset")}</span>`;
       }

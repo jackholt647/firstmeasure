@@ -614,7 +614,7 @@ html[data-fm-doc-phone] .fmdx-order-pane{border-radius:0;padding-bottom:env(safe
 .fmdx-thumb-file{align-self:end;height:100%;aspect-ratio:17/22;display:grid;place-items:center;border-radius:4px 4px 0 0;background:#fff;box-shadow:0 6px 18px rgba(16,24,40,.12);color:#667085;font-size:15px;font-weight:1000;letter-spacing:.04em}
 @keyframes fmdx-thumb-in{from{opacity:0}to{opacity:1}}
 @keyframes fmdx-thumb-wait{from{opacity:.35}to{opacity:.8}}
-@container fmdx-studio (max-width:560px){.fmdx-tile-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.fmdx-tile .fmdx-thumb:not(.screen):not(.photo){padding:8px 8px 0}.fmdx-tile-info{padding:9px 10px 11px}}
+@container fmdx-studio (max-width:560px){.fmdx-tile-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.fmdx-tile .fmdx-thumb:not(.screen):not(.photo){padding:8px 8px 0}.fmdx-tile-info{padding:9px 10px 11px}.fmdx-tile-foot .fmdx-chip.default span{display:none}.fmdx-tile>[data-card-menu]{right:6px;top:6px;width:26px;height:26px;min-width:0;border-radius:8px;font-size:11px}}
 @media (prefers-reduced-motion:reduce){.fmdx-tile{transition:none}.fmdx-thumb img,.fmdx-thumb.pending:empty::before{animation:none}}
 .fmdx-new-card{border:2px dashed #cdd4e4;border-radius:16px;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:120px;color:#667085;font:inherit;font-size:12.5px;font-weight:1000;cursor:pointer}
 .fmdx-new-card:hover{border-color:var(--fmdx-primary,#d93025);color:var(--primary-readable,var(--fmdx-primary,#d93025))}
