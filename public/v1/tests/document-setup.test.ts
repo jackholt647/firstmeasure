@@ -132,7 +132,7 @@ test("the style step previews what the answers make in each style, saving nothin
     assert.ok(Array.isArray(entry.resolved_definition.pages) && entry.resolved_definition.pages.length > 0, entry.theme_id);
     assert.ok(Object.keys(entry.theme).length > 0, `${entry.theme_id} has its theme`);
   }
-  const text = JSON.stringify(previews.previews[0].resolved_definition);
+  const text = JSON.stringify([previews.previews[0].resolved_definition, previews.previews[0].widget_data]);
   assert.ok(text.includes("Jordan Sample"), "the sample customer is in the preview");
   assert.ok(text.includes("Good") && text.includes("Better") && text.includes("Architectural shingles"), "the sample options and the chosen one's lines are in the preview");
   assert.ok(text.includes("Designer shingles") && !text.includes("Best warranty"), "each sample option lists its lines, not a tagline");

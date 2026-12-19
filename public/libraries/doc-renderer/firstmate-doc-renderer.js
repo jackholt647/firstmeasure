@@ -2074,6 +2074,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
       }
     }
     elm.setAttribute("data-node-id", node.id);
+    if (node.props && node.props.keep_next === true) elm.setAttribute("data-fmdoc-keep-next-block", "1");
     elm.setAttribute("data-node-type", node.type);
     if (rctx.chrome) elm.setAttribute("data-chrome", "true");
     // Editor hooks: resolved component instances carry these markers.
@@ -2824,6 +2825,10 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
       breakIndex = 1;
       if (breakIndex >= children.length) return null;
     }
+    // A heading stays with what it heads (props.keep_next, and the spacers between them).
+    let from = breakIndex;
+    while (from > 0 && children[from - 1].hasAttribute("data-fmdoc-keep-next-block")) from -= 1;
+    if (from > 0) breakIndex = from;
     for (let i = breakIndex; i < children.length; i += 1) moves.push(children[i]);
     return moves.length ? moves : null;
   }

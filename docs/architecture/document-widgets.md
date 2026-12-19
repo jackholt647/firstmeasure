@@ -103,6 +103,11 @@ document renderer draws them, the theme's fonts and colours reach them, and
 `ui.rows` breaks between rows across pages as repeated rows already do. There
 is no HTML, CSS or script in a view.
 
+**Typing over a line.** `ui.text(value, { of: [row, 'quantity', 'qty'] })` says the text is that field of one of the
+document's own rows (`source_path`). A traced resolution keeps it as an ordinary input binding, so "Edit manually" and
+click to edit write the row through `editDocumentAsSent` and its input rules; an untraced one (the customer's page, the
+PDF) carries none of it.
+
 **Money is ours.** Code never adds, multiplies or takes a percentage of money.
 `pricing.total(rows)`, `pricing.line(row)`, `pricing.percent(cents, percent)`,
 `pricing.schedule(rows, totalCents)` are calls to the platform's pricing code

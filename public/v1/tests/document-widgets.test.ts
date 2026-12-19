@@ -21,11 +21,11 @@ before(async () => {
   ctx = await buildAuthContext(made.authContext.sessionId, made.authContext.session);
   other = await buildAuthContext(second.authContext.sessionId, second.authContext.session);
   const { applyLibraryChange } = await import("../config-library/library.js");
-  for (const name of ["line_items", "payment_schedule"]) {
-    if ((await import("../config-library/library.js")).libraryEntry("document_widget", `${name}-1`)) continue;
+  for (const [name, entry] of [["line_items", "line_items-1"], ["line_items", "line_items-2"], ["payment_schedule", "payment_schedule-1"], ["options", "options-1"]]) {
+    if ((await import("../config-library/library.js")).libraryEntry("document_widget", entry!)) continue;
     const data = (await import(`./fixtures/document-widgets/${name}.js`)).default;
     const { documentWidgetDefinitionSchema } = await import("../documents/widgets/definition.js");
-    applyLibraryChange({ kind: "document_widget", id: `${name}-1`, revision: 1, sha256: "test", title: data.title, data: documentWidgetDefinitionSchema.parse(data) } as any);
+    applyLibraryChange({ kind: "document_widget", id: entry, revision: 1, sha256: "test", title: data.title, data: documentWidgetDefinitionSchema.parse(data) } as any);
   }
 });
 after(async () => {
@@ -83,7 +83,7 @@ test("a sample never reaches a document, a sent page or a PDF", async () => {
   const { saveWidgetDraft, publishWidgetDraft } = await import("../documents/widgets/library.js");
   const { renderHarnessPayload } = await import("../documents/render.js");
   const saved = await saveWidgetDraft(ctx, simple()), published = await publishWidgetDraft(ctx, saved.id);
-  for (const ref of [`${published.id}@${published.version}`, "fm.line_items@1", "fm.payment_schedule@1", "doc.payment_schedule@1", "doc.signature@1", "doc.pay_now@1"]) {
+  for (const ref of [`${published.id}@${published.version}`, "fm.line_items@2", "fm.options@1", "fm.payment_schedule@1", "doc.payment_schedule@1", "doc.signature@1", "doc.pay_now@1"]) {
     const { doc } = await templateWith(ref);
     for (const target of ["static", "interactive"]) {
       const resolved: any = await resolveDocumentInstance(ctx.orgId, { document_type: "generic", status: "draft", title: "Real", params: {} } as any, { target, definition: doc, overrides: [] } as any);
@@ -98,6 +98,24 @@ test("a sample never reaches a document, a sent page or a PDF", async () => {
     if (/\.ts$/.test(file) && /widgets\/samples\.js|from "\.\/samples\.js"/.test(await readFile(new URL(`../documents/${file.replaceAll("\\", "/")}`, import.meta.url), "utf8"))) readers.push(file.replaceAll("\\", "/"));
   }
   assert.deepEqual(readers.sort(), ["api.ts", "template-assistant.ts", "widget-assistant.ts", "widgets/api.ts"]);
+});
+
+test("a line a widget shows can be typed over like any other, and only an editor is told where it is stored", async () => {
+  const { resolveDocumentInstance, createDocumentInstance, editDocumentAsSent } = await import("../documents/service.js");
+  const { createDocumentTemplate, readDocumentInstance } = await import("../documents/storage.js");
+  const { doc, node } = await templateWith("fm.line_items@2", undefined, { scope_items: { type: "list", items: { type: "pricebook_line" } }, pricing_adjustments: { type: "list" } });
+  doc.computed = { subtotal_cents: "sum(params.scope_items[].amount_cents)", adjustments_cents: "sum(params.pricing_rows[].amount_cents)", total_cents: "computed.subtotal_cents + computed.adjustments_cents" };
+  const template: any = await createDocumentTemplate(ctx.orgId, { name: "Typed lines", document_type: "generic", definition: doc } as any, ctx);
+  const project = await (await import("./helpers/project-contacts.js")).upsertProjectWithContacts(ctx.orgId, { id: "project_widget_lines", data: { title: "Lines", contacts: [{ name: "Dana", primary: true }] } });
+  const { document }: any = await createDocumentInstance(ctx.orgId, String(project.id), { document_type: "generic", template_id: template.id, params: { scope_items: [{ id: "a", name: "Ridge vent", quantity: 2, unit: "ft", unit_price: 10 }, { id: "b", name: "Cleanup", quantity: 1, unit_price: 100 }] } } as any, ctx);
+  const customer: any = await resolveDocumentInstance(ctx.orgId, document);
+  assert.doesNotMatch(text(customer.widget_data[node]), /binding|scope_items/, "the customer's page says nothing about where values are");
+  assert.match(text(customer.widget_data[node]), /\$120\.00/);
+  const traced: any = await resolveDocumentInstance(ctx.orgId, document, { trace: true });
+  assert.match(text(traced.widget_data[node]), /"kind":"input"[^}]*params\.scope_items\.0\.quantity/);
+  const written: any = await editDocumentAsSent(ctx.orgId, String(document.id), { writes: [{ path: "params.scope_items.0.quantity", text: "5 ft" }] } as any, ctx);
+  assert.equal((await readDocumentInstance(ctx.orgId, String(document.id)) as any).params.scope_items[0].quantity, 5);
+  assert.match(text(written.resolved.widget_data[node]), /\$150\.00/, "the total follows");
 });
 
 test("a template keeps the version of a widget it was made with, and another company cannot use it", async () => {
@@ -157,7 +175,7 @@ test("the assistant builds a widget, looks at it, places it, and opens it for th
   assert.match(copied.widget, /^org\./, text(copied));
   assert.match((await run("document_widget_write", { copy_of: "doc.signature" })).errors[0], /built in/);
   const listed = await run("document_widgets_list");
-  assert.ok(listed.widgets.some((row: any) => row.widget === "fm.line_items@1") && listed.widgets.some((row: any) => row.title === "Roof sections"));
+  assert.ok(listed.widgets.some((row: any) => row.widget === "fm.line_items@2") && listed.widgets.some((row: any) => row.title === "Roof sections"));
 
   assert.equal((await run("document_widget_open", { node_id: placed.node_id, view: "full" })).ok, false, "this one has no full view");
   const { FMDocModel } = await import("../documents/schemas.js");

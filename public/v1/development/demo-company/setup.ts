@@ -37,7 +37,38 @@ export async function applyDemoSetup(ctx: PlatformAuthContext, trades?: DemoTrad
   const board = await installDemoBoard(ctx, trades || await tradesOf(ctx));
   const crm = await installDemoCrm(ctx);
   const dashboards = await installDemoDashboards(ctx.orgId, ctx.userId);
-  return { boards_changed: board.changed, partners_added: crm.partners, dashboards: dashboards.length };
+  const proposal = await refreshDemoProposal(ctx);
+  return { proposal_updated: proposal, boards_changed: board.changed, partners_added: crm.partners, dashboards: dashboards.length };
+}
+
+/**
+ * The company's proposal, made again when the library template it was made from has changed since (a copy of an older
+ * master has the older one): the same answers, style, name and starting payments. Documents already made keep theirs.
+ */
+export async function refreshDemoProposal(ctx: PlatformAuthContext): Promise<boolean> {
+  const { setupTemplateId, applyDocumentSetup } = await import('../../documents/setup.js');
+  const storage = await import('../../documents/storage.js');
+  const { libraryEntry } = await import('../../config-library/library.js');
+  const id = setupTemplateId('proposal');
+  const before = await storage.readDocumentTemplate(ctx.orgId, id).catch(() => null) as JsonObject | null;
+  const made = ((before?.metadata as JsonObject | undefined)?.document_setup || null) as JsonObject | null;
+  const entry = made ? libraryEntry('document_template', String(made.based_on || '')) : null;
+  if (!before || !made || !entry || made.edited === true || made.base_sha256 === entry.sha256) return false;
+  const version = async (template: JsonObject) => (await storage.readDocumentTemplateVersion(ctx.orgId, id, Number(template.current_version)) as JsonObject).definition as JsonObject;
+  const paymentsOf = (definition: JsonObject) => ((definition.params as JsonObject | undefined)?.payment_schedule || null) as JsonObject | null;
+  const payments = paymentsOf(await version(before));
+  const { initializePublication } = await import('../../platform/publication/bootstrap.js');
+  const { userPublicationContext } = await import('../../platform/publication/context.js');
+  initializePublication();
+  await applyDocumentSetup(userPublicationContext(ctx, { mode: 'command' }), ctx, { document_kind: 'proposal', theme_id: made.theme_id, proposal_kinds: made.proposal_kinds || 'retail',
+    presentation: made.presentation, customer_changes: made.customer_changes, detail: made.detail, scope_write_up: made.scope_write_up });
+  await storage.patchDocumentTemplate(ctx.orgId, id, { name: before.name }, ctx);
+  const after = await storage.readDocumentTemplate(ctx.orgId, id) as JsonObject, definition = structuredClone(await version(after)), now = paymentsOf(definition);
+  if (payments?.default && now && JSON.stringify(now.default) !== JSON.stringify(payments.default)) {
+    now.default = payments.default;
+    await storage.publishDocumentTemplate(ctx.orgId, id, { definition, metadata: after.metadata as JsonObject, expected_version: Number(after.current_version) }, ctx);
+  }
+  return true;
 }
 
 /** A UUID that is always the same for this text (the leads route takes its request id as a UUID). */

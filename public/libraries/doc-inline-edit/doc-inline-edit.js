@@ -78,7 +78,8 @@
   }
 
   /** nodeId -> resolved node, for every node of a resolved definition. */
-  function indexNodes(definition) {
+  function indexNodes(payload) {
+    const definition = payload && payload.resolved_definition;
     const nodes = new Map();
     const visit = (node) => {
       if (!isObject(node)) return;
@@ -87,6 +88,8 @@
     };
     if (definition && definition.root) visit(definition.root);
     ((definition && definition.pages) || []).forEach((page) => (page.children || []).forEach(visit));
+    // What a library widget draws is made of the same nodes.
+    Object.values((payload && payload.widget_data) || {}).forEach((data) => { if (data && data.view) visit(data.view); });
     return nodes;
   }
 
@@ -262,7 +265,7 @@
     const documentsApi = () => opts.api || (root.DocumentsAPI && root.DocumentsAPI.documents);
     const mediaApi = () => opts.media || (root.PlatformAPI && root.PlatformAPI.media);
     let payload = opts.payload || null;
-    let nodes = indexNodes(payload && payload.resolved_definition);
+    let nodes = indexNodes(payload);
     let busy = false;
     let editing = null; // { kind: 'run'|'text', el, ... }
     let tip = null;
@@ -330,7 +333,7 @@
     function render(next) {
       if (!next || !next.resolved_definition) return;
       payload = next;
-      nodes = indexNodes(payload.resolved_definition);
+      nodes = indexNodes(payload);
       // Keep the page where it was while it is drawn again.
       stage.style.minHeight = stage.offsetHeight + "px";
       try { opts.render && opts.render(payload); } catch (error) { say(errorText(error), "error"); }

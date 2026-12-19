@@ -44,15 +44,18 @@ async function generatedScope(pctx: any, orgId: string) {
   return (await actions.invokeAction(pctx, { action: "pricebook.scope.generate", target: { scope: "organization" as const, organizationId: orgId } }, { templateId: "roof_replacement", measurements })).value as Line;
 }
 
-/** Every run in a resolved definition with the node it sits in. */
-function runs(definition: Line) {
+/** Every run in a resolved document with the node it sits in, in its own text and in what its widgets draw. */
+function runs(resolved: Line) {
   const found: Array<{ node: Line; run: Line; block: number; index: number }> = [];
-  FMDocModel.walkNodes(definition, (node: Line) => {
+  const visit = (node: Line) => {
     (node.props?.blocks || []).forEach((block: Line, blockIndex: number) => (block.runs || []).forEach((run: Line, index: number) => found.push({ node, run, block: blockIndex, index })));
-  });
+  };
+  FMDocModel.walkNodes(resolved.resolved_definition, visit);
+  const inside = (node: Line) => { visit(node); (node.children || []).forEach(inside); };
+  for (const data of Object.values(resolved.widget_data || {}) as Line[]) if (data?.view) inside(data.view);
   return found;
 }
-const textOf = (definition: Line) => runs(definition).map((entry) => String(entry.run.text || "")).join(" ");
+const textOf = (resolved: Line) => runs(resolved).map((entry) => String(entry.run.text || "")).join(" ");
 const money = (cents: number) => FMDocModel.formatters.money!(cents) as string;
 const total = (resolved: Line) => Number(resolved.resolved_definition.computed_values.total_cents);
 
@@ -63,15 +66,15 @@ test("a quantity typed into the rendered estimate updates the line, every total 
   const id = String(document.id);
   const traced = await service.resolveDocumentInstance(ctx.orgId, document, { trace: true }) as Line;
   const plain = await service.resolveDocumentInstance(ctx.orgId, document) as Line;
-  assert.equal(textOf(traced.resolved_definition), textOf(plain.resolved_definition), "tracing never changes what the document says");
+  assert.equal(textOf(traced), textOf(plain), "tracing never changes what the document says");
 
   // Every repeated line row points at the scope item it shows.
-  const quantities = runs(traced.resolved_definition).filter((entry) => /^params\.scope_items\.0\.children\.\d+\.quantity$/.test(String(entry.run.binding?.path || "")));
+  const quantities = runs(traced).filter((entry) => /^params\.scope_items\.0\.children\.\d+\.quantity$/.test(String(entry.run.binding?.path || "")));
   assert.ok(quantities.length >= 5, "each line's quantity is an input");
-  assert.ok(quantities.every((entry) => entry.run.binding.kind === "input" && entry.node.generated === true));
-  const totals = runs(traced.resolved_definition).filter((entry) => entry.run.binding?.path === "computed.total_cents");
+  assert.ok(quantities.every((entry) => entry.run.binding.kind === "input"));
+  const totals = runs(traced).filter((entry) => entry.run.binding?.path === "computed.total_cents");
   assert.ok(totals.length && totals.every((entry) => entry.run.binding.kind === "derived"), "the total is calculated, not typed");
-  const groupAmount = runs(traced.resolved_definition).find((entry) => entry.run.binding?.path === "params.scope_items.0.amount_cents");
+  const groupAmount = runs(traced).find((entry) => entry.run.binding?.path === "params.scope_items.0.amount_cents");
   if (groupAmount) assert.equal(groupAmount.run.binding.kind, "derived", "a group line's amount is the sum of its lines");
 
   const target = quantities[0]!;
@@ -99,7 +102,7 @@ test("a quantity typed into the rendered estimate updates the line, every total 
 
   // A line's amount is stored as its price; the total moves by exactly the difference.
   const amountPath = path.replace(/quantity$/, "amount_cents");
-  const amounts = runs(written.resolved.resolved_definition).filter((entry) => entry.run.binding?.path === amountPath);
+  const amounts = runs(written.resolved).filter((entry) => entry.run.binding?.path === amountPath);
   assert.ok(amounts.length, "the line prints its amount");
   {
     assert.equal(amounts[0]!.run.binding.kind, "input");

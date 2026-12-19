@@ -13,7 +13,7 @@ import { FMDocModel } from "../schemas.js";
 import { sampleInputs, widgetDefinitionProblems, widgetSettings, type DocumentWidgetDefinition } from "./definition.js";
 import { WIDGET_KIT } from "./kit.js";
 
-export type WidgetTotals = { subtotal_cents?: number; tax_cents?: number; total_cents?: number };
+export type WidgetTotals = { subtotal_cents?: number; adjustments_cents?: number; tax_cents?: number; total_cents?: number };
 export type WidgetRun = { view: JsonObject; outputs: JsonObject };
 
 const obj = (value: unknown): JsonObject => value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : {};
@@ -37,7 +37,7 @@ function price(request: JsonObject, totals: WidgetTotals): JsonObject {
       const resolved = new Map(resolveScheduleItems(normalizeScheduleRows(rows), { total_cents: cents(request.total_cents) }).map((item) => [String(item.id || ""), item]));
       return { rows: rows.map((row, index) => ({ ...row, amount_cents: resolved.get(String(row.id || `schedule_row_${index + 1}`))?.amount_cents ?? cents(row.amount_cents) })) };
     }
-    case "document": return { subtotal_cents: cents(totals.subtotal_cents ?? totals.total_cents), tax_cents: cents(totals.tax_cents), total_cents: cents(totals.total_cents ?? totals.subtotal_cents) };
+    case "document": return { subtotal_cents: cents(totals.subtotal_cents ?? totals.total_cents), adjustments_cents: cents(totals.adjustments_cents), tax_cents: cents(totals.tax_cents), total_cents: cents(totals.total_cents ?? totals.subtotal_cents) };
     default: throw new Error("There is no such pricing function.");
   }
 }

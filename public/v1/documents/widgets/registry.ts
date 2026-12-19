@@ -70,6 +70,8 @@ export type WidgetResolveContext = {
   scope?: JsonObject;
   /** Who is resolving the document: published data is read as this person, and not at all without one. */
   viewer?: PlatformAuthContext | null;
+  /** For an editor of the document: text keeps where its value is stored (inputs.ts). Never on a customer's page or a PDF. */
+  trace?: boolean;
   /** Why a widget shows nothing, for staff. Filled while resolving. */
   problems?: JsonObject;
 };
@@ -114,7 +116,7 @@ export async function resolveDocumentWidgetData(resolvedDefinition: JsonObject, 
   for (const ref of refs) {
     if (isCustomWidget(ref.id)) {
       const run = await custom(ref.node_id);
-      data[ref.node_id] = run ? { view: placedView(run.view, ref.node_id), outputs: run.outputs } : null;
+      data[ref.node_id] = run ? { view: placedView(ctx.trace ? run.view : untraced(run.view), ref.node_id), outputs: run.outputs } : null;
       continue;
     }
     const entry = registry.get(ref.id);
@@ -132,6 +134,16 @@ export async function resolveDocumentWidgetData(resolvedDefinition: JsonObject, 
     }
   }
   return data;
+}
+
+/** A view without what only an editor reads. */
+function untraced(node: JsonObject): JsonObject {
+  const props = asObject(node.props), blocks = props.blocks;
+  return {
+    ...node,
+    ...(Array.isArray(blocks) ? { props: { ...props, blocks: blocks.map(asObject).map((block) => ({ ...block, runs: (Array.isArray(block.runs) ? block.runs : []).map(asObject).map(({ binding: _binding, ...run }) => run) })) } } : {}),
+    ...(Array.isArray(node.children) ? { children: node.children.map((child) => untraced(asObject(child))) } : {})
+  };
 }
 
 /**
@@ -170,7 +182,7 @@ function customWidgetRunner(definition: JsonObject, ctx: WidgetResolveContext) {
           const source = (mapped[name] || input.source) as WidgetSource | undefined;
           inputs[name] = source ? await read(source, [...waiting, nodeId]) : null;
         }
-        return await runWidget(widget, { inputs, settings: asObject(props.config), totals: { subtotal_cents: computed.subtotal_cents, tax_cents: computed.tax_cents, total_cents: computed.total_cents } as never });
+        return await runWidget(widget, { inputs, settings: asObject(props.config), totals: { subtotal_cents: computed.subtotal_cents, adjustments_cents: computed.adjustments_cents, tax_cents: computed.tax_cents, total_cents: computed.total_cents } as never });
       } catch (error) {
         if (ctx.problems) ctx.problems[nodeId] = error instanceof Error ? error.message : "It could not be drawn.";
         return null;

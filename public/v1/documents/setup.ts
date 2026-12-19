@@ -13,6 +13,7 @@ import {
   publishDocumentTemplate, publishDocumentWorkflow, readDocumentTemplate, readDocumentTemplateVersion,
   readDocumentWorkflow, readDocumentWorkflowVersion
 } from "./storage.js";
+import { libraryEntry } from "../config-library/library.js";
 import { ensureDefaultDocumentAssets, ensureThemeCopies, libraryAssetDefinition, libraryThemeStyles } from "./library-copies.js";
 import { DEFAULT_PINNED_TEMPLATE_IDS, DOCUMENT_SETUP_MODULE, documentSetupDefaultThemeId, readPinnedTemplateIds, savePinnedTemplateIds } from "./settings.js";
 import { MEASUREMENT_FIELDS, PRICEBOOK_FORMULA_TOKEN_TYPES, PRICEBOOK_OPERATORS, PRICEBOOK_PARENS } from "../pricebook/constants.js";
@@ -795,7 +796,7 @@ export async function applyDocumentSetup(ctx: PublicationContext, auth: Platform
       copy: second ? parsed.insurance_copy : parsed.copy, sections: second ? parsed.insurance_copy_sections : parsed.copy_sections,
       keepEdits: second ? parsed.insurance_keep_edits : parsed.keep_edits
     });
-    const setup = { ...answers, theme_id: parsed.theme_id, based_on: built.plan.base, ...(built.edited ? { edited: true } : {}), applied_at: appliedAt, applied_by: auth.userId };
+    const setup = { ...answers, theme_id: parsed.theme_id, based_on: built.plan.base, base_sha256: libraryEntry("document_template", built.plan.base)?.sha256 || "", ...(built.edited ? { edited: true } : {}), applied_at: appliedAt, applied_by: auth.userId };
     made.push({ plan: built.plan, setup, ...(await saveSetupTemplate(orgId, built, setup, auth, unpin)) });
   }
   const [first, agreement] = [made[0]!, made.find((entry) => entry.plan.base === INSURANCE_AGREEMENT_BASE) || null];
