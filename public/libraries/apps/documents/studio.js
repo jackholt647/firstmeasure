@@ -2072,7 +2072,7 @@
             style: { chat_side: 'left', chat_width: 26 },
             back: { label: backLabel, run: back },
             tabs: ['template'],
-            leadHost: () => token.editor?.start,
+            ownHead: true,
             widgets: { template: {
               label: () => globalThis.PlatformLanguage?.text('documents', 'template_editor_tab', 'Template') ?? 'Template',
               layout: 'padded', phone: 'pane',
@@ -2640,7 +2640,7 @@
         if (!window.FirstMateAgenticFlow?.open) {
           agenticScript ||= new Promise((resolve, reject) => {
             const tag = document.createElement('script');
-            tag.src = '/libraries/flows/agentic.js?v=20261219-chat-view';
+            tag.src = '/libraries/flows/agentic.js?v=20261219-steady-head';
             tag.onload = () => window.FirstMateAgenticFlow?.open ? resolve() : reject(new Error('agentic.js'));
             tag.onerror = () => { agenticScript = null; reject(new Error('agentic.js')); };
             document.head.append(tag);

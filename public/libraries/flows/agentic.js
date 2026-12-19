@@ -30,11 +30,10 @@
  *     canvas?: true,         // with `card`: the open layout. No card: the widgets sit on the page's own background with an
  *       outer margin (--fmaf-canvas-margin on the host changes it), the bar is a plain row over them, and a widget
  *       draws the cards it needs itself (the theme workspace: a floating page and one inset settings card)
- *     leadHost?(),          // with `canvas`: where the way back and the button that brings the agent back are drawn while
- *       the agent is closed (a widget's own header; the template workspace). Without it, the row over the widgets
+ *     ownHead?: true,       // with `canvas`: the widget draws its own header row, so there is no row over the widgets; it
+ *       pads that row's left by var(--fmaf-lead-room,0px), where the way back and the title stand while the agent is closed
  *     paneFirst?: true,      // a phone opens on its pane (the template's document), at full height until the person writes to
  *       the agent; one tab needs no row of tabs there
- *     onChatHidden?(hidden), // the agent was closed or brought back
  *     thread?                // the conversation to open again (GP-377: a chained one, back from the checkout)
  *     fast?: true,           // fast open (the automation editor): the opening lines show at once (no intro, no typing,
  *       the pop sound still plays) and the opener's widget the opening shows with them, in the window's first frame when
@@ -465,17 +464,19 @@
       .fmaf.is-card.is-canvas .fmaf-cardhead{padding:0 0 12px;border-bottom:0;min-height:36px}
       .fmaf.is-card.is-canvas .fmaf-content{overflow:visible}
       .fmaf.is-card.is-canvas .fmaf-pane,.fmaf.is-card.is-canvas .fmaf-ws[data-side=right] .fmaf-pane{padding:0;overflow:visible}
-      /* Its agent closes: it slides away and the way back, with a button that brings it back, goes over the widgets
-         (or where the opener's leadHost says). */
-      .fmaf.is-canvas .fmaf-ws{--fma-ws-gap:20px}
-      .fmaf.is-canvas .fmaf-lead:not(.is-away){min-height:44px;padding-bottom:10px}
+      /* Its header (the way back and the title) never moves: the agent slides away under it, and the row beside it leaves
+         it room. The opener's own header row (ownHead) does that with --fmaf-lead-room. */
+      .fmaf.is-canvas .fmaf-ws{--fma-ws-gap:20px;--fmaf-lead-height:36px}
+      .fmaf.is-canvas.is-bare .fmaf-ws{--fmaf-lead-height:44px}
+      .fmaf.is-canvas .fmaf-body{position:relative}
+      .fmaf.is-canvas .fmaf-lead{position:absolute;z-index:3;top:0;left:0;height:36px;box-sizing:border-box;padding:0 0 0 6px}
+      .fmaf.is-canvas.is-bare .fmaf-lead{height:44px}
+      .fmaf.is-card.is-canvas .fma-ws-chat{padding-top:calc(var(--fmaf-lead-height) + 10px)}
+      .fmaf.is-canvas .fma-ws-content{--fmaf-lead-room:0px}
+      .fmaf.is-canvas .fmaf-ws:is([data-chat=hidden],[data-side=right]) .fma-ws-content{--fmaf-lead-room:var(--fmaf-lead-width,0px)}
+      .fmaf.is-card.is-canvas .fmaf-cardhead{padding-left:var(--fmaf-lead-room);transition:padding-left .28s cubic-bezier(.2,.8,.25,1)}
       .fmaf.is-canvas.is-bare .fmaf-cardhead{display:none}
-      .fmaf-agent-hide,.fmaf-agent-show{width:34px;height:34px;padding:0;justify-content:center;border-radius:10px}
-      .fmaf-agent-hide{margin-left:auto}
-      .fmaf-agent-show{width:auto;padding:0 12px;gap:7px;border:1px solid var(--fm-border-strong,#d0d5dd);background:var(--fm-surface,#fff);color:var(--primary-readable,#1570ef);font-weight:700}
-      .fmaf-lead.is-away{padding:0;min-height:0}.fmaf-lead.is-away :is(.fmaf-titles,.fmaf-edit-agent,.fmaf-agent-hide){display:none!important}
-      .fmaf-lead:not(.is-away) .fmaf-agent-show{display:none}
-      .fmaf-cardhead>.fmaf-lead{padding:0}.fmaf-cardhead>.fmaf-lead :is(.fmaf-titles,.fmaf-edit-agent){display:none}
+      @media(prefers-reduced-motion:reduce){.fmaf.is-card.is-canvas .fmaf-cardhead{transition:none}}
     `;
     document.head.appendChild(style);
   }
@@ -518,7 +519,7 @@
     // The card (GP-599): a desktop in its opener's container, the widgets in a card beside the agent.
     const card = options.card === true && !phone && !modal && !headless;
     const canvas = card && options.canvas === true;
-    frame.className = `fmaf${modal ? '' : ' is-host'}${phone ? ' is-phone' : inChat ? ' is-inchat' : ''}${headless ? ' is-headless' : ''}${card ? ' is-card' : ''}${canvas ? ' is-canvas' : ''}${canvas && options.leadHost ? ' is-bare' : ''}${barBefore || barAfter ? ' has-bar' : ''}${options.tabs && !(paneFirst && options.tabs.length < 2) ? ' has-tabs' : ''}${paneFirst ? ' is-panefirst' : ''}`;
+    frame.className = `fmaf${modal ? '' : ' is-host'}${phone ? ' is-phone' : inChat ? ' is-inchat' : ''}${headless ? ' is-headless' : ''}${card ? ' is-card' : ''}${canvas ? ' is-canvas' : ''}${canvas && options.ownHead ? ' is-bare' : ''}${barBefore || barAfter ? ' has-bar' : ''}${options.tabs && !(paneFirst && options.tabs.length < 2) ? ' has-tabs' : ''}${paneFirst ? ' is-panefirst' : ''}`;
     if (phone) frame.dataset.view = 'chat';
     frame.dataset.flow = flowId;
     if (modal) { frame.setAttribute('role', 'dialog'); frame.setAttribute('aria-modal', 'true'); }
@@ -568,6 +569,7 @@
     workspace?.showChat(true);
     if (!card) workspace?.setContentEmpty?.(true);
     // The card (GP-599): the back button and the title over the agent, the rest of the header at the top of the card.
+    let leadWatch = null;
     const lead = card && workspace ? document.createElement('div') : null;
     const cardHead = lead ? document.createElement('div') : null;
     if (lead) {
@@ -580,13 +582,15 @@
       workspace.chat.parentElement.prepend(lead);
       workspace.content.prepend(cardHead);
       if (canvas) {
-        lead.insertAdjacentHTML('beforeend', `<button type="button" class="fmaf-tool fmaf-agent-show" data-fmaf-agent-set="on"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>${esc(t('agentic_agent', 'Agent'))}</button><button type="button" class="fmaf-tool fmaf-agent-hide" data-fmaf-agent-set="off" aria-label="${esc(t('agentic_hide_agent', 'Close the agent'))}" data-fm-tooltip="${esc(t('agentic_hide_agent', 'Close the agent'))}"><i class="fas fa-angles-left" aria-hidden="true"></i></button>`);
-        // The opener may draw it in its own header while the agent is away, so its buttons answer wherever they are.
-        lead.addEventListener('click', (event) => {
-          const set = event.target.closest('[data-fmaf-agent-set]');
-          if (set) { api.setChatHidden(set.dataset.fmafAgentSet === 'off'); try { options.onChatHidden?.(api.chatHidden); } catch (_) {} return; }
-          if (!frame.contains(lead) && event.target.closest('[data-fmaf-leave]')) backTo?.run();
+        // One header that stays where it is: closing and opening the agent slides only the conversation, and what is
+        // beside it leaves the header's width free (--fmaf-lead-room). The top bar's assistant button is what does it.
+        workspace.element.after(lead);
+        const column = workspace.element.querySelector('.fma-ws-chat');
+        leadWatch = new ResizeObserver(() => {
+          if (!api.chatHidden) lead.style.maxWidth = `${Math.max(180, column.offsetWidth)}px`;
+          workspace.content.style.setProperty('--fmaf-lead-width', `${lead.offsetWidth + 8}px`);
         });
+        leadWatch.observe(lead); leadWatch.observe(column);
       }
     }
     // A phone (GP-366): the pane lies over the conversation, the message box under it (its height kept in --fmaf-compose-h).
@@ -1502,7 +1506,7 @@
       root.dispatchEvent(new CustomEvent('fm:agentic-flow:close', { detail:{ key, flowId } }));
       for (const entry of state.panes.values()) { try { entry.handle?.destroy?.(); } catch (_) {} }
       state.panes.clear();
-      composeWatch?.disconnect(); headWatch?.disconnect(); grew?.disconnect();
+      composeWatch?.disconnect(); leadWatch?.disconnect(); headWatch?.disconnect(); grew?.disconnect();
       if (phone) phoneOpened(false);
       const remove = () => {
         try { state.assistant?.destroy?.(); } catch (_) {}
@@ -1523,12 +1527,9 @@
       /** The conversation off (the widget takes the whole width) or on again (a headless opener's Agent button, GP-577). */
       setChatHidden(hidden){
         workspace?.setChatHidden?.(!!hidden); if (!hidden) { workspace?.showChat(true); setView('chat'); }
-        // The card's back button stays in view: at the card's top while the agent is away.
-        if (!lead) return;
-        lead.classList.toggle('is-away', !!hidden && canvas);
-        if (!hidden) { workspace.chat.parentElement.prepend(lead); return; }
-        let own = null; try { own = options.leadHost?.() || null; } catch (_) {}
-        (own || cardHead).prepend(lead);
+        // The card's back button stays in view: at the card's top while the agent is away. (The open layout's never moves.)
+        if (!lead || canvas) return;
+        (hidden ? cardHead : workspace.chat.parentElement).prepend(lead);
       },
       /** The tabs drawn again (a host widget's label changed, GP-599). */
       refreshTabs:() => drawChips(),

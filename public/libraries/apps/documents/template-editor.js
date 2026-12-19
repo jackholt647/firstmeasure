@@ -848,7 +848,8 @@
 .fmte.is-padded{padding:10px 12px 4px}.fmaf.is-phone .fmte{padding:4px 8px 0}
 .fmte-state{margin:auto;padding:24px;text-align:center;color:var(--fm-text-3,#667085);flex:none}
 .fmte-state strong{display:block;margin:10px 0 4px;color:var(--fm-text,#101828)}
-.fmte-headwrap{container:fmte-head/inline-size;min-width:0;width:100%}
+.fmte-headwrap{container:fmte-head/inline-size;box-sizing:border-box;min-width:0;width:100%;padding-left:var(--fmaf-lead-room,0px);transition:padding-left .28s cubic-bezier(.2,.8,.25,1)}
+@media(prefers-reduced-motion:reduce){.fmte-headwrap{transition:none}}
 .fmte-head{display:flex;align-items:center;gap:8px;min-width:0;min-height:44px}
 .fmte-start{display:flex;align-items:center;gap:8px;flex:none;min-width:0}
 .fmte-start:empty{display:none}
@@ -936,7 +937,7 @@
     publishButton.addEventListener('click', () => void publish(s));
     const off = s.subscribe(draw);
     draw();
-    return { start, destroy(){ off(); host.innerHTML = ''; } };
+    return { destroy(){ off(); host.innerHTML = ''; } };
   }
 
   const loadingHtml = () => `<div class="fmte-state"><div class="fmdx-spinner" style="margin:0 auto"></div><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_dbcfeaabac54d0","Opening template") ?? "Opening template")}</strong></div>`;
@@ -1032,8 +1033,6 @@
     return {
       store: s, ready: s.ready, focus,
       get editor(){ return editor; },
-      /** The header's left end (the workspace's way back goes there while the agent is away). */
-      get start(){ return header?.start || null; },
       destroy(){
         destroyed = true; off();
         for (const cleanup of cleanups.values()) { try { cleanup?.(); } catch (e) {} }
