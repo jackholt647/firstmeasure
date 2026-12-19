@@ -651,6 +651,10 @@ Step.agent = { say: [], instructions?, widgets?: WidgetId[],     // what the age
   drawn the first time they are shown; a host widget's `label` names its tab; `onShow(id)` tells the opener which widget
   shows. On a phone the bar and the tabs are rows under the title, and a tab draws its widget in the conversation. While
   the conversation is hidden (`setChatHidden`) the back button moves to the card's top row.
+- **The open layout** (the theme workspace): `canvas: true` with `card: true` draws no card. The widgets sit on the page's
+  own background, the opener's bar is a plain row over them (name and state in `bar.before`, the main button in
+  `bar.after`), and `--fmaf-canvas-margin` is the room around the whole workspace. A widget draws the one card it needs
+  itself (the settings, inset). Phones and openers without `canvas` are unchanged.
 
 - **The agentic SMS setup** (GP-676), `flow_template/sms_setup`: business texting set up in a conversation, carrier
   registration (10DLC) in small pieces, the number, the plan and the carriers' review. Widgets `sms`

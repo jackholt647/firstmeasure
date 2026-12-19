@@ -3351,7 +3351,7 @@
         if (!window.FirstMateAgenticFlow?.open) {
           agenticScript ||= new Promise((resolve, reject) => {
             const tag = document.createElement('script');
-            tag.src = '/libraries/flows/agentic.js';
+            tag.src = '/libraries/flows/agentic.js?v=20261219-canvas';
             tag.onload = () => window.FirstMateAgenticFlow?.open ? resolve() : reject(new Error('agentic.js'));
             tag.onerror = () => { agenticScript = null; reject(new Error('agentic.js')); };
             document.head.append(tag);
@@ -3456,7 +3456,7 @@
       if (player) {
         try {
           token.flow = player.open(host, {
-            orgId: orgId(), flowId: THEME_FLOW, subject: { theme_id: themeId }, open: 'theme', card: true,
+            orgId: orgId(), flowId: THEME_FLOW, subject: { theme_id: themeId }, open: 'theme', card: true, canvas: true,
             style: { chat_side: 'left', chat_width: 30 },
             back: { label: themeText('theme_widgets_back', 'Themes'), run: back },
             bar: { before: nameBar, after: publishButton },

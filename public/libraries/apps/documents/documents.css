@@ -1142,23 +1142,24 @@ html[data-fm-doc-phone] .fmdx-present-overlay .fmdp-count{white-space:nowrap;fon
 .fmdx-editor-screen[data-readonly=true]>.fmdx-agentic-viewer .fmaf-ws .fma-compose-shell :is(textarea,button,i){color:#f2f4f7}
 .fmdx-editor-screen[data-readonly=true]>.fmdx-agentic-viewer .fmaf-ws .fma-compose-shell textarea::placeholder{color:rgba(255,255,255,.62)}
 
-/* The theme workspace (studio.js renderThemeEditor): the theme widgets in the agentic flow's card, the theme's name,
-   save state and Publish beside the widget tabs; without the agent, the same widgets under a bar of their own. */
+/* The theme workspace (studio.js renderThemeEditor): the agentic flow's open layout (`canvas`). The theme's name and
+   save state are one row over the floating page, Publish at its end; without the agent, the same widgets under a bar of their own. */
 .fmdx-theme-workspace{background:var(--fm-bg,#f8fafc)}
-.fmdx-theme-namebar{display:flex;align-items:center;gap:10px;min-width:0}
-.fmdx-theme-name{font:800 14px/1.2 inherit;color:var(--fm-text,#101828);border:1px solid transparent;border-radius:8px;padding:5px 8px;background:transparent;min-width:80px;max-width:260px;width:auto}
+.fmdx-theme-namebar{display:flex;align-items:center;gap:8px;min-width:0}
+.fmdx-theme-name{field-sizing:content;font-family:inherit;font-size:17px;font-weight:700;line-height:1.2;margin-left:-8px;color:var(--fm-text,#101828);border:1px solid transparent;border-radius:8px;padding:5px 8px;background:transparent;min-width:80px;max-width:260px;width:auto}
 .fmdx-theme-name:hover,.fmdx-theme-name:focus{border-color:var(--fm-border,#d0d5dd);background:var(--fm-surface,#fff);outline:none}
-.fmdx-theme-save{font-size:11.5px;color:var(--fm-text-3,#667085);white-space:nowrap}
+.fmdx-theme-save{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--fm-text-3,#667085);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fmdx-theme-save:not(:empty)::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
 .fmdx-theme-save[data-state=unsaved],.fmdx-theme-save[data-state=saving]{color:var(--fm-warning,#b54708)}
 .fmdx-theme-save[data-state=error]{color:var(--fm-danger,#d92d20)}
-.fmdx-theme-publish{appearance:none;border:0;border-radius:9px;background:var(--primary,#1570ef);color:var(--on-primary,#fff);font:700 12px/1 inherit;height:32px;padding:0 12px;display:inline-flex;align-items:center;gap:7px;cursor:pointer;flex:0 0 auto}
+.fmdx-theme-publish{appearance:none;border:0;border-radius:9px;background:var(--primary,#1570ef);color:var(--on-primary,#fff);font-family:inherit;font-size:13px;font-weight:700;line-height:1;height:36px;padding:0 16px;display:inline-flex;align-items:center;gap:7px;cursor:pointer;flex:0 0 auto}
 .fmdx-theme-publish[disabled]{opacity:.45;cursor:default}
 .fmdx-theme-widget{height:100%;min-height:0;padding:0}
 .fmdx-theme-solo{position:absolute;inset:0;display:flex;flex-direction:column;container:fmdx-theme-solo/inline-size}
-.fmdx-theme-solobar{display:flex;align-items:center;gap:10px;padding:10px 14px;flex:0 0 auto}
+.fmdx-theme-solobar{display:flex;align-items:center;gap:16px;padding:14px 20px 12px;flex:0 0 auto}
 .fmdx-theme-solobar .fmdx-theme-namebar{flex:1 1 auto}
 .fmdx-theme-back{appearance:none;border:1px solid var(--fm-border,#d0d5dd);background:var(--fm-surface,#fff);color:var(--fm-text-2,#344054);border-radius:9px;height:32px;padding:0 10px;display:inline-flex;align-items:center;gap:7px;font:700 12px/1 inherit;cursor:pointer}
-.fmdx-theme-solobody{flex:1 1 auto;min-height:0;padding:0 14px 14px}
+.fmdx-theme-solobody{flex:1 1 auto;min-height:0;padding:0 20px 18px}
 @container fmdx-theme-solo (max-width:520px){.fmdx-theme-back span,.fmdx-theme-publish span,.fmdx-theme-save{display:none}}
 /* One widget (the theme): no tab strip for it. */
 .fmdx-theme-workspace [data-fmaf-chips]{display:none}

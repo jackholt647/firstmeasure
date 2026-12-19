@@ -68,9 +68,11 @@ Tests: `tests/document-style-pins.test.ts`, and the signed document in `tests/do
   the conversation: the pair, the preview, or chosen groups), `document_theme_change` and `document_theme_replace` (save
   the draft; no widget needs to be open), `document_theme_view_pages` and `document_theme_publish` (only when asked)
   (`documents/theme-assistant.ts`).
+- The preview has no panel: the page floats on what is behind it, fitted to all the room there is; the settings are the
+  only card. The same in the studio, the assistant and the stacked narrow pair.
 - Template Studio › Themes opens a theme as the agentic flow `theme_edit` (config library `flow_template/theme_edit`,
   server `documents/theme-flow.ts`, subject `theme`): the agent beside the same widgets, with the name, save state and
-  Publish in the card's bar. There is no other theme editor.
+  Publish in one row over them (the player's open layout, flows.md). There is no other theme editor.
 
 ## Thumbnails
 
