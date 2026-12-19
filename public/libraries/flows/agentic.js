@@ -476,7 +476,7 @@
       .fmaf.is-canvas .fmaf-lead .fmaf-titles{display:none}
       .fmaf.is-card.is-canvas .fma-ws-content{grid-area:1/1/2/-1}
       .fmaf.is-canvas .fmaf-ws>:is(.fma-ws-chat,.fma-split){position:relative;z-index:1;margin-top:var(--fmaf-head-height,56px)}
-      .fmaf.is-card.is-canvas .fmaf-cardhead{min-height:44px;padding-left:var(--fmaf-lead-room,0px)}
+      .fmaf.is-card.is-canvas .fmaf-cardhead{box-sizing:border-box;min-height:56px;padding-left:var(--fmaf-lead-room,0px)}
       .fmaf.is-canvas.is-bare .fmaf-cardhead{display:none}
       .fmaf.is-canvas:not(.is-bare) .fmaf-content{margin-left:var(--fmaf-chat-room);transition:margin-left .28s cubic-bezier(.2,.8,.25,1)}
       .fmaf.is-canvas:not(.is-bare) .fmaf-ws[data-side=right] .fmaf-content{margin:0 var(--fmaf-chat-room) 0 0}
