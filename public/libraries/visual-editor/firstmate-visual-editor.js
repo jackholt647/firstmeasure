@@ -2003,6 +2003,8 @@
 .fmde-shell-open .fmwe-ch-rail,
 .fmde-shell-open .fmwe-ch-panel:not(.hidden),
 .fmde-shell-open .fmwe-ch-bottom { border: 1px solid var(--fmde-open-line, #e4e7ec); border-radius: 16px; background: var(--fmde-open-card, #fff); box-shadow: var(--fmde-open-shadow, none); }
+/* The editor scrolls itself; its closed panel waits past the right edge and must not give this frame a scrollbar. */
+.fmwe-editor-canvas:has(> .fmde-shell-open) { overflow: clip; overflow-clip-margin: 24px; }
 .fmde-shell-open .fmwe-ch-under { border: 0; background: transparent; }
 .fmde-shell-open .fmwe-ch-rail { flex-basis: 76px; scrollbar-width: none; }
 .fmde-shell-open .fmwe-ch-panel.hidden { margin-left: calc(-1 * var(--fmde-open-gap, 12px)); border: 0; background: transparent; box-shadow: none; }

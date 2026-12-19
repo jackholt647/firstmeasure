@@ -166,6 +166,7 @@ test('the header is its own row: opening, closing and resizing the agent moves n
     for (const panel of ['as it opened', 'the other way']) {
       if (panel !== 'as it opened') { await page.locator('.fmde-open-panel-btn').click(); await page.waitForTimeout(500); assert.deepEqual(await page.evaluate(() => window.__look()), at, 'the panel moves nothing in the header'); }
       const note = `${width}, panel ${panel}`;
+      assert.deepEqual(await page.evaluate(() => { const wide = []; for (let el = document.querySelector('.fmde-body'); el && el !== document.body; el = el.parentElement) if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX)) wide.push(el.className); return wide; }), [], `no sideways scrollbar (${note})`);
       await page.locator('.fmde-canvas').evaluate((el) => { el.scrollTop = 60; });
       await page.waitForTimeout(100);
       const chat = await box(page, '.fma-ws-chat'), split = await box(page, '.fma-ws>.fma-split');
