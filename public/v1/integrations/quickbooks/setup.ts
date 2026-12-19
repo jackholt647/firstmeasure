@@ -1,10 +1,12 @@
 import type { Obj } from "../contracts.js";
 import { now } from "../storage.js";
 import { clientFor, effectiveSettings, saveAccount } from "./connection.js";
-import { seedSampleCompany } from "./client.js";
+import { QuickBooksError, requestIdFor, seedSampleCompany } from "./client.js";
+import { badRequest } from "../../platform/errors.js";
 
 // The company's own lists, read from QuickBooks for the setup screen: accounts, items, tax codes, payment methods,
-// locations and classes. We read them; we never create or change them (docs/architecture/quickbooks.md).
+// locations and classes. We read them and never change them; the one thing setup adds, only when a person asks for it,
+// is the item sales tax lines are recorded to (`createTaxItem`, docs/architecture/quickbooks.md).
 
 const text = (value: unknown) => String(value ?? "").trim();
 const object = (value: unknown): Obj => value && typeof value === "object" && !Array.isArray(value) ? value as Obj : {};
@@ -25,6 +27,28 @@ export async function refreshReference(org: string, account: Obj) {
     classes: classes!.map(c => ({ id: text(c.Id), name: text(c.FullyQualifiedName || c.Name) })),
   };
   return saveAccount(org, account, { reference, settings: { ...object(account.settings), ...suggestedSettings(account, reference) } });
+}
+
+const TAX_ACCOUNT = "Sales Tax Collected", TAX_ITEM = "Sales Tax";
+/**
+ * Adds the item our sales tax lines are recorded to, for a company that has none, and chooses it. Tax collected is
+ * owed, not earned, so the item points at a liability account of its own: QuickBooks keeps its agency accounts
+ * ("... Payable") for tax it works out itself. A company that already has either keeps and uses it.
+ */
+export async function createTaxItem(org: string, account: Obj) {
+  const client = await clientFor(org, account), key = text(account.id), day = now().slice(0, 10);
+  try {
+    const items = await client.query("Item", "Active = true");
+    if (!items.some(i => ["Service", "NonInventory"].includes(text(i.Type)) && /sales tax/i.test(text(i.Name)))) {
+      const named = (await client.query("Account", "Active = true")).find(a => text(a.Name).toLowerCase() === TAX_ACCOUNT.toLowerCase() && /liability/i.test(text(a.AccountType)));
+      const liability = named || await client.create("Account", { Name: TAX_ACCOUNT, AccountType: "Other Current Liability", AccountSubType: "OtherCurrentLiabilities" }, requestIdFor("tax-account", org, key, day));
+      await client.create("Item", { Name: TAX_ITEM, Type: "Service", IncomeAccountRef: { value: text(liability.Id) }, Taxable: false }, requestIdFor("tax-item", org, key, text(liability.Id), day));
+    }
+  } catch (error) {
+    if (error instanceof QuickBooksError) throw badRequest("quickbooks_tax_item", `QuickBooks could not add the item: ${error.message}`.slice(0, 400));
+    throw error;
+  }
+  return refreshReference(org, account);
 }
 
 /** First guesses for the choices still unset, from the names and types QuickBooks itself uses. Never overwrites a choice. */

@@ -44,7 +44,9 @@ no employees, time or payroll.
 ## Setup
 
 Setup reads the company's lists (accounts, items, tax codes, payment methods, locations, classes) and never changes
-them. It guesses each choice from the names and types QuickBooks uses and never overwrites a choice once made. Sending
+them. The one thing it can add is the item sales tax lines are recorded to, when a person clicks **Create it**
+(`POST /quickbooks/tax-item`, `createTaxItem`): a company without one gets a "Sales Tax" service item on a "Sales Tax
+Collected" liability account, because most companies have neither and sending cannot start without it. It guesses each choice from the names and types QuickBooks uses and never overwrites a choice once made. Sending
 cannot start while a needed choice is missing (`setupProblems`).
 
 **Defaults are data.** The defaults for every setting below that is not an account or item (what to send, projects,

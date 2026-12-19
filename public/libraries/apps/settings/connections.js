@@ -1508,7 +1508,8 @@
           ...(branches.length>1&&s.branches!=="none"?branches.map(b=>pick(`locations.${esc(b.id)}`,b.name,option(places,s.locations[b.id],"Not tracked"))):[])])}
         ${cxCard("Invoices and payments",[
           pick("items.sales","Invoice lines",option(items,s.items.sales)),
-          pick("items.tax","Sales tax lines",option(items,s.items.tax,"None")),
+          cxItem({title:"Sales tax lines",text:s.items.tax||s.tax!=="line"?"":"Nothing for sales tax in QuickBooks yet? Create it adds a Sales Tax item and the liability account it's kept in.",wide:true,
+            side:`<select name="items.tax" aria-label="Sales tax lines">${option(items,s.items.tax,"None")}</select>${s.items.tax||s.tax!=="line"?"":`<button type="button" class="ls-btn" data-qb-tax-item>Create it</button>`}`}),
           pick("accounts.deposit","Payments are deposited to",option(of("Other Current Asset","Bank"),s.accounts.deposit)),
           pick("accounts.bank","Card payouts arrive in",option(of("Bank"),s.accounts.bank)),
           pick("accounts.fees","Processing fees",option(of("Expense","Other Expense","Cost of Goods Sold"),s.accounts.fees)),
@@ -1569,6 +1570,8 @@
       host.querySelector("[data-qb-reference]")?.addEventListener("click",e=>act(e.currentTarget,"Refreshing…",async()=>{await quickbooksCall(orgId,"POST","/reference",{});await load();}));
       const form=host.querySelector("[data-qb-setup]");
       if(form){
+        // What is already chosen on the form is kept: adding the item reads the lists and draws the form again.
+        form.querySelector("[data-qb-tax-item]")?.addEventListener("click",e=>act(e.currentTarget,"Creating…",async()=>{await patch({settings:readSetup(form)});await quickbooksCall(orgId,"POST","/tax-item",{});await load();}));
         form.querySelector("[name=branches]")?.addEventListener("change",()=>act(null,"",async()=>{await patch({settings:{branches:form.elements.branches.value}});await load();}));
         form.onsubmit=ev=>{ev.preventDefault();act(form.querySelector("[type=submit]"),"Saving…",async()=>{await patch({settings:readSetup(form)});openSetup=false;await load();status(SAVED);});};
         form.querySelector("[data-qb-start]")?.addEventListener("click",e=>act(e.currentTarget,"Starting…",async()=>{await patch({settings:readSetup(form),enabled:true});openSetup=false;await quickbooksCall(orgId,"POST","/sync",{});await load();status("Sending to QuickBooks. Records appear there within a few minutes.");}));

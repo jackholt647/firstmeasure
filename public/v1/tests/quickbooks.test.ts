@@ -219,6 +219,31 @@ test("the sample company receives customers, projects, invoices, payments, refun
   assert.match(voided.PrivateNote, /^Voided/);
 });
 
+test("a company without a sales tax item gets one on request, kept as money owed", async () => {
+  const owner = sessionClient();
+  const { orgId } = await register(owner);
+  const { account } = await owner.request("POST", base(orgId), { mode: "sample" });
+  const { clientFor, requireAccount } = await import("../integrations/quickbooks/connection.js");
+  const client = await clientFor(orgId, await requireAccount(orgId)), taxItems = async () => (await client.query("Item")).filter((i: any) => /sales tax/i.test(i.Name)) as any[];
+  // Intuit's own sandbox company, like most real ones, has no such item: rename the sample company's.
+  const [seeded] = await taxItems();
+  await client.update("Item", { Id: seeded.Id, SyncToken: seeded.SyncToken, Name: "Delivery" }, "rename-tax-item");
+  await owner.request("PATCH", base(orgId), { settings: { items: { tax: "" } } });
+  assert.equal((await taxItems()).length, 0);
+  const blocked = await owner.raw("PATCH", base(orgId), { enabled: true });
+  assert.equal(blocked.statusCode, 400);
+  assert.match(blocked.body, /sales tax lines/);
+
+  const made = (await owner.request("POST", `${base(orgId)}/tax-item`, {})).account;
+  const [item] = await taxItems();
+  assert.equal(made.settings.items.tax, item.Id, "the new item is chosen");
+  const liability = (await client.read("Account", item.IncomeAccountRef.value)) as any;
+  assert.equal(liability.AccountType, "Other Current Liability");
+  await owner.request("POST", `${base(orgId)}/tax-item`, {});
+  assert.equal((await taxItems()).length, 1, "asked twice, added once");
+  assert.equal((await owner.request("PATCH", base(orgId), { enabled: true })).account.status, "active");
+});
+
 test("the cost side reaches the sample company: estimates, purchase orders, bills and expenses, each on the job", async () => {
   const owner = sessionClient();
   const { orgId } = await register(owner);
