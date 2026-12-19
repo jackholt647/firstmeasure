@@ -11,6 +11,8 @@
   "libraries/doc-widgets/widget-previews.js",
   "libraries/doc-editor/sample-previews.js",
   "libraries/doc-editor/widget-tray.js",
+  "libraries/doc-fields/variable-blocks.js",
+  "libraries/doc-fields/doc-fields.js",
   "libraries/visual-editor/firstmate-visual-editor.js",
   "libraries/doc-present/firstmate-presentation-editor.js",
   "libraries/apps/documents/presentation-editor.js",
@@ -159,6 +161,9 @@
   ],
   "libraries/doc-editor/firstmate-doc-editor.js": [
    "libraries/doc-editor/widget-tray.js"
+  ],
+  "libraries/doc-fields/doc-fields.js": [
+   "libraries/doc-fields/variable-blocks.js"
   ],
   "libraries/doc-present/firstmate-presentation-editor.js": [
    "libraries/visual-editor/firstmate-visual-editor.js"
@@ -333,6 +338,8 @@
   "libraries/doc-editor/firstmate-doc-editor.js",
   "libraries/doc-editor/sample-previews.js",
   "libraries/doc-editor/widget-tray.js",
+  "libraries/doc-fields/doc-fields.js",
+  "libraries/doc-fields/variable-blocks.js",
   "libraries/doc-model/firstmate-doc-model.js",
   "libraries/doc-present/firstmate-presentation-editor.js",
   "libraries/doc-renderer/firstmate-doc-renderer.js",

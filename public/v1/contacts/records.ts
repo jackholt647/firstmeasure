@@ -264,6 +264,11 @@ export async function listAllContactLinks(org: string) {
     .map(row => ({ project_id: text(row.project_id), contact_id: text(row.contact_id), role: text(row.role), primary: Number(row.is_primary) === 1 }));
 }
 
+/** The roles contacts have on this organization's projects, the most used first. */
+export async function contactRoles(org: string, limit = 30) {
+  return (await db().prepare("SELECT role, COUNT(*) AS uses FROM contact_links WHERE organization_id=? AND role<>'' GROUP BY role ORDER BY uses DESC, role LIMIT ?").all(org, limit)).map(row => text(row.role));
+}
+
 /** Every unmerged contact the branches can see (null: every branch), page by page. */
 export async function listAllContacts(org: string, branchIds: string[] | null = null) {
   const items: ContactRecord[] = [];

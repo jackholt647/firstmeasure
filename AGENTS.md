@@ -352,6 +352,15 @@ comes from `pricing.*`, never a widget's own sums; signing and charging stay `do
 one tray and one full view (`libraries/doc-editor/widget-tray.js`); never add a tab or a per-widget panel. Run
 `tests/document-widgets.test.ts` and `tests/document-widget-tray-browser.test.ts` for changes here.
 
+## Document variables
+
+Read [document variables](docs/architecture/document-variables.md) before changing what a template can fill in, how a
+value is described or changed, or `libraries/doc-fields/`. Nobody is ever shown a formula, key or path: words come from
+`documents/variables/describe.ts`, with no language model, and the editor and the assistant use the same catalog, changer
+and text operations. A change rewrites one step and nothing else; which agreement a document is about is stored on the
+template because its amounts follow it. Sample values never become template text. Run
+`tests/document-variables.test.ts` and `tests/document-variables-browser.test.ts` for changes here.
+
 ## App experience
 
 Read [app experience](docs/architecture/app-experience.md) before changing which

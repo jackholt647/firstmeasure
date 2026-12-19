@@ -374,8 +374,40 @@
       const own = !empty(def.default) && !Array.isArray(def.default);
       params[key] = own ? copy(def.default) : known[key] !== undefined ? copy(known[key]) : !empty(def.default) ? copy(def.default) : byType(def, key);
     }
-    return { params, outputs: {}, project: copy(PROJECT), customer: copy(CUSTOMER), org: Object.assign({ name: 'Your Company' }, org || {}), doc: { title: '', number: '1042' } };
+    return { params, outputs: {}, project: Object.assign(copy(PROJECT), around(definition), ownFields(definition, 'project')), customer: Object.assign(copy(CUSTOMER), ownFields(definition, 'customer')),
+      org: Object.assign({ name: 'Your Company', phone: '(555) 010-9000', email: 'hello@example.com', address: '40 Commerce Street, Springfield', website: 'example.com' }, ownFields(definition, 'org'), org || {}), doc: { title: '', number: '1042' } };
   }
 
-  return { get, sample, scope, countRows, listSample, listSamples, paymentRows, TOTAL, WIDGETS, PHOTOS, ids: () => Object.keys(WIDGETS) };
+  // Who else is on the sample job, and its other documents, for a template that prints something of theirs
+  // (docs/architecture/document-variables.md). Only those it names, so no other template changes.
+  const PEOPLE = [['Morgan Reyes', '(555) 010-4410'], ['Casey Lin', '(555) 010-4420'], ['Taylor Brooks', '(555) 010-4430'], ['Alex Moreno', '(555) 010-4440']];
+  function people(roles) {
+    return [Object.assign(copy(CUSTOMER), { primary: true })].concat(roles.map((role, index) => {
+      const [name, phone] = PEOPLE[index % PEOPLE.length], [first, last] = name.split(' ');
+      return { id: `contact_${index}`, name, first_name: first, last_name: last, phone, email: `${first.toLowerCase()}@example.com`, address: '310 Oak Avenue, Springfield', company: 'Reyes & Lin', role, primary: false };
+    }));
+  }
+  function jobDocuments(types) {
+    const title = (type) => ({ contract: 'Roof replacement', proposal: 'Roof replacement' })[type] || `${type.charAt(0).toUpperCase()}${type.slice(1).replace(/_/g, ' ')}`;
+    return types.flatMap((type) => [{ type, title: title(type), signed: true, signed_at: day(-20), sent_at: day(-22), created_at: day(-24), total_cents: TOTAL }]);
+  }
+  function around(definition) {
+    const text = JSON.stringify(definition || {}), all = (pattern) => [...new Set([...text.matchAll(pattern)].map((match) => match[1]))], out = {};
+    if (text.includes('project.contacts')) out.contacts = people(all(/project\.contacts\s*,\s*\\?['"]role\\?['"]\s*,\s*\\?['"]([^'"\\]+)/g));
+    if (text.includes('project.job_documents')) out.job_documents = jobDocuments(all(/project\.job_documents\s*,\s*\\?['"]type\\?['"]\s*,\s*\\?['"]([a-z0-9_-]+)/gi));
+    return out;
+  }
+  /** Values for the company's own fields a template prints, by how it prints them. */
+  function ownFields(definition, root) {
+    const out = {};
+    for (const [, key, format] of JSON.stringify(definition || {}).matchAll(new RegExp(`\\b${root}\\.custom_field_values\\.([A-Za-z0-9_.]+)\\s*(?:\\|\\s*([a-z_]+))?`, 'g'))) {
+      const words = key.split('.').pop().replace(/_/g, ' ');
+      out[key] = { dollars: 1250, money: 125000, date: day(0), number: 24, percent: 10, yes_no: true, phone: '(555) 010-4455' }[format] ?? words.charAt(0).toUpperCase() + words.slice(1);
+    }
+    const nested = {};
+    for (const [key, value] of Object.entries(out)) key.split('.').reduce((at, part, index, parts) => at[part] = index === parts.length - 1 ? value : at[part] || {}, nested);
+    return Object.keys(out).length ? { custom_field_values: nested } : {};
+  }
+
+  return { get, sample, scope, people, jobDocuments, countRows, listSample, listSamples, paymentRows, TOTAL, WIDGETS, PHOTOS, ids: () => Object.keys(WIDGETS) };
 });

@@ -57,6 +57,7 @@ import {
   workflowStateUpdateSchema
 } from "./workflows/schemas.js";
 import { listWorkflowItemKinds } from "./workflows/kinds.js";
+import { answerVariables } from "./variables/requests.js";
 import { listDocumentSources } from "./sources/registry.js";
 import { registerBuiltinDocumentSources } from "./sources/builtins.js";
 import {
@@ -371,6 +372,14 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_company_settings", capability: DOCUMENT_CAPABILITIES.studio });
     return { ok: true, ...(await discardTemplateDraft(ctx, getParam(request.params, "templateId"))) };
   });
+
+  // What a template's values are, in plain words (documents/variables); libraries/doc-fields is the page's side.
+  for (const what of ["describe", "list", "change"] as const) {
+    app.post(`/organizations/:orgId/template-variables/${what}`, async (request) => {
+      const ctx = await requirePlatformAuth(request, { orgId: getParam(request.params, "orgId"), csrf: true, permission: "manage_company_settings", capability: DOCUMENT_CAPABILITIES.studio });
+      return { ok: true, ...await answerVariables(ctx, what, request.body) };
+    });
+  }
 
   app.patch("/organizations/:orgId/templates/:templateId", async (request) => {
     const orgId = getParam(request.params, "orgId");
