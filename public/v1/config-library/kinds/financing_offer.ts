@@ -16,6 +16,8 @@ import type { LibraryKind } from "../contracts.js";
  */
 export const FINANCING_OFFER = "financing_offer";
 export const FINANCING_TRACKING_VALUES = ["org", "placement", "project"] as const;
+/** The kinds of financing a Financing block can link straight to (its `offer` setting). */
+export const FINANCING_OFFER_TYPES = ["personal_loan", "home_equity_line"] as const;
 
 const line = (max: number) => z.string().trim().min(1).max(max);
 const schema = z.object({
@@ -26,6 +28,11 @@ const schema = z.object({
   provider: line(80),
   /** What it is, in the provider's words ("Personal loan", "Home equity line of credit"). */
   product: line(80),
+  /**
+   * Which kind of financing it is, so a document's Financing block can link straight to it: one of
+   * FINANCING_OFFER_TYPES. Without one the offer is only on the FirstMate page.
+   */
+  type: z.enum(FINANCING_OFFER_TYPES).optional(),
   headline: line(160),
   body: z.string().trim().max(400).default(""),
   /** Short facts the provider allows (full ranges only, e.g. "$1,000–$75,000"). */

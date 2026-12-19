@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { env } from "../src/config/env.js";
 import { libraryData, libraryEntries } from "../config-library/library.js";
-import { FINANCING_OFFER, type FinancingOffer } from "../config-library/kinds/financing_offer.js";
+import { FINANCING_OFFER, FINANCING_OFFER_TYPES, type FinancingOffer } from "../config-library/kinds/financing_offer.js";
 import { FINANCING_PLACEMENT, FINANCING_PLACEMENT_ID, type FinancingPlacement } from "../config-library/kinds/financing_placement.js";
 import { isCapabilityEnabled } from "../platform/capabilities.js";
 
@@ -103,16 +103,38 @@ export type FinancingPlacementView = {
   providers: string[];
 };
 
+/** The first active offer of a kind of financing (a Financing block's `offer` setting), or null. */
+export function financingOfferOfType(type: unknown) {
+  const wanted = clean(type);
+  if (!(FINANCING_OFFER_TYPES as readonly string[]).includes(wanted)) return null;
+  return financingOffers().find((offer) => offer.type === wanted) ?? null;
+}
+
 /**
  * What a placement shows, or null when the organization has that placement off (or financing is not available).
- * `company` fills `{{company}}`.
+ * `company` fills `{{company}}`. `offerType` (a document block's setting) links straight to the active offer of that
+ * kind, with its own copy and disclosure; without one, or when no active offer is of that kind, it links to the page.
  */
-export async function financingPlacement(orgId: string, placement: FinancingPlacementName, options: { projectId?: string; company?: string } = {}): Promise<FinancingPlacementView | null> {
+export async function financingPlacement(orgId: string, placement: FinancingPlacementName, options: { projectId?: string; company?: string; offerType?: string } = {}): Promise<FinancingPlacementView | null> {
   if (!(await financingAvailable(orgId))) return null;
   if (!(await isCapabilityEnabled(orgId, PLACEMENT_SWITCH[placement]).catch(() => false))) return null;
   const copy = financingPlacementCopy()!;
-  const offers = financingOffers();
   const company = clean(options.company);
+  const direct = options.offerType ? financingOfferOfType(options.offerType) : null;
+  if (direct) {
+    const ref = clean(options.projectId) ? financingProjectRef(orgId, clean(options.projectId)) : "";
+    return {
+      url: `${clean(env.publicBaseUrl)}${financingOfferPath(orgId, direct.id, placement, ref)}`,
+      headline: direct.headline,
+      body: direct.body,
+      cta: direct.cta,
+      scan_hint: fillCompany(copy.scan_hint, company),
+      email_line: fillCompany(copy.email_line, company),
+      disclosures: [direct.placement_disclosure],
+      providers: [direct.provider]
+    };
+  }
+  const offers = financingOffers();
   return {
     url: financingPageUrl(orgId, placement, clean(options.projectId)),
     headline: fillCompany(copy.headline, company),

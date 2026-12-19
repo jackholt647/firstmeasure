@@ -152,3 +152,31 @@ test("the document block resolves the printed and digital placements, or nothing
   assert.equal(new URL(digital.url).searchParams.get("from"), "document_digital");
   assert.ok(printed.url.length < 200, "short enough for the QR encoder");
 });
+
+test("a document block set to one kind of financing links straight to that offer, with only its disclosure", async () => {
+  const orgId = await register("findirect");
+  const { saveLibraryEntry } = await import("../platform/capability-library.js");
+  await saveLibraryEntry("financing_offer", "lender_heloc", { ...OFFER, order: 20, type: "home_equity_line", provider: "Home Lender", product: "Home equity line of credit", headline: "Use your home's equity.", cta: "Continue to Home Lender", placement_disclosure: "Home Lender NMLS #2." }, TEST_LIBRARY_AUTHOR);
+  await import("../documents/api.js");
+  const { documentWidgetResolver } = await import("../documents/widgets/registry.js");
+  const resolve = documentWidgetResolver("doc.financing")!;
+  await enableExpandedPlatformFixture(orgId, { "platform.documents": true, "financing.offers": true, "financing.documents": true });
+  const ctx = { organizationId: orgId, document: { project_id: "project_doc" }, params: {}, project: null, target: "static", services: {} as never } as any;
+
+  const heloc = await resolve(ctx, { offer: "home_equity_line" }) as any;
+  const url = new URL(heloc.url);
+  assert.equal(url.pathname, `/v1/financing/${orgId}/go/lender_heloc`);
+  assert.equal(url.searchParams.get("from"), "document_print");
+  assert.equal(heloc.headline, "Use your home's equity.");
+  assert.deepEqual(heloc.disclosures, ["Home Lender NMLS #2."], "only the linked offer's disclosure");
+  assert.ok(heloc.url.length < 200, "short enough for the QR encoder");
+  const redirect = await app.inject({ method: "GET", url: `${url.pathname}${url.search}` });
+  assert.equal(redirect.statusCode, 302);
+  assert.equal(new URL(redirect.headers.location).searchParams.get("subId3"), "project_doc", "the click keeps the project");
+
+  // No active offer of that kind (the personal loan offer has no type): the block falls back to the page.
+  const fallback = await resolve(ctx, { offer: "personal_loan" }) as any;
+  assert.equal(new URL(fallback.url).pathname, `/v1/financing/${orgId}`);
+  assert.equal((await resolve(ctx, {}) as any).disclosures.length, 2, "the page link carries every active offer's disclosure");
+  assert.equal(new URL((await resolve(ctx, { offer: "anything" }) as any).url).pathname, `/v1/financing/${orgId}`);
+});

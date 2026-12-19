@@ -101,19 +101,21 @@
 .fmdoc-pay-now--bold .fmdoc-pay-now-button { background: #fff; color: var(--fmdoc-primary); }
 .fmdoc-pay-now--bold .fmdoc-pay-now-qr { background: #fff; border-radius: 4pt; padding: 6pt; }
 .fmdoc-signature--box { border: .75pt solid var(--fmdoc-border, #d0d5dd); border-radius: 5pt; padding: 8pt 10pt; box-sizing: border-box; }
-.fmdoc-financing { box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 72pt minmax(0, 1fr); gap: 10pt; align-items: start; padding: 8pt; border: 1px solid #d0d5dd; border-radius: 8pt; background: #fff; break-inside: avoid; }
-.fmdoc-financing-media { width: 72pt; height: 72pt; display: grid; place-items: center; border-radius: 6pt; }
+.fmdoc-financing-wrap { box-sizing: border-box; width: 100%; container-type: inline-size; break-inside: avoid; }
+.fmdoc-financing { box-sizing: border-box; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8pt; align-items: start; padding: 10pt; border: 1px solid #d0d5dd; border-radius: 8pt; background: #fff; }
+.fmdoc-financing-media { width: 84pt; height: 84pt; display: grid; place-items: center; border-radius: 6pt; }
 .fmdoc-financing-media svg { width: 100%; height: 100%; display: block; }
-.fmdoc-financing-media.is-icon { background: color-mix(in srgb, var(--fmdoc-primary, var(--fm-primary, #2563eb)) 12%, #fff); color: var(--fmdoc-primary, var(--fm-primary, #2563eb)); font-size: 26pt; }
-.fmdoc-financing-copy { display: flex; flex-direction: column; min-width: 0; gap: 2pt; }
-.fmdoc-financing-headline { font-size: 11pt; font-weight: 800; line-height: 1.2; color: #101828; }
-.fmdoc-financing-body { font-size: 8.5pt; line-height: 1.3; color: #475467; }
-.fmdoc-financing-action { margin: 3pt 0 2pt; }
-.fmdoc-financing-hint { display: inline-block; font-size: 7.5pt; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--fmdoc-primary, var(--fm-primary, #2563eb)); line-height: 16pt; }
-.fmdoc-financing-button { display: inline-block; box-sizing: border-box; height: 16pt; line-height: 16pt; padding: 0 10pt; border-radius: 5pt; background: var(--fmdoc-primary, var(--fm-primary, #2563eb)); color: #fff !important; font-size: 8pt; font-weight: 700; text-decoration: none; white-space: nowrap; }
-.fmdoc-financing-disclosures { margin-top: 2pt; display: grid; gap: 1.5pt; }
-.fmdoc-financing-disclosures p { margin: 0; font-size: 6.5pt; line-height: 1.3; color: #475467; }
+.fmdoc-financing-media.is-icon { width: 48pt; height: 48pt; background: color-mix(in srgb, var(--fmdoc-primary, var(--fm-primary, #2563eb)) 12%, #fff); color: var(--fmdoc-primary, var(--fm-primary, #2563eb)); font-size: 22pt; }
+.fmdoc-financing-copy { display: flex; flex-direction: column; min-width: 0; gap: 3pt; }
+.fmdoc-financing-headline { font-size: 11pt; font-weight: 800; line-height: 1.25; color: #101828; overflow-wrap: anywhere; }
+.fmdoc-financing-body { font-size: 8.5pt; line-height: 1.35; color: #475467; overflow-wrap: anywhere; }
+.fmdoc-financing-action { margin: 3pt 0 1pt; }
+.fmdoc-financing-hint { display: inline-block; font-size: 7.5pt; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--fmdoc-primary, var(--fm-primary, #2563eb)); line-height: 1.3; }
+.fmdoc-financing-button { display: inline-block; box-sizing: border-box; max-width: 100%; min-height: 18pt; line-height: 1.25; padding: 4pt 10pt; border-radius: 5pt; background: var(--fmdoc-primary, var(--fm-primary, #2563eb)); color: #fff !important; font-size: 8pt; font-weight: 700; text-decoration: none; white-space: normal; }
+.fmdoc-financing-disclosures { margin-top: 2pt; display: grid; gap: 2pt; }
+.fmdoc-financing-disclosures p { margin: 0; font-size: 6.5pt; line-height: 1.35; color: #475467; overflow-wrap: anywhere; }
 .fmdoc-financing-note { font-size: 7pt; color: #b54708; font-weight: 600; }
+@container (min-width: 330pt) { .fmdoc-financing { grid-template-columns: auto minmax(0, 1fr); gap: 12pt; } }
 .fmdoc-pay-now-confirm { margin-top: 6pt; font-size: 9pt; font-weight: 700; color: #047857; }
 .fmdoc-measure-title { margin: 0 0 6pt; font-size: 9pt; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--fmdoc-primary, var(--fm-primary, #2563eb)); }
 .fmdoc-measure-summary { margin-top: 6pt; font-size: 9pt; font-weight: 700; color: #475467; }
@@ -2550,20 +2552,31 @@
   // off: then nothing is drawn, except a sample in the editor.
   // ---------------------------------------------------------------------------
 
+  // What the editor shows while there is no real offer to show, per destination (the block's `offer` setting).
+  const FINANCING_SAMPLES = {
+    "": { headline: "Financing available", body: "See financing options for your project.", cta: "See financing options" },
+    home_equity_line: { headline: "Home equity line of credit", body: "See if you qualify in minutes.", cta: "Continue to the lender" },
+    personal_loan: { headline: "Personal loan", body: "Check your rate in minutes.", cta: "Continue to the lender" }
+  };
+
   function financingView(ctx) {
     const data = isObject(ctx.data) ? ctx.data : null;
+    const offer = cleanText((ctx.config || {}).offer);
+    // A sample from the editor's preview carries one view per destination.
+    if (data && isObject(data.by_offer)) {
+      const picked = data.by_offer[offer] || data.by_offer[""];
+      if (isObject(picked)) return { view: picked, sample: true };
+    }
     if (data && cleanText(data.url)) return { view: data, sample: false };
     if (!ctx.authoring && !ctx.preview) return { view: null, sample: false };
+    const copy = FINANCING_SAMPLES[offer] || FINANCING_SAMPLES[""];
     return {
       sample: true,
-      view: {
-        url: "https://1m8.ai/v1/financing/sample",
-        headline: "Financing available",
-        body: "See financing options for your project.",
-        cta: "See financing options",
+      view: Object.assign({
+        url: "https://1m8.ai/v1/financing/sample" + (offer ? "/go/" + offer : ""),
         scan_hint: "Scan to see financing options",
-        disclosures: ["The lending partners' required disclosures print here."]
-      }
+        disclosures: [offer ? "The lender's required disclosure prints here." : "The lending partners' required disclosures print here."]
+      }, copy)
     };
   }
 
@@ -2571,6 +2584,10 @@
     clearEl(el);
     const { view, sample } = financingView(ctx);
     if (!view) return null;
+    // A template being edited is a document: it shows the QR code every printed copy and download carries. Only a
+    // document viewed online (the portal, a sent page) has the button.
+    printed = printed || ctx.authoring === true;
+    const wrap = h("div", "fmdoc-financing-wrap");
     const box = h("div", "fmdoc-financing");
     const media = h("div", "fmdoc-financing-media" + (printed ? "" : " is-icon"));
     if (printed) {
@@ -2605,7 +2622,8 @@
     });
     copy.appendChild(disclosures);
     box.appendChild(copy);
-    el.appendChild(box);
+    wrap.appendChild(box);
+    el.appendChild(wrap);
     return {};
   }
 
@@ -2618,8 +2636,15 @@
     resizeAxes: "horizontal",
     // Grows to its text, so a disclosure is never cut off; both versions have the same lines, so the same height.
     heightMode: "content",
-    defaults: { config: {}, frame: { w: 480, h: 132 } },
-    configPanel: [],
+    // Half a portrait page's width; the QR code sits above the words until there is room beside them.
+    defaults: { config: { offer: "" }, frame: { w: 258, h: 220 } },
+    configPanel: [
+      { key: "offer", label: (globalThis.PlatformLanguage?.text("doc-widgets","fin_offer_label","Goes to") ?? "Goes to"), kind: "select", options: [
+        { value: "", label: (globalThis.PlatformLanguage?.text("doc-widgets","fin_offer_page","All financing options") ?? "All financing options") },
+        { value: "home_equity_line", label: (globalThis.PlatformLanguage?.text("doc-widgets","fin_offer_heloc","Home equity line of credit") ?? "Home equity line of credit") },
+        { value: "personal_loan", label: (globalThis.PlatformLanguage?.text("doc-widgets","fin_offer_personal","Personal loan") ?? "Personal loan") }
+      ] }
+    ],
     renderStatic(el, ctx) { return renderFinancing(el, ctx, true); },
     renderInteractive(el, ctx) { return renderFinancing(el, ctx, false); }
   });
