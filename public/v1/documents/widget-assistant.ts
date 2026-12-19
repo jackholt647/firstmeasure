@@ -64,7 +64,8 @@ settings: [{ key, label, kind: text|textarea|number|toggle|select|color|media|li
 samples: two or more genuinely different situations (a small job and a big one, long words, a discount), complete and believable, never "Item 1" or placeholder text; the person switches between them. preview: [{ key, kind:"range", label, input, min, max }] lets them change how many rows are shown.
 code: JavaScript with inputs, settings, ui and pricing in scope; return { view, outputs }. No network, no DOM, no clock. Handle one row and many, missing values and long words. What it draws is read by the customer: where something is not known yet (an optional input that is empty), leave that line or column out, so the rest still reads complete; never print an instruction or a state such as "Set a date", "Not set" or "TBD".
 ${WIDGET_KIT_GUIDE}
-full_view: { title, button, sections: [data|price_book_lines|settings|calculation|outputs] } only when there is data or a calculation worth checking; most widgets need none. explain: the calculation in plain steps.
+full_view: { title, button, sections: [data|price_book_lines|settings|outputs] } only when there is data or a calculation worth checking; most widgets need none. explain: the calculation in at most 4 short steps, shown behind a small info button.
+The settings tray never holds explanatory text: labels of a few words, and help (one short sentence, an info button) only where a label cannot say it. Never use a setting, label or title to explain how the widget works.
 A widget never signs, charges or sends anything: use doc.signature and doc.pay_now for that and change their look and settings.`;
 
 const PARAM_TYPES: Record<string, string> = { rows: "list", money: "currency", number: "number", date: "date", boolean: "boolean", image: "media", object: "object" };

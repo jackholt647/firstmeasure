@@ -46,7 +46,7 @@ The assistant edits the same draft without any widget open: `document_templates_
 ## The open layout of the document editor
 
 `FMDocEditor.mount` (and `FMVisualEditor.mount`, which passes it on) takes `shell`: `"open"`, or
-`{ layout: "open", lead(host), menu() }`. It is a parameter of the one editor, never a copy. Without it the editor is
+`{ layout: "open", lead(host), trail(host), menu() }`. It is a parameter of the one editor, never a copy. Without it the editor is
 framed as it always was, which is what "Edit manually" (document-as-sent-editing.md), the web editor and the workflow
 builder use.
 
@@ -54,7 +54,14 @@ builder use.
 - The toolbar is a floating strip at the top right with the everyday controls (`OPEN_TOOLBAR`: mode, undo and redo,
   zoom, font, size, bold, italic, underline and colors). Everything else is one menu button: the whole File to Help
   menubar as submenus, the host's own items (`menu()`), and "More tools" for the toolbar controls that were put away.
-- The right panel is a floating card that slides away; its button is at the end of the toolbar.
+- The right panel is a floating card that slides away; its button follows the controls.
+- `trail(host)` draws the host's own buttons last in the toolbar: Save draft, then Publish at the far right. They never
+  leave it. When room is short the formatting goes into the menu first, then font, size and history.
+- The size control (smaller, the percentage with its menu, larger, fit) is the same in Doc, Visual and Preview, in the
+  same place, and keeps one size between them. It is the PDF viewer's control; there is no second zoom bar.
+- The document's place and size move as one (`glide`, one curve and length) when the tray, the assistant or Fit changes
+  the room, from wherever it is at that moment, keeping the text being read in place. A size the person chose is never
+  changed by the tray. `prefers-reduced-motion` gets the end state at once.
 - `lead(host)` draws the host's header at the left of the toolbar's row.
 - What fits follows the editor's own width, never the window's: under 860px the panel comes over the document, under
   560px the header takes its own row, the toolbar scrolls sideways and the panel fills the editor.

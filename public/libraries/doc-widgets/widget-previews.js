@@ -80,6 +80,7 @@
       settings: [{ key: 'title', label: 'Heading', kind: 'text' }, { key: 'show_status', label: 'Whether each payment is paid', kind: 'toggle' }]
     },
     'doc.pay_now': {
+      title: 'Amount due',
       explain: ['Shows the payment due now and takes it online: the deposit while one is owed, then the next payment.', 'Printed, it carries a code to scan. Card and bank details are entered in our secure payment form, never in the document.'],
       samples: [
         { id: 'deposit', title: 'Deposit due', data: { amount_due_cents: 502650, label: 'Deposit', currency: 'USD', portal_url: 'https://1m8.ai/sample' } },
@@ -260,12 +261,26 @@
   const copy = (value) => JSON.parse(JSON.stringify(value === undefined ? null : value));
   const isSet = (value) => value !== undefined && value !== null && value !== '';
 
-  /** Repeat or cut a list to the number asked for, keeping every row's id its own. */
+  // More of a house's work, for when more lines are asked for than a sample has: each one different.
+  const MORE_LINES = [
+    ['Replace pipe boots', 4, 'each', 260], ['Chimney flashing', 1, 'each', 480], ['Starter strip', 230, 'ft', 345], ['Hip and ridge shingles', 78, 'ft', 585], ['Valley metal', 42, 'ft', 378], ['Step flashing at walls', 36, 'ft', 432],
+    ['Replace damaged decking', 4, 'sheets', 360], ['Skylight reflashing', 2, 'each', 640], ['Seamless gutters', 164, 'ft', 1640], ['Downspouts', 6, 'each', 540], ['Gutter guards', 164, 'ft', 1230], ['Fascia boards', 48, 'ft', 528],
+    ['Soffit vents', 8, 'each', 320], ['Attic baffles', 24, 'each', 288], ['Satellite dish removal', 1, 'each', 95], ['Bathroom vent hood', 2, 'each', 170], ['Kitchen vent hood', 1, 'each', 110], ['Paint exposed metal', 1, 'job', 180],
+    ['Protect plants and siding', 1, 'job', 240], ['Dumpster and dump fees', 1, 'job', 575], ['Building permit', 1, 'each', 225], ['Second layer removal', 6, 'sq', 420], ['Low slope membrane', 2, 'sq', 980], ['Counter flashing', 18, 'ft', 306],
+    ['Snow guards', 20, 'each', 500], ['Solar attic fan', 1, 'each', 690], ['Replace corner trim', 32, 'ft', 384], ['Seal exposed fasteners', 1, 'job', 120], ['Garage roof edge metal', 44, 'ft', 198], ['Porch roof shingles', 3, 'sq', 885],
+    ['Rake trim', 90, 'ft', 630], ['Gutter apron', 140, 'ft', 350], ['Lightning rod reset', 2, 'each', 190], ['Window well covers', 2, 'each', 160], ['Wood shim and level', 1, 'job', 210], ['Final inspection', 1, 'job', 150],
+    ['Photo report', 1, 'each', 75], ['Leftover shingle bundle', 2, 'each', 90], ['Splash blocks', 6, 'each', 84], ['Ladder and scaffold setup', 1, 'job', 310]
+  ];
+  const isLine = (row) => row && typeof row === 'object' && typeof row.name === 'string' && typeof row.amount_cents === 'number';
+
+  /** A list with the number of rows asked for, every row's id its own. Lines of work get more work; anything else repeats. */
   function countRows(rows, wanted) {
     if (!Array.isArray(rows) || !rows.length || !Number.isFinite(wanted)) return rows;
+    const lines = rows.every(isLine), used = new Set(rows.map((row) => row && row.name)), spare = lines ? MORE_LINES.filter(([name]) => !used.has(name)) : [];
     return Array.from({ length: Math.max(1, Math.round(wanted)) }, (_, at) => {
-      const row = rows[at % rows.length];
-      return Object.assign({}, row, row.id && at >= rows.length ? { id: `${row.id}_${at + 1}` } : {});
+      const row = rows[at % rows.length], more = at >= rows.length ? spare[at - rows.length] : null;
+      if (more) return item(`more_${at + 1}`, ...more);
+      return Object.assign({}, row, row && row.id && at >= rows.length ? { id: `${row.id}_${at + 1}` } : {});
     });
   }
 

@@ -4,10 +4,11 @@
 
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { requirePlatformAuth } from "../../platform/auth.js";
+import { hasPermission, requirePlatformAuth } from "../../platform/auth.js";
 import { DOCUMENT_CAPABILITIES } from "../capability_policy.js";
 import type { JsonObject } from "../../platform/storage.js";
 import { documentScopeEntities, organizationBranding, organizationLogoUrl } from "../service.js";
+import { PRICEBOOK_SETTINGS_WRITE_PERMISSION } from "../../pricebook/settings.js";
 import { previewWidgets, priceBookLines, widgetCatalogEntries } from "./samples.js";
 
 const record = z.record(z.unknown());
@@ -33,7 +34,8 @@ export function registerDocumentWidgetRoutes(app: FastifyInstance) {
   });
   app.post("/organizations/:orgId/widgets/price-book-lines", async (request) => {
     const orgId = orgOf(request.params);
-    await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_company_settings", capability: DOCUMENT_CAPABILITIES.studio });
-    return { ok: true, ...await priceBookLines(orgId, linesSchema.parse(request.body ?? {})) };
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_company_settings", capability: DOCUMENT_CAPABILITIES.studio });
+    // Anyone who sees the rules may read them; only whoever may save the price book is offered the way to change one.
+    return { ok: true, can_edit: hasPermission(ctx, PRICEBOOK_SETTINGS_WRITE_PERMISSION), ...await priceBookLines(orgId, linesSchema.parse(request.body ?? {})) };
   });
 }

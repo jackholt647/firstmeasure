@@ -196,6 +196,14 @@
         const path = /^computed\.([A-Za-z_][A-Za-z0-9_]*)$/.exec(text(obj(obj(obj(node.props).inputs)[key] || input.source).path));
         if (path && /^(money|number)$/.test(input.type) && Number(worked[path[1]]) > 0) inputs[key] = worked[path[1]];
       }
+      // Options to choose from: the chosen one costs what the lines add up to, and the others keep their distance from it.
+      for (const [key, input] of Object.entries(known)) {
+        if (input.type !== 'rows' || !/\bparams\.scope_packages\b/.test(text(obj(obj(obj(node.props).inputs)[key] || input.source).path))) continue;
+        const list = arr(obj(obj(definition(refOf(node).id, refOf(node).version)).definition).samples), picked = list.find((entry) => entry.id === asked.sample) || list[0];
+        const rows = arr(obj(obj(picked).inputs)[key]), chosen = rows.find((row) => row.selected), total = Number(worked.total_cents);
+        if (!chosen || !(chosen.price_cents > 0) || !(total > 0) || chosen.price_cents === total) continue;
+        inputs[key] = rows.map((row) => Object.assign({}, row, { price_cents: row === chosen ? total : Math.round(row.price_cents * total / chosen.price_cents / 5000) * 5000 }));
+      }
       const given = Object.keys(inputs).length ? { inputs } : {};
       if (own && own.name) return { ref: text(obj(node.props).widget), ...given, config: obj(config) };
       return { ref: text(obj(node.props).widget), ...given, ...(asked.sample ? { sample: asked.sample } : {}), ...(asked.controls ? { controls: asked.controls } : {}), config: obj(config) };

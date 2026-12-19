@@ -17,12 +17,12 @@ const SCRIPTS = ['doc-model/firstmate-doc-model.js', 'doc-widgets/firstmate-doc-
   'doc-editor/firstmate-doc-editor.js', 'doc-widgets/widget-previews.js', 'doc-editor/sample-previews.js', 'doc-editor/widget-tray.js', 'visual-editor/firstmate-visual-editor.js', 'platform-assistant/platform-assistant.js', 'flows/agentic.js',
   'apps/documents/template-editor.js', 'apps/documents/studio.js'];
 // The page starts from the model's own blank document, so its regions are the ones the editor expects.
-const PAGE_DOCUMENT = `(() => {
+const PAGE_DOCUMENT = `((lines = 0) => {
   const M = window.FMDocModel, doc = M.createDocument({ metadata: { document_type: 'proposal' } });
   doc.params = { customer_name: { type: 'string', label: 'Customer name' } };
   const text = (content, ref) => M.createNode('text', { anchor: 'flow', frame: { x: 0, y: 0, w: 516, h: 'auto', rotation: 0, z: 0, layout: 'flow', constraints: { h: 'stretch', v: 'top' } }, props: { blocks: [{ id: M.generateId ? M.generateId('blk') : 'b' + Math.random(), type: 'paragraph', style_ref: ref || 'body', runs: [{ text: content }] }] } });
   const body = M.createNode('frame', { name: 'Body', frame: { x: 48, y: 72, w: 516, h: 660, rotation: 0, z: 0, layout: 'flow', constraints: { h: 'stretch', v: 'top' } }, props: { background: null, clip: false, flow: { direction: 'column', gap: 10, padding: [0, 0, 0, 0], align: 'stretch', wrap: false }, overflow: 'paginate', page_region: 'body', chain: { id: 'body', index: 0 } } });
-  body.children = [text('Roof replacement proposal', 'h1'), text('We will remove the existing roof to the deck and install new architectural shingles.'), text('Work starts within two weeks of signing.')];
+  body.children = [text('Roof replacement proposal', 'h1'), text('We will remove the existing roof to the deck and install new architectural shingles.'), text('Work starts within two weeks of signing.'), ...Array.from({ length: lines }, (_, at) => text('Line ' + (at + 1) + ' of the work, as agreed with the homeowner.'))];
   doc.pages[0].children = [body];
   return doc;
 })()`;
@@ -81,7 +81,7 @@ async function withStudio(options, run) {
       return route.fulfill({ status: 404, json: {} });
     });
     await page.goto(`${ORIGIN}/`);
-    await page.evaluate(`window.__server.published = ${PAGE_DOCUMENT}`);
+    await page.evaluate(`window.__server.published = ${PAGE_DOCUMENT.replace(/\(\)$/, `(${options.lines || 0})`)}`);
     await page.evaluate(() => { window.handle = window.studioApp.mount({ root: document.querySelector('#studio'), orgId: 'org_1' }); });
     await page.locator('[data-template-card="tpl_1"] [data-tpl-open]').first().click();
     const shot = (name) => SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png` }) : null;
@@ -173,7 +173,8 @@ test('the header is its own row: opening, closing and resizing the agent moves n
     assert.ok(at.status[0] >= right('name') && at.status[0] - right('name') < 14, 'and its state follows the name');
     assert.ok(Math.abs(middle('back') - middle('name')) < 2 && Math.abs(middle('name') - middle('status')) < 2, 'on one line');
     assert.ok(await page.locator('.fmte-name').evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'the name is whole');
-    assert.ok(right('publish') <= at.toolbar[0] || at.toolbar[1] > at.publish[1], 'the toolbar is to the right, or on its own line');
+    assert.ok(at.publish[0] > right('save') && at.save[0] > right('panel') && right('toolbar') - right('publish') < 10, 'the toolbar ends with the settings, Save and Publish last');
+    assert.ok(Math.abs(middle('publish') - middle('menu')) < 2, 'all on one line');
     const bottom = at.toolbar[1] + at.toolbar[3];
     for (const panel of ['as it opened', 'the other way']) {
       if (panel !== 'as it opened') { await page.locator('.fmde-open-panel-btn').click(); await page.waitForTimeout(500); assert.deepEqual(await page.evaluate(() => window.__look()), at, 'the panel moves nothing in the header'); }
@@ -213,6 +214,113 @@ test('the header is its own row: opening, closing and resizing the agent moves n
     assert.equal(await page.evaluate(() => document.activeElement?.className), 'fmte-name');
     assert.deepEqual(await page.evaluate(() => window.__moved), []);
     assert.ok(await page.evaluate(() => window.__kept.every(([, node]) => node?.isConnected)));
+  });
+});
+
+test('the size control is the same in every mode, keeps its size between them, and gives way last', async () => {
+  for (const width of [2000, 1440, 1180]) await withStudio({ viewport: { width, height: 1000 } }, async (page, { shot }) => {
+    await page.locator('.fmte-name').waitFor();
+    await page.waitForTimeout(500);
+    const control = () => page.evaluate(() => [...document.querySelectorAll('.fmde-editor-zoom > *')].filter((el) => el.offsetParent).map((el) => el.classList.contains('fmde-zoom-label') ? el.textContent : el.title));
+    const size = () => page.locator('.fmde-zoom-label').innerText();
+    const drawn = () => page.evaluate(() => { const el = [...document.querySelectorAll('.fmde-canvas .fmdoc-page')].find((entry) => entry.offsetParent); return Math.round(el.getBoundingClientRect().width / el.offsetWidth * 100); });
+    const modes = await page.locator('.fmde-modebtn').allInnerTexts();
+    assert.equal(modes.length, 3);
+    let first = null;
+    for (const mode of modes) {
+      await page.locator('.fmde-modebtn', { hasText: mode.trim() }).click();
+      await page.waitForTimeout(400);
+      await shot(`toolbar-${mode.trim().toLowerCase()}-${width}`);
+      const now = await control();
+      assert.equal(now.length, 4, `${mode} at ${width}: ${now}`);
+      first = first || now;
+      // Fit is fitted to each mode's own room (Visual has its tools beside the page), so only the size may differ.
+      assert.deepEqual(now.map((text) => /%/.test(text) ? '%' : text), first.map((text) => /%/.test(text) ? '%' : text), `${mode} at ${width}`);
+      assert.equal(await page.locator('[data-ch-zoom]:visible').count(), 0, 'and there is no other');
+      const bar = await box(page, '.fmde-toolbar'), publish = await box(page, '[data-tpl-publish]');
+      assert.ok(publish.x + publish.width <= bar.x + bar.width && bar.x + bar.width - publish.x - publish.width < 10, 'Publish is last');
+      assert.ok(await page.locator('.fmde-toolbar').evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `nothing is cut off (${mode} at ${width})`);
+    }
+    const before = parseInt(await size(), 10);
+    await page.locator('.fmde-editor-zoom > *').nth(2).click(); await page.waitForTimeout(400);
+    const chosen = parseInt(await size(), 10);
+    assert.ok(chosen > before);
+    for (const mode of modes) {
+      await page.locator('.fmde-modebtn', { hasText: mode.trim() }).click();
+      await page.waitForTimeout(400);
+      assert.equal(parseInt(await size(), 10), chosen, `${mode} keeps the size`);
+      assert.ok(Math.abs(await drawn() - chosen) <= 1, `${mode} is drawn at it`);
+    }
+  });
+});
+
+test('the document moves and changes size as one with what opens beside it, to the last frame', async () => {
+  for (const width of [1440, 2000]) await withStudio({ motion: true, lines: 90, viewport: { width, height: 1000 } }, async (page) => {
+    await page.locator('.fmte-name').waitFor();
+    await page.waitForTimeout(800);
+    // At 2000 the page is whole size either way and only moves; at 1440 it changes size too.
+    const sizes = width === 1440;
+    await page.evaluate(() => {
+      window.__sheet = () => { const page = document.querySelector('.fmde-canvas .fmdoc-page').getBoundingClientRect(), tray = document.querySelector('.fmde-inspector').getBoundingClientRect(); return { x: page.left, w: page.width, y: page.top, tray: tray.left, t: Number(document.timeline.currentTime) }; };
+      window.__film = (act, ms = 700) => new Promise((done) => { const frames = [window.__sheet()]; act(); const until = performance.now() + ms; /* read once the frame is out: what was painted */ const step = () => setTimeout(() => { frames.push(window.__sheet()); if (performance.now() < until) requestAnimationFrame(step); else done(frames); }); requestAnimationFrame(step); });
+      window.__agent = (hidden) => document.querySelector('.fmaf').parentElement.__fmAgenticFlow.setChatHidden(hidden);
+    });
+    const press = (selector) => page.evaluate((what) => window.__film(() => document.querySelector(what).click()), selector);
+    const smooth = (frames, what, withTray) => {
+      const a = frames[0], b = frames.at(-1), by = Math.abs(b.w - a.w) > 15 ? 'w' : 'x', far = b[by] - a[by];
+      if (withTray) assert.equal(by, sizes ? 'w' : 'x', `${what} at ${width}: ${JSON.stringify(a)} to ${JSON.stringify(b)}`);
+      assert.ok(Math.abs(far) > 15, `${what}: it moves (${JSON.stringify(a)} to ${JSON.stringify(b)})`);
+      const parts = frames.map((f) => (f[by] - a[by]) / far);
+      parts.forEach((part, at) => {
+        if (!at) return;
+        const step = part - parts[at - 1], time = Math.max(17, frames[at].t - frames[at - 1].t);
+        assert.ok(step >= -0.004, `${what}: never back (frame ${at}: ${part})`);
+        assert.ok(step <= time / 280 * 4 + 0.06, `${what}: no jump (frame ${at}: ${step.toFixed(3)} in ${time.toFixed(0)} ms)`);
+        const placed = Math.abs(b.x - a.x) > 20 ? (frames[at].x - a.x) / (b.x - a.x) : part;
+        assert.ok(Math.abs(placed - part) < 0.02, `${what}: place and size together (frame ${at}: ${placed} and ${part})`);
+        if (withTray) assert.ok(Math.abs((frames[at].tray - a.tray) / (b.tray - a.tray) - part) < 0.02, `${what}: and with the tray (frame ${at})`);
+      });
+      const moving = parts.findIndex((part) => part > 0.9995);
+      assert.ok(1 - parts[moving - 1] < 0.1, `${what}: it arrives gently (${parts[moving - 1]})`);
+      assert.ok(parts.filter((part) => part > 0.02 && part < 0.98).length >= 4, `${what}: it is a motion`);
+    };
+    // The page's first click also starts the assistant's sounds; the motion itself is drawn off the main thread.
+    await press('.fmde-open-panel-btn'); await press('.fmde-tray .fmde-tray-x');
+    smooth(await press('.fmde-open-panel-btn'), 'the tray opens', true);
+    smooth(await press('.fmde-tray .fmde-tray-x'), 'the tray closes', true);
+    smooth(await page.evaluate(() => window.__film(() => window.__agent(true))), 'the agent closes');
+    smooth(await page.evaluate(() => window.__film(() => window.__agent(false))), 'the agent opens');
+    // What is read stays where it is read.
+    await page.locator('.fmde-canvas').evaluate((el) => { el.scrollTop = el.scrollHeight / 2; });
+    await page.waitForTimeout(200);
+    const reading = () => page.evaluate(() => { const view = document.querySelector('.fmde-canvas').getBoundingClientRect(); const sheet = [...document.querySelectorAll('.fmde-canvas .fmdoc-page')].find((el) => el.getBoundingClientRect().bottom > view.top + 8).getBoundingClientRect(); return (view.top - sheet.top) / sheet.height; });
+    const place = await reading();
+    smooth(await press('.fmde-open-panel-btn'), 'the tray opens, half way down', true);
+    assert.ok(Math.abs(await reading() - place) < 0.02, `the same words are at the top (${place} and ${await reading()})`);
+    // Turned round on the way: from where it is, back to where it was.
+    const turned = await page.evaluate(() => window.__film(() => { document.querySelector('.fmde-tray .fmde-tray-x').click(); setTimeout(() => document.querySelector('.fmde-open-panel-btn').click(), 90); }, 800));
+    const by = sizes ? 'w' : 'x';
+    assert.ok(Math.max(...turned.map((f) => Math.abs(f[by] - turned[0][by]))) > 10);
+    turned.forEach((f, at) => { if (at) assert.ok(Math.abs(f[by] - turned[at - 1][by]) <= (Math.max(17, f.t - turned[at - 1].t) / 280 * 4 + 0.1) * 250, `turning round does not jump (frame ${at})`); });
+    assert.ok(Math.abs(turned.at(-1).w - turned[0].w) < 1 && Math.abs(turned.at(-1).x - turned[0].x) < 1);
+    if (sizes) {
+      const size = (at) => page.evaluate((n) => window.__film(() => document.querySelectorAll('.fmde-editor-zoom > *')[n].click()), at);
+      smooth(await size(0), 'Smaller');
+      smooth(await size(3), 'Fit');
+    }
+    // A size someone chose is theirs: the tray moves the document, never its size.
+    await page.evaluate(() => document.querySelectorAll('.fmde-editor-zoom > *')[0].click());
+    await page.waitForTimeout(500);
+    const kept = await press('.fmde-tray .fmde-tray-x');
+    assert.ok(kept.every((f) => Math.abs(f.w - kept[0].w) < 0.5), 'the chosen size stays');
+    assert.equal(await page.locator('.fmde-gliding').count(), 0);
+    assert.deepEqual(await page.locator('.fmde-canvas').evaluate((el) => [el.style.marginLeft, el.style.paddingRight, el.querySelectorAll('.fmde-glide-floor').length]), ['', '', 0], 'nothing is left behind');
+  });
+  await withStudio({ viewport: { width: 2000, height: 1000 } }, async (page) => {
+    await page.locator('.fmte-name').waitFor();
+    await page.waitForTimeout(500);
+    await page.locator('.fmde-open-panel-btn').click();
+    assert.equal(await page.locator('.fmde-gliding').count(), 0, 'less motion: it is simply there');
   });
 });
 

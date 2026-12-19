@@ -8,6 +8,9 @@
  * What an item offers comes from the item: a library widget's definition, the platform widgets' list in
  * doc-widgets/widget-previews.js, or the editor's own controls for pictures, tables and shapes. Nothing here knows a
  * widget by name.
+ *
+ * Nothing in a tray or the full view is a paragraph: labels are short, and what needs saying is behind an info button
+ * (`FMDocWidgetTray.tip`), which works by mouse, keyboard and touch.
  */
 (function (root, factory) {
   const api = factory(root);
@@ -23,7 +26,7 @@
   const fill = (words, values) => words.replace(/\{(\w+)\}/g, (_, key) => String(values[key]));
   const calm = () => !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const money = (cents) => (Number(cents) / 100).toLocaleString(undefined, { style: 'currency', currency: 'USD' });
-  const EASE = 'cubic-bezier(.2,.8,.2,1)';
+  const EASE = 'cubic-bezier(.2,.8,.25,1)';
 
   const CSS = `
 .fmde-tray-on .fmde-insp-tabs,.fmde-tray-on .fmde-insp-panels,.fmde-tray-on .fmde-insp-inspect{display:none!important}
@@ -34,35 +37,38 @@
 .fmde-tray-x{display:grid;place-items:center;flex:none;width:32px;height:32px;border:0;border-radius:9px;background:transparent;color:var(--fmde-muted,#667085);font-size:15px;cursor:pointer}
 .fmde-tray-x:hover{background:var(--fmde-hover,rgba(16,24,40,.06));color:inherit}
 .fmde-tray-scroll{position:relative;flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
-.fmde-tray-body{display:flex;flex-direction:column;gap:18px;padding:16px}
+.fmde-tray-body{display:flex;flex-direction:column;gap:14px;padding:14px 16px}
 .fmde-tray-leaving{position:absolute;inset:0 0 auto 0;pointer-events:none}
 .fmde-tray-h{margin:0 0 8px;font-size:12px;font-weight:700;color:var(--fmde-text,#344054)}
 .fmde-tray-note{margin:0;font-size:12px;line-height:1.45;color:var(--fmde-muted,#667085)}
 .fmde-tray-note+.fmde-tray-note{margin-top:6px}
-.fmde-tray-sample{padding:12px;border:1px dashed color-mix(in srgb,var(--fmde-accent) 45%,transparent);border-radius:12px;background:color-mix(in srgb,var(--fmde-accent) 5%,transparent)}
-.fmde-tray-sample .fmde-tray-h{display:flex;align-items:center;gap:7px;margin-bottom:2px;color:var(--fmde-accent)}
-.fmde-tray-sample .fmde-tray-note{margin-bottom:10px}
+.fmde-tray-sample{padding:10px 12px;border:1px dashed color-mix(in srgb,var(--fmde-accent) 45%,transparent);border-radius:12px;background:color-mix(in srgb,var(--fmde-accent) 5%,transparent)}
+.fmde-tray-h{display:flex;align-items:center;gap:7px}.fmde-tray-sample .fmde-tray-h{color:var(--fmde-accent)}
+.fmde-tip{display:inline-grid;place-items:center;flex:none;width:22px;height:22px;margin:-3px 0;padding:0;border:0;border-radius:50%;background:transparent;color:var(--fmde-muted,var(--fm-text-3,#667085));font-size:12.5px;cursor:help}
+.fmde-tip:hover,.fmde-tip[aria-expanded=true]{color:var(--fmde-accent,var(--primary,#1570ef));background:var(--fmde-hover,rgba(16,24,40,.06))}
+.fmde-tipcard{position:fixed;z-index:100000;box-sizing:border-box;max-width:min(280px,calc(100vw - 16px));padding:9px 12px;border-radius:10px;background:#1d2939;color:#fff;font:500 12.5px/1.45 system-ui,"Segoe UI",sans-serif;box-shadow:0 8px 24px rgba(16,24,40,.24);pointer-events:none;white-space:pre-line}
+.fmde-tray-title{display:flex;align-items:center;gap:4px}
+.fmde-labeled{display:flex;align-items:center;gap:2px}.fmde-labeled>:first-child{flex:1 1 auto;min-width:0}
 .fmde-tray-chips{display:flex;flex-wrap:wrap;gap:6px}
 .fmde-tray-chip{border:1px solid var(--fmde-border,#d0d5dd);border-radius:999px;padding:5px 11px;background:var(--fmde-panel,#fff);color:inherit;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
 .fmde-tray-chip:hover{border-color:var(--fmde-accent)}
 .fmde-tray-chip[aria-pressed=true]{border-color:var(--fmde-accent);background:var(--fmde-accent);color:var(--fmde-on-accent,#fff)}
-.fmde-tray-range{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;margin-top:12px;font-size:12.5px;font-weight:600}
+.fmde-tray-range{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;margin-top:9px;font-size:12.5px;font-weight:600}
 .fmde-tray-range output{font-variant-numeric:tabular-nums;min-width:2ch;text-align:right}
 .fmde-tray-range input{grid-column:1/-1;width:100%;margin:0;accent-color:var(--fmde-accent)}
-.fmde-tray-looks{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
+.fmde-tray-looks{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
 .fmde-tray-look{display:flex;flex-direction:column;gap:0;padding:0;overflow:hidden;border:1px solid var(--fmde-border,#d0d5dd);border-radius:11px;background:var(--fmde-panel,#fff);color:inherit;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
 .fmde-tray-look:hover{border-color:var(--fmde-accent)}
 .fmde-tray-look[aria-pressed=true]{border-color:var(--fmde-accent);box-shadow:0 0 0 1px var(--fmde-accent)}
 .fmde-tray-look-pic [data-chrome],.fmde-full-page [data-chrome]{display:none!important}
-.fmde-tray-look-pic{position:relative;height:84px;overflow:hidden;background:#fff;border-bottom:1px solid var(--fmde-border-soft,#eaecf0)}
+.fmde-tray-look-pic{position:relative;height:60px;overflow:hidden;background:#fff;border-bottom:1px solid var(--fmde-border-soft,#eaecf0)}
 .fmde-tray-look-pic>*{position:absolute!important;top:0;left:0;pointer-events:none}
 .fmde-tray-look-pic .fmdoc-page,.fmde-full-page .fmdoc-page{box-shadow:none!important;border:0!important;margin:0!important}
-.fmde-tray-look span{padding:6px 4px}
-.fmde-tray-fields{display:flex;flex-direction:column;gap:10px}
+.fmde-tray-look span{padding:5px 4px}
+.fmde-tray-fields{display:flex;flex-direction:column;gap:7px}
 .fmde-tray-fields .fmde-field,.fmde-tray-fields .fmde-fieldrow{margin:0}
 .fmde-tray-fields .fmde-field:not(.fmde-field-stack)>.fmde-field-label{flex-basis:104px;overflow:visible;white-space:normal;line-height:1.3}
 .fmde-tray-fields .fmde-input{height:34px;border-radius:9px}.fmde-tray-fields textarea.fmde-input{height:auto}
-.fmde-tray-help{margin:-4px 0 0;font-size:11.5px;line-height:1.4;color:var(--fmde-muted,#667085)}
 .fmde-tray-more>summary{display:flex;align-items:center;gap:7px;padding:4px 0;font-size:12.5px;font-weight:700;cursor:pointer;list-style:none}
 .fmde-tray-more>summary::-webkit-details-marker{display:none}
 .fmde-tray-more>summary i{font-size:10px;transition:transform .16s ease}
@@ -89,12 +95,12 @@
 .fmde-full-top{display:flex;align-items:center;gap:12px;flex:0 0 auto;min-height:44px}
 .fmde-full-back{display:inline-flex;align-items:center;gap:9px;height:44px;padding:0 16px 0 14px;border:1px solid var(--fmde-open-line,var(--fmde-border));border-radius:14px;background:var(--fmde-open-card,var(--fmde-panel));box-shadow:var(--fmde-open-shadow,none);color:inherit;font:inherit;font-size:13px;font-weight:650;cursor:pointer}
 .fmde-full-back:hover{color:var(--fmde-accent)}
+.fmde-full-title .fmde-tip{margin-left:6px;vertical-align:2px}
 .fmde-full-title{flex:1 1 auto;min-width:0;font-size:17px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fmde-full-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px;flex:1 1 auto;min-height:0}
 .fmde-full-col{display:flex;flex-direction:column;gap:14px;min-width:0;min-height:0;overflow:auto;padding:2px 2px 20px}
 .fmde-full-card{flex:none;padding:18px;border:1px solid var(--fmde-open-line,var(--fmde-border));border-radius:16px;background:var(--fmde-open-card,var(--fmde-panel));box-shadow:var(--fmde-open-shadow,none)}
-.fmde-full-card>h3{margin:0 0 4px;font-size:14.5px;font-weight:700}
-.fmde-full-card>.fmde-tray-note{margin-bottom:12px}
+.fmde-full-card>h3{display:flex;align-items:center;gap:6px;margin:0 0 12px;font-size:14.5px;font-weight:700}
 .fmde-full-page{overflow:hidden;border-radius:10px;background:#fff}
 .fmde-full table{width:100%;border-collapse:collapse;font-size:12.5px}
 .fmde-full th{padding:6px 8px;text-align:left;font-size:11.5px;font-weight:650;color:var(--fmde-muted,#667085);border-bottom:1px solid var(--fmde-border-soft,#eaecf0)}
@@ -103,13 +109,13 @@
 .fmde-full .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .fmde-full-scrollx{overflow-x:auto}
 .fmde-full-source+.fmde-full-source{margin-top:16px}
-.fmde-full-source>strong{display:block;font-size:13px}
+.fmde-full-source>.fmde-fieldrow,.fmde-full-source>.fmde-field{margin:0 0 8px}.fmde-full-value{font-size:13px}
+.fmde-full-rule{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.fmde-full-edit{flex:none;min-height:28px;padding:3px 10px;font-size:12px}
+.fmde-full-yesno{display:flex;gap:6px;flex:none}
 .fmde-full-measures{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:10px;margin:12px 0}
 .fmde-full-measures label{display:flex;flex-direction:column;gap:4px;font-size:11.5px;font-weight:600;color:var(--fmde-muted,#667085)}
 .fmde-full-measures input{height:34px;padding:0 10px;border:1px solid var(--fmde-border,#d0d5dd);border-radius:9px;background:var(--fmde-panel,#fff);color:var(--fmde-text,#1d2939);font:inherit;font-size:13px}
-.fmde-full ol{margin:0;padding:0;list-style:none;counter-reset:step;display:flex;flex-direction:column;gap:11px}
-.fmde-full ol li{position:relative;padding-left:32px;min-height:22px;font-size:13px;line-height:1.5;counter-increment:step}
-.fmde-full ol li::before{content:counter(step);position:absolute;left:0;top:-1px;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--fmde-accent-soft);color:var(--fmde-accent);font-size:11px;font-weight:700}
 .fmde-full-total{display:flex;justify-content:space-between;padding:10px 8px 0;font-weight:700}
 .fmde-covered{pointer-events:none}
 .fmde-full-own{max-width:980px;width:100%;margin:0 auto}
@@ -122,6 +128,54 @@
     style.id = 'fmde-tray-styles';
     style.textContent = CSS;
     document.head.appendChild(style);
+    listenForTips();
+  }
+
+  // ---- what an info button says ------------------------------------------------------------------------------------
+
+  const TIP = '[data-fmde-tip]';
+  /** A small "i" that says `words` on hover, on focus, and on a tap. The markup, for a host that writes HTML. */
+  const tipHtml = (words) => (text(words) ? `<button type="button" class="fmde-tip" aria-expanded="false" aria-label="${t('tip_about', 'About this').replace(/"/g, '&quot;')}" data-fmde-tip="${text(words).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button>` : '');
+  function tip(words) {
+    if (!text(words)) return null;
+    const holder = document.createElement('span');
+    holder.innerHTML = tipHtml(words);
+    return holder.firstChild;
+  }
+  let shown = null, listening = false;
+  function hideTip() {
+    if (!shown) return;
+    shown.card.remove();
+    shown.at.setAttribute('aria-expanded', 'false'); shown.at.removeAttribute('aria-describedby');
+    shown = null;
+  }
+  function showTip(at, held) {
+    if (shown && shown.at === at) { shown.held = shown.held || held; return; }
+    hideTip();
+    const card = document.createElement('div');
+    card.className = 'fmde-tipcard'; card.id = 'fmde-tipcard'; card.setAttribute('role', 'tooltip'); card.textContent = at.getAttribute('data-fmde-tip');
+    document.body.appendChild(card);
+    const spot = at.getBoundingClientRect(), size = card.getBoundingClientRect();
+    card.style.left = `${Math.max(8, Math.min(root.innerWidth - size.width - 8, spot.left + spot.width / 2 - size.width / 2))}px`;
+    card.style.top = `${spot.bottom + size.height + 8 > root.innerHeight ? Math.max(8, spot.top - size.height - 6) : spot.bottom + 6}px`;
+    at.setAttribute('aria-expanded', 'true'); at.setAttribute('aria-describedby', card.id);
+    shown = { at, card, held };
+  }
+  function listenForTips() {
+    if (listening) return;
+    listening = true;
+    const find = (event) => (event.target && event.target.closest ? event.target.closest(TIP) : null);
+    document.addEventListener('pointerover', (event) => { const at = event.pointerType === 'touch' ? null : find(event); if (at) showTip(at, false); else if (shown && !shown.held) hideTip(); });
+    document.addEventListener('focusin', (event) => { const at = find(event); if (at && at.matches(':focus-visible')) showTip(at, true); else if (shown && shown.at !== at) hideTip(); });
+    document.addEventListener('focusout', () => { if (shown && shown.at === document.activeElement) return; hideTip(); });
+    document.addEventListener('click', (event) => {
+      const at = find(event);
+      if (!at) { hideTip(); return; }
+      event.preventDefault(); event.stopPropagation();
+      if (shown && shown.at === at && shown.held) hideTip(); else showTip(at, true);
+    }, true);
+    document.addEventListener('keydown', (event) => { if (shown && event.key === 'Escape') { event.stopPropagation(); event.preventDefault(); hideTip(); } }, true);
+    document.addEventListener('scroll', hideTip, true);
   }
 
   /** editor: what the document editor lends (its node index, controls and commands). host: the `settingsTray` option. */
@@ -254,7 +308,7 @@
         const fields = custom ? arr(def.settings)
           : known ? known.settings.map((field) => Object.assign({}, panel.find((other) => other.key === field.key), field)) : panel;
         return {
-          title: text(def.title) || t('tray_widget', 'Widget'), icon: text(def.icon) || 'fa-cube', explain: arr(custom ? def.explain : known && known.explain), custom, ref, entry,
+          title: text(known && known.title) || text(def.title) || t('tray_widget', 'Widget'), icon: text(def.icon) || 'fa-cube', explain: arr(custom ? def.explain : known && known.explain), custom, ref, entry,
           samples: samples.samplesFor(node, arr(custom ? def.samples : known && known.samples).map((sample) => ({ id: sample.id, title: sample.title }))),
           controls: arr(custom ? def.preview : known && known.preview), looks: arr(custom ? def.looks : known && known.looks), fields,
           inputs: obj(def.inputs), outputs: obj(def.outputs), full: custom ? def.full_view : null,
@@ -291,7 +345,9 @@
 
     // ---- drawing -------------------------------------------------------------------------------------------------
 
-    const heading = (words, icon) => el('h4', { class: 'fmde-tray-h' }, icon ? fa(icon) : null, words);
+    const heading = (words, icon, about) => el('h4', { class: 'fmde-tray-h' }, icon ? fa(icon) : null, el('span', { text: words }), tip(about));
+    /** A row's control with an info button beside it. */
+    const explained = (row, words) => { if (words) row.appendChild(tip(words)); return row; };
     const note = (words) => el('p', { class: 'fmde-tray-note', text: words });
     const block = (...children) => el('section', { class: 'fmde-tray-block' }, ...children.filter(Boolean));
     function button(label, icon, run, extra) {
@@ -306,7 +362,7 @@
     /** Which situation and how many lines: only what the person looks at here changes. */
     function samplePart(node, about, after) {
       if (about.samples.length < 2 && !about.controls.length) return null;
-      const chosen = samples.choice(node.id), part = block(heading(t('tray_preview', 'Preview'), 'fa-eye'), note(t('tray_preview_note', 'Only changes what you see here. Real documents show the job’s own information.')));
+      const chosen = samples.choice(node.id), part = block(heading(t('tray_preview', 'Preview'), 'fa-eye', t('tray_preview_note', 'Only changes what you see here. Real documents show the job’s own information.')));
       part.classList.add('fmde-tray-sample');
       const choose = (next) => { samples.setChoice(node.id, next); if (after) after(); };
       if (about.samples.length > 1) {
@@ -408,7 +464,7 @@
         const value = config[field.key];
         if (typeof value === 'string' && value.indexOf('{{') !== -1 && field.kind !== 'text' && field.kind !== 'textarea' && field.kind !== 'binding') {
           const row = editor.fieldRow(field.label, button(t('tray_set_by_document', 'Set by the document'), 'fa-link', () => { setConfig(node, { [field.key]: field.default === undefined ? null : field.default }); redraw(); }));
-          row.title = t('tray_set_here', 'Click to set it here instead');
+          explained(row, t('tray_set_here', 'Click to set it here instead'));
           box.appendChild(row);
           continue;
         }
@@ -427,8 +483,7 @@
         }, locked);
         if (!row) continue;
         row.setAttribute('data-tray-field', field.key);
-        box.appendChild(row);
-        if (field.help) box.appendChild(el('p', { class: 'fmde-tray-help', text: field.help }));
+        box.appendChild(explained(row, field.help));
       }
       return box;
     }
@@ -469,7 +524,7 @@
       if (!missing.length) return null;
       const box = el('div', { class: 'fmde-tray-fields' });
       for (const [name, input] of missing) box.appendChild(editor.fieldRow(input.label, sourcePicker(node, name, input, redraw), 'fmde-field-stack'));
-      const part = block(heading(t('tray_needs', 'It needs to know where this comes from'), 'fa-circle-question'), note(t('tray_needs_note', 'This template does not have it yet.')), box);
+      const part = block(heading(t('tray_needs_short', 'Choose where this comes from'), 'fa-circle-question', t('tray_needs_note', 'This template does not have it yet.')), box);
       part.classList.add('fmde-tray-ask');
       return part;
     }
@@ -479,7 +534,7 @@
       const latest = Math.max(...arr(about.entry.versions).map(Number), Number(about.entry.version) || 0);
       if (!(latest > about.ref.version)) return null;
       const next = samples.definition(about.ref.id, latest), changes = text(obj(obj(next).definition).changes);
-      return block(heading(t('tray_newer', 'A newer version is available')), changes ? note(changes) : null, button(t('tray_update', 'Update it in this template'), 'fa-arrow-up', () => {
+      return block(heading(t('tray_newer', 'A newer version is available'), '', changes), button(t('tray_update', 'Update it in this template'), 'fa-arrow-up', () => {
         editor.commit([{ type: 'node.set', node_id: node.id, prop: 'props.widget', value: `${about.ref.id}@${latest}` }], 'widget-version');
         redraw();
       }));
@@ -527,21 +582,15 @@
       if (node.type === 'repeater') add(block(heading(t('tray_settings', 'Settings')), listFields(node)));
       if (host.sections) { const part = el('div', { class: 'fmde-tray-extra' }); host.sections(part, { node, ids: current.ids, about, redraw, tools: editor, heading, note, button }); if (part.childNodes.length) add(part); }
       add(versionPart(node, about, redraw));
-      if (about.explain.length || about.full) {
-        add(block(about.explain.length ? heading(t('tray_where', 'Where it comes from')) : null, ...about.explain.map(note),
-          about.full ? el('div', { style: { marginTop: '10px' } }, button(about.full.button, 'fa-up-right-and-down-left-from-center', () => openFull(node.id), 'wide')) : null));
-      }
-      if (/^(table|shape|frame|text)$/.test(node.type)) editor.renderNode(body, node.id);
-      else add(more(t('tray_more', 'More settings'), (inside) => {
+      if (about.full) add(button(about.full.button, 'fa-up-right-and-down-left-from-center', () => openFull(node.id), 'wide'));
+      const gone = remove(current), own = /^(table|shape|frame|text)$/.test(node.type);
+      if (own) editor.renderNode(body, node.id);
+      if (!own || gone) add(more(t('tray_more', 'More settings'), (inside) => {
         if (advanced.length) inside.appendChild(fieldRows(node, about, advanced, redraw));
-        editor.renderNode(inside, node.id, { settings: true });
+        if (!own) editor.renderNode(inside, node.id, { settings: true });
+        if (gone) inside.appendChild(el('div', { class: 'fmde-tray-foot' }, gone));
       }));
-      const foot = el('div', { class: 'fmde-tray-foot' });
-      if (node.type === 'widget' && host.ask) foot.appendChild(button(t('tray_ask', 'Change it with the assistant'), 'fa-wand-magic-sparkles', () => host.ask({ node, title: about.title })));
-      const gone = remove(current);
-      if (gone) foot.appendChild(gone);
-      if (foot.childNodes.length) body.appendChild(foot);
-      return { title: about.title, icon: about.icon, body };
+      return { title: about.title, icon: about.icon, body, about: about.explain.join('\n') };
     }
 
     function listFields(node) {
@@ -562,7 +611,7 @@
       const before = scroll.querySelector('.fmde-tray-body:not(.fmde-tray-leaving)');
       drawn = key;
       head.textContent = '';
-      const title = el('div', { class: 'fmde-tray-title', text: made.title });
+      const title = el('div', { class: 'fmde-tray-title' }, el('span', { text: made.title }), tip(made.about));
       const x = el('button', { type: 'button', class: 'fmde-tray-x', title: t('tray_close', 'Close settings'), 'aria-label': t('tray_close', 'Close settings') }, fa('fa-xmark'));
       x.addEventListener('click', close);
       head.append(el('span', { class: 'fmde-tray-icon' }, fa(made.icon)), title, x);
@@ -599,7 +648,7 @@
       for (const row of rows) body.appendChild(el('tr', {}, ...columns.map((column) => el('td', { class: column.num ? 'num' : '', text: cell(row[column.key], column.type, column.key) }))));
       return el('div', { class: 'fmde-full-scrollx' }, el('table', {}, el('thead', {}, el('tr', {}, ...columns.map((column) => el('th', { class: column.num ? 'num' : '', text: column.label })))), body));
     }
-    const card = (title, words, ...children) => el('section', { class: 'fmde-full-card' }, el('h3', { text: title }), words ? note(words) : null, ...children.filter(Boolean));
+    const card = (title, words, ...children) => el('section', { class: 'fmde-full-card' }, el('h3', {}, el('span', { text: title }), tip(words)), ...children.filter(Boolean));
     const sourceWords = (source) => {
       if (!source) return t('full_no_source', 'Not connected in this template.');
       if (source.kind === 'published') return t('full_published', 'FirstMate’s live information, read as the person viewing.');
@@ -617,15 +666,14 @@
             const value = obj(sample.inputs)[key], rows = arr(value), source = obj(obj(node.props).inputs)[key] || input.source;
             const fields = Object.keys(obj(input.fields)).filter((field) => rows.some((row) => row && row[field] !== undefined && row[field] !== '' && row[field] !== 0));
             const columns = fields.map((field) => ({ key: field, label: columnWords(field), type: input.fields[field], num: /money|number/.test(input.fields[field]) }));
-            return el('div', { class: 'fmde-full-source' }, el('strong', { text: input.label }), note(`${sourceWords(source)} ${input.description || ''}`), el('div', { style: { maxWidth: '320px', margin: '8px 0' } }, sourcePicker(node, key, input, redraw)),
-              input.type === 'rows' ? table(columns, rows.slice(0, 8)) : value === undefined ? null : el('p', { class: 'fmde-tray-note', text: `${t('full_in_sample', 'In this sample:')} ${cell(value, input.type, key)}` }),
+            return el('div', { class: 'fmde-full-source' }, explained(editor.fieldRow(input.label, sourcePicker(node, key, input, redraw)), `${sourceWords(source)} ${input.description || ''}`),
+              input.type === 'rows' ? table(columns, rows.slice(0, 8)) : value === undefined ? null : editor.fieldRow(t('full_sample', 'In this sample'), el('span', { class: 'fmde-full-value', text: cell(value, input.type, key) })),
               rows.length > 8 ? note(fill(t('full_more_rows', 'and {count} more'), { count: rows.length - 8 })) : null);
           });
           out.push(card(t('full_data', 'What it reads'), t('full_data_note', 'The rows are this sample’s. A real document shows its own.'), ...parts));
         }
         if (name === 'price_book_lines' && host.priceBookLines) out.push(priceBookCard());
         if (name === 'settings') out.push(card(t('full_settings', 'Settings'), '', fieldRows(node, about, about.fields, redraw)));
-        if (name === 'calculation' && about.explain.length) out.push(card(t('full_calculation', 'How it is worked out'), '', el('ol', {}, ...about.explain.map((step) => el('li', { text: step })))));
         if (name === 'outputs' && Object.keys(about.outputs).length) {
           const given = samples.outputs(node, editor.plainConfig(node, obj(obj(node.props).config)));
           out.push(card(t('full_outputs', 'What it gives the rest of the document'), t('full_outputs_note', 'Other parts can use these.'), table([{ key: 'label', label: t('full_value', 'Value') }, { key: 'sample', label: t('full_sample', 'In this sample') }],
@@ -635,12 +683,40 @@
       return out;
     }
 
+    /** A line's quantity rule with the way to change it, in the price book, for every document that uses it. */
+    function ruleCell(line, reload) {
+      const box = el('div', { class: 'fmde-full-rule' }), words = el('span', { text: line.formula || t('full_by_hand', 'Entered by hand') });
+      const edit = button(t('full_edit_rule', 'Edit in price book'), 'fa-pen', () => {
+        const go = button(t('full_edit_rule_open', 'Open price book'), '', () => {
+          rest(true);
+          host.editPriceBookRule({ item_id: line.item_id, name: line.name }, () => { void reload().then(() => { const again = document.querySelector(`.fmde-full [data-rule-item="${line.item_id}"]`); if (again) again.focus(); }); });
+        });
+        go.classList.add('fmde-full-edit');
+        const cancel = button(t('full_edit_rule_cancel', 'Cancel'), '', () => rest(true));
+        cancel.classList.add('fmde-full-edit');
+        box.replaceChildren(el('strong', { role: 'alert', text: t('full_edit_rule_warning', 'Changes every proposal and materials list that uses this rule') }), el('span', { class: 'fmde-full-yesno' }, go, cancel));
+        go.focus();
+      });
+      edit.classList.add('fmde-full-edit');
+      edit.setAttribute('data-rule-item', line.item_id);
+      edit.setAttribute('aria-label', `${t('full_edit_rule', 'Edit in price book')}: ${line.name}`);
+      edit.title = t('full_edit_rule_warning', 'Changes every proposal and materials list that uses this rule');
+      const rest = (focus) => { box.replaceChildren(words, edit); if (focus) edit.focus(); };
+      rest(false);
+      return box;
+    }
+
     /** How the organization's own price book turns measurements into lines, with measurements to try. */
+    const priceBookAsked = { piece: '', measurements: {} };
     function priceBookCard() {
-      const part = card(t('full_price_book', 'How your price book makes the lines'), t('full_price_book_note', 'Try some measurements. Nothing is saved. The rules themselves are changed in the price book.'));
+      const part = card(t('full_price_book', 'How your price book makes the lines'), t('full_price_book_tip', 'Try some measurements. Nothing here is saved.'));
       const area = el('div', {});
       part.appendChild(area);
-      const asked = { piece: '', measurements: {} };
+      part.setAttribute('data-keep', 'price-book');
+      const asked = priceBookAsked;
+      // The assistant may have changed a rule: the results are read again when it answers.
+      const replied = () => { if (!part.isConnected) { root.removeEventListener('fm:agentic-flow:reply', replied); return; } if (!(area.contains(document.activeElement) && document.activeElement.tagName === 'INPUT')) void load(); };
+      root.addEventListener('fm:agentic-flow:reply', replied);
       async function load(first) {
         let answer;
         try { answer = await host.priceBookLines(asked); } catch (error) { area.textContent = ''; area.appendChild(note(text(error && error.message) || t('full_price_book_failed', 'The price book could not be read.'))); return; }
@@ -662,8 +738,13 @@
         area.append(chips, measures);
         if (answer.problem) area.appendChild(note(answer.problem));
         else {
-          area.appendChild(table([{ key: 'name', label: t('full_line', 'Line') }, { key: 'formula', label: t('full_formula', 'Quantity comes from') }, { key: 'quantity_words', label: t('full_quantity', 'Quantity'), num: true }, { key: 'unit_price_cents', label: t('full_price', 'Price'), num: true }, { key: 'amount_cents', label: t('full_amount', 'Amount'), num: true }],
-            arr(answer.lines).map((line) => Object.assign({}, line, { quantity_words: `${Number(line.quantity).toLocaleString(undefined, { maximumFractionDigits: 2 })} ${line.unit}` }))));
+          const lines = table([{ key: 'name', label: t('full_line', 'Line') }, { key: 'formula', label: t('full_formula', 'Quantity comes from') }, { key: 'quantity_words', label: t('full_quantity', 'Quantity'), num: true }, { key: 'unit_price_cents', label: t('full_price', 'Price'), num: true }, { key: 'amount_cents', label: t('full_amount', 'Amount'), num: true }],
+            arr(answer.lines).map((line) => Object.assign({}, line, { quantity_words: `${Number(line.quantity).toLocaleString(undefined, { maximumFractionDigits: 2 })} ${line.unit}` })));
+          if (answer.can_edit && host.editPriceBookRule) arr(answer.lines).forEach((line, at) => {
+            const spot = lines.querySelectorAll('tbody tr')[at];
+            if (spot && line.item_id) spot.children[1].replaceChildren(ruleCell(line, () => load()));
+          });
+          area.appendChild(lines);
           area.appendChild(el('div', { class: 'fmde-full-total' }, el('span', { text: t('full_total', 'Total') }), el('span', { text: money(answer.total_cents) })));
         }
         if (active) { const at = area.querySelector(`[data-measure="${active}"]`); if (at) at.focus(); }
@@ -678,7 +759,9 @@
       const node = nodeOf(full.id);
       if (!node) { closeFull(); return; }
       const about = facts(node), tops = [full.left.scrollTop, full.right.scrollTop];
-      full.title.textContent = text(obj(about.full).title) || about.title;
+      full.title.replaceChildren(el('span', { text: text(obj(about.full).title) || about.title }));
+      const steps = tip(about.explain.join('\n'));
+      if (steps) full.title.appendChild(steps);
       const page = el('div', { class: 'fmde-full-page' }), sample = samplePart(node, about, () => { redrawPage(); refreshRight(); });
       const redrawPage = async () => {
         const width = Math.max(300, Math.min(560, Number(obj(node.frame).w) || 540)) + 28, scale = Math.min(1.35, Math.max(0.5, (full ? full.left.clientWidth - 42 : 560) / (width * 96 / 72)));
@@ -789,5 +872,5 @@
     };
   }
 
-  return { create, styles };
+  return { create, styles, tip, tipHtml };
 });

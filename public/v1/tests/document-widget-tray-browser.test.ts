@@ -63,9 +63,10 @@ async function open(definition: unknown, run: (page: Page, shot: (name: string) 
     w.__drawn = [];
     w.DocumentsAPI = {
       catalog: { get: async () => catalog }, themes: { list: async () => ({ themes: [] }) }, tags: { list: async () => ({ tags: [] }) }, folders: { list: async () => ({ folders: [] }) },
-      widgets: { list: async () => ({ widgets, organization: { name: "Sample Roofing", logo_url: "" } }), previews: async (_: string, items: any[]) => { w.__drawn.push(...items.map((item) => item.key)); return w.__draw(copy(items)); }, priceBookLines: async () => ({ piece: "roof_replacement", pieces: [{ id: "roof_replacement", title: "Roof replacement" }], measurements: [{ key: "eavesLf", label: "Eaves", unit: "ft", value: 140 }], lines: [{ name: "Drip edge", formula: "eaves × 1.05", quantity: 147, unit: "ft", unit_price_cents: 250, amount_cents: 36750 }], total_cents: 36750 }) },
+      widgets: { list: async () => ({ widgets, organization: { name: "Sample Roofing", logo_url: "" } }), previews: async (_: string, items: any[]) => { w.__drawn.push(...items.map((item) => item.key)); return w.__draw(copy(items)); }, priceBookLines: async () => ({ piece: "roof_replacement", pieces: [{ id: "roof_replacement", title: "Roof replacement" }], measurements: [{ key: "eavesLf", label: "Eaves", unit: "ft", value: 140 }], can_edit: w.__canEdit !== false, lines: [{ item_id: "item_drip", name: "Drip edge", formula: w.__rule || "eaves × 1.05", quantity: 147, unit: "ft", unit_price_cents: 250, amount_cents: 36750 }], total_cents: 36750 }) },
       templates: { editing: async () => editing(), saveDraft: async (_: string, __: string, body: any) => { server.saves.push(copy(body)); server.definition = copy(body.definition); server.template.revision += 1; return editing(); } }
     };
+    w.FirstMatePricebook = { open: (options: any) => { w.__opened = options; }, flush: async () => { w.__rule = "eaves × 1.1"; } };
     w.handle = w.FirstMateTemplateEditor.mountEditor(document.querySelector("#host"), { orgId: "org_1", templateId: "tpl_1" });
   }, [definition, catalog, widgets]);
   await page.locator(".fmdoc-page").first().waitFor({ timeout: 20000 });
@@ -106,8 +107,23 @@ test("the tray opens on an item, changes in place and stays until it is closed",
       await item.scrollIntoViewIfNeeded(); await item.click(); await page.waitForTimeout(400);
       console.log(name, await trayTitle(page), await pageLeft(page) - left);
       await shot(`5-${name}`);
+      // Short labels only: no explanation, nothing about the assistant, Remove with the other seldom used ones.
+      const tray = page.locator(".fmde-tray:visible .fmde-tray-body").last();
+      assert.equal(await tray.locator("p:visible, ol, .fmde-tray-btn:visible:has-text(\"assistant\")").count(), 0, `${name}: no paragraphs`);
+      assert.equal(await tray.getByText("Where it comes from").count(), 0);
+      const remove = tray.locator(".fmde-tray-btn.danger");
+      assert.equal(await remove.count() ? await remove.isVisible() : false, false, `${name}: Remove is put away`);
       if (process.env.TRAY_LOG && name === "signature") console.log(await page.locator(".fmde-tray-look-pic").first().innerHTML());
     }
+    assert.equal(await trayTitle(page).then((words) => /pay now/i.test(words)), false);
+    // What an info button says, by keyboard and by tap.
+    const info = page.locator(".fmde-tray:visible .fmde-tray-sample .fmde-tip").last(), card = page.locator(".fmde-tipcard");
+    await page.locator(".fmde-tray-x").last().focus(); for (let at = 0; at < 4 && !(await info.evaluate((el) => el === document.activeElement)); at++) await page.keyboard.press("Tab");
+    assert.ok(await info.evaluate((el) => el === document.activeElement), "reached with Tab");
+    assert.match(await card.innerText(), /Only changes what you see/);
+    await page.keyboard.press("Escape"); assert.equal(await card.count(), 0); assert.ok(await page.locator(".fmde-tray").isVisible(), "Escape closed the words, not the tray");
+    await info.dispatchEvent("click"); assert.equal(await card.count(), 1, "a tap opens it");
+    await info.dispatchEvent("click"); assert.equal(await card.count(), 0, "and closes it");
     const title = await trayTitle(page);
     await page.locator(".fmde-canvas").locator(".fmdoc-text:visible").first().click(); await page.waitForTimeout(200);
     assert.equal(await trayTitle(page), title, "words leave it as it is");
@@ -166,7 +182,21 @@ test("a library widget: samples, looks and the full view", async () => {
     assert.equal(swatch, brand);
     await page.locator("[data-tray-look]").nth(1).click(); await page.waitForTimeout(900); await shot("w4-look");
     const open = page.locator(".fmde-tray .fmde-tray-btn.wide").first();
-    if (await open.count()) { await open.click(); await page.waitForTimeout(1200); await shot("w5-full"); await page.locator(".fmde-full-back").click(); await page.waitForTimeout(300); await shot("w6-back"); }
+    if (await open.count()) { await open.click(); await page.waitForTimeout(1200); await shot("w5-full");
+      assert.equal(await page.locator(".fmde-full ol, .fmde-full p:visible").count(), 0, "no paragraphs in the full view");
+      // A rule is changed in the price book: what that means is said first, and the new result shows on the way back.
+      await page.locator("[data-rule-item]").click();
+      assert.match(await page.locator(".fmde-full-rule").innerText(), /every proposal and materials list/);
+      await shot("w5-rule"); assert.equal(await page.evaluate(() => !!(window as any).__opened), false, "not opened yet");
+      await page.locator(".fmde-full-rule button", { hasText: "Open price book" }).click();
+      assert.deepEqual(await page.evaluate(() => [(window as any).__opened.itemId, (window as any).__opened.quantityRule]), ["item_drip", true]);
+      await page.evaluate(() => (window as any).__opened.onClose()); await page.waitForTimeout(400);
+      assert.match(await page.locator(".fmde-full-rule").innerText(), /eaves × 1.1/); assert.ok(await page.locator(".fmde-full").isVisible(), "the full view stayed");
+      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-rule-item")), "item_drip");
+      // The assistant changed it, for someone who may not: the rule shows, the button does not.
+      await page.evaluate(() => { (window as any).__rule = "eaves × 1.2"; (window as any).__canEdit = false; window.dispatchEvent(new CustomEvent("fm:agentic-flow:reply")); }); await page.waitForTimeout(400);
+      assert.ok(await page.getByText("eaves × 1.2").isVisible()); assert.equal(await page.locator("[data-rule-item]").count(), 0);
+      await page.locator(".fmde-full-back").click(); await page.waitForTimeout(300); await shot("w6-back"); }
   });
 });
 
