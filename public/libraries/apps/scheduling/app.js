@@ -188,6 +188,8 @@
   // good data stays on screen with a "Couldn't refresh" notice.
   let scheduleLoadError = '';
   let scheduleRefreshFailedAt = 0;
+  let quietRefreshTries = 0;
+  let quietRefreshTimer = null;
   // "View only" explains a permission, it is not an error: neutral info toast.
   const VIEW_ONLY_TOAST = { tone:'info' };
   const eventRangeSaveVersions = new Map();
@@ -12777,6 +12779,25 @@
     if (/timed out/i.test(text)) return (globalThis.PlatformLanguage?.text("scheduling","m_schedule_load_slow","The server is taking too long to respond.") ?? "The server is taking too long to respond.");
     return (globalThis.PlatformLanguage?.text("scheduling","m_schedule_load_failed","The server could not return the schedule.") ?? "The server could not return the schedule.");
   }
+  /* A refresh that fails at once is usually a server restarting, which lasts
+   * seconds: it is tried again quietly, and the notice shows only when the
+   * tries run out. Offline, a server that never answers, or a notice already
+   * on screen says so straight away. */
+  const QUIET_REFRESH_TRIES_MS = [3000, 8000, 15000];
+  function noteRefreshOutcome(error){
+    clearTimeout(quietRefreshTimer);
+    if (!error) {
+      quietRefreshTries = 0;
+      scheduleRefreshFailedAt = 0;
+      return;
+    }
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    if (scheduleRefreshFailedAt || offline || /timed out/i.test(clean(error.message)) || quietRefreshTries >= QUIET_REFRESH_TRIES_MS.length) {
+      scheduleRefreshFailedAt = Date.now();
+      return;
+    }
+    quietRefreshTimer = setTimeout(() => backgroundScheduleLoad({ whenIdle:true }), QUIET_REFRESH_TRIES_MS[quietRefreshTries++]);
+  }
   function scheduleLoadNoticeHtml(){
     const retry = `<button type="button" class="dash-load-retry" data-schedule-retry ${loading ? 'disabled aria-busy="true"' : ''}>${loading ? `<i class="fas fa-spinner fa-spin" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_retrying","Retrying…") ?? "Retrying…")}` : (globalThis.PlatformLanguage?.htmlText("scheduling","m_retry","Retry") ?? "Retry")}</button>`;
     if (!dataLoaded && scheduleLoadError) {
@@ -13127,7 +13148,7 @@
       }
       if (projectsResult.ok) projects = projectsResult.value;
       scheduleLoadError = '';
-      scheduleRefreshFailedAt = scheduleSourceFailure ? Date.now() : 0;
+      noteRefreshOutcome(scheduleSourceFailure);
       const workforceConfiguration = loadedWorkforceConfiguration?.configuration || loadedWorkforceConfiguration || loadedWorkforce?.configuration || {};
       workforceTerminology = workforceConfiguration?.terminology || workforceTerminology;
       workforceGroupKinds = Array.isArray(workforceConfiguration?.resource_group_kinds)
@@ -13161,12 +13182,12 @@
       }
       applyScheduleFocus();
       loadedScheduleKey = scheduleDataKey();
-      lastLoadFailedAt = scheduleRefreshFailedAt ? Date.now() : 0;
-      if (!scheduleRefreshFailedAt) lastDataRefreshAt = Date.now();
+      lastLoadFailedAt = scheduleSourceFailure ? Date.now() : 0;
+      if (!scheduleSourceFailure) lastDataRefreshAt = Date.now();
     } catch (error) {
       lastLoadFailedAt = Date.now();
       if (!dataLoaded) scheduleLoadError = scheduleLoadErrorMessage(error);
-      else scheduleRefreshFailedAt = Date.now();
+      else noteRefreshOutcome(error);
       // The error state / "Couldn't refresh" notice on screen reports it.
       console.warn('Scheduling load failed', error);
     } finally {
