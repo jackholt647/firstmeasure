@@ -3700,8 +3700,8 @@
   // The assistant docked beside an app (or in a window's tab) is narrow. The large view is a modal over the page: this
   // same conversation on the left (the drawer itself moves in, so the draft, a turn in progress and voice carry on) and
   // what the assistant built on the right: a workflow's editor (a `preview` render from flows_save_draft, saved into the
-  // person's test draft), or any panel (a form's preview, a chart). The X and the dock button both put the conversation
-  // back where it was. A preview card in the chat, a panel's expand button and the Full Screen pill beside the tab's
+  // person's test draft), or any panel (a form's preview, a chart). The X puts the conversation back where it
+  // was; the page's own assistant is in a window there, with its controls (buildLarge, GP-678). A preview card in the chat, a panel's expand button and the Full Screen pill beside the tab's
   // suggested questions open it. (`large` is declared at the top of createAssistant.)
   const largeText = (key, fallback) => globalThis.PlatformLanguage?.text?.('platform-assistant', key, fallback) ?? fallback;
   const largeHtml = (key, fallback) => esc(largeText(key, fallback));
