@@ -20,7 +20,7 @@ const list = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
 const text = (value: unknown) => String(value ?? "").trim();
 
 export type SampleChoice = { sample?: string; controls?: JsonObject };
-type BuiltinPreviews = { sample(ref: string, choice?: SampleChoice): { data: unknown } | null; scope(definition: JsonObject, org?: JsonObject): JsonObject };
+type BuiltinPreviews = { sample(ref: string, choice?: SampleChoice): { data: unknown } | null; scope(definition: JsonObject, org?: JsonObject): JsonObject; countRows(rows: unknown[], count: number): unknown[] };
 let builtins: BuiltinPreviews | null = null;
 /** A browser library's file, from a source file (public/v1/documents/widgets) or the built server's copy of it, one
  *  folder deeper (public/v1/dist/documents/widgets). */
@@ -36,7 +36,7 @@ export function builtinPreviews() {
 
 /** A widget drawn with one of its samples. */
 export async function previewWidget(definition: DocumentWidgetDefinition, choice: SampleChoice, settings: JsonObject = {}, inputs: JsonObject = {}) {
-  const picked = sampleInputs(definition, text(choice.sample), obj(choice.controls));
+  const picked = sampleInputs(definition, text(choice.sample), obj(choice.controls), builtinPreviews().countRows);
   return { sample: picked.sample, ...await runWidget(definition, { inputs: { ...picked.inputs, ...inputs }, settings: { ...picked.settings, ...settings } }) };
 }
 
@@ -119,11 +119,11 @@ export async function sampleWidgetData(orgId: string, definition: JsonObject, ch
 const PIECES = [["roof_replacement", "Roof replacement"], ["gutters", "Gutters"], ["siding_replacement", "Siding"]] as const;
 /** An ordinary house, to see the price book work before there is a job. */
 const HOUSE: Record<string, Array<[string, string, number, string]>> = {
-  roof_replacement: [["pitch4to6Squares", "Roof area, 4 to 6 pitch", 24, "sq"], ["pitch6to8Squares", "Roof area, 6 to 8 pitch", 4, "sq"], ["wastePercent", "Waste", 12, "%"], ["eavesLf", "Eaves", 140, "ft"], ["rakesLf", "Rakes", 90, "ft"], ["ridgesLf", "Ridges", 46, "ft"], ["hipsLf", "Hips", 20, "ft"], ["valleysLf", "Valleys", 32, "ft"]],
+  roof_replacement: [["pitch4to6Squares", "Roof area, 4 to 6 pitch", 24, "sq"], ["pitch6to8Squares", "Roof area, 6 to 8 pitch", 4, "sq"], ["wastePercent", "Waste", 12, "%"], ["eavesLf", "Eaves", 140, "ft"], ["rakesLf", "Rakes", 90, "ft"], ["ridgesLf", "Ridges", 46, "ft"], ["hipsLf", "Hips", 20, "ft"], ["valleyLf", "Valleys", 32, "ft"]],
   gutters: [["gutterLf", "Gutters", 180, "ft"], ["downspoutLf", "Downspouts", 60, "ft"]],
   siding_replacement: [["wallNetArea", "Wall area", 2140, "sq ft"], ["wallTerminationsLf", "Trim", 380, "ft"]]
 };
-const MEASURE_WORDS: Record<string, string> = { eavesLf: "eaves", rakesLf: "rakes", ridgesLf: "ridges", hipsLf: "hips", valleysLf: "valleys", shingleSquares: "shingled area", roofSquares: "roof area", flatRoofSquares: "flat roof area", stepFlashingLf: "step flashing", headwallFlashingLf: "headwall flashing", gutterLf: "gutters", downspoutLf: "downspouts", wallNetArea: "wall area", wallTerminationsLf: "wall trim" };
+const MEASURE_WORDS: Record<string, string> = { eavesLf: "eaves", rakesLf: "rakes", ridgesLf: "ridges", hipsLf: "hips", valleyLf: "valleys", valleysLf: "valleys", shingleSquares: "shingled area", roofSquares: "roof area", flatRoofSquares: "flat roof area", stepFlashingLf: "step flashing", headwallFlashingLf: "headwall flashing", gutterLf: "gutters", downspoutLf: "downspouts", wallNetArea: "wall area", wallTerminationsLf: "wall trim" };
 const measureWords = (name: string) => MEASURE_WORDS[name] || name.replace(/Lf$|Squares$/, "").replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase();
 
 /** How the organization's price book turns measurements into priced lines: the "price_book_lines" part of a full view. */
@@ -143,7 +143,7 @@ export async function priceBookLines(orgId: string, input: { piece?: string; mea
     const item = items.find((entry) => text(entry.id) === text(obj(row.pricebook_ref).item_id)) || {};
     const formula = obj(Object.keys(obj(row.formula_config)).length ? row.formula_config : item.formulaConfig);
     const words = list(formula.tokens).map(obj).map((token) => text(token.type) === "measurement" ? measureWords(text(token.value)) : text(token.value).replace("*", "×").replace("/", "÷")).join(" ");
-    return { name: text(row.display_name || row.name), formula: words ? `${words}${formula.includeWaste ? " + waste" : ""}` : "", quantity: Number(String(row.quantity).replace(/,/g, "")) || 0, unit: text(row.unit), unit_price_cents: Math.round((Number(row.unit_price) || 0) * 100), amount_cents: scopeItemPriceResult(row).amount_cents };
+    return { item_id: text(item.id), name: text(row.display_name || row.name), formula: words ? `${words}${formula.includeWaste ? " + waste" : ""}` : "", quantity: Number(String(row.quantity).replace(/,/g, "")) || 0, unit: text(row.unit), unit_price_cents: Math.round((Number(row.unit_price) || 0) * 100), amount_cents: scopeItemPriceResult(row).amount_cents };
   });
   return { piece, pieces, measurements, lines, total_cents: lines.reduce((sum, row) => sum + row.amount_cents, 0) };
 }

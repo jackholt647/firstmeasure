@@ -14,6 +14,8 @@
  *   options.onDockChange         Called with true/false when the person opens or folds the dock.
  *   handle.dock.isOpen(), handle.dock.setOpen(open)
  *                                The mounted price book's dock, for a host that opens and folds it from elsewhere.
+ *   options.itemId               open(): the item to show. With options.quantityRule its details start with how its
+ *                                quantity is worked out, to change here; api.flush() answers when what was typed is saved.
  *   options.onActiveItemChange   Called with { id, name, category, view: 'item'|'settings' } (or null) whenever the
  *                                open item or the settings pane changes.
  *   api.activeItem()             The same summary for the open item, or null.
@@ -274,6 +276,7 @@
     .pb-delete[disabled]{opacity:.45;cursor:default}
     .pb-formula-builder{display:flex;flex-direction:column;gap:10px}
     .pb-formula-summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:14px;background:#f8fafc;border:1px solid rgba(15,23,42,.08)}
+    .pb-formula-unfinished{display:none;color:#b42318}.pb-formula-builder.unfinished .pb-formula-unfinished{display:inline}
     .pb-formula-summary strong{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#667085}
     .pb-formula-human{font-size:13px;font-weight:900;color:#101828;line-height:1.4;flex:1}
     .pb-waste-toggle{display:inline-flex;align-items:center;gap:8px;font-size:11px;font-weight:1000;color:#475467;white-space:nowrap}
@@ -1475,10 +1478,21 @@
     }
   }
 
+  /** Saves what is waiting now; answers when it is saved. */
+  function flush(){
+    if (remoteSaveTimer) {
+      clearTimeout(remoteSaveTimer);
+      remoteSaveTimer = null;
+      remoteSaveChain = remoteSaveChain.then(() => saveBranchPricebook()).catch(() => null);
+    }
+    return remoteSaveChain;
+  }
+
   function scheduleBranchPricebookSave(){
     if (suppressRemoteSave) return;
     clearTimeout(remoteSaveTimer);
     remoteSaveTimer = setTimeout(() => {
+      remoteSaveTimer = null;
       remoteSaveChain = remoteSaveChain.then(() => saveBranchPricebook()).catch(() => null);
     }, 500);
   }
@@ -2972,13 +2986,69 @@
     `;
   }
 
+  // The rule being edited: an unfinished one ("eaves +") stays here and is saved only once it can be worked out.
+  let ruleDraft = null;
+  const ruleTokens = (item) => {
+    const raw = objectValue(item.formula_config || item.formulaConfig).tokens;
+    return Array.isArray(raw) ? raw.map((token) => ({ type:String(token.type || ''), value:String(token.value ?? '') })).filter((token) => token.type) : [];
+  };
+  const ruleFor = (item) => {
+    if (ruleDraft?.id !== item.id) ruleDraft = { id:item.id, tokens:ruleTokens(item), includeWaste:!!objectValue(item.formula_config || item.formulaConfig).includeWaste };
+    return ruleDraft;
+  };
+  /** Operands and operators alternate and the parentheses balance: what the server accepts. */
+  function ruleFinished(tokens){
+    let depth = 0, operand = false;
+    for (const token of tokens) {
+      if (token.type === 'paren') {
+        if (token.value === '(') { if (operand) return false; depth += 1; } else if (!operand || --depth < 0) return false;
+      } else if (token.type === 'operator') { if (!operand) return false; operand = false; }
+      else { if (operand || token.value === '' || (token.type === 'number' && !Number.isFinite(Number(token.value)))) return false; operand = true; }
+    }
+    return operand && depth === 0;
+  }
+  function bindFormulaBuilder(main, item){
+    const box = main.querySelector('.pb-formula-builder');
+    if (!box) return;
+    const rule = ruleFor(item);
+    const changed = (redraw = true) => {
+      if (ruleFinished(rule.tokens)) {
+        const config = { tokens:rule.tokens.map((token) => ({ ...token })), includeWaste:rule.includeWaste };
+        const metadata = { ...objectValue(item.metadata), measurement_keys:[...new Set(config.tokens.filter((token) => token.type === 'measurement').map((token) => token.value))] };
+        delete metadata.quantity;
+        state.items = state.items.map((entry) => entry.id === item.id ? normalizeItem({ ...entry, formulaConfig:config, formula_config:config, metadata, updated_at:new Date().toISOString() }, 0) : entry);
+        notify();
+      }
+      if (redraw) render(); else box.classList.toggle('unfinished', !ruleFinished(rule.tokens));
+    };
+    box.querySelector('#pbIncludeWaste')?.addEventListener('change', (event) => { rule.includeWaste = event.target.checked; changed(false); });
+    box.querySelectorAll('[data-token-field]').forEach((field) => field.addEventListener('change', () => { rule.tokens[Number(field.closest('[data-token-index]').dataset.tokenIndex)].value = field.value; changed(false); }));
+    box.querySelectorAll('[data-token-remove]').forEach((button) => button.addEventListener('click', () => { rule.tokens.splice(Number(button.dataset.tokenRemove), 1); changed(); }));
+    box.querySelectorAll('[data-token-add]').forEach((button) => button.addEventListener('click', () => {
+      const kind = button.dataset.tokenAdd, last = rule.tokens[rule.tokens.length - 1];
+      const afterValue = !!last && (last.type === 'paren' ? last.value === ')' : last.type !== 'operator');
+      // A value after a value needs something between them: a plus, until another sign is chosen.
+      const join = () => { if (afterValue) rule.tokens.push({ type:'operator', value:'+' }); };
+      if (kind === 'operator') rule.tokens.push({ type:'operator', value:'*' });
+      else if (kind === 'paren') {
+        const open = rule.tokens.reduce((depth, token) => depth + (token.type !== 'paren' ? 0 : token.value === '(' ? 1 : -1), 0) > 0;
+        if (open && afterValue) rule.tokens.push({ type:'paren', value:')' }); else { join(); rule.tokens.push({ type:'paren', value:'(' }); }
+      } else {
+        join();
+        rule.tokens.push(kind === 'measurement' ? { type:'measurement', value:MEASUREMENT_FIELDS[0].key } : kind === 'custom_field' ? { type:'custom_field', value:customFormulaFields()[0]?.key || '' } : { type:'number', value:'1' });
+      }
+      changed();
+      (activeRoot || document).querySelector('.pb-formula-row [data-token-index]:last-child [data-token-field]')?.focus();
+    }));
+  }
+
   function renderFormulaBuilder(item){
-    const formulaConfig = inferFormulaConfig(item);
+    const formulaConfig = ruleFor(item);
     return `
-      <div class="pb-formula-builder">
+      <div class="pb-formula-builder${ruleFinished(formulaConfig.tokens) ? '' : ' unfinished'}">
         <div class="pb-formula-summary">
-          <strong>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_f10e6b2e02d839","Formula") ?? "Formula")}</strong>
-          <div class="pb-formula-human">$${String(Number(item.unitPrice || 0).toFixed(2))} x (${String(escapeHtml(formulaToHumanText(formulaConfig)))})</div>
+          <strong>${(globalThis.PlatformLanguage?.htmlText("pricebook","pb_rule_quantity","Quantity") ?? "Quantity")}</strong>
+          <div class="pb-formula-human"><span class="pb-formula-unfinished">${(globalThis.PlatformLanguage?.htmlText("pricebook","pb_rule_unfinished","Finish the formula to save it") ?? "Finish the formula to save it")}</span></div>
           <label class="pb-waste-toggle">
             <input type="checkbox" id="pbIncludeWaste"${String(formulaConfig.includeWaste ? ' checked' : '')}>
             <span class="pb-waste-pill"></span>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_ac64f3ef9d48b8","\n            Waste\n          ") ?? "\n            Waste\n          ")}</label>
@@ -2989,6 +3059,7 @@
               return `
                 <div class="pb-token measurement" data-token-index="${index}">
                   <select data-token-field="value">
+                    ${MEASUREMENT_FIELDS.some((field) => field.key === token.value) ? '' : `<option value="${escapeHtml(token.value)}" selected>${escapeHtml(displayLabel(token.value.replace(/Lf$|Ea$/, '').replace(/([a-z0-9])([A-Z])/g, '$1_$2')))}</option>`}
                     ${MEASUREMENT_FIELDS.map((field) => `<option value="${field.key}"${field.key === token.value ? ' selected' : ''}>${escapeHtml(field.label)}</option>`).join('')}
                   </select>
                   <button type="button" class="pb-token-remove" data-token-remove="${index}"><i class="fas fa-times"></i></button>
@@ -3071,6 +3142,7 @@
     ].filter(Boolean);
     return `
       <div class="pb-details">
+        ${activeOptions?.quantityRule ? `<section class="pb-section">${renderFormulaBuilder(item)}</section>` : ''}
         <section class="pb-section">
           <div class="pb-section-head"><i class="fas fa-box"></i><div><h3>${T('pb_section_item','Item')}</h3></div></div>
           <div class="pb-row pb-row-identity">
@@ -3495,6 +3567,7 @@
       return;
     }
 
+    bindFormulaBuilder(main, activeItem);
     main.querySelector('#pbName')?.addEventListener('input', (e) => patchItemInput(activeItem.id, { name: e.target.value }));
     main.querySelector('#pbName')?.addEventListener('change', () => announceActiveItem());
     main.querySelector('#pbType')?.addEventListener('change', (e) => patchItemInput(activeItem.id, { type:e.target.value }));
@@ -3546,8 +3619,20 @@
       onClose: () => close()
     }) || overlayModalHandle;
     overlayModalHandle?.bringToFront?.();
-    Promise.all([loadState(), loadPricebookSettings(), root.FirstMateCustomFields?.load?.().catch(() => null)]).then(() => {
+    ruleDraft = null;
+    const showItem = () => {
+      const item = options.itemId ? getItem(options.itemId) : null;
+      if (!item) return;
+      activeItemId = item.id;
+      activeView = 'item';
+      activeEditorTab = 'details';
+      expandedCategories = { ...expandedCategories, [item.category]: true };
+    };
+    // One item asked for by name is shown as it is saved now (someone else may have changed it since).
+    Promise.all([options.itemId ? flush().then(() => loadState(true)) : loadState(), loadPricebookSettings(), root.FirstMateCustomFields?.load?.().catch(() => null)]).then(() => {
+      showItem();
       render();
+      if (options.itemId) activeRoot?.querySelector('.pb-item.active')?.scrollIntoView({ block:'nearest' });
     });
   }
 
@@ -3650,6 +3735,7 @@
     formulaFields: () => clone([...MEASUREMENT_FIELDS, ...customFormulaFields()]),
     formulaToHumanText,
     loadState,
+    flush,
     // Display labels for a category or manufacturer id ("accessories" -> "Accessories"); an unknown id comes back as is.
     categoryLabel: getCategoryLabel,
     manufacturerLabel: getBrandLabel,

@@ -87,8 +87,21 @@ export function expressionPaths(expr: string): string[] | null {
 }
 
 /** What is wrong with a definition before it is run; one sentence each. */
-export function widgetDefinitionProblems(definition: DocumentWidgetDefinition): string[] {
+/** The tray and the full view never explain in prose: a short label, and at most one short sentence behind an info button. */
+const TRAY_WORDS = { label: 40, help: 110, step: 140, steps: 4 };
+function wordyProblems(definition: DocumentWidgetDefinition): string[] {
   const problems: string[] = [];
+  const fits = (what: string, words: string | undefined, most: number) => { if ((words || "").length > most || /\n/.test(words || "")) problems.push(`${what} is too long: ${most} characters at most, on one line. A tray has short labels, never an explanation.`); };
+  for (const field of definition.settings) { fits(`The label of setting ${field.key}`, field.label, TRAY_WORDS.label); fits(`The help of setting ${field.key}`, field.help, TRAY_WORDS.help); }
+  for (const [name, input] of Object.entries(definition.inputs)) { fits(`The label of input ${name}`, input.label, TRAY_WORDS.label); fits(`The description of input ${name}`, input.description, TRAY_WORDS.help); }
+  if (definition.explain.length > TRAY_WORDS.steps) problems.push(`explain has ${definition.explain.length} steps: ${TRAY_WORDS.steps} at most.`);
+  for (const step of definition.explain) fits("A step of explain", step, TRAY_WORDS.step);
+  if (definition.full_view?.sections.every((section) => section === "calculation")) problems.push("A full view needs something to see or change: data, price_book_lines, settings or outputs.");
+  return problems;
+}
+
+export function widgetDefinitionProblems(definition: DocumentWidgetDefinition): string[] {
+  const problems: string[] = wordyProblems(definition);
   if (!definition.settings.length) problems.push("It has no settings. Every widget offers something a person can change in its tray.");
   const settings = new Map(definition.settings.map((field) => [field.key, field]));
   if (settings.size !== definition.settings.length) problems.push("Two settings have the same key.");
@@ -143,14 +156,14 @@ export function widgetSettings(definition: DocumentWidgetDefinition, ...layers: 
 }
 
 /** A sample's inputs with the preview controls applied: rows repeated or trimmed to the count asked for. */
-export function sampleInputs(definition: DocumentWidgetDefinition, sampleId?: string, controls: JsonObject = {}): { sample: string; inputs: JsonObject; settings: JsonObject } {
+export function sampleInputs(definition: DocumentWidgetDefinition, sampleId?: string, controls: JsonObject = {}, countRows?: (rows: unknown[], count: number) => unknown[]): { sample: string; inputs: JsonObject; settings: JsonObject } {
   const sample = definition.samples.find((entry) => entry.id === sampleId) || definition.samples[0]!;
   const inputs: JsonObject = JSON.parse(JSON.stringify(sample.inputs));
   for (const control of definition.preview) {
     const asked = Number(controls[control.key]), rows = inputs[control.input];
     if (!Number.isFinite(asked) || controls[control.key] === null || !Array.isArray(rows) || !rows.length) continue;
     const count = Math.max(control.min, Math.min(control.max, Math.round(asked)));
-    inputs[control.input] = Array.from({ length: count }, (_, index) => {
+    inputs[control.input] = countRows ? countRows(rows, count) : Array.from({ length: count }, (_, index) => {
       const row = rows[index % rows.length];
       return index < rows.length || !row || typeof row !== "object" ? row : { ...row, ...((row as JsonObject).id ? { id: `${String((row as JsonObject).id)}_${index + 1}` } : {}) };
     });

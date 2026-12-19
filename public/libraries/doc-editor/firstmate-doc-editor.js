@@ -1581,30 +1581,33 @@
   const EDITOR_CSS_OPEN = "\n/* ---------- open shell: the document and its controls float ---------- */\n" +
     ".fmde-shell-open{--fmde-open-gap:12px;--fmde-open-card:var(--fm-surface,var(--fmde-panel));--fmde-open-line:var(--fm-border,var(--fmde-border));--fmde-open-shadow:0 1px 2px rgba(16,24,40,.06),0 6px 20px rgba(16,24,40,.08);min-height:0;background:transparent;gap:var(--fmde-open-gap);overflow:visible}\n" +
     ".fmde-open-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;flex:0 0 auto;min-width:0;position:relative;z-index:31}\n" +
-    ".fmde-open-lead{flex:1 0 auto;min-width:0;max-width:calc(100% - 430px)}.fmde-open-lead:empty{display:none}\n" +
+    ".fmde-open-lead{flex:1 0 auto;min-width:0;max-width:calc(100% - 560px)}.fmde-open-lead:empty{display:none}\n" +
     ".fmde-shell-open .fmde-menubar,.fmde-shell-open .fmde-tucked,.fmde-shell-open .fmde-toolbar>.fmde-tb-spacer,.fmde-shell-open .fmde-side-expand,.fmde-shell-open .fmde-insp-collapse{display:none!important}\n" +
     ".fmde-shell-open .fmde-toolbar,.fmde-shell-open.fmde-mode-doc .fmde-toolbar{container-type:normal;flex:0 1 auto;width:auto;min-width:0;max-width:100%;height:44px;margin-left:auto;padding:0 6px;gap:0;border:1px solid var(--fmde-open-line);border-radius:14px;background:var(--fmde-open-card);box-shadow:var(--fmde-open-shadow);overflow-x:auto;overflow-y:hidden;scrollbar-width:none}\n" +
     ".fmde-shell-open .fmde-toolbar::-webkit-scrollbar{display:none}\n" +
     ".fmde-shell-open .fmde-toolbar>.fmde-tb-group{flex:0 0 auto;padding:0 5px;margin:0;border:0}\n" +
     ".fmde-shell-open .fmde-toolbar>.fmde-tb-group+.fmde-tb-group{border-left:1px solid var(--fmde-open-line)}\n" +
     ".fmde-shell-open .fmde-toolbar>.fmde-tb-group:first-child{padding-left:0}.fmde-shell-open .fmde-toolbar>.fmde-tb-group:last-child{padding-right:0}\n" +
-    ".fmde-shell-open .fmde-editor-zoom .fmde-btn:not(.fmde-zoom-label){display:none}\n" +
+    ".fmde-shell-open .fmde-editor-zoom .fmde-btn:not(.fmde-zoom-label){width:30px;height:32px;justify-content:center;border-radius:10px;font-size:12px}.fmde-shell-open .fmde-zoom-label{min-width:50px!important;justify-content:center;font-variant-numeric:tabular-nums}\n" +
+    ".fmde-open-trail{display:flex;align-items:center;gap:6px}.fmde-shell-open .fmde-toolbar.fmde-has-trail{padding-right:4px}.fmde-shell-open .fmde-toolbar.fmde-has-trail>.fmde-tb-group.fmde-open-panel{padding-right:5px}.fmde-open-panel[hidden]{display:none!important}\n" +
+    ".fmde-gliding .fmde-body{overflow-x:clip}.fmde-gliding .fmde-canvas{scrollbar-color:transparent transparent}.fmde-glide-floor{position:absolute;left:0;width:1px;height:1px;pointer-events:none}\n" +
+    ".fmde-shell-open.fmde-mode-doc [data-fmde-doc-placeholder]:not(:hover,:focus-within){outline-color:transparent}\n" +
     ".fmde-shell-open .fmde-fontselect{max-width:116px}.fmde-shell-open .fmde-fontselect span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n" +
     ".fmde-open-menu-btn,.fmde-open-panel-btn{width:32px;height:32px;border-radius:10px;justify-content:center}.fmde-open-panel-btn[hidden]{display:none}.fmde-shell-open.fmde-mode-preview:not(.fmde-preview-agent) .fmde-inspector{display:none!important}.fmde-open-panel-btn.active{background:var(--fmde-accent-soft);color:var(--fmde-accent)}\n" +
     ".fmde-shell-open .fmde-body{gap:var(--fmde-open-gap);overflow:visible;background:transparent;min-height:0}\n" +
     ".fmde-shell-open.fmde-insp-collapsed .fmde-body{overflow-x:clip}\n" +
     ".fmde-shell-open .fmde-canvas{background:transparent;scrollbar-gutter:stable;border-radius:6px}.fmde-open-fitted .fmde-canvas{overflow-x:hidden}\n" +
     ".fmde-shell-open .fmde-stage,.fmde-shell-open.fmde-single-page .fmde-stage{padding:4px 12px 28px;gap:20px}\n" +
-    ".fmde-shell-open .fmde-inspector,.fmde-shell-open.fmde-mode-doc .fmde-inspector{flex:0 0 336px;width:336px;min-width:0;max-width:none;box-sizing:border-box;border:1px solid var(--fmde-open-line);border-radius:16px;background:var(--fmde-open-card);box-shadow:var(--fmde-open-shadow);overflow:hidden;transition:margin-right .28s cubic-bezier(.2,.8,.2,1),transform .28s cubic-bezier(.2,.8,.2,1),opacity .2s ease,visibility 0s}\n" +
+    ".fmde-shell-open .fmde-inspector,.fmde-shell-open.fmde-mode-doc .fmde-inspector{flex:0 0 336px;width:336px;min-width:0;max-width:none;box-sizing:border-box;border:1px solid var(--fmde-open-line);border-radius:16px;background:var(--fmde-open-card);box-shadow:var(--fmde-open-shadow);overflow:hidden}.fmde-shell-open.fmde-open-mid .fmde-inspector{transition:transform .28s cubic-bezier(.2,.8,.25,1),opacity .2s ease,visibility 0s}\n" +
     ".fmde-shell-open .fmde-insp-tabs{padding:8px 8px 0;border-bottom:1px solid var(--fmde-open-line)}\n" +
-    ".fmde-shell-open.fmde-has-panels.fmde-insp-collapsed:not(.fmde-mode-preview) .fmde-inspector,.fmde-shell-open.fmde-preview-agent.fmde-insp-collapsed .fmde-inspector{display:flex;flex-direction:column;padding:0;margin-right:calc(-336px - var(--fmde-open-gap));transform:translateX(28px);opacity:0;visibility:hidden;pointer-events:none;transition-delay:0s,0s,0s,.28s}\n" +
+    ".fmde-shell-open.fmde-has-panels.fmde-insp-collapsed:not(.fmde-mode-preview) .fmde-inspector,.fmde-shell-open.fmde-preview-agent.fmde-insp-collapsed .fmde-inspector{display:flex;flex-direction:column;padding:0;margin-right:calc(-336px - var(--fmde-open-gap));visibility:hidden;pointer-events:none}\n" +
     ".fmde-shell-open .fmde-rail{border:1px solid var(--fmde-open-line);border-radius:16px;background:var(--fmde-open-card);box-shadow:var(--fmde-open-shadow);overflow:hidden}\n" +
     // The outline opens from the View menu; its button is only there to close it.
     ".fmde-shell-open .fmde-outline-toggle{top:0;left:0}.fmde-shell-open .fmde-outline-toggle:not(.active){display:none}\n" +
     ".fmde-open-tight .fmde-toolbar>.fmde-tb-group{padding:0 3px}.fmde-open-tight .fmde-modebtn{padding:0 8px}.fmde-open-tight .fmde-open-top{column-gap:8px}\n" +
     // Less room: the panel comes over the document instead of beside it; on a phone it fills the editor.
     ".fmde-shell-open.fmde-open-mid .fmde-inspector{position:absolute;top:0;right:0;bottom:0;z-index:30;margin-right:0!important;box-shadow:0 2px 6px rgba(16,24,40,.08),0 18px 48px rgba(16,24,40,.2)}\n" +
-    ".fmde-shell-open.fmde-open-mid.fmde-insp-collapsed .fmde-inspector{transform:translateX(calc(100% + 24px))!important}\n" +
+    ".fmde-shell-open.fmde-open-mid.fmde-insp-collapsed .fmde-inspector{transform:translateX(calc(100% + 24px))!important;opacity:0;transition-delay:0s,0s,.28s}\n" +
     ".fmde-shell-open.fmde-open-small{--fmde-open-gap:8px}.fmde-shell-open.fmde-open-small .fmde-inspector{width:100%;flex-basis:100%}\n" +
     ".fmde-shell-open:is(.fmde-head-mid,.fmde-head-small) .fmde-open-lead{flex-basis:100%;max-width:100%}.fmde-shell-open.fmde-head-small .fmde-toolbar{margin:0 auto}\n" +
     ".fmde-shell-open.fmde-open-small .fmde-stage{padding:2px 4px 20px;gap:12px}\n" +
@@ -2308,18 +2311,103 @@
       if (which === "inspector" && !options.automatic) state.inspectorAutoOpened = false;
       syncPanelButton();
       if (options.temporary || (trayOn && which === "inspector")) {
-        updateRootClass();
-        if (state.fitMode) setZoom(state.fitMode);
-        else syncOverlays();
+        glide(function () {
+          updateRootClass();
+          if (state.fitMode) setZoom(state.fitMode);
+          else syncOverlays();
+        });
         return;
       }
       try {
         if (root.localStorage) root.localStorage.setItem(which === "rail" ? "fmde_rail_collapsed" : "fmde_insp_collapsed", collapsed ? "1" : "0");
       } catch (e) { /* private mode — session-only pref */ }
-      updateRootClass();
-      // The canvas just changed width; keep fit zoom modes true to it.
-      if (state.fitMode) setZoom(state.fitMode);
-      else syncOverlays();
+      glide(function () {
+        updateRootClass();
+        // The canvas just changed width; keep fit zoom modes true to it.
+        if (state.fitMode) setZoom(state.fitMode);
+        else syncOverlays();
+      });
+    }
+
+    // ---- one motion: the document's place and size with what moves beside it --------------------------------------
+    // The layout changes at once to how it will be, and the document and the panel are drawn from where they were,
+    // moving there with transforms. Nothing is laid out on the way, and nothing is left to settle at the end.
+
+    const GLIDE = { duration: 280, easing: "cubic-bezier(.2,.8,.25,1)" };
+    let gliding = null, seat = null;
+    const boxOf = function (element) { const rect = element.getBoundingClientRect(); return { x: rect.left, y: rect.top, w: rect.width, h: rect.height }; };
+    const between = function (a, b, p) { return { x: a.x + (b.x - a.x) * p, y: a.y + (b.y - a.y) * p, w: a.w + (b.w - a.w) * p, h: a.h + (b.h - a.h) * p }; };
+    const sheetOf = function () { return dom.stage.querySelector(".fmdoc-scale"); };
+    const mayGlide = function () {
+      return openShell && !!dom.stage.animate && !isViewDoc() && !!sheetOf() && !(root.matchMedia && root.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    };
+    /** Where the document and the panel are on screen now, part way through a motion too. */
+    function seen() {
+      if (gliding) {
+        const p = gliding.animation.effect.getComputedTiming().progress, at = p === null ? 1 : p, scrolled = dom.canvas.scrollTop - gliding.scrollTop;
+        const sheet = between(gliding.from.sheet, gliding.to.sheet, at);
+        sheet.y -= scrolled;
+        return { sheet: sheet, canvas: gliding.canvas, panel: between(gliding.from.panel, gliding.to.panel, at), shown: gliding.from.shown + (gliding.to.shown - gliding.from.shown) * at };
+      }
+      return { sheet: boxOf(sheetOf()), canvas: boxOf(dom.canvas), panel: boxOf(dom.inspector), shown: state.inspectorCollapsed ? 0 : 1 };
+    }
+    function glide(apply) {
+      if (!mayGlide()) { endGlide(); apply(); keepSeat(); return; }
+      const from = seen();
+      endGlide();
+      apply();
+      playFrom(from);
+    }
+    function playFrom(from) {
+      const to = seen(), sheet = sheetOf();
+      const near = function (a, b) { return Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5 && Math.abs(a.w - b.w) < 0.5; };
+      const beside = state.openSize === "wide";
+      if (!sheet || (near(from.sheet, to.sheet) && (!beside || near(from.panel, to.panel)))) { keepSeat(); return; }
+      // Until it ends, the document may still be drawn where the room used to be: the canvas keeps both.
+      const left = Math.max(0, to.canvas.x - from.canvas.x), right = Math.max(0, from.canvas.x + from.canvas.w - to.canvas.x - to.canvas.w);
+      const scrollTop = dom.canvas.scrollTop, floor = el("div", { class: "fmde-glide-floor" });
+      floor.style.top = Math.max(0, dom.canvas.scrollHeight - 1) + "px";
+      dom.canvas.appendChild(floor);
+      dom.root.classList.add("fmde-gliding");
+      Object.assign(dom.canvas.style, { marginLeft: -left + "px", paddingLeft: left + "px", marginRight: -right + "px", paddingRight: right + "px" });
+      dom.canvas.scrollTop = scrollTop;
+      const stage = boxOf(dom.stage), scale = from.sheet.w / to.sheet.w;
+      const moved = "translate(" + (from.sheet.x - stage.x - scale * (to.sheet.x - stage.x)) + "px," + (from.sheet.y - stage.y - scale * (to.sheet.y - stage.y)) + "px) scale(" + scale + ")";
+      const animation = dom.stage.animate([{ transform: moved, transformOrigin: "0 0" }, { transform: "translate(0px,0px) scale(1)", transformOrigin: "0 0" }], GLIDE);
+      const panel = beside && !near(from.panel, to.panel) ? dom.inspector.animate([
+        { transform: "translateX(" + (from.panel.x - to.panel.x) + "px)", opacity: from.shown, visibility: "visible" }, { transform: "translateX(0px)", opacity: to.shown, visibility: "visible" }
+      ], GLIDE) : null;
+      gliding = { animation: animation, panel: panel, floor: floor, from: from, to: to, scrollTop: scrollTop, room: left + right,
+        canvas: { x: to.canvas.x - left, y: to.canvas.y, w: to.canvas.w + left + right, h: to.canvas.h } };
+      animation.onfinish = function () { if (gliding && gliding.animation === animation) { endGlide(); keepSeat(); } };
+    }
+    function endGlide() {
+      if (!gliding) return;
+      const done = gliding, scrollTop = dom.canvas.scrollTop;
+      gliding = null;
+      done.animation.cancel();
+      if (done.panel) done.panel.cancel();
+      Object.assign(dom.canvas.style, { marginLeft: "", paddingLeft: "", marginRight: "", paddingRight: "" });
+      done.floor.remove();
+      dom.root.classList.remove("fmde-gliding");
+      dom.canvas.scrollTop = scrollTop;
+    }
+    /** Where things rest, for when something outside the editor takes or gives room at once (the agent beside it). */
+    function keepSeat() {
+      if (openShell && !gliding && !state.destroyed && sheetOf()) seat = Object.assign(seen(), { window: root.innerWidth, scrollLeft: dom.canvas.scrollLeft });
+    }
+    /** The canvas has another size, before it is painted. True when the document is on its way to it. */
+    function followRoom() {
+      if (!openShell || !seat || !sheetOf() || state.destroyed) return false;
+      const now = boxOf(dom.canvas), was = gliding ? gliding.canvas : seat.canvas;
+      if (Math.abs(now.x - was.x) < 2 && Math.abs(now.w - was.w) < 2) return Math.abs(now.h - was.h) < 1;
+      const held = !!dom.root.closest(".fma-ws-resizing");
+      if (held || seat.window !== root.innerWidth || Math.abs(now.w - was.w) < 24) { if (held && state.fitMode) { endGlide(); setZoom(state.fitMode); keepSeat(); return true; } return false; }
+      const from = gliding ? seen() : Object.assign({}, seat, { sheet: Object.assign({}, seat.sheet, { x: seat.sheet.x + seat.scrollLeft - dom.canvas.scrollLeft, y: boxOf(sheetOf()).y, w: boxOf(sheetOf()).w }) });
+      endGlide();
+      if (state.fitMode) setZoom(state.fitMode); else syncOverlays();
+      if (mayGlide()) playFrom(from); else keepSeat();
+      return true;
     }
 
     // ---- open shell (opts.shell) ------------------------------------------------------
@@ -2359,7 +2447,7 @@
       const open = !state.inspectorCollapsed;
       if (trayOn) {
         const on = open && !!tray && (tray.subject() || {}).kind === "template";
-        button.hidden = !tray || !tray.hasTemplate() || state.mode === "preview";
+        button.hidden = button.parentNode.hidden = !tray || !tray.hasTemplate() || state.mode === "preview";
         button.classList.toggle("active", on);
         button.title = opts.settingsTray.template ? opts.settingsTray.template.title : "";
         button.setAttribute("aria-label", button.title);
@@ -2407,6 +2495,13 @@
       }
       panelGroup.appendChild(dom.openPanelBtn);
       dom.toolbar.appendChild(panelGroup);
+      // The host's own last controls (Save, Publish): one element, kept while the toolbar is drawn again for a mode.
+      if (typeof shell.trail === "function") {
+        if (!dom.openTrail) { dom.openTrail = el("div", { class: "fmde-tb-group fmde-open-trail" }); shell.trail(dom.openTrail); }
+        dom.toolbar.appendChild(dom.openTrail);
+        dom.toolbar.classList.add("fmde-has-trail");
+      }
+      if (root.requestAnimationFrame) root.requestAnimationFrame(function () { if (!state.destroyed) fitDocToolbar(); });
       syncPanelButton();
     }
 
@@ -2427,8 +2522,8 @@
     function openMoreItems() {
       if (state.mode === "doc" && dom.moreItems) return dom.moreItems();
       const items = [];
-      for (const button of Array.from(dom.toolbar.querySelectorAll(".fmde-tucked .fmde-btn"))) {
-        if (button.hidden) continue;
+      for (const button of Array.from(dom.toolbar.querySelectorAll(".fmde-tucked .fmde-btn,.fmde-visual-element-tools.fmde-overflowed .fmde-btn"))) {
+        if (button.hidden || button.closest("[hidden]")) continue;
         items.push({ label: button.textContent.trim() || button.title, disabled: button.disabled, onClick: function () { button.click(); } });
       }
       return items;
@@ -4370,7 +4465,7 @@
       // Fluid pages already span the canvas — fitting is a no-op at 100%.
       if (viewIsFill()) return 1;
       const pad = openShell ? (state.openSize === "small" ? 10 : 26) : 96; // the stage's padding, and 2 for a fraction of a pixel
-      const availW = Math.max(120, dom.canvas.clientWidth - pad);
+      const availW = Math.max(120, dom.canvas.clientWidth - (gliding ? gliding.room : 0) - pad);
       // View docs fit against their actual design width (the root frame may
       // be wider than settings.paper); paged docs keep the paper width.
       const wZoom = availW / ((isViewDoc() ? viewDesignWidthPt() : paper.w_pt) * PX_PER_PT);
@@ -4457,6 +4552,7 @@
         renderCanvas();
       }
       updateToolbarState();
+      keepSeat();
       return state.zoom;
     }
 
@@ -4709,9 +4805,9 @@
     let openHeadObserver = null;
     const fitOpenHead = debounce(function () { if (!state.destroyed) fitDocToolbar(); }, 60);
     const onViewportResize = debounce(function () {
-      if (state.destroyed) return;
+      if (state.destroyed || gliding) return;
       fitDocToolbar();
-      if (state.fitMode) setZoom(state.fitMode);
+      if (state.fitMode) { if (openShell) glide(function () { setZoom(state.fitMode); }); else setZoom(state.fitMode); }
       else {
         if (isViewDoc() && state.renderHandle && typeof state.renderHandle.setViewSurfaceWidth === "function") {
           state.renderHandle.setViewSurfaceWidth(currentViewSurfaceWidth());
@@ -9890,8 +9986,9 @@
     // ---- toolbar -----------------------------------------------------------------------------------
 
     function fitDocToolbar() {
-      if (!dom.toolbar || state.mode !== "doc") return;
-      const priorities = openShell ? ["fmde-editor-zoom", "fmde-doc-font", "fmde-doc-history", "fmde-doc-size", "fmde-doc-format"] : ["fmde-doc-list", "fmde-doc-para", "fmde-doc-insert", "fmde-doc-utility", "fmde-doc-style", "fmde-doc-format", "fmde-doc-zoom", "fmde-doc-history", "fmde-doc-dictation", "fmde-tb-profile", "fmde-doc-font", "fmde-doc-size"];
+      if (!dom.toolbar || (state.mode !== "doc" && !openShell)) return;
+      // The open layout gives up its formatting first; the size, the settings and the host's buttons always show.
+      const priorities = openShell ? ["fmde-doc-format", "fmde-doc-size", "fmde-doc-font", "fmde-visual-element-tools", "fmde-open-history"] : ["fmde-doc-list", "fmde-doc-para", "fmde-doc-insert", "fmde-doc-utility", "fmde-doc-style", "fmde-doc-format", "fmde-doc-zoom", "fmde-doc-history", "fmde-doc-dictation", "fmde-tb-profile", "fmde-doc-font", "fmde-doc-size"];
       for (const className of priorities) {
         const item = dom.toolbar.querySelector("." + className);
         if (item) item.classList.remove("fmde-overflowed");
@@ -11073,10 +11170,45 @@
       }
     }
 
+    /** Smaller, the percentage (a menu), larger, fit: the PDF viewer's control, with its steps, in every mode. */
+    const SIZE_STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
+    function sizeTo(value) { glide(function () { setZoom(value); }); }
+    function buildSizeControl(zoomGroup) {
+      const words = function (key, fallback) { return globalThis.PlatformLanguage?.text("doc-editor", key, fallback) ?? fallback; };
+      zoomGroup.setAttribute("role", "group");
+      zoomGroup.setAttribute("aria-label", words("size_control", "Document size"));
+      dom.sizeLess = iconBtn("fa-minus", words("size_smaller", "Zoom out"), function () { sizeTo(SIZE_STEPS.slice().reverse().find(function (step) { return step < state.zoom * 0.999; }) || SIZE_STEPS[0]); });
+      dom.sizeMore = iconBtn("fa-plus", words("size_larger", "Zoom in"), function () { sizeTo(SIZE_STEPS.find(function (step) { return step > state.zoom * 1.001; }) || SIZE_STEPS[SIZE_STEPS.length - 1]); });
+      dom.zoomLabel = el("button", { type: "button", class: "fmde-btn fmde-zoom-label", title: words("size_control", "Document size"), "aria-haspopup": "menu" });
+      dom.zoomLabel.addEventListener("click", function () {
+        showMenu(dom.zoomLabel, [
+          { label: words("size_fit_width", "Fit width"), icon: "fa-arrows-left-right", checked: state.fitMode === "fit-width", onClick: function () { sizeTo("fit-width"); } },
+          { label: words("size_fit_page", "Fit page"), icon: "fa-expand", checked: state.fitMode === "fit-page", onClick: function () { sizeTo("fit-page"); } }, "-"
+        ].concat([50, 75, 100, 125, 150, 200, 300].map(function (pct) {
+          return { label: pct + "%", checked: !state.fitMode && Math.round(state.zoom * 100) === pct, onClick: function () { sizeTo(pct / 100); } };
+        })));
+      });
+      dom.sizeFit = iconBtn("fa-expand", "", function () { sizeTo(state.fitMode === "fit-width" && !singlePage() ? "fit-page" : "fit-width"); });
+      for (const button of [dom.sizeLess, dom.zoomLabel, dom.sizeMore, dom.sizeFit]) zoomGroup.appendChild(button);
+      syncSizeControl();
+    }
+    function syncSizeControl() {
+      if (!dom.sizeFit) return;
+      dom.zoomLabel.textContent = Math.round(state.zoom * 100) + "%";
+      dom.sizeLess.disabled = state.zoom <= SIZE_STEPS[0] + 0.001;
+      dom.sizeMore.disabled = state.zoom >= SIZE_STEPS[SIZE_STEPS.length - 1] - 0.001;
+      const toPage = state.fitMode === "fit-width" && !singlePage(), label = toPage
+        ? (globalThis.PlatformLanguage?.text("doc-editor", "size_fit_page", "Fit page") ?? "Fit page") : (globalThis.PlatformLanguage?.text("doc-editor", "size_fit_width", "Fit width") ?? "Fit width");
+      if (dom.sizeFit.title === label) return;
+      dom.sizeFit.title = label;
+      dom.sizeFit.setAttribute("aria-label", label);
+      dom.sizeFit.innerHTML = iconSvg(toPage ? "fa-expand" : "fa-arrows-left-right");
+    }
+
     function buildToolbarGroups() {
       closeMenu();
       dom.toolbar.innerHTML = "";
-      dom.btnUndo = null; dom.btnRedo = null; dom.zoomLabel = null;
+      dom.btnUndo = null; dom.btnRedo = null; dom.zoomLabel = null; dom.sizeFit = null;
       dom.btnGroup = null; dom.btnUngroup = null; dom.btnFront = null;
       dom.btnForward = null; dom.btnBackward = null; dom.btnBack = null;
       dom.btnAlign = null; dom.btnDuplicate = null; dom.btnDelete = null;
@@ -11123,6 +11255,7 @@
 
       const addZoomGroup = function () {
         const zoomGroup = group("fmde-editor-zoom" + (state.mode === "doc" ? " fmde-doc-zoom" : ""));
+        if (openShell) { buildSizeControl(zoomGroup); return; }
         zoomGroup.appendChild(iconBtn("zoomout", "Zoom out", function () { setZoom(state.zoom / 1.2); }));
         dom.zoomLabel = el("button", { type: "button", class: "fmde-btn fmde-zoom-label", text: Math.round(state.zoom * 100) + "%" });
         dom.zoomLabel.addEventListener("click", function () {
@@ -13442,7 +13575,8 @@
       const selCount = state.selection.length;
       if (dom.btnUndo) dom.btnUndo.disabled = !engine.canUndo();
       if (dom.btnRedo) dom.btnRedo.disabled = !engine.canRedo();
-      if (dom.zoomLabel) dom.zoomLabel.textContent = Math.round(state.zoom * 100) + "%";
+      if (dom.sizeFit) syncSizeControl();
+      else if (dom.zoomLabel) dom.zoomLabel.textContent = Math.round(state.zoom * 100) + "%";
       if (dom.btnGroup) dom.btnGroup.disabled = selCount < 2;
       if (dom.btnUngroup) {
         const first = selCount === 1 ? state.nodeIndex.get(state.selection[0]) : null;
@@ -15275,7 +15409,7 @@
     if (state.mode === "doc") ensureDocumentBodyFrame();
     renderCanvas();
     if (typeof ResizeObserver !== "undefined") {
-      resizeObserver = new ResizeObserver(function () { onViewportResize(); });
+      resizeObserver = new ResizeObserver(function () { if (!followRoom()) onViewportResize(); });
       resizeObserver.observe(dom.canvas);
       if (openShell) {
         openSizeObserver = new ResizeObserver(syncOpenSize);
@@ -15288,7 +15422,7 @@
     }
     if (root && typeof root.requestAnimationFrame === "function") {
       root.requestAnimationFrame(function () {
-        if (!state.destroyed) setZoom("fit-width");
+        if (!state.destroyed) { setZoom("fit-width"); keepSeat(); }
       });
     }
 

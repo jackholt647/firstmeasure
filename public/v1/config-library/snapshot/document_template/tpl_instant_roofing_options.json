@@ -1,10 +1,10 @@
 {
   "kind": "document_template",
   "id": "tpl_instant_roofing_options",
-  "revision": 9,
-  "sha256": "eb4feb8f8bc537aea8a31abf3d5a61180e9806d479f036167cc231e4bcf582e9",
+  "revision": 10,
+  "sha256": "968534caa70d286d5a4ebe0848e772f6befdfc09e5e982bdf0a62619f4a9c42e",
   "title": "Roof replacement · Good / Better / Best",
-  "updated_at": "2026-12-19T20:50:10.429Z",
+  "updated_at": "2026-12-19T22:25:25.978Z",
   "updated_by": "key:ck_7897b5259beb4fa3 agents:jack-pc",
   "data": {
     "name": "Roof replacement · Good / Better / Best",
@@ -1322,58 +1322,48 @@
                     }
                   },
                   "anchor": "flow"
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "id": "pg_e0uf355q9trqn",
-          "role": "signature",
-          "name": "Approval",
-          "master_ref": null,
-          "repeat": null,
-          "children": [
-            {
-              "id": "nd_e0uf3ouscdlqo",
-              "type": "frame",
-              "name": "Body",
-              "frame": {
-                "x": 104,
-                "y": 48,
-                "w": 460,
-                "h": 696,
-                "rotation": 0,
-                "z": 0,
-                "layout": "flow",
-                "constraints": {
-                  "h": "stretch",
-                  "v": "top"
-                }
-              },
-              "style": {},
-              "locks": {},
-              "bind": null,
-              "visible": true,
-              "props": {
-                "background": null,
-                "clip": false,
-                "flow": {
-                  "direction": "column",
-                  "gap": 0,
-                  "padding": [
-                    0,
-                    0,
-                    0,
-                    0
-                  ],
-                  "align": "stretch",
-                  "wrap": false
                 },
-                "overflow": "paginate",
-                "page_region": "body"
-              },
-              "children": [
+                {
+                  "id": "nd_proposal_space_lines",
+                  "type": "frame",
+                  "name": "Spacer",
+                  "frame": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 0,
+                    "h": 16,
+                    "rotation": 0,
+                    "z": 0,
+                    "layout": "flow",
+                    "constraints": {
+                      "h": "left",
+                      "v": "top"
+                    }
+                  },
+                  "style": {},
+                  "locks": {},
+                  "bind": null,
+                  "visible": true,
+                  "props": {
+                    "background": null,
+                    "clip": false,
+                    "flow": {
+                      "direction": "column",
+                      "gap": 0,
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        0
+                      ],
+                      "align": "stretch",
+                      "wrap": false
+                    },
+                    "overflow": "visible"
+                  },
+                  "anchor": "flow",
+                  "children": []
+                },
                 {
                   "id": "nd_proposal_next_title",
                   "type": "text",
@@ -1425,7 +1415,7 @@
                     "x": 0,
                     "y": 0,
                     "w": 0,
-                    "h": 10,
+                    "h": 7,
                     "rotation": 0,
                     "z": 0,
                     "layout": "flow",
@@ -2070,7 +2060,7 @@
                     "x": 0,
                     "y": 0,
                     "w": 0,
-                    "h": 22,
+                    "h": 15,
                     "rotation": 0,
                     "z": 0,
                     "layout": "flow",
@@ -2225,7 +2215,7 @@
                     "x": 0,
                     "y": 0,
                     "w": 0,
-                    "h": 20,
+                    "h": 14,
                     "rotation": 0,
                     "z": 0,
                     "layout": "flow",
@@ -2577,7 +2567,7 @@
                     "x": 0,
                     "y": 0,
                     "w": 0,
-                    "h": 20,
+                    "h": 14,
                     "rotation": 0,
                     "z": 0,
                     "layout": "flow",

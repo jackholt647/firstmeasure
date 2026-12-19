@@ -1246,6 +1246,7 @@
             if (picked && !handoff) setTimeout(() => { void setProject(picked.project_id).finally(settle); }, 0);
             // Handing on, the dots stay until the next flow (or project) opens in place.
             if (!handoff && !picked) settle();
+            root.dispatchEvent(new CustomEvent('fm:agentic-flow:reply', { detail:{ key, flowId } }));
             try { options.onReply?.(message); } catch (error) { console.warn('[agentic-flow] reply hook failed', error); }
           },
           ...(typeof options.holdReply === 'function' ? { holdReply:options.holdReply } : {}),

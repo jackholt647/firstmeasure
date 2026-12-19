@@ -513,7 +513,6 @@
           <select data-pay-due aria-label="${esc(lt('tray_pay_due', 'When it is due'))}">${DUE_OPTIONS().map((option) => `<option value="${option.value}" ${row.due_rule === option.value ? 'selected' : ''}>${esc(option.label)}</option>`).join('')}</select>
         </div>`).join('')}</div>
         ${rows.length && Math.abs(total - 100) > 0.001 ? `<p class="fmte-warn">${esc(lt('tray_pay_total', 'These add up to {total}%. They should add up to 100%.', { total: Math.round(total * 100) / 100 }))}</p>` : ''}
-        ${rows.length ? '' : `<p class="fmde-tray-note" style="margin-bottom:10px">${esc(lt('tray_pay_none', 'None yet. A new document starts without payments.'))}</p>`}
         <div class="fmte-row">
           <button type="button" class="fmde-tray-btn" data-pay-add><i class="fas fa-plus"></i>${esc(lt('tray_pay_add', 'Add a payment'))}</button>
           ${rows.length ? '' : `<button type="button" class="fmde-tray-btn" data-pay-preset>${esc(lt('tray_pay_preset', '30% deposit, 70% at the end'))}</button>`}
@@ -607,11 +606,12 @@
       const policy = state.editPolicy, context = state.departmentContext, widgets = [...arrayValue(WIDGETS.get(state.orgId)?.list), ...arrayValue(state.catalog?.widgets)], words = PROFILES();
       const department = arrayValue(state.template.department_ids).map(String);
       const options = (selected) => PROFILE_OPTIONS.map((id) => `<option value="${id}" ${selected === id ? 'selected' : ''}>${esc(words[id])}</option>`).join('');
-      const more = (id, title, inside) => `<details class="fmde-tray-more" data-more="${id}" ${open.has(id) ? 'open' : ''}><summary><i class="fas fa-chevron-right"></i>${esc(title)}</summary><div class="fmde-tray-fields">${inside}</div></details>`;
+      const info = (words) => window.FMDocWidgetTray?.tipHtml(words) || '';
+      const more = (id, title, inside, about) => `<details class="fmde-tray-more" data-more="${id}" ${open.has(id) ? 'open' : ''}><summary><i class="fas fa-chevron-right"></i>${esc(title)}${info(about)}</summary><div class="fmde-tray-fields">${inside}</div></details>`;
       side.classList.add('fmte-settings');
       side.innerHTML = `
         <section data-schema-tags></section>
-        ${context?.show_selector ? `<section><h4 class="fmde-tray-h">${esc(context.departments_label || lt('settings_departments', 'Departments'))}</h4><p class="fmde-tray-note">${esc(lt('settings_departments_note', 'Where this template is suggested. Leave all unchecked to share it.'))}</p>
+        ${context?.show_selector ? `<section><h4 class="fmde-tray-h"><span>${esc(context.departments_label || lt('settings_departments', 'Departments'))}</span>${info(lt('settings_departments_note', 'Where this template is suggested. Leave all unchecked to share it.'))}</h4>
           ${arrayValue(context.departments).map((entry) => `<label class="fmdx-check"><input type="checkbox" data-template-department-id="${esc(entry.id)}" ${department.includes(String(entry.id)) ? 'checked' : ''}>${esc(entry.name || entry.label || entry.id)}</label>`).join('')}
           <label class="fmdx-check"><input type="checkbox" data-template-department-restricted ${state.template.department_access === 'restricted' ? 'checked' : ''}>${esc(lt('settings_departments_only', 'Only these can use it'))}</label></section>` : ''}
         <section><h4 class="fmde-tray-h">${esc(lt('settings_who', 'What people may change in a document'))}</h4>
@@ -619,10 +619,10 @@
           <label class="fmdx-check"><input type="checkbox" data-policy-unlock ${policy.unlock.allowed ? 'checked' : ''}>${esc(lt('settings_unlock', 'They can unlock more'))}</label>
           ${policy.unlock.allowed ? `<label class="fmte-line"><span>${esc(lt('settings_max', 'Up to'))}</span><select data-policy-max>${options(policy.max_profile)}</select></label>` : ''}
           <label class="fmdx-check"><input type="checkbox" data-policy-pages ${policy.features.page_manage ? 'checked' : ''}>${esc(lt('settings_pages', 'Add and remove pages'))}</label></div></section>
-        ${more('items', lt('settings_items', 'Items they may add'), `<p class="fmde-tray-note">${esc(lt('settings_items_note', 'Check none to allow every item.'))}</p><div class="fmte-checks">${widgets.map((widget) => { const id = firstText(widget.id, widget.widget_id); return `<label class="fmdx-check"><input type="checkbox" data-policy-widget="${esc(id)}" ${policy.features.widget_insert.includes(id) ? 'checked' : ''}>${esc(firstText(widget.title, id))}</label>`; }).join('')}</div>`)}
-        ${more('asks', lt('settings_asks', 'Details a document asks for'), `<p class="fmde-tray-note">${esc(lt('settings_asks_note', 'Items add what they need. Change them here to rename one or add your own.'))}</p><div data-fields="params"></div>`)}
-        ${more('collects', lt('settings_collects', 'What a document collects'), `<p class="fmde-tray-note">${esc(lt('settings_collects_note', 'Signatures, payments and answers it keeps.'))}</p><div data-fields="outputs"></div>`)}
-        ${openPage ? `<section><h4 class="fmde-tray-h">${esc(lt('settings_calculations', 'Calculations and materials'))}</h4><p class="fmde-tray-note" style="margin-bottom:10px">${esc(lt('settings_calculations_note', 'What the template works out, the information it reads, and the material lists it makes when signed. The assistant can change these for you.'))}</p><button type="button" class="fmde-tray-btn wide" data-open-program><i class="fas fa-up-right-and-down-left-from-center"></i>${esc(lt('settings_calculations_open', 'Open calculations'))}</button></section>` : ''}`;
+        ${more('items', lt('settings_items', 'Items they may add'), `<div class="fmte-checks">${widgets.map((widget) => { const id = firstText(widget.id, widget.widget_id); return `<label class="fmdx-check"><input type="checkbox" data-policy-widget="${esc(id)}" ${policy.features.widget_insert.includes(id) ? 'checked' : ''}>${esc(firstText(widget.title, id))}</label>`; }).join('')}</div>`)}
+        ${more('asks', lt('settings_asks', 'Details a document asks for'), `<div data-fields="params"></div>`, lt('settings_asks_note', 'Items add what they need. Change them here to rename one or add your own.'))}
+        ${more('collects', lt('settings_collects', 'What a document collects'), `<div data-fields="outputs"></div>`, lt('settings_collects_note', 'Signatures, payments and answers it keeps.'))}
+        ${openPage ? `<section><h4 class="fmde-tray-h"><span>${esc(lt('settings_calculations', 'Calculations and materials'))}</span>${info(lt('settings_calculations_tip', 'What the template works out, and the material lists it makes when signed.'))}</h4><button type="button" class="fmde-tray-btn wide" data-open-program><i class="fas fa-up-right-and-down-left-from-center"></i>${esc(lt('settings_calculations_open', 'Open calculations'))}</button></section>` : ''}`;
       mountAssetTagField(side.querySelector('[data-schema-tags]'), state.orgId, state.template, 'templates');
       bindFields(side.querySelector('[data-fields="params"]'), state.paramRows, 'params');
       bindFields(side.querySelector('[data-fields="outputs"]'), state.outputRows, 'outputs');
@@ -769,13 +769,17 @@
 /* The whole row is the container (the editor's top row, or the panel's header), so the name and the toolbar share it. */
 .fmte .fmde-open-top,.fmte>[data-fmte-head]{container:fmte-head/inline-size}
 .fmte-headwrap{box-sizing:border-box;min-width:0;width:100%;padding-left:var(--fmaf-lead-room,0px)}
-/* Beside an agent (flows/agentic.js, ownHead) only what is under the row makes room for it. */
-.fmte .fmde-shell-open>.fmde-body{margin-left:var(--fmaf-chat-room,0px);transition:margin-left .28s cubic-bezier(.2,.8,.25,1)}
-.fma-ws-resizing .fmte :is(.fmde-shell-open>.fmde-body,.fmde-full-body){transition:none}
+/* Beside an agent (flows/agentic.js, ownHead) only what is under the row makes room for it: at once, and the
+   document glides there (the editor's own motion, so its size and place move as one). */
+.fmte .fmde-shell-open>.fmde-body{margin-left:var(--fmaf-chat-room,0px)}
+.fma-ws-resizing .fmte .fmde-full-body{transition:none}
 /* An item's full view is the same shape: its row starts after the way back, the rest is clear of the agent. */
 .fmte .fmde-full>.fmde-full-top{padding-left:var(--fmaf-lead-room,0px)}
 .fmte .fmde-full>.fmde-full-body{margin-left:var(--fmaf-chat-room,0px);transition:margin-left .28s cubic-bezier(.2,.8,.25,1)}
-@media(prefers-reduced-motion:reduce){.fmte :is(.fmde-shell-open>.fmde-body,.fmde-full-body){transition:none}}
+@media(prefers-reduced-motion:reduce){.fmte .fmde-full-body{transition:none}}
+/* One size control, the toolbar's, in every mode. */
+.fmte :is([data-ch-zoom-fit],[data-ch-zoom],[data-ch-zoom-readout]){display:none!important}
+.fmde-open-trail .fmte-actions{margin:0;gap:6px}.fmde-open-trail .fmte-btn{height:32px}
 .fmte-head{display:flex;align-items:center;gap:8px;min-width:0;min-height:44px}
 .fmte-start{display:flex;align-items:center;gap:8px;flex:none;min-width:0}
 .fmte-start:empty{display:none}
@@ -843,6 +847,7 @@
   /** The template's name, save state, Save draft and Publish: the left of the open layout's top row. */
   function mountHeader(host, s, options = {}){
     styles();
+    // With options.trail (the editor's toolbar) Save and Publish are its last buttons instead.
     host.innerHTML = `<div class="fmte-headwrap"><div class="fmte-head"><div class="fmte-start" data-fmte-start></div>
       <input class="fmte-name" data-tpl-name spellcheck="false" maxlength="160" aria-label="${esc(lt('template_editor_name', 'Template name'))}">
       <span class="fmte-status" data-tpl-save-state role="status"></span>
@@ -852,7 +857,8 @@
     const status = host.querySelector('[data-tpl-save-state]');
     const saveButton = host.querySelector('[data-tpl-save]');
     const publishButton = host.querySelector('[data-tpl-publish]');
-    const start = host.querySelector('[data-fmte-start]');
+    const start = host.querySelector('[data-fmte-start]'), actions = host.querySelector('.fmte-actions');
+    options.trail?.append(actions);
     if (options.start) start.append(options.start);
     const draw = () => {
       if (document.activeElement !== name) name.value = firstText(s.template.name, s.status === 'loading' ? '' : lt('template_editor_untitled', 'Untitled template'));
@@ -877,7 +883,7 @@
     publishButton.addEventListener('click', () => void publish(s));
     const off = s.subscribe(draw);
     draw();
-    return { destroy(){ off(); host.innerHTML = ''; } };
+    return { destroy(){ off(); actions.remove(); host.innerHTML = ''; } };
   }
 
   const loadingHtml = () => `<div class="fmte-state"><div class="fmdx-spinner" style="margin:0 auto"></div><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_dbcfeaabac54d0","Opening template") ?? "Opening template")}</strong></div>`;
@@ -913,12 +919,12 @@
       const open = window.FMVisualEditor?.mount || window.FMDocEditor?.mount;
       if (!open) { host.innerHTML = failedHtml(lt('template_editor_library_missing', 'The document editor could not be loaded. Reload the page to try again.')); return; }
       host.innerHTML = '';
-      const designer = s.can('documents.designer_profile');
+      const designer = s.can('documents.designer_profile'), trail = document.createElement('div');
       const platform = arrayValue(s.catalog?.widgets), mine = arrayValue(widgets?.list);
       editor = open(host, {
         ...(window.FMVisualEditor?.mount ? { chrome: { contentKind: 'document', orgId: s.orgId, upload: { ownerType: 'document_template', ownerId: s.templateId, collection: 'documents' } } } : {}),
-        shell: { layout: 'open', lead: (lead) => {
-          header = mountHeader(lead, s, { start: options.start });
+        shell: { layout: 'open', trail: (element) => element.append(trail), lead: (lead) => {
+          header = mountHeader(lead, s, { start: options.start, trail });
           if (options.onHead) { headWatch = new ResizeObserver(() => options.onHead(lead.parentElement.offsetHeight + 12)); headWatch.observe(lead.parentElement); }
         }, menu },
         document: clone(s.definition),
@@ -1022,14 +1028,17 @@
           }
         },
         priceBookLines: (asked) => api().widgets.priceBookLines(s.orgId, asked),
-        ...(options.agent && s.can('documents.agent') ? { ask: () => options.agent.ask('') } : {}),
-        sections(part, { node, about, heading, note }){
+        // The price book opens over the editor at that item; the template and the full view stay as they are under it.
+        ...(window.FirstMatePricebook?.open ? { editPriceBookRule: (line, done) => (window.FirstMatePricebook.configure?.({ currentOrganizationId: () => s.orgId }), window.FirstMatePricebook).open({
+          itemId: line.item_id, quantityRule: true, title: lt('price_book', 'Price book'), subtitle: line.name,
+          onClose: () => void window.FirstMatePricebook.flush().then(done)
+        }) } : {}),
+        sections(part, { node, about, heading }){
           const inputs = objectValue(objectValue(node.props).inputs);
           const pays = about.ref?.id === 'doc.payment_schedule' || Object.entries(objectValue(about.inputs)).some(([key, input]) => cleanText(objectValue(inputs[key] || input.source).path) === 'params.payment_schedule');
           if (!pays) return;
           const box = document.createElement('div');
-          box.style.marginTop = '10px';
-          part.append(heading(lt('tray_default_payments', 'Default payments')), note(lt('tray_default_payments_note', 'A new document starts with these. They can be changed on each one.')), box);
+          part.append(heading(lt('tray_default_payments', 'Default payments'), '', lt('tray_default_payments_note', 'A new document starts with these. They can be changed on each one.')), box);
           mountDefaultPayments(box, s);
         }
       };

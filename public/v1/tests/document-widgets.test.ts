@@ -86,6 +86,11 @@ test("a widget that is not ready is refused with what to fix", async () => {
   for (const words of ["Set start date", "TBD", "Start date not set"])
     assert.match(await dated(`return { view: ui.text(inputs.start ? ui.date(inputs.start) : '${words}'), outputs: {} };`), /to the customer/, words);
   assert.equal(await dated("return { view: ui.stack([ui.text('Your dates'), inputs.start && ui.text(ui.date(inputs.start))]), outputs: {} };"), "");
+  // A tray never explains in prose.
+  const wordy = "This setting decides how the widget behaves when a job has several parts, and what the customer then sees on every page of it.";
+  assert.match(await refused({ settings: simple().settings.map((field: any) => ({ ...field, help: wordy })) }), /too long/, "a paragraph in place of a tooltip");
+  assert.match(await refused({ settings: simple().settings.map((field: any) => ({ ...field, label: wordy.slice(0, 60) })) }), /too long/, "a sentence for a label");
+  assert.match(await refused({ full_view: { title: "How", button: "How", sections: ["calculation"] } }), /full view/, "a page of explanation");
   assert.match(await refused({ code: "const answer = await fetch('https://example.com'); return { view: ui.text('x'), outputs: {} };" }), /Sample/, "nothing outside the sandbox");
   assert.match(await refused({ inputs: { total: { type: "money", label: "Total", required: true, source: { kind: "document", path: "computed.total_cents" } } }, samples: [1, 2].map((n) => ({ id: `s${n}`, title: `Job ${n}`, inputs: { total: 100000 * n } })), code: "return { view: ui.text(ui.money(inputs.total * 1.1)), outputs: {} };" }), /pricing/i, "money is worked out by our pricing only");
 });

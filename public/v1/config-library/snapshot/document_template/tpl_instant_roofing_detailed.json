@@ -1,10 +1,10 @@
 {
   "kind": "document_template",
   "id": "tpl_instant_roofing_detailed",
-  "revision": 7,
-  "sha256": "6726e9ffc51b3c8698e6b5d9975bdf337abb99153834baf4f31419974de2d454",
+  "revision": 8,
+  "sha256": "b580fe7b4e71cda7c5eef4ff7b35d2caa3e3fc6b7b06c6b9a5d8135b47398bb7",
   "title": "Roof replacement · Itemized proposal",
-  "updated_at": "2026-12-19T20:50:10.869Z",
+  "updated_at": "2026-12-19T22:25:26.617Z",
   "updated_by": "key:ck_7897b5259beb4fa3 agents:jack-pc",
   "data": {
     "name": "Roof replacement · Itemized proposal",
@@ -2115,58 +2115,48 @@
                     }
                   },
                   "anchor": "flow"
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "id": "pg_e0uf01euu9ul6",
-          "role": "signature",
-          "name": "Approval",
-          "master_ref": null,
-          "repeat": null,
-          "children": [
-            {
-              "id": "nd_e0uf0xyc2ijl7",
-              "type": "frame",
-              "name": "Body",
-              "frame": {
-                "x": 104,
-                "y": 48,
-                "w": 460,
-                "h": 696,
-                "rotation": 0,
-                "z": 0,
-                "layout": "flow",
-                "constraints": {
-                  "h": "stretch",
-                  "v": "top"
-                }
-              },
-              "style": {},
-              "locks": {},
-              "bind": null,
-              "visible": true,
-              "props": {
-                "background": null,
-                "clip": false,
-                "flow": {
-                  "direction": "column",
-                  "gap": 0,
-                  "padding": [
-                    0,
-                    0,
-                    0,
-                    0
-                  ],
-                  "align": "stretch",
-                  "wrap": false
                 },
-                "overflow": "paginate",
-                "page_region": "body"
-              },
-              "children": [
+                {
+                  "id": "nd_proposal_space_lines",
+                  "type": "frame",
+                  "name": "Spacer",
+                  "frame": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 0,
+                    "h": 22,
+                    "rotation": 0,
+                    "z": 0,
+                    "layout": "flow",
+                    "constraints": {
+                      "h": "left",
+                      "v": "top"
+                    }
+                  },
+                  "style": {},
+                  "locks": {},
+                  "bind": null,
+                  "visible": true,
+                  "props": {
+                    "background": null,
+                    "clip": false,
+                    "flow": {
+                      "direction": "column",
+                      "gap": 0,
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        0
+                      ],
+                      "align": "stretch",
+                      "wrap": false
+                    },
+                    "overflow": "visible"
+                  },
+                  "anchor": "flow",
+                  "children": []
+                },
                 {
                   "id": "nd_proposal_next_title",
                   "type": "text",
@@ -3180,7 +3170,8 @@
                     "valign": "top",
                     "auto_fit": false,
                     "line_height": 1.5,
-                    "letter_spacing": 0
+                    "letter_spacing": 0,
+                    "keep_next": true
                   },
                   "anchor": "flow"
                 },
@@ -3220,7 +3211,8 @@
                       "align": "stretch",
                       "wrap": false
                     },
-                    "overflow": "visible"
+                    "overflow": "visible",
+                    "keep_next": true
                   },
                   "anchor": "flow",
                   "children": []
@@ -3269,7 +3261,8 @@
                     "valign": "top",
                     "auto_fit": false,
                     "line_height": 1.5,
-                    "letter_spacing": 0
+                    "letter_spacing": 0,
+                    "keep_next": true
                   },
                   "anchor": "flow"
                 },
@@ -3309,7 +3302,8 @@
                       "align": "stretch",
                       "wrap": false
                     },
-                    "overflow": "visible"
+                    "overflow": "visible",
+                    "keep_next": true
                   },
                   "anchor": "flow",
                   "children": []
@@ -3358,7 +3352,8 @@
                     "valign": "top",
                     "auto_fit": false,
                     "line_height": 1.5,
-                    "letter_spacing": 0
+                    "letter_spacing": 0,
+                    "keep_next": true
                   },
                   "anchor": "flow"
                 },
@@ -3398,7 +3393,8 @@
                       "align": "stretch",
                       "wrap": false
                     },
-                    "overflow": "visible"
+                    "overflow": "visible",
+                    "keep_next": true
                   },
                   "anchor": "flow",
                   "children": []

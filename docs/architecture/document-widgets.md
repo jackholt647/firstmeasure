@@ -152,15 +152,26 @@ yet".** Every widget shows itself, finished, with sample data.
 
 Click an item and one tray slides in from the right. It has no tabs.
 
-1. **Look**: the widget's `looks` as small pictures, when it has more than one.
-2. **Settings**: the fields of `settings` without `"advanced": true`. The fields
+**No paragraphs and no explanatory text in a tray or a full view.** Short
+labels and controls only. If something needs explaining, it goes in a tooltip
+or an info button beside the words it is about (`tip` in `widget-tray.js`: it
+opens on hover, keyboard focus and tap, and closes with Escape). This holds for
+our widgets, an organization's and the assistant's, and for the template's own
+settings tray. Validation enforces the part a definition can break (below).
+
+1. **Preview**: samples and preview controls, in a marked section; its info
+   button says it changes only what you see here.
+2. **Look**: the widget's `looks` as small pictures, when it has more than one.
+3. **Settings**: the fields of `settings` without `"advanced": true`. The fields
    are the editor's panel fields (text, number, toggle, select, colour, media,
    list, binding).
-3. **Preview**: samples and preview controls, in a marked section that says it
-   changes only what you see here.
 4. **More settings**: `advanced` fields, then position, size and style for a
-   designer. Closed by default.
+   designer, and **Remove**. Closed by default.
 5. The button into the full view, when there is one.
+
+What the widget does (`explain`) is the info button beside the title, in the
+tray and in the full view. The tray has no button for the assistant: it is
+already open beside the document and knows what is selected.
 
 It is closed until an item is clicked. Another item changes its contents in
 place: the tray and the document do not move. Clicking a paragraph, or empty
@@ -175,7 +186,7 @@ For the few widgets that need more room. The definition says so:
 
 ```jsonc
 "full_view": { "title": "How line items work", "button": "See how lines are made",
-               "sections": ["data", "price_book_lines", "settings", "calculation", "outputs"] }
+               "sections": ["data", "price_book_lines", "settings", "outputs"] }
 ```
 
 It takes the place of the toolbar, the document and the tray together, sliding
@@ -191,8 +202,10 @@ supplies interface code:
 | `data` | Every input: where it is read from (changeable), and its rows with the chosen sample |
 | `price_book_lines` | Each generated line, its quantity rule in words, the measurements it uses, the result; sample measurements can be changed to test |
 | `settings` | All settings, with room |
-| `calculation` | What the widget does, in the steps its `explain` lists; its code, read-only |
 | `outputs` | What it publishes and the current values |
+
+`calculation` is still accepted in older definitions and draws nothing: a
+widget's steps are the info button beside the full view's title.
 
 The assistant opens and closes it (`document_widget_open`) and is told which
 one is on screen, so "why is this 34 bundles?" needs no more explaining.
@@ -209,6 +222,18 @@ Editing it inside one template would silently change all the others. The full
 view therefore shows each rule working on test measurements, changes what
 belongs to this widget (its data, columns, grouping), and sends a rule change to
 the price book.
+
+**Edit in price book.** Rules are view only here. Beside each is a button, for
+people who may change the price book (`can_edit` from
+`GET .../document-widgets/price-book`, the price book's own write permission).
+It first says the change affects every proposal and materials list that uses the
+rule, then opens the price book over the document at that item with its quantity
+rule (`FirstMatePricebook.open({ itemId, quantityRule: true })`). Closing it
+saves what was typed (`flush()`; half a formula is never saved) and the full
+view reads the rules again, with everything else as it was. The assistant makes
+the same change with the published `pricebook.item.calculation.set` action,
+after the same warning and a yes, and the open full view reads the new result
+after its reply.
 
 ## Versions and the library
 
@@ -229,6 +254,10 @@ the price book.
 
 `validateWidgetDefinition` refuses, with a sentence for each problem, a
 definition that:
+
+- explains itself in prose: a label over 40 characters, a setting's `help` (an
+  info button) over 110, more than 4 `explain` steps or one over 140, or a full
+  view with nothing but `calculation` (`TRAY_WORDS` in `widgets/definition.ts`);
 
 - has no samples, fewer than two, or two that are the same;
 - has no settings: every widget must offer something to change;
