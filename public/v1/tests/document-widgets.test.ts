@@ -153,6 +153,28 @@ test("a template keeps the version of a widget it was made with, and another com
   assert.equal(await draw(doc, other.orgId), null);
 });
 
+test("asked for financing, the assistant places the Financing block and knows whether it is switched on", async () => {
+  const { createDocumentTemplate } = await import("../documents/storage.js");
+  const { documentTemplateEditingTools: tools, TEMPLATE_EDIT_SUBJECT } = await import("../documents/template-assistant.js");
+  const { documentWidgetInstructions } = await import("../documents/widget-assistant.js");
+  assert.match(documentWidgetInstructions, /Financing is doc\.financing/);
+  assert.match(documentWidgetInstructions, /Never write financing text/);
+  const { doc, body } = await templateWith("fm.line_items@1", undefined, { scope_items: { type: "list", items: { type: "pricebook_line" } } });
+  const template: any = await createDocumentTemplate(ctx.orgId, { name: "Financing test proposal", document_type: "proposal", definition: doc } as any, ctx);
+  const state: any = { ctx, orgId: ctx.orgId, renders: [], pending_renders: [], changeLog: [], scratch: { threadSubjectId: `${TEMPLATE_EDIT_SUBJECT}${template.id}` }, settings: {}, input: {} };
+  const run = async (name: string, input: Record<string, unknown> = {}): Promise<any> => await (tools.find((tool) => tool.name === name) as any).execute(state, input);
+  const financing = async () => (await run("document_widgets_list")).built_in.find((row: any) => row.widget === "doc.financing@1");
+  const { saveCapabilityValues } = await import("../platform/capabilities.js");
+  await saveCapabilityValues(ctx.orgId, { "financing.offers": false, "financing.documents": false });
+  assert.match((await financing()).off, /Financing on Documents/, "while it is off the assistant is told why it draws nothing");
+  await saveCapabilityValues(ctx.orgId, { "financing.offers": true, "financing.documents": true });
+  assert.equal((await financing()).off, undefined);
+  const placed = await run("document_widget_place", { widget: "doc.financing", inside: body });
+  assert.equal(placed.ok, true, text(placed));
+  assert.equal(placed.widget, "doc.financing@1");
+  await saveCapabilityValues(ctx.orgId, { "financing.offers": false, "financing.documents": false });
+});
+
 test("the assistant builds a widget, looks at it, places it, and opens it for the person", async () => {
   const drafts = await import("../documents/template-drafts.js");
   const { createDocumentTemplate } = await import("../documents/storage.js");
