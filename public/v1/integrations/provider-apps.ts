@@ -255,7 +255,8 @@ async function consumer(kind: string) {
   return load();
 }
 
-async function serverConfig(key: string) {
+/** A platform configuration value: server config, then the upper-case environment variable. Never sent to a browser. */
+export async function serverConfig(key: string) {
   const { readInternalDocument } = await import("../internal/storage.js");
   const document = await readInternalDocument("server_config", key).catch(() => null);
   const value = object(object(document?.data)).value;

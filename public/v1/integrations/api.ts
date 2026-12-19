@@ -37,6 +37,7 @@ import { beginOAuth, completeOAuth } from "./oauth.js";
 import { object } from "./contracts.js";
 import { save } from "./storage.js";
 import { buildConnectionId, recordedTest } from "./custom-flow.js";
+import { registerProviderAppKeys } from "./provider-app-keys.js";
 
 export const registerIntegrationsApi: FastifyPluginAsync = async (app) => {
   app.setErrorHandler((error, _request, reply) => {
@@ -60,6 +61,8 @@ export const registerIntegrationsApi: FastifyPluginAsync = async (app) => {
         "The connection operation failed. Check its configuration and run history.",
     });
   });
+  // The provider apps' own keys, entered by a platform administrator and never read back (provider-app-keys.ts).
+  await app.register(registerProviderAppKeys);
   const prefix = "/organizations/:orgId";
   await app.register(async (webhookApp) => {
     webhookApp.removeContentTypeParser("application/json");

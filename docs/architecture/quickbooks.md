@@ -238,9 +238,10 @@ These steps are Jack's: they need an Intuit developer account.
 2. **Redirect URI.** Add `https://<portal origin>/v1/integrations/apps/intuit/oauth/callback`.
 3. **Webhooks.** Point webhooks at `https://<portal origin>/v1/integrations/apps/intuit/webhook` for Invoice and
    Payment.
-4. **Server config.** Put the client id, client secret and webhook verifier token in server config
+4. **Server config.** A platform administrator enters the client id, client secret and webhook verifier token, and
+   chooses sandbox or production, at `/v1/integrations/provider-keys` ([provider apps](provider-apps.md))
    (`intuit_client_id`, `intuit_client_secret`, `intuit_webhook_verifier`).
-5. **Sandbox.** Set `intuit_environment` to `sandbox` while testing with the development keys.
+5. **Sandbox.** The choice on that page is `intuit_environment`: `sandbox` while testing with the development keys.
 6. **Production.** Intuit reviews an app before production keys are issued.
 
 ## Not built
