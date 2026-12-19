@@ -53,7 +53,7 @@
     if (key === "meta") return '<span class="ic-mark ic-duo" aria-hidden="true"><img alt="" src="/libraries/service-icons/facebook.svg"><img alt="" src="/libraries/service-icons/instagram.svg"></span>';
     if (key === "x") return '<span class="ic-mark" aria-hidden="true"><img class="ic-x" alt="" src="/libraries/service-icons/x.svg"></span>';
     const image = SERVICE_ICONS[key];
-    const glyph = {inbox:"inbox",book:"book"}[key];
+    const glyph = {inbox:"inbox",book:"book",api_access:"robot"}[key];
     return `<span class="ic-mark" aria-hidden="true">${image ? `<img${TILE_ICONS.has(key)?' class="ic-tile"':""} alt="" src="/libraries/service-icons/${image}">` : `<i class="fas fa-${glyph||"plug"}"></i>`}</span>`;
   }
   // GP-668: what each built-in service is for, in one short line, and the parts of FirstMate it feeds (tags). A tag
@@ -436,8 +436,10 @@
       c.logo && /^data:image\/(png|jpeg|webp);base64,/.test(c.logo)
         ? `<img class="ic-logo" src="${esc(c.logo)}" alt="">`
         : `<span class="ic-logo" aria-hidden="true">${esc(c.name.slice(0, 1).toUpperCase())}</span>`;
+    let agentController = null;
     let leadController = null;
     function shell(withAssistant = false) {
+      agentController?.destroy();agentController=null;
       leadController?.destroy();leadController=null;
       assistant?.destroy();
       assistant = null;
@@ -584,6 +586,14 @@
         el.dataset.serves="facebook instagram threads facebook_lead_ads";
         load(metaCall(orgId,"GET",""),state=>{const {key,detail}=metaSummary(state);update(STATES[key][1],detail||SERVICES.meta.description,rowTone(key));},()=>update("Status unavailable",SERVICES.meta.description,"attention"));
       }
+      if(enabled("api_access")){
+        const description = "Claude, Codex, ChatGPT, Cursor and other MCP clients";
+        const {el,update} = row("AI assistants", "API & agents", description, "api_access", agentView, "api_access", ["MCP", "API keys"]);
+        el.dataset.serves = "claude codex chatgpt cursor antigravity openai anthropic mcp api_access";
+        load(agentLibrary().then(lib => lib.connected(orgId)), connected =>
+          update(connected ? "Connected" : "Not connected", description, connected ? "active" : ""),
+          () => update("Status unavailable",description,"attention"));
+      }
       account("Accounting","QuickBooks Online","quickbooks","quickbooks",quickbooksCall,quickbooksView);
       // Social networks: posting only (social/posts.ts). Planning and sharing posts lives with the schedule, not here
       // (GP-668). A network with a panel in SOCIAL_PANELS is a real connection (social/publishers.ts): its row shows the
@@ -608,6 +618,15 @@
         },()=>{});
       }
       filter();
+    }
+    async function agentView() {
+      shell();
+      root.querySelector("[data-main]").innerHTML = detailTop({});
+      root.querySelector("[data-back]").onclick = home;
+      const host = root.querySelector("[data-content]");
+      const controller = await mountAgents(host, {orgId});
+      if(disposed || !root.contains(host)) controller.destroy();
+      else agentController = controller;
     }
     let socialController = null;
     function socialView(key) {
@@ -953,7 +972,7 @@
     return {
       destroy() {
         disposed = true;
-        leadController?.destroy();calendarController?.destroy();quickbooksController?.destroy();socialController?.destroy();
+        agentController?.destroy();leadController?.destroy();calendarController?.destroy();quickbooksController?.destroy();socialController?.destroy();
         assistant?.destroy();customFlow?.close?.({quiet:true});customFlow=null;
       },
       refresh,
@@ -2122,6 +2141,16 @@
   }
   for(const channel of Object.keys(SOCIAL_ACCOUNTS))SOCIAL_PANELS.set(channel,mountSocialAccount);
   window.FirstMateLeadSources = { mountPage: mountLeadSources, mountSource: mountLeadSource, read: readLeadSources, styles };
-  window.FirstMateConnections = { mount, mountCredential, mountLeadSources, mountLeadSource, mountConnection, mountConnectionWidget, request, services: SERVICES, socialPanels: SOCIAL_PANELS };
+  async function agentLibrary() {
+    if (!await loadScript("/libraries/apps/settings/api-agents.js?v=20261219-mcp", () => !!window.FirstMateApiAgents)) throw Error("Could not load API & agents.");
+    return window.FirstMateApiAgents;
+  }
+  async function mountAgents(host,{orgId}) {
+    const lib = await agentLibrary();
+    if (!await loadScript("/libraries/api-access/agent-setup.js?v=20261219-mcp", () => !!window.FirstMateAgentSetup)) throw Error("Could not load setup instructions.");
+    const panel = connectionPanel(host,{mark:serviceMark("api_access"),title:"API & agents"});
+    return lib.mount(panel.body,{orgId,ui:{panel,card:cxCard,item:cxItem}});
+  }
+  window.FirstMateConnections = { mountAgents, mount, mountCredential, mountLeadSources, mountLeadSource, mountConnection, mountConnectionWidget, request, services: SERVICES, socialPanels: SOCIAL_PANELS };
 })();
 

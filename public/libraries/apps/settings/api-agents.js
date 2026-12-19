@@ -427,7 +427,7 @@
       const guides = lib ? lib.setups(input) : [];
       const chosen = guides.filter((g, index) => index === 0 || g.client === created.connection.client_kind);
       const others = guides.filter((g) => !chosen.includes(g));
-      return `<div class="fmapi-card fmapi-form" data-api-created>
+      return `<div class="fmapi-card fmapi-form" data-api-created data-fmr-ignore>
         <h3>${esc(T('created_title', { name: created.connection.name }))}</h3>
         <div class="fmapi-once"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span>${H('created_once')}</span></div>
         <div class="fmapi-field"><span class="fmapi-label">${H('key_label')}</span><div class="fmapi-secret"><code data-api-key>${esc(created.key)}</code><button type="button" class="fmapi-btn primary" data-action="copy" data-copy="key"><i class="fas fa-copy" aria-hidden="true"></i><span>${H('copy')}</span></button></div>
@@ -438,7 +438,25 @@
       </div>`;
     }
 
+    let selected = 'codex';
+    const guides = () => setup().installs({ origin: origin() });
+    const steps = guide => [...guide.steps, ...guide.signIn];
+    function guideHtml() {
+      const { card, item } = options.ui;
+      const clients = guides();
+      const guide = clients.find(g => g.id === selected);
+      const pick = `<select class="ls-btn" data-agent-client aria-label="AI assistant">${clients.map(g => `<option value="${esc(g.id)}"${selected === g.id ? ' selected' : ''}>${esc(g.title)}</option>`).join('')}</select>`;
+      const instructions = steps(guide).map((step, i) => `<div class="fmapi-step"><p>${esc(step.text)}</p>${step.code ? codeHtml(step.code, 'install:' + i) : ''}${step.link ? `<a class="ls-btn" href="${esc(step.link)}">Add to Cursor</a>` : ''}</div>`).join('');
+      return card('Connect an assistant', [
+        item({ title: 'Sign in with FirstMate', text: 'Start with read-only access. You can allow changes when you sign in.', side: pick }),
+        `<div class="cx-item"><div class="cx-item-text fmapi-setup" data-install="${selected}">${instructions}</div></div>`,
+        item({ title: 'MCP server URL', text: esc(setup().mcpUrl(origin())), side: '<button type="button" class="ls-btn" data-action="copy" data-copy="server"><span>Copy</span></button>' })
+      ]);
+    }
+
     function copyValue(id) {
+      if (id === 'server') return setup().mcpUrl(origin());
+      if (id.startsWith('install:')) return steps(guides().find(g => g.id === selected))[Number(id.split(':')[1])]?.code || '';
       if (!state.created) return '';
       if (id === 'key') return state.created.key;
       const [guideId, index] = id.split(':');
@@ -454,7 +472,16 @@
       if (!o && !state.loadError) html = `<p class="fmapi-muted" role="status">${H('loading')}</p>`;
       else if (state.loadError) html = `<div class="fmapi-notice" role="alert"><i class="fas fa-circle-exclamation" aria-hidden="true"></i><div><p>${esc(state.loadError)}</p><p style="margin-top:8px"><button type="button" class="fmapi-btn small" data-action="reload">${H('retry')}</button></p></div></div>`;
       else {
-        html += summaryHtml();
+        if (options.ui) {
+          const active = (state.list || []).filter(c => isMine(c) && statusOf(c) === 'active').length;
+          options.ui.panel.set({
+            status: active ? ['active', 'Connected'] : null,
+            meta: 'Manage access for AI assistants and programs.',
+            actions: '<button type="button" class="ls-btn" data-agent-refresh>Refresh</button>'
+          });
+          options.ui.panel.root.querySelector('[data-agent-refresh]').onclick = load;
+          if (o.enabled && mayMake()) html += guideHtml();
+        } else html += summaryHtml();
         if (!o.enabled) html += noticeHtml('off', 'fa-power-off', 'off_title', 'off_text');
         else {
           if (!o.may_connect) html += noticeHtml('denied', 'fa-lock', 'denied_title', 'denied_text');
@@ -465,7 +492,7 @@
         }
       }
       const focusName = host.contains(document.activeElement) && document.activeElement?.name === 'name';
-      host.innerHTML = html;
+      host.innerHTML = options.ui ? html.replaceAll('class="fmapi-btn', 'class="ls-btn fmapi-btn').replaceAll('class="fmapi-head"', 'class="cx-card-head fmapi-head"') : html;
       if (focusName || (state.draft && !state.draft.focused)) {
         const input = host.querySelector('#fmapi-name');
         if (input) { input.focus(); const len = input.value.length; try { input.setSelectionRange(len, len); } catch (_) { /* */ } }
@@ -530,6 +557,13 @@
       create(form);
     }
     function onChange(event) {
+      if (event.target.matches('[data-agent-client]')) {
+        if (event.target.value === selected) return;
+        selected = event.target.value;
+        render();
+        host.querySelector('[data-agent-client]')?.focus();
+        return;
+      }
       const form = event.target.closest('[data-api-new-key]');
       if (!form || !state.draft) return;
       state.draft = readDraft(form);
@@ -557,5 +591,9 @@
     };
   }
 
-  window.FirstMateApiAgents = { mount, STRINGS };
+  async function connected(orgId) {
+    const { connections } = await request(orgId, '/connections');
+    return connections.some(c => c.active && !c.revoked_at && c.expires_at > Date.now());
+  }
+  window.FirstMateApiAgents = { mount, connected, STRINGS };
 })();
