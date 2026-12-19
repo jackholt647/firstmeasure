@@ -1,7 +1,7 @@
 // The template workspace (docs/architecture/document-templates.md): the Template Studio's template page drawn with the
 // real studio, template editor, document editor, agentic flow player and assistant workspace, over stub APIs. The agent
 // is beside the document with no card of its own and slides away; the document editor's open layout keeps every menu
-// behind one button; the panel floats and can be closed; an edit is saved as the draft; a change from elsewhere arrives.
+// behind one button; the settings slide in and are closed; an edit is saved as the draft; a change from elsewhere arrives.
 // Screenshots go to TEMPLATE_WORKSPACE_SHOTS when it is set.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,7 +14,7 @@ const SHOTS = process.env.TEMPLATE_WORKSPACE_SHOTS || '';
 const ORIGIN = 'http://fm.test';
 const PUBLIC = new URL('../public/', import.meta.url);
 const SCRIPTS = ['doc-model/firstmate-doc-model.js', 'doc-widgets/firstmate-doc-widgets.js', 'doc-renderer/firstmate-doc-renderer.js', 'doc-markdown/firstmate-markdown.js',
-  'doc-editor/firstmate-doc-editor.js', 'visual-editor/firstmate-visual-editor.js', 'platform-assistant/platform-assistant.js', 'flows/agentic.js',
+  'doc-editor/firstmate-doc-editor.js', 'doc-widgets/widget-previews.js', 'doc-editor/sample-previews.js', 'doc-editor/widget-tray.js', 'visual-editor/firstmate-visual-editor.js', 'platform-assistant/platform-assistant.js', 'flows/agentic.js',
   'apps/documents/template-editor.js', 'apps/documents/studio.js'];
 // The page starts from the model's own blank document, so its regions are the ones the editor expects.
 const PAGE_DOCUMENT = `(() => {
@@ -55,6 +55,7 @@ const PAGE = (options) => `<!doctype html><html><head><meta charset="utf-8"><met
       patch: async (org, id, patch) => { Object.assign(server.template, patch); bump(); return { template: copy(server.template) }; },
       versions: async () => ({ versions: [] })
     },
+    widgets: { list: async () => ({ widgets: [], organization: { name: 'Sample Roofing', logo_url: '' } }), previews: async () => ({ results: [] }) },
     themes: { list: async () => ({ themes: [] }) }, workflows: { list: async () => ({ workflows: [] }) },
     folders: { list: async () => ({ folders: [{ id: 'docfld_marketing', key: 'marketing', label: 'Marketing', system: true }] }) }, tags: { list: async () => ({ tags: [] }) }
   };
@@ -92,17 +93,16 @@ async function withStudio(options, run) {
 }
 const box = (page, selector) => page.locator(selector).first().boundingBox();
 
-test('the agent, the floating document and its panel, the toolbar and the one menu', async () => {
+test('the agent, the floating document, the toolbar, the one menu and the template settings', async () => {
   await withStudio({}, async (page, { shot }) => {
     await page.locator('.fma-ws-chat').waitFor();
     await shot('desktop');
     // The document floats: nothing behind it but the page.
     assert.equal(await page.locator('.fmde-canvas').evaluate((el) => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
-    const toolbar = await box(page, '.fmde-toolbar'), canvas = await box(page, '.fmde-canvas'), panel = await box(page, '.fmde-inspector'), chat = await box(page, '.fma-ws-chat');
+    const toolbar = await box(page, '.fmde-toolbar'), canvas = await box(page, '.fmde-canvas'), chat = await box(page, '.fma-ws-chat');
     assert.ok(toolbar.y + toolbar.height <= canvas.y + 1, 'the toolbar is above the document');
-    assert.ok(Math.abs(toolbar.x + toolbar.width - (panel.x + panel.width)) < 3, 'and ends at the right edge');
-    assert.ok(chat.x + chat.width < canvas.x && panel.x >= canvas.x + canvas.width);
-    assert.ok(panel.x + panel.width < 1600 - 8 && panel.y + panel.height < 1000 - 4, 'the panel is inset from the edges');
+    assert.ok(Math.abs(toolbar.x + toolbar.width - (canvas.x + canvas.width)) < 30, 'and ends at the right edge with it');
+    assert.ok(chat.x + chat.width < canvas.x);
     // Every menu the document menubar has, behind one button.
     await page.locator('.fmde-open-menu-btn').click();
     const names = await page.locator('.fmde-open-menu-list .fmde-menu-label').allInnerTexts();
@@ -112,18 +112,20 @@ test('the agent, the floating document and its panel, the toolbar and the one me
     assert.ok(await page.locator('.fmde-menu').count() >= 2, 'a menu opens beside it');
     await shot('menu');
     await page.keyboard.press('Escape');
-    // The panel closes and the document takes the room.
+    // The template's own settings come in from the right, in one column, and go with their own close button.
+    assert.equal(await page.locator('.fmde-tray').isVisible(), false, 'closed until something is clicked');
     await page.locator('.fmde-open-panel-btn').click();
-    await page.waitForTimeout(500);
-    assert.ok((await box(page, '.fmde-canvas')).width > canvas.width + 200);
-    await shot('panel-closed');
-    await page.locator('.fmde-open-panel-btn').click();
-    await page.locator('.fmde-inspector .fmde-rail-tab', { hasText: 'Setup' }).first().click();
-    await page.locator('[data-schema-params]').waitFor();
+    await page.locator('.fmde-tray .fmde-tray-title').waitFor();
     await page.waitForTimeout(400);
-    await shot('panel-setup');
-    // The only agent is the one on the left: the panel has no tab for one, and the menu's agent item brings it up.
-    assert.deepEqual((await page.locator('.fmde-inspector .fmde-rail-tab').allInnerTexts()).map((name) => name.trim()), ['Setup', 'Data & behavior']);
+    await shot('template-settings');
+    const tray = await box(page, '.fmde-tray');
+    assert.ok(tray.x >= (await box(page, '.fmde-canvas')).x && tray.x + tray.width <= 1600 && tray.y + tray.height <= 1000);
+    // No tabs on the right, and the only agent is the one on the left: the menu's agent item brings it up.
+    assert.equal(await page.locator('.fmde-tray [role=tab],.fmde-rail-tab:visible').count(), 0);
+    assert.doesNotMatch(await page.locator('.fmde-root').innerText(), /Data & behavior|Sample data/);
+    await page.locator('.fmde-tray .fmde-tray-x').last().click();
+    await page.waitForTimeout(400);
+    assert.equal(await page.locator('.fmde-tray').isVisible(), false);
     await page.evaluate(() => document.querySelector('.fmaf').parentElement.__fmAgenticFlow.setChatHidden(true));
     await page.locator('.fma-ws[data-chat=hidden]').waitFor();
     await page.locator('.fmde-open-menu-btn').click();
@@ -133,7 +135,6 @@ test('the agent, the floating document and its panel, the toolbar and the one me
     // Preview is the document alone.
     await page.locator('.fmde-modebtn', { hasText: 'Preview' }).click();
     await page.waitForTimeout(500);
-    assert.equal(await page.locator('.fmde-inspector').isVisible(), false);
     assert.equal(await page.locator('.fmde-open-panel-btn').isVisible(), false);
     await shot('preview');
   });
@@ -146,7 +147,7 @@ test('the header is its own row: opening, closing and resizing the agent moves n
     assert.equal(await page.locator('.fmaf-agent-show,.fmaf-agent-hide').count(), 0, 'the top bar has the one agent button');
     assert.equal(await page.locator('.fmaf-lead .fmaf-titles').isVisible(), false, 'no title for the agent');
     await page.evaluate(() => {
-      window.__kept = ['.fmdx-shell', '.fmaf', '.fmaf-lead', '[data-fmaf-leave]', '.fmde-root', '.fmde-canvas', '.fmde-insp-panel', '.fmte-head', '.fma-msgs'].map((selector) => [selector, document.querySelector(selector)]);
+      window.__kept = ['.fmdx-shell', '.fmaf', '.fmaf-lead', '[data-fmaf-leave]', '.fmde-root', '.fmde-canvas', '.fmte-head', '.fma-msgs'].map((selector) => [selector, document.querySelector(selector)]);
       window.__moved = [];
       new MutationObserver((list) => { for (const entry of list) for (const node of [...entry.addedNodes, ...entry.removedNodes]) if (node.nodeType === 1 && window.__kept.some(([, kept]) => node === kept || node.contains(kept))) window.__moved.push(node.className); }).observe(document.body, { childList: true, subtree: true });
       window.__toggle = (hidden) => document.querySelector('.fmaf').parentElement.__fmAgenticFlow.setChatHidden(hidden);
@@ -228,14 +229,13 @@ test('an edit is saved as the draft, published on Publish, and a change from els
 test('without the agent the editor fills the page with its way back', async () => {
   await withStudio({ agent: false, viewport: { width: 1180, height: 800 } }, async (page, { shot }) => {
     assert.equal(await page.locator('.fma-ws-chat').count(), 0);
-    assert.ok(!(await page.locator('.fmde-inspector .fmde-rail-tab').allInnerTexts()).includes('Agent'));
     await shot('solo');
     await page.locator('[data-tpl-back]').click();
     await page.locator('[data-template-card="tpl_1"]').waitFor();
   });
 });
 
-test('narrow and phone widths: the panel comes over the document and nothing overflows', async () => {
+test('narrow and phone widths: the settings come over the document and nothing overflows', async () => {
   for (const [width, height, name] of [[1280, 800, 'laptop'], [960, 800, 'narrow'], [375, 812, 'phone']]) {
     await withStudio({ agent: width === 375 ? false : undefined, viewport: { width, height } }, async (page, { shot }) => {
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `no sideways scroll at ${width}`);
@@ -245,7 +245,7 @@ test('narrow and phone widths: the panel comes over the document and nothing ove
       if (width === 1280) return;
       await page.locator('.fmde-open-panel-btn').click();
       await page.waitForTimeout(400);
-      const panel = await box(page, '.fmde-inspector');
+      const panel = await box(page, '.fmde-tray');
       assert.ok(panel.x >= root.x - 1 && panel.x + panel.width <= root.x + root.width + 1);
       await shot(`${name}-panel`);
       await page.locator('.fmde-open-menu-btn').click();
