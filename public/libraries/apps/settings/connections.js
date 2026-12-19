@@ -126,7 +126,6 @@
     .ls .ls-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}.ls .ls-btn.primary:hover:not(:disabled){background:var(--primary,#d93025);filter:brightness(.94)}
     .ls .ls-btn.danger{color:#b42318}.ls .ls-btn.danger:hover:not(:disabled){background:#fef3f2;border-color:#fda29b}
     .ls .ls-badge[data-tone=syncing]{background:#eff8ff;color:#175cd3;display:inline-flex;align-items:center;gap:6px}.ls .ls-badge[data-tone=syncing] .ls-spin{width:10px;height:10px;border-width:1.5px}
-    .ls .ls-btn.quiet{border-color:transparent;background:transparent;color:var(--ls-muted)}.ls .ls-btn.quiet:hover:not(:disabled){color:#344054;background:var(--fm-surface-muted,#f2f4f7)}
     .ls .ls-spin{width:13px;height:13px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:lsSpin .8s linear infinite;flex:none}@keyframes lsSpin{to{transform:rotate(360deg)}}
     .ls button.ls-back{all:unset;cursor:pointer;font-size:13px;font-weight:600;color:var(--ls-muted);margin:0 0 14px;display:inline-block}.ls button.ls-back:hover{color:var(--ls-text)}.ls button.ls-back:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}.il-detail-toolbar button.ls-back{margin:0}
     .ls .ls-source{display:flex;flex-direction:column;gap:14px;min-width:0}.ls .ls-source>button.ls-back{margin:0;align-self:flex-start}
@@ -1031,9 +1030,8 @@
     .cx.cx .cx-setup-top>.ic-mark{flex:none;width:60px;height:60px;min-height:60px;border-radius:15px;margin:0}
     .cx.cx .cx-setup-top>.ic-mark img{width:34px;height:34px}.cx.cx .cx-setup-top>.ic-mark img.ic-tile{width:100%;height:100%}
     .cx.cx .cx-setup-top h2{margin:0;font-size:22px;font-weight:650;letter-spacing:-.3px;line-height:1.25}
-    .cx .cx-setup-go{display:grid;gap:4px;margin:20px 0 22px}
+    .cx .cx-setup-go{display:grid;gap:8px;margin:20px 0 22px}
     .cx.cx .cx-setup-go .ls-btn{width:100%;height:44px;margin:0;font-size:14.5px}
-    .cx.cx .cx-setup-go .ls-btn.quiet{height:36px;font-size:13px}
     .cx.cx .cx-setup-go p{margin:6px 0 0;font-size:13px;text-align:center;color:#667085}
     .cx .cx-setup dl{margin:0;border-top:1px solid #eaecf0}
     .cx .cx-setup dl>div{display:grid;grid-template-columns:112px minmax(0,1fr);gap:12px;padding:13px 0;border-bottom:1px solid #eaecf0}
@@ -1093,7 +1091,7 @@
     .cx .cx-body>section.cx-card,.cx .cx-card{margin:0 0 22px;padding:0;border:0}
     .cx .cx-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:24px;margin:0 0 8px}
     .cx.cx .cx-card-head h3{display:flex;align-items:center;gap:4px;margin:0;font-size:13.5px;font-weight:650;letter-spacing:0;text-transform:none;color:#344054}
-    .cx.cx .cx-card-head .ls-btn{height:28px;padding:0 8px;font-size:12.5px}.cx .cx-card-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:2px}
+    .cx.cx .cx-card-head .ls-btn{height:30px;padding:0 10px;font-size:12.5px}.cx .cx-card-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
     .cx .cx-items{border:1px solid var(--ls-line,#eaecf0);border-radius:12px;background:var(--fm-surface,#fff)}
     .cx .cx-item{display:flex;align-items:center;gap:8px 14px;min-height:64px;padding:12px 16px}
     .cx .cx-item+.cx-item{border-top:1px solid var(--ls-line,#eaecf0)}
@@ -1113,7 +1111,8 @@
     .cx.cx input.cx-switch:disabled{opacity:.5;cursor:default}.cx.cx input.cx-switch:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
     .cx .cx-setup-error,.cx .cx-setup-empty{margin:18px 0 0;font-size:13.5px;line-height:1.5;text-align:center;color:#475467}
     .cx.cx .cx-setup-error{padding:10px 12px;border-radius:10px;background:#fef3f2;color:#b42318}
-    .cx .cx-choose{margin:20px 0 0}.cx .cx-setup-more{display:flex;flex-wrap:wrap;justify-content:center;gap:0 4px}.cx.cx .cx-setup-more .ls-btn{width:auto}
+    .cx .cx-choose{margin:20px 0 0}.cx .cx-setup-more{display:flex;flex-wrap:wrap;gap:8px}.cx.cx .cx-setup-more .ls-btn{flex:1 1 140px;min-width:max-content;width:auto;height:40px;font-size:13.5px}
+    .cx .cx-who{margin:20px 0 0;border:1px solid var(--ls-line,#eaecf0);border-radius:12px;background:var(--fm-surface,#fff)}.cx .cx-who p i{margin-right:5px;color:#039855}.cx .cx-who+.cx-choose{margin-top:12px}
     .cx.cx input.cx-choose-find{width:100%;height:40px;margin:0 0 10px;padding:0 12px;border:1px solid #d0d5dd;border-radius:9px;font-size:14px}
     .cx .cx-options{display:grid;max-height:420px;overflow:auto;border:1px solid var(--ls-line,#eaecf0);border-radius:12px;background:var(--fm-surface,#fff)}
     .cx.cx label.cx-option{display:flex;align-items:center;gap:12px;margin:0;padding:11px 14px;cursor:pointer}
@@ -1162,6 +1161,9 @@
   const cxSwitch=(attr,on,label,disabled=false)=>`<input type="checkbox" role="switch" class="cx-switch" ${attr} aria-label="${esc(label)}"${on?" checked":""}${disabled?" disabled":""}>`;
   /** One row: what it is on the left, its value or control on the right. `text` and `side` are HTML; `wide` gives the
    *  control its own line on a narrow screen. */
+  /** The other things to do on a setup or choose screen: real buttons, side by side under the main one. */
+  const cxMore=more=>more.length?`<div class="cx-setup-more">${more.map(([attr,label])=>`<button type="button" class="ls-btn" ${attr}>${esc(label)}</button>`).join("")}</div>`:"";
+  const cxVia=name=>name?` · signed in as ${esc(name)}`:"";
   const cxItem=({mark="",title,text="",tip="",side="",wide=false,attrs=""})=>`<div class="cx-item"${wide?" data-wide":""} ${attrs}>${mark}<div class="cx-item-text"><strong>${esc(title)}${tip?cxTip(tip):""}</strong>${text?`<p>${text}</p>`:""}</div>${side?`<div class="cx-item-side">${side}</div>`:""}</div>`;
   const cxCard=(title,items,{tip="",action=""}={})=>{const rows=items.filter(Boolean);return rows.length?`<section class="cx-card"><div class="cx-card-head"><h3>${esc(title)}${tip?cxTip(tip):""}</h3>${action}</div><div class="cx-items">${rows.join("")}</div></section>`:"";};
   const cxWhen=v=>{if(!v)return"not yet";const s=Math.round((Date.now()-Date.parse(v))/1000);return s<60?"just now":s<3600?`${Math.round(s/60)} min ago`:s<86400?`${Math.round(s/3600)} h ago`:new Date(v).toLocaleDateString([],{month:"short",day:"numeric",year:"numeric"});};
@@ -1192,20 +1194,22 @@
         panel.body.innerHTML="";panel.root.dataset.setup=key;
         const box=q("[data-cx-setup]");box.hidden=false;
         box.innerHTML=`<div class="cx-setup-top">${mark}<h2>${esc(s.name)}</h2></div>${error?`<p class="cx-setup-error">${esc(error)}</p>`:""}
-          <div class="cx-setup-go"><button type="button" class="ls-btn primary" ${ready?connect:"disabled"}>Connect ${esc(s.name)}</button>${ready?"":`<p>Signing in isn't available on this server yet.</p>`}${more.map(([attr,label])=>`<button type="button" class="ls-btn quiet" ${attr}>${esc(label)}</button>`).join("")}</div>
+          <div class="cx-setup-go"><button type="button" class="ls-btn primary" ${ready?connect:"disabled"}>Connect ${esc(s.name)}</button>${ready?"":`<p>Signing in isn't available on this server yet.</p>`}${cxMore(more)}</div>
           <dl>${SETUP_FACTS.filter(([k])=>facts[k]).map(([k,label])=>`<div><dt>${label}</dt><dd>${esc(facts[k])}</dd></div>`).join("")}</dl>`;
       },
       /** Connected, but nothing chosen yet (or choosing again): which Page, location, channel or account to use.
-       *  options: [{id,name,detail}]; `multi` allows several; `onChoose(ids,button)` saves; `more` as in setup. */
-      choose({title,options,selected=[],multi=false,button,empty="",more=[],error="",onChoose}){
+       *  options: [{id,name,detail}]; `multi` allows several; `onChoose(ids,button)` saves; `more` as in setup. `who` is the
+       *  sign-in being chosen from: {service,name,change}, `change` the attribute of its Switch button. With no options,
+       *  `none` is the title, `empty` why, and the first of `more` the main button. */
+      choose({title,who,options,selected=[],multi=false,button,none=title,empty="",more=[],error="",onChoose}){
         panel.set({status:null,meta:"",actions:"",progress:null,alert:null});
         panel.body.innerHTML="";panel.root.dataset.setup="choose";
         const on=new Set(selected),box=q("[data-cx-setup]");box.hidden=false;
-        const quiet=more.map(([attr,label])=>`<button type="button" class="ls-btn quiet" ${attr}>${esc(label)}</button>`).join("");
-        box.innerHTML=`<div class="cx-setup-top">${mark}<h2>${esc(title)}</h2></div>${error?`<p class="cx-setup-error">${esc(error)}</p>`:""}
-          ${options.length?`<form class="cx-choose" data-cx-choose>${options.length>8?`<input type="search" class="cx-choose-find" placeholder="Search" aria-label="Search" data-cx-find>`:""}<div class="cx-options" role="${multi?"group":"radiogroup"}" aria-label="${esc(title)}">${options.map(o=>`<label class="cx-option">${cxAvatar(o.name)}<span class="cx-option-text"><strong>${esc(o.name)}</strong>${o.detail?`<span>${esc(o.detail)}</span>`:""}</span><input type="${multi?"checkbox":"radio"}" name="choice" value="${esc(o.id)}"${on.has(o.id)?" checked":""}></label>`).join("")}</div>
-            <div class="cx-setup-go"><button type="submit" class="ls-btn primary">${esc(button)}</button><div class="cx-setup-more">${quiet}</div></div></form>`
-            :`<p class="cx-setup-empty">${esc(empty)}</p><div class="cx-setup-go"><div class="cx-setup-more">${quiet}</div></div>`}`;
+        const any=options.length>0,signedIn=`<div class="cx-who">${cxItem({mark:cxAvatar(who.name||who.service),title:who.name||`${who.service} account`,text:`<i class="fas fa-circle-check" aria-hidden="true"></i>Signed in to ${esc(who.service)}`,side:any&&who.change?`<button type="button" class="ls-btn" ${who.change}>Switch</button>`:""})}</div>`;
+        box.innerHTML=`<div class="cx-setup-top">${mark}<h2>${esc(any?title:none)}</h2></div>${error?`<p class="cx-setup-error">${esc(error)}</p>`:""}${!any&&empty&&!error?`<p class="cx-setup-empty">${esc(empty)}</p>`:""}${signedIn}
+          ${any?`<form class="cx-choose" data-cx-choose>${options.length>8?`<input type="search" class="cx-choose-find" placeholder="Search" aria-label="Search" data-cx-find>`:""}<div class="cx-options" role="${multi?"group":"radiogroup"}" aria-label="${esc(title)}">${options.map(o=>`<label class="cx-option">${cxAvatar(o.name)}<span class="cx-option-text"><strong>${esc(o.name)}</strong>${o.detail?`<span>${esc(o.detail)}</span>`:""}</span><input type="${multi?"checkbox":"radio"}" name="choice" value="${esc(o.id)}"${on.has(o.id)?" checked":""}></label>`).join("")}</div>
+            <div class="cx-setup-go"><button type="submit" class="ls-btn primary">${esc(button)}</button>${cxMore(more)}</div></form>`
+            :`<div class="cx-setup-go"><button type="button" class="ls-btn primary" ${more[0][0]}>${esc(more[0][1])}</button>${cxMore(more.slice(1))}</div>`}`;
         const form=box.querySelector("[data-cx-choose]");if(!form)return;
         const submit=form.querySelector("[type=submit]"),ids=()=>[...form.querySelectorAll("[name=choice]:checked")].map(i=>i.value);
         const paint=()=>{submit.disabled=!ids().length;};paint();form.onchange=paint;
@@ -1514,7 +1518,7 @@
           pick("accounts.bank","Card payouts arrive in",option(of("Bank"),s.accounts.bank)),
           pick("accounts.fees","Processing fees",option(of("Expense","Other Expense","Cost of Goods Sold"),s.accounts.fees)),
           pick("accounts.refunds","Refunds are paid from",option(of("Bank","Other Current Asset"),s.accounts.refunds))],
-          {tip:"The items and accounts in your QuickBooks company that each kind of record is kept under.",action:`<button type="button" class="ls-btn quiet" data-qb-reference data-fm-tooltip="Read your items and accounts from QuickBooks again. Last read ${esc(cxWhen(a.referenceAt))}.">Refresh lists</button>`})}
+          {tip:"The items and accounts in your QuickBooks company that each kind of record is kept under.",action:`<button type="button" class="ls-btn" data-qb-reference data-fm-tooltip="Read your items and accounts from QuickBooks again. Last read ${esc(cxWhen(a.referenceAt))}.">Refresh lists</button>`})}
         ${cxCard("Job costs",[
           pick("estimates.when","Estimates are sent",oneOf(s.estimates.when,[["accepted","Once accepted"],["sent","Once sent"]])),
           types.length?cxItem({title:"Documents that are estimates",wide:true,side:`<div class="cx-checks">${types.map(t=>`<label class="ls-check"><input type="checkbox" data-qb-estimate-type value="${esc(t.id)}"${s.estimates.documentTypes.includes(t.id)?" checked":""}><span>${esc(t.label)}</span></label>`).join("")}</div>`}):"",
@@ -1620,7 +1624,7 @@
   function metaSummary(state){
     const a=metaLive(state?.account),t=metaLive(state?.threads);
     const key=!a&&!t?"off":[a,t].some(x=>x?.status==="reconnect")?"signin":a?.status==="choose_page"?"setup":a?.lastError||t?.lastError?"problem":"on";
-    return{a,t,key,detail:[a?.pageName,a?.instagramUsername?`@${a.instagramUsername}`:"",t?`Threads${t.username?` @${t.username}`:""}`:""].filter(Boolean).join(" · ")};
+    return{a,t,key,detail:[a?.pageName||a?.signedInAs,a?.instagramUsername?`@${a.instagramUsername}`:"",t?`Threads${t.username?` @${t.username}`:""}`:""].filter(Boolean).join(" · ")};
   }
   function mountMeta(host,{orgId,leadAds=false}){
     const panel=connectionPanel(host,{mark:serviceMark("meta"),title:SETUP.meta.name,about:"One Facebook sign-in and one company Page. FirstMate posts to the Page and to the Instagram professional account linked to it when you share or schedule a post, and can bring the Page's lead form submissions in as leads. It never posts anything you did not share or schedule."});
@@ -1636,7 +1640,7 @@
         return;
       }
       if(a&&(a.status==="choose_page"||choosing)){
-        panel.choose({title:"Choose your company Page",button:"Use this Page",selected:a.pageId?[a.pageId]:[],
+        panel.choose({title:"Choose your company Page",who:{service:"Facebook",name:a.signedInAs},none:"No Page found",button:"Use this Page",selected:a.pageId?[a.pageId]:[],
           options:a.pages.map(p=>({id:p.id,name:p.name,detail:p.instagram?`Instagram @${p.instagram.username}`:"No Instagram account linked"})),
           empty:"Facebook didn't share any Page with FirstMate. Sign in again and allow your company Page.",
           more:[["data-meta-reauth",a.pages.length?"My Page isn't listed":"Sign in again"],a.pageId&&choosing?["data-meta-cancel","Cancel"]:["data-meta-remove","Disconnect"]],
@@ -1647,7 +1651,7 @@
       const error=a?.lastError||t?.lastError||"",page=esc(a?.pageName||"");
       panel.set({status:STATES[key],progress:null,meta:"",alert:error?{tone:"error",html:`<span>${esc(error)}</span>`}:null,
         actions:`${a?.status==="reconnect"?`<button type="button" class="ls-btn primary" data-meta-reauth>Sign in again</button>`:""}<button type="button" class="ls-btn danger" data-meta-remove>Disconnect</button>`});
-      body.innerHTML=cxCard("Account",[a?cxItem({mark:cxAvatar(a.pageName),title:a.pageName||"Facebook Page",text:"Your company Page",side:`<button type="button" class="ls-btn" data-meta-change>Change</button>`})
+      body.innerHTML=cxCard("Account",[a?cxItem({mark:cxAvatar(a.pageName),title:a.pageName||"Facebook Page",text:`Your company Page${cxVia(a.signedInAs)}`,side:`<button type="button" class="ls-btn" data-meta-change>Change</button>`})
           :cxItem({mark:serviceMark("facebook"),title:"Facebook Page",text:"Not connected",side:`<button type="button" class="ls-btn" data-meta-connect${ready?"":" disabled"}>Connect</button>`})])
         +cxCard("What it does",[
           a&&cxItem({mark:serviceMark("facebook"),title:"Facebook posts",text:`Posts you share go to ${page}`,side:live}),
@@ -1655,7 +1659,7 @@
             :cxItem({mark:serviceMark("instagram"),title:"Instagram posts",text:`No Instagram professional account is linked to ${page}. Link one in the Page's settings on Facebook, then check again.`,side:`<button type="button" class="ls-btn" data-meta-reauth>Check again</button>`})),
           a&&(leadsOffered()||a.leads)&&cxItem({mark:serviceMark("inbox"),title:"Lead forms",text:"New Facebook and Instagram form submissions come in as leads",side:cxSwitch("data-meta-leads",a.leads,"Bring lead form submissions in as leads",a.status==="reconnect")}),
           t?cxItem({mark:serviceMark("threads"),title:"Threads posts",text:t.status==="reconnect"?"Sign in again to keep posting":t.username?`Posts you share go to @${esc(t.username)}`:"Posts you share go to your profile",
-              side:`<button type="button" class="ls-btn quiet" data-meta-threads-remove>Disconnect</button>${t.status==="reconnect"?`<button type="button" class="ls-btn" data-meta-threads-connect>Sign in again</button>`:cxOn()}`})
+              side:`<button type="button" class="ls-btn" data-meta-threads-remove>Disconnect</button>${t.status==="reconnect"?`<button type="button" class="ls-btn" data-meta-threads-connect>Sign in again</button>`:cxOn()}`})
             :threadsReady&&cxItem({mark:serviceMark("threads"),title:"Threads posts",text:"Threads has its own sign-in",side:`<button type="button" class="ls-btn" data-meta-threads-connect>Connect</button>`}),
         ]);
     };
@@ -1702,7 +1706,7 @@
     if(!c)return SERVICES.google_ads.description;
     const counts=c.counts||{},names=(c.accounts||[]).map(a=>a.name||adsId(a.customerId)),n=v=>Number(v||0);
     return [c.mode==="sample"?"Sample account":"",c.lsaEnabled&&names.length?names.join(", "):"",
-      c.lsaEnabled?`${n(counts.leads)} Local Services ${n(counts.leads)===1?"lead":"leads"}`:"",c.forms?.enabled?`${n(counts.formLeads)} lead form ${n(counts.formLeads)===1?"lead":"leads"}`:""].filter(Boolean).join(" · ")||SERVICES.google_ads.description;
+      c.lsaEnabled?`${n(counts.leads)} Local Services ${n(counts.leads)===1?"lead":"leads"}`:"",c.forms?.enabled?`${n(counts.formLeads)} lead form ${n(counts.formLeads)===1?"lead":"leads"}`:""].filter(Boolean).join(" · ")||c.signedInAs||SERVICES.google_ads.description;
   }
   function mountGoogleAds(host,{orgId,branchId="default"}){
     const panel=connectionPanel(host,{mark:serviceMark("ads"),title:"Google Ads",
@@ -1725,17 +1729,17 @@
       if(!c||adsUnstarted(c)){
         panel.setup("google_ads",{ready:!!configured.oauth,connect:"data-ads-reauth",error:c?.lastError||"",more:[...(configured.forms?[["data-ads-forms-on","Turn on lead forms only"]]:[]),...(!c&&samples?[["data-ads-sample","Try a sample account"]]:[])]});
       }else if(signedIn&&!sample&&(choosing||!chosen.length&&!forms.enabled)){
-        panel.choose({title:"Choose your Ads accounts",button:"Import leads from these",multi:true,selected:chosen,error:c.lastError||"",
+        panel.choose({title:"Choose your Ads accounts",who:{service:"Google",name:c.signedInAs,change:"data-ads-reauth"},none:"No Ads account found",button:"Import leads from these",multi:true,selected:chosen,error:c.lastError||"",
           options:clients.map(a=>({id:a.id,name:a.name||"Ads account",detail:`${adsId(a.id)}${a.managerId?` · through ${managers.get(a.managerId)||adsId(a.managerId)}`:""}`})),
           empty:"This Google sign-in reaches no Ads accounts. Give it access to your Ads account in Google Ads, then refresh.",
-          more:[["data-ads-refresh","Refresh accounts"],["data-ads-reauth","Use another Google account"],choosing?["data-ads-cancel","Cancel"]:["data-ads-remove","Disconnect"]],
+          more:[["data-ads-refresh","Refresh accounts"],...(clients.length?[]:[["data-ads-reauth","Use another account"]]),choosing?["data-ads-cancel","Cancel"]:["data-ads-remove","Disconnect"]],
           onChoose:(ids,button)=>act(button,"Saving…",async()=>{await patch({accounts:ids.map(customerId=>({customerId})),...(chosen.length?{}:{lsaEnabled:true})});choosing=false;if(!chosen.length)await adsCall(orgId,"POST","/poll",{});await done();})});
       }else{
         const reconnect=/sign-in|sign in/i.test(c.lastError||""),error=c.lastError||forms.lastError||"",names=(c.accounts||[]).map(a=>a.name||adsId(a.customerId));
         panel.set({status:STATES[key],progress:null,meta:"",alert:error?{tone:"error",html:`<span>${esc(error)}</span>`}:null,
           actions:`${reconnect?`<button type="button" class="ls-btn primary" data-ads-reauth>Sign in again</button>`:""}${c.lsaEnabled&&signedIn?`<button type="button" class="ls-btn" data-ads-poll>Check now</button>`:""}<button type="button" class="ls-btn danger" data-ads-remove>Disconnect</button>`});
         body.innerHTML=cxCard("Account",[signedIn
-            ?cxItem({mark:cxAvatar(names[0]||"G"),title:names.join(", ")||"No Ads account chosen",text:esc(`${n(counts.leads)} ${n(counts.leads)===1?"lead":"leads"}, ${n(counts.recordings)} call ${n(counts.recordings)===1?"recording":"recordings"}${n(counts.skipped)?`, ${n(counts.skipped)} skipped`:""}${c.lsaEnabled&&c.lastPollAt?` · checked ${cxWhen(c.lastPollAt)}`:""}`),side:sample?"":`<button type="button" class="ls-btn" data-ads-change>Change</button>`})
+            ?cxItem({mark:cxAvatar(names[0]||"G"),title:names.join(", ")||"No Ads account chosen",text:esc(`${n(counts.leads)} ${n(counts.leads)===1?"lead":"leads"}, ${n(counts.recordings)} call ${n(counts.recordings)===1?"recording":"recordings"}${n(counts.skipped)?`, ${n(counts.skipped)} skipped`:""}${c.lsaEnabled&&c.lastPollAt?` · checked ${cxWhen(c.lastPollAt)}`:""}`)+cxVia(c.signedInAs),side:sample?"":`<button type="button" class="ls-btn" data-ads-change>Change</button>`})
             :cxItem({mark:serviceMark("ads"),title:"Google account",text:"Sign in to bring in Local Services calls, messages and bookings",side:`<button type="button" class="ls-btn" data-ads-reauth${configured.oauth?"":" disabled"}>Sign in</button>`})])
           +(signedIn?cxCard("Local Services leads",[
             cxItem({title:"Import leads",text:"Calls, messages and bookings, with call recordings",side:cxSwitch("data-ads-lsa",c.lsaEnabled,"Import Local Services leads",!chosen.length&&!c.lsaEnabled)}),
@@ -1744,7 +1748,7 @@
             cxItem({title:"Import lead forms",text:esc([`${n(counts.formLeads)} received`,forms.lastReceivedAt?`last lead ${cxWhen(forms.lastReceivedAt)}`:"",forms.lastTestAt?`last test ${cxWhen(forms.lastTestAt)}`:"not tested yet"].filter(Boolean).join(" · ")),side:cxSwitch("data-ads-forms",forms.enabled,"Receive lead form leads")}),
             cxItem({title:"Webhook URL",text:"Paste into each lead form's delivery options in Google Ads",wide:true,side:copyRow(forms.url,"webhook URL")}),
             cxItem({title:"Key",text:"Goes with the URL. “Send test data” there checks both.",wide:true,side:copyRow(forms.key,"key")})],
-            {action:forms.url?`<span class="cx-card-actions">${samples?`<button type="button" class="ls-btn quiet" data-ads-form-sample>Send a sample lead</button>`:""}<button type="button" class="ls-btn quiet" data-ads-newkey>Get a new key</button></span>`:""});
+            {action:forms.url?`<span class="cx-card-actions">${samples?`<button type="button" class="ls-btn" data-ads-form-sample>Send a sample lead</button>`:""}<button type="button" class="ls-btn" data-ads-newkey>Get a new key</button></span>`:""});
       }
       host.querySelector("[data-ads-change]")?.addEventListener("click",()=>{choosing=true;status("");render();});
       host.querySelector("[data-ads-cancel]")?.addEventListener("click",()=>{choosing=false;status("");render();});
@@ -1789,7 +1793,7 @@
         const address=String(settings?.inbound_email||"");
         body.innerHTML=address?`<div class="ls-copy"><code data-ls-inbox>${esc(address)}</code><button type="button" class="ls-btn" data-ls-copy><i class="fa-solid fa-copy" aria-hidden="true"></i>Copy</button></div>
           <p class="ls-meta">${settings?.enabled===false?"Email lead import is paused for this branch.":"Give this address to any provider that emails you leads. Each email sent here becomes a new lead for this branch."}</p>
-          <div class="ls-actions"><button type="button" class="ls-btn quiet" data-ls-regenerate>Get a new address</button></div>`:'<p class="ls-meta">This branch has no lead inbox address yet.</p>';
+          <div class="ls-actions"><button type="button" class="ls-btn" data-ls-regenerate>Get a new address</button></div>`:'<p class="ls-meta">This branch has no lead inbox address yet.</p>';
         body.querySelector("[data-ls-copy]")?.addEventListener("click",async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText(address);b.innerHTML='<i class="fa-solid fa-check" aria-hidden="true"></i>Copied';setTimeout(()=>{if(b.isConnected)b.innerHTML='<i class="fa-solid fa-copy" aria-hidden="true"></i>Copy';},1400);}catch{status("Copy the address by selecting it.",true);}});
         body.querySelector("[data-ls-regenerate]")?.addEventListener("click",async e=>{
           const ok=await (window.PlatformUI?.confirm?window.PlatformUI.confirm("Get a new lead inbox address? Providers sending to the old one will need the new address.",{title:"New inbox address",okLabel:"Get new address"}):Promise.resolve(window.confirm("Get a new lead inbox address?")));
@@ -1987,16 +1991,17 @@
       if(!a||a.status==="authorizing"){
         panel.setup(channel,{ready,connect:"data-gs-connect",error:a?.lastError||"",more:!a&&state?.samplesAllowed?[["data-gs-sample",`Try a sample ${info.thing}`]]:[]});
       }else if(a.status==="choose"||!a.chosen||choosing){
-        panel.choose({title:`Choose your ${info.thing}`,button:`Use this ${info.thing}`,selected:a.chosen?[a.chosen.id]:[],
-          options:(a.choices||[]).map(c=>({id:c.id,name:c.title,detail:c.detail})),empty:a.lastError||`This Google account has no ${info.things}.`,error:(a.choices||[]).length?a.lastError:"",
-          more:[["data-gs-reauth","Use another Google account"],choosing&&a.chosen?["data-gs-cancel","Cancel"]:["data-gs-remove","Disconnect"]],
+        const things=a.choices||[],unread=a.lastError&&!/^This Google account/.test(a.lastError)?a.lastError:"";
+        panel.choose({title:`Choose your ${info.thing}`,who:{service:"Google",name:a.signedInAs,change:"data-gs-reauth"},none:unread?`Couldn't read your ${info.thing}s`:`No ${info.thing} found`,button:`Use this ${info.thing}`,selected:a.chosen?[a.chosen.id]:[],
+          options:(a.choices||[]).map(c=>({id:c.id,name:c.title,detail:c.detail})),empty:channel==="youtube"?"This account has no YouTube channel. If your channel is a brand account, pick it when Google asks which account to use.":"This account manages no Business Profile locations. Sign in with the account that does.",error:unread,
+          more:[...(things.length?[]:[...(unread?[["data-gs-choices","Try again"]]:[]),["data-gs-reauth","Use another Google account"]]),choosing&&a.chosen?["data-gs-cancel","Cancel"]:["data-gs-remove","Disconnect"]],
           onChoose:([choice],button)=>act(button,"Saving…",async()=>{state.account=(await call("PATCH","",{choice})).account;choosing=false;render();})});
       }else{
         const sample=a.mode==="sample",s=a.settings||{},key=a.reconnect?"signin":a.lastError?"problem":sample?"sample":"on";
         panel.set({status:STATES[key],progress:null,meta:"",alert:a.lastError?{tone:"error",html:`<span>${esc(a.lastError)}</span>`}:null,
           actions:`${a.reconnect?`<button type="button" class="ls-btn primary" data-gs-reauth>Sign in again</button>`:""}<button type="button" class="ls-btn danger" data-gs-remove>Disconnect</button>`});
         const needsUrl=!["NONE","CALL",""].includes(s.action||"");
-        body.innerHTML=cxCard("Account",[cxItem({mark:cxAvatar(a.chosen.title),title:a.chosen.title,text:esc(a.chosen.detail||`Your ${info.title} ${info.thing}`),side:sample?"":`<button type="button" class="ls-btn" data-gs-choices>Change</button>`}),cxLastPost(a)])
+        body.innerHTML=cxCard("Account",[cxItem({mark:cxAvatar(a.chosen.title),title:a.chosen.title,text:esc(a.chosen.detail||`Your ${info.title} ${info.thing}`)+cxVia(a.signedInAs),side:sample?"":`<button type="button" class="ls-btn" data-gs-choices>Change</button>`}),cxLastPost(a)])
           +`<form data-gs-form>${cxCard("New posts",channel==="google"?[
             cxItem({title:"Button",text:"Each post can choose its own",wide:true,side:`<select name="action" aria-label="Button on posts">${options(GBP_BUTTONS,s.action||"NONE")}</select>`}),
             cxItem({title:"Button opens",wide:true,attrs:`data-gs-url${needsUrl?"":" hidden"}`,side:`<input name="url" type="url" inputmode="url" placeholder="https://" aria-label="Button opens" value="${esc(s.url||"")}" maxlength="500">`})]
@@ -2085,9 +2090,9 @@
       if(!a||a.status==="disconnected"||a.status==="authorizing"){
         panel.setup(channel,{ready,connect:"data-sa-connect",know:state?.limits||"",error:a?.lastError||""});
       }else if(a.status==="choose"||choosing){
-        panel.choose({title:`Choose your ${noun}`,button:`Use this ${noun.split(" ").pop()}`,selected:a.accountId?[a.accountId]:[],
+        panel.choose({title:`Choose your ${noun}`,who:{service:name,name:a.signedInAs,change:"data-sa-connect"},none:`No ${noun} found`,button:`Use this ${noun.split(" ").pop()}`,selected:a.accountId?[a.accountId]:[],
           options:(a.choices||[]).map(c=>({id:c.id,name:c.name})),empty:`This sign-in has no ${noun}.`,
-          more:[["data-sa-connect",`Use another ${name} sign-in`],choosing?["data-sa-cancel","Cancel"]:["data-sa-remove","Disconnect"]],
+          more:[...((a.choices||[]).length?[]:[["data-sa-connect",`Use another ${name} account`]]),choosing?["data-sa-cancel","Cancel"]:["data-sa-remove","Disconnect"]],
           onChoose:([accountId],button)=>act(button,"Saving…",async()=>{state.account=(await call("PATCH",{accountId})).account;choosing=false;render();})});
       }else{
         const key=a.reconnect?"signin":a.lastError?"problem":"on";

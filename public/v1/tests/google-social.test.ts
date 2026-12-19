@@ -33,6 +33,7 @@ function fakeGoogle(sent: Sent[], overrides: Record<string, (s: Sent) => Respons
     const s = { method, url, headers, body };
     sent.push(s);
     for (const [pattern, answer] of Object.entries(overrides)) if (url.includes(pattern)) return answer(s);
+    if (url === "https://www.googleapis.com/oauth2/v2/userinfo") return json({ email: "office@blueroofing.example" });
     if (url.startsWith("https://mybusinessaccountmanagement.googleapis.com/v1/accounts")) return json({ accounts: [{ name: "accounts/111", accountName: "Blue Roofing" }] });
     if (url.includes("/v1/accounts/111/locations")) return json({ locations: [{ name: "locations/222", title: "Blue Roofing Cincinnati", storefrontAddress: { addressLines: ["1 Main St"], locality: "Cincinnati" } }, { name: "locations/333", title: "Blue Roofing Dayton" }] });
     if (url === "https://mybusiness.googleapis.com/v4/accounts/111/locations/333/localPosts") return json({ name: "accounts/111/locations/333/localPosts/999", searchUrl: "https://local.google.com/place?id=1&use=posts&lpsid=999" });
@@ -62,7 +63,7 @@ test("each network asks Google only for its own scopes, offline, with incrementa
   const { started } = await signIn("google");
   const url = new URL(String(started.authorizeUrl));
   assert.equal(url.origin + url.pathname, "https://accounts.google.com/o/oauth2/v2/auth");
-  assert.equal(url.searchParams.get("scope"), "https://www.googleapis.com/auth/business.manage");
+  assert.equal(url.searchParams.get("scope"), "https://www.googleapis.com/auth/business.manage https://www.googleapis.com/auth/userinfo.email");
   assert.equal(url.searchParams.get("redirect_uri"), "https://dev.example.test/v1/integrations/apps/google/oauth/callback");
   assert.equal(url.searchParams.get("access_type"), "offline");
   assert.equal(url.searchParams.get("include_granted_scopes"), "true");
@@ -71,7 +72,7 @@ test("each network asks Google only for its own scopes, offline, with incrementa
   const { GOOGLE_APP } = await import("../integrations/provider-apps.js");
   assert.equal(GOOGLE_APP.revokeUrl, undefined);
   const yt = await gs.connectGoogleSocial(ctx, "youtube", { mode: "google" });
-  assert.equal(new URL(String(yt.authorizeUrl)).searchParams.get("scope"), "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly");
+  assert.equal(new URL(String(yt.authorizeUrl)).searchParams.get("scope"), "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/userinfo.email");
   await gs.disconnectGoogleSocial(ctx, "youtube");
   await gs.disconnectGoogleSocial(ctx, "google");
 });
@@ -82,10 +83,11 @@ test("Business Profile: choose a location, set a default button, post text with 
   gs.setGoogleSocialFetchForTests(fakeGoogle(sent));
   const { account } = await signIn("google");
   assert.equal(account.status, "choose", "two locations: the person chooses");
+  assert.equal(account.signedInAs, "office@blueroofing.example");
   assert.deepEqual(account.choices.map((c: { id: string }) => c.id), ["accounts/111/locations/222", "accounts/111/locations/333"]);
   const { socialPublisher } = await import("../social/publishers.js");
   const publisher = (await socialPublisher("google"))!;
-  assert.deepEqual(await publisher.status(ctx), { connected: false, issue: "choose" });
+  assert.deepEqual(await publisher.status(ctx), { connected: false, issue: "choose", account: "office@blueroofing.example" });
   await assert.rejects(gs.updateGoogleSocial(ctx, "google", { choice: "accounts/9/locations/9" }), /Choose one of your locations/);
   await gs.updateGoogleSocial(ctx, "google", { choice: "accounts/111/locations/333" });
   await assert.rejects(gs.updateGoogleSocial(ctx, "google", { settings: { action: "BOOK" } }), /web address/);
@@ -112,6 +114,19 @@ test("Business Profile: choose a location, set a default button, post text with 
   await assert.rejects(publisher.publish(ctx, post, []), /Google said: Request contains an invalid argument/);
   await gs.disconnectGoogleSocial(ctx, "google");
   assert.deepEqual(await publisher.status(ctx), { connected: false });
+});
+
+test("a Google account with no channel says which account it is, as a question still open, not an error", async () => {
+  const gs = await import("../integrations/google-social.js");
+  const empty = () => new Response(JSON.stringify({ items: [] }), { status: 200 });
+  gs.setGoogleSocialFetchForTests(fakeGoogle([], { "/youtube/v3/channels": empty }));
+  const { account } = await signIn("youtube");
+  assert.deepEqual([account.status, account.choices.length, account.lastError, account.signedInAs], ["choose", 0, "", "office@blueroofing.example"]);
+  await gs.disconnectGoogleSocial(ctx, "youtube");
+  // A brand account's made-up address is not shown.
+  gs.setGoogleSocialFetchForTests(fakeGoogle([], { "/youtube/v3/channels": empty, "/userinfo": () => new Response(JSON.stringify({ email: "blue-123@pages.plusgoogle.com" }), { status: 200 }) }));
+  assert.equal((await signIn("youtube")).account.signedInAs, "");
+  await gs.disconnectGoogleSocial(ctx, "youtube");
 });
 
 test("YouTube: the one channel is taken at once; the video goes up with a resumable upload", async () => {
