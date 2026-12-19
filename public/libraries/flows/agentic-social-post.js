@@ -162,6 +162,7 @@
 .fm-social-connect{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;background:var(--fm-surface,#fff)}
 .fm-social-connect>header{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--fm-border,#e4e7ec)}
 .fm-social-connect>header img{width:24px;height:24px;object-fit:contain}
+.fm-social-connect>header img[src$="x.svg"]{background:#000;border-radius:6px;padding:4px}
 .fm-social-connect>header b{flex:1;font-size:15px}
 .fm-social-connect>header button{width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:9px;background:none;color:#667085;font-size:15px;cursor:pointer}
 .fm-social-connect>header button:hover{background:#f2f4f7}
@@ -584,7 +585,8 @@
       panel.className = 'fm-social-connect';
       Object.assign(panel.style, { position: 'fixed', top: box.top + 'px', left: box.left + 'px', width: box.width + 'px', height: box.height + 'px', zIndex: 2147483550 });
       panel.innerHTML = `<header>${destinationMark(channel)}<b>Connect ${esc(name)}</b><button type="button" aria-label="Back to the post"><i class="fas fa-xmark" aria-hidden="true"></i></button></header><div></div>`;
-      document.body.append(panel);
+      // Inside the flow's window: everything outside an open modal is inert.
+      (el.closest('.fmaf-overlay, .fmaf') || document.body).append(panel);
       let handle = null;
       const done = () => {
         try {
