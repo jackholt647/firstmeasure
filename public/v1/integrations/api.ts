@@ -443,6 +443,11 @@ export const registerIntegrationsApi: FastifyPluginAsync = async (app) => {
     const a = await qboAuth(r), m = await qbo();
     return { account: m.connection.publicAccount(await (await import("./quickbooks/setup.js")).refreshReference(a.orgId, await m.connection.requireAccount(a.orgId))) };
   });
+  // Adds the item sales tax lines are recorded to, for a company without one.
+  app.post(`${prefix}/quickbooks/tax-item`, async (r) => {
+    const a = await qboAuth(r), m = await qbo();
+    return { account: m.connection.publicAccount(await (await import("./quickbooks/setup.js")).createTaxItem(a.orgId, await m.connection.requireAccount(a.orgId))) };
+  });
   app.get(`${prefix}/quickbooks/reference`, async (r) => {
     const a = await qboAuth(r), account = await (await qbo()).connection.requireAccount(a.orgId);
     return { reference: object(account.reference) };

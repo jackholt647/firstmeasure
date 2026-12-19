@@ -1,11 +1,11 @@
 {
   "summary": {
     "routes": {
-      "total": 2374,
+      "total": 2377,
       "by_kind": {
-        "any:login_only": 206,
+        "any:login_only": 208,
         "any:login_only+handler_checks": 481,
-        "any:permission": 810,
+        "any:permission": 811,
         "app(contact.media|portal.crew_receipts|portal.photos_feed|portal.receipts|portal.viewer|project.crew_materials|project.photos):login_only+handler_checks": 1,
         "app(contact.media|portal.photos_feed|portal.viewer|project.crew_materials|project.docs|project.documents|project.materials|project.measurements|project.photos):login_only+handler_checks": 2,
         "app(contact.media|portal.photos_feed|portal.viewer|project.photos):login_only": 2,
@@ -692,6 +692,7 @@
     "GET /v1/integrations/organizations/:orgId/quickbooks/reference": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.quickbooks","csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:permission"},
     "GET /v1/integrations/organizations/:orgId/quickbooks/sample/:entity": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.quickbooks","csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:permission"},
     "GET /v1/integrations/organizations/:orgId/social/:channel": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.connections","csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:permission"},
+    "GET /v1/integrations/provider-keys": {"file":"integrations/provider-app-keys.ts","gates":[{"app":"any","csrf":false}],"kind":"any:login_only"},
     "GET /v1/integrations/social-media/:orgId/:mediaId": {"file":"integrations/api.ts","kind":"no_platform_session"},
     "GET /v1/internal": {"file":"internal/api.ts","kind":"no_platform_session"},
     "GET /v1/internal/": {"file":"internal/api.ts","kind":"no_platform_session"},
@@ -1882,6 +1883,7 @@
     "POST /v1/integrations/organizations/:orgId/quickbooks/records/:kind/:recordId/retry": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.quickbooks","csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:permission"},
     "POST /v1/integrations/organizations/:orgId/quickbooks/reference": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.quickbooks","csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:permission"},
     "POST /v1/integrations/organizations/:orgId/quickbooks/sync": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.quickbooks","csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:permission"},
+    "POST /v1/integrations/organizations/:orgId/quickbooks/tax-item": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.quickbooks","csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:permission"},
     "POST /v1/integrations/organizations/:orgId/social/:channel": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.connections","csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:permission"},
     "POST /v1/integrations/webhooks/:orgId/:connectionId": {"file":"integrations/api.ts","checks":["hasPermission(manage_projects)","requireCapability(platform.lead_import)","requireCapability(platform.connections)","hasPermission(manage_company_settings)","hasPermission(dynamic)"],"kind":"no_platform_session"},
     "POST /v1/internal/admin/apple-key": {"file":"internal/api.ts","kind":"no_platform_session"},
@@ -2369,6 +2371,7 @@
     "PUT /v1/flows/organizations/:orgId/flows/:flowId": {"file":"flows/api.ts","gates":[{"app":"any","csrf":{"dynamic":"![\"GET\", \"HEAD\"].includes(request.method)"}}],"checks":["hasPermission(manage_company_settings)","hasPermission(manage_communications)"],"kind":"any:login_only+handler_checks"},
     "PUT /v1/flows/organizations/:orgId/launch-points/:pointId": {"file":"flows/api.ts","gates":[{"app":"any","csrf":{"dynamic":"![\"GET\", \"HEAD\"].includes(request.method)"}}],"kind":"any:login_only"},
     "PUT /v1/guided-experiences/dev/copy": {"file":"guided-experiences/api.ts","gates":[{"app":"any","csrf":true}],"checks":["hasPermission(manage_company_settings)"],"kind":"any:login_only+handler_checks"},
+    "PUT /v1/integrations/provider-keys/:appId": {"file":"integrations/provider-app-keys.ts","gates":[{"app":"any","csrf":true}],"kind":"any:login_only"},
     "PUT /v1/internal/admin/app-flag-defaults": {"file":"internal/api.ts","checks":["hasPermission(dynamic)","hasPermission(view_call_recordings|manage_communications|manage_company_settings)","hasPermission(view_platform_billing|manage_platform_billing|manage_billing)","hasPermission(view_contacts)","requireCapability(comms.voice)","hasPermission(send_communications|send_comms|manage_company_settings)","requireCapability(apps.comms)","requireCapability(comms.sms)","hasPermission(manage_company_settings)","can(apps.channels)","hasPermission(manage_schedule)","hasPermission(manage_payroll|manage_company_users|manage_company_settings)","hasPermission(manage_company_user_permissions)","hasPermission(manage_payroll|manage_company_settings)","hasPermission(manage_projects)","hasPermission(manage_company_users|manage_users)"],"publication":true,"kind":"publication_policy"},
     "PUT /v1/internal/admin/capability-country-rules": {"file":"internal/api.ts","kind":"no_platform_session"},
     "PUT /v1/internal/data-agent/runs/:id": {"file":"internal/api.ts","kind":"no_platform_session"},
