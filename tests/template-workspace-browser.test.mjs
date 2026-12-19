@@ -123,6 +123,17 @@ test('the agent, the floating document, the toolbar, the one menu and the templa
     // No tabs on the right, and the only agent is the one on the left: the menu's agent item brings it up.
     assert.equal(await page.locator('.fmde-tray [role=tab],.fmde-rail-tab:visible').count(), 0);
     assert.doesNotMatch(await page.locator('.fmde-root').innerText(), /Data & behavior|Sample data/);
+    // A page over the document leaves the agent in reach, its own way back beside the template's.
+    await page.locator('[data-open-program]').click();
+    await page.locator('.fmde-full').waitFor();
+    await page.waitForTimeout(400);
+    await shot('full');
+    const leave = await box(page, '[data-fmaf-leave]'), back = await box(page, '.fmde-full-back'), agent = await box(page, '.fma-ws-chat'), card = await box(page, '.fmde-full-card');
+    assert.ok(back.x >= leave.x + leave.width && back.x - (leave.x + leave.width) < 14 && Math.abs(back.y + back.height / 2 - (leave.y + leave.height / 2)) < 3, 'the two ways back are side by side');
+    assert.ok(card.x >= agent.x + agent.width && card.x + card.width <= 1600, 'the page is beside the agent, not over it');
+    assert.equal(await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('.fma-ws-chat'), { x: agent.x + 40, y: agent.y + agent.height - 30 }), true);
+    await page.locator('.fmde-full-back').click();
+    await page.waitForTimeout(400);
     await page.locator('.fmde-tray .fmde-tray-x').last().click();
     await page.waitForTimeout(400);
     assert.equal(await page.locator('.fmde-tray').isVisible(), false);

@@ -152,6 +152,18 @@ test("a library widget: samples, looks and the full view", async () => {
     const first = await drawn();
     for (const chip of await page.locator("[data-tray-sample]").all()) { await chip.click(); await page.waitForTimeout(700); await shot("w3-" + await chip.getAttribute("data-tray-sample")); }
     assert.notEqual(await drawn(), first, "another sample shows other lines");
+    // A theme colour's name shows as the colour the document gives it, not as a stand-in.
+    await page.locator(".fmde-tray summary, .fmde-tray button", { hasText: "More settings" }).first().click();
+    await page.locator(".fmde-tray .fmde-color-text").first().evaluate((input: HTMLInputElement) => { input.value = "primary"; input.dispatchEvent(new Event("change", { bubbles: true })); });
+    await page.waitForTimeout(700);
+    const [swatch, brand] = await page.evaluate(() => {
+      const probe = document.querySelector(".fmde-canvas .fmdoc-page")!.appendChild(document.createElement("span"));
+      probe.style.color = "var(--fm-primary)";
+      const rgb = getComputedStyle(probe).color.match(/\d+/g)!.slice(0, 3).map((part) => Number(part).toString(16).padStart(2, "0")).join("");
+      probe.remove();
+      return [(document.querySelector(".fmde-tray .fmde-color-swatch") as HTMLInputElement).value, `#${rgb}`];
+    });
+    assert.equal(swatch, brand);
     await page.locator("[data-tray-look]").nth(1).click(); await page.waitForTimeout(900); await shot("w4-look");
     const open = page.locator(".fmde-tray .fmde-tray-btn.wide").first();
     if (await open.count()) { await open.click(); await page.waitForTimeout(1200); await shot("w5-full"); await page.locator(".fmde-full-back").click(); await page.waitForTimeout(300); await shot("w6-back"); }
