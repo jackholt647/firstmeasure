@@ -18,12 +18,11 @@ opening a template, or drawing a change from elsewhere, is never reported as one
 ## One editor, opened anywhere
 
 `libraries/apps/documents/template-editor.js` (`FirstMateTemplateEditor`, loaded when first needed) holds everything:
-a store per template on the page, `mountEditor` (the document with its panel, or without it), `mountPanel` (the panel's
-tabs alone) and the header (name, save state, Save draft, Publish). It is mounted by:
+a store per template on the page, `mountEditor` (the document, with or without its settings tray), `mountPanel` (the template's own
+settings alone) and the header (name, save state, Save draft, Publish). It is mounted by:
 
 - the **platform widgets** `documents.template_editor`, `documents.template_document` and `documents.template_panel`
-  (`libraries/platform-widgets/template-widgets.js`, a small file registered at page start; config `template_id`,
-  `tabs`, `tab`). The global assistant opens them with `document_template_show` from any conversation;
+  (`libraries/platform-widgets/template-widgets.js`, a small file registered at page start; config `template_id`). The global assistant opens them with `document_template_show` from any conversation;
 - **Template Studio › Templates**, which opens a template as the agentic flow `template_edit` (config library
   `flow_template/template_edit`, server `documents/template-flow.ts`, subject `template`) in the player's open layout
   (flows.md, `canvas`): the agent on the left, the same widget beside it. Without the agent (the assistant is off, or the
@@ -31,15 +30,18 @@ tabs alone) and the header (name, save state, Save draft, Publish). It is mounte
 
 Widgets about the same template on one page share its store, so the document and the panel may be apart.
 
-The panel's tabs are data (`TABS`): `setup` and `data` (Data & behavior). Add a tab there
-and to the widget's `tabs` enum in `catalog.json`, never in the studio. The panel has no agent tab (Jack, 2026-12-18):
-the only agent is the one beside the document. The menu's agent items (Translate, Document Agent) go
+The document is drawn with a sample job and there are no tabs on the right. Clicking an item opens one tray with that
+item's settings, which changes in place and closes only with its close button
+([document widgets](document-widgets.md)). The template's own settings (tags, departments, who may change what, the
+details it asks for, its calculations) are in the same tray behind the settings button in the toolbar. A widget declares
+the data it needs, and its defaults are set in its own tray (the default payments with the payment schedule). Do not add a
+tab, a panel or a shared settings form. The only agent is the one beside the document. The menu's agent items (Translate, Document Agent) go
 to it through `mountEditor`'s `agent: { ask(task) }`; without it (a widget in a conversation, or no
 assistant) they are not offered.
 
 The assistant edits the same draft without any widget open: `document_templates_list`, `document_template_read`,
 `_view`, `_edit_text`, `_layout`, `_set_data`, `_replace` and `_publish` (only when asked)
-(`documents/template-assistant.ts`).
+(`documents/template-assistant.ts`), and the items on it with the `document_widget_*` tools (`documents/widget-assistant.ts`).
 
 ## The open layout of the document editor
 

@@ -277,4 +277,4 @@ computes money, and never claims a widget signs or charges.
 | `libraries/doc-editor/widget-tray.js` | The tray and the full view (one implementation, an option of the editor) |
 
 Run `tests/document-widgets.test.ts` and
-`tests/document-widget-tray-browser.test.mjs` for changes here.
+`tests/document-widget-tray-browser.test.ts` for changes here.
