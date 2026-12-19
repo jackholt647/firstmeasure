@@ -526,7 +526,8 @@
         el.innerHTML=`${serviceMark(icon)}<span class="ic-info"><strong>${esc(name)}</strong><small></small>${tagList(tags)}</span><span class="ic-state"></span>${action?'<i class="fas fa-chevron-right" aria-hidden="true"></i>':""}`;
         groups.get(provider).append(el);
         const update=(state,detail=description,tone="")=>{
-          el.querySelector("small").textContent=detail;
+          // Not connected: the name, what it feeds and the state. The rest is on its setup screen.
+          const small=el.querySelector("small");small.textContent=state==="Not connected"?"":detail;small.hidden=!small.textContent;
           el.querySelector(".ic-state").textContent=state;
           el.dataset.tone=tone;
         };
@@ -612,7 +613,7 @@
             el.setAttribute("data-social-connection",c.channel);
             if(link.reconnect)update("Needs attention",link.account||"Sign in again","attention");
             else if(link.connected)update(/· Sample$/.test(link.account||"")?"Sample on":"Posting",link.account||"Connected",/· Sample$/.test(link.account||"")?"sample":"active");
-            else update("Not connected","Shared by hand until connected");
+            else update("Not connected");
           }
         },()=>{});
       }
@@ -1034,12 +1035,12 @@
     .cx .cx-actions:empty{display:none}
     .cx .cx-setup,.cx[data-setup] .cx-note{width:100%;max-width:440px;margin-inline:auto}
     .cx[data-setup]>.cx-head{display:none}
-    .cx .cx-setup{padding:clamp(16px,7vh,72px) 0 16px}
+    .cx .cx-setup{padding:8px 0 16px}
     .cx .cx-setup-top{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
     .cx.cx .cx-setup-top>.ic-mark{flex:none;width:60px;height:60px;min-height:60px;border-radius:15px;margin:0}
     .cx.cx .cx-setup-top>.ic-mark img{width:34px;height:34px}.cx.cx .cx-setup-top>.ic-mark img.ic-tile{width:100%;height:100%}
     .cx.cx .cx-setup-top h2{margin:0;font-size:22px;font-weight:650;letter-spacing:-.3px;line-height:1.25}
-    .cx .cx-setup-go{display:grid;gap:4px;margin:22px 0 26px}
+    .cx .cx-setup-go{display:grid;gap:4px;margin:20px 0 22px}
     .cx.cx .cx-setup-go .ls-btn{width:100%;height:44px;margin:0;font-size:14.5px}
     .cx.cx .cx-setup-go .ls-btn.quiet{height:36px;font-size:13px}
     .cx.cx .cx-setup-go p{margin:6px 0 0;font-size:13px;text-align:center;color:#667085}
