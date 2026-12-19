@@ -909,7 +909,8 @@ async function runPass(org: string, account: Obj) {
   if (!object(current.reference).at || Date.now() - Date.parse(text(object(current.reference).at)) > REFERENCE_HOURS * 3600_000)
     current = await refreshReference(org, current).catch(() => current);
   const problems = setupProblems(current);
-  if (problems.length) return saveAccount(org, current, { lastError: problems[0], status: "setup", enabled: false, lastSyncAt: now() });
+  // What is missing is worked out whenever the account is read (`problems`), so it goes away once it is chosen.
+  if (problems.length) return saveAccount(org, current, { lastError: "", status: "setup", enabled: false, lastSyncAt: now() });
   const pass = await loadPass(org, current, await clientFor(org, current));
   const changesSince = await pullChanges(pass);
   let exhausted = false, waiting = 0;

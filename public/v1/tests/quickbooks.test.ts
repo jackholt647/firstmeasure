@@ -242,6 +242,16 @@ test("a company without a sales tax item gets one on request, kept as money owed
   await owner.request("POST", `${base(orgId)}/tax-item`, {});
   assert.equal((await taxItems()).length, 1, "asked twice, added once");
   assert.equal((await owner.request("PATCH", base(orgId), { enabled: true })).account.status, "active");
+
+  // A choice taken away later stops sending and says why; once it is chosen again nothing is left saying so.
+  await owner.request("PATCH", base(orgId), { settings: { items: { tax: "" } } });
+  await owner.request("POST", `${base(orgId)}/sync`, {});
+  const stopped = (await owner.request("GET", base(orgId))).account;
+  assert.equal(stopped.status, "setup");
+  assert.match(stopped.problems[0], /sales tax lines/);
+  await owner.request("POST", `${base(orgId)}/tax-item`, {});
+  const fixed = (await owner.request("GET", base(orgId))).account;
+  assert.deepEqual([fixed.problems, fixed.lastError], [[], ""]);
 });
 
 test("the cost side reaches the sample company: estimates, purchase orders, bills and expenses, each on the job", async () => {

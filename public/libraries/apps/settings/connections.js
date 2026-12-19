@@ -1594,7 +1594,8 @@
     const onMessage=e=>{if(e.origin===location.origin&&/^fm-app-intuit-/.test(String(e.data?.type||"")))load();};
     window.addEventListener("message",onMessage);
     body.innerHTML='<p class="ls-meta">Loading…</p>';load();
-    const timer=setInterval(()=>{if(!disposed&&host.isConnected&&!host.querySelector(":focus"))load();else if(!host.isConnected)clearInterval(timer);},60000);
+    // Not while the setup form is open: drawing it again would drop choices that are not saved yet.
+    const timer=setInterval(()=>{if(!disposed&&host.isConnected&&!host.querySelector(":focus,[data-qb-setup]"))load();else if(!host.isConnected)clearInterval(timer);},60000);
     return {destroy(){disposed=true;clearInterval(timer);window.removeEventListener("message",onMessage);},refresh:load};
   }
   // Google Ads (integrations/google-ads.ts; docs/architecture/lead-import.md, "Google Ads"). One connection, two kinds of
