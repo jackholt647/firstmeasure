@@ -59,7 +59,8 @@ test("every library widget draws each sample in each look, and every built-in on
   const { DOCUMENT_WIDGET_CATALOG } = await import("../documents/api.js");
   const entries = libraryEntries<any>("document_widget");
   assert.ok(entries.length >= 2);
-  assert.deepEqual((await Promise.all(entries.map(async (entry) => ({ id: entry.id, problems: await checkWidget(entry.data) })))).filter((row) => row.problems.length), []);
+  // One widget at a time, as a save does: each run is a worker with a time limit of its own.
+  for (const entry of entries) assert.deepEqual(await checkWidget(entry.data), [], entry.id);
   for (const entry of entries) assert.ok(entry.data.samples.length >= 2, `${entry.id} has more than one situation`);
   for (const widget of DOCUMENT_WIDGET_CATALOG) {
     const drawn = builtinPreviews().sample(String(widget.id));
@@ -81,6 +82,10 @@ test("a widget that is not ready is refused with what to fix", async () => {
   assert.match(await refused({ samples: [simple().samples[0]] }), /sample/i, "one situation is not enough");
   assert.match(await refused({ code: "return { view: ui.stack([], {}), outputs: {} };" }), /Sample/, "an empty picture");
   assert.match(await refused({ code: "return { view: ui.text('{{crew_notes}}'), outputs: {} };" }), /Sample/, "a key in place of a value");
+  const dated = (code: string) => refused({ inputs: { start: { type: "date", label: "Start" } }, samples: [1, 2].map((n) => ({ id: `s${n}`, title: `Job ${n}`, inputs: { start: `2026-12-2${n}` } })), outputs: {}, code });
+  for (const words of ["Set start date", "TBD", "Start date not set"])
+    assert.match(await dated(`return { view: ui.text(inputs.start ? ui.date(inputs.start) : '${words}'), outputs: {} };`), /to the customer/, words);
+  assert.equal(await dated("return { view: ui.stack([ui.text('Your dates'), inputs.start && ui.text(ui.date(inputs.start))]), outputs: {} };"), "");
   assert.match(await refused({ code: "const answer = await fetch('https://example.com'); return { view: ui.text('x'), outputs: {} };" }), /Sample/, "nothing outside the sandbox");
   assert.match(await refused({ inputs: { total: { type: "money", label: "Total", required: true, source: { kind: "document", path: "computed.total_cents" } } }, samples: [1, 2].map((n) => ({ id: `s${n}`, title: `Job ${n}`, inputs: { total: 100000 * n } })), code: "return { view: ui.text(ui.money(inputs.total * 1.1)), outputs: {} };" }), /pricing/i, "money is worked out by our pricing only");
 });
