@@ -4,6 +4,7 @@ import { leadTools } from '../../leads/assistant.js';
 import { formsTools, formsInstructions, formConversationContext } from '../../forms/assistant.js';
 import { themeTools, themeInstructions } from '../../documents/theme-assistant.js';
 import { documentTemplateEditingInstructions, documentTemplateEditingTools } from '../../documents/template-assistant.js';
+import { documentThumbnailTools } from '../../documents/thumbnail-assistant.js';
 import { flowsTools, flowsInstructions, flowConversationContext } from '../../flows/assistant.js';
 import { materialsSettingsConversationContext } from '../../materials/settings-assistant.js';
 import { materialCalculationsTools, materialCalculationsInstructions, materialCalculationsConversationContext, materialCalculationsPresetReply } from '../../materials/calculations-assistant.js';
@@ -199,6 +200,7 @@ const TOOLS: AgentTool[] = [
   ...themeTools,
   // Document templates: open one in its editor, change its wording, layout and data (documents/template-assistant.ts).
   ...documentTemplateEditingTools,
+  ...documentThumbnailTools,
   ...flowsTools,
   ...crmTools,
   // Every automation in plain English, by ref (docs/architecture/automations-app.md).

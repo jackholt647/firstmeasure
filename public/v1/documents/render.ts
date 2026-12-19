@@ -51,7 +51,7 @@ let cachedSources: LibrarySources | null = null;
 // one face per weight, so a PDF draws the same weights as the portal does.
 const EMBEDDED_MONTSERRAT: Array<[number, string]> = [[300, "Light"], [400, "Regular"], [500, "Medium"], [600, "SemiBold"], [700, "Bold"], [800, "ExtraBold"], [900, "Black"]];
 let cachedFontFaces: string | null = null;
-async function embeddedFontFaces() {
+export async function embeddedFontFaces() {
   if (cachedFontFaces !== null) return cachedFontFaces;
   const faces: string[] = [];
   for (const [weight, name] of EMBEDDED_MONTSERRAT) {
@@ -66,7 +66,7 @@ async function embeddedFontFaces() {
   return cachedFontFaces;
 }
 
-async function readLibraryFile(relativePath: string) {
+export async function readLibraryFile(relativePath: string) {
   let lastError: unknown = null;
   for (const root of librariesRootCandidates()) {
     try {
@@ -104,12 +104,12 @@ export function clearRenderHarnessCache() {
 }
 
 /** Neutralize "</script" sequences so inlined JS can never close its tag early. */
-function escapeInlineScript(source: string) {
+export function escapeInlineScript(source: string) {
   return source.replace(/<\/script/gi, "<\\/script");
 }
 
 /** JSON payloads additionally escape every "<" so no markup can break out. */
-function escapeJsonPayload(value: unknown) {
+export function escapeJsonPayload(value: unknown) {
   return JSON.stringify(value ?? null).replace(/</g, "\\u003c");
 }
 

@@ -3708,7 +3708,13 @@
       const ret = typeof options.onFinish === 'function' ? { onFinish: options.onFinish, docId: '', armed: false } : null;
       if (ret) state.returnTo = ret;
       let handedOff = false;
+      // Pictures drawn while the picker is open go into its tiles.
+      const offThumbnails = api()?.thumbnails?.follow(orgId(), (drawn) => {
+        const row = drawn?.kind === 'template' && !drawn.draft && arrayValue(templates).find((entry) => cleanText(entry.id) === drawn.id);
+        if (row) { row.thumbnail = drawn.thumbnail; paintTiles(drawn.id); }
+      });
       const onClose = () => {
+        offThumbnails?.();
         options.onClose?.();
         if (ret && !handedOff && state.returnTo === ret) finishDocumentReturn(null);
       };
@@ -3880,6 +3886,18 @@
        * A pinned tile is one word in its type's color: the template's short name (the setup's contingency agreement),
        * else the type's name when it is the only pinned template of that type, else the template's own name.
        */
+      /**
+       * A tile's picture is the template's own (documents/thumbnails.ts), painted once the tile is on the page; its
+       * type's icon stands where there is no picture: an upload, and a template with nothing on it.
+       */
+      const pictureRow = (tpl) => { const row = tpl.standsFor || tpl; return !isUploadTemplate(tpl) && api()?.thumbnails?.of(row) ? row : null; };
+      const tilePictureHtml = (tpl, icon) => `<span class="fmdx-thumb" data-tile-picture="${esc(cleanText((tpl.standsFor || tpl).id))}">${pictureRow(tpl) ? '' : `<span class="fmdx-tpl-icon"><i class="fas ${esc(icon)}"></i></span>`}</span>`;
+      function paintTiles(only = ''){
+        body.querySelectorAll('[data-tile-picture]').forEach((el) => {
+          const tpl = (!only || el.dataset.tilePicture === only) && arrayValue(templates).find((entry) => cleanText(entry.id) === el.dataset.tilePicture);
+          if (tpl && pictureRow(tpl)) api().thumbnails.paint(el, orgId(), 'template', { id: tpl.id, thumbnail: tpl.thumbnail });
+        });
+      }
       function tileHtml(tpl, pinned, pinnedList = []){
         const meta = viewOf(tpl.standsFor || tpl);
         const upload = isUploadTemplate(tpl);
@@ -3891,7 +3909,7 @@
           return `
           <div class="fmdx-tpl pinned" style="--fmdx-type:${esc(meta.color)}" title="${esc(name)}">
             <button type="button" class="fmdx-tpl-open" data-pick-template="${esc(id)}" aria-label="${esc(label)}">
-              <span class="fmdx-tpl-icon"><i class="fas ${esc(upload ? 'fa-file-arrow-up' : meta.icon)}"></i></span>
+              ${tilePictureHtml(tpl, upload ? 'fa-file-arrow-up' : meta.icon)}
               <span class="fmdx-tpl-text"><strong>${esc(label)}</strong></span>
             </button>
           </div>`;
@@ -3901,7 +3919,7 @@
         return `
           <div class="fmdx-tpl" style="--fmdx-type:${esc(meta.color)}" title="${esc(firstText(tpl.description, tpl.name))}">
             <button type="button" class="fmdx-tpl-open" data-pick-template="${esc(id)}">
-              <span class="fmdx-tpl-icon"><i class="fas ${esc(upload ? 'fa-file-arrow-up' : meta.icon)}"></i></span>
+              ${tilePictureHtml(tpl, upload ? 'fa-file-arrow-up' : meta.icon)}
               <span class="fmdx-tpl-text"><strong>${esc(name)}</strong><small>${esc(entry && setupGuides() ? 'Not set up yet' : meta.label)}</small></span>
             </button>
             ${entry ? '' : `<button type="button" class="fmdx-tpl-pin ${isPinned ? 'on' : ''}" data-pin-template="${esc(id)}" title="${isPinned ? 'Unpin for everyone' : 'Pin for everyone'}" aria-pressed="${isPinned}"><i class="fas fa-thumbtack"></i></button>`}
@@ -3934,7 +3952,7 @@
         const other = picker.onlyType ? '' : `
           <div class="fmdx-tpl" style="--fmdx-type:${esc(OTHER.color)}" title="Tell the assistant what you need: it finds a template for it or builds one with you">
             <button type="button" class="fmdx-tpl-open" data-create-other>
-              <span class="fmdx-tpl-icon"><i class="fas fa-comment-dots"></i></span>
+              <span class="fmdx-thumb"><span class="fmdx-tpl-icon"><i class="fas fa-comment-dots"></i></span></span>
               <span class="fmdx-tpl-text"><strong>Other</strong><small>Ask the assistant</small></span>
             </button>
           </div>`;
@@ -3984,6 +4002,7 @@
             </div>
             ${library.length ? '' : `<p class="fmdx-data-hint">${query ? 'No template matches that search.' : 'No templates here yet. Upload a paper document to start one.'}</p>`}
             ${library.length || other ? `<div class="fmdx-tpl-scroll"><div class="fmdx-tpl-grid">${library.map((tpl) => tileHtml(tpl, false)).join('')}${other}</div></div>` : ''}`}`;
+        paintTiles();
         if (picker.onlyType) { body.querySelector('.fmdx-create-top')?.remove(); body.querySelector('[data-manage-types]')?.remove(); }
         const search = body.querySelector('[data-tpl-search]');
         if (focused) { search.focus(); search.setSelectionRange(picker.query.length, picker.query.length); }

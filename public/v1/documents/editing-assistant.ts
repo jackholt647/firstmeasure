@@ -229,16 +229,26 @@ async function photoAspect(orgId: string, mediaId: string) {
  */
 /** `samples` (a template or a widget looked at by itself, never a document) gives the data its widgets are drawn with. */
 export async function documentPageImages(orgId: string, document: JsonObject, pages: number[] = [], definition?: JsonObject, samples?: (data: JsonObject, resolved: JsonObject) => Promise<JsonObject>) {
+  const { input, paper } = await documentPagesInput(orgId, document, definition, samples);
+  return drawDocumentPages(input, paper, cleanText(document.title), { pages });
+}
+
+/** What those pictures are drawn from: the resolved document, its theme and its widgets' data. */
+export async function documentPagesInput(orgId: string, document: JsonObject, definition?: JsonObject, samples?: (data: JsonObject, resolved: JsonObject) => Promise<JsonObject>) {
   const resolved = await resolveDocumentInstance(orgId, document, definition ? { target: "static", definition, overrides: [] } : { target: "static" });
   const input = {
     resolved_definition: resolved.resolved_definition,
     theme: resolved.theme,
-    themeContext: { overrides: resolved.theme_vars },
+    themeContext: { overrides: resolved.theme_vars } as JsonObject,
     widgetData: samples ? await samples(asObject(resolved.widget_data), asObject(resolved.resolved_definition)) : resolved.widget_data,
-    scope: { params: asObject(asObject(resolved.scope).params), outputs: asObject(asObject(resolved.scope).outputs) }
+    scope: { params: asObject(asObject(resolved.scope).params), outputs: asObject(asObject(resolved.scope).outputs) } as JsonObject
   };
-  const html = await buildRenderHarnessHtml({ ...input, title: cleanText(document.title), deferPayload: true });
-  return renderDocumentPageImages({ html, payload: renderHarnessPayload(input), paper: FMDocModel.documentPaper(resolved.resolved_definition, resolved.theme || {}), pages });
+  return { input: samples ? await (await import("./sample-media.js")).withSamplePhotos(input) : input, paper: FMDocModel.documentPaper(resolved.resolved_definition, resolved.theme || {}) };
+}
+
+export async function drawDocumentPages(input: Parameters<typeof renderHarnessPayload>[0], paper: ReturnType<typeof FMDocModel.documentPaper>, title: string, options: { pages?: number[]; scale?: number } = {}) {
+  const html = await buildRenderHarnessHtml({ ...input, title, deferPayload: true });
+  return renderDocumentPageImages({ html, payload: renderHarnessPayload(input), paper, ...options });
 }
 
 // ---- Layout: changes become override ops ---------------------------------------------------------------------------

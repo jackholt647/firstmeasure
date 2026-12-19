@@ -76,14 +76,8 @@ Tests: `tests/document-style-pins.test.ts`, and the signed document in `tests/do
 
 ## Thumbnails
 
-Every theme has a picture in the Themes list: one page of the sample proposal, drawn from the theme as it is being
-edited by the PDF's renderer (`documents/theme-thumbnails.ts`, `themePagePictures`), never a drawn imitation. One row per
-theme in `document_theme_thumbnails` holds the page design it shows (`design`), the JPEG, and the `key` it was drawn from:
-a hash of the definition, the design and the company brand. `GET .../themes` gives each theme `thumbnail {key, design}`;
-`GET .../themes/:id/thumbnail?v=<key>` returns the stored picture, or draws it first when it is missing or its key is out
-of date, so existing themes and any kind of change are covered. A draft save, publish or discard also draws it a moment
-later and announces `documents.theme_thumbnails`, which open lists follow. The assistant chooses the page design or
-redraws with `document_theme_change`'s `thumbnail` option; that never touches the theme itself. Raise `DRAWING` when the
-sample page or the renderer changes. `tests/document-theme-thumbnails.test.ts`.
+Every theme has a picture in the Themes list: one page of the sample proposal in the theme as it is being edited. See
+[document thumbnails](document-thumbnails.md). The assistant chooses the page design or redraws with
+`document_theme_change`'s `thumbnail` option; that never touches the theme itself.
 
 Who may edit: `manage_company_settings` and the `documents.theme_authoring` capability.

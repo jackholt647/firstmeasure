@@ -18,7 +18,7 @@ import { applyThemeSettings, layoutSummary, THEME_GUIDE, themeDefinitionProblems
 import { DOCUMENT_CAPABILITIES } from "./capability_policy.js";
 import { findTheme, publishThemeDraft, readThemeForEditing, saveThemeDraft, THEME_EDIT_PERMISSION } from "./theme-drafts.js";
 import { listDocumentThemes } from "./storage.js";
-import { readThemeThumbnailDesign, setThemeThumbnail } from "./theme-thumbnails.js";
+import { readThumbnailChoice, setThumbnail } from "./thumbnails.js";
 import { ensureDefaultDocumentAssets } from "./library-copies.js";
 
 // The theme workspace's flow registers its context, opening and reopen lines with this import.
@@ -113,7 +113,7 @@ export const themeTools: AgentTool[] = [
   }),
   tool("document_theme_get", "Read a document theme as it is being edited (its unpublished changes included): colors, fonts, text styles and each page design's layout (orientation, paper, margins after the room its artwork claims). full:true also returns the complete definition.", { theme: themeProp, full: { type: "boolean" } }, [], false, async (run, args) => {
     const editing = await readThemeForEditing(run.orgId, await themeArg(run, args));
-    return { ...summary(editing), thumbnail_design: await readThemeThumbnailDesign(run.orgId, cleanText(editing.theme.id)), ...(args.full === true ? { definition: editing.definition } : {}) };
+    return { ...summary(editing), thumbnail_design: (await readThumbnailChoice(run.orgId, "theme", cleanText(editing.theme.id))).design || "default", ...(args.full === true ? { definition: editing.definition } : {}) };
   }),
   tool("document_theme_show",
     "Put a document theme's widgets beside the conversation: view \"editor\" (the default) shows the live page preview and the settings side by side, \"preview\" only the preview, \"settings\" only the settings. groups limits the settings to those groups (\"just the colors\" = [\"colors\"]); open chooses which groups start expanded; design opens the preview on that page design. Not needed to change a setting: document_theme_change works without anything open, and open widgets follow it.",
@@ -157,7 +157,7 @@ export const themeTools: AgentTool[] = [
       const themeId = await themeArg(run, args);
       const editing = await readThemeForEditing(run.orgId, themeId);
       const { theme: _theme, thumbnail: picture, ...changes } = args;
-      const drawThumbnail = async () => picture === undefined ? {} : { thumbnail: await setThemeThumbnail(auth(run), themeId, { design: cleanText(asObject(picture).design) || undefined, redraw: asObject(picture).redraw === true }) };
+      const drawThumbnail = async () => picture === undefined ? {} : { thumbnail: await setThumbnail(auth(run), "theme", themeId, { design: cleanText(asObject(picture).design) || undefined, redraw: asObject(picture).redraw === true }) };
       // Only the thumbnail: the theme itself is not touched, so it gets no unpublished change.
       if (picture !== undefined && !Object.keys(changes).length) return { ok: true, theme_id: themeId, ...(await drawThumbnail()) };
       const { definition, errors } = applyThemeSettings(editing.definition, changes);

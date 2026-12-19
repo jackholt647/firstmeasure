@@ -167,8 +167,6 @@
     get(orgId, themeId){ return request(`/organizations/${enc(orgId)}/themes/${enc(themeId)}`); },
     patch(orgId, themeId, patch = {}){ return request(`/organizations/${enc(orgId)}/themes/${enc(themeId)}`, { method: 'PATCH', body: patch }); },
     archive(orgId, themeId){ return request(`/organizations/${enc(orgId)}/themes/${enc(themeId)}`, { method: 'DELETE' }); },
-    /** The address of a theme's picture: pass the `thumbnail.key` the theme list gave, and the browser keeps it. */
-    thumbnailUrl(orgId, themeId, key = ''){ return url(`/organizations/${enc(orgId)}/themes/${enc(themeId)}/thumbnail${key ? `?v=${enc(key)}` : ''}`); },
     publish(orgId, themeId, body = {}){ return request(`/organizations/${enc(orgId)}/themes/${enc(themeId)}/publish`, { method: 'POST', body }); },
     // The theme being edited (documents/theme-drafts.ts): its draft, else the published definition; save, discard, publish.
     editing(orgId, themeId){ return request(`/organizations/${enc(orgId)}/themes/${enc(themeId)}/editing`); },
@@ -359,6 +357,50 @@
     workflow(token){ return request(`/public/${enc(token)}/workflow`, { credentials: 'omit' }); }
   };
 
+  // The pictures of themes, templates, workflows and folder documents (documents/thumbnails.ts). A list gives each row
+  // its `thumbnail` ({ key, fit, pending }); every surface that shows one draws it here, so they look and behave alike.
+  const seen = new Set();
+  const thumbnails = {
+    /** A picture's address: with the key its list gave, the browser keeps it. `draft`: a template's unpublished draft. */
+    url(orgId, kind, id, key = '', draft = false){ return url(`/organizations/${enc(orgId)}/thumbnails/${enc(kind)}/${enc(id)}${query({ v: key, draft: draft ? 1 : '' })}`); },
+    /** A row's picture: its draft's once there is one, else the published one. */
+    of(row){
+      const draft = row?.draft_thumbnail, published = row?.thumbnail || null;
+      return draft?.key ? { ...draft, draft: true } : published || draft || null;
+    },
+    /**
+     * Shows a row's picture in an element (documents.css .fmdx-thumb). Run again on a live card, it changes only what
+     * differs: a new picture loads behind the old one and replaces it once it can be seen.
+     */
+    paint(el, orgId, kind, row){
+      const picture = thumbnails.of(row);
+      el.classList.add('fmdx-thumb');
+      el.classList.toggle('screen', picture?.fit === 'screen');
+      el.classList.toggle('pending', !!picture && !picture.key && picture.pending === true);
+      const key = picture?.key || '';
+      if (!key || el.dataset.key === key) return;
+      el.dataset.key = key;
+      const image = new Image();
+      const known = seen.has(key);
+      const show = () => {
+        if (el.dataset.key !== key) return;
+        seen.add(key);
+        image.classList.toggle('wide', image.naturalWidth > image.naturalHeight);
+        el.replaceChildren(image);
+      };
+      image.alt = '';
+      image.decoding = known ? 'sync' : 'async';
+      if (known) image.className = 'known';
+      image.onload = show;
+      image.onerror = () => { if (el.dataset.key === key) delete el.dataset.key; };
+      image.src = thumbnails.url(orgId, kind, row.id, key, picture.draft === true);
+    },
+    /** Calls `on({ kind, id, draft, thumbnail })` for each picture drawn while the page is open, `on(null)` when some may have been missed. */
+    follow(orgId, on){
+      return root.PlatformRealtime?.subscribe?.(orgId, 'documents.thumbnails', (event) => { const drawn = event?.payload; if (drawn?.id && drawn.thumbnail) on(drawn); }, { onResync: () => on(null) }) || (() => {});
+    }
+  };
+
   const api = {
     configure,
     baseUrl,
@@ -374,6 +416,7 @@
     revisions,
     collab,
     ingestion,
+    thumbnails,
     public: pub
   };
 

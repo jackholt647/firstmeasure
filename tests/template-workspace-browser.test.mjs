@@ -83,7 +83,7 @@ async function withStudio(options, run) {
     await page.goto(`${ORIGIN}/`);
     await page.evaluate(`window.__server.published = ${PAGE_DOCUMENT.replace(/\(\)$/, `(${options.lines || 0})`)}`);
     await page.evaluate(() => { window.handle = window.studioApp.mount({ root: document.querySelector('#studio'), orgId: 'org_1' }); });
-    await page.locator('[data-template-card="tpl_1"] [data-tpl-open]').first().click();
+    await page.locator('[data-card-id="tpl_1"] [data-card-open]').first().click();
     const shot = (name) => SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png` }) : null;
     await page.locator('.fmde-shell-open .fmde-page, .fmde-shell-open [data-page-id]').first().waitFor({ timeout: 15000 });
     await page.waitForTimeout(400);
@@ -350,7 +350,7 @@ test('without the agent the editor fills the page with its way back', async () =
     assert.equal(await page.locator('.fma-ws-chat').count(), 0);
     await shot('solo');
     await page.locator('[data-tpl-back]').click();
-    await page.locator('[data-template-card="tpl_1"]').waitFor();
+    await page.locator('[data-card-id="tpl_1"]').waitFor();
   });
 });
 

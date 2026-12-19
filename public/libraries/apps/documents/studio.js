@@ -9,7 +9,7 @@
  *     edited full-page in FMDocEditor's "designer" profile, with a simple
  *     param/output schema editor. Draft saves via templates.patch; Publish
  *     via templates.publish { definition, expected_version }.
- *   - Themes: cards with each theme's own page (documents/theme-thumbnails.ts);
+ *   - Themes: cards with each theme's own page (documents/thumbnails.ts);
  *     token editors (colors/fonts/spacing) with a live sample-render
  *     preview via FMDocRenderer; saved/published through the themes API.
  *
@@ -201,21 +201,6 @@
     document: { icon: 'fa-file-lines', label: (globalThis.PlatformLanguage?.text("documents","m_9c9b98b1f4e8c9","Document") ?? "Document") },
     visual_document: { icon: 'fa-object-group', label: (globalThis.PlatformLanguage?.text("documents","m_61a718221ec5f8","Visual document") ?? "Visual document") }
   };
-  const FILE_EXT_ICONS = {
-    pdf: 'fa-file-pdf', doc: 'fa-file-word', docx: 'fa-file-word', xls: 'fa-file-excel', xlsx: 'fa-file-excel',
-    ppt: 'fa-file-powerpoint', pptx: 'fa-file-powerpoint', csv: 'fa-file-csv', zip: 'fa-file-zipper',
-    mp4: 'fa-file-video', mov: 'fa-file-video', mp3: 'fa-file-audio', wav: 'fa-file-audio',
-    jpg: 'fa-file-image', jpeg: 'fa-file-image', png: 'fa-file-image', webp: 'fa-file-image', svg: 'fa-file-image'
-  };
-  function folderItemIcon(item){
-    const meta = ITEM_TYPE_META[cleanText(item?.item_type)] || ITEM_TYPE_META.file;
-    if (cleanText(item?.item_type) === 'file') {
-      const name = firstText(objectValue(item?.media_ref).file_name, item?.name);
-      const ext = cleanText(name).split('.').pop().toLowerCase();
-      return FILE_EXT_ICONS[ext] || meta.icon;
-    }
-    return meta.icon;
-  }
   function typeLabel(id, catalogTypes){
     const key = cleanText(id).toLowerCase();
     const catalogType = arrayValue(catalogTypes).find((t) => cleanText(t.id || t.type) === key);
@@ -800,45 +785,136 @@
         </div>`;
       body.innerHTML = chipsHtml + [...groups.entries()].map(([type, list]) => `
         <div class="fmdx-group-title"><i class="fas ${esc(typeIcon(type, state.catalog?.types))}"></i> ${esc(typeLabel(type, state.catalog?.types))} <span class="count">${list.length}</span></div>
-        <div class="fmdx-card-grid">
-          ${list.map((tpl) => {
-            const isDefault = objectValue(tpl.metadata).default_for_type === true;
-            return `
-            <div class="fmdx-tpl-card" data-template-card="${String(esc(tpl.id))}">
-              <div class="head" data-tpl-open style="cursor:pointer">
-                <span class="icon"><i class="fas ${String(esc(typeIcon(type, state.catalog?.types)))}"></i></span>
-                <div style="min-width:0">
-                  <strong>${String(esc(firstText(tpl.name, 'Template')))}</strong>
-                  <small>${String(esc([`v${tpl.current_version || 0}`, tpl.updated_at ? `updated ${timeAgo(tpl.updated_at)}` : ''].filter(Boolean).join(' · ')))}</small>
-                </div>
-              </div>
-              <div class="foot">
-                ${String(statusChip(tpl.status))}
-                ${String(isDefault ? `<span class="fmdx-chip plain" style="color:#8a6400"><i class="fas fa-star" style="font-size:9px"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_f358efad68d29a"," Default") ?? " Default")}</span>` : '')}
-                ${String(objectValue(tpl.metadata).preset ? `<span class="fmdx-chip plain">${(globalThis.PlatformLanguage?.htmlText("documents","m_401488cd49adb7","Preset") ?? "Preset")}</span>` : '')}
-                <span style="margin-left:auto;display:inline-flex;gap:5px">
-                  <button type="button" class="fmdx-icon-btn" data-tpl-edit title="${(globalThis.PlatformLanguage?.htmlText("documents","m_5b9378df7220c1","Edit") ?? "Edit")}"><i class="fas fa-pen"></i></button>
-                  <button type="button" class="fmdx-icon-btn ${String(isDefault ? 'active' : '')}" data-tpl-default title="${String(isDefault ? 'Org default for this type' : 'Set as org default for this type')}" ${String(isDefault ? 'disabled' : '')}><i class="${String(isDefault ? 'fas' : 'far')} fa-star"></i></button>
-                  <button type="button" class="fmdx-icon-btn" data-tpl-duplicate title="${(globalThis.PlatformLanguage?.htmlText("documents","m_24fc1d3519ef6a","Duplicate") ?? "Duplicate")}"><i class="fas fa-copy"></i></button>
-                  <button type="button" class="fmdx-icon-btn danger" data-tpl-archive title="${(globalThis.PlatformLanguage?.htmlText("documents","m_5546a92389e386","Archive") ?? "Archive")}"><i class="fas fa-box-archive"></i></button>
-                </span>
-              </div>
-            </div>`;
-          }).join('')}
-        </div>`).join('');
+        ${cardGridHtml('template', list)}`).join('');
       body.querySelectorAll('[data-filter-type]').forEach((btn) => btn.addEventListener('click', () => {
         state.typeFilter = btn.dataset.filterType || '';
         render();
       }));
-      body.querySelectorAll('[data-template-card]').forEach((card) => {
-        const tpl = templates.find((t) => cleanText(t.id) === card.dataset.templateCard);
-        if (!tpl) return;
-        card.querySelector('[data-tpl-open]')?.addEventListener('click', () => openTemplateEditor(tpl));
-        card.querySelector('[data-tpl-edit]')?.addEventListener('click', () => openTemplateEditor(tpl));
-        card.querySelector('[data-tpl-default]')?.addEventListener('click', (event) => setDefaultTemplate(tpl, event.currentTarget));
-        card.querySelector('[data-tpl-duplicate]')?.addEventListener('click', (event) => duplicateTemplate(tpl, event.currentTarget));
-        card.querySelector('[data-tpl-archive]')?.addEventListener('click', () => archiveTemplate(tpl));
+      wireCards(body);
+    }
+
+    function openTemplateActionsMenu(trigger, tpl){
+      openFloatingMenu(trigger, [
+        { icon: 'fa-pen', label: (globalThis.PlatformLanguage?.text("documents","m_5b9378df7220c1","Edit") ?? "Edit"), onSelect: () => openTemplateEditor(tpl) },
+        ...(objectValue(tpl.metadata).default_for_type === true ? [] : [{ icon: 'fa-star', label: themeText('card_make_default', 'Make default'), onSelect: () => setDefaultTemplate(tpl) }]),
+        { icon: 'fa-copy', label: (globalThis.PlatformLanguage?.text("documents","m_24fc1d3519ef6a","Duplicate") ?? "Duplicate"), onSelect: () => duplicateTemplate(tpl) },
+        { icon: 'fa-box-archive', label: (globalThis.PlatformLanguage?.text("documents","m_5546a92389e386","Archive") ?? "Archive"), danger: true, onSelect: () => archiveTemplate(tpl) }
+      ]);
+    }
+
+    // ------------------------------------------------------------------ cards
+    // Themes, templates, workflows and folder items are one near-square card: the thing's own picture on top
+    // (documents/thumbnails.ts), its name and details under it, its actions behind the one menu button.
+    const CARDS = {
+      theme: { rows: () => state.themes, open: (row) => openThemeEditor(row), menu: (trigger, row) => openThemeActionsMenu(trigger, row) },
+      template: { rows: () => state.templates, open: (row) => openTemplateEditor(row), menu: (trigger, row) => openTemplateActionsMenu(trigger, row) },
+      workflow: { rows: () => state.workflows, open: (row) => openWorkflowEditor(row), menu: (trigger, row) => openWorkflowActionsMenu(trigger, row) },
+      item: { rows: () => state.folderItems[cleanText(currentFolder()?.id)], open: (row) => openFolderItem(row, currentFolder()), menu: (trigger, row) => openFolderItemActionsMenu(trigger, row, currentFolder()) }
+    };
+    const cardRow = (kind, id) => arrayValue(CARDS[kind]?.rows()).find((row) => cleanText(row.id) === id);
+
+    function cardGridHtml(kind, rows){
+      return `<div class="fmdx-tile-grid">${rows.map((row) => `
+        <div class="fmdx-tile" data-card="${kind}" data-card-id="${esc(row.id)}">
+          <button type="button" class="fmdx-tile-open" data-card-open>
+            <span class="fmdx-thumb" data-card-picture></span>
+            <span class="fmdx-tile-info" data-card-info></span>
+          </button>
+          <button type="button" class="fmdx-icon-btn" data-card-menu title="${esc(themeText('card_actions', 'Actions'))}" aria-label="${((v1) => globalThis.PlatformLanguage?.htmlText("documents","m_4ced6981451d49",`Actions for ${v1}`,{v1}) ?? `Actions for ${v1}`)(esc(firstText(row.name, 'item')))}"><i class="fas fa-ellipsis"></i></button>
+        </div>`).join('')}</div>`;
+    }
+
+    function wireCards(body){
+      body.querySelectorAll('[data-card]').forEach((card) => {
+        const { card: kind, cardId } = card.dataset;
+        fillCard(card);
+        card.querySelector('[data-card-open]').addEventListener('click', () => { const row = cardRow(kind, cardId); if (row) CARDS[kind].open(row); });
+        card.querySelector('[data-card-menu]').addEventListener('click', (event) => {
+          event.stopPropagation();
+          const row = cardRow(kind, cardId);
+          if (row) CARDS[kind].menu(event.currentTarget, row);
+        });
       });
+    }
+
+    /** A card's details and picture, as its row is now. Run again on a live card, it changes only what differs. */
+    function fillCard(card){
+      const kind = card.dataset.card, row = cardRow(kind, card.dataset.cardId);
+      if (!row) return;
+      const info = cardInfoHtml(kind, row);
+      const infoEl = card.querySelector('[data-card-info]');
+      if (infoEl._html !== info) { infoEl._html = info; infoEl.innerHTML = info; }
+      const picture = card.querySelector('[data-card-picture]');
+      if (kind === 'item' && !isDocItem(row)) paintUpload(picture, row);
+      else api()?.thumbnails?.paint(picture, orgId(), kind, row);
+    }
+
+    function cardInfoHtml(kind, row){
+      const when = row.updated_at ? timeAgo(row.updated_at) : '';
+      const updated = when ? themeText('theme_card_updated', 'updated {when}', { when }) : '';
+      const details = (parts, foot) => `<strong>${esc(firstText(row.name, 'Untitled'))}</strong><small>${esc(parts.filter(Boolean).join(' · '))}</small>${foot ? `<span class="fmdx-tile-foot">${foot}</span>` : ''}`;
+      if (kind === 'item') return details([(ITEM_TYPE_META[cleanText(row.item_type)] || ITEM_TYPE_META.file).label, updated]);
+      const draft = objectValue(objectValue(row.draft).definition);
+      const edited = row.has_draft === true || Object.keys(draft).length > 0;
+      let extra = '';
+      if (kind === 'theme') {
+        const colors = objectValue(objectValue((edited ? draft : objectValue(row.definition)).tokens).colors);
+        extra = `<span class="fmdx-theme-dots">${['primary', 'accent', 'text'].map((key) => `<i style="background:${esc(tokenColor(colors[key], key === 'text' ? '#111827' : studioBrandColor(key === 'accent' ? 'secondary' : 'primary')))}"></i>`).join('')}</span>`;
+      } else if (objectValue(row.metadata).default_for_type === true) {
+        extra = `<span class="fmdx-chip plain default"><i class="fas fa-star"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_f358efad68d29a"," Default") ?? " Default")}</span>`;
+      } else if (objectValue(row.metadata).preset) {
+        extra = `<span class="fmdx-chip plain">${(globalThis.PlatformLanguage?.htmlText("documents","m_401488cd49adb7","Preset") ?? "Preset")}</span>`;
+      }
+      return details([`v${row.current_version || 0}`, edited ? themeText('theme_widgets_unpublished', 'Unpublished changes') : updated], `${statusChip(row.status)}${extra}`);
+    }
+
+    /** An uploaded photo is its own picture, at card size; any other file is a sheet with its type on it. */
+    function paintUpload(el, item){
+      const ref = objectValue(item.media_ref);
+      const name = firstText(ref.file_name, item.name), ext = /\.([a-z0-9]{1,5})$/i.exec(name)?.[1] || '';
+      const sheet = () => { el.classList.remove('photo'); el.innerHTML = `<span class="fmdx-thumb-file">${esc((ext || (ITEM_TYPE_META[cleanText(item.item_type)] || ITEM_TYPE_META.file).label).toUpperCase())}</span>`; };
+      const mediaId = firstText(ref.media_id, ref.id), video = /^video\//i.test(firstText(ref.content_type, ref.mime_type)) || /^(mp4|mov|webm|m4v)$/i.test(ext);
+      const source = video || cleanText(item.item_type) !== 'media' ? '' : ref.url || (mediaId ? window.PlatformAPI?.media?.imageUrl?.(orgId(), mediaId, 'thumb_640') || mediaRefUrl(ref, 'thumb_640') : '');
+      if (el.dataset.key === (source || ext || '-')) return;
+      el.dataset.key = source || ext || '-';
+      if (!source) { sheet(); return; }
+      el.classList.add('photo');
+      const image = new Image();
+      image.alt = '';
+      image.loading = 'lazy';
+      image.decoding = 'async';
+      image.onerror = sheet;
+      image.src = source;
+      el.replaceChildren(image);
+    }
+
+    /** A picture was drawn, for this person's change or someone else's: its card follows without the list being redrawn. */
+    let cardsTimer = 0;
+    function onThumbnail(drawn){
+      if (state.destroyed) return;
+      if (!drawn) { rereadCards(300); return; }
+      const lists = { theme: [state.themes], template: [state.templates], workflow: [state.workflows], item: Object.values(state.folderItems) }[drawn.kind] || [];
+      for (const row of lists.flatMap(arrayValue).filter((entry) => cleanText(entry.id) === drawn.id)) {
+        const part = drawn.draft ? 'draft_thumbnail' : 'thumbnail';
+        // A picture that replaces another belongs to a change: the details under it are read again.
+        if (row[part]?.key) rereadCards(900);
+        row[part] = drawn.thumbnail;
+      }
+      const card = [...root.querySelectorAll(`[data-card="${drawn.kind}"]`)].find((entry) => entry.dataset.cardId === drawn.id);
+      if (card) fillCard(card);
+    }
+    function rereadCards(wait){
+      clearTimeout(cardsTimer);
+      cardsTimer = setTimeout(async () => {
+        const showing = () => !state.destroyed && state.active !== false && state.view === 'list' && !document.hidden;
+        if (!showing() || !api()) return;
+        const tab = state.tab, folderId = isFolderTab() ? cleanText(currentFolder()?.id) : '';
+        const res = await (folderId ? api().folders.items.list(orgId(), folderId) : ['themes', 'templates', 'workflows'].includes(tab) ? api()[tab].list(orgId()) : Promise.resolve(null)).catch(() => null);
+        if (!res || !showing() || state.tab !== tab) return;
+        const rows = arrayValue(folderId ? res.items : res[tab]).map(objectValue);
+        if (folderId) state.folderItems[folderId] = rows; else state[tab] = rows;
+        root.querySelectorAll('[data-card]').forEach(fillCard);
+      }, wait);
     }
 
     async function duplicateTemplate(tpl, button){
@@ -903,69 +979,8 @@
         body.querySelector('[data-empty-new]')?.addEventListener('click', () => openNewThemeModal());
         return;
       }
-      body.innerHTML = `<div class="fmdx-theme-grid">
-        ${themes.map((theme) => `
-            <div class="fmdx-theme-tile" data-theme-card="${esc(theme.id)}">
-              <button type="button" class="fmdx-theme-tile-open" data-theme-open>
-                <span class="fmdx-theme-tile-page" data-theme-page><i class="fas fa-palette"></i></span>
-                <span class="fmdx-theme-tile-info" data-theme-info></span>
-              </button>
-              <button type="button" class="fmdx-icon-btn" data-theme-actions title="${(globalThis.PlatformLanguage?.htmlText("documents","m_45b6adab52d821","Theme actions") ?? "Theme actions")}" aria-label="${((v3) => globalThis.PlatformLanguage?.htmlText("documents","m_30396c80099968",`Actions for ${v3}`,{v3}) ?? `Actions for ${v3}`)(esc(firstText(theme.name, 'theme')))}"><i class="fas fa-ellipsis"></i></button>
-            </div>`).join('')}
-      </div>`;
-      body.querySelectorAll('[data-theme-card]').forEach((card) => {
-        const current = () => arrayValue(state.themes).find((t) => cleanText(t.id) === card.dataset.themeCard);
-        fillThemeCard(card, current());
-        card.querySelector('[data-theme-open]').addEventListener('click', () => { const theme = current(); if (theme) openThemeEditor(theme); });
-        card.querySelector('[data-theme-actions]').addEventListener('click', (event) => {
-          event.stopPropagation();
-          const theme = current();
-          if (theme) openThemeActionsMenu(event.currentTarget, theme);
-        });
-      });
-    }
-
-    /** A theme card's details and picture, as the theme is being edited. Run again on a live card, it changes only what differs. */
-    function fillThemeCard(card, theme){
-      if (!theme) return;
-      const draft = objectValue(objectValue(theme.draft).definition);
-      const edited = Object.keys(draft).length > 0;
-      const colors = objectValue(objectValue((edited ? draft : objectValue(theme.definition)).tokens).colors);
-      const dots = ['primary', 'accent', 'text'].map((key) => `<i style="background:${esc(tokenColor(colors[key], key === 'text' ? '#111827' : studioBrandColor(key === 'accent' ? 'secondary' : 'primary')))}"></i>`).join('');
-      const when = theme.updated_at ? timeAgo(theme.updated_at) : '';
-      const note = edited ? themeText('theme_widgets_unpublished', 'Unpublished changes') : when ? themeText('theme_card_updated', 'updated {when}', { when }) : '';
-      const info = `<strong>${esc(firstText(theme.name, 'Theme'))}</strong><small>${esc([`v${theme.current_version || 0}`, note].filter(Boolean).join(' · '))}</small><span class="fmdx-theme-tile-foot">${statusChip(theme.status)}<span class="fmdx-theme-dots">${dots}</span></span>`;
-      const infoEl = card.querySelector('[data-theme-info]');
-      if (infoEl && infoEl._html !== info) { infoEl._html = info; infoEl.innerHTML = info; }
-      // The picture is the server's own drawing of the theme (documents/theme-thumbnails.ts). A new one loads behind the
-      // old one and replaces it once it can be seen.
-      const key = cleanText(objectValue(theme.thumbnail).key);
-      const page = card.querySelector('[data-theme-page]');
-      if (!page || !key || page.dataset.key === key || !api()?.themes?.thumbnailUrl) return;
-      page.dataset.key = key;
-      const image = new Image();
-      image.alt = '';
-      image.decoding = 'async';
-      image.onload = () => {
-        if (page.dataset.key !== key) return;
-        image.classList.toggle('wide', image.naturalWidth > image.naturalHeight);
-        page.replaceChildren(image);
-      };
-      image.onerror = () => { if (page.dataset.key === key) page.dataset.key = ''; };
-      image.src = api().themes.thumbnailUrl(orgId(), theme.id, key);
-    }
-
-    /** A theme's picture was drawn again, here or by someone else: the open cards follow without being redrawn. */
-    let themeCardsTimer = 0;
-    function followThemeThumbnails(){
-      clearTimeout(themeCardsTimer);
-      themeCardsTimer = setTimeout(async () => {
-        if (state.destroyed || !state.active || state.view !== 'list' || state.tab !== 'themes') return;
-        const res = await api()?.themes.list(orgId()).catch(() => null);
-        if (!res || state.destroyed || state.view !== 'list') return;
-        state.themes = arrayValue(res.themes).map(objectValue);
-        root.querySelectorAll('[data-theme-card]').forEach((card) => fillThemeCard(card, state.themes.find((t) => cleanText(t.id) === card.dataset.themeCard)));
-      }, 200);
+      body.innerHTML = cardGridHtml('theme', themes);
+      wireCards(body);
     }
 
     // Shared floating kebab menu (theme cards, folder tabs, folder items) —
@@ -1180,37 +1195,8 @@
         body.querySelector('[data-empty-new]')?.addEventListener('click', () => openNewFolderItemModal(folder));
         return;
       }
-      body.innerHTML = `<div class="fmdx-card-grid">
-        ${items.map((item) => {
-          const type = cleanText(item.item_type);
-          const meta = ITEM_TYPE_META[type] || ITEM_TYPE_META.file;
-          const thumbUrl = type === 'media' ? mediaRefUrl(item.media_ref, 'original') : '';
-          return `
-            <div class="fmdx-tpl-card" data-folder-item-card="${String(esc(item.id))}" style="position:relative">
-              <button type="button" class="fmdx-icon-btn" data-item-actions title="${(globalThis.PlatformLanguage?.htmlText("documents","m_fd0f574164b88e","Item actions") ?? "Item actions")}" aria-label="${((v1) => globalThis.PlatformLanguage?.htmlText("documents","m_4ced6981451d49",`Actions for ${v1}`,{v1}) ?? `Actions for ${v1}`)(esc(firstText(item.name, 'item')))}" style="position:absolute;right:10px;top:10px;z-index:2"><i class="fas fa-ellipsis"></i></button>
-              <div class="fmdx-item-thumb" data-item-open>
-                ${String(thumbUrl
-                  ? `<img src="${esc(thumbUrl)}" alt="" loading="lazy">`
-                  : `<i class="fas ${esc(folderItemIcon(item))}"></i>`)}
-              </div>
-              <div class="head" data-item-open style="cursor:pointer;padding-right:26px">
-                <div style="min-width:0">
-                  <strong>${String(esc(firstText(item.name, 'Untitled')))}</strong>
-                  <small>${String(esc([meta.label, item.updated_at ? `updated ${timeAgo(item.updated_at)}` : ''].filter(Boolean).join(' · ')))}</small>
-                </div>
-              </div>
-            </div>`;
-        }).join('')}
-      </div>`;
-      body.querySelectorAll('[data-folder-item-card]').forEach((card) => {
-        const item = items.find((entry) => cleanText(entry.id) === card.dataset.folderItemCard);
-        if (!item) return;
-        card.querySelectorAll('[data-item-open]').forEach((el) => el.addEventListener('click', () => openFolderItem(item, folder)));
-        card.querySelector('[data-item-actions]')?.addEventListener('click', (event) => {
-          event.stopPropagation();
-          openFolderItemActionsMenu(event.currentTarget, item, folder);
-        });
-      });
+      body.innerHTML = cardGridHtml('item', items);
+      wireCards(body);
     }
 
     function isDocItem(item){
@@ -2137,35 +2123,16 @@
         body.querySelector('[data-empty-new]')?.addEventListener('click', () => openNewWorkflowModal());
         return;
       }
-      body.innerHTML = `<div class="fmdx-card-grid">
-        ${workflows.map((workflow) => `
-          <div class="fmdx-tpl-card" data-workflow-card="${String(esc(workflow.id))}">
-            <div class="head" data-wf-open style="cursor:pointer">
-              <span class="icon"><i class="fas fa-list-check"></i></span>
-              <div style="min-width:0">
-                <strong>${String(esc(firstText(workflow.name, 'Workflow')))}</strong>
-                <small>${String(esc([`v${workflow.current_version || 0}`, workflow.updated_at ? `updated ${timeAgo(workflow.updated_at)}` : ''].filter(Boolean).join(' · ')))}</small>
-              </div>
-            </div>
-            <div class="foot">
-              ${String(statusChip(workflow.status))}
-              ${String(objectValue(workflow.metadata).preset ? `<span class="fmdx-chip plain">${(globalThis.PlatformLanguage?.htmlText("documents","m_401488cd49adb7","Preset") ?? "Preset")}</span>` : '')}
-              <span style="margin-left:auto;display:inline-flex;gap:5px">
-                <button type="button" class="fmdx-icon-btn" data-wf-edit title="${(globalThis.PlatformLanguage?.htmlText("documents","m_5b9378df7220c1","Edit") ?? "Edit")}"><i class="fas fa-pen"></i></button>
-                <button type="button" class="fmdx-icon-btn" data-wf-duplicate title="${(globalThis.PlatformLanguage?.htmlText("documents","m_24fc1d3519ef6a","Duplicate") ?? "Duplicate")}"><i class="fas fa-copy"></i></button>
-                <button type="button" class="fmdx-icon-btn danger" data-wf-archive title="${(globalThis.PlatformLanguage?.htmlText("documents","m_5546a92389e386","Archive") ?? "Archive")}"><i class="fas fa-box-archive"></i></button>
-              </span>
-            </div>
-          </div>`).join('')}
-      </div>`;
-      body.querySelectorAll('[data-workflow-card]').forEach((card) => {
-        const workflow = workflows.find((w) => cleanText(w.id) === card.dataset.workflowCard);
-        if (!workflow) return;
-        card.querySelector('[data-wf-open]')?.addEventListener('click', () => openWorkflowEditor(workflow));
-        card.querySelector('[data-wf-edit]')?.addEventListener('click', () => openWorkflowEditor(workflow));
-        card.querySelector('[data-wf-duplicate]')?.addEventListener('click', (event) => duplicateWorkflow(workflow, event.currentTarget));
-        card.querySelector('[data-wf-archive]')?.addEventListener('click', () => archiveWorkflow(workflow));
-      });
+      body.innerHTML = cardGridHtml('workflow', workflows);
+      wireCards(body);
+    }
+
+    function openWorkflowActionsMenu(trigger, workflow){
+      openFloatingMenu(trigger, [
+        { icon: 'fa-pen', label: (globalThis.PlatformLanguage?.text("documents","m_5b9378df7220c1","Edit") ?? "Edit"), onSelect: () => openWorkflowEditor(workflow) },
+        { icon: 'fa-copy', label: (globalThis.PlatformLanguage?.text("documents","m_24fc1d3519ef6a","Duplicate") ?? "Duplicate"), onSelect: () => duplicateWorkflow(workflow) },
+        { icon: 'fa-box-archive', label: (globalThis.PlatformLanguage?.text("documents","m_5546a92389e386","Archive") ?? "Archive"), danger: true, onSelect: () => archiveWorkflow(workflow) }
+      ]);
     }
 
     async function workflowDefinition(workflow){
@@ -2813,11 +2780,12 @@
       apply: applyStudioRoute
     });
     const onPlatformTopbarVisibility = () => { if (!state.destroyed && state.view === 'folder_item') syncFolderItemHeaderHost(); };
-    const onCompanyThemeUpdated = () => { if (!state.destroyed) syncOnPrimaryVar(root); };
+    // The company's colors or logo changed: the pictures drawn with them are out of date, and reading the list says so.
+    const onCompanyThemeUpdated = () => { if (!state.destroyed) { syncOnPrimaryVar(root); rereadCards(1500); } };
     window.addEventListener('fm:platform-topbar-visibility', onPlatformTopbarVisibility);
     window.addEventListener('fm:theme:updated', onCompanyThemeUpdated);
     window.addEventListener('resize', onPlatformTopbarVisibility);
-    const offThemeThumbnails = window.PlatformRealtime?.subscribe?.(orgId(), 'documents.theme_thumbnails', followThemeThumbnails, { onResync: followThemeThumbnails });
+    const offThumbnails = api()?.thumbnails?.follow(orgId(), onThumbnail);
     loadCatalog().then(() => { if (!state.destroyed && state.view === 'list') render(); });
     loadLists();
 
@@ -2831,8 +2799,8 @@
       update(){},
       destroy(){
         state.destroyed = true;
-        offThemeThumbnails?.();
-        clearTimeout(themeCardsTimer);
+        offThumbnails?.();
+        clearTimeout(cardsTimer);
         unregisterStudioRoute?.();
         window.removeEventListener('fm:platform-topbar-visibility', onPlatformTopbarVisibility);
         window.removeEventListener('fm:theme:updated', onCompanyThemeUpdated);
