@@ -15,7 +15,7 @@ const record = z.record(z.unknown());
 const previewsSchema = z.object({ items: z.array(z.object({
   key: z.string().min(1).max(200), ref: z.string().regex(/^(fm|org)\.[A-Za-z0-9_-]{1,120}@\d{1,5}$/),
   sample: z.string().max(60).optional(), controls: record.optional(), config: record.optional(), inputs: record.optional()
-}).strict()).min(1).max(80) }).strict();
+}).strict()).min(1).max(240) }).strict();
 const linesSchema = z.object({ piece: z.string().max(80).optional(), measurements: z.record(z.union([z.number().min(0).max(1e7), z.string().max(20), z.null()])).optional() }).strict();
 
 export function registerDocumentWidgetRoutes(app: FastifyInstance) {

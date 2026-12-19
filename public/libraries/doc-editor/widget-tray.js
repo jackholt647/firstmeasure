@@ -386,17 +386,23 @@
         row.reset = (count) => { input.value = count; value.textContent = count; };
         const given = control.whole ? chosen.count : obj(chosen.controls)[control.key];
         row.reset(given === undefined || given === null ? countIn(node, about, control) : given);
-        let wait = 0;
+        // The page follows the hand: one redraw a frame, with what was fetched when the tray opened.
+        let frame = 0;
         input.addEventListener('input', () => {
           value.textContent = input.value;
-          clearTimeout(wait);
-          wait = setTimeout(() => {
-            const count = Number(input.value);
-            choose(control.whole ? { count } : { controls: Object.assign({}, samples.choice(node.id).controls, { [control.key]: count }) });
-          }, 90);
+          if (frame) return;
+          frame = requestAnimationFrame(() => {
+            frame = 0;
+            const count = Number(input.value), now = samples.choice(node.id);
+            if ((control.whole ? now.count : obj(now.controls)[control.key]) === count) return;
+            choose(control.whole ? { count } : { controls: Object.assign({}, now.controls, { [control.key]: count }) });
+          });
         });
         part.appendChild(row);
       }
+      const ahead = () => samples.warm(() => state.doc, nodeOf(node.id) || node, about.controls.map((control) => Object.assign({}, control, { at: Number((part.querySelector(`[data-tray-control="${control.key}"] input`) || {}).value) })), about.samples);
+      ahead();
+      part.addEventListener('pointerover', ahead);
       return part;
     }
     /** How many lines the chosen sample has before the slider is touched. */

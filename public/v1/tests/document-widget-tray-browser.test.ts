@@ -7,7 +7,7 @@ import test, { after } from "node:test";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { FMDocModel } from "../documents/schemas.js";
 import { documentWidgetDefinitionSchema, type DocumentWidgetDefinition } from "../documents/widgets/definition.js";
-import { previewWidget } from "../documents/widgets/samples.js";
+import { previewMany } from "../documents/widgets/samples.js";
 import lineItems from "./fixtures/document-widgets/line_items.js";
 import paymentSchedule from "./fixtures/document-widgets/payment_schedule.js";
 
@@ -43,9 +43,7 @@ async function open(definition: unknown, run: (page: Page, shot: (name: string) 
   page.on("pageerror", (error) => errors.push(error.stack || error.message));
   page.setDefaultTimeout(6000);
   page.on("console", (message) => { if (/template-editor|doc-editor/.test(message.text())) errors.push(message.text()); });
-  await page.exposeFunction("__draw", async (items: any[]) => ({ results: await Promise.all(items.map(async (item) => {
-    try { return { key: item.key, ...await previewWidget(definitions.get(item.ref)!, item, item.config || {}, item.inputs || {}) }; } catch (error) { return { key: item.key, error: String(error) }; }
-  })), definitions: Object.fromEntries(items.filter((item) => definitions.has(item.ref)).map((item) => [item.ref, shown(definitions.get(item.ref)!)])) }));
+  await page.exposeFunction("__draw", async (items: any[]) => ({ results: (await Promise.all([...new Set(items.map((item) => item.ref))].map((ref) => previewMany(definitions.get(ref)!, items.filter((item) => item.ref === ref))))).flat(), definitions: Object.fromEntries(items.filter((item) => definitions.has(item.ref)).map((item) => [item.ref, shown(definitions.get(item.ref)!)])) }));
   await page.route("**/*", async (route) => {
     const { origin, pathname } = new URL(route.request().url());
     if (origin !== ORIGIN) return SHOTS && origin.includes("cdnjs") ? route.continue() : route.abort();
@@ -79,6 +77,42 @@ const pageLeft = (page: Page) => page.locator(".fmdoc-page").first().evaluate((e
 
 const texts = (page: Page) => page.evaluate(() => [...document.querySelectorAll(".fmde-canvas .fmdoc-page")].filter((el) => (el as HTMLElement).offsetParent).map((el) => (el as HTMLElement).innerText).join("\n"));
 const badText = (words: string) => words.match(/\{\{[^}]*\}\}|\b[a-z]+_[a-z_]+\b|double-click|nothing here|not loaded|no data/i)?.[0] || "";
+
+test("every preview control is followed as it moves: the same frame, no request, nothing lost, nothing saved", async () => {
+  for (const name of ["tpl_instant_roofing_options", "tpl_instant_roofing_twopage"]) await open(await libraryTemplate(name), async (page) => {
+    const lines = page.locator(".fmde-canvas :is([data-node-type=widget],[data-node-type=repeater])").filter({ hasText: "Tear off" }).first();
+    await lines.scrollIntoViewIfNeeded(); await lines.click({ position: { x: 60, y: 60 } });
+    await page.locator(".fmde-tray input[type=range]").waitFor(); await page.waitForTimeout(3500);
+    const result = await page.evaluate(async () => {
+      const w = window as any, stage = document.querySelector(".fmde-stage") as HTMLElement, canvas = document.querySelector(".fmde-canvas") as HTMLElement, range = document.querySelector(".fmde-tray input[type=range]") as HTMLInputElement, body = document.querySelector(".fmde-tray-body");
+      const asked = w.__drawn.length, before = JSON.stringify(w.handle.editor?.getDocument?.() || w.__server.definition), seen: any[] = [], frame = () => new Promise(requestAnimationFrame), settled = () => new Promise((done) => setTimeout(done, 0));
+      const top = canvas.scrollTop, sums = new Set<string>();
+      for (const count of [8, 9, 12, 18, 26, 34, 40, 33, 21, 11, 5, 3, 7]) {
+        range.value = String(count); range.dispatchEvent(new Event("input", { bubbles: true }));
+        const t0 = performance.now(); let frames = 0, last = stage.textContent;
+        while (frames < 3 && stage.textContent === last) { await frame(); await settled(); frames++; }
+        const item = [...stage.querySelectorAll(".fmde-doc-object-chrome,.fmde-tray-mark")].filter((el) => (el as HTMLElement).offsetParent).length;
+        const total = /Project total\s*(\$[\d,.]+)/i.exec(stage.innerText)?.[1] || ""; sums.add(total);
+        seen.push({ count, frames, ms: Math.round(performance.now() - t0), outlined: item, tray: document.querySelector(".fmde-tray-body") === body && range.isConnected, scroll: Math.abs(canvas.scrollTop - top), total });
+      }
+      return { seen, requests: w.__drawn.length - asked, saves: w.__server.saves.length, same: before === JSON.stringify(w.handle.editor?.getDocument?.() || w.__server.definition), head: document.body.innerText.match(/Published v\d|Draft/)?.[0] };
+    });
+    if (process.env.SLIDER_TIMES) console.log(name, JSON.stringify(result));
+    assert.equal(result.requests, 0, "nothing is fetched while dragging");
+    for (const step of result.seen) { assert.ok(step.frames <= 2, `${name}: ${JSON.stringify(step)}`); assert.ok(step.tray, "the tray is not drawn again"); assert.ok(step.outlined >= 1, `selected at ${step.count}`); }
+    // Every chip, and the look, then a wait long enough for a draft to be saved if anything had changed.
+    const follows = (selector: string, at: number) => page.evaluate(async ([selector, at]) => {
+      const stage = document.querySelector(".fmde-stage") as HTMLElement, was = stage.innerHTML, button = document.querySelectorAll(selector as string)[at as number] as HTMLElement; button.click();
+      let frames = 0; while (frames < 6 && stage.innerHTML === was) { await new Promise(requestAnimationFrame); await new Promise((done) => setTimeout(done, 0)); frames++; } return frames;
+    }, [selector, at]);
+    for (let at = (await page.locator(".fmde-tray-chip").count()) - 1; at >= 0; at--) { assert.ok(await follows(".fmde-tray-chip", at) <= 2, `situation ${at}`); await page.waitForTimeout(60); }
+    await page.waitForTimeout(2500);
+    assert.equal(await page.evaluate(() => (window as any).__server.saves.length), 0, "a preview is never a change"); assert.ok(result.same);
+    assert.match(String(result.head), /Published/);
+    // A look is a change to the template, and is drawn as fast.
+    if (name.endsWith("options")) assert.ok(await follows(".fmde-tray-look", 1) <= 2, "a look");
+  });
+});
 
 test("the tray opens on an item, changes in place and stays until it is closed", async () => {
   await open(await libraryTemplate("tpl_instant_roofing_twopage"), async (page, shot) => {

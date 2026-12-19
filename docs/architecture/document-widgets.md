@@ -170,6 +170,19 @@ settings tray. Validation enforces the part a definition can break (below).
    designer, and **Remove**. Closed by default.
 5. The button into the full view, when there is one.
 
+**Every preview control is followed as it moves.** A slider, a situation or a
+look redraws the page in the frame it was touched, at most once a frame, with
+totals and payments in the same redraw; the tray is not drawn again and the
+selection, scroll place and template are untouched (a preview never marks the
+template changed or saves). No control may debounce or wait for the server.
+A widget gets this without doing anything: when its tray opens,
+`samples.warm()` fetches its drawing, and that of every widget following it,
+for each position of each `preview` control and each sample, nearest first
+(`runWidgetMany` makes a dozen in one sandbox start, about what one costs). So
+a control's range is at most 200 positions, and its positions are whole
+numbers. A position asked for before it arrived shows the last drawing until
+then.
+
 What the widget does (`explain`) is the info button beside the title, in the
 tray and in the full view. The tray has no button for the assistant: it is
 already open beside the document and knows what is selected.
