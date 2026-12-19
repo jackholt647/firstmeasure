@@ -2,13 +2,17 @@
  * project window's Schedule tab draw the same row from what they declare.
  *
  *   [icon] Nov 29 - Dec 5, 2026   ‹ Today ›  Day 4 Day Week Month  [cal|route|timeline]
- *                                  [departments] [host toggles] [New event] [To place] [gear]
+ *                                  [Show] [host toggles] [New event] [To place] [gear]
+ *
+ * The header is one line at every width (GP-679): it never wraps. What gives way as it narrows is words, then
+ * labels (icons stay), then the title's end. So what a person may show or hide (departments, schedule layers,
+ * whatever comes next) is a row in the one "Show" menu (`filters`), never a button of its own.
  *
  * Nothing here holds schedule state or binds a click: every control carries
  * the host's own data attribute (`attrs`, written as is) and the host binds
  * it as before, so a guide or test that finds `[data-new-appointment]` still
  * finds it. The only behaviour kept here is a menu's open state (the
- * department menu stays open while the host redraws after each pick).
+ * show menu stays open while the host redraws after each pick).
  *
  * On a phone the host keeps PlatformScheduleView.mobileCalendarToolbarHtml
  * (view menu, month picker, today, ‹ ›) and `phoneToolsHtml` adds the same
@@ -30,7 +34,6 @@
     toPlace:() => globalThis.PlatformLanguage?.text("platform-schedule-view","m_09d2ce75222919","To place") ?? "To place",
     showToPlace:() => globalThis.PlatformLanguage?.text("platform-schedule-view","m_cdb081a86dd93c","Show what is waiting to be placed") ?? "Show what is waiting to be placed",
     hideToPlace:() => globalThis.PlatformLanguage?.text("platform-schedule-view","m_6804c109e7c6ba","Hide what is waiting to be placed") ?? "Hide what is waiting to be placed",
-    departments:() => globalThis.PlatformLanguage?.text("platform-schedule-view","m_570d421382fbed","Departments") ?? "Departments",
     previous:() => globalThis.PlatformLanguage?.text("platform-schedule-view","m_bb31fd73cbfe3b","Previous") ?? "Previous",
     next:() => globalThis.PlatformLanguage?.text("platform-schedule-view","m_5e03a7c216f500","Next") ?? "Next",
     today:() => globalThis.PlatformLanguage?.text("platform-schedule-view","m_23929ba4ba84dd","Today") ?? "Today",
@@ -43,13 +46,14 @@
   };
 
   const css = `
-    .psh{box-sizing:border-box;display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;flex:none;min-height:56px;padding:10px 14px;background:#fff;border-bottom:1px solid rgba(15,23,42,.08);color:#101828;container-type:inline-size;container-name:psh}
+    .psh{box-sizing:border-box;display:flex;align-items:center;gap:12px;flex-wrap:nowrap;flex:none;min-height:56px;padding:10px 14px;background:#fff;border-bottom:1px solid rgba(15,23,42,.08);color:#101828;container-type:inline-size;container-name:psh}
     .psh *{box-sizing:border-box}
-    .psh-heading{display:flex;align-items:center;gap:10px;flex:1 1 220px;min-width:0}
+    .psh-heading{display:flex;align-items:center;gap:10px;flex:1 1 0;min-width:0}
+    .psh-heading-tools{display:inline-flex;flex:none}
     .psh-icon{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:9px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:15px}
     .psh-title{margin:0;min-width:0;font-size:18px;font-weight:650;line-height:1.2;letter-spacing:0;color:#101828;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .psh-status{display:flex;align-items:center;gap:6px;flex:0 1 auto;min-width:0;overflow:hidden}
-    .psh-tools{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:0 1 auto;min-width:0;flex-wrap:wrap}
+    .psh-tools{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:none;flex-wrap:nowrap}
     .psh-group{display:inline-flex;align-items:center;gap:2px;flex:none;height:32px;padding:2px;border:1px solid rgba(15,23,42,.12);border-radius:9px;background:#fff}
     .psh-group>button,.psh-btn,.psh-menu>summary{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:26px;min-width:26px;padding:0 9px;border:0;border-radius:7px;background:transparent;color:#475467;font:inherit;font-size:12px;font-weight:600;line-height:1;white-space:nowrap;cursor:pointer;-webkit-tap-highlight-color:transparent}
     .psh-group>button:hover{background:#f2f4f7;color:#101828}
@@ -70,12 +74,10 @@
     .psh-column-toggle{position:relative}
     :is(.psh,.psh-phone-tools) .psh-column-toggle .psh-count{position:absolute;z-index:1;top:-7px;right:-7px;min-width:17px;height:17px;padding:0 4px;background:#fdb022;color:#1d2939;font-size:10px;line-height:1;box-shadow:0 0 0 2px #fff;pointer-events:none}
     .psh-phone-tools .psh-column-toggle .psh-count{top:-3px;right:-3px}
-    .psh-check{display:inline-grid;place-items:center;width:14px;height:14px;border:1.5px solid #98a2b3;border-radius:4px;background:#fff;color:#fff;font-size:8px}
+    .psh-check{display:inline-grid;place-items:center;flex:none;width:14px;height:14px;border:1.5px solid #98a2b3;border-radius:4px;background:#fff;color:#fff;font-size:8px}
     .psh-check>i{opacity:0;font-size:8px!important}
     [aria-pressed="true"]>.psh-check,[aria-checked="true"]>.psh-check{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}
     [aria-pressed="true"]>.psh-check>i,[aria-checked="true"]>.psh-check>i{opacity:1}
-    .psh-departments>button[aria-pressed="true"]{background:transparent;color:#101828}
-    .psh-departments>button[aria-pressed="true"]:hover{background:#f2f4f7}
     .psh-menu{position:relative;flex:none}
     .psh-menu>summary{list-style:none}
     .psh-menu>summary::-webkit-details-marker{display:none}
@@ -94,6 +96,9 @@
     .psh-pop>button>.fas:not(.fa-check){width:14px;text-align:center;color:var(--fm-text-3,#667085)}
     .psh-pop>button[aria-checked="true"]{color:var(--fm-text,#101828)}
     .psh-check.radio{border-radius:50%}
+    .psh-pop-text{display:grid;gap:2px;min-width:0}
+    .psh-pop-text>small{width:215px;color:var(--fm-text-3,#667085);font-size:11px;font-weight:500;line-height:1.35}
+    .psh-pop>button.noted{align-items:flex-start;padding-top:7px;padding-bottom:7px}
     .psh-pop-row{display:flex;align-items:center;gap:8px;min-height:36px;padding:0 10px}
     .psh-pop-row .psh-zoom{flex:1}
     /* The timeline's zoom (zoomHtml): a slider and Fit, beside the title. */
@@ -108,8 +113,16 @@
     /* The header narrows with its pane (a docked assistant, a project window): words give way to short forms, then to icons. */
     @container psh (max-width:1180px){.psh-view-long{display:none}.psh-view-short{display:inline}}
     @container psh (max-width:980px){.psh-label{display:none}.psh-menu>summary .fa-chevron-down{display:none}:is(.psh-btn,.psh-menu>summary).labelled{width:32px;padding:0}}
-    @container psh (max-width:900px){.psh-new .psh-new-label{display:none}.psh-new{width:32px;padding:0}.psh-heading{flex-basis:160px}}
-    @container psh (max-width:760px){.psh-title{font-size:16px}.psh-zoom-slider{width:84px}.psh-zoom>i{display:none}}
+    @container psh (max-width:900px){.psh-new .psh-new-label{display:none}.psh-new{width:32px;padding:0}}
+    @container psh (max-width:760px){.psh-title{font-size:16px}}
+    @container psh (max-width:660px){.psh-icon{display:none}.psh-title{font-size:14px}.psh-tools{gap:5px}.psh-group{gap:0}.psh-group>button{min-width:24px;padding:0 5px}.psh :is(.psh-btn,.psh-menu>summary).labelled,.psh-btn.icon,.psh-new{width:30px;min-width:30px}}
+    /* A header with the host's own controls beside the title (the Timeline's zoom) runs out of room sooner; last, they
+     * go into the host's menu (a menuHtml body part in .psh-when-narrow). */
+    .psh .psh-when-narrow{display:none}
+    @container psh (max-width:1400px){.psh-with-heading+.psh-tools .psh-view-long{display:none}.psh-with-heading+.psh-tools .psh-view-short{display:inline}}
+    @container psh (max-width:1310px){.psh-with-heading+.psh-tools :is(.psh-label,.psh-menu>summary .fa-chevron-down){display:none}.psh-with-heading+.psh-tools :is(.psh-btn,.psh-menu>summary).labelled{width:32px;padding:0}}
+    @container psh (max-width:1120px){.psh-with-heading+.psh-tools .psh-new-label{display:none}.psh-with-heading+.psh-tools .psh-new{width:32px;padding:0}}
+    @container psh (max-width:1040px){.psh-heading-tools{display:none}.psh .psh-when-narrow{display:block}}
     /* Phone: the same controls after the shared phone toolbar. */
     .psh-phone-tools{display:inline-flex;align-items:center;gap:2px;flex:none}
     .psh-phone-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;border:0;border-radius:8px;background:transparent;color:#344054;font:inherit;font-size:14px;cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -175,18 +188,21 @@
     if (!items?.length) return '';
     return `<span class="psh-group${options.className ? ` ${esc(options.className)}` : ''}" role="group"${options.label ? ` aria-label="${esc(options.label)}"` : ''}>${items.join('')}</span>`;
   }
-  function departmentsHtml(departments){
-    const items = (departments?.items || []).filter(Boolean);
-    if (!items.length && !departments?.extraHtml) return '';
-    const label = departments.label || words.departments();
-    // Two fit in the row as checkable toggles; more open from one button.
-    if (items.length <= 2 && !departments.extraHtml && !departments.menu) {
-      return group(items.map((item) => `<button type="button" aria-pressed="${item.on ? 'true' : 'false'}"${attrs(item.attrs)}${item.disabled ? ' disabled' : ''}${item.title ? ` title="${esc(item.title)}"` : ''}><span class="psh-check" aria-hidden="true"><i class="fas fa-check"></i></span>${esc(item.label)}</button>`), { className:'psh-departments', label });
-    }
-    const on = items.filter((item) => item.on);
-    const summary = on.length === items.length || !on.length ? label : on.length === 1 ? on[0].label : `${label} · ${on.length}`;
-    const key = departments.key || 'departments';
-    return `<details class="psh-menu" data-psh-menu="${esc(key)}"${openMenus.has(key) ? ' open' : ''}><summary class="labelled" aria-label="${esc(label)}" title="${esc(label)}"><i class="fas fa-filter" aria-hidden="true"></i><span class="psh-label">${esc(summary)}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></summary><div class="psh-pop" role="group" aria-label="${esc(label)}">${items.map((item) => `<button type="button" role="menuitemcheckbox" aria-checked="${item.on ? 'true' : 'false'}"${attrs(item.attrs)}${item.disabled ? ' disabled' : ''}${item.title ? ` title="${esc(item.title)}"` : ''}><span class="psh-check" aria-hidden="true"><i class="fas fa-check"></i></span>${esc(item.label)}</button>`).join('')}${departments.extraHtml ? `<hr>${departments.extraHtml}` : ''}</div></details>`;
+  /* Everything a person may show or hide on the schedule, as one menu (GP-679). Its button says how many are shown
+   * when some are hidden. */
+  function filtersHtml(filters){
+    const sections = (filters?.sections || []).filter((section) => section?.items?.length || section?.html);
+    const items = sections.flatMap((section) => section.items || []);
+    if (!items.length) return '';
+    const on = items.filter((item) => item.on).length;
+    return menuHtml({
+      key:filters.key || 'filters',
+      label:filters.title || filters.label,
+      summary:on === items.length ? filters.label : `${filters.label} · ${on}/${items.length}`,
+      icon:'fa-filter',
+      active:on < items.length,
+      body:sections.map((section, index) => `${index && !section.title ? '<hr>' : ''}${menuSectionHtml(section)}${section.html || ''}`).join('')
+    });
   }
   function toggleHtml(toggle){
     if (!toggle) return '';
@@ -195,7 +211,7 @@
     return `<button type="button" class="psh-btn labelled psh-toggle" aria-pressed="${toggle.on ? 'true' : 'false'}" aria-label="${esc(tip)}" title="${esc(tip)}"${attrs(toggle.attrs)}>${icon(toggle.icon)}<span class="psh-label">${esc(label)}</span></button>`;
   }
   /* A dropdown of the host's own settings (GP-645: the Timeline's Group by and Items shown). Its open state survives
-   * the host's redraws like the department menu; the rows inside carry the host's attributes and the host binds them.
+   * the host's redraws like the Show menu; the rows inside carry the host's attributes and the host binds them.
    * options: { key, label, summary, icon, active, phone, align:'left', body } */
   function menuHtml(options = {}){
     install(document);
@@ -206,11 +222,11 @@
       : `<summary class="labelled${options.active ? ' active' : ''}" aria-label="${esc(label)}" title="${esc(label)}">${icon(options.icon)}<span class="psh-label">${esc(options.summary || label)}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></summary>`;
     return `<details class="psh-menu${options.align === 'left' ? ' left' : ''}" data-psh-menu="${esc(key)}"${openMenus.has(key) ? ' open' : ''}>${summary}<div class="psh-pop" role="group" aria-label="${esc(label)}">${options.body || ''}</div></details>`;
   }
-  /* The rows of a menuHtml body: a heading, then checkable rows ({ label, icon, on, attrs, title }); radio:true for a
+  /* The rows of a menuHtml body: a heading, then checkable rows ({ label, note, icon, on, attrs, title }); radio:true for a
    * pick-one list. */
   function menuSectionHtml(section = {}){
     const role = section.radio ? 'menuitemradio' : 'menuitemcheckbox';
-    return `${section.title ? `<div class="psh-pop-head">${esc(section.title)}</div>` : ''}${(section.items || []).map((item) => `<button type="button" role="${role}" aria-checked="${item.on ? 'true' : 'false'}"${attrs(item.attrs)}${item.title ? ` title="${esc(item.title)}"` : ''}><span class="psh-check${section.radio ? ' radio' : ''}" aria-hidden="true"><i class="fas fa-check"></i></span>${icon(item.icon)}<span>${esc(item.label)}</span></button>`).join('')}`;
+    return `${section.title ? `<div class="psh-pop-head">${esc(section.title)}</div>` : ''}${(section.items || []).map((item) => `<button type="button"${item.note ? ' class="noted"' : ''} role="${role}" aria-checked="${item.on ? 'true' : 'false'}"${attrs(item.attrs)}${item.title ? ` title="${esc(item.title)}"` : ''}><span class="psh-check${section.radio ? ' radio' : ''}" aria-hidden="true"><i class="fas fa-check"></i></span>${icon(item.icon)}${item.note ? `<span class="psh-pop-text"><span>${esc(item.label)}</span><small>${esc(item.note)}</small></span>` : `<span>${esc(item.label)}</span>`}</button>`).join('')}`;
   }
   /* A timeline's zoom: a 0..100 slider and a Fit button, both carrying the host's attributes (GP-645).
    * options: { value, label, sliderAttrs, fit:{ label, on, attrs, title } } */
@@ -245,12 +261,15 @@
 
   /* The desktop header.
    * options: { className, attributes, icon, title, titleLong, titleClass, statusHtml,
-   *   headingHtml (host controls drawn after the title, top left: the Timeline's zoom),
+   *   headingHtml (host controls drawn after the title, top left: the Timeline's zoom; hidden on a narrow header, so
+   *   the host repeats them in a menu inside .psh-when-narrow),
    *   nav:{ prev, today, next } (attribute strings), views:[{ id, label, short, active, attrs }],
    *   extraHtml (a host group drawn after the views: Routing's target, Timeline's Add section),
    *   surfaces:[{ id, label, icon, active, attrs }] (drawn when more than one),
-   *   departments:{ key, label, items:[{ label, on, attrs, disabled, title }], extraHtml, menu },
-   *   toggles:[{ label, title, icon, on, attrs }], newEvent:{ label, attrs, title, html },
+   *   filters:{ key, label, title, sections:[{ title, items:[{ label, note, icon, on, attrs, title }], html }] },
+   *     (the one Show menu: departments, layers; add a row or a section, not a button)
+   *   toggles:[{ label, title, icon, on, attrs }] (one switch the host itself needs, not a list of filters),
+   *   newEvent:{ label, attrs, title, html },
    *   column:{ open, count, attrs, label }, settings:{ label, attrs } } */
   function html(options = {}){
     install(document);
@@ -268,7 +287,7 @@
       views,
       options.extraHtml || '',
       surfaces,
-      departmentsHtml(options.departments),
+      filtersHtml(options.filters),
       ...(options.toggles || []).map(toggleHtml),
       newEventHtml(options.newEvent),
       columnToggleHtml(options.column),
@@ -277,7 +296,7 @@
     ].filter(Boolean).join('');
     const titleLong = options.titleLong || options.title || '';
     return `<div class="psh${options.className ? ` ${esc(options.className)}` : ''}" data-schedule-header${attrs(options.attributes)}>
-      <div class="psh-heading">${options.icon === false ? '' : `<span class="psh-icon" aria-hidden="true"><i class="fas ${esc(options.icon || 'fa-calendar-days')}"></i></span>`}<h2 class="psh-title${options.titleClass ? ` ${esc(options.titleClass)}` : ''}" title="${esc(titleLong)}">${esc(options.title || '')}</h2>${options.headingHtml || ''}${options.statusHtml ? `<div class="psh-status">${options.statusHtml}</div>` : ''}</div>
+      <div class="psh-heading${options.headingHtml ? ' psh-with-heading' : ''}">${options.icon === false ? '' : `<span class="psh-icon" aria-hidden="true"><i class="fas ${esc(options.icon || 'fa-calendar-days')}"></i></span>`}<h2 class="psh-title${options.titleClass ? ` ${esc(options.titleClass)}` : ''}" title="${esc(titleLong)}">${esc(options.title || '')}</h2>${options.headingHtml ? `<span class="psh-heading-tools">${options.headingHtml}</span>` : ''}${options.statusHtml ? `<div class="psh-status">${options.statusHtml}</div>` : ''}</div>
       <div class="psh-tools">${tools}</div>
     </div>`;
   }

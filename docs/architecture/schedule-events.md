@@ -367,7 +367,8 @@ An organization may limit a layer to departments (`PUT /v1/crm/organizations/:or
 company settings); its events then carry those `department_ids`, so the ordinary department rule
 decides who sees them.
 
-In Scheduling each layer is a header toggle, on until the person turns it off; what is off is kept in
+In Scheduling each layer is a row of the header's one **Show** menu, under the departments (GP-679: a filter is
+never a header button of its own, and the header never wraps), on until the person turns it off; what is off is kept in
 their own scheduling preferences (`preferences.scheduling.hidden_layers`, on the server, like the
 department chips), so it follows them to every device.
 
