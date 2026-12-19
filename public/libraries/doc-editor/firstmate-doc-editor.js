@@ -13974,18 +13974,35 @@
       return /^#[0-9a-fA-F]{3,8}$/.test(String(value || ""));
     }
 
+    /** A theme colour's name or variable ("primary", "var(--fm-text)") as the colour this document's theme gives it. */
+    function shownHex(value) {
+      const raw = String(value || "").trim();
+      if (isHexColor(raw)) return raw.length === 4 ? "#" + raw.slice(1).split("").map(function (c) { return c + c; }).join("") : raw.slice(0, 7);
+      const page = raw && dom.stage && dom.stage.querySelector(".fmdoc-page");
+      if (!page) return "#111827";
+      const probe = el("span", { style: { display: "none" } });
+      probe.style.color = ({ primary: "var(--fm-primary)", text: "var(--fm-text)", muted: "var(--fm-color-muted)" })[raw] || raw;
+      if (!probe.style.color) return "#111827";
+      page.appendChild(probe);
+      const parts = getComputedStyle(probe).color.match(/[\d.]+/g);
+      probe.remove();
+      return parts ? "#" + parts.slice(0, 3).map(function (part) { return Math.round(Number(part)).toString(16).padStart(2, "0"); }).join("") : "#111827";
+    }
+
     function colorField(value, onCommit, o) {
       o = o || {};
       const wrap = el("div", { class: "fmde-colorfield" });
-      const swatch = el("input", { class: "fmde-color-swatch", type: "color", value: isHexColor(value) ? value : "#111827" });
+      const swatch = el("input", { class: "fmde-color-swatch", type: "color", value: shownHex(value) });
       const text = el("input", { class: "fmde-input fmde-color-text", type: "text", value: value === undefined || value === null ? "" : String(value), placeholder: (globalThis.PlatformLanguage?.text("doc-editor","m_62b3446993e99d","#000000 or var(--fm-primary)") ?? "#000000 or var(--fm-primary)") });
+      // The settings can be drawn while the page is being drawn again: its colours are read once it stands.
+      if (value && !isHexColor(value)) requestAnimationFrame(function () { swatch.value = shownHex(text.value); });
       if (o.disabled) { swatch.disabled = true; text.disabled = true; }
       swatch.addEventListener("input", function () {
         text.value = swatch.value;
         onCommit(swatch.value);
       });
       text.addEventListener("change", function () {
-        if (isHexColor(text.value)) swatch.value = text.value.length === 4 ? "#" + text.value.slice(1).split("").map(function (c) { return c + c; }).join("") : text.value.slice(0, 7);
+        swatch.value = shownHex(text.value);
         onCommit(text.value);
       });
       text.addEventListener("keydown", function (ev) { ev.stopPropagation(); });

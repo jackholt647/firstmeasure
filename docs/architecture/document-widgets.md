@@ -288,3 +288,6 @@ The assistant sees a widget as pictures and, in `to_fix`, in words: what goes pa
 not fit its column (`renderDocumentPageImages`, `layoutProblems`). A template's column is not the picture's width, so a
 bar or column that should fill what is left uses `grow: true` (`ui.bar(share, { grow: true, start })` for timelines),
 never a width worked out from the page.
+
+The full view lies over the document only: the agent beside it stays visible and usable, and "Back to document" starts
+the header row after the way back to the templates.

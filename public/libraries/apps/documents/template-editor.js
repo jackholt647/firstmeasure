@@ -771,8 +771,11 @@
 .fmte-headwrap{box-sizing:border-box;min-width:0;width:100%;padding-left:var(--fmaf-lead-room,0px)}
 /* Beside an agent (flows/agentic.js, ownHead) only what is under the row makes room for it. */
 .fmte .fmde-shell-open>.fmde-body{margin-left:var(--fmaf-chat-room,0px);transition:margin-left .28s cubic-bezier(.2,.8,.25,1)}
-.fma-ws-resizing .fmte .fmde-shell-open>.fmde-body{transition:none}
-@media(prefers-reduced-motion:reduce){.fmte .fmde-shell-open>.fmde-body{transition:none}}
+.fma-ws-resizing .fmte :is(.fmde-shell-open>.fmde-body,.fmde-full-body){transition:none}
+/* An item's full view is the same shape: its row starts after the way back, the rest is clear of the agent. */
+.fmte .fmde-full>.fmde-full-top{padding-left:var(--fmaf-lead-room,0px)}
+.fmte .fmde-full>.fmde-full-body{margin-left:var(--fmaf-chat-room,0px);transition:margin-left .28s cubic-bezier(.2,.8,.25,1)}
+@media(prefers-reduced-motion:reduce){.fmte :is(.fmde-shell-open>.fmde-body,.fmde-full-body){transition:none}}
 .fmte-head{display:flex;align-items:center;gap:8px;min-width:0;min-height:44px}
 .fmte-start{display:flex;align-items:center;gap:8px;flex:none;min-width:0}
 .fmte-start:empty{display:none}
