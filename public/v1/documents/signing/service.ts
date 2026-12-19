@@ -19,7 +19,7 @@ import { appendLedger, anchorLedger, ledgerEntriesForPackage, verifyLedgerFrom }
 export function signingSource(document: JsonObject) {
   const defs = object(document.output_defs);
   return { title: document.title, project_id: document.project_id, branch_id: document.branch_id, document_type: document.document_type, ...(document.tags !== undefined ? { tags: documentTags(document.tags) } : {}), ingestion: document.ingestion, params: document.params, overrides: document.overrides, template_ref: document.template_ref,
-    workflow_ref: document.workflow_ref, theme_ref: document.theme_ref, theme_overrides: document.theme_overrides,
+    workflow_ref: document.workflow_ref, theme_ref: document.theme_ref, theme_overrides: document.theme_overrides, ...(document.branding_ref !== undefined ? { branding_ref: document.branding_ref } : {}),
     output_defs: defs, module_ref: document.module_ref, module_resolved: document.module_resolved, materials_deliverables: document.materials_deliverables,
     outputs: Object.fromEntries(Object.entries(object(document.outputs)).filter(([key]) => !["signature", "payment"].includes(text(object(defs[key]).type)))) };
 }

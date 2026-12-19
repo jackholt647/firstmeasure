@@ -112,6 +112,9 @@ export function documentDefinitionErrors(definition: Record<string, unknown>, ct
   }
   const themeId = String(asRecord(definition.theme_ref).theme_id || "");
   if (themeId && missingEntry(ctx, DOCUMENT_THEME_KIND, themeId)) errors.push(`${at}.theme_ref: no document theme ${themeId} in the library.`);
+  // A theme's version numbers belong to one organization's copy of it: a library template names the theme only, and
+  // each document made from it pins the version its organization has then (documents/style-pins.ts).
+  if (asRecord(definition.theme_ref).version !== undefined) errors.push(`${at}.theme_ref.version: a library template names its theme without a version.`);
   const program = asRecord(definition.program);
   (Array.isArray(program.deliverables) ? program.deliverables : []).forEach((deliverable, index) => {
     const where = `${at}.program.deliverables[${index}]`;

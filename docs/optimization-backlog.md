@@ -217,6 +217,18 @@ before lookups were stored, and lookups that failed for a passing reason).
 **Why it can wait.** Saves already look up their own address, so the sweep finds almost nothing, and listing projects
 hourly is cheap at today's organization counts.
 
+## Document style pin sweep reads every document
+
+**Today.** The platform worker's `document-style-pins` task (`sweepUnpinnedDocuments` in
+`public/v1/documents/style-pins.ts`) runs daily and lists every document of every organization to find the ones made
+before documents pinned their theme and branding versions
+([document themes](architecture/document-themes.md#a-document-pins-its-style)).
+
+**Where the change goes.** Once a run on production pins nothing, delete the task: every document made since is pinned
+when it is made.
+
+**Why it can wait.** It runs once a day and writes nothing after its first run.
+
 ## Website forum search reads every thread file
 
 **Today.** Forum search (`website-next/forum/index.php`, `?q=`) opens every thread's JSON file and scans each post body

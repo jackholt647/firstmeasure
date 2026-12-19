@@ -450,6 +450,9 @@ html[data-fm-doc-phone] .fmdx-order-pane{border-radius:0;padding-bottom:env(safe
 .fmdx-menu-item i{width:16px;text-align:center;color:var(--primary-readable,var(--fmdx-primary,#d93025));flex:none}
 .fmdx-menu-item small{display:block;font-size:10px;font-weight:800;color:#98a2b3}
 .fmdx-menu-note{padding:8px 10px;font-size:10.5px;font-weight:850;color:#8a92ab;line-height:1.4}
+/* A newer theme version or branding than the document keeps (project.js openThemeMenu). */
+.fmdx-theme-newer{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;color:var(--fm-text,#1f2937);font-weight:700}
+.fmdx-theme-newer-use{border:0;border-radius:6px;padding:4px 10px;font:inherit;font-weight:800;cursor:pointer;background:var(--primary,#d93025);color:var(--on-primary,#fff)}
 
 /* ------------------------------------------- read-only + editor overlays */
 /* Locked: a tag beside the title; the explanation is its tooltip. */

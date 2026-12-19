@@ -310,6 +310,46 @@ test("signing: the signer's own option choice after review is signed; a company 
   assert.equal(JSON.parse(refused.body).code ?? JSON.parse(refused.body).error, "signature_content_changed");
 });
 
+test("signing: a signed document never changes: not by a theme publish, a branding change, an edit or a style update", async () => {
+  const client = createSessionClient(), { orgId } = await registerOrg(client);
+  await createProject(client, orgId, "signed_pins_project");
+  const storage = await import("../documents/storage.js"), platform = await import("../platform/storage.js");
+  const service = await import("../documents/service.js"), pins = await import("../documents/style-pins.js");
+  const created = await client.request("POST", `/v1/documents/organizations/${orgId}/projects/signed_pins_project/documents`, { document_type: "contract", params: { body: "Signed as it was" }, theme_ref: { theme_id: "thm_triangles" } });
+  const id = created.document.id;
+  assert.ok(created.document.theme_ref.version, "the document pins its theme's version");
+  assert.ok(created.document.branding_ref.branding_id, "and its branding's");
+  await storage.saveDocumentInstance(orgId, id, { ...created.document, output_defs: { sig_customer: { type: "signature", signer_id: "customer", required: true } } });
+  const sent = await client.request("POST", `/v1/documents/organizations/${orgId}/documents/${id}/send`, { recipients: [{ name: "Alice", email: "alice@example.test", role: "customer" }], consent_contact: "support@example.test" });
+  const token = sent.signing.invitations[0].token;
+  const review = await client.request("POST", `/v1/documents/public/${token}/signing/prepare`, {});
+  const signed = await client.request("POST", `/v1/documents/public/${token}/outputs/sig_customer`, { value: { type: "typed", signer_name: "Alice" }, challenge: review.challenge, content_hash: review.content_hash, consent: { intent: true, electronic_records: true, can_access_and_retain: true, disclosure_hash: review.disclosure.hash } });
+  assert.equal(signed.document.status, "completed");
+  await (await import("../documents/signing/service.js")).drainSigningOutbox();
+  const before = await service.generateDocumentPdf(orgId, id, { store: false }, null);
+  const customerBefore = await client.raw("GET", `/v1/documents/public/${token}/pdf`);
+  const documentBefore = await storage.readDocumentInstance(orgId, id);
+
+  // The company publishes a new version of the theme and changes its branding.
+  const theme = await storage.readDocumentThemeVersion(orgId, "thm_triangles");
+  await storage.publishDocumentTheme(orgId, "thm_triangles", { definition: { ...(theme!.definition as any), metadata: { test_mark: "after signing" } } }, null);
+  await platform.mutateGlobal(orgId, () => ({ data: { branding: { colors: { primary: "#0b5fff", accent: "#0b5fff" } } } }));
+  // And someone tries to edit it, or move it to the newest style.
+  for (const patch of [{ params: { body: "Changed after signing" } }, { theme_ref: { theme_id: "thm_clean" } }, { style_update: true }]) {
+    assert.equal((await client.raw("PATCH", `/v1/documents/organizations/${orgId}/documents/${id}`, patch)).statusCode, 409, JSON.stringify(patch));
+  }
+  await pins.pinOrganizationDocuments(orgId, "unpinned");
+  await pins.pinOrganizationDocuments(orgId, "restyle");
+
+  const documentAfter = await storage.readDocumentInstance(orgId, id);
+  assert.deepEqual([documentAfter.theme_ref, documentAfter.branding_ref, documentAfter.params], [documentBefore.theme_ref, documentBefore.branding_ref, documentBefore.params]);
+  const after = await service.generateDocumentPdf(orgId, id, { store: false }, null);
+  assert.equal(Buffer.compare(Buffer.from(after.bytes), Buffer.from(before.bytes)), 0, "the signed PDF is byte for byte the same");
+  const customerAfter = await client.raw("GET", `/v1/documents/public/${token}/pdf`);
+  assert.equal(customerAfter.statusCode, 200);
+  assert.equal(Buffer.compare(customerAfter.rawPayload, customerBefore.rawPayload), 0, "the customer's copy too");
+});
+
 test("signing: no render, stored file or message of these flows ran inside a transaction", () => {
   const kinds = new Set(externalWork.map((work) => work.kind));
   assert.ok(kinds.has("document_pdf_render"), `the flows rendered (saw ${[...kinds].join(", ") || "nothing"})`);
