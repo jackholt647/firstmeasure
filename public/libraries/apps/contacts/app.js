@@ -1205,7 +1205,7 @@
       }
       .ct-shell :is(.ct-mobile-count,.ct-row-quick,.ct-row-meta,.ct-sheet-head){display:none}
       /* Phone: the portal's mobile top bar carries the title, so the content starts with one compact control row, right
-         aligned. The count (.ct-mobile-count, the slot's adopted `count` item) stays hidden here too: it only repeated the
+         aligned. The count (.ct-mobile-count, the slot's adopted count item) stays hidden here too: it only repeated the
          top bar's "My Contacts" (GP-665). */
       @media(max-width:820px){
         .main-panels:has(>#tab_contacts.active.ct-workspace-open){padding:0;background:#fff}

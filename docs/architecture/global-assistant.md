@@ -669,6 +669,8 @@ workspace (`PlatformAssistant.workspace`), so it looks and moves as every agenti
 left, the things the conversation has shown (up to six, newest last) as the widget chips, X top right, no line under the
 header or between the sides. With nothing shown the conversation sits alone and centred; when something is shown it
 slides left and that opens on the right. Do not give it a look of its own. X and Escape put it back where it was.
+The page's docked assistant has window controls there instead of the X alone (GP-678): dock, float, fill the content area,
+minimize and close, in [assistant dock](assistant-dock.md) "In its own window".
 
 - **What opens in it.** A `preview` render (`{ type: "preview", kind: "flow", flow_id, version, title, test }`), which
   `flows_save_draft` adds to its reply once per flow, draws a card in the chat ("I have a preview. Do you want to view

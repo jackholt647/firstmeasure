@@ -41,6 +41,27 @@ the phone agent bar.
 - The top bar button (`portal/scripts/topbar.js`, `placeAssistantButton`): docked left it
   sits just right of the app's title, and the other icons stay on the right.
 
+## In its own window (GP-678)
+
+**Full Screen** takes the page's docked assistant out of its column into a window of the shared window manager
+(`attachLargeWindow` in `platform-assistant.js`, the large view of [global assistant](global-assistant.md)). Its controls,
+top right, are the ones every window has:
+
+- **Modal**: full screen over the page, the form it opens in (`modalInset`, a 16px margin). Escape docks it.
+- **Float**: a window to move and resize; the app behind it can be used and other apps open under it.
+- **Dock**: back to the column in the open app, never an edge of the page (`onDock`, a window manager option: no edge
+  docks, no placement menu, no edge preview while dragging).
+- **Fill workspace**: the content area, leaving the left column and the top bar. Opening an app gives it the area: the
+  assistant docks beside it, or minimizes when a workflow open in it has unsaved changes.
+- **Minimize**: the shared bar at the bottom. Opening the assistant again (top bar button, `open()`) docks it in its
+  usual place.
+- **Close**: closes the assistant; the conversation is there when it opens again.
+
+While it is in the window its column is gone and the app has its room back. `PlatformAssistant.largeMode()` is the
+window's mode ('' when docked); `isCovering()` says it hides the app, and the navigator then calls `dockIfFull()` before
+it moves the person. An agent inside a project or contact window keeps the plain modal, whose X returns it to its tab.
+Run `tests/assistant-window-controls-browser.test.mjs` in `public/v1` for changes here.
+
 ## Project and contact windows
 
 With the assistant docked, a window's agent opens inside the open tab instead of the tray beside the window
