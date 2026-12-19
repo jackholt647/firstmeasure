@@ -988,6 +988,14 @@
 
   const panelRegistry = new Map();
 
+  /** Full screen, a widget that fills its place (an editor) takes the whole height; the panel around it uses 44px of it. */
+  function fitLargeWidget(content){
+    const style = getComputedStyle(content);
+    const height = content.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - 44;
+    const value = `${Math.round(Math.max(420, height))}px`;
+    if (content.style.getPropertyValue('--fma-widget-height') !== value) content.style.setProperty('--fma-widget-height', value);
+  }
+
   function fitPanels(container){
     container?.querySelectorAll('[data-panel-id]').forEach((body) => {
       const panel = panelRegistry.get(body.dataset.panelId);
@@ -3800,7 +3808,7 @@
     drawer.classList.add('fma-in-large');
     large.chat.append(drawer);
     // A panel is drawn at the width it gets once the conversation has slid aside.
-    if (typeof ResizeObserver === 'function') { large.resize = new ResizeObserver(() => fitPanels(content)); large.resize.observe(content); }
+    if (typeof ResizeObserver === 'function') { large.resize = new ResizeObserver(() => { fitLargeWidget(content); fitPanels(content); }); large.resize.observe(content); }
     root.addEventListener('click', (event) => {
       if (event.target.closest('[data-large-close]')) { dockLarge(); return; }
       const tab = event.target.closest('[data-large-tab]');
