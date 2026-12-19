@@ -1,7 +1,7 @@
 // The template workspace (config `flow_template/template_edit`): a document template opened in Template Studio ›
 // Templates is an agentic workspace about that template (subject `template`, one conversation per template): the
 // conversation on the left, and beside it the template widgets (libraries/platform-widgets/template-widgets.js): the
-// document itself in the document editor and its panel (Setup, Data & behavior, Agent), the same widgets the assistant
+// document itself in the document editor and its panel (Setup, Data & behavior), the same widgets the assistant
 // opens anywhere with document_template_show. The agent changes the template with the shared assistant's
 // document_template_* tools (documents/template-assistant.ts); every change is saved as the template's draft and the
 // open editor follows it. Here: what the agent is told about the template on every turn, its opening line and the

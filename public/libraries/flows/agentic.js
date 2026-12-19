@@ -1522,7 +1522,7 @@
       get opened(){ return [...state.opened]; },
       /** The conversation off (the widget takes the whole width) or on again (a headless opener's Agent button, GP-577). */
       setChatHidden(hidden){
-        workspace?.setChatHidden?.(!!hidden); if (!hidden) workspace?.showChat(true);
+        workspace?.setChatHidden?.(!!hidden); if (!hidden) { workspace?.showChat(true); setView('chat'); }
         // The card's back button stays in view: at the card's top while the agent is away.
         if (!lead) return;
         lead.classList.toggle('is-away', !!hidden && canvas);

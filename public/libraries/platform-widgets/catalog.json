@@ -2895,8 +2895,7 @@
             "type": "string",
             "enum": [
               "setup",
-              "data",
-              "agent"
+              "data"
             ]
           }
         },
@@ -2904,8 +2903,7 @@
           "type": "string",
           "enum": [
             "setup",
-            "data",
-            "agent"
+            "data"
           ]
         }
       },
@@ -2983,8 +2981,7 @@
             "type": "string",
             "enum": [
               "setup",
-              "data",
-              "agent"
+              "data"
             ]
           }
         },
@@ -2992,8 +2989,7 @@
           "type": "string",
           "enum": [
             "setup",
-            "data",
-            "agent"
+            "data"
           ]
         }
       },

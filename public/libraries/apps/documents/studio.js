@@ -2058,7 +2058,7 @@
         leaving = true;
         void (embedded ? leaveEmbedded() : store.flush().finally(() => { if (state.templateEditor === token) closeTemplateEditor(); })).finally(() => { leaving = false; });
       };
-      // "Describe it" in New: told to the workspace's agent, or to the Agent tab without one.
+      // "Describe it" in New: told to the workspace's agent.
       let brief = firstText(state.pendingAgentBrief);
       state.pendingAgentBrief = null;
 
@@ -2077,7 +2077,10 @@
               label: () => globalThis.PlatformLanguage?.text('documents', 'template_editor_tab', 'Template') ?? 'Template',
               layout: 'padded', phone: 'pane',
               mount(el){
-                token.editor = TE.mountEditor(el, { store });
+                token.editor = TE.mountEditor(el, { store, agent: {
+                  // The menu's agent items: the conversation comes up, and what one asks for is said in it.
+                  ask(task){ const flow = token.flow; if (!flow) return; flow.setChatHidden(false); if (task) flow.say(task); }
+                } });
                 return {
                   // What the agent pointed at: the document, or a tab of the panel.
                   refresh(shown){ const set = objectValue(shown?.set); token.editor?.focus({ view: cleanText(set.view), tab: cleanText(set.tab) }); },
@@ -2112,7 +2115,8 @@
       way.innerHTML = `<i class="fas fa-arrow-left"></i><span>${esc(backLabel)}</span>`;
       way.addEventListener('click', back);
       host.innerHTML = '<div class="fmdx-template-solo"></div>';
-      token.editor = TE.mountEditor(host.firstChild, { store, start: way, brief, tab: brief ? 'agent' : '' });
+      token.editor = TE.mountEditor(host.firstChild, { store, start: way });
+      if (brief) showToast((globalThis.PlatformLanguage?.text("documents","studio_title","Template Studio") ?? "Template Studio"), (globalThis.PlatformLanguage?.text("documents","template_editor_brief_no_agent","The assistant is not available, so your description was not used.") ?? "The assistant is not available, so your description was not used."), false);
     }
 
     // ----------------------------------------------------------- workflows
@@ -2636,7 +2640,7 @@
         if (!window.FirstMateAgenticFlow?.open) {
           agenticScript ||= new Promise((resolve, reject) => {
             const tag = document.createElement('script');
-            tag.src = '/libraries/flows/agentic.js?v=20261219-pane-first';
+            tag.src = '/libraries/flows/agentic.js?v=20261219-chat-view';
             tag.onload = () => window.FirstMateAgenticFlow?.open ? resolve() : reject(new Error('agentic.js'));
             tag.onerror = () => { agenticScript = null; reject(new Error('agentic.js')); };
             document.head.append(tag);
