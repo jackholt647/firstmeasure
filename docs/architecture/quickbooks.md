@@ -175,9 +175,15 @@ Nothing on the cost side comes back from QuickBooks.
 
 ## Customers already in QuickBooks
 
-- **Matching.** **Match customers** (`GET`/`POST /quickbooks/matches`) lists the company's customers next to the
-  contact with the same email, then phone, then name, when exactly one contact has it. Confirmed pairs are linked as
-  `matched`, and their QuickBooks record is left as it is until the contact changes here.
+- **Matching.** The widget Customers (`GET /quickbooks/customers`, `matching.ts`) lists QuickBooks' customers beside the
+  organization's contacts: matched, suggested (the same email, phone or name, and only one such contact), only in
+  QuickBooks, or only here. A person confirms a suggestion, chooses any other contact, adds the customer as a contact,
+  or sends a contact to QuickBooks now instead of with its first invoice. A match is stored as `matched` and writes
+  nothing in QuickBooks.
+- **Unmatching** is refused once a record was sent under the customer, and for a customer FirstMate made or updated. It
+  keeps the refused pair (`notQbIds` on the link), so neither a suggestion nor a sync pairs the two again.
+- QuickBooks' customers are kept in the process for a minute so searching does not read them all again; every write
+  checks QuickBooks itself.
 - **On its own.** The sync also adopts an unlinked customer with the same email, or the same name where no email or
   phone disagrees. QuickBooks refuses a name that is already used (error 6240). Any other clash gets the record's
   short id appended. So skipping matching still makes no duplicates.
@@ -209,8 +215,36 @@ Each pass first reads QuickBooks' change data (`cdc`, Invoice and Payment) since
   returns the first result instead of a second record.
 - **Failures.** One refused record does not stop the pass. QuickBooks being down, rate limits and an expired sign-in
   do stop it, with backoff (6 h when the person must reconnect).
-- **The view.** **Needs attention** lists failed records with their reason and **Try again now**, and flagged ones.
-  `GET /quickbooks/records` lists links, and `POST /quickbooks/records/:kind/:id/retry` queues one.
+- **The view.** The widget Sync filtered to **Needs attention**: refused records with their reason and **Try again**, and
+  flagged ones.
+
+## The page
+
+Settings › Connections › QuickBooks Online is the agentic flow `quickbooks_connection` (config library
+`flow_template/quickbooks_connection`, style `agentic_workspace`): the assistant on the left, the three widgets below as
+tabs on the right. The conversation is the person's own (subject `connection`, key `quickbooks`). `quickbooks/flow.ts`
+gives it the connection's state each turn, greets from it, and has the tool `quickbooks_show`, which filters a widget to
+what the assistant is talking about. Before QuickBooks is connected only Settings is there, with the Connect button.
+Where the assistant is off, the same widgets show under their own tabs (`quickbooksView` in
+`apps/settings/connections.js`).
+
+## The widgets
+
+| Widget | Shows | Data | Configuration |
+| --- | --- | --- | --- |
+| `quickbooks.records` | Everything that could be in QuickBooks, where each record stands and why | `quickbooks.records` | `kind`, `state`, `text`, `project_id`, `contact_id`, `record_id`, `from`, `to`, `title` |
+| `quickbooks.customers` | Customers on both sides, to match | `quickbooks.customers` | `state`, `text`, `contact_id`, `title` |
+| `quickbooks.settings` | The connection, what is sent and where it goes | `quickbooks.status` | none |
+
+A list's configuration is its data's arguments, so the assistant shows exactly what it read, in any conversation
+(`platform_show_widget`; how-to `quickbooks_records`). The server filters, searches, counts and pages (`records.ts`,
+`matching.ts`). A record's state is worked out when read, with the sync's own rules: `synced`, `failed`, `waiting` (goes
+with the next sync), `not_sent` (with the reason) or `removed`; `connected` and `attention` are filters over them. Add a
+filter to the query schema, the published arguments (`publication.ts`) and the catalog together. Matching, sending,
+retrying and syncing are the published actions `quickbooks.*`; those that write to QuickBooks are restricted for outside
+agents (`exposure.ts`). The browser code is `platform-widgets/quickbooks-widgets.js`, whose version, with
+`connections.js`', is bumped in `connection-widgets.js`, `lead-source-widgets.js`, `connections.js` and `company.js`
+together.
 
 ## Routes
 
@@ -227,7 +261,9 @@ and CSRF on writes:
 | `GET` / `POST /reference` | Read or refresh the company's lists. |
 | `POST /sync` | Send now. |
 | `GET /records`, `POST /records/:kind/:id/retry` | Links and retries. |
-| `GET` / `POST /matches` | Customer matching. |
+| `GET /customers`, `GET /customers/choices` | Customers on both sides, a page at a time; what a row can be matched with. |
+| `POST /matches`, `POST /customers/unmatch` | Match pairs a person confirmed; undo one. |
+| `POST /customers/contacts`, `POST /customers/send` | Add contacts from QuickBooks customers; send contacts to QuickBooks now. |
 | `GET /sample/:entity` | The sample company's books. |
 
 Sign-in and webhooks are the app-wide provider-app routes.

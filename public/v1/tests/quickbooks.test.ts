@@ -74,7 +74,7 @@ test("QuickBooks routes refuse anonymous callers, other organizations and organi
   const { orgId } = await register(owner);
   await register(other);
   const routes = [["GET", base(orgId)], ["POST", base(orgId)], ["PATCH", base(orgId)], ["DELETE", base(orgId)], ["POST", `${base(orgId)}/sync`], ["POST", `${base(orgId)}/authorize`],
-    ["GET", `${base(orgId)}/records`], ["GET", `${base(orgId)}/matches`], ["POST", `${base(orgId)}/matches`], ["GET", `${base(orgId)}/sample/Invoice`], ["GET", `${base(orgId)}/reference`]] as const;
+    ["GET", `${base(orgId)}/records`], ["GET", `${base(orgId)}/customers`], ["GET", `${base(orgId)}/customers/choices?side=contact`], ["POST", `${base(orgId)}/customers/unmatch`], ["POST", `${base(orgId)}/customers/contacts`], ["POST", `${base(orgId)}/customers/send`], ["POST", `${base(orgId)}/matches`], ["GET", `${base(orgId)}/sample/Invoice`], ["GET", `${base(orgId)}/reference`]] as const;
   for (const [method, url] of routes) {
     const body = method === "GET" || method === "DELETE" ? undefined : {};
     assert.equal((await anonymous.raw(method, url, body)).statusCode, 401, `${method} ${url} anonymous`);
@@ -120,8 +120,10 @@ test("the sample company receives customers, projects, invoices, payments, refun
   const { listAllContacts } = await import("../contacts/records.js");
   const { createContact } = await import("../contacts/records.js");
   const amy = await createContact(orgId, { name: "Amy Lauterbach", email: "birds@intuit.test" });
-  const matches = await owner.request("GET", `${base(orgId)}/matches`);
-  const amyRow = matches.customers.find((row: any) => row.quickbooks.id === "1");
+  const offered = await owner.request("GET", `${base(orgId)}/customers?state=to_match`);
+  const amyRow = offered.customers.find((row: any) => row.quickbooks.id === "1");
+  assert.equal(amyRow.state, "suggested");
+  assert.equal(offered.customers[0].state, "suggested", "suggestions come first");
   assert.equal(amyRow.contact.id, amy.id);
   assert.equal(amyRow.reason, "email");
   await owner.request("POST", `${base(orgId)}/matches`, { pairs: [{ quickbooksId: "1", contactId: amy.id }] });
@@ -407,6 +409,90 @@ test("a record QuickBooks refuses is kept with its reason and retried without ho
   assert.equal(records[0].state, "synced");
   assert.equal(records[0].error, "");
   assert.equal(((await owner.request("GET", `${base(orgId)}/sample/Invoice`)).rows as any[]).length, 1);
+});
+
+test("customers are matched by hand, unmatched, added as contacts and sent; records say where each one stands", async () => {
+  const owner = sessionClient();
+  const { orgId } = await register(owner);
+  await owner.request("POST", base(orgId), { mode: "sample" });
+  const { createContact, readContact } = await import("../contacts/records.js");
+  const { clientFor, requireAccount } = await import("../integrations/quickbooks/connection.js");
+  const client = await clientFor(orgId, await requireAccount(orgId));
+  const made = await client.create("Customer", { DisplayName: "Harbor Dental", GivenName: "Dana", FamilyName: "Reed", CompanyName: "Harbor Dental", PrimaryEmailAddr: { Address: "dana@harbor.test" }, PrimaryPhone: { FreeFormNumber: "(555) 010-7788" }, BillAddr: { Line1: "4 Pier Rd", City: "Salem", CountrySubDivisionCode: "MA", PostalCode: "01970" } }, "harbor");
+  const wrong = await createContact(orgId, { name: "Harbor Dental" }), right = await createContact(orgId, { name: "Dr. Reed", email: "reed@example.test" });
+  const list = (query = "") => owner.request("GET", `${base(orgId)}/customers?${query}`);
+
+  // Suggested by name, searched by the email QuickBooks holds; any other contact can be chosen instead.
+  const [suggested] = (await list("text=dana%40harbor&refresh=true")).customers;
+  assert.deepEqual([suggested.state, suggested.reason, suggested.contact.id], ["suggested", "name", wrong.id]);
+  const choices = (await owner.request("GET", `${base(orgId)}/customers/choices?side=contact&text=reed`)).choices;
+  assert.deepEqual(choices.map((c: any) => c.id), [right.id]);
+  await owner.request("POST", `${base(orgId)}/matches`, { pairs: [{ quickbooksId: made.Id, contactId: wrong.id }] });
+  assert.equal((await list(`contact_id=${wrong.id}`)).customers[0].state, "matched");
+  // Undone, the same pair is not offered or made again; then matched to the right contact.
+  await owner.request("POST", `${base(orgId)}/customers/unmatch`, { contactId: wrong.id });
+  const open = (await list("text=harbor&state=to_match")).customers[0];
+  assert.deepEqual([open.state, open.contact], ["quickbooks_only", null]);
+  await owner.request("POST", `${base(orgId)}/matches`, { pairs: [{ quickbooksId: made.Id, contactId: right.id }] });
+
+  // A customer only in QuickBooks becomes a contact, with what QuickBooks holds.
+  const walkIn = await client.create("Customer", { DisplayName: "Ray Cole", GivenName: "Ray", FamilyName: "Cole", PrimaryPhone: { FreeFormNumber: "(555) 010-3344" } }, "ray");
+  const { added } = await owner.request("POST", `${base(orgId)}/customers/contacts`, { quickbooksIds: [walkIn.Id] });
+  const ray = await readContact(orgId, added[0].contactId);
+  assert.equal(ray.name, "Ray Cole");
+  assert.equal((await owner.raw("POST", `${base(orgId)}/customers/contacts`, { quickbooksIds: [walkIn.Id] })).statusCode, 409, "added once");
+
+  // Sending a contact waits for sending to be on; then it is a customer there, and the unmatched pair stays apart.
+  assert.equal((await owner.raw("POST", `${base(orgId)}/customers/send`, { contactIds: [wrong.id] })).statusCode, 409);
+  await owner.request("PATCH", base(orgId), { enabled: true });
+  await owner.request("POST", `${base(orgId)}/sync`, {});
+  const { results } = await owner.request("POST", `${base(orgId)}/customers/send`, { contactIds: [wrong.id] });
+  assert.equal(results[0].state, "synced");
+  assert.notEqual(results[0].qbId, made.Id);
+  assert.equal((await owner.raw("POST", `${base(orgId)}/customers/unmatch`, { contactId: wrong.id })).statusCode, 409, "a customer we made is not unmatched");
+  const counts = (await list()).counts;
+  assert.equal(counts.all, counts.matched + counts.suggested + counts.quickbooks_only + counts.here_only);
+
+  // Records: a draft says why it is not there, a dated-before one too, and one issued now goes with the next sync.
+  const projectId = "proj_qbo_states";
+  await owner.request("PUT", `/v1/platform/organizations/${orgId}/projects/${projectId}`, { data: { id: projectId, title: "Reed clinic" }, metadata: { kind: "platform_project" } });
+  await putProjectContacts(owner, orgId, projectId, [{ primary: true, name: "Pat Lane", email: "pat.lane@example.test" }]);
+  const invoice = (await owner.request("POST", `${money(orgId)}/projects/${projectId}/invoices`, { line_items: [{ type: "manual", description: "Roof", amount_cents: 120_000 }], tax_enabled: false })).invoice;
+  const find = async () => (await owner.request("GET", `${base(orgId)}/records?record_id=${invoice.id}`)).records[0];
+  let record = await find();
+  assert.equal(record.state, "not_sent");
+  assert.match(record.reason, /draft/i);
+  await owner.request("POST", `${money(orgId)}/invoices/${invoice.id}/mark-due`, {});
+  assert.equal((await find()).state, "waiting");
+  await owner.request("PATCH", base(orgId), { settings: { startDate: "2090-01-01" } });
+  assert.match((await find()).reason, /Dated before 2090-01-01/);
+  await owner.request("PATCH", base(orgId), { settings: { startDate: "2020-01-01" } });
+  await owner.request("POST", `${base(orgId)}/sync`, {});
+  record = await find();
+  assert.deepEqual([record.state, record.projectName, record.contactName, record.amountCents], ["synced", "Reed clinic", "Pat Lane", 120_000]);
+  const page = await owner.request("GET", `${base(orgId)}/records?kind=invoice&state=connected&text=reed+clinic&limit=1`);
+  assert.deepEqual([page.total, page.counts.kinds.invoice.total, page.counts.states.connected], [1, 1, 1]);
+  assert.equal((await owner.request("GET", `${base(orgId)}/records?kind=invoice&state=attention`)).total, 0);
+  assert.equal((await owner.raw("GET", `${base(orgId)}/records?kind=nonsense`)).statusCode, 400);
+
+  // The assistant and widgets read the same lists through the published data, and the workspace's tool filters them.
+  const read = (name: string, args: unknown) => owner.request("POST", `/v1/publication/organizations/${orgId}/data/read`, { provider: "quickbooks", export: name, target: { scope: "organization", organizationId: orgId }, args });
+  const published = JSON.stringify(await read("records", { kind: "invoice", record_id: invoice.id }));
+  assert.match(published, /"state":"synced"/);
+  assert.match(JSON.stringify(await read("customers", { contact_id: right.id })), /"state":"matched"/);
+  const status = JSON.stringify(await read("status", undefined));
+  assert.match(status, /"connected":true/);
+  assert.doesNotMatch(status, /token|secret/i);
+  const { quickbooksTools, QUICKBOOKS_FLOW_ID } = await import("../integrations/quickbooks/flow.js");
+  const tool = quickbooksTools[0]!;
+  const run = (subject: string) => ({ orgId, subjectId: subject, settings: {}, scratch: {} as any, renders: [] as any[], widgetRenders: [] as any[] }) as any;
+  assert.equal(typeof tool.gate!(run("general")), "string", "only in its own workspace");
+  const here = run(`agentic-flow:${QUICKBOOKS_FLOW_ID}:u1.quickbooks`);
+  assert.equal(tool.gate!(here), true);
+  const shown = await tool.execute(here, { view: "records", kind: "invoice", state: "connected" }) as any;
+  assert.deepEqual([shown.shown, shown.filters], ["records", { kind: "invoice", state: "connected" }]);
+  assert.match(JSON.stringify(here), /"set":\{"filtered":"yes","kind":"invoice","state":"connected"\}/);
+  assert.equal((await tool.execute(here, { view: "customers", kind: "invoice" }) as any).ok, false);
 });
 
 test("app-wide webhooks reach only the connections linked to the account they name", async () => {

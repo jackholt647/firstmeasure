@@ -285,6 +285,177 @@
     "actions": []
   },
   {
+    "id": "quickbooks.records",
+    "version": "1",
+    "title": "QuickBooks sync",
+    "description": "What is in QuickBooks and what isn't, with why: invoices, payments, refunds, card payouts, estimates, purchase orders, bills, expenses, customers, projects and suppliers. Every filter is optional: kind; state (connected: in QuickBooks now; attention: refused or to check; waiting, not_sent, removed, synced, failed); text (a number, customer, project or amount); one project_id, contact_id or record_id; from and to dates. title names the list. Read the same with the data quickbooks.records.",
+    "app": "settings",
+    "surfaces": [
+      "assistant",
+      "dashboard",
+      "settings"
+    ],
+    "sizing": {
+      "mode": "content",
+      "minWidth": 300,
+      "minHeight": 320,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "invoice",
+            "payment",
+            "payment_in",
+            "refund",
+            "deposit",
+            "estimate",
+            "purchase_order",
+            "bill",
+            "expense",
+            "customer",
+            "project",
+            "vendor"
+          ]
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "synced",
+            "failed",
+            "waiting",
+            "not_sent",
+            "removed",
+            "attention",
+            "connected"
+          ]
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "project_id": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "contact_id": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "record_id": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "from": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "to": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 80
+        }
+      },
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "quickbooks",
+        "export": "status"
+      }
+    ],
+    "actions": []
+  },
+  {
+    "id": "quickbooks.customers",
+    "version": "1",
+    "title": "QuickBooks customers",
+    "description": "The customers in QuickBooks beside the company's contacts, to match, unmatch, add as contacts or add to QuickBooks. Every filter is optional: state (to_match, suggested, matched, quickbooks_only, here_only), text (a name, email or phone), one contact_id. title names the list. Read the same with the data quickbooks.customers.",
+    "app": "settings",
+    "surfaces": [
+      "assistant",
+      "dashboard",
+      "settings"
+    ],
+    "sizing": {
+      "mode": "content",
+      "minWidth": 300,
+      "minHeight": 320,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "matched",
+            "suggested",
+            "quickbooks_only",
+            "here_only",
+            "to_match"
+          ]
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "contact_id": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 80
+        }
+      },
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "quickbooks",
+        "export": "status"
+      }
+    ],
+    "actions": []
+  },
+  {
+    "id": "quickbooks.settings",
+    "version": "1",
+    "title": "QuickBooks settings",
+    "description": "The company's QuickBooks Online connection: the company it is signed in to, sending on or paused, what is sent, from which date and into which accounts and items.",
+    "app": "settings",
+    "surfaces": [
+      "assistant",
+      "dashboard",
+      "settings"
+    ],
+    "sizing": {
+      "mode": "content",
+      "minWidth": 300,
+      "minHeight": 240,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "quickbooks",
+        "export": "status"
+      }
+    ],
+    "actions": []
+  },
+  {
     "id": "connections.connection",
     "version": "1",
     "title": "Connection",

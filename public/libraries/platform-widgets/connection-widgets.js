@@ -7,11 +7,14 @@
  * same one with platform_show_widget. The view itself is FirstMateConnections.mountConnection
  * (apps/settings/connections.js), loaded on first use; it reads and writes through the connection's own routes, which
  * authorize every request.
+ *
+ * `quickbooks.records`, `quickbooks.customers` and `quickbooks.settings` are the three views of the QuickBooks page
+ * (docs/architecture/quickbooks.md, "The widgets"): the lists are quickbooks-widgets.js, loaded on first use.
  */
 (function(global){
   'use strict';
   if (global.FirstMateConnectionWidgets) return;
-  const VERSION = '20261219-connect8';
+  const VERSION = '20261219-connect9';
   const script = new URL(`../apps/settings/connections.js?v=${VERSION}`, document.currentScript?.src || `${location.origin}/libraries/platform-widgets/connection-widgets.js`).href;
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   let loading = null;
@@ -25,6 +28,27 @@
     });
     return loading;
   }
+
+  const quickbooksScript = new URL(`quickbooks-widgets.js?v=${VERSION}`, document.currentScript?.src || `${location.origin}/libraries/platform-widgets/connection-widgets.js`).href;
+  let quickbooksLoading = null;
+  function quickbooks(){
+    if (global.FirstMateQuickBooks) return Promise.resolve(global.FirstMateQuickBooks);
+    quickbooksLoading ||= new Promise((resolve, reject) => {
+      const tag = document.createElement('script'); tag.src = quickbooksScript;
+      tag.onload = () => global.FirstMateQuickBooks ? resolve(global.FirstMateQuickBooks) : reject(new Error('QuickBooks could not load.'));
+      tag.onerror = () => { quickbooksLoading = null; reject(new Error('QuickBooks could not load.')); };
+      document.head.append(tag);
+    });
+    return quickbooksLoading;
+  }
+  const quickbooksList = (mount) => (root, { config, reference, context }) => {
+    let alive = true, view = null;
+    const orgId = String(reference?.target?.organizationId || context?.target?.organizationId || global.__APP?.userOrgId || '');
+    const host = document.createElement('div'); root.replaceChildren(host);
+    const ready = quickbooks().then((Q) => { if (alive) { view = Q[mount](host, { orgId, config:{ ...config } }); return view.ready; } })
+      .catch((error) => { if (alive) root.innerHTML = `<p class="ls-error">${esc(error?.message || 'QuickBooks could not be shown.')}</p>`; });
+    return { ready, async refresh(){ await view?.refresh(); }, serialize(){ return {}; }, destroy(){ alive = false; view?.destroy(); view = null; root.innerHTML = ''; } };
+  };
 
   function render(root, { config, reference, context }){
     let alive = true, current = null;
@@ -47,6 +71,9 @@
   function register(){
     if (!global.FirstMateWidgets?.attachRenderer) return false;
     global.FirstMateWidgets.attachRenderer('connections.connection', '1', render);
+    global.FirstMateWidgets.attachRenderer('quickbooks.records', '1', quickbooksList('mountRecords'));
+    global.FirstMateWidgets.attachRenderer('quickbooks.customers', '1', quickbooksList('mountCustomers'));
+    global.FirstMateWidgets.attachRenderer('quickbooks.settings', '1', (root, input) => render(root, { ...input, config:{ connection:'quickbooks' } }));
     return true;
   }
   global.FirstMateConnectionWidgets = { version:VERSION, render };

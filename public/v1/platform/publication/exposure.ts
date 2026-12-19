@@ -34,6 +34,7 @@ const EXTERNAL_CLIENT: [RegExp, ExposureLevel, string][] = [
   [/^feedback\.project\.request$/, "restricted", SENDS_MESSAGES],
   [/^(documents\.instance|proposals)\.send$/, "restricted", SENDS_FOR_SIGNATURE],
   [/^payments\./, "restricted", PAYMENTS],
+  [/^quickbooks\./, "restricted", "Writing to the company's books is off for connected agents."],
   [/^social-post\.publish$/, "restricted", "Posts publicly on the organization's social accounts."]
 ];
 

@@ -453,10 +453,15 @@ export const registerIntegrationsApi: FastifyPluginAsync = async (app) => {
     return { reference: object(account.reference) };
   });
   app.post(`${prefix}/quickbooks/sync`, async (r) => ({ account: await (await qbo()).sync.syncNow(await qboAuth(r)) }));
-  app.get(`${prefix}/quickbooks/records`, async (r) => ({ records: await (await qbo()).sync.listRecords(await qboAuth(r), object(r.query)) }));
+  app.get(`${prefix}/quickbooks/records`, async (r) => (await import("./quickbooks/records.js")).queryRecords(await qboAuth(r), r.query));
   app.post(`${prefix}/quickbooks/records/:kind/:recordId/retry`, async (r) =>
     (await qbo()).sync.retryRecord(await qboAuth(r), String(object(r.params).kind), String(object(r.params).recordId)));
-  app.get(`${prefix}/quickbooks/matches`, async (r) => (await qbo()).matching.proposeMatches(await qboAuth(r)));
+  // Customers on both sides: QuickBooks' and our contacts, matched by hand or from a suggestion.
+  app.get(`${prefix}/quickbooks/customers`, async (r) => (await qbo()).matching.queryCustomers(await qboAuth(r), r.query));
+  app.get(`${prefix}/quickbooks/customers/choices`, async (r) => (await qbo()).matching.matchChoices(await qboAuth(r), r.query));
+  app.post(`${prefix}/quickbooks/customers/unmatch`, async (r) => (await qbo()).matching.removeMatch(await qboAuth(r), r.body));
+  app.post(`${prefix}/quickbooks/customers/contacts`, async (r) => (await qbo()).matching.addContacts(await qboAuth(r), r.body));
+  app.post(`${prefix}/quickbooks/customers/send`, async (r) => (await qbo()).matching.sendContacts(await qboAuth(r), r.body));
   app.post(`${prefix}/quickbooks/matches`, async (r) => (await qbo()).matching.confirmMatches(await qboAuth(r), r.body));
   // The sample company's books, so a development host can see what was sent.
   app.get(`${prefix}/quickbooks/sample/:entity`, async (r) => {

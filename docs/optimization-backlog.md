@@ -35,6 +35,18 @@ a stored watermark, and read links in one query per pass.
 **Why it can wait.** An organization's invoices and payments since connecting are hundreds of rows, and one pass reads
 them in well under a second.
 
+## The QuickBooks lists read everything for each page
+
+**Today.** `quickbooksRecords` (`integrations/quickbooks/records.ts`) lists every invoice, payment, cost and link of the
+organization to answer one page, because a record's state is worked out, not stored. `customerRows`
+(`integrations/quickbooks/matching.ts`) lists every contact and, once a minute per company, every QuickBooks customer.
+
+**Where the change goes.** Reuse the built rows while the organization's version is unchanged (company cache), or write
+the state with the link on each pass and page it with `queryDocuments`.
+
+**Why it can wait.** Only people with company settings open these lists, and organizations hold hundreds of records.
+Linked from docs/architecture/quickbooks.md.
+
 ## Social media links stream through Node
 
 **Today.** Meta's servers fetch a post's photo or video from a signed one-hour link
