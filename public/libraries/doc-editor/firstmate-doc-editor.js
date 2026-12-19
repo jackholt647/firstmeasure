@@ -3783,10 +3783,11 @@
       if (!chrome || !widgetEl || !chrome.isConnected || !widgetEl.isConnected) return;
       const stageRect = dom.stage.getBoundingClientRect();
       const widgetRect = widgetEl.getBoundingClientRect();
-      chrome.style.left = (widgetRect.left - stageRect.left) + "px";
-      chrome.style.top = (widgetRect.top - stageRect.top) + "px";
-      chrome.style.width = widgetRect.width + "px";
-      chrome.style.height = widgetRect.height + "px";
+      const shown = gliding && dom.stage.offsetWidth ? stageRect.width / dom.stage.offsetWidth : 1; // drawn smaller or larger on its way
+      chrome.style.left = (widgetRect.left - stageRect.left) / shown + "px";
+      chrome.style.top = (widgetRect.top - stageRect.top) / shown + "px";
+      chrome.style.width = widgetRect.width / shown + "px";
+      chrome.style.height = widgetRect.height / shown + "px";
     }
 
     function positionDocWidgetControls() {
@@ -4805,7 +4806,8 @@
     let openHeadObserver = null;
     const fitOpenHead = debounce(function () { if (!state.destroyed) fitDocToolbar(); }, 60);
     const onViewportResize = debounce(function () {
-      if (state.destroyed || gliding) return;
+      if (state.destroyed) return;
+      if (gliding) { onViewportResize(); return; } // still on its way: fitted once it is there
       fitDocToolbar();
       if (state.fitMode) { if (openShell) glide(function () { setZoom(state.fitMode); }); else setZoom(state.fitMode); }
       else {

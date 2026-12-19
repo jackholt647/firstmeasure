@@ -17,12 +17,13 @@ const SCRIPTS = ['doc-model/firstmate-doc-model.js', 'doc-widgets/firstmate-doc-
   'doc-editor/firstmate-doc-editor.js', 'doc-widgets/widget-previews.js', 'doc-editor/sample-previews.js', 'doc-editor/widget-tray.js', 'visual-editor/firstmate-visual-editor.js', 'platform-assistant/platform-assistant.js', 'flows/agentic.js',
   'apps/documents/template-editor.js', 'apps/documents/studio.js'];
 // The page starts from the model's own blank document, so its regions are the ones the editor expects.
-const PAGE_DOCUMENT = `((lines = 0) => {
+const PAGE_DOCUMENT = `((lines = 0, picture = false) => {
   const M = window.FMDocModel, doc = M.createDocument({ metadata: { document_type: 'proposal' } });
   doc.params = { customer_name: { type: 'string', label: 'Customer name' } };
   const text = (content, ref) => M.createNode('text', { anchor: 'flow', frame: { x: 0, y: 0, w: 516, h: 'auto', rotation: 0, z: 0, layout: 'flow', constraints: { h: 'stretch', v: 'top' } }, props: { blocks: [{ id: M.generateId ? M.generateId('blk') : 'b' + Math.random(), type: 'paragraph', style_ref: ref || 'body', runs: [{ text: content }] }] } });
   const body = M.createNode('frame', { name: 'Body', frame: { x: 48, y: 72, w: 516, h: 660, rotation: 0, z: 0, layout: 'flow', constraints: { h: 'stretch', v: 'top' } }, props: { background: null, clip: false, flow: { direction: 'column', gap: 10, padding: [0, 0, 0, 0], align: 'stretch', wrap: false }, overflow: 'paginate', page_region: 'body', chain: { id: 'body', index: 0 } } });
   body.children = [text('Roof replacement proposal', 'h1'), text('We will remove the existing roof to the deck and install new architectural shingles.'), text('Work starts within two weeks of signing.'), ...Array.from({ length: lines }, (_, at) => text('Line ' + (at + 1) + ' of the work, as agreed with the homeowner.'))];
+  if (picture) body.children.splice(2, 0, M.createNode('widget', { id: 'nd_picture', anchor: 'flow', frame: { x: 0, y: 0, w: 516, h: 160, rotation: 0, z: 0, layout: 'flow', constraints: { h: 'stretch', v: 'top' } }, props: { widget_id: 'fm.test', config: {} } }));
   doc.pages[0].children = [body];
   return doc;
 })()`;
@@ -81,7 +82,7 @@ async function withStudio(options, run) {
       return route.fulfill({ status: 404, json: {} });
     });
     await page.goto(`${ORIGIN}/`);
-    await page.evaluate(`window.__server.published = ${PAGE_DOCUMENT.replace(/\(\)$/, `(${options.lines || 0})`)}`);
+    await page.evaluate(`window.__server.published = ${PAGE_DOCUMENT.replace(/\(\)$/, `(${options.lines || 0},${!!options.picture})`)}`);
     await page.evaluate(() => { window.handle = window.studioApp.mount({ root: document.querySelector('#studio'), orgId: 'org_1' }); });
     await page.locator('[data-card-id="tpl_1"] [data-card-open]').first().click();
     const shot = (name) => SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png` }) : null;
@@ -321,6 +322,27 @@ test('the document moves and changes size as one with what opens beside it, to t
     await page.waitForTimeout(500);
     await page.locator('.fmde-open-panel-btn').click();
     assert.equal(await page.locator('.fmde-gliding').count(), 0, 'less motion: it is simply there');
+  });
+});
+
+test('however the window changes while it moves, the document ends fitted and the frame stays on its item', async () => {
+  await withStudio({ motion: true, lines: 60, picture: true, viewport: { width: 1900, height: 1000 } }, async (page) => {
+    await page.waitForTimeout(500);
+    await page.locator('.fmde-canvas [data-node-id="nd_picture"]').first().click();
+    const at = () => page.evaluate(() => { const r = (sel) => { const b = document.querySelector(sel)?.getBoundingClientRect(); return b ? [b.x, b.y, b.width, b.height].map(Math.round) : null; }; return { frame: r('.fmde-doc-object-chrome'), item: r('.fmde-canvas [data-node-id="nd_picture"]'), page: r('.fmde-canvas .fmdoc-page'), room: r('.fmde-canvas') }; });
+    const near = (a, b, why) => a.forEach((value, n) => assert.ok(Math.abs(value - b[n]) <= 2, `${why}: ${a} / ${b}`));
+    await page.waitForTimeout(150); // still on its way beside the tray
+    const first = {};
+    for (const [from, to] of [[1900, 1100], [1100, 1900], [1900, 1280], [1280, 1900]]) {
+      // The second change lands while the document is moving for the first.
+      await page.setViewportSize({ width: from === 1900 ? to + 200 : to - 300, height: 1000 }); await page.locator('.fmde-gliding').waitFor({ state: 'attached', timeout: 3000 });
+      await page.setViewportSize({ width: to, height: 1000 });
+      await page.waitForTimeout(1300);
+      const now = await at();
+      assert.ok(now.frame && now.item, `selected at ${to}`);
+      near(now.frame, now.item, `${from} to ${to}, the frame`);
+      if (first[to]) near(now.page, first[to], `${from} to ${to}, the page`); else first[to] = now.page;
+    }
   });
 });
 
