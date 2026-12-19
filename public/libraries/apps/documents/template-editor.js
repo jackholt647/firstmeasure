@@ -883,7 +883,7 @@
 .fmte{height:100%;min-height:0;position:relative;display:flex;flex-direction:column;color:var(--fm-text,#101828);font-size:12.5px}
 .fmte-editor{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
 .fmte-editor>*{flex:1;min-height:0}
-.fmte.is-padded{padding:10px 12px 4px}
+.fmte.is-padded{padding:10px 12px 4px}.fmaf.is-phone .fmte{padding:4px 8px 0}
 .fmte-state{margin:auto;padding:24px;text-align:center;color:var(--fm-text-3,#667085);flex:none}
 .fmte-state strong{display:block;margin:10px 0 4px;color:var(--fm-text,#101828)}
 .fmte-headwrap{container:fmte-head/inline-size;min-width:0;width:100%}
