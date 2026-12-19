@@ -12,8 +12,10 @@ writers.
 
 - **One connection per person.** Anyone in an organization with the switch can connect their own Google account; no
   company permission is needed, because it only shows them what they can already see and changes only what they can
-  already change. A person chooses **Events I'm on** (default) or, if they may see the schedule
+  already change. A person chooses **Events I'm on** or, if they may see the schedule
   (`manage_schedule|manage_projects|view_projects`), **Every event I can see** (with the calendar's department rule).
+  Until they choose (`eventsBy: default`), someone with `manage_schedule` gets every event, since they are rarely
+  assigned to events themselves and an unassigned event is nobody's; everyone else gets the events they are on.
 - **Its own calendars, one per kind of event.** See "Calendars" below. The scope is `calendar.app.created`: FirstMate
   can see and change only calendars it made, never the person's other calendars. Disconnecting forgets the tokens;
   the calendars stay in Google until they delete them there. Reconnecting reuses those Google still has.
@@ -62,7 +64,7 @@ old calendar as Operations; calendars of the short-lived one-calendar-per-type l
 their events written again to the calendars they belong in now.
 
 When "Events I'm on" sends nothing and the person may see the whole schedule, the sync counts what "Every event I can
-see" would send (`counts.elsewhere`) and Settings offers to switch.
+see" would send (`counts.elsewhere`) and Settings says so at the top, with a button that sends them.
 
 ## What to share
 

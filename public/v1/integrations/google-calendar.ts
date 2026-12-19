@@ -93,6 +93,11 @@ export function samplesAllowed() {
 
 const SCHEDULE_VIEW = "manage_schedule|manage_projects|view_projects";
 const SCHEDULE_MANAGE = "manage_schedule|manage_projects";
+/**
+ * What a connection sends until the person chooses: someone who runs the schedule gets all of it, because they are
+ * rarely assigned to its events themselves; everyone else gets the events they are on.
+ */
+const defaultEvents = (ctx: PlatformAuthContext): "mine" | "all" => hasPermission(ctx, "manage_schedule") ? "all" : "mine";
 
 // ── Accounts (one per person) ─────────────────────────────────────────────────
 
@@ -260,7 +265,7 @@ export async function calendarState(ctx: PlatformAuthContext) {
 
 const layersSchema = z.record(z.string().regex(/^[a-z][a-z0-9_]{1,59}$/), z.boolean());
 const groupsSchema = z.record(z.string().regex(/^(other|type:[a-z0-9_-]{1,60}|layer:[a-z0-9_]{1,60})$/), z.boolean());
-const connectSchema = z.object({ mode: z.enum(["google", "sample"]).default("google"), events: z.enum(["mine", "all"]).default("mine"), pastDays: pastDaysSchema.optional(), layout: layoutSchema.optional(), groups: groupsSchema.optional(), layers: layersSchema.optional() }).strict();
+const connectSchema = z.object({ mode: z.enum(["google", "sample"]).default("google"), events: z.enum(["mine", "all"]).optional(), pastDays: pastDaysSchema.optional(), layout: layoutSchema.optional(), groups: groupsSchema.optional(), layers: layersSchema.optional() }).strict();
 const updateSchema = z.object({ events: z.enum(["mine", "all"]).optional(), pastDays: pastDaysSchema.optional(), layout: layoutSchema.optional(), groups: groupsSchema.optional(), layers: layersSchema.optional(), enabled: z.boolean().optional(), expectedRevision: z.number().int().optional() }).strict();
 
 /** Runs passes until nothing is left to write (a big first sync takes several), in the background. */
@@ -289,7 +294,7 @@ export async function connectCalendar(ctx: PlatformAuthContext, raw: unknown) {
   }
   const key = newId("gcal"), time = now(), branchId = text(ctx.branchId) || "default";
   const layout = await checkedLayout(ctx.orgId, { branchId }, input);
-  const base: Obj = { mode: input.mode, owner: ctx.userId, branchId, events: input.events, pastDays: input.pastDays ?? DEFAULT_PAST_DAYS, ...(layout ? { layout } : {}), calendars: {}, connectedAt: time, counts: {}, notices: [],
+  const base: Obj = { mode: input.mode, owner: ctx.userId, branchId, events: input.events ?? defaultEvents(ctx), eventsBy: input.events ? "person" : "default", pastDays: input.pastDays ?? DEFAULT_PAST_DAYS, ...(layout ? { layout } : {}), calendars: {}, connectedAt: time, counts: {}, notices: [],
     status: input.mode === "sample" ? "active" : "authorizing", enabled: input.mode === "sample", nextSyncAt: time };
   if (input.mode === "sample") Object.assign(base, { googleEmail: "sample@calendar.invalid" });
   const saved = await save(ctx.orgId, GOOGLE_CALENDAR_KIND, key, base, 0);
@@ -305,7 +310,7 @@ export async function updateCalendar(ctx: PlatformAuthContext, raw: unknown) {
   if (input.enabled && current.status !== "active") throw conflict("google_calendar_not_ready", "Finish signing in to Google first.");
   const layout = await checkedLayout(ctx.orgId, current, input);
   const { id: key, revision, ...rest } = current;
-  const saved = await save(ctx.orgId, GOOGLE_CALENDAR_KIND, text(key), { ...rest, ...(input.events ? { events: input.events } : {}), ...(input.pastDays !== undefined ? { pastDays: input.pastDays } : {}), ...(layout ? { layout } : {}), ...(input.enabled !== undefined ? { enabled: input.enabled } : {}), nextSyncAt: now() }, input.expectedRevision ?? Number(revision));
+  const saved = await save(ctx.orgId, GOOGLE_CALENDAR_KIND, text(key), { ...rest, ...(input.events ? { events: input.events, eventsBy: "person" } : {}), ...(input.pastDays !== undefined ? { pastDays: input.pastDays } : {}), ...(layout ? { layout } : {}), ...(input.enabled !== undefined ? { enabled: input.enabled } : {}), nextSyncAt: now() }, input.expectedRevision ?? Number(revision));
   if (saved.enabled === true && saved.status === "active") syncSoon(ctx.orgId, text(key));
   return publicAccount(saved);
 }
@@ -739,7 +744,7 @@ async function dropLink(org: string, acct: string, googleId: string) {
 /** One sync of one account: its calendars are made or tidied, Google's changes come in, then ours go out. */
 export async function syncAccount(org: string, key: string) {
   return runPlatformTask(`google-calendar:${org}:${key}`, 0, async () => {
-    const acct = await read(org, GOOGLE_CALENDAR_KIND, key);
+    let acct = await read(org, GOOGLE_CALENDAR_KIND, key);
     if (!acct || acct.enabled !== true || acct.status !== "active") return { skipped: true, more: false };
     const counts = { out: 0, in: 0, created: 0, removed: 0, undone: 0 };
     const notices: Obj[] = Array.isArray(acct.notices) ? [...acct.notices.map(object)] : [];
@@ -748,6 +753,8 @@ export async function syncAccount(org: string, key: string) {
     await saveAccountPatch(org, key, { syncing });
     try {
       const ctx = await backgroundAuthContext(org, text(acct.owner));
+      // A connection from before it was recorded who chose "Events I'm on" had it as the default: it takes today's.
+      if (!text(acct.eventsBy)) acct = (await saveAccountPatch(org, key, { events: acct.events === "all" ? "all" : defaultEvents(ctx), eventsBy: "default" })) || acct;
       const timezone = await resolveOrganizationTimezone(org, text(acct.branchId) || "default");
       const config = await googleCalendarConfig();
       const client = clientFor(org, { ...acct, organization_id: org });

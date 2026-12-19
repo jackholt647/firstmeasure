@@ -40,6 +40,7 @@ const CONNECTED = [
   ['quickbooks', 'connected', qb({}), 'Connected', /Elm Roofing LLC[\s\S]*What's sent[\s\S]*Change/],
   ['quickbooks', 'setup', qb({ status: 'setup', enabled: false }), 'Finish setup', /What to send[\s\S]*Invoice lines[\s\S]*Job costs/],
   ['google_calendar', 'connected', calendar({}), 'Connected', /pat@elm.test[\s\S]*42 events in Google[\s\S]*Send[\s\S]*Go back[\s\S]*Calendars/],
+  ['google_calendar', 'nothing', calendar({ counts: { linked: 0, elsewhere: 68 } }), 'Connected', /Nothing is going to Google[\s\S]*68 events[\s\S]*Send every event[\s\S]*Account/],
   ['google_calendar', 'paused', calendar({ enabled: false }), 'Paused', /pat@elm.test/],
 ];
 /** Signed in with nothing chosen yet: the question, the first choice and what picking it saves. */
