@@ -97,6 +97,7 @@
       .qbw-pairhead{display:none}.qbw-pair{grid-template-columns:18px minmax(0,1fr);gap:4px 10px;padding:12px}.qbw-pair>.qbw-side:first-child{grid-column:2}.qbw-pair>.qbw-join{grid-column:1;grid-row:2}.qbw-pair>.qbw-side:nth-child(3){grid-column:2;grid-row:2}.qbw-pair>.qbw-acts{grid-column:2;justify-content:flex-start;flex-wrap:wrap;margin-top:6px}
     }
     @container qbw (min-width:440px) and (max-width:660px){.qbw-pair{grid-template-columns:18px minmax(0,1fr) auto}.qbw-pair>.qbw-acts{grid-column:3;grid-row:1/3;flex-wrap:nowrap;justify-content:flex-end;margin:0}}
+    @container qbw (max-width:440px){.qbw-cats{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -2px;padding:2px}.qbw-cats::-webkit-scrollbar{display:none}.qbw .qbw-cat{flex:none}}
     @container qbw (max-width:400px){.qbw-tools{flex-direction:column}.qbw-state,.qbw-find{flex:none}}`;
     document.head.append(tag);
   }

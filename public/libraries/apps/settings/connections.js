@@ -1569,7 +1569,7 @@
     const response=await fetch(`/v1/integrations/organizations/${enc(orgId)}/quickbooks${path}`,{method,credentials:"same-origin",headers:{...(body!==undefined?{"Content-Type":"application/json"}:{}),...(method!=="GET"?{"X-CSRF-Token":csrfToken()}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
     const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.message||"Could not complete this request.");return result;
   }
-  const QUICKBOOKS_WIDGETS="/libraries/platform-widgets/quickbooks-widgets.js?v=20261219-connect10";
+  const QUICKBOOKS_WIDGETS="/libraries/platform-widgets/quickbooks-widgets.js?v=20261219-connect11";
   // The widget quickbooks.settings. `onShow(tab,filters)` opens its neighbours where it stands beside them (the records that
   // need attention, the customers); `onAccount(account)` says the connection changed.
   function mountQuickBooks(host,{orgId,onShow=null,onAccount=()=>{}}){
@@ -1643,7 +1643,7 @@
           alert:notes.length?{tone:a.lastError?"error":"attention",html:notes.join("")}:null,
           actions:`${a.mode==="quickbooks"&&signInLost?`<button type="button" class="ls-btn primary" data-qb-reauth>Sign in again</button>`:""}${a.enabled?`<button type="button" class="ls-btn" data-qb-sync>Send now</button><button type="button" class="ls-btn" data-qb-pause>Pause</button>`:""}<button type="button" class="ls-btn danger" data-qb-remove>Disconnect</button>`});
         // Changing what is sent takes the widget's place, with the way back on top.
-        body.innerHTML=(a.enabled&&openSetup?`<button type="button" class="ls-btn" data-qb-toggle style="align-self:flex-start"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back</button>`:cxCard("Account",[cxItem({mark:cxAvatar(a.companyName||"Q"),title:a.companyName||"QuickBooks company",text:`${a.mode==="sample"?"Sample company · ":a.environment==="sandbox"?"Intuit sandbox · ":""}${counted(a.counts)||"Nothing sent yet"} ${a.lastSyncAt?` · checked ${esc(cxWhen(a.lastSyncAt))}`:""}`}),
+        body.innerHTML=(a.enabled&&openSetup?`<button type="button" class="ls-btn" data-qb-toggle style="align-self:flex-start;margin-bottom:14px"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back</button>`:cxCard("Account",[cxItem({mark:cxAvatar(a.companyName||"Q"),title:a.companyName||"QuickBooks company",text:`${a.mode==="sample"?"Sample company · ":a.environment==="sandbox"?"Intuit sandbox · ":""}${counted(a.counts)||"Nothing sent yet"} ${a.lastSyncAt?` · checked ${esc(cxWhen(a.lastSyncAt))}`:""}`}),
             attention?cxItem({title:`${attention} ${attention===1?"record needs":"records need"} attention`,text:"QuickBooks didn't accept them, or something should be checked",side:onShow?`<button type="button" class="ls-btn" data-qb-attention>Show</button>`:""}):"",
             onShow?cxItem({title:"Customers",text:"Match QuickBooks customers with your contacts so nobody is entered twice",side:`<button type="button" class="ls-btn" data-qb-customers>Open</button>`}):"",
             a.enabled?cxItem({title:"What's sent and where it goes",text:esc(Object.keys(SENDS).filter(k=>a.settings.send[k]).map(k=>SENDS[k].replace(/ \(.*/,"")).join(", ")||"Nothing"),side:`<button type="button" class="ls-btn" data-qb-toggle>Change</button>`}):""]))
