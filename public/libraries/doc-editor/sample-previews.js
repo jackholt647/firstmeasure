@@ -151,9 +151,7 @@
           const name = input.type === 'rows' ? listName(obj(obj(obj(node.props).inputs)[key] || input.source).path) : '';
           if (!LINKED[name]) continue;
           const list = arr(def.samples), picked = list.find((entry) => entry.id === asked.sample) || list[0];
-          const control = arr(def.preview).find((entry) => entry.input === key), count = control ? Number(obj(asked.controls)[control.key]) : NaN;
-          let rows = arr(obj(obj(picked).inputs)[key]);
-          if (rows.length && count > 0) rows = previews.countRows(rows, count);
+          const rows = sampleRows(node, def, picked, key);
           if (rows.length) { base.params[name] = rows; base.params[LINKED[name]] = rows; }
         }
       });
@@ -176,6 +174,12 @@
       return name ? { rows, name } : null;
     }
     function samplesFor(node, list) { return ownPayments(node) ? [{ id: OWN, title: options.ownTitle || 'This template’s payments' }].concat(list) : list; }
+    /** One list of the sample on screen, with as many rows as its preview control asks for. */
+    function sampleRows(node, def, picked, key) {
+      const rows = arr(obj(obj(picked).inputs)[key]), control = arr(def.preview).find((entry) => entry.input === key);
+      const count = control ? Number(obj(choice(node.id).controls)[control.key]) : NaN;
+      return rows.length && count > 0 ? previews.countRows(rows, count) : rows;
+    }
     const onOwn = (node) => { const chosen = choice(node.id).sample; return !chosen || chosen === OWN ? ownPayments(node) : null; };
     function builtinSample(node) {
       const asked = choice(node.id), picked = previews.sample(refOf(node).id, asked), own = onOwn(node);
@@ -422,7 +426,7 @@
 
     return {
       tokens, configFor, outputs, builtinSample, samplesFor, label: (path, doc) => tokenLabel(path, doc),
-      scope, show, finished, prefetch, drawing, problem, choice, setChoice, definition, refOf, isCustom, listName, bindsToText,
+      scope, show, finished, prefetch, sampleRows, drawing, problem, choice, setChoice, definition, refOf, isCustom, listName, bindsToText,
       /** The assistant shows another situation, or another number of rows, of one item. */
       point(node, { sample, count }) {
         const next = sample ? { sample, controls: undefined, count: undefined } : {};
