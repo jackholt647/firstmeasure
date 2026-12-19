@@ -152,12 +152,15 @@
       settings: [{ key: 'caption', label: 'Caption', kind: 'text' }, { key: 'url', label: 'Web address', kind: 'text', placeholder: 'The document’s own page' }, { key: 'color', label: 'Colour', kind: 'color' }]
     },
     'doc.financing': {
-      explain: ['Your financing offers, with each lender’s required words. It shows only while Customer Financing is on.'],
+      explain: ['Leads the customer to financing: all your financing options on one page, or straight to one kind of financing. Each lender’s required words print beside it.', 'Printed or downloaded, it is a QR code; viewed online, a button. It shows only while Customer Financing is on.'],
       samples: [
-        { id: 'offer', title: 'Monthly payments', data: { url: 'https://1m8.ai/sample', headline: 'Pay over time', body: 'See monthly payment options for your project in a few minutes.', cta: 'See financing options', scan_hint: 'Scan to see financing options', disclosures: ['Financing is provided by independent lenders. Not all applicants qualify. Terms depend on credit.'] } },
-        { id: 'short', title: 'A short offer', data: { url: 'https://1m8.ai/sample', headline: 'Financing available', body: '', cta: 'See financing options', scan_hint: 'Scan to see financing options', disclosures: ['Financing is provided by independent lenders. Terms depend on credit.'] } }
+        { id: 'offers', title: 'Your financing', data: { by_offer: {
+          '': { url: 'https://1m8.ai/v1/financing/sample', headline: 'Financing available', body: 'See financing options for your project in a few minutes.', cta: 'See financing options', scan_hint: 'Scan to see financing options', disclosures: ['Financing is provided by independent lenders. Not all applicants qualify. Terms depend on credit.'] },
+          home_equity_line: { url: 'https://1m8.ai/v1/financing/sample/go/home_equity_line', headline: 'Home equity line of credit', body: 'See if you qualify in minutes.', cta: 'Continue to the lender', scan_hint: 'Scan to see financing options', disclosures: ['The lender’s licence and equal-housing line print here.'] },
+          personal_loan: { url: 'https://1m8.ai/v1/financing/sample/go/personal_loan', headline: 'Personal loan', body: 'Check your rate in minutes.', cta: 'Continue to the lender', scan_hint: 'Scan to see financing options', disclosures: ['The lender’s required disclosure prints here.'] }
+        } } }
       ],
-      settings: []
+      settings: [{ key: 'offer', label: 'Goes to', kind: 'select', default: '', options: [{ value: '', label: 'All financing options' }, { value: 'home_equity_line', label: 'Home equity line of credit' }, { value: 'personal_loan', label: 'Personal loan' }] }]
     },
     'doc.measurement_report': {
       explain: ['The job’s measurements, from its FirstMeasure report or typed in.'],

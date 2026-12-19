@@ -17,7 +17,7 @@ the lender directly; FirstMate and the company never lend or arrange a loan.
 | The page | `financing/page.ts`, served by `financing/api.ts` at `GET /v1/financing/:orgId` |
 | An offer's button | `GET /v1/financing/:orgId/go/:offerId` (302 to the offer's link) |
 | Portal card | `financingPlacement(…, "portal")` in `publicCustomerPortalPayload` (`platform/api.ts`), drawn by `financingCardHtml` in `customer_portal/customer_portal.js` |
-| Document block | widget `doc.financing` (`libraries/doc-widgets/firstmate-doc-widgets.js`), resolver in `documents/widgets/builtins.ts` |
+| Document block | widget `doc.financing` (`libraries/doc-widgets/firstmate-doc-widgets.js`), resolver in `documents/widgets/builtins.ts`; its `offer` setting links to the page (empty) or straight to the first active offer of a `type` (`personal_loan`, `home_equity_line`), with only that offer's disclosure |
 | Email line | `sendDocumentLocked` (`documents/service.ts`); a send can pass `include_financing: false`; never on a private document |
 
 ## Switches
@@ -37,9 +37,12 @@ decided by a configuration id.
 - **Only the provider's approved copy.** An offer's `headline`, `body` and
   `facts` come from the provider's copy bank. Placements say only that
   financing is available. Never write rates or "up to" amounts into copy.
-- **The same box on paper and online.** The document block draws a QR code when
-  printed and a button online in the same frame, so a proposal's layout does
-  not change between the two.
+- **A QR code on every document, a button only online.** The document block
+  draws a QR code in the template editor, in every printed copy and every
+  download (PDF), and a button only when the document is viewed online (the
+  portal, a sent page). It is half a portrait page wide by default; the code
+  sits beside the words when there is room and above them when narrow (a
+  container query), and the block grows to its text.
 - **The page is FirstMate's.** It names the company (name and logo, what it
   prints on a proposal) and the providers, says FirstMate may be compensated,
   and that neither FirstMate nor the company lends. A provider's logo is used

@@ -551,10 +551,11 @@ registerDocumentWidgetResolver("doc.qr", async (ctx, config) => {
 // both with the offers' disclosures. Null (nothing drawn) while the organization has financing on documents off.
 // ---------------------------------------------------------------------------
 
-registerDocumentWidgetResolver("doc.financing", async (ctx) => {
+registerDocumentWidgetResolver("doc.financing", async (ctx, config) => {
   const { financingPlacement } = await import("../../financing/service.js");
   const projectId = cleanText(ctx.document.project_id || asObject(ctx.project).id);
-  return financingPlacement(ctx.organizationId, ctx.target === "static" ? "document_print" : "document_digital", { projectId });
+  // offer: a kind of financing to link straight to (personal_loan, home_equity_line); empty is the FirstMate page.
+  return financingPlacement(ctx.organizationId, ctx.target === "static" ? "document_print" : "document_digital", { projectId, offerType: cleanText(config.offer) });
 }, { title: "Financing", category: "commerce" });
 
 /** Importing this module registers every built-in server resolver. */
