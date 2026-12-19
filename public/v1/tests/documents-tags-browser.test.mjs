@@ -44,6 +44,7 @@ for (const inline of [false, true]) test(`Template Studio Settings › Tags open
     });
     if(!inline) await page.evaluate(() => { window.DocumentsAPI.request=(path,options)=>window.PlatformAPI.request(`http://studio.test/v1/documents${path}`, options); });
     await page.addScriptTag({url:'http://studio.test/libraries/brand-kit/brand-kit.js'});
+    await page.addScriptTag({url:'http://studio.test/libraries/apps/documents/template-editor.js'});
     if(inline) await page.addScriptTag({content:await readFile(new URL('../../libraries/apps/documents/studio.js',import.meta.url),'utf8')});
     else await page.addScriptTag({url:'http://studio.test/libraries/apps/documents/studio.js?v=test'});
     await page.evaluate(() => { window.handle = window.studioApp.mount({ root:document.querySelector('#studio'), orgId:'org' }); });

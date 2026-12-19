@@ -51,6 +51,7 @@ const PORTAL_PROJECT_DOCUMENT_SKIPS = [
     'libraries/apps/training/',
     'libraries/apps/equipment/',
     'libraries/apps/documents/studio.js',
+    'libraries/apps/documents/template-editor.js',
     'libraries/apps/web-editor/',
     'libraries/apps/chat/',
     'libraries/apps/canvassing/',

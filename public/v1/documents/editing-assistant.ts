@@ -115,7 +115,7 @@ function describeNode(node: JsonObject, working: JsonObject | null) {
 }
 
 /** The pages and their nodes, nested; rows made from data are summarized, not listed. */
-function outline(resolved: JsonObject, working: JsonObject | null, limit = 400) {
+export function outline(resolved: JsonObject, working: JsonObject | null, limit = 400) {
   let count = 0;
   const visit = (node: JsonObject): JsonObject | null => {
     if (count >= limit) return null;
@@ -171,7 +171,7 @@ export function documentLines(params: JsonObject) {
 }
 
 /** The named styles and the type sizes the document uses, most used first: what new text should look like. */
-function stylesInUse(working: JsonObject) {
+export function stylesInUse(working: JsonObject) {
   const counts = new Map<string, { font: JsonObject; count: number; example: string; node_id: string }>();
   FMDocModel.walkNodes(working, (node) => {
     if (cleanText(node.type) !== "text") return;
@@ -246,7 +246,7 @@ type Placement = { parent_id?: string; page_id?: string; index: number };
 /** What a layout change needs to size photos: each photo's shape (width / height) when it could be read. */
 type LayoutContext = { aspects: Map<string, number> };
 type Found = { node: JsonObject; parent: JsonObject | null; page: JsonObject | null; index: number };
-const find = (doc: JsonObject, id: string) => (id ? FMDocModel.findNode(doc, id) as Found | null : null);
+export const find = (doc: JsonObject, id: string) => (id ? FMDocModel.findNode(doc, id) as Found | null : null);
 
 /** Where a change puts a node: before or after another one (in its container), or at the end of a container or page. */
 function placementOf(doc: JsonObject, change: JsonObject): Placement {
@@ -314,7 +314,7 @@ const mediaOf = (node: JsonObject | null | undefined) => cleanText(asObject(asOb
 // The frame keys the renderer reads; anything else set on a frame is ignored where it is drawn.
 const FRAME_KEYS = ["x", "y", "w", "h", "rotation", "z", "layout", "grow", "constraints", "position"];
 const flowFrame = (h: number | "auto" = "auto") => ({ x: 0, y: 0, w: 0, h, rotation: 0, z: 0, layout: "flow", constraints: { h: "left", v: "top" } });
-const paragraphBlocks = (text: string, like: JsonObject | null) => {
+export const paragraphBlocks = (text: string, like: JsonObject | null) => {
   const first = asObject(asArray(asObject(like?.props).blocks)[0]);
   return cleanText(text).split(/\n{2,}|\n/).map((line) => ({
     id: FMDocModel.generateId("blk"), type: cleanText(first.type) || "paragraph", align: cleanText(first.align) || "left",
@@ -500,6 +500,24 @@ function layoutOps(doc: JsonObject, change: JsonObject, created: string[], conte
   throw new Error(`Unknown change ${op}.`);
 }
 
+/**
+ * Applies layout changes (document_layout's, document_template_layout's) to `doc` in place, in order. Photos are sized
+ * from their own shape, read once for every photo a change places. Throws, saying which change, when one cannot be
+ * made or the result is not a valid document; the caller saves nothing then.
+ */
+export async function applyLayoutChanges(orgId: string, doc: JsonObject, changes: JsonObject[]) {
+  const ops: JsonObject[] = [], created: string[] = [];
+  const mediaIds = new Set(changes.flatMap((change) => [...asArray(change.media_ids).map(cleanText), ...asArray(change.node_ids).map((nodeId) => mediaOf(find(doc, cleanText(nodeId))?.node))]).filter(Boolean).slice(0, 16));
+  const context: LayoutContext = { aspects: new Map(await Promise.all([...mediaIds].map(async (mediaId) => [mediaId, await photoAspect(orgId, mediaId).catch(() => 0)] as [string, number]))) };
+  for (const [index, change] of changes.entries()) {
+    try { ops.push(...layoutOps(doc, change, created, context)); }
+    catch (error) { throw new Error(`Change ${index + 1} (${cleanText(change.op)}): ${errorMessage(error)} Nothing was saved.`); }
+  }
+  const validation = FMDocModel.validateDocument(doc);
+  if (!validation.ok) throw new Error(`That would break the document: ${validation.errors.slice(0, 4).map((entry) => `${entry.path}: ${entry.message}`).join("; ")}. Nothing was saved.`);
+  return { ops, created };
+}
+
 /** A value typed for a path the page does not show: money in cents for *_cents, numbers for quantities, else text. */
 function parseUnshown(path: string, text: string): { ok: true; value: unknown } | { ok: false } {
   const field = path.split(".").pop() || "";
@@ -514,7 +532,7 @@ function parseUnshown(path: string, text: string): { ok: true; value: unknown } 
 // ---- Text ----------------------------------------------------------------------------------------------------------
 
 /** Replace literal text in template blocks, never inside a {{binding}} or a bound run. */
-function replaceInBlocks(blocks: JsonObject[], findText: string, replace: string) {
+export function replaceInBlocks(blocks: JsonObject[], findText: string, replace: string) {
   let count = 0;
   const out = blocks.map((block) => ({ ...block, runs: asArray(block.runs).map(asObject).map((run) => {
     if (cleanText(run.bind) || typeof run.text !== "string" || !run.text.includes(findText)) return run;
@@ -626,6 +644,27 @@ function saved(run: AgentRun, document: JsonObject, note: string) {
   return { ok: true, revision: Number(document.revision || 0), ...(asArray(params.scope_items).length ? { total: moneyDisplay(proposalScopeTotalCents({ root_items: asArray(params.scope_items) })) } : {}), look: "Call document_view to see the pages if the change was visual." };
 }
 
+/** The layout changes a tool takes (document_layout, document_template_layout) and what each one does. */
+export const LAYOUT_OPS = `- insert_text {before|after|inside, text, like?: a text node to copy the look of (do this to match the document's style), size_pt?, weight?, color?, family?}
+- insert_photos {before|after|inside, media_ids (document_photos), columns? (1-4), height? (points; default: the photo's own shape at its width), fit?}: one photo, or rows of photos side by side
+- side_by_side {node_ids (2-3, in order left to right), widths? (parts, e.g. [1,1] or [2,3]), gap? (points, default 24), height?}: puts them next to each other in one row where the first one was (a photo beside its text). Photos fill their column.
+- page_break {before}: what starts at that node goes to the next page (in a body that flows onto next pages)
+- add_page {after_page?, copy_from?, name?}: a new page with the document's header/footer and an empty body; returns the body's id to insert into
+- move {node_id, before|after|inside}; remove {node_id}; remove_page {page_id}
+- replace_photo {node_id, media_id}
+- style {node_id, size_pt?, weight?, color?, family?, italic?, align?, fill?, visible?, height?}
+- set {node_id|page_id, prop (props.*, style.*, frame.*, visible, bind, name), value}: any property, for what the others do not cover.
+fit: cover (the default) fills the frame and crops the edges; contain shows the whole picture with empty bands beside it, only for logos and drawings that must not be cropped.
+Colors and fonts: prefer the theme's tokens (var(--fm-primary), var(--fm-text), var(--fm-display-font), var(--fm-body-font)).`;
+export const layoutChanges: JsonObject = { type: "array", items: { type: "object", properties: {
+  op: { type: "string", enum: ["insert_text", "insert_photos", "side_by_side", "page_break", "add_page", "move", "remove", "remove_page", "replace_photo", "style", "set"] },
+  ...where, node_id: { type: "string" }, page_id: { type: "string" }, after_page: { type: "string" }, copy_from: { type: "string" }, name: { type: "string" },
+  node_ids: { type: "array", items: { type: "string" } }, widths: { type: "array", items: { type: "number" } }, gap: { type: "number" },
+  text: { type: "string" }, like: { type: "string" }, media_ids: { type: "array", items: { type: "string" } }, media_id: { type: "string" }, columns: { type: "integer" }, height: { type: "number" }, fit: { type: "string" },
+  size_pt: { type: "number" }, weight: { type: "integer" }, color: { type: "string" }, family: { type: "string" }, italic: { type: "boolean" }, align: { type: "string", enum: ["left", "center", "right", "justify"] }, fill: { type: "string" }, visible: { type: "boolean" },
+  prop: { type: "string" }, value: {}
+}, required: ["op"], additionalProperties: false } };
+
 export const documentEditingTools: AgentTool[] = [
   tool("document_read", "Read a document's full model: its pages and every node on them (id, type, text as shown, font, photos, widgets, which text is editable), the values it shows that are its own data (path, for document_set_values), its lines with their paths and prices, the styles it uses, its template and theme. detail:\"full\" adds the raw DocModel JSON of the template with the document's edits.", {
     document_id: documentId,
@@ -717,41 +756,15 @@ export const documentEditingTools: AgentTool[] = [
     return saved(run, document, "Changed the document's text.");
   }),
   tool("document_layout", `Change the document's layout. Changes apply in order; node ids come from document_read (new nodes' ids are returned). Ops:
-- insert_text {before|after|inside, text, like?: a text node to copy the look of (do this to match the document's style), size_pt?, weight?, color?, family?}
-- insert_photos {before|after|inside, media_ids (document_photos), columns? (1-4), height? (points; default: the photo's own shape at its width), fit?}: one photo, or rows of photos side by side
-- side_by_side {node_ids (2-3, in order left to right), widths? (parts, e.g. [1,1] or [2,3]), gap? (points, default 24), height?}: puts them next to each other in one row where the first one was (a photo beside its text). Photos fill their column.
-- page_break {before}: what starts at that node goes to the next page (in a body that flows onto next pages)
-- add_page {after_page?, copy_from?, name?}: a new page with the document's header/footer and an empty body; returns the body's id to insert into
-- move {node_id, before|after|inside}; remove {node_id}; remove_page {page_id}
-- replace_photo {node_id, media_id}
-- style {node_id, size_pt?, weight?, color?, family?, italic?, align?, fill?, visible?, height?}
-- set {node_id|page_id, prop (props.*, style.*, frame.*, visible, bind, name), value}: any property, for what the others do not cover.
-fit: cover (the default) fills the frame and crops the edges; contain shows the whole picture with empty bands beside it, only for logos and drawings that must not be cropped.
-Colors and fonts: prefer the theme's tokens (var(--fm-primary), var(--fm-text), var(--fm-display-font), var(--fm-body-font)).`, {
+${LAYOUT_OPS}`, {
     document_id: documentId,
-    changes: { type: "array", items: { type: "object", properties: {
-      op: { type: "string", enum: ["insert_text", "insert_photos", "side_by_side", "page_break", "add_page", "move", "remove", "remove_page", "replace_photo", "style", "set"] },
-      ...where, node_id: { type: "string" }, page_id: { type: "string" }, after_page: { type: "string" }, copy_from: { type: "string" }, name: { type: "string" },
-      node_ids: { type: "array", items: { type: "string" } }, widths: { type: "array", items: { type: "number" } }, gap: { type: "number" },
-      text: { type: "string" }, like: { type: "string" }, media_ids: { type: "array", items: { type: "string" } }, media_id: { type: "string" }, columns: { type: "integer" }, height: { type: "number" }, fit: { type: "string" },
-      size_pt: { type: "number" }, weight: { type: "integer" }, color: { type: "string" }, family: { type: "string" }, italic: { type: "boolean" }, align: { type: "string", enum: ["left", "center", "right", "justify"] }, fill: { type: "string" }, visible: { type: "boolean" },
-      prop: { type: "string" }, value: {}
-    }, required: ["op"], additionalProperties: false } }
+    changes: layoutChanges
   }, ["changes"], "write", async (run, args) => {
     const { ctx, id, document } = await readEditable(run, args, true);
     const doc = await workingDefinition(ctx.orgId, document);
-    const ops: JsonObject[] = [], created: string[] = [];
     const changes = asArray(args.changes).map(asObject).slice(0, 40);
     if (!changes.length) return toolError("Say what to change.");
-    // Photos are sized from their own shape: read it once for every photo a change places.
-    const mediaIds = new Set(changes.flatMap((change) => [...asArray(change.media_ids).map(cleanText), ...asArray(change.node_ids).map((nodeId) => mediaOf(find(doc, cleanText(nodeId))?.node))]).filter(Boolean).slice(0, 16));
-    const context: LayoutContext = { aspects: new Map(await Promise.all([...mediaIds].map(async (mediaId) => [mediaId, await photoAspect(ctx.orgId, mediaId).catch(() => 0)] as [string, number]))) };
-    for (const [index, change] of changes.entries()) {
-      try { ops.push(...layoutOps(doc, change, created, context)); }
-      catch (error) { return toolError(`Change ${index + 1} (${cleanText(change.op)}): ${errorMessage(error)} Nothing was saved.`); }
-    }
-    const validation = FMDocModel.validateDocument(doc);
-    if (!validation.ok) return toolError(`That would break the document: ${validation.errors.slice(0, 4).map((entry) => `${entry.path}: ${entry.message}`).join("; ")}. Nothing was saved.`);
+    const { ops, created } = await applyLayoutChanges(ctx.orgId, doc, changes);
     // A text node's new blocks replace its earlier text override, as editing it as sent does.
     const setsBlocks = new Set(ops.filter((op) => op.op === "node.set" && op.prop === "props.blocks").map((op) => cleanText(op.node_id)));
     const kept = asArray(document.overrides).map(asObject).filter((op) => !(cleanText(op.op) === "node.set" && setsBlocks.has(cleanText(op.node_id)) && cleanText(op.prop).startsWith("props.blocks")));

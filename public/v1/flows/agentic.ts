@@ -45,7 +45,7 @@ export const AUTOMATION_CONVERSATION_PERMISSION = "manage_company_settings|view_
 const BLAST_SEND_PERMISSION = "send_comms|send_communications|manage_communications|manage_company_settings";
 const ID = /^[a-z0-9][a-z0-9_.:-]{0,159}$/i;
 
-type Subject = { document_id?: string; project_id?: string; contact_id?: string; form_id?: string; theme_id?: string; automation_key?: string; blast_key?: string; connection_key?: string };
+type Subject = { document_id?: string; project_id?: string; contact_id?: string; form_id?: string; theme_id?: string; template_id?: string; automation_key?: string; blast_key?: string; connection_key?: string };
 /**
  * The flow needs a project before its work (GP-342): `agent.ensure` names `"project"`, on a flow about a project, or about
  * a document (GP-512: its draft is made on the project once it is picked).
@@ -72,7 +72,7 @@ export function personalParts(record: string) {
  */
 export function agenticSubject(flow: FlowDefinition & { id?: string }, flowId: string, subject: Subject, userId = "") {
   const kind = flow.agent?.subject || "none";
-  let record = kind === "document" ? cleanText(subject.document_id) : kind === "project" ? cleanText(subject.project_id) : kind === "form" ? cleanText(subject.form_id) : kind === "theme" ? cleanText(subject.theme_id) : "";
+  let record = kind === "document" ? cleanText(subject.document_id) : kind === "project" ? cleanText(subject.project_id) : kind === "form" ? cleanText(subject.form_id) : kind === "theme" ? cleanText(subject.theme_id) : kind === "template" ? cleanText(subject.template_id) : "";
   if (record && !ID.test(record)) throw badRequest("agentic_flow_subject_invalid", "That record id is not valid.");
   if (kind === "none" && flow.agent?.widgets.some(w=>w.source==="social_post") && cleanText(userId)) record = personalRecord(cleanText(userId));
   // The automation editor (docs/architecture/automation-editor.md): the person's own conversation about one automation,
@@ -230,7 +230,7 @@ export function agenticOpeningLines(ctx: PlatformAuthContext, flowId: string, su
  * What a domain adds to the flow's prompt on every turn (GP-342: the report order's project, its address and report, and
  * what the company may order). `record` is the conversation's record ("" or a personal one before a project is picked).
  */
-type About = { project_id?: string; contact_id?: string; document_id?: string; form_id?: string; theme_id?: string; automation_key?: string; blast_key?: string; connection_key?: string };
+type About = { project_id?: string; contact_id?: string; document_id?: string; form_id?: string; theme_id?: string; template_id?: string; automation_key?: string; blast_key?: string; connection_key?: string };
 const CONTEXTS = new Map<string, (ctx: PlatformAuthContext, about: About) => Promise<string>>();
 export function registerAgenticContext(flowId: string, context: (ctx: PlatformAuthContext, about: About) => Promise<string>) { CONTEXTS.set(flowId, context); }
 /**
@@ -245,6 +245,8 @@ export function agenticAbout(flow: FlowDefinition, record: string): About {
   if (flow.agent?.subject === "form" && record) return { form_id: record };
   // The theme workspace's conversation is about one document theme (documents/theme-flow.ts).
   if (flow.agent?.subject === "theme" && record) return { theme_id: record };
+  // The template workspace's conversation is about one document template (documents/template-flow.ts).
+  if (flow.agent?.subject === "template" && record) return { template_id: record };
   if (flow.agent?.subject === "automation" && record) return { automation_key: record.slice(record.indexOf(".") + 1) };
   if (flow.agent?.subject === "blast" && record) return { blast_key: record.slice(record.indexOf(".") + 1) };
   if (flow.agent?.subject === "connection" && record) return { connection_key: record.slice(record.indexOf(".") + 1) };
@@ -462,6 +464,13 @@ async function requireConversationAccess(ctx: PlatformAuthContext, flow: Agentic
     await readThemeForEditing(ctx.orgId, record);
     return;
   }
+  // A template's is for those who may change the company's document templates, about a template of this organization.
+  if (flow.definition.agent!.subject === "template" && record) {
+    const { readTemplateForEditing, requireTemplateEditing } = await import("../documents/template-drafts.js");
+    await requireTemplateEditing(ctx);
+    await readTemplateForEditing(ctx.orgId, record);
+    return;
+  }
   if (flow.definition.agent!.subject !== "document" || !record || isPersonalRecord(record)) return;
   const [{ readDocumentInstance }, { requireDocumentDepartmentAccess }] = await Promise.all([import("../documents/storage.js"), import("../documents/service.js")]);
   const document = await readDocumentInstance(ctx.orgId, record).catch(() => null);
@@ -491,7 +500,7 @@ export async function agenticFlowConversationContext(ctx: PlatformAuthContext | 
   const agent = flow.definition.agent!;
   await requireConversationAccess(ctx, flow, parsed.record);
   const personal = isPersonalRecord(parsed.record);
-  const [noun, idKey] = agent.subject === "document" ? ["the document", "document_id"] : agent.subject === "form" ? ["the website form", "form_id"] : agent.subject === "theme" ? ["the document theme", "theme_id"] : ["the project", "project_id"];
+  const [noun, idKey] = agent.subject === "document" ? ["the document", "document_id"] : agent.subject === "form" ? ["the website form", "form_id"] : agent.subject === "theme" ? ["the document theme", "theme_id"] : agent.subject === "template" ? ["the document template", "template_id"] : ["the project", "project_id"];
   const record = agent.subject === "automation" || agent.subject === "blast" || agent.subject === "connection" ? "" : parsed.record && !personal ? `\nThis conversation is about ${noun} ${parsed.record}: pass that id (${idKey}) to tools that need it.` : "";
   // Ensuring a project (GP-342): before it has one, finding it is the first thing to do.
   const projectFirst = ensuresProject(flow.definition) && (personal || !parsed.record) ? `
@@ -746,6 +755,7 @@ export const agenticFlowTools: AgentTool[] = [
       if (kind === "document") return toolError("This flow works on a document: open it from that document.");
       if (kind === "form") return toolError("This flow works on a website form: it opens from Settings › Forms and Workflows.");
       if (kind === "theme") return toolError("This flow works on a document theme: show the theme's widgets with document_theme_show instead.");
+      if (kind === "template") return toolError("This flow works on a document template: show the template's widgets with document_template_show instead.");
       if (kind === "automation") return toolError("This flow edits one automation: it opens from that automation (the CRM pipeline, or Automations).");
       if (kind === "blast") return toolError("A blast opens from the people it goes to: pick them in the CRM and choose Text or Email.");
       const project = kind === "project" && cleanText(args.project_id) ? await visibleProject(run.ctx, cleanText(args.project_id)) : null;

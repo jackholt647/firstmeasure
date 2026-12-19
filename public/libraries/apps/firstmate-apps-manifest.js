@@ -266,7 +266,8 @@
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
         versionedBundle('../doc-agent/doc-agent.js', '20260812-agent-command-actions'),
         versionedBundle('../brand-kit/brand-kit.js', '20261006-firstmeasure-localization-v1'),
-        versionedBundle('documents/studio.js', '20261118-fm614-setup-embed')
+        versionedBundle('documents/template-editor.js', '20261218-open-template'),
+        versionedBundle('documents/studio.js', '20261218-open-template')
       ]
     },
     {

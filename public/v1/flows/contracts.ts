@@ -231,7 +231,7 @@ export const agentSchema = z.object({
    * the person's own about one text or email blast, docs/architecture/blasts.md, `connection`: the person's own about one
    * custom connection, docs/architecture/external-connections.md "Custom connections", or `none`: one only).
    */
-  subject: z.enum(["document", "project", "form", "theme", "automation", "blast", "connection", "none"]).default("none")
+  subject: z.enum(["document", "project", "form", "theme", "template", "automation", "blast", "connection", "none"]).default("none")
 }).strict();
 export type AgenticFlowAgent = z.infer<typeof agentSchema>;
 /** A flow cannot chain into itself (`agent.next`); the definition has no id of its own, so its save checks this. */

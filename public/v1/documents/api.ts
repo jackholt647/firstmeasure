@@ -16,6 +16,7 @@ import {
   createThemeSchema,
   patchThemeSchema,
   publishThemeSchema,
+  templateDraftSchema,
   themeDraftSchema,
   createDocumentInstanceSchema,
   patchDocumentInstanceSchema,
@@ -133,6 +134,7 @@ import { refusePreviewDocumentToken } from "./preview-links.js";
 import { listDocumentWidgetResolvers } from "./widgets/registry.js";
 import { registerBuiltinDocumentWidgetResolvers } from "./widgets/builtins.js";
 import { ensureDefaultDocumentAssets, themesFollowingBrand, themesInStyleOrder } from "./library-copies.js";
+import { announceTemplatePublished, discardTemplateDraft, readTemplateForEditing, saveTemplateDraft, templateRow } from "./template-drafts.js";
 import { ingestDocumentUpload } from "./ingestion.js";
 import { registerCollabRoutes } from "./collab/routes.js";
 import { registerVersionRoutes } from "./versions/routes.js";
@@ -276,7 +278,7 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
       document_type: cleanText(query.document_type) || undefined,
       status: cleanText(query.status) || undefined
     })).filter((template) => documentTypeEnabled(capabilityState, template.document_type) && canAccessDepartmentResource(departmentCtx, template, "view_projects") && hasResourcePermission(departmentCtx, "view_projects", template) && matchesDepartmentFilter(departmentCtx, template, cleanText(query.department_id)));
-    return { ok: true, templates, count: templates.length, department_context: relevantDepartmentContext(departmentCtx) };
+    return { ok: true, templates: templates.map(templateRow), count: templates.length, department_context: relevantDepartmentContext(departmentCtx) };
   });
 
   app.post("/organizations/:orgId/templates", async (request, reply) => {
@@ -315,7 +317,27 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     const template = await readDocumentTemplate(orgId, getParam(request.params, "templateId"));
     const current = Number(template.current_version || 0);
     const version = current ? await readDocumentTemplateVersion(orgId, cleanText(template.id), current) : null;
-    return { ok: true, template: { ...template, definition: version ? asObject(version).definition : null } };
+    // `definition` is the published one; the edit in progress is read at /editing (documents/template-drafts.ts).
+    return { ok: true, template: { ...templateRow(template), definition: version ? asObject(version).definition : null } };
+  });
+
+  // The template being edited (documents/template-drafts.ts): the draft, else the published definition, and saving,
+  // discarding or publishing the draft. Each change is announced on the realtime topic documents.template.<id>.
+  app.get("/organizations/:orgId/templates/:templateId/editing", async (request) => {
+    const orgId = getParam(request.params, "orgId");
+    const ctx = await requirePlatformAuth(request, { orgId, permission: "manage_company_settings", capability: DOCUMENT_CAPABILITIES.studio });
+    return { ok: true, ...(await readTemplateForEditing(orgId, getParam(request.params, "templateId"))), department_context: relevantDepartmentContext(ctx) };
+  });
+  app.put("/organizations/:orgId/templates/:templateId/draft", async (request) => {
+    const orgId = getParam(request.params, "orgId");
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_company_settings", capability: DOCUMENT_CAPABILITIES.studio });
+    const { definition, ...options } = templateDraftSchema.parse(request.body ?? {});
+    return { ok: true, ...(await saveTemplateDraft(ctx, getParam(request.params, "templateId"), asObject(definition), options)) };
+  });
+  app.delete("/organizations/:orgId/templates/:templateId/draft", async (request) => {
+    const orgId = getParam(request.params, "orgId");
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_company_settings", capability: DOCUMENT_CAPABILITIES.studio });
+    return { ok: true, ...(await discardTemplateDraft(ctx, getParam(request.params, "templateId"))) };
   });
 
   app.patch("/organizations/:orgId/templates/:templateId", async (request) => {
@@ -323,7 +345,7 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_company_settings", capability: DOCUMENT_CAPABILITIES.studio });
     const body = patchTemplateSchema.parse(request.body ?? {});
     const template = await patchDocumentTemplate(orgId, getParam(request.params, "templateId"), body, ctx);
-    return { ok: true, template };
+    return { ok: true, template: templateRow(template) };
   });
 
   app.delete("/organizations/:orgId/templates/:templateId", async (request) => {
@@ -356,6 +378,7 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     const currentTemplate = await readDocumentTemplate(orgId, getParam(request.params, "templateId"));
     requireDocumentTypeEnabled(capabilityState, currentTemplate.document_type);
     const template = await publishDocumentTemplate(orgId, getParam(request.params, "templateId"), body, ctx);
+    announceTemplatePublished(ctx, cleanText(template.id), Number(template.revision || 0));
     reply.code(201);
     return { ok: true, template };
   });

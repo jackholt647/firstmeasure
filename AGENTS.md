@@ -331,6 +331,15 @@ flagged, not lost. Add behavior for a kind of data as an input rule in
 `tests/document-as-sent-editing.test.ts` and
 `tests/documents-back-control-browser.test.mjs` for changes here.
 
+## Editing document templates
+
+Read [document templates](docs/architecture/document-templates.md) before changing the template editor, its widgets,
+its panel or `/templates/:id/editing|draft`. A template has one draft, and one editor
+(`libraries/apps/documents/template-editor.js`) that Template Studio and the assistant's widgets both mount: never add
+template editing code to `studio.js` or a widget. The floating layout is the document editor's `shell` option, a
+parameter of the one editor, not a copy. Run `tests/document-template-drafts.test.ts` and
+`tests/template-workspace-browser.test.mjs` for changes here.
+
 ## App experience
 
 Read [app experience](docs/architecture/app-experience.md) before changing which

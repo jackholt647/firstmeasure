@@ -1,0 +1,204 @@
+// Document templates in the shared FirstMate assistant.
+//
+// There is no separate template agent. The global assistant gets these tools, so "let's edit the roof proposal
+// template" or "add a warranty section to our contract" work from the dock, any side chat and the Template Studio's
+// template workspace alike. A change is saved as the template's draft (documents/template-drafts.ts), which every open
+// template widget follows; documents made from the template use it once it is published. document_template_show puts
+// the template widgets (documents.template_editor / _document / _panel in platform-widgets/catalog.json) beside the
+// conversation; the template workspace (the agentic flow template_edit, documents/template-flow.ts) already shows
+// them. Finding a template to start a document from, and building a new one, is documents/template-lookup.ts.
+
+import { panelEnvelope } from "../agents/panels.js";
+import { authorizePanelWidget } from "../agents/platform_tools.js";
+import type { AgentRun, AgentTool } from "../agents/types.js";
+import { asArray, asObject, cleanText, errorMessage, parseJsonArg, toolError, truncateJson, type JsonObject } from "../agents/util.js";
+import { pushWidgetRender } from "../flows/agentic.js";
+import { can, type PlatformAuthContext } from "../platform/auth.js";
+import { forbidden } from "../platform/errors.js";
+import { DOCUMENT_CAPABILITIES } from "./capability_policy.js";
+import { applyLayoutChanges, documentPageImages, find, LAYOUT_OPS, layoutChanges, outline, paragraphBlocks, replaceInBlocks, stylesInUse } from "./editing-assistant.js";
+import { ensureDefaultDocumentAssets } from "./library-copies.js";
+import { FMDocModel } from "./schemas.js";
+import { listDocumentTemplates } from "./storage.js";
+import { findTemplates, publishTemplateDraft, readTemplateForEditing, saveTemplateDraft, TEMPLATE_EDIT_PERMISSION, templateDefinitionProblems, templateRow } from "./template-drafts.js";
+
+// The template workspace's flow registers its context, opening and reopen lines with this import.
+import { TEMPLATE_EDIT_FLOW_ID } from "./template-flow.js";
+
+/** The template workspace's conversation: `agentic-flow:template_edit:<template id>` (documents/template-flow.ts). */
+export const TEMPLATE_EDIT_SUBJECT = `agentic-flow:${TEMPLATE_EDIT_FLOW_ID}:`;
+/** The panel's tabs, as the widget names them (template-widgets.js). */
+const TABS = ["setup", "data", "agent"];
+const VIEWS = ["editor", "document", "panel"];
+
+function auth(run: AgentRun): PlatformAuthContext {
+  if (!run.ctx) throw forbidden("templates_user", "A signed-in user is required to work with document templates.");
+  return run.ctx;
+}
+const subjectOf = (run: AgentRun) => cleanText(run.scratch.threadSubjectId || run.subjectId);
+/** In the template workspace the widgets are already beside the conversation, about this template. */
+const workspaceTemplate = (run: AgentRun) => subjectOf(run).startsWith(TEMPLATE_EDIT_SUBJECT) ? subjectOf(run).slice(TEMPLATE_EDIT_SUBJECT.length) : "";
+
+/** The template a tool is about: its id or name, else the workspace's template. */
+async function templateArg(run: AgentRun, args: JsonObject) {
+  const wanted = cleanText(args.template) || workspaceTemplate(run);
+  if (!wanted) throw new Error("Say which template: call document_templates_list and pass its id or name as template.");
+  const found = await findTemplates(run.orgId, wanted);
+  if (!found.length) throw new Error(`There is no template "${wanted}". Call document_templates_list.`);
+  if (found.length > 1) throw new Error(`More than one template matches "${wanted}": ${found.slice(0, 8).map((template) => `${cleanText(template.name)} (${cleanText(template.id)})`).join(", ")}. Ask which one, or pass its id.`);
+  return cleanText(found[0]!.id);
+}
+
+function tool(name: string, description: string, properties: JsonObject, required: string[], write: boolean, execute: AgentTool["execute"]): AgentTool {
+  return {
+    name,
+    description,
+    parameters: { type: "object", properties, required, additionalProperties: false },
+    permission: TEMPLATE_EDIT_PERMISSION,
+    ...(write ? { gate: (run: AgentRun) => run.settings.allow_actions === false || run.scratch.actionsAllowed === false ? "Assistant actions are disabled." : true as const } : { publication: { effect: "read" as const } }),
+    async execute(run, args, key) {
+      try {
+        if (run.ctx && !(await can(run.ctx, DOCUMENT_CAPABILITIES.studio).catch(() => false))) return toolError("Editing document templates is not available to this user.");
+        return await execute(run, args, key);
+      } catch (error) {
+        return toolError(errorMessage(error));
+      }
+    }
+  };
+}
+
+const templateProp = { type: "string", description: "The template's id or name. Leave out in the template workspace, which is about one template." };
+
+/** Puts the template widgets beside the conversation (in the template workspace they already are). */
+async function present(run: AgentRun, templateId: string, title: string, view: string, tabs: string[], tab: string) {
+  if (workspaceTemplate(run) === templateId) {
+    pushWidgetRender(run, { widget: "template", open: true, set: { view, ...(tab ? { tab } : {}) } });
+    return "The template is already on screen.";
+  }
+  const id = view === "document" ? "documents.template_document" : view === "panel" ? "documents.template_panel" : "documents.template_editor";
+  const config: JsonObject = { template_id: templateId };
+  if (view !== "document") {
+    if (tabs.length) config.tabs = tabs;
+    if (tab) config.tab = tab;
+  }
+  const key = `template-${view}-${templateId}-${tabs.join("-")}`.slice(0, 80);
+  if (run.renders.some((render) => asObject(render).key === key)) return "Already shown.";
+  const widget = await authorizePanelWidget(run, { id, version: "1", target: { scope: "organization", organizationId: run.orgId }, config });
+  run.renders.push(panelEnvelope({ title, key }, [widget]));
+  return "Shown beside the conversation.";
+}
+
+/** Saves what a tool changed as the template's draft, on the revision it read: a person's save in between wins. */
+async function save(run: AgentRun, templateId: string, definition: JsonObject, revision: number, note: string) {
+  await saveTemplateDraft(auth(run), templateId, definition, { expected_revision: revision || undefined });
+  run.changeLog.push(note);
+  return { ok: true, template_id: templateId, published: false, note: "Saved as the template's draft; the open editor shows it. Documents use it once it is published." };
+}
+
+export const documentTemplateEditingTools: AgentTool[] = [
+  tool("document_templates_list", "List this company's document templates (the proposals, contracts, invoices and other documents new ones are made from), with which have a draft not published yet. To start a document for a job from a template use document_templates_find instead.", {}, [], false, async (run) => {
+    await ensureDefaultDocumentAssets(run.orgId);
+    const templates = (await listDocumentTemplates(run.orgId)).filter((template) => cleanText(template.status) !== "archived");
+    return { templates: templates.map(templateRow).map((template) => ({ template_id: cleanText(template.id), name: cleanText(template.name), type: cleanText(template.document_type), status: cleanText(template.status), version: Number(template.current_version || 0), has_draft: template.has_draft === true })) };
+  }),
+  tool("document_template_show",
+    "Open a document template for editing beside the conversation: view \"editor\" (the default) is the document in the full editor with its panel (Setup, Data & behavior, Agent), \"document\" only the document, \"panel\" only the panel. tabs limits the panel to those tabs (\"just the data\" = [\"data\"]); tab opens it on one. Use it whenever someone wants to edit, open or look at a template (\"let's edit the roof proposal template\"). Not needed to change one: the other document_template_* tools work without it, and an open editor follows them.",
+    { template: templateProp, view: { type: "string", enum: VIEWS }, tabs: { type: "array", items: { type: "string", enum: TABS } }, tab: { type: "string", enum: TABS } }, [], false,
+    async (run, args) => {
+      const templateId = await templateArg(run, args);
+      const editing = await readTemplateForEditing(run.orgId, templateId);
+      const name = cleanText(editing.template.name) || "Template";
+      const note = await present(run, templateId, name, VIEWS.includes(cleanText(args.view)) ? cleanText(args.view) : "editor", asArray(args.tabs).map(cleanText).filter((tab) => TABS.includes(tab)), TABS.includes(cleanText(args.tab)) ? cleanText(args.tab) : "");
+      return { ok: true, template_id: templateId, name, has_draft: editing.has_draft, note };
+    }),
+  tool("document_template_read", "Read a document template as it is being edited (its unpublished draft included): its pages and every node on them (id, type, text as written with its {{bindings}}, font, widgets), the data it asks for (params), what it produces (outputs) and the styles it uses. detail:\"full\" adds the complete definition.", { template: templateProp, detail: { type: "string", enum: ["outline", "full"] } }, [], false, async (run, args) => {
+    const templateId = await templateArg(run, args);
+    const { template, definition, has_draft: hasDraft } = await readTemplateForEditing(run.orgId, templateId);
+    const paper = FMDocModel.paperDimensions(definition);
+    return {
+      template_id: templateId, name: cleanText(template.name), type: cleanText(template.document_type), version: Number(template.current_version || 0), has_draft: hasDraft,
+      paper: { ...asObject(asObject(definition.settings).paper), w_pt: paper.w_pt, h_pt: paper.h_pt },
+      params: asObject(definition.params), outputs: asObject(definition.outputs),
+      ...stylesInUse(definition),
+      pages: outline(definition, definition),
+      ...(cleanText(args.detail) === "full" ? { definition: JSON.parse(truncateJson(definition, 70_000)) } : {})
+    };
+  }),
+  tool("document_template_view", "Look at a document template's pages (its unpublished draft included) as pictures, drawn exactly as a PDF is, with sample customer details and no job (up to 4 pages per call). Look after every visual change.", { template: templateProp, pages: { type: "array", items: { type: "integer" }, description: "Page numbers (1-based). Default: the first 4." } }, [], false, async (run, args) => {
+    const { template, definition } = await readTemplateForEditing(run.orgId, await templateArg(run, args));
+    const wanted = asArray(args.pages).map(Number).filter((page) => page >= 1).slice(0, 4);
+    const sample: JsonObject = { document_type: cleanText(template.document_type) || "generic", status: "draft", title: cleanText(template.name), params: { customer: { name: "Jordan Sample", email: "jordan@example.com", phone: "(555) 010-0199", address: "1200 Example Ave, Springfield" }, project: { title: "1200 Example Ave", address: "1200 Example Ave, Springfield" } } };
+    const rendered = await documentPageImages(run.orgId, sample, wanted.length ? wanted : [1, 2, 3, 4], definition);
+    if (!rendered.images.length) return toolError(rendered.error || "The template has no pages to show.");
+    return { pages: rendered.pageCount, shown: rendered.images.map((entry) => entry.page), ...(rendered.error ? { render_note: rendered.error } : {}), model_images: rendered.images.map((entry) => entry.image) };
+  }),
+  tool("document_template_edit_text", "Change a document template's wording. Each edit names a text node (document_template_read) and either find/replace (keeps everything else in it) or text (the whole new text; paragraphs separated by blank lines, the node's style kept). Keep the {{bindings}} in the text: they are where each job's own details go.", {
+    template: templateProp,
+    edits: { type: "array", items: { type: "object", properties: { node_id: { type: "string" }, find: { type: "string" }, replace: { type: "string" }, text: { type: "string" } }, required: ["node_id"], additionalProperties: false } }
+  }, ["edits"], true, async (run, args) => {
+    const templateId = await templateArg(run, args);
+    const { definition: stored, revision } = await readTemplateForEditing(run.orgId, templateId);
+    const definition = FMDocModel.deepClone(stored);
+    const edits = asArray(args.edits).map(asObject).slice(0, 40);
+    if (!edits.length) return toolError("Say what to change.");
+    for (const edit of edits) {
+      const nodeId = cleanText(edit.node_id), node = find(definition, nodeId)?.node;
+      if (!node || cleanText(node.type) !== "text") return toolError(`${nodeId} is not a text node of this template. Nothing was saved.`);
+      const props = asObject(node.props), current = asArray(props.blocks).map(asObject);
+      if (cleanText(edit.find)) {
+        const replaced = replaceInBlocks(current, String(edit.find), String(edit.replace ?? ""));
+        if (!replaced.count) return toolError(`"${cleanText(edit.find)}" is not in ${nodeId} as written (it may be split by styling: use text). Nothing was saved.`);
+        node.props = { ...props, blocks: replaced.blocks };
+      } else if (edit.text !== undefined) {
+        const { text: _text, bind: _bind, binding: _binding, ...runStyle } = asObject(asArray(current[0]?.runs)[0]);
+        node.props = { ...props, blocks: paragraphBlocks(String(edit.text), node).map((block) => ({ ...block, runs: block.runs.map((entry) => ({ ...runStyle, ...entry })) })) };
+      } else return toolError("Each edit needs find and replace, or text.");
+    }
+    return await save(run, templateId, definition, revision, "Changed a document template's wording.");
+  }),
+  tool("document_template_layout", `Change a document template's layout. Changes apply in order; node ids come from document_template_read (new nodes' ids are returned). Ops:
+${LAYOUT_OPS}`, { template: templateProp, changes: layoutChanges }, ["changes"], true, async (run, args) => {
+    const templateId = await templateArg(run, args);
+    const { definition: stored, revision } = await readTemplateForEditing(run.orgId, templateId);
+    const definition = FMDocModel.deepClone(stored);
+    const changes = asArray(args.changes).map(asObject).slice(0, 40);
+    if (!changes.length) return toolError("Say what to change.");
+    const { created } = await applyLayoutChanges(run.orgId, definition, changes);
+    return { ...(await save(run, templateId, definition, revision, "Changed a document template's layout.")), ...(created.length ? { new_ids: created } : {}), look: "Now look at the pages you changed with document_template_view and fix anything that looks off before you reply." };
+  }),
+  tool("document_template_set_data", "Change the data a document template asks for (params: what a document needs when it is made, e.g. { \"start_date\": { \"type\": \"date\", \"label\": \"Start date\" } }) and what it produces (outputs). Gives only what changes: each key is added or replaced, and null removes it. Text uses a param as {{params.<key>}}.", {
+    template: templateProp,
+    params: { type: "object", additionalProperties: true }, outputs: { type: "object", additionalProperties: true }
+  }, [], true, async (run, args) => {
+    const templateId = await templateArg(run, args);
+    const { definition: stored, revision } = await readTemplateForEditing(run.orgId, templateId);
+    const definition = FMDocModel.deepClone(stored);
+    for (const group of ["params", "outputs"] as const) {
+      const next: JsonObject = { ...asObject(definition[group]) };
+      for (const [key, value] of Object.entries(asObject(args[group]))) {
+        if (!/^[a-zA-Z][a-zA-Z0-9_]*$/.test(key)) return toolError(`"${key}" must be letters, numbers and underscores. Nothing was saved.`);
+        if (value === null) delete next[key]; else next[key] = asObject(value);
+      }
+      definition[group] = next;
+    }
+    return await save(run, templateId, definition, revision, "Changed the data a document template asks for.");
+  }),
+  tool("document_template_replace", "Replace a document template's whole definition, for changes the other document_template_* tools cannot express. Start from document_template_read with detail full and keep everything you were not asked to change. Returns {ok:false, errors} to fix and retry.", { template: templateProp, definition: { type: "string", description: "The full definition as a JSON string." } }, ["definition"], true, async (run, args) => {
+    const templateId = await templateArg(run, args);
+    const definition = parseJsonArg(args.definition, "definition");
+    const errors = templateDefinitionProblems(definition);
+    if (errors.length) return { ok: false, errors };
+    const { revision } = await readTemplateForEditing(run.orgId, templateId);
+    return await save(run, templateId, definition, revision, "Changed a document template.");
+  }),
+  tool("document_template_publish", "Publish a document template's draft: new documents and unsent drafts made from the template use it from then on. Only when the person asks to publish.", { template: templateProp }, [], true, async (run, args) => {
+    const templateId = await templateArg(run, args);
+    const editing = await readTemplateForEditing(run.orgId, templateId);
+    if (!editing.has_draft) return { ok: true, template_id: templateId, note: "There was no draft to publish." };
+    const published = await publishTemplateDraft(auth(run), templateId);
+    return { ok: true, template_id: templateId, version: Number(published.template.current_version || 0) };
+  })
+];
+
+export const documentTemplateEditingInstructions = `## Editing document templates
+A template is what new proposals, contracts, invoices and other documents are made from; a document is one made for a job. "Edit the roof proposal template" is a template: open it with document_template_show (the document in its editor, with its Setup and Data & behavior panel), and change it with document_template_edit_text (wording), document_template_layout (sections, pages, photos, styles) and document_template_set_data (what it asks for). Read it first with document_template_read; look at it with document_template_view after a visual change. No editor has to be open for a change. Every change is saved as the template's draft; nothing customers see changes until it is published, which you do only when they say so (document_template_publish). Colors, fonts and margins of every document belong to its theme (document_theme_change), not to one template. Keep every {{binding}}: it is where each job's details go.`;

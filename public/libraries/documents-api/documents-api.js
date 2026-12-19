@@ -152,6 +152,10 @@
     versions(orgId, templateId){ return request(`/organizations/${enc(orgId)}/templates/${enc(templateId)}/versions`); },
     version(orgId, templateId, version){ return request(`/organizations/${enc(orgId)}/templates/${enc(templateId)}/versions/${enc(version)}`); },
     publish(orgId, templateId, body = {}){ return request(`/organizations/${enc(orgId)}/templates/${enc(templateId)}/publish`, { method: 'POST', body }); },
+    // The template being edited (documents/template-drafts.ts): its draft, else the published definition; save, discard.
+    editing(orgId, templateId){ return request(`/organizations/${enc(orgId)}/templates/${enc(templateId)}/editing`); },
+    saveDraft(orgId, templateId, body = {}){ return request(`/organizations/${enc(orgId)}/templates/${enc(templateId)}/draft`, { method: 'PUT', body }); },
+    discardDraft(orgId, templateId){ return request(`/organizations/${enc(orgId)}/templates/${enc(templateId)}/draft`, { method: 'DELETE' }); },
     // Vision template generation: { name?, document_type?, notes?, files:
     // [{file_name, content_type?, data_base64}] } → { template, notes }.
     fromExamples(orgId, body = {}){ return request(`/organizations/${enc(orgId)}/templates/from-examples`, { method: 'POST', body }); }
