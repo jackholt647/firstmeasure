@@ -153,11 +153,14 @@ export function documentWidgetTools(host: WidgetToolHost): AgentTool[] {
   return [
     tool("document_widgets_list", "List the items (widgets) a document template can hold: FirstMate's own (fm.* can be copied and changed; doc.* are built in) and this company's own (org.*), with the data each needs, its settings, looks and samples.", {}, [], false, async (run) => {
       const { DOCUMENT_WIDGET_CATALOG } = await import("./api.js");
+      const { isCapabilityEnabled } = await import("../platform/capabilities.js");
+      const switchOn = (key: string) => isCapabilityEnabled(run.orgId, key).catch(() => false);
+      const financingOn = (await switchOn("financing.offers")) && (await switchOn("financing.documents"));
       return {
         widgets: (await listWidgets(run.orgId)).map((row) => ({ ...summary(row.id, row.version, row.definition), from: row.source === "library" ? "FirstMate" : "this company", ...(row.has_draft ? { has_draft: true } : {}) })),
         built_in: DOCUMENT_WIDGET_CATALOG.map((entry) => {
           const known = builtin(cleanText(entry.id));
-          return { widget: `${entry.id}@${entry.version}`, title: entry.title, settings: asArray(known?.settings).map((field) => cleanText(asObject(field).key)), looks: asArray(known?.looks).map((look) => cleanText(asObject(look).id)), samples: asArray(known?.samples).map((sample) => cleanText(asObject(sample).id)) };
+          return { widget: `${entry.id}@${entry.version}`, title: entry.title, ...(entry.id === "doc.financing" && !financingOn ? { off: FINANCING_OFF } : {}), settings: asArray(known?.settings).map((field) => cleanText(asObject(field).key)), looks: asArray(known?.looks).map((look) => cleanText(asObject(look).id)), samples: asArray(known?.samples).map((sample) => cleanText(asObject(sample).id)) };
         })
       };
     }),
@@ -325,8 +328,11 @@ export function documentWidgetTools(host: WidgetToolHost): AgentTool[] {
   ];
 }
 
+const FINANCING_OFF = "Draws nothing until Customer Financing and Financing on Documents are on (Settings).";
+
 export const documentWidgetInstructions = `## Items on a template (widgets)
 Line items, payments, signature, amount due, photos and anything the company has built are items. Clicking one opens its settings beside the document; the preview there has sample situations and a slider, which never change a real document. You can do the same and more: document_widget_place changes an item's settings, look and data; document_widget_write copies one and changes how it looks or works, or builds a new one from what they describe.
 Work in this order: read what exists (document_widgets_list) and prefer a setting or a look, then a copy, then a new widget. Read document_widget_read without a widget before your first. Write the data it needs and two or more real situations first, then its look and settings. Look at every sample and look with document_widget_view and fix what is off. Then place it, and say in one sentence what it does and what they can change there. Do not ask for permission at each step, and do not describe the code.
 Items read the document's own data (the job's lines, payments, totals), so one list feeds everything: never make a second copy and never write sample values into a template. Money is worked out by our pricing code (pricing.* in a widget): never compute it. doc.signature and doc.pay_now sign and charge: change their look and settings, and never build a replacement. A placed item keeps its version until it is updated there (update: true).
+Financing is doc.financing. When they ask for financing, monthly payments or a lender, place it (usually under the signature and amount due) and say it shows the company's financing options with each lender's required wording, a QR code when printed and a button online. Never write financing text, rates, amounts or a lender's name into a template, and never build a financing widget: only doc.financing carries the lenders' approved copy and disclosures. If document_widgets_list marks it off, still place it and tell them it stays empty until Customer Financing and Financing on Documents are turned on in Settings.
 ui_context says what is open in the template workspace: template_item is the item whose settings are showing, and template_view is "full" when its full view is. "This" means that item.`;
