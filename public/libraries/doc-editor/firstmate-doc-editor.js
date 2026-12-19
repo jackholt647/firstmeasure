@@ -4377,6 +4377,10 @@
       // One page at a time is fitted whole, not just to the width.
       if (singlePage() && value === "fit-width") value = "fit-page";
       syncStageViewport();
+      // Fitted again because its room changed (a panel or the agent beside it): what is being read stays at the top.
+      const refit = openShell && state.fitMode && state.fitMode === value ? state.zoom : 0;
+      const top = refit ? dom.canvas.scrollTop : 0;
+      const place = refit ? (state.fitPlace && Math.abs(state.fitPlace.top - top) <= 1 ? state.fitPlace.at : top / refit) : 0;
       if (value === "fit-width" || value === "fit-page" || value === "fit") {
         const mode = value === "fit" ? "fit-page" : value;
         state.fitMode = mode;
@@ -4394,6 +4398,10 @@
         state.renderHandle.setScale(state.zoom);
         if (isViewDoc() && typeof state.renderHandle.setViewSurfaceWidth === "function") {
           state.renderHandle.setViewSurfaceWidth(currentViewSurfaceWidth());
+        }
+        if (refit) {
+          if (state.zoom !== refit) dom.canvas.scrollTop = place * state.zoom;
+          state.fitPlace = { at: place, top: dom.canvas.scrollTop };
         }
         for (const entry of state.pageEntries) updateOverlayMetrics(entry);
         drawSelection();

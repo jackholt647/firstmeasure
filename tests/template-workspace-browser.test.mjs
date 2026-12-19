@@ -124,7 +124,7 @@ test('the agent, the floating document and its panel, the toolbar and the one me
     await shot('panel-setup');
     // The only agent is the one on the left: the panel has no tab for one, and the menu's agent item brings it up.
     assert.deepEqual((await page.locator('.fmde-inspector .fmde-rail-tab').allInnerTexts()).map((name) => name.trim()), ['Setup', 'Data & behavior']);
-    await page.locator('.fmaf-agent-hide').click();
+    await page.evaluate(() => document.querySelector('.fmaf').parentElement.__fmAgenticFlow.setChatHidden(true));
     await page.locator('.fma-ws[data-chat=hidden]').waitFor();
     await page.locator('.fmde-open-menu-btn').click();
     await page.locator('.fmde-open-menu-list .fmde-menu-item', { hasText: 'Tools' }).first().hover();
@@ -139,23 +139,49 @@ test('the agent, the floating document and its panel, the toolbar and the one me
   });
 });
 
-test('the agent slides away at its own width and comes back', async () => {
+test('opening and closing the agent slides only the conversation: nothing is drawn again and the header stays', async () => {
   await withStudio({ motion: true }, async (page, { shot }) => {
-    await page.locator('.fmaf-agent-hide').waitFor();
-    const before = await box(page, '.fma-ws-chat');
-    await page.locator('.fmaf-agent-hide').click();
+    await page.locator('.fmaf-lead').waitFor();
+    assert.equal(await page.locator('.fmaf-agent-show,.fmaf-agent-hide').count(), 0, 'the top bar has the one agent button');
+    await page.evaluate(() => {
+      const pick = (selector) => document.querySelector(selector);
+      window.__kept = ['.fmdx-shell', '.fmaf', '.fmaf-lead', '[data-fmaf-leave]', '.fmde-root', '.fmde-canvas', '.fmde-insp-panel', '.fmte-head', '.fma-msgs'].map((selector) => [selector, pick(selector)]);
+      window.__moved = [];
+      const watch = new MutationObserver((list) => { for (const entry of list) for (const node of [...entry.addedNodes, ...entry.removedNodes]) if (node.nodeType === 1 && window.__kept.some(([, kept]) => node === kept || node.contains(kept))) window.__moved.push(node.className); });
+      watch.observe(document.body, { childList: true, subtree: true });
+      window.__toggle = (hidden) => document.querySelector('.fmaf').parentElement.__fmAgenticFlow.setChatHidden(hidden);
+      pick('.fmde-canvas').scrollTop = 120;
+    });
+    await page.waitForTimeout(200);
+    const look = () => page.evaluate(() => { const rect = (e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); }; return { lead: rect(document.querySelector('.fmaf-lead')), back: rect(document.querySelector('[data-fmaf-leave]')), title: rect(document.querySelector('.fmaf-lead .fmaf-titles')), text: document.querySelector('.fmaf-lead').innerText }; });
+    const reading = () => page.evaluate(() => { const c = document.querySelector('.fmde-canvas'); return c.scrollTop / c.scrollHeight; });
+    const open = await look(), place = await reading(), before = await box(page, '.fma-ws-chat');
+    await page.evaluate(() => {
+      window.__gap = Infinity;
+      const until = performance.now() + 1800, edge = document.querySelector('.fmaf-lead'), name = document.querySelector('.fmte-name');
+      const look = () => { window.__gap = Math.min(window.__gap, name.getBoundingClientRect().left - edge.getBoundingClientRect().right); if (performance.now() < until) requestAnimationFrame(look); };
+      look();
+    });
+    await page.evaluate(() => window.__toggle(true));
     await page.waitForTimeout(90);
-    const during = await box(page, '.fma-ws-chat');
+    assert.ok(Math.abs((await box(page, '.fma-ws-chat')).width - before.width) < 2, 'it keeps its width while it moves');
+    assert.deepEqual(await look(), open, 'the header does not move on the way');
     await shot('agent-sliding');
-    assert.ok(Math.abs(during.width - before.width) < 2, 'it keeps its width while it moves');
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(600);
+    assert.deepEqual(await look(), open, 'the header is the same with the agent closed');
     assert.ok((await box(page, '.fmde-canvas')).x < before.width, 'the document takes the room');
-    // The way back and the agent's button are in the template's header meanwhile.
-    assert.ok(await page.locator('[data-fmte-start] [data-fmaf-leave]').isVisible());
+    assert.ok((await box(page, '.fmte-name')).x >= open.lead[0] + open.lead[2], 'the name is beside the header');
+    assert.ok(Math.abs(await reading() - place) < .02, 'the same place in the document');
     await shot('agent-closed');
-    await page.locator('[data-fmte-start] .fmaf-agent-show').click();
-    await page.waitForTimeout(500);
+    await page.evaluate(() => window.__toggle(false));
+    await page.waitForTimeout(700);
+    assert.deepEqual(await look(), open);
     assert.ok(Math.abs((await box(page, '.fma-ws-chat')).width - before.width) < 2);
+    assert.ok(Math.abs(await page.locator('.fmde-canvas').evaluate((el) => el.scrollTop) - 120) <= 2, 'scrolled where it was');
+    assert.ok(await page.evaluate(() => window.__gap) > -1, 'the name never runs under the header');
+    assert.deepEqual(await page.evaluate(() => window.__moved), []);
+    assert.ok(await page.evaluate(() => window.__kept.every(([, node]) => node?.isConnected)));
+    await shot('agent-open');
   });
 });
 

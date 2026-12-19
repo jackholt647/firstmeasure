@@ -654,7 +654,10 @@ Step.agent = { say: [], instructions?, widgets?: WidgetId[],     // what the age
 - **The open layout** (the theme workspace): `canvas: true` with `card: true` draws no card. The widgets sit on the page's
   own background, the opener's bar is a plain row over them (name and state in `bar.before`, the main button in
   `bar.after`), and `--fmaf-canvas-margin` is the room around the whole workspace. A widget draws the one card it needs
-  itself (the settings, inset). Phones and openers without `canvas` are unchanged.
+  itself (the settings, inset). The way back and the title are one header at the top left that never moves or is drawn
+  again: closing the agent slides only the conversation, the row beside the header leaves it room, and there is no agent
+  button in the workspace (the top bar's assistant button, `PlatformAssistant.dock.host`, opens and closes it). With
+  `ownHead` a widget draws that row itself and pads it by `var(--fmaf-lead-room,0px)`. Phones and openers without `canvas` are unchanged.
 
 - **The agentic SMS setup** (GP-676), `flow_template/sms_setup`: business texting set up in a conversation, carrier
   registration (10DLC) in small pieces, the number, the plan and the carriers' review. Widgets `sms`
