@@ -205,7 +205,7 @@ export async function pinOrganizationDocuments(orgId: string, mode: "unpinned" |
     // The library's theme copies take the organization's colors when it changes them (library-copies.ts): newest first.
     await (await import("./library-copies.js")).ensureDefaultDocumentAssets(orgId).catch(() => null);
   }
-  const totals = { checked: 0, pinned: 0, failed: 0 };
+  const totals = { checked: 0, pinned: 0, failed: 0, error: "" };
   const brandings = new Map<string, JsonObject>();
   for (const document of await storage.listOrganizationDocuments(orgId)) {
     totals.checked += 1;
@@ -213,31 +213,32 @@ export async function pinOrganizationDocuments(orgId: string, mode: "unpinned" |
     const themeRef = asObject(document.theme_ref);
     const brandingRef = asObject(document.branding_ref);
     if (mode === "unpinned" && Number(themeRef.version || 0) > 0 && cleanText(brandingRef.branding_id)) continue;
-    if (mode === "restyle" && cleanText(asObject(document.delivery).sent_at)) continue;
+    // A sent document is what its recipients and an open signing package (signing/service.ts signingSource) have.
+    if (cleanText(asObject(document.delivery).sent_at) || !["", "draft", "needs_review", "issued"].includes(cleanText(document.status))) continue;
     const branch = cleanText(document.branch_id) || "default";
-    const theme = mode === "restyle" || !(Number(themeRef.version || 0) > 0)
-      ? await pinThemeRef(orgId, newestOf(themeRef), cleanText(document.document_type))
-      : themeRef;
-    let branding = mode === "unpinned" && cleanText(brandingRef.branding_id) ? brandingRef : brandings.get(branch);
-    if (!branding) { branding = await pinBranding(orgId, branch); brandings.set(branch, branding); }
     try {
+      const theme = mode === "restyle" || !(Number(themeRef.version || 0) > 0)
+        ? await pinThemeRef(orgId, newestOf(themeRef), cleanText(document.document_type))
+        : themeRef;
+      let branding = mode === "unpinned" && cleanText(brandingRef.branding_id) ? brandingRef : brandings.get(branch);
+      if (!branding) { branding = await pinBranding(orgId, branch); brandings.set(branch, branding); }
       await storage.saveDocumentInstance(orgId, cleanText(document.id), { ...document, theme_ref: theme, branding_ref: branding }, { expectedRevision: Number(document.revision || 0) || undefined });
       totals.pinned += 1;
-    } catch {
-      // Edited at this moment (the next run pins it) or holding accepted signatures (never changed).
-      totals.failed += 1;
+    } catch (error) {
+      // Edited at this moment: the next run pins it.
+      totals.failed += 1; totals.error = error instanceof Error ? error.message : String(error);
     }
   }
   return totals;
 }
 
-/** The platform worker's `document-style-pins` task: every organization's documents made before pins existed. */
+/** The platform worker's `document-style-pins` task: every organization's unsent documents made before pins existed. */
 export async function sweepUnpinnedDocuments() {
   const { listOrganizationIdsWithDocuments } = await import("../platform/storage.js");
-  const totals = { organizations: 0, checked: 0, pinned: 0, failed: 0 };
+  const totals = { organizations: 0, checked: 0, pinned: 0, failed: 0, errors: [] as string[] };
   for (const orgId of await listOrganizationIdsWithDocuments("documents")) {
-    const result = await pinOrganizationDocuments(orgId, "unpinned").catch(() => null);
-    if (!result) continue;
+    const result = await pinOrganizationDocuments(orgId, "unpinned").catch((error) => ({ checked: 0, pinned: 0, failed: 1, error: error instanceof Error ? error.message : String(error) }));
+    if (result.error && totals.errors.length < 10) totals.errors.push(`${orgId}: ${result.error}`);
     totals.organizations += 1; totals.checked += result.checked; totals.pinned += result.pinned; totals.failed += result.failed;
   }
   return totals;
