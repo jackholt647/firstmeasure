@@ -1,0 +1,526 @@
+{
+  "kind": "document_widget",
+  "id": "line_items-4",
+  "revision": 1,
+  "sha256": "79a5739de752264aeff840b73353d0f722b4847d621b1d2ebb5aa7057394f609",
+  "title": "Line items (version 4)",
+  "updated_at": "2026-12-19T20:50:10.057Z",
+  "updated_by": "key:ck_7897b5259beb4fa3 agents:jack-pc",
+  "data": {
+    "schema_version": 1,
+    "title": "Line items",
+    "icon": "fa-table-list",
+    "category": "data",
+    "description": "The work and materials in a job, with quantities, prices and the total. Breaks cleanly across pages.",
+    "inputs": {
+      "items": {
+        "type": "rows",
+        "label": "Line items",
+        "description": "The priced lines of the job. Lines inside a package come after it, one level in.",
+        "required": true,
+        "source": {
+          "kind": "document",
+          "path": "coalesce(params.scope_rows, params.scope_items)"
+        },
+        "fields": {
+          "name": "text",
+          "description": "text",
+          "quantity": "number",
+          "unit": "text",
+          "amount_cents": "money",
+          "depth": "number",
+          "badge": "text"
+        }
+      }
+    },
+    "settings": [
+      {
+        "key": "heading",
+        "label": "Heading",
+        "kind": "text",
+        "default": "",
+        "placeholder": "Your project"
+      },
+      {
+        "key": "prices",
+        "label": "Prices",
+        "kind": "select",
+        "default": "lines",
+        "options": [
+          {
+            "value": "all",
+            "label": "On every line"
+          },
+          {
+            "value": "lines",
+            "label": "On every line, except included work"
+          },
+          {
+            "value": "total",
+            "label": "Only the total"
+          },
+          {
+            "value": "none",
+            "label": "None"
+          }
+        ]
+      },
+      {
+        "key": "show_quantity",
+        "label": "Quantities",
+        "kind": "toggle",
+        "default": true
+      },
+      {
+        "key": "show_descriptions",
+        "label": "Descriptions",
+        "kind": "toggle",
+        "default": true
+      },
+      {
+        "key": "show_package_descriptions",
+        "label": "Descriptions of packages",
+        "kind": "toggle",
+        "default": true,
+        "when": {
+          "key": "show_descriptions",
+          "equals": true
+        },
+        "advanced": true
+      },
+      {
+        "key": "show_package_lines",
+        "label": "Lines inside a package",
+        "kind": "toggle",
+        "default": true
+      },
+      {
+        "key": "style",
+        "label": "Style",
+        "kind": "select",
+        "default": "table",
+        "options": [
+          {
+            "value": "table",
+            "label": "Table"
+          },
+          {
+            "value": "simple",
+            "label": "Simple"
+          },
+          {
+            "value": "cards",
+            "label": "Cards"
+          }
+        ],
+        "advanced": true
+      },
+      {
+        "key": "header_color",
+        "label": "Header colour",
+        "kind": "color",
+        "default": "",
+        "when": {
+          "key": "style",
+          "equals": "table"
+        },
+        "advanced": true
+      },
+      {
+        "key": "item_label",
+        "label": "Name of the first column",
+        "kind": "text",
+        "default": "Description",
+        "advanced": true
+      },
+      {
+        "key": "total_label",
+        "label": "Name of the total",
+        "kind": "text",
+        "default": "Project total",
+        "advanced": true
+      },
+      {
+        "key": "stripes",
+        "label": "Shade every other line",
+        "kind": "toggle",
+        "default": false,
+        "when": {
+          "key": "style",
+          "equals": "table"
+        },
+        "advanced": true
+      }
+    ],
+    "looks": [
+      {
+        "id": "table",
+        "title": "Table",
+        "settings": {
+          "style": "table"
+        }
+      },
+      {
+        "id": "simple",
+        "title": "Simple",
+        "settings": {
+          "style": "simple"
+        }
+      },
+      {
+        "id": "cards",
+        "title": "Cards",
+        "settings": {
+          "style": "cards"
+        }
+      }
+    ],
+    "samples": [
+      {
+        "id": "full_roof",
+        "title": "A full re-roof",
+        "inputs": {
+          "items": [
+            {
+              "id": "a",
+              "name": "Tear off and haul away",
+              "quantity": 28,
+              "unit": "sq",
+              "amount_cents": 336000,
+              "depth": 0,
+              "variant": "",
+              "show_amount": true,
+              "description": "Remove the existing roof down to the deck and dispose of it."
+            },
+            {
+              "id": "b",
+              "name": "Architectural shingles",
+              "quantity": 31,
+              "unit": "sq",
+              "amount_cents": 914500,
+              "depth": 0,
+              "variant": "",
+              "show_amount": true,
+              "description": "GAF Timberline HDZ, Charcoal. Lifetime limited warranty."
+            },
+            {
+              "id": "c",
+              "name": "Synthetic underlayment",
+              "quantity": 28,
+              "unit": "sq",
+              "amount_cents": 126000,
+              "depth": 0,
+              "variant": "",
+              "show_amount": true
+            },
+            {
+              "id": "d",
+              "name": "Ice and water shield",
+              "quantity": 6,
+              "unit": "sq",
+              "amount_cents": 87000,
+              "depth": 0,
+              "variant": "",
+              "show_amount": true,
+              "description": "Eaves, valleys and around every penetration."
+            },
+            {
+              "id": "e",
+              "name": "Drip edge and flashing",
+              "quantity": 240,
+              "unit": "ft",
+              "amount_cents": 108000,
+              "depth": 0,
+              "variant": "",
+              "show_amount": true
+            },
+            {
+              "id": "f",
+              "name": "Ridge vent",
+              "quantity": 46,
+              "unit": "ft",
+              "amount_cents": 69000,
+              "depth": 0,
+              "variant": "",
+              "show_amount": true
+            },
+            {
+              "id": "g",
+              "name": "Final cleanup and magnetic sweep",
+              "quantity": 1,
+              "unit": "job",
+              "amount_cents": 35000,
+              "depth": 0,
+              "variant": "",
+              "show_amount": true
+            }
+          ]
+        }
+      },
+      {
+        "id": "short",
+        "title": "A small repair",
+        "inputs": {
+          "items": [
+            {
+              "id": "a",
+              "name": "Replace damaged shingles",
+              "quantity": 2,
+              "unit": "sq",
+              "amount_cents": 64000,
+              "depth": 0,
+              "variant": "",
+              "show_amount": true,
+              "description": "Match the existing shingle as closely as possible."
+            },
+            {
+              "id": "b",
+              "name": "Reseal pipe boots",
+              "quantity": 3,
+              "unit": "each",
+              "amount_cents": 22500,
+              "depth": 0,
+              "variant": "",
+              "show_amount": true
+            }
+          ]
+        }
+      },
+      {
+        "id": "packages",
+        "title": "Packages with lines inside",
+        "inputs": {
+          "items": [
+            {
+              "id": "p1",
+              "name": "Roof replacement",
+              "quantity": 1,
+              "unit": "job",
+              "amount_cents": 1584000,
+              "depth": 0,
+              "variant": "group",
+              "show_amount": true,
+              "description": "Everything to take the old roof off and put the new one on."
+            },
+            {
+              "id": "p1a",
+              "name": "Tear off and haul away",
+              "quantity": 28,
+              "unit": "sq",
+              "amount_cents": 0,
+              "depth": 1,
+              "variant": "child",
+              "show_amount": false
+            },
+            {
+              "id": "p1b",
+              "name": "Architectural shingles, Charcoal",
+              "quantity": 31,
+              "unit": "sq",
+              "amount_cents": 0,
+              "depth": 1,
+              "variant": "child",
+              "show_amount": false
+            },
+            {
+              "id": "p1c",
+              "name": "Underlayment and ice shield",
+              "quantity": 34,
+              "unit": "sq",
+              "amount_cents": 0,
+              "depth": 1,
+              "variant": "child",
+              "show_amount": false
+            },
+            {
+              "id": "p1d",
+              "name": "Ridge vent and flashing",
+              "quantity": 286,
+              "unit": "ft",
+              "amount_cents": 0,
+              "depth": 1,
+              "variant": "child",
+              "show_amount": false
+            },
+            {
+              "id": "p2",
+              "name": "Seamless gutters",
+              "quantity": 1,
+              "unit": "job",
+              "amount_cents": 246000,
+              "depth": 0,
+              "variant": "group",
+              "show_amount": true
+            },
+            {
+              "id": "p2a",
+              "name": "5 inch aluminum gutters, White",
+              "quantity": 164,
+              "unit": "ft",
+              "amount_cents": 0,
+              "depth": 1,
+              "variant": "child",
+              "show_amount": false
+            },
+            {
+              "id": "p2b",
+              "name": "Downspouts",
+              "quantity": 6,
+              "unit": "each",
+              "amount_cents": 0,
+              "depth": 1,
+              "variant": "child",
+              "show_amount": false
+            },
+            {
+              "id": "p2c",
+              "name": "Gutter guards",
+              "quantity": 164,
+              "unit": "ft",
+              "amount_cents": 0,
+              "depth": 1,
+              "variant": "child",
+              "show_amount": false
+            }
+          ]
+        }
+      },
+      {
+        "id": "options",
+        "title": "With options chosen",
+        "inputs": {
+          "items": [
+            {
+              "id": "a",
+              "name": "Roof replacement",
+              "quantity": 31,
+              "unit": "sq",
+              "amount_cents": 1420000,
+              "depth": 0,
+              "variant": "",
+              "show_amount": true,
+              "description": "Architectural shingles, installed to the manufacturer's specification."
+            },
+            {
+              "id": "b",
+              "name": "Upgrade to impact-resistant shingles",
+              "quantity": 31,
+              "unit": "sq",
+              "amount_cents": 248000,
+              "depth": 0,
+              "variant": "",
+              "show_amount": true,
+              "badge": "Option you chose",
+              "description": "Class 4. Many insurers give a discount for it."
+            },
+            {
+              "id": "c",
+              "name": "Two skylights",
+              "quantity": 2,
+              "unit": "each",
+              "amount_cents": 219000,
+              "depth": 0,
+              "variant": "",
+              "show_amount": true,
+              "badge": "Option you chose"
+            },
+            {
+              "id": "d",
+              "name": "Loyalty discount",
+              "quantity": 1,
+              "unit": "",
+              "amount_cents": -50000,
+              "depth": 0,
+              "variant": "",
+              "show_amount": true
+            }
+          ]
+        }
+      },
+      {
+        "id": "long",
+        "title": "Long descriptions",
+        "inputs": {
+          "items": [
+            {
+              "id": "a",
+              "name": "Siding replacement",
+              "quantity": 2140,
+              "unit": "sq ft",
+              "amount_cents": 2140000,
+              "depth": 0,
+              "variant": "",
+              "show_amount": true,
+              "description": "Remove the existing siding on all four elevations, inspect the sheathing and replace up to two sheets of damaged OSB at no charge. Install a weather-resistant barrier with taped seams, then fiber cement lap siding with a 6 inch exposure, blind nailed and caulked at every joint."
+            },
+            {
+              "id": "b",
+              "name": "Trim, soffit and fascia",
+              "quantity": 380,
+              "unit": "ft",
+              "amount_cents": 532000,
+              "depth": 0,
+              "variant": "",
+              "show_amount": true,
+              "description": "Aluminum-wrapped fascia with vented soffit. Corner boards and window trim in a smooth composite, painted to match the siding colour you choose."
+            },
+            {
+              "id": "c",
+              "name": "Paint and caulk",
+              "quantity": 1,
+              "unit": "job",
+              "amount_cents": 265000,
+              "depth": 0,
+              "variant": "",
+              "show_amount": true,
+              "description": "Two coats of exterior acrylic on all trim, with colour-matched sealant. Includes masking, protection of plants and walkways, and a final walk-through with you."
+            }
+          ]
+        }
+      }
+    ],
+    "preview": [
+      {
+        "key": "count",
+        "kind": "range",
+        "label": "Number of lines",
+        "input": "items",
+        "min": 1,
+        "max": 40
+      }
+    ],
+    "outputs": {
+      "total_cents": {
+        "type": "money",
+        "label": "Total",
+        "description": "The sum of the lines, from our pricing."
+      },
+      "line_count": {
+        "type": "number",
+        "label": "Number of lines",
+        "description": ""
+      }
+    },
+    "code": "\nconst s = settings, items = inputs.items.filter((item) => s.show_package_lines || !(item.depth > 0));\nconst each = s.prices === 'lines' || s.prices === 'all', cards = s.style === 'cards', table = s.style === 'table';\nconst total = await pricing.total(inputs.items), doc = await pricing.document();\nconst deep = (item) => Number(item.depth) || 0;\n// A line that holds the lines after it (an option inside a package too).\nconst holds = (item) => { const next = items[items.indexOf(item) + 1]; return !!next && deep(next) > deep(item); };\nconst qty = (item) => item.quantity === null || item.quantity === undefined || item.quantity === '' || (Number(item.quantity) === 1 && (!item.unit || /^(ea|each|job)$/i.test(item.unit) && holds(item))) ? '' : ui.number(item.quantity) + (item.unit ? ' ' + item.unit : '');\nconst row = (item, index) => {\n  const child = deep(item) > 0, group = holds(item), before = items.slice(0, index).reverse().find((other) => deep(other) < deep(item)), name = item.display_name || item.name || 'Item';\n  const words = ui.stack([\n    item.badge ? ui.text(item.badge, { size: 7.5, weight: 700, color: 'primary', upper: true }) : null,\n    ui.text(name, { size: child ? 9.5 : 10.5, weight: group ? 700 : child ? 400 : 650, color: child && !group ? 'muted' : 'text', of: [item, item.display_name ? 'display_name' : 'name'] }),\n    item.variant_summary ? ui.text(item.variant_summary, { size: 9, color: 'muted' }) : null,\n    s.show_descriptions && item.description && (!group || s.show_package_descriptions) ? ui.text(item.description, { size: 9, color: 'muted', line_height: 1.45, of: [item, 'description'] }) : null\n  ], { grow: true, gap: 2 });\n  // The only option inside a package costs what the package does: its price is said once.\n  const said = child && group && before && before.amount_cents === item.amount_cents, included = item.show_amount === false && s.prices !== 'all';\n  const amount = said ? '' : included ? (group ? '' : 'Included') : ui.money(item.amount_cents);\n  const cells = [words, s.show_quantity ? ui.text(qty(item), { width: 74, align: 'right', size: child ? 9.5 : 10, color: 'muted', of: [item, 'quantity', 'qty'] }) : null, each ? ui.text(amount, { width: 92, align: 'right', size: included ? 9.5 : 10.5, weight: included ? 400 : group ? 750 : 600, color: included ? 'muted' : 'text', ...(said ? {} : { of: [item, 'amount_cents', 'money'] }) }) : null];\n  if (cards && !child) return ui.row(cells, { gap: 12, pad: [11, 14], border: true, radius: 8, fill: 'white' });\n  const pad = child ? [group ? 6 : 3, 10, 3, 10 + 14 * deep(item)] : table ? [8, 10] : [9, 0];\n  const line = ui.row(cells, { gap: 12, pad, fill: table && s.stripes && index % 2 ? 'soft' : undefined });\n  const next = items[index + 1];\n  return cards || (next && next.depth > 0) ? line : ui.stack([line, ui.line()], {});\n};\nconst head = table ? ui.row([\n  ui.text(s.item_label, { grow: true, size: 8.5, weight: 700, color: 'white' }),\n  s.show_quantity ? ui.text('Quantity', { width: 74, align: 'right', size: 8.5, weight: 700, color: 'white' }) : null,\n  each ? ui.text('Price', { width: 92, align: 'right', size: 8.5, weight: 700, color: 'white' }) : null\n], { gap: 12, pad: [7, 10], fill: s.header_color || 'primary', radius: 3 }) : null;\n// The document's own total (with its discounts and tax) when it is the total of these lines.\nconst own = doc.subtotal_cents === total || doc.subtotal_cents - doc.adjustments_cents === total, adjusted = own && doc.adjustments_cents !== 0, taxed = own && doc.tax_cents > 0;\nconst sum = (label, cents) => ui.row([ui.text(label, { grow: true, align: 'right', color: 'muted' }), ui.text(ui.money(cents), { width: 110, align: 'right' })], {});\nconst sums = s.prices === 'none' ? null : ui.stack([\n  adjusted || taxed ? sum('Subtotal', total) : null,\n  adjusted ? sum('Discounts and adjustments', doc.adjustments_cents) : null,\n  taxed ? sum('Tax', doc.tax_cents) : null,\n  ui.row([ui.text(s.total_label, { grow: true, align: 'right', size: 11, weight: 650 }), ui.text(ui.money(own ? doc.total_cents : total), { width: 130, align: 'right', size: 16, weight: 800, font: 'display' })], { align: 'center' })\n], { gap: 4, pad: [12, table ? 10 : 0, 4, 0] });\nreturn {\n  view: ui.stack([\n    s.heading ? ui.text(s.heading, { size: 14, weight: 750, font: 'display' }) : null,\n    s.heading ? ui.space(8) : null,\n    ui.rows([head, ...items.map(row)], { header: table, gap: cards ? 7 : 0 }),\n    sums\n  ], {}),\n  outputs: { total_cents: total, line_count: inputs.items.length }\n};",
+    "explain": [
+      "The lines come from the document. On a proposal they are made from the work you choose, your price book and the job's measurements.",
+      "Lines inside a package are shown under it. The package carries the price.",
+      "Our pricing adds the lines up. The document’s discounts and tax are shown when there are any."
+    ],
+    "full_view": {
+      "title": "How line items work",
+      "button": "See how lines are made",
+      "sections": [
+        "data",
+        "price_book_lines",
+        "settings",
+        "calculation",
+        "outputs"
+      ]
+    },
+    "frame": {
+      "w": 540,
+      "h": 260
+    }
+  }
+}

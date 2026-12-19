@@ -9,9 +9,10 @@ export default {
     fields: { name: "text", description: "text", quantity: "number", unit: "text", amount_cents: "money", depth: "number", badge: "text" } } },
   settings: [
     { key: "heading", label: "Heading", kind: "text", default: "", placeholder: "Your project" },
-    { key: "prices", label: "Prices", kind: "select", default: "lines", options: [{ value: "lines", label: "On every line" }, { value: "total", label: "Only the total" }, { value: "none", label: "None" }] },
+    { key: "prices", label: "Prices", kind: "select", default: "lines", options: [{ value: "all", label: "On every line" }, { value: "lines", label: "On every line, except included work" }, { value: "total", label: "Only the total" }, { value: "none", label: "None" }] },
     { key: "show_quantity", label: "Quantities", kind: "toggle", default: true },
     { key: "show_descriptions", label: "Descriptions", kind: "toggle", default: true },
+    { key: "show_package_descriptions", label: "Descriptions of packages", kind: "toggle", default: true, when: { key: "show_descriptions", equals: true }, advanced: true },
     { key: "show_package_lines", label: "Lines inside a package", kind: "toggle", default: true },
     { key: "style", label: "Style", kind: "select", default: "table", options: [{ value: "table", label: "Table" }, { value: "simple", label: "Simple" }, { value: "cards", label: "Cards" }], advanced: true },
     { key: "header_color", label: "Header colour", kind: "color", default: "", when: { key: "style", equals: "table" }, advanced: true },
@@ -67,21 +68,26 @@ export default {
   frame: { w: 540, h: 260 },
   code: `
 const s = settings, items = inputs.items.filter((item) => s.show_package_lines || !(item.depth > 0));
-const each = s.prices === 'lines', cards = s.style === 'cards', table = s.style === 'table';
+const each = s.prices === 'lines' || s.prices === 'all', cards = s.style === 'cards', table = s.style === 'table';
 const total = await pricing.total(inputs.items), doc = await pricing.document();
-const qty = (item) => item.quantity === null || item.quantity === undefined || item.quantity === '' || (Number(item.quantity) === 1 && !item.unit) ? '' : ui.number(item.quantity) + (item.unit ? ' ' + item.unit : '');
+const deep = (item) => Number(item.depth) || 0;
+// A line that holds the lines after it (an option inside a package too).
+const holds = (item) => { const next = items[items.indexOf(item) + 1]; return !!next && deep(next) > deep(item); };
+const qty = (item) => item.quantity === null || item.quantity === undefined || item.quantity === '' || (Number(item.quantity) === 1 && (!item.unit || /^(ea|each|job)$/i.test(item.unit) && holds(item))) ? '' : ui.number(item.quantity) + (item.unit ? ' ' + item.unit : '');
 const row = (item, index) => {
-  const child = item.depth > 0, group = item.variant === 'group', name = item.display_name || item.name || 'Item';
+  const child = deep(item) > 0, group = holds(item), before = items.slice(0, index).reverse().find((other) => deep(other) < deep(item)), name = item.display_name || item.name || 'Item';
   const words = ui.stack([
     item.badge ? ui.text(item.badge, { size: 7.5, weight: 700, color: 'primary', upper: true }) : null,
-    ui.text(name, { size: child ? 9.5 : 10.5, weight: child ? 400 : 650, color: child ? 'muted' : 'text', of: [item, item.display_name ? 'display_name' : 'name'] }),
+    ui.text(name, { size: child ? 9.5 : 10.5, weight: group ? 700 : child ? 400 : 650, color: child && !group ? 'muted' : 'text', of: [item, item.display_name ? 'display_name' : 'name'] }),
     item.variant_summary ? ui.text(item.variant_summary, { size: 9, color: 'muted' }) : null,
-    s.show_descriptions && item.description ? ui.text(item.description, { size: 9, color: 'muted', line_height: 1.45, of: [item, 'description'] }) : null
+    s.show_descriptions && item.description && (!group || s.show_package_descriptions) ? ui.text(item.description, { size: 9, color: 'muted', line_height: 1.45, of: [item, 'description'] }) : null
   ], { grow: true, gap: 2 });
-  const amount = item.show_amount === false ? '' : ui.money(item.amount_cents);
-  const cells = [words, s.show_quantity ? ui.text(qty(item), { width: 74, align: 'right', size: child ? 9.5 : 10, color: 'muted', of: [item, 'quantity', 'qty'] }) : null, each ? ui.text(amount, { width: 92, align: 'right', size: 10.5, weight: group ? 750 : 600, of: [item, 'amount_cents', 'money'] }) : null];
+  // The only option inside a package costs what the package does: its price is said once.
+  const said = child && group && before && before.amount_cents === item.amount_cents, included = item.show_amount === false && s.prices !== 'all';
+  const amount = said ? '' : included ? (group ? '' : 'Included') : ui.money(item.amount_cents);
+  const cells = [words, s.show_quantity ? ui.text(qty(item), { width: 74, align: 'right', size: child ? 9.5 : 10, color: 'muted', of: [item, 'quantity', 'qty'] }) : null, each ? ui.text(amount, { width: 92, align: 'right', size: included ? 9.5 : 10.5, weight: included ? 400 : group ? 750 : 600, color: included ? 'muted' : 'text', ...(said ? {} : { of: [item, 'amount_cents', 'money'] }) }) : null];
   if (cards && !child) return ui.row(cells, { gap: 12, pad: [11, 14], border: true, radius: 8, fill: 'white' });
-  const pad = child ? [3, 10, 3, 24] : table ? [8, 10] : [9, 0];
+  const pad = child ? [group ? 6 : 3, 10, 3, 10 + 14 * deep(item)] : table ? [8, 10] : [9, 0];
   const line = ui.row(cells, { gap: 12, pad, fill: table && s.stripes && index % 2 ? 'soft' : undefined });
   const next = items[index + 1];
   return cards || (next && next.depth > 0) ? line : ui.stack([line, ui.line()], {});

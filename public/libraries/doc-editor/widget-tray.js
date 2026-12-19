@@ -399,8 +399,11 @@
 
     function fieldRows(node, about, fields, redraw) {
       const box = el('div', { class: 'fmde-tray-fields' }), config = configOf(node, about), locked = editor.locked(node);
+      // What the document itself keeps (who signs, whether it must be signed): read from and written to its own record.
+      const record = host.record && fields.some((field) => field.record) ? host.record.read(node) : null;
+      if (record) for (const field of fields) if (field.record && record[field.key] !== undefined) config[field.key] = record[field.key];
       for (const field of fields) {
-        if (!editor.fieldVisible(field, config)) continue;
+        if (!editor.fieldVisible(field, config) || (field.record === 'only' && !record)) continue;
         const value = config[field.key];
         if (typeof value === 'string' && value.indexOf('{{') !== -1 && field.kind !== 'text' && field.kind !== 'textarea' && field.kind !== 'binding') {
           const row = editor.fieldRow(field.label, button(t('tray_set_by_document', 'Set by the document'), 'fa-link', () => { setConfig(node, { [field.key]: field.default === undefined ? null : field.default }); redraw(); }));
@@ -416,7 +419,11 @@
           box.appendChild(el('label', { class: 'fmde-tray-range', style: { marginTop: '0' } }, field.label, out, input));
           continue;
         }
-        const row = editor.renderField(Object.assign({}, field), config, (key, next) => { setConfig(node, { [key]: next }); redraw(); }, locked);
+        const row = editor.renderField(Object.assign({}, field), config, (key, next) => {
+          if (field.record && record) host.record.write(node, { [key]: next });
+          if (field.record !== 'only') setConfig(node, { [key]: next });
+          redraw();
+        }, locked);
         if (!row) continue;
         row.setAttribute('data-tray-field', field.key);
         box.appendChild(row);

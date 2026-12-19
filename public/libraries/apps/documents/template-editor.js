@@ -996,6 +996,28 @@
           s.touch(); s.emit('fields');
           return `params.${key}`;
         },
+        // A signature's own record on the document is what signing goes by, not the widget's settings.
+        record: {
+          keys(node){
+            const config = objectValue(objectValue(node.props).config);
+            const many = Array.isArray(config.output_keys) ? config.output_keys : cleanText(config.output_keys).split(',');
+            const keys = many.map(cleanText).filter(Boolean);
+            return keys.length ? keys : [firstText(config.output, config.output_key, 'sig_customer')];
+          },
+          read(node){
+            const rows = this.keys(node).map((key) => s.outputRows.find((row) => row.key === key)).filter(Boolean);
+            return { required: rows.length > 0 && rows.every((row) => row.required === true), signer: firstText(rows[0]?.extra?.signer, 'customer') };
+          },
+          write(node, values){
+            for (const key of this.keys(node)) {
+              let row = s.outputRows.find((item) => item.key === key);
+              if (!row) { row = { key, type: 'signature', label: '', required: false, extra: {} }; s.outputRows.push(row); }
+              if ('required' in values) row.required = values.required === true;
+              if ('signer' in values) row.extra = { ...objectValue(row.extra), signer: values.signer };
+            }
+            s.touch(); s.emit('fields');
+          }
+        },
         priceBookLines: (asked) => api().widgets.priceBookLines(s.orgId, asked),
         ...(options.agent && s.can('documents.agent') ? { ask: () => options.agent.ask('') } : {}),
         sections(part, { node, about, heading, note }){

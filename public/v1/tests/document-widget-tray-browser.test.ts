@@ -2,7 +2,7 @@
 // the real editor with the real library templates, and custom widgets drawn by the real sandbox behind stub routes.
 // Screenshots go to WIDGET_TRAY_SHOTS when it is set.
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import test, { after } from "node:test";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { FMDocModel } from "../documents/schemas.js";
@@ -17,8 +17,16 @@ const ORIGIN = "http://fm.test";
 const FILES = ["doc-model/firstmate-doc-model.js", "doc-widgets/firstmate-doc-widgets.js", "doc-renderer/firstmate-doc-renderer.js", "doc-markdown/firstmate-markdown.js",
   "doc-editor/firstmate-doc-editor.js", "doc-widgets/widget-previews.js", "doc-editor/sample-previews.js", "doc-editor/widget-tray.js", "visual-editor/firstmate-visual-editor.js", "apps/documents/template-editor.js"];
 const TYPES: Record<string, string> = { css: "text/css", js: "text/javascript", jpg: "image/jpeg", png: "image/png", webp: "image/webp", svg: "image/svg+xml" };
-const definitions = new Map<string, DocumentWidgetDefinition>([["fm.line_items@1", documentWidgetDefinitionSchema.parse(lineItems)], ["fm.payment_schedule@1", documentWidgetDefinitionSchema.parse(paymentSchedule)]]);
-const widgets = [...definitions].map(([ref, definition]) => ({ id: ref.split("@")[0], version: 1, versions: [1], title: definition.title, category: definition.category, icon: definition.icon, description: definition.description, source: "library", custom: true, definition: { ...definition, code: undefined } }));
+const definitions = new Map<string, DocumentWidgetDefinition>();
+for (const file of await readdir(new URL("../config-library/snapshot/document_widget/", import.meta.url))) {
+  const entry = JSON.parse(await readFile(new URL(`../config-library/snapshot/document_widget/${file}`, import.meta.url), "utf8")).data;
+  definitions.set(`fm.${file.replace(/-(\d+)\.json$/, "@$1")}`, documentWidgetDefinitionSchema.parse(entry));
+}
+const shown = (definition: DocumentWidgetDefinition) => ({ ...definition, code: undefined });
+const widgets = [...new Set([...definitions.keys()].map((ref) => ref.split("@")[0]!))].map((id) => {
+  const versions = [...definitions.keys()].filter((ref) => ref.startsWith(`${id}@`)).map((ref) => Number(ref.split("@")[1])).sort((a, b) => a - b), version = versions.at(-1)!, definition = definitions.get(`${id}@${version}`)!;
+  return { id, version, versions, title: definition.title, category: definition.category, icon: definition.icon, description: definition.description, source: "library", custom: true, definition: shown(definition) };
+});
 
 let browser: Browser | null = null;
 after(async () => { await browser?.close(); });
@@ -37,7 +45,7 @@ async function open(definition: unknown, run: (page: Page, shot: (name: string) 
   page.on("console", (message) => { if (/template-editor|doc-editor/.test(message.text())) errors.push(message.text()); });
   await page.exposeFunction("__draw", async (items: any[]) => ({ results: await Promise.all(items.map(async (item) => {
     try { return { key: item.key, ...await previewWidget(definitions.get(item.ref)!, item, item.config || {}, item.inputs || {}) }; } catch (error) { return { key: item.key, error: String(error) }; }
-  })), definitions: {} }));
+  })), definitions: Object.fromEntries(items.filter((item) => definitions.has(item.ref)).map((item) => [item.ref, shown(definitions.get(item.ref)!)])) }));
   await page.route("**/*", async (route) => {
     const { origin, pathname } = new URL(route.request().url());
     if (origin !== ORIGIN) return SHOTS && origin.includes("cdnjs") ? route.continue() : route.abort();
@@ -72,7 +80,7 @@ const texts = (page: Page) => page.evaluate(() => [...document.querySelectorAll(
 const badText = (words: string) => words.match(/\{\{[^}]*\}\}|\b[a-z]+_[a-z_]+\b|double-click|nothing here|not loaded|no data/i)?.[0] || "";
 
 test("the tray opens on an item, changes in place and stays until it is closed", async () => {
-  await open(await libraryTemplate("tpl_instant_roofing_detailed"), async (page, shot) => {
+  await open(await libraryTemplate("tpl_instant_roofing_twopage"), async (page, shot) => {
     assert.equal(await page.locator(".fmde-rail-tab:visible").count(), 0, "there are no tabs");
     assert.equal(await page.locator(".fmde-tray:visible").count(), 0, "and nothing on the right");
     assert.equal(badText(await texts(page)), "");
@@ -101,7 +109,7 @@ test("the tray opens on an item, changes in place and stays until it is closed",
       if (process.env.TRAY_LOG && name === "signature") console.log(await page.locator(".fmde-tray-look-pic").first().innerHTML());
     }
     const title = await trayTitle(page);
-    await page.locator(".fmde-canvas").getByText("Scope & approval").first().click(); await page.waitForTimeout(200);
+    await page.locator(".fmde-canvas").locator(".fmdoc-text:visible").first().click(); await page.waitForTimeout(200);
     assert.equal(await trayTitle(page), title, "words leave it as it is");
     const logo = page.locator(".fmde-canvas .fmdoc-image:visible").first(); await logo.scrollIntoViewIfNeeded(); await logo.click(); await page.waitForTimeout(400);
     console.log("logo", await trayTitle(page)); await shot("6-logo");
@@ -110,6 +118,15 @@ test("the tray opens on an item, changes in place and stays until it is closed",
     await page.locator(".fmde-open-panel-btn").click(); await page.waitForTimeout(400); await shot("7-settings");
     await page.locator("[data-open-program]").click(); await page.waitForTimeout(600); await shot("8-program");
     assert.equal(await page.evaluate(() => (window as any).__server.saves.length), 0, "looking changed nothing");
+    // Signing goes by the document's own record of the signature: the switch shows it and writes it.
+    const back = page.locator(".fmde-full-back:visible"); if (await back.count()) await back.first().click();
+    const sign = page.locator(".fmde-canvas").getByText("Customer approval", { exact: false }).first(); await sign.scrollIntoViewIfNeeded(); await sign.click(); await page.waitForTimeout(400);
+    const must = page.locator('.fmde-tray:visible [data-tray-field="required"] .fmde-toggle');
+    const key = await page.evaluate(() => Object.entries((window as any).__server.definition.outputs).find(([, def]: any) => def.type === "signature")![0]);
+    const recorded = () => page.evaluate((name) => (window as any).__server.definition.outputs[name].required === true, key);
+    assert.equal(await must.getAttribute("aria-pressed"), String(await recorded()));
+    const was = await recorded(); await must.click(); await page.waitForTimeout(2500);
+    assert.equal(await recorded(), !was, "the document's record changed");
   });
 });
 
@@ -155,4 +172,46 @@ test("every library template shows a whole document: no empty box, no code and n
     assert.equal(await page.evaluate(() => (window as any).__server.saves.length), 0);
   });
   assert.deepEqual(problems, []);
+});
+
+test("a heading that keeps what follows is never left alone at the foot of a page", async () => {
+  const line = (id: string, text: string, props = {}) => ({ id, type: "text", anchor: "flow", frame: { x: 0, y: 0, w: 0, h: "auto", rotation: 0, z: 0, layout: "flow" }, style: {}, props: { blocks: [{ type: "paragraph", runs: [{ text }] }], ...props } });
+  const base = await libraryTemplate("tpl_instant_roofing_onepage");
+  let pushed = 0;
+  for (let filler = 40; filler < 56; filler += 1) {
+    const definition = structuredClone(base), page = definition.pages[0], body = page.children.find((node: any) => node.props?.page_region === "body");
+    body.children = [...Array.from({ length: filler }, (_, at) => line(`nd_fill_${at}`, `Line ${at}`)), line("nd_head", "The heading", { keep_next: true }), line("nd_after", "What it heads")];
+    definition.pages = [page];
+    await open(definition, async (view) => {
+      const [head, after, last] = await view.evaluate(() => ["nd_head", "nd_after", "nd_fill_21"].map((id) => { const el = document.querySelector(`.fmde-canvas [data-node-id="${id}"]`)!; return [...document.querySelectorAll(".fmde-canvas .fmdoc-page")].indexOf(el.closest(".fmdoc-page")!); }));
+      assert.equal(head, after, `${filler} lines before it`); if (head! > last!) pushed += 1;
+    });
+  }
+  assert.ok(pushed > 0 && pushed < 16, `the page ends somewhere in this range (${pushed})`);
+});
+
+test("what stands in for something missing is not shown beside it, and stays in the template", async () => {
+  const definition = await libraryTemplate("tpl_instant_roofing_options"), standIn = "!not_empty(org.logo_url)";
+  const count = (value: unknown) => JSON.stringify(value).split(standIn).length - 1;
+  assert.ok(count(definition) > 0);
+  await open(definition, async (page) => {
+    const ids = await page.evaluate((when) => { const out: string[] = []; const walk = (node: any) => { if (node?.bind?.if === when) out.push(node.id); (node?.children || []).forEach(walk); }; (window as any).__server.definition.pages.forEach(walk); return out; }, standIn);
+    for (const id of ids) assert.equal(await page.locator(`.fmde-canvas [data-node-id="${id}"]:visible`).count(), 0, id);
+    const plain = await page.evaluate(() => { const out: string[] = []; const walk = (node: any) => { const runs = node?.props?.blocks?.[0]?.runs; if (node?.type === "text" && !node.bind && runs?.length === 1 && !runs[0].bind && /^[A-Za-z ]{8,}$/.test(runs[0].text || "")) out.push(runs[0].text); (node?.children || []).forEach(walk); }; (window as any).__server.definition.pages.forEach(walk); return out; });
+    const words = page.locator(".fmde-canvas").getByText(plain[0]!, { exact: true }).first(); await words.scrollIntoViewIfNeeded(); await words.click(); await page.keyboard.press("End"); await page.keyboard.type(" today");
+    await page.waitForFunction(() => / today/.test(JSON.stringify((window as any).__server.definition)), undefined, { timeout: 15000 });
+    const saved = await page.evaluate(() => (window as any).__server.definition);
+    const typed = JSON.stringify(saved).match(/\{"text":"Your project proposal[^}]*\}?/)![0];
+    assert.match(typed, /^\{"text":"Your project proposal today"/, "typed at once after the click, it is one run"); assert.doesNotMatch(typed, /color|transparent/);
+    assert.match(JSON.stringify(saved), / today/); assert.equal(count(saved), count(definition), "still in the template");
+  });
+});
+
+test("a colour picked in the middle of words colours what is typed next and nothing else", async () => {
+  await open(await libraryTemplate("tpl_instant_roofing_options"), async (page) => {
+    const words = page.locator(".fmde-canvas").getByText("Your project proposal", { exact: true }).first(); await words.click(); await page.keyboard.press("End"); await page.waitForTimeout(200);
+    await page.evaluate(() => document.execCommand("foreColor", false, "#ff0000")); await page.keyboard.insertText("x"); await page.waitForTimeout(100);
+    const colors = await page.evaluate(() => { const block = document.activeElement!.querySelector(".fmdoc-block")!, out: string[] = []; const walk = document.createTreeWalker(block, NodeFilter.SHOW_TEXT); while (walk.nextNode()) out.push(getComputedStyle(walk.currentNode.parentElement!).color); return out; });
+    assert.ok(colors.every((color) => !/, 0\)$/.test(color)), colors.join(" | "));
+  });
 });
