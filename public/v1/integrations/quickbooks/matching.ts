@@ -33,7 +33,7 @@ function quickbooksCustomers(org: string, account: Obj, fresh = false) {
 const forgetCustomers = (org: string, account: Obj) => customerCache.delete(`${org}:${text(account.id)}`);
 
 type Side = { id: string; name: string; email: string; phone: string };
-export type CustomerRow = { quickbooks: (Side & { balance: number; url: string }) | null; contact: Side | null; state: "matched" | "suggested" | "quickbooks_only" | "here_only"; reason: string; error: string };
+export type CustomerRow = { quickbooks: (Side & { balance: number; url: string }) | null; contact: Side | null; state: "matched" | "suggested" | "quickbooks_only" | "here_only"; reason: string; error: string; canUnmatch: boolean };
 
 async function customerRows(org: string, account: Obj, fresh = false): Promise<CustomerRow[]> {
   const acct = text(account.id);
@@ -72,7 +72,7 @@ async function customerRows(org: string, account: Obj, fresh = false): Promise<C
       quickbooks: { id, name: text(customer.DisplayName), email, phone: text(object(customer.PrimaryPhone).FreeFormNumber), balance: Number(customer.Balance || 0), url: quickbooksUrl(account, "customer", id) },
       // A customer sent for a name on an invoice has no contact of its own; it is still ours.
       contact: match ? side(match) : link ? { id: "", name: text(customer.DisplayName), email, phone: "" } : null,
-      state: link ? "matched" : match ? "suggested" : "quickbooks_only", reason, error: "",
+      state: link ? "matched" : match ? "suggested" : "quickbooks_only", reason, error: "", canUnmatch: !!match && link?.state === "matched",
     });
   }
   for (const c of contacts) {
@@ -80,7 +80,7 @@ async function customerRows(org: string, account: Obj, fresh = false): Promise<C
     // Linked to a customer QuickBooks no longer lists (made inactive there): still matched.
     if (shown.has(id)) continue;
     rows.push({ quickbooks: link?.qbId ? { id: text(link.qbId), name: text(link.label) || text(c.name), email: "", phone: "", balance: 0, url: quickbooksUrl(account, "customer", link.qbId) } : null, contact: side(c),
-      state: link?.qbId ? "matched" : "here_only", reason: "", error: link?.state === "failed" ? text(link.error) : "" });
+      state: link?.qbId ? "matched" : "here_only", reason: "", error: link?.state === "failed" ? text(link.error) : "", canUnmatch: !!link?.qbId && link.state === "matched" });
   }
   return rows;
 }

@@ -676,6 +676,9 @@
       const ids = () => linked() && window.FirstMateQuickBooks ? ["records", "customers", "settings"] : ["settings"];
       const first = () => linked() && account.enabled ? ids()[0] : "settings";
       const LABELS = { records: "Sync", customers: "Customers", settings: "Settings" };
+      // Sync opens on what is in QuickBooks, or on everything while nothing is.
+      const sent = () => Object.values(account?.counts || {}).some((c) => Number(c?.synced || 0) + Number(c?.matched || 0) > 0);
+      const opens = (id) => id === "records" && sent() ? { state: "connected" } : {};
       const open = {};
       let showTab = () => {}, tabsChanged = () => {};
       const changed = (id) => { for (const [other, view] of Object.entries(open)) if (other !== id) view?.refresh?.(); };
@@ -688,7 +691,7 @@
         let current = "", view = null;
         const draw = () => { box.querySelector("[data-tabs]").innerHTML = ids().length < 2 ? "" : ids().map((id) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === current}">${LABELS[id]}</button>`).join(""); };
         box.innerHTML = '<div class="ic-qbtabs" role="tablist" aria-label="QuickBooks" data-tabs></div><div data-view></div>';
-        showTab = (id, filters = {}) => { view?.destroy?.(); delete open[current]; current = id; draw(); const host = document.createElement("div"); box.querySelector("[data-view]").replaceChildren(host); view = open[id] = mountView(id, host, filters); };
+        showTab = (id, filters = opens(id)) => { view?.destroy?.(); delete open[current]; current = id; draw(); const host = document.createElement("div"); box.querySelector("[data-view]").replaceChildren(host); view = open[id] = mountView(id, host, filters); };
         tabsChanged = draw;
         box.addEventListener("click", (e) => { const tab = e.target.closest("[data-tab]"); if (tab && tab.dataset.tab !== current) showTab(tab.dataset.tab); });
         showTab(first());
@@ -706,7 +709,7 @@
       const widget = (id) => ({ label: LABELS[id], size: "normal", mount(host, ctx) {
         host.replaceChildren(); const box = document.createElement("div"); host.append(box);
         let last = ctx?.render || null;
-        const config = wanted[id] || filtersOf(last) || {}; delete wanted[id];
+        const config = wanted[id] || filtersOf(last) || opens(id); delete wanted[id];
         const view = open[id] = mountView(id, box, config);
         return {
           refresh(render) {
@@ -1566,7 +1569,7 @@
     const response=await fetch(`/v1/integrations/organizations/${enc(orgId)}/quickbooks${path}`,{method,credentials:"same-origin",headers:{...(body!==undefined?{"Content-Type":"application/json"}:{}),...(method!=="GET"?{"X-CSRF-Token":csrfToken()}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
     const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.message||"Could not complete this request.");return result;
   }
-  const QUICKBOOKS_WIDGETS="/libraries/platform-widgets/quickbooks-widgets.js?v=20261219-connect9";
+  const QUICKBOOKS_WIDGETS="/libraries/platform-widgets/quickbooks-widgets.js?v=20261219-connect10";
   // The widget quickbooks.settings. `onShow(tab,filters)` opens its neighbours where it stands beside them (the records that
   // need attention, the customers); `onAccount(account)` says the connection changed.
   function mountQuickBooks(host,{orgId,onShow=null,onAccount=()=>{}}){
