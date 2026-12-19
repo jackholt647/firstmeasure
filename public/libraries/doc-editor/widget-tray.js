@@ -437,6 +437,7 @@
         data = picked ? Object.assign({}, obj(picked.data), picked.output ? { sample_output: picked.output } : {}) : null;
         only.props.config = Object.assign({}, only.props.config, picked ? picked.config : {});
       }
+      if (fit) await null; // in the tray by now: as small as its tile
       if (!target.isConnected && !target.parentNode) return;
       // As wide as it stands in the document, so a small box is a readable picture too.
       const placed = dom.stage.querySelector(`[data-node-id="${node.id}"]`);
@@ -449,7 +450,7 @@
       tiny.styles = state.doc.styles; tiny.pages = [page];
       const stage = el('div', {});
       target.textContent = ''; target.appendChild(stage);
-      if (fit) scale = 138 / ((width + 28) * 96 / 72);
+      if (fit) scale = (target.clientWidth || 138) / ((width + 28) * 96 / 72);
       try { editor.draw(stage, { document: tiny, widgetData: { [only.id]: data }, scale }); } catch (error) { target.textContent = ''; }
       return stage;
     }
@@ -663,7 +664,7 @@
       for (const name of arr(obj(about.full).sections)) {
         if (name === 'data') {
           const parts = Object.entries(about.inputs).map(([key, input]) => {
-            const value = obj(sample.inputs)[key], rows = arr(value), source = obj(obj(node.props).inputs)[key] || input.source;
+            const value = obj(sample.inputs)[key], rows = input.type === 'rows' ? samples.sampleRows(node, def, sample, key) : [], source = obj(obj(node.props).inputs)[key] || input.source;
             const fields = Object.keys(obj(input.fields)).filter((field) => rows.some((row) => row && row[field] !== undefined && row[field] !== '' && row[field] !== 0));
             const columns = fields.map((field) => ({ key: field, label: columnWords(field), type: input.fields[field], num: /money|number/.test(input.fields[field]) }));
             return el('div', { class: 'fmde-full-source' }, explained(editor.fieldRow(input.label, sourcePicker(node, key, input, redraw)), `${sourceWords(source)} ${input.description || ''}`),

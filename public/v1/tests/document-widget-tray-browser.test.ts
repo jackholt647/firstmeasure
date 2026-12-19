@@ -185,6 +185,9 @@ test("a library widget: samples, looks and the full view", async () => {
     if (await open.count()) { await open.click(); await page.waitForTimeout(1200); await shot("w5-full");
       assert.equal(await page.locator(".fmde-full ol, .fmde-full p:visible").count(), 0, "no paragraphs in the full view");
       // A rule is changed in the price book: what that means is said first, and the new result shows on the way back.
+      // The rows listed are the ones drawn, however many were asked for.
+      const asked = Number(await page.locator(".fmde-full input[type=range]").first().inputValue()), listed = await page.locator(".fmde-full-source tbody tr").count();
+      assert.equal(listed, Math.min(asked, 8)); if (asked > 8) assert.ok(await page.getByText(`and ${asked - 8} more`).isVisible());
       // However little room the column has, a rule reads as words, never one letter under another.
       await page.setViewportSize({ width: 900, height: 900 }); await page.waitForTimeout(500);
       assert.ok(await page.locator(".fmde-full-rule > span").first().evaluate((el) => el.getBoundingClientRect().width >= 60), "the rule keeps its words whole");
