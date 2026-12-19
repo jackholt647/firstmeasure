@@ -6,7 +6,7 @@ import { registerDocumentTagRoutes } from "./tag-catalog.js";
 import type { FastifyPluginAsync, FastifyReply } from "fastify";
 import { ZodError } from "zod";
 
-import { PlatformError, badRequest, forbidden } from "../platform/errors.js";
+import { PlatformError, badRequest, forbidden, notFound } from "../platform/errors.js";
 import { requirePlatformAuth } from "../platform/auth.js";
 import type { JsonObject } from "../platform/storage.js";
 import {
@@ -369,7 +369,8 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     await requirePlatformAuth(request, { orgId, permission: "view_projects", allowScopedPermission: true });
     await ensureDefaultDocumentAssets(orgId);
     const query = asObject(request.query);
-    const themes = await themesWithCurrentDefinitions(orgId, await listDocumentThemes(orgId, { status: cleanText(query.status) || undefined }));
+    const { themesWithThumbnails } = await import("./theme-thumbnails.js");
+    const themes = await themesWithThumbnails(orgId, await themesWithCurrentDefinitions(orgId, await listDocumentThemes(orgId, { status: cleanText(query.status) || undefined })));
     return { ok: true, themes, count: themes.length };
   });
 
@@ -396,6 +397,20 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     const { draft, ...row } = theme;
     const draftDefinition = asObject(asObject(draft).definition);
     return { ok: true, theme: { ...row, definition: version ? asObject(version).definition : null, has_draft: Object.keys(draftDefinition).length > 0, draft_definition: Object.keys(draftDefinition).length ? draftDefinition : null } };
+  });
+
+  // The theme's picture (documents/theme-thumbnails.ts), drawn now when it is missing or out of date. Asked for by the
+  // key the theme list gave (?v=), it never changes, so the browser keeps it.
+  app.get("/organizations/:orgId/themes/:themeId/thumbnail", async (request, reply) => {
+    const orgId = getParam(request.params, "orgId");
+    await requirePlatformAuth(request, { orgId, permission: "view_projects", allowScopedPermission: true });
+    const { readThemeThumbnail } = await import("./theme-thumbnails.js");
+    const { picture, current } = await readThemeThumbnail(orgId, getParam(request.params, "themeId"));
+    if (!picture) throw notFound("document_theme_thumbnail_not_found", "There is no picture of this theme yet.");
+    const keep = current && cleanText(asObject(request.query).v) === picture.key;
+    reply.header("Cache-Control", keep ? "private, max-age=31536000, immutable" : "private, no-store");
+    reply.header("X-Content-Type-Options", "nosniff");
+    return reply.type(picture.content_type).send(picture.bytes);
   });
 
   // The theme being edited (documents/theme-drafts.ts): the draft, else the published definition, and saving,
