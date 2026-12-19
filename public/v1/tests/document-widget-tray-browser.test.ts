@@ -185,6 +185,10 @@ test("a library widget: samples, looks and the full view", async () => {
     if (await open.count()) { await open.click(); await page.waitForTimeout(1200); await shot("w5-full");
       assert.equal(await page.locator(".fmde-full ol, .fmde-full p:visible").count(), 0, "no paragraphs in the full view");
       // A rule is changed in the price book: what that means is said first, and the new result shows on the way back.
+      // However little room the column has, a rule reads as words, never one letter under another.
+      await page.setViewportSize({ width: 900, height: 900 }); await page.waitForTimeout(500);
+      assert.ok(await page.locator(".fmde-full-rule > span").first().evaluate((el) => el.getBoundingClientRect().width >= 60), "the rule keeps its words whole");
+      await page.setViewportSize({ width: 1280, height: 900 }); await page.waitForTimeout(500);
       await page.locator("[data-rule-item]").click();
       assert.match(await page.locator(".fmde-full-rule").innerText(), /every proposal and materials list/);
       await shot("w5-rule"); assert.equal(await page.evaluate(() => !!(window as any).__opened), false, "not opened yet");
