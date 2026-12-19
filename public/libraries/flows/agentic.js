@@ -40,7 +40,9 @@
  *       the pop sound still plays) and the opener's widget the opening shows with them, in the window's first frame when
  *       the flow is known in this page (an earlier open, or preload()); the conversation then loads under them. Later
  *       replies as usual. Any opener may pass it for any flow
- *     onError?(error)        // the flow or its conversation could not be opened (the opener may draw its own fallback)
+ *     compact?: true,        // a window (no container) on a desktop: centred and smaller (at most 1240 by 820), opening in a
+      blink rather than the full-screen grow; a phone is full screen as always (the schedule's social post creator)
+    onError?(error)        // the flow or its conversation could not be opened (the opener may draw its own fallback)
  *   }) -> { show(widgetId), refresh(widgetId?), refreshTabs(), close(), restart(), setChatHidden(hidden), chatHidden, current,
  *     assistant, flow, flowId, element }
  *   FirstMateAgenticFlow.preload(orgId, flowId) -> Promise   // reads the flow once, so a fast open draws at once
@@ -109,7 +111,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticFlow?.version) return;
-  const VERSION = '20261218-gp676d';
+  const VERSION = '20261219-sch2';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -266,6 +268,9 @@
       .fmaf{position:relative;flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;background:#fff;color:#1d2939;font-size:13px;overflow:hidden}
       .fmaf-overlay>.fmaf{border-radius:16px;box-shadow:0 40px 120px rgba(15,23,42,.32);transform:translateY(10px) scale(.98);transition:transform .32s cubic-bezier(.2,.8,.25,1)}
       .fmaf-overlay.is-open>.fmaf{transform:none}
+      .fmaf-overlay.is-compact{padding:32px;align-items:center;justify-content:center;transition-duration:.12s}
+      .fmaf-overlay.is-compact>.fmaf{flex:0 1 1240px;height:min(820px,100%);transform:translateY(4px);transition-duration:.14s}
+      .fmaf-overlay.is-compact.is-open>.fmaf{transform:none}
       .fmaf.is-host{width:100%;height:100%;box-sizing:border-box}
       .fmaf.is-headless>.fmaf-head{display:none}
       .fmaf-head{display:flex;align-items:center;gap:12px;padding:20px 24px 8px 32px;flex:none;min-width:0}
@@ -551,7 +556,7 @@
     let overlay = null, overlayModal = null;
     if (modal) {
       overlay = document.createElement('div');
-      overlay.className = 'fmaf-overlay';
+      overlay.className = `fmaf-overlay${options.compact === true && !phone ? ' is-compact' : ''}`;
       overlay.append(frame);
       document.body.appendChild(overlay);
       // On the page's modal stack (GP-580): above whatever is open, and whatever it opens (a top-up) goes above it.

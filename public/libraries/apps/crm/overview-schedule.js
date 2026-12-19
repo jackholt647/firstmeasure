@@ -25,13 +25,15 @@
   // The automation marks' topic icons (libraries/automation-marks/marks.js), used when that library is not loaded.
   const MARK_ICONS = { text: 'fa-comment-sms', email: 'fa-envelope', call: 'fa-phone', task: 'fa-list-check', notify: 'fa-bell', document: 'fa-file-lines', payment: 'fa-credit-card', move: 'fa-diagram-next', feedback: 'fa-star', post: 'fa-bullhorn', other: 'fa-gear' };
   const T = (key, fallback) => (L) => L(key, fallback);
+  // The networks a post can go to, with their marks (libraries/service-icons), in the post creator's order.
+  const NETWORKS = [['facebook', 'Facebook', 'facebook.svg'], ['instagram', 'Instagram', 'instagram.svg'], ['tiktok', 'TikTok', 'tiktok.svg'], ['google', 'Business Profile', 'google_my_business.png'], ['youtube', 'YouTube', 'youtube.png'], ['linkedin', 'LinkedIn', 'linkedin.svg'], ['threads', 'Threads', 'threads.svg'], ['x', 'X', 'x.svg']];
+  const networkName = (key) => NETWORKS.find(([id]) => id === String(key).toLowerCase())?.[1] || String(key);
 
   // The styles live in this file, so they are always the version of the code that draws them.
   const STYLES = `
 .crm-sch{display:flex;flex-direction:column;gap:8px;min-width:0;container:crm-sch/inline-size}
 .crm-sch-loading{margin:12px 0;text-align:center;color:var(--crm-muted,#667085);font-size:13px}
 .crm-sch-off{flex:none;padding:1px 6px;border-radius:99px;background:var(--fm-surface-muted,#f2f4f7);color:var(--crm-muted,#667085);font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.03em}
-.crm-sch-hint{margin:0;color:var(--crm-muted,#667085);font-size:12px}
 .crm-sch-link{border:0;background:none;padding:0;font:inherit;font-weight:800;color:var(--primary-readable,#d93025);cursor:pointer}
 .crm-sch-link:hover,.crm-sch-link:focus-visible{text-decoration:underline;outline:none}
 
@@ -81,8 +83,8 @@
 .crm-sch-ghost{position:fixed;z-index:2147483300;pointer-events:none;width:150px;box-shadow:0 8px 24px rgba(16,24,40,.18);transform:rotate(-2deg)}
 .crm-sch-more{align-self:flex-start;border:0;background:none;padding:0 6px;font:inherit;font-size:11px;font-weight:800;color:var(--crm-muted,#667085);cursor:pointer}
 .crm-sch-more:hover,.crm-sch-more:focus-visible{color:var(--primary-readable,#d93025);outline:none}
-.crm-sch-daylist{display:flex;flex-direction:column;gap:4px}
-.crm-sch-daylist h4{margin:0 0 2px;font-size:12px;font-weight:800;color:var(--fm-text,#101828)}
+.crm-sch-daylist{display:flex;flex-direction:column;gap:4px;padding:12px 14px 14px}
+.crm-sch-daylist .crm-sch-chip{height:30px;font-size:12.5px}
 .crm-sch-error-line{display:flex;align-items:center;gap:8px;margin:0;color:#b42318;font-size:12px;font-weight:700}
 
 /* Agenda */
@@ -100,37 +102,128 @@
 .crm-sch-row.is-light .crm-sch-row-text b{font-weight:600;color:var(--crm-muted,#667085)}
 .crm-sch-row-text small{font-size:11.5px;color:var(--crm-muted,#667085);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
-/* The card and the placement (drawn in a list-actions popover) */
-.crm-sch-form{container:crm-sch-form/inline-size}
-.crm-sch-card,.crm-sch-form{display:flex;flex-direction:column;gap:8px;font-size:12.5px;color:var(--crm-soft,#344054)}
-.crm-sch-card-head{display:flex;align-items:center;gap:8px;padding-right:22px}
-.crm-sch-card-head>i{color:var(--c,var(--primary-readable,#d93025))}
-.crm-sch-card-head b{flex:1;min-width:0;font-size:13.5px;color:var(--fm-text,#101828)}
-.crm-sch-card p{margin:0}
-.crm-sch-card-when{font-weight:800;color:var(--fm-text,#101828)}
-.crm-sch-card-detail{padding:6px 8px;border-radius:8px;background:var(--fm-surface-muted,#f2f4f7);white-space:pre-wrap;overflow-wrap:anywhere;max-height:96px;overflow:auto}
-.crm-sch-card-dim{color:var(--crm-muted,#667085);font-size:12px}
-.crm-sch-card-foot,.crm-sch-form-foot{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;padding-top:8px;border-top:1px solid var(--crm-line,#eaecf0)}
-.crm-sch-danger,.crm-sch-danger:hover{color:#b42318}
-.crm-sch-card-foot .fla-btn i,.crm-sch-form-foot .fla-btn i{margin-right:5px}
-.crm-sch-form h4{display:flex;align-items:center;gap:8px;margin:0;padding-right:22px;font-size:13.5px;color:var(--fm-text,#101828)}
-.crm-sch-form h4 i{color:var(--c,var(--primary-readable,#d93025))}
-.crm-sch-form h4 small{margin-left:auto;font-weight:700;color:var(--crm-muted,#667085)}
-.crm-sch-actions{display:flex;flex-direction:column;gap:4px}
-.crm-sch-layer{margin:4px 0 0;font-size:10.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--crm-muted,#667085)}
-.crm-sch-action{--c:var(--primary-readable,#d93025);display:flex;align-items:center;gap:10px;width:100%;min-height:38px;padding:6px 10px;border:1px solid var(--crm-line,#eaecf0);border-radius:9px;background:var(--fm-surface,#fff);font:inherit;font-weight:700;text-align:left;cursor:pointer;color:var(--fm-text,#101828)}
-.crm-sch-action i{width:26px;height:26px;display:grid;place-items:center;border-radius:7px;background:color-mix(in srgb,var(--c) 14%,var(--fm-surface,#fff));color:var(--c)}
-.crm-sch-action small{display:block;font-weight:600;color:var(--crm-muted,#667085);font-size:11.5px}
+/* The card on an item and the "What should happen?" menu (list-actions popovers with their own header row) */
+.fla-pop.crm-sch-pop>.fla-pop-body{padding:0}
+.crm-sch-pophead{display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 8px 8px 16px;border-bottom:1px solid var(--crm-line,#eaecf0)}
+.crm-sch-pophead>i{flex:none;width:32px;height:32px;display:grid;place-items:center;border-radius:9px;background:color-mix(in srgb,var(--c,var(--primary-readable,#d93025)) 13%,var(--fm-surface,#fff));color:var(--c,var(--primary-readable,#d93025));font-size:14px}
+.crm-sch-pophead-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.crm-sch-pophead b{font-size:14.5px;font-weight:750;line-height:1.25;color:var(--fm-text,#101828);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crm-sch-pophead small{font-size:12.5px;font-weight:600;color:var(--crm-muted,#667085);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crm-sch-x{flex:none;width:34px;height:34px;display:grid;place-items:center;padding:0;border:0;border-radius:9px;background:none;color:var(--crm-muted,#667085);font-size:15px;cursor:pointer}
+.crm-sch-x:hover,.crm-sch-x:focus-visible{background:var(--crm-hover,#f2f4f7);color:var(--fm-text,#101828);outline:none}
+
+.crm-sch-menu{display:flex;flex-direction:column;padding:6px 8px 10px}
+.crm-sch-layer{margin:10px 8px 4px;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--crm-faint,#98a2b3)}
+.crm-sch-action{--c:var(--primary-readable,#d93025);display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:8px 10px;border:0;border-radius:10px;background:none;font:inherit;font-size:14px;font-weight:650;text-align:left;cursor:pointer;color:var(--fm-text,#101828)}
+.crm-sch-action>i:first-child{flex:none;width:32px;height:32px;display:grid;place-items:center;border-radius:9px;background:color-mix(in srgb,var(--c) 13%,var(--fm-surface,#fff));color:var(--c);font-size:14px;line-height:1}
+.crm-sch-action>span{flex:1;min-width:0}
+.crm-sch-action>.crm-sch-go{flex:none;color:var(--crm-faint,#98a2b3);font-size:11px;opacity:0;transition:opacity .12s}
 .crm-sch-action:hover,.crm-sch-action:focus-visible{background:var(--crm-hover,#f2f4f7);outline:none}
+.crm-sch-action:hover>.crm-sch-go,.crm-sch-action:focus-visible>.crm-sch-go{opacity:1}
 .crm-sch-action:disabled{opacity:.5;cursor:not-allowed}
-.crm-sch-field{display:flex;flex-direction:column;gap:3px;min-width:0}
-.crm-sch-field>span{font-size:11.5px;font-weight:800;color:var(--crm-muted,#667085)}
-.crm-sch-field input,.crm-sch-field select,.crm-sch-field textarea{box-sizing:border-box;width:100%;min-height:34px;padding:6px 9px;border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:8px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:13px}
-.crm-sch-field textarea{resize:vertical;min-height:72px}
-.crm-sch-field input:focus,.crm-sch-field select:focus,.crm-sch-field textarea:focus{outline:none;border-color:var(--primary-readable,#d93025);box-shadow:0 0 0 3px color-mix(in srgb,var(--primary-readable,#d93025) 14%,transparent)}
-.crm-sch-when{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr);gap:8px}
-.crm-sch-note{margin:0;color:var(--crm-muted,#667085);font-size:11.5px;line-height:1.4}
-.crm-sch-error{margin:0;color:#b42318;font-size:12px;font-weight:700}
+
+.crm-sch-card{display:flex;flex-direction:column;font-size:13px;color:var(--crm-soft,#344054)}
+.crm-sch-card-body{display:flex;flex-direction:column;gap:10px;padding:14px 16px}
+.crm-sch-card p{margin:0}
+.crm-sch-facts{display:grid;grid-template-columns:18px minmax(0,1fr);gap:8px 10px;align-items:baseline;margin:0}
+.crm-sch-facts>i{color:var(--crm-faint,#98a2b3);font-size:12px;text-align:center}
+.crm-sch-facts>span{min-width:0;overflow-wrap:anywhere}
+.crm-sch-card-detail{padding:10px 12px;border-radius:10px;background:var(--fm-surface-muted,#f2f4f7);color:var(--fm-text,#101828);white-space:pre-wrap;overflow-wrap:anywhere;max-height:140px;overflow:auto;line-height:1.45}
+.crm-sch-card-dim{color:var(--crm-muted,#667085);font-size:12.5px}
+.crm-sch-card-foot{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;padding:10px 16px 14px;border-top:1px solid var(--crm-line,#eaecf0)}
+.crm-sch-card-foot .crm-sch-btn:first-child{margin-right:auto}
+.crm-sch-danger,.crm-sch-danger:hover{color:#b42318}
+.crm-sch-error{margin:0;color:#b42318;font-size:12.5px;font-weight:700}
+.crm-sch-error[hidden]{display:none}
+
+/* Buttons (the widget's own, so a dialog never depends on another library's styles being on the page) */
+.crm-sch-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:36px;padding:0 14px;border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:10px;background:var(--fm-surface,#fff);color:var(--crm-soft,#344054);font:inherit;font-size:13.5px;font-weight:700;white-space:nowrap;cursor:pointer}
+.crm-sch-btn:hover{background:var(--crm-hover,#f2f4f7)}
+.crm-sch-btn:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--primary-readable,#d93025) 22%,transparent)}
+.crm-sch-btn:disabled{opacity:.55;cursor:default}
+.crm-sch-btn.is-primary{border-color:transparent;background:var(--primary,#d93025);color:var(--on-primary,#fff)}
+.crm-sch-btn.is-primary:hover{filter:brightness(.94);background:var(--primary,#d93025)}
+.crm-sch-btn.is-quiet{border-color:transparent;background:none}
+.crm-sch-btn.is-quiet:hover{background:var(--crm-hover,#f2f4f7)}
+.crm-sch-btn.is-small{height:32px;padding:0 11px;font-size:12.5px;border-radius:9px}
+
+/* The composer: a dialog over the page (fast: it is there in the first frame) */
+.crm-sch-dlg-back{position:fixed;inset:0;z-index:2147483420;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;background:rgba(15,23,42,.38);opacity:0;transition:opacity .12s ease-out}
+.crm-sch-dlg-back.is-open{opacity:1}
+.crm-sch-dlg{--c:var(--primary-readable,#d93025);position:relative;display:flex;flex-direction:column;width:min(620px,100%);max-height:min(860px,100%);box-sizing:border-box;border-radius:16px;background:var(--fm-surface,#fff);box-shadow:0 32px 90px rgba(15,23,42,.28),0 2px 8px rgba(15,23,42,.08);color:var(--crm-soft,#344054);font-size:13.5px;transform:translateY(6px) scale(.99);transition:transform .14s ease-out;container:crm-sch-dlg/inline-size}
+.crm-sch-dlg-back.is-open>.crm-sch-dlg{transform:none}
+.crm-sch-dlg.is-wide{width:min(720px,100%)}
+.crm-sch-dlg *{box-sizing:border-box}
+.crm-sch-dlg [hidden]{display:none!important}
+.crm-sch-dlg-head{display:flex;align-items:center;gap:12px;padding:18px 16px 16px 24px;border-bottom:1px solid var(--crm-line,#eaecf0)}
+.crm-sch-dlg-head>i{flex:none;width:40px;height:40px;display:grid;place-items:center;border-radius:11px;background:color-mix(in srgb,var(--c) 13%,var(--fm-surface,#fff));color:var(--c);font-size:16px}
+.crm-sch-dlg-head .crm-sch-pophead-text b{font-size:17px}
+.crm-sch-dlg-head .crm-sch-pophead-text small{font-size:13px}
+.crm-sch-dlg-body{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:20px;padding:20px 24px 22px}
+.crm-sch-dlg-foot{display:flex;align-items:center;gap:10px;padding:14px 16px 14px 24px;border-top:1px solid var(--crm-line,#eaecf0)}
+.crm-sch-dlg-foot .crm-sch-sum{flex:1;min-width:0;display:flex;align-items:center;gap:8px;color:var(--crm-muted,#667085);font-size:13px;font-weight:600}
+.crm-sch-dlg-foot .crm-sch-sum i{color:var(--crm-faint,#98a2b3)}
+.crm-sch-dlg-foot .crm-sch-sum span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.crm-sch-field{display:flex;flex-direction:column;gap:7px;min-width:0;margin:0;padding:0;border:0}
+.crm-sch-field>span,.crm-sch-field>legend{padding:0;font-size:13px;font-weight:700;color:var(--fm-text,#101828)}
+.crm-sch-field>span small,.crm-sch-field>legend small{font-weight:600;color:var(--crm-muted,#667085)}
+.crm-sch-input,.crm-sch-dlg select,.crm-sch-dlg textarea{width:100%;min-height:42px;padding:9px 12px;border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:10px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:14px;line-height:1.45}
+.crm-sch-dlg select{appearance:none;padding-right:34px;background-image:linear-gradient(45deg,transparent 50%,#667085 50%),linear-gradient(135deg,#667085 50%,transparent 50%);background-position:calc(100% - 17px) 18px,calc(100% - 12px) 18px;background-size:5px 5px;background-repeat:no-repeat;cursor:pointer}
+.crm-sch-dlg textarea{display:block;resize:vertical;min-height:120px}
+.crm-sch-dlg textarea.is-long{min-height:220px}
+.crm-sch-input:focus,.crm-sch-dlg select:focus,.crm-sch-dlg textarea:focus{outline:none;border-color:var(--primary-readable,#d93025);box-shadow:0 0 0 3px color-mix(in srgb,var(--primary-readable,#d93025) 14%,transparent)}
+.crm-sch-input:disabled{background:var(--fm-surface-muted,#f2f4f7);color:var(--crm-muted,#667085);cursor:not-allowed}
+
+/* A message box with its tools under it (merge fields, length) */
+.crm-sch-msg{border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:12px;background:var(--fm-surface,#fff);overflow:hidden}
+.crm-sch-msg:focus-within{border-color:var(--primary-readable,#d93025);box-shadow:0 0 0 3px color-mix(in srgb,var(--primary-readable,#d93025) 14%,transparent)}
+.crm-sch-msg textarea{border:0;border-radius:0;box-shadow:none!important;padding:12px 14px;font-size:14.5px}
+.crm-sch-msg-tools{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:8px 10px;border-top:1px solid var(--crm-line,#eaecf0);background:var(--fm-surface-2,#f9fafb)}
+.crm-sch-msg-tools>small{margin-left:auto;color:var(--crm-muted,#667085);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.crm-sch-msg-tools>small.is-over{color:#b42318}
+.crm-sch-tag{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border:1px solid var(--crm-line,#eaecf0);border-radius:999px;background:var(--fm-surface,#fff);color:var(--crm-soft,#344054);font:inherit;font-size:12.5px;font-weight:650;cursor:pointer}
+.crm-sch-tag i{font-size:10px;color:var(--crm-faint,#98a2b3)}
+.crm-sch-tag:hover,.crm-sch-tag:focus-visible{border-color:var(--primary-readable,#d93025);color:var(--primary-readable,#d93025);outline:none}
+.crm-sch-hint{margin:0;display:flex;gap:8px;align-items:flex-start;color:var(--crm-muted,#667085);font-size:12.5px;line-height:1.45}
+.crm-sch-hint i{margin-top:2px;color:var(--crm-faint,#98a2b3)}
+
+/* Segmented choices (who a to-do is for, how often) */
+.crm-sch-seg{display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--fm-surface-muted,#f2f4f7);overflow-x:auto;scrollbar-width:none}
+.crm-sch-seg label{flex:1 0 auto;position:relative}
+.crm-sch-seg input{position:absolute;opacity:0;pointer-events:none}
+.crm-sch-seg span{display:flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 12px;border-radius:9px;color:var(--crm-muted,#667085);font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer;transition:background .12s,color .12s}
+.crm-sch-seg span:hover{color:var(--fm-text,#101828)}
+.crm-sch-seg input:checked+span{background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:0 1px 3px rgba(16,24,40,.12)}
+.crm-sch-seg input:focus-visible+span{box-shadow:0 0 0 2px var(--primary-readable,#d93025)}
+.crm-sch-seg input:disabled+span{opacity:.5;cursor:not-allowed}
+
+/* When: the date and time, how often, and the repeat's details */
+.crm-sch-whenbox{display:flex;flex-direction:column;gap:14px;padding:16px;border-radius:14px;background:var(--fm-surface-2,#f9fafb);border:1px solid var(--crm-line,#eaecf0)}
+.crm-sch-whenrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.crm-sch-every{display:flex;align-items:center;gap:8px;color:var(--crm-soft,#344054);font-size:13.5px;font-weight:600}
+.crm-sch-every input{width:72px;text-align:center}
+.crm-sch-every select{width:auto;min-width:120px}
+
+/* Social networks to pick (a post), with their marks */
+.crm-sch-nets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.crm-sch-net{position:relative}
+.crm-sch-net input{position:absolute;opacity:0;pointer-events:none}
+.crm-sch-net span{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 10px;border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:10px;background:var(--fm-surface,#fff);font-size:13px;font-weight:650;color:var(--fm-text,#101828);cursor:pointer}
+.crm-sch-net img{flex:none;width:22px;height:22px;object-fit:contain}
+.crm-sch-net.is-x img{background:#000;border-radius:5px;padding:3px}
+.crm-sch-net input:checked+span{border-color:var(--primary-readable,#d93025);background:color-mix(in srgb,var(--primary-readable,#d93025) 6%,var(--fm-surface,#fff));box-shadow:inset 0 0 0 1px var(--primary-readable,#d93025)}
+.crm-sch-net input:focus-visible+span{outline:2px solid var(--primary-readable,#d93025);outline-offset:2px}
+@container crm-sch-dlg (max-width:560px){
+  .crm-sch-whenrow{grid-template-columns:minmax(0,1fr)}
+  .crm-sch-nets{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .crm-sch-dlg-body{padding:18px 18px 20px}
+  .crm-sch-dlg-head{padding-left:18px}
+  .crm-sch-dlg-foot{flex-wrap:wrap;padding-left:18px}
+  .crm-sch-dlg-foot .crm-sch-sum{flex-basis:100%}
+  .crm-sch-dlg-foot .crm-sch-btn{flex:1}
+}
+@media (max-width:640px){.crm-sch-dlg-back{padding:0;align-items:flex-end}.crm-sch-dlg{width:100%;max-height:94vh;border-radius:16px 16px 0 0}}
 /* The widget's own width (a phone, or a narrow tile): one day per row. */
 @container crm-sch (max-width:520px){
   .crm-sch-week{grid-template-columns:minmax(0,1fr)}
@@ -146,7 +239,6 @@
   .crm-sch-head .crm-sch-new span{display:none}
   .crm-sch-head .crm-sch-new i{margin-right:0}
 }
-@container crm-sch-form (max-width:340px){.crm-sch-when{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 @media (prefers-reduced-motion:reduce){.crm-sch *{transition:none!important;animation:none!important}}
 `;
 
@@ -235,6 +327,7 @@
         if (seq !== loadSeq || destroyed) return;
         state = { ...state, loading: false, range: key, items: arr(answer.items), layers: arr(answer.layers), userId: text(answer.user_id), canManage: !!answer.can_manage,
           ...(datesWanted ? { dates: arr(answer.contact_dates), datesFor: viewId } : {}) };
+        warmSocial();
       } catch (error) {
         if (seq !== loadSeq || destroyed) return;
         state = { ...state, loading: false, items: [], error: error?.status === 404 ? '' : failure(error, L) };
@@ -324,7 +417,7 @@
     function openDay(anchor, key){
       const lib = ui(); if (!lib) return;
       const list = dayEntries(state.week).get(key) || [];
-      const el = lib.popover(anchor, `<div class="crm-sch-daylist"><h4>${esc(longDate(fromDayKey(key)))}</h4>${list.map(chipHtml).join('')}</div>`, { width: 280 });
+      const el = popover(anchor, `${popHead({ title: longDate(fromDayKey(key)) })}<div class="crm-sch-daylist">${list.map(chipHtml).join('')}</div>`, 300);
       el?.querySelectorAll('[data-sch-item]').forEach((button) => button.addEventListener('click', () => {
         const item = findItem(button.dataset.schItem);
         lib.close(); if (item) openCard(anchor, item);
@@ -391,10 +484,21 @@
       load();
     }
 
+    // ---- Popovers with their own header row (the close X sits in the row, beside the title, never over it) -----------
+    function popHead({ icon = '', title = '', sub = '', color = '' } = {}){
+      return `<div class="crm-sch-pophead"${color ? ` style="--c:${esc(color)}"` : ''}>${icon ? `<i class="fas ${esc(icon)}" aria-hidden="true"></i>` : ''}<div class="crm-sch-pophead-text"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div><button type="button" class="crm-sch-x" data-sch-close aria-label="${esc(L('ov_sch_close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>`;
+    }
+    function popover(anchor, html, width){
+      const lib = ui(); if (!lib) return null;
+      const el = lib.popover(anchor, html, { width, close: false, className: 'crm-sch-pop' });
+      el?.querySelector('[data-sch-close]')?.addEventListener('click', () => { lib.close(); anchor?.focus?.({ preventScroll: true }); });
+      return el;
+    }
+
     // ---- The card on an item -----------------------------------------------------------------------------------
     function inputWords(item){
       const input = obj(item.action?.input), action = item.action?.action_id;
-      return action === 'text' ? text(input.template) : action === 'email' ? text(input.subject) : action === 'todo' ? text(input.title) : action === 'post' ? text(input.post?.text || input.text) : '';
+      return action === 'text' ? text(input.template) : action === 'email' ? [text(input.subject), text(input.body)].filter(Boolean).join('\n\n') : action === 'todo' ? text(input.title) : action === 'post' ? text(input.post?.text || input.text) : '';
     }
     function openCard(anchor, item){
       const lib = ui(); if (!lib) return;
@@ -405,23 +509,34 @@
       const detail = inputWords(item);
       const last = lastRunWords(item);
       const mine = action?.created_by === state.userId;
-      const el = lib.popover(anchor, `<div class="crm-sch-card"${color ? ` style="--c:${esc(color)}"` : ''}>
-          <div class="crm-sch-card-head"><i class="fas ${esc(itemIcon(item))}" aria-hidden="true"></i><b>${esc(item.title)}</b>${item.paused ? `<span class="crm-sch-off">${esc(L('ov_sch_paused', 'Paused'))}</span>` : ''}</div>
-          <p class="crm-sch-card-when">${esc(`${longDate(at)} · ${clock(at)}`)}${item.recurring ? ` · ${esc(repeatWords(action?.repeat, L))}` : ''}</p>
-          ${action ? `<p class="crm-sch-card-dim">${esc(audienceWords(item))}</p>` : ''}
-          ${action?.input?.post ? `<p class="crm-sch-card-dim">${esc(arr(action.input.post.channels).map(k=>[k,action.input.post.accounts?.[k]].filter(Boolean).join(' · ')).join(' · '))}</p>
-            ${arr(action.input.post.media_ids).map((id,i)=>`<a target="_blank" rel="noopener" href="${esc(window.PlatformAPI.media.fileUrl(ctx.orgId,id,'original'))}">${esc(L('ov_sch_post_media','Attachment'))} ${i+1}</a>`).join(' · ')}` : ''}
-          ${detail ? `<p class="crm-sch-card-detail">${esc(detail)}</p>` : ''}
-          ${last ? `<p class="crm-sch-card-dim">${esc(last)}</p>` : ''}
-          ${action && !mine ? `<p class="crm-sch-card-dim">${esc(L('ov_sch_runs_as_other', 'It runs as the person who scheduled it.'))}</p>` : ''}
-          ${!action ? `<p class="crm-sch-card-dim">${esc(L('ov_sch_no_action', 'What this runs is no longer there, so it will not run.'))}</p>` : ''}
-          <p class="crm-sch-error" role="alert" hidden></p>
+      const post = obj(action?.input?.post);
+      const channels = arr(post.channels).length ? arr(post.channels) : arr(action?.input?.channels);
+      const type = typeOf(item.type_id);
+      const facts = [
+        ['fa-clock', `${longDate(at)} · ${clock(at)}`],
+        item.recurring ? ['fa-repeat', repeatWords(action?.repeat, L)] : null,
+        action && action.action_id !== 'post' ? ['fa-user-group', audienceWords(item)] : null,
+        channels.length ? ['fa-bullhorn', channels.map((key) => networkName(key)).join(', ')] : null,
+        last ? [obj(item.run).status === 'failed' ? 'fa-triangle-exclamation' : 'fa-circle-check', last] : null,
+      ].filter(Boolean);
+      const media = arr(post.media_ids).map((id, i) => `<a target="_blank" rel="noopener" href="${esc(window.PlatformAPI.media.fileUrl(ctx.orgId, id, 'original'))}">${esc(L('ov_sch_post_media', 'Attachment'))} ${i + 1}</a>`).join(' · ');
+      const sub = item.paused ? L('ov_sch_paused', 'Paused') : text(type?.title);
+      const el = popover(anchor, `<div class="crm-sch-card"${color ? ` style="--c:${esc(color)}"` : ''}>
+          ${popHead({ icon: itemIcon(item), title: item.title, sub, color })}
+          <div class="crm-sch-card-body">
+            <div class="crm-sch-facts">${facts.map(([icon, words]) => `<i class="fas ${icon}" aria-hidden="true"></i><span>${esc(words)}</span>`).join('')}</div>
+            ${detail ? `<p class="crm-sch-card-detail">${esc(detail)}</p>` : ''}
+            ${media ? `<p class="crm-sch-card-dim">${media}</p>` : ''}
+            ${action && !mine ? `<p class="crm-sch-card-dim">${esc(L('ov_sch_runs_as_other', 'It runs as the person who scheduled it.'))}</p>` : ''}
+            ${!action ? `<p class="crm-sch-card-dim">${esc(L('ov_sch_no_action', 'What this runs is no longer there, so it will not run.'))}</p>` : ''}
+            <p class="crm-sch-error" role="alert" hidden></p>
+          </div>
           ${canChange ? `<div class="crm-sch-card-foot">
-            ${ran(item) || action?.audience?.kind === 'broadcast' ? '' : `<button type="button" class="fla-btn fla-small" data-sch-edit><i class="fas fa-pen" aria-hidden="true"></i>${esc(L('ov_sch_edit', 'Change'))}</button>`}
-            <button type="button" class="fla-btn fla-small" data-sch-toggle>${esc(item.paused ? L('ov_sch_resume', 'Resume') : L('ov_sch_pause', 'Pause'))}</button>
-            <button type="button" class="fla-btn fla-small crm-sch-danger" data-sch-delete><i class="fas fa-trash" aria-hidden="true"></i>${esc(item.recurring ? L('ov_sch_delete_all', 'Delete all') : L('ov_sch_delete', 'Delete'))}</button>
+            <button type="button" class="crm-sch-btn is-small is-quiet crm-sch-danger" data-sch-delete><i class="fas fa-trash" aria-hidden="true"></i>${esc(item.recurring ? L('ov_sch_delete_all', 'Delete all') : L('ov_sch_delete', 'Delete'))}</button>
+            <button type="button" class="crm-sch-btn is-small" data-sch-toggle><i class="fas ${item.paused ? 'fa-play' : 'fa-pause'}" aria-hidden="true"></i>${esc(item.paused ? L('ov_sch_resume', 'Resume') : L('ov_sch_pause', 'Pause'))}</button>
+            ${ran(item) || action?.audience?.kind === 'broadcast' ? '' : `<button type="button" class="crm-sch-btn is-small is-primary" data-sch-edit><i class="fas fa-pen" aria-hidden="true"></i>${esc(L('ov_sch_edit', 'Change'))}</button>`}
           </div>` : ''}
-        </div>`, { width: 320 });
+        </div>`, 360);
       if (!el) return;
       const errorBox = (message) => { const box = el.querySelector('.crm-sch-error'); if (box) { box.textContent = message; box.hidden = !message; } };
       el.querySelector('[data-sch-edit]')?.addEventListener('click', () => { lib.close(); openPlacement(anchor, { item }); });
@@ -440,135 +555,247 @@
       });
     }
 
-    // ---- Placing an action on a day (or changing one) ----------------------------------------------------------------
+    // ---- "What should happen?": a short menu; what each one does is its tooltip ----------------------------------
+    async function openPlacement(anchor, { day = '', repeating = false, item = null } = {}){
+      if (item) {
+        const type = typeOf(item.type_id) || { id: item.type_id, title: item.title, action: item.action?.action_id, mark: 'other', layer: {} };
+        return openComposer(type, { item });
+      }
+      const viewId = state.viewId;
+      const offered = types().filter((type) => arr(type.audiences).includes('none') || (viewId && arr(type.audiences).includes('view')));
+      if (!offered.length) return;
+      const byLayer = new Map();
+      for (const type of offered) { if (!byLayer.has(type.layer.id)) byLayer.set(type.layer.id, []); byLayer.get(type.layer.id).push(type); }
+      const el = popover(anchor, `${popHead({ title: repeating ? L('ov_sch_pick_repeating', 'What should repeat?') : L('ov_sch_pick', 'What should happen?'), sub: day ? longDate(fromDayKey(day)) : '' })}
+        <div class="crm-sch-menu" role="menu">${[...byLayer.values()].map((list) => `<p class="crm-sch-layer">${esc(list[0].layer.title)}</p>${list.map((type) => `<button type="button" role="menuitem" class="crm-sch-action" data-sch-type="${esc(type.id)}" style="--c:${esc(type.color)}"${type.description ? ` data-fm-tooltip="${esc(type.description)}"` : ''}><i class="fas ${esc(markIcon(type.mark))}" aria-hidden="true"></i><span>${esc(type.title)}</span><i class="fas fa-chevron-right crm-sch-go" aria-hidden="true"></i></button>`).join('')}`).join('')}</div>`, 300);
+      el?.querySelectorAll('[data-sch-type]').forEach((button) => button.addEventListener('click', () => {
+        const type = offered.find((entry) => entry.id === button.dataset.schType);
+        window.PlatformUI?.hideTooltip?.();
+        ui()?.close?.();
+        if (!type) return;
+        if (text(type.action) === 'post' && !repeating) return void openSocial(day);
+        void openComposer(type, { day, repeating });
+      }));
+    }
+
+    // ---- A social post: straight into the post creator with FirstMate (the agentic flow `social_post`) ---------------
+    const AGENTIC_SRC = '/libraries/flows/agentic.js?v=20261219-sch2';
+    let flowsLoading = null;
+    function loadFlows(){
+      if (window.FirstMateAgenticFlow?.open) return Promise.resolve();
+      return flowsLoading ||= new Promise((resolve, reject) => {
+        const tag = document.createElement('script');
+        tag.src = AGENTIC_SRC;
+        tag.onload = () => (window.FirstMateAgenticFlow?.open ? resolve() : reject(new Error('flows')));
+        tag.onerror = () => { flowsLoading = null; reject(new Error('flows')); };
+        document.head.appendChild(tag);
+      });
+    }
+    /** Once the schedule offers posts, the creator is read ahead, so opening it draws in the first frame. */
+    let warmed = false;
+    function warmSocial(){
+      if (warmed || !types().some((type) => text(type.action) === 'post')) return;
+      warmed = true;
+      const go = () => loadFlows().then(() => window.FirstMateAgenticFlow.preload?.(ctx.orgId, 'social_post')).catch(() => { warmed = false; });
+      (window.requestIdleCallback || ((fn) => setTimeout(fn, 400)))(go);
+    }
+    async function openSocial(day){
+      try {
+        await loadFlows();
+        window.FirstMateAgenticFlow.open(null, { orgId: ctx.orgId, flowId: 'social_post', fast: true, compact: true, initialDate: localValue(defaultWhen(day)) });
+      } catch (_) { ui()?.toast?.(L('ov_sch_post_unavailable', 'Could not open the post creator. Try again.'), false); }
+    }
+
     let textSetup = null;
     async function senders(){
       if (!textSetup) textSetup = request(`/comms/organizations/${encodeURIComponent(ctx.orgId)}/list-actions/text-setup`).catch((error) => ({ allowed: false, senders: [], error: failure(error, L) }));
       return textSetup;
     }
-    function inputFields(action, input, setup){
+
+    // ---- The composer: a dialog for a text, an email, a to-do or a repeating post -------------------------------------
+    const localValue = (ms) => `${dayKey(ms)}T${hhmm(ms)}`;
+    /** A new action's time: 9:00 on the chosen day (tomorrow without one), or the next quarter hour when that day is today. */
+    function defaultWhen(day){
+      const key = day || dayKey(Date.now() + DAY);
+      if (key === dayKey(Date.now())) return Math.ceil((Date.now() + 15 * 60_000) / (15 * 60_000)) * 15 * 60_000;
+      return fromDayKey(key) + 9 * 3_600_000;
+    }
+    const UNITS = { daily: ['ov_sch_r_days', 'days'], weekly: ['ov_sch_r_weeks', 'weeks'], monthly: ['ov_sch_r_months', 'months'], yearly: ['ov_sch_r_years', 'years'] };
+    /** A text's length in segments: 160 characters (153 when split), or 70 (67) once it has a character outside GSM-7. */
+    function segments(value){
+      const gsm = /^[\n\r -_a-z£¥èéùìòÇØøÅåΔΦΓΛΩΠΨΣΘΞÆæßÉ¡ÄÖÑÜ§¿äöñüà^{}\\[~\]|€]*$/i.test(value);
+      const n = [...value].length, one = gsm ? 160 : 70, part = gsm ? 153 : 67;
+      return { n, one, count: n <= one ? (n ? 1 : 0) : Math.ceil(n / part) };
+    }
+    let dialog = null;
+    function closeDialog(){
+      if (!dialog) return;
+      const current = dialog; dialog = null;
+      document.removeEventListener('keydown', current.onKey);
+      try { current.handle?.unregister?.(); } catch (_) {}
+      window.FirstMateDateTimePicker?.close?.();
+      current.back.classList.remove('is-open');
+      setTimeout(() => current.back.remove(), 120);
+      current.opener?.focus?.({ preventScroll: true });
+    }
+    function openDialog(html, { wide = false, color = '' } = {}){
+      closeDialog();
+      const back = document.createElement('div');
+      back.className = 'crm-sch-dlg-back';
+      back.innerHTML = `<div class="crm-sch-dlg${wide ? ' is-wide' : ''}" role="dialog" aria-modal="true"${color ? ` style="--c:${esc(color)}"` : ''}>${html}</div>`;
+      document.body.appendChild(back);
+      const handle = window.Portal?.modals?.register?.(back, { id: 'crm-schedule-composer', closeOnEscape: true, closeOnBackdrop: true, onClose: () => closeDialog() }) || null;
+      handle?.bringToFront?.();
+      const onKey = (event) => { if (event.key === 'Escape' && !handle && !event.defaultPrevented) { event.preventDefault(); closeDialog(); } };
+      document.addEventListener('keydown', onKey);
+      back.addEventListener('mousedown', (event) => { if (!handle && event.target === back) closeDialog(); });
+      back.querySelector('[data-sch-close]')?.addEventListener('click', () => closeDialog());
+      dialog = { back, handle, onKey, opener: document.activeElement };
+      // In the first frame: the fade is the only motion, and it is short.
+      requestAnimationFrame(() => back.classList.add('is-open'));
+      return back.firstElementChild;
+    }
+    const tags = () => [['first_name', L('ov_sch2_tag_first', 'First name')], ['name', L('ov_sch2_tag_name', 'Full name')], ['company_name', L('ov_sch2_tag_company', 'Company')]]
+      .map(([key, label]) => `<button type="button" class="crm-sch-tag" data-sch-tag="${key}"><i class="fas fa-plus" aria-hidden="true"></i>${esc(label)}</button>`).join('');
+    function fieldsHtml(action, input, setup){
       if (action === 'text') {
         const list = arr(setup?.senders);
-        if (!list.length) return `<p class="crm-sch-note">${esc(text(setup?.error) || (setup?.allowed === false ? L('ov_sch_text_denied', 'You need permission to manage phone settings and send messages to schedule a text.') : L('ov_sch_text_no_line', 'There is no registered text line you can send from yet.')))}</p>`;
-        return `<label class="crm-sch-field"><span>${esc(L('ov_sch_from', 'From'))}</span><select name="sender">${list.map((s) => `<option value="${esc(s.id)}" ${s.id === input.sender_identity_id ? 'selected' : ''}>${esc(s.label === s.address ? s.address : `${s.label} · ${s.address}`)}</option>`).join('')}</select></label>
-          <label class="crm-sch-field"><span>${esc(L('ov_sch_message', 'Message'))}</span><textarea name="template" rows="4" maxlength="1600" required>${esc(input.template || '')}</textarea></label>
-          <p class="crm-sch-note">${esc(L('ov_sch_text_rules', 'Goes only to people who agreed to marketing texts, during your sending hours.'))}</p>`;
+        if (!list.length) return `<p class="crm-sch-hint"><span>${esc(text(setup?.error) || (setup?.allowed === false ? L('ov_sch_text_denied', 'You need permission to manage phone settings and send messages to schedule a text.') : L('ov_sch_text_no_line', 'There is no registered text line you can send from yet.')))}</span></p>`;
+        const from = list.length > 1
+          ? `<label class="crm-sch-field"><span>${esc(L('ov_sch_from', 'From'))}</span><select name="sender">${list.map((s) => `<option value="${esc(s.id)}" ${s.id === input.sender_identity_id ? 'selected' : ''}>${esc(s.label === s.address ? s.address : `${s.label} · ${s.address}`)}</option>`).join('')}</select></label>`
+          : `<input type="hidden" name="sender" value="${esc(list[0].id)}">`;
+        return `${from}
+          <label class="crm-sch-field"><span>${esc(L('ov_sch_message', 'Message'))}${list.length === 1 ? ` <small>· ${esc(L('ov_sch2_from_line', 'from {line}', { line: list[0].address }))}</small>` : ''}</span>
+            <div class="crm-sch-msg"><textarea name="template" rows="5" maxlength="1600" placeholder="${esc(L('ov_sch2_text_ph', 'Hi {{first_name}}, …'))}">${esc(input.template || '')}</textarea>
+            <div class="crm-sch-msg-tools">${tags()}<small data-sch-count></small></div></div></label>
+          <p class="crm-sch-hint"><span>${esc(L('ov_sch_text_rules', 'Goes only to people who agreed to marketing texts, during your sending hours.'))}</span></p>`;
       }
-      if (action === 'email') return `<label class="crm-sch-field"><span>${esc(L('ov_sch_subject', 'Subject'))}</span><input type="text" name="subject" maxlength="300" value="${esc(input.subject || '')}" required></label>
-          <label class="crm-sch-field"><span>${esc(L('ov_sch_message', 'Message'))}</span><textarea name="body" rows="5" maxlength="20000" required>${esc(input.body || '')}</textarea></label>
-          <p class="crm-sch-note">${esc(L('ov_sch_email_rules_at', 'Goes out at the time you choose. Each person gets their own email with a link to stop marketing email; people who used it are skipped.'))}</p>`;
-      if (action === 'todo') return `<label class="crm-sch-field"><span>${esc(L('ov_sch_todo_title', 'What needs doing?'))}</span><input type="text" name="title" maxlength="160" value="${esc(input.title || '')}" required></label>
-          <label class="crm-sch-field"><span>${esc(L('ov_sch_todo_for', 'For'))}</span><select name="who"><option value="">${esc(L('ov_sch_anyone', 'Anyone'))}</option><option value="user:${esc(state.userId)}" ${input.who === `user:${state.userId}` ? 'selected' : ''}>${esc(L('ov_sch_me', 'Me'))}</option>${input.who && input.who !== `user:${state.userId}` ? `<option value="${esc(input.who)}" selected>${esc(input.who.replace(/^(user|role):/, ''))}</option>` : ''}</select></label>`;
-      if (action === 'post') return `<label class="crm-sch-field"><span>${esc(L('ov_sch_post_text', 'The post'))}</span><textarea name="post" rows="4" maxlength="5000" required>${esc(input.text || '')}</textarea></label>
-          <label class="crm-sch-field"><span>${esc(L('ov_sch_post_where', 'Where (optional)'))}</span><input type="text" name="channels" maxlength="200" value="${esc(arr(input.channels).join(', '))}" placeholder="${esc(L('ov_sch_post_where_hint', 'Facebook, Instagram'))}"></label>
-          <p class="crm-sch-note">${esc(L('ov_sch_post_rules', 'At its time you get a to-do with this text to publish it.'))}</p>`;
+      if (action === 'email') return `<label class="crm-sch-field"><span>${esc(L('ov_sch_subject', 'Subject'))}</span><input class="crm-sch-input" type="text" name="subject" maxlength="300" value="${esc(input.subject || '')}"></label>
+          <label class="crm-sch-field"><span>${esc(L('ov_sch_message', 'Message'))}</span>
+            <div class="crm-sch-msg"><textarea class="is-long" name="body" rows="9" maxlength="20000" placeholder="${esc(L('ov_sch2_email_ph', 'Hi {{first_name}},'))}">${esc(input.body || '')}</textarea>
+            <div class="crm-sch-msg-tools">${tags()}<small data-sch-count></small></div></div></label>
+          <p class="crm-sch-hint"><span>${esc(L('ov_sch2_email_rules', 'Each person gets their own email with a link to stop marketing email. People who used it are skipped.'))}</span></p>`;
+      if (action === 'todo') {
+        const me = `user:${state.userId}`, who = text(input.who);
+        const options = [['', L('ov_sch_anyone', 'Anyone'), 'fa-users'], [me, L('ov_sch_me', 'Me'), 'fa-user']];
+        if (who && who !== me) options.push([who, who.replace(/^(user|role):/, ''), 'fa-user-tag']);
+        return `<label class="crm-sch-field"><span>${esc(L('ov_sch_todo_title', 'What needs doing?'))}</span><input class="crm-sch-input" type="text" name="title" maxlength="160" value="${esc(input.title || '')}" placeholder="${esc(L('ov_sch2_todo_ph', 'Call to check in'))}"></label>
+          <fieldset class="crm-sch-field"><legend>${esc(L('ov_sch2_todo_for', 'Who does it'))}</legend><div class="crm-sch-seg">${options.map(([value, label, icon]) => `<label><input type="radio" name="who" value="${esc(value)}" ${value === who ? 'checked' : ''}><span><i class="fas ${icon}" aria-hidden="true"></i>${esc(label)}</span></label>`).join('')}</div></fieldset>
+          <p class="crm-sch-hint"><span>${esc(L('ov_sch2_todo_rules', 'Adds one to-do for each lead in the view at that time.'))}</span></p>`;
+      }
+      if (action === 'post') {
+        const chosen = arr(input.channels).map((key) => String(key).toLowerCase());
+        return `<label class="crm-sch-field"><span>${esc(L('ov_sch_post_text', 'The post'))}</span>
+            <div class="crm-sch-msg"><textarea name="post" rows="6" maxlength="5000" placeholder="${esc(L('ov_sch2_post_ph', 'What would you like to share?'))}">${esc(input.text || '')}</textarea>
+            <div class="crm-sch-msg-tools"><small data-sch-count></small></div></div></label>
+          <fieldset class="crm-sch-field"><legend>${esc(L('ov_sch2_post_where', 'Where'))}</legend><div class="crm-sch-nets">${NETWORKS.map(([key, name, file]) => `<label class="crm-sch-net${key === 'x' ? ' is-x' : ''}"><input type="checkbox" name="channel" value="${key}" ${chosen.includes(key) ? 'checked' : ''}><span><img alt="" src="/libraries/service-icons/${file}">${esc(name)}</span></label>`).join('')}</div></fieldset>
+          <p class="crm-sch-hint"><span>${esc(L('ov_sch2_post_rules', 'At its time FirstMate posts to your connected networks and gives you a to-do to share it to the rest.'))}</span></p>`;
+      }
       return '';
     }
     function readInput(action, form){
       if (action === 'text') return form.sender ? { sender_identity_id: form.sender.value, template: text(form.template.value) } : null;
       if (action === 'email') return { subject: text(form.subject.value), body: text(form.body.value) };
-      if (action === 'todo') return { title: text(form.title.value), who: form.who.value };
-      if (action === 'post') return { text: text(form.post.value), channels: text(form.channels.value).split(',').map(text).filter(Boolean).slice(0, 10) };
+      if (action === 'todo') return { title: text(form.title.value), who: text(form.querySelector('[name=who]:checked')?.value) };
+      if (action === 'post') return { text: text(form.post.value), channels: [...form.querySelectorAll('[name=channel]:checked')].map((box) => box.value) };
       return {};
     }
 
-    /** The placement: pick what (when new), then what it says, the time and whether it repeats. `day` places it on a day. */
-    async function openPlacement(anchor, { day = '', repeating = false, item = null } = {}){
-      const lib = ui(); if (!lib) return;
-      const viewId = state.viewId;
-      const offered = types().filter((type) => arr(type.audiences).includes('none') || (viewId && arr(type.audiences).includes('view')));
-      if (item) {
-        const type = typeOf(item.type_id) || { id: item.type_id, title: item.title, action: item.action?.action_id, mark: 'other', layer: {} };
-        const el = lib.popover(anchor, '', { width: 380 });
-        if (el) drawForm(el, type, { item, day: dayKey(Date.parse(item.start_at)) });
-        return;
-      }
-      if (!offered.length) return;
-      const el = lib.popover(anchor, '', { width: 360 });
-      if (!el) return;
-      const byLayer = new Map();
-      for (const type of offered) { if (!byLayer.has(type.layer.id)) byLayer.set(type.layer.id, []); byLayer.get(type.layer.id).push(type); }
-      const date = day ? longDate(fromDayKey(day)) : '';
-      el.innerHTML = `<div class="crm-sch-form"><h4>${esc(repeating ? L('ov_sch_pick_repeating', 'What should repeat?') : L('ov_sch_pick', 'What should happen?'))}${date ? `<small>${esc(date)}</small>` : ''}</h4>
-        <div class="crm-sch-actions">${[...byLayer.values()].map((list) => `<p class="crm-sch-layer">${esc(list[0].layer.title)}</p>${list.map((type) => `<button type="button" class="crm-sch-action" data-sch-type="${esc(type.id)}" style="--c:${esc(type.color)}"><i class="fas ${esc(markIcon(type.mark))}" aria-hidden="true"></i><span>${esc(type.title)}<small>${esc(type.description || '')}</small></span></button>`).join('')}`).join('')}</div></div>`;
-      el.querySelectorAll('[data-sch-type]').forEach((button) => button.addEventListener('click', () => drawForm(el, offered.find((type) => type.id === button.dataset.schType), { day, repeating })));
-    }
-
-    async function drawForm(el, type, { item = null, day = '', repeating = false } = {}){
-      const lib = ui();
+    async function openComposer(type, { item = null, day = '', repeating = false } = {}){
       const action = text(type.action);
       const existing = item?.action || null;
-      const input = obj(existing?.input);
+      const stored = obj(existing?.input);
+      const input = action === 'post' && stored.post ? { text: stored.post.text, channels: stored.post.channels } : stored;
       const setup = action === 'text' ? await senders() : null;
-      if (!el.isConnected) return;
-      const at = item ? Date.parse(item.start_at) : 0;
-      const tomorrow = startOfDay(Date.now() + DAY) + 9 * 3_600_000;
-      const dateValue = item ? dayKey(at) : day || dayKey(tomorrow);
-      const timeValue = item ? hhmm(at) : (day === dayKey(Date.now()) ? hhmm(Math.ceil((Date.now() + 15 * 60_000) / (15 * 60_000)) * 15 * 60_000) : '09:00');
+      if (destroyed) return;
+      const at = item ? Date.parse(item.start_at) : defaultWhen(day);
       const repeat = obj(existing?.repeat);
       const frequency = existing ? text(repeat.frequency) : repeating ? 'weekly' : '';
-      const audienceNote = action === 'post' ? '' : `<p class="crm-sch-note">${esc(existing?.audience?.kind === 'project'
-        ? L('ov_sch_rows_lead', 'It runs for this lead, as you, with what you may do then.')
-        : L('ov_sch_rows_view', 'It runs on the rows “{view}” has then, as you, with what you may do then.', { view: existing ? (existing.audience_name || '') : text(obj(ctx.view).name) }))}</p>`;
-      el.innerHTML = `<form class="crm-sch-form" novalidate style="--c:${esc(type.color || '')}">
-          <h4><i class="fas ${esc(markIcon(type.mark))}" aria-hidden="true"></i>${esc(existing ? L('ov_sch_change_title', 'Change the scheduled action') : type.title)}</h4>
-          <label class="crm-sch-field"><span>${esc(L('ov_sch_name', 'Name'))}</span><input type="text" name="label" maxlength="160" value="${esc(text(existing?.label) || text(type.title))}" required></label>
-          ${action==='post' && !existing && !repeating ? `<button type="button" class="fla-btn" data-post-creator><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>${esc(L('ov_sch_create_post','Create with FirstMate'))}</button>` : ''}
-          ${inputFields(action, input.post || input, setup)}
-          <div class="crm-sch-when">
-            <label class="crm-sch-field"><span>${esc(L('ov_sch_date', 'Date'))}</span><input type="date" name="date" value="${esc(dateValue)}" required ${item?.recurring ? 'disabled' : ''}></label>
-            <label class="crm-sch-field"><span>${esc(L('ov_sch_time', 'Time'))}</span><input type="time" name="time" value="${esc(timeValue)}" required ${item?.recurring ? 'disabled' : ''}></label>
-            <label class="crm-sch-field"><span>${esc(L('ov_sch_repeat', 'How often'))}</span><select name="repeat">${REPEATS.map((value) => `<option value="${value}" ${value === frequency ? 'selected' : ''}>${esc(value ? repeatWords({ frequency: value }, L) : L('ov_sch_once', 'Once'))}</option>`).join('')}</select></label>
+      const locked = !!item?.recurring;
+      const audience = action === 'post' ? L('ov_sch2_post_sub', 'Social media post')
+        : existing?.audience?.kind === 'project' ? (item.project_title || L('ov_sch_aud_lead', 'One lead'))
+        : L('ov_sch2_to_view', 'Everyone in “{name}” at that time', { name: existing ? text(existing.audience_name) : text(obj(ctx.view).name) });
+      const freqs = REPEATS.map((value) => [value, value ? { daily: L('ov_sch2_daily', 'Daily'), weekly: L('ov_sch2_weekly', 'Weekly'), monthly: L('ov_sch2_monthly', 'Monthly'), yearly: L('ov_sch2_yearly', 'Yearly') }[value] : L('ov_sch_once', 'Once')]);
+      const cannot = action === 'text' && !arr(setup?.senders).length;
+      const el = openDialog(`<form novalidate class="crm-sch-dlg-form" style="display:contents">
+          <div class="crm-sch-dlg-head">${`<i class="fas ${esc(markIcon(type.mark))}" aria-hidden="true"></i>`}<div class="crm-sch-pophead-text"><b>${esc(existing ? L('ov_sch2_change', 'Change “{label}”', { label: text(existing.label) || type.title }) : type.title)}</b><small>${esc(audience)}</small></div>
+            <button type="button" class="crm-sch-x" data-sch-close aria-label="${esc(L('ov_sch_close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>
+          <div class="crm-sch-dlg-body">
+            ${fieldsHtml(action, input, setup)}
+            <div class="crm-sch-whenbox">
+              <div class="crm-sch-whenrow">
+                <label class="crm-sch-field"><span>${esc(frequency || repeating ? L('ov_sch2_starts', 'Starts') : L('ov_sch2_when', 'When'))}</span><input class="crm-sch-input" type="datetime-local" name="when" step="900" value="${esc(localValue(at))}" ${locked ? 'disabled' : ''}></label>
+                <label class="crm-sch-field"><span>${esc(L('ov_sch2_label', 'Label on the calendar'))} <small>${esc(L('ov_sch2_optional', '(optional)'))}</small></span><input class="crm-sch-input" type="text" name="label" maxlength="160" value="${esc(text(existing?.label) === text(type.title) ? '' : text(existing?.label))}" placeholder="${esc(type.title)}"></label>
+              </div>
+              <fieldset class="crm-sch-field"><legend>${esc(L('ov_sch_repeat', 'How often'))}</legend><div class="crm-sch-seg" data-sch-freqs>${freqs.map(([value, label]) => `<label><input type="radio" name="repeat" value="${value}" ${value === frequency ? 'checked' : ''}><span>${esc(label)}</span></label>`).join('')}</div></fieldset>
+              <div class="crm-sch-every" data-sch-every ${frequency ? '' : 'hidden'}>${esc(L('ov_sch2_every', 'Every'))}<input class="crm-sch-input" type="number" name="interval" min="1" max="99" value="${esc(String(Math.max(1, Number(repeat.interval) || 1)))}"><span data-sch-unit></span><span style="margin-left:auto">${esc(L('ov_sch2_until', 'until'))}</span><input class="crm-sch-input" type="date" name="until" value="${esc(text(repeat.until))}" style="width:auto"></div>
+              ${locked ? `<p class="crm-sch-hint"><span>${esc(L('ov_sch_series_note', 'Changes apply to every time it repeats. Drag one day to move only that one.'))}</span></p>` : ''}
+            </div>
+            <p class="crm-sch-error" role="alert" hidden></p>
           </div>
-          ${item?.recurring ? `<p class="crm-sch-note">${esc(L('ov_sch_series_note', 'Changes apply to every time it repeats. Drag one day to move only that one.'))}</p>` : ''}
-          ${audienceNote}
-          <p class="crm-sch-error" role="alert" hidden></p>
-          <footer class="crm-sch-form-foot"><button type="button" class="fla-btn fla-small" data-sch-cancel>${esc(L('ov_sch_cancel', 'Cancel'))}</button><button type="submit" class="fla-btn fla-small fla-primary">${esc(existing ? L('ov_sch_save', 'Save') : L('ov_sch_schedule', 'Schedule'))}</button></footer>
-        </form>`;
+          <div class="crm-sch-dlg-foot"><p class="crm-sch-sum" data-sch-sum></p><button type="button" class="crm-sch-btn" data-sch-cancel>${esc(L('ov_sch_cancel', 'Cancel'))}</button><button type="submit" class="crm-sch-btn is-primary" ${cannot ? 'disabled' : ''}><i class="fas ${existing ? 'fa-check' : 'fa-calendar-plus'}" aria-hidden="true"></i>${esc(existing ? L('ov_sch_save', 'Save') : L('ov_sch_schedule', 'Schedule'))}</button></div>
+        </form>`, { wide: action === 'email' || action === 'post', color: type.color || '' });
       const form = el.querySelector('form');
       const errorBox = (message) => { const box = el.querySelector('.crm-sch-error'); box.textContent = message; box.hidden = !message; };
-      el.querySelector('[data-sch-cancel]').addEventListener('click', () => lib.close());
-      el.querySelector('[data-post-creator]')?.addEventListener('click', async event=>{
-        const button=event.currentTarget;
-        button.disabled=true;
-        try {
-          if (!window.FirstMateAgenticFlow?.open) await new Promise((resolve,reject)=>{
-            const tag=document.createElement('script');
-            tag.src='/libraries/flows/agentic.js?v=20261218-meta-social';tag.onload=resolve;tag.onerror=reject;document.head.appendChild(tag);
-          });
-          window.FirstMateAgenticFlow.open(null,{orgId:ctx.orgId,flowId:'social_post',initialDate:form.date.value+'T'+form.time.value,
-            initialCaption:form.post.value,initialChannels:form.channels.value});
-          lib.close();
-        } catch (_) { button.disabled=false;errorBox(L('ov_sch_post_unavailable','Could not open the post creator. Try again.')); }
-      });
-      form.label.focus();
+      el.querySelector('[data-sch-cancel]').addEventListener('click', () => closeDialog());
+      const message = form.template || form.body || form.post || null;
+      // Merge fields go in where the cursor is.
+      el.querySelectorAll('[data-sch-tag]').forEach((button) => button.addEventListener('click', () => {
+        if (!message) return;
+        const token = `{{${button.dataset.schTag}}}`, from = message.selectionStart ?? message.value.length, to = message.selectionEnd ?? from;
+        message.setRangeText(token, from, to, 'end'); message.focus(); sync();
+      }));
+      function sync(){
+        const count = el.querySelector('[data-sch-count]');
+        if (count && message) {
+          if (action === 'text') { const s = segments(message.value); count.textContent = s.count > 1 ? L('ov_sch2_count_parts', '{n} characters · {parts} texts', { n: s.n, parts: s.count }) : L('ov_sch2_count', '{n} / {max}', { n: s.n, max: s.one }); count.classList.toggle('is-over', s.n > 1600); }
+          else { const n = [...message.value].length, max = Number(message.maxLength) || 0; count.textContent = L('ov_sch2_count', '{n} / {max}', { n: n.toLocaleString(), max: max.toLocaleString() }); count.classList.toggle('is-over', n > max); }
+        }
+        const freq = form.querySelector('[name=repeat]:checked')?.value || '';
+        const every = el.querySelector('[data-sch-every]');
+        every.hidden = !freq;
+        const n = Math.max(1, Number(form.interval.value) || 1);
+        if (freq) el.querySelector('[data-sch-unit]').textContent = n === 1 ? { daily: L('ov_sch2_day', 'day'), weekly: L('ov_sch2_week', 'week'), monthly: L('ov_sch2_month', 'month'), yearly: L('ov_sch2_year', 'year') }[freq] : L(...UNITS[freq]);
+        const ms = Date.parse(form.when.value);
+        const sum = el.querySelector('[data-sch-sum]');
+        const when = Number.isFinite(ms) ? `${longDate(ms)} · ${clock(ms)}` : '';
+        sum.innerHTML = when ? `<i class="fas ${freq ? 'fa-repeat' : 'fa-clock'}" aria-hidden="true"></i><span>${esc(freq ? `${repeatWords({ frequency: freq, interval: n, until: text(form.until.value) }, L)} · ${L('ov_sch2_from_when', 'from {when}', { when })}` : when)}</span>` : '';
+      }
+      form.addEventListener('input', sync);
+      form.addEventListener('change', sync);
+      sync();
+      form.querySelector('.crm-sch-dlg-body :is(textarea, input.crm-sch-input):not([disabled])')?.focus({ preventScroll: true });
       form.addEventListener('submit', async (event) => {
         event.preventDefault(); errorBox('');
         const raw = readInput(action, form);
-        const values = action==='post' && input.post ? {post:{...input.post,...raw,channels:raw.channels.map(v=>v.toLowerCase()),accounts:Object.fromEntries(Object.entries(input.post.accounts||{}).filter(([k])=>raw.channels.some(v=>v.toLowerCase()===k)))}} : raw;
+        const values = action === 'post' && stored.post ? { post: { ...stored.post, text: raw.text, channels: raw.channels, accounts: Object.fromEntries(Object.entries(obj(stored.post.accounts)).filter(([key]) => raw.channels.includes(key))) } }
+          : action === 'post' ? { post: { text: raw.text, title: '', channels: raw.channels, media_ids: [] } } : raw;
         if (!values) return errorBox(L('ov_sch_cannot', 'This action cannot be scheduled by you.'));
-        if (Object.entries(values).some(([key, value]) => ['template', 'subject', 'body', 'title', 'text'].includes(key) && !value)) return errorBox(L('ov_sch_fill', 'Fill in what this action needs.'));
-        const name = text(form.label.value); if (!name) return errorBox(L('ov_sch_name_needed', 'Give it a name.'));
-        const date = text(form.date.value), time = text(form.time.value);
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return errorBox(L('ov_sch_when_needed', 'Choose a date and a time.'));
-        const [y, m, d] = date.split('-').map(Number);
-        const instant = new Date(y, m - 1, d, ...time.split(':').map(Number));
-        const freq = form.repeat.value;
-        if (!freq && instant.getTime() <= Date.now()) return errorBox(L('ov_sch_future', 'Choose a time in the future.'));
-        const repeatBody = freq ? { frequency: freq, interval: Math.max(1, Number(repeat.interval) || 1), until: text(repeat.until) } : null;
+        if (Object.entries(raw).some(([key, value]) => ['template', 'subject', 'body', 'title', 'text'].includes(key) && !value)) return errorBox(L('ov_sch_fill', 'Fill in what this action needs.'));
+        if (action === 'post' && !raw.channels.length) return errorBox(L('ov_sch2_post_pick', 'Choose at least one place to post.'));
+        const name = text(form.label.value) || text(type.title);
+        const instant = new Date(form.when.value);
+        if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(form.when.value) || !Number.isFinite(instant.getTime())) return errorBox(L('ov_sch_when_needed', 'Choose a date and a time.'));
+        const freq = form.querySelector('[name=repeat]:checked')?.value || '';
+        if (!freq && !locked && instant.getTime() <= Date.now()) return errorBox(L('ov_sch_future', 'Choose a time in the future.'));
+        const until = text(form.until.value);
+        if (freq && until && fromDayKey(until) < startOfDay(instant.getTime())) return errorBox(L('ov_sch2_until_after', 'The last day has to come after the first.'));
+        const repeatBody = freq ? { frequency: freq, interval: Math.min(99, Math.max(1, Number(form.interval.value) || 1)), until } : null;
         const button = form.querySelector('[type=submit]'); button.disabled = true;
         try {
           if (existing) {
             const body = { label: name, input: values, expected_revision: existing.revision };
-            if ((existing.repeat?.frequency || '') !== freq) Object.assign(body, { repeat: repeatBody, start_at: instant.toISOString() });
-            else if (!item.recurring && instant.getTime() !== at) body.start_at = instant.toISOString();
+            const before = obj(existing.repeat);
+            const repeatChanged = (before.frequency || '') !== freq || (freq && (Number(before.interval) || 1) !== repeatBody.interval) || (freq && text(before.until) !== until);
+            if (repeatChanged) Object.assign(body, { repeat: repeatBody, start_at: (locked ? new Date(at) : instant).toISOString() });
+            else if (!locked && instant.getTime() !== at) body.start_at = instant.toISOString();
             await request(`${base(ctx.orgId)}/${encodeURIComponent(existing.id)}`, { method: 'PATCH', body });
           } else {
             const audience = action === 'post' ? { kind: 'none' } : { kind: 'view', view_id: state.viewId };
             await request(base(ctx.orgId), { method: 'POST', body: { type_id: type.id, label: name, input: values, audience, start_at: instant.toISOString(), repeat: repeatBody, time_zone: browserZone() } });
           }
-          lib.close();
-          lib.toast?.(existing ? L('ov_sch_saved', 'Saved.') : L('ov_sch_scheduled', 'Scheduled.'), true);
+          closeDialog();
+          ui()?.toast?.(existing ? L('ov_sch_saved', 'Saved.') : L('ov_sch_scheduled', 'Scheduled.'), true);
           if (!existing && isWeek() && weekOf(instant.getTime()) !== state.week) { slide = weekOf(instant.getTime()) > state.week ? 'next' : 'prev'; state.week = weekOf(instant.getTime()); }
           await load({ force: true });
         } catch (error) { errorBox(failure(error, L)); button.disabled = false; }
@@ -697,7 +924,7 @@
         // The header row was drawn again: draw from what is loaded (no request).
         if (!head.isConnected) render();
       },
-      destroy(){ window.removeEventListener('fm:social-scheduled',scheduled); destroyed = true; drag?.ghost?.remove(); head.remove(); host.innerHTML = ''; }
+      destroy(){ window.removeEventListener('fm:social-scheduled',scheduled); destroyed = true; closeDialog(); drag?.ghost?.remove(); head.remove(); host.innerHTML = ''; }
     };
   }
 
