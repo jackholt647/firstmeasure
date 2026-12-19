@@ -48,7 +48,7 @@
     const css = document.createElement('style');
     css.id = 'fm-social-css';
     css.textContent = `
-.fm-social{--line:var(--fm-border,#e4e7ec);--line-strong:var(--fm-border-strong,#d0d5dd);--sheet:var(--fm-surface,#fff);--soft:var(--fm-surface-2,#f9fafb);--ink:var(--fm-text,#101828);--quiet:var(--fm-text-3,#667085);--faint:#98a2b3;--brand:var(--primary-readable,#b42318);--ok:#067647;container:post / inline-size;color:var(--ink);font:inherit;font-size:14px;line-height:1.45;max-width:1080px;margin:0 auto;padding:4px 4px 0;text-align:left;display:flex;flex-direction:column;gap:16px;min-height:100%}
+.fm-social{--line:var(--fm-border,#e4e7ec);--line-strong:var(--fm-border-strong,#d0d5dd);--sheet:var(--fm-surface,#fff);--soft:var(--fm-surface-2,#f9fafb);--ink:var(--fm-text,#101828);--quiet:var(--fm-text-3,#667085);--faint:#98a2b3;--brand:var(--primary-readable,#b42318);--ok:#067647;container:post / inline-size;color:var(--ink);font:inherit;font-size:14px;line-height:1.45;max-width:1080px;margin:0 auto;padding:0;text-align:left;display:flex;flex-direction:column;gap:0;min-height:100%}
 .fm-social *{box-sizing:border-box}
 .fm-social [hidden]{display:none!important}
 .fm-social :is(h2,h3,p){margin:0}
@@ -72,12 +72,14 @@
 .fm-social .btn i{font-size:.95em}
 
 /* Layout: the post on the left, where and when on the right; one column when the widget is narrow */
-.fm-social .grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
-.fm-social .side{display:flex;flex-direction:column;gap:16px;min-width:0}
-@container post (min-width:900px){.fm-social .grid{grid-template-columns:minmax(0,1.3fr) minmax(300px,1fr)}.fm-social .side .nets{grid-template-columns:minmax(0,1fr)}}
-.fm-social .card{min-width:0;display:flex;flex-direction:column;gap:14px;padding:18px;border:1px solid var(--line);border-radius:16px;background:var(--sheet)}
-.fm-social .card-head{display:flex;align-items:center;gap:10px;min-height:30px}
-.fm-social .card-head h3{flex:1;min-width:0;font-size:15px;font-weight:720;letter-spacing:-.01em}
+.fm-social .grid{display:grid;grid-template-columns:minmax(0,1fr);gap:0 36px;align-items:start}
+.fm-social .side{display:flex;flex-direction:column;min-width:0}
+@container post (min-width:900px){.fm-social .grid{grid-template-columns:minmax(0,1.3fr) minmax(300px,1fr)}.fm-social .side>.card:first-child{border-top:0;padding-top:6px}.fm-social .side .nets{grid-template-columns:minmax(0,1fr)}}
+/* Sections are flat: a heading and its content, divided by a hairline. Only the editor and the network tiles are boxes. */
+.fm-social .card{min-width:0;display:flex;flex-direction:column;gap:12px;padding:22px 0;border-top:1px solid var(--line)}
+.fm-social>.card:first-child,.fm-social .grid>.card:first-child,.fm-social>.card-head+.card{border-top:0;padding-top:6px}
+.fm-social .card-head{display:flex;align-items:center;gap:10px;min-height:32px}
+.fm-social .card-head h3{flex:1;min-width:0;margin:0;font-size:13px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;color:var(--quiet)}
 .fm-social .status:empty{display:none}
 .fm-social .status{padding:10px 14px;border-radius:12px;background:var(--soft);font-size:13px;font-weight:600}
 
@@ -117,7 +119,7 @@
 .fm-social .stack .row{display:flex;gap:8px}
 
 /* Where: each network with its mark and whether FirstMate posts there */
-.fm-social .nets{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+.fm-social .nets{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
 .fm-social .net{position:relative;display:flex;align-items:center;gap:10px;width:100%;min-width:0;min-height:56px;padding:8px 30px 8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--sheet);font:inherit;text-align:left;cursor:pointer;color:var(--ink)}
 .fm-social .net:hover:not(:disabled){border-color:var(--line-strong);background:var(--soft)}
 .fm-social .net[aria-pressed=true]{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 5%,var(--sheet));box-shadow:inset 0 0 0 1px var(--brand)}
@@ -146,7 +148,9 @@
 .fm-social .downloads{display:flex;flex-wrap:wrap;gap:6px}
 
 /* The bar at the bottom: what will happen, the confirmation and the one button */
-.fm-social .bar{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;margin:auto -4px 0;padding:14px 4px 14px;background:var(--sheet);border-top:1px solid var(--line);box-shadow:0 -10px 18px -14px rgba(16,24,40,.25)}
+/* The footer sits on the window's bottom edge: the pane's own bottom padding would leave a strip where the form shows under it. */
+.fmaf-pane:has(>.fm-social),.fmaf-pane:has(>*>.fm-social){padding:10px 28px 0!important}
+.fm-social .bar{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;margin:auto -28px 0;padding:14px 28px 18px;background:var(--sheet);border-top:1px solid var(--line);box-shadow:0 -12px 16px -12px rgba(16,24,40,.12)}
 .fm-social .summary{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:3px}
 .fm-social .summary b{font-size:14px;font-weight:700;overflow-wrap:anywhere}
 .fm-social .summary span{color:var(--quiet);font-size:12.5px;overflow-wrap:anywhere}
@@ -167,7 +171,7 @@
 .fm-social-connect>header button{width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:9px;background:none;color:#667085;font-size:15px;cursor:pointer}
 .fm-social-connect>header button:hover{background:#f2f4f7}
 .fm-social-connect>div{flex:1;min-height:0;overflow:auto;padding:16px}
-@container post (max-width:520px){.fm-social .card{padding:14px}.fm-social .graphic{grid-template-columns:1fr}.fm-social canvas{max-width:220px}.fm-social .bar-actions{flex:1 1 100%}.fm-social .bar-actions .primary{flex:1}}
+@container post (max-width:520px){.fm-social .card{padding:18px 0}.fm-social .graphic{grid-template-columns:1fr}.fm-social canvas{max-width:220px}.fm-social .bar-actions{flex:1 1 100%}.fm-social .bar-actions .primary{flex:1}}
 `;
     document.head.append(css);
   }
@@ -435,7 +439,7 @@
               const tip = [c.note, (c.needsMedia ? (c.channel === 'youtube' ? 'Needs one video' : 'Needs a photo or video') : 'Text, photos or video') + ' · up to ' + c.limit.toLocaleString() + ' characters'].filter(Boolean).join(' · ');
               const status = link?.connected
                 ? `<small class="on">${esc(link.account || 'Connected')}</small>`
-                : `<small>${link?.reconnect ? 'Signed out' : 'Not connected'} · <button type="button" class="connect" data-connect="${esc(c.channel)}">${link?.reconnect ? 'Reconnect' : 'Connect'}</button></small>`;
+                : `<small><button type="button" class="connect" data-connect="${esc(c.channel)}">${link?.reconnect ? 'Reconnect' : 'Connect'}</button></small>`;
               return `<div class="net" role="button" tabindex="0" data-channel="${esc(c.channel)}" aria-pressed="${on}" data-fm-tooltip="${esc(tip + (link?.connected ? '' : ' · Not connected: at its time you get a to-do to share it yourself.'))}"><span class="mark">${destinationMark(c.channel)}</span><span class="net-text"><b>${esc(nameOf(c))}</b>${status}</span><span class="check" aria-hidden="true"><i class="fas fa-check"></i></span></div>`;
             })
             .join(''),
