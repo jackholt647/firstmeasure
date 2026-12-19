@@ -27,7 +27,7 @@ import { drawWorkflowPicture, workflowPicture, workflowSteps } from "./workflow-
 
 const COLLECTION = "document_thumbnails";
 /** Raise a kind's number when its pictures should all be drawn again (the renderer or the sample job changed). */
-const DRAWING: Record<ThumbnailKind, number> = { theme: 1, template: 1, workflow: 1, item: 1 };
+const DRAWING: Record<ThumbnailKind, number> = { theme: 1, template: 1, workflow: 1, item: 2 };
 /** Open lists follow this topic: `{ kind, id, draft, thumbnail }` of a picture that was drawn. */
 export const THUMBNAILS_TOPIC = "documents.thumbnails";
 
@@ -122,7 +122,7 @@ const KINDS: Record<ThumbnailKind, Kind> = {
       const definition = asObject(row.definition);
       return { stamp, content: async () => {
         const page = Math.max(1, Math.round(Number(choice.page) || 1));
-        const input = await documentPagesInput(orgId, { document_type: "generic", status: "draft", title: cleanText(row.name), ...(filled(definition.theme_ref) ? { theme_ref: definition.theme_ref } : {}) }, definition);
+        const input = await documentPagesInput(orgId, { document_type: "generic", status: "draft", title: cleanText(row.name), ...(filled(definition.params) ? { params: sampleParams(definition) } : {}), ...(filled(definition.theme_ref) ? { theme_ref: definition.theme_ref } : {}) }, definition, (data, resolved) => sampledWidgetData(orgId, definition, resolved, data));
         return { depends: [page, input.input.resolved_definition, input.input.theme, input.input.themeContext, input.input.widgetData], draw: () => pageOf(input, cleanText(row.name), page) };
       } };
     },
@@ -151,7 +151,7 @@ const sampleStamp = () => samples ||= hash([(builtinPreviews() as unknown as Jso
 function brandStamp(kind: ThumbnailKind, { brand, shared }: Ambient) {
   const { colors, typography, primary, secondary, accent, font_family } = brand;
   if (kind === "workflow") return [asObject(colors).primary, primary];
-  return kind === "theme" ? [colors, typography, primary, secondary, accent, font_family] : kind === "template" ? [shared, sampleStamp()] : shared;
+  return kind === "theme" ? [colors, typography, primary, secondary, accent, font_family] : [shared, sampleStamp()];
 }
 const stampOf = (kind: ThumbnailKind, item: unknown, row: JsonObject, ambient: Ambient) => hash([DRAWING[kind], Number(row.take) || 0, asObject(row.choice), item, brandStamp(kind, ambient)]);
 
