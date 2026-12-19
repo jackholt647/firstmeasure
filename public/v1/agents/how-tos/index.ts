@@ -8,6 +8,7 @@ import { improveGenerationFromHistory } from "./entries/improve_generation_from_
 import { setCompanyProfile } from "./entries/set_company_profile.js";
 import { buildWorkflowWithButton } from "./entries/build_workflow_with_button.js";
 import { takePersonSomewhere } from "./entries/take_person_somewhere.js";
+import { quickbooksRecords } from "./entries/quickbooks_records.js";
 import { makeListToWork } from "./entries/make_list_to_work.js";
 import { arrangeProjectOverview } from "./entries/arrange_project_overview.js";
 import { arrangeCrewJob } from "./entries/arrange_crew_job.js";
@@ -28,6 +29,7 @@ export const HOW_TO_ENTRIES: HowToEntry[] = [
   setCompanyProfile,
   buildWorkflowWithButton,
   takePersonSomewhere,
+  quickbooksRecords,
   makeListToWork,
   arrangeProjectOverview,
   arrangeCrewJob,

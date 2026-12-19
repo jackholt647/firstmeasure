@@ -58,6 +58,7 @@ import { registerCanvassingPublication } from "../../canvassing/publication.js";
 import { registerCollaborationPublication } from "../../collaboration/publication.js";
 import { registerFormsPublication } from "../../forms/publication.js";
 import { registerLeadPublication } from "../../leads/publication.js";
+import { registerQuickBooksPublication } from "../../integrations/quickbooks/publication.js";
 import { registerGroupMmsPublication } from "../../messaging/publication.js";
 import { registerConferencePublication } from '../../comms/calls/conference-publication.js';
 import { registerAssigneePublication } from "../../assignees/publication.js";
@@ -96,6 +97,7 @@ export function initializePublication() {
   registerCollaborationPublication();
   registerFormsPublication();
   registerLeadPublication();
+  registerQuickBooksPublication();
   registerGroupMmsPublication();
   registerConferencePublication();
   registerDomainActions();

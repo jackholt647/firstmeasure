@@ -217,6 +217,8 @@
 
     /* Custom connections (external-connections.md): the agentic flow fills the pane; its widget is the connection. */
     .ic-flowing{width:100%;height:100%;min-height:0;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr)}.ic-flowing>.ic-flow{height:100%;min-height:0;position:relative;overflow:hidden}
+    .ic-qbtabs{display:flex;gap:4px;margin:0 0 16px;border-bottom:1px solid var(--fm-border,#e4e7ec)}.ic-qbtabs:empty{display:none}
+    .ic-root .ic-qbtabs button{height:36px;margin:0 0 -1px;padding:0 12px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--fm-text-3,#667085);font-weight:600}.ic-root .ic-qbtabs button[aria-selected=true]{border-color:var(--primary,#d93025);color:var(--fm-text,#101828)}
     .ic-root .ic-services+.ic-add{margin-top:16px}.ic-root .ic-add [data-add]>.ic-mark>i{color:var(--primary-readable,var(--primary,#175cd3));font-size:16px}
     .icb{display:flex;flex-direction:column;gap:4px;padding:2px 2px 16px;color:var(--fm-text,#101828);font-size:14px;min-width:0}
     .icb h3{margin:0;font-size:16px;font-weight:700;line-height:1.3}.icb h4{margin:0 0 8px;font-size:12px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;color:var(--fm-text-2,#667085)}
@@ -654,16 +656,78 @@
       calendarController = mountConnectionWidget(host, { orgId, connection: "google_calendar" });
     }
     let quickbooksController = null;
-    function quickbooksView() {
+    let quickbooksFlow = null;
+    // QuickBooks as two columns (docs/architecture/quickbooks.md, "The page"): the assistant in the flow
+    // `quickbooks_connection`, and beside it the widgets Sync, Customers and Settings, which any conversation can show
+    // too. Where the assistant is off, the same widgets under their own tabs.
+    async function quickbooksView() {
       current = null;
       shell();
+      quickbooksFlow?.close?.({quiet:true});quickbooksFlow=null;
+      quickbooksController?.destroy();quickbooksController=null;
       root.querySelector("[data-main]").innerHTML = detailTop({});
-      root.querySelector("[data-back]").onclick = () => { quickbooksController?.destroy(); quickbooksController = null; refresh().catch((e) => status(e.message, true)); };
-      const host = document.createElement("div");
-      host.className = "ls";
-      root.querySelector("[data-content]").append(host);
-      quickbooksController?.destroy();
-      quickbooksController = mountConnectionWidget(host, { orgId, connection: "quickbooks" });
+      root.querySelector("[data-back]").onclick = guarded(refresh);
+      status("Opening QuickBooks…");
+      const [found, Flow] = await Promise.all([quickbooksCall(orgId, "GET", ""), customPlayer(orgId), loadScript(QUICKBOOKS_WIDGETS, () => !!window.FirstMateQuickBooks)]);
+      if (disposed) return;
+      status("");
+      let account = found.account;
+      const linked = () => !!account && !["authorizing", ""].includes(account.status || "");
+      const ids = () => linked() && window.FirstMateQuickBooks ? ["records", "customers", "settings"] : ["settings"];
+      const first = () => linked() && account.enabled ? ids()[0] : "settings";
+      const LABELS = { records: "Sync", customers: "Customers", settings: "Settings" };
+      const open = {};
+      let showTab = () => {}, tabsChanged = () => {};
+      const changed = (id) => { for (const [other, view] of Object.entries(open)) if (other !== id) view?.refresh?.(); };
+      const mountView = (id, box, config) => id === "settings"
+        ? mountQuickBooks(box, { orgId, onShow: (to, filters) => showTab(to, filters), onAccount(next) { const before = ids().length; account = next; if (ids().length !== before) tabsChanged(); } })
+        : window.FirstMateQuickBooks[id === "records" ? "mountRecords" : "mountCustomers"](box, { orgId, config, onChanged: () => changed(id) });
+      if (!Flow) {
+        const box = document.createElement("div");
+        root.querySelector("[data-content]").append(box);
+        let current = "", view = null;
+        const draw = () => { box.querySelector("[data-tabs]").innerHTML = ids().length < 2 ? "" : ids().map((id) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === current}">${LABELS[id]}</button>`).join(""); };
+        box.innerHTML = '<div class="ic-qbtabs" role="tablist" aria-label="QuickBooks" data-tabs></div><div data-view></div>';
+        showTab = (id, filters = {}) => { view?.destroy?.(); delete open[current]; current = id; draw(); const host = document.createElement("div"); box.querySelector("[data-view]").replaceChildren(host); view = open[id] = mountView(id, host, filters); };
+        tabsChanged = draw;
+        box.addEventListener("click", (e) => { const tab = e.target.closest("[data-tab]"); if (tab && tab.dataset.tab !== current) showTab(tab.dataset.tab); });
+        showTab(first());
+        quickbooksController = { destroy() { view?.destroy?.(); } };
+        return;
+      }
+      root.classList.remove("ic-root");
+      root.classList.add("ic-flowing");
+      root.innerHTML = '<div class="ic-flow" data-flow></div>';
+      const el = root.querySelector("[data-flow]");
+      const back = () => { const flow = quickbooksFlow; quickbooksFlow = null; root.classList.remove("ic-flowing"); root.classList.add("ic-root"); flow?.close?.({quiet:true}); refresh().catch((e) => status(e.message, true)); };
+      // What to filter to, from the assistant (quickbooks_show: its `set`, marked `filtered`) or from another tab.
+      const wanted = {};
+      const filtersOf = (render) => { const { filtered, ...filters } = render?.set || {}; return filtered ? filters : null; };
+      const widget = (id) => ({ label: LABELS[id], size: "normal", mount(host, ctx) {
+        host.replaceChildren(); const box = document.createElement("div"); host.append(box);
+        let last = ctx?.render || null;
+        const config = wanted[id] || filtersOf(last) || {}; delete wanted[id];
+        const view = open[id] = mountView(id, box, config);
+        return {
+          refresh(render) {
+            const filters = wanted[id] || (render && render !== last ? filtersOf(render) : null); delete wanted[id];
+            if (render) last = render;
+            return filters && view.show ? view.show(filters) : view.refresh?.();
+          },
+          destroy() { if (open[id] === view) delete open[id]; view.destroy?.(); }
+        };
+      } });
+      showTab = (id, filters = {}) => { wanted[id] = filters; const held = open[id]; quickbooksFlow?.show?.(id); if (held?.show && wanted[id]) { delete wanted[id]; void held.show(filters); } };
+      tabsChanged = () => quickbooksFlow?.refreshTabs?.();
+      quickbooksFlow = Flow.open(el, {
+        orgId, flowId: "quickbooks_connection", subject: { connection_key: "quickbooks" }, card: el.getBoundingClientRect().width > 900, open: first(),
+        back: { label: "Connections", run: back }, tabs: ids,
+        widgets: { records: widget("records"), customers: widget("customers"), settings: widget("settings") },
+        // After every reply the lists are read again: the assistant may have matched, sent or synced something.
+        onReply: () => changed(""),
+        onClose: () => { if (quickbooksFlow) back(); },
+        onError: (error) => { if (!disposed) { shell(); root.querySelector("[data-main]").innerHTML = detailTop({}); root.querySelector("[data-back]").onclick = guarded(refresh); status(error?.message || "The assistant could not open.", true); } },
+      });
     }
     // ── Custom connections (docs/architecture/external-connections.md, "Custom connections") ─────────────────────
     // The agentic flow `connection_custom`: the shared assistant on the left builds the connection with the connection
@@ -974,7 +1038,7 @@
       destroy() {
         disposed = true;
         agentController?.destroy();leadController?.destroy();calendarController?.destroy();quickbooksController?.destroy();socialController?.destroy();
-        assistant?.destroy();customFlow?.close?.({quiet:true});customFlow=null;
+        assistant?.destroy();customFlow?.close?.({quiet:true});customFlow=null;quickbooksFlow?.close?.({quiet:true});quickbooksFlow=null;
       },
       refresh,
       refreshOverview() {
@@ -1502,16 +1566,18 @@
     const response=await fetch(`/v1/integrations/organizations/${enc(orgId)}/quickbooks${path}`,{method,credentials:"same-origin",headers:{...(body!==undefined?{"Content-Type":"application/json"}:{}),...(method!=="GET"?{"X-CSRF-Token":csrfToken()}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
     const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.message||"Could not complete this request.");return result;
   }
-  function mountQuickBooks(host,{orgId}){
+  const QUICKBOOKS_WIDGETS="/libraries/platform-widgets/quickbooks-widgets.js?v=20261219-connect9";
+  // The widget quickbooks.settings. `onShow(tab,filters)` opens its neighbours where it stands beside them (the records that
+  // need attention, the customers); `onAccount(account)` says the connection changed.
+  function mountQuickBooks(host,{orgId,onShow=null,onAccount=()=>{}}){
     const panel=connectionPanel(host,{mark:serviceMark("quickbooks"),title:"QuickBooks Online",about:"Customers, each project as a sub-customer, invoices, payments, refunds and processor payouts go to your QuickBooks company, with job costs: accepted estimates, material orders as purchase orders, supplier bills and project expenses. QuickBooks' balance comes back to each invoice. Your chart of accounts and items stay as they are; customers already in QuickBooks are matched, not duplicated."});
     const body=panel.body,status=(m,e)=>panel.note(m,e);
-    let state=null,disposed=false,records=[],matches=null,books=null,openSetup=false;
+    let state=null,disposed=false,attention=0,books=null,openSetup=false;
     const ago=v=>{if(!v)return"not yet";const s=Math.round((Date.now()-Date.parse(v))/1000);return s<60?"just now":s<3600?`${Math.round(s/60)} min ago`:s<86400?`${Math.round(s/3600)} h ago`:new Date(v).toLocaleString();};
     const pill=(tone,label)=>`<span class="ls-badge" data-tone="${esc(tone)}">${esc(label)}</span>`;
     const act=async(button,label,work)=>{const done=busyButton(button,label);status("");try{await work();}catch(error){status(error.message,true);}finally{done();}};
     const openIntuit=url=>{const w=window.open(url,"fm-quickbooks","width=560,height=720");if(!w)location.assign(url);};
     const KINDS={customer:"Customers",project:"Projects",invoice:"Invoices",payment:"Payments",refund:"Refunds",deposit:"Deposits",payment_in:"Payments from QuickBooks",estimate:"Estimates",vendor:"Vendors",purchase_order:"Purchase orders",bill:"Bills",expense:"Expenses"};
-    const NOUN={customer:"Customer",project:"Project",invoice:"Invoice",payment:"Payment",refund:"Refund",deposit:"Deposit",payment_in:"QuickBooks payment",estimate:"Estimate",vendor:"Vendor",purchase_order:"Purchase order",bill:"Bill",expense:"Expense"};
     const SENDS={customers:"Customer changes",invoices:"Invoices",payments:"Payments",refunds:"Refunds",deposits:"Processor deposits and fees",estimates:"Estimates",purchaseOrders:"Purchase orders (suppliers as vendors)",bills:"Supplier bills and receipts",expenses:"Project expenses"};
     const option=(list,value,label="Choose…")=>`<option value="">${esc(label)}</option>${list.map(x=>`<option value="${esc(x.id)}"${String(x.id)===String(value||"")?" selected":""}>${esc(x.name)}</option>`).join("")}`;
     const counted=c=>Object.keys(KINDS).filter(k=>c?.[k]).map(k=>[k,c[k]]).map(([k,v])=>`${esc(KINDS[k])}: ${esc((v.synced||0)+(v.matched||0))}${v.failed?` (${esc(v.failed)} not sent)`:""}`).join(" · ");
@@ -1567,23 +1633,19 @@
         panel.setup("quickbooks",{ready:configured,connect:a?"data-qb-reauth":"data-qb-connect",more:!a&&state?.samplesAllowed?[["data-qb-sample","Try a sample company"]]:[]});
       }else{
         const key=a.status==="error"?"problem":!a.enabled?(a.status==="setup"?"setup":"paused"):a.lastError?"problem":a.mode==="sample"?"sample":"on";
-        const failed=records.filter(r=>r.state==="failed"),warned=records.filter(r=>r.warning&&r.state!=="failed");
         const showSetup=openSetup||!a.enabled;
         const signInLost=/sign-in|reconnect|authoriz/i.test(a.lastError||"");
         const notes=[a.lastError?`<span>${esc(a.lastError)}</span>`:"",(a.problems||[]).length&&!a.enabled?`<span>${esc(a.problems[0])}</span>`:"",...(a.waitingOn||[]).map(w=>`<span>${esc(SENDS[w.kind]||w.kind)} wait: ${esc(w.message)}</span>`)].filter(Boolean);
         panel.set({status:signInLost?STATES.signin:STATES[key],progress:null,meta:"",
           alert:notes.length?{tone:a.lastError?"error":"attention",html:notes.join("")}:null,
           actions:`${a.mode==="quickbooks"&&signInLost?`<button type="button" class="ls-btn primary" data-qb-reauth>Sign in again</button>`:""}${a.enabled?`<button type="button" class="ls-btn" data-qb-sync>Send now</button><button type="button" class="ls-btn" data-qb-pause>Pause</button>`:""}<button type="button" class="ls-btn danger" data-qb-remove>Disconnect</button>`});
-        const attention=[...failed,...warned].map(r=>cxItem({title:`${NOUN[r.kind]||r.kind} ${r.id}`,text:`${esc(r.error||r.warning)}${r.retryAt?` Tried again ${esc(new Date(r.retryAt).toLocaleString())} on its own.`:""}`,side:r.state==="failed"?`<button type="button" class="ls-btn" data-qb-retry="${esc(r.kind)}:${esc(r.id)}">Try again</button>`:pill("muted","Check")}));
-        body.innerHTML=cxCard("Account",[cxItem({mark:cxAvatar(a.companyName||"Q"),title:a.companyName||"QuickBooks company",text:`${a.mode==="sample"?"Sample company · ":a.environment==="sandbox"?"Intuit sandbox · ":""}${counted(a.counts)||"Nothing sent yet"} ${a.lastSyncAt?` · checked ${esc(cxWhen(a.lastSyncAt))}`:""}`}),
-            cxItem({title:"Customers already in QuickBooks",text:`Match them to your contacts so nothing is entered twice${a.matchedAt?` · matched ${esc(cxWhen(a.matchedAt))}`:""}`,side:`<button type="button" class="ls-btn" data-qb-matches>${matches?"Reload":"Match"}</button>`}),
-            a.enabled&&!showSetup?cxItem({title:"What's sent and where it goes",text:esc(Object.keys(SENDS).filter(k=>a.settings.send[k]).map(k=>SENDS[k].replace(/ \(.*/,"")).join(", ")||"Nothing"),side:`<button type="button" class="ls-btn" data-qb-toggle>Change</button>`}):""])
-          +(matches?`<form data-qb-match-form>${cxCard("Match customers",matches.customers.length?matches.customers.map((m,i)=>cxItem({title:m.quickbooks.name,text:`${esc(m.quickbooks.email||m.quickbooks.phone||"")}${m.contact?` → ${esc(m.contact.name)}${m.contact.email?` (${esc(m.contact.email)})`:""}`:""}`,
-              side:`${m.linked?pill("connected","Matched"):m.contact?pill("muted",`Same ${m.reason}`):pill("off","No contact found")}${m.contact&&!m.linked?`<input type="checkbox" data-qb-pair="${i}" aria-label="Match ${esc(m.quickbooks.name)}" checked style="width:18px;height:18px;margin:0;min-width:0">`:""}`})):[cxItem({title:"QuickBooks has no customers yet"})])}
-            ${matches.customers.some(m=>m.contact&&!m.linked)?`<div class="cx-save"><button type="submit" class="ls-btn primary">Match the checked customers</button></div>`:""}</form>`:"")
-          +cxCard("Needs attention",attention)
+        // Changing what is sent takes the widget's place, with the way back on top.
+        body.innerHTML=(a.enabled&&openSetup?`<button type="button" class="ls-btn" data-qb-toggle style="align-self:flex-start"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back</button>`:cxCard("Account",[cxItem({mark:cxAvatar(a.companyName||"Q"),title:a.companyName||"QuickBooks company",text:`${a.mode==="sample"?"Sample company · ":a.environment==="sandbox"?"Intuit sandbox · ":""}${counted(a.counts)||"Nothing sent yet"} ${a.lastSyncAt?` · checked ${esc(cxWhen(a.lastSyncAt))}`:""}`}),
+            attention?cxItem({title:`${attention} ${attention===1?"record needs":"records need"} attention`,text:"QuickBooks didn't accept them, or something should be checked",side:onShow?`<button type="button" class="ls-btn" data-qb-attention>Show</button>`:""}):"",
+            onShow?cxItem({title:"Customers",text:"Match QuickBooks customers with your contacts so nobody is entered twice",side:`<button type="button" class="ls-btn" data-qb-customers>Open</button>`}):"",
+            a.enabled?cxItem({title:"What's sent and where it goes",text:esc(Object.keys(SENDS).filter(k=>a.settings.send[k]).map(k=>SENDS[k].replace(/ \(.*/,"")).join(", ")||"Nothing"),side:`<button type="button" class="ls-btn" data-qb-toggle>Change</button>`}):""]))
           +(showSetup?setupForm(a):"")
-          +(a.mode==="sample"?cxCard("Sample books",[cxItem({title:"The sample company's books",text:"Stands in for QuickBooks on this development server",side:`<button type="button" class="ls-btn" data-qb-books>${books?"Reload":"Show"}</button>`}),
+          +(a.mode==="sample"&&!(a.enabled&&openSetup)?cxCard("Sample books",[cxItem({title:"The sample company's books",text:"Stands in for QuickBooks on this development server",side:`<button type="button" class="ls-btn" data-qb-books>${books?"Reload":"Show"}</button>`}),
             ...(books?Object.entries(books).map(([entity,rows])=>cxItem({title:`${entity} (${rows.length})`,text:rows.slice(-12).map(r=>`#${esc(r.Id)} ${esc(r.DisplayName||r.DocNumber||r.PrivateNote||"")}${r.TotalAmt!=null?` · ${esc(Number(r.TotalAmt).toFixed(2))}`:""}${r.Balance!=null&&entity==="Invoice"?` · balance ${esc(Number(r.Balance).toFixed(2))}`:""}${r.Job?" · sub-customer":""}${r.TxnStatus?` · ${esc(r.TxnStatus)}`:""}${r.Line?.some(l=>l.LinkedTxn?.some(t=>t.TxnType==="PurchaseOrder"))?" · against a purchase order":""}`).join("<br>")})):[])]):"");
       }
       const patch=b=>quickbooksCall(orgId,"PATCH","",b);
@@ -1592,7 +1654,9 @@
       host.querySelector("[data-qb-reauth]")?.addEventListener("click",e=>act(e.currentTarget,"Opening QuickBooks…",async()=>{openIntuit((await quickbooksCall(orgId,"POST","/authorize",{})).url);}));
       host.querySelector("[data-qb-sync]")?.addEventListener("click",e=>act(e.currentTarget,"Sending…",async()=>{await quickbooksCall(orgId,"POST","/sync",{});await load();}));
       host.querySelector("[data-qb-pause]")?.addEventListener("click",e=>act(e.currentTarget,"Pausing…",async()=>{await patch({enabled:false});await load();}));
-      host.querySelectorAll("[data-qb-toggle]").forEach(b=>b.addEventListener("click",()=>{openSetup=!openSetup;render();}));
+      host.querySelectorAll("[data-qb-toggle]").forEach(b=>b.addEventListener("click",()=>{openSetup=!openSetup;render();host.scrollIntoView({block:"start"});}));
+      host.querySelector("[data-qb-attention]")?.addEventListener("click",()=>onShow("records",{state:"attention"}));
+      host.querySelector("[data-qb-customers]")?.addEventListener("click",()=>onShow("customers",{state:"to_match"}));
       host.querySelector("[data-qb-reference]")?.addEventListener("click",e=>act(e.currentTarget,"Refreshing…",async()=>{await quickbooksCall(orgId,"POST","/reference",{});await load();}));
       const form=host.querySelector("[data-qb-setup]");
       if(form){
@@ -1602,18 +1666,13 @@
         form.onsubmit=ev=>{ev.preventDefault();act(form.querySelector("[type=submit]"),"Saving…",async()=>{await patch({settings:readSetup(form)});openSetup=false;await load();status(SAVED);});};
         form.querySelector("[data-qb-start]")?.addEventListener("click",e=>act(e.currentTarget,"Starting…",async()=>{await patch({settings:readSetup(form),enabled:true});openSetup=false;await quickbooksCall(orgId,"POST","/sync",{});await load();status("Sending to QuickBooks. Records appear there within a few minutes.");}));
       }
-      host.querySelector("[data-qb-matches]")?.addEventListener("click",e=>act(e.currentTarget,"Reading QuickBooks…",async()=>{matches=await quickbooksCall(orgId,"GET","/matches");render();}));
-      const matchForm=host.querySelector("[data-qb-match-form]");
-      if(matchForm)matchForm.onsubmit=ev=>{ev.preventDefault();const pairs=[...matchForm.querySelectorAll("[data-qb-pair]:checked")].map(i=>matches.customers[Number(i.dataset.qbPair)]).filter(m=>m.contact&&!m.linked).map(m=>({quickbooksId:m.quickbooks.id,contactId:m.contact.id}));
-        act(matchForm.querySelector("[type=submit]"),"Matching…",async()=>{const r=await quickbooksCall(orgId,"POST","/matches",{pairs});matches=await quickbooksCall(orgId,"GET","/matches");await load();status(`${r.linked} ${r.linked===1?"customer":"customers"} matched.`);});};
-      host.querySelectorAll("[data-qb-retry]").forEach(b=>b.addEventListener("click",e=>act(e.currentTarget,"Queued…",async()=>{const [kind,...rest]=b.dataset.qbRetry.split(":");await quickbooksCall(orgId,"POST",`/records/${enc(kind)}/${enc(rest.join(":"))}/retry`,{});if(state?.account?.enabled)await quickbooksCall(orgId,"POST","/sync",{});await load();})));
       host.querySelector("[data-qb-books]")?.addEventListener("click",e=>act(e.currentTarget,"Loading…",async()=>{books={};for(const entity of ["Customer","Invoice","Payment","RefundReceipt","Deposit","Estimate","Vendor","PurchaseOrder","Bill","Purchase"])books[entity]=(await quickbooksCall(orgId,"GET",`/sample/${entity}`)).rows;render();}));
       host.querySelector("[data-qb-remove]")?.addEventListener("click",e=>act(e.currentTarget,"Disconnecting…",async()=>{
         const ok=await (window.PlatformUI?.confirm?window.PlatformUI.confirm("Stop sending to QuickBooks? What is already in your books stays there.",{title:"Disconnect QuickBooks",okLabel:"Disconnect"}):Promise.resolve(window.confirm("Stop sending to QuickBooks?")));
-        if(!ok)return;await quickbooksCall(orgId,"DELETE","");matches=null;books=null;await load();}));
+        if(!ok)return;await quickbooksCall(orgId,"DELETE","");books=null;await load();}));
     };
     async function load(){
-      try{state=await quickbooksCall(orgId,"GET","");records=state.account&&state.account.status!=="authorizing"?(await quickbooksCall(orgId,"GET","/records")).records.filter(r=>r.state==="failed"||r.warning):[];}
+      try{state=await quickbooksCall(orgId,"GET","");attention=state.account&&state.account.status!=="authorizing"?(await quickbooksCall(orgId,"GET","/records?state=attention&limit=1")).total:0;if(!disposed)onAccount(state.account||null);}
       catch(error){state=state||{};status(error.message,true);}
       render();
     }

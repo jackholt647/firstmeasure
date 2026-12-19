@@ -32,8 +32,8 @@ const WRITE_BUDGET = 60;
 const REFERENCE_HOURS = 12;
 const CDC_MAX_DAYS = 29;
 
-type Kind = "customer" | "project" | "invoice" | "payment" | "refund" | "deposit" | "payment_in" | "vendor" | "estimate" | "purchase_order" | "bill" | "expense";
-const ENTITY: Record<Kind, string> = { customer: "Customer", project: "Customer", invoice: "Invoice", payment: "Payment", refund: "RefundReceipt", deposit: "Deposit", payment_in: "Payment",
+export type Kind = "customer" | "project" | "invoice" | "payment" | "refund" | "deposit" | "payment_in" | "vendor" | "estimate" | "purchase_order" | "bill" | "expense";
+export const ENTITY: Record<Kind, string> = { customer: "Customer", project: "Customer", invoice: "Invoice", payment: "Payment", refund: "RefundReceipt", deposit: "Deposit", payment_in: "Payment",
   vendor: "Vendor", estimate: "Estimate", purchase_order: "PurchaseOrder", bill: "Bill", expense: "Purchase" };
 
 const text = (value: unknown) => String(value ?? "").trim();
@@ -44,7 +44,7 @@ const cents = (amount: unknown) => Math.round(Number(amount || 0) * 100);
 const day = (value: unknown) => text(value).slice(0, 10);
 const digits = (value: unknown) => text(value).replace(/\D/g, "").slice(-10);
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 32);
-function view(doc: unknown): Obj {
+export function view(doc: unknown): Obj {
   const source = object(doc), data = object(source.data);
   return { ...data, id: text(data.id || source.id), created_at: text(source.created_at || data.created_at), updated_at: text(source.updated_at || data.updated_at) };
 }
@@ -78,7 +78,7 @@ class Budget { left = WRITE_BUDGET; spend() { if (this.left <= 0) throw new OutO
 class OutOfBudget extends Error {}
 class Waiting extends Error { constructor(public reason: string) { super(reason); } }
 
-type Pass = {
+export type Pass = {
   org: string; acct: string; account: Obj; settings: QuickBooksSettings; client: QboClient; budget: Budget;
   ctx: () => Promise<PlatformAuthContext>;
   invoices: Obj[]; obligationInvoice: Map<string, Obj>; allocations: Map<string, Obj[]>; transactions: Obj[]; payouts: Obj[];
@@ -88,8 +88,9 @@ type Pass = {
   costs: Costs | null; qbVendors: QboEntity[] | null;
 };
 
-async function loadPass(org: string, account: Obj, client: QboClient): Promise<Pass> {
-  const [invoiceDocs, allocationDocs, transactionDocs, payoutDocs] = await Promise.all(["payment_invoices", "payment_allocations", "payment_transactions", "payment_payouts"].map(c => listDocuments(org, c).catch(() => [])));
+export async function loadPass(org: string, account: Obj, client: QboClient, options: { records?: boolean } = {}): Promise<Pass> {
+  // `records: false`: a customer alone needs none of the money records.
+  const [invoiceDocs, allocationDocs, transactionDocs, payoutDocs] = await Promise.all(["payment_invoices", "payment_allocations", "payment_transactions", "payment_payouts"].map(c => options.records === false ? [] : listDocuments(org, c).catch(() => [])));
   const invoices = invoiceDocs!.map(view), obligationInvoice = new Map<string, Obj>();
   for (const invoice of invoices) for (const id of array(invoice.obligation_ids)) obligationInvoice.set(text(id), invoice);
   const allocations = new Map<string, Obj[]>();
@@ -145,7 +146,7 @@ async function put(pass: Pass, kind: Kind, ourId: string, payload: Obj, given: O
   }
   // The line ids QuickBooks gave, so a bill can name the purchase order line it bills.
   const lineIds = array(saved.Line).map(l => text(object(l).Id)).filter(Boolean);
-  return writeLink(pass.org, pass.acct, kind, ourId, { entity, qbId: text(saved.Id), syncToken: text(saved.SyncToken), hash: digest, state: "synced", error: "", tries: 0, retryAt: "", qbTotal: saved.TotalAmt ?? link?.qbTotal ?? null, qbBalance: saved.Balance ?? link?.qbBalance ?? null, ...(lineIds.length ? { qbLineIds: lineIds } : {}) });
+  return writeLink(pass.org, pass.acct, kind, ourId, { entity, label: text(saved.DisplayName || saved.DocNumber), qbId: text(saved.Id), syncToken: text(saved.SyncToken), hash: digest, state: "synced", error: "", tries: 0, retryAt: "", qbTotal: saved.TotalAmt ?? link?.qbTotal ?? null, qbBalance: saved.Balance ?? link?.qbBalance ?? null, ...(lineIds.length ? { qbLineIds: lineIds } : {}) });
 }
 
 /** Deletes a transaction QuickBooks cannot void (estimates, purchase orders, bills, expenses). */
@@ -233,7 +234,7 @@ async function qbCustomers(pass: Pass) {
 }
 
 /** A customer that is already in QuickBooks and not yet linked to another of ours: same email, or the same name. */
-async function existingCustomer(pass: Pass, payload: Obj, byName: boolean) {
+async function existingCustomer(pass: Pass, payload: Obj, byName: boolean, refused: string[] = []) {
   const email = text(object(payload.PrimaryEmailAddr).Address).toLowerCase(), name = text(payload.DisplayName).toLowerCase();
   const phone = digits(object(payload.PrimaryPhone).FreeFormNumber);
   // The same name is the same customer only when nothing they hold disagrees: no other email, no other phone.
@@ -243,7 +244,7 @@ async function existingCustomer(pass: Pass, payload: Obj, byName: boolean) {
   };
   const candidates = (await qbCustomers(pass)).filter(c => c.Job !== true && c.Active !== false && (
     (email && text(object(c.PrimaryEmailAddr).Address).toLowerCase() === email) || (byName && text(c.DisplayName).toLowerCase() === name && agrees(c))));
-  for (const candidate of candidates) if (!(await readRef(pass.org, pass.acct, "Customer", text(candidate.Id)))) return candidate;
+  for (const candidate of candidates) if (!refused.includes(text(candidate.Id)) && !(await readRef(pass.org, pass.acct, "Customer", text(candidate.Id)))) return candidate;
   return null;
 }
 
@@ -261,9 +262,9 @@ async function ensureCustomer(pass: Pass, person: Person) {
   return step(pass, "customer", ourId, async () => {
     const payload = customerPayload(person), link = await readLink(pass.org, pass.acct, "customer", ourId);
     if (!link?.qbId) {
-      // Adopt the customer the books already have rather than make a second one.
-      const existing = await existingCustomer(pass, payload, true);
-      if (existing) return writeLink(pass.org, pass.acct, "customer", ourId, { entity: "Customer", qbId: text(existing.Id), syncToken: text(existing.SyncToken), hash: hash(payload), state: "matched", error: "", matchedBy: "sync" });
+      // Adopt the customer the books already have rather than make a second one, except one a person said it is not.
+      const existing = await existingCustomer(pass, payload, true, array(link?.notQbIds).map(text));
+      if (existing) return writeLink(pass.org, pass.acct, "customer", ourId, { entity: "Customer", label: text(existing.DisplayName), qbId: text(existing.Id), syncToken: text(existing.SyncToken), hash: hash(payload), state: "matched", error: "", matchedBy: "sync" });
     }
     if (link?.qbId && !pass.settings.send.customers) return link;
     return createNamed(pass, "customer", ourId, payload, link, ourId.slice(-6));
@@ -314,7 +315,7 @@ function placement(pass: Pass, branchId: string): Obj {
 
 // ── Invoices ──────────────────────────────────────────────────────────────────
 
-function invoiceEligible(pass: Pass, invoice: Obj) {
+export function invoiceEligible(pass: Pass, invoice: Obj) {
   const status = text(invoice.status);
   return (status === "due" || status === "void") && day(invoice.issue_date || invoice.created_at) >= pass.settings.startDate;
 }
@@ -357,8 +358,8 @@ async function syncInvoice(pass: Pass, invoice: Obj) {
 
 // ── Payments and refunds ──────────────────────────────────────────────────────
 
-const PAYMENT_DONE = new Set(["settled", "partially_refunded", "refunded"]);
-const PAYMENT_UNDONE = new Set(["failed", "returned", "voided"]);
+export const PAYMENT_DONE = new Set(["settled", "partially_refunded", "refunded"]);
+export const PAYMENT_UNDONE = new Set(["failed", "returned", "voided"]);
 
 function paymentMethod(pass: Pass, method: Obj) {
   const type = text(method.type).toLowerCase(), methods = array(object(pass.account.reference).paymentMethods).map(object);
@@ -502,7 +503,7 @@ function costOrders(orderDocs: Obj[], ledgerDocs: Obj[]): CostOrder[] {
   return orders;
 }
 
-async function loadCosts(pass: Pass): Promise<Costs> {
+export async function loadCosts(pass: Pass): Promise<Costs> {
   if (pass.costs) return pass.costs;
   const read = (collection: string) => listDocuments(pass.org, collection).catch(() => []);
   const [orderDocs, ledgerDocs, payableDocs, receiptDocs, expenseDocs, documentDocs] = await Promise.all(
@@ -582,7 +583,7 @@ async function vendorFor(pass: Pass, given: Supplier) {
     const link = await readLink(pass.org, pass.acct, "vendor", ourId);
     if (!link?.qbId) {
       const existing = await existingVendor(pass, payload);
-      if (existing) return writeLink(pass.org, pass.acct, "vendor", ourId, { entity: "Vendor", qbId: text(existing.Id), syncToken: text(existing.SyncToken), hash: hash(payload), state: "matched", error: "", matchedBy: "sync" });
+      if (existing) return writeLink(pass.org, pass.acct, "vendor", ourId, { entity: "Vendor", label: text(existing.DisplayName), qbId: text(existing.Id), syncToken: text(existing.SyncToken), hash: hash(payload), state: "matched", error: "", matchedBy: "sync" });
     }
     return createNamed(pass, "vendor", ourId, payload, link, ourId.slice(-6));
   });
@@ -596,7 +597,7 @@ const ACCEPTED = new Set(["signed", "completed"]);
 const SENT = new Set(["issued", "sent", "viewed"]);
 
 /** What an estimate document is in QuickBooks now: its status there, or null when it is not to be there. */
-function estimateStatus(pass: Pass, document: Obj): string | null {
+export function estimateStatus(pass: Pass, document: Obj): string | null {
   const status = text(document.status), linked = pass.settings.estimates.when === "sent";
   if (ACCEPTED.has(status)) return "Accepted";
   if (SENT.has(status) || status === "needs_review") return linked ? "Pending" : null;
@@ -604,7 +605,7 @@ function estimateStatus(pass: Pass, document: Obj): string | null {
   if (status === "expired") return "Closed";
   return null;
 }
-function estimateDate(document: Obj) {
+export function estimateDate(document: Obj) {
   const delivery = object(document.delivery);
   return day(delivery.signed_at || delivery.sent_at || document.created_at);
 }
@@ -664,7 +665,7 @@ async function poDocument(pass: Pass, id: string) {
   return costs.poDocuments.get(id) || null;
 }
 /** One purchase order per purchase order document (an order for several lists shares one); otherwise one per order. */
-function purchaseOrderKey(order: CostOrder) {
+export function purchaseOrderKey(order: CostOrder) {
   return text(order.metadata.po_document_id) || order.id;
 }
 
@@ -722,7 +723,7 @@ const NOT_SUPPLIER_BILLS = new Set(["contractor_payroll", "payroll", "labor", "r
 const PEOPLE = new Set(["organization_user", "user", "resource_group", "crew", "group", "assignee"]);
 
 /** The supplier a payable is owed to, or null when it is not a supplier bill. */
-function payableSupplier(costs: Costs, payable: Obj): Supplier | null {
+export function payableSupplier(costs: Costs, payable: Obj): Supplier | null {
   if (NOT_SUPPLIER_BILLS.has(text(payable.kind)) || text(object(payable.source).type) === "receipt") return null;
   const payee = object(payable.payee_ref), vendorRef = object(payable.vendor_ref), kind = text(payee.kind);
   if (PEOPLE.has(kind)) return null;
@@ -757,7 +758,7 @@ async function syncPayableBill(pass: Pass, payable: Obj) {
 }
 
 /** A receipt as Money shows it: the person's corrections over what was read from it. */
-function receiptFacts(receipt: Obj) {
+export function receiptFacts(receipt: Obj) {
   const extraction = object(receipt.extraction), overrides = object(receipt.user_overrides);
   const pick = (key: string) => Object.hasOwn(overrides, key) ? overrides[key] : extraction[key];
   const attribution = object(receipt.attribution);
@@ -769,7 +770,7 @@ function receiptFacts(receipt: Obj) {
   };
 }
 /** A receipt counted on a project: applied, a purchase (not a credit), in dollars, filed under something. Same as Money counts it. */
-function receiptCounts(receipt: Obj) {
+export function receiptCounts(receipt: Obj) {
   const facts = receiptFacts(receipt);
   return text(receipt.status) === "applied" && facts.total > 0 && facts.currency === "USD" && !facts.credit && facts.targets.length > 0;
 }
@@ -799,7 +800,7 @@ async function syncReceiptBill(pass: Pass, receipt: Obj) {
  * A supplemental expense is spent once its actual amount is entered. Where receipts are filed under it, the receipts
  * are the record (each a bill), so the expense itself is not sent as well.
  */
-function expenseSpent(costs: Costs, expense: Obj) {
+export function expenseSpent(costs: Costs, expense: Obj) {
   if (text(expense.status || "active") !== "active" || expense.actual_override_cents === null || expense.actual_override_cents === undefined) return 0;
   const key = `supplemental_expense:${text(expense.id)}`;
   if (costs.receipts.some(r => receiptCounts(r) && receiptFacts(r).targets.includes(key))) return 0;
@@ -940,6 +941,7 @@ async function runPass(org: string, account: Obj) {
 async function countLinks(org: string, acct: string) {
   const counts: Record<string, Record<string, number>> = {};
   for (const link of await listLinks(org, acct)) {
+    if (link.state === "unmatched") continue;
     const kind = text(link.kind), state = text(link.state) || "synced";
     (counts[kind] ||= {})[state] = (counts[kind]![state] || 0) + 1;
   }
@@ -992,12 +994,33 @@ export async function syncNow(ctx: PlatformAuthContext) {
   return publicAccount(await requireAccount(ctx.orgId));
 }
 
-/** Records that did not go, and the ones waiting, with QuickBooks' own reason. */
-export async function listRecords(ctx: PlatformAuthContext, filter: Obj = {}) {
+/**
+ * Sends contacts to QuickBooks as customers now, without waiting for an invoice. Each is adopted from the customers
+ * already there when one is plainly the same, as in any pass. Answers what became of each.
+ */
+export async function sendCustomers(ctx: PlatformAuthContext, contactIds: string[]) {
   const account = await requireAccount(ctx.orgId), acct = text(account.id);
-  const kind = text(filter.kind), state = text(filter.state), id = text(filter.id);
-  const links = (await listLinks(ctx.orgId, acct)).filter(l => (!kind || l.kind === kind) && (!state || l.state === state) && (!id || l.ourId === id));
-  return links.slice(0, 500).map(l => ({ kind: l.kind, id: l.ourId, state: l.state, qbId: l.qbId || "", error: l.error || "", warning: l.warning || "", retryAt: l.retryAt || "", at: l.at || "", qbBalance: l.qbBalance ?? null, qbTotal: l.qbTotal ?? null, matchedBy: l.matchedBy || "" }));
+  if (!account.enabled || account.status !== "active") throw conflict("quickbooks_paused", "Turn on sending to QuickBooks first.");
+  const { readContact } = await import("../../contacts/records.js");
+  // The account's own lease, as a pass takes: two writers never send the same customer.
+  const ran = await runPlatformTask(`quickbooks:${ctx.orgId}:${acct}`, 0, async () => {
+    const pass = await loadPass(ctx.orgId, account, await clientFor(ctx.orgId, account), { records: false });
+    const results: Array<{ contactId: string; state: string; qbId: string; error: string }> = [];
+    for (const contactId of [...new Set(contactIds)]) {
+      const record = await readContact(ctx.orgId, contactId) as unknown as Obj, ourId = text(record.id);
+      const link = await readLink(ctx.orgId, acct, "customer", ourId);
+      if (link?.state === "failed") await writeLink(ctx.orgId, acct, "customer", ourId, { manual: true });
+      try { await ensureCustomer(pass, personFromContact(record)); }
+      catch (error) { if (!(error instanceof Waiting)) throw error; }
+      const after = await readLink(ctx.orgId, acct, "customer", ourId);
+      results.push({ contactId: ourId, state: text(after?.state) || "waiting", qbId: text(after?.qbId), error: text(after?.error) });
+    }
+    return results;
+  });
+  if (!ran.ran) throw conflict("quickbooks_syncing", "QuickBooks is syncing right now. Try again in a minute.");
+  const latest = await requireAccount(ctx.orgId);
+  await saveAccount(ctx.orgId, latest, { counts: await countLinks(ctx.orgId, acct) });
+  return ran.value;
 }
 
 /** Tries a failed record again on the next pass, now. */
@@ -1005,7 +1028,7 @@ export async function retryRecord(ctx: PlatformAuthContext, kind: string, ourId:
   const account = await requireAccount(ctx.orgId), acct = text(account.id);
   if (!Object.hasOwn(ENTITY, kind)) throw conflict("quickbooks_kind", "Unknown kind of record.");
   const link = await readLink(ctx.orgId, acct, kind as Kind, ourId);
-  if (!link) throw conflict("quickbooks_record", "That record has not been sent to QuickBooks.");
+  if (!link || link.state === "unmatched") throw conflict("quickbooks_record", "That record has not been sent to QuickBooks.");
   await writeLink(ctx.orgId, acct, kind as Kind, ourId, { retryAt: "", manual: true, hash: link.state === "failed" ? "" : link.hash });
   await saveAccount(ctx.orgId, account, { nextSyncAt: now() });
   return { queued: true };

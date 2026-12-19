@@ -1,5 +1,6 @@
 import { terminologyAssistantTools } from './terminology.js';
 import { connectionTools, connectionInstructions, connectionContext } from '../../integrations/assistant.js';
+import { quickbooksTools } from '../../integrations/quickbooks/flow.js';
 import { leadTools } from '../../leads/assistant.js';
 import { formsTools, formsInstructions, formConversationContext } from '../../forms/assistant.js';
 import { themeTools, themeInstructions } from '../../documents/theme-assistant.js';
@@ -194,6 +195,8 @@ async function currentLocalTime(run: AgentRun) {
 const STATS_ONLY_TOOLS = new Set(["get_stats_schema", "render_widget", "list_views", "read_view", "save_view", "add_widget_to_view", "update_widget", "set_widget_period", "create_view_from_preset", "delete_view", "run_stats_queries", "platform_navigate", "tutorial_go"]);
 const TOOLS: AgentTool[] = [
   ...connectionTools,
+  // The QuickBooks workspace points its own widgets (integrations/quickbooks/flow.ts).
+  ...quickbooksTools,
   ...leadTools,
   ...formsTools,
   // Document themes: change any setting directly, show the theme widgets (documents/theme-assistant.ts).

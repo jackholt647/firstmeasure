@@ -119,7 +119,7 @@ The widget "connection" on the right shows this connection as it stands (what it
 });
 
 /** Whether its credentials are saved; a store that cannot say counts as not saved. */
-const saved = (orgId: string, connectionId: string) => Promise.resolve().then(() => hasCredentials(orgId, connectionId)).catch(() => false);
+const saved = (orgId: string, connectionId: string) => import("./credentials.js").then((m) => m.hasCredentials(orgId, connectionId)).catch(() => false);
 /** The line a conversation about a connection that exists opens with, first time or again. */
 async function existingLine(ctx: PlatformAuthContext, key: string) {
   const connectionId = key ? await buildConnectionId(ctx.orgId, ctx.userId, key) : "";
