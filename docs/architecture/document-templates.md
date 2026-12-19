@@ -64,3 +64,15 @@ builder use.
 `tests/document-template-drafts.test.ts` (in `public/v1`), `tests/template-workspace-browser.test.mjs` (screenshots with
 `TEMPLATE_WORKSPACE_SHOTS=<folder>`), `tests/documents-studio-ui-contract.test.mjs` and
 `tests/work-departments-browser.test.mjs` (in `public/v1`).
+
+## The proposals
+
+The library's three proposals (`tpl_instant_roofing_options`, `_detailed`, `_onepage`; document setup makes a company's
+`tpl_setup_proposal` from one of them) share one design built from widgets: `fm.options@1`, `fm.line_items@2`,
+`fm.payment_schedule@1`, `doc.signature`, `doc.pay_now`. Their wording is ordinary text, so the setup's wording step still
+finds it. A heading that must not be left alone at the foot of a page has `props.keep_next` (and so does the space under
+it): the renderer moves it with what follows. To look at a template while writing it:
+`npx tsx scripts/draw-document-template.ts <entry.json> <folder> [theme id...]` in `public/v1`.
+
+A demo company copied from a master built before a library change gets the current proposal at launch
+(`refreshDemoProposal` in `development/demo-company/setup.ts`, by the library entry's `base_sha256`).

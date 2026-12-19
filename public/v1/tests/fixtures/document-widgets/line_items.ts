@@ -61,7 +61,7 @@ export default {
   explain: [
     "The lines come from the document. On a proposal they are made from the work you choose, your price book and the job's measurements.",
     "Lines inside a package are shown under it. The package carries the price.",
-    "Our pricing adds the lines up. Tax from the document is shown when there is any."
+    "Our pricing adds the lines up. The document’s discounts and tax are shown when there are any."
   ],
   full_view: { title: "How line items work", button: "See how lines are made", sections: ["data", "price_book_lines", "settings", "calculation", "outputs"] },
   frame: { w: 540, h: 260 },
@@ -74,12 +74,12 @@ const row = (item, index) => {
   const child = item.depth > 0, group = item.variant === 'group', name = item.display_name || item.name || 'Item';
   const words = ui.stack([
     item.badge ? ui.text(item.badge, { size: 7.5, weight: 700, color: 'primary', upper: true }) : null,
-    ui.text(name, { size: child ? 9.5 : 10.5, weight: child ? 400 : 650, color: child ? 'muted' : 'text' }),
+    ui.text(name, { size: child ? 9.5 : 10.5, weight: child ? 400 : 650, color: child ? 'muted' : 'text', of: [item, item.display_name ? 'display_name' : 'name'] }),
     item.variant_summary ? ui.text(item.variant_summary, { size: 9, color: 'muted' }) : null,
-    s.show_descriptions && item.description ? ui.text(item.description, { size: 9, color: 'muted', line_height: 1.45 }) : null
+    s.show_descriptions && item.description ? ui.text(item.description, { size: 9, color: 'muted', line_height: 1.45, of: [item, 'description'] }) : null
   ], { grow: true, gap: 2 });
   const amount = item.show_amount === false ? '' : ui.money(item.amount_cents);
-  const cells = [words, s.show_quantity ? ui.text(qty(item), { width: 74, align: 'right', size: child ? 9.5 : 10, color: 'muted' }) : null, each ? ui.text(amount, { width: 92, align: 'right', size: 10.5, weight: group ? 750 : 600 }) : null];
+  const cells = [words, s.show_quantity ? ui.text(qty(item), { width: 74, align: 'right', size: child ? 9.5 : 10, color: 'muted', of: [item, 'quantity', 'qty'] }) : null, each ? ui.text(amount, { width: 92, align: 'right', size: 10.5, weight: group ? 750 : 600, of: [item, 'amount_cents', 'money'] }) : null];
   if (cards && !child) return ui.row(cells, { gap: 12, pad: [11, 14], border: true, radius: 8, fill: 'white' });
   const pad = child ? [3, 10, 3, 24] : table ? [8, 10] : [9, 0];
   const line = ui.row(cells, { gap: 12, pad, fill: table && s.stripes && index % 2 ? 'soft' : undefined });
@@ -91,11 +91,14 @@ const head = table ? ui.row([
   s.show_quantity ? ui.text('Quantity', { width: 74, align: 'right', size: 8.5, weight: 700, color: 'white' }) : null,
   each ? ui.text('Price', { width: 92, align: 'right', size: 8.5, weight: 700, color: 'white' }) : null
 ], { gap: 12, pad: [7, 10], fill: s.header_color || 'primary', radius: 3 }) : null;
-const taxed = doc.tax_cents > 0 && doc.subtotal_cents === total;
+// The document's own total (with its discounts and tax) when it is the total of these lines.
+const own = doc.subtotal_cents === total || doc.subtotal_cents - doc.adjustments_cents === total, adjusted = own && doc.adjustments_cents !== 0, taxed = own && doc.tax_cents > 0;
+const sum = (label, cents) => ui.row([ui.text(label, { grow: true, align: 'right', color: 'muted' }), ui.text(ui.money(cents), { width: 110, align: 'right' })], {});
 const sums = s.prices === 'none' ? null : ui.stack([
-  taxed ? ui.row([ui.text('Subtotal', { grow: true, align: 'right', color: 'muted' }), ui.text(ui.money(doc.subtotal_cents), { width: 110, align: 'right' })], {}) : null,
-  taxed ? ui.row([ui.text('Tax', { grow: true, align: 'right', color: 'muted' }), ui.text(ui.money(doc.tax_cents), { width: 110, align: 'right' })], {}) : null,
-  ui.row([ui.text(s.total_label, { grow: true, align: 'right', size: 11, weight: 650 }), ui.text(ui.money(taxed ? doc.total_cents : total), { width: 130, align: 'right', size: 16, weight: 800, font: 'display' })], { align: 'center' })
+  adjusted || taxed ? sum('Subtotal', total) : null,
+  adjusted ? sum('Discounts and adjustments', doc.adjustments_cents) : null,
+  taxed ? sum('Tax', doc.tax_cents) : null,
+  ui.row([ui.text(s.total_label, { grow: true, align: 'right', size: 11, weight: 650 }), ui.text(ui.money(own ? doc.total_cents : total), { width: 130, align: 'right', size: 16, weight: 800, font: 'display' })], { align: 'center' })
 ], { gap: 4, pad: [12, table ? 10 : 0, 4, 0] });
 return {
   view: ui.stack([

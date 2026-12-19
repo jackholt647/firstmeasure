@@ -10,6 +10,8 @@ const __color = (value) => value === undefined || value === null || value === ''
 const __pad = (pad) => { if (pad === undefined || pad === null) return [0, 0, 0, 0]; if (typeof pad === 'number') return [pad, pad, pad, pad]; return pad.length === 2 ? [pad[0], pad[1], pad[0], pad[1]] : pad; };
 const __size = (node, o) => { if (o.width !== undefined) node.frame.w = o.width; if (o.height !== undefined) node.frame.h = o.height; if (o.grow) node.frame.grow = o.grow === true ? 1 : o.grow; return node; };
 const __font = (o) => { const font = { family: o.font === 'display' ? 'var(--fm-display-font)' : 'var(--fm-body-font)', size_pt: o.size || 10, weight: o.weight || 400, color: __color(o.color) || 'var(--fm-text)' }; if (o.upper) font.transform = 'uppercase'; if (o.italic) font.italic = true; return font; };
+// Text that shows a value of one of the document's own rows can be typed over where a person edits the document.
+const __of = (of) => of && of[0] && typeof of[0].source_path === 'string' && of[0].source_path ? { binding: { kind: 'input', expr: '', path: of[0].source_path + '.' + of[1], value: of[0][of[1]] ?? null, format: of[2] || '' } } : {};
 const __kids = (children) => (Array.isArray(children) ? children : [children]).flat(Infinity).filter(Boolean);
 const __box = (direction, children, o = {}) => {
   const node = __node('frame', { children: __kids(children) });
@@ -23,6 +25,7 @@ const ui = Object.freeze({
   text: (value, o = {}) => {
     const blocks = Array.isArray(value)
       ? [{ id: 'b' + (++__ids.n), type: 'paragraph', align: o.align || 'left', runs: value.map((run) => typeof run === 'object' && run ? { text: String(run.text ?? ''), weight: run.weight, italic: run.italic, color: __color(run.color), size_pt: run.size } : { text: String(run ?? '') }).map((run) => Object.fromEntries(Object.entries(run).filter((entry) => entry[1] !== undefined))) }]
+      : o.of ? [{ id: 'b' + (++__ids.n), type: 'paragraph', align: o.align || 'left', runs: [{ text: String(value ?? ''), ...__of(o.of) }] }]
       : String(value ?? '').split('\n').map((text) => ({ id: 'b' + (++__ids.n), type: 'paragraph', align: o.align || 'left', runs: [{ text }] }));
     const node = __node('text', { anchor: 'flow' });
     node.style = { font: __font(o) };
@@ -31,7 +34,7 @@ const ui = Object.freeze({
   },
   stack: (children, o) => __box('column', children, o),
   row: (children, o) => __box('row', children, { gap: 8, ...(o || {}) }),
-  rows: (children, o = {}) => __size(__node('repeater', { children: __kids(children).map((child, index) => o.header && index === 0 ? { ...child, component: 'row_header' } : child), props: { source: 'rows', component: 'row', layout: { direction: 'column', columns: o.columns || 1, gap_pt: o.gap || 0 }, break_rules: { repeat_header: !!o.header, min_rows_per_segment: 1 } } }), o),
+  rows: (children, o = {}) => __size(__node('repeater', { children: __kids(children).map((child, index) => o.header && index === 0 ? { ...child, component: 'row_header' } : child), props: { source: 'rows', component: 'row', layout: { direction: 'column', columns: o.columns || 1, gap_pt: o.gap || 0 }, break_rules: { repeat_header: !!o.header, min_rows_per_segment: 2 } } }), o),
   line: (o = {}) => { const node = __box('row', [], { gap: 0, fill: o.color || 'line' }); node.frame.h = o.weight || 0.75; if (o.width) node.frame.w = o.width; return node; },
   space: (height) => { const node = __box('row', [], { gap: 0 }); node.frame.h = height; return node; },
   bar: (share, o = {}) => { const width = o.width || 200, part = Math.max(0, Math.min(1, Number(share) || 0)), height = o.height || 8; const fill = __box('row', [], { gap: 0, width: Math.max(0.01, width * part), height, fill: o.color || 'primary', radius: height / 2 }); return __box('row', [fill], { width, height, gap: 0, fill: o.track || 'soft', radius: height / 2, clip: true }); },
@@ -53,9 +56,9 @@ const settings = state.settings || {};
 
 /** The same helpers, as the assistant is told about them. */
 export const WIDGET_KIT_GUIDE = `ui.stack(children, {gap, pad, fill, border, radius, width, align}) and ui.row(children, {gap=8, pad, align, justify, ...}) lay out; pad is a number, [vertical, horizontal] or [top, right, bottom, left], in points.
-ui.text(value, {size=10, weight=400, color, align, width, grow, font:'display', upper, italic, line_height}); value may be a list of runs [{text, weight, color, size}]. In a row, give every column but one a width and that one grow:true.
+ui.text(value, {size=10, weight=400, color, align, width, grow, font:'display', upper, italic, line_height}); value may be a list of runs [{text, weight, color, size}]. of:[row, 'quantity', 'qty'] (third: 'qty' for a quantity, 'money' for an amount, nothing for words) says the text is that field of one of the document's rows, so it can be typed over while a document is edited: use it for names, quantities, descriptions and amounts of the job's lines. In a row, give every column but one a width and that one grow:true.
 ui.rows(children, {gap, header:true, columns}) is the list that may break across pages: use it for every list of data. header:true repeats the first child at the top of each page.
 ui.line({color, weight}), ui.space(points), ui.bar(share 0..1, {width, height, color}), ui.image(media, {width, height, fit, radius}).
 ui.money(cents), ui.number(value, places), ui.date(iso).
 Colours: 'primary' (the company's), 'tint' (a light wash of it), 'text', 'muted', 'line', 'soft', 'white', or #hex. Use the named ones so the theme reaches the widget. A page is about 540 points wide.
-Money, all awaited: pricing.total(rows), pricing.line(row), pricing.percent(cents, percent), pricing.schedule(rows, totalCents) (payment rows with percent or amount, back with amount_cents), pricing.document() ({subtotal_cents, tax_cents, total_cents}). Never add, multiply or take a percent of money yourself: the run is refused.`;
+Money, all awaited: pricing.total(rows), pricing.line(row), pricing.percent(cents, percent), pricing.schedule(rows, totalCents) (payment rows with percent or amount, back with amount_cents), pricing.document() ({subtotal_cents, adjustments_cents, tax_cents, total_cents}). Never add, multiply or take a percent of money yourself: the run is refused.`;

@@ -1002,7 +1002,8 @@ export async function editDocumentAsSent(orgId: string, documentId: string, inpu
   const textNodeId = cleanText(text.node_id);
   if (!writes.length && !textNodeId) throw badRequest("document_edit_missing", "Nothing to save.");
   const traced = await resolveDocumentInstance(orgId, current, { trace: true });
-  const bindings = tracedBindings(traced.resolved_definition);
+  // The lines a library widget shows are the document's own too.
+  const bindings = tracedBindings({ definition: traced.resolved_definition, widgets: traced.widget_data });
   const params = cloneJson(asObject(current.params));
   const paths: string[] = [];
   for (const write of writes) {
@@ -2046,6 +2047,7 @@ export async function resolveDocumentInstance(
     services: widgetServices(),
     scope: { ...scopeData, computed: asObject(resolvedDefinition.computed_values) },
     viewer: options.viewer || null,
+    trace: options.trace === true,
     problems: widgetProblems
   };
   const widgetData = await resolveDocumentWidgetData(resolvedDefinition, widgetCtx);
@@ -2055,6 +2057,7 @@ export async function resolveDocumentInstance(
       const drawn = { kind: "view", root: view };
       await attachImageMediaUrls(orgId, drawn, staticTarget);
       (value as JsonObject).view = drawn.root;
+      if (options.trace) classifyTracedBindings(drawn, documentValue);
     }
   }
   const themed = options.themeRef !== undefined

@@ -62,6 +62,14 @@ export async function widgetCatalogEntries(orgId: string) {
 /** The sample job a template is drawn with when it has none: what it asks for, filled in. */
 export function sampleParams(definition: JsonObject): JsonObject {
   const scope = builtinPreviews().scope(definition) as JsonObject, params = obj(scope.params);
+  // Options are worked out from lines that hold lines of their own, so a template that shows them gets such lines.
+  if (JSON.stringify(list(definition.pages)).includes("scope_packages")) {
+    const own = list(params.scope_items).map(obj);
+    params.scope_items = list(params.scope_packages).map(obj).map((option) => ({
+      id: option.id, name: option.name, highlights: option.highlights, selection: { mode: "choice", group_id: "sample_options", selected: option.selected === true },
+      children: option.selected === true ? own : [{ id: `${text(option.id)}_work`, name: text(option.name), quantity: 1, unit: "job", unit_price_cents: option.price_cents, amount_cents: option.price_cents }]
+    }));
+  }
   return { ...params, customer: obj(params.customer).name ? params.customer : scope.customer, project: obj(params.project).title ? params.project : scope.project };
 }
 
