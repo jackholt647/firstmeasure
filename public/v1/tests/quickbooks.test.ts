@@ -428,7 +428,8 @@ test("customers are matched by hand, unmatched, added as contacts and sent; reco
   const choices = (await owner.request("GET", `${base(orgId)}/customers/choices?side=contact&text=reed`)).choices;
   assert.deepEqual(choices.map((c: any) => c.id), [right.id]);
   await owner.request("POST", `${base(orgId)}/matches`, { pairs: [{ quickbooksId: made.Id, contactId: wrong.id }] });
-  assert.equal((await list(`contact_id=${wrong.id}`)).customers[0].state, "matched");
+  const pairRow = (await list(`contact_id=${wrong.id}`)).customers[0];
+  assert.deepEqual([pairRow.state, pairRow.canUnmatch], ["matched", true]);
   // Undone, the same pair is not offered or made again; then matched to the right contact.
   await owner.request("POST", `${base(orgId)}/customers/unmatch`, { contactId: wrong.id });
   const open = (await list("text=harbor&state=to_match")).customers[0];
@@ -450,6 +451,7 @@ test("customers are matched by hand, unmatched, added as contacts and sent; reco
   assert.equal(results[0].state, "synced");
   assert.notEqual(results[0].qbId, made.Id);
   assert.equal((await owner.raw("POST", `${base(orgId)}/customers/unmatch`, { contactId: wrong.id })).statusCode, 409, "a customer we made is not unmatched");
+  assert.equal((await list(`contact_id=${wrong.id}`)).customers[0].canUnmatch, false);
   const counts = (await list()).counts;
   assert.equal(counts.all, counts.matched + counts.suggested + counts.quickbooks_only + counts.here_only);
 

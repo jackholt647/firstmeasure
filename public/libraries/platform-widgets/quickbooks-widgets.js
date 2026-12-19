@@ -59,7 +59,7 @@
     .qbw-tools{display:flex;gap:8px;min-width:0}
     .qbw-find{position:relative;flex:1 1 auto;min-width:0;margin:0}.qbw-find>i{position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:13px;color:var(--fm-text-3,#667085);pointer-events:none}
     .qbw .qbw-find input{display:block;width:100%;height:38px;margin:0;padding:0 12px 0 34px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:9px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:14px}
-    .qbw-state{flex:0 0 200px;min-width:0}.qbw-state select{width:100%;height:38px}.qbw-state .fm-select-list{height:38px}
+    .qbw-state{flex:0 0 200px;min-width:0}.qbw-state select{width:100%;height:38px;margin:0;padding:0 10px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:9px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:14px}.qbw-state .fm-select-list{height:38px}
     .qbw .qbw-state .fm-select-list-trigger{min-height:38px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);border-color:var(--fm-border-strong,#d0d5dd)}
     .qbw-on{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12.5px;color:var(--fm-text-3,#667085)}
     .qbw .qbw-x{display:inline-flex;align-items:center;gap:6px;height:26px;margin:0;padding:0 9px;border:0;border-radius:7px;background:var(--fm-surface-3,#f2f4f7);color:var(--fm-text-2,#344054);font-size:12.5px;font-weight:550;width:auto}
@@ -92,12 +92,20 @@
     .qbw-options p{padding:10px;font-size:13px;color:var(--fm-text-3,#667085)}
     .qbw[data-busy=true] .qbw-list{opacity:.6;transition:opacity .15s .2s}
     @container qbw (max-width:660px){
-      .qbw .qbw-line{grid-template-columns:minmax(0,1fr) auto 12px;gap:3px 10px;padding:11px 12px}.qbw-line>.qbw-ico,.qbw-line>.qbw-when{display:none}.qbw-line>.qbw-main{grid-column:1;grid-row:1/3}.qbw-line>.qbw-money{grid-column:2;grid-row:1}.qbw-line>.qbw-tag{grid-column:2;grid-row:2;justify-self:end}.qbw-line>.qbw-chev{grid-column:3;grid-row:1/3}
+      .qbw .qbw-line{grid-template-columns:minmax(0,1fr) auto 12px;gap:3px 10px;padding:11px 12px}.qbw-line>.qbw-ico,.qbw-line>.qbw-when{display:none}.qbw-line>.qbw-main{grid-column:1;grid-row:1/3}.qbw-line>.qbw-money{grid-column:2;grid-row:1}.qbw-line>.qbw-money:empty{display:none}.qbw-line>.qbw-tag{grid-column:2;grid-row:2;justify-self:end}.qbw-line>.qbw-money:empty+.qbw-tag{grid-row:1/3}.qbw-line>.qbw-chev{grid-column:3;grid-row:1/3}
       .qbw-more{padding-left:12px}.qbw-state{flex-basis:150px}
       .qbw-pairhead{display:none}.qbw-pair{grid-template-columns:18px minmax(0,1fr);gap:4px 10px;padding:12px}.qbw-pair>.qbw-side:first-child{grid-column:2}.qbw-pair>.qbw-join{grid-column:1;grid-row:2}.qbw-pair>.qbw-side:nth-child(3){grid-column:2;grid-row:2}.qbw-pair>.qbw-acts{grid-column:2;justify-content:flex-start;flex-wrap:wrap;margin-top:6px}
     }
+    @container qbw (min-width:440px) and (max-width:660px){.qbw-pair{grid-template-columns:18px minmax(0,1fr) auto}.qbw-pair>.qbw-acts{grid-column:3;grid-row:1/3;flex-wrap:nowrap;justify-content:flex-end;margin:0}}
     @container qbw (max-width:400px){.qbw-tools{flex-direction:column}.qbw-state,.qbw-find{flex:none}}`;
     document.head.append(tag);
+  }
+  // The app's own menu in place of the browser's (libraries/select-list), loaded once where the page has not.
+  let listLoading = null;
+  function selectList(){
+    if (root.FirstMateSelectList) return Promise.resolve(root.FirstMateSelectList);
+    listLoading ||= new Promise((resolve) => { const tag = document.createElement('script'); tag.src = '/libraries/select-list/select-list.js?v=20261201-gp422'; tag.onload = () => resolve(root.FirstMateSelectList || null); tag.onerror = () => { listLoading = null; resolve(null); }; document.head.append(tag); });
+    return listLoading;
   }
   const btn = (label, attrs, tone = '') => `<button type="button" class="qbw-btn ${tone}" ${attrs}>${esc(label)}</button>`;
   const link = (url, label, tone = '') => url ? `<a class="qbw-btn ${tone}" href="${esc(url)}" target="_blank" rel="noopener">${esc(label)}</a>` : '';
@@ -160,7 +168,7 @@
     const row = (r) => {
       const key = `${r.kind}:${r.id}`, shown = !!open && (open === r.id || open === key);
       const [tone, label] = r.warning && r.state === 'synced' ? ['check', 'Check'] : STATES[r.state] || ['off', r.state];
-      const sub = [r.contactName && r.contactName !== r.title ? r.contactName : '', r.projectName && r.projectName !== r.title ? r.projectName : '', r.detail].filter(Boolean).join(' · ');
+      const sub = [r.contactName && r.contactName !== r.title ? r.contactName : '', r.projectName && r.projectName !== r.title ? r.projectName : '', r.state === 'not_sent' && r.reason && !shown ? r.reason : r.detail].filter(Boolean).join(' · ');
       const facts = [r.kind === 'invoice' && r.qbBalance != null && r.state === 'synced' ? ['Still owed in QuickBooks', money(Math.round(r.qbBalance * 100))] : null, r.qbId ? [r.matched ? 'Matched' : 'Last sent', ago(r.at)] : null, r.state === 'failed' && r.retryAt ? ['Tries again', new Date(r.retryAt).toLocaleString([], { month:'short', day:'numeric', hour:'numeric', minute:'2-digit' })] : null].filter((f) => f && f[1]);
       const why = r.error || r.warning || r.reason;
       const acts = [link(r.qbUrl, 'Open in QuickBooks'), r.state === 'failed' ? btn('Try again', `data-retry="${esc(key)}"`) : '', r.projectId && root.FirstMateProjectWindows?.open ? btn('Open project', `data-project="${esc(r.projectId)}"`) : ''].join('');
@@ -195,7 +203,7 @@
       select.dataset.signature = signature;
       select.innerHTML = items.map((item) => `<option value="${item.value}">${esc(item.label)}</option>`).join(''); select.value = view.filters.state || '';
       if (picker) { picker.setItems(items); picker.sync(); }
-      else if (root.FirstMateSelectList) picker = root.FirstMateSelectList.attach(select, { items, label:'Status', floating:true, sheet:true });
+      else void selectList().then((L) => { if (L && !picker && !view.gone) { picker = L.attach(select, { items, label:'Status', floating:true, sheet:true }); select.dataset.signature = ''; if (view.data) stateList(view.data.counts.states); } });
     }
     select.addEventListener('change', () => view.set({ state:select.value }));
     view.box.addEventListener('click', (event) => {
@@ -225,7 +233,7 @@
       const acts = r.state === 'suggested' ? btn('Match', 'data-match', 'primary') + btn('Someone else', 'data-choose="contact"', 'quiet')
         : r.state === 'quickbooks_only' ? btn('Choose contact', 'data-choose="contact"') + btn('Add as new', 'data-add', 'quiet')
         : r.state === 'here_only' ? btn('Add to QuickBooks', 'data-send') + btn('Match', 'data-choose="quickbooks"', 'quiet')
-        : link(r.quickbooks?.url, 'Open', 'quiet') + (r.contact?.id ? btn('Unmatch', 'data-unmatch', 'quiet') : '');
+        : link(r.quickbooks?.url, 'Open', 'quiet') + (r.canUnmatch ? btn('Unmatch', 'data-unmatch', 'quiet') : '');
       return `<div class="qbw-row" data-key="${esc(key)}"><div class="qbw-pair" data-state="${r.state}">${left}<i class="fas ${r.state === 'matched' ? 'fa-link' : r.state === 'suggested' ? 'fa-question' : 'fa-link-slash'} qbw-join" aria-hidden="true"></i>${right}<div class="qbw-acts">${acts}</div></div>${picking ? `<div class="qbw-pick" data-key="pick"><div class="qbw-pick-head"><label class="qbw-find"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><input type="search" data-choice-find placeholder="${choosing.side === 'contact' ? 'Search your contacts' : 'Search QuickBooks customers'}" aria-label="Search" autocomplete="off"></label>${btn('Cancel', 'data-cancel', 'quiet')}</div><div class="qbw-options" data-options>${options()}</div></div>` : ''}</div>`;
     };
     const EMPTY = { to_match:['Everyone is matched', 'New QuickBooks customers show up here.'], matched:['Nobody is matched yet', 'Match them under To match.'], here_only:['Every contact is in QuickBooks', ''] };
