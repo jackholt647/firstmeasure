@@ -59,6 +59,12 @@ test('company connections group live services, tag what each feeds, distinguish 
             account: { channel: 'google', mode: 'google', status: 'active', choices: [{ id: 'accounts/1/locations/2', title: 'Blue Roofing Dayton', detail: 'Dayton' }, { id: 'accounts/1/locations/3', title: 'Blue Roofing Cincinnati', detail: '' }], chosen: { id: 'accounts/1/locations/2', title: 'Blue Roofing Dayton', detail: 'Dayton' }, settings: { action: 'BOOK', url: 'https://blue.example/book' }, lastError: '', reconnect: false },
           },
         });
+      // Facebook, Instagram, lead forms and Threads: one connection (integrations/meta/).
+      if (path.endsWith('/meta'))
+        return r.fulfill({
+          json: { configured: { meta: true, threads: true }, threads: null,
+            account: { id: 'm', revision: 1, status: 'connected', pages: [{ id: '1', name: 'Holt Roofing', instagram: { username: 'holtroofing' } }], pageId: '1', pageName: 'Holt Roofing', instagramUsername: 'holtroofing', leads: true, lastError: '' } },
+        });
       if (path.endsWith('/google-social/youtube'))
         return r.fulfill({ json: { configured: { oauth: true }, samplesAllowed: false, account: null } });
       // LinkedIn, X and TikTok (integrations/social/): a chosen Page, an account to sign in again, a private TikTok.
@@ -118,29 +124,28 @@ test('company connections group live services, tag what each feeds, distinguish 
       assess(postSchema.parse({}), []),
     );
     const group = (name) => page.locator('[data-provider="' + name + '"]');
-    await group('Google').getByText('Syncing').waitFor();
-    await group('Accounting').getByText('Sample on').waitFor();
+    await group('Google').getByText('owner@example.com').waitFor();
+    await group('Accounting').getByText('Sample').waitFor();
     // Google Business Profile, YouTube, LinkedIn, X, TikTok, Facebook, Instagram and Threads are real connections
     // (social/publishers.ts); none is shared by hand.
     assert.equal(await page.getByText('Manual', { exact: true }).count(), 0);
-    assert.match(await page.locator('[data-social-connection=linkedin]').innerText(), /Posting[\s\S]*Elm Roofing|Elm Roofing[\s\S]*Posting/);
-    assert.match(await page.locator('[data-social-connection=x]').innerText(), /Needs attention/);
-    assert.match(await page.locator('[data-social-connection=tiktok]').innerText(), /Posting/);
-    assert.match(await page.locator('[data-social-connection=facebook]').innerText(), /Holt Roofing[\s\S]*Posting/);
-    assert.match(await page.locator('[data-social-connection=instagram]').innerText(), /Needs attention/);
-    assert.match(await page.locator('[data-social-connection=threads]').innerText(), /Not connected/);
-    assert.match(await page.locator('[data-social-connection=google]').innerText(), /Posting[\s\S]*Blue Roofing Dayton|Blue Roofing Dayton[\s\S]*Posting/);
+    assert.match(await page.locator('[data-social-connection=linkedin]').innerText(), /Elm Roofing[\s\S]*Connected/);
+    assert.match(await page.locator('[data-social-connection=x]').innerText(), /Sign in again/);
+    assert.match(await page.locator('[data-social-connection=tiktok]').innerText(), /Connected/);
+    // Facebook, Instagram, Facebook Lead Ads and Threads are one connection, so one row with one state.
+    assert.match(await page.locator('[data-service=meta]').innerText(), /Facebook & Instagram[\s\S]*Holt Roofing · @holtroofing[\s\S]*Connected/);
+    for (const channel of ['facebook', 'instagram', 'threads']) assert.equal(await page.locator(`[data-social-connection=${channel}]`).count(), 0);
+    assert.match(await page.locator('[data-social-connection=google]').innerText(), /Blue Roofing Dayton[\s\S]*Connected/);
     assert.match(await page.locator('[data-social-connection=youtube]').innerText(), /Not connected/);
     // GP-668: every row says which parts of FirstMate it feeds; social networks are only for posts.
-    assert.equal(await page.locator('.ic-tag', { hasText: /^Social posts$/ }).count(), 8);
+    assert.equal(await page.locator('.ic-tag', { hasText: /^Social posts$/ }).count(), 6);
     assert.match(await page.locator('[data-quickbooks] .ic-tags').innerText(), /Invoices[\s\S]*Payments/);
     assert.match(await page.locator('[data-google-calendar] .ic-tags').innerText(), /Schedule/);
-    assert.match(await group('Meta').innerText(), /Importing/);
-    assert.match(await group('Google').innerText(), /Paused/);
+    assert.match(await group('Google').innerText(), /Finish setup/);
     // Google Ads is one row, its state read from the connection itself.
-    assert.match(await page.locator('[data-google-ads]').innerText(), /Google Ads[\s\S]*Paused/);
+    assert.match(await page.locator('[data-google-ads]').innerText(), /Google Ads[\s\S]*Finish setup/);
     assert.equal(await page.locator('[data-service=google_lsa]').count(), 0);
-    assert.equal(await page.locator('[data-provider] [data-tone=active]').count(), 6, 'Calendar, Business Profile, LinkedIn, TikTok, the Meta lead source and the Facebook Page');
+    assert.equal(await page.locator('[data-provider] [data-tone=active]').count(), 5, 'Calendar, Business Profile, LinkedIn, TikTok, and Facebook & Instagram');
     // GP-668: no title, no social post planner; search and Custom share one header row.
     assert.equal(await page.locator('.ic-main h2').count(), 0);
     assert.equal(await page.getByRole('button', { name: 'Schedule a post' }).count(), 0);
@@ -161,9 +166,8 @@ test('company connections group live services, tag what each feeds, distinguish 
     if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/services.png' });
     // The Business Profile row opens its panel: the location, the default button and Disconnect.
     await page.locator('[data-social-connection=google]').click();
-    await page.locator('[data-connection-panel]').getByText('Posting').waitFor();
-    assert.match(await page.locator('[data-cx-meta]').innerText(), /Blue Roofing Dayton · Dayton/);
-    assert.equal(await page.locator('[data-gs-form] select[name=choice] option').count(), 2);
+    await page.locator('[data-cx-status]').getByText('Connected').waitFor();
+    assert.match(await page.locator('.cx-card').first().innerText(), /Account[\s\S]*Blue Roofing Dayton[\s\S]*Dayton[\s\S]*Change[\s\S]*Last post/);
     assert.equal(await page.locator('[data-gs-form] select[name=action]').inputValue(), 'BOOK');
     assert.equal(await page.locator('[data-gs-form] input[name=url]').inputValue(), 'https://blue.example/book');
     assert.equal(await page.getByRole('button', { name: 'Disconnect' }).count(), 1);
@@ -174,9 +178,8 @@ test('company connections group live services, tag what each feeds, distinguish 
     await page.locator('[data-back]').click();
     // LinkedIn: the chosen Page, a choice of the Pages the person administers, and Disconnect.
     await page.locator('[data-social-connection=linkedin]').click();
-    await page.locator('[data-connection-panel]').getByText('Posting').waitFor();
-    assert.match(await page.locator('[data-cx-meta]').innerText(), /Elm Roofing · nothing posted yet/);
-    assert.equal(await page.locator('[data-sa-form] select[name=account] option').count(), 2);
+    await page.locator('[data-cx-status]').getByText('Connected').waitFor();
+    assert.match(await page.locator('.cx-card').first().innerText(), /Account[\s\S]*Elm Roofing[\s\S]*Change[\s\S]*Nothing posted yet/);
     assert.equal(await page.getByRole('button', { name: 'Disconnect' }).count(), 1);
     if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/linkedin.png' });
     await page.locator('[data-back]').click();
@@ -187,15 +190,17 @@ test('company connections group live services, tag what each feeds, distinguish 
     await page.locator('[data-back]').click();
     // TikTok says its posts are private until the app is approved.
     await page.locator('[data-social-connection=tiktok]').click();
-    await page.locator('[data-connection-panel]').getByText('Posting').waitFor();
+    await page.locator('[data-cx-status]').getByText('Connected').waitFor();
     assert.match(await page.locator('[data-cx-alert]').innerText(), /visible only to the account owner/);
     await page.locator('[data-back]').click();
-    await group('Google').getByText('Syncing').waitFor();
+    await group('Google').getByText('owner@example.com').waitFor();
     const search = page.getByRole('searchbox');
-    await search.fill('instagram');
-    assert.equal(await page.locator('[data-service]:visible').count(), 1);
+    for (const name of ['instagram', 'threads', 'facebook lead']) {
+      await search.fill(name);
+      assert.deepEqual(await page.locator('[data-service]:visible').evaluateAll((rows) => rows.map((r) => r.dataset.service)), ['meta'], name);
+    }
     await search.fill('social posts');
-    assert.equal(await page.locator('[data-service]:visible').count(), 8);
+    assert.equal(await page.locator('[data-service]:visible').count(), 6);
     await search.fill('estimator');
     assert.equal(await page.locator('[data-id=custom]:visible').count(), 1);
     // Custom connections: the search finds what can be added from the server's library. A built-in service is its own
@@ -231,7 +236,7 @@ test('company connections group live services, tag what each feeds, distinguish 
       };
       await handle.refresh();
     });
-    await group('Google').getByText('Syncing').waitFor();
+    await group('Google').getByText('owner@example.com').waitFor();
     assert.equal(await page.locator('[data-service=social]').count(), 0);
     await page.evaluate(async () => {
       PlatformAPI.appFlags.has = () => false;

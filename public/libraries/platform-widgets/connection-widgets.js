@@ -11,7 +11,7 @@
 (function(global){
   'use strict';
   if (global.FirstMateConnectionWidgets) return;
-  const VERSION = '20261219-connect2';
+  const VERSION = '20261219-connect3';
   const script = new URL(`../apps/settings/connections.js?v=${VERSION}`, document.currentScript?.src || `${location.origin}/libraries/platform-widgets/connection-widgets.js`).href;
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   let loading = null;
