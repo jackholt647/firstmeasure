@@ -9,7 +9,8 @@
  *     edited full-page in FMDocEditor's "designer" profile, with a simple
  *     param/output schema editor. Draft saves via templates.patch; Publish
  *     via templates.publish { definition, expected_version }.
- *   - Themes: token editors (colors/fonts/spacing) with a live sample-render
+ *   - Themes: cards with each theme's own page (documents/theme-thumbnails.ts);
+ *     token editors (colors/fonts/spacing) with a live sample-render
  *     preview via FMDocRenderer; saved/published through the themes API.
  *
  * Registered as runtime app id "documents.studio" (portalTabId
