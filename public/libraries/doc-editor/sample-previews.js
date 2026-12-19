@@ -98,6 +98,8 @@
     let org = Object.assign({}, options.org);
     let choices = {};
     let queue = [], timer = 0;
+    const wanted = new Set();         // what is on the page now and not drawn yet
+    let warming = null;
     let worked = {};                  // what the template works out from the job it is shown with
     const remember = options.remember ? `fm.template.samples.${options.remember}` : '';
     try { if (remember && root.sessionStorage) choices = obj(JSON.parse(root.sessionStorage.getItem(remember) || '{}')); } catch (error) { choices = {}; }
@@ -227,9 +229,11 @@
       }
       for (const item of items) { const done = asking.get(item.key); asking.delete(item.key); if (done) done.resolve(); }
     }
-    function ask(asked) {
+    /** `ahead`: fetched before anyone needs it, so its arrival draws nothing unless it was asked for meanwhile. */
+    function ask(asked, ahead) {
       const key = requestKey(asked);
       if (views.has(key) || !options.fetchViews) return Promise.resolve();
+      if (!ahead) wanted.add(key);
       if (asking.has(key)) return asking.get(key).promise;
       let resolve;
       const promise = new Promise((done) => { resolve = done; });
@@ -239,8 +243,14 @@
       timer = setTimeout(() => {
         const items = queue; queue = [];
         const sends = [];
-        for (let at = 0; at < items.length; at += 40) sends.push(send(items.slice(at, at + 40)));
-        Promise.all(sends).then(() => emit('views'));
+        // One widget's drawings together: the server makes a dozen of one in the time of one.
+        items.sort((a, b) => (wanted.has(b.key) - wanted.has(a.key)) || (a.asked.ref < b.asked.ref ? -1 : a.asked.ref > b.asked.ref ? 1 : 0));
+        for (let at = 0; at < items.length; at += 120) sends.push(send(items.slice(at, at + 120)));
+        Promise.all(sends).then(() => {
+          let due = false;
+          for (const item of items) due = wanted.delete(item.key) || due;
+          if (due) emit('views');
+        });
       }, 12);
       return promise;
     }
@@ -390,6 +400,44 @@
       await Promise.race([Promise.all(asks), new Promise((done) => setTimeout(done, wait || 5000))]);
     }
 
+    /**
+     * Fetches what the page looks like at every position of an item's preview controls and in each of its situations,
+     * for that item and for everything that follows it (options, payments, totals), so choosing one is drawn here at
+     * once and dragging never waits for the server. Nearest positions first; worked out in small pieces while idle.
+     */
+    function warm(getDoc, node, controls, samples) {
+      const here = choice(node.id), key = JSON.stringify([node.id, here.sample || '', obj(obj(node.props).config), controls.map((control) => control.key)]);
+      if (warming && warming.key === key) return;
+      if (warming) warming.over = true;
+      const doc = getDoc(), mine = warming = { key, over: false };
+      let custom = false;
+      M.walkNodes(doc, (entry) => { if (entry.type === 'widget' && isCustom(refOf(entry).id)) custom = true; });
+      if (!custom) return;
+      const ways = [];
+      for (const control of controls) {
+        const at = Number(control.at) || control.min, counts = Array.from({ length: Math.min(200, control.max - control.min + 1) }, (_, index) => control.min + index);
+        for (const count of counts.sort((a, b) => Math.abs(a - at) - Math.abs(b - at))) ways.push(control.whole ? { count } : { controls: Object.assign({}, here.controls, { [control.key]: count }) });
+      }
+      for (const sample of samples) ways.push({ sample: sample.id, controls: undefined, count: undefined });
+      const asks = [];
+      const step = () => {
+        if (mine.over) return;
+        const until = Date.now() + 8;
+        while (ways.length && Date.now() < until) {
+          const before = choices, total = worked;
+          choices = Object.assign({}, choices, { [node.id]: Object.assign({}, choice(node.id), ways.shift()) });
+          try {
+            const resolved = M.resolveBindings(doc, scope(doc));
+            worked = obj(resolved.computed_values);
+            M.walkNodes(resolved, (entry) => { if (entry.type === 'widget' && isCustom(refOf(entry).id)) asks.push(request(entry, Object.assign({}, obj(obj(entry.props).config)))); });
+          } catch (error) { ways.length = 0; } finally { choices = before; worked = total; }
+        }
+        if (ways.length) { setTimeout(step, 0); return; }
+        for (const asked of asks) void ask(asked, true);
+      };
+      setTimeout(step, 0);
+    }
+
     /** One widget drawn its own way, beside the page: a look's picture in the tray. */
     async function drawing(node, config) {
       const asked = request(node, config);
@@ -426,7 +474,7 @@
 
     return {
       tokens, configFor, outputs, builtinSample, samplesFor, label: (path, doc) => tokenLabel(path, doc),
-      scope, show, finished, prefetch, sampleRows, drawing, problem, choice, setChoice, definition, refOf, isCustom, listName, bindsToText,
+      scope, show, finished, prefetch, warm, sampleRows, drawing, problem, choice, setChoice, definition, refOf, isCustom, listName, bindsToText,
       /** The assistant shows another situation, or another number of rows, of one item. */
       point(node, { sample, count }) {
         const next = sample ? { sample, controls: undefined, count: undefined } : {};

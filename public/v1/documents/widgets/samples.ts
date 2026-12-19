@@ -13,7 +13,7 @@ import { scopeItemPriceResult } from "../../proposals/scope.js";
 import { FMDocModel } from "../schemas.js";
 import { sampleInputs, widgetInputGaps, type DocumentWidgetDefinition } from "./definition.js";
 import { isCustomWidget, listWidgets, publicDefinition, widgetDefinition, widgetRef } from "./library.js";
-import { placedView, runWidget } from "./run.js";
+import { placedView, runWidget, runWidgetMany } from "./run.js";
 
 const obj = (value: unknown): JsonObject => value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : {};
 const list = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
@@ -43,18 +43,23 @@ export async function previewWidget(definition: DocumentWidgetDefinition, choice
 /** `inputs` stand in for a sample's: what the template already has for them (its own default payments). */
 export type PreviewRequest = { key: string; ref: string; config?: JsonObject; inputs?: JsonObject } & SampleChoice;
 
+/** One widget with many samples, settings or positions of a preview control. */
+export async function previewMany(definition: DocumentWidgetDefinition, asked: PreviewRequest[]): Promise<JsonObject[]> {
+  const picked = asked.map((entry) => sampleInputs(definition, text(entry.sample), obj(entry.controls), builtinPreviews().countRows));
+  const drawn = await runWidgetMany(definition, picked.map((sample, at) => ({ inputs: { ...sample.inputs, ...obj(asked[at]!.inputs) }, settings: { ...sample.settings, ...obj(asked[at]!.config) } })));
+  return drawn.map((run, at) => run.status === "fulfilled" ? { key: asked[at]!.key, sample: picked[at]!.sample, ...run.value }
+    : { key: asked[at]!.key, error: run.reason instanceof Error ? run.reason.message : "It could not be drawn." });
+}
+
 /** Draws what an editor shows, a few at a time, with the definition of every widget asked about. */
 export async function previewWidgets(orgId: string, requests: PreviewRequest[]) {
   const definitions = new Map<string, DocumentWidgetDefinition | null>();
   for (const ref of new Set(requests.map((entry) => entry.ref))) { const { id, version } = widgetRef(ref); definitions.set(ref, await widgetDefinition(orgId, id, version)); }
   const results: JsonObject[] = [];
-  for (let at = 0; at < requests.length; at += 4) {
-    results.push(...await Promise.all(requests.slice(at, at + 4).map(async (entry): Promise<JsonObject> => {
-      const definition = definitions.get(entry.ref);
-      if (!definition) return { key: entry.key, error: `There is no widget ${entry.ref}.` };
-      try { return { key: entry.key, ...await previewWidget(definition, entry, obj(entry.config), obj(entry.inputs)) }; }
-      catch (error) { return { key: entry.key, error: error instanceof Error ? error.message : "It could not be drawn." }; }
-    })));
+  for (const [ref, definition] of definitions) {
+    const asked = requests.filter((entry) => entry.ref === ref);
+    if (!definition) { results.push(...asked.map((entry) => ({ key: entry.key, error: `There is no widget ${ref}.` }))); continue; }
+    results.push(...await previewMany(definition, asked));
   }
   return { results, definitions: Object.fromEntries([...definitions].flatMap(([ref, definition]) => definition ? [[ref, publicDefinition(definition)]] : [])) };
 }

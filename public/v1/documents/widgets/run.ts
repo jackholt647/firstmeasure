@@ -67,35 +67,83 @@ export function placedView(view: JsonObject, nodeId: string): JsonObject {
 const cache = new Map<string, Promise<WidgetRun>>();
 const CACHE_SIZE = 400;
 
-/** One run. Throws a sentence a person can act on when the widget must not be shown. */
-export async function runWidget(definition: DocumentWidgetDefinition, input: { inputs: JsonObject; settings?: JsonObject; totals?: WidgetTotals }): Promise<WidgetRun> {
+type RunInput = { inputs: JsonObject; settings?: JsonObject; totals?: WidgetTotals };
+function prepared(definition: DocumentWidgetDefinition, input: RunInput) {
   const settings = widgetSettings(definition, input.settings);
   const inputs: JsonObject = {};
   for (const [name, declared] of Object.entries(definition.inputs)) inputs[name] = input.inputs[name] ?? (declared.type === "rows" ? [] : null);
   const totals = input.totals || {};
-  const key = createHash("sha256").update(JSON.stringify([definition.code, definition.outputs, settings, inputs, totals])).digest("hex");
-  const known = cache.get(key);
-  if (known) { cache.delete(key); cache.set(key, known); return structuredClone(await known); }
-  const running = execute(definition, inputs, settings, totals);
+  return { settings, inputs, totals, key: createHash("sha256").update(JSON.stringify([definition.code, definition.outputs, settings, inputs, totals])).digest("hex") };
+}
+function remember(key: string, running: Promise<WidgetRun>) {
   cache.set(key, running);
   running.catch(() => cache.delete(key));
   while (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value!);
-  return structuredClone(await running);
+  return running;
 }
+
+/** One run. Throws a sentence a person can act on when the widget must not be shown. */
+export async function runWidget(definition: DocumentWidgetDefinition, input: RunInput): Promise<WidgetRun> {
+  const { settings, inputs, totals, key } = prepared(definition, input);
+  const known = cache.get(key);
+  if (known) { cache.delete(key); cache.set(key, known); return structuredClone(await known); }
+  return structuredClone(await remember(key, execute(definition, inputs, settings, totals)));
+}
+
+/** One widget drawn many ways (every position of a preview slider). Starting a sandbox is most of what a run costs, so
+ *  a dozen share one; a run that fails there is made again alone, so each still has its own answer or error. */
+export async function runWidgetMany(definition: DocumentWidgetDefinition, list: RunInput[]): Promise<Array<PromiseSettledResult<WidgetRun>>> {
+  const asked = list.map((input) => ({ input, ...prepared(definition, input) }));
+  const missing = [...new Map(asked.filter((entry) => !cache.has(entry.key)).map((entry) => [entry.key, entry])).values()];
+  const shares = Array.from({ length: Math.ceil(missing.length / TOGETHER) }, (_, at) => missing.slice(at * TOGETHER, (at + 1) * TOGETHER)).filter((share) => share.length > 1);
+  const drawn = new Map<string, WidgetRun>();
+  for (let at = 0; at < shares.length; at += 4) await Promise.all(shares.slice(at, at + 4).map(async (share) => {
+    const answers = await executeTogether(definition, share).catch(() => []);
+    answers.forEach((answer, index) => { if (answer) { drawn.set(share[index]!.key, answer); remember(share[index]!.key, Promise.resolve(answer)); } });
+  }));
+  const results: Array<PromiseSettledResult<WidgetRun>> = [];
+  for (let at = 0; at < asked.length; at += 4) results.push(...await Promise.allSettled(asked.slice(at, at + 4).map(async (entry) => {
+    const found = drawn.get(entry.key);
+    return found ? structuredClone(found) : runWidget(definition, entry.input);
+  })));
+  return results;
+}
+const TOGETHER = 12;
+
+async function executeTogether(definition: DocumentWidgetDefinition, share: Array<{ inputs: JsonObject; settings: JsonObject; totals: WidgetTotals }>): Promise<Array<WidgetRun | null>> {
+  const priced = new Set<number>([0]), totals = share[0]!.totals;
+  if (share.some((entry) => JSON.stringify(entry.totals) !== JSON.stringify(totals))) return [];
+  const result = await runModuleCode({
+    source: `const one = async (inputs, state) => { ${WIDGET_KIT}\n${definition.code}\n };\nconst runs = [];\nfor (const entry of inputs.runs) runs.push(await one(entry.inputs, { settings: entry.settings }).catch(() => null));\nreturn { runs };`,
+    inputs: { runs: share.map(({ inputs, settings }) => ({ inputs, settings })) } as unknown as JsonObject,
+    state: {}, mode: "evaluate", now: "1970-01-01T00:00:00.000Z", limits: { milliseconds: 5000, calls: 64, bytes: 2_000_000 }
+  }, widgetBroker(totals, priced)) as unknown as JsonObject;
+  return list(result.runs).map((run, at) => {
+    const allowed = new Set(priced);
+    amountsIn(share[at]!.inputs, allowed); amountsIn(share[at]!.settings, allowed);
+    try { return soundRun(definition, obj(run), allowed); } catch { return null; }
+  });
+}
+const widgetBroker = (totals: WidgetTotals, priced: Set<number>) => ({
+  read: async () => { throw new Error("A widget reads its inputs, nothing else."); },
+  invoke: async (name: string, request: unknown) => {
+    if (name !== "pricing") throw new Error("A widget may only call pricing.");
+    const answer = price(obj(request), totals);
+    amountsIn(answer, priced);
+    return answer;
+  }
+});
 
 async function execute(definition: DocumentWidgetDefinition, inputs: JsonObject, settings: JsonObject, totals: WidgetTotals): Promise<WidgetRun> {
   const allowed = new Set<number>([0]);
   amountsIn(inputs, allowed);
   amountsIn(settings, allowed);
-  const result = await runModuleCode({ source: `${WIDGET_KIT}\n${definition.code}`, inputs, state: { settings }, mode: "evaluate", now: "1970-01-01T00:00:00.000Z", limits: { milliseconds: 2500, calls: 48 } }, {
-    read: async () => { throw new Error("A widget reads its inputs, nothing else."); },
-    invoke: async (name, request) => {
-      if (name !== "pricing") throw new Error("A widget may only call pricing.");
-      const answer = price(obj(request), totals);
-      amountsIn(answer, allowed);
-      return answer;
-    }
-  }) as unknown as JsonObject;
+  const result = await runModuleCode({ source: `${WIDGET_KIT}\n${definition.code}`, inputs, state: { settings }, mode: "evaluate", now: "1970-01-01T00:00:00.000Z", limits: { milliseconds: 2500, calls: 48 } }, widgetBroker(totals, allowed)) as unknown as JsonObject;
+  return soundRun(definition, result, allowed);
+}
+
+/** What the code returned, checked as a document, with every amount one that came in or that our pricing gave. */
+function soundRun(definition: DocumentWidgetDefinition, result: JsonObject, allowed: Set<number>): WidgetRun {
   const view = obj(obj(result).view);
   if (!view.type) throw new Error("The code must return { view, outputs }, with view made by ui.");
   // Checked as a document: node shapes, ids, and no active content.
