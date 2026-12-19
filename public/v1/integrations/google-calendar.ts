@@ -774,7 +774,7 @@ export async function syncAccount(org: string, key: string) {
       // connection made before calendars were split becomes Operations (or the first one in use); links from then name
       // no calendar and are on it. Calendars of an earlier layout (one per event type) are deleted below like any other
       // calendar no longer in use, and their events written again to the calendars they belong in now.
-      const calendars: Record<string, { id: string; name: string; color?: string }> = {};
+      const calendars: Record<string, { id: string; name: string; color?: string; colorError?: string }> = {};
       for (const [group, value] of Object.entries(object(acct.calendars))) if (text(object(value).id)) calendars[group] = { id: text(object(value).id), name: text(object(value).name), ...(text(object(value).color) ? { color: text(object(value).color) } : {}) };
       const tokens: Record<string, string> = Object.fromEntries(Object.entries(object(acct.syncTokens)).map(([id, token]) => [id, text(token)]));
       if (legacyCalendar && !Object.values(calendars).some(c => c.id === legacyCalendar)) {
@@ -807,7 +807,9 @@ export async function syncAccount(org: string, key: string) {
         else if (calendars[set.id]!.name !== name) { await client.renameCalendar(calendars[set.id]!.id, name).catch(() => undefined); calendars[set.id]!.name = name; }
         // Its column's color, sent once and again only when that changes: a color picked in Google afterwards stays.
         const made = calendars[set.id]!;
-        if (made.color !== set.color) await client.colorCalendar(made.id, set.color).then(() => { made.color = set.color; }, () => undefined);
+        if (made.color !== set.color) await client.colorCalendar(made.id, set.color).then(() => { made.color = set.color; delete made.colorError; },
+          // Never worth stopping the sync for: the reason is kept with the calendar and it is tried again next time.
+          error => { made.colorError = error instanceof GoogleCalendarError ? error.message.slice(0, 300) : safeMessage(error); });
       }
       await saveAccountPatch(org, key, { calendars, checkCalendars: false });
       // An event made in Google takes the first event type in the calendar it was made in.
