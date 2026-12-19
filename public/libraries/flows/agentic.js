@@ -27,6 +27,9 @@
  *     card?: true,           // a desktop in a container (GP-599): the agent on the page's own background with the back
  *       button and the flow's title as a pill over it, and the widgets in a card beside it, its tabs and the bar at the
  *       card's top (the layout of the docked assistant beside an app)
+ *     canvas?: true,         // with `card`: the open layout. No card: the widgets sit on the page's own background with an
+ *       outer margin (--fmaf-canvas-margin on the host changes it), the bar is a plain row over them, and a widget
+ *       draws the cards it needs itself (the theme workspace: a floating page and one inset settings card)
  *     thread?                // the conversation to open again (GP-377: a chained one, back from the checkout)
  *     fast?: true,           // fast open (the automation editor): the opening lines show at once (no intro, no typing,
  *       the pop sound still plays) and the opener's widget the opening shows with them, in the window's first frame when
@@ -447,6 +450,13 @@
       .fmaf-cardhead .fmaf-chip[aria-selected="true"]{background:var(--fm-surface,#fff);color:var(--fm-text,#101828)}
       .fmaf-cardhead .fmaf-chips:first-child,.fmaf-cardhead .fmaf-bar:empty+.fmaf-chips{margin-left:auto}
       @media(max-width:1500px){.fmaf-cardhead .fmaf-chip{padding:0 10px}.fmaf-cardhead .fmaf-chip i{display:none}}
+      /* The open layout (the canvas option): no card around the widgets and room around the whole workspace. */
+      .fmaf.is-card.is-canvas{box-sizing:border-box;padding:var(--fmaf-canvas-margin,14px 20px 18px 14px)}
+      .fmaf.is-card.is-canvas .fma-ws-content{overflow:visible;background:none;border:0;border-radius:0;box-shadow:none}
+      .fmaf.is-card.is-canvas .fma-ws-chat{padding-top:0}
+      .fmaf.is-card.is-canvas .fmaf-cardhead{padding:0 0 12px;border-bottom:0;min-height:36px}
+      .fmaf.is-card.is-canvas .fmaf-content{overflow:visible}
+      .fmaf.is-card.is-canvas .fmaf-pane,.fmaf.is-card.is-canvas .fmaf-ws[data-side=right] .fmaf-pane{padding:0;overflow:visible}
       .fmaf-cardhead>.fmaf-lead{padding:0}.fmaf-cardhead>.fmaf-lead :is(.fmaf-titles,.fmaf-edit-agent){display:none}
     `;
     document.head.appendChild(style);
@@ -488,7 +498,8 @@
     const headless = options.header === false && !phone;
     // The card (GP-599): a desktop in its opener's container, the widgets in a card beside the agent.
     const card = options.card === true && !phone && !modal && !headless;
-    frame.className = `fmaf${modal ? '' : ' is-host'}${phone ? ' is-phone' : inChat ? ' is-inchat' : ''}${headless ? ' is-headless' : ''}${card ? ' is-card' : ''}${barBefore || barAfter ? ' has-bar' : ''}${options.tabs ? ' has-tabs' : ''}`;
+    const canvas = card && options.canvas === true;
+    frame.className = `fmaf${modal ? '' : ' is-host'}${phone ? ' is-phone' : inChat ? ' is-inchat' : ''}${headless ? ' is-headless' : ''}${card ? ' is-card' : ''}${canvas ? ' is-canvas' : ''}${barBefore || barAfter ? ' has-bar' : ''}${options.tabs ? ' has-tabs' : ''}`;
     if (phone) frame.dataset.view = 'chat';
     frame.dataset.flow = flowId;
     if (modal) { frame.setAttribute('role', 'dialog'); frame.setAttribute('aria-modal', 'true'); }

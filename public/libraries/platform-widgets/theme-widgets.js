@@ -253,16 +253,16 @@
 .ftw{height:100%;min-height:0;color:var(--fm-text,#101828);font-size:12.5px}
 /* The pair's width is measured on its wrapper: a container query cannot restyle the container itself. */
 .ftw-editwrap{height:100%;min-height:0;container:ftw-editor/inline-size}
-.ftw-editor{height:100%;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,320px);gap:12px;transition:grid-template-columns .28s ease}
+.ftw-editor{height:100%;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,320px);gap:20px;transition:grid-template-columns .28s ease}
 .ftw-editor[data-settings=closed]{grid-template-columns:minmax(0,1fr) 0px;gap:0}
 .ftw-editor[data-settings=closed]>.ftw-side{opacity:0;pointer-events:none}
-.ftw-side{min-height:0;min-width:0;overflow:hidden;transition:opacity .2s ease}
-@container ftw-editor (max-width:620px){.ftw-editor{display:flex;flex-direction:column}.ftw-editor>.ftw-main{flex:0 0 58%}.ftw-editor>.ftw-side{flex:1 1 auto}.ftw-editor[data-settings=closed]>.ftw-side{display:none}.ftw-editor[data-settings=closed]>.ftw-main{flex:1 1 auto}}
+.ftw-side{min-height:0;min-width:0;overflow:clip;overflow-clip-margin:24px;transition:opacity .2s ease}
+@container ftw-editor (max-width:620px){.ftw-editor{display:flex;flex-direction:column;gap:14px}.ftw-editor>.ftw-main{flex:0 0 58%}.ftw-editor>.ftw-side{flex:1 1 auto}.ftw-editor[data-settings=closed]>.ftw-side{display:none}.ftw-editor[data-settings=closed]>.ftw-main{flex:1 1 auto}}
 .ftw-main{min-height:0;min-width:0}
-/* preview */
-.ftw-preview{height:100%;min-height:0;display:flex;flex-direction:column;background:var(--fm-surface-2,#f4f6fa);border-radius:14px;overflow:hidden;container:ftw-preview/inline-size}
+/* preview: no panel of its own, the page floats on whatever is behind it */
+.ftw-preview{height:100%;min-height:0;display:flex;flex-direction:column;container:ftw-preview/inline-size}
 @container ftw-preview (max-width:400px){.ftw-seg button{padding:6px 8px}.ftw-seg button .dot{display:none}}
-.ftw-pbar{display:flex;align-items:center;gap:8px;padding:8px 10px;flex:0 0 auto;flex-wrap:wrap}
+.ftw-pbar{display:flex;align-items:center;gap:8px;padding:0 0 8px;flex:0 0 auto;flex-wrap:wrap}
 .ftw-seg{display:inline-flex;background:var(--fm-surface,#fff);border:1px solid var(--fm-border,#e4e7ec);border-radius:10px;padding:2px;gap:2px;max-width:100%;overflow-x:auto;scrollbar-width:none}
 .ftw-seg::-webkit-scrollbar{display:none}
 .ftw-seg button{appearance:none;border:0;background:transparent;color:var(--fm-text-2,#475467);font:700 11.5px/1 inherit;padding:6px 10px;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;flex:0 0 auto;transition:background .18s,color .18s}
@@ -271,24 +271,28 @@
 .ftw-seg button.off:not(.sel){color:var(--fm-text-3,#98a2b3)}
 .ftw-seg button .dot{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.7}
 .ftw-seg button.off .dot{background:transparent;border:1px solid currentColor}
-.ftw-tools{display:inline-flex;align-items:center;gap:4px;margin-left:auto}
+.ftw-tools{display:inline-flex;align-items:center;gap:8px;margin-left:auto}
+.ftw-set{display:inline-flex;align-items:center;gap:2px;padding:2px;background:var(--fm-surface,#fff);border:1px solid var(--fm-border,#e4e7ec);border-radius:10px}
+@container ftw-preview (max-width:560px){.ftw-tools{flex:1 1 100%;justify-content:space-between;margin-left:0}}
 .ftw-icon{appearance:none;border:1px solid transparent;background:transparent;color:var(--fm-text-2,#475467);width:28px;height:28px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font-size:12px;transition:background .15s,color .15s,border-color .15s}
 .ftw-icon:hover{background:var(--fm-hover,#f2f4f7)}
-.ftw-icon.on{background:var(--fm-surface,#fff);border-color:var(--fm-border,#e4e7ec);color:var(--primary-readable,#1570ef)}
+.ftw-icon.on{background:var(--fm-surface-3,#f2f4f7);color:var(--primary-readable,#1570ef)}
 .ftw-zoom{min-width:38px;text-align:center;font-size:11px;font-weight:700;color:var(--fm-text-3,#667085)}
-.ftw-stage{position:relative;flex:1 1 auto;min-height:0;overflow:auto;display:grid;place-items:center;padding:6px 14px 14px}
+.ftw-stage{position:relative;flex:1 1 auto;min-height:0;overflow:auto;display:grid;place-items:start center;padding:4px 12px 16px}
+/* Fitted, the page ends where the settings card does and its shadow is not cut; zoomed in, the stage scrolls. */
+.ftw-stage[data-fit=yes]{overflow:visible;padding:0}
 .ftw-sheetwrap{grid-area:1/1;display:flex;flex-direction:column;align-items:center;gap:8px;transition:opacity .26s ease,transform .26s cubic-bezier(.2,.7,.2,1)}
 .ftw-sheetwrap.enter-from-right{opacity:0;transform:translateX(28px)}
 .ftw-sheetwrap.enter-from-left{opacity:0;transform:translateX(-28px)}
 .ftw-sheetwrap.leave-to-left{opacity:0;transform:translateX(-28px)}
 .ftw-sheetwrap.leave-to-right{opacity:0;transform:translateX(28px)}
-.ftw-sheet{position:relative;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.08),0 8px 24px rgba(16,24,40,.10);border-radius:2px;overflow:hidden;transition:width .25s ease,height .25s ease}
+.ftw-sheet{position:relative;background:#fff;box-shadow:0 0 0 1px rgba(16,24,40,.05),0 1px 2px rgba(16,24,40,.08),0 8px 24px rgba(16,24,40,.10);border-radius:2px;overflow:hidden;transition:width .25s ease,height .25s ease}
 .ftw-sheet>.ftw-render{position:absolute;inset:0}
 .ftw-guide{position:absolute;border:1px dashed color-mix(in srgb,var(--primary,#1570ef) 55%,transparent);pointer-events:none;border-radius:1px}
 .ftw-caption{font-size:11px;font-weight:700;color:var(--fm-text-3,#667085)}
 .ftw-state{padding:24px;color:var(--fm-text-3,#667085);text-align:center}
 /* settings */
-.ftw-settings{height:100%;min-height:0;display:flex;flex-direction:column;background:var(--fm-surface,#fff);border:1px solid var(--fm-border,#e4e7ec);border-radius:14px;overflow:hidden}
+.ftw-settings{height:100%;min-height:0;display:flex;flex-direction:column;background:var(--fm-surface,#fff);border:1px solid var(--fm-border,#e4e7ec);border-radius:16px;overflow:hidden;box-shadow:0 1px 2px rgba(16,24,40,.04),0 6px 18px rgba(16,24,40,.06)}
 .ftw-orient{display:flex;flex-direction:column;gap:6px}
 .ftw-orient .ftw-seg{display:flex}
 .ftw-orient .ftw-seg button{flex:1 1 0}
@@ -364,14 +368,18 @@
       <div class="ftw-pbar">
         <div class="ftw-seg" role="tablist" aria-label="${esc(L('theme_widgets_designs', 'Page designs'))}">${DESIGNS.map((design) => `<button type="button" role="tab" data-ftw-design="${design.id}">${design.id === 'default' ? '' : '<span class="dot"></span>'}${esc(design.short())}</button>`).join('')}</div>
         <div class="ftw-tools">
+          <div class="ftw-set" role="group" aria-label="${esc(L('theme_widgets_orientation', 'Orientation'))}">
           <button type="button" class="ftw-icon" data-ftw-orient="portrait" title="${esc(L('theme_editor_portrait', 'Portrait'))}" aria-label="${esc(L('theme_editor_portrait', 'Portrait'))}"><i class="far fa-file"></i></button>
           <button type="button" class="ftw-icon" data-ftw-orient="landscape" title="${esc(L('theme_editor_landscape', 'Landscape'))}" aria-label="${esc(L('theme_editor_landscape', 'Landscape'))}"><i class="far fa-file fa-rotate-90"></i></button>
+          </div>
+          <div class="ftw-set" role="group" aria-label="${esc(L('theme_widgets_view', 'View'))}">
           <button type="button" class="ftw-icon" data-ftw-zoom="-1" title="${esc(L('theme_editor_zoom_out', 'Smaller pages'))}" aria-label="${esc(L('theme_editor_zoom_out', 'Smaller pages'))}"><i class="fas fa-minus"></i></button>
           <span class="ftw-zoom" data-ftw-zoom-label></span>
           <button type="button" class="ftw-icon" data-ftw-zoom="1" title="${esc(L('theme_editor_zoom_in', 'Larger pages'))}" aria-label="${esc(L('theme_editor_zoom_in', 'Larger pages'))}"><i class="fas fa-plus"></i></button>
           <button type="button" class="ftw-icon" data-ftw-zoom="0" title="${esc(L('theme_editor_zoom_fit', 'Fit pages to the panel'))}" aria-label="${esc(L('theme_editor_zoom_fit', 'Fit pages to the panel'))}"><i class="fas fa-expand"></i></button>
           <button type="button" class="ftw-icon on" data-ftw-guides title="${esc(L('theme_editor_guides', 'Show the margins'))}" aria-label="${esc(L('theme_editor_guides', 'Show the margins'))}"><i class="fas fa-border-none"></i></button>
           ${options.extraTools || ''}
+          </div>
         </div>
       </div>
       <div class="ftw-stage" data-ftw-stage><div class="ftw-state">${esc(L('theme_widgets_loading', 'Loading the theme…'))}</div></div>
@@ -393,9 +401,9 @@
       const orientation = layoutFor(s.def, designOf(s.ui.design).role).orientation;
       root.querySelectorAll('[data-ftw-orient]').forEach((button) => button.classList.toggle('on', button.dataset.ftwOrient === orientation));
     }
-    function fitScale(size){
-      const width = Math.max(120, stage.clientWidth - 28);
-      const height = Math.max(120, stage.clientHeight - 44);
+    function fitScale(size, captioned){
+      const width = Math.max(120, stage.clientWidth - 8);
+      const height = Math.max(120, stage.clientHeight - (captioned ? 24 : 0));
       return Math.max(0.15, Math.min(1.4, Math.min(width / (size.w_pt * 96 / 72), height / (size.h_pt * 96 / 72))));
     }
     /** Draws the page the chosen design draws; a new design slides in, a change to the same one swaps in place. */
@@ -411,7 +419,10 @@
       const laid = M.applyThemeLayout(sample, s.def);
       const laidPage = list(laid.pages)[index];
       const size = M.pagePaper ? M.pagePaper(laid, laidPage) : { w_pt: 612, h_pt: 792 };
-      const scale = zoom > 0 ? zoom : fitScale(size);
+      // The switcher names the page; a line under it only says when that page has no design of its own.
+      const own = design.role === '*' || !!ownDesign(s.def, design.role);
+      stage.dataset.fit = zoom > 0 ? 'no' : 'yes';
+      const scale = zoom > 0 ? zoom : fitScale(size, !own);
       const label = $('[data-ftw-zoom-label]');
       if (label) label.textContent = `${Math.round(scale * 100)}%`;
       const wrap = document.createElement('div');
@@ -423,11 +434,13 @@
       const inner = document.createElement('div');
       inner.className = 'ftw-render';
       sheet.appendChild(inner);
-      const caption = document.createElement('div');
-      caption.className = 'ftw-caption';
-      const own = design.role === '*' || !!ownDesign(s.def, design.role);
-      caption.textContent = design.role === '*' ? L('theme_widgets_caption_default', 'Default page design') : own ? L('theme_editor_variant_design', '{name} design', { name: design.label() }) : L('theme_widgets_caption_uses_default', '{name} page · uses the default design', { name: design.label() });
-      wrap.append(sheet, caption);
+      wrap.append(sheet);
+      if (!own) {
+        const caption = document.createElement('div');
+        caption.className = 'ftw-caption';
+        caption.textContent = L('theme_widgets_caption_uses_default', '{name} page · uses the default design', { name: design.label() });
+        wrap.append(caption);
+      }
       let next = null;
       try {
         next = R.render(inner, { document: Object.assign({}, sample, { pages: [sample.pages[index]] }), theme: clone(s.def), themeContext: object(options.themeContext), mode: 'static', widgetData: {}, scale });
@@ -442,6 +455,8 @@
         Object.assign(guide.style, { left: `${margins.left * k}px`, top: `${margins.top * k}px`, right: `${margins.right * k}px`, bottom: `${margins.bottom * k}px` });
         sheet.appendChild(guide);
       }
+      // A page still sliding out goes at once (its timer ends its renderer): the one to replace is the one in place.
+      stage.querySelectorAll('.ftw-sheetwrap:is(.leave-to-left,.leave-to-right)').forEach((leaving) => leaving.remove());
       const old = stage.querySelector('.ftw-sheetwrap');
       const oldHandle = handle;
       handle = next;
