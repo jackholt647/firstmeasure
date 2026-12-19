@@ -126,7 +126,7 @@ export const documentTemplateEditingTools: AgentTool[] = [
     const sample: JsonObject = { document_type: cleanText(template.document_type) || "generic", status: "draft", title: cleanText(template.name), params: sampleParams(definition) };
     const rendered = await documentPageImages(run.orgId, sample, wanted.length ? wanted : [1, 2, 3, 4], definition, (data, resolved) => sampledWidgetData(run.orgId, definition, resolved, data));
     if (!rendered.images.length) return toolError(rendered.error || "The template has no pages to show.");
-    return { pages: rendered.pageCount, shown: rendered.images.map((entry) => entry.page), ...(rendered.error ? { render_note: rendered.error } : {}), model_images: rendered.images.map((entry) => entry.image) };
+    return { pages: rendered.pageCount, shown: rendered.images.map((entry) => entry.page), ...(rendered.error ? { render_note: rendered.error } : {}), ...(rendered.layoutProblems.length ? { to_fix: rendered.layoutProblems } : {}), model_images: rendered.images.map((entry) => entry.image) };
   }),
   tool("document_template_edit_text", "Change a document template's wording. Each edit names a text node (document_template_read) and either find/replace (keeps everything else in it) or text (the whole new text; paragraphs separated by blank lines, the node's style kept). Keep the {{bindings}} in the text: they are where each job's own details go.", {
     template: templateProp,

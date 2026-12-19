@@ -196,6 +196,17 @@ test("the assistant builds a widget, looks at it, places it, and opens it for th
   if (process.env.CHROME_PATH) {
     const seen = await run("document_widget_view", { widget: made.widget });
     assert.equal(seen.model_images?.length, 2, text({ ...seen, model_images: undefined }));
+    assert.deepEqual(seen.shown.filter((shot: any) => shot.to_fix), [], "nothing sticks out of the example");
+    // A bar of a guessed width goes past the edge, and the assistant is told; one that fills its row never does.
+    const bars = async (bar: string) => {
+      const widget = await run("document_widget_write", { ...(wide ? { widget: wide } : { copy_of: made.widget }), changes: JSON.stringify({ code: `return { view: ui.stack([ui.row([ui.text('Cleanup and walkthrough', { width: 140 }), ${bar}])]), outputs: { total_squares: 1 } };` }) });
+      assert.equal(widget.ok, true, text(widget));
+      wide = widget.widget;
+      return (await run("document_widget_view", { widget: wide, shots: [{}] })).shown[0].to_fix;
+    };
+    let wide = "";
+    assert.match(text(await bars("ui.bar(0.5, { width: 400 })")), /past the widget's right edge near .*Cleanup/);
+    assert.equal(await bars("ui.bar(0.4, { grow: true, start: 0.6 })"), undefined);
     const page = await run("document_template_view");
     assert.ok(page.model_images?.length, text({ ...page, model_images: undefined }));
     if (process.env.WIDGET_SHOTS) for (const [index, image] of [...seen.model_images, ...page.model_images].entries()) {

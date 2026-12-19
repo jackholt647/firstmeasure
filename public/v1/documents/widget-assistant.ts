@@ -135,7 +135,7 @@ async function widgetPictures(run: AgentRun, ref: string, definition: DocumentWi
     const rendered = await documentPageImages(run.orgId, { document_type: "generic", status: "draft", title: definition.title, params: {} }, [1, 2], document, async () => ({ [id]: data }));
     if (!rendered.images.length) throw new Error(rendered.error || "It could not be drawn.");
     images.push(...rendered.images.map((entry) => entry.image));
-    shown.push({ sample: shot.sample || definition.samples[0]!.id, ...(look ? { look: look.id } : {}), pages: rendered.pageCount, outputs: drawn.outputs });
+    shown.push({ sample: shot.sample || definition.samples[0]!.id, ...(look ? { look: look.id } : {}), pages: rendered.pageCount, outputs: drawn.outputs, ...(rendered.layoutProblems.length ? { to_fix: rendered.layoutProblems } : {}) });
   }
   return { shown, model_images: images };
 }
@@ -191,7 +191,7 @@ export function documentWidgetTools(host: WidgetToolHost): AgentTool[] {
         run.changeLog.push(`${changing ? "Changed" : "Made"} a document widget.`);
         return {
           ok: true, widget: saved.id, title: saved.definition.title, samples: saved.definition.samples.map((sample) => sample.id), looks: saved.definition.looks.map((look) => look.id),
-          next: "Look at every sample and look with document_widget_view, fix what looks off, then put it on the template with document_widget_place (update: true where it is already placed)."
+          next: "Look at every sample and look with document_widget_view, fix what looks off and everything in to_fix, then put it on the template with document_widget_place (update: true where it is already placed)."
         };
       } catch (error) {
         return refusal(error);
