@@ -1649,7 +1649,7 @@
     const button=(id,label)=>`<button type="button" class="dash-type-chip ${departmentVisible(id)?'active':''}" data-appointment-department="${escapeHtml(id)}" aria-pressed="${departmentVisible(id)}">${escapeHtml(label)}</button>`;
     return schedulingDepartments().map(d=>button(d.id,d.label)).join('')+(noDepartmentFilterOffered()?button('other',(globalThis.PlatformLanguage?.text("scheduling","m_1219b46c201c34","No department") ?? "No department")):'')+(schedulingConfig?.appointment_catalog?.groups||[]).map(g=>`<button type="button" class="dash-btn" data-department-group="${escapeHtml(g.id)}">${escapeHtml(g.label)}</button>`).join('');
   }
-  // The same filters as data for the shared header (GP-479): it draws them as toggles or as one menu.
+  // The same filters as data for the shared header (GP-479): rows of its Show menu.
   function departmentFilterItems(){
     if(!departmentFiltersOffered())return [];
     const item=(id,label)=>({label,on:departmentVisible(id),attrs:`data-appointment-department="${escapeHtml(id)}"`});
@@ -1659,8 +1659,8 @@
     return (schedulingConfig?.appointment_catalog?.groups||[]).map(g=>`<button type="button" data-department-group="${escapeHtml(g.id)}">${escapeHtml(g.label)}</button>`).join('');
   }
   /* Schedule layers (docs/architecture/schedule-events.md, "Action events and layers"): kinds of events that are not
-   * work, such as the CRM's sales actions and marketing posts and blasts. Each is a header toggle, on until the person
-   * turns it off; what is off is remembered in their own scheduling preferences (`hidden_layers`), on the server. */
+   * work, such as the CRM's sales actions and marketing posts and blasts. Each is a row of the header's Show menu, under the
+   * departments (GP-679), on until the person turns it off; what is off is remembered in their own scheduling preferences (`hidden_layers`), on the server. */
   const hiddenScheduleLayers=new Set();
   let scheduleLayerList=[];
   let scheduleLayersRequested=false;
@@ -1682,7 +1682,7 @@
       const id=clean(layer.id);const on=!hiddenScheduleLayers.has(id);
       const title=on?(globalThis.PlatformLanguage?.text("scheduling","m_layer_hide","Hide {layer}",{layer:layer.title}) ?? `Hide ${layer.title}`):(globalThis.PlatformLanguage?.text("scheduling","m_layer_show","Show {layer}",{layer:layer.title}) ?? `Show ${layer.title}`);
       const icon=String(layer.icon||'fa-layer-group').split(/\s+/).find((part)=>/^fa-(?!solid$|regular$)/.test(part))||'fa-layer-group';
-      return { label:clean(layer.title), title, icon, on, attrs:`data-schedule-layer="${escapeHtml(id)}"` };
+      return { label:clean(layer.title), note:clean(layer.description), title, icon, on, attrs:`data-schedule-layer="${escapeHtml(id)}"` };
     });
   }
   // On a phone the layers are chips in the Schedules to show menu, beside the department chips (no room in the row).
@@ -10961,7 +10961,7 @@
       fit:{ label:'Fit', title:'Fit all scheduled work', on:ganttFitActive, attrs:'data-gantt-fit' }
     });
   }
-  // Group by and Items shown, one dropdown; on a phone the zoom goes in it too.
+  // Group by and Items shown, one dropdown; on a phone or a narrow header the zoom goes in it too.
   function ganttOptionsMenuHtml(phone = false){
     const header = window.PlatformScheduleHeader;
     if (!header?.menuHtml) return '';
@@ -10970,7 +10970,7 @@
     const productionDetailAvailable = scheduleTypeActive('production');
     const shownFiltered = productionDetailAvailable && ganttVisibleKinds.size !== GANTT_SHOWN_OPTIONS.length;
     const body = [
-      phone ? `<div class="psh-pop-head">${escapeHtml(globalThis.PlatformLanguage?.text("platform-schedule-view","m_2e8f0246df6a69","Timeline zoom") ?? "Timeline zoom")}</div><div class="psh-pop-row">${ganttZoomControlHtml()}</div>` : '',
+      `<div${phone ? '' : ' class="psh-when-narrow"'}><div class="psh-pop-head">${escapeHtml(globalThis.PlatformLanguage?.text("platform-schedule-view","m_2e8f0246df6a69","Timeline zoom") ?? "Timeline zoom")}</div><div class="psh-pop-row">${ganttZoomControlHtml()}</div></div>`,
       header.menuSectionHtml({ title:groupTitle, radio:true, items:[
         { label:'Project', icon:'fa-folder', on:ganttGroupBy !== 'resource', attrs:'data-gantt-group-by="project"' },
         { label:'Resource', icon:'fa-users', on:ganttGroupBy === 'resource', attrs:'data-gantt-group-by="resource"', title:'One row per crew, person or unit. Dragging a bar changes its dates; open the item to change who it is assigned to.' }
@@ -11864,8 +11864,15 @@
       ] : []).map(([id, label, short]) => ({ id, label, short, active:viewMode === id, attrs:`data-dash-view="${id}"` })),
       extraHtml:viewMode === 'gantt' ? ganttOptionsMenuHtml() : viewMode !== 'appointment_schedule' ? displayButtons : '',
       surfaces,
-      departments:departmentChips ? { key:'scheduling-departments', items:departmentFilterItems(), extraHtml:departmentGroupButtonsHtml() } : null,
-      toggles:scheduleLayerToggles(),
+      filters:{
+        key:'scheduling-show',
+        label:globalThis.PlatformLanguage?.text("scheduling","m_6290719711de40","Show") ?? "Show",
+        title:globalThis.PlatformLanguage?.text("scheduling","m_92e47dd97f2a57","Schedules to show") ?? "Schedules to show",
+        sections:[
+          { title:globalThis.PlatformLanguage?.text("scheduling","m_570d421382fbed","Departments") ?? "Departments", items:departmentFilterItems(), html:departmentGroupButtonsHtml() },
+          { items:scheduleLayerToggles() }
+        ].filter((section) => section.items.length)
+      },
       newEvent:appointmentButton ? { attrs:`data-new-appointment${setupPending ? ' data-setup-pending' : ''}`, title:setupPending ? appointmentSetupText() : '', html:setupPending ? appointmentSetupTagHtml() : '' } : null,
       column:!crewMode ? { open:!schedulingRailFolded(), count:schedulingRailCount(), attrs:'data-rail-toggle' } : null,
       settings:canOpenSchedulingSettings() ? { label:settingsLabel, attrs:'data-schedule-settings' } : null
