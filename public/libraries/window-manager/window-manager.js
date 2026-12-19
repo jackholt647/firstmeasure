@@ -584,7 +584,9 @@ dialog[data-fm-native-backdrop="inactive"]::backdrop{background:transparent!impo
     for (const win of active) {
       const inset = win.topInset();
       if (win.mode === 'fullscreen') { if (win.sheet()) { const h=sheetHeight(); place(win,0,innerHeight-h,innerWidth,h); } else place(win,0,0,innerWidth,innerHeight); }
-      if (win.mode === 'modal') { const w=Math.min(1720,innerWidth*.96),h=Math.min(1180,innerHeight*.92); place(win,(innerWidth-w)/2,(innerHeight-h)/2,w,h); }
+      // options.modalInset: a modal that fills the screen but for this margin (the assistant's Full Screen view, GP-678).
+      if (win.mode === 'modal' && win.modalInset !== null) { const m=win.modalInset; place(win,m,m,Math.max(0,innerWidth-m*2),Math.max(0,innerHeight-m*2)); }
+      else if (win.mode === 'modal') { const w=Math.min(1720,innerWidth*.96),h=Math.min(1180,innerHeight*.92); place(win,(innerWidth-w)/2,(innerHeight-h)/2,w,h); }
       if (win.mode === 'full') place(win,leftReserved,inset+topReserved,Math.max(0,width-reserved),Math.max(0,height-inset-topReserved-bottomReserved));
       if (win.mode === 'minimized') {
         if(win.compactCall && win.sheet()){const h=Math.max(52,win.minimizedHeight);place(win,8,Math.max(0,innerHeight-8-h-sheetSafeBottom()),Math.max(0,innerWidth-16),h);continue;}
@@ -630,6 +632,7 @@ dialog[data-fm-native-backdrop="inactive"]::backdrop{background:transparent!impo
     const win = {
       element, header, host, stackElement:options.stackElement, contentTarget:options.contentTarget,
       viewportCoordinates:options.viewportCoordinates === true, nativeModalLayout:options.nativeModalLayout === true, minimizedHeight:options.minimizedHeight || 32, compactCall:options.compactCall===true,
+      modalInset:Number.isFinite(options.modalInset) ? options.modalInset : null,
       minWidth:options.minWidth || 320, minHeight:options.minHeight || 280,
       mobileFullDock:options.mobileFullDock === true, sheet:() => options.mobileSheet === true && mobileFullscreen(),
       mode:modes.includes(options.mode) ? options.mode : 'floating', previous:'floating',
@@ -646,7 +649,7 @@ dialog[data-fm-native-backdrop="inactive"]::backdrop{background:transparent!impo
       const target=win.ownedBackdrop || win.stackElement;
       if(target && target.dataset.fmWindowBackdrop !== (modal?'modal':'off'))target.dataset.fmWindowBackdrop=modal?'modal':'off';
       // A window that fills the screen hides its backdrop: it dims (for the moment it slides in) but is never blurred (GP-438).
-      const cover=modal && win.mode==='fullscreen' && !win.sheet();
+      const cover=modal && ((win.mode==='fullscreen' && !win.sheet()) || (win.mode==='modal' && win.modalInset !== null));
       if(target && target.hasAttribute('data-fm-window-cover')!==cover)target.toggleAttribute('data-fm-window-cover',cover);
       if(win.ownedBackdrop)win.ownedBackdrop.hidden=!modal;
       announceCovering();
@@ -717,6 +720,7 @@ dialog[data-fm-native-backdrop="inactive"]::backdrop{background:transparent!impo
       labels.place = win.mode === 'docked' && win.dockSide === 'right'
         ? (globalThis.PlatformLanguage?.text("window-manager","dock_window_left","Dock {window} to the left (right-click for placement)",{window:name}) ?? `Dock ${name} to the left (right-click for placement)`)
         : (globalThis.PlatformLanguage?.text("window-manager","dock_window_right","Dock {window} to the right (right-click for placement)",{window:name}) ?? `Dock ${name} to the right (right-click for placement)`);
+      if(options.onDock) labels.place = (globalThis.PlatformLanguage?.text("window-manager","dock_window","Dock {window}",{window:name}) ?? `Dock ${name}`);
       if(options.presentationModes) labels.maximize = (globalThis.PlatformLanguage?.text("window-manager","fill_workspace_window","Fill workspace with {window}",{window:name}) ?? `Fill workspace with ${name}`);
       if(mobile) labels.maximize = (globalThis.PlatformLanguage?.text("window-manager","fullscreen_window","Fill entire screen with {window}",{window:name}) ?? `Fill entire screen with ${name}`);
       if (title && options.titleMenu !== false) {
@@ -809,10 +813,11 @@ dialog[data-fm-native-backdrop="inactive"]::backdrop{background:transparent!impo
       if(value && !wasVisible)slideIn();
     }
     async function requestClose(){ if (buttons.close.disabled) return; buttons.close.disabled=true; try { if (options.onClose) await options.onClose(); else setVisible(false); } finally { buttons.close.disabled=false; } }
-    function dock(side='right'){if(!placements.includes(side))return;win.dockSide=side;element.dataset.dock=side;setMode('docked');}
+    // options.onDock: the window's dock is a place of its own (the assistant's column in the app, GP-678), never an edge.
+    function dock(side='right'){if(options.onDock){options.onDock();return;}if(!placements.includes(side))return;win.dockSide=side;element.dataset.dock=side;setMode('docked');}
     win.dock=dock;
     buttons.place.onclick=()=>dock(win.mode==='docked' && win.dockSide==='right' ? 'left' : 'right');
-    buttons.place.oncontextmenu=event=>{event.stopPropagation();showMenu(event,true);};
+    buttons.place.oncontextmenu=event=>{event.stopPropagation();if(options.onDock)event.preventDefault();else showMenu(event,true);};
     function restore(){if(win.mode === 'minimized'){closeMenu();setMode(win.previous);focus();slideIn();}}
     // Everything a reload needs to put the window back where it was (GP-148).
     win.placement=()=>({mode:win.mode,previous:win.previous,dockSide:win.dockSide,pinned:win.pinned,rect:{...win.rect},dockWidth:win.dockWidth,dockHeight:win.dockHeight});
@@ -878,6 +883,7 @@ dialog[data-fm-native-backdrop="inactive"]::backdrop{background:transparent!impo
       let candidate=null,preview=null;
       function clearPreview(){preview?.remove();preview=null;candidate=null;}
       function updatePreview(next){
+        if(options.onDock)return;
         const p=outerPoint(next),b=win.host.getBoundingClientRect(),x=p.x-b.left,y=p.y-b.top,top=win.topInset(),threshold=28,corner=85;
         let side=null;
         if(x<=threshold || x>=b.width-threshold){const horizontal=x<b.width/2 ? 'left':'right';side=y<=top+corner ? 'top-'+horizontal : y>=b.height-corner ? 'bottom-'+horizontal : horizontal;}
