@@ -57,7 +57,7 @@ function magnet(): any {
     ] } },
     pages: [{ ...blank.pages[0], id: "magnet", name: "Magnet", style: { fill: { type: "solid", color: "#ffffff" } }, children: [
       words("name", "{{org.name}}", { x: 24, y: 80, w: 312, h: 40 }, "#1b2430"),
-      words("tagline", "{{params.tagline}}", { x: 24, y: 126, w: 312, h: 28 }, "#56616f"),
+      words("tagline", "{{params.tagline}}", { x: 24, y: 126, w: 312, h: 28 }, "#56616f", { style: { font: { family: "var(--fm-body-font)", size_pt: 12, weight: 500, color: "#56616f" } } }),
       words("offer_inspection", "Ask for a free roof inspection", { x: 24, y: 220, w: 312, h: 60 }, "#1b2430", { bind: { if: "params.offer == 'inspection'" } }),
       words("offer_gutters", "Ask us to clean your gutters", { x: 24, y: 220, w: 312, h: 60 }, "#1b2430", { bind: { if: "params.offer == 'gutters'" } })
     ] }]
@@ -214,6 +214,10 @@ test("a look that would print badly is refused, in words, and so is publishing i
   const { requireGoodLooks } = await import("../documents/marketing/quality.js"), bad = magnet();
   bad.metadata.marketing.variants[1].changes.push({ node: "tagline", set: { style: { font: { color: "#0b1220" } } } });
   await assert.rejects(requireGoodLooks(orgId, bad), /print badly/);
+  // Words someone will type are checked as long as they may be, so an empty default hides nothing.
+  const empty = magnet(); empty.params.tagline.default = "";
+  empty.metadata.marketing.variants[1].changes = empty.metadata.marketing.variants[1].changes.filter((change: any) => change.node !== "tagline");
+  await assert.rejects(requireGoodLooks(orgId, empty), /Dark:.*hard to read/);
   await requireGoodLooks(orgId, magnet());
 });
 

@@ -8,7 +8,7 @@ import { badRequest } from "../../platform/errors.js";
 import type { JsonObject } from "../../platform/storage.js";
 import { drawDocumentPages } from "../editing-assistant.js";
 import { FMDocModel } from "../schemas.js";
-import { applyVariant, declarationProblems, variantsOf } from "./declaration.js";
+import { applyVariant, declarationProblems, optionsOf, variantsOf } from "./declaration.js";
 import { list, obj, sampleSubject, text } from "./public-data.js";
 import { marketingPagesInput } from "./resolve.js";
 
@@ -122,17 +122,34 @@ function logoIds(definition: JsonObject): string[] {
 
 export type LookCheck = { variant: string; name: string; problems: string[]; images?: string[] };
 /** Every look drawn with the company as it is and its options' defaults. `pictures`: also a picture of each side. */
-export async function checkLooks(orgId: string, definition: JsonObject, { pictures = false, only }: { pictures?: boolean; only?: string[] } = {}): Promise<LookCheck[]> {
+export async function checkLooks(orgId: string, definition: JsonObject, { pictures = false, only, values }: { pictures?: boolean; only?: string[]; values?: Record<string, string> } = {}): Promise<LookCheck[]> {
   const structure = declarationProblems(definition);
   if (structure.length) return [{ variant: "", name: "The design", problems: structure }];
   const print = obj(obj(definition.settings).print), out: LookCheck[] = [];
   for (const variant of variantsOf(definition).filter((entry) => !only?.length || only.includes(entry.id))) {
-    const look = applyVariant(definition, variant.id), { input, paper } = await marketingPagesInput(orgId, look, { subject: sampleSubject(look) });
+    const look = applyVariant(definition, variant.id), { input, paper } = await marketingPagesInput(orgId, look, { subject: { ...sampleSubject(look), values: values ?? longestValues(definition) } });
     const drawn = await drawDocumentPages(input, paper as Parameters<typeof drawDocumentPages>[1], variant.name, {
       pages: pictures ? list(look.pages).map((_, index) => index + 1).slice(0, 4) : [Number.MAX_SAFE_INTEGER], scale: pictures ? 1 : 0.5,
       inspect: { script: INSPECT, arg: { safe: Number(print.safe_pt) || 9, bleed: Number(print.bleed_pt) || 9, contrast: 3, logos: logoIds(look) } }
     }) as Awaited<ReturnType<typeof drawDocumentPages>> & { inspected?: string[] };
     out.push({ variant: variant.id, name: variant.name, problems: [...(drawn.error ? [`It could not be drawn: ${drawn.error}`] : []), ...(drawn.inspected || [])], ...(pictures ? { images: drawn.images.map((entry) => entry.image) } : {}) });
+  }
+  return out;
+}
+
+// A look is checked with the most anyone may put in it: every words option as long as it may be, in ordinary words
+// so they wrap as typed words do, and every choice at its longest. An empty default would hide words that do not
+// fit or cannot be read.
+const FILLER = "Here when you need us, rain or shine, with care for every home on the street and";
+function longestValues(definition: JsonObject): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const option of optionsOf(definition)) {
+    if (option.kind === "choice") out[option.key] = [...option.choices].sort((a, b) => b.value.length - a.value.length)[0]!.value;
+    if (option.kind !== "words") continue;
+    const room = option.max;
+    let words = FILLER.repeat(Math.ceil(room / FILLER.length));
+    if (words.length > room) words = words.slice(0, room).replace(/\s+\S*$/, "") || words.slice(0, room);
+    out[option.key] = words;
   }
   return out;
 }

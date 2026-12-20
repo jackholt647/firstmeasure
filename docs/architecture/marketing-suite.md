@@ -71,7 +71,8 @@ before Create.
 A design's looks are drawn and inspected when it is published (`requireGoodLooks` in `quality.ts`, called by the
 publish routes for marketing): words that do not fit their box or run past the safe line, text whose color is too
 close to what is behind it (below 3:1), a logo past the safe line, and a photo that goes past an edge but not to the
-bleed. A problem refuses the publish with the reason in words (`marketing_design_problems`). The assistant's
+bleed. Each look is drawn with the most anyone may put in it: every words option as long as its `max`, every choice
+at its longest, so an empty default hides nothing. A problem refuses the publish with the reason in words (`marketing_design_problems`). The assistant's
 `marketing_design_change` runs the same check before it saves and answers with every look's picture. Drafts are not
 checked, so the editor's autosave never fails.
 
