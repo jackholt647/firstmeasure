@@ -770,7 +770,7 @@
     }
 
     function renderTemplateList(body){
-      if (!arrayValue(state.templates).length && !filterOf('template').archived) {
+      if (!arrayValue(state.templates).some(listed) && !filterOf('template').archived) {
         body.innerHTML = `<div class="fmdx-state"><i class="fas fa-file-circle-plus"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_01b6cbbf151638","No templates yet") ?? "No templates yet")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_620050b9f2a4e1","Create your first document template — proposals, contracts, invoices — and every project can issue from it.") ?? "Create your first document template — proposals, contracts, invoices — and every project can issue from it.")}</span><button type="button" class="fmdx-btn primary" data-empty-new><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_fc61a22aa7a62e"," New template") ?? " New template")}</button></div>`;
         body.querySelector('[data-empty-new]')?.addEventListener('click', () => openNewTemplateModal());
         return;
@@ -802,9 +802,11 @@
     }
     const tagLabel = (id) => arrayValue(state.tagNames).find((tag) => tag.id === id)?.label || id;
     const pinnedIds = () => api()?.filing?.pins(state.docSettings, arrayValue(state.templates).filter((row) => !isArchived(row))) || [];
+    /** Marketing's templates are shown in the Marketing tab (marketing.js), not among the project documents. */
+    const listed = (row) => cleanText(row.document_type).toLowerCase() !== 'marketing';
     function listRows(kind){
       const live = arrayValue(CARDS[kind].rows()).filter((row) => !isArchived(row));
-      return FILTERED[kind] && filterOf(kind).archived ? [...live, ...arrayValue(filterOf(kind).archivedRows)] : live;
+      return (FILTERED[kind] && filterOf(kind).archived ? [...live, ...arrayValue(filterOf(kind).archivedRows)] : live).filter(listed);
     }
 
     /** The cards to show: { pinned, rest }, in order. */
