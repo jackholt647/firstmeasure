@@ -23,6 +23,12 @@ still live, and a `piece` record: which design and version, whom it is about, it
 `documents/marketing/pieces.ts` writes `piece`; the ordinary folder item routes cannot. Uploads in the folder are
 unchanged. The type is `apart`: it is never offered as a job's document.
 
+Clicking a design makes the piece and opens it in the editor (`startPiece`). A company design asks nothing; a project
+or people design asks only which, in a small picker, and a real home's photo asks for the owner's permission there
+when the server answers `photo_permission_needed`. The piece's own "Project and photos" button opens the larger dialog
+(`openMaker`) to change whom it is about and its photos. There is no style or theme choice: designs are full-bleed, so
+a document theme changes nothing. Different looks would be design variants, each with its own picture.
+
 Code: `public/v1/documents/marketing/`, `public/libraries/apps/documents/marketing.js`.
 
 ## Public data only
