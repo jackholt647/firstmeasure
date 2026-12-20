@@ -11,7 +11,7 @@ import { forbidden } from "../../platform/errors.js";
 import { DOCUMENT_CAPABILITIES } from "../capability_policy.js";
 import { applyLayoutChanges, drawDocumentPages, find, LAYOUT_OPS, layoutChanges, outline, paragraphBlocks, photoPicture, replaceInBlocks, stylesInUse } from "../editing-assistant.js";
 import { FMDocModel } from "../schemas.js";
-import { readTemplateForEditing, saveTemplateDraft } from "../template-drafts.js";
+import { readTemplateForEditing, saveTemplateDraft, templateRow } from "../template-drafts.js";
 import { createDocumentTemplate, listDocumentThemes, MARKETING_FOLDER_ID, patchDocumentFolderItem } from "../storage.js";
 import { changePiece, checkPiece, createPiece, findJobs, findPeople, listDesigns, listPieces, MAX_PEOPLE, PERMISSION_WORDS, pieceDetail, pieceOf, previewDesign, printPiece, readDesign, readPiece, subjectsOf, type Asked, type PhotoPermission } from "./pieces.js";
 import { PRINT_FORMATS, type PrintFormat } from "./print.js";
@@ -182,7 +182,8 @@ export const marketingTools: AgentTool[] = [
     const { marketingSuiteOn } = await import("./suite.js");
     if (!await marketingSuiteOn(run.orgId)) return { on: false, note: "Marketing designs are not on for this company." };
     const [designs, pieces] = await Promise.all([listDesigns(run.orgId), listPieces(run.orgId)]);
-    return { designs: designs.map(({ design }) => ({ design: design.id, name: design.name, product: design.product, size: design.size, about: design.description, needs: MADE_FOR[design.made_from], photos: design.photos, sides: design.pages })),
+    return { designs: designs.map(({ template, design }) => ({ design: design.id, name: design.name, product: design.product, size: design.size, about: design.description, needs: MADE_FOR[design.made_from], photos: design.photos, sides: design.pages,
+      ...(asObject(asObject(template.metadata).marketing).order ? {} : { made_by_the_company: true, changed_at: cleanText(template.updated_at), ...(templateRow(template).has_draft ? { changes_not_published: true } : {}) }) })),
       pieces: pieces.map((item) => ({ piece_id: cleanText(item.id), name: cleanText(item.name), product: pieceOf(item)?.product, updated_at: cleanText(item.updated_at), open: openAt(cleanText(item.id)) })) };
   }),
   tool("marketing_jobs", "Find a job to make marketing from (those with photos first), or with project_id its photos: what may be offered, and which would be chosen for a design. look: up to 4 media ids to see.", { search: { type: "string" }, project_id: { type: "string" }, design: { type: "string", description: "With project_id: the design to choose photos for." }, look: { type: "array", items: { type: "string" } } }, [], false, async (run, args) => {
@@ -264,7 +265,7 @@ It is printed and handed to strangers: no customer name, street address, price o
     definition.params = params;
     const template = await createDocumentTemplate(run.orgId, { name: cleanText(args.name).slice(0, 200), document_type: "marketing", description: "", definition }, auth(run));
     run.changeLog.push(`Started a new marketing design, ${cleanText(args.name)}.`);
-    return { ok: true, template_id: cleanText(template.id), size_pt: { w: w_pt, h: h_pt }, parts: outline(definition, definition), ...(made_from === "user" ? { person_fields: "params.person_name, params.person_title, params.person_phone and params.person_email are already here, filled in from each person's profile. Write them in text as {{params.person_name}} and {{params.person_phone | phone}}; do not add fields of your own for them." } : {}),
+    return { ok: true, template_id: cleanText(template.id), remember: "Put this template_id in report_result's summary: a later \"publish it\" means this one, the newest with changes_not_published in marketing_list.", size_pt: { w: w_pt, h: h_pt }, parts: outline(definition, definition), ...(made_from === "user" ? { person_fields: "params.person_name, params.person_title, params.person_phone and params.person_email are already here, filled in from each person's profile. Write them in text as {{params.person_name}} and {{params.person_phone | phone}}; do not add fields of your own for them." } : {}),
       keep: `Background photos and color run 9 points past every edge; words stay ${Number(asObject(settings.print).safe_pt) || 9} points or more inside it.`, ...await drawDesign(run, definition, cleanText(args.name)) };
   })
 ];
