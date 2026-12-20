@@ -86,6 +86,9 @@
 .fmde-tray-on.fmde-mode-doc .fmde-stage :is([data-node-type=repeater],[data-node-type=component_ref],[data-node-type=image],[data-node-type=widget]) *{outline-color:transparent!important}
 .fmde-tray-on.fmde-mode-doc .fmde-stage :is([data-node-type=repeater],[data-node-type=component_ref],[data-node-type=image]){cursor:pointer}
 .fmde-docedit .fmdoc-run--sample,.fmde-textedit .fmdoc-run--sample{border-radius:3px;box-shadow:0 1px 0 0 color-mix(in srgb,var(--fmde-accent) 40%,transparent);cursor:default}
+.fmde-has-field .fmdoc-run--sample::selection{background:transparent;color:inherit}
+.fmde-tray-variable .fmdf-body>.fmdf-head:first-child>.fmdf-title{font-size:0;line-height:0}
+.fmde-fieldbox{position:absolute;pointer-events:none;border-radius:calc(3px*var(--fmde-px,1));box-shadow:0 0 0 calc(2px*var(--fmde-px,1)) var(--fmde-accent);background:color-mix(in srgb,var(--fmde-accent) 14%,transparent);z-index:6}
 .fmde-docedit .fmdoc-run--sample:hover{background:var(--fmde-accent-soft)}
 .fmde-full{position:absolute;inset:0;z-index:40;display:flex;flex-direction:column;gap:12px;min-height:0;outline:none;pointer-events:none}.fmde-full-top>*,.fmde-full-body{pointer-events:auto}
 .fmde-full-body{display:flex;flex-direction:column;flex:1 1 auto;min-width:0;min-height:0;container:fmde-full/inline-size}
@@ -562,6 +565,7 @@
       if (current.kind === 'page') { editor.renderPage(body, current.id); return { title: t('tray_page', 'Page'), icon: 'fa-file', body }; }
       if (current.kind === 'document') { editor.renderDocument(body); return { title: t('tray_document', 'Document'), icon: 'fa-file-lines', body }; }
       if (current.kind === 'several') { editor.renderMulti(body); return { title: fill(t('tray_several', '{count} items'), { count: state.selection.length }), icon: 'fa-object-group', body }; }
+      if (current.kind === 'field') return fieldBody(current, body);
       const node = nodeOf(current.id);
       if (!node) return null;
       const about = facts(node);
@@ -585,6 +589,29 @@
         if (gone) inside.appendChild(el('div', { class: 'fmde-tray-foot' }, gone));
       }));
       return { title: about.title, icon: about.icon, body, about: about.explain.join('\n') };
+    }
+
+    // ---- a filled-in value ----
+
+    const fieldSubject = (ref) => ({ kind: 'field', id: [ref.node_id, ref.block_id, ref.nth].join('/'), ref });
+    let mounted = null;
+    /** Where it comes from and how it is written, by the library that knows (libraries/doc-fields). Its look is the toolbar's. */
+    function fieldBody(current, body) {
+      const fields = root.FirstMateDocFields, blocks = root.FMVariableBlocks, place = host.variables ? host.variables() : null;
+      if (fields && blocks && place) {
+        const part = el('div', { class: 'fmde-tray-variable' });
+        const asked = () => ({ ...place, context: blocks.contextFor(editor.definition(), current.ref.node_id), expr: current.ref.expr });
+        const named = (title) => { const at = head.querySelector('.fmde-tray-title span'); if (title && subject === current && at) at.textContent = title; };
+        const piece = fields.mountDetails(part, { ...asked(), accepts: 'text', canEdit: editor.canFill(current.ref),
+          onChange: (change) => { const ref = editor.changeField(current.ref, change); if (ref) { current.ref = ref; named(change.title); piece.update(asked()); } },
+          onText: ({ text: words }) => { editor.changeField(current.ref, { text: words }); close(); } });
+        mounted = { current, again: () => { piece.update(asked()); tell(); } };
+        const tell = () => fields.describe({ ...asked(), exprs: [current.ref.expr] }).then((found) => named(found[0] && found[0].title), () => {});
+        tell();
+        leave = () => { mounted = null; piece.destroy(); };
+        body.appendChild(part);
+      }
+      return { title: samples.label(current.ref.expr, state.doc), icon: 'fa-pen-to-square', body };
     }
 
     function listFields(node) {
@@ -849,6 +876,8 @@
         const group = groupOf(ids[0]);
         show({ kind: 'node', id: group.id, ids: group.ids });
       },
+      /** The value selected in the text. */
+      field() { if (state.field) show(fieldSubject(state.field)); },
       showTemplate() { if (isOpen() && subject && subject.kind === 'template') close(); else show({ kind: 'template' }); },
       showOther(kind, id) { show({ kind, id }); }, openPage,
       hasTemplate: () => !!(host.template && host.template.render),
@@ -856,6 +885,15 @@
       fullView: () => (full ? full.id : ''),
       /** The document changed, or the item was drawn again. */
       refresh(reason) {
+        if (subject && subject.kind === 'field') {
+          if (reason === 'render') return;
+          const ref = editor.fieldNow(subject.ref);
+          if (!ref) { close(); return; }
+          const changed = ref.expr !== subject.ref.expr;
+          subject.ref = ref; subject.id = fieldSubject(ref).id;
+          if (changed && mounted) mounted.again();
+          return;
+        }
         if (subject && subject.kind === 'node' && !nodeOf(subject.id)) { close(); return; }
         if (reason === 'render') return;
         if (full && full.page) return;

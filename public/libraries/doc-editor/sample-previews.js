@@ -286,11 +286,11 @@
       for (const block of arr(obj(node.props).blocks)) {
         const out = [];
         let words = '';
-        for (const run of arr(block.runs)) {
+        for (const [from, run] of arr(block.runs).entries()) {
           const source = typeof run.bind === 'string' ? `{{${run.bind}}}` : String(run.text === undefined || run.text === null ? '' : run.text);
-          if (source.indexOf('{{') === -1) { out.push(run); words += source; continue; }
+          if (source.indexOf('{{') === -1) { out.push(Object.assign({}, run, { sample_run: from })); words += source; continue; }
           let at = 0;
-          const piece = (value, extra) => { const next = Object.assign({}, run, { text: value }, extra); delete next.bind; out.push(next); words += value; };
+          const piece = (value, extra) => { const next = Object.assign({}, run, { text: value, sample_run: from }, extra); delete next.bind; out.push(next); words += value; };
           for (const match of source.matchAll(TOKEN)) {
             if (match.index > at) piece(source.slice(at, match.index));
             let value = M.interpolate(`{{${match[1]}}}`, values);

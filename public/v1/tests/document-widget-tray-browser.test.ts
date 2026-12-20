@@ -137,7 +137,7 @@ test("a library widget: samples, looks and the full view", async () => {
     const at = (await page.locator('.fmde-canvas [data-node-id="nd_lines"]').first().boundingBox())!; await page.mouse.click(at.x + 60, at.y + 60);
     await page.locator(".fmde-tray").waitFor(); await page.waitForTimeout(1200); await shot("w2-tray");
     const first = await drawn();
-    for (const chip of await page.locator("[data-tray-sample]").all()) { await chip.click(); await page.waitForTimeout(700); await shot("w3-" + await chip.getAttribute("data-tray-sample")); }
+    for (const chip of await page.locator("[data-tray-sample]").all()) { await chip.click(); await page.waitForTimeout(300); await page.waitForFunction(() => !(window as any).__drawing, null, { timeout: 30000 }); await page.waitForTimeout(200); await shot("w3-" + await chip.getAttribute("data-tray-sample")); }
     assert.notEqual(await drawn(), first, "another sample shows other lines");
     // A theme colour's name shows as the colour the document gives it, not as a stand-in.
     await page.locator(".fmde-tray summary, .fmde-tray button", { hasText: "More settings" }).first().click();

@@ -1686,6 +1686,9 @@
       flags: {},
       policy: null,
       selection: [],
+      field: null, // the filled-in value selected in the text
+      pressing: false,
+      cleanups: [],
       selectedPageId: null,
       currentPageId: null,
       enterFrameId: null,
@@ -2120,6 +2123,7 @@
       installTouchGestures();
       dom.canvas.addEventListener("scroll", function () { if (outlines.marks.length) touchOutlines(); }, { passive: true });
       // Doc-mode projection listeners are delegated so they survive re-renders.
+      wireFields();
       dom.stage.addEventListener("beforeinput", function (ev) { docProjection.onBeforeInput(ev); });
       dom.stage.addEventListener("input", function (ev) { docProjection.onInput(ev); });
       dom.stage.addEventListener("focusout", function (ev) { docProjection.onFocusOut(ev); });
@@ -2575,6 +2579,7 @@
       hideTableChip();
       hideHeaderOptionsChip();
       state.mode = mode;
+      state.field = null;
       noteStep("mode " + mode);
       if (mode === "doc") ensureDocumentBodyFrame();
       // What was selected stays selected where it can be: the same item, outlined the new mode's way.
@@ -3833,6 +3838,7 @@
 
     /** One box for each page the item is on: where it is on screen, and turned how far. `own`: its frame, not what is seen of it. */
     function itemBoxes(id, own) {
+      if (id === FIELD) return fieldBoxes();
       const info = state.nodeIndex.get(id), node = info && info.node, pages = new Map();
       if (!node) return [];
       const rotation = num(node.frame && node.frame.rotation, 0);
@@ -3887,7 +3893,7 @@
     function clearOutlines() {
       for (const mark of outlines.marks) mark.el.remove();
       outlines.marks = [];
-      dom.canvas.querySelectorAll(".fmde-selbox,.fmde-doc-object-chrome").forEach(function (item) { item.remove(); });
+      dom.canvas.querySelectorAll(".fmde-selbox,.fmde-doc-object-chrome,.fmde-fieldbox").forEach(function (item) { item.remove(); });
       dom.stage.querySelectorAll(".fmde-doc-object,.fmde-picked").forEach(function (item) { item.classList.remove("fmde-doc-object", "fmde-picked"); });
     }
 
@@ -3909,14 +3915,15 @@
     function measureOutlines() {
       if (state.destroyed) return;
       const boxes = new Map(), wanted = outlinesWanted();
-      if (wanted) for (const id of state.selection) boxes.set(id, itemBoxes(id));
+      const picked = outlinedIds();
+      if (wanted) for (const id of picked) boxes.set(id, itemBoxes(id));
       for (const mark of outlines.marks) if (mark.member) boxes.set(mark.id, itemBoxes(mark.id));
       // On another page, in more parts, or drawn again: the outlines are made again from the selection.
       const stale = outlines.marks.some(function (mark) {
         if (mark.root || mark.all) return !mark.el.isConnected;
         const parts = boxes.get(mark.id) || [];
         return parts.length !== mark.of || !parts[mark.at] || parts[mark.at].pageEl !== mark.pageEl || !mark.el.isConnected || parts[mark.at].elements.some(function (item) { return mark.elements.indexOf(item) === -1; });
-      }) || (wanted && state.selection.some(function (id) { return boxes.get(id).some(function (part) { return placeable(part); }) && !outlines.marks.some(function (mark) { return mark.id === id; }); }));
+      }) || (wanted && picked.some(function (id) { return boxes.get(id).some(function (part) { return placeable(part); }) && !outlines.marks.some(function (mark) { return mark.id === id; }); }));
       if (stale && !outlines.drawing) { drawSelection(); return; }
       for (const mark of outlines.marks) {
         if (mark.root) positionViewRootSelection();
@@ -3946,7 +3953,7 @@
         return;
       }
       if (!outlines.page) {
-        const ours = ".fmde-selbox,.fmde-selboxes,.fmde-doc-object-chrome,.fmde-table-chip,.fmde-header-chip,.fmde-doc-guide,.fmde-guides";
+        const ours = ".fmde-fieldbox,.fmde-selbox,.fmde-selboxes,.fmde-doc-object-chrome,.fmde-table-chip,.fmde-header-chip,.fmde-doc-guide,.fmde-guides";
         outlines.sizes = new root.ResizeObserver(function () { touchOutlines(); });
         outlines.page = new root.MutationObserver(function (records) {
           if (records.some(function (record) {
@@ -3982,16 +3989,19 @@
      * every step, and a development page says it quietly in the console.
      */
     function outlineProblems() {
-      const problems = [], drawn = Array.from(dom.root.querySelectorAll(".fmde-selbox,.fmde-doc-object-chrome")).filter(function (item) { return item.getClientRects().length; });
+      const problems = [], drawn = Array.from(dom.root.querySelectorAll(".fmde-selbox,.fmde-doc-object-chrome,.fmde-fieldbox")).filter(function (item) { return item.getClientRects().length; });
       const known = new Set(outlines.marks.map(function (mark) { return mark.el; }));
       for (const item of drawn) if (!known.has(item)) problems.push("an outline that belongs to nothing: " + item.className);
       if (!outlinesWanted() && drawn.length) problems.push("an outline in " + state.mode);
       if (!state.selection.length && dom.stage.querySelector(".fmde-handle,.fmde-doc-object-resize,.fmde-img-handle,.fmde-doc-object-controls,.fmde-object-layout,.fmde-doc-object,.fmde-picked")) problems.push("handles with nothing selected");
       if (!state.gesture && dom.stage.querySelector(".fmde-doc-object-dragging,.fmde-doc-guide,.fmde-guide")) problems.push("a guide or drag left behind");
-      for (const mark of outlines.marks) if (!mark.all && state.selection.indexOf(mark.member || mark.id) === -1) problems.push("an outline on " + mark.id + ", which is not selected");
+      for (const mark of outlines.marks) if (!mark.all && outlinedIds().indexOf(mark.member || mark.id) === -1) problems.push("an outline on " + mark.id + ", which is not selected");
       if (dom.tableChip && !(state.tableFocus && state.selection.indexOf(state.tableFocus.nodeId) !== -1)) problems.push("table buttons with no table selected");
       if (!outlinesWanted()) return problems;
-      for (const id of state.selection) {
+      const typed = samples && !state.pressing && textSelection();
+      if (typed && typed.rangeCount && textSurface(typed.anchorNode) && !!fieldSelected(typed) !== !!state.field) problems.push(state.field ? "a value is outlined that is not selected" : "a value is selected and not outlined");
+      if (state.field && !fieldPieces().length) problems.push("the selected value is gone");
+      for (const id of outlinedIds()) {
         const marks = outlines.marks.filter(function (mark) { return mark.id === id && !mark.member; });
         if (marks[0] && marks[0].root) continue;
         const parts = itemBoxes(id).filter(placeable);
@@ -4015,10 +4025,13 @@
 
     /** Draws the selection again from nothing: the only function that makes an outline. */
     function drawSelection() {
+      if (state.field && !fieldPieces().length) state.field = null;
+      // Its own colours stay visible under the outline.
+      dom.stage.classList.toggle("fmde-has-field", !!state.field);
       clearOutlines();
       for (const entry of state.pageEntries) updateOverlayMetrics(entry);
       if (state.tableFocus && state.selection.indexOf(state.tableFocus.nodeId) === -1) hideTableChip();
-      if (outlinesWanted() && state.selection.length && !drawViewRootSelection()) {
+      if (outlinesWanted() && outlinedIds().length && !drawViewRootSelection()) {
         const visual = state.mode === "visual", single = state.selection.length === 1, together = new Map();
         const add = function (id, node, member, make) {
           const parts = itemBoxes(id);
@@ -4029,11 +4042,12 @@
             applySelectionOutline(element, node);
             (entry ? entry.boxes : dom.stage).appendChild(element);
             outlines.marks.push({ id: id, el: element, at: at, of: parts.length, pageEl: part.pageEl, elements: part.elements, member: member });
-            if (!visual && !member) part.elements.forEach(function (item) { item.classList.add("fmde-picked"); if (isDocModeObject(node)) item.classList.add("fmde-doc-object"); });
-            if (entry && !member) { if (!together.has(entry)) together.set(entry, []); together.get(entry).push(id); }
+            if (!visual && !member && node) part.elements.forEach(function (item) { item.classList.add("fmde-picked"); if (isDocModeObject(node)) item.classList.add("fmde-doc-object"); });
+            if (entry && !member && node) { if (!together.has(entry)) together.set(entry, []); together.get(entry).push(id); }
           });
         };
-        for (const id of state.selection) {
+        for (const id of outlinedIds()) {
+          if (id === FIELD) { add(id, null, "", function () { return el("div", { class: "fmde-fieldbox", contenteditable: "false" }); }); continue; }
           const info = state.nodeIndex.get(id), node = info && info.node;
           if (!node) continue;
           add(id, node, "", function (at, parts) { return (visual ? visualOutline : docOutline)(id, node, single && at === 0, parts.length === 1); });
@@ -4792,6 +4806,12 @@
       }
       const changed = next.length !== state.selection.length || next.some(function (id, i) { return state.selection[i] !== id; });
       state.selection = next;
+      if (next.length && state.mode === "doc" && state.field) {
+        // An item is taken instead of a value in the text: the browser lets go of it too.
+        state.field = null;
+        const typed = textSelection();
+        if (typed && fieldSelected(typed)) typed.removeAllRanges();
+      }
       if (!next.length || next.indexOf(state.docKeyboardObjectId) === -1) state.docKeyboardObjectId = null;
       if (next.length) state.selectedPageId = null;
       // Selecting something on the canvas pulls the tabbed tray back to
@@ -5825,6 +5845,15 @@
       }
     }
 
+    /** The words inside a row or section that are seen at a point: where they stand comes from the page, not their frame. */
+    function textUnder(entry, ev, insideId) {
+      for (const at of document.elementsFromPoint(ev.clientX, ev.clientY)) {
+        const element = entry.pageEl.contains(at) && !entry.overlay.contains(at) ? at.closest('[data-node-type="text"]') : null, id = element && rawNodeId(plainId(element)), info = id && state.nodeIndex.get(id);
+        if (info && ancestorChain(id).indexOf(insideId) !== -1 && !element.closest('[data-node-type="widget"],[data-chrome="true"]')) return { id: id, node: info.node };
+      }
+      return null;
+    }
+
     function onOverlayDblClick(entry, ev) {
       if (state.cropSession) { commitCropSession(); return; }
       const view = isViewDoc();
@@ -5862,12 +5891,14 @@
         return;
       }
       if (isDocumentBodyFrame(hit.node)) {
-        setSelection([hit.id]);
+        const words = view ? null : textUnder(entry, ev, hit.id);
+        setSelection([words ? words.id : hit.id]);
+        if (words) startTextEdit(words.id);
         return;
       }
       if (hit.node.type === "frame" && hasKids) {
         state.enterFrameId = hit.id;
-        const inner = view ? hitTestDom(ev) : hitTest(entry.pageId, pt);
+        const inner = view ? hitTestDom(ev) : textUnder(entry, ev, hit.id) || hitTest(entry.pageId, pt);
         if (inner && inner.id !== hit.id) {
           setSelection([inner.id]);
           // Drilled into a container onto a text run — go straight to editing.
@@ -7430,6 +7461,7 @@
           return;
         }
       }
+      if (fieldKey(ev)) return;
       if (state.textEditing) {
         if (ev.key === "Escape") {
           ev.preventDefault();
@@ -7585,17 +7617,19 @@
 
     function runStyleCss(run) {
       const css = [];
-      if (run.weight && Number(run.weight) >= 600) css.push("font-weight:" + run.weight);
-      else if (run.weight) css.push("font-weight:" + run.weight);
+      const font = run.font && typeof run.font === "object" ? run.font : {};
+      if (run.weight || font.weight) css.push("font-weight:" + (run.weight || font.weight));
       if (run.italic) css.push("font-style:italic");
       const deco = [];
       if (run.underline) deco.push("underline");
       if (run.strike) deco.push("line-through");
       if (deco.length) css.push("text-decoration:" + deco.join(" "));
-      if (run.color) css.push("color:" + run.color);
+      if (run.color || font.color) css.push("color:" + (run.color || font.color));
+      if (font.transform) css.push("text-transform:" + font.transform);
+      if (run.super || run.sub) css.push("vertical-align:" + (run.super ? "super" : "sub"));
       if (run.background) css.push("background-color:" + run.background);
-      if (run.font && run.font.size_pt) css.push("font-size:" + run.font.size_pt + "pt");
-      if (run.font && run.font.family) css.push("font-family:'" + String(run.font.family).replace(/'/g, "") + "'");
+      if (run.size_pt || font.size_pt) css.push("font-size:" + (run.size_pt || font.size_pt) + "pt");
+      if (font.family) css.push("font-family:'" + String(font.family).replace(/'/g, "") + "'");
       return css.join(";");
     }
 
@@ -7603,13 +7637,14 @@
       const html = [];
       for (const block of blocks || []) {
         const align = block.align && block.align !== "left" ? ' style="text-align:' + esc(block.align) + '"' : "";
-        const runs = (block.runs || []).map(function (run) {
+        const runs = (block.runs || []).map(function (source, index) {
+          const run = samples ? asToken(source) : source;
           const text = esc(run.text || "").replace(/\n/g, "<br>");
           const css = runStyleCss(run);
-          if (samples && text.indexOf("{{") !== -1) return tokensToHtml(run, css);
+          if (samples) return tokensToHtml(run, css, index);
           return css ? '<span style="' + esc(css) + '">' + text + "</span>" : text;
         }).join("");
-        html.push("<div" + align + ">" + (runs || "<br>") + "</div>");
+        html.push("<div" + align + (block.id ? ' data-block-id="' + esc(block.id) + '"' : "") + ">" + (runs || "<br>") + "</div>");
       }
       return html.join("") || "<div><br></div>";
     }
@@ -7620,18 +7655,393 @@
       return node.hasAttribute("data-fmdoc-token-tail") ? "" : "{{" + (node.getAttribute("data-fmdoc-token") || "") + "}}";
     }
 
-    function tokensToHtml(run, css) {
-      const shown = samples.tokens(state.doc);
+    function tokensToHtml(run, css, index) {
+      const shown = samples.tokens(state.doc), from = index === undefined ? "" : ' data-run-index="' + index + '"';
       return String(run.text || "").split(/(\{\{(?:(?!\}\}).)+\}\})/).filter(Boolean).map(function (piece) {
         const match = /^\{\{(.+)\}\}$/.exec(piece);
-        if (!match) return '<span style="' + esc(css) + '">' + esc(piece).replace(/\n/g, "<br>") + "</span>";
-        return '<span class="fmdoc-run fmdoc-run--sample" contenteditable="false" data-fmdoc-token="' + esc(match[1]) + '" title="' + esc(shown.label(match[1])) + '" style="' + esc(css) + '">' + esc(shown.value(match[1])) + "</span>";
+        if (!match) return "<span" + from + ' style="' + esc(css) + '">' + esc(piece).replace(/\n/g, "<br>") + "</span>";
+        return '<span class="fmdoc-run fmdoc-run--sample" contenteditable="false" data-fmdoc-token="' + esc(match[1]) + '"' + from + ' title="' + esc(shown.label(match[1])) + '" style="' + esc(css) + '">' + esc(shown.value(match[1])) + "</span>";
       }).join("");
+    }
+
+    // ---- filled-in values as items --------------------------------------------------------------
+    // A value the document fills in stands in the text as one character. Clicked, it is selected whole: state.field
+    // says which one, and the outline layer draws it like any other item. Only a template's editor has them (samples).
+
+    const FIELD = "field:";
+    const CLIP_TYPE = "application/x-firstmate-text";
+
+    /** Every paragraph can be told apart: without a name, what was typed in one could not be put back over what it was. */
+    function nameParagraphs(doc) {
+      if (!samples) return;
+      M.walkNodes(doc, function (node) {
+        if (node.type === "text") ((node.props && node.props.blocks) || []).forEach(function (block, at) { if (block && !block.id) block.id = "blk_" + node.id + "_" + at; });
+      });
+    }
+
+    /** The text someone can type in that an element is part of: a paragraph's in Doc, the text box in Visual. */
+    function textSurface(target) {
+      const at = target && (target.nodeType === 1 ? target : target.parentElement), found = at && at.closest ? at.closest(".fmde-docedit,.fmde-textedit-area") : null;
+      return found && dom.stage.contains(found) ? found : null;
+    }
+    /** The filled-in value an element belongs to, when it can be selected. */
+    function fieldFrom(target) {
+      if (!samples || state.mode === "preview") return null;
+      const at = target && (target.nodeType === 1 ? target : target.parentElement), span = at && at.closest ? at.closest(".fmdoc-run--sample") : null;
+      return span && textSurface(span) ? span : null;
+    }
+    const placeIn = function (node) { return Array.prototype.indexOf.call(node.parentNode.childNodes, node); };
+    const isTail = function (span) { return span.hasAttribute("data-fmdoc-token-tail"); };
+
+    function surfaceNodeId(surface) { return surface.classList.contains("fmde-docedit") ? rawNodeId(surface.getAttribute("data-node-id") || "") : state.textEditing ? state.textEditing.nodeId : ""; }
+    function surfaceBlock(surface, span) { let at = span; while (at && at.parentElement !== surface) at = at.parentElement; return at; }
+    /** Every drawn piece of the values in one paragraph, in order; a page break may cut the paragraph in two. */
+    function blockValues(nodeId, blockId) {
+      const visual = state.textEditing && state.textEditing.nodeId === nodeId && state.textEditing.editable, found = [];
+      for (const part of visual ? [visual] : docProjection.partsFor(nodeId)) for (const block of part.children) {
+        if (block.getAttribute("data-block-id") !== blockId) continue;
+        for (const span of block.querySelectorAll(".fmdoc-run--sample")) if (isTail(span) && found.length) found[found.length - 1].push(span); else found.push([span]);
+      }
+      return found;
+    }
+    function fieldRef(span) {
+      const surface = textSurface(span), block = surface && surfaceBlock(surface, span);
+      if (!block) return null;
+      const nodeId = surfaceNodeId(surface), blockId = block.getAttribute("data-block-id") || "", all = blockValues(nodeId, blockId);
+      const nth = all.findIndex(function (pieces) { return pieces.indexOf(span) !== -1; });
+      return nth === -1 ? null : { node_id: nodeId, block_id: blockId, nth: nth, expr: all[nth][0].getAttribute("data-fmdoc-token") || "" };
+    }
+    /** What the selected value is drawn with now, found again after every render; nothing once it is gone. */
+    function fieldPieces(ref) {
+      const at = ref === undefined ? state.field : ref, pieces = at ? blockValues(at.node_id, at.block_id)[at.nth] : null;
+      return pieces && pieces[0].getAttribute("data-fmdoc-token") === at.expr ? pieces : [];
+    }
+    /** A line at a time: a value that wraps is outlined as it is seen. */
+    function fieldBoxes() {
+      const boxes = [];
+      for (const span of fieldPieces()) for (const rect of span.getClientRects()) {
+        if (rect.width) boxes.push({ pageEl: span.closest(".fmdoc-page") || dom.stage, box: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }, rotation: 0, elements: [span] });
+      }
+      return boxes;
+    }
+    /** Everything that is selected, as the outline layer sees it. */
+    function outlinedIds() { return state.field ? state.selection.concat([FIELD]) : state.selection; }
+
+    function setField(ref) {
+      const now = state.field;
+      if (!now && !ref) return;
+      if (now && ref && now.node_id === ref.node_id && now.block_id === ref.block_id && now.nth === ref.nth && now.expr === ref.expr) return;
+      state.field = ref || null;
+      if (ref && state.mode === "doc" && state.selection.length) { state.docKeyboardObjectId = null; setSelection([], { keepInspector: true }); }
+      drawSelection();
+    }
+
+    /** The one value a text selection covers, and nothing else. */
+    function fieldSelected(sel) {
+      if (!samples || !sel || !sel.rangeCount) return null;
+      const range = sel.getRangeAt(0), inside = fieldFrom(range.startContainer);
+      if (inside) return inside.contains(range.endContainer) ? inside : null;
+      if (range.collapsed) return null;
+      const common = range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement, surface = textSurface(common);
+      if (!surface) return null;
+      const found = Array.from(common.querySelectorAll(".fmdoc-run--sample")).filter(function (span) { return covers(range, span); });
+      return found.length === 1 && range.cloneContents().textContent === found[0].textContent ? found[0] : null;
+    }
+    function covers(range, node) {
+      const at = placeIn(node);
+      return range.comparePoint(node.parentNode, at) >= 0 && range.comparePoint(node.parentNode, at + 1) <= 0 && !range.collapsed;
+    }
+    function textSelection() { return root.getSelection ? root.getSelection() : null; }
+
+    function pickValue(span) {
+      const surface = span && textSurface(span), sel = textSelection();
+      if (!surface || !sel) return;
+      const pieces = fieldPieces(fieldRef(span)), head = pieces[0] || span;
+      if (document.activeElement !== surface) surface.focus({ preventScroll: true });
+      sel.setBaseAndExtent(head.parentNode, placeIn(head), head.parentNode, placeIn(head) + 1);
+      setField(fieldRef(head));
+      if (state.mode === "doc") docProjection.syncTypingFormatFromCaret();
+    }
+    /** The caret next to a value, with its look for what is typed there. */
+    function placeBeside(span, after) {
+      const sel = textSelection(), at = placeIn(span) + (after ? 1 : 0);
+      sel.setBaseAndExtent(span.parentNode, at, span.parentNode, at);
+      setField(null);
+      if (state.mode === "doc") docProjection.syncTypingFormatFromCaret(span);
+    }
+    /** Follows the browser's selection. Away from the text (a setting in the tray has the keyboard) the value stays selected. */
+    function readField() {
+      const sel = samples && textSelection();
+      if (!sel || !sel.rangeCount || state.destroyed) return;
+      const surface = textSurface(sel.anchorNode);
+      if (!surface) return;
+      const span = fieldSelected(sel);
+      // Never a part of a value.
+      if (!state.pressing && (span ? fieldFrom(sel.anchorNode) : !sel.isCollapsed && (fieldFrom(sel.anchorNode) || fieldFrom(sel.focusNode)))) {
+        if (span) { pickValue(span); return; }
+        const forward = !sel.getRangeAt(0).collapsed && sel.getRangeAt(0).startContainer === sel.anchorNode, a = fieldFrom(sel.anchorNode), b = fieldFrom(sel.focusNode);
+        sel.setBaseAndExtent(a ? a.parentNode : sel.anchorNode, a ? placeIn(a) + (forward ? 0 : 1) : sel.anchorOffset, b ? b.parentNode : sel.focusNode, b ? placeIn(b) + (forward ? 1 : 0) : sel.focusOffset);
+        return;
+      }
+      setField(span ? fieldRef(span) : null);
+    }
+
+    /** The value right beside a place in the text, if there is one. */
+    function fieldBeside(node, offset, forward) {
+      const surface = textSurface(node);
+      let at = node, i = offset;
+      if (!surface) return null;
+      if (at.nodeType === 3) {
+        if (forward ? i < at.length : i > 0) return null;
+        i = placeIn(at) + (forward ? 1 : 0); at = at.parentNode;
+      }
+      for (;;) {
+        let child = at.childNodes[forward ? i : i - 1];
+        while (child && (child.nodeType === 8 || (child.nodeType === 3 && !child.nodeValue))) child = forward ? child.nextSibling : child.previousSibling;
+        if (child) {
+          if (sampleToken(child) !== null) return child;
+          if (child.nodeType !== 1 || !child.childNodes.length || child.getAttribute("contenteditable") === "false") return null;
+          at = child; i = forward ? 0 : child.childNodes.length;
+          continue;
+        }
+        if (at === surface || at.parentNode === surface) return null;
+        i = placeIn(at) + (forward ? 1 : 0); at = at.parentNode;
+      }
+    }
+
+    function changedText(surface) {
+      if (state.mode === "doc") docProjection.touched(surfaceNodeId(surface));
+    }
+    function removeField(span) {
+      const surface = textSurface(span), pieces = fieldPieces(fieldRef(span));
+      placeBeside(span, false);
+      for (const piece of pieces) piece.remove();
+      changedText(surface);
+    }
+
+    /** Arrow keys take a value as one character; typing never touches the one that is selected. */
+    function fieldKey(ev) {
+      const sel = samples && !ev.isComposing && textSelection();
+      if (!sel || !sel.rangeCount || !textSurface(ev.target) || !textSurface(sel.focusNode)) return false;
+      const span = fieldSelected(sel), plain = !ev.ctrlKey && !ev.metaKey && !ev.altKey;
+      if (span && ((plain && ev.key.length === 1) || ev.key === "Enter")) { placeBeside(span, true); return false; }
+      if (span && ev.key === "Escape") { ev.preventDefault(); placeBeside(span, true); return true; }
+      if (!plain || (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight")) return false;
+      const forward = (ev.key === "ArrowRight") !== (root.getComputedStyle(sel.focusNode.nodeType === 1 ? sel.focusNode : sel.focusNode.parentElement).direction === "rtl");
+      if (span && !ev.shiftKey) { ev.preventDefault(); placeBeside(span, forward); return true; }
+      const next = (ev.shiftKey || sel.isCollapsed) && fieldBeside(sel.focusNode, sel.focusOffset, forward);
+      if (!next) return false;
+      ev.preventDefault();
+      if (ev.shiftKey) sel.extend(next.parentNode, placeIn(next) + (forward ? 1 : 0)); else placeBeside(next, forward);
+      return true;
+    }
+    /** The first letters of a line that starts with a value: the browser would put them at the end of the line before. */
+    function typeBefore(sel, ev) {
+      const next = sel.isCollapsed && fieldBeside(sel.anchorNode, sel.anchorOffset, true);
+      if (!next || isTail(next)) return false;
+      const before = next.previousSibling, said = before ? before.textContent : "";
+      if (said && !/\n$/.test(said)) return false;
+      ev.preventDefault();
+      const words = document.createElement("span");
+      words.className = "fmdoc-run";
+      words.style.cssText = next.style.cssText;
+      if (next.hasAttribute("data-run-index")) words.setAttribute("data-run-index", next.getAttribute("data-run-index"));
+      words.textContent = ev.data;
+      next.parentNode.insertBefore(words, next);
+      sel.setBaseAndExtent(words.firstChild, ev.data.length, words.firstChild, ev.data.length);
+      if (state.mode === "doc") docProjection.onInput({ target: next.parentNode });
+      return true;
+    }
+    /** Returns true when it has dealt with the change itself. */
+    function fieldInput(ev) {
+      const sel = samples && textSelection(), type = ev.inputType || "";
+      if (!sel || !sel.rangeCount || !textSurface(sel.anchorNode)) return false;
+      const span = fieldSelected(sel);
+      if (type.indexOf("insert") === 0) {
+        if (span) placeBeside(span, true);
+        return type === "insertText" && !!ev.data && typeBefore(sel, ev);
+      }
+      if (type.indexOf("delete") !== 0 || type === "deleteByCut" || type === "deleteByDrag") return false;
+      if (span) { ev.preventDefault(); removeField(span); return true; }
+      const beside = sel.isCollapsed && fieldBeside(sel.anchorNode, sel.anchorOffset, /Forward/.test(type));
+      if (!beside) return false;
+      ev.preventDefault(); pickValue(beside); return true;
+    }
+
+    /** Where a value is in the saved paragraphs, or null once it is gone. */
+    function fieldPlace(ref) {
+      const info = state.nodeIndex.get(ref.node_id), blocks = (info && info.node.props && info.node.props.blocks) || [], at = blocks.findIndex(function (block) { return String(block.id) === ref.block_id; });
+      const place = at === -1 || !root.FMVariableBlocks ? null : root.FMVariableBlocks.runs(blocks).filter(function (entry) { return entry.block === at; })[ref.nth];
+      return place ? { blocks: blocks, place: place } : null;
+    }
+    /** The same value after the document changed: what prints there may be another formula. */
+    function fieldNow(ref) {
+      if (state.field && state.field.node_id === ref.node_id && state.field.block_id === ref.block_id && state.field.expr === ref.expr) return state.field;
+      const at = fieldPlace(ref);
+      return at ? Object.assign({}, ref, { expr: at.place.expr }) : null;
+    }
+    /** Another formula, or words, where a value is; what the template asks for goes with it, in one step. */
+    function changeField(ref, change) {
+      if (state.textEditing) commitTextEdit();
+      docProjection.commitNow("value");
+      const at = fieldPlace(ref), V = root.FMVariableBlocks;
+      if (!at) return null;
+      const words = change.text !== undefined, commands = [{ type: "text.edit", node_id: ref.node_id, blocks: words ? V.toText(at.blocks, at.place, change.text) : V.setExpr(at.blocks, at.place, change.expr) }];
+      if (change.definition_patch) {
+        const next = V.applyPatch({ params: state.doc.params, computed: state.doc.computed }, change.definition_patch);
+        for (const group of ["params", "computed"]) if (change.definition_patch[group]) commands.push({ type: "doc.set", prop: group, value: next[group] });
+      }
+      runCommands(commands, "value");
+      const now = words ? null : fieldNow(Object.assign({}, ref, { expr: V.bare(change.expr) }));
+      state.field = state.mode === "doc" ? now : null;
+      touchOutlines();
+      return now;
+    }
+
+    // ---- their look ----
+
+    const TOGGLES = { bold: 1, italic: 1, underline: 1, strikeThrough: 1, superscript: 1, subscript: 1 };
+    function hasLook(element, command) {
+      const css = root.getComputedStyle(element), lines = String(css.textDecorationLine || css.textDecoration || "");
+      if (command === "bold") return parseInt(css.fontWeight, 10) >= 600;
+      if (command === "italic") return css.fontStyle === "italic";
+      if (command === "underline") return lines.indexOf("underline") !== -1;
+      if (command === "strikeThrough") return lines.indexOf("line-through") !== -1;
+      return css.verticalAlign === (command === "superscript" ? "super" : "sub");
+    }
+    /** The values and the words in the text selection, as elements. */
+    function selectedPieces() {
+      const sel = samples && textSelection(), out = { values: [], words: [] };
+      if (!sel || !sel.rangeCount || sel.isCollapsed || !textSurface(sel.anchorNode)) return out;
+      const range = sel.getRangeAt(0), common = range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement;
+      for (const span of common.querySelectorAll(".fmdoc-run--sample")) if (textSurface(span) && covers(range, span)) out.values.push(span);
+      const walker = document.createTreeWalker(common, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.nodeValue || fieldFrom(node) || !textSurface(node) || !range.intersectsNode(node)) continue;
+        const from = node === range.startContainer ? range.startOffset : 0, to = node === range.endContainer ? range.endOffset : node.length;
+        if (to > from && range.comparePoint(node, from) === 0) out.words.push(node.parentElement);
+      }
+      return out;
+    }
+    function styleValue(span, command, value) {
+      const s = span.style, lines = function (name, on) {
+        const now = ["underline", "line-through"].filter(function (line) { return line === name ? on : hasLook(span, line === "underline" ? "underline" : "strikeThrough"); });
+        s.textDecoration = now.join(" ") || "none";
+      };
+      if (command === "bold") s.fontWeight = value ? "700" : "400";
+      else if (command === "italic") s.fontStyle = value ? "italic" : "normal";
+      else if (command === "underline") lines("underline", value);
+      else if (command === "strikeThrough") lines("line-through", value);
+      else if (command === "superscript") s.verticalAlign = value ? "super" : "baseline";
+      else if (command === "subscript") s.verticalAlign = value ? "sub" : "baseline";
+      else if (command === "fontName") s.fontFamily = "'" + String(value).replace(/'/g, "") + "'";
+      else if (command === "fontSize") s.fontSize = value + "pt";
+      else if (command === "foreColor") s.color = value;
+      else if (command === "hiliteColor") s.backgroundColor = !value || value === "transparent" ? "" : value;
+      else if (command === "removeFormat") { span.removeAttribute("style"); span.removeAttribute("data-run-index"); }
+    }
+    /**
+     * Formats a text selection that has values in it, which the browser's own commands pass over. A toggle takes
+     * everything one way: on, unless all of it is on already. `words(on)` runs the browser's command. Returns whether
+     * there were any, and the toggle's new state.
+     */
+    function formatValues(command, value, words) {
+      const pieces = selectedPieces();
+      if (!pieces.values.length) return null;
+      const on = TOGGLES[command] ? !pieces.values.concat(pieces.words).every(function (element) { return hasLook(element, command); }) : value;
+      if (pieces.words.length) words(on);
+      for (const span of selectedPieces().values) styleValue(span, command, on);
+      return { on: on };
+    }
+
+    // ---- copied and pasted ----
+
+    /** The selected text with its values still values. */
+    function copiedBlocks(range) {
+      const holder = document.createElement("div");
+      holder.appendChild(range.cloneContents());
+      const blocks = Array.from(holder.children).filter(function (item) { return item.classList.contains("fmdoc-block") || (item.tagName === "DIV" && textSurface(range.startContainer).classList.contains("fmde-textedit-area")); });
+      return (blocks.length ? blocks : [holder]).map(function (block) {
+        const runs = []; collectRuns(block, {}, runs);
+        return { runs: runs };
+      });
+    }
+    function onCopy(ev) {
+      const sel = samples && textSelection();
+      if (!sel || !sel.rangeCount || sel.isCollapsed || !textSurface(sel.anchorNode) || !ev.clipboardData || !selectedPieces().values.length) return;
+      const range = sel.getRangeAt(0), holder = document.createElement("div");
+      holder.appendChild(range.cloneContents());
+      ev.preventDefault();
+      ev.clipboardData.setData("text/plain", sel.toString().replace(/^\n+/, ""));
+      holder.querySelectorAll("[data-fmdoc-token]").forEach(function (span) { for (const name of ["data-fmdoc-token", "contenteditable", "title", "class"]) span.removeAttribute(name); });
+      ev.clipboardData.setData("text/html", holder.innerHTML);
+      ev.clipboardData.setData(CLIP_TYPE, JSON.stringify(copiedBlocks(range)));
+      if (ev.type !== "cut") return;
+      const span = fieldSelected(sel);
+      if (span) removeField(span); else document.execCommand("delete");
+    }
+    function onPaste(ev) {
+      const sel = samples && textSelection(), surface = sel && sel.rangeCount && textSurface(sel.anchorNode);
+      if (!surface || !ev.clipboardData) return;
+      const span = fieldSelected(sel);
+      if (span) placeBeside(span, true);
+      let blocks = null;
+      try { blocks = JSON.parse(ev.clipboardData.getData(CLIP_TYPE) || "null"); } catch (err) { blocks = null; }
+      if (!Array.isArray(blocks) || !blocks.length) return;
+      // Only words and their look: the clipboard can be written by anyone.
+      blocks = blocks.slice(0, 500).map(function (block) {
+        return { runs: (Array.isArray(block && block.runs) ? block.runs : []).filter(function (run) { return run && typeof run.text === "string"; }).map(function (run) {
+          const font = run.font || {}, text = function (value) { return typeof value === "string" ? value : ""; };
+          return styleToRun(run.text, { weight: num(run.weight, 0) || undefined, italic: run.italic === true, underline: run.underline === true, strike: run.strike === true, super: run.super === true, sub: run.sub === true, color: text(run.color), background: text(run.background), link: /^https?:|^mailto:/i.test(text(run.link)) ? run.link : "", family: text(font.family), size_pt: num(font.size_pt, 0) || undefined });
+        }) };
+      });
+      ev.preventDefault();
+      if (!sel.isCollapsed) document.execCommand("delete");
+      if (state.mode === "doc") { docProjection.pasteBlocks(blocks); return; }
+      const range = sel.getRangeAt(0), holder = document.createElement("div");
+      holder.innerHTML = blocks.map(function (block) { return block.runs.map(function (run) { return tokensToHtml(run, runStyleCss(run)); }).join(""); }).join("<br>");
+      const added = Array.from(holder.childNodes), bit = document.createDocumentFragment();
+      added.forEach(function (node) { bit.appendChild(node); });
+      range.insertNode(bit);
+      const last = added[added.length - 1];
+      if (last) sel.setBaseAndExtent(last.parentNode, placeIn(last) + 1, last.parentNode, placeIn(last) + 1);
+    }
+
+    function wireFields() {
+      if (!samples) return;
+      let held = null;
+      dom.stage.addEventListener("pointerdown", function (ev) {
+        const span = ev.button === 0 && !ev.shiftKey && !ev.ctrlKey && !ev.metaKey ? fieldFrom(ev.target) : null;
+        state.pressing = !!textSurface(ev.target);
+        held = span && !itemBehind(ev.clientX, ev.clientY) ? { ref: fieldRef(span), x: ev.clientX, y: ev.clientY } : null;
+      }, true);
+      const released = function (ev) {
+        const from = held; held = null;
+        if (!state.pressing) return;
+        state.pressing = false;
+        const clicked = from && from.ref && ev.type === "pointerup" && Math.hypot(ev.clientX - from.x, ev.clientY - from.y) <= 5;
+        // After the browser has put its caret where the click was.
+        root.setTimeout(function () {
+          if (state.destroyed) return;
+          const span = clicked && fieldPieces(from.ref)[0];
+          if (!span) { readField(); return; }
+          pickValue(span);
+          if (trayOn && tray) tray.field();
+        }, 0);
+      };
+      document.addEventListener("pointerup", released, true);
+      document.addEventListener("pointercancel", released, true);
+      state.cleanups.push(function () { document.removeEventListener("pointerup", released, true); document.removeEventListener("pointercancel", released, true); });
+      dom.stage.addEventListener("copy", onCopy);
+      dom.stage.addEventListener("cut", onCopy);
+      dom.stage.addEventListener("paste", onPaste);
+      dom.stage.addEventListener("beforeinput", function (ev) { if (state.mode === "visual" && state.textEditing) fieldInput(ev); });
     }
 
     function parseInlineStyles(node, inherited) {
       const style = Object.assign({}, inherited);
       const tag = (node.tagName || "").toLowerCase();
+      if (node.hasAttribute("data-run-index")) style._src = Number(node.getAttribute("data-run-index"));
       if (tag === "b" || tag === "strong") style.weight = 700;
       if (tag === "i" || tag === "em") style.italic = true;
       if (tag === "u") style.underline = true;
@@ -7699,8 +8109,60 @@
       return run;
     }
 
+    const LOOK = ["weight", "italic", "underline", "strike", "super", "sub", "color", "background", "link"];
+    const NOT_LOOK = ["text", "bind", "binding", "id", "base", "literal", "format", "offline", "sample_token", "sample_label", "sample_run"];
+    /** A bound run the way the text editor holds it: its place in the words. */
+    function asToken(run) {
+      if (!run || typeof run.bind !== "string" || !run.bind) return run;
+      const out = Object.assign({}, run, { text: run.bind.indexOf("{{") === -1 ? "{{" + run.bind + "}}" : run.bind });
+      delete out.bind;
+      return out;
+    }
+    /** What a run was saved with, with only what was changed on the page changed: the page cannot show all of it (a typeface's capitals), nor where it was said. */
+    function keepLook(run, style, src) {
+      if (!src) return run;
+      const from = src.runs[style._src], was = from ? src.drawn(from) : {};
+      if (style.weight === 400 && was.weight !== 400 && src.heavy) run.weight = 400;
+      if (!from) return run;
+      const drawn = styleToRun("", was), out = {}, font = typeof from.font === "string" ? { family: from.font } : Object.assign({}, from.font || {});
+      for (const key of Object.keys(from)) if (key === "text" || NOT_LOOK.indexOf(key) === -1) out[key] = M.deepClone(from[key]);
+      out.text = run.text;
+      let fonts = false;
+      for (const key of LOOK) {
+        if (JSON.stringify(run[key]) === JSON.stringify(drawn[key])) continue;
+        if (run[key] !== undefined) out[key] = run[key]; else if (key === "weight") out[key] = 400; else delete out[key];
+        const inFont = key === "italic" ? "style" : key;
+        if (font[inFont] !== undefined && /^(weight|italic|color)$/.test(key)) { delete font[inFont]; fonts = true; }
+      }
+      const now = run.font || {}, before = drawn.font || {};
+      if (now.family !== before.family) { fonts = true; if (now.family) font.family = now.family; else delete font.family; }
+      if (now.size_pt !== before.size_pt) { fonts = true; delete out.size_pt; if (now.size_pt) font.size_pt = now.size_pt; else delete font.size_pt; }
+      if (fonts) { if (Object.keys(font).length) out.font = font; else delete out.font; }
+      return out;
+    }
+    const inOrder = function (value) { return JSON.stringify(value, function (key, item) { return item && typeof item === "object" && !Array.isArray(item) ? Object.keys(item).sort().reduce(function (all, name) { all[name] = item[name]; return all; }, {}) : item; }); };
+    function mergeRuns(runs) {
+      const out = [];
+      for (const run of runs) { const prev = out[out.length - 1]; if (prev && sameRunStyle(prev, run)) prev.text += run.text; else if (String(run.text || "") !== "") out.push(Object.assign({}, run)); }
+      return out;
+    }
+    /** Paragraphs nobody changed stay exactly as they were saved. */
+    function untouchedKept(blocks, before) {
+      if (!samples) return blocks;
+      const byId = new Map((before || []).map(function (block) { return [String(block.id), block]; }));
+      const read = function (block) { return inOrder(Object.assign({}, block, { runs: mergeRuns((block.runs || []).map(function (run) { const out = {}, source = asToken(run); for (const key of Object.keys(source)) if (key === "text" || NOT_LOOK.indexOf(key) === -1) out[key] = source[key]; out.text = String(out.text || ""); return out; })) })); };
+      return blocks.map(function (block) { const was = byId.get(String(block.id)); return was && read(was) === read(block) ? M.deepClone(was) : block; });
+    }
+    /** For reading what was typed back over what was saved (keepLook). */
+    function lookSource(blockEl, block, drawn) {
+      if (!samples || !block) return null;
+      const heavy = parseInt(root.getComputedStyle(blockEl).fontWeight, 10) >= 600;
+      return { runs: (block.runs || []).map(asToken), drawn: drawn, heavy: heavy };
+    }
+    function extraLook(run) { return JSON.stringify(Object.keys(run).filter(function (key) { return key !== "text" && key !== "font" && LOOK.indexOf(key) === -1; }).sort().map(function (key) { return [key, run[key]]; })); }
+
     function sameRunStyle(a, b) {
-      return (a.weight || 400) === (b.weight || 400) && !a.italic === !b.italic &&
+      return extraLook(a) === extraLook(b) && (a.weight || 400) === (b.weight || 400) && !a.italic === !b.italic &&
         !a.underline === !b.underline && !a.strike === !b.strike &&
         !a.super === !b.super && !a.sub === !b.sub &&
         (a.color || "") === (b.color || "") &&
@@ -7708,14 +8170,14 @@
         JSON.stringify(a.font || null) === JSON.stringify(b.font || null);
     }
 
-    function collectRuns(container, style, runs, skip) {
+    function collectRuns(container, style, runs, skip, src) {
       for (const child of Array.prototype.slice.call(container.childNodes)) {
         if (child.nodeType === 3) {
           // execCommand formatting wraps typed spaces as &nbsp; at inline
           // boundaries — store them as plain spaces so text stays searchable.
           const text = (child.nodeValue || "").replace(/ /g, " ");
           if (!text) continue;
-          const run = styleToRun(text, style);
+          const run = keepLook(styleToRun(text, style), style, src);
           const prev = runs[runs.length - 1];
           if (prev && sameRunStyle(prev, run)) prev.text += text;
           else runs.push(run);
@@ -7723,7 +8185,7 @@
           const token = sampleToken(child);
           if (token !== null) {
             if (!token) continue;
-            const run = styleToRun(token, parseInlineStyles(child, style));
+            const own = parseInlineStyles(child, style), run = keepLook(styleToRun(token, own), own, src);
             const prev = runs[runs.length - 1];
             if (prev && sameRunStyle(prev, run)) prev.text += token;
             else runs.push(run);
@@ -7733,10 +8195,10 @@
           if ((child.tagName || "").toLowerCase() === "br") {
             const prev = runs[runs.length - 1];
             if (prev) prev.text += "\n";
-            else runs.push(styleToRun("\n", style));
+            else runs.push(keepLook(styleToRun("\n", style), style, src));
             continue;
           }
-          collectRuns(child, parseInlineStyles(child, style), runs, skip);
+          collectRuns(child, parseInlineStyles(child, style), runs, skip, src);
         }
       }
     }
@@ -7760,20 +8222,19 @@
       }
       if (loose) blockEls.push(loose);
       if (!blockEls.length) blockEls.push(editable);
+      const taken = new Set();
       for (let i = 0; i < blockEls.length; i += 1) {
         const blockEl = blockEls[i];
+        // A paragraph split in two carries its id twice: the second is a new one, and looks the same.
+        const named = blockEl.getAttribute && blockEl.getAttribute("data-block-id"), orig = (originalBlocks || []).find(function (block) { return named && String(block.id) === named; }) || (named ? null : (originalBlocks || [])[i]) || {};
         const runs = [];
-        collectRuns(blockEl, {}, runs);
+        collectRuns(blockEl, {}, runs, null, lookSource(blockEl, orig, function (run) { const span = document.createElement("span"); span.style.cssText = runStyleCss(run); return parseInlineStyles(span, {}); }));
         const cleaned = runs.filter(function (run) { return run.text !== ""; });
-        const orig = (originalBlocks || [])[i] || {};
-        const align = blockEl.style && blockEl.style.textAlign ? blockEl.style.textAlign : orig.align || "left";
-        const block = {
-          id: orig.id || M.generateId("blk"),
-          type: orig.type || "paragraph",
-          align: align,
-          runs: cleaned.length ? cleaned : [{ text: "" }]
-        };
-        if (orig.collapse_empty) block.collapse_empty = true;
+        const block = Object.assign({}, orig, { id: orig.id && !taken.has(orig.id) ? orig.id : M.generateId("blk"), type: orig.type || "paragraph" });
+        taken.add(block.id);
+        const align = blockEl.style && blockEl.style.textAlign ? blockEl.style.textAlign : orig.align;
+        if (align) block.align = align;
+        block.runs = cleaned.length ? cleaned : [{ text: "" }];
         blocks.push(block);
       }
       return blocks;
@@ -7820,7 +8281,7 @@
         bar = el("div", { class: "fmde-textbar" });
         const mkFmt = function (icon, title, command) {
           const btn = iconBtn(icon, title, function () {
-            document.execCommand(command, false, null);
+            if (!formatValues(command, null, function (on) { if (!!document.queryCommandState(command) !== on) document.execCommand(command, false, null); })) document.execCommand(command, false, null);
             editable.focus();
           });
           btn.addEventListener("pointerdown", function (ev) { ev.preventDefault(); });
@@ -7976,7 +8437,8 @@
         } else renderCanvas();
         return;
       }
-      const blocks = cancel ? null : htmlToBlocks(editSession.editable, editSession.originalBlocks);
+      const blocks = cancel ? null : untouchedKept(htmlToBlocks(editSession.editable, editSession.originalBlocks), editSession.originalBlocks);
+      if (state.field) state.field = null;
       editSession.wrap.remove();
       if (editSession.nodeEl) editSession.nodeEl.style.visibility = "";
       const fontSizeChanged = !cancel && editSession.fontSize !== editSession.originalFontSize;
@@ -8130,9 +8592,9 @@
           for (const blockEl of Array.prototype.slice.call(part.children)) {
             if (!blockEl.classList || !blockEl.classList.contains("fmdoc-block")) continue;
             const runs = [];
-            collectRuns(blockEl, {}, runs, docSkipEl);
-            const cleaned = runs.filter(function (run) { return run.text !== ""; });
             const domId = blockEl.getAttribute("data-block-id") || "";
+            collectRuns(blockEl, {}, runs, docSkipEl, lookSource(blockEl, srcById[domId], function (run) { return parseInlineStyles(root.FMDocRenderer.renderRun(run, { mode: "interactive" }), {}); }));
+            const cleaned = runs.filter(function (run) { return run.text !== ""; });
             const projectedIndent = blockEl.hasAttribute("data-fmdoc-indent-projected")
               ? Array.prototype.slice.call(blockEl.querySelectorAll(":scope > [data-fmdoc-indent]")).filter(function (marker) {
                 return String(marker.textContent || "").indexOf("\t") !== -1;
@@ -8218,8 +8680,15 @@
       function serializeCaret() {
         const sel = root && root.getSelection ? root.getSelection() : null;
         if (!sel || !sel.rangeCount) return null;
-        const range = sel.getRangeAt(0);
-        const container = range.startContainer;
+        const range = sel.getRangeAt(0), caret = pointAt(range.startContainer, range.startOffset);
+        if (!caret) return null;
+        // Selected words stay selected after they are saved.
+        const end = range.collapsed ? null : pointAt(range.endContainer, range.endOffset);
+        if (end) caret.end = end;
+        P.lastCaret = caret;
+        return caret;
+      }
+      function pointAt(container, at) {
         const elx = container.nodeType === 1 ? container : container.parentElement;
         const part = editableFrom(elx);
         if (!part) return null;
@@ -8228,7 +8697,7 @@
         if (!blockEl) blockEl = part.querySelector(".fmdoc-block");
         if (!blockEl || !nodeId) return null;
         const blockId = blockEl.getAttribute("data-block-id") || "";
-        let offset = blockEl.contains(container) ? textOffsetWithin(blockEl, container, range.startOffset) : 0;
+        let offset = blockEl.contains(container) ? textOffsetWithin(blockEl, container, at) : 0;
         for (const p of partsFor(nodeId)) {
           if (p.contains(blockEl)) break;
           for (const b of Array.prototype.slice.call(p.children)) {
@@ -8236,14 +8705,12 @@
           }
         }
         const chainFrame = part.closest("[data-chain]");
-        const caret = {
+        return {
           chain_id: chainFrame ? chainFrame.getAttribute("data-chain") : null,
           node_id: nodeId,
           block_id: blockId,
           offset: offset
         };
-        P.lastCaret = caret;
-        return caret;
       }
 
       function placeCaret(part, blockEl, offset) {
@@ -8303,6 +8770,15 @@
        *  offset through same-block-id portions. */
       function restoreCaret(caret) {
         if (!caret || !caret.node_id) return false;
+        if (caret.end) {
+          const from = domRangeFor(caret.node_id, caret.block_id, caret.offset, 0), to = domRangeFor(caret.end.node_id, caret.end.block_id, caret.end.offset, 0), part = from && editableFrom(from.startContainer.nodeType === 1 ? from.startContainer : from.startContainer.parentElement);
+          if (part && to) {
+            part.focus({ preventScroll: true });
+            root.getSelection().setBaseAndExtent(from.startContainer, from.startOffset, to.startContainer, to.startOffset);
+            readField();
+            return true;
+          }
+        }
         const parts = partsFor(caret.node_id);
         let remaining = Math.max(0, Number(caret.offset) || 0);
         for (const part of parts) {
@@ -8323,7 +8799,7 @@
         return false;
       }
       function restoreLastCaret(passive) {
-        const restored = restoreCaret(P.lastCaret);
+        const restored = restoreCaret(P.lastCaret && Object.assign({}, P.lastCaret, { end: null }));
         if (passive && restored) dom.root.classList.add("fmde-caret-passive");
         return restored;
       }
@@ -8614,8 +9090,8 @@
         for (const nodeId of Array.from(P.dirty)) {
           const info = state.nodeIndex.get(nodeId);
           if (!info || info.node.type !== "text") continue;
-          const blocks = parseBlocksFromParts(nodeId);
           const prev = (info.node.props && info.node.props.blocks) || [];
+          const read = parseBlocksFromParts(nodeId), blocks = hasExtra ? read : untouchedKept(read, prev);
           if (JSON.stringify(blocks) !== JSON.stringify(prev)) {
             commands.push({ type: "text.edit", node_id: nodeId, blocks: blocks });
           }
@@ -8835,6 +9311,7 @@
         const part = editableFrom(ev.target);
         if (!part) return;
         clearDocObjectSelectionForText();
+        if (fieldInput(ev)) return;
         const type = ev.inputType || "";
         if (type === "insertText" && ev.data && state.autocorrect !== false && (ev.data === '"' || ev.data === "'" || ev.data === " " || /^[.,!?;:]$/.test(ev.data))) {
           handleAutocorrectInput(part, ev);
@@ -9226,7 +9703,7 @@
           node_id: caret.node_id,
           block_id: caret.block_id,
           offset: caret.offset,
-          end_offset: caret.offset + quote.length,
+          end_offset: caret.end && caret.end.block_id === caret.block_id ? caret.end.offset : caret.offset + quote.length,
           quote: quote
         };
       }
@@ -9367,11 +9844,22 @@
           return;
         }
         if (!toggle) rememberTypingFormat(command, value);
-        try {
-          document.execCommand(command, false, command === "fontSize" ? "7" : (value === undefined ? null : value));
-          if (toggle) state.typingFormat[command] = !!document.queryCommandState(command);
-          if (command === "fontSize" && value) normalizePendingFontSize(part);
-        } catch (err) { /* execCommand unavailable */ }
+        const words = function () {
+          try {
+            document.execCommand(command, false, command === "fontSize" ? "7" : (value === undefined ? null : value));
+            if (command === "fontSize" && value) normalizePendingFontSize(part);
+          } catch (err) { /* execCommand unavailable */ }
+        };
+        const values = formatValues(command, value, function (on) { if (!toggle || !!document.queryCommandState(command) !== on) words(); });
+        if (values) {
+          const caret = serializeCaret();
+          for (const ref of coveredBlockRefs()) P.dirty.add(ref.node_id);
+          if (toggle) { state.typingFormat[command] = values.on; updateDocToolbarFromCaret(); }
+          commitNow("format", null, caret);
+          return;
+        }
+        words();
+        if (toggle) state.typingFormat[command] = !!document.queryCommandState(command);
         if (sel.isCollapsed) return;
         const nodeId = rawNodeId(part.getAttribute("data-node-id") || "");
         if (nodeId) {
@@ -9383,11 +9871,14 @@
       /** Mirror the caret's actual formatting into state.typingFormat and the
        *  toolbar (Google-Docs behavior: the pending format follows the caret;
        *  explicit toolbar choices then override it until the caret moves). */
-      function syncTypingFormatFromCaret() {
+      function syncTypingFormatFromCaret(beside) {
         const sel = root.getSelection ? root.getSelection() : null;
         if (!sel || !sel.rangeCount) return;
-        const anchor = sel.anchorNode;
-        let element = anchor && anchor.nodeType === 1 ? anchor : anchor && anchor.parentElement;
+        // The same place again keeps the look taken from the value beside it.
+        if (!beside && P.beside && P.beside.isConnected && sel.isCollapsed && P.formatNode === sel.anchorNode && P.formatOffset === sel.anchorOffset) beside = P.beside;
+        P.beside = beside || null;
+        const anchor = sel.anchorNode, value = beside || (samples && fieldSelected(sel));
+        let element = value || (anchor && anchor.nodeType === 1 ? anchor : anchor && anchor.parentElement);
         if (!element || !editableFrom(element)) return;
         // Block elements carry paragraph defaults; descend to the run at the caret.
         if (element.classList && element.classList.contains("fmdoc-block")) {
@@ -9407,7 +9898,9 @@
         f.family = canonicalFontFamily(css.fontFamily);
         f.size_pt = roundPt((parseFloat(css.fontSize) || 14.67) * 72 / 96);
         f.color = css.color || "#202124";
-        f.background = css.backgroundColor && css.backgroundColor !== "rgba(0, 0, 0, 0)" ? css.backgroundColor : "transparent";
+        // Not the tint a value has under the pointer.
+        if (sampleToken(element) !== null) f.background = element.style.backgroundColor || "transparent";
+        else f.background = css.backgroundColor && css.backgroundColor !== "rgba(0, 0, 0, 0)" ? css.backgroundColor : "transparent";
         f.bold = parseInt(css.fontWeight, 10) >= 600;
         f.italic = css.fontStyle === "italic";
         const deco = String(css.textDecorationLine || css.textDecoration || "");
@@ -9542,6 +10035,23 @@
           seen += text.length;
         }
         return { head: normalizeRuns(head), tail: normalizeRuns(tail) };
+      }
+
+      /** Copied paragraphs, put in at the caret: the first joins the one it is in, the last takes what was after it. */
+      function pasteBlocks(added) {
+        const caret = serializeCaret(), blocks = caret && parseBlocksFromParts(caret.node_id), index = caret ? blockIndexIn(blocks, caret.block_id) : -1;
+        if (index < 0) return;
+        const block = blocks[index], split = splitRunsAt(block.runs, caret.offset), last = added.length > 1 ? Object.assign(M.deepClone(block), { id: M.generateId("blk") }) : block, end = added[added.length - 1].runs;
+        const put = [block];
+        block.runs = normalizeRuns(split.head.concat(M.deepClone(added[0].runs), last === block ? split.tail : []));
+        if (last !== block) {
+          for (const middle of added.slice(1, -1)) put.push({ id: M.generateId("blk"), type: "paragraph", runs: normalizeRuns(M.deepClone(middle.runs)) });
+          last.runs = normalizeRuns(M.deepClone(end).concat(split.tail));
+          put.push(last);
+        }
+        blocks.splice.apply(blocks, [index, 1].concat(put));
+        P.dirty.delete(caret.node_id);
+        commitNow("paste", [{ type: "text.edit", node_id: caret.node_id, blocks: blocks }], { chain_id: caret.chain_id, node_id: caret.node_id, block_id: last.id, offset: (last === block ? caret.offset : 0) + blockRunsLength({ runs: end }) });
       }
 
       function applySuggestion(suggestion, suggestions) {
@@ -9772,7 +10282,7 @@
       function caretToAffectedBlock() {
         if (!isActive()) return;
         const caret = caretTarget();
-        if (caret) P.caretAfter = { chain_id: caret.chain_id, node_id: caret.node_id, block_id: caret.block_id, offset: 0 };
+        if (caret) P.caretAfter = caret.end ? caret : { chain_id: caret.chain_id, node_id: caret.node_id, block_id: caret.block_id, offset: 0 };
       }
 
       function reset() {
@@ -9810,6 +10320,9 @@
         annotationTarget: annotationTarget,
         syncTypingFormatFromCaret: syncTypingFormatFromCaret,
         transformSelectionText: transformSelectionText,
+        partsFor: partsFor,
+        touched: function (nodeId) { if (nodeId) { P.dirty.add(nodeId); commitNow("value"); } },
+        pasteBlocks: pasteBlocks,
         domRangeFor: domRangeFor,
         tableCellFrom: tableCellFrom,
         applySuggestion: applySuggestion,
@@ -15604,6 +16117,7 @@
     }
 
     function onDocSelectionChange() {
+      readField();
       if (state.destroyed || state.mode !== "doc") return;
       clearTimeout(onDocSelectionChange._timer);
       onDocSelectionChange._timer = setTimeout(function () {
@@ -15628,6 +16142,7 @@
       closeMenu();
       clearTimeout(onDocSelectionChange._timer);
       document.removeEventListener("selectionchange", onDocSelectionChange);
+      state.cleanups.forEach(function (done) { done(); });
       root.removeEventListener?.("fm:theme:updated", onCompanyThemeUpdated);
       closeFindPanel();
       closeSpellingPanel();
@@ -15659,6 +16174,9 @@
         commit: function (commands, label) { return commitGuarded(commands, label); },
         commitText: function () { if (state.textEditing) commitTextEdit(); docProjection.commitNow("fullview"); },
         locked: function (node) { return lockBlocked(node, "content"); },
+        definition: function () { return state.doc; },
+        canFill: function (ref) { const info = state.nodeIndex.get(ref.node_id); return !!info && !lockBlocked(info.node, "content"); },
+        fieldNow: fieldNow, changeField: changeField,
         findWidgetDef: findWidgetDef, fieldRow: fieldRow, sectionBox: sectionBox, selectField: selectField, textInputField: textInputField,
         numberInput: numberInput, toggleField: toggleField, fieldVisible: fieldVisible, renderField: renderDslField,
         hostFields: function () { return typeof opts.settingsTray.fields === "function" ? opts.settingsTray.fields(state.doc) : []; },
@@ -15700,7 +16218,7 @@
         docProjection.reset();
         closeComponentCard();
         state.doc = reconcileAgentDocument(doc, !!(setOptions && setOptions.source === "agent"));
-        state.broughtBack = M.settleLostNodes(state.doc);
+        state.broughtBack = M.settleLostNodes(state.doc); nameParagraphs(state.doc);
         if (samples) samples.bindsToText(state.doc);
         state.policy = computePolicy();
         state.flags = computeFlags(state.profile);
@@ -15781,7 +16299,7 @@
     // opened, without rewriting custom visual page geometry.
     state.doc = reconcileAgentDocument(state.doc, false);
     // What an earlier drag left outside every page is brought back; it is saved with the next edit, not by looking.
-    state.broughtBack = M.settleLostNodes(state.doc);
+    state.broughtBack = M.settleLostNodes(state.doc); nameParagraphs(state.doc);
     if (samples) samples.bindsToText(state.doc);
     state.policy = computePolicy();
     const requestedProfile = PROFILE_FLAGS[opts.profile] ? opts.profile : (state.policy.base_profile && PROFILE_FLAGS[state.policy.base_profile] ? state.policy.base_profile : "document");
