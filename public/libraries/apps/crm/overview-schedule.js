@@ -12,6 +12,9 @@
  */
 (function(){
   'use strict';
+  // Scheduled work reads in the company's time zone, not the device's (platform-scheduling/company-time.js).
+  const Date = window.FirstMateCompanyTime?.Date || globalThis.Date;
+  const Intl = window.FirstMateCompanyTime?.Intl || globalThis.Intl;
   const overview = window.FirstMateCrmOverview;
   if (!overview?.registerWidget) return;
   const text = (v) => String(v ?? '').trim();

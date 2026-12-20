@@ -2,6 +2,8 @@
  * Dashboard tab: calendar plus branch-configurable appointment groups.
  */
 (function(){
+  // Scheduled work reads in the company's time zone, not the device's (platform-scheduling/company-time.js).
+  const Date = window.FirstMateCompanyTime?.Date || globalThis.Date;
   if (!window.Portal) return;
   /* GP-564: one calendar, two tabs. The office Scheduling tab is the instance made at the end of this file; Crew's
    * Schedule tab (portal.crew_schedule, crew/app.js) makes its own with { crew:true } through

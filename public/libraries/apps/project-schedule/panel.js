@@ -2,6 +2,9 @@
  * Embeddable project schedule pane.
  */
 (function(){
+  // Scheduled work reads in the company's time zone, not the device's (platform-scheduling/company-time.js).
+  const Date = window.FirstMateCompanyTime?.Date || globalThis.Date;
+  const Intl = window.FirstMateCompanyTime?.Intl || globalThis.Intl;
   const runtime = window.FirstMateEmbeddableApps;
   const Portal = window.Portal;
   const util = Portal?.util || {};

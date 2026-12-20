@@ -2,6 +2,9 @@
  * Project modal Materials tab.
  */
 (function(){
+  // Scheduled work reads in the company's time zone, not the device's (platform-scheduling/company-time.js).
+  const Date = window.FirstMateCompanyTime?.Date || globalThis.Date;
+  const Intl = window.FirstMateCompanyTime?.Intl || globalThis.Intl;
   let materialsAPI;
   let scopeWorkspace;
   let scopeWorkspaceLoading = null;

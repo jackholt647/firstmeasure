@@ -4,6 +4,8 @@
  * The org-facing experience currently uses the fixed Simple feature set.
  */
 (function(){
+  // Scheduled work reads in the company's time zone, not the device's (platform-scheduling/company-time.js).
+  const Date = window.FirstMateCompanyTime?.Date || globalThis.Date;
   const runtime = window.FirstMateEmbeddableApps;
   const Portal = window.Portal;
   if (!runtime || !Portal) return;
