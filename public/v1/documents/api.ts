@@ -433,6 +433,7 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     const capabilityState = await documentCapabilityState(orgId);
     const currentTemplate = await readDocumentTemplate(orgId, getParam(request.params, "templateId"));
     requireDocumentTypeEnabled(capabilityState, currentTemplate.document_type);
+    if (cleanText(currentTemplate.document_type) === "marketing" && body.definition) await (await import("./marketing/quality.js")).requireGoodLooks(orgId, body.definition as JsonObject);
     const template = await publishDocumentTemplate(orgId, getParam(request.params, "templateId"), body, ctx);
     announceTemplatePublished(ctx, cleanText(template.id), Number(template.revision || 0));
     reply.code(201);

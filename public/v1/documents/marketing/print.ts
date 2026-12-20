@@ -59,10 +59,10 @@ export type PrintWarning = { kind: "photo_small" | "photo_missing" | "photo_pair
 const words = (value: string) => value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
 
 /** One file for one or several subjects (a card for each person), front then back for each. */
-export async function printMarketing(orgId: string, definition: JsonObject, subjects: Subject[], options: { format: PrintFormat; title: string; themeId?: string }) {
+export async function printMarketing(orgId: string, definition: JsonObject, subjects: Subject[], options: { format: PrintFormat; title: string }) {
   const settings = printSettings(definition), sheets: Uint8Array[] = [];
   for (const subject of subjects) {
-    const { input, paper } = await marketingPagesInput(orgId, definition, { subject, themeId: options.themeId, dpi: settings.w_pt > 900 ? 200 : 300 });
+    const { input, paper } = await marketingPagesInput(orgId, definition, { subject, dpi: settings.w_pt > 900 ? 200 : 300 });
     const bleed = options.format === "trim" ? 0 : settings.bleed_pt;
     const html = await buildRenderHarnessHtml({ ...input, resolved_definition: bleed ? withBleed(input.resolved_definition, bleed) : input.resolved_definition, title: options.title });
     sheets.push((await renderDocumentPdf({ html, paper: { w_pt: paper.w_pt + bleed * 2, h_pt: paper.h_pt + bleed * 2 }, title: options.title, strict: true })).bytes);

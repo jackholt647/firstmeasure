@@ -3011,8 +3011,8 @@
   },
   "documents": {
     "mkt_phone_short": "Add phone",
-    "mkt_continue": "Continue",
-    "mkt_back": "Back",
+    "mkt_setup": "Setup",
+    "mkt_replace_edits": "This piece was changed in the editor. The new style starts it again from the design, and those changes are replaced.",
     "mkt_phone_title": "Add your phone number",
     "mkt_phone_about": "It goes on everything you print, and on your documents.",
     "mkt_phone_label": "Company phone number",
@@ -24384,7 +24384,9 @@
     "google_video": "Business Profile posts take a photo, not a video.",
     "youtube_video": "Add one MP4 video.",
     "config_version_not_found": "That version is not in the history.",
-    "config_changed": "This changed since it was read. Reload it."
+    "config_changed": "This changed since it was read. Reload it.",
+    "marketing_design_gone": "The design this was made from is gone, so its look cannot be changed.",
+    "marketing_piece_edited": "This piece was changed in the editor. A new look starts it again from the design, and those changes are replaced."
   },
   "notifications": {
     "document_greeting": {

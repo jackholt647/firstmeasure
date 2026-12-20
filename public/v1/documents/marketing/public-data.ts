@@ -11,7 +11,7 @@ export const MADE_FROM = ["company", "project", "user"] as const;
 export type MadeFrom = (typeof MADE_FROM)[number];
 export type PhotoRef = { media_id?: string; url?: string; focal?: { x: number; y: number } };
 /** Whom and what a piece is about: only what may be printed. */
-export type Subject = { area: string; person: JsonObject | null; photos: Record<string, PhotoRef> };
+export type Subject = { area: string; person: JsonObject | null; photos: Record<string, PhotoRef>; values?: Record<string, string> };
 
 export const obj = (value: unknown): JsonObject => value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : {};
 export const list = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
@@ -80,7 +80,7 @@ export function websiteAddress(value: unknown): string {
 }
 
 /** Company values every piece may print, with what its design needs to place the logo (`logo_on`, logo.ts) on each background. */
-export async function publicCompany(orgId: string, target: "static" | "interactive", themeId = "") {
+export async function publicCompany(orgId: string, target: "static" | "interactive") {
   const { organizationBranding, organizationLogoUrl, documentScopeEntities, marketingTheme } = await import("../service.js");
   const [branding, entities] = await Promise.all([organizationBranding(orgId), documentScopeEntities(orgId, {}, {})]);
   const org = obj(entities.org);
@@ -90,7 +90,7 @@ export async function publicCompany(orgId: string, target: "static" | "interacti
   const profile = await (await import("../../company-profile/profile.js")).readCompanyProfile(orgId).catch(() => null);
   const entered = (profile?.services || []).map((service) => SERVICE_WORDS[service.id] || service.label);
   const services = (entered.length ? entered : ROOF_SERVICES).slice(0, 6);
-  const { theme_vars } = await marketingTheme(orgId, themeId, branding);
+  const { theme_vars } = await marketingTheme(orgId, branding);
   const marks = await (await import("./logo.js")).logoMarks(inline, text(theme_vars["--fm-primary"]));
   const paper = marks?.paper.plate || "#ffffff";
   return {

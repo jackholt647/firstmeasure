@@ -1083,11 +1083,13 @@
         shell: { layout: 'open', trail: (element) => element.append(trail), lead: (lead) => {
           header = mountHeader(lead, s, { start: options.start, trail });
           if (options.onHead) { headWatch = new ResizeObserver(() => options.onHead(lead.parentElement.offsetHeight + 12)); headWatch.observe(lead.parentElement); }
-        }, tools: (element) => {
+        },
+        // Marketing has no theme to choose: a design's looks are its own variants (docs/architecture/marketing-suite.md).
+        ...(isMarketing(s) ? {} : { tools: (element) => {
           const button = document.createElement('button');
           element.append(button);
           theme = themeMenu(s, { button, editor: () => editor, editTheme: options.editTheme });
-        }, menu },
+        } }), menu },
         document: clone(s.definition),
         // What is drawn while no theme is chosen: the one its documents get (v1/documents/template-theme.ts).
         theme: (arrayValue(s.catalog?.themes).find((entry) => firstText(entry.id, entry.theme_id) === s.defaultThemeId) || arrayValue(s.catalog?.themes)[0])?.definition || null,

@@ -13,9 +13,11 @@ import { choosePhotos, mixedPair, projectPhotos, stockAsFinished, type ProjectPh
 import { photoWarnings, printMarketing, sizeLabel, type PrintFormat, type PrintWarning } from "./print.js";
 import { list, marketingOf, MARKETING_TYPE, obj, photoSlots, printedText, privateWordsIn, publicArea, publicPerson, readPublicPerson, SAMPLE_PERSON, subjectParams, text, type MadeFrom, type PhotoRef, type Subject } from "./public-data.js";
 import { marketingData, resolveMarketing } from "./resolve.js";
+import { applyVariant, cleanValues, declarationOf, optionsOf, variantId, variantsOf, type Declaration } from "./declaration.js";
 
 export const MAX_PEOPLE = 60;
-export type Piece = { product: string; template_id: string; template_version: number; made_from: MadeFrom; project_id: string; user_ids: string[]; photos: Record<string, PhotoRef>; consent: PhotoConsent[] };
+/** `variant` is the look it was made in and `values` what was chosen for the design's asked options (declaration.ts). */
+export type Piece = { product: string; template_id: string; template_version: number; made_from: MadeFrom; project_id: string; user_ids: string[]; photos: Record<string, PhotoRef>; consent: PhotoConsent[]; variant: string; values: Record<string, string> };
 /** Who said these photos of someone's home may be used in public, and when. Kept; never edited. */
 export type PhotoConsent = { media_ids: string[]; user_id: string; user_name: string; confirmed_at: string; by: "person" | "assistant"; words: string };
 export type PhotoPermission = { confirmed: true; by?: "person" | "assistant"; words?: string };
@@ -25,25 +27,28 @@ export const PERMISSION_WORDS = "The homeowner said we may use these photos, and
 export const pieceOf = (item: JsonObject): Piece | null => {
   const piece = obj(item.piece);
   return text(piece.template_id) ? { product: text(piece.product), template_id: text(piece.template_id), template_version: Number(piece.template_version) || 0, made_from: (text(piece.made_from) || "company") as MadeFrom, project_id: text(piece.project_id),
-    user_ids: list(piece.user_ids).map(text).filter(Boolean), photos: obj(piece.photos) as Record<string, PhotoRef>, consent: list(piece.consent) as PhotoConsent[] } : null;
+    user_ids: list(piece.user_ids).map(text).filter(Boolean), photos: obj(piece.photos) as Record<string, PhotoRef>, consent: list(piece.consent) as PhotoConsent[],
+    variant: text(piece.variant), values: Object.fromEntries(Object.entries(obj(piece.values)).filter(([, value]) => typeof value === "string")) as Record<string, string> } : null;
 };
 
 // ---- the suite ----------------------------------------------------------------------------------------------------
 
-export async function readDesign(orgId: string, templateId: string): Promise<{ template: JsonObject; definition: JsonObject; version: number }> {
+/** A design as published, or as it was at `pinned`: the version a piece was made from. */
+export async function readDesign(orgId: string, templateId: string, pinned = 0): Promise<{ template: JsonObject; definition: JsonObject; version: number }> {
   const template = await readDocumentTemplate(orgId, templateId).catch(() => null);
   if (!template || text(template.document_type) !== MARKETING_TYPE) throw notFound("marketing_design_not_found", "This design is not in your marketing.");
-  const version = Number(template.current_version) || 0;
+  const version = pinned > 0 && pinned <= (Number(template.current_version) || 0) ? pinned : Number(template.current_version) || 0;
   const definition = version ? obj(obj(await readDocumentTemplateVersion(orgId, templateId, version)).definition) : {};
   if (!list(definition.pages).length) throw notFound("marketing_design_unpublished", "Publish this design before making something from it.");
   return { template, definition, version };
 }
 
-export type Design = { id: string; name: string; description: string; made_from: MadeFrom; product: string; size: string; pages: number; photos: Array<{ key: string; label: string }>; theme_id: string };
-export const designRow = (template: JsonObject, definition: JsonObject): Design => ({
-  id: text(template.id), name: text(template.name), description: text(template.description), made_from: marketingOf(definition).made_from, product: marketingOf(definition).product, size: sizeLabel(definition),
-  pages: list(definition.pages).length, photos: photoSlots(definition).map(({ key, label }) => ({ key, label })), theme_id: text(obj(definition.theme_ref).theme_id)
-});
+export type Design = { id: string; name: string; description: string; made_from: MadeFrom; product: string; size: string; pages: number; photos: Array<{ key: string; label: string }>; version: number } & Pick<Declaration, "options" | "variants">;
+export const designRow = (template: JsonObject, definition: JsonObject, version = Number(template.current_version) || 0): Design => {
+  const declared = declarationOf(definition);
+  return { id: text(template.id), name: text(template.name), description: text(template.description), made_from: declared.made_from, product: declared.product, size: sizeLabel(definition),
+    pages: list(definition.pages).length, photos: photoSlots(definition).map(({ key, label }) => ({ key, label })), version, options: declared.options, variants: declared.variants };
+};
 export async function listDesigns(orgId: string): Promise<Array<{ template: JsonObject; design: Design }>> {
   const rows = (await listDocumentTemplates(orgId, { document_type: MARKETING_TYPE })).filter((row) => text(row.status) !== "archived" && Number(row.current_version));
   const order = (row: JsonObject) => Number(obj(obj(row.metadata).marketing).order) || 999;
@@ -61,11 +66,11 @@ async function projectFor(orgId: string, projectId: string): Promise<JsonObject>
   return projectId ? obj(obj(await (await import("../../platform/storage.js")).readDocument(orgId, "projects", projectId).catch(() => null)).data) : {};
 }
 /** One subject per person; one for everything else. People who are gone are left out. */
-export async function subjectsOf(orgId: string, piece: Pick<Piece, "made_from" | "project_id" | "user_ids" | "photos">): Promise<Subject[]> {
-  const area = piece.made_from === "project" ? publicArea(await projectFor(orgId, piece.project_id)) : "", photos = piece.photos;
-  if (piece.made_from !== "user") return [{ area, person: null, photos }];
+export async function subjectsOf(orgId: string, piece: Pick<Piece, "made_from" | "project_id" | "user_ids" | "photos"> & { values?: Record<string, string> }): Promise<Subject[]> {
+  const area = piece.made_from === "project" ? publicArea(await projectFor(orgId, piece.project_id)) : "", photos = piece.photos, values = piece.values || {};
+  if (piece.made_from !== "user") return [{ area, person: null, photos, values }];
   const people = (await Promise.all(piece.user_ids.map((id) => readPublicPerson(orgId, id)))).filter((person): person is JsonObject => !!person);
-  return (people.length ? people : [SAMPLE_PERSON]).map((person) => ({ area, person, photos }));
+  return (people.length ? people : [SAMPLE_PERSON]).map((person) => ({ area, person, photos, values }));
 }
 
 /** A job as the person choosing it knows it; only its area is ever printed. */
@@ -90,7 +95,8 @@ export async function findPeople(ctx: PlatformAuthContext, search: string, limit
   }).filter((person) => person.name);
 }
 
-export type Asked = { project_id?: string; user_ids?: string[]; photos?: Record<string, PhotoRef>; theme_id?: string };
+/** What making a piece asks: whom it is about, its photos, its look (`variant`) and the design's other options (`values`). */
+export type Asked = { project_id?: string; user_ids?: string[]; photos?: Record<string, PhotoRef>; variant?: string; values?: Record<string, string> };
 const cleanPhotos = (definition: JsonObject, asked: Record<string, PhotoRef> | undefined, offered: (id: string) => boolean): Record<string, PhotoRef> => {
   const out: Record<string, PhotoRef> = {};
   for (const slot of photoSlots(definition)) {
@@ -111,7 +117,7 @@ async function prepare(ctx: PlatformAuthContext, definition: JsonObject, asked: 
   const own = new Set(available.map((photo) => photo.media_id));
   const offered = new Set<string>(); for (const photo of Object.values(asked.photos || {})) { const id = text(obj(photo).media_id); if (id && (own.has(id) || await isOwnUpload(ctx, id))) offered.add(id); }
   const photos = asked.photos ? cleanPhotos(definition, asked.photos, (id) => offered.has(id)) : made_from === "project" && project ? await choosePhotos(ctx, project_id, available, slots) : {};
-  return { piece: { made_from, project_id, user_ids, photos }, available, slots };
+  return { piece: { made_from, project_id, user_ids, photos, variant: variantId(definition, asked.variant), values: cleanValues(definition, asked.values) }, available, slots };
 }
 /** A picture this person may open that was added for marketing or another job, checked the way the Photos app does. */
 async function isOwnUpload(ctx: PlatformAuthContext, mediaId: string) {
@@ -148,19 +154,36 @@ async function withPermission(ctx: PlatformAuthContext, definition: JsonObject, 
 
 // ---- making and changing ------------------------------------------------------------------------------------------
 
-/** What a design looks like for a subject before anything is saved, for the dialog and the assistant. */
-export async function previewDesign(ctx: PlatformAuthContext, templateId: string, asked: Asked) {
-  const { definition, template } = await readDesign(ctx.orgId, templateId), prepared = await prepare(ctx, definition, asked);
-  const subjects = await subjectsOf(ctx.orgId, prepared.piece);
-  const resolved = await resolveMarketing(ctx.orgId, definition, { subject: subjects[0]!, themeId: asked.theme_id });
-  return { design: designRow(template, definition), ...prepared, subjects, resolved, definition };
+/**
+ * What a design looks like for a subject before anything is saved, for the setup window and the assistant. `tiles`:
+ * each look, and each choice of an option asked with choices, drawn the same way, for the window's small pictures.
+ * Nothing is written.
+ */
+export async function previewDesign(ctx: PlatformAuthContext, templateId: string, asked: Asked, { tiles = false, definition: given, version = 0 }: { tiles?: boolean; definition?: JsonObject; version?: number } = {}) {
+  const read = given ? { definition: given, template: { id: templateId, name: "" } as JsonObject } : await readDesign(ctx.orgId, templateId, version), { template } = read;
+  const prepared = await prepare(ctx, read.definition, asked), subjects = await subjectsOf(ctx.orgId, prepared.piece), subject = subjects[0]!;
+  const definition = applyVariant(read.definition, prepared.piece.variant);
+  const resolved = await resolveMarketing(ctx.orgId, definition, { subject });
+  const drawn = tiles ? await drawTiles(ctx.orgId, read.definition, prepared.piece, subject) : undefined;
+  return { design: designRow(template, read.definition), ...prepared, subjects, resolved, definition, ...(drawn ? { tiles: drawn } : {}) };
+}
+/** The first page of each look and of each choice, the rest as chosen. */
+async function drawTiles(orgId: string, design: JsonObject, piece: Pick<Piece, "variant" | "values">, subject: Subject) {
+  const firstPage = async (variant: string, values: Record<string, string>) => {
+    const resolved = await resolveMarketing(orgId, applyVariant(design, variant), { subject: { ...subject, values } });
+    return { document: { ...resolved.resolved_definition, pages: list(resolved.resolved_definition.pages).slice(0, 1) }, theme: resolved.theme, themeContext: { overrides: resolved.theme_vars }, widgetData: resolved.widget_data };
+  };
+  const out: Array<{ option: string; value: string; label: string; drawn: JsonObject }> = [], variants = variantsOf(design);
+  if (variants.length > 1) for (const entry of variants) out.push({ option: "variant", value: entry.id, label: entry.name, drawn: await firstPage(entry.id, piece.values) });
+  for (const option of optionsOf(design)) if (option.kind === "choice") for (const choice of option.choices) out.push({ option: option.key, value: choice.value, label: choice.label, drawn: await firstPage(piece.variant, { ...piece.values, [option.key]: choice.value }) });
+  return out;
 }
 
 export async function createPiece(ctx: PlatformAuthContext, templateId: string, asked: Asked & { name?: string }, permission?: PhotoPermission) {
   const { template, definition, version } = await readDesign(ctx.orgId, templateId), prepared = await prepare(ctx, definition, asked);
   if (prepared.piece.made_from === "user" && !prepared.piece.user_ids.length) throw badRequest("marketing_person_needed", "Choose whose card this is.");
   if (prepared.piece.made_from === "project" && !prepared.piece.project_id) throw badRequest("marketing_project_needed", "Choose the project this is about.");
-  const copy: JsonObject = { ...structuredClone(definition), ...(asked.theme_id ? { theme_ref: { theme_id: asked.theme_id } } : {}) };
+  const copy = applyVariant(definition, prepared.piece.variant);
   const piece = await withPermission(ctx, copy, { product: marketingOf(definition).product, template_id: templateId, template_version: version, consent: [], ...prepared.piece }, permission);
   const subjects = await subjectsOf(ctx.orgId, piece);
   await ensureDefaultDocumentFolders(ctx.orgId);
@@ -177,17 +200,33 @@ export async function readPiece(orgId: string, itemId: string): Promise<{ item: 
   return { item, piece, definition: obj(item.definition) };
 }
 
-/** Changes whom it is about, its photos, its style or its name. Photos not confirmed before must be confirmed with it. */
-export async function changePiece(ctx: PlatformAuthContext, itemId: string, change: Asked & { name?: string; expected_revision?: number }, permission?: PhotoPermission) {
+/** The version of its design a piece was made from: its looks and options are that version's, whatever was published since. */
+async function pinnedDesign(orgId: string, piece: Piece): Promise<JsonObject> {
+  const pinned = obj(obj(await readDocumentTemplateVersion(orgId, piece.template_id, piece.template_version).catch(() => null)).definition);
+  return list(pinned.pages).length ? pinned : {};
+}
+
+/**
+ * Changes whom it is about, its photos, its look, its options or its name. Photos not confirmed before must be
+ * confirmed with it. A new look is drawn again from the design's version the piece was made from; when the piece was
+ * edited since, that replaces the edits, so it is refused unless `replace_edits` says the person knows.
+ */
+export async function changePiece(ctx: PlatformAuthContext, itemId: string, change: Asked & { name?: string; expected_revision?: number; replace_edits?: boolean }, permission?: PhotoPermission) {
   const { item, piece, definition } = await readPiece(ctx.orgId, itemId);
-  const next: JsonObject = change.theme_id ? { ...definition, theme_ref: { theme_id: change.theme_id } } : definition;
+  const design = change.variant !== undefined || change.values !== undefined ? await pinnedDesign(ctx.orgId, piece) : {};
+  const relook = change.variant !== undefined && list(design.pages).length > 0 && variantId(design, change.variant) !== (piece.variant || variantsOf(design)[0]!.id);
+  if (change.variant !== undefined && !list(design.pages).length) throw badRequest("marketing_design_gone", "The design this was made from is gone, so its look cannot be changed.");
+  if (relook && !change.replace_edits && JSON.stringify(applyVariant(design, piece.variant)) !== JSON.stringify(definition)) throw conflict("marketing_piece_edited", "This piece was changed in the editor. A new look starts it again from the design, and those changes are replaced.");
+  const next: JsonObject = relook ? applyVariant(design, change.variant) : definition;
   const asked = change.project_id !== undefined || change.user_ids !== undefined || change.photos !== undefined;
   // A new job brings its own photos unless they are named too.
   const photos = change.photos ?? (change.project_id !== undefined && change.project_id !== piece.project_id ? undefined : piece.photos);
   const prepared = asked ? (await prepare(ctx, next, { project_id: change.project_id ?? piece.project_id, user_ids: change.user_ids ?? piece.user_ids, photos })).piece : piece;
   if (prepared.made_from === "user" && !prepared.user_ids.length) throw badRequest("marketing_person_needed", "Choose whose card this is.");
-  const saved = asked || permission ? await withPermission(ctx, next, { ...piece, ...prepared }, permission) : piece;
-  const result = await patchDocumentFolderItem(ctx.orgId, itemId, { ...(change.name ? { name: change.name } : {}), ...(change.theme_id ? { definition: next } : {}), piece: saved as unknown as JsonObject,
+  const values = change.values !== undefined ? { ...piece.values, ...cleanValues(list(design.pages).length ? design : definition, change.values) } : piece.values;
+  const looked = { ...piece, ...prepared, values, variant: relook ? variantId(design, change.variant) : piece.variant };
+  const saved = asked || permission || relook ? await withPermission(ctx, next, looked, permission) : looked;
+  const result = await patchDocumentFolderItem(ctx.orgId, itemId, { ...(change.name ? { name: change.name } : {}), ...(relook ? { definition: next } : {}), piece: saved as unknown as JsonObject,
     expected_revision: change.expected_revision || Number(item.revision) || undefined }, ctx, { piece: true });
   await draw(ctx.orgId, itemId, 500);
   return result;
@@ -198,8 +237,10 @@ export async function pieceDetail(ctx: PlatformAuthContext, itemId: string) {
   const { item, piece, definition } = await readPiece(ctx.orgId, itemId), subjects = await subjectsOf(ctx.orgId, piece);
   const data = await marketingData(ctx.orgId, definition, subjects[0]!, "interactive"), project = piece.project_id ? await readProject(ctx, piece.project_id).catch(() => null) : null;
   const open = unconfirmed(await realPhotos(ctx.orgId, definition, piece), piece.consent), { marketingTheme } = await import("../service.js");
-  const { theme, theme_vars } = await marketingTheme(ctx.orgId, text(obj(definition.theme_ref).theme_id), data.branding);
-  return { item, piece, size: sizeLabel(definition), data: { org: data.org, params: data.params }, theme, theme_vars, photos: photoFields(ctx.orgId, definition, subjects[0]!), available: project ? projectPhotos(ctx.orgId, project) : [], job: project ? jobOf(ctx.orgId, { ...project, id: piece.project_id! }) : null, people: subjects.length, permission_needed: open, confirm: PERMISSION_WORDS };
+  const [{ theme, theme_vars }, design] = await Promise.all([marketingTheme(ctx.orgId, data.branding), pinnedDesign(ctx.orgId, piece)]);
+  // What can still be chosen: the options and looks of the version it was made from.
+  const declared = list(design.pages).length ? declarationOf(design) : { ...declarationOf(definition), variants: [] };
+  return { item, piece: { ...piece, variant: piece.variant || declared.variants[0]?.id || "" }, size: sizeLabel(definition), declaration: declared, edited: !!declared.variants.length && JSON.stringify(applyVariant(design, piece.variant)) !== JSON.stringify(definition), data: { org: data.org, params: data.params }, theme, theme_vars, photos: photoFields(ctx.orgId, definition, subjects[0]!), available: project ? projectPhotos(ctx.orgId, project) : [], job: project ? jobOf(ctx.orgId, { ...project, id: piece.project_id! }) : null, people: subjects.length, permission_needed: open, confirm: PERMISSION_WORDS };
 }
 export const photoFields = (orgId: string, definition: JsonObject, subject: Subject) => { const values = subjectParams(orgId, definition, subject); return photoSlots(definition).map(({ key, label, role }) => ({ key, label, role, photo: obj(values[key]) })); };
 

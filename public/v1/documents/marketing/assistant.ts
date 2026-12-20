@@ -12,7 +12,9 @@ import { DOCUMENT_CAPABILITIES } from "../capability_policy.js";
 import { applyLayoutChanges, drawDocumentPages, find, LAYOUT_OPS, layoutChanges, outline, paragraphBlocks, photoPicture, replaceInBlocks, stylesInUse } from "../editing-assistant.js";
 import { FMDocModel } from "../schemas.js";
 import { readTemplateForEditing, saveTemplateDraft, templateRow } from "../template-drafts.js";
-import { createDocumentTemplate, listDocumentThemes, MARKETING_FOLDER_ID, patchDocumentFolderItem } from "../storage.js";
+import { createDocumentTemplate, MARKETING_FOLDER_ID, patchDocumentFolderItem } from "../storage.js";
+import { applyVariant, CHANGE_KINDS, declarationOf, MAX_WORDS, variantsOf } from "./declaration.js";
+import { checkLooks } from "./quality.js";
 import { changePiece, checkPiece, createPiece, findJobs, findPeople, listDesigns, listPieces, MAX_PEOPLE, PERMISSION_WORDS, pieceDetail, pieceOf, previewDesign, printPiece, readDesign, readPiece, subjectsOf, type Asked, type PhotoPermission } from "./pieces.js";
 import { PRINT_FORMATS, type PrintFormat } from "./print.js";
 import { MADE_FROM, marketingOf, photoSlots, sampleSubject, type PhotoRef } from "./public-data.js";
@@ -98,18 +100,12 @@ async function peopleArg(run: AgentRun, wanted: unknown[]) {
   }
   return [...new Set(ids)].slice(0, MAX_PEOPLE);
 }
-async function styleArg(run: AgentRun, wanted: unknown) {
-  const name = cleanText(wanted);
-  if (!name) return undefined;
-  const themes = (await listDocumentThemes(run.orgId)).filter((theme) => cleanText(theme.status) !== "archived"), found = themes.find((theme) => cleanText(theme.id) === name || says(theme.name) === says(name));
-  if (!found) throw new Error(`There is no style "${name}". Styles: ${themes.map((theme) => cleanText(theme.name)).join(", ")}.`);
-  return cleanText(found.id);
-}
 const photosArg = (args: JsonObject): Record<string, PhotoRef> | undefined => args.library_photos === true ? {} : args.photos
   ? Object.fromEntries(Object.entries(asObject(args.photos)).filter(([, id]) => cleanText(id)).map(([key, id]) => [key, /^(ours|stock|library)$/i.test(cleanText(id)) ? {} : { media_id: cleanText(id) }])) : undefined;
 async function askedFrom(run: AgentRun, args: JsonObject): Promise<Asked> {
-  const people = await peopleArg(run, asArray(args.people)), style = await styleArg(run, args.style), photos = photosArg(args);
-  return { ...(cleanText(args.project_id) ? { project_id: cleanText(args.project_id) } : {}), ...(people ? { user_ids: people } : {}), ...(photos ? { photos } : {}), ...(style ? { theme_id: style } : {}), ...(cleanText(args.name) ? { name: cleanText(args.name).slice(0, 200) } : {}) };
+  const people = await peopleArg(run, asArray(args.people)), photos = photosArg(args), look = cleanText(args.look), options = asObject(args.options);
+  return { ...(cleanText(args.project_id) ? { project_id: cleanText(args.project_id) } : {}), ...(people ? { user_ids: people } : {}), ...(photos ? { photos } : {}), ...(look ? { variant: look } : {}),
+    ...(Object.keys(options).length ? { values: Object.fromEntries(Object.entries(options).map(([key, value]) => [key, String(value ?? "")])) } : {}), ...(cleanText(args.name) ? { name: cleanText(args.name).slice(0, 200) } : {}) };
 }
 const openAt = (id: string) => `/portal/?tab=documents_studio&studioSection=folder&studioFolder=${MARKETING_FOLDER_ID}&studioDocument=${encodeURIComponent(id)}`;
 const pdfAt = (orgId: string, id: string, format: string) => `/v1/documents/organizations/${encodeURIComponent(orgId)}/marketing/pieces/${encodeURIComponent(id)}/pdf?format=${format}`;
@@ -162,6 +158,95 @@ async function drawDesign(run: AgentRun, definition: JsonObject, name: string) {
   return { ...(drawn.layoutProblems?.length ? { to_fix: drawn.layoutProblems } : {}), model_images: drawn.images.map((entry) => entry.image) };
 }
 
+
+// ---- a design's looks and options (declaration.ts) -------------------------------------------------------------------
+
+/** Values every design is filled in with; an option of the design's own cannot take one of these keys. */
+const RESERVED = new Set(["area", "person_name", "person_title", "person_phone", "person_email", "person_photo", "services", "qr_url", "logo_on", "logo_paper", "name_ink"]);
+const LOOK_ID = /^[a-z][a-z0-9_]{0,39}$/;
+/** A design as it is being edited (its draft, or what is published), with its template. */
+async function designForEditing(run: AgentRun, wanted: string) {
+  const designId = cleanText(wanted).startsWith("doctpl_") || cleanText(wanted).startsWith("tpl_") ? cleanText(wanted) : (await designArg(run, wanted)).id;
+  const editing = await readTemplateForEditing(run.orgId, designId);
+  if (cleanText(editing.template.document_type) !== "marketing") throw new Error(`${designId} is not a marketing design.`);
+  return { designId, editing, definition: FMDocModel.deepClone(editing.definition) as JsonObject };
+}
+const marketingMeta = (definition: JsonObject) => asObject(asObject(definition.metadata).marketing);
+function setLooks(definition: JsonObject, looks: JsonObject[]) {
+  const meta = { ...marketingMeta(definition) };
+  // One look is no choice: nothing is kept for it.
+  if (looks.length > 1) meta.variants = looks; else delete meta.variants;
+  definition.metadata = { ...asObject(definition.metadata), marketing: meta };
+}
+/** Where a design's text uses an option. */
+function usesOf(definition: JsonObject, key: string): string[] {
+  const found: string[] = [], pattern = new RegExp(`params\\.${key}\\b`);
+  FMDocModel.walkNodes(definition, (node: JsonObject) => { if (pattern.test(JSON.stringify({ props: node.props, bind: node.bind }))) found.push(cleanText(node.id)); });
+  return found;
+}
+/** Applies the asked changes to a design's declaration; answers what is wrong, in words, or null. */
+function changeDeclaration(definition: JsonObject, changes: JsonObject[]): string | null {
+  const looks = () => variantsOf(definition).map((entry) => ({ ...entry })) as unknown as JsonObject[], declared = () => asArray(marketingMeta(definition).variants).length > 0;
+  for (const change of changes) {
+    const what = cleanText(change.do), id = cleanText(change.id), key = cleanText(change.key);
+    if (what === "add_look") {
+      if (!LOOK_ID.test(id)) return "A look's id is lowercase letters, numbers and _ (dark, photo_left).";
+      const all = declared() ? looks() : [{ id: cleanText(change.base_id) || "standard", name: cleanText(change.base_name) || "Standard", about: "", changes: [] }];
+      if (all.some((entry) => entry.id === id)) return `There is already a look ${id}.`;
+      all.push({ id, name: cleanText(change.name) || id, about: cleanText(change.about), changes: asArray(change.changes) });
+      setLooks(definition, all);
+    } else if (what === "change_look") {
+      const all = looks(), found = all.find((entry) => entry.id === id);
+      if (!found) return `There is no look ${id}. Looks: ${all.map((entry) => entry.id).join(", ")}.`;
+      if (cleanText(change.name)) found.name = cleanText(change.name);
+      if (change.about !== undefined) found.about = cleanText(change.about);
+      if (change.changes !== undefined || change.more_changes !== undefined) {
+        if (all.indexOf(found) === 0) return "The first look is the design itself: change the design (marketing_edit with design), or add a look.";
+        found.changes = [...(change.changes !== undefined ? asArray(change.changes) : asArray(found.changes)), ...asArray(change.more_changes)];
+      }
+      if (change.first === true) all.splice(all.indexOf(found), 1), all.unshift({ ...found, changes: [] });
+      setLooks(definition, all);
+    } else if (what === "remove_look") {
+      const all = looks(), at = all.findIndex((entry) => entry.id === id);
+      if (at < 0) return `There is no look ${id}.`;
+      if (at === 0) return "The first look is the design itself and cannot be removed.";
+      all.splice(at, 1);
+      setLooks(definition, all);
+    } else if (what === "add_option" || what === "change_option") {
+      if (!/^[a-z][a-z0-9_]{0,39}$/.test(key) || RESERVED.has(key)) return `${key || "An option"} cannot be an option's key: use lowercase letters, numbers and _, not one of ${[...RESERVED].join(", ")}.`;
+      const params = asObject(definition.params), was = asObject(params[key]);
+      if (what === "add_option" && Object.keys(was).length) return `There is already an option or value called ${key}.`;
+      if (what === "change_option" && was.ask !== true) return `There is no option ${key}.`;
+      if (cleanText(was.type) === "media") return `${key} is a photo: photos are always asked.`;
+      const choices = change.choices === undefined ? asArray(was.choices) : asArray(change.choices).map(asObject).map((choice) => ({ value: String(choice.value ?? "").slice(0, 120), label: cleanText(choice.label) || String(choice.value ?? "") })).filter((choice) => choice.value);
+      params[key] = { ...was, type: "string", ask: true, label: cleanText(change.label) || cleanText(was.label) || key, ...(change.help !== undefined ? { help: cleanText(change.help) } : {}),
+        default: String(change.default ?? was.default ?? asObject(choices[0]).value ?? "").slice(0, MAX_WORDS), ...(choices.length ? { choices } : {}), ...(change.max !== undefined ? { max: Number(change.max) } : {}), ...(change.lines !== undefined ? { lines: Number(change.lines) } : {}) };
+      if (!choices.length) delete asObject(params[key]).choices;
+      definition.params = params;
+    } else if (what === "remove_option") {
+      const params = asObject(definition.params);
+      if (asObject(params[key]).ask !== true) return `There is no option ${key}.`;
+      const used = usesOf(definition, key);
+      if (used.length) return `${key} is still used by ${used.join(", ")}: change those first.`;
+      delete params[key];
+    } else if (what === "show_when") {
+      const found = find(definition, cleanText(change.node));
+      if (!found) return `There is no part ${cleanText(change.node)}.`;
+      const bind = { ...asObject(found.node.bind) }, when = cleanText(change.when);
+      if (when) bind.if = when; else delete bind.if;
+      found.node.bind = Object.keys(bind).length ? bind : null;
+    } else return `Say what each change does: add_look, change_look, remove_look, add_option, change_option, remove_option or show_when (not "${what}").`;
+  }
+  return null;
+}
+/** What the assistant is told about a design's options and looks. */
+const declarationFor = (definition: JsonObject) => {
+  const declared = declarationOf(definition), raw = variantsOf(definition);
+  return { made_from: declared.made_from, product: declared.product, size: declared.size,
+    asks: declared.options.map((option) => option.kind === "photo" ? { key: option.key, photo: option.label } : option.kind === "choice" ? { key: option.key, label: option.label, choices: option.choices, default: option.default } : { key: option.key, label: option.label, words: true, default: option.default, max: option.max, lines: option.lines }),
+    looks: raw.map((entry, index) => ({ id: entry.id, name: entry.name, ...(entry.about ? { about: entry.about } : {}), ...(index ? { changes: entry.changes } : { the_design_itself: true }) })) };
+};
+
 function tool(name: string, description: string, properties: JsonObject, required: string[], write: boolean, execute: AgentTool["execute"]): AgentTool {
   return {
     name, description, parameters: { type: "object", properties, required, additionalProperties: false }, permission: PERMISSION,
@@ -183,7 +268,8 @@ const choices: JsonObject = {
   people: { type: "array", items: { type: "string" }, description: "Whose card: names or user ids, or [\"everyone\"]. One file holds them all." },
   photos: { type: "object", additionalProperties: { type: "string" }, description: "Which photo goes where: the design's photo key to a media id of the job (marketing_jobs with project_id), or \"ours\" for one of our stock photos in that place. Leave out and the best ones are chosen." },
   library_photos: { type: "boolean", description: "Use our own stock photos of homes and roofs in every place instead of the job's. Needs no permission. For one place only, use photos." },
-  style: { type: "string", description: "The document style (theme) to draw it in: its name or id." },
+  look: { type: "string", description: "Which of the design's looks (marketing_list: looks), by name or id. Leave out for its first." },
+  options: { type: "object", additionalProperties: { type: "string" }, description: "What the design asks (marketing_list: asks), by key: words, or one of its choices' values. Leave one out for its default." },
   photo_permission: { type: "string", description: "The person's own words, quoted from their latest message, that the homeowner agreed to these photos being used. Never write this yourself." }
 };
 const pieceProp: JsonObject = { type: "string", description: "The piece's id or name." };
@@ -194,6 +280,7 @@ export const marketingTools: AgentTool[] = [
     if (!await marketingSuiteOn(run.orgId)) return { on: false, note: "Marketing designs are not on for this company." };
     const [designs, pieces] = await Promise.all([listDesigns(run.orgId), listPieces(run.orgId)]);
     return { designs: designs.map(({ template, design }) => ({ design: design.id, name: design.name, product: design.product, size: design.size, about: design.description, needs: MADE_FOR[design.made_from], photos: design.photos, sides: design.pages,
+      ...(design.variants.length > 1 ? { looks: design.variants.map((entry) => entry.name) } : {}), ...(design.options.some((option) => option.kind !== "photo") ? { asks: design.options.filter((option) => option.kind !== "photo").map((option) => ({ key: option.key, label: option.label, default: option.default, ...(option.kind === "choice" ? { choices: option.choices.map((choice) => choice.value) } : {}) })) } : {}),
       ...(asObject(asObject(template.metadata).marketing).order ? {} : { made_by_the_company: true, changed_at: cleanText(template.updated_at), ...(templateRow(template).has_draft ? { changes_not_published: true } : {}) }) })),
       pieces: pieces.map((item) => ({ piece_id: cleanText(item.id), name: cleanText(item.name), product: pieceOf(item)?.product, updated_at: cleanText(item.updated_at), open: openAt(cleanText(item.id)) })) };
   }),
@@ -226,10 +313,11 @@ export const marketingTools: AgentTool[] = [
     return { ...await showPiece(run, id, asArray(args.pages).map(Number).filter((page) => page >= 1).slice(0, 4)), made_from: detail.piece.made_from, photos: detail.photos.map(({ key, label, photo }) => ({ key, label, media_id: cleanText(asObject(photo).media_id) || "ours" })), ...(detail.available.length ? { job_photos: detail.available.slice(0, 40).map(({ media_id, label, taken_at }) => ({ media_id, label, taken_at })) } : {}),
       confirmed_by: detail.piece.consent.map((entry) => `${entry.user_name}, ${entry.confirmed_at.slice(0, 10)}`), parts: outline(definition, definition), ...stylesInUse(definition) };
   }),
-  tool("marketing_change", "Change what a piece is about or looks like: another job, other people, other photos, another style, or its name. Photos given replace those; the rest stay.", { piece: pieceProp, name: { type: "string" }, ...choices }, ["piece"], true, async (run, args) => {
+  tool("marketing_change", "Change what a piece is about or looks like: another job, other people, other photos, another look, other options, or its name. Photos given replace those; the rest stay. A new look starts the piece again from its design: when it was edited since, it answers edited; tell the person their changes would go, and on their yes call it again with replace_edits.", { piece: pieceProp, name: { type: "string" }, replace_edits: { type: "boolean" }, ...choices }, ["piece"], true, async (run, args) => {
     const id = await pieceArg(run, cleanText(args.piece)), { piece } = await readPiece(run.orgId, id), asked = await askedFrom(run, args);
     if (asked.photos && args.library_photos !== true) asked.photos = { ...(asked.project_id && asked.project_id !== piece.project_id ? {} : piece.photos), ...asked.photos };
-    await changePiece(auth(run), id, asked, await permissionFrom(run, args));
+    try { await changePiece(auth(run), id, { ...asked, ...(args.replace_edits === true ? { replace_edits: true } : {}) }, await permissionFrom(run, args)); }
+    catch (error) { if (errorCode(error) === "marketing_piece_edited") return { saved: false, edited: true, ask_the_person: "This piece was changed in the editor. The new look starts it again from the design, so those changes would go. Change it anyway?" }; throw error; }
     run.changeLog.push("Changed a marketing piece.");
     return { ok: true, ...await showPiece(run, id) };
   }),
@@ -262,14 +350,43 @@ It is printed and handed to strangers: no customer name, street address, price o
     const check = await checkPiece(run.orgId, id), file = await printPiece(run.orgId, id, format);
     return { ok: true, pdf_link: pdfAt(run.orgId, id, format), file_name: file.fileName, format, size: check.size, pages: check.pages, ...(check.people > 1 ? { people: check.people } : {}), ...(file.warnings.length ? { warnings: file.warnings.map((warning) => warning.text) } : {}), note: "Give the link as \"Download the PDF\"." };
   }),
-  tool("marketing_new_design", "Start a new kind of marketing (another size or product) from the design closest to it. It becomes a template in Marketing with the others, already fitted to its new size, and answers with a picture and its parts (ids and words). Then one marketing_edit with design: every word and every part changed at once, and it answers with the picture. Fix what is off the same way, then say what it is and ask whether to publish it (document_template_publish).", { from: { type: "string", description: "The design to start from." }, name: { type: "string" }, product: { type: "string", description: "What it is, in a word or two: Banner, Truck magnet." }, width_in: { type: "number" }, height_in: { type: "number" }, made_from: { type: "string", enum: [...MADE_FROM], description: "What one is filled in from. user: it carries somebody on the team (an estimator's name and number, a card for a person), and each one made asks who. project: it is about one job. company: neither." } }, ["from", "name", "product"], true, async (run, args) => {
+  tool("marketing_design", `A design's options (what making one asks, besides whom it is about and its photos) and its looks (the styles offered when one is made), with its parts by id. pictures: true draws every look and says what would print badly in each.`, { design: { type: "string", description: "The design's id or name." }, pictures: { type: "boolean" } }, ["design"], false, async (run, args) => {
+    const { designId, editing, definition } = await designForEditing(run, cleanText(args.design));
+    const checked = args.pictures === true ? await checkLooks(run.orgId, definition, { pictures: true }) : [];
+    return { design: designId, name: cleanText(editing.template.name), ...(editing.has_draft ? { changes_not_published: true } : {}), ...declarationFor(definition), parts: outline(definition, definition),
+      ...(checked.length ? { checked: checked.map(({ name, problems }) => ({ look: name, ...(problems.length ? { problems } : { ok: true }) })), model_images: checked.flatMap((entry) => entry.images || []).slice(0, 12) } : {}) };
+  }),
+  tool("marketing_design_change", `Add, change or remove a design's looks and options, all in one call, then see every look drawn. Saved as the design's draft (published with document_template_publish, which checks every look again), or with preview true only drawn. Refused, with what is wrong in words, when a look would print badly.
+changes, each with do:
+- add_look { id, name, about?, changes }: a look is only what differs from the design (the first look). The first add_look also names the design's own look: base_name (default "Standard").
+- change_look { id, name?, about?, changes? (replaces them), more_changes? (added), first? (make it the design's own look) }
+- remove_look { id }
+- add_option / change_option { key, label, help?, default, choices? [{ value, label }], max?, lines? }: something asked when one is made, used in the design's text as {{params.<key>}} (marketing_edit with design). With choices it is asked as pictures, one per choice.
+- remove_option { key }
+- show_when { node, when }: a part shown only when a condition holds, such as params.offer == 'inspection'. Empty when: always.
+${CHANGE_KINDS}
+Make looks that really differ (dark or light, where the photo is, the headline's treatment) and keep each one's words inside the safe line.`, { design: { type: "string", description: "The design's id or name." }, changes: { type: "array", items: { type: "object" } }, preview: { type: "boolean" } }, ["design", "changes"], true, async (run, args) => {
+    const { designId, editing, definition } = await designForEditing(run, cleanText(args.design));
+    const wrong = changeDeclaration(definition, asArray(args.changes).map(asObject).slice(0, 40));
+    if (wrong) return toolError(`${wrong} Nothing was saved.`);
+    const checked = await checkLooks(run.orgId, definition, { pictures: true }), bad = checked.filter((entry) => entry.problems.length);
+    const shown = { ...declarationFor(definition), looks_drawn: checked.map((entry) => entry.name), model_images: checked.flatMap((entry) => entry.images || []).slice(0, 12) };
+    if (bad.length) return { saved: false, refused: "It would print badly, so nothing was saved.", problems: bad.map((entry) => ({ look: entry.name, problems: entry.problems })), ...shown };
+    if (args.preview === true) return { saved: false, preview: true, ...shown };
+    await saveTemplateDraft(auth(run), designId, definition, { expected_revision: editing.revision || undefined });
+    run.changeLog.push("Changed a marketing design's looks or options.");
+    return { ok: true, design: designId, published: false, next: "Say what changed and ask whether to publish it (document_template_publish). Pieces already made keep the version they were made from.", ...shown };
+  }),
+  tool("marketing_new_design", "Start a new kind of marketing (another size or product) from the design closest to it. It becomes a template in Marketing with the others, already fitted to its new size, and answers with a picture and its parts (ids and words). Then one marketing_edit with design: every word and every part changed at once, and it answers with the picture. Its own options and looks: marketing_design_change. Fix what is off the same way, then say what it is and ask whether to publish it (document_template_publish).", { from: { type: "string", description: "The design to start from." }, name: { type: "string" }, product: { type: "string", description: "What it is, in a word or two: Banner, Truck magnet." }, width_in: { type: "number" }, height_in: { type: "number" }, made_from: { type: "string", enum: [...MADE_FROM], description: "What one is filled in from. user: it carries somebody on the team (an estimator's name and number, a card for a person), and each one made asks who. project: it is about one job. company: neither." } }, ["from", "name", "product"], true, async (run, args) => {
     const source = await designArg(run, cleanText(args.from)), definition = FMDocModel.deepClone((await readDesign(run.orgId, source.id)).definition) as JsonObject;
     const settings = asObject(definition.settings), before = FMDocModel.paperDimensions(definition), inch = (value: unknown, fallback: number) => { const size = Number(value); return Number.isFinite(size) && size > 0 ? Math.min(60, Math.max(1, size)) * 72 : fallback; };
     const w_pt = inch(args.width_in, before.w_pt), h_pt = inch(args.height_in, before.h_pt), resized = w_pt !== before.w_pt || h_pt !== before.h_pt, made_from = MADE_FROM.find((from) => from === args.made_from) || source.made_from;
     if (resized) refit(definition, before, { w_pt, h_pt });
     definition.settings = { ...settings, paper: { size: { w_pt, h_pt } }, ...(resized ? { print: { ...asObject(settings.print), keep_clear: [] } } : {}) };
     const said = (points: number) => `${Math.round(points / 0.72) / 100}`;
-    definition.metadata = { ...asObject(definition.metadata), document_type: "marketing", marketing: { ...asObject(asObject(definition.metadata).marketing), made_from, product: cleanText(args.product).slice(0, 60), ...(resized ? { size: `${said(w_pt)} x ${said(h_pt)} in` } : {}) } };
+    // Its looks are its own: the source's were drawn for the source's paper. It starts with one, and gets more with marketing_design_change.
+    const { variants: _looks, order: _order, ...kept } = asObject(asObject(definition.metadata).marketing);
+    definition.metadata = { ...asObject(definition.metadata), document_type: "marketing", marketing: { ...kept, made_from, product: cleanText(args.product).slice(0, 60), ...(resized ? { size: `${said(w_pt)} x ${said(h_pt)} in` } : {}) } };
     const params = { ...asObject(definition.params) };
     if (made_from === "project") params.area ??= { type: "string", label: "Neighborhood or city" };
     if (made_from === "user") for (const [key, type, label] of [["person_name", "string", "Name"], ["person_title", "string", "Job title"], ["person_phone", "phone", "Phone"], ["person_email", "email", "Email"]] as const) params[key] ??= { type, label };
@@ -283,4 +400,5 @@ It is printed and handed to strangers: no customer name, street address, price o
 
 export const marketingInstructions = `## Marketing
 Postcards, flyers, door hangers, business cards, yard signs and the like: marketing_list shows the designs and what is made. "Make a door hanger for the Lincoln Ave job": find the job (marketing_jobs), then marketing_make. "Business cards for the sales team": marketing_make with people. When more than one job fits, ask only which one; permission is asked later, by the tool. Say what you made in a sentence, link it (open) and offer the print file (marketing_print). They are public: never the customer's name, street, price or notes, only the neighborhood or city, and no claim the company has not entered.
+A design's looks (styles) and the things it asks are its own: marketing_design shows them, marketing_design_change adds, changes or removes them, and a new kind of piece gets its own the same way. There are no document themes in marketing.
 Photos of a real home need the person's word first: when a tool answers needs_permission, ask them its one question and stop. photo_permission is a quote of their answer, never your own words. Asking for the piece is not permission.`;
