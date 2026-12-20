@@ -165,7 +165,7 @@ export async function act(page: Page, step: Step): Promise<string> {
         for (let press = 0; press < 6 && await ask<string>(page, "doc") !== was; press++) { await page.evaluate(() => (window as any).handle.editor.undo()); await settled(page); }
         if (await ask<string>(page, "doc") !== was) wrong.push(`undo after ${kind} (${c}) on ${at.expr} did not put everything back`);
         await check("after undo"); await page.evaluate(() => (window as any).handle.editor.redo());
-      } else if (kind !== "nearly" && kind !== "more") wrong.push(`${kind} (${c}) on ${at.expr} changed nothing`);
+      } else if (kind !== "nearly" && kind !== "more" && !(kind === "copy" && c >= 0.5 /* cut and put straight back */)) wrong.push(`${kind} (${c}) on ${at.expr} changed nothing`);
     }
   }
   if (step.op === "also") { const at = await ask<any>(page, "point", a, "items", b, c); if (at?.over) { await page.keyboard.down("Shift"); await page.mouse.click(at.x, at.y); await page.keyboard.up("Shift"); } }
