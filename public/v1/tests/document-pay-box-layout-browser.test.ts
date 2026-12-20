@@ -54,3 +54,71 @@ for (const where of ["after", "under"] as const) test(`nothing in the payment bo
     }
   });
 });
+
+/** As on BBB Roofing 2's draft: Financing set behind the text, put over the payment box. */
+async function behindTheText() {
+  const definition: any = await libraryTemplate("tpl_instant_roofing_detailed");
+  definition.pages[0].children.unshift({ id: "nd_fin", type: "widget", name: "Financing", anchor: "page", frame: { x: 362, y: 527.91, w: 202, h: 216.09, z: 0, layout: "absolute", rotation: 0 }, props: { widget: "doc.financing@1", config: { offer: "" }, near: { id: ROW, part: 0, dy: 21.91 }, object_layout: "behind" }, children: [] });
+  return definition;
+}
+const saved = (page: Page) => page.evaluate(() => JSON.stringify((window as any).handle.editor.getDocument()));
+const where = (page: Page) => page.evaluate(() => { const M = (window as any).FMDocModel, d = (window as any).handle.editor.getDocument(), at = M.findNode(d, "nd_fin"), parent = at.parent; return { anchor: at.node.anchor, layout: at.node.props.object_layout, near: at.node.props.near || null, parent: parent ? parent.id : null, siblings: parent ? parent.children.map((node: any) => node.id) : [], grand: parent ? M.findNode(d, parent.id)?.parent?.id : null }; });
+async function carry(page: Page, to: { x: number; y: number }, alt = false) {
+  const fin = page.locator('.fmde-stage [data-node-id="nd_fin"]').first(), box = (await fin.boundingBox())!, from = { x: box.x + 20, y: box.y + box.height - 20 };
+  await page.mouse.move(from.x, from.y); await page.mouse.down();
+  if (alt) await page.keyboard.down("Alt");
+  for (let i = 1; i <= 10; i++) { await page.mouse.move(from.x + (to.x - from.x) * i / 10, from.y + (to.y - from.y) * i / 10); await page.waitForTimeout(30); }
+  const line = await page.locator(".fmde-stage .fmde-doc-guide-drop").count();
+  await page.mouse.up(); if (alt) await page.keyboard.up("Alt"); await settled(page);
+  return line;
+}
+
+test("set behind the text, it is drawn under the words in every mode", async () => {
+  await open(await behindTheText(), async (page) => {
+    await teach(page);
+    for (const mode of ["doc", "visual", "preview"]) {
+      await page.evaluate((mode) => (window as any).handle.editor.setMode(mode), mode); await settled(page);
+      await page.locator(`.fmde-stage [data-node-id="${PAY}"]`).first().scrollIntoViewIfNeeded();
+      const order = await page.evaluate(() => {
+        const found: string[] = [];
+        for (const words of document.querySelectorAll(".fmde-stage .fmdoc-pay-now-amount, .fmde-stage .fmdoc-pay-now-note")) {
+          const range = document.createRange(); range.selectNodeContents(words);
+          for (const rect of range.getClientRects()) for (const f of [0.2, 0.5, 0.8]) {
+            const stack = document.elementsFromPoint(rect.left + rect.width * f, rect.top + rect.height / 2).filter((element) => !element.closest(".fmde-overlay"));
+            const fin = stack.findIndex((element) => element.closest('[data-node-id="nd_fin"]')), text = stack.findIndex((element) => element === words || words.contains(element));
+            if (fin !== -1 && (text === -1 || fin < text)) found.push(`${words.className} at ${f}`);
+          }
+        }
+        return found;
+      });
+      assert.deepEqual(order, [], `${mode}: what is behind the text is drawn under it`);
+    }
+  });
+});
+
+test("an item set behind the text, dragged onto the payment column, goes into the text there in one step; Alt keeps it floating", async () => {
+  await open(await behindTheText(), async (page, shot) => {
+    await teach(page);
+    await page.evaluate(() => (window as any).handle.editor.zoom(0.67)); await settled(page);
+    const before = await saved(page), pay = page.locator(`.fmde-stage [data-node-id="${PAY}"]`).first(); await pay.scrollIntoViewIfNeeded();
+    let box = (await pay.boundingBox())!;
+    // Under the payment box, in its column: stacked under it, a line showing where.
+    assert.equal(await carry(page, { x: box.x + box.width / 2, y: box.y + box.height + 8 }), 1, "a line shows where it goes");
+    let now = await where(page);
+    assert.deepEqual([now.anchor, now.layout, now.near], ["flow", "flow", null]);
+    assert.equal(now.grand, ROW, "in a column of the row"); assert.deepEqual(now.siblings, [PAY, "nd_fin"], "under the payment box");
+    assert.deepEqual(await overlaps(page), [], "nothing over the payment box any more");
+    await shot("financing-into-column");
+    await page.evaluate(() => (window as any).handle.editor.undo()); await settled(page);
+    assert.equal(await saved(page), before, "one step");
+    // Under the row, beside nothing: right after the row in the text.
+    const row = (await page.locator(`.fmde-stage [data-node-id="${ROW}"]`).first().boundingBox())!;
+    await carry(page, { x: row.x - 8, y: row.y + row.height + 10 });
+    now = await where(page); assert.equal(now.siblings[now.siblings.indexOf(ROW) + 1], "nd_fin", "after the row"); assert.equal(now.anchor, "flow");
+    await page.evaluate(() => (window as any).handle.editor.undo()); await settled(page); assert.equal(await saved(page), before);
+    // Alt: it stays where it is put, behind the text.
+    box = (await pay.boundingBox())!;
+    assert.equal(await carry(page, { x: box.x + box.width / 2, y: box.y + box.height + 8 }, true), 0, "no line with Alt");
+    now = await where(page); assert.deepEqual([now.anchor, now.layout], ["page", "behind"]);
+  });
+});

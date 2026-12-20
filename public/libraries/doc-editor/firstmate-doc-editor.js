@@ -4528,6 +4528,71 @@
       return commands;
     }
 
+    /** Where in the text an item set in front of or behind it goes when it is dragged there (Doc): stacked in a column
+     *  of a row when the hand is over that column, else right after what in the text the hand is beside or just under.
+     *  Null when the hand is anywhere else: it stays where it is put, in front or behind. */
+    function intoTextAt(pageEl, hand, id) {
+      const within = function (rect, pad) { return hand.y >= rect.top && hand.y <= rect.bottom + pad; }, PAD = 28;
+      const pieces = flowPieces(pageEl, id).filter(function (piece) { return piece.getAttribute("data-node-type") !== "text"; });
+      for (const piece of pieces) {
+        const info = state.nodeIndex.get(plainId(piece)), flow = info && info.node.props && info.node.props.flow, rowRect = piece.getBoundingClientRect();
+        if (!flow || flow.direction !== "row" || !within(rowRect, PAD)) continue;
+        for (const column of Array.prototype.slice.call(piece.querySelectorAll("[data-node-id]"))) {
+          if (column.parentElement.closest("[data-node-id]") !== piece || plainId(column) === id) continue;
+          const rect = column.getBoundingClientRect();
+          if (hand.x < rect.left || hand.x > rect.right) continue;
+          const child = state.nodeIndex.get(plainId(column));
+          if (!child) continue;
+          // In a column that is already a stack, beside the piece of it the hand is at.
+          const stack = child.node.type === "frame" && child.node.props && child.node.props.flow && child.node.props.flow.direction === "column" && (child.node.children || []).length;
+          if (stack) {
+            const parts = Array.prototype.slice.call(column.querySelectorAll("[data-node-id]")).filter(function (part) { return part.parentElement.closest("[data-node-id]") === column && plainId(part) !== id; });
+            let at = parts.length, line = rect.bottom;
+            for (let i = 0; i < parts.length; i += 1) { const r = parts[i].getBoundingClientRect(); if (hand.y < (r.top + r.bottom) / 2) { at = i; line = r.top; break; } line = r.bottom; }
+            const target = parts[Math.min(at, parts.length - 1)], index = target ? state.nodeIndex.get(plainId(target)).index + (at >= parts.length ? 1 : 0) : 0;
+            return { stack: child.node.id, index: index, y: line, left: rect.left, width: rect.width };
+          }
+          const above = hand.y < (rect.top + rect.bottom) / 2 && hand.y <= rect.bottom;
+          return { wrap: child.node.id, above: above, y: above ? rect.top : rect.bottom, left: rect.left, width: rect.width };
+        }
+      }
+      for (const piece of pieces) {
+        const rect = piece.getBoundingClientRect();
+        if (!within(rect, PAD)) continue;
+        const info = state.nodeIndex.get(plainId(piece)), box = piece.parentElement.getBoundingClientRect();
+        return { after: info.node.id, y: rect.bottom, left: box.left, width: box.width };
+      }
+      return null;
+    }
+    /** The commands that put an item set in front of or behind the text into it at such a place: one step. */
+    function intoTextCommands(id, place, box, pageEl) {
+      const info = state.nodeIndex.get(id), node = info.node, k = pageScale(pageEl).k, commands = [];
+      const w = roundPt((box.right - box.left) / k), frame = Object.assign({}, node.frame, { x: 0, y: 0, z: 0, w: w, h: node.type === "text" && node.frame.h === "auto" ? "auto" : roundPt((box.bottom - box.top) / k) });
+      if (node.type !== "frame") frame.layout = "flow";
+      if (node.type === "widget" || (node.props && node.props.object_layout)) commands.push({ type: "node.set", node_id: id, prop: "props.object_layout", value: "flow" });
+      if (node.props && node.props.near) commands.push({ type: "node.set", node_id: id, prop: "props.near", value: null });
+      if (place.after) {
+        const target = state.nodeIndex.get(place.after);
+        commands.push({ type: "node.move", node_id: id, parent_id: target.parentId, index: target.index + 1 });
+      } else if (place.stack) {
+        commands.push({ type: "node.move", node_id: id, parent_id: place.stack, index: place.index });
+      } else {
+        // A column of a row that holds one thing becomes a stack of the two, as wide as the wider.
+        const target = state.nodeIndex.get(place.wrap), tw = num(target.node.frame && target.node.frame.w, 0);
+        const column = M.createNode("frame", { name: "", anchor: "flow", frame: { x: 0, y: 0, w: tw > 0 ? Math.max(tw, w) : 0, h: "auto", z: 0, layout: "flow", grow: target.node.frame && target.node.frame.grow || undefined }, props: { flow: { direction: "column", gap: 10, padding: [0, 0, 0, 0], align: "stretch", wrap: false }, overflow: "visible", clip: false, background: null } });
+        column.children = [];
+        if (!column.frame.grow) delete column.frame.grow;
+        commands.push({ type: "node.insert", node: column, parent_id: target.parentId, index: target.index });
+        commands.push({ type: "node.move", node_id: target.node.id, parent_id: column.id, index: 0 });
+        if (target.node.frame && target.node.frame.grow) commands.push({ type: "node.set", node_id: target.node.id, prop: "frame.grow", value: 0 });
+        commands.push({ type: "node.move", node_id: id, parent_id: column.id, index: place.above ? 0 : 1 });
+      }
+      commands.push({ type: "node.set_anchor", node_id: id, anchor: "flow" });
+      if (node.type === "widget") commands.push({ type: "node.set", node_id: id, prop: "props.config._fm_flow_resize_offset_x", value: 0 }, { type: "node.set", node_id: id, prop: "props.config._fm_flow_resize_offset_y", value: 0 });
+      commands.push({ type: "node.set", node_id: id, prop: "frame", value: frame });
+      return commands;
+    }
+
     /** Dragging, in Doc and in Visual. */
     function dragItems(ids, hitId, downEvent) {
       const visual = state.mode === "visual", start = { x: downEvent.clientX, y: downEvent.clientY };
@@ -4577,7 +4642,14 @@
           if (kept.top !== snapped.top) snap.hLine = null;
           const dx = snap.dx + kept.left - snapped.left, dy = snap.dy + kept.top - snapped.top;
           last = { page: pageElId(pageEl), scroll: scroll, places: movers.map(function (mover, index) { return { id: mover.id, box: keptOn(shifted(boxes[index], dx, dy), pageEl, [mover.node], mover.at.rotation) }; }) };
-          showDocWidgetGuides(lines, snap);
+          // In Doc, carried over a column of a row, or beside or just under something in the text: it goes into the text
+          // there, where the line shows. Alt keeps it where it is put, in front or behind.
+          last.into = !visual && movers.length === 1 && !hand.altKey ? intoTextAt(pageEl, hand, movers[0].id) : null;
+          if (last.into) {
+            clearDocWidgetGuides();
+            const stage = stageAt();
+            dom.stage.appendChild(el("div", { class: "fmde-doc-guide fmde-doc-guide-h fmde-doc-guide-drop", style: { left: (last.into.left - stage.x) + "px", top: (last.into.y - stage.y) + "px", width: last.into.width + "px" } }));
+          } else showDocWidgetGuides(lines, snap);
           show();
         },
         end: function (dropped, carried) {
@@ -4591,6 +4663,13 @@
           settleAfter(held, null);
           const pageEl = dropped && last && pageNow();
           if (!pageEl) { renderCanvas(); return; }
+          if (last.into) {
+            const place = last.places[0], element = renderedNodeElement(place.id);
+            clearDocWidgetGuides();
+            if (element) element.classList.remove("fmde-doc-object-dragging");
+            finishGesture(element ? intoTextCommands(place.id, last.into, drawnBox(element, state.nodeIndex.get(place.id).node), pageEl) : [], "into-text");
+            return;
+          }
           // What is stored is where it is drawn now, whatever was scrolled meanwhile.
           finishGesture([].concat.apply([], last.places.map(function (place) {
             const element = renderedNodeElement(place.id);
