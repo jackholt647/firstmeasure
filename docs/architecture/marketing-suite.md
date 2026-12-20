@@ -11,6 +11,7 @@ versions and thumbnails. It adds three things to the definition:
 - `settings.paper.size` is the finished (trim) size.
 - `settings.print` is `{ bleed_pt, safe_pt, min_dpi, keep_clear }`. `keep_clear` lists areas that stay empty (a door
   hanger's hole, a postcard's address). The editor draws the trim, safe and keep-clear lines; nothing printed has them.
+  A design started on other paper (`marketing_new_design`) is fitted to it by `refit.ts`: same layout, same bleed.
 - `metadata.marketing` is `{ made_from: "company" | "project" | "user", product, size }`.
 
 A photo a design asks for is a param of type `media` with a `photo_role` and a library photo (`asset:<sha256>`) as its

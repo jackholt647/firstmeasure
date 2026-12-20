@@ -67,6 +67,17 @@ test("the values offered while a design is edited are the company's and the desi
   assert.doesNotMatch(exprs, /customer|project|doc\./);
 });
 
+test("a design put on other paper keeps its layout, its bleed and what is square", async () => {
+  const { refit } = await import("../documents/marketing/refit.js"), box = (x: number, y: number, w: number, h: number, props = {}) => ({ type: "shape", frame: { x, y, w, h }, props });
+  const doc: any = { pages: [{ children: [box(-9, -9, 306, 666), box(20, 324, 248, 58, { blocks: [{ runs: [{ text: "Hi", size_pt: 20 }] }] }), box(100, 500, 60, 60)] }] };
+  refit(doc, { w_pt: 288, h_pt: 648 }, { w_pt: 576, h_pt: 648 });
+  const [back, words, code] = doc.pages[0].children;
+  assert.deepEqual(back.frame, { x: -9, y: -9, w: 594, h: 666 });
+  assert.deepEqual(words.frame, { x: 40, y: 324, w: 496, h: 58 });
+  assert.equal(words.props.blocks[0].runs[0].size_pt, 20);
+  assert.deepEqual(code.frame, { x: 230, y: 500, w: 60, h: 60 });
+});
+
 test("photos: the best are chosen, a satellite image never, and one photo is not a before and an after", async () => {
   const id = await template("Before and after", design("project", [photoNode("before", 20), photoNode("after", 110)], PHOTOS));
   const many = await pieces.previewDesign(ctx, id, { project_id: "job_many" });
@@ -142,6 +153,8 @@ test("the assistant cannot give the homeowner's permission itself", async () => 
   assert.equal(asks.needs_permission, true);
   assert.equal(asks.saved, false);
   assert.equal(asks.model_images.length, 2, "it sees the photos it asks about");
+  const printed = process.env.CHROME_PATH ? await call("marketing_print", { piece: (await pieces.createPiece(ctx, id, { project_id: "job_none" } as any)).id, format: "trim" }, "") : null;
+  if (printed) assert.match(printed.pdf_link, /^\/v1\/documents\/organizations\/[^/]+\/marketing\/pieces\/[^/]+\/pdf\?format=trim$/, "the address the route is at (src/app.ts)");
   const jobs = await call("marketing_jobs", { search: "the Lincoln Avenue job" }, "");
   assert.equal(jobs.jobs[0].project_id, "job_many");
   assert.equal(jobs.jobs[0].city_shown, "Springfield");

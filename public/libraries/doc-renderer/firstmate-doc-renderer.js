@@ -3761,10 +3761,11 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
         const box = h("div", "fmdoc-print-clear");
         box.style.left = pt(zone.x); box.style.top = pt(zone.y); box.style.width = pt(zone.w); box.style.height = pt(zone.h);
         if (zone.shape === "circle") box.style.borderRadius = "50%";
-        if (zone.label) box.appendChild(h("span", "", cleanText(zone.label)));
+        if (zone.label) { const words = h("span"); words.textContent = cleanText(zone.label); box.appendChild(words); }
         layer.appendChild(box);
       }
       pageEl.appendChild(layer);
+      pageEl.style.setProperty("overflow", "clip", "important"); // what runs past the edge for the printer is cut off here too
     });
   }
 

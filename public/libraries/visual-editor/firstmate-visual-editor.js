@@ -4859,10 +4859,16 @@
       if (!global.FMDocRenderer?.render) return;
       requestAnimationFrame(() => {
         if (destroyed) return;
+        // A template with sample values in it is pictured with them too, never with its fields' names.
+        let filled = null;
+        if (contentKind === 'document' && opts.samplePreviews && editorHandle) {
+          try { filled = opts.samplePreviews.finished(editorHandle.getDocument()); } catch (e) { /* as it is written */ }
+        }
         strip.querySelectorAll('[data-ch-page-thumb]').forEach((thumbStage) => {
           const page = pages.find((p) => cleanText(p.id) === thumbStage.dataset.chPageThumb);
           const definition = objectValue(objectValue(page).definition);
           if (!isViewDefinition(definition)) return;
+          const shown = filled && arrayValue(filled.document?.pages).find((entry) => cleanText(entry?.id) === thumbStage.dataset.chPageThumb);
           // Two strip renders in one frame both land here; the stage is drawn once.
           if (thumbStage.childElementCount) return;
           const width = thumbStage.clientWidth || 100;
@@ -4875,10 +4881,10 @@
           const scale = Math.min(1, fitW, fitH);
           try {
             state.chromePageThumbHandles.push(global.FMDocRenderer.render(thumbStage, {
-              document: clone(definition),
+              document: shown ? { ...clone(filled.document), pages: [clone(shown)] } : clone(definition),
               theme: themeForDefinition(definition),
               mode: 'static',
-              widgetData: {},
+              widgetData: shown ? objectValue(filled.widgetData) : {},
               widgetContext: { preview: true },
               themeContext: thumbTheme(),
               mediaUrl,

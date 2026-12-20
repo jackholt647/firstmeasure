@@ -4868,6 +4868,12 @@
         const availH = Math.max(120, dom.canvas.clientHeight - pad);
         return Math.min(1, wZoom, availH / (paper.h_pt * PX_PER_PT));
       }
+      // A business card or a postcard is drawn larger than life, as far as both its sides still show.
+      const print = state.doc && state.doc.settings && state.doc.settings.print;
+      if (openShell && print && paper.h_pt < 400) {
+        const sides = Math.min(2, (state.doc.pages || []).length || 1);
+        return Math.min(wZoom, Math.max(1, Math.min(2.5, (dom.canvas.clientHeight - pad - 24 * sides) / (paper.h_pt * PX_PER_PT * sides))));
+      }
       return Math.min(1, wZoom);
     }
 
