@@ -1136,7 +1136,7 @@
       const odd = status && status !== 'active' ? { draft: themeText('card_status_draft', 'Draft'), archived: themeText('list_archived', 'Archived') }[status] || status : unpublished;
       if (kind === 'theme') {
         const colors = objectValue(objectValue((edited ? draft : objectValue(row.definition)).tokens).colors);
-        return details([odd || updated], `<span class="fmdx-theme-dots">${['primary', 'accent', 'text'].map((key) => `<i style="background:${esc(tokenColor(colors[key], key === 'text' ? '#111827' : studioBrandColor(key === 'accent' ? 'secondary' : 'primary')))}"></i>`).join('')}</span>`);
+        return details([odd], `<span class="fmdx-theme-dots">${['primary', 'accent', 'text'].map((key) => `<i style="background:${esc(tokenColor(colors[key], key === 'text' ? '#111827' : studioBrandColor(key === 'accent' ? 'secondary' : 'primary')))}"></i>`).join('')}</span>`);
       }
       const star = themeText('card_default', 'Default for its type');
       return details([typeOfRow(kind, row).label, odd], kind === 'template' && objectValue(row.metadata).default_for_type === true ? `<i class="fas fa-star" role="img" aria-label="${esc(star)}" title="${esc(star)}"></i>` : '');
