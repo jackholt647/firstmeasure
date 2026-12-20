@@ -127,7 +127,7 @@ function drawPages(stage, drawn) {
   const pages = arr(drawn?.document?.pages), M = window.FMDocModel, paper = M.paperDimensions(drawn.document), narrow = window.matchMedia('(max-width:900px)').matches;
   const px = 96 / 72, many = Math.max(1, pages.length), wide = stage.clientWidth - (narrow ? 32 : 56), tall = stage.clientHeight - (narrow ? 32 : 56);
   const side = paper.h_pt > paper.w_pt * 1.2 && !narrow, gap = 22 * (many - 1);
-  const scale = Math.min(narrow ? Infinity : (side ? (wide - gap) / many : wide) / (paper.w_pt * px), (side || narrow ? tall : (tall - gap) / many) / (paper.h_pt * px), 1.9);
+  const scale = Math.min((side ? (wide - gap) / many : narrow && many > 1 ? wide * 0.92 : wide) / (paper.w_pt * px), (side || narrow ? tall : (tall - gap) / many) / (paper.h_pt * px), 1.9);
   stage.style.flexDirection = side ? 'row' : '';
   stage.style.alignItems = 'center';
   const sheets = pages.map((page) => {

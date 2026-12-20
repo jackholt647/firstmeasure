@@ -11,6 +11,7 @@ import { forbidden } from "../../platform/errors.js";
 import { DOCUMENT_CAPABILITIES } from "../capability_policy.js";
 import { applyLayoutChanges, drawDocumentPages, find, LAYOUT_OPS, layoutChanges, outline, paragraphBlocks, photoPicture, replaceInBlocks, stylesInUse } from "../editing-assistant.js";
 import { FMDocModel } from "../schemas.js";
+import { readTemplateForEditing, saveTemplateDraft } from "../template-drafts.js";
 import { createDocumentTemplate, listDocumentThemes, MARKETING_FOLDER_ID, patchDocumentFolderItem } from "../storage.js";
 import { changePiece, checkPiece, createPiece, findJobs, findPeople, listDesigns, listPieces, MAX_PEOPLE, PERMISSION_WORDS, pieceDetail, pieceOf, previewDesign, printPiece, readDesign, readPiece, subjectsOf, type Asked, type PhotoPermission } from "./pieces.js";
 import { PRINT_FORMATS, type PrintFormat } from "./print.js";
@@ -124,6 +125,32 @@ async function showPiece(run: AgentRun, id: string, pages: number[] = []) {
     ...(drawn.layoutProblems?.length ? { to_fix: drawn.layoutProblems } : {}), model_images: drawn.images.map((entry) => entry.image) };
 }
 
+/** Words changed in place. A whole new text keeps the look each of its lines had, so a heading over a smaller line stays one. */
+function editText(definition: JsonObject, edits: JsonObject[]): string | null {
+  for (const edit of edits) {
+    const id = cleanText(edit.node_id), node = find(definition, id)?.node;
+    if (!node || cleanText(node.type) !== "text") return `${id} is not text here. Nothing was saved.`;
+    const props = asObject(node.props), current = asArray(props.blocks).map(asObject);
+    if (cleanText(edit.find)) {
+      const replaced = replaceInBlocks(current, String(edit.find), String(edit.replace ?? ""));
+      if (!replaced.count) return `"${cleanText(edit.find)}" is not in ${id} as written: use text. Nothing was saved.`;
+      node.props = { ...props, blocks: replaced.blocks };
+    } else {
+      node.props = { ...props, blocks: paragraphBlocks(String(edit.text ?? ""), node).map((block, index) => {
+        const like = current[Math.min(index, current.length - 1)], { text: _text, bind: _bind, ...look } = asObject(asArray(like?.runs)[0]), align = cleanText(like?.align);
+        return { ...block, ...(align ? { align } : {}), runs: block.runs.map((entry) => ({ ...look, ...entry })) };
+      }) };
+    }
+  }
+  return null;
+}
+/** A design as it is being edited, drawn with the company in it and somebody made up. */
+async function drawDesign(run: AgentRun, definition: JsonObject, name: string) {
+  const { input, paper } = await marketingPagesInput(run.orgId, definition, { subject: sampleSubject(definition) });
+  const drawn = await drawDocumentPages(input, paper as Parameters<typeof drawDocumentPages>[1], name, { pages: [1, 2] });
+  return { ...(drawn.layoutProblems?.length ? { to_fix: drawn.layoutProblems } : {}), model_images: drawn.images.map((entry) => entry.image) };
+}
+
 function tool(name: string, description: string, properties: JsonObject, required: string[], write: boolean, execute: AgentTool["execute"]): AgentTool {
   return {
     name, description, parameters: { type: "object", properties, required, additionalProperties: false }, permission: PERMISSION,
@@ -194,24 +221,23 @@ export const marketingTools: AgentTool[] = [
     run.changeLog.push("Changed a marketing piece.");
     return { ok: true, ...await showPiece(run, id) };
   }),
-  tool("marketing_edit", `Change a piece's words or layout (ids from marketing_view). text: edits that find and replace, or give a node's whole new text. layout: changes applied in order:
+  tool("marketing_edit", `Change the words and layout of a piece (ids from marketing_view) or of a design (its template id and the part ids marketing_new_design gave), all in one call; it answers with the picture. text: edits that find and replace, or give a node's whole new text. layout: changes applied in order:
 ${LAYOUT_OPS}
-It is printed and handed to strangers: no customer name, street address, price or job note, and no claim the company has not entered (reviews, ratings, years, licenses, warranties, discounts). Keep words inside the safe line and out of the hole, stamp and address areas.`, { piece: pieceProp,
-    text: { type: "array", items: { type: "object", properties: { node_id: { type: "string" }, find: { type: "string" }, replace: { type: "string" }, text: { type: "string" } }, required: ["node_id"], additionalProperties: false } }, layout: layoutChanges }, ["piece"], true, async (run, args) => {
-    const id = await pieceArg(run, cleanText(args.piece)), { item, definition: stored } = await readPiece(run.orgId, id), definition = FMDocModel.deepClone(stored) as JsonObject;
-    for (const edit of asArray(args.text).map(asObject).slice(0, 40)) {
-      const node = find(definition, cleanText(edit.node_id))?.node;
-      if (!node || cleanText(node.type) !== "text") return toolError(`${cleanText(edit.node_id)} is not text on this piece. Nothing was saved.`);
-      const props = asObject(node.props), current = asArray(props.blocks).map(asObject);
-      if (cleanText(edit.find)) {
-        const replaced = replaceInBlocks(current, String(edit.find), String(edit.replace ?? ""));
-        if (!replaced.count) return toolError(`"${cleanText(edit.find)}" is not in ${cleanText(edit.node_id)} as written: use text. Nothing was saved.`);
-        node.props = { ...props, blocks: replaced.blocks };
-      } else {
-        const { text: _text, bind: _bind, ...look } = asObject(asArray(current[0]?.runs)[0]), align = cleanText(current[0]?.align);
-        node.props = { ...props, blocks: paragraphBlocks(String(edit.text ?? ""), node).map((block) => ({ ...block, ...(align ? { align } : {}), runs: block.runs.map((entry) => ({ ...look, ...entry })) })) };
-      }
+It is printed and handed to strangers: no customer name, street address, price or job note, and no claim the company has not entered (reviews, ratings, years, licenses, warranties, discounts). Keep words inside the safe line and out of the hole, stamp and address areas. In a design, text may hold fields: {{org.name}}, {{org.phone | phone}}, {{org.website}}, {{params.area}}, {{params.person_name}}, {{params.person_title}}, {{params.person_phone | phone}}, {{params.person_email}}.`, { piece: pieceProp, design: { type: "string", description: "A design's template id, instead of piece. Saved as its draft." },
+    text: { type: "array", items: { type: "object", properties: { node_id: { type: "string" }, find: { type: "string" }, replace: { type: "string" }, text: { type: "string" } }, required: ["node_id"], additionalProperties: false } }, layout: layoutChanges }, [], true, async (run, args) => {
+    if (cleanText(args.design)) {
+      const designId = cleanText(args.design), editing = await readTemplateForEditing(run.orgId, designId), draft = FMDocModel.deepClone(editing.definition) as JsonObject;
+      if (cleanText(editing.template.document_type) !== "marketing") return toolError(`${designId} is not a marketing design.`);
+      const wrong = editText(draft, asArray(args.text).map(asObject).slice(0, 40));
+      if (wrong) return toolError(wrong);
+      const moves = asArray(args.layout).map(asObject).slice(0, 40), added = moves.length ? (await applyLayoutChanges(run.orgId, draft, moves)).created : [];
+      await saveTemplateDraft(auth(run), designId, draft, { expected_revision: editing.revision || undefined });
+      run.changeLog.push("Edited a marketing design.");
+      return { ok: true, design: designId, published: false, ...(added.length ? { new_ids: added } : {}), open: `/portal/?tab=documents_studio&studioSection=folder&studioFolder=${MARKETING_FOLDER_ID}`, ...await drawDesign(run, draft, cleanText(editing.template.name)) };
     }
+    const id = await pieceArg(run, cleanText(args.piece)), { item, definition: stored } = await readPiece(run.orgId, id), definition = FMDocModel.deepClone(stored) as JsonObject;
+    const problem = editText(definition, asArray(args.text).map(asObject).slice(0, 40));
+    if (problem) return toolError(problem);
     const changes = asArray(args.layout).map(asObject).slice(0, 40), created = changes.length ? (await applyLayoutChanges(run.orgId, definition, changes)).created : [];
     await patchDocumentFolderItem(run.orgId, id, { definition, expected_revision: Number(item.revision) || undefined }, auth(run));
     run.changeLog.push("Edited a marketing piece.");
@@ -224,7 +250,7 @@ It is printed and handed to strangers: no customer name, street address, price o
     const check = await checkPiece(run.orgId, id), file = await printPiece(run.orgId, id, format);
     return { ok: true, pdf_link: pdfAt(run.orgId, id, format), file_name: file.fileName, format, size: check.size, pages: check.pages, ...(check.people > 1 ? { people: check.people } : {}), ...(file.warnings.length ? { warnings: file.warnings.map((warning) => warning.text) } : {}), note: "Give the link as \"Download the PDF\"." };
   }),
-  tool("marketing_new_design", "Start a new kind of marketing (another size or product) from the design closest to it. It becomes a template in Marketing with the others, already fitted to its new size, and answers with a picture and its parts (ids and words). Then change all of its words in one document_template_edit_text and any parts in one document_template_layout, look once with document_template_view, fix what is off, and publish with document_template_publish when the person says so.", { from: { type: "string", description: "The design to start from." }, name: { type: "string" }, product: { type: "string", description: "What it is, in a word or two: Banner, Truck magnet." }, width_in: { type: "number" }, height_in: { type: "number" }, made_from: { type: "string", enum: [...MADE_FROM], description: "What one is filled in from. user: it carries somebody on the team (an estimator's name and number, a card for a person), and each one made asks who. project: it is about one job. company: neither." } }, ["from", "name", "product"], true, async (run, args) => {
+  tool("marketing_new_design", "Start a new kind of marketing (another size or product) from the design closest to it. It becomes a template in Marketing with the others, already fitted to its new size, and answers with a picture and its parts (ids and words). Then one marketing_edit with design: every word and every part changed at once, and it answers with the picture. Fix what is off the same way, then say what it is and ask whether to publish it (document_template_publish).", { from: { type: "string", description: "The design to start from." }, name: { type: "string" }, product: { type: "string", description: "What it is, in a word or two: Banner, Truck magnet." }, width_in: { type: "number" }, height_in: { type: "number" }, made_from: { type: "string", enum: [...MADE_FROM], description: "What one is filled in from. user: it carries somebody on the team (an estimator's name and number, a card for a person), and each one made asks who. project: it is about one job. company: neither." } }, ["from", "name", "product"], true, async (run, args) => {
     const source = await designArg(run, cleanText(args.from)), definition = FMDocModel.deepClone((await readDesign(run.orgId, source.id)).definition) as JsonObject;
     const settings = asObject(definition.settings), before = FMDocModel.paperDimensions(definition), inch = (value: unknown, fallback: number) => { const size = Number(value); return Number.isFinite(size) && size > 0 ? Math.min(60, Math.max(1, size)) * 72 : fallback; };
     const w_pt = inch(args.width_in, before.w_pt), h_pt = inch(args.height_in, before.h_pt), resized = w_pt !== before.w_pt || h_pt !== before.h_pt, made_from = MADE_FROM.find((from) => from === args.made_from) || source.made_from;
@@ -238,9 +264,8 @@ It is printed and handed to strangers: no customer name, street address, price o
     definition.params = params;
     const template = await createDocumentTemplate(run.orgId, { name: cleanText(args.name).slice(0, 200), document_type: "marketing", description: "", definition }, auth(run));
     run.changeLog.push(`Started a new marketing design, ${cleanText(args.name)}.`);
-    const { input, paper } = await marketingPagesInput(run.orgId, definition, { subject: sampleSubject(definition) }), drawn = await drawDocumentPages(input, paper as Parameters<typeof drawDocumentPages>[1], cleanText(args.name), { pages: [1, 2] });
-    return { ok: true, template_id: cleanText(template.id), size_pt: { w: w_pt, h: h_pt }, parts: outline(definition, definition), ...(made_from === "user" ? { person_fields: "params.person_name, params.person_title, params.person_phone and params.person_email are already here, filled in from each person's profile: put them in text with document_template_variable_insert. Do not add fields of your own for them." } : {}),
-      keep: `Background photos and color run 9 points past every edge; words stay ${Number(asObject(settings.print).safe_pt) || 9} points or more inside it.`, ...(drawn.layoutProblems?.length ? { to_fix: drawn.layoutProblems } : {}), model_images: drawn.images.map((entry) => entry.image) };
+    return { ok: true, template_id: cleanText(template.id), size_pt: { w: w_pt, h: h_pt }, parts: outline(definition, definition), ...(made_from === "user" ? { person_fields: "params.person_name, params.person_title, params.person_phone and params.person_email are already here, filled in from each person's profile. Write them in text as {{params.person_name}} and {{params.person_phone | phone}}; do not add fields of your own for them." } : {}),
+      keep: `Background photos and color run 9 points past every edge; words stay ${Number(asObject(settings.print).safe_pt) || 9} points or more inside it.`, ...await drawDesign(run, definition, cleanText(args.name)) };
   })
 ];
 
