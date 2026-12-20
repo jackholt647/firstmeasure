@@ -116,6 +116,7 @@ test("a block in the text follows the hand at every zoom, through scrolling, and
       await drag(page, from, 60, from.y > 450 ? -260 : 260, async () => { if (zoom === 0.71) await shot("drag-in-text"); }, wrong, 0.7);
       assert.deepEqual(wrong, [], String(zoom));
       const there = await order(); assert.ok(there.line?.length, "a line shows where it goes");
+      assert.deepEqual(await page.evaluate(() => [/^rgb\(/.test(getComputedStyle(document.querySelector(".fmde-lift-item")!).backgroundColor), document.querySelectorAll(".fmde-lift .fmde-doc-guide-drop").length]), [true, 1], "nothing is read through it, and the line is seen over it");
       await page.mouse.up(); await settled(page); const now = await order();
       assert.ok(there.line.includes(now.at), `${zoom}: the line showed ${there.line}, it is at ${now.at}`); assert.deepEqual(now.rest, there.rest); assert.deepEqual(await problems(page), []);
       if (await saved(page) !== before) { await page.evaluate(() => (window as any).handle.editor.undo()); await settled(page); assert.equal(await saved(page), before, "one step"); }

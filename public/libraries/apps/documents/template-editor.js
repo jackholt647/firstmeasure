@@ -469,6 +469,7 @@
   // ------------------------------------------------------------------ settings
   const REMOVE = () => (globalThis.PlatformLanguage?.htmlText("documents","m_f643f568915438","Remove") ?? "Remove");
   const DUE_OPTIONS = () => [
+    { value: 'on_receipt', label: lt('tray_pay_on_receipt', 'On receipt') },
     { value: 'on_signature', label: (globalThis.PlatformLanguage?.text("documents","m_59188fee8a4092","On signature") ?? "On signature") },
     { value: 'project_completion', label: (globalThis.PlatformLanguage?.text("documents","m_840d3d973229d1","On completion") ?? "On completion") },
     { value: 'on_invoice', label: (globalThis.PlatformLanguage?.text("documents","m_7e182460eb9a7a","When invoiced") ?? "When invoiced") },

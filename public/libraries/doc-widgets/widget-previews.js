@@ -256,7 +256,7 @@
   /** A template's own default payments with the sample job's total behind them. */
   function paymentRows(defaults, whole) {
     const TOTAL_NOW = Number(whole) || TOTAL;
-    const words = { on_signature: 'When you sign', project_completion: 'On completion', on_completion: 'On completion', on_invoice: 'When we send the invoice', on_date: 'On the date we agree' };
+    const words = { on_receipt: 'On receipt', on_signature: 'When you sign', project_completion: 'On completion', on_completion: 'On completion', on_invoice: 'When we send the invoice', on_date: 'On the date we agree' };
     let left = TOTAL_NOW;
     return defaults.map((row, at) => {
       const percent = Number(row.percent === undefined ? (Number(row.percent_bps) || 0) / 100 : row.percent) || 0;

@@ -4590,13 +4590,14 @@
       let spot = null, held = null;
       carry(downEvent, {
         move: function (hand) {
-          if (!held) held = lift([{ id: id, at: at }], downEvent);
+          if (!held) held = lift([{ id: id, at: at }], downEvent, true);
           itemBoxes(id, true).forEach(function (part) { part.elements.forEach(function (element) { element.classList.add("fmde-doc-object-source"); }); });
           const pageEl = pageAt(hand.x, hand.y);
           if (!pageEl) return;
           held.move(hand, pageScale(pageEl).k);
           spot = flowSpot(pageEl, hand.y, id) || pageElements().reduce(function (found, page) { return found || flowSpot(page, hand.y, id); }, null);
           clearDocWidgetGuides();
+          held.line(spot);
           if (!spot) return;
           const stage = stageAt();
           dom.stage.appendChild(el("div", { class: "fmde-doc-guide fmde-doc-guide-h fmde-doc-guide-drop", style: { left: (spot.left - stage.x) + "px", top: (spot.y - stage.y) + "px", width: spot.width + "px" } }));
@@ -4604,6 +4605,7 @@
         end: function (dropped, carried) {
           if (!carried || !held) return;
           const before = textPieces();
+          held.line(null);
           dom.stage.querySelectorAll(".fmde-doc-object-source").forEach(function (element) { element.classList.remove("fmde-doc-object-source"); });
           settleAfter(held, before);
           finishGesture(dropped && spot ? flowCommands(id, spot) : [], "widget-reorder");
@@ -5928,7 +5930,7 @@
      * The item in the hand: a picture of it above everything, as large as it is, with the point that was taken hold of
      * under the cursor at every zoom. The item itself stays in its page, out of sight, where letting go would put it.
      */
-    function lift(items, hand) {
+    function lift(items, hand, inText) {
       const view = el("div", { class: "fmde-lift", "aria-hidden": "true" });
       dom.root.appendChild(view);
       const bare = function (node) { for (const name of ["id", "data-node-id", "data-block-id", "data-page-id", "data-page-region", "data-chain", "data-fmdoc-paginate", "contenteditable", "tabindex"]) node.removeAttribute(name); return node; };
@@ -5941,6 +5943,11 @@
         Object.assign(copy.style, { position: "absolute", left: "0", top: "0", margin: "0", boxSizing: "border-box", width: (item.at.box.right - item.at.box.left) / k + "pt", height: (item.at.box.bottom - item.at.box.top) / k + "pt", visibility: "visible", opacity: "1" });
         copy.classList.remove("fmde-doc-object-source", "fmde-doc-object-dragging");
         copy.classList.add("fmde-lift-item");
+        // Over the text it goes between, a piece of the page goes with it: its words are not read through others.
+        if (inText) {
+          const clear = /^(transparent|rgba\(.*, 0\))$/, paper = root.getComputedStyle(item.at.pageEl).backgroundColor;
+          if (clear.test(root.getComputedStyle(source).backgroundColor)) copy.style.backgroundColor = clear.test(paper) ? "#fff" : paper;
+        }
         // What it is drawn in goes with it, empty, so that its fonts and colors do.
         let shown = copy;
         for (let around = source.parentElement; around && around !== dom.stage; around = around.parentElement) { const shell = bare(around.cloneNode(false)); shell.classList.remove("fmdoc-page"); shell.classList.add("fmde-lift-shell"); shell.appendChild(shown); shown = shell; }
@@ -5959,6 +5966,12 @@
             item.box = this.boxAt(item, at, k);
             item.layer.style.transform = "translate(" + (item.box.left - canvas.left) + "px," + (item.box.top - canvas.top) + "px) scale(" + k / PX_PER_PT + ")";
           }
+        },
+        /** Where it would go, seen over it too. */
+        line: function (spot) {
+          view.querySelectorAll(".fmde-doc-guide").forEach(function (old) { old.remove(); });
+          const canvas = dom.canvas.getBoundingClientRect();
+          if (spot) view.appendChild(el("div", { class: "fmde-doc-guide fmde-doc-guide-h fmde-doc-guide-drop", style: { left: (spot.left - canvas.left) + "px", top: (spot.y - canvas.top) + "px", width: spot.width + "px" } }));
         },
         remove: function () { view.remove(); }
       };
