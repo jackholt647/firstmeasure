@@ -172,11 +172,13 @@ const typeCode = between('  const TYPE_META = {', '  function openModal(');
 const menuEnd = '    return { el: menu, close };\n  }';
 const modalCode = documentsSource.slice(documentsSource.indexOf('  function openModal('), documentsSource.indexOf(menuEnd) + menuEnd.length);
 const createCode = between('    async function openCreateModal(', '    function setEditorFocus(');
+const documentsApi = await readFile(new URL('../../libraries/documents-api/documents-api.js', import.meta.url), 'utf8');
 const pickerDataCode = between('    function loadPickerData(', '    async function templateDefinition(');
 
 async function openNewDialog(page, { phone = false, flags = {}, folder = false } = {}) {
   await page.setContent(`<meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><main></main>`);
   if (phone) await page.evaluate(() => document.documentElement.setAttribute('data-fm-doc-phone', ''));
+  await page.evaluate((code) => { new Function(code)(); }, documentsApi); // how templates are filed and pinned
   await page.evaluate(({ typeCode, modalCode, createCode, pickerDataCode, flags, folder }) => {
     window.calls = [];
     window.flags = flags;
@@ -192,7 +194,7 @@ async function openNewDialog(page, { phone = false, flags = {}, folder = false }
       const project = () => ({ name: 'Mimosa' });
       const showToast = () => {};
       const errorMessage = (error, fallback) => fallback;
-      const api = () => ({ documents: { settings: async () => ({ settings: {} }), pinTemplates: async () => ({}), types: async () => ({ types: [{ id: 'proposal', label: 'Proposal', kind: 'proposal', department_ids: [] }], assignments: {}, kinds: [{ id: 'proposal', label: 'Proposal' }] }) } });
+      const api = () => ({ filing: window.DocumentsAPI.filing, documents: { settings: async () => ({ settings: {} }), pinTemplates: async () => ({}), types: async () => ({ types: [{ id: 'proposal', label: 'Proposal', kind: 'proposal', department_ids: [] }], assignments: {}, kinds: [{ id: 'proposal', label: 'Proposal' }] }) } });
       const loadCatalog = async () => ({ types: [{ id: 'proposal', label: 'Proposal' }] });
       const loadTemplates = async () => [{ id: 'tpl_roof', document_type: 'proposal', name: 'Roof replacement · Itemized proposal', status: 'active', metadata: { default: true }, department_ids: [] }, { id: 'tpl_quick', document_type: 'proposal', name: 'Quick roof quote', status: 'active', metadata: {}, department_ids: [] }];
       const startPaperUpload = (templateId, type) => window.calls.push(['paper', type]);

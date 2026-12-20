@@ -201,6 +201,21 @@ export const SLOT_DECLARATIONS: readonly SlotDeclaration[] = Object.freeze(<Slot
     overflow: "none",
     legacy: { container_class: "fmdv-rail-actions", group_wrappers: { host: { tag: "section", class: "fmdv-group" }, document: { tag: "section", class: "fmdv-group", attributes: { "data-fmdv-document-actions": "" } } } }
   },
+  {
+    // The list tools over Template Studio's Templates and Workflows (libraries/apps/documents/studio.js): the search and
+    // the Shown menu (types, tags, archived). Both act on the list on screen; its popover is AppSlots.shown.
+    id: "documents.studio.list",
+    style: "filter_bar",
+    app: "documents.studio",
+    label: { key: "documents.slot_studio_list", fallback: "Template Studio list tools" },
+    context: ["app"],
+    context_fields: {
+      "studio.section": { type: "string", label: { key: "documents.slot_ctx_studio_section", fallback: "The list shown (templates or workflows)" } }
+    },
+    accepts: ["button", "menu", "search", "popover"],
+    overlay: "organization",
+    overflow: "none"
+  },
   // ---- The job view and the Overview (docs/architecture/project-overview.md "Buttons") ------------------------------
   {
     // The field app's job view (apps/crew/job-layout.js): drawn where the layout's `buttons` tile is. No buttons until an

@@ -188,6 +188,17 @@ async function listAssetVersions(orgId: string, asset: VersionedAssetOptions, as
     .sort((a, b) => Number(b.version || 0) - Number(a.version || 0));
 }
 
+/** An asset's versions without their definitions (a history shows when and who), newest first, with the person's name. */
+export async function listAssetVersionDetails(orgId: string, kind: "theme" | "template" | "workflow", assetId: string): Promise<JsonObject[]> {
+  const asset = { theme: THEME_ASSET, template: TEMPLATE_ASSET, workflow: WORKFLOW_ASSET }[kind];
+  const rows = (await listDocumentFields(orgId, asset.versionCollection, ["kind", "template_id", "version", "published_at", "published_by"]))
+    .map((row) => row.data)
+    .filter((row) => cleanText(row.kind) === asset.versionKind && cleanText(row.template_id) === assetId)
+    .sort((a, b) => Number(b.version || 0) - Number(a.version || 0));
+  const names = await (await import("./versions/service.js")).personNames(orgId, rows.map((row) => cleanText(row.published_by)));
+  return rows.map((row) => ({ version: Number(row.version || 0), published_at: row.published_at, published_by: row.published_by, published_by_name: names.get(cleanText(row.published_by)) || "" }));
+}
+
 async function createAsset(orgId: string, asset: VersionedAssetOptions, input: JsonObject, ctx: PlatformAuthContext | null, options: { systemPreset?: boolean } = {}) {
   const id = normalizeAssetId(input.id, asset.idPrefix);
   const now = nowIso();

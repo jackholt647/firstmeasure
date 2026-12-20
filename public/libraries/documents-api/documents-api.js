@@ -149,7 +149,9 @@
     get(orgId, templateId){ return request(`/organizations/${enc(orgId)}/templates/${enc(templateId)}`); },
     patch(orgId, templateId, patch = {}){ return request(`/organizations/${enc(orgId)}/templates/${enc(templateId)}`, { method: 'PATCH', body: patch }); },
     archive(orgId, templateId){ return request(`/organizations/${enc(orgId)}/templates/${enc(templateId)}`, { method: 'DELETE' }); },
-    versions(orgId, templateId){ return request(`/organizations/${enc(orgId)}/templates/${enc(templateId)}/versions`); },
+    /** `{ pictures: 1 }`: a page picture, when and who for each version, without the definitions (documents/thumbnails.ts). */
+    versions(orgId, templateId, filters = {}){ return request(`/organizations/${enc(orgId)}/templates/${enc(templateId)}/versions${query(filters)}`); },
+    versionPages(orgId, templateId, version){ return request(`/organizations/${enc(orgId)}/templates/${enc(templateId)}/versions/${enc(version)}/pages`); },
     version(orgId, templateId, version){ return request(`/organizations/${enc(orgId)}/templates/${enc(templateId)}/versions/${enc(version)}`); },
     /** What a template's values are, in plain words: what is 'describe', 'list' or 'change' (libraries/doc-fields). */
     variables(orgId, what, body){ return request(`/organizations/${enc(orgId)}/template-variables/${enc(what)}`, { method: 'POST', body }); },
@@ -170,6 +172,8 @@
     patch(orgId, themeId, patch = {}){ return request(`/organizations/${enc(orgId)}/themes/${enc(themeId)}`, { method: 'PATCH', body: patch }); },
     archive(orgId, themeId){ return request(`/organizations/${enc(orgId)}/themes/${enc(themeId)}`, { method: 'DELETE' }); },
     publish(orgId, themeId, body = {}){ return request(`/organizations/${enc(orgId)}/themes/${enc(themeId)}/publish`, { method: 'POST', body }); },
+    versions(orgId, themeId, filters = {}){ return request(`/organizations/${enc(orgId)}/themes/${enc(themeId)}/versions${query(filters)}`); },
+    version(orgId, themeId, version){ return request(`/organizations/${enc(orgId)}/themes/${enc(themeId)}/versions/${enc(version)}`); },
     // The theme being edited (documents/theme-drafts.ts): its draft, else the published definition; save, discard, publish.
     editing(orgId, themeId){ return request(`/organizations/${enc(orgId)}/themes/${enc(themeId)}/editing`); },
     saveDraft(orgId, themeId, definition){ return request(`/organizations/${enc(orgId)}/themes/${enc(themeId)}/draft`, { method: 'PUT', body: { definition } }); },
@@ -242,6 +246,8 @@
     get(orgId, workflowId){ return request(`/organizations/${enc(orgId)}/workflows/${enc(workflowId)}`); },
     patch(orgId, workflowId, patch = {}){ return request(`/organizations/${enc(orgId)}/workflows/${enc(workflowId)}`, { method: 'PATCH', body: patch }); },
     archive(orgId, workflowId){ return request(`/organizations/${enc(orgId)}/workflows/${enc(workflowId)}`, { method: 'DELETE' }); },
+    versions(orgId, workflowId, filters = {}){ return request(`/organizations/${enc(orgId)}/workflows/${enc(workflowId)}/versions${query(filters)}`); },
+    version(orgId, workflowId, version){ return request(`/organizations/${enc(orgId)}/workflows/${enc(workflowId)}/versions/${enc(version)}`); },
     publish(orgId, workflowId, body = {}){ return request(`/organizations/${enc(orgId)}/workflows/${enc(workflowId)}/publish`, { method: 'POST', body }); }
   };
 
@@ -403,6 +409,35 @@
     }
   };
 
+  /**
+   * How an organization files its document templates, for every list that shows them (the project's New document, Template
+   * Studio): `settings` is GET /settings, `filed` is GET /document-types, whose `types` are in the order they are shown.
+   */
+  const filing = {
+    /** The type a template is filed under: where it was moved, else the first type of its kind. */
+    typeOf(filed, template){
+      const types = (filed?.types || []).filter((type) => type?.archived !== true);
+      const moved = filed?.assignments?.[cleanText(template?.id)];
+      return types.find((type) => type.id === cleanText(moved)) || types.find((type) => cleanText(type.kind) === cleanText(template?.document_type)) || null;
+    },
+    /**
+     * The organization's pinned templates, in order. Until it pins its own, the everyday documents: a proposal, an
+     * invoice, a change order and a completion certificate.
+     */
+    pins(settings, templates){
+      const own = settings?.settings?.pinned_template_ids, idOf = (template) => cleanText(template.id);
+      if (Array.isArray(own)) return own.map(cleanText).filter((id) => templates.some((template) => idOf(template) === id));
+      const list = templates.filter((template) => cleanText(template.metadata?.intake) !== 'upload');
+      const named = (settings?.settings?.default_pinned_template_ids || []).map(cleanText).filter((id) => list.some((template) => idOf(template) === id));
+      if (named.length) return named;
+      return ['proposal', 'invoice', 'change_order', 'completion_certificate']
+        .map((type) => list.filter((template) => cleanText(template.document_type) === type))
+        .map((group) => group.find((template) => template.metadata?.default === true) || group[0])
+        .filter(Boolean).map(idOf);
+    },
+    PIN_LIMIT: 12
+  };
+
   const api = {
     configure,
     baseUrl,
@@ -419,6 +454,7 @@
     collab,
     ingestion,
     thumbnails,
+    filing,
     public: pub
   };
 

@@ -276,13 +276,14 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
   app.get("/organizations/:orgId/thumbnails/:kind/:id", async (request, reply) => {
     const orgId = getParam(request.params, "orgId"), id = getParam(request.params, "id");
     const ctx = await requirePlatformAuth(request, { orgId, permission: "view_projects", allowScopedPermission: true });
-    const { mayEditThumbnail, readThumbnail, THUMBNAIL_KINDS } = await import("./thumbnails.js");
+    const { mayEditThumbnail, readThumbnail, THUMBNAIL_KINDS, versionOfItem } = await import("./thumbnails.js");
     const missing = () => notFound("document_thumbnail_not_found", "There is no picture of this yet.");
     const kind = THUMBNAIL_KINDS.find((entry) => entry === getParam(request.params, "kind"));
     if (!kind) throw missing();
     const query = asObject(request.query), draft = kind === "template" && cleanText(query.draft) === "1";
     if (kind === "template" || kind === "workflow") {
-      const row = await (kind === "template" ? readDocumentTemplate(orgId, id) : readDocumentWorkflow(orgId, id));
+      // An older version's picture (`<id>-version-<n>`) is seen by whoever sees the item.
+      const row = await (kind === "template" ? readDocumentTemplate : readDocumentWorkflow)(orgId, versionOfItem(id).id);
       const shown = canAccessDepartmentResource(ctx, row, "view_projects") && hasResourcePermission(ctx, "view_projects", row)
         && (kind === "workflow" || documentTypeEnabled(await documentCapabilityState(orgId), row.document_type));
       if (!shown || (draft && !await mayEditThumbnail(ctx, kind))) throw missing();
@@ -399,8 +400,10 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
   app.get("/organizations/:orgId/templates/:templateId/versions", async (request) => {
     const orgId = getParam(request.params, "orgId");
     await requirePlatformAuth(request, { orgId, permission: "view_projects", allowScopedPermission: true });
+    if (cleanText(asObject(request.query).pictures) === "1") return versionPictures(orgId, "template", getParam(request.params, "templateId"));
     const versions = await listDocumentTemplateVersions(orgId, getParam(request.params, "templateId"));
-    return { ok: true, versions, count: versions.length };
+    const names = await (await import("./versions/service.js")).personNames(orgId, versions.map((version) => cleanText(version.published_by)));
+    return { ok: true, versions: versions.map((version) => ({ ...version, published_by_name: names.get(cleanText(version.published_by)) || "" })), count: versions.length };
   });
 
   app.get("/organizations/:orgId/templates/:templateId/versions/:version", async (request) => {
@@ -409,6 +412,17 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     const version = await readDocumentTemplateVersion(orgId, getParam(request.params, "templateId"), Number(getParam(request.params, "version")) || undefined);
     if (!version) throw badRequest("document_template_version_not_found", "That template version was not found.");
     return { ok: true, version };
+  });
+
+  // The pages of one version, for looking at it before rolling back to it. Drawn when asked, for people who edit templates.
+  app.get("/organizations/:orgId/templates/:templateId/versions/:version/pages", async (request) => {
+    const orgId = getParam(request.params, "orgId"), id = getParam(request.params, "templateId");
+    const ctx = await requirePlatformAuth(request, { orgId, permission: "manage_company_settings", capability: DOCUMENT_CAPABILITIES.studio });
+    const template = await readDocumentTemplate(orgId, id);
+    const { drawTemplateVersion } = await import("./thumbnails.js");
+    const drawn = canAccessDepartmentResource(ctx, template, "view_projects") ? await drawTemplateVersion(orgId, id, Number(getParam(request.params, "version")) || 0) : null;
+    if (!drawn) throw notFound("document_template_version_not_found", "That template version was not found.");
+    return { ok: true, ...drawn };
   });
 
   app.post("/organizations/:orgId/templates/:templateId/publish", async (request, reply) => {
@@ -509,6 +523,7 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
   app.get("/organizations/:orgId/themes/:themeId/versions", async (request) => {
     const orgId = getParam(request.params, "orgId");
     await requirePlatformAuth(request, { orgId, permission: "view_projects", allowScopedPermission: true });
+    if (cleanText(asObject(request.query).pictures) === "1") return versionPictures(orgId, "theme", getParam(request.params, "themeId"));
     const versions = await listDocumentThemeVersions(orgId, getParam(request.params, "themeId"));
     return { ok: true, versions, count: versions.length };
   });
@@ -582,6 +597,7 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
   app.get("/organizations/:orgId/workflows/:workflowId/versions", async (request) => {
     const orgId = getParam(request.params, "orgId");
     await requirePlatformAuth(request, { orgId, permission: "view_projects", allowScopedPermission: true });
+    if (cleanText(asObject(request.query).pictures) === "1") return versionPictures(orgId, "workflow", getParam(request.params, "workflowId"));
     const versions = await listDocumentWorkflowVersions(orgId, getParam(request.params, "workflowId"));
     return { ok: true, versions, count: versions.length };
   });
@@ -1396,6 +1412,12 @@ function cleanText(value: unknown) {
 
 function getParam(params: unknown, key: string) {
   return cleanText(asObject(params)[key]);
+}
+
+/** An item's versions as Template Studio's history shows them: small page pictures, when and who; never the definitions. */
+async function versionPictures(orgId: string, kind: "theme" | "template" | "workflow", id: string) {
+  const versions = await (await import("./thumbnails.js")).pictureVersions(orgId, kind, id);
+  return { ok: true, versions, count: versions.length };
 }
 
 async function requireFolderAuthoringCapability(orgId: string, folderId: string) {

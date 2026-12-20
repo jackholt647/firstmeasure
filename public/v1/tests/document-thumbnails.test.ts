@@ -114,6 +114,38 @@ test("themes, templates, workflows and folder documents have pictures that follo
   }
 });
 
+test("a template's versions have pictures, when and who, and one can be looked at whole and published again", async () => {
+  const ctx = await organization(), orgId = ctx.orgId;
+  const thumbnails = await import("../documents/thumbnails.js"), store = await import("../documents/storage.js");
+  await (await import("../documents/library-copies.js")).ensureDefaultDocumentAssets(orgId);
+  const id = "tpl_invoice_default", first = await store.readDocumentTemplateVersion(orgId, id) as Json;
+  const before = Number((await store.readDocumentTemplate(orgId, id) as Json).current_version);
+  const other = await store.readDocumentTemplateVersion(orgId, "tpl_change_order_default") as Json;
+  await store.publishDocumentTemplate(orgId, id, { definition: other.definition, expected_version: before }, ctx);
+  await thumbnails.pictureVersions(orgId, "template", id);
+  await thumbnails.thumbnailsIdle();
+  const versions = await thumbnails.pictureVersions(orgId, "template", id) as Json[];
+  assert.deepEqual(versions.slice(0, 2).map((entry) => [entry.version, entry.current]), [[before + 1, true], [before, false]], "newest first");
+  for (const entry of versions) {
+    assert.ok(entry.thumbnail.key, `version ${entry.version} is pictured`);
+    assert.ok(entry.published_at);
+    assert.equal("definition" in entry, false, "never the definitions");
+    const picture = await thumbnails.readThumbnail(orgId, "template", entry.picture_id);
+    assert.ok(picture!.bytes.length > 1000);
+  }
+  assert.notEqual(versions[0]!.thumbnail.key, versions[1]!.thumbnail.key);
+  const pages = await thumbnails.drawTemplateVersion(orgId, id, before);
+  assert.ok(pages!.pages.length >= 1);
+  assert.match(pages!.pages[0]!, /^data:image\//);
+  assert.equal(await thumbnails.drawTemplateVersion(orgId, id, 999), null);
+
+  // Rolling back is publishing the older definition again: a newer version, and the ones before it untouched.
+  await store.publishDocumentTemplate(orgId, id, { definition: first.definition, expected_version: before + 1 }, ctx);
+  assert.equal(Number((await store.readDocumentTemplate(orgId, id) as Json).current_version), before + 2);
+  assert.equal((await thumbnails.pictureVersions(orgId, "template", id)).length, versions.length + 1);
+  await thumbnails.thumbnailsIdle();
+});
+
 test("sample options are pictured with their own prices", async () => {
   const { sampleParams } = await import("../documents/widgets/samples.js");
   const { resolveDocumentInstance } = await import("../documents/service.js");

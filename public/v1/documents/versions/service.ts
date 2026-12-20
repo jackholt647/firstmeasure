@@ -167,13 +167,17 @@ export async function recordAssetSave(orgId: string, kind: string, record: JsonO
 
 export type RevisionView = RevisionRecord & { actor_name: string };
 
-async function actorNames(orgId: string, revisions: RevisionRecord[]): Promise<RevisionView[]> {
-  const ids = [...new Set(revisions.map((revision) => text(revision.source.user_id)).filter(Boolean))];
+/** The names of the people a history mentions, by user id. */
+export async function personNames(orgId: string, userIds: string[]): Promise<Map<string, string>> {
   const names = new Map<string, string>();
-  await Promise.all(ids.map(async (id) => {
+  await Promise.all([...new Set(userIds)].filter((id) => id && id !== "system").map(async (id) => {
     const user = asObject(asObject(await readDocument(orgId, "users", id).catch(() => null)).data);
     names.set(id, text(user.name || user.display_name || [user.first_name, user.last_name].filter(Boolean).join(" ") || user.email));
   }));
+  return names;
+}
+async function actorNames(orgId: string, revisions: RevisionRecord[]): Promise<RevisionView[]> {
+  const names = await personNames(orgId, revisions.map((revision) => text(revision.source.user_id)));
   return revisions.map((revision) => ({ ...revision, actor_name: names.get(text(revision.source.user_id)) || "" }));
 }
 

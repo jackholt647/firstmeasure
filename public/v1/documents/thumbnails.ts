@@ -20,7 +20,7 @@ import { DESIGN_NAMES, themePagePictures } from "./agent/theme_tools.js";
 import { DOCUMENT_CAPABILITIES } from "./capability_policy.js";
 import { documentPagesInput, drawDocumentPages } from "./editing-assistant.js";
 import { fallbackThemeId } from "./style-pins.js";
-import { listDocumentFolderItems, listDocumentTemplates, listDocumentThemes, listDocumentWorkflows, readDocumentFolderItem, readDocumentTemplate, readDocumentTemplateVersion, readDocumentTheme, readDocumentThemeVersion, readDocumentWorkflow, readDocumentWorkflowVersion } from "./storage.js";
+import { listAssetVersionDetails, listDocumentFolderItems, listDocumentTemplates, listDocumentThemes, listDocumentWorkflows, readDocumentFolderItem, readDocumentTemplate, readDocumentTemplateVersion, readDocumentTheme, readDocumentThemeVersion, readDocumentWorkflow, readDocumentWorkflowVersion } from "./storage.js";
 import { organizationBranding } from "./theme-defaults.js";
 import { builtinPreviews, sampledWidgetData, sampleParams } from "./widgets/samples.js";
 import { drawWorkflowPicture, workflowPicture, workflowSteps } from "./workflow-pictures.js";
@@ -38,6 +38,19 @@ export type ThumbnailChoice = { design?: string; page?: number; step?: string };
 /** `page` is a sheet of paper, shown whole; `screen` fills the card from its top. `key` is empty until it is drawn. */
 export type Thumbnail = { key: string; fit: "page" | "screen"; pending: boolean };
 type Ambient = { brand: JsonObject; shared: string };
+/**
+ * A version of an item is an item of its own here, named `<id>-version-<n>` (letters a stored id keeps): the same row, queue and route. It is drawn
+ * with the company's brand as it is now, like everything else in a list, and it has no draft.
+ */
+export const versionItemId = (id: string, version: number) => `${id}-version-${version}`;
+export function versionOfItem(id: string) {
+  const match = /^(.+)-version-(\d+)$/.exec(id);
+  return match ? { id: match[1]!, version: Number(match[2]) } : { id, version: 0 };
+}
+async function readItem(read: (orgId: string, id: string) => Promise<JsonObject>, orgId: string, name: string) {
+  const { id, version } = versionOfItem(name), row = await read(orgId, id);
+  return { id, row: version ? { ...row, draft: null, current_version: version } as JsonObject : row };
+}
 /** What an item's picture is drawn from. `stamp`: the same value a list row gives; `content`: everything it depends on. */
 type Subject = { stamp: unknown; content: () => Promise<{ depends: unknown; draw: () => Promise<string> } | null> };
 type Kind = {
@@ -60,12 +73,20 @@ async function pageOf(input: Awaited<ReturnType<typeof documentPagesInput>>, tit
   return drawn.images[0].image;
 }
 
+/** A template's pages with a sample job in them: it is drawn and gone, never saved (document-widgets.md, "Samples"). */
+function sampleJob(orgId: string, row: JsonObject, definition: JsonObject) {
+  const type = cleanText(row.document_type) || "generic";
+  const themeId = cleanText(asObject(definition.theme_ref).theme_id) || fallbackThemeId(type);
+  const sample: JsonObject = { document_type: type, status: "draft", title: cleanText(row.name), params: sampleParams(definition), theme_ref: { theme_id: themeId } };
+  return documentPagesInput(orgId, sample, definition, (data, resolved) => sampledWidgetData(orgId, definition, resolved, data));
+}
+
 const KINDS: Record<ThumbnailKind, Kind> = {
   theme: {
     fit: "page",
     rowStamp: (row) => filled(draftOf(row)) ? [Number(row.current_version), asObject(row.draft).saved_at] : Number(row.current_version) || null,
-    async read(orgId, id, _draft, choice, ambient) {
-      const row = await readDocumentTheme(orgId, id), stamp = KINDS.theme.rowStamp(row, false);
+    async read(orgId, name, _draft, choice, ambient) {
+      const { id, row } = await readItem(readDocumentTheme, orgId, name), stamp = KINDS.theme.rowStamp(row, false);
       const definition = filled(draftOf(row)) ? draftOf(row) : asObject(asObject(stamp ? await readDocumentThemeVersion(orgId, id, Number(row.current_version)) : null).definition);
       const design = (DESIGN_NAMES as readonly string[]).includes(cleanText(choice.design)) ? cleanText(choice.design) : "default";
       return stamp && filled(definition) ? { stamp, content: async () => ({ depends: [design, definition, brandStamp("theme", ambient)], draw: async () => {
@@ -81,18 +102,15 @@ const KINDS: Record<ThumbnailKind, Kind> = {
     rowStamp: (row, draft) => draft
       ? filled(draftOf(row)) ? [row.name, row.document_type, asObject(row.draft).saved_at] : null
       : Number(row.current_version) ? [row.name, row.document_type, Number(row.current_version)] : null,
-    async read(orgId, id, draft, choice) {
-      const row = await readDocumentTemplate(orgId, id);
+    async read(orgId, name, draft, choice) {
+      const { id, row } = await readItem(readDocumentTemplate, orgId, name);
       const stamp = KINDS.template.rowStamp(row, draft);
       if (!stamp) return null;
       const definition = draft ? draftOf(row) : asObject(asObject(await readDocumentTemplateVersion(orgId, id, Number(row.current_version))).definition);
       if (!filled(definition)) return null;
       return { stamp, content: async () => {
-        const type = cleanText(row.document_type) || "generic", title = cleanText(row.name), page = Math.max(1, Math.round(Number(choice.page) || 1));
-        const themeId = cleanText(asObject(definition.theme_ref).theme_id) || fallbackThemeId(type);
-        // The sample job is this document's and nobody's: it is drawn and gone, never saved (document-widgets.md, "Samples").
-        const sample: JsonObject = { document_type: type, status: "draft", title, params: sampleParams(definition), theme_ref: { theme_id: themeId } };
-        const input = await documentPagesInput(orgId, sample, definition, (data, resolved) => sampledWidgetData(orgId, definition, resolved, data));
+        const title = cleanText(row.name), page = Math.max(1, Math.round(Number(choice.page) || 1));
+        const input = await sampleJob(orgId, row, definition);
         return { depends: [page, input.input.resolved_definition, input.input.theme, input.input.themeContext, input.input.widgetData], draw: () => pageOf(input, title, page) };
       } };
     },
@@ -101,8 +119,8 @@ const KINDS: Record<ThumbnailKind, Kind> = {
   workflow: {
     fit: "screen",
     rowStamp: (row) => Number(row.current_version) ? Number(row.current_version) : null,
-    async read(orgId, id, _draft, choice, ambient) {
-      const row = await readDocumentWorkflow(orgId, id), stamp = KINDS.workflow.rowStamp(row, false);
+    async read(orgId, name, _draft, choice, ambient) {
+      const { id, row } = await readItem(readDocumentWorkflow, orgId, name), stamp = KINDS.workflow.rowStamp(row, false);
       const definition = stamp ? asObject(asObject(await readDocumentWorkflowVersion(orgId, id, Number(row.current_version))).definition) : {};
       if (!workflowSteps(definition).length) return null;
       return { stamp, content: async () => {
@@ -202,8 +220,10 @@ export async function readThumbnail(orgId: string, kind: ThumbnailKind, id: stri
 
 /** Brings one picture up to date. True when there is a picture of the item as it is now. */
 async function drawNow(orgId: string, kind: ThumbnailKind, id: string, draft: boolean): Promise<boolean> {
-  const [row, ambient] = await Promise.all([readRow(orgId, kind, id), ambientOf(orgId)]);
-  const subject = await KINDS[kind].read(orgId, id, draft, asObject(row.choice) as ThumbnailChoice, ambient);
+  const item = versionOfItem(id).id;
+  const [row, ambient, shown] = await Promise.all([readRow(orgId, kind, id), ambientOf(orgId), item === id ? null : readRow(orgId, kind, item)]);
+  // A version shows the page its item shows.
+  const subject = await KINDS[kind].read(orgId, id, draft, asObject((shown || row).choice) as ThumbnailChoice, ambient);
   if (!subject) return false;
   const at = part(draft), stamp = stampOf(kind, subject.stamp, row, ambient);
   if (cleanText(row[`${at}stamp`]) === stamp && cleanText(row[`${at}image`])) return true;
@@ -278,6 +298,35 @@ export function scheduleOrganizationThumbnails(orgId: string, waitMs = 3000) {
     const kinds = new Set((await listDocumentFields(orgId, COLLECTION, ["kind"])).map((row) => cleanText(row.data.kind)));
     for (const kind of THUMBNAIL_KINDS) if (kinds.has(kind)) await withThumbnails(orgId, kind, await KINDS[kind].rows(orgId), { drafts: true });
   })().catch(() => null));
+}
+
+// ---- an item's versions -------------------------------------------------------------------------------------------
+
+/** How many of the newest versions have pictures: each is drawn once, when somebody looks at the history. */
+const PICTURED_VERSIONS = 24;
+/** An item's published versions, newest first: when, who, and a picture. The newest has the item's own picture. */
+export async function pictureVersions(orgId: string, kind: "theme" | "template" | "workflow", id: string): Promise<JsonObject[]> {
+  const read = { theme: readDocumentTheme, template: readDocumentTemplate, workflow: readDocumentWorkflow }[kind];
+  const [row, versions] = await Promise.all([read(orgId, id), listAssetVersionDetails(orgId, kind, id)]);
+  const current = Number(row.current_version || 0);
+  // A theme's own picture is its draft's while it has one, so its newest version is then drawn apart.
+  const own = (version: number) => version === current && !(kind === "theme" && filled(draftOf(row)));
+  const item = (version: number): JsonObject => ({ ...row, draft: null, id: own(version) ? id : versionItemId(id, version), current_version: version });
+  const shown = versions.slice(0, PICTURED_VERSIONS);
+  const rows = shown.map((entry) => item(Number(entry.version)));
+  const pictures = await withThumbnails(orgId, kind, rows);
+  return versions.map((entry, at) => ({ ...entry, current: Number(entry.version) === current, picture_id: rows[at]?.id ?? null, thumbnail: pictures[at]?.thumbnail ?? null }));
+}
+
+/** Every page of one version of a template, larger, for somebody looking at it before rolling back to it. Nothing is stored. */
+export async function drawTemplateVersion(orgId: string, id: string, version: number): Promise<{ page_count: number; pages: string[] } | null> {
+  const [row, saved] = await Promise.all([readDocumentTemplate(orgId, id), readDocumentTemplateVersion(orgId, id, version)]);
+  const definition = asObject(asObject(saved).definition);
+  if (!filled(definition)) return null;
+  const { input, paper } = await sampleJob(orgId, row, definition);
+  const drawn = await drawDocumentPages(input, paper, cleanText(row.name), { pages: Array.from({ length: 12 }, (_, index) => index + 1), scale: 1.25 });
+  if (drawn.error) throw new Error(drawn.error);
+  return { page_count: drawn.pageCount, pages: drawn.images.map((entry) => entry.image) };
 }
 
 // ---- choosing what one shows --------------------------------------------------------------------------------------

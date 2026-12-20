@@ -10,6 +10,7 @@ const typeCode = between('  const TYPE_META = {', '  function openModal(');
 const menuEnd = '    return { el: menu, close };\n  }';
 const modalCode = source.slice(source.indexOf('  function openModal('), source.indexOf(menuEnd.replace(/\n/g, source.includes('\r\n') ? '\r\n' : '\n')) + menuEnd.length + (source.includes('\r\n') ? 1 : 0));
 const createCode = between('    async function openCreateModal(', '    function setEditorFocus(');
+const documentsApi = await readFile(new URL('../../libraries/documents-api/documents-api.js', import.meta.url), 'utf8');
 const pickerDataCode = between('    function loadPickerData(', '    async function templateDefinition(');
 const windowManager = await readFile(new URL('../../libraries/window-manager/window-manager.js', import.meta.url), 'utf8');
 // The proposal setup the picker shares with Operations (GP-221), loaded as the module it is.
@@ -35,6 +36,7 @@ async function open(browser, { pinned = null, viewport = { width: 1280, height: 
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.setContent(`<style>${css}</style><main></main>`);
+  await page.evaluate((code) => { new Function(code)(); }, documentsApi); // how templates are filed and pinned
   // The portal's window manager, with the backdrop effect a phone's GPU picks (FM-572).
   if (windows) await page.evaluate((code) => { new Function(code)(); window.FirstMateWindows.backdrops.setEffect('blur'); }, windowManager);
   // project.js sets this on a phone (syncPhoneFlag); the harness loads only the picker.
@@ -55,7 +57,7 @@ async function open(browser, { pinned = null, viewport = { width: 1280, height: 
       const project = () => ({ name: 'Maple Street' });
       const showToast = (...args) => window.calls.push(['toast', ...args]);
       const errorMessage = (error, fallback) => (error && error.message) || fallback;
-      const api = () => ({ workflows: { get: async () => { await new Promise((r) => setTimeout(r, 400)); return { definition: { steps: [{ id: 's' }] } }; } }, documents: { settings: async () => { await window.__slow; return { settings: { pinned_template_ids: window.__pinned } }; }, pinTemplates: async (org, ids) => { window.calls.push(['pin', ids]); return { ok: true }; }, types: async () => window.__types, saveTypes: async (org, types, assignments) => { window.calls.push(['types', types, assignments]); window.__types = { ...window.__types, types: types.map((type, index) => ({ ...type, id: type.id || 'new_' + index })), assignments }; return window.__types; } } });
+      const api = () => ({ filing: window.DocumentsAPI.filing, workflows: { get: async () => { await new Promise((r) => setTimeout(r, 400)); return { definition: { steps: [{ id: 's' }] } }; } }, documents: { settings: async () => { await window.__slow; return { settings: { pinned_template_ids: window.__pinned } }; }, pinTemplates: async (org, ids) => { window.calls.push(['pin', ids]); return { ok: true }; }, types: async () => window.__types, saveTypes: async (org, types, assignments) => { window.calls.push(['types', types, assignments]); window.__types = { ...window.__types, types: types.map((type, index) => ({ ...type, id: type.id || 'new_' + index })), assignments }; return window.__types; } } });
       const loadCatalog = async () => ({ types: [['proposal','Proposal'],['contract','Contract'],['change_order','Change Order'],['invoice','Invoice'],['completion_certificate','Completion Certificate'],['document','Document']].map(([id, label]) => ({ id, label })) });
       const loadTemplates = async () => window.__templates;
       const startPaperUpload = (templateId, type) => window.calls.push(['upload', templateId, type]);

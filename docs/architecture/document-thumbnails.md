@@ -38,6 +38,10 @@ the shared browser, the ones just saved first; a picture that fails is left alon
 announced on `documents.thumbnails` as `{ kind, id, draft, thumbnail }`, and open pages put it in its card
 (`DocumentsAPI.thumbnails.follow`) without redrawing the list.
 
+An earlier version of a theme, template or workflow is the item `<id>-version-<n>`: the same store, queue, route and event,
+drawn when somebody first opens the item's versions (`pictureVersions`, the newest 24). `drawTemplateVersion` draws all
+its pages for looking at before rolling back, and keeps nothing.
+
 Raise a kind's number in `DRAWING` when its renderer or its sample changes in a way that should redraw every picture.
 
 ## Reading one
