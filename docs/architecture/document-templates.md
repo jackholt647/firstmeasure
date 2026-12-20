@@ -89,7 +89,44 @@ under and which are pinned; the project's New document reads the same two functi
 
 A redraw changes only the cards that differ.
 
+## Selection
+
+There is one selection (`state.selection`, node ids) and one layer that draws it (`drawSelection`). Every outline, handle
+and chip belongs to that layer, in Doc and in Visual. Do not add another outline, another overlay, or a class on the item
+that has to be remembered and removed.
+
+- An outline stores no position. `measureOutlines` reads the item as it is on screen, once a frame, whenever something
+  could have moved it (`watchOutlines`: size, content, scroll, a picture arriving, focus). Anything new that moves the page
+  calls `touchOutlines()`, with a time for an animation. Nothing else positions an outline.
+- Resizing, moving, text reflow, zoom, the tray and the agent never clear the selection. After a render the item is found
+  again by its id; a deleted one is dropped. Changing mode commits what is being typed and keeps what the new mode can
+  select. Preview shows none. The tray keeps its last item until it is closed.
+- `editor.outlineProblems()` says in words what is wrong with the outlines, and is empty when they are right. Tests read it
+  after every step; on development it is said once, quietly, in the console, with the steps that led to it.
+- An empty page header or footer takes the caret with a click and becomes part of the template with the first thing put in it.
+
+## Placing items
+
+`spotFor` turns a box on screen into what is stored for an item, for the page and parent it is really in, and
+`placeCommands` stores it. Dragging, all eight handles, arrow keys, the layout choices, paste and insert go through them;
+`showAt` draws a gesture with the same numbers, so what is seen is what is kept. Never compute a frame anywhere else.
+
+- Front and Behind move an item to the page it is seen on, at that place. Top and bottom and In line put it in the text
+  beside what it was next to. An item dragged out of the text leaves it as it is picked up (`state.lifted`), so the pages
+  under the hand are the pages it lands on.
+- A page that only exists because the text runs on to it cannot hold an item by itself. The item keeps
+  `props.near` (`{ id, part, dy }`): the paragraph or list it was put beside. The renderer (`placeNear`) puts it there, on
+  whatever page that is, in the editor, for the customer and in the PDF.
+- The model keeps items reachable whoever moves them: after every command `settledFrame` refuses sizes that are not numbers
+  and keeps widgets and lists on their page, and some of any artwork. A template opened with an item outside every page shows
+  it on the nearest one (`settleLostNodes`); that is saved with the next edit, not by opening it.
+- Behind the text, an item is selected wherever it is what is seen at that point: not on words, a picture or a fill.
+
 ## Tests
+
+`public/v1/tests/document-editor-selection-browser.test.ts` covers selection and placing: what people reported, and a random
+run that does anything in any order and checks everything above after each step. Three short seeds run by default;
+`EDITOR_SEEDS=1-40 EDITOR_STEPS=60` is a long run, and a failure prints its seed and the fewest steps that repeat it.
 
 `tests/document-template-drafts.test.ts` (in `public/v1`), `tests/template-workspace-browser.test.mjs` (screenshots with
 `TEMPLATE_WORKSPACE_SHOTS=<folder>`), `tests/documents-studio-ui-contract.test.mjs` and

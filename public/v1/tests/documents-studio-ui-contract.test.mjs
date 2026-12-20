@@ -800,7 +800,7 @@ test('website Preview keeps a persistent fullscreen control and hides editor chr
 });
 
 test('paged Visual mode hit-tests nested content but promotes the Doc body to one object', () => {
-  assert.match(documentEditor, /function hitTestPagedNodeDom[\s\S]*?closest\('\[data-node-id\]'\)[\s\S]*?info\.pageId !== pageId/);
+  assert.match(documentEditor, /function hitTestPagedNodeDom[\s\S]*?closest\('\[data-node-id\]'\)/);
   assert.match(documentEditor, /hitTestPagedNodeDom\(ev, entry\.pageId\) \|\| hitTest\(entry\.pageId, pt\)/);
   assert.match(documentEditor, /function promoteSelection\(nodeId\)[\s\S]*?isDocumentBodyFrame\(info\.node\)[\s\S]*?return info\.node\.id/);
   assert.match(documentEditor, /if \(isDocumentBodyFrame\(hit\.node\)\) \{[\s\S]*?setSelection\(\[hit\.id\]\);[\s\S]*?return;/);
@@ -839,14 +839,9 @@ test('agent-created pages are reconciled to themed safe areas and canonical flow
   assert.match(documentProject, /setDocument\?\.\(clone\(docModel\), \{ source: 'agent' \}\)/);
 });
 
-test('switching away from Doc clears document-only widget selection chrome', () => {
-  assert.match(documentEditor, /function setMode\(next\)[\s\S]*?clearDocWidgetChrome\(\)[\s\S]*?state\.selection = \[\]/);
-  assert.match(documentEditor, /function clearDocWidgetChrome[\s\S]*?fmde-doc-object-chrome[\s\S]*?classList\.remove\("fmde-doc-object", "fmde-doc-object-dragging"\)/);
-});
-
 test('every editor rerender and host remount preserves the scrolled canvas', () => {
   assert.match(documentEditor, /function preserveCanvasScrollForRender\(\)[\s\S]*?pendingCanvasScrollRestore = \{ left: dom\.canvas\.scrollLeft, top: dom\.canvas\.scrollTop \}/);
-  assert.match(documentEditor, /function renderCanvas\(\)[\s\S]*?preserveCanvasScrollForRender\(\)/);
+  assert.match(documentEditor, /function renderCanvas\(lifting\)[\s\S]*?preserveCanvasScrollForRender\(\)/);
   assert.doesNotMatch(documentEditor, /\^\(widget-\(\?:move\|resize/);
   assert.match(documentEditor, /function restorePendingCanvasScroll\(finalRestore\)[\s\S]*?dom\.canvas\.scrollTop = saved\.top/);
   assert.match(documentEditor, /state\.renderHandle\.update\(renderOpts\);[\s\S]*?restorePendingCanvasScroll\(false\)/);
@@ -861,7 +856,7 @@ test('every editor rerender and host remount preserves the scrolled canvas', () 
 
 test('website root fills paint the full editor canvas without rebuilding site chrome on body edits', () => {
   assert.match(documentEditor, /function syncViewCanvasBackground\(\)[\s\S]*?state\.doc\.root\.style\.fill[\s\S]*?canvasStyle\.background/);
-  assert.match(documentEditor, /function renderCanvas\(\)[\s\S]*?syncViewCanvasBackground\(\)/);
+  assert.match(documentEditor, /function renderCanvas\(lifting\)[\s\S]*?syncViewCanvasBackground\(\)/);
   assert.doesNotMatch(webEditor, /scheduleAutosave\(\);\s*scheduleSiteChromePreview\(\);/);
 });
 
@@ -889,17 +884,17 @@ test('selecting a website header or footer preview reveals its edit-in-new-tab c
 
 test('website footer preview follows section height during live resizing', () => {
   assert.match(documentRenderer, /syncLayoutFootprint\(\)[\s\S]*?doc\.kind !== "view"[\s\S]*?state\.scaleWrap\.offsetHeight \* scale/);
-  assert.match(documentEditor, /function liveSetFrame\(nodeId, frame, origin, forceAbsolute\)[\s\S]*?flowChild && isStructuralSection\(nodeId\)[\s\S]*?state\.renderHandle\.syncLayoutFootprint\(\)/);
+  assert.match(documentEditor, /function liveSetFrame\(nodeId, frame, origin\)[\s\S]*?flowChild && isStructuralSection\(nodeId\)[\s\S]*?state\.renderHandle\.syncLayoutFootprint\(\)/);
 });
 
 test('website root selection outlines the full visible background surface', () => {
   assert.match(documentEditor, /function positionViewRootSelection\(\)[\s\S]*?const inset = 4[\s\S]*?canvas\.clientWidth - inset \* 2[\s\S]*?canvas\.clientHeight - inset \* 2/);
   assert.match(documentEditor, /function drawViewRootSelection\(\)[\s\S]*?state\.selection\[0\] !== state\.doc\.root\.id[\s\S]*?fmde-view-root-selbox[\s\S]*?dom\.canvas\.appendChild\(box\)/);
-  assert.match(documentEditor, /dom\.canvas\.addEventListener\("scroll", function \(\) \{ positionViewRootSelection\(\); \}/);
+  assert.match(documentEditor, /dom\.canvas\.addEventListener\("scroll", function \(\) \{ if \(outlines\.marks\.length\) touchOutlines\(\); \}/);
 });
 
 test('header and footer option controls remain anchored in document scroll coordinates', () => {
-  assert.match(documentEditor, /function showHeaderOptionsChip\(regionEl\)[\s\S]*?const stageRect = dom\.stage\.getBoundingClientRect\(\)[\s\S]*?rect\.bottom - stageRect\.top/);
+  assert.match(documentEditor, /function placeHeaderChip\(\)[\s\S]*?stageRect = dom\.stage\.getBoundingClientRect\(\)[\s\S]*?rect\.bottom - stageRect\.top/);
   assert.match(documentEditor, /dom\.stage\.appendChild\(dom\.headerChip\)/);
   assert.doesNotMatch(documentEditor, /function showHeaderOptionsChip\(regionEl\)[\s\S]*?dom\.root\.appendChild\(dom\.headerChip\)/);
 });
@@ -958,10 +953,8 @@ test('document widgets use axis-aware resize handles and free-position snapping 
   assert.match(documentEditor, /function widgetResizeAxes[\s\S]*?resizeAxes[\s\S]*?horizontal[\s\S]*?x: true, y: false/);
   assert.match(documentEditor, /node\.props\.widget_ref \|\| node\.props\.widget/);
   assert.match(documentEditor, /\["nw", "n", "ne", "e", "se", "s", "sw", "w"\]/);
-  assert.match(documentEditor, /fmde-resize-locked[\s\S]*?data-resize-direction[\s\S]*?startDocWidgetResize\(nodeId, widgetEl, direction, event\)/);
   assert.match(documentEditor, /function docWidgetSnapLines[\s\S]*?\.fmdoc-page[\s\S]*?\[data-page-region\][\s\S]*?\[data-block-id\]/);
   assert.match(documentEditor, /snapAdjust\([\s\S]*?SNAP_TOLERANCE_PX[\s\S]*?showDocWidgetGuides/);
-  assert.match(documentEditor, /if \(snapLines && !event\.altKey\)/);
   assert.match(documentEditor, /fmde-doc-guide-v[\s\S]*?fmde-doc-guide-h/);
 });
 
@@ -989,7 +982,6 @@ test('drag snapping mirrors horizontal gaps only across vertically overlapping e
   const verticallySeparate = { ...leftComparison, y: 100 };
   assert.equal(FMDocEditor._equalSpacingSnap(movingRight, [middle, verticallySeparate], 6), null);
   assert.match(documentEditor, /function collectSnapLines[\s\S]*?boxes\.push[\s\S]*?function applyEqualSpacingSnap[\s\S]*?equalSpacingSnap[\s\S]*?snap\.equalGap/);
-  assert.match(documentEditor, /startSnapRect = movers\.reduce[\s\S]*?applyEqualSpacingSnap\(snapAdjust\(snapBounds/);
   assert.match(documentEditor, /snapBaseBounds = movers\.reduce[\s\S]*?applyEqualSpacingSnap\(snapAdjust\(b/);
   assert.match(documentEditorCss, /\.fmde-guide-gap[\s\S]*?\.fmde-doc-guide-gap/);
   assert.match(documentEditor, /fmde-guide-gap-reference[\s\S]*?referenceStartX[\s\S]*?referenceEndX/);
@@ -1019,21 +1011,6 @@ test('Delete removes selected document widgets and images without stealing text-
   assert.match(documentEditor, /state\.mode === "doc"[\s\S]*?ev\.key === "Delete" \|\| ev\.key === "Backspace"[\s\S]*?!isFormTarget\(ev\.target\)/);
   assert.match(documentEditor, /if \(state\.imageFocus\)[\s\S]*?image:delete-key[\s\S]*?state\.docKeyboardObjectId && state\.selection\.indexOf\(state\.docKeyboardObjectId\)[\s\S]*?deleteSelection\(\)/);
   assert.match(documentEditor, /function selectDocImage[\s\S]*?setSelection\(\[\], \{ keepInspector: true \}\)[\s\S]*?imgEl\.focus/);
-});
-
-test('document text caret and typing clear stale object selection', () => {
-  assert.match(documentEditor, /dom\.stage\.addEventListener\("pointerdown"[\s\S]*?const objectHit = [\s\S]*?clearDocObjectSelectionForText\(\);[\s\S]*?\}, true\)/);
-  assert.match(documentEditor, /function clearDocObjectSelectionForText[\s\S]*?state\.docKeyboardObjectId = null[\s\S]*?setSelection\(\[\], \{ keepInspector: true \}\)/);
-  assert.match(documentEditor, /function onBeforeInput\(ev\)[\s\S]*?const part = editableFrom\(ev\.target\)[\s\S]*?clearDocObjectSelectionForText\(\)/);
-});
-
-test('west and north widget resize handles move the dragged edge and preserve it after rendering', () => {
-  assert.match(documentEditor, /const freelyPositioned = layout === "front" \|\| layout === "behind"/);
-  assert.match(documentEditor, /flowOffsetX = num\(widgetConfig\._fm_flow_resize_offset_x, 0\)/);
-  assert.match(documentEditor, /if \(useW\) widgetEl\.style\.left = last\.x \+ "pt"/);
-  assert.match(documentEditor, /if \(useN\) widgetEl\.style\.top = last\.y \+ "pt"/);
-  assert.match(documentEditor, /props\.config\._fm_flow_resize_offset_x", value: roundPt\(last\.x\)/);
-  assert.match(documentRenderer, /flow projection may normalize frame coordinates[\s\S]*?_fm_flow_resize_offset_x[\s\S]*?elm\.style\.left = pt\(offsetX\)/);
 });
 
 test('document widget resize edges snap and remain visible outside flow text frames', () => {
