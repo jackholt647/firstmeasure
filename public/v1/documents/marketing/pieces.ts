@@ -9,7 +9,7 @@ import { badRequest, conflict, notFound } from "../../platform/errors.js";
 import type { JsonObject } from "../../platform/storage.js";
 import { createDocumentFolderItem, ensureDefaultDocumentFolders, listDocumentFolderItems, listDocumentTemplates, MARKETING_FOLDER_ID, patchDocumentFolderItem, readDocumentFolderItem, readDocumentTemplate, readDocumentTemplateVersion } from "../storage.js";
 import { photosIn } from "./images.js";
-import { choosePhotos, mixedPair, projectPhotos, type ProjectPhoto } from "./photos.js";
+import { choosePhotos, mixedPair, projectPhotos, stockAsFinished, type ProjectPhoto } from "./photos.js";
 import { photoWarnings, printMarketing, sizeLabel, type PrintFormat, type PrintWarning } from "./print.js";
 import { list, marketingOf, MARKETING_TYPE, obj, photoSlots, printedText, privateWordsIn, publicArea, publicPerson, readPublicPerson, SAMPLE_PERSON, subjectParams, text, type MadeFrom, type PhotoRef, type Subject } from "./public-data.js";
 import { marketingData, resolveMarketing } from "./resolve.js";
@@ -208,7 +208,8 @@ export async function checkPiece(orgId: string, itemId: string): Promise<{ warni
   const { item, piece, definition } = await readPiece(orgId, itemId), subjects = await subjectsOf(orgId, piece), project = await projectFor(orgId, piece.project_id);
   const first = await resolveMarketing(orgId, definition, { subject: subjects[0]!, target: "static", dpi: 300 });
   const org = obj(first.scope.org), allowed = [org.name, org.phone, org.email, org.address, ...subjects.flatMap((subject) => Object.values(subject.person || {}))];
-  const pair: PrintWarning[] = mixedPair(photoSlots(definition), piece.photos) ? [{ kind: "photo_pair", text: "The before and after photos are of two different homes." }] : [];
+  const pair: PrintWarning[] = mixedPair(photoSlots(definition), piece.photos) ? [{ kind: "photo_pair", text: "The before and after photos are of two different homes." }]
+    : stockAsFinished(photoSlots(definition), piece.photos) ? [{ kind: "stock_as_finished", text: "This shows a stock photo as a roof you finished. Choose photos of the job before you print it." }] : [];
   // A card says how to reach its person; everything else says how to reach the company.
   const reachable = piece.made_from === "user" ? subjects.every((subject) => text(obj(subject.person).phone) || text(obj(subject.person).email)) : !!(text(org.phone) || text(org.website) || text(org.email));
   const contact: PrintWarning[] = reachable ? [] : [{ kind: "no_contact", text: piece.made_from === "user" ? "Someone here has no phone number or email in their profile." : "The company has no phone number, website or email saved, so nobody could reach you from this." }];

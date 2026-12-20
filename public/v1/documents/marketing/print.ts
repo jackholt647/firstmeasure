@@ -55,7 +55,7 @@ async function finish(sheets: Uint8Array[], settings: PrintSettings, format: Pri
   return { bytes: Buffer.from(await out.save()), pages: out.getPageCount() };
 }
 
-export type PrintWarning = { kind: "photo_small" | "photo_missing" | "photo_pair" | "no_contact"; text: string };
+export type PrintWarning = { kind: "photo_small" | "photo_missing" | "photo_pair" | "stock_as_finished" | "no_contact"; text: string };
 const words = (value: string) => value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
 
 /** One file for one or several subjects (a card for each person), front then back for each. */

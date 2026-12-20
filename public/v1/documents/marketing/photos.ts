@@ -35,6 +35,8 @@ const LOOKS: Record<string, { words: RegExp; search: string }> = {
 const INSIDE = /\b(inside|interior|attic|ceiling|permit|paperwork|truck|plate|crew|person|selfie)\b/i;
 
 /** Whether a before and an after are of two different homes: one the job's, the other the library's. */
+/** Before and after pictures say "we did this roof": ours never show a roof the company did. */
+export const stockAsFinished = (slots: PhotoSlot[], photos: Record<string, PhotoRef>) => slots.some((slot) => (slot.role === "before" || slot.role === "after") && !photos[slot.key]?.media_id);
 export const mixedPair = (slots: PhotoSlot[], photos: Record<string, PhotoRef>) => {
   const own = (role: string) => { const slot = slots.find((entry) => entry.role === role); return slot ? !!photos[slot.key]?.media_id : null; };
   const before = own("before"), after = own("after");

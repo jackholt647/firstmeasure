@@ -45,6 +45,8 @@ street view image. A piece with a real photo is not saved or printed until someo
 that no house number, license plate or face can be seen. The server refuses with `photo_permission_needed`; the
 confirmation is kept on the piece with the person, the time and the photos. A photo added later is confirmed on its own.
 
+A stock photo in a `before` or `after` place is a warning (`stock_as_finished`): those designs say the company did the roof shown.
+
 The printed file holds the pixels only: every photo is redrawn at the size it is printed, without its location or camera
 details.
 
