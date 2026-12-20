@@ -340,7 +340,8 @@ template editing code to `studio.js` or a widget. The floating layout is the doc
 parameter of the one editor, not a copy. There is one selection layer and one
 way to place an item; never add a second outline or compute a frame yourself. A filled-in value is one character and one
 item there ("Filled-in values"); its look is stored on its run. Run `tests/document-template-drafts.test.ts`,
-`tests/document-editor-selection-browser.test.ts`, `tests/document-editor-fields-browser.test.ts` and
+`tests/document-editor-selection-browser.test.ts`, `tests/document-editor-fields-browser.test.ts`,
+`tests/document-editor-insert-value-browser.test.ts`, `tests/document-editor-theme-browser.test.ts` and
 `tests/template-workspace-browser.test.mjs` for changes here.
 
 ## Document widgets
