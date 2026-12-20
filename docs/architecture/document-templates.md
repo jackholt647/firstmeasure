@@ -114,6 +114,12 @@ that has to be remembered and removed.
 - Front and Behind move an item to the page it is seen on, at that place. Top and bottom and In line put it in the text
   beside what it was next to. An item dragged out of the text leaves it as it is picked up (`state.lifted`), so the pages
   under the hand are the pages it lands on.
+- `carry` is the one way to drag or resize: it calls back whenever what is under the hand may have changed (the hand, a
+  scroll, a zoom), scrolls near the edges, and ends by Escape or a lost pointer with nothing changed. While it runs no
+  text is selected and nothing on the page answers. `lift` draws what is carried: a picture of it above everything, its
+  held point under the cursor at every zoom (tested to 1px). Guides show where a free item will snap to; it goes there
+  when it is let go. In Doc an item in the text goes between two pieces, where the line shows (`flowSpot`), and the text
+  closes and opens around it (`settleAfter`).
 - A page that only exists because the text runs on to it cannot hold an item by itself. The item keeps
   `props.near` (`{ id, part, dy }`): the paragraph or list it was put beside. The renderer (`placeNear`) puts it there, on
   whatever page that is, in the editor, for the customer and in the PDF.

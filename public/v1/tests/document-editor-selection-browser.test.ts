@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import type { Page } from "playwright-core";
 import { test } from "node:test";
-import { act, done, plan, sameForCustomer, teach, type Step } from "./helpers/editor-monkey.js";
+import { act, done, drag, settled, plan, sameForCustomer, teach, type Step } from "./helpers/editor-monkey.js";
 import { libraryTemplate, open } from "./helpers/template-editor-page.js";
 
 const TEMPLATES = ["tpl_change_order_default", "long", "tpl_instant_roofing_twopage", "tpl_invoice_default", "tpl_instant_roofing_package"];
@@ -98,6 +98,55 @@ test("a widget in the page header, put behind the text and dragged, stays under 
     }
     assert.ok(taken >= 1, "it could not be selected anywhere");
     assert.equal(await sameForCustomer(page), ""); await page.evaluate(() => (window as any).handle.editor.undo()); assert.equal(await saved(page), before);
+  });
+});
+
+test("a block in the text follows the hand at every zoom, through scrolling, and goes where the line shows; Escape puts it back", async () => {
+  const definition: any = await template("long"); let body: any = null;
+  (function find(nodes: any[]) { for (const node of nodes || []) { if (!body && node.type === "frame" && node.props?.page_region === "body") body = node; find(node.children); } })(definition.pages[0].children);
+  body.children.splice(3, 0, { ...financing({ x: 0, y: 0, w: 180, h: 96, z: 0 }), props: { widget: "doc.financing@1", config: {}, object_layout: "flow" } });
+  await open(definition, async (page, shot) => {
+    await teach(page);
+    const order = () => page.evaluate(() => (window as any).__t.order("nd_fin") as { rest: string[]; at: number; line: number[] }), item = page.locator('.fmde-stage [data-node-id="nd_fin"]').first();
+    const said = (x: number, y: number) => page.evaluate(([x, y]) => (window as any).__t.carried(x, y), [x, y]);
+    const hold = async () => { await item.scrollIntoViewIfNeeded(); const at = (await item.boundingBox())!; await page.mouse.click(at.x + 20, at.y + 14); await page.waitForTimeout(250); const now = (await item.boundingBox())!; return { x: now.x + 20, y: now.y + 14 }; };
+    for (const zoom of [0.5, 0.71, 1, 1.5]) {
+      await page.evaluate((zoom) => (window as any).handle.editor.zoom(zoom), zoom); await settled(page);
+      const before = await saved(page), from = await hold(), wrong: string[] = [];
+      await drag(page, from, 60, from.y > 450 ? -260 : 260, async () => { if (zoom === 0.71) await shot("drag-in-text"); }, wrong, 0.7);
+      assert.deepEqual(wrong, [], String(zoom));
+      const there = await order(); assert.ok(there.line?.length, "a line shows where it goes");
+      await page.mouse.up(); await settled(page); const now = await order();
+      assert.ok(there.line.includes(now.at), `${zoom}: the line showed ${there.line}, it is at ${now.at}`); assert.deepEqual(now.rest, there.rest); assert.deepEqual(await problems(page), []);
+      if (await saved(page) !== before) { await page.evaluate(() => (window as any).handle.editor.undo()); await settled(page); assert.equal(await saved(page), before, "one step"); }
+    }
+    // Held near the edge the pages scroll by themselves, on to the next ones; let go there, it is there.
+    await page.evaluate(() => (window as any).handle.editor.zoom(0.71)); await settled(page);
+    let from = await hold(); const view = (await page.locator(".fmde-canvas").boundingBox())!, low = view.y + view.height - 12, before = await saved(page), top = await page.locator(".fmde-canvas").evaluate((element) => element.scrollTop);
+    await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.evaluate(() => (window as any).__t.grab(["nd_fin"]));
+    await page.mouse.move(from.x, low, { steps: 4 }); await page.waitForFunction((top) => document.querySelector(".fmde-canvas")!.scrollTop > top + 900, top); assert.equal(await said(from.x, low), "");
+    await page.mouse.move(from.x, view.y + view.height / 2, { steps: 3 }); await page.waitForTimeout(80); assert.equal(await said(from.x, view.y + view.height / 2), "");
+    const there = await order(); await page.mouse.up(); await settled(page); assert.ok(there.line.includes((await order()).at)); assert.ok((await box(page, "nd_fin")).page > 0);
+    await page.evaluate(() => (window as any).handle.editor.undo()); await settled(page); assert.equal(await saved(page), before);
+    // Escape.
+    from = await hold(); await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(from.x + 80, from.y + 90, { steps: 4 });
+    await page.keyboard.press("Escape"); await settled(page); await page.mouse.up(); await settled(page);
+    assert.equal(await saved(page), before); assert.deepEqual(await problems(page), []); assert.equal(await page.locator(".fmde-lift,.fmde-doc-guide").count(), 0);
+  }, { width: 1280, height: 900 }, { motion: true });
+});
+
+test("a finger held on a block lifts it, and it follows the finger to where the line shows", async () => {
+  const definition: any = await template("long"); let body: any = null;
+  (function find(nodes: any[]) { for (const node of nodes || []) { if (!body && node.type === "frame" && node.props?.page_region === "body") body = node; find(node.children); } })(definition.pages[0].children);
+  body.children.splice(3, 0, { ...financing({ x: 0, y: 0, w: 180, h: 96, z: 0 }), props: { widget: "doc.financing@1", config: {}, object_layout: "flow" } });
+  await open(definition, async (page) => {
+    await teach(page); const cdp = await page.context().newCDPSession(page); await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
+    const at = (await page.locator('.fmde-stage [data-node-id="nd_fin"]').first().boundingBox())!, before = await saved(page), touch = (type: "touchStart" | "touchMove" | "touchEnd", x = 0, y = 0) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1 }] });
+    const x = at.x + 30, y = at.y + 20; await touch("touchStart", x, y); await page.waitForTimeout(600); await page.evaluate(() => (window as any).__t.grab(["nd_fin"]));
+    for (const step of [60, 240, 470]) { await touch("touchMove", x + step / 4, y + step); await page.waitForTimeout(60); assert.equal(await page.evaluate(([x, y]) => (window as any).__t.carried(x, y), [x + step / 4, y + step]), "", String(step)); }
+    const there = await page.evaluate(() => (window as any).__t.order("nd_fin")); assert.ok(there.line?.length);
+    await touch("touchEnd"); await settled(page); assert.ok(there.line.includes((await page.evaluate(() => (window as any).__t.order("nd_fin"))).at)); assert.notEqual(await saved(page), before);
+    await page.evaluate(() => (window as any).handle.editor.undo()); await settled(page); assert.equal(await saved(page), before, "one step");
   });
 });
 
