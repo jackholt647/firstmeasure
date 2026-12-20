@@ -168,6 +168,7 @@ test("the sample change order adds up, and words that do not print on it show no
     assert.deepEqual([contract, before, change, total], [16755, 640, 1850, 19245]); assert.equal(contract + before + change, total);
     assert.equal([...words.split("Original contract")[0]!.matchAll(/\$([\d,]+\.\d\d)/g)].slice(0, 3).reduce((sum, match) => sum + Number(match[1]!.replace(",", "")), 0), change, "its lines add up to it");
     assert.match(words, /On completion\s*\$1,850\.00|\$1,850\.00/);
+    assert.match(words, /On receipt/, "due when the template says");
     // Typing beside the note that is not shown keeps it.
     const tax = () => page.evaluate(() => JSON.stringify((window as any).handle.editor.getDocument()).includes("% tax)")); assert.ok(await tax());
     await page.evaluate(() => { const walk = document.createTreeWalker(document.querySelector(".fmde-stage")!, NodeFilter.SHOW_TEXT); let node; while ((node = walk.nextNode())) if (node.nodeValue === "This change order") { node.parentElement!.closest<HTMLElement>("[contenteditable=true]")!.focus(); getSelection()!.collapse(node, 17); break; } });
