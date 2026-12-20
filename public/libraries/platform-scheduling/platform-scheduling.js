@@ -7,6 +7,8 @@
  * label so UI code never has to duplicate terminology rules.
  */
 (function(){
+  // Scheduled work reads in the company's time zone, not the device's (platform-scheduling/company-time.js).
+  const Date = window.FirstMateCompanyTime?.Date || globalThis.Date;
   const root = window;
   const PlatformAPI = root.PlatformAPI;
 
@@ -1130,6 +1132,7 @@
   async function loadBranchConfig(orgId, branchId, options = {}){
     const key = cacheKey(orgId, branchId);
     if (!options.refresh && cache.has(key)) return cache.get(key);
+    const companyTime = window.FirstMateCompanyTime?.ready?.();
     const moduleMap = options.ensureDefaults === true ? await listedModuleMap(orgId, branchId) : null;
     const getExisting = (moduleId) => {
       if (!moduleMap) return loadModule(orgId, branchId, moduleId);
@@ -1139,6 +1142,7 @@
     const [schedulingRaw, mappingsRaw] = await Promise.all([
       getExisting(MODULES.scheduling),
       getExisting(MODULES.mappings),
+      companyTime,
     ]);
     const scheduling = mergeSchedulingModule(schedulingRaw);
     const mappings = mergeMappingsModule(mappingsRaw);

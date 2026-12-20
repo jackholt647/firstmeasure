@@ -2500,6 +2500,7 @@ ob_start('portalDocumentFilter');
   <?php if ($platformExpandedAssets): ?>
   <script src="../libraries/video-editor/firstmate-video-editor.js?v=<?= portalAssetVersion('../libraries/video-editor/firstmate-video-editor.js') ?>"></script>
   <?php endif; ?>
+  <script src="../libraries/platform-scheduling/company-time.js?v=<?= portalAssetVersion('../libraries/platform-scheduling/company-time.js') ?>"></script>
   <script src="../libraries/platform-scheduling/platform-scheduling.js?v=<?= portalAssetVersion('../libraries/platform-scheduling/platform-scheduling.js') ?>"></script>
   <script src="../libraries/platform-language/platform-language.js?v=<?= portalAssetVersion('../libraries/platform-language/platform-language.js') ?>"></script>
   <script src="../libraries/platform-terminology/platform-terminology.js?v=<?= portalAssetVersion('../libraries/platform-terminology/platform-terminology.js') ?>"></script>

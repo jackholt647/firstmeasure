@@ -3,6 +3,8 @@
  * shared embeddable-app entitlement runtime; this package never self-gates.
  */
 (function(){
+  // Scheduled work reads in the company's time zone, not the device's (platform-scheduling/company-time.js).
+  const Date = window.FirstMateCompanyTime?.Date || globalThis.Date;
   const runtime = window.FirstMateEmbeddableApps;
   const Portal = window.Portal;
   if (!runtime || !Portal) return;

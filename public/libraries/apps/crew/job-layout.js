@@ -12,6 +12,8 @@
  * Exposes window.FirstMateCrewJob.mount(root, context) -> { destroy, activate, deactivate, setActive, reload }.
  */
 (function(){
+  // Scheduled work reads in the company's time zone, not the device's (platform-scheduling/company-time.js).
+  const Date = window.FirstMateCompanyTime?.Date || globalThis.Date;
   const clean = (value) => String(value ?? '').trim();
   const obj = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const arr = (value) => Array.isArray(value) ? value : [];

@@ -401,6 +401,24 @@ moves or cancels the run; no event edit can change what is sent or as whom.
   view and managing the project for one lead; only the planner or someone with company settings
   changes or deletes it.
 
+## The time zone scheduled work is shown in
+
+Scheduled work is shown and placed in the company's time zone, not the viewer's: a 7 AM job is at 7 AM for everyone.
+The zone is `configuredOrganizationTimezone` (the branch's scheduling zone, else the organization's), given to pages as
+`time_zone` on `/me`. A company with none set uses each person's device, as before. While the two differ the calendar's
+corner names the zone ("EST").
+
+In the browser, `platform-scheduling/company-time.js` has a `Date` (and `Intl`) whose "local" is that zone. A screen that
+shows or places scheduled work declares it first thing, and then uses ordinary local date code:
+
+```js
+const Date = window.FirstMateCompanyTime?.Date || globalThis.Date;
+```
+
+Never compare its local fields with those of a plain `Date`. `loadBranchConfig` waits for the zone, so a schedule is
+never drawn in the wrong one. Other screens (messages, activity times) keep the device's time. Run
+`tests/company-time.test.mjs` and `tests/schedule-company-time-browser.test.mjs` for changes here.
+
 ## Google Calendar
 
 A person's events can be kept in step with a Google calendar, both ways; edits from Google come in through the

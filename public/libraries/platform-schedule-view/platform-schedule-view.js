@@ -5,6 +5,8 @@
  * It can be read-only, or placement-enabled by passing placementProject and onDraftChange.
  */
 (function(){
+  // Scheduled work reads in the company's time zone, not the device's (platform-scheduling/company-time.js).
+  const Date = window.FirstMateCompanyTime?.Date || globalThis.Date;
   const root = window;
   const STYLE_ID = 'platform_schedule_view_css';
   const POINTER_DRAG_THRESHOLD = 8;
@@ -1032,6 +1034,7 @@
       .prs-work-chip.awaiting-crew{background:#fff7ed;border-color:rgba(245,158,11,.36);border-left-color:#f59e0b;color:#78350f}
       .prs-work-chip.awaiting-crew .prs-time{color:#92400e}
       .prs-time-grid{display:grid;grid-template-columns:62px repeat(var(--prs-days,7),minmax(var(--prs-day-min,120px),1fr));min-width:920px;min-height:100%;align-content:start}
+      .prs-time-head.prs-time-zone{color:#667085;font-size:10px;font-weight:600}
       .prs-time-grid.prs-time-header-grid{min-height:0;position:sticky;top:0;z-index:7;background:#f8fafc}
       .prs-time-head,.prs-day-head{height:40px;background:#f8fafc;border-right:1px solid rgba(15,23,42,.06);border-bottom:1px solid rgba(15,23,42,.08);display:flex;align-items:center;justify-content:center;color:#344054;font-size:11px;font-weight:1000;position:sticky;top:0;z-index:7}
       .prs-day-head-mobile,.prs-all-day-label-mobile{display:none}
@@ -3256,7 +3259,7 @@
       const timedEntries = visibleItems.map(normalizeRangeItem);
       const allDayOverflowButtons = hiddenAllDayByDay.map((dayOverflow) => dayOverflow.count > 0 ? `<button type="button" class="prs-week-all-day-overflow ${String(allDayExpanded && dayOverflow.dayIndex === initialAllDayController ? 'is-controller' : '')}" style="grid-column:${String(dayOverflow.gridColumn)}" data-prs-week-all-day-overflow data-prs-week-all-day-count="${String(dayOverflow.count)}" data-prs-week-all-day-scroll="${String(dayOverflow.scroll)}" data-prs-week-all-day-scroll-steps="${String(dayOverflow.scrollSteps)}" aria-expanded="${String(allDayExpanded && dayOverflow.dayIndex === initialAllDayController ? 'true' : 'false')}" aria-label="${String(allDayExpanded && dayOverflow.dayIndex === initialAllDayController ? 'Show fewer all-day items' : `Show ${dayOverflow.count} more all-day ${dayOverflow.count === 1 ? 'item' : 'items'} on ${dayOverflow.day.toLocaleDateString([], { weekday:'long', month:'short', day:'numeric' })}`)}"><span class="prs-week-all-day-overflow-more">${((v7) => globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_ffbd4fa895be2c",`+ ${v7} more`,{v7}) ?? `+ ${v7} more`)(dayOverflow.count)}</span><span class="prs-week-all-day-overflow-less">${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_b55d24ab7e316b","Show less") ?? "Show less")}</span></button>` : '').join('');
       return `<div class="prs-surface"><div class="prs-time-grid prs-time-header-grid" style="--prs-days:${String(days.length)};--prs-day-min:${String(timedDayMinWidth)}px;min-width:${String(timedGridMinWidth)}px">
-        <div class="prs-time-head"></div>
+        <div class="prs-time-head prs-time-zone">${esc(window.FirstMateCompanyTime?.label?.(days[0]) || '')}</div>
         ${String(days.map((day) => `<div class="prs-day-head ${dayTemporalClass(day)}"><span class="prs-day-head-desktop">${esc(day.toLocaleDateString([], { weekday:'short', month:'short', day:'numeric' }))}</span><span class="prs-day-head-mobile"><span>${esc(day.toLocaleDateString([], { weekday:'short' }))}</span><strong>${esc(day.toLocaleDateString([], { day:'numeric' }))}</strong></span></div>`).join(''))}
       </div><div class="prs-all-day-grid ${String(compactWeekAllDay ? 'week-overflow' : '')} ${String(hiddenAllDayCount > 0 ? 'has-overflow' : '')} ${String(allDayExpanded ? 'expanded' : '')}" style="--prs-days:${String(days.length)};--prs-day-min:${String(timedDayMinWidth)}px;min-width:${String(timedGridMinWidth)}px;height:${String(allDayGridHeight)}px;min-height:${String(allDayGridHeight)}px;grid-template-rows:${String(allDayGridHeight)}px" data-prs-week-all-day-key="${String(esc(allDayExpansionKey))}" data-prs-week-all-day-collapsed-height="${String(WEEK_ALL_DAY_COLLAPSED_HEIGHT_PX)}" data-prs-week-all-day-expanded-height="${String(WEEK_ALL_DAY_ITEM_TOP_PX + allDayRows * WEEK_ALL_DAY_ITEM_STEP_PX + 22)}">
         <div class="prs-all-day-label-cell"><span class="prs-all-day-label-desktop">${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_42b02bf1587e27","All day") ?? "All day")}</span><span class="prs-all-day-label-mobile">${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_61df468d92e238","All") ?? "All")}<br>${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_0cd216c9c0268f","day") ?? "day")}</span></div>

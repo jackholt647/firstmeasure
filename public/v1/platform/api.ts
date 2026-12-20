@@ -226,7 +226,7 @@ import { resolveAssignableSubjects } from "../workforce/service.js";
 import { eventAssigneeKeys, eventDescendants, eventEquipment, eventFamilyIds, eventIsChild, eventListId, eventPrimaryAssignee, eventResourceType, eventResources, eventWindow, parentWouldCycle, resourceRefKey, stripRemovedEventFields } from "../scheduling/event-model.js";
 import { evaluatePlacement, manualPlacement, normalizePlacement, placeChildren, type Placement } from "../scheduling/placement.js";
 import { assessAssigneeOverlap, listAssigneeSchedulingSettings, readOverlapDefault, saveAssigneeSchedulingSetting, type AssigneeConflict } from "../scheduling/occupancy.js";
-import { resolveOrganizationTimezone } from "./timezone.js";
+import { configuredOrganizationTimezone, resolveOrganizationTimezone } from "./timezone.js";
 import { checklistAudioProcessor, reconcileChecklistAudioOperations } from "../audio-structure/checklist.js";
 import { processStructuredAudio } from "../audio-structure/processor.js";
 import {
@@ -1162,13 +1162,16 @@ app.get("/auth/google/config", async () => ({
 
   app.get("/me", async (request) => {
     const ctx = await requirePlatformAuth(request, { });
-    const [global, branch] = await Promise.all([
+    const [global, branch, timeZone] = await Promise.all([
       readGlobal(ctx.orgId),
-      readDocument(ctx.orgId, "branch", ctx.branchId).catch(() => null)
+      readDocument(ctx.orgId, "branch", ctx.branchId).catch(() => null),
+      configuredOrganizationTimezone(ctx.orgId, ctx.branchId).catch(() => "")
     ]);
     return {
       ok: true,
       ...publicAuthContext(ctx),
+      // The zone scheduled work is shown in; "" while nobody has set one (the device's is used).
+      time_zone: timeZone,
       global: memberGlobalView(global),
       branch
     };

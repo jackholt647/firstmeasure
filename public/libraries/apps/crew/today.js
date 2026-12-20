@@ -10,6 +10,8 @@
  * applies; the org's brand (--primary) marks only what is interactive.
  */
 (function(){
+  // Scheduled work reads in the company's time zone, not the device's (platform-scheduling/company-time.js).
+  const Date = window.FirstMateCompanyTime?.Date || globalThis.Date;
   const Portal = window.Portal;
   if (!Portal) return;
 
